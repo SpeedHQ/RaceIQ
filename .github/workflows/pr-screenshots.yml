@@ -83,7 +83,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
 
       - name: Mark workspace safe for git
         run: bun packages/tooling/ci/workflow-ops.ts safe-git
@@ -99,6 +99,7 @@ jobs:
         with:
           node-version: 22
 
+      - uses: ./.github/actions/bun-cache
       - name: Install dependencies
         run: bun install
 
@@ -109,6 +110,16 @@ jobs:
         working-directory: apps/e2e
         run: bunx playwright install chromium
 
+      - name: Set fixture cache path
+        shell: bash
+        run: echo "RACEIQ_FIXTURES_CACHE=$RUNNER_TEMP/raceiq-fixtures" >> "$GITHUB_ENV"
+      - name: Cache remote fixtures
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/raceiq-fixtures
+          key: raceiq-fixtures-seed-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
+          restore-keys: raceiq-fixtures-seed-${{ runner.os }}-
+
       - name: Prepare shared responsive screenshot seed
         run: bun packages/tooling/ci/workflow-ops.ts responsive-seed
 
@@ -117,7 +128,6 @@ jobs:
         continue-on-error: true
         env:
           SHARD: ${{ matrix.shard }}
-          RACEIQ_FEATURE_F1_EXPERIMENTS: "true"
         run: bun packages/tooling/ci/workflow-ops.ts screenshot-current
 
       - name: Capture base responsive screenshots with current tests
@@ -126,7 +136,6 @@ jobs:
         timeout-minutes: 15
         env:
           SHARD: ${{ matrix.shard }}
-          RACEIQ_FEATURE_F1_EXPERIMENTS: "true"
         run: bun packages/tooling/ci/workflow-ops.ts screenshot-base
       - name: Save shard render outputs
         if: always()
@@ -168,7 +177,8 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
+      - uses: ./.github/actions/bun-cache
       - name: Install dependencies
         run: bun install --frozen-lockfile
 

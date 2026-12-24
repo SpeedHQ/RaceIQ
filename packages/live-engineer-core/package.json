@@ -1,0 +1,56 @@
+{
+  "name": "@raceiq/live-engineer-core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./contracts/engineer-contracts": "./contracts/engineer-contracts.ts",
+    "./contracts/engineer-replay-contracts": "./contracts/engineer-replay-contracts.ts",
+    "./contracts/spotter-contracts": "./contracts/spotter-contracts.ts",
+    "./contracts/time-text": "./contracts/time-text.ts",
+    "./contracts/full-lines.json": "./contracts/full-lines.json",
+    "./contracts/damage-callouts.json": "./contracts/damage-callouts.json",
+    "./race-events/contracts": "./src/race-events/contracts.ts",
+    "./race-events/detector": "./src/race-events/detector.ts",
+    "./race-events/common": "./src/race-events/common.ts",
+    "./race-events/dispatch": "./src/race-events/dispatch.ts",
+    "./race-events/frame": "./src/race-events/frame.ts",
+    "./race-events/status": "./src/race-events/status.ts",
+    "./race-events/types": "./src/race-events/types.ts",
+    "./race-events/sources": "./src/race-events/sources.ts",
+    "./race-events/games": "./src/race-events/games/index.ts",
+    "./race-events/matrix": "./src/race-events/matrix.ts",
+    "./race-events/spotter-observer": "./src/race-events/spotter-observer.ts",
+    "./race-events/generated/race-engineer-catalog.generated.json": "./src/race-events/generated/race-engineer-catalog.generated.json",
+    "./race-engineer/policy": "./src/race-engineer/policy/index.ts",
+    "./race-engineer/strategy-events": "./src/race-engineer/strategy-events.ts",
+    "./audio-installation": "./src/audio-installation.ts",
+    "./audio-package": "./src/audio-package.ts",
+    "./engine-package": "./src/engine-package.ts",
+    "./live-engineer-renderer": "./src/live-engineer-renderer.ts",
+    "./live-engineer-replay": "./src/live-engineer-replay.ts",
+    "./live-engineer-runtime": "./src/live-engineer-runtime.ts",
+    "./live-engineer-semantic-input": "./src/live-engineer-semantic-input.ts",
+    "./live-engineer-voice-engine": "./src/live-engineer-voice-engine.ts",
+    "./opponent-pace-tracker": "./src/opponent-pace-tracker.ts",
+    "./proximity-beeper": "./src/proximity-beeper.ts",
+    "./proximity-radar": "./src/proximity-radar.ts",
+    "./gap-trend": "./src/gap-trend.ts",
+    "./track-corridor": "./src/track-corridor.ts"
+  },
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "bun check --project tsconfig.json",
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/live-engineer-core",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/live-engineer-core",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/live-engineer-core"
+  },
+  "dependencies": {
+    "@raceiq/event-pipeline": "workspace:*",
+    "@raceiq/shared": "workspace:*",
+    "@raceiq/telemetry-core": "workspace:*"
+  },
+  "devDependencies": {
+    "@raceiq/capture-formats": "workspace:*"
+  }
+}

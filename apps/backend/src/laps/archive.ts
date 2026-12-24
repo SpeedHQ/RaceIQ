@@ -11,13 +11,12 @@
  *   <gameId>-<track>-session<id>.motec.zip     — one complete MoTeC source archive per session
  *   iracing-<track>-session<id>.ibt             — one original iRacing IBT per session
  */
-import { zipSync } from "fflate";
 import { readFile, stat } from "node:fs/promises";
 import { and, eq } from "drizzle-orm";
 import { db } from "@raceiq/db";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { laps as storedLaps } from "@raceiq/db/schema";
-import { LAPS_ZIP_LIMITS, preflightZip, unzipBounded } from "@raceiq/backend-core/archive/bounded-unzip";
+import { createZip, LAPS_ZIP_LIMITS, preflightZip, unzipBounded } from "@raceiq/backend-core/archive/bounded-unzip";
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import { getLapsRaw } from "@raceiq/backend-core/db/lap-read-queries";
 import { resolveLapCaptureArtifact } from "@raceiq/backend-core/session-capture/source-loader";
@@ -32,6 +31,7 @@ import { canHandleLMUSourceFrame, LMU_SOURCE_FRAME_V2_SIZE } from "@raceiq/captu
 import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { ACC_PACKED_MAGIC, ACEVO_PACKED_MAGIC } from "@raceiq/capture-formats/kunos/pack-triplet";
 import { encodeKunosSparseFrame } from "@raceiq/capture-formats/session/kunos-sparse";
+import { ACC_BROADCAST_CAPTURE_MAGIC } from "@raceiq/capture-formats/acc/broadcast-capture";
 import { decodeGenericSparseFrame, encodeGenericSparseFrame, genericFrameIdentity, isGenericSparseFrame } from "@raceiq/capture-formats/session/generic-sparse";
 import { KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
 import { isCatalogCarId, isCatalogTrackId } from "../games/session-identity";
@@ -67,7 +67,6 @@ import {
   gzipBufferSync,
   decompressIfGzipSync,
   iterateSessionCaptureRecords,
-  iterateSessionFrameRecords,
   type SessionCaptureRecord,
 } from "@raceiq/capture-formats/session/framing";
 import {
@@ -187,7 +186,7 @@ async function readCapture(row: RawLapRow): Promise<Buffer | null> {
     if (!row.rawFile) return null;
     return await loadSessionCapture({
       rawFile: row.rawFile, source: row.source ?? null, gameId: row.gameId as GameId,
-      carId: row.carId, trackId: row.trackId,
+      carId: row.carId, trackId: row.trackId, captureFormatVersion: row.captureFormatVersion,
     });
   } catch {
     return null;
@@ -322,8 +321,8 @@ export interface LapsZipDetection {
 }
 
 /** Inspect archive contents without importing any captures. */
-export function detectLapsZip(zipData: Uint8Array): LapsZipDetection {
-  const files = unzipBounded(zipData, LAPS_ZIP_LIMITS);
+export async function detectLapsZip(zipData: Uint8Array): Promise<LapsZipDetection> {
+  const files = await unzipBounded(zipData, LAPS_ZIP_LIMITS);
   const names = fileNamesForZip(files);
   const manifest = parseManifestFile(files);
   const manifestEntries = new Map((manifest?.entries ?? []).map((entry) => [entry.file, entry]));
@@ -584,6 +583,8 @@ function buildParserContextRecords(buf: Buffer, beforeOffset: number): Buffer[] 
       context.length = 0;
     } else if (record.kind === "frame") {
       context.push(Buffer.concat([encodeFrameLength(record.frame.length, record.frameTimeMs), record.frame]));
+    } else if ("bytes" in record) {
+      context.push(record.bytes);
     }
   }
   return context;
@@ -609,7 +610,7 @@ function firstFrameOffsetAcrossContext(buf: Buffer, offset: number): number | nu
         at = payloadEnd;
         continue;
       } else if (size >= 4 && buf.readUInt32LE(at + 8) === PARSER_BOOTSTRAP_MAGIC) return null;
-      else return null;
+      else if (size < 4 || buf.readUInt32LE(at + 8) !== ACC_BROADCAST_CAPTURE_MAGIC) return null;
       at = payloadEnd;
       continue;
     }
@@ -640,8 +641,18 @@ function sparseLapRecords(
   let emitted = 0;
   const firstFrameOffset = firstFrameOffsetAcrossContext(buf, start);
   if (firstFrameOffset === null) return parts;
-  for (const record of iterateSessionFrameRecords(buf, firstFrameOffset)) {
+  if (firstFrameOffset > start) {
+    parts.push(buf.subarray(start, firstFrameOffset));
+    outputOffset += firstFrameOffset - start;
+  }
+  for (const record of iterateSessionCaptureRecords(buf, firstFrameOffset)) {
     if (record.offset >= end) break;
+    if ("bytes" in record) {
+      parts.push(record.bytes);
+      outputOffset += record.bytes.length;
+      continue;
+    }
+    if (record.kind !== "frame") continue;
     const isLmu = gameId === "lmu" && record.frame.length >= LMU_SOURCE_FRAME_V2_SIZE &&
       canHandleLMUSourceFrame(record.frame);
     const partition = isLmu ? partitionLMUSourceFrame(record.frame) : null;
@@ -692,7 +703,7 @@ function sparseLapRecords(
       parts.push(marker);
       outputOffset += marker.length;
     }
-    previous = canDelta ? record.frame : null;
+    previous = canDelta ? frameSource : null;
     emitted++;
   }
   return parts;
@@ -833,7 +844,7 @@ export async function buildLapsZip(
           : null;
       const f1Context = first.gameId === "f1-2025" ? buildF1ContextRecords(buf, start) : null;
       if (f1Context) parserBootstrap = f1Context.bootstrap;
-      const context = f1Context?.records ?? (first.gameId === "ac-evo" || (first.gameId === "iracing" && parserBootstrap)
+      const context = f1Context?.records ?? (first.gameId === "ac-evo" || first.gameId === "acc" || (first.gameId === "iracing" && parserBootstrap)
         ? buildParserContextRecords(buf, start)
         : []);
       const ownedEnd = advanceLapFramesAcrossContext(buf, start, frameCount);
@@ -1058,7 +1069,7 @@ export async function buildLapsZip(
     version: LAPS_ZIP_VERSION, exportedAt: new Date().toISOString(), entries,
   };
   files[MANIFEST_FILE_NAME] = encodeManifestFile(manifest);
-  const bytes = zipSync(files, { level: 6 });
+  const bytes = await createZip(files);
   preflightZip(bytes, LAPS_ZIP_LIMITS);
   return { bytes, manifest };
 }
@@ -1086,7 +1097,7 @@ export interface ImportZipResult {
  * Duplicates are not merged; importing the same archive twice creates sessions twice.
  */
 export async function importLapsZip(zipData: Uint8Array, options: { ownership?: SessionOwnership; identityOverrides?: Record<string, { carId: string; trackId: string }> } = {}): Promise<ImportZipResult> {
-  const files = unzipBounded(zipData, LAPS_ZIP_LIMITS);
+  const files = await unzipBounded(zipData, LAPS_ZIP_LIMITS);
   const manifest = parseManifestFile(files);
 
   const manifestEntries = new Map<string, ManifestEntry>();
@@ -1158,7 +1169,7 @@ export async function importLapsZip(zipData: Uint8Array, options: { ownership?: 
         continue;
       }
       try {
-        const extracted = extractMotecArchive(bytes);
+        const extracted = await extractMotecArchive(bytes);
         const override = options.identityOverrides?.[name];
         const carId = override?.carId ?? entry.carId;
         const trackId = override?.trackId ?? entry.trackId;

@@ -23,7 +23,7 @@ function migrationApi(context: BrowserContext) {
   return {
     state,
     async install() {
-      await context.routeWebSocket("**/ws", (socket) => {
+      await context.routeWebSocket(/\/ws(\?|$)/, (socket) => {
         sockets.add(socket);
         socket.onClose(() => sockets.delete(socket));
       });

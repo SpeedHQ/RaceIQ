@@ -1,6 +1,11 @@
 import { classifyLapCategory } from "@raceiq/analysis-core/racing/laps/classification";
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
+import { ACC_LAP_DETECTOR_POLICY } from "@raceiq/game-acc/lap-policy";
 import { AMS2_LAP_DETECTOR_POLICY } from "@raceiq/game-ams2/lap-policy";
+import { F1_2025_LAP_DETECTOR_POLICY } from "@raceiq/game-f1-2025/lap-policy";
+import { FM_2023_LAP_DETECTOR_POLICY } from "@raceiq/game-fm-2023/lap-policy";
+import { IRACING_LAP_DETECTOR_POLICY } from "@raceiq/game-iracing/lap-policy";
+import { LMU_LAP_DETECTOR_POLICY } from "@raceiq/game-lmu/lap-policy";
 import type { SectorComputationOptions } from "@raceiq/telemetry-core/processor/sectors";
 import { computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -8,10 +13,23 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { OrdinalDetectorEngine } from "@raceiq/telemetry-core/processor/ordinal-engine";
 import { KunosDetectorEngine, type KunosLapCapture } from "@raceiq/telemetry-core/processor/kunos-engine";
 import { IRacingDetectorEngine } from "@raceiq/telemetry-core/processor/iracing-engine";
-import { mergePitCycleReason, assessLapRecording, DEFAULT_LAP_DETECTOR_POLICY, LMU_LAP_DETECTOR_POLICY, type LapDetectorPolicy } from "@raceiq/telemetry-core/processor/lap-policy";
+import { mergePitCycleReason, assessLapRecording, DEFAULT_LAP_DETECTOR_POLICY, type LapDetectorPolicy, type LapQualityResult } from "@raceiq/telemetry-core/processor/lap-policy";
 import { classifyKunosTrackLimits, resolveAccRecordedLapValidity } from "@raceiq/telemetry-core/processor/kunos-policy";
-import { classifyPitCycleLap, forzaPitTransitionEvidence, PIT_CYCLE_REASONS, type PitCycleReason } from "@raceiq/analysis-core/racing/laps/pit-cycle";
+import { classifyPitCycleLap, PIT_CYCLE_REASONS, type PitCycleReason } from "@raceiq/analysis-core/racing/laps/pit-cycle";
 import { getGameParser } from "./routing";
+const LAP_DETECTOR_POLICIES: Partial<Record<GameId, LapDetectorPolicy>> = {
+  "f1-2025": F1_2025_LAP_DETECTOR_POLICY,
+  "fm-2023": FM_2023_LAP_DETECTOR_POLICY,
+  acc: ACC_LAP_DETECTOR_POLICY,
+  iracing: IRACING_LAP_DETECTOR_POLICY,
+  ams2: AMS2_LAP_DETECTOR_POLICY,
+  lmu: LMU_LAP_DETECTOR_POLICY,
+};
+
+export function batchLapPolicy(gameId: GameId): LapDetectorPolicy {
+  return LAP_DETECTOR_POLICIES[gameId] ?? DEFAULT_LAP_DETECTOR_POLICY;
+}
+
 const asPitCycleReason = (reason: string | null): PitCycleReason | null =>
   reason && (PIT_CYCLE_REASONS as readonly string[]).includes(reason) ? reason as PitCycleReason : null;
 
@@ -31,6 +49,25 @@ export interface TelemetryBatchResult { sessions: TelemetryBatchSession[]; laps:
 export interface TelemetryBatchOptions {
   now?: () => number; policies?: Partial<Record<GameId, LapDetectorPolicy>>;
   sectors?: SectorComputationOptions["sectors"];
+}
+
+function kunosInvalidReason(capture: KunosLapCapture, pitReason: PitCycleReason | null, recordedValidity: boolean | null, quality: LapQualityResult, trackLimitReason: string | null): string | null {
+  if (capture.silent) return "incomplete at end of input";
+  if (pitReason === "pit lap") return pitReason;
+  if (recordedValidity === false) return "game reported invalid";
+  return quality.valid ? trackLimitReason : quality.reason;
+}
+
+/** AC Evo leaves pit-cycle laps open; a full pit lap is invalid in every Kunos game. */
+function kunosLapVerdict(gameId: GameId, capture: KunosLapCapture) {
+  const pitReason = classifyPitCycleLap(capture.packets);
+  const pitCycleInvalid = pitReason === "pit lap";
+  const recordedValidity = gameId === "acc" ? resolveAccRecordedLapValidity(capture.packets, capture.trigger !== undefined) : null;
+  const quality = assessLapRecording(capture.packets, capture.lapTime, { closed: !(pitCycleInvalid || gameId === "ac-evo" && pitReason !== null) });
+  const classification = classifyLapCategory(capture.packets, pitReason, capture.trigger, quality.valid);
+  const trackLimitReason = gameId === "ac-evo" && quality.valid && !pitCycleInvalid ? classifyKunosTrackLimits(capture.packets) : null;
+  const valid = !capture.silent && !pitCycleInvalid && recordedValidity !== false && quality.valid && !trackLimitReason;
+  return { valid, reason: kunosInvalidReason(capture, pitReason, recordedValidity, quality, trackLimitReason), classification };
 }
 
 /** Process caller-framed complete capture in memory. Input Buffers are borrowed, never copied. */
@@ -77,14 +114,14 @@ export async function processTelemetryBatch(gameId: GameId, frames: readonly Tel
   const result: TelemetryBatchResult = { sessions: [], laps: [] };
   let nextSessionKey = 0;
   const now = options.now ?? (() => 1);
-  const policy = options.policies?.[gameId] ?? (gameId === "ams2" ? AMS2_LAP_DETECTOR_POLICY : gameId === "lmu" ? LMU_LAP_DETECTOR_POLICY : DEFAULT_LAP_DETECTOR_POLICY);
+  const policy = options.policies?.[gameId] ?? batchLapPolicy(gameId);
   const sessionFromPacket = (p: TelemetryPacket): TelemetryBatchSession => {
     const value: TelemetryBatchSession = { sessionKey: ++nextSessionKey, gameId, carId: p.carId, trackId: p.trackId };
     if (p.sessionUID !== undefined) value.sessionUID = p.sessionUID;
     return value;
   };
   const push = (sessionKey: number, lapNumber: number, lapTime: number, lapPackets: readonly TelemetryPacket[], valid: boolean, reason: string | null, byteOffset: number | null, frameCount: number, complete: boolean, classification: LapClassification | null = null) => {
-    const sectors = complete ? computeLapSectors(lapPackets.at(-1)?.trackId ?? "", gameId, lapPackets as TelemetryPacket[], lapTime, options.sectors ? { sectors: options.sectors } : {}) : null;
+    const sectors = complete ? computeLapSectors(lapPackets.at(-1)?.trackId ?? "", lapPackets, lapTime, options.sectors ? { sectors: options.sectors, policy } : { policy }) : null;
     result.laps.push({ sessionKey, lapNumber, lapTime, packets: lapPackets, sectors, valid, invalidReason: reason, classification, byteOffset, frameCount, complete });
   };
   const offsets = new Map<TelemetryPacket, number>();
@@ -101,13 +138,7 @@ export async function processTelemetryBatch(gameId: GameId, frames: readonly Tel
       },
       isPitOnly: packets => classifyPitCycleLap(packets) === "pit lap",
       emitLap: async (capture: KunosLapCapture) => {
-        const pitReason = classifyPitCycleLap(capture.packets);
-        const recordedValidity = gameId === "acc" ? resolveAccRecordedLapValidity(capture.packets, capture.trigger !== undefined) : null;
-        const quality = assessLapRecording(capture.packets, capture.lapTime, { closed: !pitReason });
-        const classification = classifyLapCategory(capture.packets, pitReason, capture.trigger, quality.valid);
-        const trackLimitReason = gameId === "ac-evo" && quality.valid ? classifyKunosTrackLimits(capture.packets) : null;
-        const valid = !capture.silent && recordedValidity !== false && quality.valid && !trackLimitReason;
-        const reason = capture.silent ? "incomplete at end of input" : recordedValidity === false ? "game reported invalid" : !quality.valid ? quality.reason : trackLimitReason;
+        const { valid, reason, classification } = kunosLapVerdict(gameId, capture);
         push(capture.processorSessionKey || sessionKey, capture.lapNumber, capture.lapTime, capture.packets, valid, reason, capture.byteOffset, capture.byteOffset === null ? 0 : capture.frameCount, !capture.silent, classification);
       },
     });
@@ -122,9 +153,6 @@ export async function processTelemetryBatch(gameId: GameId, frames: readonly Tel
   let engine!: OrdinalDetectorEngine;
   engine = new OrdinalDetectorEngine({
     now,
-    ...(policy.resolveLapReset ? { resolveLapReset: policy.resolveLapReset } : {}),
-    ...(policy.isRunningStart ? { isRunningStart: policy.isRunningStart } : {}),
-    ...(policy.resolveIncompleteLapTime ? { resolveIncompleteLapTime: policy.resolveIncompleteLapTime } : {}),
     createSession: async p => {
       const session = sessionFromPacket(p); result.sessions.push(session);
       return {
@@ -161,9 +189,8 @@ export async function processTelemetryBatch(gameId: GameId, frames: readonly Tel
       const reason = s.invalidReason ?? policyReason ?? (q.valid ? null : q.reason);
       push(s.session!.sessionKey, s.lapNumber, time, s.lapBuffer, complete && s.lapIsValid && !policyReason && q.valid, reason, s.lapByteOffset, s.lapByteOffset === null ? 0 : s.lapFrameCount, complete, classification);
     },
-    pitTransition: (before, after, raceOffObserved) => forzaPitTransitionEvidence(before, after, raceOffObserved).detected,
     finalizeSession: async () => {},
-  }, { bypassPacketRateFilter: true });
+  }, { bypassPacketRateFilter: true, policy });
   const feed = gameId === "iracing" ? new IRacingDetectorEngine({ now, feed: async (p, o) => engine.feed(p, o), flushStaleLap: async () => {}, finalizeCurrentSession: async () => { await engine.flushIncompleteLap(); await engine.finalizeCurrentSession(); } }) : null;
   if (feed && completeLapStart) feed.expectCompleteLapStart();
   for (const p of packets) { const offset = offsets.get(p); if (feed) await feed.feed(p, offset); else await engine.feed(p, offset); }

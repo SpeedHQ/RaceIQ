@@ -9,6 +9,7 @@ import {
   Code2,
   FlaskConical,
   Gamepad2,
+  Gauge,
   History,
   GitCompareArrows,
   House,
@@ -32,8 +33,8 @@ import { type ReactElement, type ReactNode, useEffect, useMemo, useRef, useState
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { m } from "@/paraglide/messages";
-import { useOverlayHost } from "@/hooks/useOverlayHost";
-import { clientReleaseFeatures } from "@/lib/release-features";
+import { useOverlayHost } from "@raceiq/overlays/ui";
+import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
 import { type GameRouteFeature, supportsGameFeature } from "../lib/game-routes";
 import { isGameContextPath, replaceGameRoutePrefix } from "../lib/sidebar-navigation";
 import { ConnectionStatus } from "./ConnectionStatus";
@@ -129,6 +130,7 @@ const FEATURE_LINKS: ReadonlyArray<{
 }> = [
 
   { segment: "sessions", label: m.label_sessions, icon: History },
+  { segment: "strategy", label: m.race_plan_strategies, icon: SlidersHorizontal, feature: "strategy" },
   { segment: "compare", label: m.label_compare, icon: GitCompareArrows },
   { segment: "driver", label: m.label_driver, icon: UserRound, feature: "driver" },
   { segment: "experiments", label: m.nav_experiments, icon: FlaskConical, feature: "experiments" },
@@ -138,6 +140,21 @@ const FEATURE_LINKS: ReadonlyArray<{
   { segment: "setups", label: m.tab_setups, icon: SlidersHorizontal, feature: "setups" },
   { segment: "raw", label: m.tab_raw, icon: Binary, feature: "raw" },
 ];
+const DEV_LINKS: ReadonlyArray<{ icon: LucideIcon; label: string; segment: string }> = [
+  { segment: "state", label: "State", icon: Code2 },
+  { segment: "telemetry", label: "Native Telemetry", icon: Gauge },
+  { segment: "speech", label: "Speech", icon: MessagesSquare },
+  { segment: "e2e", label: "E2E Recordings", icon: History },
+  { segment: "import", label: "Import Dump", icon: Binary },
+  { segment: "model", label: "GT3 Model", icon: FlaskConical },
+  { segment: "travel", label: "Replay Travel", icon: GitCompareArrows },
+];
+const DEV_SPEECH_LINKS = [
+  { segment: "spotter", label: "Spotter" },
+  { segment: "race-engineer", label: "Race Engineer" },
+  { segment: "engineer-replay", label: "Engineer Replay" },
+  { segment: "event-queue", label: "Event Queue" },
+] as const;
 
 const GAME_LOGO_SRC: Readonly<Partial<Record<string, string>>> = {
   "fm-2023": "/forza-logo.svg",
@@ -149,7 +166,8 @@ const GAME_LOGO_SRC: Readonly<Partial<Record<string, string>>> = {
 
 function OverlayNavLinks({ collapsed, onClose }: { collapsed: boolean; onClose?: () => void }) {
   const overlayHostState = useOverlayHost().status?.state;
-  const gameOverlaySupported = clientReleaseFeatures.gameOverlays && overlayHostState !== undefined && overlayHostState !== "unsupported";
+  const gameOverlaysEnabled = useFeatureFlag("gameOverlays");
+  const gameOverlaySupported = gameOverlaysEnabled && overlayHostState !== undefined && overlayHostState !== "unsupported";
   return (
     <div className="min-h-0 flex-1 overflow-y-auto py-2" aria-label={m.nav_overlays()}>
       <SidebarLink collapsed={collapsed} icon={LayoutDashboard} label={m.dash_page_title()} to="/overlays/dashboards" onClick={onClose} />
@@ -291,6 +309,8 @@ export function AppSidebar({
   updateVersion,
 }: AppSidebarProps): ReactElement {
   const location = useLocation();
+  const isDevRoute = location.pathname === "/dev" || location.pathname.startsWith("/dev/");
+  const isSpeechRoute = location.pathname.startsWith("/dev/speech/");
   const navigate = useNavigate();
   const activeGame = getAllGames().find((game) => isGameContextPath(location.pathname, [game.routePrefix]));
   const showGameLinks = location.pathname === "/" || location.pathname === "/live" || location.pathname.startsWith("/live/");
@@ -363,14 +383,27 @@ export function AppSidebar({
           </>
         )}
 
-        {activeGame && (
+        {isDevRoute ? (
+          <div className="min-h-0 flex-1 overflow-y-auto py-2">
+            {DEV_LINKS.map((link) => (
+              <div key={link.segment}>
+                <SidebarLink collapsed={showCollapsed} icon={link.icon} label={link.label} to={`/dev/${link.segment}`} onClick={onClose} />
+                {link.segment === "speech" && isSpeechRoute && (
+                  <div className={showCollapsed ? "" : "pl-4"}>
+                    {DEV_SPEECH_LINKS.map((speechLink) => <SidebarLink key={speechLink.segment} collapsed={showCollapsed} icon={MessagesSquare} label={speechLink.label} to={`/dev/speech/${speechLink.segment}`} onClick={onClose} />)}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : activeGame ? (
           <div className="min-h-0 flex-1 overflow-y-auto py-2">
             <SidebarLink collapsed={showCollapsed} exact icon={House} label={m.nav_dashboard()} to={`/${activeGame.routePrefix}`} onClick={onClose} />
             {visibleFeatures.map((feature) => (
               <SidebarLink key={feature.segment} collapsed={showCollapsed} icon={feature.icon} label={feature.label()} to={`/${activeGame.routePrefix}/${feature.segment}`} onClick={onClose} />
             ))}
           </div>
-        )}
+        ) : null}
 
         <div className="mt-auto border-t border-app-border py-2 pr-2 pl-0">
           <SidebarLink collapsed={showCollapsed} icon={Radio} label={m.tab_live()} to="/live" onClick={onClose} />
@@ -378,7 +411,6 @@ export function AppSidebar({
           {updateAvailable && (
             <SidebarAction collapsed={showCollapsed} label={updateLabel} onClick={handleUpdate}>
               <RefreshCw className="size-4 text-app-accent" />
-              <span className={showCollapsed ? "sr-only" : "truncate"}>{updateLabel}</span>
             </SidebarAction>
           )}
           <SidebarAction collapsed={showCollapsed} label={m.nav_settings()} onClick={handleSettings}>

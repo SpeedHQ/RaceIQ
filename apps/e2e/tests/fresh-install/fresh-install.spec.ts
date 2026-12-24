@@ -12,6 +12,12 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/demo-lap.json.gz", (route) => route.fulfill({ json: { frames: [] } }));
 });
 
+async function advanceWizard(page: Page) {
+  const button = page.getByRole("button", { name: /^(Next|Skip for now)$/ });
+  await expect(button).toBeEnabled();
+  await button.click();
+}
+
 // A retry reuses the server process, but dashboard access is persisted separately
 // from settings. Reset both stores inside this isolated E2E data directory.
 async function resetFreshInstallState() {
@@ -91,7 +97,11 @@ test.describe
       await page.getByRole("switch", { name: "Sector blip" }).click();
       await page.getByRole("button", { name: "Next" }).click();
 
-      // Step 6: Startup (Launch on Login)
+      // Step 6: Live Engineer voice package
+      await expect(page.getByRole("heading", { name: "Optional Race Engineer voice package" })).toBeVisible();
+      await advanceWizard(page);
+
+      // Step 7: Startup (Launch on Login)
       await expect(page.getByRole("heading", { name: "Launch on Login" })).toBeVisible();
       await page.getByRole("button", { name: "Next" }).click();
 
@@ -168,9 +178,9 @@ test.describe
       await page.getByRole("group", { name: "Password protection", exact: true }).getByRole("button", { name: "Continue without a password" }).click();
       await expect(page.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
       await page.getByRole("button", { name: "Next", exact: true }).click();
-      for (const heading of ["What's your name?", "Choose the steering wheel displayed during live telemetry.", "Units", "Sound", "Launch on Login"]) {
+      for (const heading of ["What's your name?", "Choose the steering wheel displayed during live telemetry.", "Units", "Sound", "Optional Race Engineer voice package", "Launch on Login"]) {
         await expect(page.getByRole("heading", { name: heading })).toBeVisible();
-        await page.getByRole("button", { name: "Next" }).click();
+        await advanceWizard(page);
       }
       await expect(page.getByRole("heading", { name: "Storage" })).toBeVisible();
       const storageResponse = await page.request.get("/api/storage/recording-directory");
@@ -484,7 +494,7 @@ test("setup wizard applies native recording-folder choices immediately and safel
   }
   await page.goto("/onboarding?welcome=true", { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Get Started", exact: true }).click();
-  for (let step = 0; step < 6; step++) await page.getByRole("button", { name: "Next", exact: true }).click();
+  for (let step = 0; step < 7; step++) await advanceWizard(page);
   await expect(page.getByRole("heading", { name: "Storage", exact: true })).toBeVisible();
   const initialStatus = await (await page.request.get("/api/storage/recording-directory")).json() as { directory: string };
   const nestedDestination = resolve(initialStatus.directory, "raceiq");

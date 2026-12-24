@@ -1,9 +1,9 @@
 import type { RaceResult } from "@raceiq/shared/racing/results/types";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { IRacingIncidentReport } from "@raceiq/shared/racing/sessions/iracing-incidents";
-import type { ProcessingMetadata, SessionMeta, SessionRecap } from "@raceiq/shared/racing/sessions/types";
+import type { ProcessingMetadata, SessionMeta, SessionRecap, SessionRecapEvidence } from "@raceiq/shared/racing/sessions/types";
 import { client } from "../lib/rpc";
 import { rpcJson } from "../lib/rpc-json";
 import { useGameId } from "../stores/game";
@@ -63,6 +63,21 @@ export function useSessionRecap(sessionId: number | null | undefined, gameId: Ga
     },
     enabled: sessionId != null && !!gameId,
   });
+}
+
+/** The recap as soon as it is known; weather and native sector starts not stored yet are filled in once the capture is parsed. */
+export function useSessionRecapWithEvidence(sessionId: number | null | undefined, gameId: GameId | null | undefined) {
+  const { data: recap, isLoading, isError, refetch } = useSessionRecap(sessionId, gameId);
+  const { data: evidence } = useQuery({
+    queryKey: ["session-recap", sessionId ?? null, gameId ?? null, "evidence"],
+    queryFn: async () => {
+      if (sessionId == null || !gameId) throw new Error("useSessionRecapWithEvidence: sessionId and gameId are required");
+      return rpcJson<SessionRecapEvidence>(await client.api.sessions[":id"].recap.evidence.$get({ param: { id: String(sessionId) }, query: { gameId } }));
+    },
+    enabled: recap?.evidencePending === true,
+  });
+  const data = useMemo(() => recap && evidence ? { ...recap, ...evidence } : recap, [recap, evidence]);
+  return { data, isLoading, isError, refetch };
 }
 
 export function useSessionResult(sessionId: number | null | undefined, gameId: GameId | null | undefined, enabled = true) {

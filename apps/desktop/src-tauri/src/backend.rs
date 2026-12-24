@@ -1,14 +1,18 @@
 use serde::Deserialize;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::{atomic::AtomicBool, mpsc, Mutex};
-use std::time::Duration;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    mpsc, Mutex,
+};
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, Url};
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_notification::NotificationExt;
 
 #[derive(Default)]
 pub struct Backend {
@@ -19,7 +23,11 @@ pub struct Backend {
     origin: Mutex<Option<Url>>,
     pub shutdown: crate::shutdown::Shutdown,
     pub keep_running_when_closed: AtomicBool,
+    // `bun --watch` restarts the backend whenever a source file changes, even mid-shutdown.
+    watched: AtomicBool,
 }
+
+const WATCHED_SHUTDOWN_GRACE: Duration = Duration::from_secs(20);
 
 pub fn load_keep_running(app: &AppHandle) -> Result<bool, String> {
     let path = app
@@ -78,11 +86,13 @@ enum BackendMessage {
     },
     #[serde(rename = "raceiq-update-check")]
     UpdateCheck,
+    #[serde(rename = "raceiq-desktop-set", rename_all = "camelCase")]
+    DesktopSet { keep_running_when_closed: bool },
 }
 
 
 #[cfg_attr(windows, allow(unused_variables))]
-fn data_directory(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn data_directory(app: &AppHandle) -> Result<PathBuf, String> {
     // Windows shares the standalone server's data directory.
     #[cfg(windows)]
     let default = std::env::var_os("APPDATA")
@@ -121,19 +131,15 @@ pub fn origin(app: &AppHandle) -> Option<Url> {
 
 pub fn start(app: &AppHandle) -> Result<Url, String> {
     let directory = data_directory(app)?;
-    let resources = app
-        .path()
-        .resource_dir()
-        .map_err(|error| error.to_string())?
-        .join("backend");
-    // Tauri dev can use the existing compiled output. Packaged apps use resources only.
-    let executable = if cfg!(windows) { "raceiq.exe" } else { "raceiq" };
-    let resources = if cfg!(debug_assertions) && !resources.join(executable).exists() {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../dist")
-    } else {
-        resources
+    let dev_url = dev_dashboard_url()?;
+    let dump_game = desktop_dump_game();
+    let mut command = match &dev_url {
+        Some(_) => watched_source_backend(dump_game.is_some()),
+        None => compiled_backend(app)?,
     };
+    append_dump_args(&mut command, dump_game.as_deref());
     let state = app.state::<Backend>();
+    state.watched.store(dev_url.is_some(), Ordering::SeqCst);
     let mut owned_child = state.child.lock().map_err(|_| "Backend lock poisoned")?;
     if state.shutdown.is_started() {
         return Err("Launch cancelled".into());
@@ -144,11 +150,9 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
         .filter(|port| *port != 0);
     let (reserved_port, server_port) = reserve_server_port(preferred_port)?;
     drop(reserved_port);
-    let mut command = Command::new(resources.join(executable));
     command
-        .current_dir(&resources)
         .env("RACEIQ_DESKTOP", "1")
-        .env("DATA_DIR", directory)
+        .env("DATA_DIR", &directory)
         .env("SERVER_PORT", server_port.to_string())
         .env_remove("RACEIQ_DISABLE_IN_APP_UPDATE")
         .env_remove("RACEIQ_TEST_MODE")
@@ -175,6 +179,7 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
     *owned_child = Some(child);
     drop(owned_child);
     *state.stdin.lock().map_err(|_| "Backend lock poisoned")? = Some(stdin);
+    send_desktop_prefs(app);
     let (send, receive) = mpsc::channel();
     let reader_app = app.clone();
     std::thread::spawn(move || {
@@ -185,6 +190,11 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
                     protocol_version,
                     url,
                 }) => {
+                    // A watched backend reports readiness again after each restart.
+                    if ready_seen {
+                        send_desktop_prefs(&reader_app);
+                    }
+                    let url = dev_url.as_ref().map_or(url, Url::to_string);
                     // Overlay windows take their origin only from this validated record.
                     if protocol_version == 1 {
                         if let Ok(url) = validate_url(&url) {
@@ -201,19 +211,28 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
                     version,
                 }) => crate::updater::install_requested(&reader_app, protocol_version, version),
                 Ok(BackendMessage::UpdateCheck) => crate::updater::check_requested(&reader_app),
+                Ok(BackendMessage::DesktopSet {
+                    keep_running_when_closed,
+                }) => set_keep_running(&reader_app, keep_running_when_closed),
                 Err(_) if ready_seen && line.starts_with('{') => {
                     if let Some(record) = crate::overlay::parse_record(&line) {
                         crate::overlay::handle_record(&reader_app, record);
                         continue;
                     }
                 }
-                Err(_) => {}
+                Err(_) => {
+                    if cfg!(debug_assertions) {
+                        println!("{line}");
+                    }
+                }
             }
         }
     });
+    let log_path = directory.join("raceiq.log");
     std::thread::spawn(move || {
         for line in BufReader::new(stderr).lines().map_while(Result::ok) {
             eprintln!("{line}");
+            append_backend_stderr(&log_path, &line);
         }
     });
     let (protocol_version, url) =
@@ -230,6 +249,64 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
     validate_url(&url)
 }
 
+/// `bun run dev:tauri` serves the dashboard from Vite so the debug host gets hot reload.
+fn dev_dashboard_url() -> Result<Option<Url>, String> {
+    if !cfg!(debug_assertions) {
+        return Ok(None);
+    }
+    std::env::var("RACEIQ_DESKTOP_DEV_URL")
+        .ok()
+        .map(|value| validate_url(&value))
+        .transpose()
+}
+
+fn desktop_dump_game() -> Option<String> {
+    std::env::var("RACEIQ_DESKTOP_DUMP_GAME")
+        .ok()
+        .map(|game| game.trim().to_string())
+        .filter(|game| !game.is_empty())
+}
+
+fn append_dump_args(command: &mut Command, dump_game: Option<&str>) {
+    if let Some(game) = dump_game {
+        command.arg(format!("--record={game}")).arg("--dump-only");
+    }
+}
+
+fn watched_source_backend(dump_mode: bool) -> Command {
+    let mut command = Command::new("bun");
+    let mut args = vec!["--env-file=.env.development"];
+    if !dump_mode {
+        args.push("--watch");
+    }
+    args.extend(["run", "apps/backend/src/index.ts"]);
+    command
+        .args(args)
+        .current_dir(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.."));
+    if let Ok(onboarding) = std::env::var("RACEIQ_DESKTOP_DEV_ONBOARDING") {
+        command.args(["--onboarding", &onboarding]);
+    }
+    command
+}
+
+fn compiled_backend(app: &AppHandle) -> Result<Command, String> {
+    let resources = app
+        .path()
+        .resource_dir()
+        .map_err(|error| error.to_string())?
+        .join("backend");
+    // Tauri dev can use the existing compiled output. Packaged apps use resources only.
+    let executable = if cfg!(windows) { "raceiq.exe" } else { "raceiq" };
+    let resources = if cfg!(debug_assertions) && !resources.join(executable).exists() {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../dist")
+    } else {
+        resources
+    };
+    let mut command = Command::new(resources.join(executable));
+    command.current_dir(&resources);
+    Ok(command)
+}
+
 /// Writes one JSON line to the backend's stdin, the host-to-backend half of the update protocol.
 pub fn send(app: &AppHandle, message: &serde_json::Value) -> Result<(), String> {
     let state = app.state::<Backend>();
@@ -238,6 +315,30 @@ pub fn send(app: &AppHandle, message: &serde_json::Value) -> Result<(), String> 
     writeln!(stdin, "{message}")
         .and_then(|()| stdin.flush())
         .map_err(|error| error.to_string())
+}
+
+fn send_desktop_prefs(app: &AppHandle) {
+    let keep_running_when_closed = app
+        .state::<Backend>()
+        .keep_running_when_closed
+        .load(Ordering::SeqCst);
+    let message = serde_json::json!({
+        "type": "raceiq-desktop-prefs",
+        "keepRunningWhenClosed": keep_running_when_closed,
+    });
+    if let Err(error) = send(app, &message) {
+        eprintln!("Unable to send desktop preferences: {error}");
+    }
+}
+
+pub fn set_keep_running(app: &AppHandle, enabled: bool) {
+    app.state::<Backend>()
+        .keep_running_when_closed
+        .store(enabled, Ordering::SeqCst);
+    if let Err(error) = save_keep_running(app, enabled) {
+        eprintln!("Unable to save desktop close preference: {error}");
+    }
+    send_desktop_prefs(app);
 }
 
 pub(crate) fn validate_url(value: &str) -> Result<Url, String> {
@@ -257,6 +358,7 @@ pub(crate) fn validate_url(value: &str) -> Result<Url, String> {
 }
 
 pub fn monitor(app: &AppHandle) {
+    let mut polls: u32 = 0;
     loop {
         let state = app.state::<Backend>();
         if state.shutdown.is_started() {
@@ -269,8 +371,25 @@ pub fn monitor(app: &AppHandle) {
         });
         if let Some(status) = exited {
             crate::overlay::close_all(app);
-            report_failure(app, &format!("Telemetry backend stopped unexpectedly ({status}). Restart RaceIQ; your saved recordings remain in its data directory."));
+            if !app.state::<Backend>().shutdown.is_started() {
+                let language = crate::i18n::language(app);
+                if let Err(error) = app
+                    .notification()
+                    .builder()
+                    .title(crate::i18n::message(&language, "desktop_crash_notification_title", &[]))
+                    .body(crate::i18n::message(&language, "desktop_crash_notification_body", &[]))
+                    .show()
+                {
+                    eprintln!("Unable to show crash notification: {error}");
+                }
+                let status = status.to_string();
+                report_failure(app, &crate::i18n::message(&language, "desktop_crash_dialog_message", &[("status", &status)]));
+            }
             return;
+        }
+        polls = polls.wrapping_add(1);
+        if polls % crate::page_recovery::CHECK_EVERY_POLLS == 0 {
+            crate::page_recovery::reload_failed_pages(app);
         }
         std::thread::sleep(Duration::from_millis(500));
     }
@@ -281,9 +400,10 @@ pub fn report_failure(app: &AppHandle, message: &str) {
         return;
     }
     eprintln!("RaceIQ could not continue: {message}");
+    let language = crate::i18n::language(app);
     app.dialog()
         .message(message)
-        .title("RaceIQ could not continue")
+        .title(crate::i18n::message(&language, "desktop_failure_dialog_title", &[]))
         .blocking_show();
     app.exit(1);
 }
@@ -310,12 +430,54 @@ pub fn stop(app: &AppHandle) -> Result<(), String> {
             #[cfg(unix)]
             request_graceful_exit(&child)?;
         }
-        let status = child.wait().map_err(|error| error.to_string())?;
+        let status = if app.state::<Backend>().watched.load(Ordering::SeqCst) {
+            match wait_for_watched_exit(&mut child)? {
+                Some(status) => status,
+                None => return Ok(()),
+            }
+        } else {
+            child.wait().map_err(|error| error.to_string())?
+        };
         if !status.success() {
             return Err(format!("Backend exited with {status}"));
         }
     }
     Ok(())
+}
+
+/// Dev only: edits during the graceful drain make `bun --watch` boot the backend again, so the host
+/// would wait forever and silently ignore overlay records while it does.
+fn wait_for_watched_exit(child: &mut Child) -> Result<Option<std::process::ExitStatus>, String> {
+    let deadline = Instant::now() + WATCHED_SHUTDOWN_GRACE;
+    while Instant::now() < deadline {
+        if let Some(status) = child.try_wait().map_err(|error| error.to_string())? {
+            return Ok(Some(status));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    eprintln!("RaceIQ: watched dev backend still running after {WATCHED_SHUTDOWN_GRACE:?}; terminating it");
+    #[cfg(windows)]
+    let _ = Command::new("taskkill")
+        .args(["/PID", &child.id().to_string(), "/T", "/F"])
+        .creation_flags(0x0800_0000)
+        .status();
+    #[cfg(not(windows))]
+    let _ = child.kill();
+    child.wait().map_err(|error| error.to_string())?;
+    Ok(None)
+}
+
+// The backend's logger writes only to stdout and raceiq.log, so stderr carries what it
+// cannot log itself, such as Bun crash reports. A GUI app has no console to show it.
+// Open per line: a held handle would block the backend's log rotation rename on Windows.
+fn append_backend_stderr(log_path: &Path, line: &str) {
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log_path)
+    {
+        let _ = writeln!(file, "ERROR [raceiq] [Backend/stderr] {line}");
+    }
 }
 
 #[cfg(unix)]
@@ -330,7 +492,35 @@ fn request_graceful_exit(child: &Child) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{reserve_server_port, validate_url};
+    use super::{append_backend_stderr, append_dump_args, reserve_server_port, validate_url, watched_source_backend, BackendMessage};
+
+    #[test]
+    fn appends_backend_stderr_after_existing_log_lines() {
+        let dir = std::env::temp_dir().join(format!("raceiq-stderr-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let log = dir.join("raceiq.log");
+        std::fs::write(&log, "INFO [raceiq] [UDP] Listener stopped\n").expect("seed log");
+        append_backend_stderr(&log, "panic(main thread): Segmentation fault");
+        let text = std::fs::read_to_string(&log).expect("read log");
+        std::fs::remove_dir_all(&dir).expect("cleanup");
+        assert_eq!(
+            text,
+            "INFO [raceiq] [UDP] Listener stopped\nERROR [raceiq] [Backend/stderr] panic(main thread): Segmentation fault\n"
+        );
+    }
+
+    #[test]
+    fn parses_the_desktop_set_record() {
+        let message: BackendMessage =
+            serde_json::from_str(r#"{"type":"raceiq-desktop-set","keepRunningWhenClosed":true}"#)
+                .expect("record parses");
+        assert!(matches!(
+            message,
+            BackendMessage::DesktopSet {
+                keep_running_when_closed: true
+            }
+        ));
+    }
 
     #[test]
     fn reserves_concrete_ephemeral_port_for_backend() {
@@ -340,6 +530,34 @@ mod tests {
             listener.local_addr().expect("listener address").port(),
             port
         );
+    }
+
+    #[test]
+    fn dump_mode_disables_watch_and_passes_record_args() {
+        let dump_args: Vec<String> = watched_source_backend(true)
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert!(!dump_args.iter().any(|arg| arg == "--watch"));
+        assert!(!dump_args.iter().any(|arg| arg == "--dump-only"));
+        let mut command = std::process::Command::new("bun");
+        append_dump_args(&mut command, Some("lmu"));
+        let recorded_args: Vec<String> = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(recorded_args.iter().filter(|arg| *arg == "--record=lmu").count(), 1);
+        assert_eq!(recorded_args.iter().filter(|arg| *arg == "--dump-only").count(), 1);
+        let normal_args: Vec<String> = watched_source_backend(false)
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert!(normal_args.iter().any(|arg| arg == "--watch"));
+        let mut normal_command = std::process::Command::new("bun");
+        append_dump_args(&mut normal_command, None);
+        assert!(!normal_command
+            .get_args()
+            .any(|arg| arg == "--dump-only"));
     }
 
     #[test]

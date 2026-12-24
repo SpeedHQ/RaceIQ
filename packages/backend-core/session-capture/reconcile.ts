@@ -23,8 +23,11 @@ export interface StaleSessionReplayResult {
   errors: StaleSessionReplayError[];
 }
 
-/** Replay every stale session once through the full pipeline; see `staleSessionCondition` for what stale means. */
-export async function replayStaleSessions(onReprocessed?: (reprocessed: ReprocessResult) => void): Promise<StaleSessionReplayResult> {
+/** Replay stale sessions once through the full pipeline, optionally bounded by the startup session ID. */
+export async function replayStaleSessions(
+  onReprocessed?: (reprocessed: ReprocessResult) => void,
+  throughSessionId?: number,
+): Promise<StaleSessionReplayResult> {
   const result: StaleSessionReplayResult = {
     scanned: 0,
     reprocessed: 0,
@@ -40,7 +43,7 @@ export async function replayStaleSessions(onReprocessed?: (reprocessed: Reproces
     game.createLapDetector({ db: new CapturingDbAdapter(), logger }).detectorId))];
   let afterId = 0;
   while (true) {
-    const page = await selectStaleSessionRows(detectorIds, gameIds, { afterId, limit: SESSION_PAGE_SIZE });
+    const page = await selectStaleSessionRows(detectorIds, gameIds, { afterId, limit: SESSION_PAGE_SIZE, throughSessionId });
     if (page.length === 0) break;
     for (const row of page) {
       afterId = row.id;
@@ -62,7 +65,7 @@ async function replayStaleSession(
       result.deferred++;
       return;
     }
-    const reprocessed = await reprocessSession(id);
+    const reprocessed = await reprocessSession(id, { preserveCurrentStrategy: true });
     result.reprocessed++;
     onReprocessed?.(reprocessed);
   } catch (error) {

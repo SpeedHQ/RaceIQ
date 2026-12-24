@@ -6,15 +6,48 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LiveProjection } from "@raceiq/telemetry-core/telemetry/live-projector";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 
-function socket(send: (value: string) => void = () => {}) {
+function socket(send: (value: string) => void = () => {}, radioSink = false) {
   const sent: string[] = [];
-  return { data: { createdAt: Date.now(), devTelemetrySubscribed: false } satisfies WSData, sent, send: (value: string) => { sent.push(value); send(value); }, close() {} } as unknown as ServerWebSocket<WSData> & { sent: string[] };
+  return { data: { createdAt: Date.now(), devTelemetrySubscribed: false, radioSink } satisfies WSData, sent, send: (value: string) => { sent.push(value); send(value); }, close() {} } as unknown as ServerWebSocket<WSData> & { sent: string[] };
 }
 
 const schema = { type: "telemetry-schema", protocolVersion: 1, schemaId: "schema-1", simulator: "iracing", catalogVersion: "catalog", catalogHash: "hash", catalogSchemaVersion: "1", parserVersion: "parser", resolverVersion: "resolver", derivationVersion: "derivation", definitions: [] } as const satisfies NonNullable<LiveProjection["schema"]>;
 const frame = { type: "telemetry-frame", protocolVersion: 1, schemaId: schema.schemaId, streamId: "stream-1", sessionId: 1, sequence: 1, observedAt: { domain: "session", milliseconds: 1 }, receivedAtMs: 1, values: [], context: {} } as const satisfies NonNullable<LiveProjection["frame"]>;
 
 describe("WebSocketManager controls", () => {
+  test("publishes LMU context separately, throttles active snapshots, and sends the cache to new clients", () => {
+    const manager = new WebSocketManager();
+    const client = socket();
+    const clock = spyOn(Date, "now").mockReturnValue(10_000);
+    const context = {
+      schemaVersion: 1 as const,
+      key: { sessionKey: "session", captureSequence: "1", frameTime: { domain: "wall-clock" as const, milliseconds: 10_000 } },
+      playerVehicleId: 42,
+      status: "active" as const,
+      supplemental: [],
+    };
+    try {
+      manager.addClient(client);
+      client.sent.length = 0;
+      manager.publishLmuContext(context);
+      manager.publishLmuContext({ ...context, key: { ...context.key, captureSequence: "2" } });
+      expect(client.sent.map((value) => JSON.parse(value).type)).toEqual(["lmu-context"]);
+      expect(client.sent.map((value) => JSON.parse(value).lmu.key.captureSequence)).toEqual(["1"]);
+
+      const late = socket();
+      manager.addClient(late);
+      expect(late.sent.map((value) => JSON.parse(value).type)).toEqual(["lmu-context"]);
+      manager.removeClient(late);
+
+      clock.mockReturnValue(10_100);
+      manager.publishLmuContext({ ...context, key: { ...context.key, captureSequence: "3" }, status: "unavailable", playerVehicleId: null });
+      expect(client.sent.map((value) => JSON.parse(value).type)).toEqual(["lmu-context", "lmu-context"]);
+    } finally {
+      clock.mockRestore();
+      manager.removeClient(client);
+    }
+  });
+
   test("reconnect retains opaque capture epochs and terminal failure without stale rollback", () => {
     const manager = new WebSocketManager();
     const first = "8f1d24ca-6723-46fc-9346-7348693dbf27", current = "03f6c80c-a1d4-4381-bab3-5bdb6bb05ceb";
@@ -69,6 +102,35 @@ describe("WebSocketManager controls", () => {
     expect(manager.connectedClients).toBe(0);
   });
 
+  test("voice line reaches next client after the first client's send fails", () => {
+    const manager = new WebSocketManager();
+    const broken = socket(() => { throw new Error("socket closed"); }, true);
+    const healthy = socket(() => {}, true);
+    manager.addClient(broken);
+    manager.addClient(healthy);
+
+    manager.broadcastNotification({ type: "live-engineer-voice-line", deliveryId: "d1" });
+    manager.broadcastNotification({ type: "live-engineer-voice-line", deliveryId: "d2" });
+
+    expect(manager.connectedClients).toBe(1);
+    expect(healthy.sent.filter((value) => value.includes("live-engineer-voice-line"))).toHaveLength(2);
+  });
+
+  test("voice line skips clients that cannot play radio audio", () => {
+    const manager = new WebSocketManager();
+    const overlay = socket();
+    const radio = socket(() => {}, true);
+    manager.addClient(overlay);
+    manager.addClient(radio);
+
+    manager.broadcastNotification({ type: "live-engineer-voice-line", deliveryId: "d1" });
+    manager.removeClient(radio);
+    manager.broadcastNotification({ type: "live-engineer-voice-line", deliveryId: "d2" });
+
+    expect(overlay.sent.some((value) => value.includes("live-engineer-voice-line"))).toBe(false);
+    expect(radio.sent.filter((value) => value.includes("live-engineer-voice-line"))).toHaveLength(1);
+  });
+
   test("ignores duplicate disconnect callbacks", () => {
     const manager = new WebSocketManager();
     const ws = socket();
@@ -120,6 +182,32 @@ describe("WebSocketManager controls", () => {
       manager.removeClient(debug);
       clock.mockRestore();
     }
+  });
+
+  test("sends dev pipeline events only to dev-events subscribers, filtered and bigint-safe", () => {
+    const manager = new WebSocketManager();
+    const ordinary = socket();
+    const debug = socket();
+    manager.addClient(ordinary);
+    manager.addClient(debug);
+    const event = (over: Record<string, unknown>) => ({ id: "1", source: "race-engineer" as const, type: "t", durable: false, sessionId: 1, lap: 2, createdAt: "now", payload: {}, ...over });
+    manager.broadcastDevEvent(event({}));
+    expect(debug.sent).toEqual([]);
+    manager.handleMessage(debug, JSON.stringify({ type: "subscribe", channel: "dev-events" }));
+    expect(JSON.parse(debug.sent.pop()!)).toEqual({ type: "subscription", channel: "dev-events", subscribed: true });
+    manager.broadcastDevEvent(event({ payload: { events: [] } }));
+    expect(debug.sent).toEqual([]);
+    manager.broadcastDevEvent(event({ id: "2", payload: { events: [1], semanticFrame: { a: 1 }, big: 5n } }));
+    manager.broadcastDevEvent(event({ id: "3", durable: true, payload: { events: [] } }));
+    expect(debug.sent.map((value) => JSON.parse(value))).toEqual([
+      { type: "dev-pipeline-event", event: event({ id: "2", payload: { events: [1], big: 5 } }) },
+      { type: "dev-pipeline-event", event: event({ id: "3", durable: true, payload: { events: [] } }) },
+    ]);
+    expect(ordinary.sent).toEqual([]);
+    manager.handleMessage(debug, JSON.stringify({ type: "unsubscribe", channel: "dev-events" }));
+    debug.sent.length = 0;
+    manager.broadcastDevEvent(event({}));
+    expect(debug.sent).toEqual([]);
   });
 
   test("drops failed dev subscribers without leaving snapshot demand", () => {
@@ -250,15 +338,14 @@ test("Raw telemetry is opt-in and releases demand after closing the page", () =>
 });
 
 
-test("AMS2 idle frames expire for existing and reconnecting clients and resume with the same schema", () => {
+test("idle frames expire for existing and reconnecting clients and resume with the same schema", () => {
   const clock = spyOn(Date, "now");
   const manager = new WebSocketManager();
   const existing = socket(); const reconnecting = socket();
   try {
     clock.mockReturnValue(10000);
-    const ams2Schema = { ...schema, simulator: "ams2" as const };
     manager.setSessionLapsProvider(() => [{ id: 42 }] as unknown as import("@raceiq/shared/racing/sessions/types").LapMeta[]);
-    manager.publishTelemetry({ schema: ams2Schema, frame });
+    manager.publishTelemetry({ schema, frame });
     manager.addClient(existing);
     existing.sent.length = 0;
     clock.mockReturnValue(14999);

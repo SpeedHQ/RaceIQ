@@ -22,23 +22,37 @@ export interface F1GridEntry {
   driverId: number;
   teamId: number;
   name: string;
+  carIndex?: number;
+  classId?: string;
+  className?: string;
+  classPosition?: number;
+  isPlayer?: boolean;
+  connected?: boolean;
+  currentLapNum?: number;
+  completedLapNumber?: number;
+  completionSourceSequence?: number;
+  lapValidBitFlags?: number;
+  lastLapValid?: boolean;
   currentLapTime: number;
   lastLapTime: number;
   bestLapTime: number;
   gapToLeader: number;
   gapToCarAhead: number;
   pitStatus: number;
+  pitState?: "out" | "pit_lane" | "in_pit";
   numPitStops: number;
   tyreCompound: string;
   tyreAge: number;
   penalties: number;
-  // Sector times from session history (seconds, 0 if unavailable)
   bestS1: number;
   bestS2: number;
   bestS3: number;
   lastS1: number;
   lastS2: number;
   lastS3: number;
+  posX?: number; posY?: number; posZ?: number;
+  velX?: number; velY?: number; velZ?: number;
+  yaw?: number; speed?: number;
 }
 
 export interface F1CarTelemetry2Data {
@@ -50,6 +64,21 @@ export interface F1CarTelemetry2Data {
   overtakeActivationDistance: number; // metres
   regulations2026: boolean; // wire format 2026 also carries pre-2026 cars
   drivingWrongWay: boolean;
+}
+
+export interface F1WeatherForecastSample {
+  sessionType: number;
+  timeOffsetMinutes: number;
+  /** 0 = clear, 1 = light cloud, 2 = overcast, 3 = light rain, 4 = heavy rain, 5 = storm. */
+  weather: number;
+  trackTemperature: number;
+  /** 0 = up, 1 = down, 2 = no change. */
+  trackTemperatureChange: number;
+  airTemperature: number;
+  /** 0 = up, 1 = down, 2 = no change. */
+  airTemperatureChange: number;
+  /** 0-100. */
+  rainPercentage: number;
 }
 
 export interface F1ExtendedData {
@@ -67,10 +96,18 @@ export interface F1ExtendedData {
   tyreCompound: string;
   tyreVisualCompound: number;
   tyreAge: number;
+  isSpectating?: boolean;
+  playerCarIndex?: number;
+  playerFormulaClassId?: string;
+  playerCurrentLapValid?: boolean;
+  playerPitStatus?: "out" | "pit_lane" | "in_pit";
+  flagStatus?: "invalid" | "none" | "green" | "blue" | "yellow" | "red";
+  weatherType?: string;
   weather: number;
   trackTemperature: number;
   airTemperature: number;
   rainPercentage: number;
+  weatherForecastSamples?: F1WeatherForecastSample[];
   sessionType: string;
   totalLaps: number;
   currentSector: number; // 0=S1, 1=S2, 2=S3
@@ -144,6 +181,8 @@ export interface F1ExtendedData {
   engineICEWear?: number;
   engineMGUKWear?: number;
   engineTCWear?: number;
+  engineBlown?: boolean;
+  engineSeized?: boolean;
   // Extended CarTelemetry fields
   tyresInnerTempFL?: number;
   tyresInnerTempFR?: number;

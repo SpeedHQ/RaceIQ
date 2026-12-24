@@ -10,7 +10,7 @@ const queryInventory = {
   tasks: [
     ...Object.keys(JSON.parse(readFileSync(resolve(root, "apps/e2e/turbo.json"), "utf8")).tasks as object)
       .map((task) => `raceiq-e2e#${task}`),
-    ...["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse", "settings", "setups"].map((owner) => `@raceiq/${owner}#e2e:impact`),
+    ...["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse", "settings", "setups", "overlays"].map((owner) => `@raceiq/${owner}#e2e:impact`),
     "@raceiq/backend#bench:replay",
   ].map((taskId) => ({ taskId, directory: ".", inputs: { "packages/tooling/i18n/check-message-keys.ts": "hash" }, dependencies: [] })),
 };
@@ -77,7 +77,7 @@ describe("affected verification selector", () => {
     expect(process.exitCode).toBe(0);
     const selection = JSON.parse(process.stdout.toString());
     expect(selection.mode).toBe("full");
-    expect(selection.browserMatrix.filter((row: { serverSet: string }) => row.serverSet !== "seeded")).toHaveLength(3);
+    expect(selection.browserMatrix.filter((row: { serverSet: string }) => row.serverSet !== "seeded")).toHaveLength(4);
     const seededRows = selection.browserMatrix.filter((row: { serverSet: string }) => row.serverSet === "seeded");
     const { seconds, targetSecondsPerShard, maxShards } = JSON.parse(readFileSync(resolve(root, "packages/tooling/ci/e2e-project-timings.json"), "utf8"));
     const total = (Object.values(seconds) as number[]).reduce((sum, value) => sum + value, 0);
@@ -301,6 +301,8 @@ describe("affected verification selector", () => {
       if (stat.isSymbolicLink()) symlinkSync(readlinkSync(source), destination);
       // Ownership checks need artifact paths and changed hashes, not large session payloads.
       else if (path.endsWith(".bin.gz")) writeFileSync(destination, Buffer.from([0]));
+      // Windows checkouts may use CRLF; lockfile scenarios match multi-line LF text.
+      else if (path === "bun.lock") writeFileSync(destination, readFileSync(source, "utf8").replaceAll("\r\n", "\n"));
       else copyFileSync(source, destination);
     }
       symlinkSync(resolve(root, "node_modules"), resolve(fixture, "node_modules"), "junction");
@@ -329,23 +331,25 @@ describe("affected verification selector", () => {
       expect(docs.expected.test).toBe(true);
     });
 
-    const editLockfile = (lockEdit: (lock: string) => string, manifest = true) => {
+    const editLockfile = (lockEdit: (lock: string, version: string) => string, manifest = true) => {
       const lockPath = resolve(fixture, "bun.lock");
       const manifestPath = resolve(fixture, "packages/capture-formats/package.json");
       const [lock, pkg] = [readFileSync(lockPath, "utf8"), readFileSync(manifestPath, "utf8")];
+      const version = lock.match(/"zod": \["zod@([^"]+)"/)?.[1];
+      if (!version) throw new Error("fixture lockfile missing zod");
       return selectChanges(() => {
-        writeFileSync(lockPath, lockEdit(lock));
-        if (manifest) writeFileSync(manifestPath, pkg.replace('"dependencies": {', '"dependencies": {\n    "effect": "4.1.5",'));
+        writeFileSync(lockPath, lockEdit(lock, version));
+        if (manifest) writeFileSync(manifestPath, pkg.replace('"dependencies": {', `"dependencies": {\n    "zod": "^${version}",`));
       }, () => {
         writeFileSync(lockPath, lock);
         writeFileSync(manifestPath, pkg);
       });
     };
-    const addCaptureFormatsEffect = (lock: string) =>
-      lock.replace('"name": "@raceiq/capture-formats",\n      "dependencies": {', '"name": "@raceiq/capture-formats",\n      "dependencies": {\n        "effect": "4.1.5",');
+    const addCaptureFormatsZod = (lock: string, version: string) =>
+      lock.replace('"name": "@raceiq/capture-formats",\n      "dependencies": {', `"name": "@raceiq/capture-formats",\n      "dependencies": {\n        "zod": "^${version}",`);
 
     scenario("a lockfile edit matching a changed manifest selects what the manifest edit alone selects", () => {
-      const withLockfile = editLockfile(addCaptureFormatsEffect);
+      const withLockfile = editLockfile(addCaptureFormatsZod);
       assertAffected(withLockfile);
       const manifestOnly = editLockfile((lock) => lock);
       // Desktop packaging hashes bun.lock directly, so only the desktop job may differ.
@@ -373,9 +377,54 @@ describe("affected verification selector", () => {
     });
 
     scenario("lockfile edits a manifest does not explain select the full inventory", () => {
-      expect(editLockfile(addCaptureFormatsEffect, false).reason).toBe("verification contract changed: bun.lock");
-      const resolved = editLockfile((lock) => addCaptureFormatsEffect(lock).replace(/("effect": \["effect@4\.1\.5", "", \{\}, ")sha512-/, "$1sha512-X"));
+      expect(editLockfile(addCaptureFormatsZod, false).reason).toBe("verification contract changed: bun.lock");
+      const resolved = editLockfile((lock, version) => addCaptureFormatsZod(lock, version).replace(
+        `"zod": ["zod@${version}", "", {}, "sha512-`,
+        `"zod": ["zod@${version}", "", {}, "sha512-X`,
+      ));
       expect(resolved.reason).toBe("verification contract changed: bun.lock");
+    });
+
+    const editDesktopLockfile = (pattern: RegExp) => {
+      const lockPath = resolve(fixture, "bun.lock");
+      const manifestPath = resolve(fixture, "apps/desktop/package.json");
+      const [lock, pkg] = [readFileSync(lockPath, "utf8"), readFileSync(manifestPath, "utf8")];
+      const edited = lock.replace(pattern, "$1X");
+      expect(edited).not.toBe(lock);
+      return selectChanges(() => {
+        writeFileSync(lockPath, edited);
+        writeFileSync(manifestPath, `${pkg}\n`);
+      }, () => {
+        writeFileSync(lockPath, lock);
+        writeFileSync(manifestPath, pkg);
+      });
+    };
+
+    scenario("an upgrade installed only for workspaces whose manifests changed stays affected", () => {
+      assertAffected(editDesktopLockfile(/("@tauri-apps\/cli": \["@tauri-apps\/cli@[^"]+", [^\n]*?"sha512-)/));
+    });
+
+    scenario("an upgrade of a package other workspaces also install selects the full inventory", () => {
+      expect(editDesktopLockfile(/("detect-libc": \["detect-libc@[^"]+", "", \{\}, "sha512-)/).reason)
+        .toBe("verification contract changed: bun.lock");
+    });
+
+    const addGithubFile = (path: string) => {
+      const target = resolve(fixture, path);
+      return selectChanges(() => {
+        mkdirSync(dirname(target), { recursive: true });
+        writeFileSync(target, "name: fixture\n");
+      }, () => rmSync(target));
+    };
+
+    scenario(".github files outside the verification workflows do not select the full inventory", () => {
+      assertAffected(addGithubFile(".github/pull_request_template.md"));
+      assertAffected(addGithubFile(".github/workflows/cla-notice.yml"));
+    });
+
+    scenario("verification workflow edits select the full inventory", () => {
+      expect(addGithubFile(".github/workflows/build-test.yml").reason)
+        .toBe("verification contract changed: .github/workflows/build-test.yml");
     });
 
     scenario("a package markdown edit does not select browser or build work", () => {
@@ -422,7 +471,8 @@ describe("affected verification selector", () => {
         expect(projects(shared).has(project), project).toBe(true);
       }
       expect(shared.nativeWebgpu).toBe(true);
-      expect(shared.browserMatrix.filter((row: { serverSet: string }) => row.serverSet === "seeded")).toHaveLength(7);
+      const { maxShards } = JSON.parse(readFileSync(resolve(root, "packages/tooling/ci/e2e-project-timings.json"), "utf8"));
+      expect(shared.browserMatrix.filter((row: { serverSet: string }) => row.serverSet === "seeded")).toHaveLength(maxShards);
     });
 
     scenario("a stale timing table fails planning instead of guessing", () => {

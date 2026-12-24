@@ -1,0 +1,14 @@
+{
+  "game": "ac-evo",
+  "session": "2026-12-22T16-07-04-646Z-e1e3570e-445e-427e-a998-19c538a8912f",
+  "startMs": 1797955623667,
+  "slices": [
+    {
+      "file": "car-alongside-416-426.capture.gz",
+      "sha256": "df46f686ac243b498d6c463f5f3dc44cc7e9468e1d832903e9bab0c0fa854483",
+      "source": "a9656ea1-a063-4e0f-8162-3f9ab53ff2bb.bin",
+      "byteStart": 57894894,
+      "byteEnd": 59808918
+    }
+  ]
+}

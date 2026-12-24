@@ -1,7 +1,6 @@
 import { Button, Input, Label, useSaveSettings, useSettings } from "../../bindings";
 import { useSettingsHost } from "../../host";
 import { useEffect, useState } from "react";
-import { IRacingConnection } from "./IRacingConnection";
 
 export function ConnectionSection() {
   const { m } = useSettingsHost();
@@ -183,7 +182,6 @@ export function ConnectionSection() {
           </div>
         )}
       </div>
-      <IRacingConnection />
     </section>
   );
 }

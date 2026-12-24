@@ -1,6 +1,7 @@
 import { describe, test, expect } from "bun:test";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { detectSessionBoundary, type SessionSnapshot } from "@raceiq/telemetry-core/processor/boundaries";
+import { F1_2025_LAP_DETECTOR_POLICY } from "@raceiq/game-f1-2025/lap-policy";
 
 function pkt(overrides: Partial<TelemetryPacket> = {}): TelemetryPacket {
   return {
@@ -113,4 +114,27 @@ describe("detectSessionBoundary — LMU string identity", () => {
   });
 });
 
+describe("detectSessionBoundary — F1 lap number reset", () => {
+  const session: SessionSnapshot = { ...SESSION, sessionUID: "abc" };
+  const back = (values: Partial<TelemetryPacket> = {}) => pkt({ gameId: "f1-2025", sessionUID: "abc", LapNumber: 1, ...values });
+  const detect = (snapshot: SessionSnapshot, packet: TelemetryPacket) =>
+    detectSessionBoundary(snapshot, 5, 2000, NOW, packet, NOW, F1_2025_LAP_DETECTOR_POLICY);
 
+  test("same sessionUID continues the session", () => {
+    expect(detect(session, back())).toBeNull();
+  });
+
+  test("same sessionUID still reports car and track changes", () => {
+    expect(detect(session, back({ carId: "changed-car" }))).toBe("car-changed");
+    expect(detect(session, back({ trackId: "changed-track" }))).toBe("track-changed");
+  });
+
+  test("zero or missing sessionUID is a lap-number reset", () => {
+    expect(detect({ ...SESSION, sessionUID: "0" }, back({ sessionUID: "0" }))).toBe("lap-number-reset");
+    expect(detect(SESSION, back({ sessionUID: undefined }))).toBe("lap-number-reset");
+  });
+
+  test("same sessionUID without the F1 policy is a lap-number reset", () => {
+    expect(detectSessionBoundary(session, 5, 2000, NOW, back(), NOW)).toBe("lap-number-reset");
+  });
+});

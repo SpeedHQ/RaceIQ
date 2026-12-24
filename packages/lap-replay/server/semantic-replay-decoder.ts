@@ -1,4 +1,5 @@
 import { getGame } from "@raceiq/shared/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { runInsightScanWithCoverage } from "@raceiq/analysis-core/racing/analysis/laps/insights/scan";
 import { processLap, restoreFrameIndices } from "@raceiq/analysis-core/racing/analysis/laps/insights/process";
@@ -53,25 +54,6 @@ interface SemanticMetadataInput {
 
 const timestampMilliseconds = (timestamp: { domain: string; milliseconds?: number; nanoseconds?: bigint }) =>
   timestamp.domain === "monotonic" ? Number(timestamp.nanoseconds ?? 0n) / 1_000_000 : timestamp.milliseconds ?? 0;
-
-function f1FlashbackReplay(packets: TelemetryPacket[]): TelemetryPacket[] {
-  let kept: TelemetryPacket[] | undefined;
-  for (let i = 1; i < packets.length; i++) {
-    const packet = packets[i]!;
-    let previous = packets[i - 1]!;
-    if (previous.LapNumber === packet.LapNumber && packet.TimestampMS < previous.TimestampMS) {
-      // The game replaces this span of the lap after a flashback. Keep the
-      // original capture intact and remove the abandoned attempt from replay.
-      kept ??= packets.slice(0, i);
-      while (kept.length && previous.LapNumber === packet.LapNumber && previous.TimestampMS >= packet.TimestampMS) {
-        kept.pop();
-        previous = kept[kept.length - 1]!;
-      }
-    }
-    kept?.push(packet);
-  }
-  return kept ?? packets;
-}
 
 function unparsedLapReplay(lapId: number, meta: LapMeta, parseError: string) {
   return {
@@ -150,7 +132,7 @@ async function encodeCompactReplay(input: SemanticReplayInput): Promise<Semantic
   if (input.beforeCapture) return { ok: false, ...input.beforeCapture };
   const rawCapture = await loadReplayRawCapture(source, meta, capture);
   if (input.afterCapture) return { ok: false, ...input.afterCapture };
-  const replayPackets = meta.gameId === "f1-2025" ? f1FlashbackReplay(lap.telemetry) : lap.telemetry;
+  const replayPackets = getServerGame(source.gameId).lapPolicy?.replayPackets?.(lap.telemetry) ?? lap.telemetry;
   if (!compact) return encodeVerboseReplay(input, replayPackets, rawCapture, lap.parseError ?? null);
   const encoder = createSemanticReplayEncoder();
   const encodeContext = createLmuContextEncoder();

@@ -12,21 +12,21 @@ import { accRecordingSupport } from "@raceiq/game-acc/test-support/recordings";
 import { f1RecordingSupport } from "@raceiq/game-f1-2025/test-support/recordings";
 import { fmRecordingSupport } from "@raceiq/game-fm-2023/test-support/recordings";
 import { iracingRecordingSupport } from "@raceiq/game-iracing/test-support/recordings";
+import { remoteFixturePaths } from "@raceiq/test-support/data/remote-fixtures";
 import { lmuRecordingSupport } from "@raceiq/game-lmu/test-support/recordings";
 import { getTrackGeometry } from "@raceiq/tracks-catalogue/server/track-geometry";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
-import { lapPath } from "@raceiq/shared/racing/tracks/path";
+import { deadReckonIRacingPosition } from "@raceiq/shared/racing/tracks/path";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { materializeRawFixture } from "@raceiq/test-support/data/materialize-recording-fixtures";
 import { readRecordingFixtureIndex } from "@raceiq/test-support/data/recording-fixture";
 import { recordingFixtureFrames } from "@raceiq/test-support/data/recording-fixture-frames";
-import { readRecordedTelemetry } from "@raceiq/backend/test-support/replay-packets";
 import { iterateIbtSource } from "@raceiq/game-iracing/ibt-source";
 import { loadAcEvoSvgBoundaryByName } from "@raceiq/shared/racing/tracks/geometry/ac-evo-svg";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { iterateSessionCaptureRecordsAsync, type SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
-import { parseDump, type RecordingGameSupport } from "@raceiq/test-support/recordings/parse-dump";
+import type { RecordingGameSupport } from "@raceiq/test-support/recordings/parse-dump";
 import {
   cornerAgreement,
   drawnDirection,
@@ -106,6 +106,8 @@ interface FixtureSpec {
   unmeasurable?: string;
   /** Open-world capture with no circuit geometry of its own; overlaid on this AC EVO boundary, whose world coordinates it shares. */
   referenceBoundary?: string;
+  /** Capture whose world origin predates the current game coordinates; direction and corner labels are still verified. */
+  overlayExempt?: string;
   /** Free-roam route the capture drives; its route geometry is the overlay reference. */
   routeId?: string;
 }
@@ -114,6 +116,7 @@ const FIXTURES: FixtureSpec[] = [
   { game: "fm-2023", name: "fm-2023-2026-04-09T21-53-00-102Z", source: { file: `${SESSIONS}/fm-2023-2026-04-09T21-53-00-102Z.bin.gz` } },
   { game: "fm-2023", name: "fm-2023-2026-04-09T21-55-03-186Z", source: { index: `${SESSIONS}/fm-2023-2026-04-09T21-55-03-186Z/fixture.json` } },
   { game: "fm-2023", name: "fm-2023-with-pitting", source: { index: `${SESSIONS}/fm-2023-with-pitting/fixture.json` } },
+  { game: "fm-2023", name: "fm-2023-2026-09-21T02-02-34-009Z", source: { file: `${SESSIONS}/fm-2023-2026-09-21T02-02-34-009Z.bin.gz` } },
   { game: "f1-2025", name: "f1-2025-2026-04-09T21-34-10-190Z", source: { file: `${SESSIONS}/f1-2025-2026-04-09T21-34-10-190Z.bin.gz` } },
   { game: "f1-2025", name: "f1-2025-2026-04-22T11-42-43-029Z", source: { index: `${SESSIONS}/f1-2025-2026-04-22T11-42-43-029Z/fixture.json` } },
   { game: "acc", name: "acc-2026-04-12T21-16-07-841Z", source: { file: `${SESSIONS}/acc-2026-04-12T21-16-07-841Z.bin.gz` } },
@@ -133,10 +136,10 @@ const FIXTURES: FixtureSpec[] = [
   { game: "ac-evo", name: "session-ac-evo-menu-exit-2026-04-23T18-11-48-959Z", source: { file: `${SESSIONS}/session-ac-evo-menu-exit-2026-04-23T18-11-48-959Z.bin.gz` }, unmeasurable: "menu-only capture; the car never moves" },
   { game: "ac-evo", name: "evo-inline-bootstrap", source: { file: `${SESSIONS}/evo-inline-bootstrap.bin.gz` }, unmeasurable: "parser-bootstrap sample holding a single frame" },
   { game: "ac-evo", name: "ac-evo-eifel-restart-2026-12-12", source: { index: `${SESSIONS}/ac-evo-eifel-restart-2026-12-12/fixture.json` }, routeId: "ta_verborgene_strecke" },
-  { game: "ac-evo", name: "ac-evo-eifel-restart-2026-12-12 (top-level copy)", source: { file: `${SESSIONS}/ac-evo-eifel-restart-2026-12-12.riqdump.gz` }, routeId: "ta_verborgene_strecke" },
   { game: "ac-evo", name: "ac-evo-tourist-2026-10-10", source: { streamParts: [`${SESSIONS}/ac-evo-tourist-2026-10-10.bin.gz.part1`, `${SESSIONS}/ac-evo-tourist-2026-10-10.bin.gz.part2`] }, referenceBoundary: "nordschleife" },
   { game: "lmu", name: "lmu-2026-09-22T21-18-23-218Z", source: { streamIndex: `${SESSIONS}/lmu-2026-09-22T21-18-23-218Z/fixture.json` } },
   { game: "lmu", name: "lmu-2026-10-22T21-59-41-929Z", source: { streamIndex: `${SESSIONS}/lmu-2026-10-22T21-59-41-929Z/fixture.json` } },
+  { game: "lmu", name: "lmu-spa-iron-lynx-gte", source: { file: `${SESSIONS}/lmu-spa-iron-lynx-gte.bin.gz` }, overlayExempt: "legacy LMU Spa capture uses an earlier world origin" },
   { game: "lmu", name: "lmu-real-opponents-2026-10-22", source: { file: "packages/game-lmu/test/fixtures/sessions/lmu-real-opponents-2026-10-22.bin.gz" } },
   { game: "lmu", name: "lmu-real-opponents-grid-2026-10-22", source: { file: "packages/game-lmu/test/fixtures/sessions/lmu-real-opponents-grid-2026-10-22.bin.gz" }, unmeasurable: "grid-only capture; the player car never moves" },
   { game: "ams2", name: "ams2-legacy-owned-offset", source: { streamParts: [`${SESSIONS}/ams2-legacy-owned-offset.bin.gz`] } },
@@ -167,7 +170,7 @@ const ams2RecordingSupport: RecordingGameSupport = {
   },
 };
 
-const RECORDING_SUPPORT: Record<GameId, RecordingGameSupport> = {
+const RECORDING_SUPPORT: Record<Exclude<GameId, "gt7">, RecordingGameSupport> = {
   "fm-2023": fmRecordingSupport,
   "f1-2025": f1RecordingSupport,
   acc: accRecordingSupport,
@@ -185,12 +188,19 @@ const MIN_SAMPLE_SPACING_M = 5;
 const MIN_TRACE_SAMPLES = 100;
 const MIN_DEAD_RECKONED_LAP_PACKETS = 1_000;
 
+interface IRacingLapPath {
+  x: number[];
+  z: number[];
+  lastTimestampMS: number;
+  lastYaw: number;
+}
+
 interface RecordedTrace {
   trackId: string;
   trackLabels: string[];
   trace: Point[];
-  /** iRacing only: moving packets per lap, for dead-reckoning since its rows carry no world position. */
-  laps: Map<number, TelemetryPacket[]>;
+  /** iRacing only: dead-reckoned path per lap, since its rows carry no world position. */
+  laps: Map<number, IRacingLapPath>;
   packetCount: number;
   sessionCount: number;
 }
@@ -208,8 +218,24 @@ function addPacket(recorded: RecordedTrace, game: GameId, packet: TelemetryPacke
   if (game === GAME_WITHOUT_WORLD_POSITION) {
     if (!(packet.Speed > MIN_SPEED_MS)) return;
     const lap = recorded.laps.get(packet.LapNumber);
-    if (lap) lap.push(packet);
-    else recorded.laps.set(packet.LapNumber, [packet]);
+    if (!lap) {
+      recorded.laps.set(packet.LapNumber, { x: [0], z: [0], lastTimestampMS: packet.TimestampMS, lastYaw: packet.Yaw });
+      return;
+    }
+    const dt = (packet.TimestampMS - lap.lastTimestampMS) / 1000;
+    const lastX = lap.x[lap.x.length - 1]!;
+    const lastZ = lap.z[lap.z.length - 1]!;
+    const next = dt <= 0 || dt > 1
+      ? { x: lastX, z: lastZ }
+      : deadReckonIRacingPosition(
+        { TimestampMS: lap.lastTimestampMS, Yaw: lap.lastYaw },
+        { TimestampMS: packet.TimestampMS, Yaw: packet.Yaw, Speed: packet.Speed },
+        { x: lastX, z: lastZ },
+      );
+    lap.x.push(next.x);
+    lap.z.push(next.z);
+    lap.lastTimestampMS = packet.TimestampMS;
+    lap.lastYaw = packet.Yaw;
     return;
   }
   const { PositionX: x, PositionZ: z, Speed: speed } = packet;
@@ -220,11 +246,13 @@ function addPacket(recorded: RecordedTrace, game: GameId, packet: TelemetryPacke
 }
 
 async function readTrace(game: GameId, path: string): Promise<RecordedTrace> {
-  const dump = await parseDump(RECORDING_SUPPORT[game], path);
-  const sessionCapture = dump.rawPackets.length === 0;
-  const packets = sessionCapture ? readRecordedTelemetry(game, path).packets : dump.rawPackets;
-  const recorded = emptyTrace(dump.sessions.find((session) => session.trackId)?.trackId, dump.trackName, dump.sessions.length);
-  for (const packet of packets) addPacket(recorded, game, packet);
+  if (game === "gt7") throw new Error("No GT7 lap recording fixture is available");
+  const recorded = emptyTrace();
+  for await (const frame of RECORDING_SUPPORT[game].readPackets(path, {})) {
+    if (frame.trackName && !recorded.trackLabels.includes(frame.trackName)) recorded.trackLabels.push(frame.trackName);
+    addPacket(recorded, game, frame.packet);
+  }
+  if (recorded.packetCount === 0) return readStreamedTrace(game, path);
   return recorded;
 }
 
@@ -232,7 +260,12 @@ async function* concatenated(paths: readonly string[]): AsyncGenerator<Uint8Arra
   for (const path of paths) yield* createReadStream(path);
 }
 
-async function* streamedRecords(source: StreamedSource): AsyncGenerator<SessionCaptureRecord | { kind: "frame"; frame: Buffer }> {
+async function* streamedRecords(source: StreamedSource | string): AsyncGenerator<SessionCaptureRecord | { kind: "frame"; frame: Buffer }> {
+  if (typeof source === "string") {
+    const file = createReadStream(resolve(REPO_ROOT, source));
+    yield* iterateSessionCaptureRecordsAsync(source.endsWith(".gz") ? file.pipe(createGunzip()) : file, { strict: false });
+    return;
+  }
   if ("streamIndex" in source) {
     const indexPath = resolve(REPO_ROOT, source.streamIndex);
     for await (const { frame } of recordingFixtureFrames(indexPath, await readRecordingFixtureIndex(indexPath))) {
@@ -245,7 +278,7 @@ async function* streamedRecords(source: StreamedSource): AsyncGenerator<SessionC
 }
 
 /** Replays capture records the way production replay does: segments reset the parser, context frames are not telemetry. */
-async function readStreamedTrace(game: GameId, source: StreamedSource): Promise<RecordedTrace> {
+async function readStreamedTrace(game: GameId, source: StreamedSource | string): Promise<RecordedTrace> {
   const adapter = getServerGame(game);
   let parserState: unknown = adapter.createParserState?.() ?? null;
   let inContext = false;
@@ -259,7 +292,7 @@ async function readStreamedTrace(game: GameId, source: StreamedSource): Promise<
     } else if (record.kind === "parser-bootstrap") {
       parserState = adapter.restoreParserCheckpoint!(parserState, record.payload);
       inContext = false;
-    } else {
+    } else if (record.kind === "frame") {
       const packet = adapter.tryParse(record.frame, parserState);
       if (packet && !inContext) addPacket(recorded, game, packet);
     }
@@ -324,7 +357,7 @@ interface Measurement {
   fixturePresent: boolean;
   trackName: string;
   real: RealDirection | null;
-  geometry: Geometry | null;
+  geometrySource: Geometry["source"] | null;
   drawn: DrawnDirection | null;
   frame: Frame | null;
   traversal: number;
@@ -332,13 +365,13 @@ interface Measurement {
   cornerRatio: number;
   cornerTotal: number;
   traceSamples: number;
-  deadReckonedLaps: TelemetryPacket[][];
+  deadReckonedDirections: Array<DrawnDirection | null>;
 }
 
 function skipped(spec: FixtureSpec, skip: string, trackName = "", fixturePresent = true): Measurement {
   return {
-    spec, skip, fixturePresent, trackName, real: null, geometry: null, drawn: null, frame: null,
-    traversal: 0, fit: null, cornerRatio: Number.NaN, cornerTotal: 0, traceSamples: 0, deadReckonedLaps: [],
+    spec, skip, fixturePresent, trackName, real: null, geometrySource: null, drawn: null, frame: null,
+    traversal: 0, fit: null, cornerRatio: Number.NaN, cornerTotal: 0, traceSamples: 0, deadReckonedDirections: [],
   };
 }
 
@@ -374,13 +407,16 @@ async function measure(spec: FixtureSpec): Promise<Measurement> {
   const agreement = slug && traversal > 0
     ? cornerAgreement(geometry.line, labelledCorners(spec.game, slug))
     : { agree: 0, total: 0, ratio: Number.NaN };
+  const deadReckonedDirections = [...recorded.laps.values()]
+    .filter((lap) => lap.x.length > MIN_DEAD_RECKONED_LAP_PACKETS)
+    .map((lap) => drawnDirectionFromPointOrder(lap.x.map((x, index) => ({ x, z: lap.z[index]! }))));
   return {
     spec,
     skip: null,
     fixturePresent: true,
     trackName,
     real: found?.entry ?? null,
-    geometry,
+    geometrySource: geometry.source,
     drawn,
     frame: drawn && found ? (drawn === found.entry.direction ? "canonical" : "mirrored") : null,
     traversal,
@@ -388,7 +424,7 @@ async function measure(spec: FixtureSpec): Promise<Measurement> {
     cornerRatio: agreement.ratio,
     cornerTotal: agreement.total,
     traceSamples: recorded.trace.length,
-    deadReckonedLaps: [...recorded.laps.values()].filter((lap) => lap.length > MIN_DEAD_RECKONED_LAP_PACKETS),
+    deadReckonedDirections,
   };
 }
 
@@ -422,13 +458,9 @@ describe("track geometry handedness ledger", () => {
 
     const expected = EXPECTED_FRAME;
 
-    if (measurement.real && measurement.deadReckonedLaps.length > 0) {
+    if (measurement.real && measurement.deadReckonedDirections.length > 0) {
       test(`${label}: dead-reckoned laps circulate ${measurement.real.direction}, in the canonical frame`, () => {
-        const directions = measurement.deadReckonedLaps.map((lap) => {
-          const path = lapPath(lap);
-          return drawnDirectionFromPointOrder(path.x.map((x, index) => ({ x, z: path.z[index]! })));
-        });
-        expect(new Set(directions)).toEqual(new Set([measurement.real!.direction]));
+        expect(new Set(measurement.deadReckonedDirections)).toEqual(new Set([measurement.real!.direction]));
       });
     }
 
@@ -436,12 +468,14 @@ describe("track geometry handedness ledger", () => {
       expect(measurement.drawn, "drawn direction must be measurable").not.toBeNull();
       expect(
         measurement.frame,
-        `${measurement.trackName}: real ${measurement.real!.direction} (${measurement.real!.source}); drawn ${measurement.drawn} from ${measurement.geometry!.source}`,
+        `${measurement.trackName}: real ${measurement.real!.direction} (${measurement.real!.source}); drawn ${measurement.drawn} from ${measurement.geometrySource}`,
       ).toBe(expected);
     });
 
-    if (measurement.fit) {
-      test(`${label}: telemetry overlays ${measurement.geometry!.source} without any transform`, () => {
+    if (measurement.fit && spec.overlayExempt) {
+      test.skip(`${label}: telemetry overlays ${measurement.geometrySource} without any transform: ${spec.overlayExempt}`, () => {});
+    } else if (measurement.fit) {
+      test(`${label}: telemetry overlays ${measurement.geometrySource} without any transform`, () => {
         const { asIs, mirroredX, mirroredZ } = measurement.fit!;
         const detail = `asIs=${asIs.toFixed(1)}m mirroredX=${mirroredX.toFixed(1)}m mirroredZ=${mirroredZ.toFixed(1)}m traversal=${measurement.traversal} samples=${measurement.traceSamples}`;
         expect(asIs, detail).toBeLessThan(MAX_AS_IS_FIT_M);
@@ -475,7 +509,8 @@ describe("track geometry handedness ledger", () => {
     );
     expect(listed.exitCode).toBe(0);
     // Large fixtures are committed as `.partN` pieces of one recording.
-    const committed = [...new Set(listed.stdout.toString().split("\0").filter(Boolean).map((path) => path.replace(/\.part\d+$/, "")))].sort();
+    const remote = remoteFixturePaths(REPO_ROOT).filter((path) => /\.(bin|riqdump|ibt)(\.gz)?(\.part\d+)?$/.test(path));
+    const committed = [...new Set([...listed.stdout.toString().split("\0").filter(Boolean), ...remote].map((path) => path.replace(/\.part\d+$/, "")))].sort();
     const covered = [...new Set(FIXTURES.flatMap((spec) => committedRecordings(spec.source)))].sort();
     expect(covered).toEqual(committed);
   });

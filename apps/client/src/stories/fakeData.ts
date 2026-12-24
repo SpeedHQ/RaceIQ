@@ -6,9 +6,10 @@
 import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
+import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { buildLiveTelemetryView } from "../lib/live-telemetry-view";
-import type { LiveTelemetryView } from "../lib/live-telemetry-view";
+import { buildLiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
+import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 
 // ── Shared base packet fields ────────────────────────────────────────────────
 
@@ -384,6 +385,7 @@ const semanticFixtureIds = [
 "timing.last-lap",
 "timing.current-lap",
 "timing.lap-number",
+"timing.session-time-left-ms",
 "timing.distance-traveled",
 "race.race-position",
 "tire.temperature.surface.representative",
@@ -405,10 +407,16 @@ const semanticFixtureIds = [
 "fuel.ers-deploy-mode",
 "fuel.ers-deployed",
 "fuel.ers-harvested",
+"damage.car-damage-front",
+"damage.car-damage-rear",
+"damage.car-damage-left",
+"damage.car-damage-right",
+"damage.car-damage-centre",
 ];
 
 export function makeSemanticFixture(raw: TelemetryPacket) {
   const toCelsius = (value: number | undefined) => (raw.gameId === "fm-2023" && value !== undefined ? ((value - 32) * 5) / 9 : value);
+  const sessionTimeLeftMs = raw.acc?.sessionTimeLeftMs ?? undefined;
   const values: unknown[] = semanticFixtureIds.map((id) => {
     const f1 = raw.f1 as Record<string, unknown> | undefined;
     const map: Record<string, unknown> = {
@@ -441,6 +449,12 @@ export function makeSemanticFixture(raw: TelemetryPacket) {
       "timing.last-lap": raw.LastLap,
       "timing.current-lap": raw.CurrentLap,
       "timing.lap-number": raw.LapNumber,
+      "timing.session-time-left-ms": sessionTimeLeftMs,
+      "damage.car-damage-front": raw.acc?.carDamage.front,
+      "damage.car-damage-rear": raw.acc?.carDamage.rear,
+      "damage.car-damage-left": raw.acc?.carDamage.left,
+      "damage.car-damage-right": raw.acc?.carDamage.right,
+      "damage.car-damage-centre": raw.acc?.carDamage.centre,
       "timing.distance-traveled": raw.DistanceTraveled,
       "race.race-position": raw.RacePosition,
       "tire.temperature.surface.representative": [raw.TireTempFL, raw.TireTempFR, raw.TireTempRL, raw.TireTempRR].map(toCelsius),
@@ -512,6 +526,35 @@ export function makeSemanticFixture(raw: TelemetryPacket) {
   };
   return { schema, frame, view: buildLiveTelemetryView(schema, frame)! };
 }
+
+export const fakeGapTrend: LiveGapTrendData = {
+  version: 1,
+  state: "live",
+  ahead: {
+    carId: "1",
+    gapS: 1.204,
+    direction: "closing",
+    closingSPerLap: 0.3,
+    closingSPerS: 0.003,
+    pace: { lastLapS: 92.318, bestLapS: 91.874, lastLapDeltaS: -0.412, bestLapDeltaS: -0.306, source: "native" },
+  },
+  behind: {
+    carId: "3",
+    gapS: 1.517,
+    direction: "opening",
+    closingSPerLap: -0.2,
+    closingSPerS: -0.002,
+    pace: { lastLapS: 93.271, bestLapS: 92.455, lastLapDeltaS: 0.541, bestLapDeltaS: 0.275, source: "native" },
+  },
+  playerPace: { lastLapS: 92.73, bestLapS: 92.18, lastLapDeltaS: null, bestLapDeltaS: null, source: "native" },
+  fastestLap: { carId: "7", name: "A. Rossi", lapS: 91.402, isPlayer: false, scope: "class", source: "native" },
+  carsAhead: [{ carId: "1", gapS: 1.204 }],
+  trafficAhead: [],
+  carsCloseAhead: 0,
+  riskTracked: false,
+  riskyCars: [],
+  incidents: [],
+};
 
 export const fakeF1SemanticFixture = makeSemanticFixture(fakeF1Packet);
 
@@ -644,6 +687,7 @@ const fakeAcEvoPacket: TelemetryPacket = {
   carId: "lamborghini_huracan_gt3_evo2",
   trackId: JSON.stringify(["Spa", ""]),
   acEvoIdentity: { carName: "lamborghini_huracan_gt3_evo2", trackName: "Spa", trackConfiguration: "" },
+  acc: { ...fakeAccPacket.acc!, sessionTimeLeftMs: 1_512_000 },
   TireTempFL: 82,
   TireTempFR: 85,
   TireTempRL: 80,
@@ -761,6 +805,7 @@ export const fakeAllDataTelemetryView: LiveTelemetryView = {
   },
   weather: { kind: 0, airTemperatureC: 28, trackTemperatureC: 42, rainPercent: 15 },
   aero: { drsActive: false, drsAvailable: true },
+  hybrid: {},
   ers: { storeJ: 2800000, deployMode: 1, deployedThisLapJ: 800000, harvestedThisLapJ: 400000 },
   damage: {
     frontLeftWingPct: 0,
@@ -819,6 +864,12 @@ export const fakePit: LivePitData = {
   cliffPct: 40,
   deadPct: 20,
   tireLapsRemaining: 12,
+  raceTimeLeftSeconds: 1500,
+  raceLapsRemaining: 14,
+  raceLapsRemainingSource: "time",
+  fuelToFinish: 36.4,
+  fuelToAdd: 0,
+  pitRequired: true,
 };
 
 export const fakeFuelOnlyPit: LivePitData = {

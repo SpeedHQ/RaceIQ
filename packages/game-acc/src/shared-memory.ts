@@ -86,7 +86,7 @@ export class AccSharedMemoryReader {
         this._carId,
         this._trackId,
         (packet, rawFrame, frameTimeMs) => requireHostPort(ports, "ingest", "ACC ParsingProcessor").processPacket(packet, rawFrame, frameTimeMs),
-        (gameId, frame, timestampMs) => ports?.ingest.trackFrameLocalParserInput(gameId, frame, timestampMs) ?? null,
+        (gameId, frame, timestampMs, deferCapture) => ports?.ingest.trackFrameLocalParserInput(gameId, frame, timestampMs, deferCapture) ?? null,
       );
 
     if (this._recordingEnabled) {

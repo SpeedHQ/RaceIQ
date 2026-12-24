@@ -10,11 +10,14 @@ import {
   resolveLMUCar,
   resolveLMUTrack,
 } from "@raceiq/game-lmu-metadata/catalog";
-import { resolveLMUInvalidReason } from "@raceiq/telemetry-core/processor/kunos-policy";
+import { resolveLMUInvalidReason } from "@raceiq/game-lmu/lap-policy";
 import { lmuServerAdapter } from "@raceiq/game-lmu";
 import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { TELEMETRY_CATALOG } from "@raceiq/shared/telemetry/catalog/data";
 import { compileTelemetryResolver } from "@raceiq/telemetry-core/telemetry/resolver/compile";
+import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
+import { RaceEventDetector } from "@raceiq/live-engineer-core/race-events/detector";
+import { LiveEngineerVoiceEngine } from "@raceiq/live-engineer-core/live-engineer-voice-engine";
 
 import {
   previewLMUDuckDB,
@@ -42,7 +45,10 @@ import { canHandleLMUSourceFrame, LMU_SOURCE_FRAME_SIZE } from "@raceiq/capture-
 import {
   decodeLMUSourceFrame,
   encodeLMUSourceFrame,
+  createLMUSourceFrameDecoder,
 } from "@raceiq/capture-formats/lmu/source-frame";
+import { LmuOpponentIdentityTracker } from "@raceiq/capture-formats/lmu/opponent-snapshot";
+import { LMUPartitionContextCache, partitionLMUSourceFrame } from "@raceiq/capture-formats/lmu/partition";
 import { setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 
 
@@ -120,6 +126,8 @@ function lmuSharedMemoryFixture(): Buffer {
     memory.writeDoubleLE(367.15 + index, wheel + LMU_WHEEL.temperature + 16);
     memory.writeDoubleLE(0.1 + index * 0.01, wheel + LMU_WHEEL.wear);
     memory.writeDoubleLE(360.15 + index, wheel + LMU_WHEEL.tireCarcassTemperature);
+    memory.writeUInt8([1, 0, 1, 0][index]!, wheel + LMU_WHEEL.flat);
+    memory.writeUInt8([0, 1, 0, 1][index]!, wheel + LMU_WHEEL.detached);
   }
 
   memory.writeDoubleLE(13_626, LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.lapDistance);
@@ -170,7 +178,15 @@ describe("LMU adapter", () => {
     expect(resolveLMUTrack("Circuit de la Sarthe")?.id).toBe(
       "lemans_2023/lemanswec",
     );
-    expect(resolveLMUTrack("Circuit de Spa-Francorchamps")).toBeUndefined();
+    expect(resolveLMUTrack("Circuit de Spa-Francorchamps")?.id).toBe(
+      "spa_2023/spawec",
+    );
+    expect(resolveLMUTrack("Autodromo Enzo e Dino Ferrari")?.id).toBe(
+      "imolawec_2024/imolawec",
+    );
+    expect(resolveLMUTrack("Algarve International Circuit")?.id).toBe(
+      "portimaowec_2023/portimaowec",
+    );
     expect(
       resolveLMUTrack("Circuit de Spa-Francorchamps", "SpaWEC")?.id,
     ).toBe("spa_2023/spawec");
@@ -183,6 +199,7 @@ describe("LMU adapter", () => {
     const rawFrame = encodeLMUSourceFrame(lmuSharedMemoryFixture(), 1_800_000_000_000);
     expect(rawFrame).not.toBeNull();
     expect(rawFrame!.length).toBeGreaterThan(LMU_SHARED_MEMORY_SIZE);
+    expect(decodeLMUSourceFrame(rawFrame!.subarray(0, rawFrame!.length - 1))).toBeNull();
     expect(canHandleLMUSourceFrame(rawFrame!)).toBe(true);
     const decoded = decodeLMUSourceFrame(rawFrame!);
     expect(decoded?.schemaVersion).toBe(2);
@@ -245,6 +262,8 @@ describe("LMU adapter", () => {
     expect(packet!.TirePressureFrontLeft).toBeCloseTo(180 / 6.8947572932, 6);
     expect(packet!.DrsActive).toBe(1);
     expect(packet!.lmu).toMatchObject({
+      wheelFlat: [1, 0, 1, 0],
+      wheelDetached: [0, 1, 0, 1],
       carId: "ferrari_499p_2023",
       trackId: "lemans_2023/lemanswec",
       driverName: "Test Driver",
@@ -264,7 +283,74 @@ describe("LMU adapter", () => {
     });
   });
 
+  test("unknown native wheel markers preserve valid neighboring corners through projection", () => {
+    const memory = lmuSharedMemoryFixture();
+    const telemetry = LMU_TELEMETRY_INFO_OFFSET;
+    const frontLeft = telemetry + LMU_TELEMETRY.wheels;
+    memory.writeUInt8(2, frontLeft + LMU_WHEEL.flat);
+    const frame = encodeLMUSourceFrame(memory, 1_800_000_000_000);
+    const packet = frame && lmuServerAdapter.tryParse(frame, null);
+    expect(packet?.lmu?.wheelFlat).toEqual([2, 0, 1, 0]);
+    const projected = new LiveTelemetryProjector().project({ packet: packet!, sessionId: 1, receivedAtMs: 1_800_000_000_000 });
+    const slot = projected.semanticFrame.ids.indexOf("tires.wheel-flat");
+    expect(projected.semanticFrame.values[slot]?.value).toEqual([2, 0, 1, 0]);
+    expect(packet?.lmu?.wheelDetached).toEqual([0, 1, 0, 1]);
+  });
 
+
+  test("decodes native body dent severity bytes", () => {
+    const memory = lmuSharedMemoryFixture();
+    memory.writeUInt8(1, LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.dentSeverity + 2);
+    memory.writeUInt8(2, LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.dentSeverity + 7);
+    const frame = encodeLMUSourceFrame(memory, 1_800_000_000_000);
+    const packet = frame && lmuServerAdapter.tryParse(frame, null);
+    expect(packet?.lmu?.dentSeverity).toEqual([0, 0, 1, 0, 0, 0, 0, 2]);
+  });
+
+  test("native LMU wheel flags reach damage voice clips through live projection", () => {
+    const projector = new LiveTelemetryProjector();
+    const catalog = new RaceEventDetector();
+    const emitted: unknown[] = [];
+    const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
+    const consume = (seconds: number, flat: readonly number[], detached: readonly number[]) => {
+      const memory = lmuSharedMemoryFixture();
+      memory.writeDoubleLE(320 + seconds, LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.elapsedTime);
+      for (let index = 0; index < 4; index++) {
+        const wheel = LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.wheels + index * LMU_WHEEL_SIZE;
+        memory.writeUInt8(flat[index]!, wheel + LMU_WHEEL.flat);
+        memory.writeUInt8(detached[index]!, wheel + LMU_WHEEL.detached);
+      }
+      const frame = encodeLMUSourceFrame(memory, 1_800_000_000_000 + seconds * 1000);
+      const packet = frame && lmuServerAdapter.tryParse(frame, null);
+      expect(packet).not.toBeNull();
+      emitted.length = 0;
+      const projected = projector.project({
+        packet: packet!,
+        sessionId: 1,
+        receivedAtMs: 1_800_000_000_000 + seconds * 1000,
+      });
+      expect(projected.semanticFrame.observedAt).toEqual({ domain: "session", milliseconds: (320 + seconds) * 1000 });
+      engine.consume(catalog.detect(projected.semanticFrame));
+      return emitted
+        .filter((message): message is { type: string; segmentIds?: readonly string[] } =>
+          typeof message === "object" && message !== null && "type" in message &&
+          message.type === "live-engineer-voice-line")
+        .flatMap((message) => [...(message.segmentIds ?? [])]);
+    };
+    expect(consume(0, [0, 0, 0, 0], [0, 0, 0, 0])).toEqual([]);
+    expect(consume(0.1, [1, 0, 0, 0], [0, 1, 0, 0])).toEqual([]);
+    expect(consume(2.999, [1, 0, 0, 0], [0, 1, 0, 0])).toEqual([]);
+    expect(consume(3.1, [1, 0, 0, 0], [0, 1, 0, 0])).toEqual([
+      "race-engineer.damage-front-right-wheel-detached",
+    ]);
+    expect(consume(3.11, [1, 0, 0, 0], [0, 1, 0, 0])).toEqual([
+      "race-engineer.damage-front-left-tyre-flat",
+    ]);
+    expect(consume(4, [2, 0, 1, 0], [0, 0, 0, 0])).toEqual([]);
+    expect(consume(7, [2, 0, 1, 0], [0, 0, 0, 0])).toEqual([
+      "race-engineer.damage-rear-left-tyre-flat",
+    ]);
+  });
   test("propagates game's lap-invalidated flag into lap validity", () => {
     const memory = lmuSharedMemoryFixture();
     memory.writeUInt8(
@@ -349,6 +435,17 @@ describe("LMU adapter", () => {
     await recorder.writeFrame(delivered[0]!);
     await recorder.stop();
     expect(readLMUFrames(path)).toEqual(delivered);
+    expect(recorder.recording).toBe(false);
+  });
+  test("propagates invalid recording directory failure", async () => {
+    const directory = temporaryDirectory();
+    const blocker = join(directory, "not-a-directory");
+    await Bun.write(blocker, "file");
+    const recorder = new LMURecorder();
+    const path = recorder.start(join(blocker, "child"));
+    recorder.writeFrame(lmuSharedMemoryFixture());
+    await expect(recorder.stop()).rejects.toThrow();
+    expect(await Bun.file(path).exists()).toBe(false);
   });
 
   test("queues changed snapshots FIFO and drains before recorder finalization", async () => {
@@ -496,16 +593,83 @@ describe("LMU adapter", () => {
     }
   });
 
-  test("rate-limits running-loop reads and reacts to frequency changes", async () => {
+  test("a reused opponent grid encodes, partitions and decodes identically to a freshly built one", () => {
+    const memory = lmuSharedMemoryFixture();
+    const playerId = memory.readInt32LE(LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.id);
+    const shared = new LmuOpponentIdentityTracker().snapshot(memory, "s", 1n, playerId)!;
+    const cache = new LMUPartitionContextCache();
+    const decoder = createLMUSourceFrameDecoder();
+    const encode = (sequence: number, competitors: typeof shared) => encodeLMUSourceFrame(memory, 1_800_000_000_000 + sequence, { context: {
+      schemaVersion: 1, key: { sessionKey: "s:1", captureSequence: String(sequence), frameTime: { domain: "session", milliseconds: sequence * 10 } },
+      playerVehicleId: playerId, status: "active", supplemental: [], competitors,
+    } })!;
+    for (const sequence of [1, 2, 10]) {
+      const reused = encode(sequence, shared);
+      const reusedDecoded = decoder.decode(reused);
+      const reusedPartition = partitionLMUSourceFrame(reused, true, cache);
+      const fresh = encode(sequence, [...shared]);
+      expect(reused.equals(fresh)).toBe(true);
+      expect(reusedPartition).toEqual(partitionLMUSourceFrame(fresh));
+      expect(reusedDecoded).toEqual(decodeLMUSourceFrame(fresh));
+    }
+    const tampered = encode(11, shared);
+    const vehicle = tampered.lastIndexOf('"vehicleId":42');
+    expect(vehicle).toBeGreaterThan(0);
+    tampered.write('"vehicleId":43', vehicle);
+    expect(createLMUSourceFrameDecoder().decode(tampered)).toBeNull();
+    expect(partitionLMUSourceFrame(tampered)).toBeNull();
+  });
+
+  test("captures every 100Hz frame when LMU publishes 6-14ms apart and timers run late", async () => {
+    let nowMs = 0;
+    let tick: (() => Promise<void>) | undefined;
+    let timerMs = 0;
+    const delivered: number[] = [];
+    const snapshot = lmuSharedMemoryFixture();
+    const intervalSpy = spyOn(globalThis, "setInterval").mockImplementation(((callback: TimerHandler, delay?: number, ..._args: unknown[]) => {
+      tick = callback as () => Promise<void>;
+      timerMs = delay!;
+      return 1 as never;
+    }) as unknown as typeof setInterval);
+    const clearSpy = spyOn(globalThis, "clearInterval").mockImplementation(() => {});
+    const clockSpy = spyOn(performance, "now").mockImplementation(() => nowMs);
+    const source = new LMUTelemetrySource({
+      ports: backendGameHostPorts,
+      rest: false,
+      reader: {
+        start() {}, async stop() {},
+        readLatest() {
+          const memory = Buffer.from(snapshot);
+          const step = Math.floor(nowMs / 20);
+          const publishedFrame = step * 2 + (nowMs - step * 20 >= 6 ? 1 : 0);
+          memory.writeDoubleLE(321.5 + publishedFrame / 100, LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.elapsedTime);
+          return memory;
+        },
+      },
+      dispatchRawFrame: async (frame) => {
+        delivered.push(decodeLMUSourceFrame(frame)!.telemetry.readDoubleLE(LMU_TELEMETRY.elapsedTime));
+      },
+    });
+    try {
+      source.start();
+      for (; nowMs < 1000; nowMs += timerMs + 0.7) await tick!();
+      expect(delivered).toEqual(Array.from({ length: 100 }, (_, frame) => 321.5 + frame / 100));
+    } finally {
+      await source.stop();
+      intervalSpy.mockRestore(); clearSpy.mockRestore(); clockSpy.mockRestore();
+    }
+  });
+
+  test("rate-limits captured frames by game time and reacts to frequency changes", async () => {
     const originalFrequency = 100 as const;
     let nowMs = 0;
-    let tick: (() => void) | undefined;
+    let tick: (() => Promise<void>) | undefined;
     let stopped = false;
     let reads = 0;
     const delivered: number[] = [];
     const snapshot = lmuSharedMemoryFixture();
     const intervalSpy = spyOn(globalThis, "setInterval").mockImplementation(((callback: TimerHandler, ..._args: unknown[]) => {
-      tick = callback as () => void;
+      tick = callback as () => Promise<void>;
       return 1 as never;
     }) as typeof setInterval);
     const clearSpy = spyOn(globalThis, "clearInterval").mockImplementation(() => {});
@@ -520,7 +684,7 @@ describe("LMU adapter", () => {
         readLatest() {
           reads++;
           const memory = Buffer.from(snapshot);
-          memory.writeDoubleLE(321.5 + reads, LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.elapsedTime);
+          memory.writeDoubleLE(321.5 + nowMs / 1000, LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.elapsedTime);
           return memory;
         },
       },
@@ -532,21 +696,20 @@ describe("LMU adapter", () => {
       source.start();
       for (let t = 0; t < 1_000; t += 10) {
         nowMs = t;
-        tick!();
+        await tick!();
       }
-      expect(reads).toBe(100);
+      expect(delivered).toHaveLength(100);
 
       setRecordingFrequencyHz(50);
       for (let t = 1_000; t < 2_000; t += 10) {
         nowMs = t;
-        tick!();
+        await tick!();
       }
-      expect(reads).toBe(150);
+      expect(delivered).toHaveLength(150);
 
       setRecordingFrequencyHz(100);
       nowMs = 2_000;
-      tick!();
-      expect(reads).toBe(151);
+      await tick!();
       await source.stop();
       stopped = true;
       expect(delivered).toHaveLength(151);

@@ -61,7 +61,7 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
       const url = new URL(req.url);
       if (url.pathname === "/ws") {
         // `/ws` is a public overlay read (PUBLIC_OVERLAY_READS), so open sockets need no session recheck.
-        const upgraded = server.upgrade(req, { data: { createdAt: Date.now(), devTelemetrySubscribed: false } });
+        const upgraded = server.upgrade(req, { data: { createdAt: Date.now(), devTelemetrySubscribed: false, radioSink: url.searchParams.get("radio") === "1" } });
         if (upgraded) return undefined as unknown as Response;
       }
 

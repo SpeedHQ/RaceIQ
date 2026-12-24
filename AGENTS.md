@@ -90,9 +90,13 @@ bun run dev:dump:acc           # dump ACC packets
 bun run mastra:studio          # Studio UI (localhost:3000) reading the running dev server's in-process Mastra API (:3117)
 
 # Utility scripts
+bun run fixtures:pull          # download remote fixtures (optional paths/globs)
 bun run laps:export            # export lap data
 bun run laps:import            # import lap data
 bun run lighthouse             # run Lighthouse audit on local dev server
+bun run race-engineer:catalog        # regenerate the Race Engineer coverage matrix (callouts registry -> docs/reference/race-engineer-coverage.html and generated JSON)
+bun run race-engineer:catalog:check  # fail when the generated Race Engineer coverage files are stale (--check --repeat)
+bun run bench:race-engineer    # time RaceEventDetector.detect over every engineer replay preset (--runs, --passes)
 bun run tracks:racing-line-bench  # solve every bundled ACC/AC Evo/FM/F1/AMS2/LMU line and AC Evo free-roam route; fails over 2 s or outside the corridor
 bun run tracks:racing-line-compare  # compare generated lines with game-supplied racing lines (crossing recall/precision, wrong side on long straights)
 bun run tracks:racelines          # rewrite the raceiq-racing-line path in each track/map SVG for every track/route with edges; rerun after boundary data changes
@@ -105,6 +109,10 @@ bun run tracks:racelines          # rewrite the raceiq-racing-line path in each 
 | `SERVER_PORT` | `3117` | HTTP/WebSocket server port |
 | `UDP_PORT` | `5301` | Game telemetry UDP listen port |
 | `DATA_DIR` | `./data` | Database and settings directory |
+
+### Shared Turbo cache
+
+Outside GitHub Actions, `postinstall` runs `scripts/dev/turbo-cache.ts`, which writes the gitignored `.turbo/config.json` so every worktree shares one Turbo cache at `<os tmpdir>/turbo-cache` (macOS `$TMPDIR`, Linux `/tmp`, Windows `%TEMP%`). Entries are keyed by task hash, so worktrees never overwrite each other's results. CI (`GITHUB_ACTIONS` set) keeps `turbo.json`'s `.turbo/cache` for `actions/cache`. Set `TURBO_CACHE_DIR` to override. `bun run turbo:clean` deletes the shared cache immediately.
 
 ### Development Onboarding Flag
 
@@ -282,6 +290,7 @@ ran v39 before the `car`/`driver` rename.
 
 - Workspace imports use package names (`@raceiq/shared/...`); `@/*` → `./src/*` is the only path alias (apps/client only)
 - Client proxies `/api` and `/ws` requests to `localhost:3117` via Vite dev server config
+- **In-app navigation must use TanStack Router.** Use `Link` for navigational links and `useNavigate`/`router.navigate` for programmatic navigation. Never use native `<a href>` elements or `window.location.href`/`assign`/`replace` for navigation between app routes; they bypass SPA routing and can reload the entire page. Preserve route params, search params, and fragment targets through router APIs. Native anchors remain appropriate for external URLs, downloads, and intentional new-tab previews; full reloads are reserved for explicit application lifecycle operations such as completing an update.
 - **API calls use Hono RPC**: import `client` from `@/lib/rpc.ts` (typed against `AppType` from `apps/backend/src/routes/index.ts`) — do not use raw `fetch` for API routes
 - **gameId travels via `X-Game-Id` header** — not query params or effect-populated stores
 - **Telemetry semantics preserve native channels one-to-one.** Never alias, average, merge, or relabel game output into a different physical concept; use `unavailable` when source lacks a semantic. Consumer projections stay explicit. Follow [telemetry semantic rules](docs/reference/semantics.md).
@@ -289,6 +298,7 @@ ran v39 before the `car`/`driver` rename.
 - Settings persisted to: `<DATA_DIR>/settings.json`
 - UI components use shadcn (in `apps/client/src/components/ui/`) with Tailwind CSS v4
 - Prioritise reusing existing components in `apps/client/src/components/`, including shared controls in `apps/client/src/components/ui/`, before creating new components or custom markup.
+- **Every new page needs UI diff setup.** When adding a page or routed view under `apps/client/src/routes/`, add it to `RESPONSIVE_PAGES` in `packages/e2e-support/src/support/responsive/cases.ts` in the same change, so PR CI captures it for the "App UI changes" comment. Pages needing seeded IDs or async data also need a path and readiness check in `apps/e2e/ui-screenshots/responsive.spec.ts`. Checks for UI missing on the base revision must go through `expectBranchFeature`, or the base capture fails. Verify with `bun run screenshots --grep <case-name>` and look at the PNG. Redirect-only and layout-only routes are exempt.
 - **Translations:** all user-facing client copy must use Paraglide messages from `apps/client/messages/`; add or update every supported locale before using new text.
 - Client uses TanStack React Query for server state management
 - 3D visualizations use React Three Fiber (Three.js wrapper for React)
@@ -498,6 +508,13 @@ initServerGameAdapters();
 **Known issue**: ACC shared memory tests fail on macOS due to `@libsql/client` module resolution (Windows-only feature).
 
 **Recording fixtures**: new recording-driven tests use dump-mode `.riqdump` fixtures created with `bun run fixtures:create`. Existing `.bin` recordings are kept only for the tests already using them; see [test fixtures](packages/test-fixtures/README.md#fixtures-and-artifacts).
+
+**Where fixtures live:**
+- Recordings of any size, and other files of 5 MB or more (source 3D models, demo videos): in the public [SpeedHQ/raceiq-fixtures](https://github.com/SpeedHQ/raceiq-fixtures) repository at the same repo-relative paths. Never commit them here; only small text inputs (`fixture.json` indexes, provenance notes, golden files, setups) stay. The last `.gitignore` block lists them and `packages/test-fixtures/remote-fixtures.json` pins the commit.
+- Test runners and scripts download what they need. If a direct `bun test` reports a missing fixture, run the `bun run fixtures:pull "<path>"` command it prints.
+- Pulled files are read-only links into a cache shared by all worktrees (`~/.cache/raceiq/fixtures`). Never edit or `chmod` them.
+- To add or change one, open a PR in raceiq-fixtures, then update the pin and `.gitignore` block here; see [remote fixtures](packages/test-fixtures/README.md#remote-fixtures).
+- A test that builds a fixture name at runtime must be listed in `DECLARED` in `packages/test-support/src/data/fixture-needs.ts`, or the runner will not download it.
 
 ### CI/CD
 **Mars runner labels:** In GitHub Actions, a `runs-on` list of Mars labels is an OR selector. Use both the Windows and macOS labels when a job must be eligible for either platform; do not create a per-OS matrix unless the job must run once on each platform.

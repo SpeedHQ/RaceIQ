@@ -6,7 +6,8 @@ import { compileTelemetryResolver } from "@raceiq/telemetry-core/telemetry/resol
 import type { ResolvedValue, TelemetryFrameView } from "@raceiq/shared/telemetry/resolver/contracts";
 import { TELEMETRY_PARSER_VERSIONS, TELEMETRY_RESOLVER_VERSION } from "@raceiq/shared/telemetry/resolver/versions";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { parseDump, segmentTelemetryLaps, type RecordingGameSupport, type TelemetryLapSegment } from "../recordings/parse-dump";
+import { segmentTelemetryLaps, type RecordingGameSupport, type TelemetryLapSegment } from "../recordings/parse-dump";
+import { parseDumpOnce } from "../recordings/parse-dump-once";
 
 export interface RecordedSemanticExpectation {
   readonly semanticId: string;
@@ -55,6 +56,7 @@ interface SampledRange extends PacketRange {
 
 interface LapCandidate extends TelemetryLapSegment {
   rawFailureCount: number;
+  measurement: LapDynamicsMeasurement;
 }
 
 interface LapDynamicsMeasurement {
@@ -93,16 +95,15 @@ function failedLapDynamics(measurement: LapDynamicsMeasurement, expectations: re
 function candidateLapSegments(packets: readonly TelemetryPacket[], expectations: readonly RecordedLapDynamicsExpectation[]): LapCandidate[] {
   return segmentTelemetryLaps(packets)
     .filter((segment) => segment.end - segment.start >= 30 && segment.minLapTime < 1 && segment.maxLapTime - segment.minLapTime > 10)
-    .map((segment) => ({
-      ...segment,
-      rawFailureCount: failedLapDynamics(measureLapDynamics(packets, expectations, segment.start, segment.end), expectations).length,
-    }))
+    .map((segment) => {
+      const measurement = measureLapDynamics(packets, expectations, segment.start, segment.end);
+      return { ...segment, measurement, rawFailureCount: failedLapDynamics(measurement, expectations).length };
+    })
     .sort((left, right) => left.start - right.start);
 }
 
-function assertLapDynamics(gameId: GameId, packets: readonly TelemetryPacket[], segment: TelemetryLapSegment, expectations: readonly RecordedLapDynamicsExpectation[]): void {
+function assertLapDynamics(gameId: GameId, measurement: LapDynamicsMeasurement, expectations: readonly RecordedLapDynamicsExpectation[]): void {
   if (expectations.length === 0) return;
-  const measurement = measureLapDynamics(packets, expectations, segment.start, segment.end);
   const failures = failedLapDynamics(measurement, expectations).map((expectation) => {
     const range = measurement.ranges.get(expectation.name);
     return `${expectation.name} (range ${range ? range.max - range.min : 0}, required > ${expectation.minimumRange ?? 0})`;
@@ -118,7 +119,7 @@ function assertLapDynamics(gameId: GameId, packets: readonly TelemetryPacket[], 
  */
 export async function assertRecordedCatalogCoverage(coverage: RecordedCatalogCoverage): Promise<ReadonlyMap<string, ResolvedValue<unknown>>> {
   expect(coverage.game.adapter.id).toBe(coverage.gameId);
-  const parsed = await parseDump(coverage.game, coverage.recording);
+  const parsed = await parseDumpOnce(coverage.game, coverage.recording);
   if (parsed.rawPackets.length === 0) {
     throw new Error(`${coverage.gameId} recording produced no packets: ${coverage.recording}`);
   }
@@ -251,7 +252,7 @@ export async function assertRecordedCatalogCoverage(coverage: RecordedCatalogCov
     );
   const representativeLap = rankedCandidates[0];
   if (representativeLap) {
-    assertLapDynamics(coverage.gameId, parsed.rawPackets, representativeLap, lapDynamics);
+    assertLapDynamics(coverage.gameId, representativeLap.measurement, lapDynamics);
   }
 
   const representativeRanges = representativeLap ? rangesByLapStart.get(representativeLap.start)! : new Map<string, SampledRange>();

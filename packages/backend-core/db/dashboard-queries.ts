@@ -1,6 +1,7 @@
 import Database from "libsql";
 import { DASHBOARD_PROCESSOR_VERSION } from "./dashboard-summary-queries";
-import { DB_PATH } from "@raceiq/db";
+import { DB_PATH, readClient } from "@raceiq/db";
+import type { DriverProfileCareer } from "@raceiq/shared/racing/driver-profile/overview";
 import { registerProcessDisposer } from "../runtime/process-disposers";
 import { dashboardCarIdentity, dashboardTrackIdentity, validateDashboardRequest } from "@raceiq/shared/racing/sessions/dashboard";
 import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
@@ -778,4 +779,50 @@ export async function getDashboard(request: DashboardRequest): Promise<Dashboard
     response.sessionTypes.sessionsWithoutDuration = Math.max(0, mineSessions - withDuration);
     return response;
   }).deferred();
+}
+
+/** Full-history totals for one game, summed from the published monthly rollups. */
+export async function getDriverCareerTotals(gameId: GameId): Promise<DriverProfileCareer> {
+  const [entities, sessionCounts] = await Promise.all([
+    readClient.execute({
+      sql: `SELECT track_key,SUM(lap_count) laps,SUM(driven_seconds) driven_seconds,
+          SUM(distance_laps) distance_laps,SUM(distance_meters) distance_meters
+        FROM dashboard_month_entities WHERE game_id=? GROUP BY track_key`,
+      args: [gameId],
+    }),
+    readClient.execute({
+      sql: `SELECT (SELECT COUNT(DISTINCT session_id) FROM dashboard_session_days WHERE game_id=?) sessions,
+          (SELECT COUNT(*) FROM dashboard_session_index si
+            LEFT JOIN dashboard_summary_state st ON st.session_id=si.session_id
+            LEFT JOIN dashboard_session_summaries p ON p.session_id=si.session_id
+            WHERE si.ownership='mine' AND si.game_id=? AND NOT COALESCE(st.metadata_dirty=0 AND st.capture_dirty=0 AND st.deleted=0
+              AND st.processor_version=${DASHBOARD_PROCESSOR_VERSION} AND p.processor_version=${DASHBOARD_PROCESSOR_VERSION}
+              AND st.published_revision=st.source_revision AND p.source_revision=st.source_revision, 0))
+          + (SELECT COUNT(DISTINCT d.session_id) FROM dashboard_session_days d
+            LEFT JOIN dashboard_session_index si ON si.session_id=d.session_id AND si.ownership='mine'
+            WHERE d.game_id=? AND si.session_id IS NULL) pending_sessions`,
+      args: [gameId, gameId, gameId],
+    }),
+  ]);
+  const career = { laps: 0, drivenSeconds: 0, distanceMeters: 0, distanceLaps: 0 };
+  const circuits = new Set<string>();
+  for (const row of entities.rows as unknown as Row[]) {
+    const laps = n(row.laps);
+    career.laps += laps;
+    career.drivenSeconds += n(row.driven_seconds);
+    career.distanceLaps += n(row.distance_laps);
+    career.distanceMeters += n(row.distance_meters);
+    const trackKey = String(row.track_key ?? "");
+    const nativeId = trackKey.startsWith("[") ? (JSON.parse(trackKey) as [string, string])[1] : trackKey;
+    const identity = nativeId === "-1" ? null : dashboardTrackIdentity(gameId, nativeId);
+    if (laps > 0 && identity) circuits.add(identity);
+  }
+  const counts = sessionCounts.rows[0] as unknown as Row;
+  return {
+    ...career,
+    distanceMeters: career.distanceLaps > 0 ? career.distanceMeters : null,
+    circuits: circuits.size,
+    sessions: n(counts.sessions),
+    pendingSessions: n(counts.pending_sessions),
+  };
 }

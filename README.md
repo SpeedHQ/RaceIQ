@@ -29,7 +29,7 @@
 
 ---
 
-A free, open-source alternative to [Track Titan](https://tracktitan.io/), [Coach Dave Delta](https://coachdaveacademy.com/delta/), [Sim Racing Telemetry](https://www.simracingtelemetry.com/) and [Racing View](https://www.racingview.app/).
+A free, open-source alternative to [Track Titan](https://tracktitan.io/), [Coach Dave Delta](https://coachdaveacademy.com/delta/), [Sim Racing Telemetry](https://www.simracingtelemetry.com/), [Racing View](https://www.racingview.app/), [SimHub](https://www.simhubdash.com/) and [Crew Chief](https://thecrewchief.org/).
 
 RaceIQ is the most advanced sim racing telemetry app available to the public — and it's completely free. Whether you're chasing lap records, finding fast tunes, or just trying to understand why you're slow through turn 3, RaceIQ gives you tools that simply aren't available anywhere else.
 
@@ -51,7 +51,8 @@ Check out the [screenshots](assets/screenshots/) to see it in action.
 - **Track guides** — See break down of each segment with track guides
 - **Race results** — review qualifying, podiums, fastest laps, pit stops, strategies, and position timelines
 - **Data portability** — import MoTeC logs and saved session captures; export individual laps or complete sessions
-- **Streaming widgets** — transparent OBS and Streamlabs browser-source widgets for driving, inputs, timing, standings, nearby cars, damage, and distance driven
+- **Race Engineer** — live engineer and spotter callouts for incidents, traffic, sector timing, fuel range, tire life, and pit strategy
+- **Overlays** — transparent OBS and Streamlabs browser-source overlays, plus desktop overlays hosted by RaceIQ Desktop, for driving, inputs, timing, standings, nearby cars, damage, and distance driven
 
 ## Supported Games
 

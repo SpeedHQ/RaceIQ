@@ -12,7 +12,7 @@
     "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/tooling-marketing"
   },
   "dependencies": {
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.66.0",
     "@raceiq/shared": "workspace:*",
     "@raceiq/tooling-ui": "workspace:*",
     "@raceiq/game-fm-2023-metadata": "workspace:*",
@@ -25,5 +25,8 @@
     "@raceiq/game-f1-2025": "workspace:*",
     "@raceiq/game-fm-2023": "workspace:*",
     "@raceiq/game-iracing": "workspace:*"
+  },
+  "devDependencies": {
+    "@raceiq/test-support": "workspace:*"
   }
 }

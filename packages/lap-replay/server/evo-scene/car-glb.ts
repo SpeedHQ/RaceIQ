@@ -4,6 +4,7 @@ import { decodeMesh, meshBounds } from "./mesh";
 import { block, fields } from "./scene-wire";
 import { decodeMaterial, type Surface } from "./texture";
 import { evoCarWheels } from "./car-wheels";
+import { packGlbContainer } from "../scene-engine/glb-container";
 import { carSetupBumpstopRanges } from "@raceiq/game-ac-evo/carsetup";
 import { parseCarSetup } from "@raceiq/game-ac-evo/carsetup-wire";
 
@@ -119,6 +120,62 @@ function installedCarEntries(archive: EvoSceneArchive, model: string) {
   return { root, entries: archive.entries.filter(entry => !entry.isDirectory && entry.path.toLowerCase().startsWith(root)) };
 }
 
+const carRecordPath = /^content\\cars\\ks_([a-z0-9_]+)\\data\\[^\\]+\.car$/;
+
+// Some cars also ship a development record (`cardata_test.car`) beside the one the game loads.
+function carRecord<T extends { path: string }>(records: readonly T[]): T | undefined {
+  const released = records.filter(entry => !/_test\.car$/i.test(entry.path));
+  return released.length === 1 ? released[0] : undefined;
+}
+
+function carNameKey(name: string): string {
+  return name.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+const installedCarNames = new WeakMap<EvoSceneArchive, Map<string, string | null>>();
+
+function installedCarsByName(archive: EvoSceneArchive): Map<string, string | null> {
+  const cached = installedCarNames.get(archive);
+  if (cached) return cached;
+  const recordsByModel = new Map<string, { path: string }[]>();
+  for (const entry of archive.entries) {
+    const model = entry.isDirectory ? undefined : carRecordPath.exec(entry.path.toLowerCase())?.[1];
+    if (!model) continue;
+    const records = recordsByModel.get(model);
+    if (records) records.push(entry);
+    else recordsByModel.set(model, [entry]);
+  }
+  const byName = new Map<string, string | null>();
+  for (const [model, records] of recordsByModel) {
+    const record = carRecord(records);
+    let name: string | undefined;
+    try {
+      const identity = record && block(archive.read(record.path), 1);
+      name = identity && block(identity, 2)?.toString("utf8");
+    } catch {
+      continue;
+    }
+    const key = name && carNameKey(name);
+    if (key) byName.set(key, byName.has(key) ? null : model);
+  }
+  installedCarNames.set(archive, byName);
+  return byName;
+}
+
+/**
+ * The installed car folder (without `ks_`) whose record carries this display name. Telemetry
+ * truncates long names, so an unmatched name falls back to the single installed name it prefixes.
+ */
+export function installedEvoCarModel(archive: EvoSceneArchive, displayName: string): string | undefined {
+  const key = carNameKey(displayName);
+  if (!key) return;
+  const byName = installedCarsByName(archive);
+  const exact = byName.get(key);
+  if (exact !== undefined) return exact ?? undefined;
+  const prefixed = [...byName].filter(([name]) => name.startsWith(key));
+  return prefixed.length === 1 ? prefixed[0]![1] ?? undefined : undefined;
+}
+
 /**
  * The installed car's default bumpstop range per corner (FL, FR, RL, RR) in metres.
  * The `.car` record names the setup the game loads by default (#19, e.g. the Audi R8 GT3's
@@ -128,9 +185,9 @@ function installedCarEntries(archive: EvoSceneArchive, model: string) {
  */
 export function evoCarBumpstops(archive: EvoSceneArchive, model: string): [number, number, number, number] | undefined {
   const { root, entries } = installedCarEntries(archive, model);
-  const carData = entries.filter(entry => /^data\\[^\\]+\.car$/i.test(entry.path.slice(root.length)));
-  if (carData.length !== 1) return;
-  const car = archive.read(carData[0]!.path);
+  const record = carRecord(entries.filter(entry => /^data\\[^\\]+\.car$/i.test(entry.path.slice(root.length))));
+  if (!record) return;
+  const car = archive.read(record.path);
   const presetPath = fields(car, 2, 19).next().value?.[1].toString("utf8");
   const preset = presetPath && archive.exists(presetPath) ? parseCarSetup(archive.read(presetPath)) : null;
   const fromPreset = preset && carSetupBumpstopRanges(preset);
@@ -342,32 +399,21 @@ function buildPrimitive(context: PrimitiveContext, group: { start: number; count
 /** Wraps the JSON chunk and the packed buffers into a binary glTF container. */
 function packGlb(json: Buffer, state: GlbState): Buffer<ArrayBuffer> {
   const { buffers, bufferViews, binLength } = state;
-  const jsonLength = Math.ceil(json.length / 4) * 4;
-  const bin = 20 + jsonLength;
-  const glb = Buffer.allocUnsafe(bin + 8 + binLength);
-  glb.write("glTF", 0, "ascii");
-  glb.writeUInt32LE(2, 4);
-  glb.writeUInt32LE(glb.length, 8);
-  glb.writeUInt32LE(jsonLength, 12);
-  glb.write("JSON", 16, "ascii");
-  json.copy(glb, 20);
-  glb.fill(0x20, 20 + json.length, bin);
-  glb.writeUInt32LE(binLength, bin);
-  glb.write("BIN\0", bin + 4, "ascii");
-  for (let i = 0; i < buffers.length; i++) {
-    const { byteOffset, byteLength } = bufferViews[i]!;
-    glb.set(buffers[i]!, bin + 8 + byteOffset);
-    glb.fill(0, bin + 8 + byteOffset + byteLength, bin + 8 + byteOffset + Math.ceil(byteLength / 4) * 4);
-  }
-  return glb;
+  return packGlbContainer(json, binLength, (glb, binOffset) => {
+    for (let i = 0; i < buffers.length; i++) {
+      const { byteOffset, byteLength } = bufferViews[i]!;
+      glb.set(buffers[i]!, binOffset + byteOffset);
+      glb.fill(0, binOffset + byteOffset + byteLength, binOffset + byteOffset + Math.ceil(byteLength / 4) * 4);
+    }
+  });
 }
 
 export function evoCarGlb(archive: EvoSceneArchive, model: string): Buffer<ArrayBuffer> | undefined {
   const { root, entries } = installedCarEntries(archive, model);
   const body = entries.find(entry => /^meshes\\[^\\]+_exterior\.mesh$/i.test(entry.path.slice(root.length)));
   if (!body) return;
-  const carData = entries.filter(entry => /^data\\[^\\]+\.car$/i.test(entry.path.slice(root.length)));
-  const car = carData.length === 1 && archive.read(carData[0]!.path);
+  const record = carRecord(entries.filter(entry => /^data\\[^\\]+\.car$/i.test(entry.path.slice(root.length))));
+  const car = record && archive.read(record.path);
   const physics = car && block(car, 2);
   if (!car || !physics) throw new Error("Missing EVO car physics");
   const wheelbase = numberField(physics, 2);
@@ -382,7 +428,7 @@ export function evoCarGlb(archive: EvoSceneArchive, model: string): Buffer<Array
   if (!bounds.every(Number.isFinite) || !normals || bounds[5] - bounds[2] < wheelbase) throw new Error("Invalid EVO car geometry");
   const paint = installedBodyPaint(archive, root, model);
   const bodyLength = bounds[5] - bounds[2];
-  const evoChassis = { halfWheelbase: wheelbase / 2, halfFrontTrack: front / 2, halfRearTrack: rear / 2, bodyLength, ...wheels.sizes, wheelCenters: wheels.wheelCenters };
+  const installedChassis = { halfWheelbase: wheelbase / 2, halfFrontTrack: front / 2, halfRearTrack: rear / 2, bodyLength, ...wheels.sizes, wheelCenters: wheels.wheelCenters };
   // EVO +Z forward becomes replay +X forward.
   // Uncalibrated bodies retain 3 cm clearance with default 33 cm virtual tires.
   const rotation = [0, Math.SQRT1_2, 0, Math.SQRT1_2];
@@ -401,7 +447,7 @@ export function evoCarGlb(archive: EvoSceneArchive, model: string): Buffer<Array
   const { materials, textures, images, useTransform, binLength, bufferViews, accessors } = state;
   const json = Buffer.from(JSON.stringify({
     asset: { version: "2.0" }, scene: 0,
-    scenes: [{ nodes: [0], extras: { evoChassis } }], nodes: [{ mesh: 0, rotation, translation }],
+    scenes: [{ nodes: [0], extras: { installedChassis } }], nodes: [{ mesh: 0, rotation, translation }],
     meshes: [{ primitives }], buffers: [{ byteLength: binLength }], bufferViews, accessors,
     ...(materials.length ? { materials } : {}),
     ...(textures.length ? { textures, images } : {}),

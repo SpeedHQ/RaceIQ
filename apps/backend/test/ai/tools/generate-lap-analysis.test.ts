@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { strFromU8, unzipSync } from "fflate";
+import { readZip } from "@raceiq/backend-core/archive/bounded-unzip";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 import {
@@ -499,8 +499,8 @@ describe("generateLapAnalysis", () => {
 
     const response = await diagnosticsRoutes.request("/api/diagnostics");
     expect(response.status).toBe(200);
-    const archive = unzipSync(new Uint8Array(await response.arrayBuffer()));
-    const logs = strFromU8(archive["logs.txt"]);
+    const archive = await readZip(new Uint8Array(await response.arrayBuffer()));
+    const logs = new TextDecoder().decode(archive["logs.txt"]);
     const line = logs.split("\n").find(
       (candidate) =>
         candidate.includes(marker) &&

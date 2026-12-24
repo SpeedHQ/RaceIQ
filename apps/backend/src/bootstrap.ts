@@ -1,23 +1,21 @@
 /**
  * Bootstrap entry point — catches fatal errors that occur before the
- * logger is ready and writes them to a crash log next to the exe
- * (or in the current directory during development).
+ * logger is ready and writes them to crash.log in the user data directory
+ * (<repo>/data in development), falling back to the exe directory, then cwd.
  */
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { homedir } from "node:os";
-import { IS_COMPILED } from "@raceiq/runtime-config/paths";
+import { IS_COMPILED, USER_DATA_DIR } from "@raceiq/runtime-config/paths";
+import { systemSummary } from "./runtime/system-summary";
 
 function crashLog(err: unknown): void {
   const detail = err instanceof Error ? err.stack ?? err.message : String(err);
-  const msg = `[${new Date().toISOString()}] FATAL: ${detail}\n`;
+  const msg = `[${new Date().toISOString()}] FATAL (${systemSummary()}): ${detail}\n`;
   try {
     process.stderr.write(msg);
   } catch {}
-  // Try %APPDATA%/RaceIQ first, fall back to exe directory, then cwd
   const candidates = [
-    ...(process.env.DATA_DIR ? [process.env.DATA_DIR] : []),
-    join(process.env.APPDATA ?? homedir(), "RaceIQ"),
+    USER_DATA_DIR,
     dirname(process.execPath),
     process.cwd(),
   ];

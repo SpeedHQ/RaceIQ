@@ -87,6 +87,9 @@ export interface ServerGameAdapter extends GameAdapter {
    */
   readonly parserStateIsFrameLocal?: boolean;
 
+  /** Race results carry the game's own grid position, not one inferred from telemetry. */
+  readonly hasNativeGridPosition?: boolean;
+
   /** AI analyst system prompt for this game */
   aiSystemPrompt: string;
 
@@ -126,7 +129,9 @@ export interface TrackRouteSegments {
 export interface TrackOutlineDetails {
   points: Point[];
   closed: boolean;
-  source: "free-roam-route" | "none";
+  /** Points share the telemetry world frame, so the live map plots the car by position instead of lap fraction. */
+  recorded: boolean;
+  source: "free-roam-route" | "bundled" | "none";
 }
 
 export interface TrackOutlineMap {

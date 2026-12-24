@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import Database from "libsql";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -29,13 +29,14 @@ async function releaseNativeHandles(): Promise<void> {
 
 async function removeProducer(directory: string): Promise<void> {
   await releaseNativeHandles();
-  for (let attempt = 0; ; attempt++) {
+  const deadline = Date.now() + 20_000;
+  for (;;) {
     try {
       await rm(directory, { recursive: true, force: true });
       return;
     } catch (error) {
-      if (process.platform !== "win32" || (error as NodeJS.ErrnoException).code !== "EBUSY" || attempt === 9) throw error;
-      // Native Windows handle release runs outside fake clocks; retry only OS-reported contention.
+      if (process.platform !== "win32" || (error as NodeJS.ErrnoException).code !== "EBUSY" || Date.now() > deadline) throw error;
+      // Native Windows handle release runs outside fake clocks and lags under parallel suite load; retry only OS-reported contention.
       await releaseNativeHandles();
       await new Promise<void>((resolveWait) => setTimeout(resolveWait, 200));
     }
@@ -183,6 +184,27 @@ describe("seeded database capture paths", () => {
     const lap = await resolveLapCaptureArtifact(restored.capture_manifest_file, "player-lap", 7, { captureLayoutVersion: 1 });
     expect(await readFrames(lap.path, lap.artifact)).toEqual([partitionLMUSourceFrame(seed.native.frame)!.primary]);
     expect(readRow(join(target, "chat-memory.db"), "SELECT text FROM messages")).toEqual({ text: "seeded chat history" });
+  });
+
+  test("restoring another lane preserves LMU opponent index dependency identity", () => {
+    const seed = createDirectSeed();
+    const laneA = temporaryDirectory();
+    const laneB = temporaryDirectory();
+    restoreSeededDatabase(seed.directory, laneA, "app.db");
+    const capturePath = "sessions/lmu/own/session-id";
+    const assets = ["player.bin", "opponents.bin"];
+    const before = assets.map((name) => statSync(join(laneA, capturePath, name), { bigint: true }));
+
+    restoreSeededDatabase(seed.directory, laneB, "app.db");
+
+    for (const [index, name] of assets.entries()) {
+      const a = join(laneA, capturePath, name);
+      const b = join(laneB, capturePath, name);
+      const after = statSync(a, { bigint: true });
+      expect(after.ctimeNs).toBe(before[index]!.ctimeNs);
+      expect(after.ino).not.toBe(statSync(b, { bigint: true }).ino);
+      expect(readFileSync(a)).toEqual(readFileSync(b));
+    }
   });
 
   test("rebases absolute producer references and copies archived replay members", async () => {

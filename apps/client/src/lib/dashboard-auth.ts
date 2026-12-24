@@ -1,5 +1,5 @@
 import type { InferResponseType } from "hono/client";
-import { useRouteContext, useRouter } from "@tanstack/react-router";
+import { type AnyRouter, useRouteContext, useRouter } from "@tanstack/react-router";
 import { client, getSessionMutationGeneration, setCsrfToken } from "./rpc";
 import { queryClient } from "./queryClient";
 import { applyLocale } from "./locale";
@@ -12,10 +12,29 @@ export class DashboardAuthUnavailable extends Error {
 }
 let localeInitialized = false;
 
+// Covers a backend restart (dev hot reload, update) without surfacing an access error.
+const TRANSIENT_RETRY_DELAYS_MS = [250, 500, 1000, 2000, 4000, 8000];
+
+export async function requestAuthStatus() {
+  for (let attempt = 0; ; attempt++) {
+    const delay = TRANSIENT_RETRY_DELAYS_MS[attempt];
+    try {
+      const response = await client.api.auth.status.$get();
+      if (response.status < 500 || delay === undefined) return response;
+    } catch (error) {
+      if (delay === undefined) throw error;
+    }
+    const { promise, resolve } = Promise.withResolvers<void>();
+    setTimeout(resolve, delay);
+    await promise;
+  }
+}
+
 let statusRequest: { generation: number; promise: Promise<AuthStatus> } | null = null;
+let signedIn: { generation: number; status: AuthStatus } | null = null;
 async function readDashboardAuth(): Promise<AuthStatus> {
   const generation = getSessionMutationGeneration();
-  const response = await client.api.auth.status.$get();
+  const response = await requestAuthStatus();
   if (generation !== getSessionMutationGeneration()) return loadDashboardAuth();
   if (!response.ok) throw new Error("access_unavailable");
   const status = await response.json();
@@ -27,6 +46,7 @@ async function readDashboardAuth(): Promise<AuthStatus> {
     applyLocale(status.language);
   }
   localeInitialized = true;
+  signedIn = status.authenticated && !status.pending && status.onboardingComplete ? { generation, status } : null;
   return status;
 }
 export function loadDashboardAuth(): Promise<AuthStatus> {
@@ -34,6 +54,7 @@ export function loadDashboardAuth(): Promise<AuthStatus> {
   if (!statusRequest || statusRequest.generation !== generation) {
     const promise = readDashboardAuth().catch((error: unknown) => {
       if (generation !== getSessionMutationGeneration()) return loadDashboardAuth();
+      signedIn = null;
       setClientErrorReportingEnabled(false);
       setCsrfToken(null);
       queryClient.clear();
@@ -46,11 +67,21 @@ export function loadDashboardAuth(): Promise<AuthStatus> {
   return statusRequest.promise;
 }
 
+/** Sign-in state for ordinary navigation, which must not wait on a busy backend once access is confirmed.
+ *  `refreshDashboardAuth` runs every minute and on any 401, so revoked access still surfaces. */
+export function navigationAuth(): AuthStatus | Promise<AuthStatus> {
+  return signedIn?.generation === getSessionMutationGeneration() ? signedIn.status : loadDashboardAuth();
+}
+
+export async function refreshDashboardAuth(router: AnyRouter): Promise<void> {
+  signedIn = null;
+  await router.invalidate();
+}
 
 export function useDashboardAuth() {
   const { auth: status } = useRouteContext({ from: "__root__" });
   const router = useRouter();
-  return { status, refresh: async () => { await router.invalidate(); } };
+  return { status, refresh: () => refreshDashboardAuth(router) };
 }
 
 // Only allow an in-app destination, never a protocol-relative or external URL.

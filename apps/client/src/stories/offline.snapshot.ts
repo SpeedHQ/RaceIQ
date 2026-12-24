@@ -4,7 +4,7 @@ import { openStory } from "./storybook-ready";
 const STORY_IDS = [
   "dashboards-f1livedashboard--visual-contract",
   "dashboards-forzalivedashboard--visual-contract",
-  "dashboards-acclivedashboard--visual-contract",
+  "dashboards-acclivedashboard--selected-strategy",
   "dashboards-home-dashboard--per-game",
   "dashboards-sessions--recorded",
   "dashboards-sessions--imported",
@@ -12,7 +12,7 @@ const STORY_IDS = [
   "dashboards-experiments-workspace--default",
   "dashboards-experiments-flow--workspace-car-focus",
   "dashboards-experiments-flow--workspace-driver-focus",
-  "dashboards-experiments-sessionreviewdashboard--default",
+  "dashboards-experiments-experimentreviewdashboard--default",
 ] as const;
 
 test.setTimeout(300_000);

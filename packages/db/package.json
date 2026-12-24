@@ -27,7 +27,8 @@
     "./telemetry-codec": "./telemetry-codec.ts",
     "./tune-queries": "./tune-queries.ts",
     "./worker-sql": "./worker-sql.ts",
-    "./write-coordination": "./write-coordination.ts"
+    "./write-coordination": "./write-coordination.ts",
+    "./transaction-statements": "./transaction-statements.ts"
   },
   "dependencies": {
     "@raceiq/game-sdk": "workspace:*",
@@ -36,7 +37,7 @@
     "@raceiq/telemetry-core": "workspace:*",
     "@libsql/client": "^0.18.0",
     "drizzle-orm": "^0.45.4",
-    "effect": "4.1.5"
+    "effect": "4.2.1"
   },
   "scripts": {
     "lint": "oxlint .",

@@ -1,0 +1,31 @@
+{
+  "name": "@raceiq/race-strategy-core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./server": "./server/index.ts",
+    "./server/*": "./server/*.ts",
+    "./contracts": "./contracts/index.ts",
+    "./contracts/*": "./contracts/*.ts",
+    "./test-preload": "./test-preload.ts"
+  },
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "bun check --project tsconfig.json"
+  },
+  "dependencies": {
+    "@hono/zod-validator": "0.9.1",
+    "@libsql/client": "^0.18.0",
+    "@raceiq/analysis-core": "workspace:*",
+    "@raceiq/backend-core": "workspace:*",
+    "@raceiq/db": "workspace:*",
+    "@raceiq/event-pipeline": "workspace:*",
+    "@raceiq/game-sdk": "workspace:*",
+    "@raceiq/runtime-config": "workspace:*",
+    "@raceiq/shared": "workspace:*",
+    "@raceiq/telemetry-core": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "hono": "5.0.3",
+    "zod": "^4.6.7"
+  }
+}

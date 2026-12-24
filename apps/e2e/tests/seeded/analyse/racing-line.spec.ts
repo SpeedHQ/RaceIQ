@@ -21,7 +21,7 @@ async function personalLineLap(request: Parameters<typeof gameRows>[0]): Promise
 
 async function openRacingLinePanel(page: Page, tab: "Corners" | "Grip" = "Corners") {
   const pages = page.locator("[data-dock-pages]");
-  await pages.getByRole("button", { name: "Classic", exact: true }).click();
+  await pages.getByRole("button", { name: "Overview", exact: true }).click();
   await pages.getByRole("button", { name: "Racing line", exact: true }).click();
   const panel = page.locator("#replay-racing-line-panel");
   await expect(panel.getByTestId("racing-line-panel")).toBeVisible();
@@ -72,7 +72,7 @@ test("AC Evo lap: overlay toggles personal line, brake markers and target speed 
   await expect(canvas).toHaveAttribute("data-native-view-visible", "true");
   await expect(canvas).toHaveAttribute("data-personal-line-banner", /^(brake|throttle-on|throttle)$/);
 
-  await page.locator("[data-dock-pages]").getByRole("button", { name: "Classic", exact: true }).click();
+  await page.locator("[data-dock-pages]").getByRole("button", { name: "Overview", exact: true }).click();
   await page.locator("#replay-telemetry-panel").getByRole("tab", { name: "Dynamics" }).click();
   await expect(page.locator('#replay-telemetry-panel [data-target-speed-series="on"]').first()).toBeVisible();
 
@@ -156,14 +156,6 @@ test("AC Evo track-limits lap shows excursion segments with overlay on", async (
   expect(await sceneCount(page, "data-personal-line-points")).toBeGreaterThan(0);
 });
 
-test("F1 lap exposes the racing line button and the racing line panel", async ({ page, request }) => {
-  test.setTimeout(60_000);
-  const lap = await getSeededLapMeta(request, "f1-2025");
-  await openAnalyseLap(page, lap, "f125");
-  await expect(page.locator("[data-dock-pages]").getByRole("button", { name: "Racing line", exact: true })).toBeVisible();
-  await expect(page.locator(LINE_BUTTON)).toHaveCount(1);
-});
-
 type BoundariesPayload = { raceLineSource: "game" | "generated" | null; generatedRaceLine: unknown[] | null };
 
 test("ACC demo laps build a personal line with corner targets", async ({ page, request }) => {
@@ -200,13 +192,14 @@ test("AC Evo lap: generated racing line toggle appears for game lines and persis
   await expect(page.locator(LINE_BUTTON)).toHaveAttribute("data-racing-line-mode", "generated", { timeout: BUILD_TIMEOUT });
 });
 
-test("F1 lap without a game racing line skips the generated line mode", async ({ page, request }) => {
+test("F1 lap exposes the racing line panel and button, and skips the generated line mode without a game racing line", async ({ page, request }) => {
   test.setTimeout(60_000);
   const lap = await getSeededLapMeta(request, "f1-2025");
   const boundaries = page.waitForResponse((response) => response.url().includes("/api/track-boundaries/") && response.ok());
   await openAnalyseLap(page, lap, "f125");
   const payload = await (await boundaries).json() as BoundariesPayload;
   expect(payload.raceLineSource).not.toBe("game");
+  await expect(page.locator("[data-dock-pages]").getByRole("button", { name: "Racing line", exact: true })).toBeVisible();
   const toggle = page.locator(LINE_BUTTON);
   await expect(toggle).toHaveCount(1);
   const modes: (string | null)[] = [];

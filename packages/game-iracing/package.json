@@ -23,16 +23,17 @@
     "./test-support/games/iracing-ibt": "./test/support/games/iracing-ibt.ts",
     "./test-support/games/iracing-sdk": "./test/support/games/iracing-sdk.ts",
     "./test-support/recordings": "./test/support/recordings.ts",
+    "./lap-policy": "./src/lap-policy.ts",
     "./game-parser": "./src/game-parser.ts"
   },
   "dependencies": {
-    "@raceiq/game-catalogs": "workspace:*",
-    "drizzle-orm": "^0.45.4",
     "@raceiq/capture-formats": "workspace:*",
-    "@raceiq/shared": "workspace:*",
+    "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/game-iracing-metadata": "workspace:*",
+    "@raceiq/game-sdk": "workspace:*",
+    "@raceiq/shared": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
-    "@raceiq/game-sdk": "workspace:*"
+    "drizzle-orm": "^0.45.4"
   },
   "scripts": {
     "lint": "oxlint .",
@@ -43,10 +44,12 @@
     "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/game-iracing"
   },
   "devDependencies": {
+    "@raceiq/backend-core": "workspace:*",
+    "@raceiq/db": "workspace:*",
+    "@raceiq/live-engineer-core": "workspace:*",
     "@raceiq/test-fixtures": "workspace:*",
     "@raceiq/test-support": "workspace:*",
-    "@raceiq/backend-core": "workspace:*",
-    "@raceiq/db": "workspace:*"
+    "@raceiq/race-strategy-core": "workspace:*"
   },
   "raceiq": {
     "testPreloads": {
@@ -54,7 +57,8 @@
         "@raceiq/test-support/data/preload-recording-fixtures"
       ],
       "nonUnit": [
-        "@raceiq/backend-core/runtime/test-preload"
+        "@raceiq/backend-core/runtime/test-preload",
+        "@raceiq/race-strategy-core/test-preload"
       ]
     }
   }

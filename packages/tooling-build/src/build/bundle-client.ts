@@ -1,7 +1,7 @@
 import { ROOT_DIR } from "../root";
 /**
  * Reads apps/client/dist/ and generates a TypeScript module that embeds all
- * static assets as binary data, so `bun build --compile` produces a
+ * static assets as binary data, so `bun compile` produces a
  * single self-contained binary.
  */
 import { readdir } from "node:fs/promises";

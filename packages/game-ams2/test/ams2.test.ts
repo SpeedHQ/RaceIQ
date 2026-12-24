@@ -1,12 +1,12 @@
 import { getAMS2TrackLength } from "@raceiq/game-ams2-metadata/index";
 import { describe, test, expect, spyOn } from "bun:test";
-import { AMS2_LAYOUT as L, AMS2_MEMORY_SIZE, PARTICIPANT_OFFSET as P } from "../src/layout";
-import { encodeAMS2Frame, decodeAMS2Frame } from "../src/frame";
-import { normalizeAMS2Frame } from "../src/normalizer";
-import { AMS2TelemetrySource } from "../src/source";
-import { ams2ServerAdapter } from "../src/index";
-import { classifyAMS2PitCycle, resolveAMS2InvalidReason } from "../src/lap-validity";
-import { isAMS2RunningStart, resolveAMS2IncompleteLapTime } from "../src/lap-timing";
+import { AMS2_LAYOUT as L, AMS2_MEMORY_SIZE, PARTICIPANT_OFFSET as P } from "@raceiq/game-ams2/layout";
+import { encodeAMS2Frame, decodeAMS2Frame } from "@raceiq/game-ams2/frame";
+import { normalizeAMS2Frame } from "@raceiq/game-ams2/normalizer";
+import { AMS2TelemetrySource } from "@raceiq/game-ams2/source";
+import { ams2ServerAdapter } from "@raceiq/game-ams2";
+import { classifyAMS2PitCycle, resolveAMS2InvalidReason } from "@raceiq/game-ams2/lap-validity";
+import { isAMS2RunningStart, resolveAMS2IncompleteLapTime } from "@raceiq/game-ams2/lap-timing";
 import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { TELEMETRY_CATALOG } from "@raceiq/shared/telemetry/catalog/data";
 import { compileTelemetryResolver } from "@raceiq/telemetry-core/telemetry/resolver/compile";
@@ -24,7 +24,28 @@ function fixture(): Buffer {
   b.writeUInt32LE(2,L.mSequenceNumber); return b;
 }
 const packet = (b:Buffer,t=1800000000000) => normalizeAMS2Frame(encodeAMS2Frame(b,t,1))!;
+test.each([[-1, -127], [-0.25, -32], [0, 0], [0.25, 32], [1, 127]])("normalizes native steering %s to right-positive %s", (native, canonical) => {
+  const memory = fixture();
+  memory.writeFloatLE(native, L.mUnfilteredSteering);
+  const p = packet(memory);
+  expect(p.Steer).toBe(canonical);
+  expect(p.nativeInputs).toMatchObject({ steering: native, steeringUnit: "ratio", steeringPositive: "right" });
+  const resolver = compileTelemetryResolver(TELEMETRY_CATALOG, { simulator: "ams2", requested: [{ semanticId: "inputs.steer" }] });
+  const view = resolver.createFrameView(p, { timestamp: { domain: "session", milliseconds: 1000 }, updateSequence: 1n });
+  expect(view.resolveValue(resolver.slot("inputs.steer")).value).toBe(canonical);
+});
 describe("AMS2 native capture",()=>{
+  test("decodes native damage channels on the 0-1 scale", () => {
+    const b = fixture();
+    b.writeFloatLE(0.5, L.mAeroDamage); b.writeFloatLE(0.25, L.mEngineDamage);
+    b.writeFloatLE(0.75, L.mSuspensionDamage + 8); b.writeFloatLE(1, L.mBrakeDamage + 12);
+    const ams2 = packet(b).ams2!;
+    expect(ams2.aeroDamage).toBe(0.5);
+    expect(ams2.engineDamage).toBe(0.25);
+    expect(ams2.suspensionDamage).toEqual([0, 0, 0.75, 0]);
+    expect(ams2.brakeDamage).toEqual([0, 0, 0, 1]);
+  });
+
   test("keeps captured grid starts eligible without losing pit-cycle or partial-start exclusions", () => {
     const start = packet(fixture());
     const later = { ...start, CurrentLap: 60 };

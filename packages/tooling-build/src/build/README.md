@@ -13,9 +13,20 @@ Build and package RaceIQ artifacts from repository root.
 | `bun packages/tooling-build/src/build/copy-shared-data.ts` | Copy shared CSV/JSON data, game-owned runtime assets, and `credstore.ps1` into `dist`. |
 | `bun packages/tooling-build/src/build/patch-pe-gui.ts <exe>` | Change Windows PE subsystem from console to GUI. |
 
+
+## Live-engineer voice pack
+
+Voice packs are per callout language (en, de, fr, it, es, pt, nl) and live in the separate `SpeedHQ/raceiq-voices` repository, which builds and publishes `live-engineer-voices-<lang>-<version>.zip` plus a `.json` sidecar (`{ engineVersion, packageVersion, language, sha256 }`) as assets of one release tagged `voice-packs-v<version>` (all languages share the version). The app downloads the pack for the current callout language into `<USER_VOICE_PACKS_DIR>/live-engineer/voices/<lang>/` (`USER_VOICE_PACKS_DIR` is `voice-packs` under `LIVE_ENGINEER_SHARED_DIR`: `%LOCALAPPDATA%\RaceIQ\live-engineer` for the installed app, `<os tmpdir>/raceiq-dev-cache/live-engineer` in development, shared by every worktree and `DATA_DIR`; the Pocket TTS engine installs beside it under `pocket-tts/<version>`); nothing voice-related ships in the base app. `packages/live-engineer-core/audio-package.json` pins the engine version and the minimum pack revision shared by all languages; the release location is `LIVE_ENGINEER_VOICE_PACK_RELEASE_BASE` in `packages/live-engineer-core/src/audio-package.ts`.
+
+| Command | Purpose |
+|---|---|
+| `bun run voice:pack:install <lang>` | Developer flow: download that language's required pack from the `raceiq-voices` release, verify it and install it into `<USER_VOICE_PACKS_DIR>/live-engineer/voices/<lang>/`. Also accepts a local `live-engineer-voices-<lang>-<version>.zip` path or URL. |
+
+The Node-only `@raceiq/live-engineer-core/audio-installation` installer accepts compatible package revisions at or above the pinned minimum, while callers can require an exact selected revision and optional ZIP SHA-256. It validates engine/package compatibility, that the manifest language matches the requested pack, the default voice and each sample's size and SHA-256 before the staged directory replaces that language's previous install. Other languages are untouched.
+
 Inputs: repository `client`, `shared`, `server`, `packages/game-*/assets`, root `assets`, and installed dependencies. Outputs: `dist`, root `assets/raceiq.ico` and `assets/raceiq.icns`, generated client asset module, or patched executable as applicable.
 
-`build.ts` writes `dist/.build-stamp`, a content key of the compiled sources, shipped data, `apps/client/dist`, `bun.lock`, build scripts, `RACEIQ_FEATURE_F1_EXPERIMENTS`, `RACEIQ_DOCKER_BUILD`, platform, architecture and Bun version (uncommitted edits included). A run whose key equals the stamp and whose outputs are all present skips the clean and compile; any difference rebuilds. Set `RACEIQ_FORCE_BUILD=1` to rebuild regardless. `bun run test:e2e*` and `bun run screenshots` build once through `bun run build:browser` and run the test step with `turbo --only`.
+`build.ts` writes `dist/.build-stamp`, a content key of the compiled sources, shipped data, `apps/client/dist`, `bun.lock`, build scripts, `RACEIQ_DOCKER_BUILD`, platform, architecture and Bun version (uncommitted edits included). A run whose key equals the stamp and whose outputs are all present skips the clean and compile; any difference rebuilds. Set `RACEIQ_FORCE_BUILD=1` to rebuild regardless. `bun run test:e2e*` and `bun run screenshots` build once through `bun run build:browser` and run the test step with `turbo --only`.
 
 Windows release and local installer builds compile feature flags from the repository's `.env.production`. Change that file to enable or disable a production feature; the release startup smoke compares the packaged server's flags with the same file.
 

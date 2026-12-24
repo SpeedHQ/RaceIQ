@@ -87,7 +87,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - name: Prepare base comparison worktree
         env:
           BASE_REF: ${{ steps.pull-request.outputs.base-ref }}
@@ -102,6 +102,7 @@ jobs:
         run: |
           if [ -d "$BASE_ROOT/apps/client" ]; then root="$BASE_ROOT/apps/client"; else root="$BASE_ROOT/client"; fi
           echo "root=$root" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/bun-cache
       - name: Install current dependencies
         run: bun install --frozen-lockfile
       - name: Install current client dependencies
@@ -128,7 +129,7 @@ jobs:
 
       - name: Restore base Storybook
         id: base-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: |
             ${{ steps.base-client.outputs.root }}/storybook-static
@@ -137,7 +138,7 @@ jobs:
         continue-on-error: true
       - name: Restore PR Storybook
         id: pr-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: |
             apps/client/storybook-static
@@ -155,7 +156,7 @@ jobs:
       - name: Restore PR Paraglide
         id: locale-cache
         if: inputs.paraglide-artifact == '' || steps.locale-artifact.outcome != 'success'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: |
             apps/client/src/paraglide
@@ -168,7 +169,7 @@ jobs:
         continue-on-error: true
       - name: Save PR Paraglide
         if: steps.locale-build.outcome == 'success' && steps.locale-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: |
             apps/client/src/paraglide
@@ -188,7 +189,7 @@ jobs:
         continue-on-error: true
       - name: Save base Storybook
         if: steps.base-storybook-build.outcome == 'success' && steps.base-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: |
             ${{ steps.base-client.outputs.root }}/storybook-static
@@ -197,7 +198,7 @@ jobs:
         continue-on-error: true
       - name: Save PR Storybook
         if: steps.pr-storybook-build.outcome == 'success' && steps.pr-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: |
             apps/client/storybook-static

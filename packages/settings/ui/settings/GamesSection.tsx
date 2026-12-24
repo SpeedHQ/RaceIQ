@@ -1,17 +1,20 @@
 import { Switch, useSaveSettings, useSettings } from "../bindings";
 import { useSettingsHost } from "../host";
 import { getAllGames } from "@raceiq/shared/games/registry";
+import { featureFlags } from "@raceiq/runtime-config/feature-flags";
 import { gameAdapters } from "@raceiq/game-catalogs/games/init";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { GameInstallLocation } from "./GameInstallLocations";
-
-const games = gameAdapters();
+import { IRacingCapture } from "./IRacingCapture";
+import { TireThresholdControls } from "./TireThresholdControls";
+import { PitTimeFallbackControls } from "./PitTimeFallbackControls";
 
 export function GamesSection() {
   const { m } = useSettingsHost();
   const { displaySettings } = useSettings();
   const saveSettings = useSaveSettings();
   const hiddenGames: string[] = displaySettings.hiddenGames ?? [];
+  const games = gameAdapters(featureFlags().gt7);
   const visibleAdapters = new Set(getAllGames().map(game => game.id));
 
   function setVisible(gameId: string, visible: boolean) {
@@ -32,12 +35,38 @@ export function GamesSection() {
           return (
             <li key={id} className="px-5 py-3">
               <section aria-labelledby={labelId}>
-                <GameInstallLocation gameId={gameId} name={displayName} heading={heading} toggle={toggle} />
+                {id === "gt7" ? (
+                  <div className="flex items-center justify-between gap-4">
+                    {heading}
+                    {toggle}
+                  </div>
+                ) : (
+                  <GameInstallLocation gameId={gameId} name={displayName} heading={heading} toggle={toggle} />
+                )}
+                {id === "iracing" && <IRacingCapture />}
               </section>
             </li>
           );
         })}
       </ul>
+      <div className="mt-6 space-y-3 border-t border-app-border pt-5">
+        <h3 className="text-base font-semibold text-app-text">{m.threshold_games_title()}</h3>
+        <TireThresholdControls />
+        <div className="mt-4 flex max-w-xl items-start justify-between gap-3 rounded border border-app-border-input bg-app-surface p-3">
+          <div className="min-w-0">
+            <h3 id="auto-race-plan-label" className="text-sm font-semibold text-app-text">{m.auto_race_plan_label()}</h3>
+            <p id="auto-race-plan-desc" className="mt-1 text-xs text-app-text-muted">{m.auto_race_plan_desc()}</p>
+          </div>
+          <Switch
+            aria-labelledby="auto-race-plan-label"
+            aria-describedby="auto-race-plan-desc"
+            checked={displaySettings.autoRacePlanEnabled ?? true}
+            disabled={saveSettings.isPending}
+            onCheckedChange={(enabled) => saveSettings.mutate({ autoRacePlanEnabled: enabled })}
+          />
+        </div>
+        <PitTimeFallbackControls />
+      </div>
     </section>
   );
 }

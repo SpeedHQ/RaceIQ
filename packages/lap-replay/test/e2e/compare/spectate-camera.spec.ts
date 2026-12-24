@@ -77,13 +77,14 @@ test("Spectate toggles paired tire trails and seeks recorded sector splits", asy
   await trails.click();
   await expect(trails).toHaveAttribute("data-tire-trail-mode", "short");
   const canvas = scene.locator("canvas").first();
-  for (let step = 0; step < 32 && await canvas.getAttribute("data-native-view-visible") !== "true"; step++) {
+  for (let step = 0; step < 32 && (await canvas.getAttribute("data-native-view-visible") !== "true" || await canvas.getAttribute("data-zoom-blend") !== "0"); step++) {
     const box = (await canvas.boundingBox())!;
     await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.48);
     await page.mouse.wheel(0, -360);
     await settle(page, 3);
   }
   await expect(canvas).toHaveAttribute("data-native-view-visible", "true");
+  await expect(canvas).toHaveAttribute("data-zoom-blend", "0");
   for (const side of ["a", "b"]) await expect.poll(async () => Number(await canvas.getAttribute(`data-${side}-trail-count`))).toBeGreaterThan(0);
   await page.screenshot({ path: testInfo.outputPath("spectate-trails-sector-splits.png"), animations: "disabled" });
   await trails.focus();

@@ -3,13 +3,13 @@ import { useCallback, useEffect, useLayoutEffect, useState, type ComponentProps 
 import { RecordingLayoutMigration } from "../components/RecordingLayoutMigration";
 import { getAllGames } from "@raceiq/shared/games/registry"
 import { QueryClientProvider } from "@tanstack/react-query";
-import { createRootRoute, ErrorComponent, Link, Outlet, redirect, useLocation, useRouter } from "@tanstack/react-router";
+import { createRootRoute, ErrorComponent, Link, Outlet, redirect, useRouter, useRouterState } from "@tanstack/react-router";
 import { Menu } from "lucide-react";
-import { OnboardingModal, Settings } from "@raceiq/settings/ui";
+import { OnboardingModal, Settings, type SectionId } from "@raceiq/settings/ui";
 import type { VersionInfo } from "@raceiq/settings/contracts";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { FeatureHostsProvider } from "../features/feature-hosts";
-import { DashboardAuthUnavailable, loadDashboardAuth, type AuthStatus } from "@/lib/dashboard-auth";
+import { DashboardAuthUnavailable, loadDashboardAuth, navigationAuth, refreshDashboardAuth, type AuthStatus } from "@/lib/dashboard-auth";
 import { useSettings } from "@/hooks/settings";
 import { applyLocale } from "@/lib/locale";
 import { m } from "@/paraglide/messages";
@@ -24,7 +24,11 @@ import { ClassificationMigrationDock } from "../components/ClassificationMigrati
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { useWebSocket } from "../hooks/useWebSocket";
 import { queryClient } from "../lib/queryClient";
+import { queryKeys } from "../hooks/query-keys";
 import { telemetryStore, useTelemetryStore } from "../stores/telemetry";
+import { RadioPlaybackController, useLiveEngineerVoicePackMutation, useLiveEngineerVoicePackStatus } from "@raceiq/live-engineer/ui";
+import { isRadioEnabledForAnyGame } from "@raceiq/shared/racing/radio-callouts";
+import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
 import { gameIdForPathname } from "../lib/game-routes";
 import { uiStore, useUiStore } from "../stores/ui";
 import { GameRouteProvider, gameStore, usesStoreGameContext, useGameStore } from "../stores/game";
@@ -37,7 +41,7 @@ function useLocaleFromSettings(settingsLoaded: boolean, settingsLanguage: string
 }
 
 function OverlayShell() {
-  useWebSocket();
+  useWebSocket({ latestFrameOnly: true });
   const { displaySettings, settingsLoaded } = useSettings();
   useLocaleFromSettings(settingsLoaded, displaySettings.language);
 
@@ -51,6 +55,27 @@ function OverlayShell() {
 
 function isOverlayPath(pathname: string) {
   return pathname === "/overlay" || pathname === "/overlay/";
+}
+
+function isRadioPath(pathname: string) {
+  return pathname === "/radio" || pathname === "/radio/";
+}
+
+const RADIO_SETTINGS_REFRESH_MS = 5000;
+
+/** Desktop radio window: never focused, so refetch-on-focus cannot keep settings current. */
+function RadioShell() {
+  useWebSocket({ radioSink: true });
+  const { settingsLoaded } = useSettings();
+  const liveSpotterEngineer = useFeatureFlag("liveSpotterEngineer");
+  useEffect(() => {
+    const timer = window.setInterval(() => void queryClient.invalidateQueries({ queryKey: queryKeys.settings }), RADIO_SETTINGS_REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+  return <>
+    <Outlet />
+    {settingsLoaded && liveSpotterEngineer && <RadioPlaybackController />}
+  </>;
 }
 
 
@@ -100,6 +125,12 @@ function MobileNavDrawer({ sidebarProps, onClose }: { sidebarProps: ShellSidebar
 
 type ShellSidebarProps = Omit<ComponentProps<typeof AppSidebar>, "mobile" | "collapsed">;
 
+// Async root beforeLoad keeps the previous page mounted while `location` already
+// points at the next URL; game context must follow the page actually rendered.
+function useRenderedPathname(): string {
+  return useRouterState({ select: (state) => (state.resolvedLocation ?? state.location).pathname });
+}
+
 function useGameFromRoute(pathname: string, routeGameId: GameId | null) {
   useLayoutEffect(() => {
     if (!(routeGameId === null && usesStoreGameContext(pathname))) {
@@ -127,7 +158,7 @@ function SettingsDialog({ section, onClose }: { section: string | undefined; onC
           </Button>
         </div>
         <div className="h-[calc(100%-3rem)]">
-          <Settings initialSection={section as "games" | "ai" | "updates" | "about" | undefined} onClose={onClose} />
+          <Settings initialSection={section as SectionId | undefined} onClose={onClose} />
         </div>
       </div>
     </div>
@@ -152,6 +183,7 @@ function RecordingErrorToasts({ liveCaptureError, opponentRecordingError }: { li
 function AppShell() {
   const [layoutMigrationPrecedence, setLayoutMigrationPrecedence] = useState(false);
   const [sparseMigrationVisible, setSparseMigrationVisible] = useState(false);
+  const [classificationMigrationVisible, setClassificationMigrationVisible] = useState(false);
   const { displaySettings, settingsLoaded } = useSettings();
 
   // Bootstrap the Paraglide UI locale from the server-persisted `language`
@@ -167,6 +199,15 @@ function AppShell() {
   const updateState = useUpdateCheck();
   const updateAvailable = useTelemetryStore((s) => s.updateAvailable);
   const updateProgress = useTelemetryStore((s) => s.updateProgress);
+  const liveSpotterEngineer = useFeatureFlag("liveSpotterEngineer");
+  // The desktop host plays radio audio in its hidden radio window; the main window must stay silent.
+  const desktopHost = displaySettings.launchOnLoginOwner === "desktop";
+  const radioEnabled = liveSpotterEngineer && isRadioEnabledForAnyGame(displaySettings);
+  const packageStatus = useLiveEngineerVoicePackStatus(radioEnabled);
+  const [dismissedPackageRevision, setDismissedPackageRevision] = useLocalStorage<string | null>("raceiq-dismissed-live-engineer-package", null);
+  const offeredRevision = packageStatus.data?.latestVersion ?? null;
+  const showPackageUpdate = radioEnabled && packageStatus.data?.updateAvailable === true && offeredRevision !== null && dismissedPackageRevision !== offeredRevision;
+  const packageInstall = useLiveEngineerVoicePackMutation("install");
   const showSettings = useUiStore((s) => s.settingsOpen);
   const settingsSection = useUiStore((s) => s.settingsSection);
   const liveCaptureError = useTelemetryStore((s) => s.liveCaptureError);
@@ -177,13 +218,13 @@ function AppShell() {
   const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
   const [sidebarCollapsed, setSidebarCollapsed] = useLocalStorage<boolean>("raceiq-sidebar-collapsed", false);
   const [showUpdateModal, setShowUpdateModal] = useState(consumeUpdateParam);
-  const location = useLocation();
-  useGameFromRoute(location.pathname, gameIdForPathname(location.pathname));
+  const pathname = useRenderedPathname();
+  useGameFromRoute(pathname, gameIdForPathname(pathname));
   const hiddenGames: string[] = displaySettings.hiddenGames ?? [];
 
   // Close mobile drawer on route change, but keep it open when the user
   // lands on a bare game root (e.g. /fm23) so they can pick a feature next.
-  useCloseMobileNavOnRoute(location.pathname, closeMobileNav);
+  useCloseMobileNavOnRoute(pathname, closeMobileNav);
   const sidebarProps: ShellSidebarProps = {
     connected,
     forzaReceiving: isRaceOn,
@@ -196,7 +237,7 @@ function AppShell() {
   };
 
   // Phone HUD dashboards (/overlays/combo-1 etc.) render without the app shell.
-  const isHudDashboard = location.pathname.startsWith("/overlays/combo-");
+  const isHudDashboard = pathname.startsWith("/overlays/combo-");
 
   if (!settingsLoaded) {
     return <div className="h-screen bg-app-bg" />;
@@ -209,6 +250,8 @@ function AppShell() {
         <ResponsiveWorkspace className="overflow-hidden">
           <Outlet key={uiLocale} />
         </ResponsiveWorkspace>
+        <LapReprocessProgress />
+        {liveSpotterEngineer && !desktopHost && <RadioPlaybackController />}
       </div>
     );
   }
@@ -240,32 +283,51 @@ function AppShell() {
 
         {showSettings && <SettingsDialog section={settingsSection} onClose={closeSettings} />}
 
+        {showPackageUpdate && !showSettings && !onboardingOpen && !layoutMigrationPrecedence && !sparseMigrationVisible && !classificationMigrationVisible && (
+          <div role="status" style={{ bottom: "calc(1rem + var(--radio-dock-clearance, 0px))" }} className="fixed right-4 z-40 flex w-96 max-w-[calc(100vw-2rem)] flex-col items-start gap-3 rounded-lg border border-app-border bg-app-surface p-4 shadow-lg">
+            <p className="text-sm text-app-text">{m.live_engineer_package_update_prompt({ version: offeredRevision })}</p>
+            {packageInstall.error && <p role="alert" className="text-sm text-status-danger">{m.live_engineer_package_error()}</p>}
+            <div className="flex gap-2">
+              <Button size="sm" disabled={packageInstall.isPending || packageStatus.data?.installing} onClick={() => packageInstall.mutate()}>{packageInstall.isPending ? m.live_engineer_package_installing() : m.live_engineer_package_update()}</Button>
+              <Button size="sm" variant="outline" disabled={packageInstall.isPending} onClick={() => setDismissedPackageRevision(offeredRevision)}>{m.common_close()}</Button>
+            </div>
+          </div>
+        )}
+
         <UpdateDialogs updateState={updateState} updateAvailable={updateAvailable} visible={showUpdateModal || Boolean(updateProgress)} onClose={() => setShowUpdateModal(false)} />
         {onboardingOpen && <OnboardingModal onClose={closeOnboarding} />}
       </div>
       <RecordingLayoutMigration onPrecedenceChange={setLayoutMigrationPrecedence} />
       <LapReprocessProgress />
+      {liveSpotterEngineer && !desktopHost && <RadioPlaybackController />}
       <SparseSplitMigration layoutPrecedence={layoutMigrationPrecedence} onVisibilityChange={setSparseMigrationVisible} />
-      <ClassificationMigrationDock suppressed={layoutMigrationPrecedence || sparseMigrationVisible} />
+      <ClassificationMigrationDock suppressed={layoutMigrationPrecedence || sparseMigrationVisible} onVisibilityChange={setClassificationMigrationVisible} />
       <RecordingErrorToasts liveCaptureError={liveCaptureError} opponentRecordingError={opponentRecordingError} />
     </>
   );
 }
-function DashboardConnection() {
-  useWebSocket();
+/** Registers as a radio sink only where AppShell mounts RadioPlaybackController. */
+function DashboardConnection({ appShell }: { appShell: boolean }) {
+  const { displaySettings, settingsLoaded } = useSettings({ enabled: appShell });
+  const liveSpotterEngineer = useFeatureFlag("liveSpotterEngineer");
+  if (appShell && !settingsLoaded) return null;
+  return <OpenSocket radioSink={appShell && liveSpotterEngineer && displaySettings.launchOnLoginOwner !== "desktop"} />;
+}
+
+function OpenSocket({ radioSink }: { radioSink: boolean }) {
+  useWebSocket({ radioSink });
   return null;
 }
 
 function RootLayout() {
   const router = useRouter();
   const { auth } = Route.useRouteContext();
-  const location = useLocation();
-  const pathname = location.pathname;
+  const pathname = useRenderedPathname();
   const routeGameId = gameIdForPathname(pathname);
   const storedGameId = useGameStore((state) => state.gameId);
   const gameId = routeGameId ?? (usesStoreGameContext(pathname) ? storedGameId : null);
   useEffect(() => {
-    const refresh = () => { void router.invalidate(); };
+    const refresh = () => { void refreshDashboardAuth(router); };
     window.addEventListener("raceiq-auth-required", refresh);
     const timer = window.setInterval(refresh, 60_000);
     return () => {
@@ -277,8 +339,8 @@ function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <FeatureHostsProvider>
         <GameRouteProvider value={gameId}>
-          {auth.authenticated && <DashboardConnection />}
-          {isOverlayPath(location.pathname) ? <OverlayShell /> : pathname === "/login" || pathname === "/onboarding" ? <Outlet /> : <AppShell />}
+          {auth.authenticated && !isRadioPath(pathname) && !isOverlayPath(pathname) && <DashboardConnection appShell={pathname !== "/login" && pathname !== "/onboarding"} />}
+          {isOverlayPath(pathname) ? <OverlayShell /> : isRadioPath(pathname) ? <RadioShell /> : pathname === "/login" || pathname === "/onboarding" ? <Outlet /> : <AppShell />}
         </GameRouteProvider>
       </FeatureHostsProvider>
     </QueryClientProvider>
@@ -306,10 +368,11 @@ function redirectForAuth(
 
 export const Route = createRootRoute({
   beforeLoad: async ({ location }) => {
-    const auth = await loadDashboardAuth();
+    const onAuthPage = location.pathname === "/login" || location.pathname === "/onboarding";
+    const auth = await (onAuthPage ? loadDashboardAuth() : navigationAuth());
     // Overlays load without signing in: OBS browser sources read public data, and the desktop
     // overlay canvas edits its layout through loopback-only routes.
-    if (isOverlayPath(location.pathname)) return { auth };
+    if (isOverlayPath(location.pathname) || isRadioPath(location.pathname)) return { auth };
     redirectForAuth(auth, location);
     return { auth };
   },
@@ -319,7 +382,7 @@ export const Route = createRootRoute({
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-app-bg p-4 text-app-text">
         <p className="text-sm text-status-danger" role="alert">{m.access_unavailable()}</p>
-        <Button variant="app-outline" onClick={() => void router.invalidate()}>{m.access_retry()}</Button>
+        <Button variant="app-outline" onClick={() => void refreshDashboardAuth(router)}>{m.access_retry()}</Button>
       </div>
     );
   },

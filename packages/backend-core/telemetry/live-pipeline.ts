@@ -1,7 +1,8 @@
 import { logger } from "../runtime/logger";
 import { getLapProcessingByIds } from "../db/lap-read-queries";
 import { registerActiveSessionQuery } from "../session-capture/session-activity";
-export type PacketSourceReference = Buffer | { rawOffset: number };
+import type { PacketSourceReference } from "@raceiq/game-sdk/games/host-ports";
+export type { PacketSourceReference };
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
@@ -9,13 +10,16 @@ import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemet
 import { RealDbAdapter, SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { type DbAdapter, type WsAdapter, type SessionRecorderAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
-import type { ILapDetector, LapDetectorCallbacks } from "@raceiq/game-sdk/lap-detection/types";
+import type { ILapDetector, LapDetectorCallbacks, SessionState } from "@raceiq/game-sdk/lap-detection/types";
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
+import { resolveTrackBoundaryReference } from "../lap-analysis/insights";
 import { SectorTracker } from "../live-strategy/sector-tracker";
-import { PitTracker } from "../live-strategy/pit-tracker";
+import { SegmentTracker } from "../live-strategy/segment-tracker";
+import { raceStrategyRuntime, type DurableStrategyPort } from "./race-strategy-ports";
 import { InputMarkerTracker, loadAllTimeBestMarkerLap, markerLapDistanceM } from "../live-strategy/input-marker-tracker";
+import { loadRacingLineReference } from "../live-strategy/racing-line-markers";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import type { LiveRunRoute } from "@raceiq/shared/telemetry/live/contracts";
@@ -27,9 +31,22 @@ import { encodeFrameLength, encodeParserBootstrapFrame, encodeSegmentContextEndF
 import { applyFrameTime } from "../session-capture/frame-time";
 import { wsManager } from "../runtime/websocket-manager";
 import { withSessionCaptureMaintenanceLock } from "../session-capture/maintenance-lock";
+import { publishTransient } from "@raceiq/event-pipeline";
+import { LiveEngineerVoiceEngine } from "@raceiq/live-engineer-core/live-engineer-voice-engine";
+import { GapTrendTracker } from "@raceiq/live-engineer-core/gap-trend";
+import { ProximityRadar, isProximityMuted, semanticFrameTimeMs } from "@raceiq/live-engineer-core/proximity-radar";
+import { RaceEventDetector } from "@raceiq/live-engineer-core/race-events/detector";
+import type { LiveEngineerDeliveryStatusV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
+import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { isLiveEngineerEnabled } from "@raceiq/shared/platform/runtime/release-feature-flags";
+
 import { enqueueSessionCaptureSplit } from "../db/session-queries";
 import { liveNativeValuesFor, materializeParserInitializationPlan, subscribeParserSource, type ParserSourceInput, type ParserReplayLocator } from "../games/packet-dispatch";
 import { DirectSessionRecorderAdapter, type DirectCaptureRecording } from "../session-capture/direct-recorder";
+import { getPacketTireCompound, getTireThresholds, type TireThresholdOverrides, type TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
+import { getProximityBeepSettings, getStationaryCalloutsEnabled, getFlagCalloutMode, getLiveEngineerCalloutLanguage, getTireThresholdOverrides, loadSettings } from "@raceiq/runtime-config/settings";
+import { ProximityBeeper } from "@raceiq/live-engineer-core/proximity-beeper";
+import type { ProximityBeepMessageV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
 
 import { DashboardCaptureObservation } from "../session-capture/dashboard-observation";
 import { markDashboardCaptureCheckpoint, publishObservedDashboardCaptureFacts } from "../session-capture/dashboard-processor";
@@ -47,30 +64,51 @@ const CURRENT_SESSION_LAP_SNAPSHOT_LIMIT = 500;
 export const LIVE_INGRESS_QUEUE_BYTES = 32 * 1024 * 1024;
 export const LIVE_INGRESS_PACKET_OVERHEAD_BYTES = 16 * 1024;
 
-function inputMarkerTrackerFor(skipHistorySeeding: boolean): InputMarkerTracker {
-  return new InputMarkerTracker(skipHistorySeeding ? null : loadAllTimeBestMarkerLap);
+function inputMarkerTrackerFor(skipHistorySeeding: boolean, racingLineMarkers: boolean): InputMarkerTracker {
+  return new InputMarkerTracker(
+    skipHistorySeeding ? null : loadAllTimeBestMarkerLap,
+    undefined,
+    skipHistorySeeding || !racingLineMarkers ? null : loadRacingLineReference,
+  );
 }
 
 export class LiveTelemetryPipeline {
   private sectorTracker = new SectorTracker();
-  private pitTracker = new PitTracker();
+  private segmentTracker = new SegmentTracker();
+  private _trackerSessionId: number | null = null;
+  private _trackerTrackId = "";
+  private _trackerCarId = "";
+  private pitTracker = raceStrategyRuntime().createPitTracker();
   private inputMarkerTracker: InputMarkerTracker;
   private _lapDetector: ILapDetector | null = null;
   private _lapDetectorGameId: GameId | null = null;
-  private _totalProcessed = 0;
   private db: DbAdapter;
   private ws: WsAdapter;
   private recorder: SessionRecorderAdapter;
   private _bypassPacketRateFilter: boolean;
   private _skipHistorySeeding: boolean;
   private _skipDevState: boolean;
+  private readonly _engineerEnabled: boolean | ((gameId: GameId) => boolean);
   private readonly prepareOnly: boolean;
-  private projector = new LiveTelemetryProjector();
+  private projector: LiveTelemetryProjector;
   private _sessionLaps: LapMeta[] = [];
+  private readonly strategy: DurableStrategyPort | null;
+  private strategyInput: TelemetryPacket | null = null;
   /** Live Tuning Dashboard: gates the per-packet transient issue detector.
    *  Off by default — client opts in via `POST /api/live-analysis`. */
   private _liveIssuesEnabled = false;
+  private _engineerEnabledGameId: GameId | null = null;
+  private _engineerEnabledCached = false;
+  private _voiceEngine: LiveEngineerVoiceEngine;
+  private _raceEventDetector = new RaceEventDetector();
+  private _proximityRadar = new ProximityRadar();
+  private _proximityBeeper = new ProximityBeeper((pan) => {
+    const { volume } = getProximityBeepSettings();
+    if (volume > 0) this.ws.broadcastNotification({ type: "proximity-beep", pan, volume } satisfies ProximityBeepMessageV1);
+  });
+  private _gapTrend = new GapTrendTracker();
   private _runRouteTracker: { gameId: string; track: ((packet: TelemetryPacket) => LiveRunRoute | null) | undefined } | null = null;
+  private _markerRouteId: string | null = null;
 
   private liveRunRoute(adapter: ServerGameAdapter, packet: TelemetryPacket): LiveRunRoute | null {
     if (this._runRouteTracker?.gameId !== packet.gameId) {
@@ -101,7 +139,37 @@ export class LiveTelemetryPipeline {
   private readonly _retiringCaptures = new Set<Promise<void>>();
   private _processingNativeFrame: Buffer | null = null;
   private _processingTimestamp: number | undefined;
+  private _processingCaptureSource: Extract<PacketSourceReference, { frame: Buffer }> | null = null;
+  private _processingCapturePrefixes: readonly Buffer[] | undefined;
+  private _processingCaptureRecorded = false;
 
+  private resolvedThresholdOverrides: TireThresholdOverrides | null = null;
+  private resolvedThresholdGameId: GameId | null = null;
+  private resolvedThresholdCompounds: [string, string, string, string] | null = null;
+  private resolvedTireThresholds: [TireThresholds, TireThresholds, TireThresholds, TireThresholds] | null = null;
+
+  private tireThresholdsFor(packet: TelemetryPacket): [TireThresholds, TireThresholds, TireThresholds, TireThresholds] {
+    const overrides = getTireThresholdOverrides();
+    const compound0 = getPacketTireCompound(packet, 0);
+    const compound1 = getPacketTireCompound(packet, 1);
+    const compound2 = getPacketTireCompound(packet, 2);
+    const compound3 = getPacketTireCompound(packet, 3);
+    const prior = this.resolvedThresholdCompounds;
+    if (this.resolvedTireThresholds && this.resolvedThresholdOverrides === overrides &&
+      this.resolvedThresholdGameId === packet.gameId && prior &&
+      prior[0] === compound0 && prior[1] === compound1 &&
+      prior[2] === compound2 && prior[3] === compound3) return this.resolvedTireThresholds;
+    this.resolvedThresholdOverrides = overrides;
+    this.resolvedThresholdGameId = packet.gameId;
+    this.resolvedThresholdCompounds = [compound0, compound1, compound2, compound3];
+    this.resolvedTireThresholds = [
+      getTireThresholds(overrides, packet.gameId, compound0),
+      getTireThresholds(overrides, packet.gameId, compound1),
+      getTireThresholds(overrides, packet.gameId, compound2),
+      getTireThresholds(overrides, packet.gameId, compound3),
+    ];
+    return this.resolvedTireThresholds;
+  }
   /** Expose the current lap detector for external readers (routes, UDP handler). */
   get lapDetector(): ILapDetector | null {
     return this._lapDetector;
@@ -123,6 +191,11 @@ export class LiveTelemetryPipeline {
       this._retiringSessions.size > 0 || this._retiringCaptures.size > 0;
   }
 
+  /** Per-session ownership includes retired captures until their I/O finishes. */
+  isRecordingSession(sessionId: number): boolean {
+    return this._recordingSession?.sessionId === sessionId || this._retiringSessions.has(sessionId);
+  }
+
   /** In-memory session laps — sent to newly connected WS clients. */
   get sessionLaps(): readonly LapMeta[] {
     return this._sessionLaps;
@@ -134,33 +207,48 @@ export class LiveTelemetryPipeline {
     options?: {
       bypassPacketRateFilter?: boolean;
       skipHistorySeeding?: boolean;
+      /** False while replaying a capture: a line built mid-import would cache laps whose telemetry is not yet readable. */
+      racingLineMarkers?: boolean;
       skipDevState?: boolean;
+      engineerEnabled?: boolean | ((gameId: GameId) => boolean);
       prepareOnly?: boolean;
       recorder?: SessionRecorderAdapter;
       enqueueSessionCaptureSplits?: boolean;
       onSessionFinalized?: (sessionId: number, gameId: GameId) => Promise<void>;
     },
   ) {
+    this._engineerEnabled = options?.engineerEnabled ?? false;
+    this.projector = new LiveTelemetryProjector({ engineerEnabled: this._engineerEnabled });
     this.db = db;
     this.ws = ws;
+    this.strategy = db instanceof RealDbAdapter ? raceStrategyRuntime().createLiveTracker((message) => ws.broadcastNotification(message)) : null;
     this.prepareOnly = options?.prepareOnly ?? false;
     this.recorder = options?.recorder ?? (db instanceof RealDbAdapter
       ? new DirectSessionRecorderAdapter()
       : new SparseSessionRecorderAdapter("mine", {}, "offline"));
     this._bypassPacketRateFilter = options?.bypassPacketRateFilter ?? false;
     this._skipHistorySeeding = options?.skipHistorySeeding ?? false;
-    this.inputMarkerTracker = inputMarkerTrackerFor(this._skipHistorySeeding);
+    this.inputMarkerTracker = inputMarkerTrackerFor(this._skipHistorySeeding, options?.racingLineMarkers ?? true);
     this._skipDevState = options?.skipDevState ?? false;
     this._enqueueSessionCaptureSplits = options?.enqueueSessionCaptureSplits ?? true;
     this._onSessionFinalized = options?.onSessionFinalized;
+    this._voiceEngine = new LiveEngineerVoiceEngine({
+      emit: (message) => this.ws.broadcastNotification(message.type === "live-engineer-voice-line" ? { ...message, gameId: this._lapDetectorGameId ?? undefined, sentAtUnixMs: Date.now() } : { ...message }),
+      isEnabled: () => !!this._lapDetectorGameId && this._isEngineerEnabled(this._lapDetectorGameId),
+      flagCalloutsEnabled: () => !this._lapDetectorGameId || getFlagCalloutMode(this._lapDetectorGameId) !== "off",
+      calloutLanguage: getLiveEngineerCalloutLanguage,
+      onQueueChange: (snapshot) => publishTransient("race-engineer", "queue-snapshot", snapshot),
+    });
+    this._voiceEngine.attachEventPipeline();
     if (db instanceof RealDbAdapter) {
       db.subscribeLapBindings((binding) => {
         if (binding.sessionId === this._recordingSession?.sessionId) this._recordingSession.directCapture?.bindLap(binding);
         else this._retiringSessions.get(binding.sessionId)?.directCapture?.bindLap(binding);
       });
-      db.subscribeLapWriteFailures((sessionId, error) => {
+      db.subscribeLapWriteFailures((sessionId, lapNumber, error) => {
         const session = sessionId === this._recordingSession?.sessionId ? this._recordingSession : this._retiringSessions.get(sessionId);
         session?.directCapture?.fail(error);
+        this.strategy?.lapWriteFailed(sessionId, lapNumber, error);
       });
       db.subscribeLapInvalidations((lapId) => {
         this._recordingSession?.directCapture?.invalidateLap(lapId);
@@ -178,6 +266,7 @@ export class LiveTelemetryPipeline {
   captureParserSource(input: ParserSourceInput): void {
     const reference: CapturedParserSource = { parserSequence: input.sequence, epoch: this.recorder.epoch, locator: input.locator };
     this._parserSourceFrames.set(input.frame, reference);
+    if (input.deferCapture) return;
     if (this.recorder instanceof DirectSessionRecorderAdapter && this.recorder.active && !this._recordingSession?.directCapture?.hasFailed) {
       const bytes = input.frame.byteLength + (input.locator?.byteCost ?? 0) + 128;
       if (this._pendingDirectBytes + bytes > 8 * 1024 * 1024 || this._pendingDirectSources.length - this._pendingDirectHead >= 1024) {
@@ -344,11 +433,13 @@ export class LiveTelemetryPipeline {
     }
   }
 
-  private _writeProcessingTrigger(): void {
+  private _writeProcessingTrigger(updateLapStart = true): void {
     const frame = this._processingNativeFrame;
     if (!frame || !this.recorder.active) return;
     const captured = this._parserSourceFrames.get(frame);
     if (captured?.epoch === this.recorder.epoch && captured.rawOffset !== undefined) return;
+    const captureSource = this._processingCaptureSource;
+    const initialCapture = this.recorder instanceof SparseSessionRecorderAdapter && this.recorder.sourceOrdinal === undefined;
     for (const context of this._pendingSessionContextFrames) this.recorder.writeRawCaptureBytes(context);
     this._pendingSessionContextFrames = [];
     if (captured?.locator && this.recorder instanceof SparseSessionRecorderAdapter && this.recorder.sourceOrdinal === undefined) {
@@ -369,14 +460,27 @@ export class LiveTelemetryPipeline {
     const reference: CapturedParserSource = captured ?? { parserSequence: -1, epoch: this.recorder.epoch, locator: null };
     if (this.recorder instanceof DirectSessionRecorderAdapter) this._discardDirectSourcesThrough(reference);
     reference.epoch = this.recorder.epoch;
-    reference.rawOffset = this.recorder.getCurrentByteOffset();
-    this.recorder.writeRecord(frame, this._processingTimestamp);
+    const sourceContext = initialCapture ? captureSource?.captureSessionContextRecords?.() : undefined;
+    if (sourceContext?.length) {
+      this.recorder.writeRawCaptureBytes(encodeSegmentContextFrame());
+      for (const record of sourceContext) this.recorder.writeRawCaptureBytes(record);
+      this.recorder.writeRawCaptureBytes(encodeSegmentContextEndFrame());
+    }
+    const prefixes = captureSource ? this._processingCapturePrefixes ??= captureSource.capturePrefixRecords() : undefined;
+    if (prefixes && this.recorder instanceof DirectSessionRecorderAdapter) {
+      reference.rawOffset = this.recorder.writePrefixedRecord(frame, this._processingTimestamp, prefixes, captureSource?.captureSessionContextRecords);
+    } else {
+      reference.rawOffset = this.recorder.getCurrentByteOffset();
+      if (prefixes) for (const prefix of prefixes) this.recorder.writeRawCaptureBytes(prefix);
+      this.recorder.writeRecord(frame, this._processingTimestamp);
+    }
+    if (captureSource) this._processingCaptureRecorded = true;
     reference.rawEndOffset = this.recorder.getCurrentByteOffset();
     if (this.recorder instanceof SparseSessionRecorderAdapter) reference.rawOrdinal = this.recorder.sourceOrdinal;
     this._parserSourceFrames.set(frame, reference);
     this._processingSource = reference;
     this._latestSource = reference;
-    this._lapDetector?.setCurrentLapByteOffset?.(reference.rawOffset, reference.rawOrdinal);
+    if (updateLapStart) this._lapDetector?.setCurrentLapByteOffset?.(reference.rawOffset, reference.rawOrdinal);
     if (reference.rawOrdinal !== undefined) this._lapDetector?.observeSourceRecord?.(reference.rawOffset, reference.rawEndOffset, reference.rawOrdinal);
   }
 
@@ -397,7 +501,7 @@ export class LiveTelemetryPipeline {
   ): void {
     if (sessionId === undefined) return;
     const entry = this._dashboardCaptureObservations.get(sessionId);
-    if (entry) entry.observation.observe(packet, source, frameTimeMs);
+    if (entry) entry.observation.observe(packet, source && !Buffer.isBuffer(source) && "frame" in source ? source.frame : source, frameTimeMs);
   }
 
   /** Persist packet-pass facts only after raw capture is closed and source revision checkpointed. */
@@ -449,9 +553,183 @@ export class LiveTelemetryPipeline {
     }
   }
 
+  private async _waitForRetirementSlot(): Promise<void> {
+    while (this._retiringCaptures.size >= 2) {
+      const oldestRetirement = this._retiringCaptures.values().next().value;
+      if (!oldestRetirement) break;
+      await oldestRetirement;
+    }
+  }
+
+  private _detachDirectCapture(previousSession: RecordingSession, recorder: DirectSessionRecorderAdapter): void {
+    if (this._retiringCaptures.size >= 2) throw new Error("Direct recording finalization budget exhausted");
+    this._drainOwnership(previousSession);
+    const source = recorder.detachCapture();
+    if (!source) return;
+    this._retiringSessions.set(previousSession.sessionId, previousSession);
+    const retirement = this._finishDirectCapture(previousSession, source).then(async () => {
+      await this.finalizeDashboardCaptureFacts([previousSession.sessionId]);
+      await this._reconcileRecordedSession(previousSession);
+    });
+    this._retiringCaptures.add(retirement);
+    void retirement.catch((error) => console.error("[DirectCapture] Retired capture failed:", error));
+    void retirement.finally(() => {
+      this._retiringCaptures.delete(retirement);
+      this._retiringSessions.delete(previousSession.sessionId);
+    }).catch(() => {});
+  }
+
+  private _startRecorder(session: SessionState): RecordingSession {
+    this._recordingSession = null;
+    this.recorder.start(session.gameId);
+    this.recorder.writeMetaFrame();
+    const recording: RecordingSession = { sessionId: session.sessionId, gameId: session.gameId };
+    this._recordingSession = recording;
+    return recording;
+  }
+
+  private async _publishRecordingStart(session: SessionState, recording: RecordingSession): Promise<void> {
+    const rawFile = this.recorder.path;
+    if (!this.prepareOnly) {
+      this._dashboardCaptureObservations.set(session.sessionId, {
+        observation: new DashboardCaptureObservation(session.gameId, session.trackId ?? null), rawFile,
+      });
+    }
+    if (rawFile) await this._registerRawRecording(session, recording, rawFile);
+  }
+
+  private _captureForStart(): DirectCaptureRecording | null {
+    if (!(this.prepareOnly || this.db instanceof RealDbAdapter)) return null;
+    return this.recorder instanceof DirectSessionRecorderAdapter ? this.recorder.capture : null;
+  }
+
+  private async _registerRawRecording(session: SessionState, recording: RecordingSession, rawFile: string): Promise<void> {
+    const registration = this.db.updateSessionRawFile(
+      session.sessionId, rawFile, this._lapDetector?.detectorId ?? LAP_DETECTOR_ID,
+      this.recorder instanceof SparseSessionRecorderAdapter,
+    );
+    const capture = this._captureForStart();
+    if (capture) {
+      recording.directCapture = capture;
+      capture.attachSession(session.sessionId, registration, (event) => this._handleDirectCaptureEvent(event));
+    }
+    this._writeProcessingTrigger();
+    await registration;
+    await recording.directCapture?.ready;
+    if (!this.prepareOnly) await markDashboardCaptureCheckpoint(session.sessionId, false);
+  }
+
+  private _handleDirectCaptureEvent(event: Record<string, unknown>): void {
+    this.ws.broadcastNotification(event);
+    if (event.type !== "lap-capture-ready") return;
+    const lap = this._sessionLaps.find((entry) => entry.id === event.lapId && entry.sessionId === event.sessionId);
+    if (lap) this._refreshCapturedLap(event.sessionId, lap.id);
+  }
+
+  private _refreshCapturedLap(sessionId: unknown, lapId: number): void {
+    void getLapProcessingByIds([lapId]).then(([projected]) => {
+      const current = this._sessionLaps.find((entry) => entry.id === lapId && entry.sessionId === sessionId);
+      if (!current || !projected) return;
+      current.standaloneCaptureReady = true;
+      current.processing = projected.processing;
+      this._broadcastSessionLaps();
+    }).catch((error) => console.error("[LivePipeline] Failed to refresh lap processing metadata:", error));
+  }
+
+  private async _beginSessionRecording(session: SessionState, previousSession: RecordingSession | null, previousCapture: CaptureObservationEntry | null): Promise<void> {
+    this._pendingRecordingStarts++;
+    let recorderOwnsStart = false;
+    try {
+      if (previousSession?.directCapture && this.recorder instanceof DirectSessionRecorderAdapter) {
+        await this._waitForRetirementSlot();
+      }
+      await withSessionCaptureMaintenanceLock(async () => {
+        if (previousSession?.directCapture && this.recorder instanceof DirectSessionRecorderAdapter) {
+          this._detachDirectCapture(previousSession, this.recorder);
+        } else {
+          await this.recorder.stop();
+        }
+        const recording = this._startRecorder(session);
+        recorderOwnsStart = true;
+        this._pendingRecordingStarts--;
+        await this._publishRecordingStart(session, recording);
+      });
+    } finally {
+      if (!recorderOwnsStart) this._pendingRecordingStarts--;
+    }
+    await this._finalizePreviousRecording(previousSession, previousCapture);
+  }
+
+  private async _finalizePreviousRecording(previousSession: RecordingSession | null, previousCapture: CaptureObservationEntry | null): Promise<void> {
+    if (!previousSession || previousSession.directCapture) return;
+    if (previousCapture && previousCapture.rawFile !== this.recorder.path) {
+      await this.finalizeDashboardCaptureFacts([previousSession.sessionId]);
+    }
+    void this._reconcileRecordedSession(previousSession).catch((error) => {
+      console.error(`[Race Results] Failed to reconcile session ${previousSession.sessionId}:`, error);
+    });
+  }
+
+  private async _resetSessionTrackers(session: SessionState): Promise<void> {
+    const adapter = getServerGame(session.gameId);
+
+    this.strategy?.bindCaptureEpoch(String(this.recorder.epoch));
+    loadSettings();
+    this.pitTracker.reset();
+    try {
+      this._voiceEngine.reset();
+    } catch (error) {
+      logger.error({ err: error }, "Live engineer voice engine reset failed");
+    }
+    this._raceEventDetector.reset();
+    this._proximityRadar.reset();
+    this._proximityBeeper.reset();
+    this._gapTrend.reset();
+    await this._resetTrackTrackers(session);
+    this.pitTracker.setTireWearAvailable(resolveAnalysisTelemetry(adapter).tireWearRate.source !== "unavailable");
+    if (this._skipHistorySeeding) this._sessionLaps = [];
+    else await this._seedSessionLaps(session.sessionId, session.gameId);
+    this._broadcastSessionLaps();
+  }
+
+  /** Trackers keyed by track and car; rerun when the detector backfills an identity the session started without. */
+  private async _resetTrackTrackers(session: SessionState): Promise<void> {
+    const { gameId, trackId: trackIdentity, carId: carIdentity } = session;
+    this._trackerSessionId = session.sessionId;
+    this._trackerTrackId = trackIdentity;
+    this._trackerCarId = carIdentity;
+    this._markerRouteId = null;
+    await this.sectorTracker.reset(trackIdentity, gameId, carIdentity);
+    await this.segmentTracker.reset(gameId, trackIdentity);
+    this._gapTrend.setTrackSegments(this.segmentTracker.trackSegments);
+    const boundary = gameId === "ac-evo" ? resolveTrackBoundaryReference(gameId, trackIdentity) : null;
+    this._gapTrend.setTrackCorridor(boundary?.source === "track-data" ? boundary.corridor : null);
+    this.inputMarkerTracker.reset({ gameId, trackIdentity, carIdentity }, this.sectorTracker.getTrackLength());
+  }
+
+  private _isEngineerEnabled(gameId: GameId): boolean {
+    if (typeof this._engineerEnabled !== "function") return this._engineerEnabled;
+    if (this._engineerEnabledGameId !== gameId) {
+      this._engineerEnabledCached = this._engineerEnabled(gameId);
+      this._engineerEnabledGameId = gameId;
+    }
+    return this._engineerEnabledCached;
+  }
+
+  handleLiveEngineerMessage(message: LiveEngineerDeliveryStatusV3): void {
+    if (!this._lapDetectorGameId || !this._isEngineerEnabled(this._lapDetectorGameId)) return;
+    try {
+      this._voiceEngine.handle(message);
+    } catch (error) {
+      logger.error({ err: error }, "Live engineer voice engine failed to handle message");
+    }
+  }
+
   private _buildCallbacks(): LapDetectorCallbacks {
     return {
       onSessionStart: async (session) => {
+        // Reserve durable ownership before exposing an empty session to startup cleanup.
+        if (this.strategyInput) await this.strategy?.start(session, this.strategyInput, session.sessionUID ?? `session-${session.sessionId}`);
         const previousSession = this._recordingSession;
         const previousCapture = previousSession
           ? this._dashboardCaptureObservations.get(previousSession.sessionId) ?? null
@@ -461,113 +739,20 @@ export class LiveTelemetryPipeline {
         }
         const continuing = this._continuingSegment && previousSession?.sessionId === session.sessionId && previousSession.gameId === session.gameId;
         this._continuingSegment = false;
-        if (!continuing) {
-          this._pendingRecordingStarts++;
-          let recorderOwnsStart = false;
-          try {
-          if (previousSession?.directCapture && this.recorder instanceof DirectSessionRecorderAdapter) {
-            while (this._retiringCaptures.size >= 2) {
-              const oldestRetirement = this._retiringCaptures.values().next().value;
-              if (!oldestRetirement) break;
-              await oldestRetirement;
-            }
-          }
-          await withSessionCaptureMaintenanceLock(async () => {
-            if (previousSession?.directCapture && this.recorder instanceof DirectSessionRecorderAdapter) {
-              if (this._retiringCaptures.size >= 2) throw new Error("Direct recording finalization budget exhausted");
-              this._drainOwnership(previousSession);
-              const source = this.recorder.detachCapture();
-              if (source) {
-                this._retiringSessions.set(previousSession.sessionId, previousSession);
-                const retirement = this._finishDirectCapture(previousSession, source).then(async () => {
-                  await this.finalizeDashboardCaptureFacts([previousSession.sessionId]);
-                  await this._reconcileRecordedSession(previousSession);
-                });
-                this._retiringCaptures.add(retirement);
-                void retirement.catch((error) => console.error("[DirectCapture] Retired capture failed:", error));
-                void retirement.finally(() => {
-                  this._retiringCaptures.delete(retirement);
-                  this._retiringSessions.delete(previousSession.sessionId);
-                }).catch(() => {});
-              }
-            } else await this.recorder.stop();
-            this._recordingSession = null;
-            this.recorder.start(session.gameId);
-            this.recorder.writeMetaFrame();
-            const recording: RecordingSession = { sessionId: session.sessionId, gameId: session.gameId };
-            this._recordingSession = recording;
-            recorderOwnsStart = true;
-            this._pendingRecordingStarts--;
-            const rawFile = this.recorder.path;
-            if (!this.prepareOnly) this._dashboardCaptureObservations.set(session.sessionId, {
-              observation: new DashboardCaptureObservation(session.gameId, session.trackId ?? null), rawFile,
-            });
-            if (rawFile) {
-              const registration = this.db.updateSessionRawFile(
-                session.sessionId, rawFile, this._lapDetector?.detectorId ?? LAP_DETECTOR_ID,
-                this.recorder instanceof SparseSessionRecorderAdapter,
-              );
-              if ((this.prepareOnly || this.db instanceof RealDbAdapter) && this.recorder instanceof DirectSessionRecorderAdapter && this.recorder.capture) {
-                recording.directCapture = this.recorder.capture;
-                recording.directCapture.attachSession(session.sessionId, registration,
-                  (event) => {
-                    this.ws.broadcastNotification(event);
-                    if (event.type === "lap-capture-ready") {
-                      const lap = this._sessionLaps.find((entry) => entry.id === event.lapId && entry.sessionId === event.sessionId);
-                      if (lap) {
-                        void getLapProcessingByIds([lap.id]).then(([projected]) => {
-                          const current = this._sessionLaps.find((entry) => entry.id === event.lapId && entry.sessionId === event.sessionId);
-                          if (!current || !projected) return;
-                          current.standaloneCaptureReady = true;
-                          current.processing = projected.processing;
-                          this._broadcastSessionLaps();
-                        }).catch((error) => console.error("[LivePipeline] Failed to refresh lap processing metadata:", error));
-                      }
-                    }
-                  });
-              }
-              this._writeProcessingTrigger();
-              await registration;
-              await recording.directCapture?.ready;
-              if (!this.prepareOnly) await markDashboardCaptureCheckpoint(session.sessionId, false);
-            }
-          });
-          } finally {
-            if (!recorderOwnsStart) this._pendingRecordingStarts--;
-          }
-          if (previousSession && !previousSession.directCapture) {
-            if (previousCapture && previousCapture.rawFile !== this.recorder.path) {
-              await this.finalizeDashboardCaptureFacts([previousSession.sessionId]);
-            }
-            void this._reconcileRecordedSession(previousSession).catch((error) => {
-              console.error(`[Race Results] Failed to reconcile session ${previousSession.sessionId}:`, error);
-            });
-          }
-        }
-
-        const trackIdentity = session.trackId;
-        const carIdentity = session.carId;
-        const adapter = getServerGame(session.gameId);
-
-        await this.sectorTracker.reset(trackIdentity, session.gameId, carIdentity);
-        this.pitTracker.reset();
-        this.inputMarkerTracker.reset({ gameId: session.gameId, trackIdentity, carIdentity }, this.sectorTracker.getTrackLength());
-        this.pitTracker.setTireThresholds(adapter.tireHealthThresholds.yellow);
-        this.pitTracker.setTireWearAvailable(resolveAnalysisTelemetry(adapter).tireWearRate.source !== "unavailable");
-        if (!this._skipHistorySeeding) {
-          await this.pitTracker.seedFromHistory(trackIdentity, carIdentity, session.carPI, session.gameId, adapter.runtime.pit);
-          await this._seedSessionLaps(session.sessionId, session.gameId);
-        } else {
-          this._sessionLaps = [];
-        }
-        this._broadcastSessionLaps();
+        if (!continuing) await this._beginSessionRecording(session, previousSession, previousCapture);
+        await this._resetSessionTrackers(session);
       },
 
       onLapComplete: (event) => {
+        this.strategy?.prepareLap(event);
         this.inputMarkerTracker.onLapComplete(event, this.sectorTracker.getTrackLength());
-        if (event.isValid && isPaceLap(event.classification)) {
-          this.sectorTracker.updateRefLap(event.packets, event.lapTime, event.sectors);
-        }
+        this.segmentTracker.onLapComplete(event.lapTime);
+        this.sectorTracker.recordLap(
+          event.packets,
+          event.lapTime,
+          event.sectors,
+          event.isValid && isPaceLap(event.classification),
+        );
         if (event.isValid) {
           // Update distance-based wear curves when enabled by the adapter.
           const session = this._lapDetector?.session ?? null;
@@ -578,6 +763,8 @@ export class LiveTelemetryPipeline {
       },
 
       onLapSaved: (event) => {
+        this.strategy?.savedLap(event);
+        this.inputMarkerTracker.onLapSaved();
         this.ws.broadcastNotification({ type: "lap-saved", ...event });
 
         // Only populate the active session snapshot with laps owned by that session.
@@ -610,6 +797,7 @@ export class LiveTelemetryPipeline {
       },
     };
   }
+
 
   private _getOrCreateDetector(gameId: GameId): ILapDetector {
     // Create a fresh detector if none exists, or if the game changed
@@ -655,12 +843,21 @@ export class LiveTelemetryPipeline {
     await this._withIngressPaused(() => this._finalizeCurrentSession());
   }
 
+  async clearStrategyHistory(sessionId: number, driverKey: string): Promise<number> {
+    return this._withIngressPaused(async () => {
+      await this.strategy?.admitClearBoundary(sessionId, driverKey);
+      return raceStrategyRuntime().clearEstimates(sessionId, driverKey);
+    });
+  }
+
   private async _finalizeCurrentSession(): Promise<void> {
     const retirements = [...this._retiringCaptures];
     const finishCurrent = async () => {
       const session = this._recordingSession;
       this._observeSourceTail();
       await this._lapDetector?.finalizeCurrentSession?.();
+      if (this.db instanceof RealDbAdapter && session) await this.db.drainLapWrites(session.sessionId);
+      await this.strategy?.finish();
       await this._finishRecordedSession(session);
     };
     const results = await Promise.allSettled([finishCurrent(), ...retirements]);
@@ -675,6 +872,7 @@ export class LiveTelemetryPipeline {
       await this._lapDetector?.flushStaleLap?.();
       this._drainOwnership();
       if (session && !this._lapDetector?.session) {
+        await this.strategy?.finish();
         await this._finishRecordedSession(session);
       }
     });
@@ -734,6 +932,9 @@ export class LiveTelemetryPipeline {
         this._processingNativeFrame = null;
         this._processingSource = null;
         this._processingTimestamp = undefined;
+        this._processingCaptureSource = null;
+        this._processingCapturePrefixes = undefined;
+        this._processingCaptureRecorded = false;
         this._queuedPacketBytes -= reservedBytes;
         release();
       }
@@ -753,24 +954,24 @@ export class LiveTelemetryPipeline {
     return this.inputMarkerTracker.feed(packet, lapDistanceM, trackLength);
   }
 
-  private _rawOrdinalFor(source: PacketSourceReference | undefined): number | undefined {
-    if (this._recordingSession?.directCapture?.hasFailed || !Buffer.isBuffer(source)) return undefined;
-    return this._parserSourceFrames.get(source)?.rawOrdinal
+  private _rawOrdinalFor(frame: Buffer | null): number | undefined {
+    if (this._recordingSession?.directCapture?.hasFailed || !frame) return undefined;
+    return this._parserSourceFrames.get(frame)?.rawOrdinal
       ?? (this.recorder instanceof SparseSessionRecorderAdapter ? this.recorder.sourceOrdinal : undefined);
   }
 
   private async _processPacket(packet: TelemetryPacket, source: PacketSourceReference | undefined, frameTimeMs?: number): Promise<void> {
     applyFrameTime(packet, frameTimeMs);
-    this._totalProcessed++;
     if (this._lapDetector && this._lapDetectorGameId !== packet.gameId) {
       this._observeSourceTail();
       await this._lapDetector.finalizeCurrentSession?.();
       this._drainOwnership();
     }
     const detector = this._getOrCreateDetector(packet.gameId);
-    this._processingNativeFrame = Buffer.isBuffer(source) ? source : null;
+    this._processingCaptureSource = source && !Buffer.isBuffer(source) && "frame" in source ? source : null;
+    this._processingNativeFrame = Buffer.isBuffer(source) ? source : this._processingCaptureSource?.frame ?? null;
     this._processingTimestamp = frameTimeMs;
-    this._processingSource = Buffer.isBuffer(source) ? this._parserSourceFrames.get(source) ?? null : null;
+    this._processingSource = this._processingNativeFrame ? this._parserSourceFrames.get(this._processingNativeFrame) ?? null : null;
     if (this._processingSource) this._flushDirectSourcesThrough(this._processingSource);
 
     let rawByteOffset: number | undefined;
@@ -797,6 +998,9 @@ export class LiveTelemetryPipeline {
             if (ordinal !== undefined) detector.observeSourceRecord?.(rawByteOffset, this.recorder.getCurrentByteOffset(), ordinal);
           }
         }
+      } else if ("frame" in source) {
+        this._writeProcessingTrigger(false);
+        rawByteOffset = this._processingSource?.rawOffset;
       } else {
         rawByteOffset = source.rawOffset;
       }
@@ -809,26 +1013,44 @@ export class LiveTelemetryPipeline {
 
     normalizeTelemetryPacket(packet, adapter.suspensionTravelRangeMm);
 
-    const rawOrdinal = this._rawOrdinalFor(source);
+    const rawOrdinal = this._rawOrdinalFor(this._processingNativeFrame);
     if (rawByteOffset !== undefined && rawOrdinal !== undefined) {
       const end = this._processingSource?.rawEndOffset ?? this.recorder.getCurrentByteOffset();
       detector.observeSourceRecord?.(rawByteOffset, end, rawOrdinal);
       if (detector.shouldCheckpointBeforeWrite(packet)) this.recorder.requestFullCheckpoint?.();
     }
+    this.strategyInput = packet;
+    this.strategy?.beginFrame(packet);
     await detector.feed(packet, rawByteOffset, rawOrdinal);
 
-    // If feed rotates the session, write the triggering source into the new recorder
-    // and patch the detector offset to the canonical source position.
     if (source && this.recorder.active && this.recorder.epoch !== epochBefore) {
-      if (Buffer.isBuffer(source)) {
-        this._writeProcessingTrigger();
-      } else {
-        detector.setCurrentLapByteOffset?.(source.rawOffset);
-      }
+      if (this._processingNativeFrame) this._writeProcessingTrigger();
+      else if ("rawOffset" in source) detector.setCurrentLapByteOffset?.(source.rawOffset);
     }
     this._drainOwnership();
+    const currentSession = detector.session;
+    if (
+      currentSession &&
+      currentSession.sessionId === this._trackerSessionId &&
+      (currentSession.trackId !== this._trackerTrackId || currentSession.carId !== this._trackerCarId)
+    ) {
+      await this._resetTrackTrackers(currentSession);
+    }
+    const strategyIdentityMatches = !this.strategy || currentSession != null &&
+      currentSession.gameId === packet.gameId && currentSession.carId === packet.carId && currentSession.trackId === packet.trackId;
+    if (strategyIdentityMatches) this.strategy?.observe(packet);
+    if (this.strategy?.consumeTireReset()) {
+      this.pitTracker.setTireWearAvailable(false);
+      this.pitTracker.setTireWearAvailable(resolveAnalysisTelemetry(adapter).tireWearRate.source !== "unavailable");
+    }
+    if (this._processingCaptureRecorded) this._processingCaptureSource?.acknowledgeRecorded();
 
     this._observeDashboardPacket(detector.session?.sessionId, packet, source, frameTimeMs);
+    const runRoute = this.liveRunRoute(adapter, packet);
+    if (runRoute?.routeId && runRoute.routeId !== this._markerRouteId) {
+      this._markerRouteId = runRoute.routeId;
+      this.inputMarkerTracker.setRoute(runRoute.routeId);
+    }
     const sectors = this.sectorTracker.feed(packet);
 
     // Prefer detector state when the adapter marks native best-lap data weak.
@@ -837,13 +1059,22 @@ export class LiveTelemetryPipeline {
       packet.BestLap = sessionBest;
     }
 
-    const pit = this.pitTracker.feed(packet, this.sectorTracker.getTrackLength(), this.sectorTracker.getLapDistStart());
+    const pit = strategyIdentityMatches
+      ? this.pitTracker.feed(packet, this.sectorTracker.getTrackLength(), this.sectorTracker.getLapDistStart(), this.tireThresholdsFor(packet))
+      : null;
+    if (pit) this.strategy?.apply(packet, pit);
 
     // Live Tuning Dashboard transient detector — gated, off by default. Stateless
     // per-packet call; skipped entirely (no cost) unless the client opted in.
     const liveIssues = this._liveIssuesEnabled ? detectLiveIssues(packet, this.sectorTracker.getTrackLength()) : undefined;
 
     const inputMarkers = this._feedInputMarkers(packet, sectors);
+    const segmentTrackLengthM = this.sectorTracker.getTrackLength();
+    const segments = this.segmentTracker.feed(
+      packet,
+      markerLapDistanceM(packet, sectors, segmentTrackLengthM, this.sectorTracker.getLapDistStart()),
+      segmentTrackLengthM,
+    );
 
     const projection = this.projector.project({
       packet,
@@ -853,10 +1084,28 @@ export class LiveTelemetryPipeline {
       pit,
       liveIssues,
       inputMarkers,
-      runRoute: this.liveRunRoute(adapter, packet),
+      segments,
+      runRoute,
       receivedAtMs: Date.now(),
     });
+    const { sensitivity, maxFrequencyHz } = getProximityBeepSettings();
+    const radarResult = projection.radarFrame ? this._proximityRadar.feed(projection.radarFrame, semanticFrameTimeMs(projection.radarFrame), sensitivity, isProximityMuted(packet)) : null;
+    this._gapTrend.setStationaryCallouts(getStationaryCalloutsEnabled(packet.gameId as GameId));
+    const gapTrend = projection.radarFrame ? this._gapTrend.feed(projection.radarFrame, semanticFrameTimeMs(projection.radarFrame)) : null;
+    if ((radarResult?.radar || gapTrend) && projection.frame) {
+      projection.frame = { ...projection.frame, context: { ...projection.frame.context, ...(radarResult?.radar ? { radar: radarResult.radar } : {}), ...(gapTrend ? { gapTrend } : {}) } };
+    }
     this.ws.publishTelemetry({ packet, sectors, pit, liveIssues, inputMarkers, projection });
+    if (this._isEngineerEnabled(packet.gameId as GameId)) {
+      try {
+        const flagMode = getFlagCalloutMode(packet.gameId as GameId);
+        this._raceEventDetector.setFlagSectorScope(flagMode === "off" ? "all" : flagMode);
+        publishTransient("race-events", "batch", this._raceEventDetector.detect(projection.semanticFrame, undefined, gapTrend, radarResult?.radar, radarResult?.spotter));
+      } catch (error) {
+        logger.error({ err: error }, "Live engineer voice engine failed");
+      }
+    }
+    if (projection.radarFrame && this._isEngineerEnabled(packet.gameId as GameId)) this._proximityBeeper.update(radarResult?.radar ?? null, maxFrequencyHz);
 
     if (!this._skipDevState && this.ws.wantsDevState) {
       this.ws.broadcastDevState({
@@ -872,11 +1121,11 @@ export class LiveTelemetryPipeline {
    * while avoiding live-only trackers, projection, publication, and issues.
    */
   async processLapIndexPacket(packet: LapIndexPacket, source?: PacketSourceReference, frameTimeMs?: number): Promise<void> {
-    this._totalProcessed++;
     const detector = this._getOrCreateDetector(packet.gameId);
-    this._processingNativeFrame = Buffer.isBuffer(source) ? source : null;
+    this._processingCaptureSource = source && !Buffer.isBuffer(source) && "frame" in source ? source : null;
+    this._processingNativeFrame = Buffer.isBuffer(source) ? source : this._processingCaptureSource?.frame ?? null;
     this._processingTimestamp = frameTimeMs;
-    this._processingSource = Buffer.isBuffer(source) ? this._parserSourceFrames.get(source) ?? null : null;
+    this._processingSource = this._processingNativeFrame ? this._parserSourceFrames.get(this._processingNativeFrame) ?? null : null;
     try {
       let rawByteOffset: number | undefined;
       const epochBefore = this.recorder.epoch;
@@ -889,6 +1138,9 @@ export class LiveTelemetryPipeline {
             rawByteOffset = this.recorder.getCurrentByteOffset();
             this.recorder.writeRecord(source, frameTimeMs);
           }
+        } else if ("frame" in source) {
+          this._writeProcessingTrigger(false);
+          rawByteOffset = this._processingSource?.rawOffset;
         } else rawByteOffset = source.rawOffset;
       }
       const adapter = getServerGame(packet.gameId);
@@ -897,23 +1149,27 @@ export class LiveTelemetryPipeline {
       const currentOrdinal = this.recorder instanceof SparseSessionRecorderAdapter ? this.recorder.sourceOrdinal : undefined;
       // Source-less import completion context is stored outside the owned window.
       // Its boundary is one native record beyond the last owned record, not that record's ordinal.
-      const rawOrdinal = Buffer.isBuffer(source)
-        ? this._parserSourceFrames.get(source)?.rawOrdinal ?? currentOrdinal
+      const rawOrdinal = this._processingNativeFrame
+        ? this._parserSourceFrames.get(this._processingNativeFrame)?.rawOrdinal ?? currentOrdinal
         : source === undefined && currentOrdinal !== undefined ? currentOrdinal + 1 : undefined;
       if (rawByteOffset !== undefined && rawOrdinal !== undefined) {
         detector.observeSourceRecord?.(rawByteOffset, this.recorder.getCurrentByteOffset(), rawOrdinal);
       }
       await detector.feed(telemetryPacket, rawByteOffset, rawOrdinal);
       if (source && this.recorder.active && this.recorder.epoch !== epochBefore) {
-        if (Buffer.isBuffer(source)) this._writeProcessingTrigger();
-        else detector.setCurrentLapByteOffset?.(source.rawOffset);
+        if (this._processingNativeFrame) this._writeProcessingTrigger();
+        else if ("rawOffset" in source) detector.setCurrentLapByteOffset?.(source.rawOffset);
       }
       this._drainOwnership();
       this._observeDashboardPacket(detector.session?.sessionId, telemetryPacket, source, frameTimeMs);
+      if (this._processingCaptureRecorded) this._processingCaptureSource?.acknowledgeRecorded();
     } finally {
       this._processingNativeFrame = null;
       this._processingSource = null;
       this._processingTimestamp = undefined;
+      this._processingCaptureSource = null;
+      this._processingCapturePrefixes = undefined;
+      this._processingCaptureRecorded = false;
     }
   }
 
@@ -929,13 +1185,16 @@ export class LiveTelemetryPipeline {
    * telemetry values through the lap detector.
    */
   recordSessionContextFrame(sourceFrame: Buffer, completeLapStart = false, frameTimeMs?: number): void {
+    this.recordSessionContextRecords([encodeFrameLength(sourceFrame.length, frameTimeMs), sourceFrame], completeLapStart);
+  }
+  recordSessionContextRecords(records: readonly Buffer[], completeLapStart = false): void {
     this._expectCompleteLapStart ||= completeLapStart;
-    const contextRecord = Buffer.concat([encodeSegmentContextFrame(), encodeFrameLength(sourceFrame.length, frameTimeMs), sourceFrame, encodeSegmentContextEndFrame()]);
+    const contextRecord = Buffer.concat([encodeSegmentContextFrame(), ...records, encodeSegmentContextEndFrame()]);
     if (this.recorder.active) {
       this.recorder.writeRawCaptureBytes(contextRecord);
-      return;
+    } else {
+      this._pendingSessionContextFrames.push(contextRecord);
     }
-    this._pendingSessionContextFrames.push(contextRecord);
   }
   recordParserBootstrap(gameId: GameId, payload: Buffer, completeLapStart = false): void {
     this._expectCompleteLapStart ||= completeLapStart;
@@ -960,6 +1219,7 @@ export class LiveTelemetryPipeline {
     return this._withIngressPaused(async () => {
       const activeSessionId = this._lapDetector?.session?.sessionId;
       if (activeSessionId === undefined || !sessionIds.includes(activeSessionId)) return false;
+      this.strategy?.discardSession(activeSessionId);
       const capture = this._recordingSession?.directCapture;
       const invalidated = new Error("Recording session was deleted");
       capture?.fail(invalidated);
@@ -1031,31 +1291,37 @@ const _defaultWs: WsAdapter = {
   publishTelemetry: ({ packet, sectors, pit, liveIssues, projection }) => {
     wsManager.broadcast(packet, sectors, pit, liveIssues);
     if (projection) wsManager.publishTelemetry(projection);
+    if (packet.lmuContext) wsManager.publishLmuContext(packet.lmuContext);
   },
   broadcastNotification: (event) => wsManager.broadcastNotification(event),
   broadcastDevState: (state) => wsManager.broadcastDevState(state),
 };
-const _default = new LiveTelemetryPipeline(new RealDbAdapter(), _defaultWs, {
-  onSessionFinalized: async (sessionId, gameId) => {
-    try {
-      await reconcileSessionResult(sessionId, gameId);
-    } catch (error) {
-      console.error(`[Race Results] Failed to reconcile session ${sessionId}:`, error);
-    }
-  },
-});
-registerActiveSessionQuery(() => _default.isSessionActive);
-subscribeParserSource((input) => { if (!dumpOnlyTelemetry) _default.captureParserSource(input); });
+let _default: LiveTelemetryPipeline | undefined;
+function defaultPipeline(): LiveTelemetryPipeline {
+  return _default ??= new LiveTelemetryPipeline(new RealDbAdapter(), _defaultWs, {
+    engineerEnabled: (gameId: GameId) => isLiveEngineerEnabled(featureFlags(), gameId),
+    onSessionFinalized: async (sessionId, gameId) => {
+      try {
+        await reconcileSessionResult(sessionId, gameId);
+      } catch (error) {
+        console.error(`[Race Results] Failed to reconcile session ${sessionId}:`, error);
+      }
+    },
+  });
+}
+registerActiveSessionQuery(() => defaultPipeline().isSessionActive);
+subscribeParserSource((input) => { if (!dumpOnlyTelemetry) defaultPipeline().captureParserSource(input); });
 
 // Wire session laps provider so WS manager can send laps on client connect
-wsManager.setSessionLapsProvider(() => _default.sessionLaps);
+wsManager.setSessionLapsProvider(() => _default?.sessionLaps ?? []);
+wsManager.setLiveEngineerMessageHandler((message) => defaultPipeline().handleLiveEngineerMessage(message));
 let dumpOnlyTelemetry = false;
 export function setDumpOnlyTelemetryRouting(enabled: boolean): void { dumpOnlyTelemetry = enabled; }
 export const processPacket = (packet: TelemetryPacket, source?: PacketSourceReference, frameTimeMs?: number) =>
-  dumpOnlyTelemetry ? publishLivePacket(packet, frameTimeMs) : _default.processPacket(packet, source, frameTimeMs);
-export const drainSessionRecorderWrites = () => _default.drainSessionRecorderWrites();
+  dumpOnlyTelemetry ? publishLivePacket(packet, frameTimeMs) : defaultPipeline().processPacket(packet, source, frameTimeMs);
+export const drainSessionRecorderWrites = () => defaultPipeline().drainSessionRecorderWrites();
 /** Run one stale-session check now; the maintenance interval does the same every 5 s. */
-export const flushStaleSession = () => _default.flushStaleSession();
+export const flushStaleSession = () => defaultPipeline().flushStaleSession();
 const _dumpProjector = new LiveTelemetryProjector();
 /** Publish a packet to live clients without capture, lap detection, or live trackers. */
 export async function publishLivePacket(packet: TelemetryPacket, frameTimeMs?: number): Promise<void> {
@@ -1071,30 +1337,34 @@ export async function publishLivePacket(packet: TelemetryPacket, frameTimeMs?: n
 /** Returns the current lap detector (may be null before the first packet is processed). */
 export const lapDetector = {
   get session() {
-    return _default.lapDetector?.session ?? null;
+    return _default?.lapDetector?.session ?? null;
   },
   get fuelHistory() {
-    return _default.lapDetector?.fuelHistory ?? [];
+    return _default?.lapDetector?.fuelHistory ?? [];
   },
   get tireWearHistory() {
-    return _default.lapDetector?.tireWearHistory ?? [];
+    return _default?.lapDetector?.tireWearHistory ?? [];
   },
   async snapshotIncompleteLap() {
-    await _default.snapshotIncompleteLap();
+    await _default?.snapshotIncompleteLap();
   },
   async finalizeCurrentSession() {
-    await _default.finalizeCurrentSession();
+    await _default?.finalizeCurrentSession();
   },
 };
 
 /** Reset live ownership when user deletes active session. */
 export function recoverDeletedSessions(sessionIds: readonly number[]): Promise<boolean> {
-  return _default.recoverDeletedSessions(sessionIds);
+  return defaultPipeline().recoverDeletedSessions(sessionIds);
+}
+
+export function clearStrategyHistory(sessionId: number, driverKey: string): Promise<number> {
+  return defaultPipeline().clearStrategyHistory(sessionId, driverKey);
 }
 
 /** Toggle the Live Tuning Dashboard's per-packet transient issue detector. */
 export function setLiveIssuesEnabled(enabled: boolean): void {
-  _default.setLiveIssuesEnabled(enabled);
+  defaultPipeline().setLiveIssuesEnabled(enabled);
 }
 
 // Periodic check: flush stale laps when packets stop (e.g. race ended, game
@@ -1102,7 +1372,7 @@ export function setLiveIssuesEnabled(enabled: boolean): void {
 // done — without it every test that transitively imports this module hangs
 // the runner waiting for a never-arriving interval tick.
 const _maintenanceInterval = setInterval(() => {
-  if (dumpOnlyTelemetry) return;
+  if (dumpOnlyTelemetry || !_default) return;
   void _default.flushStaleSession().catch((error) => {
     console.error("[Live Telemetry] Stale session finalization failed:", error);
   });
@@ -1117,15 +1387,20 @@ registerProcessDisposer(stopMaintenanceTasks);
 
 /** True while a session records or its capture files are still draining. */
 export function isSessionActive(): boolean {
-  return _default.isSessionActive;
+  return _default?.isSessionActive ?? false;
+}
+
+/** Check under the capture-maintenance lock when admitting recorded evidence. */
+export function isRecordingSession(sessionId: number): boolean {
+  return _default?.isRecordingSession(sessionId) ?? false;
 }
 
 /** Flush and close the active session recorder. Call on graceful shutdown. */
 export async function flushSessionRecorder(): Promise<void> {
-  await _default.finalizeCurrentSession();
+  await _default?.finalizeCurrentSession();
 }
 
 /** Flush buffered writes to disk. Call periodically so lap offsets stay consistent with file size. */
 export function flushSessionRecorderBuffer(): void {
-  _default.flushSessionRecorderBuffer();
+  _default?.flushSessionRecorderBuffer();
 }

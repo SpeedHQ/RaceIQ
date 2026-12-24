@@ -4,11 +4,13 @@ import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/typ
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
-import type { LiveTelemetryView } from "../lib/live-telemetry-view";
-import { buildLiveTelemetryView } from "../lib/live-telemetry-view";
+import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
+import { buildLiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { DEFAULT_RECORDING_FREQUENCY_HZ } from "@raceiq/shared/platform/runtime/recording-frequency";
+import { DEFAULT_BEEP_MAX_FREQUENCY_HZ, DEFAULT_RADAR_SENSITIVITY } from "@raceiq/shared/telemetry/live/radar";
 import type { LmuLiveContextWire } from "@raceiq/shared/telemetry/lmu-context";
 import type { DisplaySettings, VersionInfo } from "@raceiq/settings/contracts";
+import type { RaceStrategySnapshot } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
 
 export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   recordingDirectory: null,
@@ -31,6 +33,19 @@ export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   wsRefreshRate: "60",
   renderFpsCap: 60,
   cacheMaxMB: 256,
+  radioSpotterEnabled: false,
+  radioRaceEngineerEnabled: false,
+  radioStaticEnabled: true,
+  radioVolume: 0.8,
+  radioStationaryCalloutsEnabled: true,
+  radioGameCallouts: {},
+  radioFlagCallouts: {},
+  radioProximityBeepVolume: 0.5,
+  radioProximityRadarSensitivity: DEFAULT_RADAR_SENSITIVITY,
+  radioProximityBeepMaxFrequencyHz: DEFAULT_BEEP_MAX_FREQUENCY_HZ,
+  pocketTtsPath: "",
+  liveEngineerVoiceIds: {},
+  liveEngineerCalloutLanguage: "default",
   sessionCleanupEnabled: false,
   sessionCleanupAgeDays: 90,
   sessionDownsampleEnabled: false,
@@ -74,6 +89,7 @@ export interface TelemetryState {
   sectors: LiveSectorData | null;
   /** Server-computed pit strategy data */
   pit: LivePitData | null;
+  raceStrategySnapshot: RaceStrategySnapshot | null;
   /** Current speed/distance unit system */
   unitSystem: "metric" | "imperial";
   /** Current temperature unit */
@@ -114,6 +130,7 @@ const initialTelemetryState = {
   lmuLiveContext: null,
   sectors: null,
   pit: null,
+  raceStrategySnapshot: null,
   packetsPerSec: 0,
   serverStatus: null,
   udpPps: 0,
@@ -144,6 +161,7 @@ export interface TelemetryActions extends StoreActionMap {
   setLmuLiveContext: (context: LmuLiveContextWire) => void;
   setSectors: (sectors: LiveSectorData) => void;
   setPit: (pit: LivePitData) => void;
+  setRaceStrategySnapshot: (snapshot: RaceStrategySnapshot) => void;
   setLiveIssues: (issues: TuneIssue[]) => void;
   clearTelemetry: (preserveSchema?: boolean) => void;
   setPacketsPerSec: (pps: number) => void;
@@ -174,8 +192,7 @@ export const telemetryStore = createStore(initialTelemetryState, (store): Teleme
     store.setState((prev) => (prev.telemetrySchema?.schemaId === telemetrySchema.schemaId ? { ...prev, telemetrySchema } : { ...prev, telemetrySchema, telemetryFrame: null, telemetryView: null, lmuLiveContext: null })),
   setTelemetryFrame: (telemetryFrame) =>
     store.setState((prev) => {
-      const changedSession = prev.telemetryFrame?.sessionId !== telemetryFrame.sessionId || prev.telemetryFrame?.streamId !== telemetryFrame.streamId;
-      const lmuLiveContext = telemetryFrame.lmu ?? (changedSession ? null : prev.lmuLiveContext);
+      const lmuLiveContext = prev.lmuLiveContext;
       const telemetryView = prev.telemetrySchema ? (buildLiveTelemetryView(prev.telemetrySchema, telemetryFrame) ?? null) : null;
       return {
         ...prev,
@@ -193,7 +210,12 @@ export const telemetryStore = createStore(initialTelemetryState, (store): Teleme
       lmuLiveContext: context,
       telemetryView: prev.telemetryView ? { ...prev.telemetryView, lmu: context } : null,
     })),
-  clearTelemetry: (preserveSchema = false) => store.setState((prev) => ({ ...prev, telemetryFrame: null, telemetryView: null, lmuLiveContext: null, telemetrySchema: preserveSchema ? prev.telemetrySchema : null, sectors: null, pit: null, liveIssues: [] })),
+  setRaceStrategySnapshot: (snapshot) => store.setState((prev) => {
+    const current = prev.raceStrategySnapshot;
+    if (current && current.sessionId === snapshot.sessionId && snapshot.revision <= current.revision) return prev;
+    return { ...prev, raceStrategySnapshot: snapshot };
+  }),
+  clearTelemetry: (preserveSchema = false) => store.setState((prev) => ({ ...prev, telemetryFrame: null, telemetryView: null, lmuLiveContext: null, telemetrySchema: preserveSchema ? prev.telemetrySchema : null, sectors: null, pit: null, raceStrategySnapshot: null, liveIssues: [] })),
   setPacketsPerSec: (packetsPerSec) => store.setState((prev) => ({ ...prev, packetsPerSec })),
   setServerStatus: (status) =>
     store.setState((prev) =>

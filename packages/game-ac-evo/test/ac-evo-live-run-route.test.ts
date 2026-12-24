@@ -14,7 +14,7 @@ describe("AC EVO live run route", () => {
   test("a run starting at a route spawn names that route until the run ends", () => {
     const track = createLiveRunRouteTracker();
     expect(track(frame(map.id, "Waiting", route.spawn.x, route.spawn.z))).toBeNull();
-    const expected = { mapName: map.name, routeName: route.name };
+    const expected = { mapName: map.name, routeName: route.name, routeId: route.id };
     expect(track(frame(map.id, TIME_ATTACK_RUN_PHASE, route.spawn.x, route.spawn.z))).toEqual(expected);
     expect(track(frame(map.id, TIME_ATTACK_RUN_PHASE, route.spawn.x + 500, route.spawn.z + 500, 30))).toEqual(expected);
     expect(track(frame(map.id, TIME_ATTACK_FINISH_PHASE, route.spawn.x, route.spawn.z))).toBeNull();

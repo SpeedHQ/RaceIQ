@@ -14,6 +14,7 @@
 import { Mastra } from "@mastra/core";
 import { MastraCompositeStore } from "@mastra/core/storage";
 import { LibSQLStore } from "@mastra/libsql";
+import { createClient } from "@libsql/client";
 import { DuckDBStore } from "@mastra/duckdb";
 import { PinoLogger } from "@mastra/loggers";
 import { Observability, DefaultExporter } from "@mastra/observability";
@@ -25,6 +26,7 @@ import { compareChatAgent } from "./agents/compare-chat";
 import { setupEngineerAgent } from "./agents/setup-engineer";
 import { driverProfilerAgent } from "@raceiq/assistant/mastra/agents/driver-profiler";
 import { driverCoachAgent } from "./agents/driver-coach";
+import { raceStrategistAgent } from "./agents/race-strategist";
 import { compareAnalyseWorkflow } from "@raceiq/assistant/mastra/workflows/compare-analyse";
 import { setupEngineerTurnWorkflow } from "./workflows/setup-engineer-turn";
 import { scorerRegistry } from "@raceiq/assistant/mastra/evals/index";
@@ -55,6 +57,7 @@ export const mastra = new Mastra({
     "setup-engineer": setupEngineerAgent,
     "driver-profiler": driverProfilerAgent,
     "driver-coach": driverCoachAgent,
+    "race-strategist": raceStrategistAgent,
   },
   workflows: {
     "compare-analyse": compareAnalyseWorkflow,
@@ -65,7 +68,7 @@ export const mastra = new Mastra({
     id: "raceiq-composite",
     default: new LibSQLStore({
       id: "mastra-storage",
-      url: process.env.MASTRA_STORAGE_URL ?? ":memory:",
+      client: createClient({ url: process.env.MASTRA_STORAGE_URL ?? ":memory:" }),
     }),
     domains: {
       observability: await new DuckDBStore({ path: observabilityDuckDbPath }).getStore("observability"),

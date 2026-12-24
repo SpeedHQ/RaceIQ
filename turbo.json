@@ -3,6 +3,7 @@
   "agentGuidance": false,
   "cacheDir": ".turbo/cache",
   "envMode": "strict",
+  "globalPassThroughEnv": ["RACEIQ_FIXTURES_CACHE", "RACEIQ_FIXTURES_DIR", "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH"],
   "futureFlags": {
     "affectedUsingTaskInputs": true
   },
@@ -193,6 +194,7 @@
     "ci:check-locales": { "cache": false },
     "ci:check-db-upgrade": { "cache": false },
     "ci:check-telemetry": { "cache": false },
+    "ci:check-race-engineer": { "cache": false },
     "transit": {
       "dependsOn": [
         "^transit"
@@ -230,7 +232,6 @@
       ],
       "env": [
         "NODE_ENV",
-        "RACEIQ_FEATURE_F1_EXPERIMENTS", "RACEIQ_FEATURE_GAME_OVERLAYS",
         "RACEIQ_LIVE_STRESS_OUTPUT",
         "RACEIQ_LIVE_STRESS_RECORDS",
         "RACEIQ_LOG_LEVEL",
@@ -260,7 +261,6 @@
       ],
       "env": [
         "NODE_ENV",
-        "RACEIQ_FEATURE_F1_EXPERIMENTS", "RACEIQ_FEATURE_GAME_OVERLAYS",
         "RACEIQ_LIVE_STRESS_OUTPUT",
         "RACEIQ_LIVE_STRESS_RECORDS",
         "RACEIQ_LOG_LEVEL",
@@ -290,7 +290,6 @@
       ],
       "env": [
         "NODE_ENV",
-        "RACEIQ_FEATURE_F1_EXPERIMENTS", "RACEIQ_FEATURE_GAME_OVERLAYS",
         "RACEIQ_LIVE_STRESS_OUTPUT",
         "RACEIQ_LIVE_STRESS_RECORDS",
         "RACEIQ_LOG_LEVEL",
@@ -320,7 +319,6 @@
       ],
       "env": [
         "NODE_ENV",
-        "RACEIQ_FEATURE_F1_EXPERIMENTS", "RACEIQ_FEATURE_GAME_OVERLAYS",
         "RACEIQ_LIVE_STRESS_OUTPUT",
         "RACEIQ_LIVE_STRESS_RECORDS",
         "RACEIQ_LOG_LEVEL",
@@ -350,7 +348,6 @@
       ],
       "env": [
         "NODE_ENV",
-        "RACEIQ_FEATURE_F1_EXPERIMENTS", "RACEIQ_FEATURE_GAME_OVERLAYS",
         "RACEIQ_LIVE_STRESS_OUTPUT",
         "RACEIQ_LIVE_STRESS_RECORDS",
         "RACEIQ_LOG_LEVEL",
@@ -365,18 +362,18 @@
       "cache": false
     },
     "lint": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json", "$TURBO_ROOT$/packages/tooling/quality/sqlite-lint-plugin.js"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json", "$TURBO_ROOT$/packages/tooling/quality/sqlite-lint-plugin.js", "$TURBO_ROOT$/packages/tooling/quality/overlay-lint-plugin.js"],
       "outputs": [],
       "cache": true
     },
     "build": {
       "cache": false,
-      "env": ["RACEIQ_FEATURE_F1_EXPERIMENTS", "RACEIQ_FEATURE_GAME_OVERLAYS", "RACEIQ_DOCKER_BUILD"],
+      "env": ["RACEIQ_DOCKER_BUILD"],
       "passThroughEnv": ["RACEIQ_FORCE_BUILD"]
     },
     "build:e2e": {
       "cache": false,
-      "env": ["RACEIQ_FEATURE_F1_EXPERIMENTS", "RACEIQ_FEATURE_GAME_OVERLAYS", "RACEIQ_DOCKER_BUILD"],
+      "env": ["RACEIQ_DOCKER_BUILD"],
       "passThroughEnv": ["RACEIQ_FORCE_BUILD"]
     },
     "test:e2e": {
@@ -413,8 +410,7 @@
         "!tsconfig.stories.json",
         "!dist/**"
       ],
-      "outputs": ["dist/**"],
-      "env": ["RACEIQ_FEATURE_F1_EXPERIMENTS", "RACEIQ_FEATURE_GAME_OVERLAYS"]
+      "outputs": ["dist/**"]
     },
     "client#typecheck": {
       "dependsOn": ["transit", "i18n:compile"]

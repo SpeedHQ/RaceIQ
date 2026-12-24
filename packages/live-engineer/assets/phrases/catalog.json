@@ -1,0 +1,5814 @@
+{
+  "catalogVersion": "1.0.0",
+  "language": "en",
+  "recipes": [
+    {
+      "approvalId": "full-line.fastest-class",
+      "mode": "automatic",
+      "scopeOrDirection": "fastest-class",
+      "segmentIds": [],
+      "oracleId": "oracle.fastest-class"
+    },
+    {
+      "approvalId": "full-line.fastest-overall",
+      "mode": "automatic",
+      "scopeOrDirection": "fastest-overall",
+      "segmentIds": [],
+      "oracleId": "oracle.fastest-overall"
+    },
+    {
+      "approvalId": "full-line.setting-race-pace",
+      "mode": "automatic",
+      "scopeOrDirection": "setting-race-pace",
+      "segmentIds": [],
+      "oracleId": "oracle.setting-race-pace"
+    },
+    {
+      "approvalId": "full-line.within-class-pace",
+      "mode": "automatic",
+      "scopeOrDirection": "within-class-pace",
+      "segmentIds": [],
+      "oracleId": "oracle.within-class-pace"
+    },
+    {
+      "approvalId": "full-line.within-overall-pace",
+      "mode": "automatic",
+      "scopeOrDirection": "within-overall-pace",
+      "segmentIds": [],
+      "oracleId": "oracle.within-overall-pace"
+    },
+    {
+      "approvalId": "full-line.off-class-pace",
+      "mode": "automatic",
+      "scopeOrDirection": "off-class-pace",
+      "segmentIds": [],
+      "oracleId": "oracle.off-class-pace"
+    },
+    {
+      "approvalId": "full-line.off-overall-pace",
+      "mode": "automatic",
+      "scopeOrDirection": "off-overall-pace",
+      "segmentIds": [],
+      "oracleId": "oracle.off-overall-pace"
+    },
+    {
+      "approvalId": "full-line.outlier-class",
+      "mode": "automatic",
+      "scopeOrDirection": "outlier-class",
+      "segmentIds": [],
+      "oracleId": "oracle.outlier-class"
+    },
+    {
+      "approvalId": "full-line.outlier-overall",
+      "mode": "automatic",
+      "scopeOrDirection": "outlier-overall",
+      "segmentIds": [],
+      "oracleId": "oracle.outlier-overall"
+    },
+    {
+      "approvalId": "full-line.lap-time",
+      "mode": "automatic",
+      "scopeOrDirection": "lap-time",
+      "segmentIds": [],
+      "oracleId": "oracle.lap-time"
+    },
+    {
+      "approvalId": "full-line.opponent-faster-last-lap",
+      "mode": "automatic",
+      "scopeOrDirection": "opponent-faster-last-lap",
+      "segmentIds": [],
+      "oracleId": "oracle.opponent-faster-last-lap"
+    },
+    {
+      "approvalId": "full-line.driver-faster-last-lap",
+      "mode": "automatic",
+      "scopeOrDirection": "driver-faster-last-lap",
+      "segmentIds": [],
+      "oracleId": "oracle.driver-faster-last-lap"
+    },
+    {
+      "approvalId": "full-line.tires-cold",
+      "mode": "automatic",
+      "scopeOrDirection": "tires-cold",
+      "segmentIds": [],
+      "oracleId": "oracle.tires-cold"
+    },
+    {
+      "approvalId": "full-line.tires-optimal",
+      "mode": "automatic",
+      "scopeOrDirection": "tires-optimal",
+      "segmentIds": [],
+      "oracleId": "oracle.tires-optimal"
+    },
+    {
+      "approvalId": "full-line.pit-this-lap",
+      "mode": "automatic",
+      "scopeOrDirection": "pit-this-lap",
+      "segmentIds": [],
+      "oracleId": "oracle.pit-this-lap"
+    },
+    {
+      "approvalId": "full-line.pit-pit-pit",
+      "mode": "automatic",
+      "scopeOrDirection": "pit-pit-pit",
+      "segmentIds": [],
+      "oracleId": "oracle.pit-pit-pit"
+    },
+    {
+      "approvalId": "full-line.radio-check",
+      "mode": "automatic",
+      "scopeOrDirection": "radio-check",
+      "segmentIds": [],
+      "oracleId": "oracle.radio-check"
+    },
+    {
+      "approvalId": "full-line.car-left",
+      "mode": "automatic",
+      "scopeOrDirection": "car-left",
+      "segmentIds": [],
+      "oracleId": "oracle.car-left"
+    },
+    {
+      "approvalId": "full-line.car-right",
+      "mode": "automatic",
+      "scopeOrDirection": "car-right",
+      "segmentIds": [],
+      "oracleId": "oracle.car-right"
+    },
+    {
+      "approvalId": "full-line.still-there",
+      "mode": "automatic",
+      "scopeOrDirection": "still-there",
+      "segmentIds": [],
+      "oracleId": "oracle.still-there"
+    },
+    {
+      "approvalId": "full-line.clear-left",
+      "mode": "automatic",
+      "scopeOrDirection": "clear-left",
+      "segmentIds": [],
+      "oracleId": "oracle.clear-left"
+    },
+    {
+      "approvalId": "full-line.clear-right",
+      "mode": "automatic",
+      "scopeOrDirection": "clear-right",
+      "segmentIds": [],
+      "oracleId": "oracle.clear-right"
+    }
+  ],
+  "clips": [
+    {
+      "segmentId": "lap.lead.your-lap-was",
+      "spokenText": "Your lap was",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "lap.tail.flat",
+      "spokenText": "flat.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "pace.lead.you-are",
+      "spokenText": "You are",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "pace.lead.that-lap-is",
+      "spokenText": "That lap is",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "phrase.fastest.class",
+      "spokenText": "Fastest in class.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "phrase.fastest.overall",
+      "spokenText": "Fastest overall.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "phrase.setting-race-pace",
+      "spokenText": "You are setting the current race pace.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "opponent-lap.lead.opponent-was",
+      "spokenText": "Opponent was",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "opponent-lap.lead.you-were",
+      "spokenText": "You were",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "opponent-lap.same-pace",
+      "spokenText": "Same pace as opponent last lap.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "spotter.car-left",
+      "spokenText": "Car left.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "spotter.car-right",
+      "spokenText": "Car right.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "spotter.still-there",
+      "spokenText": "Still there.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "spotter.three-wide-left",
+      "spokenText": "Three wide, left.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "spotter.three-wide-right",
+      "spokenText": "Three wide, right.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "spotter.clear-left",
+      "spokenText": "Clear left.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "spotter.clear-right",
+      "spokenText": "Clear right.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.opponent-ahead",
+      "spokenText": "Opponent ahead.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.opponent-behind",
+      "spokenText": "Opponent behind.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "pace.tail.second-from-class",
+      "spokenText": "second from class pace.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "pace.tail.seconds-from-class",
+      "spokenText": "seconds from class pace.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "pace.tail.second-off-class",
+      "spokenText": "second off class pace.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "pace.tail.seconds-off-class",
+      "spokenText": "seconds off class pace.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "pace.tail.second-from-overall",
+      "spokenText": "second from overall pace.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "pace.tail.seconds-from-overall",
+      "spokenText": "seconds from overall pace.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "pace.tail.second-off-overall",
+      "spokenText": "second off overall pace.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "pace.tail.seconds-off-overall",
+      "spokenText": "seconds off overall pace.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "opponent-lap.tail.second-faster-last-lap",
+      "spokenText": "second faster last lap.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "opponent-lap.tail.seconds-faster-last-lap",
+      "spokenText": "seconds faster last lap.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.race-time-15-minutes",
+      "spokenText": "Fifteen minutes remaining.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.race-time-10-minutes",
+      "spokenText": "Ten minutes remaining.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.race-time-5-minutes",
+      "spokenText": "Five minutes remaining.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.race-time-2-minutes",
+      "spokenText": "Two minutes remaining.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.race-time-1-minute",
+      "spokenText": "One minute remaining.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.session-ended",
+      "spokenText": "Session finished.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.race-finished",
+      "spokenText": "Checkered flag, that's the race.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.race-finished-p1",
+      "spokenText": "Get in there! P one, you've won it!",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.race-finished-p2",
+      "spokenText": "P two, great drive. Second place.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.race-finished-p3",
+      "spokenText": "P three, that's a podium! Well done.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-ahead-closing",
+      "spokenText": "You're closing the gap to the car ahead.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-ahead-growing",
+      "spokenText": "The car ahead is pulling away.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-behind-closing",
+      "spokenText": "The car behind is closing in.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-behind-growing",
+      "spokenText": "You're pulling away from the car behind.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-behind-still-closing",
+      "spokenText": "He's still gaining on you.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-behind-still-closing-explicit",
+      "spokenText": "The car behind is still closing.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-ahead-still-closing",
+      "spokenText": "Still reeling him in.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-ahead-still-closing-explicit",
+      "spokenText": "Still closing on the car ahead.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-behind-still-growing",
+      "spokenText": "Still pulling away from him.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-behind-still-growing-explicit",
+      "spokenText": "Still pulling away from the car behind.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-ahead-still-growing",
+      "spokenText": "He's still getting away.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-ahead-still-growing-explicit",
+      "spokenText": "The car ahead is still getting away.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-ahead-reversed-growing",
+      "spokenText": "You're losing him now.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-ahead-reversed-growing-explicit",
+      "spokenText": "The car ahead is pulling away again.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-ahead-reversed-closing",
+      "spokenText": "You're catching him again.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-ahead-reversed-closing-explicit",
+      "spokenText": "You're catching the car ahead again.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-behind-reversed-growing",
+      "spokenText": "You're pulling away from him now.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-behind-reversed-growing-explicit",
+      "spokenText": "You're pulling away from the car behind now.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-behind-reversed-closing",
+      "spokenText": "He's coming back at you.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-behind-reversed-closing-explicit",
+      "spokenText": "The car behind is coming back at you.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.battle-ahead",
+      "spokenText": "The two cars ahead are racing each other. Go and catch them.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.hazard-stopped-ahead",
+      "spokenText": "Caution left side, four hundred metres.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.hazard-slow-ahead",
+      "spokenText": "Caution ahead, two hundred metres.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.incident-crash",
+      "spokenText": "Incident ahead.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.incident-pileup",
+      "spokenText": "Multi-car incident ahead.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.driver-changed",
+      "spokenText": "An opponent has changed drivers.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.fuel-save-required",
+      "spokenText": "At this consumption, you'll need more fuel to finish.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.fuel-to-finish",
+      "spokenText": "You now have enough fuel to finish at this consumption.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.pace-update",
+      "spokenText": "Your pace is looking good.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.push-now",
+      "spokenText": "Closing laps. Fuel looks good. Push now.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.drs-open",
+      "spokenText": "DRS is open.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.drs-closed",
+      "spokenText": "DRS is closed.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.position-changed",
+      "spokenText": "Position changed.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.pre-lights",
+      "spokenText": "Get ready for the start.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.green-flag",
+      "spokenText": "Green flag.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.final-lap",
+      "spokenText": "Final lap.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.lap-completed",
+      "spokenText": "Lap done.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.lap-invalidated",
+      "spokenText": "Lap invalidated.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.opponent-lap-completed",
+      "spokenText": "Opponent completed a lap.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.multiclass-traffic",
+      "spokenText": "Multiclass traffic ahead.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.penalty-issued",
+      "spokenText": "Penalty issued.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.pit-entry",
+      "spokenText": "Pit entry.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.pit-exit",
+      "spokenText": "Pit exit.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.replacement-plan-created",
+      "spokenText": "New plan created.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.plan-switched",
+      "spokenText": "New plan set.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.auto-plan-ready",
+      "spokenText": "We have a strategy now.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.strategy-pending",
+      "spokenText": "We'll monitor the car and come up with a strategy.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.fuel-low",
+      "spokenText": "Fuel is low.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.fuel-critical",
+      "spokenText": "Fuel is critical.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.flag-change",
+      "spokenText": "Flag changed.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.black-flag",
+      "spokenText": "Black flag.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.black-white-flag",
+      "spokenText": "Black and white flag. That's a warning, keep it clean.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.red-yellow-stripes-flag",
+      "spokenText": "Slippery track ahead, red and yellow flag.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.blue-flag",
+      "spokenText": "Blue flag.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.yellow-flag",
+      "spokenText": "Yellow flag.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.red-flag",
+      "spokenText": "Red flag.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.white-flag",
+      "spokenText": "White flag, slow car ahead.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.checkered-flag",
+      "spokenText": "Checkered flag.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.penalty-flag",
+      "spokenText": "Penalty flag shown.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.mechanical-flag",
+      "spokenText": "Mechanical flag. Box this lap for repairs.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.flags-cleared",
+      "spokenText": "Clear flag.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.tyres-cold",
+      "spokenText": "Tires are cold.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.tyres-hot",
+      "spokenText": "Tires are hot.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.tyres-cooking",
+      "spokenText": "Tires are overheating.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.water-temperature-hot",
+      "spokenText": "Water temperature is high.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.water-temperature-clear",
+      "spokenText": "Water temperature is clear.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.rain-changed",
+      "spokenText": "Rain conditions changed.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-front-left-wing",
+      "spokenText": "The left side of the front wing has taken a small hit, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-heavy-front-left-wing",
+      "spokenText": "The left side of the front wing is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-front-left-wing",
+      "spokenText": "The left side of the front wing is badly damaged. Box for repairs.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-front-right-wing",
+      "spokenText": "The right side of the front wing has taken a small hit, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-heavy-front-right-wing",
+      "spokenText": "The right side of the front wing is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-front-right-wing",
+      "spokenText": "The right side of the front wing is badly damaged. Box for repairs.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-rear-wing",
+      "spokenText": "The rear wing has taken a small hit, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-heavy-rear-wing",
+      "spokenText": "The rear wing is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-rear-wing",
+      "spokenText": "The rear wing is badly damaged. Box for repairs.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-floor",
+      "spokenText": "The floor has taken a small hit, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-heavy-floor",
+      "spokenText": "The floor is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-floor",
+      "spokenText": "The floor is badly damaged. Box for repairs.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-diffuser",
+      "spokenText": "The diffuser has taken a small hit, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-heavy-diffuser",
+      "spokenText": "The diffuser is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-diffuser",
+      "spokenText": "The diffuser is badly damaged. Box for repairs.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-sidepod",
+      "spokenText": "The sidepod has taken a small hit, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-heavy-sidepod",
+      "spokenText": "The sidepod is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-sidepod",
+      "spokenText": "The sidepod is badly damaged. Box for repairs.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-engine",
+      "spokenText": "The engine has taken a small hit, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-heavy-engine",
+      "spokenText": "The engine is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-engine",
+      "spokenText": "The engine is badly damaged. Box for repairs.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-gearbox",
+      "spokenText": "The gearbox has taken a small hit, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-heavy-gearbox",
+      "spokenText": "The gearbox is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-gearbox",
+      "spokenText": "The gearbox is badly damaged. Box for repairs.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-front-left-tyre",
+      "spokenText": "The front-left tyre has taken a small hit, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-heavy-front-left-tyre",
+      "spokenText": "The front-left tyre is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-front-left-tyre",
+      "spokenText": "The front-left tyre is badly damaged. Box for repairs.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-front-left-brake",
+      "spokenText": "The front-left brake has taken a small hit, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-heavy-front-left-brake",
+      "spokenText": "The front-left brake is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-front-left-brake",
+      "spokenText": "The front-left brake is badly damaged. Box for repairs.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-front-right-tyre",
+      "spokenText": "The front-right tyre has taken a small hit, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-heavy-front-right-tyre",
+      "spokenText": "The front-right tyre is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-front-right-tyre",
+      "spokenText": "The front-right tyre is badly damaged. Box for repairs.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-front-right-brake",
+      "spokenText": "The front-right brake has taken a small hit, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-heavy-front-right-brake",
+      "spokenText": "The front-right brake is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-front-right-brake",
+      "spokenText": "The front-right brake is badly damaged. Box for repairs.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-rear-left-tyre",
+      "spokenText": "The rear-left tyre has taken a small hit, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-heavy-rear-left-tyre",
+      "spokenText": "The rear-left tyre is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-rear-left-tyre",
+      "spokenText": "The rear-left tyre is badly damaged. Box for repairs.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-rear-left-brake",
+      "spokenText": "The rear-left brake has taken a small hit, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-heavy-rear-left-brake",
+      "spokenText": "The rear-left brake is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-rear-left-brake",
+      "spokenText": "The rear-left brake is badly damaged. Box for repairs.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-rear-right-tyre",
+      "spokenText": "The rear-right tyre has taken a small hit, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-heavy-rear-right-tyre",
+      "spokenText": "The rear-right tyre is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-rear-right-tyre",
+      "spokenText": "The rear-right tyre is badly damaged. Box for repairs.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-rear-right-brake",
+      "spokenText": "The rear-right brake has taken a small hit, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-heavy-rear-right-brake",
+      "spokenText": "The rear-right brake is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-rear-right-brake",
+      "spokenText": "The rear-right brake is badly damaged. Box for repairs.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-drs-fault",
+      "spokenText": "We've got a DRS fault.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-ers-fault",
+      "spokenText": "We've got an ERS fault.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-engine-blown",
+      "spokenText": "The engine's blown.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-engine-seized",
+      "spokenText": "The engine has seized.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-front-bodywork",
+      "spokenText": "You've got some dents on the front, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-rear-bodywork",
+      "spokenText": "You've got some dents on the rear, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-left-bodywork",
+      "spokenText": "You've got some dents on the left, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-right-bodywork",
+      "spokenText": "You've got some dents on the right, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-bodywork",
+      "spokenText": "You've got some dents on the car, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-coolant-warning",
+      "spokenText": "Coolant temperature is high, watch it.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-fuel-pressure-warning",
+      "spokenText": "We've got low fuel pressure.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-oil-pressure-warning",
+      "spokenText": "We've got low oil pressure.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-engine-stalled",
+      "spokenText": "You've stalled the engine.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-oil-temperature-warning",
+      "spokenText": "Oil temperature is high, watch it.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-required-repairs",
+      "spokenText": "You've got mandatory repairs to serve.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-optional-repairs",
+      "spokenText": "Optional repairs are available if we box.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-front-left-tyre-flat",
+      "spokenText": "Front-left tyre is flat.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-front-left-wheel-detached",
+      "spokenText": "Front-left wheel is off the car.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-front-right-tyre-flat",
+      "spokenText": "Front-right tyre is flat.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-front-right-wheel-detached",
+      "spokenText": "Front-right wheel is off the car.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-rear-left-tyre-flat",
+      "spokenText": "Rear-left tyre is flat.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-rear-left-wheel-detached",
+      "spokenText": "Rear-left wheel is off the car.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-rear-right-tyre-flat",
+      "spokenText": "Rear-right tyre is flat.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-rear-right-wheel-detached",
+      "spokenText": "Rear-right wheel is off the car.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-front-left-suspension",
+      "spokenText": "The front-left suspension has taken a small hit, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-heavy-front-left-suspension",
+      "spokenText": "The front-left suspension is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-front-left-suspension",
+      "spokenText": "The front-left suspension is badly damaged. Box for repairs.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-front-right-suspension",
+      "spokenText": "The front-right suspension has taken a small hit, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-heavy-front-right-suspension",
+      "spokenText": "The front-right suspension is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-front-right-suspension",
+      "spokenText": "The front-right suspension is badly damaged. Box for repairs.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-rear-left-suspension",
+      "spokenText": "The rear-left suspension has taken a small hit, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-heavy-rear-left-suspension",
+      "spokenText": "The rear-left suspension is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-rear-left-suspension",
+      "spokenText": "The rear-left suspension is badly damaged. Box for repairs.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-rear-right-suspension",
+      "spokenText": "The rear-right suspension has taken a small hit, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-heavy-rear-right-suspension",
+      "spokenText": "The rear-right suspension is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-rear-right-suspension",
+      "spokenText": "The rear-right suspension is badly damaged. Box for repairs.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-aero",
+      "spokenText": "The aero has taken a small hit, we should be fine to continue.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-heavy-aero",
+      "spokenText": "The aero is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-aero",
+      "spokenText": "The aero is badly damaged. Box for repairs.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "number.integer.0",
+      "spokenText": "zero",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.1",
+      "spokenText": "one",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.2",
+      "spokenText": "two",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.3",
+      "spokenText": "three",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.4",
+      "spokenText": "four",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.5",
+      "spokenText": "five",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.6",
+      "spokenText": "six",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.7",
+      "spokenText": "seven",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.8",
+      "spokenText": "eight",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.9",
+      "spokenText": "nine",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.10",
+      "spokenText": "ten",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.11",
+      "spokenText": "eleven",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.12",
+      "spokenText": "twelve",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.13",
+      "spokenText": "thirteen",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.14",
+      "spokenText": "fourteen",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.15",
+      "spokenText": "fifteen",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.16",
+      "spokenText": "sixteen",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.17",
+      "spokenText": "seventeen",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.18",
+      "spokenText": "eighteen",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.19",
+      "spokenText": "nineteen",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.20",
+      "spokenText": "twenty",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.21",
+      "spokenText": "twenty one",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.22",
+      "spokenText": "twenty two",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.23",
+      "spokenText": "twenty three",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.24",
+      "spokenText": "twenty four",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.25",
+      "spokenText": "twenty five",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.26",
+      "spokenText": "twenty six",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.27",
+      "spokenText": "twenty seven",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.28",
+      "spokenText": "twenty eight",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.29",
+      "spokenText": "twenty nine",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.30",
+      "spokenText": "thirty",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.31",
+      "spokenText": "thirty one",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.32",
+      "spokenText": "thirty two",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.33",
+      "spokenText": "thirty three",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.34",
+      "spokenText": "thirty four",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.35",
+      "spokenText": "thirty five",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.36",
+      "spokenText": "thirty six",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.37",
+      "spokenText": "thirty seven",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.38",
+      "spokenText": "thirty eight",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.39",
+      "spokenText": "thirty nine",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.40",
+      "spokenText": "forty",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.41",
+      "spokenText": "forty one",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.42",
+      "spokenText": "forty two",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.43",
+      "spokenText": "forty three",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.44",
+      "spokenText": "forty four",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.45",
+      "spokenText": "forty five",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.46",
+      "spokenText": "forty six",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.47",
+      "spokenText": "forty seven",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.48",
+      "spokenText": "forty eight",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.49",
+      "spokenText": "forty nine",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.50",
+      "spokenText": "fifty",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.51",
+      "spokenText": "fifty one",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.52",
+      "spokenText": "fifty two",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.53",
+      "spokenText": "fifty three",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.54",
+      "spokenText": "fifty four",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.55",
+      "spokenText": "fifty five",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.56",
+      "spokenText": "fifty six",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.57",
+      "spokenText": "fifty seven",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.58",
+      "spokenText": "fifty eight",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.59",
+      "spokenText": "fifty nine",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.60",
+      "spokenText": "sixty",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.61",
+      "spokenText": "sixty one",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.62",
+      "spokenText": "sixty two",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.63",
+      "spokenText": "sixty three",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.64",
+      "spokenText": "sixty four",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.65",
+      "spokenText": "sixty five",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.66",
+      "spokenText": "sixty six",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.67",
+      "spokenText": "sixty seven",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.68",
+      "spokenText": "sixty eight",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.69",
+      "spokenText": "sixty nine",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.70",
+      "spokenText": "seventy",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.71",
+      "spokenText": "seventy one",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.72",
+      "spokenText": "seventy two",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.73",
+      "spokenText": "seventy three",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.74",
+      "spokenText": "seventy four",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.75",
+      "spokenText": "seventy five",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.76",
+      "spokenText": "seventy six",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.77",
+      "spokenText": "seventy seven",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.78",
+      "spokenText": "seventy eight",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.79",
+      "spokenText": "seventy nine",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.80",
+      "spokenText": "eighty",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.81",
+      "spokenText": "eighty one",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.82",
+      "spokenText": "eighty two",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.83",
+      "spokenText": "eighty three",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.84",
+      "spokenText": "eighty four",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.85",
+      "spokenText": "eighty five",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.86",
+      "spokenText": "eighty six",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.87",
+      "spokenText": "eighty seven",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.88",
+      "spokenText": "eighty eight",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.89",
+      "spokenText": "eighty nine",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.90",
+      "spokenText": "ninety",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.91",
+      "spokenText": "ninety one",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.92",
+      "spokenText": "ninety two",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.93",
+      "spokenText": "ninety three",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.94",
+      "spokenText": "ninety four",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.95",
+      "spokenText": "ninety five",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.96",
+      "spokenText": "ninety six",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.97",
+      "spokenText": "ninety seven",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.98",
+      "spokenText": "ninety eight",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.integer.99",
+      "spokenText": "ninety nine",
+      "role": "continuation"
+    },
+    {
+      "segmentId": "number.tenth.1",
+      "spokenText": "point one",
+      "role": "automatic"
+    },
+    {
+      "segmentId": "number.tenth.2",
+      "spokenText": "point two",
+      "role": "automatic"
+    },
+    {
+      "segmentId": "number.tenth.3",
+      "spokenText": "point three",
+      "role": "automatic"
+    },
+    {
+      "segmentId": "number.tenth.4",
+      "spokenText": "point four",
+      "role": "automatic"
+    },
+    {
+      "segmentId": "number.tenth.5",
+      "spokenText": "point five",
+      "role": "automatic"
+    },
+    {
+      "segmentId": "number.tenth.6",
+      "spokenText": "point six",
+      "role": "automatic"
+    },
+    {
+      "segmentId": "number.tenth.7",
+      "spokenText": "point seven",
+      "role": "automatic"
+    },
+    {
+      "segmentId": "number.tenth.8",
+      "spokenText": "point eight",
+      "role": "automatic"
+    },
+    {
+      "segmentId": "number.tenth.9",
+      "spokenText": "point nine",
+      "role": "automatic"
+    },
+    {
+      "segmentId": "number.atom.zero",
+      "spokenText": "zero",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.one",
+      "spokenText": "one",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.two",
+      "spokenText": "two",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.three",
+      "spokenText": "three",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.four",
+      "spokenText": "four",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.five",
+      "spokenText": "five",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.six",
+      "spokenText": "six",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.seven",
+      "spokenText": "seven",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.eight",
+      "spokenText": "eight",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.nine",
+      "spokenText": "nine",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.ten",
+      "spokenText": "ten",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.eleven",
+      "spokenText": "eleven",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.twelve",
+      "spokenText": "twelve",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.thirteen",
+      "spokenText": "thirteen",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.fourteen",
+      "spokenText": "fourteen",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.fifteen",
+      "spokenText": "fifteen",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.sixteen",
+      "spokenText": "sixteen",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.seventeen",
+      "spokenText": "seventeen",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.eighteen",
+      "spokenText": "eighteen",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.nineteen",
+      "spokenText": "nineteen",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.twenty",
+      "spokenText": "twenty",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.thirty",
+      "spokenText": "thirty",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.forty",
+      "spokenText": "forty",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.fifty",
+      "spokenText": "fifty",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.sixty",
+      "spokenText": "sixty",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.seventy",
+      "spokenText": "seventy",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.eighty",
+      "spokenText": "eighty",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.ninety",
+      "spokenText": "ninety",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.hundred",
+      "spokenText": "hundred",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "number.atom.minutes",
+      "spokenText": "minutes",
+      "role": "atomic"
+    },
+    {
+      "segmentId": "lap.body.0-00",
+      "spokenText": "zero",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-01",
+      "spokenText": "one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-02",
+      "spokenText": "two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-03",
+      "spokenText": "three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-04",
+      "spokenText": "four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-05",
+      "spokenText": "five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-06",
+      "spokenText": "six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-07",
+      "spokenText": "seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-08",
+      "spokenText": "eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-09",
+      "spokenText": "nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-10",
+      "spokenText": "ten",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-11",
+      "spokenText": "eleven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-12",
+      "spokenText": "twelve",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-13",
+      "spokenText": "thirteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-14",
+      "spokenText": "fourteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-15",
+      "spokenText": "fifteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-16",
+      "spokenText": "sixteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-17",
+      "spokenText": "seventeen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-18",
+      "spokenText": "eighteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-19",
+      "spokenText": "nineteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-20",
+      "spokenText": "twenty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-21",
+      "spokenText": "twenty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-22",
+      "spokenText": "twenty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-23",
+      "spokenText": "twenty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-24",
+      "spokenText": "twenty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-25",
+      "spokenText": "twenty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-26",
+      "spokenText": "twenty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-27",
+      "spokenText": "twenty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-28",
+      "spokenText": "twenty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-29",
+      "spokenText": "twenty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-30",
+      "spokenText": "thirty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-31",
+      "spokenText": "thirty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-32",
+      "spokenText": "thirty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-33",
+      "spokenText": "thirty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-34",
+      "spokenText": "thirty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-35",
+      "spokenText": "thirty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-36",
+      "spokenText": "thirty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-37",
+      "spokenText": "thirty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-38",
+      "spokenText": "thirty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-39",
+      "spokenText": "thirty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-40",
+      "spokenText": "forty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-41",
+      "spokenText": "forty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-42",
+      "spokenText": "forty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-43",
+      "spokenText": "forty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-44",
+      "spokenText": "forty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-45",
+      "spokenText": "forty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-46",
+      "spokenText": "forty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-47",
+      "spokenText": "forty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-48",
+      "spokenText": "forty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-49",
+      "spokenText": "forty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-50",
+      "spokenText": "fifty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-51",
+      "spokenText": "fifty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-52",
+      "spokenText": "fifty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-53",
+      "spokenText": "fifty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-54",
+      "spokenText": "fifty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-55",
+      "spokenText": "fifty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-56",
+      "spokenText": "fifty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-57",
+      "spokenText": "fifty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-58",
+      "spokenText": "fifty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.0-59",
+      "spokenText": "fifty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-00",
+      "spokenText": "one minute",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-01",
+      "spokenText": "one minute oh one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-02",
+      "spokenText": "one minute oh two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-03",
+      "spokenText": "one minute oh three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-04",
+      "spokenText": "one minute oh four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-05",
+      "spokenText": "one minute oh five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-06",
+      "spokenText": "one minute oh six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-07",
+      "spokenText": "one minute oh seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-08",
+      "spokenText": "one minute oh eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-09",
+      "spokenText": "one minute oh nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-10",
+      "spokenText": "one minute ten",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-11",
+      "spokenText": "one minute eleven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-12",
+      "spokenText": "one minute twelve",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-13",
+      "spokenText": "one minute thirteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-14",
+      "spokenText": "one minute fourteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-15",
+      "spokenText": "one minute fifteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-16",
+      "spokenText": "one minute sixteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-17",
+      "spokenText": "one minute seventeen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-18",
+      "spokenText": "one minute eighteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-19",
+      "spokenText": "one minute nineteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-20",
+      "spokenText": "one minute twenty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-21",
+      "spokenText": "one minute twenty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-22",
+      "spokenText": "one minute twenty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-23",
+      "spokenText": "one minute twenty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-24",
+      "spokenText": "one minute twenty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-25",
+      "spokenText": "one minute twenty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-26",
+      "spokenText": "one minute twenty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-27",
+      "spokenText": "one minute twenty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-28",
+      "spokenText": "one minute twenty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-29",
+      "spokenText": "one minute twenty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-30",
+      "spokenText": "one minute thirty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-31",
+      "spokenText": "one minute thirty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-32",
+      "spokenText": "one minute thirty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-33",
+      "spokenText": "one minute thirty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-34",
+      "spokenText": "one minute thirty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-35",
+      "spokenText": "one minute thirty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-36",
+      "spokenText": "one minute thirty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-37",
+      "spokenText": "one minute thirty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-38",
+      "spokenText": "one minute thirty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-39",
+      "spokenText": "one minute thirty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-40",
+      "spokenText": "one minute forty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-41",
+      "spokenText": "one minute forty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-42",
+      "spokenText": "one minute forty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-43",
+      "spokenText": "one minute forty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-44",
+      "spokenText": "one minute forty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-45",
+      "spokenText": "one minute forty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-46",
+      "spokenText": "one minute forty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-47",
+      "spokenText": "one minute forty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-48",
+      "spokenText": "one minute forty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-49",
+      "spokenText": "one minute forty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-50",
+      "spokenText": "one minute fifty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-51",
+      "spokenText": "one minute fifty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-52",
+      "spokenText": "one minute fifty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-53",
+      "spokenText": "one minute fifty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-54",
+      "spokenText": "one minute fifty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-55",
+      "spokenText": "one minute fifty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-56",
+      "spokenText": "one minute fifty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-57",
+      "spokenText": "one minute fifty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-58",
+      "spokenText": "one minute fifty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.1-59",
+      "spokenText": "one minute fifty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-00",
+      "spokenText": "two minutes",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-01",
+      "spokenText": "two minute oh one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-02",
+      "spokenText": "two minute oh two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-03",
+      "spokenText": "two minute oh three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-04",
+      "spokenText": "two minute oh four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-05",
+      "spokenText": "two minute oh five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-06",
+      "spokenText": "two minute oh six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-07",
+      "spokenText": "two minute oh seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-08",
+      "spokenText": "two minute oh eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-09",
+      "spokenText": "two minute oh nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-10",
+      "spokenText": "two minute ten",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-11",
+      "spokenText": "two minute eleven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-12",
+      "spokenText": "two minute twelve",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-13",
+      "spokenText": "two minute thirteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-14",
+      "spokenText": "two minute fourteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-15",
+      "spokenText": "two minute fifteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-16",
+      "spokenText": "two minute sixteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-17",
+      "spokenText": "two minute seventeen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-18",
+      "spokenText": "two minute eighteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-19",
+      "spokenText": "two minute nineteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-20",
+      "spokenText": "two minute twenty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-21",
+      "spokenText": "two minute twenty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-22",
+      "spokenText": "two minute twenty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-23",
+      "spokenText": "two minute twenty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-24",
+      "spokenText": "two minute twenty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-25",
+      "spokenText": "two minute twenty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-26",
+      "spokenText": "two minute twenty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-27",
+      "spokenText": "two minute twenty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-28",
+      "spokenText": "two minute twenty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-29",
+      "spokenText": "two minute twenty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-30",
+      "spokenText": "two minute thirty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-31",
+      "spokenText": "two minute thirty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-32",
+      "spokenText": "two minute thirty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-33",
+      "spokenText": "two minute thirty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-34",
+      "spokenText": "two minute thirty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-35",
+      "spokenText": "two minute thirty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-36",
+      "spokenText": "two minute thirty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-37",
+      "spokenText": "two minute thirty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-38",
+      "spokenText": "two minute thirty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-39",
+      "spokenText": "two minute thirty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-40",
+      "spokenText": "two minute forty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-41",
+      "spokenText": "two minute forty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-42",
+      "spokenText": "two minute forty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-43",
+      "spokenText": "two minute forty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-44",
+      "spokenText": "two minute forty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-45",
+      "spokenText": "two minute forty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-46",
+      "spokenText": "two minute forty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-47",
+      "spokenText": "two minute forty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-48",
+      "spokenText": "two minute forty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-49",
+      "spokenText": "two minute forty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-50",
+      "spokenText": "two minute fifty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-51",
+      "spokenText": "two minute fifty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-52",
+      "spokenText": "two minute fifty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-53",
+      "spokenText": "two minute fifty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-54",
+      "spokenText": "two minute fifty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-55",
+      "spokenText": "two minute fifty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-56",
+      "spokenText": "two minute fifty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-57",
+      "spokenText": "two minute fifty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-58",
+      "spokenText": "two minute fifty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.2-59",
+      "spokenText": "two minute fifty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-00",
+      "spokenText": "three minutes",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-01",
+      "spokenText": "three minute oh one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-02",
+      "spokenText": "three minute oh two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-03",
+      "spokenText": "three minute oh three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-04",
+      "spokenText": "three minute oh four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-05",
+      "spokenText": "three minute oh five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-06",
+      "spokenText": "three minute oh six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-07",
+      "spokenText": "three minute oh seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-08",
+      "spokenText": "three minute oh eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-09",
+      "spokenText": "three minute oh nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-10",
+      "spokenText": "three minute ten",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-11",
+      "spokenText": "three minute eleven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-12",
+      "spokenText": "three minute twelve",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-13",
+      "spokenText": "three minute thirteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-14",
+      "spokenText": "three minute fourteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-15",
+      "spokenText": "three minute fifteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-16",
+      "spokenText": "three minute sixteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-17",
+      "spokenText": "three minute seventeen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-18",
+      "spokenText": "three minute eighteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-19",
+      "spokenText": "three minute nineteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-20",
+      "spokenText": "three minute twenty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-21",
+      "spokenText": "three minute twenty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-22",
+      "spokenText": "three minute twenty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-23",
+      "spokenText": "three minute twenty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-24",
+      "spokenText": "three minute twenty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-25",
+      "spokenText": "three minute twenty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-26",
+      "spokenText": "three minute twenty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-27",
+      "spokenText": "three minute twenty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-28",
+      "spokenText": "three minute twenty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-29",
+      "spokenText": "three minute twenty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-30",
+      "spokenText": "three minute thirty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-31",
+      "spokenText": "three minute thirty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-32",
+      "spokenText": "three minute thirty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-33",
+      "spokenText": "three minute thirty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-34",
+      "spokenText": "three minute thirty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-35",
+      "spokenText": "three minute thirty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-36",
+      "spokenText": "three minute thirty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-37",
+      "spokenText": "three minute thirty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-38",
+      "spokenText": "three minute thirty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-39",
+      "spokenText": "three minute thirty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-40",
+      "spokenText": "three minute forty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-41",
+      "spokenText": "three minute forty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-42",
+      "spokenText": "three minute forty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-43",
+      "spokenText": "three minute forty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-44",
+      "spokenText": "three minute forty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-45",
+      "spokenText": "three minute forty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-46",
+      "spokenText": "three minute forty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-47",
+      "spokenText": "three minute forty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-48",
+      "spokenText": "three minute forty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-49",
+      "spokenText": "three minute forty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-50",
+      "spokenText": "three minute fifty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-51",
+      "spokenText": "three minute fifty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-52",
+      "spokenText": "three minute fifty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-53",
+      "spokenText": "three minute fifty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-54",
+      "spokenText": "three minute fifty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-55",
+      "spokenText": "three minute fifty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-56",
+      "spokenText": "three minute fifty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-57",
+      "spokenText": "three minute fifty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-58",
+      "spokenText": "three minute fifty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.3-59",
+      "spokenText": "three minute fifty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-00",
+      "spokenText": "four minutes",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-01",
+      "spokenText": "four minute oh one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-02",
+      "spokenText": "four minute oh two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-03",
+      "spokenText": "four minute oh three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-04",
+      "spokenText": "four minute oh four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-05",
+      "spokenText": "four minute oh five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-06",
+      "spokenText": "four minute oh six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-07",
+      "spokenText": "four minute oh seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-08",
+      "spokenText": "four minute oh eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-09",
+      "spokenText": "four minute oh nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-10",
+      "spokenText": "four minute ten",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-11",
+      "spokenText": "four minute eleven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-12",
+      "spokenText": "four minute twelve",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-13",
+      "spokenText": "four minute thirteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-14",
+      "spokenText": "four minute fourteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-15",
+      "spokenText": "four minute fifteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-16",
+      "spokenText": "four minute sixteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-17",
+      "spokenText": "four minute seventeen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-18",
+      "spokenText": "four minute eighteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-19",
+      "spokenText": "four minute nineteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-20",
+      "spokenText": "four minute twenty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-21",
+      "spokenText": "four minute twenty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-22",
+      "spokenText": "four minute twenty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-23",
+      "spokenText": "four minute twenty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-24",
+      "spokenText": "four minute twenty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-25",
+      "spokenText": "four minute twenty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-26",
+      "spokenText": "four minute twenty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-27",
+      "spokenText": "four minute twenty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-28",
+      "spokenText": "four minute twenty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-29",
+      "spokenText": "four minute twenty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-30",
+      "spokenText": "four minute thirty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-31",
+      "spokenText": "four minute thirty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-32",
+      "spokenText": "four minute thirty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-33",
+      "spokenText": "four minute thirty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-34",
+      "spokenText": "four minute thirty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-35",
+      "spokenText": "four minute thirty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-36",
+      "spokenText": "four minute thirty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-37",
+      "spokenText": "four minute thirty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-38",
+      "spokenText": "four minute thirty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-39",
+      "spokenText": "four minute thirty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-40",
+      "spokenText": "four minute forty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-41",
+      "spokenText": "four minute forty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-42",
+      "spokenText": "four minute forty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-43",
+      "spokenText": "four minute forty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-44",
+      "spokenText": "four minute forty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-45",
+      "spokenText": "four minute forty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-46",
+      "spokenText": "four minute forty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-47",
+      "spokenText": "four minute forty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-48",
+      "spokenText": "four minute forty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-49",
+      "spokenText": "four minute forty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-50",
+      "spokenText": "four minute fifty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-51",
+      "spokenText": "four minute fifty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-52",
+      "spokenText": "four minute fifty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-53",
+      "spokenText": "four minute fifty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-54",
+      "spokenText": "four minute fifty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-55",
+      "spokenText": "four minute fifty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-56",
+      "spokenText": "four minute fifty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-57",
+      "spokenText": "four minute fifty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-58",
+      "spokenText": "four minute fifty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.4-59",
+      "spokenText": "four minute fifty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-00",
+      "spokenText": "five minutes",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-01",
+      "spokenText": "five minute oh one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-02",
+      "spokenText": "five minute oh two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-03",
+      "spokenText": "five minute oh three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-04",
+      "spokenText": "five minute oh four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-05",
+      "spokenText": "five minute oh five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-06",
+      "spokenText": "five minute oh six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-07",
+      "spokenText": "five minute oh seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-08",
+      "spokenText": "five minute oh eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-09",
+      "spokenText": "five minute oh nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-10",
+      "spokenText": "five minute ten",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-11",
+      "spokenText": "five minute eleven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-12",
+      "spokenText": "five minute twelve",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-13",
+      "spokenText": "five minute thirteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-14",
+      "spokenText": "five minute fourteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-15",
+      "spokenText": "five minute fifteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-16",
+      "spokenText": "five minute sixteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-17",
+      "spokenText": "five minute seventeen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-18",
+      "spokenText": "five minute eighteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-19",
+      "spokenText": "five minute nineteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-20",
+      "spokenText": "five minute twenty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-21",
+      "spokenText": "five minute twenty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-22",
+      "spokenText": "five minute twenty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-23",
+      "spokenText": "five minute twenty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-24",
+      "spokenText": "five minute twenty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-25",
+      "spokenText": "five minute twenty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-26",
+      "spokenText": "five minute twenty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-27",
+      "spokenText": "five minute twenty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-28",
+      "spokenText": "five minute twenty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-29",
+      "spokenText": "five minute twenty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-30",
+      "spokenText": "five minute thirty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-31",
+      "spokenText": "five minute thirty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-32",
+      "spokenText": "five minute thirty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-33",
+      "spokenText": "five minute thirty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-34",
+      "spokenText": "five minute thirty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-35",
+      "spokenText": "five minute thirty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-36",
+      "spokenText": "five minute thirty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-37",
+      "spokenText": "five minute thirty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-38",
+      "spokenText": "five minute thirty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-39",
+      "spokenText": "five minute thirty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-40",
+      "spokenText": "five minute forty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-41",
+      "spokenText": "five minute forty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-42",
+      "spokenText": "five minute forty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-43",
+      "spokenText": "five minute forty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-44",
+      "spokenText": "five minute forty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-45",
+      "spokenText": "five minute forty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-46",
+      "spokenText": "five minute forty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-47",
+      "spokenText": "five minute forty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-48",
+      "spokenText": "five minute forty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-49",
+      "spokenText": "five minute forty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-50",
+      "spokenText": "five minute fifty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-51",
+      "spokenText": "five minute fifty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-52",
+      "spokenText": "five minute fifty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-53",
+      "spokenText": "five minute fifty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-54",
+      "spokenText": "five minute fifty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-55",
+      "spokenText": "five minute fifty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-56",
+      "spokenText": "five minute fifty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-57",
+      "spokenText": "five minute fifty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-58",
+      "spokenText": "five minute fifty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.5-59",
+      "spokenText": "five minute fifty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-00",
+      "spokenText": "six minutes",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-01",
+      "spokenText": "six minute oh one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-02",
+      "spokenText": "six minute oh two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-03",
+      "spokenText": "six minute oh three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-04",
+      "spokenText": "six minute oh four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-05",
+      "spokenText": "six minute oh five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-06",
+      "spokenText": "six minute oh six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-07",
+      "spokenText": "six minute oh seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-08",
+      "spokenText": "six minute oh eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-09",
+      "spokenText": "six minute oh nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-10",
+      "spokenText": "six minute ten",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-11",
+      "spokenText": "six minute eleven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-12",
+      "spokenText": "six minute twelve",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-13",
+      "spokenText": "six minute thirteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-14",
+      "spokenText": "six minute fourteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-15",
+      "spokenText": "six minute fifteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-16",
+      "spokenText": "six minute sixteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-17",
+      "spokenText": "six minute seventeen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-18",
+      "spokenText": "six minute eighteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-19",
+      "spokenText": "six minute nineteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-20",
+      "spokenText": "six minute twenty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-21",
+      "spokenText": "six minute twenty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-22",
+      "spokenText": "six minute twenty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-23",
+      "spokenText": "six minute twenty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-24",
+      "spokenText": "six minute twenty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-25",
+      "spokenText": "six minute twenty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-26",
+      "spokenText": "six minute twenty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-27",
+      "spokenText": "six minute twenty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-28",
+      "spokenText": "six minute twenty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-29",
+      "spokenText": "six minute twenty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-30",
+      "spokenText": "six minute thirty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-31",
+      "spokenText": "six minute thirty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-32",
+      "spokenText": "six minute thirty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-33",
+      "spokenText": "six minute thirty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-34",
+      "spokenText": "six minute thirty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-35",
+      "spokenText": "six minute thirty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-36",
+      "spokenText": "six minute thirty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-37",
+      "spokenText": "six minute thirty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-38",
+      "spokenText": "six minute thirty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-39",
+      "spokenText": "six minute thirty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-40",
+      "spokenText": "six minute forty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-41",
+      "spokenText": "six minute forty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-42",
+      "spokenText": "six minute forty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-43",
+      "spokenText": "six minute forty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-44",
+      "spokenText": "six minute forty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-45",
+      "spokenText": "six minute forty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-46",
+      "spokenText": "six minute forty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-47",
+      "spokenText": "six minute forty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-48",
+      "spokenText": "six minute forty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-49",
+      "spokenText": "six minute forty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-50",
+      "spokenText": "six minute fifty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-51",
+      "spokenText": "six minute fifty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-52",
+      "spokenText": "six minute fifty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-53",
+      "spokenText": "six minute fifty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-54",
+      "spokenText": "six minute fifty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-55",
+      "spokenText": "six minute fifty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-56",
+      "spokenText": "six minute fifty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-57",
+      "spokenText": "six minute fifty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-58",
+      "spokenText": "six minute fifty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.6-59",
+      "spokenText": "six minute fifty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-00",
+      "spokenText": "seven minutes",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-01",
+      "spokenText": "seven minute oh one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-02",
+      "spokenText": "seven minute oh two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-03",
+      "spokenText": "seven minute oh three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-04",
+      "spokenText": "seven minute oh four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-05",
+      "spokenText": "seven minute oh five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-06",
+      "spokenText": "seven minute oh six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-07",
+      "spokenText": "seven minute oh seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-08",
+      "spokenText": "seven minute oh eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-09",
+      "spokenText": "seven minute oh nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-10",
+      "spokenText": "seven minute ten",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-11",
+      "spokenText": "seven minute eleven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-12",
+      "spokenText": "seven minute twelve",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-13",
+      "spokenText": "seven minute thirteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-14",
+      "spokenText": "seven minute fourteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-15",
+      "spokenText": "seven minute fifteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-16",
+      "spokenText": "seven minute sixteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-17",
+      "spokenText": "seven minute seventeen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-18",
+      "spokenText": "seven minute eighteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-19",
+      "spokenText": "seven minute nineteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-20",
+      "spokenText": "seven minute twenty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-21",
+      "spokenText": "seven minute twenty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-22",
+      "spokenText": "seven minute twenty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-23",
+      "spokenText": "seven minute twenty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-24",
+      "spokenText": "seven minute twenty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-25",
+      "spokenText": "seven minute twenty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-26",
+      "spokenText": "seven minute twenty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-27",
+      "spokenText": "seven minute twenty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-28",
+      "spokenText": "seven minute twenty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-29",
+      "spokenText": "seven minute twenty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-30",
+      "spokenText": "seven minute thirty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-31",
+      "spokenText": "seven minute thirty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-32",
+      "spokenText": "seven minute thirty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-33",
+      "spokenText": "seven minute thirty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-34",
+      "spokenText": "seven minute thirty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-35",
+      "spokenText": "seven minute thirty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-36",
+      "spokenText": "seven minute thirty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-37",
+      "spokenText": "seven minute thirty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-38",
+      "spokenText": "seven minute thirty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-39",
+      "spokenText": "seven minute thirty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-40",
+      "spokenText": "seven minute forty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-41",
+      "spokenText": "seven minute forty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-42",
+      "spokenText": "seven minute forty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-43",
+      "spokenText": "seven minute forty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-44",
+      "spokenText": "seven minute forty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-45",
+      "spokenText": "seven minute forty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-46",
+      "spokenText": "seven minute forty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-47",
+      "spokenText": "seven minute forty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-48",
+      "spokenText": "seven minute forty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-49",
+      "spokenText": "seven minute forty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-50",
+      "spokenText": "seven minute fifty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-51",
+      "spokenText": "seven minute fifty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-52",
+      "spokenText": "seven minute fifty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-53",
+      "spokenText": "seven minute fifty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-54",
+      "spokenText": "seven minute fifty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-55",
+      "spokenText": "seven minute fifty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-56",
+      "spokenText": "seven minute fifty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-57",
+      "spokenText": "seven minute fifty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-58",
+      "spokenText": "seven minute fifty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.7-59",
+      "spokenText": "seven minute fifty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-00",
+      "spokenText": "eight minutes",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-01",
+      "spokenText": "eight minute oh one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-02",
+      "spokenText": "eight minute oh two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-03",
+      "spokenText": "eight minute oh three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-04",
+      "spokenText": "eight minute oh four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-05",
+      "spokenText": "eight minute oh five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-06",
+      "spokenText": "eight minute oh six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-07",
+      "spokenText": "eight minute oh seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-08",
+      "spokenText": "eight minute oh eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-09",
+      "spokenText": "eight minute oh nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-10",
+      "spokenText": "eight minute ten",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-11",
+      "spokenText": "eight minute eleven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-12",
+      "spokenText": "eight minute twelve",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-13",
+      "spokenText": "eight minute thirteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-14",
+      "spokenText": "eight minute fourteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-15",
+      "spokenText": "eight minute fifteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-16",
+      "spokenText": "eight minute sixteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-17",
+      "spokenText": "eight minute seventeen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-18",
+      "spokenText": "eight minute eighteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-19",
+      "spokenText": "eight minute nineteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-20",
+      "spokenText": "eight minute twenty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-21",
+      "spokenText": "eight minute twenty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-22",
+      "spokenText": "eight minute twenty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-23",
+      "spokenText": "eight minute twenty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-24",
+      "spokenText": "eight minute twenty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-25",
+      "spokenText": "eight minute twenty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-26",
+      "spokenText": "eight minute twenty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-27",
+      "spokenText": "eight minute twenty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-28",
+      "spokenText": "eight minute twenty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-29",
+      "spokenText": "eight minute twenty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-30",
+      "spokenText": "eight minute thirty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-31",
+      "spokenText": "eight minute thirty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-32",
+      "spokenText": "eight minute thirty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-33",
+      "spokenText": "eight minute thirty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-34",
+      "spokenText": "eight minute thirty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-35",
+      "spokenText": "eight minute thirty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-36",
+      "spokenText": "eight minute thirty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-37",
+      "spokenText": "eight minute thirty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-38",
+      "spokenText": "eight minute thirty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-39",
+      "spokenText": "eight minute thirty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-40",
+      "spokenText": "eight minute forty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-41",
+      "spokenText": "eight minute forty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-42",
+      "spokenText": "eight minute forty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-43",
+      "spokenText": "eight minute forty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-44",
+      "spokenText": "eight minute forty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-45",
+      "spokenText": "eight minute forty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-46",
+      "spokenText": "eight minute forty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-47",
+      "spokenText": "eight minute forty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-48",
+      "spokenText": "eight minute forty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-49",
+      "spokenText": "eight minute forty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-50",
+      "spokenText": "eight minute fifty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-51",
+      "spokenText": "eight minute fifty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-52",
+      "spokenText": "eight minute fifty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-53",
+      "spokenText": "eight minute fifty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-54",
+      "spokenText": "eight minute fifty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-55",
+      "spokenText": "eight minute fifty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-56",
+      "spokenText": "eight minute fifty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-57",
+      "spokenText": "eight minute fifty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-58",
+      "spokenText": "eight minute fifty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.8-59",
+      "spokenText": "eight minute fifty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-00",
+      "spokenText": "nine minutes",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-01",
+      "spokenText": "nine minute oh one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-02",
+      "spokenText": "nine minute oh two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-03",
+      "spokenText": "nine minute oh three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-04",
+      "spokenText": "nine minute oh four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-05",
+      "spokenText": "nine minute oh five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-06",
+      "spokenText": "nine minute oh six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-07",
+      "spokenText": "nine minute oh seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-08",
+      "spokenText": "nine minute oh eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-09",
+      "spokenText": "nine minute oh nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-10",
+      "spokenText": "nine minute ten",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-11",
+      "spokenText": "nine minute eleven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-12",
+      "spokenText": "nine minute twelve",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-13",
+      "spokenText": "nine minute thirteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-14",
+      "spokenText": "nine minute fourteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-15",
+      "spokenText": "nine minute fifteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-16",
+      "spokenText": "nine minute sixteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-17",
+      "spokenText": "nine minute seventeen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-18",
+      "spokenText": "nine minute eighteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-19",
+      "spokenText": "nine minute nineteen",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-20",
+      "spokenText": "nine minute twenty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-21",
+      "spokenText": "nine minute twenty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-22",
+      "spokenText": "nine minute twenty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-23",
+      "spokenText": "nine minute twenty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-24",
+      "spokenText": "nine minute twenty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-25",
+      "spokenText": "nine minute twenty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-26",
+      "spokenText": "nine minute twenty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-27",
+      "spokenText": "nine minute twenty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-28",
+      "spokenText": "nine minute twenty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-29",
+      "spokenText": "nine minute twenty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-30",
+      "spokenText": "nine minute thirty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-31",
+      "spokenText": "nine minute thirty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-32",
+      "spokenText": "nine minute thirty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-33",
+      "spokenText": "nine minute thirty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-34",
+      "spokenText": "nine minute thirty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-35",
+      "spokenText": "nine minute thirty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-36",
+      "spokenText": "nine minute thirty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-37",
+      "spokenText": "nine minute thirty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-38",
+      "spokenText": "nine minute thirty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-39",
+      "spokenText": "nine minute thirty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-40",
+      "spokenText": "nine minute forty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-41",
+      "spokenText": "nine minute forty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-42",
+      "spokenText": "nine minute forty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-43",
+      "spokenText": "nine minute forty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-44",
+      "spokenText": "nine minute forty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-45",
+      "spokenText": "nine minute forty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-46",
+      "spokenText": "nine minute forty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-47",
+      "spokenText": "nine minute forty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-48",
+      "spokenText": "nine minute forty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-49",
+      "spokenText": "nine minute forty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-50",
+      "spokenText": "nine minute fifty",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-51",
+      "spokenText": "nine minute fifty one",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-52",
+      "spokenText": "nine minute fifty two",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-53",
+      "spokenText": "nine minute fifty three",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-54",
+      "spokenText": "nine minute fifty four",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-55",
+      "spokenText": "nine minute fifty five",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-56",
+      "spokenText": "nine minute fifty six",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-57",
+      "spokenText": "nine minute fifty seven",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-58",
+      "spokenText": "nine minute fifty eight",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.body.9-59",
+      "spokenText": "nine minute fifty nine",
+      "role": "lap-body"
+    },
+    {
+      "segmentId": "lap.minutes.10",
+      "spokenText": "ten minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.11",
+      "spokenText": "eleven minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.12",
+      "spokenText": "twelve minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.13",
+      "spokenText": "thirteen minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.14",
+      "spokenText": "fourteen minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.15",
+      "spokenText": "fifteen minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.16",
+      "spokenText": "sixteen minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.17",
+      "spokenText": "seventeen minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.18",
+      "spokenText": "eighteen minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.19",
+      "spokenText": "nineteen minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.20",
+      "spokenText": "twenty minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.21",
+      "spokenText": "twenty one minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.22",
+      "spokenText": "twenty two minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.23",
+      "spokenText": "twenty three minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.24",
+      "spokenText": "twenty four minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.25",
+      "spokenText": "twenty five minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.26",
+      "spokenText": "twenty six minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.27",
+      "spokenText": "twenty seven minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.28",
+      "spokenText": "twenty eight minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.29",
+      "spokenText": "twenty nine minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.30",
+      "spokenText": "thirty minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.31",
+      "spokenText": "thirty one minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.32",
+      "spokenText": "thirty two minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.33",
+      "spokenText": "thirty three minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.34",
+      "spokenText": "thirty four minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.35",
+      "spokenText": "thirty five minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.36",
+      "spokenText": "thirty six minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.37",
+      "spokenText": "thirty seven minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.38",
+      "spokenText": "thirty eight minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.39",
+      "spokenText": "thirty nine minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.40",
+      "spokenText": "forty minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.41",
+      "spokenText": "forty one minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.42",
+      "spokenText": "forty two minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.43",
+      "spokenText": "forty three minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.44",
+      "spokenText": "forty four minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.45",
+      "spokenText": "forty five minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.46",
+      "spokenText": "forty six minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.47",
+      "spokenText": "forty seven minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.48",
+      "spokenText": "forty eight minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.49",
+      "spokenText": "forty nine minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.50",
+      "spokenText": "fifty minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.51",
+      "spokenText": "fifty one minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.52",
+      "spokenText": "fifty two minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.53",
+      "spokenText": "fifty three minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.54",
+      "spokenText": "fifty four minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.55",
+      "spokenText": "fifty five minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.56",
+      "spokenText": "fifty six minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.57",
+      "spokenText": "fifty seven minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.58",
+      "spokenText": "fifty eight minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.59",
+      "spokenText": "fifty nine minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.60",
+      "spokenText": "sixty minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.61",
+      "spokenText": "sixty one minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.62",
+      "spokenText": "sixty two minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.63",
+      "spokenText": "sixty three minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.64",
+      "spokenText": "sixty four minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.65",
+      "spokenText": "sixty five minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.66",
+      "spokenText": "sixty six minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.67",
+      "spokenText": "sixty seven minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.68",
+      "spokenText": "sixty eight minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.69",
+      "spokenText": "sixty nine minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.70",
+      "spokenText": "seventy minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.71",
+      "spokenText": "seventy one minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.72",
+      "spokenText": "seventy two minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.73",
+      "spokenText": "seventy three minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.74",
+      "spokenText": "seventy four minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.75",
+      "spokenText": "seventy five minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.76",
+      "spokenText": "seventy six minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.77",
+      "spokenText": "seventy seven minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.78",
+      "spokenText": "seventy eight minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.79",
+      "spokenText": "seventy nine minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.80",
+      "spokenText": "eighty minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.81",
+      "spokenText": "eighty one minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.82",
+      "spokenText": "eighty two minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.83",
+      "spokenText": "eighty three minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.84",
+      "spokenText": "eighty four minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.85",
+      "spokenText": "eighty five minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.86",
+      "spokenText": "eighty six minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.87",
+      "spokenText": "eighty seven minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.88",
+      "spokenText": "eighty eight minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.89",
+      "spokenText": "eighty nine minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.90",
+      "spokenText": "ninety minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.91",
+      "spokenText": "ninety one minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.92",
+      "spokenText": "ninety two minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.93",
+      "spokenText": "ninety three minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.94",
+      "spokenText": "ninety four minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.95",
+      "spokenText": "ninety five minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.96",
+      "spokenText": "ninety six minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.97",
+      "spokenText": "ninety seven minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.98",
+      "spokenText": "ninety eight minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.minutes.99",
+      "spokenText": "ninety nine minutes",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.01",
+      "spokenText": "oh one",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.02",
+      "spokenText": "oh two",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.03",
+      "spokenText": "oh three",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.04",
+      "spokenText": "oh four",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.05",
+      "spokenText": "oh five",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.06",
+      "spokenText": "oh six",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.07",
+      "spokenText": "oh seven",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.08",
+      "spokenText": "oh eight",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.09",
+      "spokenText": "oh nine",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.10",
+      "spokenText": "ten",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.11",
+      "spokenText": "eleven",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.12",
+      "spokenText": "twelve",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.13",
+      "spokenText": "thirteen",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.14",
+      "spokenText": "fourteen",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.15",
+      "spokenText": "fifteen",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.16",
+      "spokenText": "sixteen",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.17",
+      "spokenText": "seventeen",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.18",
+      "spokenText": "eighteen",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.19",
+      "spokenText": "nineteen",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.20",
+      "spokenText": "twenty",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.21",
+      "spokenText": "twenty one",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.22",
+      "spokenText": "twenty two",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.23",
+      "spokenText": "twenty three",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.24",
+      "spokenText": "twenty four",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.25",
+      "spokenText": "twenty five",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.26",
+      "spokenText": "twenty six",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.27",
+      "spokenText": "twenty seven",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.28",
+      "spokenText": "twenty eight",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.29",
+      "spokenText": "twenty nine",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.30",
+      "spokenText": "thirty",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.31",
+      "spokenText": "thirty one",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.32",
+      "spokenText": "thirty two",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.33",
+      "spokenText": "thirty three",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.34",
+      "spokenText": "thirty four",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.35",
+      "spokenText": "thirty five",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.36",
+      "spokenText": "thirty six",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.37",
+      "spokenText": "thirty seven",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.38",
+      "spokenText": "thirty eight",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.39",
+      "spokenText": "thirty nine",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.40",
+      "spokenText": "forty",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.41",
+      "spokenText": "forty one",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.42",
+      "spokenText": "forty two",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.43",
+      "spokenText": "forty three",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.44",
+      "spokenText": "forty four",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.45",
+      "spokenText": "forty five",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.46",
+      "spokenText": "forty six",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.47",
+      "spokenText": "forty seven",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.48",
+      "spokenText": "forty eight",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.49",
+      "spokenText": "forty nine",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.50",
+      "spokenText": "fifty",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.51",
+      "spokenText": "fifty one",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.52",
+      "spokenText": "fifty two",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.53",
+      "spokenText": "fifty three",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.54",
+      "spokenText": "fifty four",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.55",
+      "spokenText": "fifty five",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.56",
+      "spokenText": "fifty six",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.57",
+      "spokenText": "fifty seven",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.58",
+      "spokenText": "fifty eight",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.seconds.59",
+      "spokenText": "fifty nine",
+      "role": "lap-continuation"
+    },
+    {
+      "segmentId": "lap.tenth.1",
+      "spokenText": "point one.",
+      "role": "sentence-final"
+    },
+    {
+      "segmentId": "lap.tenth.2",
+      "spokenText": "point two.",
+      "role": "sentence-final"
+    },
+    {
+      "segmentId": "lap.tenth.3",
+      "spokenText": "point three.",
+      "role": "sentence-final"
+    },
+    {
+      "segmentId": "lap.tenth.4",
+      "spokenText": "point four.",
+      "role": "sentence-final"
+    },
+    {
+      "segmentId": "lap.tenth.5",
+      "spokenText": "point five.",
+      "role": "sentence-final"
+    },
+    {
+      "segmentId": "lap.tenth.6",
+      "spokenText": "point six.",
+      "role": "sentence-final"
+    },
+    {
+      "segmentId": "lap.tenth.7",
+      "spokenText": "point seven.",
+      "role": "sentence-final"
+    },
+    {
+      "segmentId": "lap.tenth.8",
+      "spokenText": "point eight.",
+      "role": "sentence-final"
+    },
+    {
+      "segmentId": "lap.tenth.9",
+      "spokenText": "point nine.",
+      "role": "sentence-final"
+    }
+  ],
+  "fullLines": [
+    {
+      "lineId": "fastest-class",
+      "spokenText": "Fastest in class."
+    },
+    {
+      "lineId": "fastest-overall",
+      "spokenText": "Fastest overall."
+    },
+    {
+      "lineId": "setting-race-pace",
+      "spokenText": "You're setting the race pace."
+    },
+    {
+      "lineId": "within-class-pace",
+      "spokenText": "You're three tenths from class pace."
+    },
+    {
+      "lineId": "within-overall-pace",
+      "spokenText": "You're three tenths from overall pace."
+    },
+    {
+      "lineId": "off-class-pace",
+      "spokenText": "Your lap was three tenths off class pace."
+    },
+    {
+      "lineId": "off-overall-pace",
+      "spokenText": "Your lap was three tenths off overall pace."
+    },
+    {
+      "lineId": "outlier-class",
+      "spokenText": "That lap was three tenths off class pace."
+    },
+    {
+      "lineId": "outlier-overall",
+      "spokenText": "That lap was three tenths off overall pace."
+    },
+    {
+      "lineId": "lap-time",
+      "spokenText": "Lap time, one thirty-two four."
+    },
+    {
+      "lineId": "opponent-faster-last-lap",
+      "spokenText": "Opponent was three tenths faster last lap."
+    },
+    {
+      "lineId": "driver-faster-last-lap",
+      "spokenText": "You were three tenths faster last lap."
+    },
+    {
+      "lineId": "tires-cold",
+      "spokenText": "Tires are cold."
+    },
+    {
+      "lineId": "tires-optimal",
+      "spokenText": "Tires are optimal."
+    },
+    {
+      "lineId": "pit-this-lap",
+      "spokenText": "Box this lap."
+    },
+    {
+      "lineId": "pit-pit-pit",
+      "spokenText": "Box box box."
+    },
+    {
+      "lineId": "radio-check",
+      "spokenText": "Radio check."
+    },
+    {
+      "lineId": "car-left",
+      "spokenText": "Car left."
+    },
+    {
+      "lineId": "car-right",
+      "spokenText": "Car right."
+    },
+    {
+      "lineId": "still-there",
+      "spokenText": "Still there."
+    },
+    {
+      "lineId": "clear-left",
+      "spokenText": "Clear left."
+    },
+    {
+      "lineId": "clear-right",
+      "spokenText": "Clear right."
+    }
+  ],
+  "oracles": [
+    {
+      "oracleId": "oracle.fastest-class",
+      "text": "Fastest in class.",
+      "recipeSegmentIds": []
+    },
+    {
+      "oracleId": "oracle.fastest-overall",
+      "text": "Fastest overall.",
+      "recipeSegmentIds": []
+    },
+    {
+      "oracleId": "oracle.setting-race-pace",
+      "text": "You are setting the current race pace.",
+      "recipeSegmentIds": []
+    },
+    {
+      "oracleId": "oracle.within-class-pace",
+      "text": "You are point three seconds from class pace.",
+      "recipeSegmentIds": []
+    },
+    {
+      "oracleId": "oracle.within-overall-pace",
+      "text": "You are point three seconds from overall pace.",
+      "recipeSegmentIds": []
+    },
+    {
+      "oracleId": "oracle.off-class-pace",
+      "text": "You are point three seconds off class pace.",
+      "recipeSegmentIds": []
+    },
+    {
+      "oracleId": "oracle.off-overall-pace",
+      "text": "You are point three seconds off overall pace.",
+      "recipeSegmentIds": []
+    },
+    {
+      "oracleId": "oracle.outlier-class",
+      "text": "That lap is point three seconds off class pace.",
+      "recipeSegmentIds": []
+    },
+    {
+      "oracleId": "oracle.outlier-overall",
+      "text": "That lap is point three seconds off overall pace.",
+      "recipeSegmentIds": []
+    },
+    {
+      "oracleId": "oracle.lap-time",
+      "text": "Your lap was one thirty two point four.",
+      "recipeSegmentIds": []
+    },
+    {
+      "oracleId": "oracle.opponent-faster-last-lap",
+      "text": "Opponent was point three seconds faster last lap.",
+      "recipeSegmentIds": []
+    },
+    {
+      "oracleId": "oracle.driver-faster-last-lap",
+      "text": "You were point three seconds faster last lap.",
+      "recipeSegmentIds": []
+    },
+    {
+      "oracleId": "oracle.tires-cold",
+      "text": "Tires are cold.",
+      "recipeSegmentIds": []
+    },
+    {
+      "oracleId": "oracle.tires-optimal",
+      "text": "Tires are optimal.",
+      "recipeSegmentIds": []
+    },
+    {
+      "oracleId": "oracle.pit-this-lap",
+      "text": "Box this lap.",
+      "recipeSegmentIds": []
+    },
+    {
+      "oracleId": "oracle.pit-pit-pit",
+      "text": "Box box box.",
+      "recipeSegmentIds": []
+    },
+    {
+      "oracleId": "oracle.radio-check",
+      "text": "Radio check.",
+      "recipeSegmentIds": []
+    },
+    {
+      "oracleId": "oracle.car-left",
+      "text": "Car left.",
+      "recipeSegmentIds": []
+    },
+    {
+      "oracleId": "oracle.car-right",
+      "text": "Car right.",
+      "recipeSegmentIds": []
+    },
+    {
+      "oracleId": "oracle.still-there",
+      "text": "Still there.",
+      "recipeSegmentIds": []
+    },
+    {
+      "oracleId": "oracle.clear-left",
+      "text": "Clear left.",
+      "recipeSegmentIds": []
+    },
+    {
+      "oracleId": "oracle.clear-right",
+      "text": "Clear right.",
+      "recipeSegmentIds": []
+    }
+  ]
+}

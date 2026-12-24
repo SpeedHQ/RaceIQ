@@ -66,6 +66,7 @@ export function TrackDebugPanel({
           editingSegments={editingSegments}
           editingSectors={editingSectors}
           trackLengthKm={trackLengthKm}
+          gameId={gid}
           trackCreatedAt={trackCreatedAt}
           corners={corners}
           straights={straights}

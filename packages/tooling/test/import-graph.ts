@@ -1,16 +1,11 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { builtinModules } from "node:module";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { posix, resolve } from "node:path";
 import { discoverTestOwners, ownerTestRoot, readSuiteFiles, SUITES, type Suite, type TestOwner } from "./owners";
+import { BUN_PACKAGES, buildImportGraph, createFixtureNeeds, workspaceOf, exportMap, loadWorkspaces, resolveFile, resolveWorkspaceSpecifier, SOURCE_EXTENSIONS, type ImportGraph, type Workspace } from "@raceiq/test-support/data/fixture-needs";
 
-interface ImportGraph {
-  /** repo-relative posix path -> resolved repo-relative posix import targets (runtime imports only) */
-  edges: Map<string, string[]>;
-  /** repo-relative posix path -> specifiers that could not be resolved */
-  unresolved: Map<string, string[]>;
-  /** repo-relative posix path -> bare npm package names imported (workspace packages and builtins excluded) */
-  packages: Map<string, string[]>;
-}
+export { buildImportGraph };
+
+const FIXTURE_PIN = "packages/test-fixtures/remote-fixtures.json";
 
 export type OwnerSelection = { mode: "all"; reason: string } | { mode: "files"; files: string[] };
 
@@ -21,304 +16,11 @@ export interface SelectionPlan {
   disabled?: string;
 }
 
-interface Workspace {
-  name: string;
-  dir: string;
-  exports: unknown;
-}
-
-const SOURCE_EXTENSIONS = /\.(ts|tsx|mts)$/;
-const REFERENCE_SOURCE_EXTENSIONS = /\.(ts|tsx|js|mjs)$/;
-const FILE_EXTENSIONS = ["", ".ts", ".tsx", ".mts", ".js", ".json", "/index.ts", "/index.tsx"];
-const CONDITIONS = ["bun", "import", "default", "types"];
-const SKIPPED_DIRECTORIES = new Set(["node_modules", "dist"]);
-const PARAGLIDE = /(^|\/)paraglide(\/|$)/;
-const CLIENT_SOURCE = "apps/client/src";
-
-const BUILTIN_MODULES = new Set(builtinModules);
-const BUN_PACKAGES = new Set(["bun", "bun-types", "@types/bun"]);
-const NPM_SPECIFIER = /^(@[a-z0-9._~-]+\/)?[a-z0-9._~-]+(\/|$)/i;
-
 const TEST_RUNNER_INPUTS = new Set(
   ["run-suite", "run-turbo", "owners", "check-shards", "turbo-inputs", "import-graph"].map((name) => `packages/tooling/test/${name}.ts`),
 );
-const GLOBAL_INPUTS = new Set(["tsconfig.base.json", ...TEST_RUNNER_INPUTS]);
+const GLOBAL_INPUTS = new Set(["tsconfig.base.json", "packages/test-support/src/data/fixture-needs.ts", ...TEST_RUNNER_INPUTS]);
 
-function isFile(root: string, path: string): boolean {
-  try {
-    return statSync(resolve(root, path)).isFile();
-  } catch {
-    return false;
-  }
-}
-
-function resolveFile(root: string, base: string): string | undefined {
-  if (base === ".." || base.startsWith("../")) return undefined;
-  const candidates = FILE_EXTENSIONS.map((extension) => `${base}${extension}`);
-  const jsMatch = /\.(m?js|jsx)$/.exec(base);
-  if (jsMatch) {
-    const stem = base.slice(0, -jsMatch[0].length);
-    candidates.push(`${stem}.ts`, `${stem}.tsx`, `${stem}.mts`);
-  }
-  return candidates.find((candidate) => isFile(root, candidate));
-}
-
-const STRING_LITERAL = /(["'`])([^"'`\r\n]{1,300})\1/g;
-
-function existingSourceReference(root: string, candidate: string): string | undefined {
-  const normalized = posix.normalize(candidate);
-  if (normalized === ".." || normalized.startsWith("../") || normalized.startsWith("/")) return undefined;
-  if (!REFERENCE_SOURCE_EXTENSIONS.test(normalized)) return undefined;
-  return isFile(root, normalized) ? normalized : undefined;
-}
-
-function isReferenceCandidate(bare: string): boolean {
-  return Boolean(bare) && !bare.includes("\\") && !bare.includes("${") && !/\s/.test(bare);
-}
-
-function addRelativeReference(root: string, file: string, bare: string, targets: Set<string>): void {
-  const relative = existingSourceReference(root, posix.join(posix.dirname(file), bare));
-  if (relative) targets.add(relative);
-  if (!bare.startsWith("./")) return;
-  const repoRelative = bare.slice(2);
-  if (!repoRelative.startsWith("apps/") && !repoRelative.startsWith("packages/")) return;
-  const fromRoot = existingSourceReference(root, repoRelative);
-  if (fromRoot) targets.add(fromRoot);
-}
-
-function addRootReference(root: string, bare: string, targets: Set<string>): void {
-  const fromRoot = existingSourceReference(root, bare);
-  if (fromRoot) targets.add(fromRoot);
-}
-
-function addReferenceTargets(root: string, file: string, raw: string, targets: Set<string>): void {
-  const bare = raw.split(/[?#]/)[0]!.trim();
-  if (!isReferenceCandidate(bare)) return;
-  if (bare.startsWith("./") || bare.startsWith("../")) {
-    addRelativeReference(root, file, bare, targets);
-    return;
-  }
-  if (bare.startsWith("apps/") || bare.startsWith("packages/")) addRootReference(root, bare, targets);
-}
-
-function loadWorkspaces(root: string): Workspace[] {
-  const manifest = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")) as {
-    workspaces?: string[] | { packages?: string[] };
-  };
-  const patterns = Array.isArray(manifest.workspaces) ? manifest.workspaces : manifest.workspaces?.packages ?? [];
-  const workspaces = new Map<string, Workspace>();
-  for (const pattern of patterns) {
-    if (pattern.startsWith("!")) continue;
-    for (const manifestPath of new Bun.Glob(`${pattern.replaceAll("\\", "/")}/package.json`).scanSync({ cwd: root, onlyFiles: true })) {
-      const normalized = manifestPath.replaceAll("\\", "/");
-      const dir = normalized.slice(0, -"/package.json".length);
-      const parsed = JSON.parse(readFileSync(resolve(root, normalized), "utf8")) as { name?: string; exports?: unknown };
-      if (parsed.name) workspaces.set(dir, { name: parsed.name, dir, exports: parsed.exports });
-    }
-  }
-  return [...workspaces.values()];
-}
-
-function resolveExportTarget(target: unknown, captured: string | undefined): string | undefined {
-  if (typeof target === "string") return replaceExportStar(target, captured);
-  if (Array.isArray(target)) return firstResolvedExport(target, captured);
-  if (target && typeof target === "object") return resolveConditionalExport(target as Record<string, unknown>, captured);
-  return undefined;
-}
-
-function replaceExportStar(target: string, captured: string | undefined): string {
-  return captured === undefined ? target : target.replaceAll("*", captured);
-}
-
-function firstResolvedExport(targets: unknown[], captured: string | undefined): string | undefined {
-  for (const entry of targets) {
-    const found = resolveExportTarget(entry, captured);
-    if (found) return found;
-  }
-  return undefined;
-}
-
-function resolveConditionalExport(conditions: Record<string, unknown>, captured: string | undefined): string | undefined {
-  for (const condition of CONDITIONS) {
-    if (!(condition in conditions)) continue;
-    const found = resolveExportTarget(conditions[condition], captured);
-    if (found) return found;
-  }
-  return undefined;
-}
-
-interface StarExportMatch {
-  prefix: number;
-  captured: string;
-  target: unknown;
-}
-
-function matchStarExport(key: string, target: unknown, subpath: string): StarExportMatch | undefined {
-  const star = key.indexOf("*");
-  if (star < 0) return undefined;
-  const prefix = key.slice(0, star);
-  const suffix = key.slice(star + 1);
-  if (subpath.length < key.length - 1 || !subpath.startsWith(prefix) || !subpath.endsWith(suffix)) return undefined;
-  return { prefix: prefix.length, captured: subpath.slice(prefix.length, subpath.length - suffix.length), target };
-}
-
-function resolveExports(exports: unknown, subpath: string): string | undefined {
-  const map = exportMap(exports);
-  if (subpath in map) return resolveExportTarget(map[subpath], undefined);
-  let best: StarExportMatch | undefined;
-  for (const [key, target] of Object.entries(map)) {
-    const match = matchStarExport(key, target, subpath);
-    if (match && (!best || match.prefix > best.prefix)) best = match;
-  }
-  return best ? resolveExportTarget(best.target, best.captured) : undefined;
-}
-
-function packageNameOf(specifier: string): string {
-  const segments = specifier.split("/");
-  return specifier.startsWith("@") ? segments.slice(0, 2).join("/") : segments[0]!;
-}
-
-/** `undefined`: not a workspace package (ignore); `null`: workspace package but unresolvable. */
-function resolveWorkspaceSpecifier(root: string, workspaces: Workspace[], specifier: string): string | null | undefined {
-  const name = packageNameOf(specifier);
-  const workspace = workspaces.find((candidate) => candidate.name === name);
-  if (!workspace) return undefined;
-  const subpath = specifier.length === name.length ? "." : `.${specifier.slice(name.length)}`;
-  const target = workspace.exports === undefined
-    ? subpath
-    : resolveExports(workspace.exports, subpath);
-  if (target === undefined) return null;
-  const base = posix.normalize(posix.join(workspace.dir, target));
-  return resolveFile(root, base) ?? null;
-}
-
-function walk(root: string, directory: string, out: string[]): void {
-  let entries;
-  try {
-    entries = readdirSync(resolve(root, directory), { withFileTypes: true });
-  } catch {
-    return;
-  }
-  for (const entry of entries) {
-    if (entry.isDirectory()) {
-      if (!SKIPPED_DIRECTORIES.has(entry.name) && !entry.name.startsWith(".")) walk(root, `${directory}/${entry.name}`, out);
-    } else if (entry.isFile() && SOURCE_EXTENSIONS.test(entry.name) && !/\.d\.m?ts$/.test(entry.name)) {
-      out.push(`${directory}/${entry.name}`);
-    }
-  }
-}
-
-type SpecifierResult =
-  | { kind: "ignored" }
-  | { kind: "file"; target: string }
-  | { kind: "package"; name: string | undefined }
-  | { kind: "missing"; specifier: string };
-
-function stripShebang(text: string): string {
-  if (!text.startsWith("#!")) return text;
-  const newline = text.indexOf("\n");
-  return newline < 0 ? "" : text.slice(newline + 1);
-}
-
-function isIgnoredSpecifier(specifier: string): boolean {
-  return specifier.startsWith("node:") || specifier.startsWith("bun:") || specifier.startsWith("#");
-}
-
-function resolveSpecifierTarget(
-  root: string,
-  workspaces: Workspace[],
-  file: string,
-  specifier: string,
-  bare: string,
-): string | null | undefined {
-  if (specifier.startsWith(".")) return resolveFile(root, posix.normalize(posix.join(posix.dirname(file), bare))) ?? null;
-  if (specifier.startsWith("@/")) return resolveFile(root, `${CLIENT_SOURCE}/${bare.slice(2)}`) ?? null;
-  return resolveWorkspaceSpecifier(root, workspaces, specifier);
-}
-
-function resolveSpecifier(root: string, workspaces: Workspace[], file: string, specifier: string): SpecifierResult {
-  if (isIgnoredSpecifier(specifier)) return { kind: "ignored" };
-  const bare = specifier.split("?")[0]!;
-  const target = resolveSpecifierTarget(root, workspaces, file, specifier, bare);
-  if (typeof target === "string") return { kind: "file", target };
-  if (target === null) return PARAGLIDE.test(specifier) ? { kind: "ignored" } : { kind: "missing", specifier };
-  const name = packageNameOf(bare);
-  const isPackage = NPM_SPECIFIER.test(bare) && !BUILTIN_MODULES.has(name) && !BUN_PACKAGES.has(name);
-  return { kind: "package", name: isPackage ? name : undefined };
-}
-
-function addSpecifierResult(
-  result: SpecifierResult,
-  targets: Set<string>,
-  packages: Set<string>,
-  missing: string[],
-): void {
-  if (result.kind === "file") targets.add(result.target);
-  else if (result.kind === "missing") missing.push(result.specifier);
-  else if (result.kind === "package" && result.name) packages.add(result.name);
-}
-
-function scanFileImports(
-  file: string,
-  source: string,
-  tsx: Bun.Transpiler,
-  ts: Bun.Transpiler,
-): Array<{ path: string; kind: string }> | undefined {
-  try {
-    return (file.endsWith(".tsx") ? tsx : ts).scanImports(source);
-  } catch {
-    return undefined;
-  }
-}
-
-interface FileImports {
-  targets: Set<string>;
-  packages: Set<string>;
-  missing: string[];
-}
-
-function analyzeFileImports(
-  root: string,
-  workspaces: Workspace[],
-  file: string,
-  source: string,
-  imports: Array<{ path: string; kind: string }>,
-): FileImports {
-  const targets = new Set<string>();
-  const packages = new Set<string>();
-  const missing: string[] = [];
-  for (const { path: specifier, kind } of imports) {
-    if (kind === "import-rule" || kind === "url-token") continue;
-    addSpecifierResult(resolveSpecifier(root, workspaces, file, specifier), targets, packages, missing);
-  }
-  for (const match of source.matchAll(STRING_LITERAL)) addReferenceTargets(root, file, match[2]!, targets);
-  return { targets, packages, missing };
-}
-
-export function buildImportGraph(root: string): ImportGraph {
-  const workspaces = loadWorkspaces(root);
-  const files: string[] = [];
-  for (const top of ["apps", "packages"]) walk(root, top, files);
-  const tsx = new Bun.Transpiler({ loader: "tsx" });
-  const ts = new Bun.Transpiler({ loader: "ts" });
-  const edges = new Map<string, string[]>();
-  const unresolved = new Map<string, string[]>();
-  const packages = new Map<string, string[]>();
-  for (const file of files) {
-    const source = stripShebang(readFileSync(resolve(root, file), "utf8"));
-    const imports = scanFileImports(file, source, tsx, ts);
-    if (!imports) {
-      unresolved.set(file, ["<unparseable source>"]);
-      edges.set(file, []);
-      continue;
-    }
-    const result = analyzeFileImports(root, workspaces, file, source, imports);
-    edges.set(file, [...result.targets]);
-    if (result.packages.size > 0) packages.set(file, [...result.packages]);
-    if (result.missing.length > 0) unresolved.set(file, result.missing);
-  }
-  return { edges, unresolved, packages };
-}
 
 function closureOf(graph: ImportGraph, roots: string[]): Set<string> {
   const seen = new Set<string>();
@@ -472,12 +174,6 @@ interface ManifestSelection {
 }
 
 type ManifestImpact = "all" | ManifestSelection;
-
-function exportMap(exports: unknown): Record<string, unknown> {
-  const isMap = exports && typeof exports === "object" && !Array.isArray(exports) &&
-    Object.keys(exports).some((key) => key.startsWith("."));
-  return isMap ? (exports as Record<string, unknown>) : { ".": exports };
-}
 
 function exportTargets(value: unknown, out: string[]): void {
   if (typeof value === "string") out.push(value);
@@ -640,14 +336,6 @@ function preloadRoots(root: string, workspaces: Workspace[], owner: TestOwner, s
     }
   }
   return roots;
-}
-
-function workspaceOf(workspaces: Workspace[], path: string): string | undefined {
-  let best: string | undefined;
-  for (const { dir } of workspaces) {
-    if (path.startsWith(`${dir}/`) && (!best || dir.length > best.length)) best = dir;
-  }
-  return best;
 }
 
 const DIRECTORY_SCAN = /readdirSync|readdir\(|new Bun\.Glob|Glob\(/;
@@ -916,22 +604,30 @@ function packageTurboChanged(ctx: SelectionContext, file: string): boolean {
   return result;
 }
 
-function directoryMentioned(text: string, ancestors: string[]): boolean {
-  return DIRECTORY_SCAN.test(text) && ancestors.some((name) => text.includes(name));
-}
-
 function referrersOf(ctx: SelectionContext, file: string): Set<string> {
   const cached = ctx.referrerCache.get(file);
   if (cached) return cached;
   const hits = new Set<string>();
-  const base = posix.basename(file);
+  const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const separator = `["'\`]?\\s*[,/\\\\]\\s*["'\`]?`;
+  const basename = escape(posix.basename(file));
+  const base = new RegExp(`(?<![\\w.-])${basename}(?![\\w-])`);
   const workspace = workspaceFor(ctx, file);
-  const segments = posix.dirname(file).split("/");
-  const from = workspace ? workspace.split("/").length - 1 : 0;
-  const ancestors = segments.slice(from);
+  const segments = posix.dirname(file).split("/").filter((segment) => segment !== ".");
+  const from = workspace ? workspace.split("/").length : 0;
+  // The workspace folder counts only as a path ("packages/x", "packages", "x"), never inside a scoped package name.
+  const workspacePath = workspace ? `(?<![\\w@-])${workspace.split("/").map(escape).join(separator)}` : undefined;
+  const ancestors = workspacePath ? [new RegExp(`${workspacePath}(?![\\w-])`)] : [];
+  for (const name of segments.slice(from)) ancestors.push(new RegExp(`["'\`/\\\\]${escape(name)}["'\`/\\\\]`));
+  const deeper = segments.slice(from).at(-1);
+  const parentPath = deeper ? `(?<![\\w.-])${escape(deeper)}` : workspacePath;
+  // Generic basenames (settings.json, index.ts) elsewhere usually name a different file; outside the
+  // file's own workspace a basename only counts when joined to its own directory's name.
+  const pathEnd = parentPath ? new RegExp(`${parentPath}${separator}${basename}(?![\\w-])`) : base;
   for (const source of ctx.sourceFiles) {
     const text = textOf(ctx, source);
-    if (text.includes(base) || directoryMentioned(text, ancestors)) hits.add(source);
+    const named = (workspaceFor(ctx, source) === workspace ? base : pathEnd).test(text);
+    if (named || (DIRECTORY_SCAN.test(text) && ancestors.some((pattern) => pattern.test(text)))) hits.add(source);
   }
   ctx.referrerCache.set(file, hits);
   return hits;
@@ -1201,6 +897,7 @@ interface OwnerSharedInputs {
   affectedFiles: Set<string>;
   importedTargets: Set<string>;
   unresolvedFiles: string[];
+  pinAffects: (test: string) => boolean;
   changedNonSource: string[];
   deletedImporters: Set<string>;
   lockEntries: LockEntry[];
@@ -1242,7 +939,7 @@ class OwnerPlanner {
     for (const { suite, tests } of this.suites) {
       const preloadFiles = this.preloads.get(suite) ?? [];
       const preloadHit = preloadFiles.some((file) => this.inputs.affectedFiles.has(file));
-      this.affectedBySuite.set(suite, tests.filter((test) => preloadHit || this.inputs.affectedFiles.has(test)));
+      this.affectedBySuite.set(suite, tests.filter((test) => preloadHit || this.inputs.affectedFiles.has(test) || this.inputs.pinAffects(test)));
     }
   }
 
@@ -1549,7 +1246,9 @@ export function planTestSelection(
   const affectedFiles = transitiveDependents(changed, edges.dependentsOf);
   const unresolvedFiles = [...graph.unresolved.keys()];
   const deletedStems = deletedTestStems(ctx, changed);
+  const needs = changed.has(FIXTURE_PIN) ? createFixtureNeeds(root) : undefined;
   const inputs: OwnerSharedInputs = {
+    pinAffects: (test) => needs !== undefined && needs([test]).needed.size > 0,
     changed,
     affectedFiles,
     importedTargets: edges.importedTargets,

@@ -10,7 +10,7 @@ import { TrackDetail } from "@raceiq/tracks-catalogue/ui"
 import { TracksCatalogueHostProvider } from "../src/features/tracks-catalogue-host";
 import { useCarName } from "../src/hooks/catalog-queries";
 import { useTrackBoundaries, useTrackName, useTrackOutline, useTrackSectorBoundaries, useTrackSectors } from "../src/hooks/track-queries";
-import { buildLiveTelemetryView } from "../src/lib/live-telemetry-view";
+import { buildLiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { fakeAccSemanticFixture } from "../src/stories/fakeData";
 import { GameRouteProvider } from "../src/stores/game";
 import { telemetryStore } from "../src/stores/telemetry";
@@ -29,7 +29,7 @@ async function withIdentityRoutes(
     .get("/api/tracks/:trackOrdinal/all-laps", (c) => c.req.param("trackOrdinal") === String(trackId) ? c.json([]) : c.notFound())
     .get("/api/:resource/:ordinal", (c) => {
       const resource = c.req.param("resource");
-      const expected = resource === "car-name" ? carId : trackId;
+      const expected = resource === "car-name" ? carId : resource === "track-outline" && String(trackId) === "Circuit de Spa-Francorchamps" ? "spa_2023/spawec" : trackId;
       if (c.req.param("ordinal") !== String(expected)) return c.notFound();
       if (resource === "car-name") return c.text("Ferrari 499P 2023");
       if (resource === "track-name") return c.text("Circuit de Spa-Francorchamps");
@@ -100,14 +100,14 @@ describe("LMU Hono identity requests", () => {
     });
   });
 
-  test("does not request an outline for an ambiguous LMU display name", async () => {
+  test("resolves an ambiguous LMU display name before requesting an outline", async () => {
     const trackId = "Circuit de Spa-Francorchamps";
     await withIdentityRoutes(trackId, "ferrari_499p_2023", async ({ queries, urls, render }) => {
       render(createElement(TrackOutlineQuery, { trackId }));
       const [outlineQuery] = queries.getQueryCache().getAll();
       expect(outlineQuery).toBeDefined();
-      expect(await outlineQuery!.fetch()).toBeNull();
-      expect(urls).toEqual([]);
+      expect(await outlineQuery!.fetch()).toEqual({ points: [{ x: 1, z: 2 }, { x: 3, z: 4 }] });
+      expect(urls.map((url) => url.pathname)).toEqual(["/api/track-outline/spa_2023%2Fspawec"]);
     });
   });
 

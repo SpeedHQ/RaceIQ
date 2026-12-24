@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
+import { MAX_ANALYSE_LAPS } from "./search";
 
 export const ReviewLapsQuerySchema = z.object({
   gameId: GameIdSchema,
@@ -14,5 +15,5 @@ export const ReviewLapsQuerySchema = z.object({
 export const ReviewLineSpreadQuerySchema = z.object({
   gameId: GameIdSchema,
   sessionId: z.coerce.number().int().positive(),
-  lapIds: z.string().min(1).transform((value) => value.split(",").map(Number)).refine((ids) => ids.length >= 1 && ids.length <= 5 && ids.every((id) => Number.isInteger(id) && id > 0) && new Set(ids).size === ids.length, "lapIds must contain 1–5 unique positive IDs"),
+  lapIds: z.string().min(1).transform((value) => value.split(",").map(Number)).refine((ids) => ids.length >= 1 && ids.length <= MAX_ANALYSE_LAPS && ids.every((id) => Number.isInteger(id) && id > 0) && new Set(ids).size === ids.length, `lapIds must contain 1–${MAX_ANALYSE_LAPS} unique positive IDs`),
 });

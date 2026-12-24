@@ -1,9 +1,8 @@
 import { parseOptionalIdentityKey, parseOptionalNumber } from "@raceiq/frontend-pure/route-search";
 import type { TuneReviewTrackTab } from "@raceiq/session-analyse/contracts";
 import type { GameId } from "@raceiq/shared/games/ids";
+import { featureFlags } from "@raceiq/runtime-config/feature-flags";
 import { getAllGames, tryGetGame } from "@raceiq/shared/games/registry"
-import type { ReleaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
-import { clientReleaseFeatures } from "./release-features";
 
 export type CompareSearch = {
   track?: string;
@@ -43,7 +42,7 @@ export type TuneSearch = {
   view?: TuneView;
 };
 
-export type TuneReviewView = "overview" | "track" | `s${number}`;
+export type TuneReviewView = "overview" | "issues" | "track" | `s${number}`;
 export type TuneReviewSearch = {
   laps?: string;
   lap?: number;
@@ -53,7 +52,7 @@ export type TuneReviewSearch = {
   versionId?: number;
 };
 
-export type GameRouteFeature = "driver" | "experiments" | "raw" | "setups";
+export type GameRouteFeature = "driver" | "experiments" | "raw" | "setups" | "strategy";
 
 export type LiveDashboard = "forza" | "f1" | "acc" | "iracing" | "lmu";
 const ROUTE_FEATURES: Record<GameRouteFeature, readonly string[]> = {
@@ -61,6 +60,7 @@ const ROUTE_FEATURES: Record<GameRouteFeature, readonly string[]> = {
   experiments: ["f125", "acc", "ac-evo"],
   raw: ["fm23", "f125", "acc", "ac-evo", "iracing", "lmu", "ams2"],
   setups: ["fm23", "f125", "acc", "ac-evo"],
+  strategy: ["fm23", "f125", "acc", "ac-evo", "iracing", "lmu"],
 };
 
 export function gameIdForRoutePrefix(prefix: string): GameId | undefined {
@@ -84,6 +84,7 @@ export function liveDashboardForGame(gameId: GameId): LiveDashboard {
     case "iracing":
       return "iracing";
     case "ams2":
+    case "gt7":
       return "forza";
     case "lmu":
       return "lmu";
@@ -123,7 +124,7 @@ export function validateTuneSearch(search: Record<string, unknown>): TuneSearch 
   };
 }
 export function validateTuneReviewSearch(search: Record<string, unknown>): TuneReviewSearch {
-  const view = search.view === "overview" || search.view === "track" || (typeof search.view === "string" && /^s[1-9]\d*$/.test(search.view)) ? search.view : undefined;
+  const view = search.view === "overview" || search.view === "issues" || search.view === "track" || (typeof search.view === "string" && /^s[1-9]\d*$/.test(search.view)) ? search.view : undefined;
   const requestedTab = search.tab ?? search.trackTab;
   const tab =
     requestedTab === "consistency" ||
@@ -144,11 +145,12 @@ export function validateTuneReviewSearch(search: Record<string, unknown>): TuneR
   };
 }
 
-export function supportsGameFeature(prefix: string, feature: GameRouteFeature, flags: ReleaseFeatureFlags = clientReleaseFeatures): boolean {
-  if (prefix === "f125" && feature === "experiments" && !flags.f1Experiments) return false;
+export function supportsGameFeature(prefix: string, feature: GameRouteFeature): boolean {
+  if (prefix === "f125" && feature === "experiments" && !featureFlags().f1Experiments) return false;
+  if (feature === "strategy" && !featureFlags().racePlanner) return false;
   return ROUTE_FEATURES[feature].includes(prefix);
 }
-export function setupEngineerGameIdForRoutePrefix(prefix: string, flags: ReleaseFeatureFlags = clientReleaseFeatures): "acc" | "ac-evo" | "f1-2025" | undefined {
-  if (!supportsGameFeature(prefix, "experiments", flags)) return undefined;
+export function setupEngineerGameIdForRoutePrefix(prefix: string): "acc" | "ac-evo" | "f1-2025" | undefined {
+  if (!supportsGameFeature(prefix, "experiments")) return undefined;
   return gameIdForRoutePrefix(prefix) as "acc" | "ac-evo" | "f1-2025";
 }

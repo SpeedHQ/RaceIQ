@@ -1,8 +1,6 @@
 import { tmpdir } from "node:os";
-import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseEnv } from "node:util";
-import { releaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
 
 const [operation, ...args] = Bun.argv.slice(2);
 const env = process.env;
@@ -23,7 +21,31 @@ function summary(text: string) {
   appendFileSync(path, `${text}\n`);
 }
 
+const sessions = "packages/test-fixtures/artifacts/sessions";
+const seedFixtures = [
+  `${sessions}/acc-2026-04-10T02-59-28-972Z.bin.gz`,
+  `${sessions}/{iracing-navarra-mx5-2026-10-19.ibt,iracing-daytona-am-vantage-gt3-pit.bin.gz}`,
+  `${sessions}/{acc-2026-04-23T16-42-16-158Z,ac-evo-eifel-restart-2026-12-12,f1-2025-2026-04-22T11-42-43-029Z,session-ac-evo-mid-2026-04-21T20-24-34-810Z}/*`,
+  `${sessions}/{fm-2023-2026-04-09T21-55-03-186Z,fm-2023-with-pitting,iracing-road-america-gt3,ams2-race-pit-stop}/*`,
+  `${sessions}/{lmu-2026-09-22T21-18-23-218Z,lmu-2026-10-22T21-59-41-929Z}/*`,
+];
+const replayBenchFixtures = [
+  `${sessions}/fm-2023-2026-04-09T21-55-03-186Z/*`,
+  `${sessions}/f1-2025-2026-04-09T21-34-10-190Z.bin.gz`,
+  `${sessions}/f1-2025-2026-04-22T11-42-43-029Z/*`,
+  `${sessions}/session-ac-evo-mid-2026-04-21T20-24-34-810Z/*`,
+];
+
+function pullFixtures(patterns: string[], root = process.cwd()) {
+  const tool = "packages/test-support/src/data/remote-fixtures.ts";
+  // A base revision without the pull tool still has its fixtures in git.
+  if (existsSync(join(root, tool))) run(["bun", tool, ...patterns], root);
+}
+
 switch (operation) {
+  case "pull-seed-fixtures":
+    pullFixtures(seedFixtures);
+    break;
   case "install-retry": {
     const cwd = args[0] ?? process.cwd();
     const first = Bun.spawnSync(["bun", "install", "--frozen-lockfile"], { cwd, env, stdout: "inherit", stderr: "inherit" });
@@ -39,6 +61,8 @@ switch (operation) {
     break;
   case "bench-run": {
     const preload = "packages/test-support/src/data/preload-recording-fixtures.ts";
+    pullFixtures(replayBenchFixtures, "pr");
+    pullFixtures(replayBenchFixtures, "base");
     run(["bun", "run", preload], "pr");
     // The base revision may predate the move into packages/test-support.
     for (const candidate of [preload, "packages/tooling-data/src/data/preload-recording-fixtures.ts"]) {
@@ -63,6 +87,7 @@ switch (operation) {
     // Bases before the apps/e2e move keep the seed script under playwright/.
     const seedScript = ["apps/e2e/support/server/prepare-seeded-database.ts", "playwright/support/server/prepare-seeded-database.ts"].find((candidate) => existsSync(join(root, candidate)));
     if (!seedScript) throw new Error("Base revision has no prepare-seeded-database.ts");
+    pullFixtures(seedFixtures, root);
     run(["bun", seedScript], root, { DATA_DIR: join(env.RUNNER_TEMP!, "test-data-responsive-seed") });
     break;
   }
@@ -71,7 +96,7 @@ switch (operation) {
     const isBase = operation === "screenshot-base";
     const root = isBase ? join(env.RUNNER_TEMP!, "raceiq-base") : process.cwd();
     // The base revision may still gate iRacing behind its build flag; current builds ignore it.
-    run(["bun", "run", "build"], root, { RACEIQ_FEATURE_F1_EXPERIMENTS: "true", RACEIQ_FEATURE_IRACING_ADAPTER: "true" });
+    run(["bun", "run", "build"], root, { RACEIQ_FEATURE_IRACING_ADAPTER: "true" });
     const output = join(env.RUNNER_TEMP!, isBase ? "base-responsive" : "current-responsive");
     rmSync(output, { recursive: true, force: true });
     run(["bun", "run", "../../packages/tooling/playwright-ci.ts", "test", "--config=responsive-screenshots.config.ts", `--shard=${env.SHARD}/4`], "apps/e2e", {
@@ -138,7 +163,7 @@ switch (operation) {
     break;
   }
   case "smoke-server": {
-    const executable = join(process.cwd(), "dist", "raceiq.exe");
+    const executable = join(process.cwd(), "dist", process.platform === "win32" ? "raceiq.exe" : "raceiq");
     const server = Bun.spawn([executable], { cwd: "dist", stdout: "inherit", stderr: "inherit" });
     try {
       let ready = false;
@@ -157,15 +182,10 @@ switch (operation) {
       const status = await fetch("http://127.0.0.1:3117/api/auth/status");
       if (!status.ok) throw new Error(`RaceIQ auth status failed: ${status.status}`);
       const body: unknown = await status.json();
-      const productionEnv = parseEnv(readFileSync(".env.production", "utf8"));
-      const expected = releaseFeatureFlags({
-        RACEIQ_FEATURE_F1_EXPERIMENTS: productionEnv.RACEIQ_FEATURE_F1_EXPERIMENTS,
-        RACEIQ_FEATURE_GAME_OVERLAYS: productionEnv.RACEIQ_FEATURE_GAME_OVERLAYS,
-      });
       if (!body || typeof body !== "object" || !("features" in body) ||
           !body.features || typeof body.features !== "object" ||
-          !("f1Experiments" in body.features) || body.features.f1Experiments !== expected.f1Experiments) {
-        throw new Error("Packaged RaceIQ feature flags do not match .env.production");
+          !("liveSpotterEngineer" in body.features) || body.features.liveSpotterEngineer !== true) {
+        throw new Error("Packaged RaceIQ must ship with Live Spotter and Race Engineer enabled");
       }
     } finally {
       server.kill();

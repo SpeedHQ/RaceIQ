@@ -2285,6 +2285,279 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
       `DROP TABLE IF EXISTS track_outlines`,
     ],
   },
+  {
+    version: 92,
+    name: "persist saved race plans",
+    sql: [
+      `CREATE TABLE race_plans (
+        id TEXT PRIMARY KEY, game_id TEXT NOT NULL, car_id TEXT NOT NULL, track_id TEXT NOT NULL,
+        pi REAL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, payload TEXT NOT NULL
+      )`,
+      `CREATE INDEX race_plans_game_updated_idx ON race_plans(game_id, updated_at DESC, id)`,
+      `CREATE INDEX race_plans_identity_idx ON race_plans(game_id, car_id, track_id, pi)`,
+      `CREATE TABLE active_race_plan (
+        id INTEGER PRIMARY KEY CHECK(id = 1),
+        plan_id TEXT REFERENCES race_plans(id) ON DELETE SET NULL
+      )`,
+      `INSERT INTO active_race_plan(id, plan_id) VALUES(1, NULL)`,
+    ],
+  },
+  {
+    version: 93,
+    name: "persist durable stint strategy evidence and ordering",
+    sql: [
+      `CREATE TABLE strategy_stints (
+        id TEXT PRIMARY KEY, session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        driver_key TEXT NOT NULL, ordinal INTEGER NOT NULL, status TEXT NOT NULL CHECK(status IN ('active','completed','interrupted')),
+        payload TEXT NOT NULL, totals TEXT NOT NULL DEFAULT '{}', revision INTEGER NOT NULL DEFAULT 1,
+        UNIQUE(session_id, driver_key, ordinal)
+      )`,
+      `CREATE INDEX strategy_stints_history_idx ON strategy_stints(driver_key, status)`,
+      `CREATE TABLE strategy_lap_metrics (
+        session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        driver_key TEXT NOT NULL, lap_id INTEGER NOT NULL REFERENCES laps(id) ON DELETE CASCADE,
+        algorithm_version TEXT NOT NULL, stint_id TEXT NOT NULL REFERENCES strategy_stints(id) ON DELETE CASCADE,
+        payload TEXT NOT NULL, PRIMARY KEY(session_id, driver_key, lap_id, algorithm_version)
+      )`,
+      `CREATE TABLE pit_estimates (
+        id TEXT PRIMARY KEY, session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        driver_key TEXT NOT NULL, stint_id TEXT NOT NULL,
+        epoch_ordinal INTEGER NOT NULL, sequence INTEGER NOT NULL, payload TEXT NOT NULL,
+        UNIQUE(session_id, driver_key, epoch_ordinal, sequence)
+      )`,
+      `CREATE INDEX pit_estimates_order_idx ON pit_estimates(session_id, epoch_ordinal DESC, sequence DESC, id DESC)`,
+      `CREATE TABLE strategy_driver_state (
+        session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, driver_key TEXT NOT NULL,
+        next_epoch_ordinal INTEGER NOT NULL DEFAULT 0, high_water_epoch INTEGER NOT NULL DEFAULT 0,
+        high_water_sequence INTEGER NOT NULL DEFAULT 0, clear_epoch INTEGER NOT NULL DEFAULT 0,
+        clear_sequence INTEGER NOT NULL DEFAULT -1, clear_generation INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY(session_id, driver_key)
+      )`,
+      `CREATE TABLE strategy_history_revisions (
+        game_id TEXT NOT NULL, driver_key TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY(game_id, driver_key)
+      )`,
+      `CREATE TABLE strategy_source_epochs (
+        session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, source_epoch TEXT NOT NULL,
+        epoch_ordinal INTEGER NOT NULL, PRIMARY KEY(session_id, source_epoch), UNIQUE(session_id, epoch_ordinal)
+      )`,
+      `CREATE TABLE strategy_session_state (
+        session_id INTEGER PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+        high_water_epoch INTEGER NOT NULL DEFAULT 0, high_water_sequence INTEGER NOT NULL DEFAULT -1,
+        rebuild_generation TEXT
+      )`,
+      `CREATE TABLE strategy_source_admissions (
+        session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, source_key TEXT NOT NULL,
+        epoch_ordinal INTEGER NOT NULL, sequence INTEGER NOT NULL,
+        PRIMARY KEY(session_id, source_key), UNIQUE(session_id, epoch_ordinal, sequence)
+      )`,
+      `CREATE INDEX strategy_stints_history_latest_idx ON strategy_stints(session_id, driver_key, status, id)`,
+      `CREATE INDEX strategy_stints_history_lookup_idx ON strategy_stints(driver_key, status, session_id)`,
+      `CREATE INDEX strategy_stints_compatibility_idx ON strategy_stints(
+        driver_key, status, json_extract(payload, '$.gameId'), json_extract(payload, '$.trackId'),
+        json_extract(payload, '$.carId'), json_extract(payload, '$.compatibility.setupKey'),
+        json_extract(payload, '$.endedAt') DESC, id DESC)`,
+      `CREATE TRIGGER strategy_history_insert AFTER INSERT ON strategy_stints WHEN NEW.status != 'active' BEGIN
+        INSERT INTO strategy_history_revisions(game_id, driver_key, revision)
+          VALUES(json_extract(NEW.payload, '$.gameId'), NEW.driver_key, 1)
+          ON CONFLICT(game_id, driver_key) DO UPDATE SET revision = revision + 1;
+      END`,
+      `CREATE TRIGGER strategy_history_update AFTER UPDATE OF payload ON strategy_stints
+        WHEN OLD.status != 'active' OR NEW.status != 'active' BEGIN
+        INSERT INTO strategy_history_revisions(game_id, driver_key, revision)
+          VALUES(json_extract(OLD.payload, '$.gameId'), OLD.driver_key, 1)
+          ON CONFLICT(game_id, driver_key) DO UPDATE SET revision = revision + 1;
+        INSERT INTO strategy_history_revisions(game_id, driver_key, revision)
+          SELECT json_extract(NEW.payload, '$.gameId'), NEW.driver_key, 1
+          WHERE json_extract(OLD.payload, '$.gameId') IS NOT json_extract(NEW.payload, '$.gameId') OR OLD.driver_key != NEW.driver_key
+          ON CONFLICT(game_id, driver_key) DO UPDATE SET revision = revision + 1;
+      END`,
+      `CREATE TRIGGER strategy_history_delete AFTER DELETE ON strategy_stints BEGIN
+        INSERT INTO strategy_history_revisions(game_id, driver_key, revision)
+          VALUES(json_extract(OLD.payload, '$.gameId'), OLD.driver_key, 1)
+          ON CONFLICT(game_id, driver_key) DO UPDATE SET revision = revision + 1;
+      END`,
+      `CREATE TRIGGER strategy_identity_change BEFORE UPDATE OF car_id, track_id, game_id, ownership ON sessions
+        WHEN OLD.car_id IS NOT NEW.car_id OR OLD.track_id IS NOT NEW.track_id OR OLD.game_id IS NOT NEW.game_id OR OLD.ownership IS NOT NEW.ownership BEGIN
+        INSERT INTO strategy_history_revisions(game_id, driver_key, revision)
+          SELECT NEW.game_id, driver_key, 1 FROM strategy_stints WHERE session_id = OLD.id GROUP BY driver_key
+          ON CONFLICT(game_id, driver_key) DO UPDATE SET revision = revision + 1;
+        DELETE FROM strategy_stints WHERE session_id = OLD.id;
+      END`,
+    ],
+  },
+  {
+    version: 94,
+    name: "pin race plans by combo",
+    sql: [
+      `CREATE TABLE active_race_plans (
+        game_id TEXT NOT NULL, car_id TEXT NOT NULL, track_id TEXT NOT NULL,
+        plan_id TEXT NOT NULL REFERENCES race_plans(id) ON DELETE CASCADE,
+        PRIMARY KEY(game_id, car_id, track_id)
+      )`,
+      `INSERT INTO active_race_plans(game_id, car_id, track_id, plan_id)
+        SELECT p.game_id, p.car_id, p.track_id, p.id
+        FROM active_race_plan a JOIN race_plans p ON p.id = a.plan_id
+        WHERE a.id = 1`,
+      `DROP TABLE active_race_plan`,
+    ],
+  },
+  {
+    version: 95,
+    name: "mark failed strategy backfill attempts",
+    sql: [
+      `ALTER TABLE strategy_session_state ADD COLUMN backfill_failed_version TEXT`,
+    ],
+  },
+  {
+    version: 96,
+    name: "snapshot selected race plan per session",
+    sql: [
+      `CREATE TABLE session_race_plans (
+        session_id INTEGER PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+        plan_id TEXT NOT NULL,
+        driver_key TEXT NOT NULL,
+        captured_at TEXT NOT NULL,
+        payload TEXT NOT NULL
+      )`,
+      `CREATE INDEX session_race_plans_plan_idx ON session_race_plans(plan_id)`,
+    ],
+  },
+  {
+    version: 97,
+    name: "record lap conditions and pit stop measurements",
+    sql: [
+      `CREATE TABLE lap_conditions (
+        lap_id INTEGER PRIMARY KEY REFERENCES laps(id) ON DELETE CASCADE,
+        session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        game_id TEXT NOT NULL,
+        car_id TEXT NOT NULL,
+        track_id TEXT NOT NULL,
+        pi REAL,
+        lap_seconds REAL NOT NULL,
+        valid INTEGER NOT NULL DEFAULT 1,
+        classification TEXT,
+        compounds TEXT,
+        wetness TEXT,
+        fuel_start REAL,
+        fuel_end REAL,
+        fuel_unit TEXT,
+        wear_start TEXT,
+        wear_end TEXT,
+        recorded_at TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'ok',
+        derivation_version TEXT NOT NULL,
+        damaged INTEGER NOT NULL DEFAULT 0
+      )`,
+      `CREATE INDEX lap_conditions_identity_wetness_idx ON lap_conditions(game_id, car_id, track_id, wetness)`,
+      `CREATE TABLE pit_stop_measurements (
+        session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        lap INTEGER NOT NULL,
+        game_id TEXT NOT NULL,
+        car_id TEXT NOT NULL,
+        track_id TEXT NOT NULL,
+        pi REAL,
+        reference_lap_seconds REAL NOT NULL,
+        reference_source TEXT NOT NULL,
+        in_lap_seconds REAL NOT NULL,
+        out_lap_seconds REAL NOT NULL,
+        in_lap_loss_seconds REAL NOT NULL,
+        out_lap_loss_seconds REAL NOT NULL,
+        stationary_seconds REAL NOT NULL,
+        stationary_in TEXT NOT NULL,
+        total_loss_seconds REAL NOT NULL,
+        fuel_added REAL,
+        tyres_changed TEXT,
+        energy_added REAL,
+        recorded_at TEXT NOT NULL,
+        PRIMARY KEY(session_id, lap)
+      )`,
+      `CREATE INDEX pit_stop_measurements_identity_idx ON pit_stop_measurements(game_id, car_id, track_id)`,
+    ],
+  },
+  {
+    version: 98,
+    name: "record live race plan execution and pit lane entries",
+    sql: [
+      `ALTER TABLE race_plans ADD COLUMN derived_from TEXT`,
+      `CREATE TABLE race_plan_executions (
+        session_id INTEGER PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+        plan_id TEXT NOT NULL,
+        original_plan_id TEXT NOT NULL,
+        plan_updated_at TEXT NOT NULL,
+        execution_revision INTEGER NOT NULL DEFAULT 1,
+        state TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX race_plan_executions_plan_idx ON race_plan_executions(plan_id)`,
+      `CREATE TABLE pit_lane_entries (
+        session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        lap INTEGER NOT NULL,
+        game_id TEXT NOT NULL,
+        car_id TEXT NOT NULL,
+        track_id TEXT NOT NULL,
+        pi REAL,
+        kind TEXT NOT NULL,
+        stationary_seconds REAL NOT NULL DEFAULT 0,
+        loss_seconds REAL,
+        stop_ordinal INTEGER,
+        penalty_seconds REAL,
+        recorded_at TEXT NOT NULL,
+        PRIMARY KEY(session_id, lap)
+      )`,
+      `CREATE INDEX pit_lane_entries_identity_idx ON pit_lane_entries(game_id, car_id, track_id)`,
+      `CREATE TABLE race_strategy_states (
+        session_id INTEGER PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+        revision INTEGER NOT NULL DEFAULT 0,
+        lap INTEGER NOT NULL DEFAULT 0,
+        state TEXT NOT NULL DEFAULT '{}',
+        updated_at TEXT NOT NULL
+      )`,
+    ],
+  },
+  {
+    version: 99,
+    name: "store pipeline events",
+    sql: [
+      `CREATE TABLE events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        source TEXT NOT NULL,
+        type TEXT NOT NULL,
+        session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        lap INTEGER,
+        dedupe_key TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE UNIQUE INDEX events_dedupe_idx ON events(session_id, source, dedupe_key)`,
+      `CREATE INDEX events_session_source_idx ON events(session_id, source, id)`,
+    ],
+  },
+  {
+    version: 100,
+    name: "clear pit estimates on session identity corrections",
+    sql: [
+      `DROP TRIGGER IF EXISTS strategy_identity_change`,
+      `CREATE TRIGGER strategy_identity_change BEFORE UPDATE OF car_id, track_id, game_id, ownership ON sessions
+        WHEN OLD.car_id IS NOT NEW.car_id OR OLD.track_id IS NOT NEW.track_id OR OLD.game_id IS NOT NEW.game_id OR OLD.ownership IS NOT NEW.ownership BEGIN
+        INSERT INTO strategy_history_revisions(game_id, driver_key, revision)
+          SELECT NEW.game_id, driver_key, 1 FROM strategy_stints WHERE session_id = OLD.id GROUP BY driver_key
+          ON CONFLICT(game_id, driver_key) DO UPDATE SET revision = revision + 1;
+        DELETE FROM strategy_stints WHERE session_id = OLD.id;
+        DELETE FROM pit_estimates WHERE session_id = OLD.id;
+      END`,
+    ],
+  },
+  {
+    version: 101,
+    name: "requeue captures to store session sky category and rain",
+    sql: [
+      `UPDATE dashboard_summary_state SET capture_dirty=1
+        WHERE capture_dirty=0 AND deleted=0 AND session_id IN (
+          SELECT session_id FROM dashboard_session_summaries
+          WHERE game_id IN ('f1-2025','iracing','lmu'))`,
+    ],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);

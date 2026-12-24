@@ -115,14 +115,28 @@ for (const gameId of requiredGames) {
       .map((entry) => entry.semanticId))));
     const expectedChannels = new Set(replays.flatMap((replay) => replay.requestedSemanticIds).filter((id) => recordedChannels.has(id) && !playbackChannels[id] && isTelemetryVariableId(id) && getTelemetryVariable(id).valueType === "number"));
     const categoryTabs = page.locator('[id^="spectate-category-"]');
+    const telemetryPanel = page.locator("#spectate-telemetry-panel");
+    const timeDelta = telemetryPanel.locator('[data-channel-id="comparison.time-delta"]');
+    const tiresTab = telemetryPanel.locator("#spectate-category-tires");
+    // The panel first renders a partial category list and fills it in once both recorded replays arrive.
+    await expect(tiresTab).toBeVisible({ timeout: 30_000 });
     const actualChannels = new Set<string>();
     for (const tab of await categoryTabs.all()) {
       await tab.click();
+      await expect(timeDelta).toHaveCount(1);
+      await expect(timeDelta).toBeVisible();
       for (const id of await page.locator("[data-channel-id]").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-channel-id")))) {
         if (id) actualChannels.add(id);
       }
     }
     for (const id of expectedChannels) expect(actualChannels.has(id), `${game.gameId} replay-visible channel ${id}`).toBe(true);
+    await tiresTab.click();
+    const deltaTop = (await timeDelta.boundingBox())!.y;
+    await timeDelta.hover();
+    await page.mouse.wheel(0, 400);
+    await expect.poll(() => telemetryPanel.locator("[data-spectate-scroll]").evaluate((element) => element.scrollTop)).toBeGreaterThan(100);
+    expect(Math.abs((await timeDelta.boundingBox())!.y - deltaTop)).toBeLessThan(2);
+    await expect(timeDelta.locator("canvas")).toHaveAttribute("data-current-a", /^-?\d/);
     const initialTime = Number(await replayClock.getAttribute("data-time"));
     const initialLock = await replayClock.getAttribute("data-position-lock");
     expect(initialLock).toBe("true");

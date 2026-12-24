@@ -11,21 +11,11 @@
  * also stay synchronous (no top-level await): sibling imports of the preload
  * would otherwise evaluate before it finishes.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 
 function setupDataDir() {
-  const releaseEnvironment = readFileSync(resolve(ROOT_DIR, ".env.development"), "utf8");
-  for (const line of releaseEnvironment.split(/\r?\n/)) {
-    const separator = line.indexOf("=");
-    if (separator < 1) continue;
-    const name = line.slice(0, separator);
-    if (!["RACEIQ_FEATURE_F1_EXPERIMENTS", "RACEIQ_FEATURE_GAME_OVERLAYS"].includes(name)) continue;
-    process.env[name] = line.slice(separator + 1);
-  }
-
   // Each Bun process gets its own database. The suite runner passes its isolated
   // directory explicitly; standalone `bun test` runs allocate one here.
   const ownsTestDataDir = !process.env.RACEIQ_TEST_DATA_DIR;
@@ -62,4 +52,14 @@ function setupDataDir() {
   });
 }
 
+function isolateLiveEngineerDir() {
+  const directory = mkdtempSync(resolve(tmpdir(), "raceiq-live-engineer-"));
+  process.env.RACEIQ_LIVE_ENGINEER_DIR = directory;
+  process.on("exit", () => {
+    try { rmSync(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); }
+    catch { /* best-effort temp cleanup */ }
+  });
+}
+
+isolateLiveEngineerDir();
 if (process.env.RACEIQ_UNIT_TESTS !== "1") setupDataDir();

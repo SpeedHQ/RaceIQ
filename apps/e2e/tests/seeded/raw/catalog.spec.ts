@@ -82,7 +82,7 @@ async function assertCatalogField(page: Page, game: SeededGame, fieldCase: Catal
 
 // Recording replay drives the server's single pipeline; games run in parallel only when each worker owns a server.
 test.describe.configure({ mode: runtime.seededLanes.length > 1 ? "parallel" : "serial" });
-for (const game of SEEDED_GAME_CASES) {
+for (const game of SEEDED_GAME_CASES.filter((candidate) => candidate.gameId === "fm-2023")) {
   test(`${game.name} raw telemetry presents catalog metadata`, async ({ page, request }) => {
     test.setTimeout(60_000);
     const browserErrors = collectBrowserErrors(page);

@@ -16,12 +16,14 @@ interface ShutdownOptions {
   stopClassificationMigrationWorker?(): Promise<void> | void;
   stopEventLoopMonitor?(): Promise<void>;
   clearDashboardPublicationNotifications(): void;
+  stopLiveEngineerVoicePackChecks?(): void;
 }
 
 export function installShutdown({
   getNativeSources,
   getStartupWorker,
   stopClassificationMigrationWorker,
+  stopLiveEngineerVoicePackChecks,
   stopEventLoopMonitor,
   clearDashboardPublicationNotifications,
 }: ShutdownOptions): (signal: NodeJS.Signals) => void {
@@ -29,6 +31,7 @@ export function installShutdown({
   const gracefulShutdown = (signal: NodeJS.Signals): Promise<void> => {
     if (shutdownPromise) return shutdownPromise;
     console.log(`[Server] Received ${signal} — flushing session recorder...`);
+    stopLiveEngineerVoicePackChecks?.();
     stopLayoutMigrationAdmission();
     void stopEventLoopMonitor?.();
     const classificationStop = stopClassificationMigrationWorker?.();

@@ -17,6 +17,9 @@ export type AnalyseSearch = {
 };
 
 /** Parse canonical comparison lap IDs; malformed lists remain distinguishable from absence. */
+/** Most laps one session analysis can show together. */
+export const MAX_ANALYSE_LAPS = 10;
+
 export function parseAnalyseLapIds(value: string | undefined): number[] | null | undefined {
   if (value == null) return undefined;
   const parts = value.split(",");

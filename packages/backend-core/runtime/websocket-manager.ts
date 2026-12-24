@@ -21,19 +21,28 @@ import type { LapReprocessProgressNotification } from "@raceiq/shared/racing/lap
 
 import {
   isDevTelemetryControlMessageV1,
+  type DevPipelineEventMessageV1,
   type DevTelemetryControlMessageV1,
   type DevTelemetryPacketMessageV1,
   type DevTelemetrySubscriptionMessageV1,
 } from "@raceiq/shared/telemetry/live/contracts";
+import {
+  isLiveEngineerDeliveryStatusV3,
+  type LiveEngineerDeliveryStatusV3,
+} from "@raceiq/live-engineer-core/contracts/engineer-contracts";
+import type { PipelineEvent } from "@raceiq/event-pipeline";
 import { encodeLmuContext, encodeLmuPacket } from "@raceiq/shared/telemetry/lmu-context";
 import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
 
 export interface WSData {
   createdAt: number;
   devTelemetrySubscribed: boolean;
+  /** Client that plays radio audio; voice lines go only to these. */
+  radioSink?: boolean;
 }
 
 const GRIP_MAX_SAMPLES = 600; // 60s of history at 10Hz sampling
+const IDLE_FRAME_EXPIRY_MS = 5000;
 
 export interface FourWheelHistory {
   fl: number[];
@@ -75,9 +84,12 @@ function pushFourWheelSample(
   }
 }
 
+const LMU_CONTEXT_PUBLISH_INTERVAL_MS = 500;
+
 export class WebSocketManager {
   private clients = new Set<ServerWebSocket<WSData>>();
   private devStateSubscribers = new Set<ServerWebSocket<WSData>>();
+  private devEventSubscribers = new Set<ServerWebSocket<WSData>>();
   private nextDevStateAt = 0;
   private _packetCount = 0;
   private broadcastPeriodMs = 1000 / 60;
@@ -90,6 +102,10 @@ export class WebSocketManager {
   /** Owned projection; packet-handler context must not mutate before publication. */
   private lastFrame: LiveProjection["frame"] | null = null;
   private lastFrameJson: string | null = null;
+  private lastLmuContextJson: string | null = null;
+  private lastLmuContextSessionKey: string | null = null;
+  private lastLmuContextStatus = "";
+  private lastLmuContextAt = 0;
   private liveSimulator: string | null = null;
   private lastProjectionAt = 0;
   private lastDevPacketJson: string | null = null;
@@ -100,6 +116,11 @@ export class WebSocketManager {
   private _classificationMigrationStatusNotification: ClassificationMigrationStatusNotification | null = null;
   /** In-flight lap reprocess progress — sent to each new client on connect */
   private _lapReprocessProgress: LapReprocessProgressNotification | null = null;
+  private _strategySnapshotProvider: (() => Promise<Record<string, unknown> | null>) | null = null;
+
+  setStrategySnapshotProvider(provider: (() => Promise<Record<string, unknown> | null>) | null): void {
+    this._strategySnapshotProvider = provider;
+  }
   private dashboardUpdateTimer: ReturnType<typeof setTimeout> | null = null;
   private liveCaptureLifecycle = new Map<number, Record<string, unknown>>();
   private readonly maxLiveCaptureSessions = 128;
@@ -141,6 +162,10 @@ export class WebSocketManager {
 
   setSessionLapsProvider(fn: () => readonly LapMeta[]): void {
     this._getSessionLaps = fn;
+  }
+  private _liveEngineerMessageHandler: ((message: LiveEngineerDeliveryStatusV3, ws: ServerWebSocket<WSData>) => void) | null = null;
+  setLiveEngineerMessageHandler(handler: ((message: LiveEngineerDeliveryStatusV3, ws: ServerWebSocket<WSData>) => void) | null): void {
+    this._liveEngineerMessageHandler = handler;
   }
 
   setStaleSessionsNotification(payload: Record<string, unknown> | null): void {
@@ -193,12 +218,13 @@ export class WebSocketManager {
   }
 
   addClient(ws: ServerWebSocket<WSData>): void {
-    this.expireAMS2Frame();
+    this.expireIdleFrame();
     this.clients.add(ws);
     let sendFailed = false;
     if (this.lastSchemaJson) { try { ws.send(this.lastSchemaJson); } catch { sendFailed = true; } }
     const frameJson = this.serializeLatestFrame();
     if (frameJson) { try { ws.send(frameJson); } catch { sendFailed = true; } }
+    if (this.lastLmuContextJson) { try { ws.send(this.lastLmuContextJson); } catch { sendFailed = true; } }
     if (this.lastDevPacketJson && ws.data.devTelemetrySubscribed) { try { ws.send(this.lastDevPacketJson); } catch { sendFailed = true; } }
     // Send current session laps so recorded laps survive refresh
     const laps = this._getSessionLaps?.();
@@ -218,11 +244,18 @@ export class WebSocketManager {
     for (const lifecycle of this.liveCaptureLifecycle.values()) {
       try { ws.send(JSON.stringify(lifecycle)); } catch { sendFailed = true; }
     }
+    if (!sendFailed && this._strategySnapshotProvider) {
+      const provider = this._strategySnapshotProvider;
+      void provider().then((message) => {
+        if (!message || !this.clients.has(ws)) return;
+        try { ws.send(JSON.stringify(message)); } catch { this.dropClient(ws); }
+      }).catch(() => {});
+    }
     if (sendFailed) {
       this.dropClient(ws);
       return;
     }
-    console.log(`[WS] Client connected. Active: ${this.clients.size}`);
+    console.log(`[WS] Client connected${ws.data.radioSink ? " (radio)" : ""}. Active: ${this.clients.size}`);
     if (this.clients.size === 1) this.startBroadcastTimer(); // first client — start pushing
   }
 
@@ -233,6 +266,7 @@ export class WebSocketManager {
   private dropClient(ws: ServerWebSocket<WSData>): void {
     if (!this.clients.delete(ws)) return;
     this.devStateSubscribers.delete(ws);
+    this.devEventSubscribers.delete(ws);
     if (this.clients.size === 0) this.stopBroadcastTimer(); // no clients — stop pushing
     console.log(`[WS] Client disconnected. Active: ${this.clients.size}`);
   }
@@ -272,7 +306,7 @@ export class WebSocketManager {
       trackId: string;
     } | null;
   }): void {
-    this.expireAMS2Frame();
+    this.expireIdleFrame();
     if (this.clients.size === 0) return;
     const json = JSON.stringify({ type: "status", ...status });
     for (const client of this.clients) {
@@ -288,9 +322,41 @@ export class WebSocketManager {
     this.retainLiveCaptureLifecycle(payload);
     if (this.clients.size === 0) return;
     const json = JSON.stringify(payload);
+    if (payload.type === "live-engineer-voice-line") {
+      if (!this.sendToRadioSink(json)) console.warn(`[WS] No radio client connected; dropped voice line ${String(payload.deliveryId ?? "")}`);
+      return;
+    }
+    if (payload.type === "proximity-beep") {
+      this.sendToRadioSink(json);
+      return;
+    }
     for (const client of this.clients) {
       try { client.send(json); } catch { this.dropClient(client); }
     }
+  }
+
+  /** Radio audio plays on exactly one sink so it is never heard twice. */
+  private sendToRadioSink(json: string): boolean {
+    for (const client of this.clients) {
+      if (client.data.radioSink !== true) continue;
+      try { client.send(json); return true; } catch { this.dropClient(client); }
+    }
+    return false;
+  }
+
+  broadcastDevEvent(event: PipelineEvent): void {
+    if (this.devEventSubscribers.size === 0) return;
+    let payload = event.payload;
+    if (payload && typeof payload === "object") {
+      const record = payload as Record<string, unknown>;
+      if (!event.durable && Array.isArray(record.events) && record.events.length === 0) return;
+      if ("semanticFrame" in record) { const { semanticFrame: _semanticFrame, ...rest } = record; payload = rest; }
+    }
+    const json = JSON.stringify(
+      { type: "dev-pipeline-event", event: { ...event, payload } } satisfies DevPipelineEventMessageV1,
+      (_key, value) => (typeof value === "bigint" ? Number(value) : value),
+    );
+    for (const client of this.devEventSubscribers) { try { client.send(json); } catch { this.dropClient(client); } }
   }
 
   broadcastDevState(payload: Record<string, unknown>): void {
@@ -300,8 +366,14 @@ export class WebSocketManager {
     for (const client of this.devStateSubscribers) { try { client.send(json); } catch { this.dropClient(client); } }
   }
 
-  publishTelemetry(projection: LiveProjection): void {
+  publishTelemetry(projection: Pick<LiveProjection, "schema" | "frame">): void {
     if (projection.schema) {
+      if (this.liveSimulator !== projection.schema.simulator) {
+        this.lastLmuContextJson = null;
+        this.lastLmuContextSessionKey = null;
+        this.lastLmuContextStatus = "";
+        this.lastLmuContextAt = 0;
+      }
       this.liveSimulator = projection.schema.simulator;
       this.lastSchemaJson = JSON.stringify(projection.schema);
       this.pendingSchemaJson = this.clients.size > 0 ? this.lastSchemaJson : null;
@@ -317,31 +389,47 @@ export class WebSocketManager {
     }
   }
 
-  private expireAMS2Frame(): void {
-    // AMS2 stops updating shared memory after leaving a session. Keep the
-    // schema so the projector can resume without emitting it again.
-    if (this.liveSimulator !== "ams2" || !this.lastFrame || Date.now() - this.lastProjectionAt < 5000) return;
+  private expireIdleFrame(): void {
+    // Sources stop producing frames after leaving a session; replaying the last
+    // frame would keep clients (radar beeps, dashboards) in that session. FM goes
+    // silent during pit service, so its frame stays. Keep the schema so the
+    // projector can resume without emitting it again.
+    if (this.liveSimulator === "fm-2023" || !this.lastFrame || Date.now() - this.lastProjectionAt < IDLE_FRAME_EXPIRY_MS) return;
     this.lastFrame = null;
     this.lastFrameJson = null;
     this.lastDevPacketJson = null;
     this.broadcastNotification({ type: "telemetry-idle" });
   }
 
-  /** Publish scoring-only LMU snapshots without synthesizing a player telemetry frame. */
+  /** Publish LMU scoring context separately from compact telemetry frames, throttled for active snapshots. */
   publishLmuContext(context: LmuLiveContext): void {
-    const lmu = encodeLmuContext(context);
-    this.broadcastNotification({ type: "lmu-context", lmu });
+    const now = Date.now();
+    const sessionChanged = context.key.sessionKey !== this.lastLmuContextSessionKey;
+    const statusChanged = context.status !== this.lastLmuContextStatus;
+    const urgent = statusChanged || sessionChanged || context.status !== "active";
+    if (!urgent && now - this.lastLmuContextAt < LMU_CONTEXT_PUBLISH_INTERVAL_MS) return;
+    const json = JSON.stringify({ type: "lmu-context", lmu: encodeLmuContext(context) });
+    this.lastLmuContextJson = json;
+    this.lastLmuContextSessionKey = context.key.sessionKey;
+    this.lastLmuContextStatus = context.status;
+    this.lastLmuContextAt = now;
+    for (const client of this.clients) { try { client.send(json); } catch { this.dropClient(client); } }
   }
   /** Clear only the LMU generation that lost its player/native source. */
 
   invalidateLmuTelemetry(context: LmuLiveContext): void {
-    const frame = this.lastFrame;
-    if (!frame?.lmu || frame.lmu.key.sessionKey !== context.key.sessionKey) return;
-    this.publishTelemetry({ frame: {
-      ...frame, receivedAtMs: Date.now(), values: frame.values.map(() => null),
-      states: Object.fromEntries(frame.values.map((_, index) => [index, "missing" as const])),
-      freshness: undefined, context: {}, lmu: encodeLmuContext(context),
-    } });
+    if (this.lastLmuContextSessionKey === context.key.sessionKey) {
+      this.lastLmuContextSessionKey = null;
+      const frame = this.lastFrame;
+      if (frame) {
+        this.publishTelemetry({ frame: {
+          ...frame, receivedAtMs: Date.now(), values: frame.values.map(() => null),
+          states: Object.fromEntries(frame.values.map((_, index) => [index, "missing" as const])),
+          freshness: undefined, context: {},
+        } });
+      }
+    }
+    this.publishLmuContext(context);
   }
 
   private serializeLatestFrame(): string | null {
@@ -352,6 +440,10 @@ export class WebSocketManager {
   handleMessage(ws: ServerWebSocket<WSData>, message: string | Buffer): void {
     let parsed: unknown;
     try { parsed = JSON.parse(typeof message === "string" ? message : message.toString()); } catch { parsed = null; }
+    if (isLiveEngineerDeliveryStatusV3(parsed)) {
+      this._liveEngineerMessageHandler?.(parsed, ws);
+      return;
+    }
     if (!isDevTelemetryControlMessageV1(parsed)) {
       ws.send(JSON.stringify({ type: "subscription", channel: "dev-telemetry", subscribed: false, error: "invalid-message" } satisfies DevTelemetrySubscriptionMessageV1)); return;
     }
@@ -361,6 +453,13 @@ export class WebSocketManager {
       if (subscribed) this.devStateSubscribers.add(ws);
       else this.devStateSubscribers.delete(ws);
       ws.send(JSON.stringify({ type: "subscription", channel: "dev-state", subscribed } satisfies DevTelemetrySubscriptionMessageV1));
+      return;
+    }
+    if (control.channel === "dev-events") {
+      const subscribed = control.type === "subscribe" && this.clients.has(ws);
+      if (subscribed) this.devEventSubscribers.add(ws);
+      else this.devEventSubscribers.delete(ws);
+      ws.send(JSON.stringify({ type: "subscription", channel: "dev-events", subscribed } satisfies DevTelemetrySubscriptionMessageV1));
       return;
     }
     // Raw is a user-facing page in compiled builds; stream only to subscribers.
@@ -439,7 +538,7 @@ export class WebSocketManager {
   }
 
   private _pushToClients(): void {
-    this.expireAMS2Frame();
+    this.expireIdleFrame();
     if (this.clients.size === 0) return;
     const frameJson = this.serializeLatestFrame();
     const schemaJson = this.pendingSchemaJson;

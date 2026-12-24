@@ -1,24 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { dashboardName } from "./dashboard-name";
-import { createServer } from "node:net";
 import { parseOnboardingOverride } from "@raceiq/backend-core/runtime/options";
 import { resolve } from "node:path";
-
-async function availableHttpPort(): Promise<number> {
-  const server = createServer();
-  try {
-    return await new Promise<number>((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(0, "127.0.0.1", () => {
-        const address = server.address();
-        if (address && typeof address !== "string") resolve(address.port);
-        else reject(new Error("Could not allocate HTTP port"));
-      });
-    });
-  } finally {
-    server.close();
-  }
-}
+import { availableHttpPort } from "./available-port";
 
 async function run(command: string[]): Promise<void> {
   const process = Bun.spawn(command, {
@@ -48,7 +32,7 @@ const environment = {
 };
 console.log(`[Dev] Portless name: ${portlessName}; backend HTTP: ${serverPort}${udpPort ? `; worktree UDP: ${udpPort}` : ""}`);
 
-const serverCommand = ["bun", "--env-file=.env.development", "--watch", "run", "apps/backend/src/index.ts"];
+const serverCommand = ["bun", "--env-file=.env.development", "--watch", "run", "apps/backend/src/bootstrap.ts"];
 if (onboarding !== null) {
   serverCommand.push("--onboarding", String(onboarding));
 }

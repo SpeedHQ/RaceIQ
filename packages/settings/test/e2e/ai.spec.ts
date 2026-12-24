@@ -29,6 +29,26 @@ test("OpenAI-compatible can be selected for every AI feature without a stored ke
   await expect(page.getByRole("combobox", { name: /^(Thinking|Reasoning) level$/ })).toHaveCount(0);
 });
 
+test("AI settings warn about a missing OpenRouter key and report a failed key save", async ({ page }) => {
+  await page.route("**/api/settings", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const body = await response.json() as Record<string, unknown>;
+    await route.fulfill({ response, json: { ...body, localEndpoint: "https://openrouter.ai/api/v1", openaiCompatibleApiKeySet: false } });
+  });
+  await page.route("**/api/ai-key", (route) => route.fulfill({ status: 500, json: { ok: false } }));
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "AI Analysis" }).click();
+  await page.getByRole("button", { name: "Edit" }).last().click();
+  await expect(page.getByText("Add and save an API key to load available models.").first()).toBeVisible();
+  const key = page.getByLabel("OpenAI-compatible API Key (optional)");
+  await key.fill("gateway-secret");
+  await key.press("Tab");
+  await expect(page.getByRole("alert").filter({ hasText: "Failed to save API key" })).toBeVisible();
+  await expect(key).toHaveValue("gateway-secret");
+});
+
 test("AI settings classify empty models and recover from controlled API error", async ({ page, request }) => {
   const browserErrors = collectBrowserErrors(page);
   const originalResponse = await request.get("/api/settings");
@@ -66,7 +86,7 @@ test("AI settings classify empty models and recover from controlled API error", 
     await page.getByRole("button", { name: "Edit" }).last().click();
     await expect(page.getByLabel("OpenAI-compatible API Key (optional)")).toBeVisible();
     await page.getByLabel("OpenAI-compatible API Key (optional)").fill("gateway-secret");
-    await page.waitForTimeout(100);
+    await expect(page.getByLabel("OpenAI-compatible API Key (optional)")).toHaveValue("gateway-secret");
     await page.getByLabel("OpenAI-compatible API Key (optional)").press("Tab");
     await expect.poll(() => savedKeyPayload).toEqual({ provider: "openai-compatible", apiKey: "gateway-secret" });
     await expect(page.getByLabel("OpenAI-compatible API Key (optional)")).toHaveAttribute("placeholder", /.+/);

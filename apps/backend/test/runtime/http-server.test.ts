@@ -137,7 +137,6 @@ test("existing unprotected deployments serve dashboard, API and WebSockets at re
     rmSync(directory, { recursive: true, force: true });
   }
 });
-
 test("Docker healthcheck works with and without an opt-in password", async () => {
   const dockerfile = readFileSync(new URL("../../../../Dockerfile", import.meta.url), "utf8");
   const healthcheck = dockerfile.split("\n").find((line) => line.startsWith("HEALTHCHECK "))!;

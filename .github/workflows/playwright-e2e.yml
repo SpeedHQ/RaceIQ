@@ -25,7 +25,7 @@ on:
         description: "JSON list of runner labels for the E2E matrix"
         required: false
         type: string
-        default: '["mars-ubuntu-2vcpu-6g", "mars-retry-3"]'
+        default: '["mars-ubuntu-2vcpu-7gmem", "mars-retry-3"]'
       seed-runner:
         description: "Runner label for the seed database job"
         required: false
@@ -56,7 +56,7 @@ jobs:
           ref: ${{ inputs.target-ref || github.ref }}
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - id: select
         run: bun packages/tooling/ci/affected-verification.ts --mode full
 
@@ -72,7 +72,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
 
       # The seed is a pure function of the files the seeder can execute or read (import graph of
       # prepare-seeded-database.ts and the scripts it spawns), the migrations, bun.lock and the fixtures it imports.
@@ -85,7 +85,7 @@ jobs:
 
       - name: Restore seeded database cache
         id: seed-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: |
             apps/e2e/test-data-seed-producer/app.db
@@ -93,10 +93,26 @@ jobs:
             apps/e2e/test-data-seed-producer/sessions/
           key: playwright-seeded-database-v2-${{ runner.os }}-${{ steps.seed-fixtures.outputs.hash }}
 
+      - uses: ./.github/actions/bun-cache
+        if: steps.seed-cache.outputs.cache-hit != 'true'
       - name: Install workspace dependencies
         if: steps.seed-cache.outputs.cache-hit != 'true'
         run: bun packages/tooling/ci/workflow-ops.ts install-retry
 
+      - name: Set fixture cache path
+        if: steps.seed-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: echo "RACEIQ_FIXTURES_CACHE=$RUNNER_TEMP/raceiq-fixtures" >> "$GITHUB_ENV"
+      - name: Cache remote fixtures
+        if: steps.seed-cache.outputs.cache-hit != 'true'
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/raceiq-fixtures
+          key: raceiq-fixtures-seed-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
+          restore-keys: raceiq-fixtures-seed-${{ runner.os }}-
+      - name: Pull seed fixtures
+        if: steps.seed-cache.outputs.cache-hit != 'true'
+        run: bun packages/tooling/ci/workflow-ops.ts pull-seed-fixtures
       - name: Prepare seeded database
         if: steps.seed-cache.outputs.cache-hit != 'true'
         env:
@@ -105,7 +121,7 @@ jobs:
 
       - name: Save seeded database cache
         if: steps.seed-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: |
             apps/e2e/test-data-seed-producer/app.db

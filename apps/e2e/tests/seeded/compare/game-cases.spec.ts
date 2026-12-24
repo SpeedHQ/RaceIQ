@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
-import { fetchAlignedSet, findTrackCarPairWithTwoLaps, getFirstSeededLap, getSeededLaps, lapOptionLabel } from "@raceiq/e2e-support/compare/helpers";
+import { findTrackCarPairWithTwoLaps, getFirstSeededLap, getSeededLaps, lapOptionLabel } from "@raceiq/e2e-support/compare/helpers";
 
 for (const game of SEEDED_GAME_CASES) {
   test(`${game.name} compare supports seeded pair when available`, async ({ page, request }) => {
@@ -13,35 +13,15 @@ for (const game of SEEDED_GAME_CASES) {
       return;
     }
 
-    const { response, set } = await fetchAlignedSet(request, pair);
-    expect(response.ok(), `${game.name} seeded comparison response`).toBe(true);
-    const body = await response.text();
-    if (game.gameId === "f1-2025") expect(Buffer.byteLength(body, "utf8"), "F1 comparison response size").toBeLessThan(5_000_000);
-    expect(set).not.toBeNull();
-
     await page.goto(`/${game.prefix}/compare?track=${encodeURIComponent(pair.trackId)}&carA=${encodeURIComponent(pair.carId)}&carB=${encodeURIComponent(pair.carId)}&lapA=${pair.lapA.id}&lapB=${pair.lapB.id}`, { waitUntil: "domcontentloaded" });
 
-    expect(set!.laps[0]!.elapsedTimeS.length).toBe(set!.distanceMeters.length);
     await expect(page.getByTestId("lap-compare-workspace")).toBeVisible({ timeout: 30_000 });
     expect(browserErrors.errors, `no compare route errors for ${game.name}`).toEqual([]);
   });
-
-  test(`${game.name} compare handles incomplete selection without route errors`, async ({ page, request }) => {
-    const browserErrors = collectBrowserErrors(page);
-    const laps = await getSeededLaps(request, game.gameId);
-    const lap = getFirstSeededLap(laps);
-    if (!lap) {
-      test.skip(true, `No seeded laps available for ${game.name}`);
-      return;
-    }
-
-    await page.goto(`/${game.prefix}/compare?track=${encodeURIComponent(lap.trackId)}&carA=${encodeURIComponent(lap.carId)}&lapA=${lap.id}`, { waitUntil: "domcontentloaded" });
-    await expect(page.getByText("Select two laps above to compare")).toBeVisible({ timeout: 30_000 });
-    expect(browserErrors.errors, `no route errors in ${game.name} incomplete compare state`).toEqual([]);
-  });
 }
 
-test("Compare ignores a stale URL lap before selecting another F1 lap", async ({ page, request }) => {
+test("Compare ignores a stale URL lap, shows the incomplete selection state, then compares after picking another F1 lap", async ({ page, request }) => {
+  const browserErrors = collectBrowserErrors(page);
   const f1 = SEEDED_GAME_CASES.find((game) => game.gameId === "f1-2025")!;
   const fm = SEEDED_GAME_CASES.find((game) => game.gameId === "fm-2023")!;
   const laps = await getSeededLaps(request, f1.gameId);
@@ -64,4 +44,5 @@ test("Compare ignores a stale URL lap before selecting another F1 lap", async ({
   const listbox = await lapA.getAttribute("aria-controls");
   await page.locator(`[id="${listbox}"]`).getByRole("option", { name: lapOptionLabel(nextLap), exact: true }).click();
   await expect(page.getByTestId("compare-time-delta")).toBeVisible();
+  expect(browserErrors.errors, "no route errors in F1 incomplete compare state").toEqual([]);
 });

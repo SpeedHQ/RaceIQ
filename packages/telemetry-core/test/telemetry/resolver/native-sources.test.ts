@@ -47,6 +47,46 @@ describe("compiled telemetry resolver native sources", () => {
     }
   });
 
+  test("resolves F1 competitor world positions as metres and keeps a car without a position as a hole in place", () => {
+    const resolver = compileTelemetryResolver(TELEMETRY_CATALOG, {
+      simulator: "f1-2025",
+      requested: [{ semanticId: "motion.competitor.position-x" }, { semanticId: "motion.competitor.position-z" }],
+    });
+    const complete = resolver.createFrameView(
+      packet("f1-2025", { f1: { grid: [{ posX: 101.5, posZ: -40 }, { posX: -7, posZ: 0 }] } } as never),
+      { timestamp: { domain: "session", milliseconds: 1_000 }, updateSequence: 1n },
+    );
+    expect(complete.resolveValue(resolver.slot("motion.competitor.position-x"))).toMatchObject({ state: "ok", value: [101.5, -7] });
+    expect(complete.resolveValue(resolver.slot("motion.competitor.position-z"))).toMatchObject({ state: "ok", value: [-40, 0] });
+    const frame = resolver.createFrameView(
+      packet("f1-2025", { f1: { grid: [{ posX: 101.5, posZ: -40 }, { posZ: 12 }, { posX: -7, posZ: 0 }] } } as never),
+      { timestamp: { domain: "session", milliseconds: 1_000 }, updateSequence: 1n },
+    );
+    const x = frame.resolveValue<readonly unknown[]>(resolver.slot("motion.competitor.position-x"));
+    const z = frame.resolveValue<readonly unknown[]>(resolver.slot("motion.competitor.position-z"));
+    expect(x).toMatchObject({ state: "ok", value: [101.5, null, -7] });
+    expect(z).toMatchObject({ state: "ok", value: [-40, 12, 0] });
+  });
+
+  test("resolves competitor height for every game with a native Y", () => {
+    const cases = [
+      ["f1-2025", { f1: { grid: [{ posY: 4.5 }, {}] } }, [4.5, null]],
+      ["ac-evo", { acc: { acEvo: { carPositionY: [4.5, -1] } } }, [4.5, -1]],
+      ["lmu", { lmu: { competitorPositionY: [4.5, null] } }, [4.5, null]],
+    ] as const;
+    for (const [simulator, extension, expected] of cases) {
+      const resolver = compileTelemetryResolver(TELEMETRY_CATALOG, { simulator, requested: [{ semanticId: "motion.competitor.position-y" }] });
+      const frame = resolver.createFrameView(packet(simulator, extension as never), { timestamp: { domain: "session", milliseconds: 1_000 }, updateSequence: 1n });
+      expect(frame.resolveValue(resolver.slot("motion.competitor.position-y"))).toMatchObject({ state: "ok", value: [...expected] });
+    }
+  });
+
+  test("resolves the AMS2 parser's finish status code", () => {
+    const resolver = compileTelemetryResolver(TELEMETRY_CATALOG, { simulator: "ams2", requested: [{ semanticId: "race.finish-status" }] });
+    const frame = resolver.createFrameView(packet("ams2", { ams2: { finishStatus: 1 } } as never), { timestamp: { domain: "session", milliseconds: 1_000 }, updateSequence: 1n });
+    expect(frame.resolveValue(resolver.slot("race.finish-status"))).toMatchObject({ state: "ok", value: "1" });
+  });
+
   test("reads per-wheel values in declared catalog order", () => {
     const resolver = compileTelemetryResolver(TELEMETRY_CATALOG, {
       simulator: "fm-2023",
@@ -206,6 +246,96 @@ describe("compiled telemetry resolver native sources", () => {
     expect(frame.readValue<readonly number[]>(resolver.slot("timing.competitor.gap-to-leader"))).toEqual([0, 1.5]);
     expect(frame.readValue<readonly number[]>(resolver.slot("timing.sector.competitor-last.s1"))).toEqual([31.2, 32.4]);
   });
+  test("resolves canonical F1 weather, sector, and aero damage facts", () => {
+    const requested = [
+      "weather.weather-type",
+      "timing.sector.current-index",
+      "damage.front-left-wing-damage",
+      "damage.front-right-wing-damage",
+      "damage.rear-wing-damage",
+      "damage.floor-damage",
+      "damage.diffuser-damage",
+      "damage.sidepod-damage",
+    ] as const;
+    const resolver = compileTelemetryResolver(TELEMETRY_CATALOG, {
+      simulator: "f1-2025",
+      requested: requested.map((semanticId) => ({ semanticId })),
+    });
+    const frame = resolver.createFrameView(
+      packet("f1-2025", {
+        f1: {
+          weatherType: "3",
+          currentSector: 2,
+          frontLeftWingDamage: 11,
+          frontRightWingDamage: 12,
+          rearWingDamage: 13,
+          floorDamage: 14,
+          diffuserDamage: 15,
+          sidepodDamage: 16,
+        },
+      } as never),
+      { timestamp: { domain: "session", milliseconds: 1_000 }, updateSequence: 1n },
+    );
+
+    expect(frame.resolveValue(resolver.slot("weather.weather-type"))).toMatchObject({ state: "ok", value: "3" });
+    expect(frame.resolveValue(resolver.slot("timing.sector.current-index"))).toMatchObject({ state: "ok", value: 2 });
+    expect(requested.slice(2).map((semanticId) => frame.readValue(resolver.slot(semanticId)))).toEqual([11, 12, 13, 14, 15, 16]);
+  });
+  test("resolves canonical ACC and iRacing Live Engineer extensions", () => {
+    const accResolver = compileTelemetryResolver(TELEMETRY_CATALOG, {
+      simulator: "acc",
+      requested: [
+        { semanticId: "identity.player-car-index" },
+        { semanticId: "identity.player-car-class-id" },
+        { semanticId: "session.session-type" },
+        { semanticId: "race.competitor.connected" },
+      ],
+    });
+    const accFrame = accResolver.createFrameView(packet("acc", { acc: { broadcastPlayerCarIndex: 4, broadcastPlayerCarClassId: "gt3", broadcastSessionType: "race", broadcastConnected: [true, false] } } as never), { timestamp: { domain: "session", milliseconds: 1_000 }, updateSequence: BigInt(1_000) });
+    expect(accFrame.readValue<unknown>(accResolver.slot("identity.player-car-index"))).toBe(4);
+    expect(accFrame.readValue<unknown>(accResolver.slot("identity.player-car-class-id"))).toBe("gt3");
+    expect(accFrame.readValue<unknown>(accResolver.slot("session.session-type"))).toBe("race");
+    expect(accFrame.readValue<unknown>(accResolver.slot("race.competitor.connected"))).toEqual([true, false]);
+
+    const iracingResolver = compileTelemetryResolver(TELEMETRY_CATALOG, {
+      simulator: "iracing",
+      requested: [
+        { semanticId: "identity.player-car-class-id" },
+        { semanticId: "session.session-type" },
+        { semanticId: "race.competitor.pit-status" },
+        { semanticId: "race.competitor.track-location" },
+      ],
+    });
+    const iracingFrame = iracingResolver.createFrameView(packet("iracing", { iracing: { playerCarClassId: "1", sessionType: "practice", competitorPitStatus: ["out"], competitorTrackLocationName: ["track"] } } as never), { timestamp: { domain: "session", milliseconds: 1_000 }, updateSequence: BigInt(1_000) });
+    expect(iracingFrame.readValue<unknown>(iracingResolver.slot("identity.player-car-class-id"))).toBe("1");
+    expect(iracingFrame.readValue<unknown>(iracingResolver.slot("session.session-type"))).toBe("practice");
+    expect(iracingFrame.readValue<unknown>(iracingResolver.slot("race.competitor.pit-status"))).toEqual(["out"]);
+    expect(iracingFrame.readValue<unknown>(iracingResolver.slot("race.competitor.track-location"))).toEqual(["track"]);
+  });
+  test("iRacing canonical opponent mappings never fall back to unjoined native arrays", () => {
+    const requested = [
+      "race.competitor.car-index", "race.competitor.driver-id", "race.competitor.driver-name",
+      "race.competitor.car-class-id", "race.competitor.car-class-name",
+      "race.competitor.laps-complete", "race.competitor.pit-status", "race.competitor.track-location",
+      "timing.competitor.last-lap-time",
+    ];
+    const resolver = compileTelemetryResolver<{ packet: TelemetryPacket; nativeValues: Record<string, unknown> }>(TELEMETRY_CATALOG, {
+      simulator: "iracing", requested: requested.map((semanticId) => ({ semanticId })),
+    });
+    const frame = resolver.createFrameView({
+      packet: packet("iracing"),
+      nativeValues: {
+        CarIdxLapCompleted: [1, 0, 0, 0, 0, 0, 0, 4],
+        CarIdxLastLapTime: [90, 0, 0, 0, 0, 0, 0, 88],
+        CarIdxOnPitRoad: [false, false], CarIdxTrackSurface: [3, 3], CarIdxClass: [1, 1],
+        SessionInfo: { DriverInfo: { Drivers: [
+          { CarIdx: 0, UserID: 11, UserName: "Player", CarClassID: 1, CarClassShortName: "GT3" },
+          { CarIdx: 7, UserID: 22, UserName: "Opponent", CarClassID: 1, CarClassShortName: "GT3" },
+        ] } },
+      },
+    }, { timestamp: { domain: "session", milliseconds: 1000 }, updateSequence: 1n });
+    for (const semanticId of requested) expect(frame.resolveValue(resolver.slot(semanticId)).state).toBe("missing");
+  });
   test("uses scoring time only for scoring-backed source channels and advances unchanged values on new scoring time", () => {
     type NativeFrame = { packet: TelemetryPacket };
     const resolver = compileTelemetryResolver<NativeFrame>(TELEMETRY_CATALOG, {
@@ -237,5 +367,4 @@ describe("compiled telemetry resolver native sources", () => {
     const advancedScoring = resolver.createFrameView(native, { timestamp: { domain: "session", milliseconds: 11_000 }, updateSequence: 7n }, frozenScoring, lmuSourceTimestamp);
     expect(advancedScoring.resolveNumber(weatherSlot).provenance.sourceObservation).toEqual({ timestamp: { domain: "session", milliseconds: 11_000 }, updateSequence: 7n });
   });
-
 });

@@ -41,6 +41,25 @@ function sourcesForOrderingKey(keyedSources: Record<string, readonly string[]>, 
   return keyedSources[key] ?? keyedSources[WHEEL_SOURCE_KEY_ALIASES[key]];
 }
 
+const CANONICAL_PASS_THROUGH: Readonly<Record<string, true>> = {
+  "identity.player-car-index": true,
+  "identity.player-car-class-id": true,
+  "session.session-type": true,
+  "race.competitor.car-index": true,
+  "race.competitor.driver-id": true,
+  "race.competitor.driver-name": true,
+  "race.competitor.car-class-id": true,
+  "race.competitor.car-class-name": true,
+  "race.competitor.laps-complete": true,
+  "race.competitor.pit-status": true,
+  "race.competitor.track-location": true,
+  "race.competitor.connected": true,
+  "timing.competitor.last-lap-time": true,
+  "timing.competitor.best-lap-time": true,
+};
+
+const DAMAGE_FRACTION_IDS: ReadonlySet<string> = new Set(["damage.aero-damage", "damage.engine-damage", "damage.suspension-damage", "damage.brakes-damage"]);
+
 const IRACING_IDENTITY_CONVERSIONS: Readonly<Record<string, true>> = {
   "timing.competitor.lap-fraction": true,
   "race.competitor.track-location": true,
@@ -49,7 +68,58 @@ const IRACING_IDENTITY_CONVERSIONS: Readonly<Record<string, true>> = {
   "timing.total-laps": true,
 };
 
+function lmuSnapshotContext(frame: NativeObject): unknown {
+  if ("lmuContext" in frame) return frame.lmuContext;
+  const packet = frame.packet;
+  if (packet === null || typeof packet !== "object" || Array.isArray(packet) || !("lmuContext" in packet)) return undefined;
+  return packet.lmuContext;
+}
+
+function lmuCompetitorChannel(competitor: unknown, semanticId: string): { available: boolean; value: unknown } {
+  if (competitor === null || typeof competitor !== "object" || Array.isArray(competitor) || !("channels" in competitor)) {
+    return { available: false, value: null };
+  }
+  const channels = competitor.channels;
+  if (channels === null || typeof channels !== "object" || Array.isArray(channels)) return { available: false, value: null };
+  const channel: unknown = Reflect.get(channels, semanticId);
+  if (channel === null || typeof channel !== "object" || Array.isArray(channel)) return { available: false, value: null };
+  const state = "state" in channel ? channel.state : undefined;
+  const channelValue = "value" in channel ? channel.value : undefined;
+  if (state !== "ok" || channelValue === undefined || channelValue === null) return { available: false, value: null };
+  return { available: true, value: channelValue };
+}
+
+function lmuSnapshotCompetitorArray(frame: NativeObject, semanticId: string): unknown[] | undefined {
+  const context = lmuSnapshotContext(frame);
+  if (context === null || typeof context !== "object" || !("competitors" in context)) return undefined;
+  const competitors = context.competitors;
+  if (!Array.isArray(competitors) || competitors.length === 0) return undefined;
+  const entries = competitors.map((competitor) => lmuCompetitorChannel(competitor, semanticId));
+  return entries.some((entry) => entry.available) ? entries.map((entry) => entry.value) : undefined;
+}
+
+function lmuOpponentArrayExecutor(variable: TelemetryVariableDefinition, mapping: Exclude<Mapping, { kind: "unavailable" }>): Reader | undefined {
+  if (variable.shape !== "structured") return undefined;
+  const sourcePaths = sources(mapping);
+  if (!sourcePaths.some((source) => source.startsWith("lmu.competitor") || source.startsWith("LMU.ScoringSnapshot."))) return undefined;
+  const reading = {} as SourceReading;
+  return (frame, context) => {
+    for (const source of sourcePaths) {
+      if (source.startsWith("lmu.competitor")) {
+        const value = sourceValue(frame, source);
+        if (Array.isArray(value)) return setReading(reading, context, mapping, source, value);
+      } else if (source.startsWith("LMU.ScoringSnapshot.")) {
+        const value = lmuSnapshotCompetitorArray(frame, source.slice("LMU.ScoringSnapshot.".length));
+        if (value !== undefined) return setReading(reading, context, mapping, source, value);
+      }
+    }
+    return undefined;
+  };
+}
+
 export function trustedNativeExecutor(variable: TelemetryVariableDefinition, mapping: Exclude<Mapping, { kind: "unavailable" }>): Reader | undefined {
+  const lmuOpponent = lmuOpponentArrayExecutor(variable, mapping);
+  if (lmuOpponent) return lmuOpponent;
   if (mapping.kind !== "normalized" || mapping.execution?.kind !== "conversion") {
     return undefined;
   }
@@ -61,7 +131,7 @@ export function trustedNativeExecutor(variable: TelemetryVariableDefinition, map
   // iRacing SDK values whose declared conversion is an identity: CarIdxLapDistPct is already 0-1,
   // CarIdxTrackSurface already carries irsdk_TrkLoc ordinals, counts/indices need no rescaling,
   // and the first available source (Ex before deprecated, SessionLapsTotal first) wins.
-  if (IRACING_IDENTITY_CONVERSIONS[variable.id] === true && sourcePaths.every((source) => source.toLowerCase().startsWith("iracing."))) {
+  if (IRACING_IDENTITY_CONVERSIONS[variable.id] === true && !(CANONICAL_PASS_THROUGH[variable.id] && variable.id.includes(".competitor.")) && sourcePaths.every((source) => source.toLowerCase().startsWith("iracing."))) {
     return readerFor(variable, mapping);
   }
   const nativeTemperature = (variable.id === "engine.coolant-temperature" || variable.id === "engine.oil-temperature") && nativeUnit === "c" && canonicalUnit === "°c";
@@ -116,6 +186,23 @@ export function trustedNativeExecutor(variable: TelemetryVariableDefinition, map
       return undefined;
     };
   }
+  if (DAMAGE_FRACTION_IDS.has(variable.id) && nativeUnit === "fraction" && canonicalUnit === "%") {
+    const values = new Array<unknown>(4);
+    return (frame, context) => {
+      for (const source of sourcePaths) {
+        const raw = sourceValue(frame, source);
+        if (typeof raw === "number" && Number.isFinite(raw)) return setReading(reading, context, mapping, source, raw, raw * 100);
+        if (Array.isArray(raw) && raw.length === values.length) {
+          for (let index = 0; index < values.length; index += 1) {
+            const value = raw[index];
+            values[index] = typeof value === "number" && Number.isFinite(value) ? value * 100 : value;
+          }
+          return setReading(reading, context, mapping, source, raw, values);
+        }
+      }
+      return undefined;
+    };
+  }
   if (variable.id === "fuel.fuel-percent" && nativeUnit === "fraction") {
     return (frame, context) => {
       for (const source of sourcePaths) {
@@ -146,6 +233,21 @@ export function trustedNativeExecutor(variable: TelemetryVariableDefinition, map
           : typeof raw === "string" && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)\s+m$/i.test(raw.trim())
             ? Number.parseFloat(raw) : Number.NaN;
         if (Number.isFinite(value)) return setReading(reading, context, mapping, source, raw, value);
+      }
+      return undefined;
+    };
+  }
+  if (CANONICAL_PASS_THROUGH[variable.id]) {
+    // Native iRacing arrays are indexed by CarIdx, not by joined identity row.
+    // Only normalized extension values may execute these canonical mappings.
+    const canonicalSources = sourcePaths.filter((source) =>
+      !source.startsWith("iRacing.") &&
+      (!variable.id.includes(".competitor.") || !source.startsWith("iracing.") || source.startsWith("iracing.competitor")));
+    return (frame, context) => {
+      for (const source of canonicalSources) {
+        const value = sourceValue(frame, source);
+        const valid = value !== undefined && value !== null && (variable.shape === "scalar" ? !Array.isArray(value) : Array.isArray(value));
+        if (valid) return setReading(reading, context, mapping, source, value);
       }
       return undefined;
     };

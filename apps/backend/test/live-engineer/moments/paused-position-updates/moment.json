@@ -1,0 +1,14 @@
+{
+  "game": "ac-evo",
+  "session": "2026-12-22T17-09-27-369Z-b5593ff3-28fb-443a-bdb9-6037e49fe117",
+  "startMs": 1797959366849,
+  "slices": [
+    {
+      "file": "paused-position-updates-181-187.capture.gz",
+      "sha256": "29ac87e76b634b1fdd609a4c6621be36ee98efb024e572a4aeae9f928835ece2",
+      "source": "62af5bc9-dd25-4230-b9d3-9e0323ac4ee0.bin",
+      "byteStart": 27403406,
+      "byteEnd": 28181022
+    }
+  ]
+}

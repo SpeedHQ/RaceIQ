@@ -1,7 +1,7 @@
 import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { db, closeDb } from "@raceiq/db";
 import { initDb } from "@raceiq/db/init";
-import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { createReadStream, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { createGunzip } from "node:zlib";
 import { commitStagedIbt, stageIbtUpload } from "../../src/imports/iracing-ibt";
@@ -31,6 +31,7 @@ import { insertDemoChats, insertDemoRows, markOnboardingComplete } from "@raceiq
 import { seedSnapshotState } from "@raceiq/tooling-data/data/seed-snapshot";
 import { removeSeedData } from "@raceiq/tooling-data/data/seed-db-reset";
 import { FIXTURES, LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS } from "@raceiq/test-support/data/fixture-paths";
+import { pullRemoteFixtures, remoteFixturePaths } from "@raceiq/test-support/data/remote-fixtures";
 import { PROFILE_NAME, parseOptions, SEED_MARKER } from "@raceiq/test-support/data/seed-db-options";
 import { dumpSourceFrames, KUNOS_DUMP_MAGIC } from "@raceiq/test-support/data/dump-source-frames";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -39,6 +40,10 @@ import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-pr
 import { notifyDriverProfileLap } from "../../src/driver-profile/runner";
 import { reconcileLmuOpponentIndexes, stopLmuOpponentIndexRuntime } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
 import { prepareSeedSplits, type SeedSplitPreparation } from "./import-seed-splits";
+import { backfillLapConditions } from "@raceiq/race-strategy-core/server/lap-conditions-backfill";
+import { backfillSessionStrategies } from "@raceiq/race-strategy-core/server/strategy-backfill";
+
+const REMOTE_FIXTURES = new Set(remoteFixturePaths(ROOT_DIR));
 
 async function* streamLMUSeedFrames(path: string): AsyncGenerator<Buffer> {
   const source = createReadStream(path);
@@ -204,16 +209,15 @@ async function main(): Promise<void> {
         }
         const partMatch = /^(.*)\.part(\d+)$/i.exec(fixture);
         if (partMatch && Number(partMatch[2]) !== 1) continue;
-        const partPaths = (partMatch
+        const parts = partMatch
           ? fixtures.filter((path) => {
               const match = /^(.*)\.part\d+$/i.exec(path);
               return match?.[1]?.toLowerCase() === partMatch[1]!.toLowerCase();
             })
-          : [fixture]
-        ).map((path) => resolve(ROOT_DIR, path));
-        for (const partPath of partPaths) {
-          if (!existsSync(partPath)) throw new Error(`Missing seed fixture: ${partPath}`);
-        }
+          : [fixture];
+        const partPaths = parts.map((path) => resolve(ROOT_DIR, path));
+        const remoteParts = parts.filter((path) => REMOTE_FIXTURES.has(path));
+        if (remoteParts.length > 0) await pullRemoteFixtures(remoteParts);
         const combined = partMatch ? await combineRecordingParts(partPaths) : null;
         const fixturePath = combined?.path ?? partPaths[0]!;
         try {
@@ -289,6 +293,9 @@ async function main(): Promise<void> {
     console.log("[DB Seed] Demo rows ready.");
   }
   markOnboardingComplete();
+  // Seeded databases ship with strategy history and lap conditions so every server start skips the full recording backfills.
+  console.log("[DB Seed] Strategy backfill:", await backfillSessionStrategies());
+  console.log("[DB Seed] Lap conditions backfill:", await backfillLapConditions());
   const indexDurationMs = await index;
   const seedDurationMs = performance.now() - seedStartedAt;
   console.log(`[DB Seed] Durations: seed=${seedDurationMs.toFixed(1)}ms, import=${importDurationMs.toFixed(1)}ms, index=${indexDurationMs.toFixed(1)}ms.`);

@@ -1,16 +1,4 @@
-import { readFileSync } from "node:fs";
-import { parseEnv } from "node:util";
-import { releaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
-
-const productionEnv = parseEnv(readFileSync(".env.production", "utf8"));
-releaseFeatureFlags({
-  RACEIQ_FEATURE_F1_EXPERIMENTS: productionEnv.RACEIQ_FEATURE_F1_EXPERIMENTS,
-  RACEIQ_FEATURE_GAME_OVERLAYS: productionEnv.RACEIQ_FEATURE_GAME_OVERLAYS,
-});
-const featureDefines = Object.entries({
-  RACEIQ_FEATURE_F1_EXPERIMENTS: productionEnv.RACEIQ_FEATURE_F1_EXPERIMENTS ?? "false",
-  RACEIQ_FEATURE_GAME_OVERLAYS: productionEnv.RACEIQ_FEATURE_GAME_OVERLAYS ?? "false",
-}).flatMap(([name, value]) => ["--define", `process.env.${name}=${JSON.stringify(value)}`]);
+export {};
 
 const version = process.argv[2] ?? "";
 if (!/^\d+\.\d+\.\d+$/.test(version)) {
@@ -19,8 +7,7 @@ if (!/^\d+\.\d+\.\d+$/.test(version)) {
 
 const child = Bun.spawn([
   "bun",
-  "build",
-  "--compile",
+  "compile",
   "--root",
   ".",
   "--target=bun-windows-x64",
@@ -33,7 +20,8 @@ const child = Bun.spawn([
   "@duckdb/node-bindings-*",
   "--define",
   'process.env.NODE_ENV="production"',
-  ...featureDefines,
+  "--define",
+  'process.env.RACEIQ_RELEASE_BUILD="1"',
   "apps/backend/src/bootstrap.ts",
   "packages/experiments/lap-issues-worker.ts",
   "apps/backend/src/runtime/startup-worker-entry.ts",
@@ -43,6 +31,7 @@ const child = Bun.spawn([
   "packages/lap-replay/server/scene-worker.ts",
   "packages/lap-replay/server/scene-engine/decode-worker.ts",
   "packages/backend-core/session-capture/lmu-opponent-index-worker.ts",
+  "packages/game-lmu/src/duckdb-worker.ts",
   "--outfile",
   "dist/raceiq.exe",
 ], {

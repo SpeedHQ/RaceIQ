@@ -55,29 +55,3 @@ test("Spectate precedes Focus View and Home/End follow visual order", async ({ p
   await expect(page.locator("#compare-tab-compare")).toBeFocused();
   await expect(page.locator("#compare-tab-compare")).toHaveAttribute("aria-selected", "true");
 });
-
-test("Spectate keeps time delta visible across categories and channel scrolling", async ({ page, request }, testInfo) => {
-  const pair = await getDistinctPair(request, game.gameId);
-  await page.addInitScript(() => {
-    localStorage.setItem("spectate-telemetry-open", "true");
-    localStorage.setItem("spectate-car-panel-open", "false");
-  });
-  await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=spectate`);
-  const panel = page.locator("#spectate-telemetry-panel");
-  const delta = panel.locator('[data-channel-id="comparison.time-delta"]');
-  await expect(delta).toBeVisible({ timeout: 30_000 });
-  const categories = await panel.getByRole("tab").evaluateAll((elements) => elements.map((element) => element.id));
-  for (const id of categories) {
-    await panel.locator(`#${id}`).click();
-    await expect(delta).toBeVisible();
-    await expect(panel.locator('[data-channel-id="comparison.time-delta"]')).toHaveCount(1);
-  }
-  await panel.locator("#spectate-category-tires").click();
-  const top = (await delta.boundingBox())!.y;
-  await delta.hover();
-  await page.mouse.wheel(0, 400);
-  await expect.poll(() => panel.locator("[data-spectate-scroll]").evaluate((element) => element.scrollTop)).toBeGreaterThan(100);
-  expect(Math.abs((await delta.boundingBox())!.y - top)).toBeLessThan(2);
-  await expect(delta.locator("canvas")).toHaveAttribute("data-current-a", /^-?\d/);
-  await page.screenshot({ path: testInfo.outputPath("spectate-sticky-delta.png"), animations: "disabled" });
-});

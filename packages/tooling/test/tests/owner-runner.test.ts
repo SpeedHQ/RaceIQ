@@ -15,6 +15,8 @@ test.each(["flat", "nested"] as const)("%s owner suites load declared preloads a
     for (const file of ["run-suite.ts", "check-shards.ts", "owners.ts"]) {
       writeFileSync(resolve(root, "packages/tooling/test", file), readFileSync(resolve(import.meta.dir, "..", file)));
     }
+    mkdirSync(resolve(root, "packages/tooling/node_modules/@raceiq"), { recursive: true });
+    symlinkSync(resolve(import.meta.dir, "../../../test-support"), resolve(root, "packages/tooling/node_modules/@raceiq/test-support"), "junction");
     writeFileSync(resolve(root, "package.json"), JSON.stringify({
       private: true,
       workspaces: layout === "nested" ? ["packages/*", "packages/owner/test"] : ["packages/*"],
@@ -75,6 +77,45 @@ test.each(["flat", "nested"] as const)("%s owner suites load declared preloads a
   }
 });
 
+test("owner suites launch every selected file from long Windows workspace paths", () => {
+  const root = mkdtempSync(resolve(tmpdir(), "raceiq-owner-runner-long-windows-launch-"));
+  try {
+    const result = resolve(root, "selected.jsonl");
+    mkdirSync(resolve(root, "packages/tooling/test"), { recursive: true });
+    for (const file of ["run-suite.ts", "check-shards.ts", "owners.ts"]) {
+      writeFileSync(resolve(root, "packages/tooling/test", file), readFileSync(resolve(import.meta.dir, "..", file)));
+    }
+    mkdirSync(resolve(root, "packages/tooling/node_modules/@raceiq"), { recursive: true });
+    symlinkSync(resolve(import.meta.dir, "../../../test-support"), resolve(root, "packages/tooling/node_modules/@raceiq/test-support"), "junction");
+    writeFileSync(resolve(root, "package.json"), JSON.stringify({ private: true, workspaces: ["packages/*"] }));
+    mkdirSync(resolve(root, "packages/owner/test"), { recursive: true });
+    writeFileSync(resolve(root, "packages/owner/package.json"), JSON.stringify({ name: "@fixture/owner" }));
+    const files = Array.from({ length: 240 }, (_, index) =>
+      `packages/owner/test/recording-contract-${String(index).padStart(4, "0")}.test.ts`);
+    for (const [index, file] of files.entries()) {
+      writeFileSync(resolve(root, file), `
+        import { test } from "bun:test";
+        import { appendFileSync } from "node:fs";
+        test("selected recording contract ${index}", () => {
+          appendFileSync(process.env.RESULT_PATH!, "${index}\\n");
+        });
+      `);
+    }
+    writeFileSync(resolve(root, "packages/owner/test/integration-files.txt"), `${files.join("\n")}\n`);
+    const child = Bun.spawnSync([process.execPath, "packages/tooling/test/run-suite.ts", "integration", "--package", "@fixture/owner"], {
+      cwd: root,
+      env: { ...process.env, RESULT_PATH: result },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(child.exitCode, child.stdout.toString() + child.stderr.toString()).toBe(0);
+    const executed = readFileSync(result, "utf8").trim().split("\n").map(Number).sort((left, right) => left - right);
+    expect(executed).toEqual(Array.from({ length: 240 }, (_, index) => index));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test.each([true, false])("integration shards isolate data directories and propagate failure (fail=%p)", (fail) => {
   const root = mkdtempSync(resolve(tmpdir(), "raceiq-owner-shards-"));
   try {
@@ -83,6 +124,8 @@ test.each([true, false])("integration shards isolate data directories and propag
     for (const file of ["run-suite.ts", "check-shards.ts", "owners.ts"]) {
       writeFileSync(resolve(root, "packages/tooling/test", file), readFileSync(resolve(import.meta.dir, "..", file)));
     }
+    mkdirSync(resolve(root, "packages/tooling/node_modules/@raceiq"), { recursive: true });
+    symlinkSync(resolve(import.meta.dir, "../../../test-support"), resolve(root, "packages/tooling/node_modules/@raceiq/test-support"), "junction");
     writeFileSync(resolve(root, "package.json"), JSON.stringify({ private: true, workspaces: ["packages/*"] }));
     mkdirSync(resolve(root, "packages/owner/test"), { recursive: true });
     writeFileSync(resolve(root, "packages/owner/package.json"), JSON.stringify({ name: "@fixture/owner", raceiq: { integrationShards: 2 } }));

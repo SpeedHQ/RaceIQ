@@ -92,8 +92,26 @@ export type CarsCatalogueMessageKey =
   | "label_speed"
   | "label_table_view"
   | "label_team"
-  | "label_team_principal";
-export type CarsCatalogueMessages = Record<CarsCatalogueMessageKey, () => string>;
+  | "label_team_principal"
+  | "threshold_default_compound"
+  | "tire_guide_compound"
+  | "tire_guide_description"
+  | "tire_guide_description_surface"
+  | "tire_guide_optimal"
+  | "tire_guide_optimal_surface"
+  | "tire_guide_wet_available"
+  | "tire_guide_wet_unavailable"
+  | "tire_guide_lmu_temperature_note"
+  | "lmu_cars_wet_unavailable"
+  | "lmu_cars_dry_unknown_wet_available"
+  | "lmu_cars_class_dry_unknown"
+  | "lmu_cars_track_options_vary"
+  | "lmu_cars_unknown_class";
+export type CarsCatalogueMessages = Record<CarsCatalogueMessageKey, () => string> & {
+  tire_guide_dry_compounds: (params: { carClass: string; compounds: string }) => string;
+  tire_guide_dry_compounds_unknown: (params: { carClass: string }) => string;
+  lmu_cars_dry_wet_available: (params: { carClass: string }) => string;
+};
 
 export interface AccCatalogueCar {
   id: number;
@@ -113,7 +131,14 @@ export interface CarsCatalogueHost {
   m: CarsCatalogueMessages;
   getLocale: () => string;
   useRequiredGameId: () => GameId;
-  useUnits: () => { unit: "metric" | "imperial"; speedLabel: string; fromMph: (mph: number) => number };
+  useUnits: () => {
+    unit: "metric" | "imperial";
+    speedLabel: string;
+    fromMph: (mph: number) => number;
+    /** Canonical °C → the user's temperature unit. */
+    temp: (celsius: number) => number;
+    tempLabel: string;
+  };
   loadCarModelConfigs: () => Promise<void>;
   getCarModel: (id: string) => { hasModel: boolean };
   loadCars: (gameId: GameId) => Promise<Car[]>;

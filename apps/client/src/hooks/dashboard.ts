@@ -11,7 +11,7 @@ import type { PeriodKey } from "@/components/home/types";
 const DASHBOARD_REFRESH_EVENT = "raceiq:dashboard-refresh";
 const dashboardQueryKeys = {
   all: ["dashboard"] as const,
-  data: (gameId: GameId | null, from: string, to: string) => ["dashboard", gameId, from, to] as const,
+  data: (gameId: GameId | null, period: PeriodKey, from: string, to: string) => ["dashboard", gameId, period, from, to] as const,
   recap: ["dashboard-recap"] as const,
   recapById: (sessionId: number | null, gameId: GameId | null) => ["dashboard-recap", sessionId, gameId] as const,
 };
@@ -63,11 +63,14 @@ export function useDashboard(period: PeriodKey) {
   const to = now.toISOString();
   const from = dashboardPeriodStart(now, period).toISOString();
   const query = useQuery({
-    queryKey: dashboardQueryKeys.data(gameId, from, to),
+    queryKey: dashboardQueryKeys.data(gameId, period, from, to),
     queryFn: async () => {
       const response = await client.api.dashboard.$get({ query: { from, to } }, gameId ? { headers: { "X-Game-Id": gameId } } : undefined);
       return rpcJson<DashboardResponse>(response);
     },
+    // Each refresh moves the time window, so the key changes; without this the page falls back to skeletons.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === gameId && previousQuery.queryKey[2] === period ? previous : undefined,
   });
   return { ...query, gameId, from, to };
 }

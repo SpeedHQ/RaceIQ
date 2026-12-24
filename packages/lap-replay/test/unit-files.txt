@@ -16,6 +16,7 @@ packages/lap-replay/test/unit/spectate-ers-mode.test.ts
 packages/lap-replay/test/unit/spectate-focus-lanes.test.ts
 packages/lap-replay/test/unit/spectate-focus.test.ts
 packages/lap-replay/test/unit/spectate-line-spread.test.ts
+packages/lap-replay/test/unit/spectate-preferences.test.ts
 packages/lap-replay/test/unit/spectate-replay.test.ts
 packages/lap-replay/test/unit/spectate-runtime.test.ts
 packages/lap-replay/test/unit/spectate-track-geometry.test.ts
@@ -24,3 +25,6 @@ packages/lap-replay/test/unit/corner-action.test.ts
 packages/lap-replay/test/unit/corner-focus-band.test.ts
 packages/lap-replay/test/unit/corner-focus-session.test.ts
 packages/lap-replay/test/unit/corner-focus.test.ts
+packages/lap-replay/test/unit/fm-car-glb.test.ts
+packages/lap-replay/test/unit/fm-scene-formats.test.ts
+packages/lap-replay/test/unit/fm-scene-routes.test.ts

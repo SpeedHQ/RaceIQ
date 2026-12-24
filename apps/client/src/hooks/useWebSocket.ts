@@ -1,16 +1,30 @@
+import { isLiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
+import { publishPipelineEvent } from "../stores/pipeline-events";
+import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { useEffect, useRef } from "react";
 import { queryClient } from "../lib/queryClient";
 import { client } from "../lib/rpc";
+import { probeMessage } from "../lib/stall-probe";
 import { handleWebSocketMessage } from "../lib/websocket-messages";
+import { isLiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import type { VersionInfo } from "@raceiq/settings/contracts";
+import type { ServerStatus } from "../stores/telemetry";
 import { telemetryStore } from "../stores/telemetry";
+import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
+import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import { devTelemetryStore } from "../stores/dev-telemetry";
+import { devEventsStore } from "../stores/dev-events";
+import { playProximityBeep, useLiveEngineerStore } from "@raceiq/live-engineer/ui";
+import { isProximityBeepMessageV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
 import { queryKeys } from "./query-keys";
 import { buildWebSocketUrl, type DevWebSocketTarget } from "./websocket-url";
 import { invalidateDashboardQueries as invalidateDashboard } from "./dashboard";
+import { noteStrategyHistoryRevision } from "@raceiq/race-strategy/ui";
+import type { StrategyEstimatesClearedMessage, StrategyHistoryUpdatedMessage } from "@raceiq/shared/racing/live/strategy";
 import { refreshClassificationMigration, acceptClassificationMigrationSnapshot } from "@/lib/classification-migration";
 import type { ClassificationMigrationStatus } from "@raceiq/shared/racing/laps/classification-migration";
 import { isLapReprocessProgressNotification } from "@raceiq/shared/racing/laps/lap-reprocess";
+import { RaceStrategySnapshotSchema } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
 
 declare const __RACEIQ_DEV_WS_TARGET__: DevWebSocketTarget;
 
@@ -93,6 +107,25 @@ function refreshCaptureReadiness(terminal: boolean) {
 }
 
 const VERSION_REQUEST_TIMEOUT_MS = 10_000;
+let flushingLiveEngineerOutbound = false;
+export function flushLiveEngineerOutbound(socket: Pick<WebSocket, "readyState" | "send">): void {
+  if (flushingLiveEngineerOutbound) return;
+  flushingLiveEngineerOutbound = true;
+  try {
+    while (socket.readyState === WebSocket.OPEN) {
+      const message = useLiveEngineerStore.getState().takeOutbound();
+      if (!message) return;
+      try {
+        socket.send(JSON.stringify(message));
+      } catch {
+        useLiveEngineerStore.getState().requeueOutbound(message);
+        return;
+      }
+    }
+  } finally {
+    flushingLiveEngineerOutbound = false;
+  }
+}
 
 function fetchVersionInfo(signal: AbortSignal) {
   return client.api.version
@@ -105,14 +138,32 @@ function fetchVersionInfo(signal: AbortSignal) {
 }
 
 
-export function useWebSocket() {
+export function useWebSocket({ latestFrameOnly = false, radioSink = false }: { latestFrameOnly?: boolean; radioSink?: boolean } = {}) {
   const wsRef = useRef<WebSocket | null>(null);
+  const radioSinkRef = useRef(radioSink);
+  radioSinkRef.current = radioSink;
   const packetCountRef = useRef(0);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const versionRequestControllerRef = useRef<AbortController | null>(null);
   const versionRequestTimeoutRef = useRef<number | undefined>(undefined);
 
   useEffect(() => {
+    let pendingFrame: Record<string, unknown> | null = null;
+    let frameRequest: number | undefined;
+    const dropPendingFrame = () => {
+      window.clearTimeout(frameRequest);
+      frameRequest = undefined;
+      pendingFrame = null;
+    };
+    const flushPendingFrame = () => {
+      const frame = pendingFrame;
+      dropPendingFrame();
+      if (!frame) return;
+      const current = telemetryStore.get().telemetryFrame;
+      if (current && current.sequence === frame.sequence && current.streamId === frame.streamId && current.sessionId === frame.sessionId) return;
+      handleWebSocketMessage(frame);
+    };
+
     const abortVersionRequest = () => {
       if (versionRequestTimeoutRef.current !== undefined) {
         window.clearTimeout(versionRequestTimeoutRef.current);
@@ -144,14 +195,8 @@ export function useWebSocket() {
     function connect() {
       abortVersionRequest();
       // Close any existing connection before opening a new one
-      if (wsRef.current) {
-        wsRef.current.onclose = null; // prevent reconnect loop
-        wsRef.current.close();
-        wsRef.current = null;
-      }
-
       const devTarget = import.meta.env.DEV ? __RACEIQ_DEV_WS_TARGET__ : undefined;
-      const ws = new WebSocket(buildWebSocketUrl(window.location, devTarget));
+      const ws = new WebSocket(buildWebSocketUrl(window.location, devTarget, radioSinkRef.current));
       wsRef.current = ws;
 
       // Read store actions via stable references — stable, no dependency issues
@@ -160,7 +205,11 @@ export function useWebSocket() {
         captureSnapshots.clear();
         telemetryStore.actions.setConnected(true);
 
+        queryClient.invalidateQueries({ queryKey: ["strategy-stints"] });
+        queryClient.invalidateQueries({ queryKey: ["strategy-estimates"] });
+        queryClient.invalidateQueries({ queryKey: ["strategy-baseline"] });
         startVersionRequest();
+        flushLiveEngineerOutbound(ws);
         void refreshClassificationMigration();
         queryClient.invalidateQueries({ queryKey: ["track-laps"] });
         queryClient.invalidateQueries({ queryKey: queryKeys.laps });
@@ -171,6 +220,9 @@ export function useWebSocket() {
         if (devTelemetryStore.get().subscriptionWanted) {
           ws.send(JSON.stringify({ type: "subscribe", channel: "dev-telemetry" }));
         }
+        if (devEventsStore.get().subscriptionWanted) {
+          ws.send(JSON.stringify({ type: "subscribe", channel: "dev-events" }));
+        }
         const telemetry = telemetryStore.get();
         if (telemetry.devStateConsumers > 0 && !telemetry.devStatePaused) {
           ws.send(JSON.stringify({ type: "subscribe", channel: "dev-state" }));
@@ -179,44 +231,118 @@ export function useWebSocket() {
 
       ws.onmessage = (event) => {
         try {
-          const data = JSON.parse(event.data);
-          if (data.type === "status") {
-            const { type: __ignored, ...status } = data; // eslint-disable-line @typescript-eslint/no-unused-vars
-            telemetryStore.actions.setServerStatus(status);
+          const data = JSON.parse(event.data) as Record<string, unknown>;
+          probeMessage(data.type);
+          if (latestFrameOnly) {
+            // Overlays only show the newest frame; applying every queued frame makes them fall behind.
+            // A timer task runs after messages already queued, and keeps running when the overlay window
+            // stops animation frames, which would otherwise mark the overlay stale and clear its history.
+            if (data.type === "telemetry-frame") {
+              packetCountRef.current++;
+              pendingFrame = data;
+              frameRequest ??= window.setTimeout(flushPendingFrame, 0);
+              return;
+            }
+            flushPendingFrame();
+          }
+          if (isProximityBeepMessageV1(data)) {
+            playProximityBeep(data.pan, data.volume);
+            return;
+          }
+          const liveStore = useLiveEngineerStore.getState();
+          if (isLiveEngineerVoiceLineMessageV3(data)) liveStore.receiveVoiceLine(data);
+          else if (data.type === "live-engineer-radio-test" && typeof data.volume === "number" && data.volume >= 0 && data.volume <= 1) {
+            void queryClient.invalidateQueries({ queryKey: queryKeys.settings });
+            liveStore.requestTestLine(data.volume);
+          } else if (data.type === "live-engineer-radio-greeting" && isLiveEngineerCalloutLanguage(data.language)) liveStore.requestGreeting(data.language); else if (data.type === "status") {
+            const { type: __ignored, ...status } = data;
+            telemetryStore.actions.setServerStatus(status as unknown as ServerStatus);
           } else if (data.type === "telemetry-idle") {
             telemetryStore.actions.clearTelemetry(true);
             devTelemetryStore.actions.setPacket(null);
-          } else if (data.type === "update-available") {
-            telemetryStore.actions.setUpdateAvailable(data.version as string);
-            startVersionRequest();
-          } else if (data.type === "update-progress") {
-            telemetryStore.actions.setUpdateProgress({ stage: data.stage, percent: data.percent ?? 0 });
-          } else if (data.type === "onboarding_complete") {
-            queryClient.invalidateQueries({ queryKey: ["settings"] });
-          } else if (data.type === "dashboard_updated") {
-            invalidateDashboard();
-          } else if (data.type === "lmu-opponent-catalog-updated") {
-            queryClient.invalidateQueries({ queryKey: ["opponent-lap-catalog"] });
-          } else if (data.type === "session-laps") {
-            telemetryStore.actions.setSessionLaps(data.laps);
-          } else if (data.type === "classification-migration-status") {
+          } else if (data.type === "update-available") { telemetryStore.actions.setUpdateAvailable(data.version as string); startVersionRequest(); }
+          else if (data.type === "update-progress") telemetryStore.actions.setUpdateProgress({ stage: data.stage as "complete" | "downloading" | "installing" | "reconnecting", percent: Number(data.percent ?? 0) });
+          else if (data.type === "pipeline-event") publishPipelineEvent(data.event);
+          else if (data.type === "live-engineer-package-update") {
+            queryClient.invalidateQueries({ queryKey: ["live-engineer-voice-pack"] });
+            queryClient.invalidateQueries({ queryKey: ["live-engineer-voice-packs"] });
+          }
+          else if (data.type === "onboarding_complete") queryClient.invalidateQueries({ queryKey: ["settings"] });
+          else if (data.type === "dashboard_updated") invalidateDashboard();
+          else if (data.type === "race-plans-updated") {
+            queryClient.invalidateQueries({ queryKey: ["race-plans"] });
+          } else if (data.type === "race-strategy-snapshot") {
+            const parsed = RaceStrategySnapshotSchema.safeParse(data.snapshot);
+            if (parsed.success) {
+              const previous = telemetryStore.get().raceStrategySnapshot;
+              const next = parsed.data;
+              const accepted = !(previous && previous.sessionId === next.sessionId && next.revision <= previous.revision);
+              telemetryStore.actions.setRaceStrategySnapshot(next);
+              if (accepted && (previous?.plan?.id !== next.plan?.id || previous?.execution?.replacement?.planId !== next.execution?.replacement?.planId)) {
+                queryClient.invalidateQueries({ queryKey: ["race-plans"] });
+              }
+            }
+          } else if (data.type === "strategy-updated" && typeof data.sessionId === "number" && typeof data.driverKey === "string") {
+            queryClient.invalidateQueries({
+              predicate: (query) => query.queryKey[0] === "strategy-stints" && query.queryKey[2] === data.sessionId,
+            });
+            queryClient.invalidateQueries({
+              predicate: (query) => query.queryKey[0] === "strategy-lap-metrics" && query.queryKey[2] === data.sessionId,
+            });
+            queryClient.invalidateQueries({
+              predicate: (query) => query.queryKey[0] === "strategy-estimates" && query.queryKey[2] === data.sessionId && (query.queryKey[3] === data.driverKey || query.queryKey[3] == null),
+            });
+            queryClient.invalidateQueries({
+              predicate: (query) => query.queryKey[0] === "strategy-baseline" && query.queryKey[2] === data.sessionId && query.queryKey[4] === data.driverKey,
+            });
+          } else if (data.type === "strategy-estimates-cleared" && typeof data.sessionId === "number" && typeof data.driverKey === "string") {
+            const gameId = GameIdSchema.safeParse(data.gameId);
+            if (gameId.success) {
+              const message: StrategyEstimatesClearedMessage = { type: data.type, gameId: gameId.data, sessionId: data.sessionId, driverKey: data.driverKey };
+              window.dispatchEvent(new CustomEvent("raceiq-strategy-estimates-cleared", { detail: message }));
+              queryClient.resetQueries({
+                predicate: (query) => query.queryKey[0] === "strategy-estimates" && query.queryKey[1] === message.gameId && query.queryKey[2] === message.sessionId && (query.queryKey[3] === message.driverKey || query.queryKey[3] == null),
+              });
+            }
+          } else if (data.type === "strategy-history-updated" && typeof data.driverKey === "string" && typeof data.historyRevision === "number" && Number.isSafeInteger(data.historyRevision)) {
+            const gameId = GameIdSchema.safeParse(data.gameId);
+            if (gameId.success) {
+              const message: StrategyHistoryUpdatedMessage = { type: data.type, gameId: gameId.data, driverKey: data.driverKey, historyRevision: data.historyRevision };
+              noteStrategyHistoryRevision(message);
+              void queryClient.invalidateQueries({
+                predicate: (query) => query.queryKey[0] === "strategy-stints" && query.queryKey[1] === message.gameId,
+              });
+              void queryClient.invalidateQueries({
+                predicate: (query) => query.queryKey[0] === "strategy-estimates" && query.queryKey[1] === message.gameId && (query.queryKey[3] === message.driverKey || query.queryKey[3] == null),
+              });
+              void queryClient.invalidateQueries({
+                predicate: (query) => query.queryKey[0] === "sessions",
+              });
+              void queryClient.resetQueries({
+                predicate: (query) => query.queryKey[0] === "strategy-baseline" && query.queryKey[1] === message.gameId && query.queryKey[4] === message.driverKey,
+              });
+              void queryClient.invalidateQueries({
+                predicate: (query) => query.queryKey[0] === "race-plan-generation-evidence" && query.queryKey[1] === message.gameId,
+              });
+            }
+          }
+          else if (data.type === "lmu-opponent-catalog-updated") queryClient.invalidateQueries({ queryKey: ["opponent-lap-catalog"] });
+          else if (data.type === "session-laps") telemetryStore.actions.setSessionLaps(data.laps as LapMeta[]);
+          else if (data.type === "classification-migration-status") {
             const { type: __ignored, ...status } = data;
             acceptClassificationMigrationSnapshot(status as ClassificationMigrationStatus);
-          } else if (data.type === "dev-state") {
-            telemetryStore.actions.setDevState(data);
-          } else if (data.type === "lap-saved") {
+          } else if (data.type === "dev-state") telemetryStore.actions.setDevState(data);
+          else if (data.type === "lap-saved") {
             queryClient.invalidateQueries({ queryKey: ["laps"] });
             invalidateDashboard();
             queryClient.invalidateQueries({ queryKey: queryKeys.userTunes });
           } else if (data.type === "session-capture-split-progress") {
             const status = data.status as Record<string, unknown> | undefined;
-            if (status && acceptCaptureSnapshot(status)) {
-              refreshCaptureReadiness(status.phase === "ready" || status.phase === "failed");
-            }
+            if (status && acceptCaptureSnapshot(status)) refreshCaptureReadiness(status.phase === "ready" || status.phase === "failed");
           } else if (data.type === "lap-capture-ready") {
             invalidateCaptureReadiness();
             invalidateDashboard();
-          } else if (["recording-started", "recording-finalizing", "recording-sealed", "recording-failed"].includes(data.type)) {
+          } else if (["recording-started", "recording-finalizing", "recording-sealed", "recording-failed"].includes(String(data.type))) {
             if (data.type === "recording-failed" && (typeof data.sessionId !== "number" || typeof data.captureEpoch !== "string")) {
               telemetryStore.actions.setLiveCaptureError(typeof data.error === "string" ? data.error : "Recording failed.");
             } else {
@@ -242,9 +368,13 @@ export function useWebSocket() {
             const sid = data.sessionId as number;
             queryClient.invalidateQueries({ queryKey: ["experiment-tests", sid] });
             queryClient.invalidateQueries({ queryKey: ["experiment", sid] });
-          } else {
-            if (handleWebSocketMessage(data)) packetCountRef.current++;
-          }
+          } else if (data.type === "lap-issues") {
+            telemetryStore.actions.addLapIssues({
+              lapId: data.lapId as number,
+              lapNumber: data.lapNumber as number,
+              issues: data.issues as TuneIssue[],
+            });
+          } else if (handleWebSocketMessage(data)) packetCountRef.current++;
         } catch {
           // ignore malformed messages
         }
@@ -253,11 +383,14 @@ export function useWebSocket() {
       ws.onclose = (event) => {
         if (event.code === 1008) window.dispatchEvent(new Event("raceiq-auth-required"));
         abortVersionRequest();
+        dropPendingFrame();
         const s = telemetryStore.get();
         telemetryStore.actions.setConnected(false);
         telemetryStore.actions.clearTelemetry();
         telemetryStore.actions.setServerStatus(null);
         devTelemetryStore.actions.clear();
+        devEventsStore.actions.reset();
+        useLiveEngineerStore.getState().resetVoice();
         // If update was in progress, transition to reconnecting stage
         // Covers both "installing" and "downloading" (race: server may exit before WS "installing" message arrives)
         const stage = s.updateProgress?.stage;
@@ -282,6 +415,21 @@ export function useWebSocket() {
         ws.send(JSON.stringify({ type: state.subscriptionWanted ? "subscribe" : "unsubscribe", channel: "dev-telemetry" }));
       }
     });
+    let previousEventsWanted = devEventsStore.get().subscriptionWanted;
+    const unsubscribeDevEvents = devEventsStore.subscribe((state) => {
+      if (state.subscriptionWanted === previousEventsWanted) return;
+      previousEventsWanted = state.subscriptionWanted;
+      const ws = wsRef.current;
+      if (ws?.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: state.subscriptionWanted ? "subscribe" : "unsubscribe", channel: "dev-events" }));
+      }
+    });
+    const unsubscribeLiveEngineer = useLiveEngineerStore.subscribe((state, previous) => {
+      if (state.outbound === previous.outbound) return;
+      const ws = wsRef.current;
+      if (ws) flushLiveEngineerOutbound(ws);
+    });
+
     void refreshClassificationMigration();
     const telemetry = telemetryStore.get();
     let previousDevStateWanted = telemetry.devStateConsumers > 0 && !telemetry.devStatePaused;
@@ -303,17 +451,21 @@ export function useWebSocket() {
     }, 1000);
 
     return () => {
+      dropPendingFrame();
       unsubscribeDev.unsubscribe();
+      unsubscribeLiveEngineer();
+      unsubscribeDevEvents.unsubscribe();
       unsubscribeDevState.unsubscribe();
       clearInterval(interval);
       clearTimeout(reconnectTimeoutRef.current);
       abortVersionRequest();
       devTelemetryStore.actions.clear();
+      devEventsStore.actions.reset();
       if (wsRef.current) {
         wsRef.current.onclose = null;
         wsRef.current.close();
         wsRef.current = null;
       }
     };
-  }, []); // stable — no deps, runs once
+  }, [latestFrameOnly]);
 }

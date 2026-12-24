@@ -5,9 +5,24 @@ import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import type { CapturedLap, CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { isDelayedFinishContext } from "../db/telemetry-replay-storage";
 import { applyFrameTime } from "./frame-time";
-import { iterateSessionCaptureRecordsFromSource, type SessionCaptureSource } from "./source-loader";
+import type { LapDetectorCallbacks } from "@raceiq/game-sdk/lap-detection/types";
+import { iterateSessionCaptureRecordsFromSource, loadCaptureManifest, resolveLapCaptureArtifact, type SessionCaptureSource } from "./source-loader";
+
+/** Observes owned packets and segment breaks while a capture replays. */
+interface CaptureReplayObserver {
+  breakSegment(): void;
+  ensure(packet: TelemetryPacket): void;
+  observe(packet: TelemetryPacket): void;
+}
 
 export interface CaptureLapDetectionOptions {
+  callbacks?: LapDetectorCallbacks;
+  observer?: CaptureReplayObserver;
+  /**
+   * Replay the final lap's finish-line context from native-wire manifests and skip the incomplete-lap flush
+   * when the capture ended on completion context.
+   */
+  replayCompletionTail?: boolean;
   allowLegacyFullFrames?: boolean;
   /** Called after every `batchSize` frames; returning false stops detection before the lap flush. */
   onFrameBatch?: () => Promise<boolean>;
@@ -53,12 +68,13 @@ export async function detectCaptureLaps(
   options: CaptureLapDetectionOptions = {},
 ): Promise<CaptureLapDetection | null> {
   const batchSize = options.batchSize ?? 256;
-  let detector = game.createLapDetector({ db, bypassPacketRateFilter: true, logger });
+  let detector = game.createLapDetector({ db, bypassPacketRateFilter: true, callbacks: options.callbacks, logger });
   let parserState: unknown = game.createParserState?.() ?? null;
   let inContext = false;
   let segmentHasFrames = false;
   let lastOwnedPacket: TelemetryPacket | null = null;
   let sourceOrdinal = 0;
+  let unownedCompletionTail = false;
   // Owned frame ordinals by byte offset since the last emitted lap start; later laps never start earlier.
   const ownedOrdinals = new Map<number, number>();
   const ownedCloseLaps = new Set<CapturedLap>();
@@ -82,7 +98,8 @@ export async function detectCaptureLaps(
       // Imports start a fresh detector per segment while retaining the same
       // session. The boundary flushes the previous detector exactly as import does.
       await detector.flushIncompleteLap?.();
-      detector = game.createLapDetector({ db, bypassPacketRateFilter: true, logger });
+      options.observer?.breakSegment();
+      detector = game.createLapDetector({ db, bypassPacketRateFilter: true, callbacks: options.callbacks, logger });
       detector.expectCompleteLapStart?.();
       parserState = game.createParserState?.() ?? null;
       segmentHasFrames = false;
@@ -121,19 +138,49 @@ export async function detectCaptureLaps(
         if (lastOwnedPacket && (packet.LapNumber > lastOwnedPacket.LapNumber ||
             isDelayedFinishContext(lastOwnedPacket, packet))) {
           await detector.feed(packet, undefined, ordinal);
+          unownedCompletionTail = true;
         }
       } else {
         segmentHasFrames = true;
+        unownedCompletionTail = false;
         options.onOwnedPacket?.(packet);
         lastOwnedPacket = packet;
-        ownedOrdinals.set(record.offset, ordinal);
-        await detector.feed(packet, record.offset, ordinal);
+        options.observer?.ensure(packet);
+        const byteOffset = record.prefixOffset ?? record.offset;
+        ownedOrdinals.set(byteOffset, ordinal);
+        const startingSession = !detector.session;
+        await detector.feed(packet, byteOffset, ordinal);
+        if (startingSession) detector.setCurrentLapByteOffset?.(byteOffset);
+        options.observer?.observe(packet);
         recordClosedLaps();
       }
     }
     if (options.onFrameBatch && sourceOrdinal % batchSize === 0 && !(await options.onFrameBatch())) return null;
   }
-  await detector.flushIncompleteLap?.();
+  if (options.replayCompletionTail && source.rawFile.endsWith("manifest.json") && lastOwnedPacket) {
+    // Native-wire manifests intentionally expose owned frames only. The final lap's
+    // independently replayable artifact retains its real finish-line context.
+    const manifest = await loadCaptureManifest(source.rawFile);
+    const tail = manifest.chunks.findLast((chunk) => chunk.kind === "lap");
+    if (tail && (tail.trailingContextFrameCount ?? 0) > 0) {
+      const artifact = await resolveLapCaptureArtifact(source.rawFile, tail.id);
+      let frames = 0;
+      let trailing = 0;
+      for await (const record of iterateSessionCaptureRecordsFromSource({ ...source, rawFile: artifact.path, artifact: artifact.artifact }, { strict: true })) {
+        if (record.kind !== "frame" || record.offset < tail.ownedFrameByteOffset!) continue;
+        if (frames++ < tail.ownedFrameCount!) continue;
+        if (trailing++ >= (tail.trailingContextFrameCount ?? 0)) break;
+        const packet = game.tryParse(record.frame, parserState);
+        if (!packet) continue;
+        applyFrameTime(packet, record.frameTimeMs);
+        if (packet.LapNumber > lastOwnedPacket.LapNumber || isDelayedFinishContext(lastOwnedPacket, packet)) {
+          await detector.feed(packet, undefined, sourceOrdinal++);
+          unownedCompletionTail = true;
+        }
+      }
+    }
+  }
+  if (!options.replayCompletionTail || !unownedCompletionTail) await detector.flushIncompleteLap?.();
   recordClosedLaps();
   return { detectorId: detector.detectorId, ownedCloseLaps };
 }

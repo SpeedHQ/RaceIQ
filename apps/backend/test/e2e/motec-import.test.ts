@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { unzipSync } from "fflate";
+import { readZip } from "@raceiq/backend-core/archive/bounded-unzip";
 import { mkdtemp, readdir, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, sep } from "node:path";
@@ -24,8 +24,8 @@ const FIXTURE = "packages/test-fixtures/artifacts/motec/acc-barcelona-porsche-99
 
 type AccFixture = { ld: Buffer; ldx: Buffer };
 
-function loadAccFixture(): AccFixture {
-  const members = unzipSync(readFileSync(FIXTURE));
+async function loadAccFixture(): Promise<AccFixture> {
+  const members = await readZip(readFileSync(FIXTURE));
   const ldNames = Object.keys(members).filter((name) => name.endsWith(".ld"));
   const ldxNames = Object.keys(members).filter((name) => name.endsWith(".ldx"));
   if (ldNames.length !== 1 || ldxNames.length !== 1) {
@@ -48,8 +48,9 @@ async function waitForRecordingMove(): Promise<void> {
   throw new Error("Recording-directory move did not finish");
 }
 
+const fixture = await loadAccFixture();
+
 describe("MoTeC real recording", () => {
-  const fixture = loadAccFixture();
   const log = parseLd(fixture.ld);
   const beacons = parseLdxBeacons(fixture.ldx.toString("utf8"));
 

@@ -34,10 +34,13 @@ import { miscRoutes } from "./system/index";
 import { cacheRoutes } from "./cache-routes";
 import { devRoutes } from "./dev/index";
 import { dashboardRoutes } from "./dashboard-routes";
-import { overlaysLayoutRoutes } from "./overlays-layout-routes";
-import { overlaysPresetsRoutes } from "./overlays-presets-routes";
-import { overlaysHostRoutes } from "./overlays-host-routes";
+import { liveEngineerEngineRoutes, liveEngineerRadioRoutes, liveEngineerTtsRoutes, liveEngineerVoicePack, liveEngineerVoiceRoutes, liveEngineerVoicePackRoutes } from "../runtime/live-engineer";
+import { fuelCalculatorRoutes } from "./fuel-calculator-routes";
+import { overlaysHostRoutes, overlaysLayoutRoutes, overlaysPresetsRoutes } from "@raceiq/overlays/server";
 
+import { eventRoutes } from "@raceiq/event-pipeline/routes";
+import { racePlanRoutes } from "@raceiq/race-strategy-core/server";
+import { racePlanChatRoutes } from "./race-plan-chat-routes";
 const app = new Hono()
   .use("/*", async (c, next) => {
     const denied = await httpAccess.authorize(c.req.raw);
@@ -63,15 +66,24 @@ const app = new Hono()
     service: chatGptAccounts,
     ...(chatGptAccounts ? { codexUsage: readCodexUsage } : {}),
   }))
-  .route("/", createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLocalRequest, hasDirectLocalAiAccess }))
+  .route("/", createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLocalRequest, hasDirectLocalAiAccess, checkAutomaticLiveEngineerVoicePackUpdate: () => liveEngineerVoicePack.checkAutomatic() }))
+  .route("/", liveEngineerVoicePackRoutes)
+  .route("/", liveEngineerEngineRoutes)
+  .route("/", liveEngineerRadioRoutes)
+  .route("/", liveEngineerTtsRoutes)
+  .route("/", liveEngineerVoiceRoutes)
   .route("/", overlaysLayoutRoutes)
   .route("/", overlaysPresetsRoutes)
   .route("/", overlaysHostRoutes)
+  .route("/", fuelCalculatorRoutes)
   .route("/", lapRoutes)
   .route("/", driverRoutes)
   .route("/", chatsRoutes)
   .route("/", chatRunRoutes)
   .route("/", dashboardRoutes)
+  .route("/", racePlanChatRoutes)
+  .route("/", racePlanRoutes)
+  .route("/", eventRoutes)
   .route("/", createSessionRoutes(isSessionIdentityInCatalog))
   .route("/", trackRoutes)
   .route("/", carRoutes)

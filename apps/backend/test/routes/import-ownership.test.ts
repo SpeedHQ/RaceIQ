@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { eq } from "drizzle-orm";
-import { zipSync, unzipSync } from "fflate";
+import { createZip, readZip } from "@raceiq/backend-core/archive/bounded-unzip";
 import { db } from "@raceiq/db";
 import { sessions } from "@raceiq/db/schema";
 import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
@@ -149,7 +149,7 @@ test("rejects legacy full-frame recordings", async () => {
 });
 
 test("staged MoTeC names are safe display-only basenames", async () => {
-  const archive = zipSync({
+  const archive = await createZip({
     ["folder/\u202eevil.ld"]: new Uint8Array([1]),
     ["folder/\nsetup.ldx"]: new Uint8Array([1]),
   });
@@ -203,8 +203,8 @@ test.each(["mine", "others"] as const)("imports a MoTeC ZIP as %s into its owner
   const session = await db.select().from(sessions).where(eq(sessions.id, result.laps[0]!.sessionId)).get();
   expect(session?.ownership).toBe(ownership);
   expect(dirname(session!.rawFile!)).toBe(join(resolveRecordingDirectory(), "acc", ownership === "others" ? "others" : "own"));
-  const source = decodeMotecSourceArchive(readFileSync(session!.rawFile!));
-  const uploaded = unzipSync(readFileSync(MOTEC_ARCHIVE));
+  const source = await decodeMotecSourceArchive(readFileSync(session!.rawFile!));
+  const uploaded = await readZip(readFileSync(MOTEC_ARCHIVE));
   const ldEntry = Object.entries(uploaded).find(([name]) => name.endsWith(".ld"))!;
   expect(source.ldBytes).toEqual(Buffer.from(ldEntry[1]));
 }, 30_000);

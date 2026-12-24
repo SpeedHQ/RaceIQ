@@ -9,6 +9,7 @@ import { db, client } from "@raceiq/db";
 import { laps, sessions, sessionCaptureSplitJobs, liveCaptures } from "@raceiq/db/schema";
 import { SessionCaptureActiveError, deleteEmptySessions, deleteSession, setSessionFavorite, setLapFavorite } from "@raceiq/backend-core/db/session-queries";
 import { runUserCompressionNow } from "@raceiq/backend-core/session-capture/compressor";
+import { RecordingMaintenanceBusyError } from "@raceiq/backend-core/session-capture/maintenance-runtime";
 import { cleanupOrphanSessionFiles } from "@raceiq/backend-core/session-capture/cleanup";
 import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
 import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
@@ -381,7 +382,8 @@ describe("session cleanup edge cases", () => {
 
     expect(existsSync(path)).toBe(false);
     expect(existsSync(`${path}.gz`)).toBe(false);
-    expect((await db.select({ rawFile: sessions.rawFile }).from(sessions).where(eq(sessions.id, sessionId)).get())?.rawFile).toBeNull();
+    expect((await db.select({ rawFile: sessions.rawFile }).from(sessions).where(eq(sessions.id, sessionId)).get())?.rawFile ?? null).toBeNull();
+
   });
   test("removes owned bundle manifest and members with cleaned source", async () => {
     const directory = dirname(capturePath("bundle.bin"));
@@ -569,7 +571,7 @@ describe("session cleanup edge cases", () => {
       expect(existsSync(eligiblePath)).toBe(false);
       expect((await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.id, activeId)).get())?.id).toBe(activeId);
       expect((await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.id, jobId)).get())?.id).toBe(jobId);
-      expect(await deleteEmptySessions(activeId)).toBe(0);
+      expect(await deleteEmptySessions({ activeSessionId: activeId })).toBe(0);
       await db.delete(sessionCaptureSplitJobs).where(eq(sessionCaptureSplitJobs.sessionId, jobId)).run();
       await db.delete(liveCaptures).where(eq(liveCaptures.sessionId, activeId)).run();
       await deleteSession(activeId);
@@ -579,6 +581,23 @@ describe("session cleanup edge cases", () => {
       await db.delete(liveCaptures).where(eq(liveCaptures.sessionId, activeId)).run();
       await db.delete(sessionCaptureSplitJobs).where(eq(sessionCaptureSplitJobs.sessionId, jobId)).run();
     }
+  });
+
+  test("preserves empty sessions created after the startup cleanup high-water mark", async () => {
+    const historicalPath = capturePath("empty-historical.bin");
+    const livePath = capturePath("empty-live.bin");
+    writeFileSync(historicalPath, Buffer.from("historical"));
+    writeFileSync(livePath, Buffer.from("live"));
+    const historicalId = await createSession({ rawFile: historicalPath });
+    const liveId = await createSession({ rawFile: livePath });
+
+    const deleted = await deleteEmptySessions({ throughSessionId: historicalId });
+
+    expect(deleted).toBe(1);
+    expect(await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.id, historicalId)).get()).toBeUndefined();
+    expect(existsSync(historicalPath)).toBe(false);
+    expect((await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.id, liveId)).get())?.id).toBe(liveId);
+    expect(existsSync(livePath)).toBe(true);
   });
 
   test("protects queued split source from session cleanup", async () => {

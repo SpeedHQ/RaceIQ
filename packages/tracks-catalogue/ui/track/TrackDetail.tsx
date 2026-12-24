@@ -171,8 +171,8 @@ export function TrackDetail({
     // While editing, every turn of a complex gets its own label so the row
     // being edited is identifiable on the map; otherwise the complex is
     // labelled once under its group name.
-    drawTrack(canvasRef.current, outline, true, { sectors: showSectors ? null : displaySectors, zoom, pan, sectorOverride, perSegmentLabels: editing, highlightedSegments: previewSegment, highlightedSector: previewSector, pitLines, racingLine });
-  }, [outline, pitLines, displaySectors, zoom, pan, editingSectors, editS1, editS2, mapDisplayMode, sectorBounds, activeTab, editing, hoveredSegments, hoveredSector, racingLine]);
+    drawTrack(canvasRef.current, outline, true, { sectors: showSectors ? null : displaySectors, zoom, pan, sectorOverride, perSegmentLabels: editing, highlightedSegments: previewSegment, highlightedSector: previewSector, pitLines, racingLine, edges: racingLine ? boundaries : null });
+  }, [outline, pitLines, displaySectors, zoom, pan, editingSectors, editS1, editS2, mapDisplayMode, sectorBounds, activeTab, editing, hoveredSegments, hoveredSector, racingLine, boundaries]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -309,6 +309,7 @@ export function TrackDetail({
                 : `flex shrink-0 flex-col gap-3 @3xl/workspace:flex-row ${isF125 ? "@3xl/workspace:h-[min(160px,35%)]" : "@3xl/workspace:h-[min(320px,45%)]"}`}>
                 <TrackCanvasPanel
                   track={track}
+                  gameId={gameId}
                   outline={outline}
                   canvasRef={canvasRef}
                   dragging={dragging}

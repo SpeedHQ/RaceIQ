@@ -26,7 +26,7 @@ function devServerEnv(runtime: E2ERuntime, ports: ServerPorts): Record<string, s
 
 function seededEnv(runtime: E2ERuntime, seedSetups: boolean): Record<string, string> {
   return {
-    ...(runtime.screenshotOnly ? { COMMUNITY_TUNES_URL: pathToFileURL(resolve(import.meta.dirname, "../fixtures/community-tunes")).href } : {}),
+    ...(runtime.screenshotOnly || seedSetups ? { COMMUNITY_TUNES_URL: pathToFileURL(resolve(import.meta.dirname, "../fixtures/community-tunes")).href } : {}),
     PW_SKIP_STARTUP_SPLIT_MIGRATION: "1",
     PW_SEED_SCREENSHOTS: "1",
     PW_SEED_GAMES: DEFAULT_GAMES.join(","),
@@ -44,8 +44,6 @@ function baseServerEnv(runtime: E2ERuntime, ports: ServerPorts): Record<string, 
     NODE_ENV: runtime.devServer ? "test" : "production",
     PW_ACCESS_MODE: ports === runtime.freshInstall ? "pending" : "disabled",
     RACEIQ_SETUP_HOME: resolve(ports.dataDir, "setup-home"),
-    RACEIQ_FEATURE_F1_EXPERIMENTS: "true",
-    RACEIQ_FEATURE_GAME_OVERLAYS: "true",
     RACEIQ_DISABLE_INSTALL_DISCOVERY: "1",
     // Marketing screenshots render real scenery only from an explicitly named install.
     ...(runtime.screenshotOnly ? {} : { F1_25_DIR: "", AC_EVO_KSPKG: "" }),

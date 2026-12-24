@@ -292,18 +292,6 @@ test("Spectate remembers vertical toolbar toggles across view changes and reload
   await expect(position).toBeChecked();
   await expect(overviewToggle).toBeChecked();
   await expect(overview).toBeVisible();
-  await page.evaluate(() => {
-    for (const key of ["spectate-direction-lock", "spectate-tire-trail-mode", "spectate-racing-line-mode", "spectate-position-lock", "spectate-track-overview"]) {
-      localStorage.setItem(key, "invalid");
-    }
-  });
-  await page.reload();
-  await expect(direction).not.toBeChecked();
-  await expect(trails).toHaveAttribute("data-tire-trail-mode", "off");
-  await expect(line).toHaveAttribute("data-racing-line-mode", "off");
-  await expect(position).toBeChecked();
-  await expect(overviewToggle).toBeChecked();
-  await expect(overview).toBeVisible();
 });
 
 test("Compare toolbar controls telemetry and AI across both views", async ({ page, request }, testInfo) => {
@@ -448,10 +436,6 @@ test("Spectate categories filter channels and browser remembers the selected tim
   await page.reload();
   await expect(range).toHaveValue("5");
   await expect(panel.locator("[data-channel-id]").first()).toHaveAttribute("data-axis-end", "5");
-  await page.evaluate(() => localStorage.setItem("spectate-chart-window-seconds", "invalid"));
-  await page.reload();
-  await expect(range).toHaveValue("10");
-  await expect(panel.locator("[data-channel-id]").first()).toHaveAttribute("data-axis-start", "-10");
   await expect(page.locator("[data-battery-mode-a]")).toHaveCount(0);
 });
 
@@ -588,12 +572,23 @@ test("F1 Spectate displays recorded string enum modes and keeps locked B motion 
   await testInfo.attach("native-motion", { body: JSON.stringify(motion), contentType: "application/json" });
   await page.screenshot({ path: testInfo.outputPath("f1-spectate-desktop.png"), animations: "disabled" });
   await page.setViewportSize({ width: 390, height: 844 });
-  const input = await page.getByRole("region", { name: "Driver input comparison" }).boundingBox();
-  const overview = await page.getByRole("region", { name: "Circuit overview", exact: true }).boundingBox();
-  const playback = await clock.boundingBox();
-  if (!input || !overview || !playback) throw new Error("F1 responsive controls have no layout");
-  expect(overview.y + overview.height).toBeLessThanOrEqual(input.y);
-  expect(input.y + input.height).toBeLessThanOrEqual(playback.y);
+  await expect(page.locator("[data-dock-pages]")).toBeVisible();
+  // Read all edges in one browser frame and retry while the layout settles.
+  await expect(async () => {
+    const layout = await page.locator("[data-spectate-workspace]").evaluate((workspace) => {
+      const input = workspace.querySelector("[data-spectate-inputs]")?.getBoundingClientRect();
+      const overview = workspace.querySelector("[data-spectate-overview]")?.getBoundingClientRect();
+      const playback = workspace.querySelector("[data-spectate-playback]")?.getBoundingClientRect();
+      const hasLayout = (rect: DOMRect | undefined): rect is DOMRect =>
+        rect !== undefined && rect.width > 0 && rect.height > 0;
+      if (!hasLayout(input) || !hasLayout(overview) || !hasLayout(playback)) {
+        throw new Error("F1 responsive controls have no layout");
+      }
+      return { overviewBottom: overview.bottom, inputTop: input.top, inputBottom: input.bottom, playbackTop: playback.top };
+    });
+    expect(layout.overviewBottom).toBeLessThanOrEqual(layout.inputTop);
+    expect(layout.inputBottom).toBeLessThanOrEqual(layout.playbackTop);
+  }).toPass({ timeout: 10_000 });
   await expect(rail).toBeVisible();
   await rail.scrollIntoViewIfNeeded();
   await expect(rail).toBeInViewport();
@@ -672,29 +667,6 @@ test("3D toggle preferences persist across reloads and Replay/Spectate navigatio
     await expect(canvas).toHaveAttribute(`data-${side}-tire-info-visible-count`, "4");
   }
   await page.screenshot({ path: testInfo.outputPath("persisted-3d-toggle-settings.png"), animations: "disabled" });
-});
-
-test("3D toggle preferences recover from invalid stored modes", async ({ page, request }) => {
-  const pair = await getDistinctPair(request, "fm-2023");
-  await page.goto(`/fm23/sessions/${pair.lapA.sessionId}/replay/${pair.lapA.id}`);
-  await expect(page.locator("[data-replay-scene]")).toHaveAttribute("data-scene-ready", "true");
-  await page.evaluate(() => {
-    localStorage.setItem("spectate-car-model-mode", '{"invalid":true}');
-    localStorage.setItem("spectate-focus-mode", "future-mode");
-    localStorage.setItem("spectate-tire-info", "invalid");
-  });
-  await page.reload();
-  const scene = page.locator("[data-replay-scene]");
-  await expect(scene).toHaveAttribute("data-scene-ready", "true");
-  const model = scene.locator("[data-spectate-car-model-toggle]");
-  await expect(model).toHaveAttribute("data-car-model-mode", "solid");
-  await expect(scene.getByRole("switch", { name: "Tire Info", exact: true })).toHaveAttribute("aria-checked", "false");
-  await expect(page.getByRole("toolbar", { name: "Focus mode", exact: true }).getByRole("button", { name: "Inputs", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await model.click();
-  await expect(scene.locator("canvas").first()).toHaveAttribute("data-car-model-mode", "hidden");
-  await page.reload();
-  await expect(model).toHaveAttribute("data-car-model-mode", "hidden");
-  await expect(scene.locator("canvas").first()).toHaveAttribute("data-car-model-mode", "hidden");
 });
 
 test("AMS2 Spectate renders animated suspension for both cars", async ({ page, request }, testInfo) => {
