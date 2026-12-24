@@ -1362,7 +1362,7 @@ bun packages/tooling/test/run-turbo.ts test:unit --dry=json
 
 Ten more workspaces now use folders, each with the same tests as before: `raceiq-e2e`, `assistant`, `assistant-ui`, `frontend-pure`, `game-ac-evo-metadata`, `scene-3d`, `tooling-release`, `tooling-ui`, `tracks-catalogue` and `voice-chat`. They went first because no open pull request changes their tests.
 
-Seven more followed when `#695` and `#697` had merged: `backend-core`, `capture-splitting`, `race-strategy`, `sessions-page`, `settings`, `setups` and `shared`. The shard check counts 838 tests before and after. The `tooling` package can move next; the other workspaces each have at least one open pull request that changes their tests.
+Seven more followed when `#695` and `#697` had merged: `backend-core`, `capture-splitting`, `race-strategy`, `sessions-page`, `settings`, `setups` and `shared`. The shard check counts 838 tests before and after. The `tooling` packages wait for `apps/backend` and `frontend-contract-tests`, which still need the `tooling` suite. Moving them earlier would send 19 of their 23 files to the integration legs, the slowest suite, without removing a job. Every other workspace has at least one open pull request that changes its tests.
 
 **Validation.** S10, S15, first part of S21.
 
