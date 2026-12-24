@@ -127,14 +127,10 @@ function ActivePanel({ voice }: { voice: VoiceControls }) {
 
 function ActiveStatus({ snapshot }: { snapshot: VoiceSnapshot }) {
   const { m } = useAssistantUiHost();
-  const busy = snapshot.preparing || snapshot.phase === "loading" || snapshot.phase === "thinking";
   const phase = snapshot.preparing ? m.ai_voice_state_preparing() : snapshot.phase in PHASES ? m[PHASES[snapshot.phase as keyof typeof PHASES]]() : "";
-  const listening = snapshot.phase === "listening" && !snapshot.muted;
   return (
     <div className="flex min-h-7 items-center justify-center gap-2">
-      {busy
-        ? <Loader2 aria-hidden="true" className="size-3.5 shrink-0 animate-spin text-app-accent" />
-        : <span aria-hidden="true" className={listening ? "size-2 rounded-full bg-app-accent motion-safe:animate-pulse" : "size-2 rounded-full bg-app-text-muted"} />}
+      <StatusIndicator snapshot={snapshot} />
       <p role="status" aria-live="polite" className="min-w-0 font-medium">
         {snapshot.muted && snapshot.phase === "listening" ? m.ai_voice_state_muted() : phase}
       </p>
@@ -143,6 +139,13 @@ function ActiveStatus({ snapshot }: { snapshot: VoiceSnapshot }) {
       </AuiIf>
     </div>
   );
+}
+
+function StatusIndicator({ snapshot }: { snapshot: VoiceSnapshot }) {
+  const busy = snapshot.preparing || snapshot.phase === "loading" || snapshot.phase === "thinking";
+  if (busy) return <Loader2 aria-hidden="true" className="size-3.5 shrink-0 animate-spin text-app-accent" />;
+  const listening = snapshot.phase === "listening" && !snapshot.muted;
+  return <span aria-hidden="true" className={listening ? "size-2 rounded-full bg-app-accent motion-safe:animate-pulse" : "size-2 rounded-full bg-app-text-muted"} />;
 }
 
 function ActiveControls({ voice }: { voice: VoiceControls }) {

@@ -11,7 +11,6 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { DropdownMenu } from "@/components/ui/DropdownMenu";
-import { PanelSectionHeader } from "@/components/ui/panel-section-header";
 import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -48,7 +47,7 @@ const voice: AssistantUiHost["voice"] = {
 const assistantUiHost: AssistantUiHost = {
   m, getLocale,
   Button, Badge, Avatar, AvatarFallback, AvatarImage, Collapsible, CollapsibleContent, CollapsibleTrigger,
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DropdownMenu, PanelSectionHeader,
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DropdownMenu,
   Table, TableCell, TableHead, TableRow, Tabs, TabsList, TabsTrigger,
   Tooltip, TooltipContent, TooltipProvider, TooltipTrigger,
   AiModelPicker, useAiModelData, modelsOrFallback, reasoningLevelLabels,

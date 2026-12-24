@@ -38,7 +38,6 @@ export const host: AssistantUiHost = {
   TooltipTrigger: element("button"),
   TooltipContent: element("div"),
   DropdownMenu: ({ trigger }) => createElement("div", null, trigger),
-  PanelSectionHeader: ({ title }) => createElement("div", null, title),
   AiModelPicker: ({ value }) => createElement("span", null, value),
   useSettings: () => ({ displaySettings: {} }),
   useSaveSettings: () => ({ mutate: () => undefined, isError: false, isPending: false }),

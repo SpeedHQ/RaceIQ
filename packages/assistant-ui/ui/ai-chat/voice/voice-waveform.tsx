@@ -9,7 +9,7 @@ const FLOOR_DB = -50;
 const CEILING_DB = -12;
 
 /** Bar height from 0 to 1 on a decibel scale, so quiet and loud voices both read clearly. */
-export function barHeight(rms: number): number {
+function barHeight(rms: number): number {
   if (rms <= 0) return 0;
   return Math.min(1, Math.max(0, (20 * Math.log10(rms) - FLOOR_DB) / (CEILING_DB - FLOOR_DB)));
 }

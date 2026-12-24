@@ -98,7 +98,6 @@ export interface AssistantUiHost {
   TooltipTrigger: ComponentType<BaseTooltip.Trigger.Props>;
   TooltipContent: ComponentType<BaseTooltip.Popup.Props & Pick<BaseTooltip.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">>;
   DropdownMenu: ComponentType<{ trigger: ReactNode; items: AssistantUiDropdownMenuItem[]; align?: "left" | "right" }>;
-  PanelSectionHeader: ComponentType<{ title: string; collapsed?: boolean; onToggle?: () => void; children?: ReactNode }>;
   AiModelPicker: ComponentType<{ id: string; value: string; onChange: (value: string) => void; models: AssistantUiModelInfo[]; explicit?: boolean; className?: string }>;
 
   useSettings: () => { displaySettings: AssistantUiDisplaySettings };
