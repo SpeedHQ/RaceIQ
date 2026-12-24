@@ -43,8 +43,9 @@ function writeWorkspace(root: string) {
     "test:unit": { dependsOn: ["transit"], inputs: ["test/**"], env: ["FIXTURE_VALUE"] },
     "test:integration": { dependsOn: ["transit"], inputs: ["test/**"] },
   } }));
-  put("apps/client/package.json", JSON.stringify({ name: "client", version: "1.0.0", scripts: { test: "bun test ./test" } }));
+  put("apps/client/package.json", JSON.stringify({ name: "client", version: "1.0.0", scripts: { "test:unit": "node -e \"console.log('suite executed')\"" } }));
   put("apps/client/test/example.test.ts", "// client test\n");
+  put("apps/client/test/unit-files.txt", "apps/client/test/example.test.ts\n");
   for (const name of ["leaf", "consumer", "downstream", "unrelated"]) {
     const dependency = name === "consumer" ? "leaf" : name === "downstream" ? "consumer" : undefined;
     put(`packages/${name}/package.json`, JSON.stringify({ name, version: "1.0.0", scripts: { "test:unit": "node -e \"console.log('suite executed')\"", "test:integration": "node -e \"console.log('integration executed')\"" }, ...(dependency ? { dependencies: { [dependency]: "*" } } : {}) }));
@@ -56,7 +57,7 @@ function writeWorkspace(root: string) {
   }
   put("packages/leaf/test/shared-helper.js", "export const helper = true;\n");
   mkdirSync(resolve(root, "packages/tooling/test"), { recursive: true });
-  for (const file of ["run-turbo", "owners", "check-shards", "turbo-inputs", "import-graph"]) {
+  for (const file of ["run-turbo", "owners", "check-shards", "list-test-files", "turbo-inputs", "import-graph"]) {
     copyFileSync(resolve(project, `packages/tooling/test/${file}.ts`), resolve(root, `packages/tooling/test/${file}.ts`));
   }
 }
@@ -150,6 +151,29 @@ test("native defaults select committed leaf tests", () => {
   try {
     expect(f.selected().packages).toEqual(["leaf"]);
   } finally { f.cleanup(); }
+});
+
+test("the surrounding CI push event does not change fixture selection", () => {
+  const f = fixture();
+  f.put(".git/push-event.json", JSON.stringify({ ref: "refs/heads/main", before: "1".repeat(40), after: "2".repeat(40), commits: [] }));
+  const pushEvent = {
+    GITHUB_ACTIONS: "true",
+    GITHUB_EVENT_NAME: "push",
+    GITHUB_EVENT_PATH: resolve(f.root, ".git/push-event.json"),
+    GITHUB_REF_NAME: "main",
+    GITHUB_SHA: "2".repeat(40),
+  };
+  const original = Object.fromEntries(Object.keys(pushEvent).map((key) => [key, process.env[key]]));
+  try {
+    Object.assign(process.env, pushEvent);
+    expect(f.selected().packages).toEqual(["leaf"]);
+  } finally {
+    for (const [key, value] of Object.entries(original)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    f.cleanup();
+  }
 });
 
 test("unassigned tests fail closed before Turbo selection", () => {

@@ -12,7 +12,7 @@ import type { LapDetectorCallbacks } from "@raceiq/game-sdk/lap-detection/types"
 import { LapDetector } from "@raceiq/game-sdk/lap-detection/detector";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
-import { CapturingDbAdapter, CapturingWsAdapter, NullSessionRecorderAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports"
+import { CapturingDbAdapter, CapturingWsAdapter, NullSessionRecorderAdapter, type LiveTelemetryPublication } from "@raceiq/game-sdk/telemetry/pipeline-ports"
 import { LiveTelemetryPipeline, stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline"
 import { isForzaRaceOffPacket } from "@raceiq/game-fm-2023/parser";
 import { FM_2023_LAP_DETECTOR_POLICY } from "@raceiq/game-fm-2023/lap-policy";
@@ -60,6 +60,22 @@ function makePipeline(
   });
   return { pipeline, ws, db };
 }
+
+test("frames keep flowing when the clock steps back after previewed frames were processed", async () => {
+  const published: boolean[] = [];
+  class FrameRecordingWs extends CapturingWsAdapter {
+    override publishTelemetry({ projection }: LiveTelemetryPublication): void { published.push(projection?.frame !== undefined); }
+    publishPreview(): void {}
+  }
+  const pipeline = new LiveTelemetryPipeline(new CapturingDbAdapter(), new FrameRecordingWs(), {
+    bypassPacketRateFilter: true, skipHistorySeeding: true, skipDevState: true, recorder: new NullSessionRecorderAdapter(),
+  });
+  pipeline.previewPacket(pkt(), 100_000);
+  await pipeline.processPacket(pkt(), undefined, 99_990);
+  await pipeline.processPacket(pkt(), undefined, 100_000);
+  await pipeline.processPacket(pkt(), undefined, 95_000);
+  expect(published).toEqual([false, false, true]);
+});
 
 describe("LiveTelemetryPipeline live issue gating", () => {
 

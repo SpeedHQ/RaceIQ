@@ -10,7 +10,7 @@ import { getSessionTelemetry } from "@raceiq/backend-core/db/telemetry-replay-st
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { runSessionCaptureMaintenanceNow } from "@raceiq/backend-core/session-capture/compressor";
-import { flushSessionRecorder, isRecordingSession, isSessionActive } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { flushSessionRecorder, isRecordingSession, isSessionActive, setLiveIssuesEnabled } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { AcEvoSharedMemoryReader } from "@raceiq/game-ac-evo/shared-memory";
 import { getActiveStrategySessionId } from "@raceiq/race-strategy-core/server";
 import { ReplayedKunosMemoryReader } from "@raceiq/test-support/recordings/replayed-kunos-memory-reader";
@@ -62,6 +62,7 @@ async function recordedSince(sessionId: number) {
   const rows = await db.select().from(sessions).where(and(eq(sessions.gameId, "ac-evo"), gt(sessions.id, sessionId))).orderBy(asc(sessions.id)).all();
   return Promise.all(rows.map(async (session) => ({
     session,
+    identity: { carId: session.carId, trackId: session.trackId, sessionType: session.sessionType },
     laps: (await db.select().from(laps).where(eq(laps.sessionId, session.id)).orderBy(asc(laps.id)).all()).map((lap) => ({
       lapNumber: lap.lapNumber, lapTime: lap.lapTime, isValid: lap.isValid, invalidReason: lap.invalidReason,
       sectorTimes: lap.sectorTimes, nativeSectorTimes: lap.nativeSectorTimes, classification: lap.classification, rawFrameCount: lap.rawFrameCount,
@@ -92,6 +93,12 @@ async function recordOnWorker(plan: ReplayPlan) {
   return recordedSince(since);
 }
 
+interface ReceivedFrame {
+  at: number;
+  live: boolean;
+  liveIssues: boolean;
+}
+
 async function connectClient() {
   const thread = new Worker(new URL("./fixtures/live-worker-client.ts", import.meta.url), { workerData: { port: server.port } });
   const failures: { sessionId: number; error: string }[] = [];
@@ -99,9 +106,9 @@ async function connectClient() {
   await once(thread, "message");
   return {
     failures,
-    async takeFrames(): Promise<{ at: number; live: boolean; sequence: number; streamId: string }[]> {
-      const { promise, resolve } = Promise.withResolvers<{ at: number; live: boolean; sequence: number; streamId: string }[]>();
-      const listener = (message: { type: string; frames: { at: number; live: boolean; sequence: number; streamId: string }[] }) => {
+    async takeFrames(): Promise<ReceivedFrame[]> {
+      const { promise, resolve } = Promise.withResolvers<ReceivedFrame[]>();
+      const listener = (message: { type: string; frames: ReceivedFrame[] }) => {
         if (message.type !== "frames") return;
         thread.off("message", listener);
         resolve(message.frames);
@@ -131,7 +138,7 @@ test("the worker saves the same laps and recording as the main-thread path", asy
   const actual = await recordOnWorker(TWO_LAPS);
   expect(expected).toHaveLength(1);
   expect(expected[0]!.laps.filter(({ lapTime }) => lapTime > 0).length).toBeGreaterThanOrEqual(2);
-  expect(actual.map(({ laps, packets }) => ({ laps, packets }))).toEqual(expected.map(({ laps, packets }) => ({ laps, packets })));
+  expect(actual.map(({ identity, laps, packets }) => ({ identity, laps, packets }))).toEqual(expected.map(({ identity, laps, packets }) => ({ identity, laps, packets })));
 }, 120_000);
 
 test("frames keep arriving while the main thread is blocked", async () => {
@@ -173,7 +180,7 @@ test("a lap save that waits for the database loses, repeats and reorders nothing
   await source.stop();
   await dashboard.close();
   const actual = await recordedSince(since);
-  expect(actual.map(({ laps, packets }) => ({ laps, packets }))).toEqual(expected.map(({ laps, packets }) => ({ laps, packets })));
+  expect(actual.map(({ identity, laps, packets }) => ({ identity, laps, packets }))).toEqual(expected.map(({ identity, laps, packets }) => ({ identity, laps, packets })));
 }, 120_000);
 
 test("a lap the database rejects is reported and later laps are still saved", async () => {
@@ -195,7 +202,7 @@ test("leaving the circuit and quitting mid-lap both close a readable recording",
   const leaving: ReplayPlan = { stride: 20, from: 200, to: LAP_ONE_END, freeRoam: [5_000, LAP_ONE_END] };
   const expected = await recordOnMain(leaving);
   const recorded = await recordOnWorker(leaving);
-  expect(recorded.map(({ laps, packets }) => ({ laps, packets }))).toEqual(expected.map(({ laps, packets }) => ({ laps, packets })));
+  expect(recorded.map(({ identity, laps, packets }) => ({ identity, laps, packets }))).toEqual(expected.map(({ identity, laps, packets }) => ({ identity, laps, packets })));
   expect(existsSync(recorded[0]!.session.captureManifestFile!)).toBe(true);
   expect(recorded[0]!.packets.length).toBeGreaterThan(200);
 
@@ -222,6 +229,7 @@ test("a crashed worker restarts, telemetry returns and the finished lap stays re
   const dashboard = await connectClient();
   const since = await latestSessionId();
   const source = replaySource(TWO_LAPS);
+  setLiveIssuesEnabled(true);
   source.start();
   try {
     await until(async () => (await db.select({ id: laps.id }).from(laps).where(gt(laps.sessionId, since)).all()).length > 0);
@@ -229,9 +237,10 @@ test("a crashed worker restarts, telemetry returns and the finished lap stays re
     await dashboard.takeFrames();
     const crashedAt = Date.now();
     channel.postMessage("crash");
-    await until(async () => (await dashboard.takeFrames()).some(({ live, at }) => live && at > crashedAt + 500));
+    await until(async () => (await dashboard.takeFrames()).some(({ live, liveIssues, at }) => live && liveIssues && at > crashedAt + 500));
     expect(errors.join("\n")).toContain("Worker exited unexpectedly");
   } finally {
+    setLiveIssuesEnabled(false);
     await source.stop();
     await dashboard.close();
   }

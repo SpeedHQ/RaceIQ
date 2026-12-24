@@ -278,6 +278,8 @@ Owner runners allocate isolated test storage and ignore inherited production
 bun run test:e2e:recordings
 ```
 
+CI runs this suite on every push to `main` (job `test (recordings)`), not on pull requests.
+
 Owners run in parallel. Default concurrency is `min(4, cpus / 4)` locally and `2` when `CI` is set; override with `RACEIQ_E2E_RECORDINGS_CONCURRENCY=<n>` or an explicit `--concurrency=<n>`. Files inside one owner still run serially.
 
 For one simulator, use its owner task without cache reuse:

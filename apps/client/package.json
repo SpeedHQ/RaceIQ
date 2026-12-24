@@ -26,6 +26,7 @@
   "scripts": {
     "dev": "vite",
     "test": "bun run i18n:compile && bun test ./test",
+    "test:unit": "bun ../../packages/tooling/test/run-suite.ts unit --package client",
     "i18n:compile": "bun ../../packages/tooling/dev/paraglide-build.ts --client-root .",
     "build": "vite build",
     "typecheck": "bun check --build tsconfig.json && bun check --project tsconfig.stories.json",
