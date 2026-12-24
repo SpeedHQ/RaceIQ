@@ -312,13 +312,14 @@ describe("fuel warning: lap-number freshness", () => {
   });
 });
 
-const PIT_LANE_NO_DATA: readonly Game[] = ["fm-2023", "iracing", "lmu", "ams2", "gt7"];
+const PIT_LANE_NO_DATA: readonly Game[] = ["fm-2023", "lmu", "ams2", "gt7"];
 
 describe("pit lane: pit-entry and pit-exit", () => {
   for (const game of GAMES) {
     const fired = (fire: RaceEventDraftV1): RaceEventDraftV1[] => (PIT_LANE_NO_DATA.includes(game) ? [] : [fire]);
-    const draft = (eventKey: "pit-entry" | "pit-exit", status: string): RaceEventDraftV1 => ({ eventKey, payload: { status }, evidenceSemanticIds: ["race.pit-status"] } as RaceEventDraftV1);
-    const status = (current: unknown) => ({ "race.pit-status": current });
+    const pitId = game === "iracing" ? "race.on-pit-road" : "race.pit-status";
+    const draft = (eventKey: "pit-entry" | "pit-exit", status: string): RaceEventDraftV1 => ({ eventKey, payload: { status }, evidenceSemanticIds: [pitId] } as RaceEventDraftV1);
+    const status = (current: unknown) => ({ [pitId]: current });
     test(`${game} pit-entry: fires when pit-status changes from out to pit, then pit-exit on return, once each`, () => {
       const d = detector(triggerPitStops, game, {});
       expect(d.consume(status("out"))).toEqual([]);

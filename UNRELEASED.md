@@ -9,6 +9,7 @@
 - AI chats: larger, clearer text, a roomier message box, a one-line lap analysis bar that leaves more space for the conversation, starter questions in an empty chat, and time gained or lost per corner shown as a table in Replay and Compare.
 - The home page and each game's home are redesigned: they open on your latest session, show how far each sector was from your best, and add distance, new personal bests, 16 weeks of activity and, per game, your best laps and most-driven cars.
 - Add a macOS installation guide to the user documentation.
+- Race Engineer in iRacing now calls faster and slower classes around you, rain, debris, your pace-car row, time remaining, fuel to the finish, and when you are close to the incident limit.
 
 ### Fixes
 
@@ -24,6 +25,8 @@
 - Overlays and live pages no longer freeze while RaceIQ is busy with other work.
 - Assetto Corsa Competizione recordings no longer lose all opponent data when an update arrives while a frame is still being processed.
 - Live laps, fuel use and tire wear no longer lose data when the game sends fewer than 30 packets per second or RaceIQ is briefly busy.
+- Race Engineer in iRacing now calls the final lap when you start it, uses your class position, reads a slow-down penalty correctly instead of as a black flag, and stays quiet about engine warnings in the pits.
+- iRacing laps now use the fuel limit set by the session, and AI analysis reports your real incident count.
 
 ### Internal
 

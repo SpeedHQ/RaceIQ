@@ -49,6 +49,10 @@ const PLAYER_ROW_MULTICLASS_EVIDENCE = [
   "identity.player-car-index", "motion.position-x", "motion.position-z", "race.competitor.car-index",
   "race.competitor.in-pits", "race.competitor.car-class-id", "motion.competitor.position-x", "motion.competitor.position-z", "motion.yaw",
 ];
+const LAP_DISTANCE_MULTICLASS_EVIDENCE = [
+  "identity.player-car-index", "timing.lap-fraction", "timing.track-length", "race.competitor.car-index", "race.competitor.car-class-id",
+  "race.competitor.pit-status", "race.competitor.track-location", "timing.competitor.best-lap-time", "timing.competitor.lap-fraction",
+];
 const anonymousNeighbourGames: readonly GameId[] = ["ac-evo", "lmu"];
 
 const RACE_BASE: Values = {
@@ -350,7 +354,36 @@ const multiValues = (game: GameId, distance: number, rival: { classId?: string; 
     "race.competitor.pit-status": [inPits ? "in_pit" : "out"], "motion.competitor.position-x": [distance], "motion.competitor.position-z": [0],
   };
 };
+const lapDistanceValues = (offsetM: number, { classId = "LMP2", bestLap = 90 } = {}): Values => ({
+  "race.is-race-on": true, "identity.player-car-index": 3, "timing.lap-fraction": 0.5, "timing.track-length": 5_000,
+  "race.competitor.car-index": [3, 7], "race.competitor.car-class-id": ["GT3", classId],
+  "race.competitor.pit-status": ["out", "out"], "race.competitor.track-location": ["on-track", "on-track"],
+  "timing.competitor.best-lap-time": [100, bestLap],
+  "timing.competitor.lap-fraction": Array.from({ length: 8 }, (_, car) => car === 7 ? 0.5 + offsetM / 5_000 : 0),
+});
+const LAP_DISTANCE_CLOSERS: Closer[] = [
+  { name: "the player is spectating", context: { spectating: true } },
+  { name: "caution is active", context: { caution: true } },
+  { name: "session state is not 4", values: { "session.session-state": 3 } },
+  { name: "on pit road", values: { "race.on-pit-road": true } },
+  { name: "the player is off track", values: { "race.is-race-on": false } },
+];
+const lapDistanceMulticlassScenarios = (): Scenario[] => {
+  const steps = (offsets: number[], rival: Parameters<typeof lapDistanceValues>[1] = {}, closer: Partial<Closer> = {}): HandlerStep[] =>
+    offsets.map((offset, i) => ({
+      values: raceValues("iracing", { ...lapDistanceValues(offset, rival), ...closer.values }), sessionTimeMs: (i + 1) * 1_000, context: context(undefined, closer.context),
+    }));
+  const draft = (payload: object): EmittedDraft =>
+    ({ variant: "multiclass-traffic", subjectId: "7", payload: { competitorIndex: 7, ...payload }, evidenceSemanticIds: LAP_DISTANCE_MULTICLASS_EVIDENCE });
+  return [
+    { name: "calls a faster class behind once as it closes", steps: steps([-120, -95, -80]), emits: [[], ["multiclass-traffic"], []], drafts: [[], [draft({ behind: true, faster: true })], []] },
+    { name: "calls a slower class ahead once as it closes", steps: steps([120, 95, 80], { bestLap: 110 }), emits: [[], ["multiclass-traffic"], []], drafts: [[], [draft({})], []] },
+    { name: "silent for a same-class car at the same distance", steps: steps([-120, -95], { classId: "GT3" }), emits: [[], []] },
+    ...LAP_DISTANCE_CLOSERS.map((closer): Scenario => ({ name: `silent when ${closer.name}`, steps: steps([-120, -95], {}, closer), emits: [[], []] })),
+  ];
+};
 const multiclassScenarios = (game: GameId): Scenario[] => {
+  if (game === "iracing") return lapDistanceMulticlassScenarios();
   const steps = (distances: number[], rival: Parameters<typeof multiValues>[2] = {}): HandlerStep[] =>
     distances.map((distance, i) => plainStep(game, multiValues(game, distance, rival), (i + 1) * 1_000));
   const draft: EmittedDraft = { variant: "multiclass-traffic", subjectId: "7", payload: { competitorIndex: 7 }, evidenceSemanticIds: game === "lmu" ? PLAYER_ROW_MULTICLASS_EVIDENCE : MULTICLASS_EVIDENCE };
@@ -646,7 +679,6 @@ describe("opponents area: cells", () => {
       "ams2:proximity-spotter",
       "f1-2025:multiclass-traffic",
       "fm-2023:multiclass-traffic", "fm-2023:opponent-lap-completed", "fm-2023:proximity-spotter",
-      "iracing:multiclass-traffic",
     ]);
   });
 

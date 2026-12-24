@@ -38,7 +38,7 @@ describe("race-finished placement", () => {
   });
 
   test("iRacing finishes at the line crossing after the checkered session flag", () => {
-    const step = harness("iracing", { ...race, "session.session-flags": 0x4, "timing.lap-number": 20, "race.race-position": 2 });
+    const step = harness("iracing", { ...race, "session.session-flags": 0x4, "timing.lap-number": 20, "race.race-position": 9, "race.player-class-position": 2 });
     step(0);
     expect(keysOf(step(1, { "session.session-flags": 0x1 }), "SessionEndMessages")).toEqual([]);
     const events = step(2, { "session.session-flags": 0x1, "timing.lap-number": 21 }).filter((event) => event.family === "SessionEndMessages");
