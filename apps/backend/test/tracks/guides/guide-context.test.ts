@@ -9,7 +9,7 @@ initServerGameAdapters();
 describe("guide corner naming defers to meta", () => {
   test("Monaco: guide's own names give way to meta's", () => {
     const out = buildTrackGuideContext("Monaco", { slug: "monaco" });
-    expect(out).toContain("Piscine (14-15)"); expect(out).toContain("Fairmont Hairpin (6)");
+    expect(out).toContain("Piscine (13-16)"); expect(out).toContain("Fairmont Hairpin (6)");
     expect(out).not.toContain("Swimming Pool"); expect(out).not.toContain("Grand Hotel Hairpin");
   });
   test("Spa: accent/article drift resolves to the meta spelling", () => expect(buildTrackGuideContext("Spa", { slug: "spa" })).toContain("Les Fagnes"));
@@ -31,8 +31,8 @@ describe("guide corner naming defers to meta", () => {
     expect(buildTrackGuideContext("Wibble Speedway")).toBe(""); expect(guideCornerLabels("nonexistent-track")).toEqual([]);
   });
   test("meta merging two corners into one segment emits one bullet", () => {
-    const out = buildTrackGuideContext("Monaco", { slug: "monaco" });
-    expect(out.split("• Rascasse / Antony Noghès (18-19) [").length - 1).toBe(1);
+    const out = buildTrackGuideContext("Suzuka", { slug: "suzuka" });
+    expect(out.split("• Degner (8-9) [").length - 1).toBe(1);
   });
   test("every guide id resolves", () => expect(getAvailableTrackGuides().length).toBeGreaterThan(50));
 });
