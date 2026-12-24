@@ -26,6 +26,7 @@
     "./integrations/motec": "./integrations/motec.ts",
     "./racing/flag-sector-scope": "./racing/flag-sector-scope.ts",
     "./racing/fuel-calculator": "./racing/fuel-calculator.ts",
+    "./racing/laps/logbook": "./racing/laps/logbook.ts",
     "./racing/radio-callouts": "./racing/radio-callouts.ts",
     "./platform/http/route-schemas": "./platform/http/route-schemas.ts",
     "./platform/voice-chat/protocol": "./platform/voice-chat/protocol.ts",

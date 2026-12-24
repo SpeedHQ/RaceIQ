@@ -1,5 +1,7 @@
 ### Features
 
+- Tracks and Cars pages: see everything you have driven, latest first, with your best lap, progress, every lap on a chart and new tracks to try. The pages no longer show setup counts, Forza spec tables, car comparison, F1 team profiles or tyre temperature guides.
+- Track pages: switch between a venue's layouts from a menu beside the title.
 - Explain during onboarding that RaceIQ records telemetry automatically in its own format, so you can turn off MoTeC recording in your games to reduce PC load.
 - AI chats: hold a hands-free voice conversation in English, German, Spanish, French, Italian, Dutch or Portuguese, or play any reply aloud again, with speech processed on your computer and the speech model downloaded on first use.
 - AI chats: larger, clearer text, a roomier message box, a one-line lap analysis bar that leaves more space for the conversation, starter questions in an empty chat, and time gained or lost per corner shown as a table in Replay and Compare.

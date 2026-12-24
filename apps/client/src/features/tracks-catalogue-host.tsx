@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { TracksCatalogueProvider } from "@raceiq/tracks-catalogue/ui";
-import type { TracksCatalogueHost, TracksCatalogueOperations, CatalogueNavigate, TrackOutline, SectorBounds, SourcedTrackSectors, F125TrackCounts, AccSetupCounts, TrackLap, TrackBoundaries, TimeAttackRoutesResponse, TimeAttackRouteResponse, RoadChartIndex } from "@raceiq/tracks-catalogue/contracts";
+import type { TracksCatalogueHost, TracksCatalogueOperations, CatalogueNavigate, TrackOutline, SectorBounds, SourcedTrackSectors, TrackLap, TrackBoundaries, TimeAttackRoutesResponse, TimeAttackRouteResponse, RoadChartIndex } from "@raceiq/tracks-catalogue/contracts";
 import type { ResolvedTrackGuide } from "@raceiq/shared/racing/tracks/guide/types";
 import { AppInput } from "@/components/ui/AppInput";
 import { Button } from "@/components/ui/button";
@@ -50,8 +50,6 @@ interface GameInstallRpc {
 }
 
 const operations: TracksCatalogueOperations = {
-  f125Tracks: () => client.api["f1-25"].tracks.$get().then((r) => r.json() as unknown as F125TrackCounts[]),
-  accSetupCounts: () => client.api.acc["setup-counts"].$get().then((r) => r.json() as Promise<AccSetupCounts>),
   outline: (id, gameId) => client.api["track-outline"][":trackId"]
     .$get({ param: { trackId: encodeURIComponent(id) }, query: { gameId: gameId ?? undefined } })
     .then((r) => r.json() as unknown as TrackOutline),

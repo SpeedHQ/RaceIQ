@@ -34,8 +34,6 @@ export interface DrawTrackOptions {
 }
 export interface SectorBounds { s1End: number; s2End: number }
 export type SourcedTrackSectors = TrackSectors & { source?: string };
-export interface F125TrackCounts { trackId: string; setupCount: number; guideCount: number; guideUrl: string }
-export type AccSetupCounts = Record<string, number>;
 /** Consumed projection of the community catalogue; settings retain their domain type. */
 export interface CatalogueTune {
   id: string;
@@ -130,7 +128,6 @@ export type CatalogueSortableHeadProps = Omit<ComponentProps<"th">, "onClick" | 
 
 export type TracksCatalogueSimpleMessage =
   | "trackviewer_loading" | "trackviewer_search_placeholder" | "trackviewer_sort_label" | "label_laps"
-  | "trackviewer_with_outlines" | "trackviewer_without_outlines_suffix" | "trackviewer_no_tracks_matching" | "trackviewer_without_outlines_title"
   | "trackcard_lap_singular" | "pitwindow_laps" | "trackcard_no_outline" | "trackcard_setup_count" | "trackcard_setup_counts" | "trackcard_guide_count" | "trackcard_guide_counts"
   | "trackdetailroute_not_found" | "track_detail_race" | "track_detail_quali" | "common_back" | "track_detail_info_tab" | "track_detail_3d_tab" | "track_detail_guides_tab" | "track_detail_setup_tab" | "trackdetail_debug_tab"
   | "trackinfo_source_curated" | "trackinfo_source_auto" | "trackinfo_length" | "trackinfo_turns" | "trackinfo_official_layout_data" | "trackinfo_pit_speed" | "trackinfo_max_cars" | "trackinfo_straights" | "trackinfo_rain_racing" | "trackinfo_night_racing"
@@ -157,7 +154,7 @@ export type TracksCatalogueSimpleMessage =
   | "track_free_roam_tab_time_attack" | "time_attack_col_runs" | "time_attack_route_not_found" | "time_attack_gate_start" | "trackviewer_tab_sprints" | "trackviewer_free_roam_interactive" | "trackviewer_recording_singular" | "trackviewer_recordings" | "trackviewer_tab_circuits" | "trackviewer_free_roam" | "trackviewer_free_roam_open" | "common_finish" | "time_attack_col_corners" | "time_attack_legs" | "time_attack_col_leg" | "time_attack_col_distance_m" | "time_attack_col_longest_straight_m" | "time_attack_col_position_m"
   | "trackdetail_pace_over_time" | "trackdetail_since_first_session" | "trackdetail_per_session" | "trackdetail_vs_first_session" | "trackdetail_show_source_laps" | "trackdetail_lap_spread" | "trackdetail_lap_spread_caption" | "trackdetail_sector_spread" | "trackdetail_sector_spread_caption" | "trackdetail_best_by_lap_number" | "trackdetail_best_by_lap_number_caption"
   | "trackdetail_gap_to_best" | "trackdetail_left_on_table" | "trackdetail_left_on_table_tooltip" | "trackdetail_consistency_tooltip" | "trackdetail_all_session_types"
-  | "trackdetail_no_session" | "trackdetail_all_tyres" | "label_tires" | "trackfocus_consistency" | "label_sessions" | "label_lap" | "common_unknown";
+  | "trackdetail_no_session" | "trackdetail_all_tyres" | "label_tires" | "trackfocus_consistency" | "label_sessions" | "label_lap" | "common_unknown" | "track_layout_label";
 export type TracksCatalogueMessages = { [K in TracksCatalogueSimpleMessage]: () => string } & {
   trackdetail_map_alt: (input: { track: string; variant: string }) => string;
   trackinfo_sections: (input: { n: string }) => string;
@@ -176,8 +173,6 @@ export interface RoadChartIndex {
 }
 
 export interface TracksCatalogueOperations {
-  f125Tracks: () => Promise<F125TrackCounts[]>;
-  accSetupCounts: () => Promise<AccSetupCounts>;
   outline: (id: string, gameId?: GameId) => Promise<TrackOutline>;
   sectors: (id: string, gameId?: GameId) => Promise<SourcedTrackSectors | null>;
   sectorBounds: (id: string, gameId?: GameId) => Promise<SectorBounds | null>;

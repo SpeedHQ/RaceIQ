@@ -13,6 +13,9 @@ interface DashboardCar {
   specs?: { imageUrl?: string | null; pi?: number } | null;
 }
 
+/** Crop a studio shot to its car band and fade its backdrop's edges into the card. */
+export const STUDIO_CAR_IMAGE_CLASS = "object-cover object-[50%_52%] [mask-image:linear-gradient(to_right,transparent,black_35%),linear-gradient(to_bottom,black_75%,transparent)] [mask-composite:intersect]";
+
 /** The catalog car a dashboard card shows, matched by the recorded car id. */
 export function useDashboardCar(gameId: GameId | null | undefined, carId: string | null | undefined, enabled: boolean): DashboardCar | undefined {
   const { data: cars } = useDashboardCars(gameId, enabled && gameId !== "ac-evo");
