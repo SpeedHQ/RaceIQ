@@ -201,6 +201,9 @@
   --compass-north: var(--color-red-500);
   --compass-marker: var(--color-slate-400);
   --lap-record: var(--color-purple-400);
+  --session-stage-practice: var(--color-cyan-400);
+  --session-stage-qualifying: var(--color-purple-400);
+  --session-stage-race: var(--color-orange-400);
   --lap-pace-best: var(--color-purple-500);
   --lap-pace-average: var(--color-amber-400);
   --lap-pace-on-target: var(--color-emerald-400);

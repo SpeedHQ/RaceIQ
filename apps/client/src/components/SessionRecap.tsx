@@ -115,6 +115,31 @@ function formatDuration(sec: number): string {
   const min = totalMin % 60;
   return `${h}h ${min}m`;
 }
+function compactTrackPoints(outlineData: TrackOutlineData | undefined, padding: number): { points: { x: number; z: number }[]; viewBox: string } | null {
+  const points = (Array.isArray(outlineData) ? outlineData : outlineData?.points ?? []).filter(
+    (point) => Number.isFinite(point.x) && Number.isFinite(point.z),
+  );
+  if (points.length < 3) return null;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const point of points) {
+    minX = Math.min(minX, point.x); maxX = Math.max(maxX, point.x);
+    minZ = Math.min(minZ, point.z); maxZ = Math.max(maxZ, point.z);
+  }
+  if (maxX <= minX || maxZ <= minZ) return null;
+  const pad = Math.max(maxX - minX, maxZ - minZ) * padding;
+  return { points, viewBox: `${minX - pad} ${minZ - pad} ${maxX - minX + pad * 2} ${maxZ - minZ + pad * 2}` };
+}
+
+export function CompactTrackOutline({ outlineData, className = "h-12 w-16 shrink-0 text-app-text", padding = 0 }: { outlineData?: TrackOutlineData; className?: string; padding?: number }) {
+  const track = compactTrackPoints(outlineData, padding);
+  if (!track) return null;
+  return (
+    <svg aria-hidden="true" viewBox={track.viewBox} preserveAspectRatio="xMidYMid meet" className={`overflow-visible ${className}`}>
+      <polyline points={track.points.map((point) => `${point.x},${point.z}`).join(" ")} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
 function Sparkline({ laps }: { laps: SessionRecapDto["sparkline"] }) {
   if (laps.length < 2) return null;
   const width = 240,

@@ -2,6 +2,7 @@ import type { LapMeta, RacingIdentityFields, SessionMeta } from "@raceiq/shared/
 import type { LapSortKey, SessionsActivity, SessionsTab, SortDir, SortKey } from "./types";
 import type { SessionNames } from "../contracts";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
+import { hasRecordedLaps, type SessionEvent } from "./events";
 
 export const PAGE_SIZE = 25;
 
@@ -72,10 +73,8 @@ export function sortSessionRows(rows: SessionRow[], sortKey: SortKey, sortDir: S
     switch (sortKey) {
       case "date": valueA = parseUtcTimestamp(rowCreatedAt(a)).getTime(); valueB = parseUtcTimestamp(rowCreatedAt(b)).getTime(); break;
       case "track": valueA = rowTrackName(a, names); valueB = rowTrackName(b, names); break;
-      case "car": valueA = sessionCarName(a.session, names); valueB = sessionCarName(b.session, names); break;
       case "laps": valueA = rowLapCount(a); valueB = rowLapCount(b); break;
       case "best": valueA = rowBestTime(a); valueB = rowBestTime(b); break;
-      case "type": valueA = rowType(a); valueB = rowType(b); break;
       case "result": {
         const positionA = a.kind === "session" ? a.session.finishingPosition : null;
         const positionB = b.kind === "session" ? b.session.finishingPosition : null;
@@ -117,6 +116,28 @@ export function filterSessionRows(rows: SessionRow[], search: string, tab: Sessi
   });
 }
 
+export function isEmptySessionRow(row: SessionRow, lapsBySession: ReadonlyMap<number, readonly LapMeta[]>): boolean {
+  return row.kind === "session" && row.session.processing.state === "ready" && !hasRecordedLaps(row.session, lapsBySession.get(row.session.id));
+}
+
+/** The Events view lists events, plus AC EVO free-roam runs, which belong to no event. */
+export type SessionListItem = { kind: "event"; event: SessionEvent } | Extract<SessionRow, { kind: "run" }>;
+
+/** An event is listed when any of its recordings passed the row filters, so filtering never splits an event. */
+export function buildEventItems(events: readonly SessionEvent[], filteredRows: readonly SessionRow[]): SessionListItem[] {
+  const listedSessions = new Set<number>();
+  const items: SessionListItem[] = [];
+  for (const row of filteredRows) {
+    if (row.kind === "run") items.push(row);
+    else listedSessions.add(row.session.id);
+  }
+  for (const event of events) if (event.sessions.some((session) => listedSessions.has(session.id))) items.push({ kind: "event", event });
+  const newestFirst = (a: SessionListItem, b: SessionListItem) => itemStartedAt(b) - itemStartedAt(a) || itemId(b) - itemId(a);
+  return items.sort(newestFirst);
+}
+
+const itemId = (item: SessionListItem) => item.kind === "event" ? item.event.id : item.lap.id;
+const itemStartedAt = (item: SessionListItem) => parseUtcTimestamp(item.kind === "event" ? item.event.sessions[0]!.createdAt : item.lap.createdAt).getTime();
 export function paginateSessions<T>(rows: T[], page: number, pageSize = PAGE_SIZE): { items: T[]; totalPages: number } {
   return { items: rows.slice(page * pageSize, (page + 1) * pageSize), totalPages: Math.max(1, Math.ceil(rows.length / pageSize)) };
 }
@@ -142,4 +163,9 @@ export function selectionIncludesMotec(selection: { lapIds?: readonly number[]; 
   const lapIds = new Set(selection.lapIds ?? []);
   for (const lap of laps) if (lapIds.has(lap.id)) sessionIds.add(lap.sessionId);
   return sessions.some((session) => sessionIds.has(session.id) && session.source === "motec");
+}
+
+export function lapGap(time: number, best: number): string {
+  if (time <= 0 || best <= 0) return "–";
+  return `${time < best ? "−" : "+"}${Math.abs(time - best).toFixed(3)}`;
 }
