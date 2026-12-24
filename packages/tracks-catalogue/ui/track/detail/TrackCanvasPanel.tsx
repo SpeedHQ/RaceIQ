@@ -1,4 +1,6 @@
 import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from "react";
+import type { GameId } from "@raceiq/shared/games/ids";
+import { formatTrackLengthKm } from "../format-track-length";
 import { useTracksCatalogueHost } from "../../host";
 import type { Point, TrackInfo, TrackSectors } from "../../../contracts/types";
 import { InlineTrackMap } from "../InlineTrackMap";
@@ -7,6 +9,7 @@ type Pan = { x: number; z: number };
 type DragState = { startX: number; startY: number; startPanX: number; startPanZ: number };
 interface TrackCanvasPanelProps {
   track: TrackInfo;
+  gameId?: GameId | null;
   outline: Point[] | null;
   canvasRef: RefObject<HTMLCanvasElement | null>;
   dragging: MutableRefObject<DragState | null>;
@@ -20,11 +23,15 @@ interface TrackCanvasPanelProps {
   setMapDisplayMode: Dispatch<SetStateAction<"segments" | "sectors">>;
   corners: TrackSectors["segments"];
   straights: TrackSectors["segments"];
+  racingLineMode: "off" | "game" | "generated";
+  setRacingLineMode: (mode: "off" | "game" | "generated") => void;
+  hasRacingLine: boolean;
+  hasRacingLineChoice: boolean;
 }
 
 export function TrackCanvasPanel(props: TrackCanvasPanelProps) {
   const { Button, m, parseUtcTimestamp } = useTracksCatalogueHost();
-  const { track, outline, canvasRef, dragging, pan, setPan, zoom, setZoom, sectorBounds, displaySectors, mapDisplayMode, setMapDisplayMode, corners, straights } = props;
+  const { track, outline, canvasRef, dragging, pan, setPan, zoom, setZoom, sectorBounds, displaySectors, mapDisplayMode, setMapDisplayMode, corners, straights, racingLineMode, setRacingLineMode, hasRacingLine, hasRacingLineChoice } = props;
   return (
     <div className="relative h-[260px] min-w-0 shrink-0 rounded-lg border border-app-border bg-app-bg @3xl/workspace:min-h-0 @3xl/workspace:h-auto @3xl/workspace:flex-1">
       {outline ? (
@@ -98,11 +105,45 @@ export function TrackCanvasPanel(props: TrackCanvasPanelProps) {
               </Button>
             </>
           )}
+          {hasRacingLine && (
+            <>
+              <div className="h-px" />
+              <Button
+                type="button"
+                data-track-racing-line-toggle
+                aria-pressed={racingLineMode !== "off"}
+                onClick={() => setRacingLineMode(racingLineMode === "off" ? "game" : "off")}
+                className={`px-1.5 py-1 text-app-micro font-mono rounded border transition-colors ${
+                  racingLineMode !== "off" ? "map-sectors-active" : "bg-app-surface-alt/80 border-app-border-input text-app-text-secondary hover:text-app-text"
+                }`}
+              >
+                {m.trackdetail_racing_line()}
+              </Button>
+              {hasRacingLineChoice && racingLineMode !== "off" && (
+                <div className="flex flex-col items-end gap-1">
+                  {(["game", "generated"] as const).map((source) => (
+                    <Button
+                      key={source}
+                      type="button"
+                      data-track-racing-line-source={source}
+                      aria-pressed={racingLineMode === source}
+                      onClick={() => setRacingLineMode(source)}
+                      className={`px-1.5 py-1 text-app-micro font-mono rounded border transition-colors ${
+                        racingLineMode === source ? "map-sectors-active" : "bg-app-surface-alt/80 border-app-border-input text-app-text-secondary hover:text-app-text"
+                      }`}
+                    >
+                      {source === "game" ? m.trackdetail_racing_line_game() : m.trackdetail_racing_line_generated()}
+                    </Button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
         </div>
       )}
       {/* Track info overlay — bottom left */}
       <div className="absolute bottom-2 left-2 flex items-center gap-2.5 text-app-caption font-mono text-app-text-dim bg-app-surface/70 backdrop-blur-sm rounded px-2 py-1 pointer-events-none">
-        {track.lengthKm > 0 && <span>{track.lengthKm} km</span>}
+        {track.lengthKm > 0 && <span>{formatTrackLengthKm(track.lengthKm, props.gameId)} km</span>}
         {corners.length > 0 && (
           <>
             <span className="text-app-text-dim/40">·</span>

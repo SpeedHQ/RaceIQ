@@ -36,14 +36,9 @@ jobs:
       version: ${{ steps.bump.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
-
-      - name: Install workspace dependencies
-        run: bun install --frozen-lockfile --ignore-scripts
+          bun-version: 1.5.0
 
       - name: Compute new version
         id: bump
@@ -51,24 +46,37 @@ jobs:
           RELEASE_BUMP: ${{ inputs.bump }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-        run: bun scripts/ci/compute-release-version.ts
+        run: bun packages/tooling-release/src/ci/compute-release-version.ts
 
   build-windows:
     timeout-minutes: 30
     if: github.event_name == 'workflow_dispatch'
     needs: compute-version
     runs-on: windows-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - name: Set version in package.json
-        run: bun scripts/ci/update-release-version.ts "${{ needs.compute-version.outputs.version }}"
+        run: bun packages/tooling/ci/update-release-version.ts "${{ needs.compute-version.outputs.version }}"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
+      - name: Set fixture cache path
+        shell: bash
+        run: echo "RACEIQ_FIXTURES_CACHE=$RUNNER_TEMP/raceiq-fixtures" >> "$GITHUB_ENV"
+      - name: Cache remote fixtures
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/raceiq-fixtures
+          key: raceiq-fixtures-iracing-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
+          restore-keys: raceiq-fixtures-iracing-${{ runner.os }}-
+      - name: Pull database upgrade fixtures
+        run: bun packages/test-support/src/data/pull-fixtures-for.ts apps/backend/test/db/database-path.test.ts
       - name: Verify database upgrade startup
         env:
           RACEIQ_DB_UPGRADE_TESTS: "1"
@@ -78,13 +86,13 @@ jobs:
         run: bun packages/tooling-release/src/release/generate-release-note.ts "${{ needs.compute-version.outputs.version }}"
 
       - name: Build client
-        run: bun scripts/ci/workflow-ops.ts release-client
+        run: bun packages/tooling/ci/workflow-ops.ts release-client
 
       - name: Prepare dist
-        run: bun scripts/ci/workflow-ops.ts prepare-dist
+        run: bun packages/tooling/ci/workflow-ops.ts prepare-dist
 
       - name: Copy client assets
-        run: bun scripts/ci/workflow-ops.ts copy-client
+        run: bun packages/tooling/ci/workflow-ops.ts copy-client
 
       - name: Copy shared data
         run: bun packages/tooling-build/src/build/copy-shared-data.ts
@@ -95,16 +103,16 @@ jobs:
         run: bun packages/tooling-build/src/build/compile-release.ts "${{ needs.compute-version.outputs.version }}"
 
       - name: Patch PE version info (ProductName)
-        run: bun scripts/ci/workflow-ops.ts patch-pe
+        run: bun packages/tooling/ci/workflow-ops.ts patch-pe
 
       - name: Copy native addons
-        run: bun scripts/ci/workflow-ops.ts copy-addon
+        run: bun packages/tooling/ci/workflow-ops.ts copy-addon
 
 
       - name: Smoke test server startup
-        run: bun scripts/ci/workflow-ops.ts smoke-server
+        run: bun packages/tooling/ci/workflow-ops.ts smoke-server
       - name: Install Inno Setup
-        run: bun scripts/ci/workflow-ops.ts install-inno
+        run: bun packages/tooling/ci/workflow-ops.ts install-inno
 
       - name: Build installer
         shell: cmd
@@ -133,26 +141,48 @@ jobs:
       - name: Summarize release test mode
         env:
           SKIP_TESTS: ${{ inputs.skip_tests }}
-        run: bun scripts/ci/workflow-ops.ts release-summary
+        run: bun packages/tooling/ci/workflow-ops.ts release-summary
+
+      # RaceIQ Desktop is a separate Windows release. It wraps the same server build, so it runs
+      # after the standalone artifacts above are uploaded (its build regenerates dist/).
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Windows desktop app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: bun run desktop:build
+
+      - name: Collect desktop installer
+        run: bun packages/tooling/desktop/collect-artifacts.ts "${{ needs.compute-version.outputs.version }}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: raceiq-v${{ needs.compute-version.outputs.version }}-desktop-setup
+          path: |
+            raceiq-desktop-windows-x64-setup.exe
+            raceiq-desktop-windows-x64-setup.exe.sig
+          if-no-files-found: error
 
   build-linux:
     if: github.event_name == 'workflow_dispatch'
     needs: compute-version
     runs-on: ubuntu-22.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - name: Set package version
-        run: bun scripts/ci/update-release-version.ts "${{ needs.compute-version.outputs.version }}"
+        run: bun packages/tooling/ci/update-release-version.ts "${{ needs.compute-version.outputs.version }}"
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Install zsyncmake
         run: sudo apt-get update && sudo apt-get install --no-install-recommends -y zsync
+      # Without --env-file, Bun loads .env.development and bakes development feature flags into the server.
       - name: Build Linux server and client
-        run: bun run build
+        run: bun --env-file=.env.production run build
       - name: Optimize packaged images
         run: bun packages/tooling-build/src/build/optimize-client-images.ts
       - name: Build AppImage
@@ -161,17 +191,17 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          bun scripts/ci/smoke-appimage.ts "$PWD/RaceIQ-v${{ needs.compute-version.outputs.version }}-linux-x86_64.AppImage" 2>&1 | tee "$RUNNER_TEMP/appimage-smoke.log"
+          bun packages/tooling/ci/smoke-appimage.ts "$PWD/RaceIQ-v${{ needs.compute-version.outputs.version }}-linux-x86_64.AppImage" 2>&1 | tee "$RUNNER_TEMP/appimage-smoke.log"
       - name: Extract AppImage
         run: |
           mkdir -p "$RUNNER_TEMP/appimage"
           cd "$RUNNER_TEMP/appimage"
           "$GITHUB_WORKSPACE/RaceIQ-v${{ needs.compute-version.outputs.version }}-linux-x86_64.AppImage" --appimage-extract
       - name: Install Chromium
-        working-directory: playwright
+        working-directory: apps/e2e
         run: bunx playwright install --with-deps chromium
       - name: Run packaged fresh-install browser flow
-        working-directory: playwright
+        working-directory: apps/e2e
         env:
           E2E_SERVER_MODE: compiled
           PW_SERVER_SET: fresh
@@ -190,7 +220,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: raceiq-appimage-verification
-          path: playwright/test-results/
+          path: apps/e2e/test-results/
           if-no-files-found: ignore
           retention-days: 14
       - name: Upload AppImage
@@ -202,6 +232,100 @@ jobs:
             RaceIQ-v${{ needs.compute-version.outputs.version }}-linux-x86_64.AppImage.zsync
           if-no-files-found: error
           retention-days: 14
+      # RaceIQ Desktop wraps the same server build; its build regenerates dist/, so it runs after the standalone AppImage is uploaded.
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install desktop build dependencies
+        run: sudo apt-get install --no-install-recommends -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf
+      - name: Build Linux desktop app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: bun run desktop:build
+      - name: Collect desktop AppImage
+        run: bun packages/tooling/desktop/collect-artifacts.ts "${{ needs.compute-version.outputs.version }}"
+      - name: Upload desktop AppImage
+        uses: actions/upload-artifact@v7
+        with:
+          name: raceiq-v${{ needs.compute-version.outputs.version }}-desktop-linux
+          path: |
+            raceiq-desktop-linux-x86_64.AppImage
+            raceiq-desktop-linux-x86_64.AppImage.sig
+          if-no-files-found: error
+          retention-days: 14
+
+  build-macos:
+    if: github.event_name == 'workflow_dispatch'
+    needs: compute-version
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      VERSION: ${{ needs.compute-version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set package version
+        run: bun packages/tooling/ci/update-release-version.ts "$VERSION"
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Build, sign and notarize macOS app
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: bun run desktop:build
+      - name: Verify signature and notarization
+        working-directory: apps/desktop/src-tauri/target/release/bundle/macos
+        run: |
+          codesign --verify --deep --strict --verbose=2 RaceIQ.app
+          xcrun stapler validate RaceIQ.app
+          spctl --assess --type execute --verbose=2 RaceIQ.app
+      # The desktop build leaves the signed standalone server in dist/.
+      - name: Notarize and package standalone server
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          codesign --verify --strict --verbose=2 dist/raceiq
+          ditto -c -k dist "$RUNNER_TEMP/raceiq-server.zip"
+          status=$(xcrun notarytool submit "$RUNNER_TEMP/raceiq-server.zip" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait --output-format json | jq -r .status)
+          if [ "$status" != "Accepted" ]; then
+            echo "Standalone server notarization status: $status" >&2
+            exit 1
+          fi
+          tar -C dist -czf "RaceIQ-Server-v$VERSION-macos-arm64.tar.gz" .
+      - name: Smoke standalone server
+        run: bun packages/tooling/ci/workflow-ops.ts smoke-server
+      - name: Collect release artifacts
+        run: bun packages/tooling/desktop/collect-artifacts.ts "$VERSION"
+      - name: Upload macOS app
+        uses: actions/upload-artifact@v7
+        with:
+          name: raceiq-v${{ needs.compute-version.outputs.version }}-macos
+          path: |
+            RaceIQ-v${{ needs.compute-version.outputs.version }}-macos-arm64.zip
+            RaceIQ-v${{ needs.compute-version.outputs.version }}-macos-arm64.app.tar.gz
+            RaceIQ-v${{ needs.compute-version.outputs.version }}-macos-arm64.app.tar.gz.sig
+            RaceIQ-Server-v${{ needs.compute-version.outputs.version }}-macos-arm64.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+      # Rebuilds the bundle as an unsigned v0.0.1 app, so it runs after the release artifacts are collected.
+      - name: Build old app for the update smoke
+        run: |
+          bun packages/tooling/ci/update-release-version.ts 0.0.1
+          bun run desktop:build --config '{"plugins":{"updater":{"endpoints":["http://127.0.0.1:47821/latest.json"],"dangerousInsecureTransportProtocol":true}}}'
+          mv apps/desktop/src-tauri/target/release/bundle/macos/RaceIQ.app "$RUNNER_TEMP/RaceIQ-old.app"
+      - name: Update old app to this release in place
+        run: bun packages/tooling/ci/macos-update-smoke.ts "$RUNNER_TEMP/RaceIQ-old.app" "RaceIQ-v$VERSION-macos-arm64.app.tar.gz" "$VERSION"
 
 
   upgrade-smoke:
@@ -214,7 +338,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - name: Verify release-to-main upgrade in Ubuntu Docker
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -225,7 +349,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: source-upgrade-smoke
-          path: playwright/test-results/source-upgrade/
+          path: apps/e2e/test-results/source-upgrade/
           if-no-files-found: ignore
           retention-days: 14
 
@@ -238,14 +362,14 @@ jobs:
       hardware-webgpu: false
   draft-release:
     timeout-minutes: 30
-    if: ${{ always() && github.event_name == 'workflow_dispatch' && needs.compute-version.result == 'success' && needs.build-windows.result == 'success' && needs.build-linux.result == 'success' && needs.upgrade-smoke.result == 'success' && (needs.playwright-test.result == 'success' || needs.playwright-test.result == 'skipped') }}
-    needs: [compute-version, build-windows, build-linux, upgrade-smoke, playwright-test]
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && needs.compute-version.result == 'success' && needs.build-windows.result == 'success' && needs.build-linux.result == 'success' && needs.build-macos.result == 'success' && needs.upgrade-smoke.result == 'success' && (needs.playwright-test.result == 'success' || needs.playwright-test.result == 'skipped') }}
+    needs: [compute-version, build-windows, build-linux, build-macos, upgrade-smoke, playwright-test]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
@@ -256,7 +380,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: v${{ needs.compute-version.outputs.version }}
           REPO: ${{ github.repository }}
-        run: bun scripts/ci/delete-draft-release.ts
+        run: bun packages/tooling/ci/delete-draft-release.ts
+
+      - name: Write desktop updater manifest
+        run: bun packages/tooling/desktop/updater-manifest.ts "${{ needs.compute-version.outputs.version }}" "https://github.com/${{ github.repository }}/releases/download/v${{ needs.compute-version.outputs.version }}" artifacts
 
       - name: Create draft release
         uses: softprops/action-gh-release@v3
@@ -267,6 +394,12 @@ jobs:
             artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-setup/RaceIQ-Setup-v${{ needs.compute-version.outputs.version }}.exe
             artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-appimage/RaceIQ-v${{ needs.compute-version.outputs.version }}-linux-x86_64.AppImage
             artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-appimage/RaceIQ-v${{ needs.compute-version.outputs.version }}-linux-x86_64.AppImage.zsync
+            artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-desktop-setup/raceiq-desktop-windows-x64-setup.exe
+            artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-desktop-linux/raceiq-desktop-linux-x86_64.AppImage
+            artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-macos/RaceIQ-v${{ needs.compute-version.outputs.version }}-macos-arm64.zip
+            artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-macos/RaceIQ-v${{ needs.compute-version.outputs.version }}-macos-arm64.app.tar.gz
+            artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-macos/RaceIQ-Server-v${{ needs.compute-version.outputs.version }}-macos-arm64.tar.gz
+            artifacts/latest.json
           fail_on_unmatched_files: true
           body_path: artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-release-note/releasenote.md
           draft: true
@@ -274,7 +407,7 @@ jobs:
   # --- Triggered when draft is published: commit version bump + tag ---
   finalize:
     timeout-minutes: 30
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v') && !startsWith(github.event.release.tag_name, 'voice-pack-')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -282,7 +415,7 @@ jobs:
           ref: main
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
 
       - name: Install workspace dependencies
         run: bun install --frozen-lockfile --ignore-scripts
@@ -292,7 +425,7 @@ jobs:
         run: bun packages/tooling-release/src/release/rollover-changelog.ts "${{ github.event.release.tag_name }}" "${{ github.event.release.published_at }}"
 
       - name: Update version in package.json
-        run: bun scripts/ci/update-release-version.ts "${{ github.event.release.tag_name }}"
+        run: bun packages/tooling/ci/update-release-version.ts "${{ github.event.release.tag_name }}"
       - name: Regenerate telemetry catalog
         run: bun run telemetry:catalog
 

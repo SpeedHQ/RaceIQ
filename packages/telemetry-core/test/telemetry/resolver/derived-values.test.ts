@@ -31,7 +31,7 @@ describe("compiled telemetry resolver derived values", () => {
       },
     });
   });
-  test("derives AC Evo lap fraction with kilometre track length conversion", () => {
+  test("reads AC Evo lap fraction from the normalized car position", () => {
     const resolver = compileTelemetryResolver<{
       packet: TelemetryPacket;
       nativeValues: Record<string, unknown>;
@@ -42,8 +42,8 @@ describe("compiled telemetry resolver derived values", () => {
     const slot = resolver.slot("timing.lap-fraction");
     const frame = resolver.createFrameView(
       {
-        packet: packet("ac-evo", { DistanceTraveled: 7_500 }),
-        nativeValues: { "acEvo.lapLengthKm": 5 },
+        packet: packet("ac-evo", {}),
+        nativeValues: { "acEvo.normalizedCarPosition": 0.5 },
       },
       { timestamp: { domain: "session", milliseconds: 1_000 }, updateSequence: BigInt(1_000) },
     );

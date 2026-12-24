@@ -18,7 +18,7 @@
  * for the game, or `applyIntents` clamps it to a safe no-op.
  */
 import type { GameId } from "@raceiq/shared/games/ids";
-import type { TuneIntent, TuneMagnitude } from "@raceiq/backend-core/ai/schemas";
+import type { TuneIntent, TuneMagnitude } from "@raceiq/game-sdk/ai/schemas";
 import type { Balance, Phase, SpeedBand, TuneSymptoms } from "@raceiq/backend-core/ai/tune-symptoms";
 
 interface RecommendOptions {

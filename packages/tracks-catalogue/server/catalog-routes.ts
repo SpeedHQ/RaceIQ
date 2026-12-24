@@ -1,25 +1,37 @@
 import { ams2TrackCatalog, getAMS2CatalogTrack, getAMS2TrackLength, getAMS2DisplayTrackName, getAMS2SharedTrackName, injectDiscoveredAMS2Identity } from "@raceiq/game-ams2-metadata/index";
-import { getTrackBoundariesById } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { TrackIdParamSchema, GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
 import { getLapCountsByTrack } from "@raceiq/backend-core/db/track-queries";
-import { getTrackLengthMetersById, getTrackOutlineById, hasRecordedOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
-import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta";
-import { loadSharedOutline } from "@raceiq/shared/racing/tracks/geometry/shared";
+import { countTimeAttackRuns } from "@raceiq/db/time-attack-queries";
+import { getTrackLengthMeters } from "@raceiq/backend-core/tracks/info";
 import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
 import { fmTrackCatalog } from "@raceiq/game-fm-2023-metadata/racing/tracks/catalogs/fm";
 import { getF1Tracks } from "@raceiq/game-f1-2025-metadata/racing/tracks/catalogs/f1";
 import { getAccTracks } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc";
-import { getAcEvoTracks, getAcEvoTrackName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
+import { AC_EVO_FREE_ROAM_MAPS, getAcEvoTracks, getAcEvoTrackName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { getLMUTrack, getLMUTrackByAssetName, lmuTrackCatalog } from "@raceiq/game-lmu-metadata/catalog";
+import { getLMUTrackOutline } from "@raceiq/game-lmu-metadata/track-boundaries";
 import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
-import { tryGetServerGame } from "@raceiq/backend-core/games/registry";
-import { listDiscoveredTracks } from "@raceiq/backend-core/db/discovered-tracks";
+import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
+import { listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
 import { computeOutlineLength, resolveTrackOutline } from "./support";
+import { getTrackGeometry } from "./track-geometry";
 import { getIRacingTrack, getAllIRacingTracks } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing";
+
+const lmuMapVersions = new Map<string, string>();
+
+function lmuMapUrl(boundariesSvg: string): string {
+  let version = lmuMapVersions.get(boundariesSvg);
+  if (version === undefined) {
+    const file = resolve(gameAssetsDir("lmu"), boundariesSvg);
+    version = existsSync(file) ? Bun.hash(readFileSync(file)).toString(36) : "missing";
+    lmuMapVersions.set(boundariesSvg, version);
+  }
+  return `/api/lmu-assets/tracks/${encodeURIComponent(boundariesSvg.split("/").pop()!)}?v=${version}`;
+}
 
 
 export const trackCatalogInfoRoutes = new Hono()
@@ -28,6 +40,14 @@ export const trackCatalogInfoRoutes = new Hono()
     if (!track) return c.json({ error: "LMU track asset not found" }, 404);
     const file = resolve(gameAssetsDir("lmu"), track.boundariesSvg);
     if (!existsSync(file)) return c.json({ error: "LMU track asset not found" }, 404);
+    return new Response(readFileSync(file), {
+      headers: { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=31536000, immutable" },
+    });
+  })
+  .get("/api/ac-evo-assets/free-roam/:asset", (c) => {
+    const map = AC_EVO_FREE_ROAM_MAPS.find((entry) => entry.mapSvg === `free-roam/${c.req.param("asset")}`);
+    const file = map && resolve(gameAssetsDir("ac-evo"), map.mapSvg);
+    if (!file || !existsSync(file)) return c.json({ error: "AC Evo free-roam map not found" }, 404);
     return new Response(readFileSync(file), {
       headers: { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=31536000, immutable" },
     });
@@ -94,7 +114,7 @@ export const trackCatalogRoutes = new Hono()
         const lapCounts = await getLapCountsByTrack("f1-2025");
         const tracks = Array.from(f1Tracks.entries()).map(([id, info]) => {
           const trackId = String(id);
-          const hasBundled = !!getTrackOutlineById(trackId, "f1-2025", info.commonTrackName);
+          const hasBundled = !!getTrackGeometry("f1-2025")?.outline(trackId, { sharedName: info.commonTrackName });
           return {
             id: trackId,
             name: info.name,
@@ -118,7 +138,7 @@ export const trackCatalogRoutes = new Hono()
         const lapCounts = await getLapCountsByTrack("acc");
         const tracks = Array.from(accTracks.entries()).map(([id, info]) => {
           const trackId = String(id);
-          const outline = getTrackOutlineById(trackId, "acc", info.commonTrackName ?? undefined);
+          const outline = getTrackGeometry("acc")?.outline(trackId, { sharedName: info.commonTrackName ?? undefined }) ?? null;
           const hasBundled = !!outline;
           return {
             id: trackId,
@@ -139,7 +159,10 @@ export const trackCatalogRoutes = new Hono()
 
       if (gameId === "ac-evo") {
         const lapCounts = await getLapCountsByTrack("ac-evo");
-        const tracks = await Promise.all(Array.from(getAcEvoTracks().entries()).map(async ([id, info]) => {
+        // A live free-roam session registers its world as a discovered track; list it once, as the road map below.
+        const freeRoamIds = new Set(AC_EVO_FREE_ROAM_MAPS.map((map) => map.id));
+        const circuits = Array.from(getAcEvoTracks().entries()).filter(([id]) => !freeRoamIds.has(id));
+        const tracks = await Promise.all(circuits.map(async ([id, info]) => {
           const outline = await resolveTrackOutline(id, "ac-evo");
           return {
             id,
@@ -147,15 +170,34 @@ export const trackCatalogRoutes = new Hono()
             location: "",
             country: "",
             variant: info.variant,
-            lengthKm: Math.round((getTrackLengthMetersById(id, "ac-evo", info.commonTrackName || undefined) ?? 0) / 10) / 100,
+            lengthKm: Math.round((getTrackLengthMeters("ac-evo", id, info.commonTrackName || undefined) ?? 0) / 10) / 100,
             hasOutline: !!outline?.points.length,
             outlineSource: outline?.points.length ? outline.source : null,
             createdAt: null,
             lapCount: lapCounts.get(id) ?? 0,
           };
         }));
+        // Free-roam worlds have no laps or circuit outline; their detail page is the road map.
+        const freeRoam = await Promise.all(AC_EVO_FREE_ROAM_MAPS.map(async (map) => ({
+          id: map.id,
+          name: map.name,
+          location: "",
+          country: "",
+          variant: map.variant,
+          lengthKm: 0,
+          hasOutline: false,
+          hasMap: true,
+          mapUrl: `/api/ac-evo-assets/${map.mapSvg}`,
+          satelliteUrl: `/api/replay/evo-scene/satellite?map=${map.key}`,
+          roadChartUrl: `/api/replay/evo-scene/road-chart?map=${map.key}`,
+          category: "free-roam",
+          outlineSource: null,
+          createdAt: null,
+          // Free-roam drives are recordings: the time attack runs saved on this map.
+          lapCount: await countTimeAttackRuns(map.key),
+        })));
         tracks.sort((a, b) => a.name.localeCompare(b.name) || a.variant.localeCompare(b.variant));
-        return c.json(tracks);
+        return c.json([...tracks, ...freeRoam]);
       }
       if (gameId === "lmu") {
         const lapCounts = await getLapCountsByTrack("lmu");
@@ -171,7 +213,7 @@ export const trackCatalogRoutes = new Hono()
             commonTrackName: track.commonTrackName ?? null,
             hasOutline: false,
             hasMap: true,
-            mapUrl: `/api/lmu-assets/tracks/${encodeURIComponent(track.boundariesSvg.split("/").pop()!)}`,
+            mapUrl: lmuMapUrl(track.boundariesSvg),
             outlineSource: "extracted",
             createdAt: null,
             lapCount: lapCounts.get(track.id) ?? 0,
@@ -186,10 +228,10 @@ export const trackCatalogRoutes = new Hono()
           lengthKm: 0,
           category: "discovered",
           commonTrackName: null,
-          hasOutline: hasRecordedOutlineById(track.trackId, "lmu"),
-          hasMap: hasRecordedOutlineById(track.trackId, "lmu"),
+          hasOutline: getLMUTrackOutline(track.trackId) != null,
+          hasMap: getLMUTrackOutline(track.trackId) != null,
           mapUrl: null,
-          outlineSource: "generated",
+          outlineSource: getLMUTrackOutline(track.trackId) ? "extracted" : null,
           createdAt: track.createdAt,
           lapCount: lapCounts.get(track.trackId) ?? 0,
         }));
@@ -208,13 +250,12 @@ export const trackCatalogRoutes = new Hono()
         }
         const tracks = [...identities.values()].map(track => {
           const catalogTrack = getAMS2CatalogTrack(track.trackId);
-          const recorded = hasRecordedOutlineById(track.trackId, "ams2");
-          const extracted = getTrackBoundariesById(track.trackId, "ams2") !== null;
-          const hasOutline = recorded || extracted;
+          const extracted = getTrackGeometry("ams2")?.boundaries(track.trackId) != null;
+          const hasOutline = extracted;
           return {id: track.trackId, name: getAMS2DisplayTrackName(track.trackId), location: "", country: "", variant: catalogTrack?.variant ?? "",
-            lengthKm: (getAMS2TrackLength(track.trackId) ?? catalogTrack?.lengthM ?? getTrackLengthMetersById(track.trackId, "ams2") ?? 0) / 1000,
+            lengthKm: (getAMS2TrackLength(track.trackId) ?? catalogTrack?.lengthM ?? getTrackLengthMeters("ams2", track.trackId) ?? 0) / 1000,
             category: "", hasOutline, hasMap: hasOutline, mapUrl: null,
-            outlineSource: extracted ? "extracted" : recorded ? "generated" : null, commonTrackName: getAMS2SharedTrackName(track.trackId) ?? null,
+            outlineSource: extracted ? "extracted" : null, commonTrackName: getAMS2SharedTrackName(track.trackId) ?? null,
             createdAt: track.createdAt, lapCount: counts.get(track.trackId) ?? 0};
         });
         return c.json(tracks.sort((a, b) => a.name.localeCompare(b.name)));
@@ -226,21 +267,8 @@ export const trackCatalogRoutes = new Hono()
           catalogTracks.map((track) => String(track.ordinal)),
         );
         const catalogEntries = catalogTracks.map((info) => {
-          const hasShared = !!(
-            info.commonTrackName &&
-            loadSharedOutline(info.commonTrackName) &&
-            loadLabelledSegments(
-              info.commonTrackName,
-              "iracing",
-            ).length > 0
-          );
-          const hasGenerated = hasRecordedOutlineById(
-            String(info.ordinal),
-            "iracing",
-          );
           const hasOfficialSvg = !!info.mapUrl;
-          const hasOutline =
-            hasShared || hasOfficialSvg || hasGenerated;
+          const hasOutline = hasOfficialSvg;
           return {
             id: String(info.ordinal),
             name: info.name,
@@ -266,13 +294,7 @@ export const trackCatalogRoutes = new Hono()
             mapUrl: info.mapUrl
               ? `/api/iracing-assets/tracks/${info.ordinal}`
               : null,
-            outlineSource: hasShared
-              ? "shared"
-              : hasOfficialSvg
-                ? "official-svg"
-                : hasGenerated
-                  ? "generated"
-                  : null,
+            outlineSource: hasOfficialSvg ? "official-svg" : null,
             commonTrackName: info.commonTrackName || null,
             createdAt: null,
             lapCount: lapCounts.get(String(info.ordinal)) ?? 0,
@@ -326,7 +348,7 @@ export const trackCatalogRoutes = new Hono()
       const lapCounts = await getLapCountsByTrack("fm-2023");
       const tracks = Array.from(fmTrackCatalog.entries()).map(([ordinal, info]) => {
         const trackId = String(ordinal);
-        const hasBundled = !!getTrackOutlineById(trackId, "fm-2023");
+        const hasBundled = !!getTrackGeometry("fm-2023")?.outline(trackId);
         return {
           id: trackId,
           name: info.name,

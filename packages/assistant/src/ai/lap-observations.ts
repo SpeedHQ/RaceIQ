@@ -1,7 +1,7 @@
 /**
  * Raw driving observations for a pool of laps, rendered for a prompt.
  *
- * This is the *presentation* half of `server/lap-analysis/metrics.ts` and inherits its
+ * This is the *presentation* half of `packages/backend-core/lap-analysis/metrics.ts` and inherits its
  * central rule (issue #120): an observation is a concrete fact about how a lap
  * was driven, and nothing more.
  *
@@ -136,7 +136,7 @@ export function formatLapObservations(metrics: LapMetrics[], maxCorners = MAX_CO
 	}
 	return [
 		`Concrete, per-lap facts over ${metrics.length} clean lap(s). Distances are metres from the start ` +
-			`of the lap; speeds km/h; brake/throttle 0..1 unless marked %. These are measurements, not ` +
+			`of the lap; each speed states its unit; brake/throttle 0..1 unless marked %. These are measurements, not ` +
 			`diagnoses — interpret them yourself against what the driver reports.`,
 		`RECURRING TECHNIQUE FLAGS:\n${formatRecurringInsights(metrics)}`,
 		`PER-CORNER (median across the pool):\n${formatCornerFacts(metrics, maxCorners)}`,

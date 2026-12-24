@@ -6,9 +6,8 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { iterateSessionFrames } from "@raceiq/capture-formats/session/framing";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
 import { initServerGameAdapters } from "../../src/games/init";
-import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
-import { client, db } from "@raceiq/backend-core/db/index";
-import { sessions } from "@raceiq/backend-core/db/schema";
+import { client, db } from "@raceiq/db";
+import { sessions } from "@raceiq/db/schema";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import {
   markDashboardCaptureCheckpoint,
@@ -19,11 +18,13 @@ import {
   publishDashboardSession,
 } from "@raceiq/backend-core/db/dashboard-summary-queries";
 
-const fixture = resolve(import.meta.dir, "../../../../test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz");
+import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
+import { createRecording, drivenRows } from "@raceiq/game-iracing/test-support/games/iracing-ibt";
+const fixture = resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz");
 const sessionIds: number[] = [];
 const tempDirs: string[] = [];
 
-beforeAll(() => initServerGameAdapters(developmentReleaseFeatures));
+beforeAll(() => initServerGameAdapters());
 
 afterEach(async () => {
   for (const sessionId of sessionIds.splice(0)) await deleteSession(sessionId);
@@ -82,19 +83,10 @@ test("active checkpoint publishes metadata first; finalized capture facts publis
   row = await readSession(sessionId);
   expect(row).toMatchObject({ capture_dirty: 0, capture_ready: 1, metadata_dirty: 0 });
   expect(Number(row.published_revision)).toBe(Number(row.source_revision));
-  if (row.duration_status === "available") expect(Number(row.elapsed_seconds)).toBeGreaterThan(0);
-  else expect(row.elapsed_seconds).toBeNull();
-  const sectorStatus = row.sector_status;
-  if (typeof sectorStatus !== "string") throw new Error("Expected dashboard sector_status after capture publication");
-  expect(["available", "unavailable"]).toContain(sectorStatus);
-  const weatherStatus = row.weather_status;
-  if (typeof weatherStatus !== "string") throw new Error("Expected dashboard weather_status after capture publication");
-  expect(["available", "unavailable"]).toContain(weatherStatus);
-  if (weatherStatus === "available") {
-    const conditionsJson = row.weather_conditions_json;
-    if (typeof conditionsJson !== "string") throw new Error("Expected weather_conditions_json when weather is available");
-    expect(JSON.parse(conditionsJson)).toHaveProperty("frames");
-  }
+  expect(row).toMatchObject({ duration_status: "unavailable", elapsed_seconds: null, sector_status: "unavailable", weather_status: "available" });
+  const conditionsJson = row.weather_conditions_json;
+  if (typeof conditionsJson !== "string") throw new Error("Expected weather_conditions_json when weather is available");
+  expect(JSON.parse(conditionsJson)).toHaveProperty("frames");
   const captureRevision = row.capture_revision;
   expect(await publishDashboardSession(staleCandidate!, {
     sourceRevision: staleCandidate!.sourceRevision,
@@ -106,13 +98,7 @@ test("active checkpoint publishes metadata first; finalized capture facts publis
     sourceSectorStarts: null,
   })).toBe(false);
   expect((await readSession(sessionId)).capture_revision).toBe(captureRevision);
-  if (row.sector_layout_key !== null) {
-    const startsJson = row.source_sector_starts_json;
-    if (typeof startsJson !== "string") throw new Error("Expected source_sector_starts_json when sector layout is available");
-    const starts: unknown = JSON.parse(startsJson);
-    expect(Array.isArray(starts)).toBe(true);
-    if (Array.isArray(starts)) expect(starts.length).toBe(Number(row.sector_count));
-  }
+  expect(row.sector_layout_key).toBeNull();
 });
 test("capture identity depends on source content, not lossless gzip representation", async () => {
   const directory = await mkdtemp(join(tmpdir(), "raceiq-dashboard-capture-"));
@@ -133,4 +119,21 @@ test("capture identity depends on source content, not lossless gzip representati
   expect((await readSession(compressedSessionId)).capture_revision).toBe(
     (await readSession(rawSessionId)).capture_revision,
   );
+});
+
+test("original iRacing IBT recording publishes capture facts without BIN framing", async () => {
+  initGameAdapters();
+  const recording = createRecording("dashboard-driven.ibt", drivenRows());
+  tempDirs.push(dirname(recording.path));
+  const row = await db.insert(sessions).values({
+    gameId: "iracing", carId: "1", trackId: "1", source: "ibt",
+    ownership: "mine", createdAt: "2026-04-23T16:42:16.158Z", sessionType: "practice", rawFile: recording.path,
+  }).returning({ id: sessions.id }).get();
+  sessionIds.push(row.id);
+  await markDashboardCaptureCheckpoint(row.id, true);
+  expect(await processDashboardSession(row.id)).toBe(true);
+  const published = await readSession(row.id);
+  expect(published).toMatchObject({ capture_dirty: 0, capture_ready: 1 });
+  expect(published.capture_revision).not.toBeNull();
+  expect(Number(published.published_revision)).toBe(Number(published.source_revision));
 });

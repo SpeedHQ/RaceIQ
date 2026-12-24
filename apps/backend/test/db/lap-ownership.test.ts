@@ -4,8 +4,9 @@ import { eq, sql } from "drizzle-orm";
 import { getLapStats, getLapMetaForProfileScope, getLaps } from "@raceiq/backend-core/db/lap-read-queries";
 import { deleteSession, getSessions, insertSession } from "@raceiq/backend-core/db/session-queries";
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
-import { db } from "@raceiq/backend-core/db/index";
-import { sessions } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { sessions } from "@raceiq/db/schema";
+import { attributeSessionToSelf } from "../support/self-attribution";
 
 const sessionIds: number[] = [];
 const testGameId = "lap-ownership-test" as GameId;
@@ -19,6 +20,8 @@ test("owned stats and profile pool exclude others while general reads preserve o
   sessionIds.push(mine, others);
   await insertLap(mine, 1, 90_000, true, null, 0, null, null, null, null, null);
   await insertLap(others, 1, 80_000, true, null, 0, null, null, null, null, null);
+  await attributeSessionToSelf(mine);
+  await attributeSessionToSelf(others);
 
   const stats = await getLapStats(testGameId);
   expect(stats.totalLaps).toBe(1);

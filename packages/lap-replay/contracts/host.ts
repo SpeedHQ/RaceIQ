@@ -1,4 +1,3 @@
-import type { OpponentLapReference, OpponentSemanticLapTelemetry } from "./opponents";
 import type { ComponentType, Dispatch, SetStateAction } from "react";
 import type { Button as BaseButton } from "@base-ui/react/button";
 import type { Tabs as BaseTabs } from "@base-ui/react/tabs";
@@ -7,14 +6,14 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import type { CarModelEnrichment } from "@raceiq/scene-3d/model-types";
 import type { TrackBoundaries, Point } from "@raceiq/tracks-catalogue/contracts";
-import type { SemanticLapTelemetry } from "./replay";
-import type { ReplayMessages } from "./messages";
+import type { LapRacingLineComparison, PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
+import type { OpponentLapReference, OpponentSemanticLapTelemetry, ReplayMessages, ReplayPanelLayout, SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
 type OpponentReference = Extract<OpponentLapReference, { kind: "opponent" }>;
 
-export type TrackMapBoundaries = TrackBoundaries & { centerLine: Point[]; raceLine?: Point[] | null; additionalSections?: { leftEdge: Point[]; rightEdge: Point[] }[] };
+export type TrackMapBoundaries = TrackBoundaries & { centerLine: Point[]; raceLine?: Point[] | null; generatedRaceLine?: Point[] | null; raceLineSource?: "game" | "generated" | null; additionalSections?: { leftEdge: Point[]; rightEdge: Point[] }[]; vertexHeightsM?: number[] | null };
 export type { Point } from "@raceiq/tracks-catalogue/contracts";
 export interface ReplayLineSpread { fracs: number[]; spreadM: number[]; consistencyScore: number; overallSpreadM: number; lapCount: number }
-export interface ReplayUnits { speed: (value: number) => number; speedLabel: string; temp: (value: number) => number; tempLabel: string; temperatureUnit: "C" | "F" }
+export interface ReplayUnits { speed: (value: number) => number; speedLabel: string; distance: (metres: number) => number; distanceLabel: string; temp: (value: number) => number; tempLabel: string; temperatureUnit: "C" | "F" }
 export interface ReplayModelResources {
   loadCarModelConfigs: () => Promise<void>;
   resolveCarModelSelection: (gameId: GameId, carId: string | undefined) => { model: CarModelEnrichment & { hasModel: boolean }; label: "exact" | "generic" };
@@ -62,7 +61,7 @@ export interface ReplayHost {
   TooltipProvider: ComponentType<BaseTooltip.Provider.Props>;
   TooltipContent: ComponentType<BaseTooltip.Popup.Props & Pick<BaseTooltip.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">>;
   LoadingIndicator: ComponentType<{ label: string }>;
-  TireDiagram: ComponentType<{ frame: SemanticAnalysisFrame; gameId: GameId; readable?: boolean }>;
+  TireDiagram: ComponentType<{ frame: SemanticAnalysisFrame; gameId: GameId; readable?: boolean; estimatedSlipAngles?: readonly [number | null, number | null, number | null, number | null] }>;
   SteeringWheel: ComponentType<{ steer: number; size?: number }>;
   DataContent: ComponentType<ReplayDataProps>;
   CompareAiPanel: ComponentType<ReplayComparisonAiProps>;
@@ -70,10 +69,15 @@ export interface ReplayHost {
   useUnits: (gameId?: GameId) => ReplayUnits;
   useTirePressureOptimal: (gameId: GameId, carId: string | undefined, enabled: boolean) => { min: number; max: number } | undefined;
   useLocalStorage: <T>(key: string, fallback: T) => [T, Dispatch<SetStateAction<T>>];
+  /** Persists desktop panel layouts outside the browser so they survive storage resets and new origins. */
+  usePanelLayout: (key: string) => { layout: ReplayPanelLayout | undefined; loaded: boolean; save: (layout: ReplayPanelLayout) => void };
   useLapSemanticTelemetry: (id: number | null, sessionId?: number, motionOnly?: boolean) => { data: SemanticLapTelemetry | undefined; error: Error | null; refetch: () => Promise<unknown> };
   useOpponentLapSemanticTelemetry: (reference: OpponentReference | null) => { data: OpponentSemanticLapTelemetry | undefined; error: Error | null; refetch: () => Promise<unknown> };
   useCompareLineSpread: (gameId: GameId, lapIds: readonly number[]) => { data: ReplayLineSpread | null | undefined };
-  useTrackBoundaries: (id: string | undefined, gameId?: GameId) => { data: unknown };
+  /** `routeId` selects one route of an AC EVO free-roam map, whose runs share the map's track id. */
+  useTrackBoundaries: (id: string | undefined, gameId?: GameId, routeId?: string) => { data: unknown };
+  usePersonalRacingLine: (gameId: GameId, trackId: string | undefined, carId: string | undefined) => { data: PersonalRacingLine | undefined; isError: boolean };
+  useLapRacingLine: (gameId: GameId, lapId: number | undefined, personalLapSetHash?: string) => { data: LapRacingLineComparison | undefined; isError: boolean };
   spectateWorker: {
     create: () => Worker;
     requestScenery: (path: string, init?: RequestInit) => Promise<Response>;

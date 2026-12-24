@@ -1,8 +1,10 @@
+import { loadNativeSvgBoundary } from "@raceiq/shared/racing/tracks/geometry/native-svg";
 import { loadAccSvgBoundaryByName } from "@raceiq/shared/racing/tracks/geometry/acc-svg";
+import { loadAcEvoCenterLineByName, loadAcEvoRaceLineByName } from "@raceiq/shared/racing/tracks/geometry/ac-evo-svg";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { tryGetGame } from "@raceiq/shared/games/registry";
-import { SHARED_DIR, USER_TRACKS_DIR } from "@raceiq/shared/platform/runtime/data-paths";
+import { SHARED_DIR } from "@raceiq/shared/platform/runtime/data-paths";
 import { getAccSharedTrackName } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc";
 import { getF1TrackInfo } from "@raceiq/game-f1-2025-metadata/racing/tracks/catalogs/f1";
 import { getFmBundledTrackName, getFmTrackName } from "@raceiq/game-fm-2023-metadata/racing/tracks/catalogs/fm";
@@ -57,32 +59,12 @@ export function getBundledTrackName(gameId: string, ordinal: number): string | u
   return undefined;
 }
 
-export function computedAverageFileName(gameId: string, ordinal: number): string {
-  const name = getBundledTrackName(gameId, ordinal);
-  return name ? `${name}-computed-average` : `${ordinal}-computed-average`;
-}
-
 export function bundledTrackDir(gameId: string): string {
   return resolve(SHARED_DIR, "tracks", gameId);
 }
 
-export function toBundledPath(gameId: string, relativePath: string): string | null {
-  const normalized = relativePath.startsWith("extracted/")
-    ? relativePath.slice("extracted/".length)
-    : relativePath;
-  const match = normalized.match(/^(\w+)-(\d+)\.(json|csv)$/);
-  if (!match) return normalized;
-  const name = getBundledTrackName(gameId, Number.parseInt(match[2], 10));
-  if (!name) return null;
-  const kind = match[1] === "recorded" ? "centerline" : match[1];
-  return `${name}-${kind}.${match[3]}`;
-}
-
-export function readUserOrBundled(gameId: string, relativePath: string): string | null {
-  const userResult = readDataFile(resolve(USER_TRACKS_DIR, gameId, relativePath));
-  if (userResult !== null) return userResult;
-  const bundledPath = toBundledPath(gameId, relativePath);
-  return bundledPath ? readDataFile(resolve(bundledTrackDir(gameId), bundledPath)) : null;
+function isNativeSvgGame(gameId: string): boolean {
+  return gameId === "fm-2023" || gameId === "f1-2025";
 }
 
 const bundledPointCache = new Map<string, TrackPoint[] | null>();
@@ -100,15 +82,18 @@ export function loadBundledPointCsvByName(
     bundledPointCache.set(key, result);
     return result;
   }
-  let content = readDataFile(resolve(bundledTrackDir(gameId), `${name}-${suffix}.csv`));
-  if (!content && gameId === "ac-evo") {
-    if (suffix === "centerline") {
-      const result = loadAccSvgBoundaryByName(name)?.centerLine ?? null;
-      bundledPointCache.set(key, result);
-      return result;
-    }
-    content = readDataFile(resolve(bundledTrackDir("acc"), `${name}-raceline.csv`));
+  if (suffix === "centerline" && isNativeSvgGame(gameId)) {
+    const points = loadNativeSvgBoundary(gameId, name)?.centerLine;
+    const result = points && points.length > 10 ? points : null;
+    bundledPointCache.set(key, result);
+    return result;
   }
+  const native = acEvoNativeLine(name, gameId, suffix);
+  if (native !== undefined) {
+    bundledPointCache.set(key, native);
+    return native;
+  }
+  const content = readDataFile(resolve(bundledTrackDir(gameId === "ac-evo" ? "acc" : gameId), `${name}-${suffix}.csv`));
   if (!content) {
     bundledPointCache.set(key, null);
     return null;
@@ -122,6 +107,47 @@ export function loadBundledPointCsvByName(
   return result;
 }
 
+/**
+ * AC Evo lines come from the game's extracted track SVG. A track the installed game does not ship
+ * reuses ACC's geometry for the same Kunos circuit: its SVG centreline, or (returning undefined)
+ * its raceline CSV.
+ */
+function acEvoNativeLine(name: string, gameId: string, suffix: "centerline" | "raceline"): TrackPoint[] | null | undefined {
+  if (gameId !== "ac-evo") return undefined;
+  if (suffix === "raceline") return loadAcEvoRaceLineByName(name) ?? undefined;
+  return loadAcEvoCenterLineByName(name) ?? loadAccSvgBoundaryByName(name)?.centerLine ?? null;
+}
+
+function atLeastElevenPoints(points: TrackPoint[] | null | undefined): TrackPoint[] | null {
+  return points && points.length > 10 ? points : null;
+}
+
+function svgCenterLine(name: string, gameId: string): TrackPoint[] | null | undefined {
+  if (gameId === "acc") return atLeastElevenPoints(loadAccSvgBoundaryByName(name)?.centerLine);
+  if (isNativeSvgGame(gameId)) return atLeastElevenPoints(loadNativeSvgBoundary(gameId, name)?.centerLine);
+  return undefined;
+}
+
+function parsePointCsv(content: string | null): TrackPoint[] | null {
+  if (!content) return null;
+  return atLeastElevenPoints(content
+    .split(/\r?\n/)
+    .slice(1)
+    .filter(Boolean)
+    .map((line) => {
+      const [x, z] = line.split(",").map(Number);
+      return { x, z };
+    }));
+}
+
+function loadBundledLine(name: string, gameId: string, suffix: "centerline" | "raceline"): TrackPoint[] | null {
+  const svg = suffix === "centerline" ? svgCenterLine(name, gameId) : undefined;
+  if (svg !== undefined) return svg;
+  const native = acEvoNativeLine(name, gameId, suffix);
+  if (native !== undefined) return native;
+  return parsePointCsv(readDataFile(resolve(bundledTrackDir(gameId === "ac-evo" ? "acc" : gameId), `${name}-${suffix}.csv`)));
+}
+
 export function loadBundledPointCsv(
   ordinal: number,
   gameId: string,
@@ -132,45 +158,7 @@ export function loadBundledPointCsv(
   if (cached !== undefined) return cached;
 
   const name = getBundledTrackName(gameId, ordinal);
-  if (!name) {
-    bundledPointCache.set(key, null);
-    return null;
-  }
-
-  if (gameId === "acc" && suffix === "centerline") {
-    const points = loadAccSvgBoundaryByName(name)?.centerLine;
-    const result = points && points.length > 10 ? points : null;
-    bundledPointCache.set(key, result);
-    return result;
-  }
-  let content = readDataFile(resolve(bundledTrackDir(gameId), `${name}-${suffix}.csv`));
-  if (!content && gameId === "ac-evo") {
-    if (suffix === "centerline") {
-      const result = loadAccSvgBoundaryByName(name)?.centerLine ?? null;
-      bundledPointCache.set(key, result);
-      return result;
-    }
-    content = readDataFile(resolve(bundledTrackDir("acc"), `${name}-raceline.csv`));
-  }
-  if (!content) {
-    bundledPointCache.set(key, null);
-    return null;
-  }
-
-  try {
-    const points = content
-      .split(/\r?\n/)
-      .slice(1)
-      .filter(Boolean)
-      .map((line) => {
-        const [x, z] = line.split(",").map(Number);
-        return { x, z };
-      });
-    const result = points.length > 10 ? points : null;
-    bundledPointCache.set(key, result);
-    return result;
-  } catch {
-    bundledPointCache.set(key, null);
-    return null;
-  }
+  const result = name ? loadBundledLine(name, gameId, suffix) : null;
+  bundledPointCache.set(key, result);
+  return result;
 }

@@ -18,7 +18,7 @@ import { z } from "zod";
 
 import { CHAT_TURN_MESSAGES_KEY, hasExplicitChangeConfirmation } from "@raceiq/assistant/ai/chat-message-context";
 
-import type { TuneDirection, TuneMagnitude } from "@raceiq/backend-core/ai/schemas";
+import type { TuneDirection, TuneMagnitude } from "@raceiq/game-sdk/ai/schemas";
 import { applyIntents, describeKnobs } from "@raceiq/backend-core/setups/rules/engine";
 import {
   createExperimentVersionAndSetHead,
@@ -26,8 +26,8 @@ import {
   nextVersion,
   setExperimentVersionNoteGuarded,
   setExperimentVersionNotesGuarded,
-} from "@raceiq/backend-core/db/experiment-version-queries";
-import { getExperiment } from "@raceiq/backend-core/db/experiment-queries";
+} from "@raceiq/db/experiment-version-queries";
+import { getExperiment } from "@raceiq/db/experiment-queries";
 import { changeSlug, computeChildLabel, nextFreeLabel } from "@raceiq/assistant/ai/version-label";
 import { saveAssistantChatMessage, tuneSessionThreadId } from "@raceiq/assistant/ai/chat-agent";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
@@ -46,10 +46,9 @@ import { loadCleanLapAggregate } from "../../experiments/lap-evidence/aggregate"
 import { setLapExperimentExcluded } from "@raceiq/backend-core/db/experiment-lap-queries";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";
-import { undoLastAction } from "@raceiq/backend-core/experiments/undo";
+import { undoLastAction } from "@raceiq/experiments/undo";
 import { detectCorners } from "@raceiq/backend-core/lap-analysis/corners";
-import { analyzeLapIssues } from "@raceiq/backend-core/experiments/lap-issues";
-import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
+import { createSetupIssuesTool } from "@raceiq/assistant/mastra/tools/setup-issues";
 import { compareLaps } from "@raceiq/backend-core/lap-analysis/comparison";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
@@ -76,14 +75,6 @@ const AppliedChangeShape = z.object({
   direction: DirectionEnum,
 });
 
-const IssueShape = z.object({
-  kind: z.string(),
-  severity: z.string(),
-  corner: z.string().optional(),
-  detail: z.string(),
-  lapNumber: z.number().optional(),
-});
-
 const CornerSnapShape = z.object({
   tempC: z.number(),
   wear: z.number(),
@@ -91,7 +82,7 @@ const CornerSnapShape = z.object({
   brakeTempC: z.number(),
 });
 
-// Same per-corner tyre read the review UI shows (client/src/components/tunes/
+// Same per-corner tyre read the review UI shows (packages/setups/ui/tunes/
 // TuneReviewDashboard.tsx::tireSnapshot) — reimplemented here since that file
 // is client-only. Wear is the LAST frame's value (cumulative), everything
 // else is a lap-average.
@@ -111,14 +102,7 @@ function tireSnapshot(pkts: TelemetryPacket[]): Record<"FL" | "FR" | "RL" | "RR"
   };
 }
 
-// Cap on how many laps get_lap_issues walks when no lapId is given — mirrors
-// clean-lap-aggregate.ts's MAX_CLEAN_LAPS: beyond this the per-lap telemetry
-// fetch cost isn't worth it for a chat-turn tool call.
-const MAX_ISSUE_LAPS = 8;
-// Matches loadRepresentativeLap's/clean-lap-aggregate's analysable-lap gate.
-const MIN_TELEMETRY_FRAMES = 30;
-
-export function buildSetupEngineerTools() {
+function buildSetupEngineerTools() {
 
   const getSetupTool = createTool({
     id: "get-setup",
@@ -693,7 +677,7 @@ export function buildSetupEngineerTools() {
       "Read-only. List every lap recorded in this tuning session: lap id/number, lap time, sector times, " +
       "delta to the session's best valid lap, validity, and the excluded flag. Compact — no telemetry arrays. " +
       "Use this to see the full lap pool before deciding which lap(s) to dig into with get_lap_detail, " +
-      "get_lap_issues, or compare_laps.",
+      "get_setup_issues, or compare_laps.",
     inputSchema: NoInput,
     outputSchema: z.object({
       ok: z.boolean(),
@@ -818,58 +802,7 @@ export function buildSetupEngineerTools() {
     },
   });
 
-  const getLapIssuesTool = createTool({
-    id: "get-lap-issues",
-    description:
-      "Read-only. Detected issues (understeer/oversteer, brake lockup, suspension bottoming, tyre pressure) " +
-      "for a lap in this session, computed on demand by the deterministic issue detector in a background worker. " +
-      "Pass lapId for one lap; omit it to scan every analysable lap in the session (capped, newest matter most). " +
-      "Rejects a lapId that isn't in this session.",
-    inputSchema: z.object({ lapId: z.number().int().positive().optional() }),
-    outputSchema: z.object({
-      ok: z.boolean(),
-      error: z.string().optional(),
-      truncated: z.boolean().optional(),
-      laps: z.array(z.object({
-        lapId: z.number(),
-        lapNumber: z.number(),
-        issues: z.array(IssueShape),
-      })).default([]),
-    }),
-    execute: async (inputData, execCtx) => {
-      const { branch } = readSetupEngineerContext(execCtx?.requestContext);
-      const sessionLaps = branch.laps;
-
-      const issuesForLap = async (meta: (typeof sessionLaps)[number]) => {
-        const lap = await getLapById(meta.id);
-        if (!lap || lap.telemetry.length < MIN_TELEMETRY_FRAMES) return null;
-        const issues = await analyzeLapIssues(lap.telemetry);
-        return issues.map((issue) => ({ ...issue, lapNumber: meta.lapNumber }));
-      };
-
-      try {
-        if (inputData.lapId != null) {
-          const meta = sessionLaps.find((l) => l.id === inputData.lapId);
-          if (!meta) return { ok: false, error: `Lap ${inputData.lapId} is not in this session.`, laps: [] };
-          const issues = await issuesForLap(meta);
-          if (issues == null) return { ok: false, error: `Lap ${inputData.lapId} has no analysable telemetry.`, laps: [] };
-          return { ok: true, laps: [{ lapId: meta.id, lapNumber: meta.lapNumber, issues }] };
-        }
-
-        const analysable = sessionLaps.filter((l) => l.isValid && l.lapTime > 0);
-        const truncated = analysable.length > MAX_ISSUE_LAPS;
-        const scoped = analysable.slice(0, MAX_ISSUE_LAPS);
-        const laps: { lapId: number; lapNumber: number; issues: TuneIssue[] }[] = [];
-        for (const meta of scoped) {
-          const issues = await issuesForLap(meta);
-          if (issues != null) laps.push({ lapId: meta.id, lapNumber: meta.lapNumber, issues });
-        }
-        return { ok: true, truncated, laps };
-      } catch (error) {
-        return { ok: false, error: error instanceof Error ? error.message : String(error), laps: [] };
-      }
-    },
-  });
+  const getSetupIssuesTool = createSetupIssuesTool(context => readSetupEngineerContext(context).branch.laps);
 
   const compareLapsTool = createTool({
     id: "compare-laps",
@@ -1014,7 +947,7 @@ export function buildSetupEngineerTools() {
     undoLastActionTool,
     listLapsTool,
     getLapDetailTool,
-    getLapIssuesTool,
+    getSetupIssuesTool,
     compareLapsTool,
   };
 }

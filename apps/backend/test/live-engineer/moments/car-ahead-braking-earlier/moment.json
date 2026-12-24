@@ -1,0 +1,21 @@
+{
+  "game": "ac-evo",
+  "session": "2026-12-22T18-37-13-728Z-03402ed8-a5b5-49c8-99d8-ddb6c09acb6b",
+  "startMs": 1797964633493,
+  "slices": [
+    {
+      "file": "car-ahead-braking-earlier-196-201.capture.gz",
+      "sha256": "378b893e02b8957f9fa647ca9a9cf67b7a2162e4bc754c4ebe20e871d260d245",
+      "source": "5ae442bb-0119-4e7f-abb9-21fe1adaa3c2.bin",
+      "byteStart": 6508611,
+      "byteEnd": 7605103
+    },
+    {
+      "file": "car-ahead-braking-earlier-334-341.capture.gz",
+      "sha256": "a2b6c0e5731570fc7237d9d157cee425aee88b25b32ba146662679e565522b63",
+      "source": "4dcd6a2d-b430-4fe4-ad70-cc7bcc181dbb.bin",
+      "byteStart": 5949089,
+      "byteEnd": 7379081
+    }
+  ]
+}

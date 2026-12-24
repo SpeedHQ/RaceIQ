@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
   CHAT_TURN_CONTEXT_KEY,
-  compareChatToolChoice,
   getChatTurnContext,
   sanitizeChatHistoryMessages,
 } from "@raceiq/assistant/ai/chat-message-context";
@@ -37,10 +36,5 @@ describe("compare chat turn context", () => {
         parts: [{ type: "text", text: "braking zone" }],
       },
     ]);
-  });
-
-  test("always lets the model choose whether to call tools", () => {
-    expect(compareChatToolChoice([{ role: "user" }])).toBe("auto");
-    expect(compareChatToolChoice([{ role: "user" }, { role: "assistant" }])).toBe("auto");
   });
 });

@@ -2,18 +2,19 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync, gunzipSync } from "node:zlib";
-import { db } from "@raceiq/backend-core/db/index";
-import { laps, sessions } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { laps, sessions } from "@raceiq/db/schema";
 import { deleteLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { getLapReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { recoverPendingOpponentRemovalCleanup, startSessionOpponentRemoval, getSessionOpponentRemovalStatus, previewSessionOpponentRemoval } from "@raceiq/backend-core/session-capture/opponent-removal";
 import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/lmu-companion";
 import { getRecordingMaintenanceController } from "@raceiq/backend-core/session-capture/maintenance-runtime";
-import { resolveRecordingDirectory } from "@raceiq/backend-core/runtime/config/recording-directory";
+import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
 import { encodeFrameLength, encodeMetaFrame, encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords, SESSION_SEGMENT_BOUNDARY } from "@raceiq/capture-formats/session/framing";
 import { iterateSessionCaptureRecordsFromSource, type SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
-import { decodeLMUPartitionPrimary, isLMUPartitionPrimary, partitionLMUSourceFrame } from "@raceiq/capture-formats/lmu/partition";
+import { isLMUPartitionPrimary } from "@raceiq/capture-formats/lmu/partition-format";
+import { decodeLMUPartitionPrimary, partitionLMUSourceFrame } from "@raceiq/capture-formats/lmu/partition";
 import { SparseCaptureEncoder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { isLmuSparseFrame } from "@raceiq/capture-formats/session/lmu-sparse";
 import { decodeLMUSourceFrame, encodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
@@ -21,8 +22,7 @@ import { LMU_GAME_VERSION_OFFSET, LMU_SCORING_INFO, LMU_SCORING_INFO_OFFSET, LMU
 import { eq, inArray } from "drizzle-orm";
 import { readFile } from "node:fs/promises";
 import { importSessionFrames } from "@raceiq/backend-core/session-capture/import-pipeline";
-import { reconcileLmuOpponentIndexes, getLmuOpponentIndexStatus } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
-import { inventoryLmuOpponentIndex } from "@raceiq/backend-core/lap-analysis/lmu-opponent-index";
+import { stopLmuOpponentIndexRuntime } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
 import { makeLmuOpponentCapture } from "@raceiq/game-lmu/test-support/opponents";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
@@ -44,6 +44,9 @@ afterEach(async () => {
 
 describe("LMU opponent removal lifecycle", () => {
   test("rewrites sparse legacy v2/v3 gzip input with lap identity and physical offsets intact", async () => {
+    // LMU integration files share a process. Drain index work started by earlier
+    // suites; this test exercises the rewrite, not contention for maintenance.
+    await stopLmuOpponentIndexRuntime();
     const sourceFrames = [...iterateSessionCaptureRecords(gunzipSync(readFileSync("packages/game-lmu/test/fixtures/sessions/lmu-real-opponents-grid-2026-10-22.bin.gz")), 0, { strict: true })].filter((record) => record.kind === "frame").slice(0, 2).map((record) => record.frame);
     const frames = [0, 0, 1, 1].map((sourceIndex, index) => {
       const original = decodeLMUSourceFrame(sourceFrames[sourceIndex]!)!;

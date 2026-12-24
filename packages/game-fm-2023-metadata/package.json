@@ -5,13 +5,14 @@
   "exports": {
     "./index": "./src/index.ts",
     "./racing/cars/fm": "./src/racing/cars/fm.ts",
-    "./racing/tracks/catalogs/fm": "./src/racing/tracks/catalogs/fm.ts"
+    "./racing/tracks/catalogs/fm": "./src/racing/tracks/catalogs/fm.ts",
+    "./racing/tracks/frame": "./src/racing/tracks/frame.ts"
   },
   "dependencies": {
     "@raceiq/shared": "workspace:*"
   },
   "scripts": {
-    "lint": "node ../../client/node_modules/oxlint/bin/oxlint .",
+    "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json"
   }
 }

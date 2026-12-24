@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { ComparisonData } from "@raceiq/shared/racing/comparison/types";
-import type { SemanticLapTelemetry } from "@raceiq/lap-replay/contracts";
+import type { SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
 import { createSpectateController, prepareSpectateLap } from "@raceiq/lap-replay/test-support/spectate-replay";
 
 test("LMU source-sequence gaps stay unavailable through prepared pose and aligned trace sampling", () => {

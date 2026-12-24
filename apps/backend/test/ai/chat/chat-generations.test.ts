@@ -21,7 +21,6 @@ import {
   generationThreadId,
   listThreadGenerations,
   resolveActiveThread,
-  chatMemoryOptions,
 } from "@raceiq/assistant/ai/chat-agent";
 
 function makeFakeMemory(existingThreadIds: string[]) {
@@ -67,12 +66,6 @@ describe("generationThreadId", () => {
     expect(generationThreadId("lap-42", 3)).toBe("lap-42~g3");
     expect(parseThreadGeneration(generationThreadId("lap-42", 3))).toEqual({ base: "lap-42", gen: 3 });
   });
-
-  test("round-trips for a compare base too", () => {
-    const id = generationThreadId("compare-3-7", 5);
-    expect(id).toBe("compare-3-7~g5");
-    expect(parseThreadGeneration(id)).toEqual({ base: "compare-3-7", gen: 5 });
-  });
 });
 
 describe("listThreadGenerations (against a fake memory)", () => {
@@ -97,13 +90,5 @@ describe("resolveActiveThread (against a fake memory)", () => {
 
   test("falls back to the base when nothing exists yet", async () => {
     expect(await resolveActiveThread("lap-999", fakeMemory)).toBe("lap-999");
-  });
-});
-
-describe("chatMemoryOptions", () => {
-  test("binds agent stream memory to requested thread and resource", () => {
-    expect(chatMemoryOptions("compare-5-6")).toEqual({
-      memory: { thread: "compare-5-6", resource: "raceiq" },
-    });
   });
 });

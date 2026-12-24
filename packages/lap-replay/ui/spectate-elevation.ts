@@ -1,4 +1,4 @@
-import type { SpectateLap, SpectateSample } from "../contracts/spectate";
+import type { SpectateLap, SpectateSample } from "@raceiq/lap-replay-contracts";
 import { hasTelemetryGap } from "./telemetry-gap";
 
 type TrackPoint = { x: number; z: number };
@@ -12,7 +12,7 @@ function sampleY(sample: SpectateSample) {
 }
 
 /** Sample recorded elevation only near the calibrated path in replay display coordinates. */
-export function recordedTrackElevation(laps: readonly SpectateLap[], flipX: boolean): ElevationAt {
+export function recordedTrackElevation(laps: readonly SpectateLap[]): ElevationAt {
   type Segment = { ax: number; az: number; ay: number; dx: number; dz: number; dy: number; length2: number };
   const grid = new Map<string, Segment[]>();
   const put = (a: TrackPoint3, b: TrackPoint3) => {
@@ -31,13 +31,12 @@ export function recordedTrackElevation(laps: readonly SpectateLap[], flipX: bool
   for (const lap of laps) {
     let previous: (TrackPoint3 & { run: number; time: number }) | undefined;
     for (const sample of lap.motionSamples ?? lap.samples) {
-      const rawX = sample.values["motion.position-x"], z = sample.values["motion.position-z"], y = sampleY(sample);
-      if (typeof rawX !== "number" || !Number.isFinite(rawX) || typeof z !== "number" || !Number.isFinite(z)) {
+      const x = sample.values["motion.position-x"], z = sample.values["motion.position-z"], y = sampleY(sample);
+      if (typeof x !== "number" || !Number.isFinite(x) || typeof z !== "number" || !Number.isFinite(z)) {
         previous = undefined;
         continue;
       }
       if (y === undefined) continue;
-      const x = flipX ? -rawX : rawX;
       if (!Number.isSafeInteger(Math.floor(x / cellSize)) || !Number.isSafeInteger(Math.floor(z / cellSize))) {
         previous = undefined;
         continue;
@@ -103,14 +102,17 @@ export function liftTrackLine(points: readonly (TrackPoint & { y?: number })[], 
   return points.map(({ x, z }, i) => ({ x, y: elevations[i]!, z }));
 }
 
-/** Resolve missing elevations for replay motion and paths. */
-export function replayElevations(samples: readonly SpectateSample[], elevated: boolean, fallback = 0, elevationAt?: ElevationAt, flipX = false): number[] {
-  if (!elevated) return new Array<number>(samples.length).fill(0);
+/**
+ * Resolve missing elevations for replay motion and paths. Laps without their own recorded height
+ * (`elevated` false, e.g. opponents) sit on the recorded track when `elevationAt` is known, else at 0.
+ */
+export function replayElevations(samples: readonly SpectateSample[], elevated: boolean, fallback = 0, elevationAt?: ElevationAt): number[] {
+  if (!elevated && !elevationAt) return new Array<number>(samples.length).fill(0);
   const elevations = samples.map(sample => {
-    const known = sampleY(sample);
+    const known = elevated ? sampleY(sample) : undefined;
     if (known !== undefined || !elevationAt) return known;
     const x = sample.values["motion.position-x"], z = sample.values["motion.position-z"];
-    return typeof x === "number" && typeof z === "number" ? elevationAt(flipX ? -x : x, z) : undefined;
+    return typeof x === "number" && typeof z === "number" ? elevationAt(x, z) : undefined;
   });
   let start = 0;
   for (let i = 1; i <= samples.length; i++) {

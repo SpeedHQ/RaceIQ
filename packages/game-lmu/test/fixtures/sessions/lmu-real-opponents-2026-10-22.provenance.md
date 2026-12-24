@@ -20,7 +20,7 @@ Source generation `5371b669-f97a-4a38-b7ae-78e670d20e43:1` includes opponent veh
 
 ## Complete multiplayer seed
 
-The complete 30,957-frame recording is stored under `test/artifacts/sessions/lmu-2026-10-22T21-59-41-929Z/`. The numbered parts are byte ranges of one sparse gzip stream, not separate laps. The fixture index records the SHA-256 of the original 16,629,389,274-byte raw dump. The normal seed prepares separate player and opponent data and validates the lap splits before import. Explicit legacy-layout seeds retain the offline sparse path.
+The complete 30,957-frame recording is stored under `packages/test-fixtures/artifacts/sessions/lmu-2026-10-22T21-59-41-929Z/`. The numbered parts are byte ranges of one sparse gzip stream, not separate laps. The fixture index records the SHA-256 of the original 16,629,389,274-byte raw dump. The normal seed prepares separate player and opponent data and validates the lap splits before import. Explicit legacy-layout seeds retain the offline sparse path.
 - The default seed consumed all 30,957 packets and published five lap files for one imported session.
 - The lightweight screenshot seed excludes the complete multipart recording; bounded recording-backed tests cover multiplayer browser flows.
 - Recording-backed live-ingress regression feeds the 51 unchanged grid frames through `parsePacket` and `LiveTelemetryPipeline.processPacket`, checks actual primary/companion files, and verifies exact native-byte/timestamp restoration and all 15 opponent identities. This does not exercise Windows shared-memory acquisition.

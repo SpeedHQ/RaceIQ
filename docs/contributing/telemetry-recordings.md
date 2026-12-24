@@ -9,13 +9,13 @@ Use the game-specific development command:
 
 | Game | Command | Output directory |
 | --- | --- | --- |
-| Forza Motorsport 2023 | `bun run dev:dump:fm` | `test/artifacts/sessions/` |
-| F1 2025 | `bun run dev:dump:f1` | `test/artifacts/sessions/` |
-| Assetto Corsa Competizione | `bun run dev:dump:acc` | `test/artifacts/sessions/` |
-| Assetto Corsa Evo | `bun run dev:dump:ac-evo` | `test/artifacts/sessions/` |
-| iRacing | `bun run dev:dump:iracing` | `test/artifacts/sessions/` |
-| Automobilista 2 | `bun run dev:dump:ams2` | `test/artifacts/sessions/` |
-| Le Mans Ultimate (LMU) | `bun run dev:dump:lmu` | `test/artifacts/laps/` |
+| Forza Motorsport 2023 | `bun run dev:dump:fm` | `packages/test-fixtures/artifacts/sessions/` |
+| F1 2025 | `bun run dev:dump:f1` | `packages/test-fixtures/artifacts/sessions/` |
+| Assetto Corsa Competizione | `bun run dev:dump:acc` | `packages/test-fixtures/artifacts/sessions/` |
+| Assetto Corsa Evo | `bun run dev:dump:ac-evo` | `packages/test-fixtures/artifacts/sessions/` |
+| iRacing | `bun run dev:dump:iracing` | `packages/test-fixtures/artifacts/sessions/` |
+| Automobilista 2 | `bun run dev:dump:ams2` | `packages/test-fixtures/artifacts/sessions/` |
+| Le Mans Ultimate (LMU) | `bun run dev:dump:lmu` | `packages/test-fixtures/artifacts/laps/` |
 
 For AMS2, start dump mode before entering a session and leave the session before
 stopping capture. Follow [AMS2 fixture instructions](../development/ams2-dump-recording.md)
@@ -39,11 +39,11 @@ LMU diagnostic capture waits for bounded worker write acknowledgements when disk
 Examples:
 
 ```text
-test/artifacts/sessions/fm-2023-<timestamp>.bin
-test/artifacts/sessions/f1-2025-<timestamp>.bin
-test/artifacts/sessions/acc-<timestamp>.bin
-test/artifacts/sessions/ac-evo-<timestamp>.bin
-test/artifacts/sessions/iracing-<timestamp>.bin
+packages/test-fixtures/artifacts/sessions/fm-2023-<timestamp>.bin
+packages/test-fixtures/artifacts/sessions/f1-2025-<timestamp>.bin
+packages/test-fixtures/artifacts/sessions/acc-<timestamp>.bin
+packages/test-fixtures/artifacts/sessions/ac-evo-<timestamp>.bin
+packages/test-fixtures/artifacts/sessions/iracing-<timestamp>.bin
 packages/game-lmu/test/fixtures/laps/lmu-<timestamp>.bin
 ```
 
@@ -52,7 +52,7 @@ Default LMU seed uses the complete Oct 22 multiplayer capture. It is one lossles
 ## Replay a dump
 
 Use the game's recording support with `parseDump` from
-`@raceiq/backend-core/test-support/recordings/parse-dump` to replay a fixture
+`@raceiq/test-support/recordings/parse-dump` to replay a fixture
 through production parsing and lap detection. Check the game, packet count,
 car, track, and saved laps against capture notes. Reassemble split recordings
 before passing the file to the reader.
@@ -65,7 +65,7 @@ Recorders use different binary formats:
 - AMS2: `AMS2DMP1` raw mapped-source frames, including menus and session transitions.
 - LMU: `LMURecorder` LMUQDMP format.
 
-Use the corresponding reader or `server/test-support/recordings/parse-dump.ts` helper
+Use the corresponding reader or `packages/test-support/src/recordings/parse-dump.ts` helper
 rather than decoding recordings ad hoc.
 
 ### LMU player observations
@@ -307,7 +307,7 @@ retains the game identifier; stage only the parts, not the oversized original.
 Do not write a new splitter or use Git LFS.
 
 Use `combineRecordingParts()` in
-`server/session-capture/combine-recording-parts.ts` to reassemble consecutive
+`packages/backend-core/session-capture/combine-recording-parts.ts` to reassemble consecutive
 `.part1`, `.part2`, … files in numeric order. Verify byte-for-byte integrity
 against the original and gzip integrity before replay. Keep oversized original
 and assembled files local and unstaged.
@@ -325,7 +325,7 @@ For LMU, use matching game support and retain the game identifier in the
 assembled filename:
 
 ```ts
-import { parseDump } from "@raceiq/backend-core/test-support/recordings/parse-dump";
+import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
 import { lmuRecordingSupport } from "@raceiq/game-lmu/test-support/recordings";
 
 const result = await parseDump(
@@ -339,12 +339,12 @@ For new-game implementation, human capture steps, and fixture requirements, foll
 
 For example, preserve the game's support module in parser tests:
 ```ts
-import { parseDump } from "@raceiq/backend-core/test-support/recordings/parse-dump";
+import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
 import { fmRecordingSupport } from "../support/recordings";
 
 const result = await parseDump(
   fmRecordingSupport,
-  "test/artifacts/sessions/fm-2023-<timestamp>.bin.gz",
+  "packages/test-fixtures/artifacts/sessions/fm-2023-<timestamp>.bin.gz",
 );
 ```
 
@@ -355,5 +355,17 @@ the expected lap or parser behavior in the test that consumes it.
 
 - Stop with `Ctrl+C` when possible. A hard kill can truncate the final frame.
 - Do not rename fixtures after capture without preserving the game identifier.
-- Stage developer-only recordings under `test/artifacts/`, not production
+- Stage developer-only recordings under `packages/test-fixtures/artifacts/`, not production
   session storage.
+
+## Normal ACC capture
+
+Use normal `bun run dev` with ACC running; do not use `dev:dump:acc` for canonical Broadcast acceptance, since that separate ACCTEST recorder captures shared-memory pages only. Configure ACC's protocol-v4 Broadcast endpoint at `127.0.0.1:9000`, or set matching `ACC_BROADCAST_HOST` and `ACC_BROADCAST_PORT`. Set `ACC_BROADCAST_PASSWORD` and `ACC_BROADCAST_COMMAND_PASSWORD` when required by game configuration.
+
+Broadcast capture starts whenever ACC starts, independently of voice enablement. To exercise live callouts, run a development build, where `@raceiq/runtime-config/feature-flags` enables Live Spotter and Race Engineer for `acc`.
+
+Drive a multiplayer session with multiple opponents, completed laps, pit entry/exit, position changes, disconnect/reconnect, source dropout/recovery, and a session restart. Stop cleanly and retain the canonical session `.bin` or `.bin.gz`. ACCB records and recording-start raw context stay inside that one file; ACCP player frames remain unchanged. Lap export/import and reprocess preserve source evidence, and unavailable/malformed opponent data does not discard player telemetry.
+
+In Engineer Replay, check typed `opponentSourceCapture` status/count and captured-clock availability, then compare identity/class/position/lap/pit/connectivity and pace/spotter evidence against live observations. Verify source-loss panels, player focus, seek/reset, mute, preemption, and exact-pace response. Heard audio and in-game usability require human observation.
+
+Native ACC acceptance remains blocked until that real-game capture and comparison are retained. Synthetic fixtures and older shared-memory-only recordings prove automated compatibility, not native Broadcast support. Do not promote the [ADR capability](../architecture/decisions/opponent-callout-capabilities-and-phasing.md) solely because automated tests pass.

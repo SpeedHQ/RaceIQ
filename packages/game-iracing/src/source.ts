@@ -1,5 +1,4 @@
-import { invalidateParserDriverEvidence, parsePacket } from "@raceiq/backend-core/games/packet-dispatch";
-import { invalidateNativeBindingCandidates, processPacket } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { requireHostPort, type GameHostPorts, type GameIngestPort } from "@raceiq/game-sdk/games/host-ports";
 import { IRacingSdkReader, type IRacingSdkSnapshot } from "./sdk-reader";
 import { parseIRacingSessionInfo, parseIRacingDriverUserId } from "@raceiq/capture-formats/iracing/session-info";
 import {
@@ -9,14 +8,14 @@ import {
   type IRacingValue,
 } from "@raceiq/capture-formats/iracing/source-frame";
 import { iracingRecorder, type IRacingRecorder } from "./recorder";
-import { NativeCaptureRateLimiter } from "@raceiq/backend-core/games/shared/native-capture-rate-limiter";
-import { getRecordingFrequencyHz } from "@raceiq/backend-core/runtime/config/recording-frequency";
+import { NativeCaptureRateLimiter } from "@raceiq/game-sdk/games/shared/native-capture-rate-limiter";
+import { getRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 import {
   DumpToBinProcessor,
   IRacingFramePipeline,
   ParsingProcessor,
 } from "./frame-pipeline";
-import { acquireHighResolutionTimer, releaseHighResolutionTimer } from "@raceiq/backend-core/games/shared/win-timer-resolution";
+import { acquireHighResolutionTimer, releaseHighResolutionTimer } from "@raceiq/game-sdk/games/shared/win-timer-resolution";
 export { iracingActorFromSessionInfo } from "./driver-attribution";
 
 export interface IRacingFrameReader {
@@ -29,10 +28,13 @@ export interface IRacingTelemetrySourceOptions {
   reader?: IRacingFrameReader;
   dispatchRawFrame?: (rawFrame: Buffer, frameTimeMs?: number) => Promise<void>;
   registerIdentity?: (session: IRacingSessionSnapshot) => Promise<void>;
+  onSnapshot?: (snapshot: IRacingSdkSnapshot, frameTimeMs: number) => void;
   pollIntervalMs?: number;
   recordingEnabled?: boolean;
   recordingDir?: string;
   recorder?: IRacingRecorder;
+  /** Host-owned ingest; required unless `dispatchRawFrame` is supplied. */
+  ports?: GameHostPorts;
 }
 interface QueuedIRacingFrame {
   rawFrame: Buffer;
@@ -42,10 +44,10 @@ interface QueuedIRacingFrame {
   resolve: (processed: boolean) => void;
 }
 
-async function dispatchThroughParser(rawFrame: Buffer, frameTimeMs?: number): Promise<void> {
-  const packet = parsePacket(rawFrame, frameTimeMs);
+async function dispatchThroughParser(ingest: GameIngestPort, rawFrame: Buffer, frameTimeMs?: number): Promise<void> {
+  const packet = ingest.parsePacket(rawFrame, frameTimeMs);
   if (packet?.IsRaceOn) {
-    await processPacket(packet, rawFrame, frameTimeMs);
+    await ingest.processPacket(packet, rawFrame, frameTimeMs);
   }
 }
 
@@ -60,6 +62,9 @@ function numeric(values: Record<string, IRacingValue>, name: string, fallback = 
  */
 export class IRacingTelemetrySource {
   private readonly reader: IRacingFrameReader;
+  private readonly onSnapshot:
+    | ((snapshot: IRacingSdkSnapshot, frameTimeMs: number) => void)
+    | undefined;
   private readonly dispatchRawFrame: (rawFrame: Buffer, frameTimeMs?: number) => Promise<void>;
   private readonly registerIdentity:
     | ((session: IRacingSessionSnapshot) => Promise<void>)
@@ -68,6 +73,7 @@ export class IRacingTelemetrySource {
   private readonly recordingEnabled: boolean;
   private readonly recordingDir: string | undefined;
   private readonly recorder: IRacingRecorder;
+  private readonly ingest: GameIngestPort | undefined;
   private readonly frameEncoder = new IRacingSourceFrameEncoder();
   private readonly framePipeline = new IRacingFramePipeline();
   private readonly captureRateLimiter = new NativeCaptureRateLimiter();
@@ -90,8 +96,11 @@ export class IRacingTelemetrySource {
   private drainPromise: Promise<void> | null = null;
   constructor(options: IRacingTelemetrySourceOptions = {}) {
     this.reader = options.reader ?? new IRacingSdkReader();
-    this.dispatchRawFrame = options.dispatchRawFrame ?? dispatchThroughParser;
     this.registerIdentity = options.registerIdentity;
+    this.ingest = options.ports?.ingest;
+    this.onSnapshot = options.onSnapshot;
+    this.dispatchRawFrame = options.dispatchRawFrame ??
+      ((rawFrame, frameTimeMs) => dispatchThroughParser(requireHostPort(options.ports, "ingest", "IRacingTelemetrySource"), rawFrame, frameTimeMs));
     // Poll above the SDK's 60Hz rate so timer phase and brief processing overlap cannot miss ticks.
     // IRacingSdkReader deduplicates unchanged tick counts.
     this.pollIntervalMs = options.pollIntervalMs ?? 1000 / 240;
@@ -122,7 +131,7 @@ export class IRacingTelemetrySource {
 
   async stop(): Promise<void> {
     this.running = false;
-    invalidateParserDriverEvidence("iracing", Date.now());
+    this.ingest?.invalidateParserDriverEvidence("iracing", Date.now());
     this.nativeDriverActive = null;
     this.nativeDriverUserId = null;
     this.captureRateLimiter.reset();
@@ -170,14 +179,18 @@ export class IRacingTelemetrySource {
       const contextChanged = !this.cachedSession || this.cachedSessionInfoUpdate !== snapshot.sessionInfoUpdate ||
         this.cachedSessionInfo !== snapshot.sessionInfo || this.cachedSessionNum !== sessionNum;
       if (activeChanged) {
-        invalidateNativeBindingCandidates("iracing", frameTimeMs);
-        if (!active) invalidateParserDriverEvidence("iracing", frameTimeMs);
+        this.ingest?.invalidateNativeBindingCandidates("iracing", frameTimeMs);
+        if (!active) this.ingest?.invalidateParserDriverEvidence("iracing", frameTimeMs);
         this.nativeDriverActive = active;
       }
       if (this.running && !this.captureRateLimiter.shouldCapture(performance.now(), getRecordingFrequencyHz()) &&
         !activeChanged && !contextChanged) return false;
       this.pendingSnapshot = null;
-
+      try {
+        this.onSnapshot?.(snapshot, frameTimeMs);
+      } catch (error) {
+        this.logSourceError(error);
+      }
       let identity: IRacingSessionSnapshot | undefined;
       if (
         !this.cachedSession ||
@@ -193,7 +206,7 @@ export class IRacingTelemetrySource {
         if (driverUserId !== this.nativeDriverUserId || !this.cachedSession ||
           session.sessionId !== this.cachedSession.sessionId || session.subSessionId !== this.cachedSession.subSessionId ||
           session.sessionNum !== this.cachedSession.sessionNum || session.carId !== this.cachedSession.carId ||
-          session.trackId !== this.cachedSession.trackId) invalidateNativeBindingCandidates("iracing", frameTimeMs);
+          session.trackId !== this.cachedSession.trackId) this.ingest?.invalidateNativeBindingCandidates("iracing", frameTimeMs);
         this.nativeDriverUserId = driverUserId;
         this.cachedSessionInfoUpdate = snapshot.sessionInfoUpdate;
         this.cachedSessionInfo = snapshot.sessionInfo;

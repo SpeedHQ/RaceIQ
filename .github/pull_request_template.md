@@ -14,3 +14,5 @@ Describe the scenario you manually exercised, the expected behavior, and the obs
 - [ ] I have run relevant automated checks and reported any failures or checks not run.
 
 Only check manual validation after exercising the affected behavior; passing automated tests alone does not satisfy it.
+
+By submitting this pull request, you agree to the [Contributor License Agreement](https://github.com/SpeedHQ/RaceIQ/blob/main/CLA.md).

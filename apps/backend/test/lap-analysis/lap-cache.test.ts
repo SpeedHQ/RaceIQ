@@ -6,14 +6,6 @@ function stub(id: number, count = 100): TelemetryPacket[] {
   return Array.from({ length: count }, () => ({ __stubId: id })) as unknown as TelemetryPacket[];
 }
 
-function stubF1(id: number, count = 100): TelemetryPacket[] {
-  return Array.from({ length: count }, () => ({ __stubId: id, f1: {} })) as unknown as TelemetryPacket[];
-}
-
-function stubAcc(id: number, count = 100): TelemetryPacket[] {
-  return Array.from({ length: count }, () => ({ __stubId: id, acc: {} })) as unknown as TelemetryPacket[];
-}
-
 beforeEach(() => {
   cache.clear();
   cache.resetMaxBytes();
@@ -55,14 +47,6 @@ describe("lap telemetry cache (byte-budget LRU)", () => {
     const a = cache.estimateBytes(stub(1, 100));
     const b = cache.estimateBytes(stub(1, 200));
     expect(b).toBe(a * 2);
-  });
-
-  test("estimateBytes is larger for F1 packets than base", () => {
-    expect(cache.estimateBytes(stubF1(1, 100))).toBeGreaterThan(cache.estimateBytes(stub(1, 100)));
-  });
-
-  test("estimateBytes is larger for ACC packets than base", () => {
-    expect(cache.estimateBytes(stubAcc(1, 100))).toBeGreaterThan(cache.estimateBytes(stub(1, 100)));
   });
 
   test("evicts oldest entry when total bytes exceed budget", () => {

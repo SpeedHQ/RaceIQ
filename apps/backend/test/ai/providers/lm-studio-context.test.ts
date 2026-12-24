@@ -53,6 +53,29 @@ describe("LM Studio context discovery", () => {
       globalThis.fetch = originalFetch;
     }
   });
+
+  test("pins Unsloth Studio quants into chat model ids and skips non-chat models", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (_input: RequestInfo | URL, _init?: RequestInit) => Response.json({
+      data: [
+        { id: "unsloth/Qwen3.5-9B-GGUF", quant: "UD-Q4_K_XL", task: "text-generation", loaded: true },
+        { id: "unsloth/Qwen3.5-9B-GGUF:UD-Q2_K_XL", quant: "UD-Q2_K_XL", task: "text-generation" },
+        { id: "unsloth/Qwen3.5-9B-GGUF", quant: "UD-Q4_K_XL", task: "text-generation" },
+        { id: "unsloth/whisper-large-v3", task: "automatic-speech-recognition" },
+        { id: "local-model" },
+      ],
+    })) as typeof fetch;
+    try {
+      const result = await getOpenAiCompatibleModelsDetailed("http://localhost:8888/v1");
+      expect(result.models.map((model) => model.id)).toEqual([
+        "unsloth/Qwen3.5-9B-GGUF:UD-Q4_K_XL",
+        "unsloth/Qwen3.5-9B-GGUF:UD-Q2_K_XL",
+        "local-model",
+      ]);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });
 
 describe("OpenAI model discovery", () => {

@@ -5,7 +5,7 @@ import {
   unavailableAnalysisFeatures,
 } from "@raceiq/shared/games/metric-contracts";
 import { KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
-import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
+import { gameAdapters, initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { getGame } from "@raceiq/shared/games/registry";
 import { TELEMETRY_CATALOG } from "@raceiq/shared/telemetry/catalog/data";
 describe("semantic metric bindings", () => {
@@ -112,16 +112,13 @@ describe("semantic metric bindings", () => {
     ).not.toThrow();
   });
   test("every advertised capability resolves against catalog", () => {
-    initGameAdapters();
-    expect(() =>
-      assertGameMetricContracts(
-        KNOWN_GAME_IDS.map((id) => getGame(id)),
-        TELEMETRY_CATALOG,
-      ),
-    ).not.toThrow();
+    const adapters = gameAdapters(true);
+    expect(adapters.map(({ id }) => id).toSorted()).toEqual([...KNOWN_GAME_IDS].toSorted());
+    expect(() => assertGameMetricContracts(adapters, TELEMETRY_CATALOG)).not.toThrow();
   });
 
   test("reports disabled features from missing canonical requirements", () => {
+    initGameAdapters();
     const adapter = getGame("ac-evo");
     const available = new Set([
       "motion.speed",

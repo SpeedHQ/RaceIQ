@@ -4,10 +4,10 @@ import { acEvoRecordingSupport } from "../support/recordings";
 import { test } from "bun:test";
 import { getGame } from "@raceiq/shared/games/registry";
 import { requiredSemanticIds } from "@raceiq/shared/games/metric-contracts";
-import { assertRecordedCatalogCoverage, changingPacketFields } from "@raceiq/backend-core/test-support/telemetry/catalog-e2e";
+import { assertRecordedCatalogCoverage, changingPacketFields } from "@raceiq/test-support/telemetry/catalog-e2e";
 registerGame(acEvoServerAdapter);
 
-const RECORDING = "test/artifacts/sessions/ac-evo-2026-04-15T17-12-25-825Z.bin.gz";
+const RECORDING = "packages/test-fixtures/artifacts/sessions/ac-evo-2026-04-15T17-12-25-825Z.bin.gz";
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);

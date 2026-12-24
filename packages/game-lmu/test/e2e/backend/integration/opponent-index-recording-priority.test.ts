@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { MessageChannel } from "node:worker_threads";
 import { inArray } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { sessions } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { sessions } from "@raceiq/db/schema";
 import { getLapReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import {
   enableLmuOpponentIndexInstrumentation,

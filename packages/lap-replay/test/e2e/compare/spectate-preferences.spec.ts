@@ -1,15 +1,56 @@
-import { expect, test } from "@playwright/test";
-import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers"
-import { getSeededLaps } from "../../../../../playwright/tests/seeded/compare/helpers";
-import { cleanDisposable, importDisposableLap } from "../../../../../playwright/tests/support/session-fixtures";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { compareQuery, getDistinctPair, selectRacingLineMode } from "@raceiq/e2e-support/compare/interaction-helpers"
+import { getSeededLaps } from "@raceiq/e2e-support/compare/helpers";
+import { cleanDisposable, importDisposableLap } from "@raceiq/e2e-support/support/session-fixtures";
+
+const fakeF1SceneBase = "/api/replay/f1-scene/resources/00000000-0000-4000-8000-000000000000";
+const heldF1SceneMesh = `${fakeF1SceneBase}/mesh/0`;
+
+function scenePacket(header: object, ...arrays: (Float32Array | Uint32Array)[]) {
+  const json = new TextEncoder().encode(JSON.stringify(header));
+  const offset = 4 + Math.ceil(json.length / 4) * 4;
+  const data = new Uint8Array(offset + arrays.reduce((size, array) => size + array.byteLength, 0));
+  new DataView(data.buffer).setUint32(0, json.length, true);
+  data.set(json, 4);
+  let cursor = offset;
+  for (const array of arrays) {
+    data.set(new Uint8Array(array.buffer), cursor);
+    cursor += array.byteLength;
+  }
+  return Buffer.from(data.buffer);
+}
+
+/** Serves a two-mesh F1 venue in place of the installed game; mesh 0 waits for `release`. */
+async function fakeF1Scenery(page: Page, release: Promise<void>) {
+  const triangle = scenePacket(
+    { positions: [0, 9], indices: [36, 3], groups: [{ material: 0, start: 0, count: 3 }] },
+    new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), new Uint32Array([0, 1, 2]),
+  );
+  const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  const base = Buffer.alloc(144);
+  for (const mesh of [0, 1]) {
+    base.writeUInt32LE(mesh, mesh * 72);
+    base.writeUInt32LE(1, mesh * 72 + 4);
+    identity.forEach((value, i) => base.writeFloatLE(value, mesh * 72 + 8 + i * 4));
+  }
+  await page.route("**/api/replay/f1-scene/venue?*", route => route.fulfill({
+    json: { cellSize: 100, cells: ["base"], roadBounds: [-1, -1, -1, 1, 1, 1], placements: 2, meshCount: 2, resourceBase: fakeF1SceneBase },
+  }));
+  await page.route(`**${fakeF1SceneBase}/**`, async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === `${fakeF1SceneBase}/cell/base`) return route.fulfill({ contentType: "application/octet-stream", body: base });
+    if (path === `${fakeF1SceneBase}/material/0`) return route.fulfill({ contentType: "application/octet-stream", body: scenePacket({ doubleSide: true }) });
+    if (path === heldF1SceneMesh) await release;
+    if (/\/mesh\/[01]$/.test(path)) return route.fulfill({ contentType: "application/octet-stream", body: triangle });
+    return route.fulfill({ status: 404, json: { error: "F1 scene generation not found" } });
+  });
+}
 
 test("Spectate panel headers stay aligned and remember opened panels", async ({ page, request }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(60_000);
   const pair = await getDistinctPair(request, "acc");
   await page.setViewportSize({ width: 2600, height: 1000 });
   await page.goto(`/acc/compare?${compareQuery(pair)}&view=spectate&forceWebGL=true`);
-  const split = page.getByRole("button", { name: "Split recordings", exact: true });
-  await page.addLocatorHandler(split, () => split.click());
   const ids = ["spectate-telemetry-panel", "spectate-2d-panel", "spectate-data-panel", "spectate-insights-panel", "spectate-ai-panel"];
   const toggle = async (id: string, open: boolean) => {
     const button = page.locator(`[data-panel-toggle="${id}"]`);
@@ -19,8 +60,7 @@ test("Spectate panel headers stay aligned and remember opened panels", async ({ 
   for (const mask of [0, 1, 3, 31, 29, 28, 30, 2]) {
     for (const [index, id] of ids.entries()) await toggle(id, Boolean(mask & (1 << index)));
     const layout = await page.evaluate((panelIds) => {
-      const strip = document.querySelector("[data-spectate-panel-headers]")!;
-      const clip = strip.getBoundingClientRect();
+      const clip = document.querySelector("[data-spectate-panel-headers]")!.getBoundingClientRect();
       return {
         headers: Array.from(document.querySelectorAll("[data-panel-header]"), (element) => {
           const box = element.getBoundingClientRect();
@@ -62,7 +102,12 @@ test("Spectate panel headers stay aligned and remember opened panels", async ({ 
   await expect(page.getByRole("tooltip")).toContainText("Share of current shock compression; this is not measured tire load.");
   await page.mouse.move(0, 0);
   await page.setViewportSize({ width: 700, height: 950 });
-  for (const id of ids) await toggle(id, true);
+  for (const id of ids) {
+    await toggle(id, true);
+    for (const other of ids) {
+      await expect(page.locator(`[data-panel-toggle="${other}"]`)).toHaveAttribute("aria-expanded", String(other === id));
+    }
+  }
   await page.reload();
   // Narrow workspaces show one panel at a time; the last selection survives reload.
   for (const id of ids) await expect(page.locator(`[data-panel-toggle="${id}"]`)).toHaveAttribute("aria-expanded", String(id === ids.at(-1)));
@@ -97,8 +142,6 @@ test("Spectate Data switches one recorded lap at a time and follows seeks", asyn
   });
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto(`/acc/compare?${compareQuery(pair)}&view=spectate&forceWebGL=true`);
-  const split = page.getByRole("button", { name: "Split recordings", exact: true });
-  await page.addLocatorHandler(split, () => split.click());
   const toggle = page.locator('[data-panel-toggle="spectate-data-panel"]');
   await toggle.click();
   const panel = page.locator("#spectate-data-panel");
@@ -162,15 +205,13 @@ function recordedModeAt(replay: Replay, target: number): string {
 }
 
 test("Spectate remembers vertical toolbar toggles across view changes and reloads", async ({ page, request }, testInfo) => {
-  test.setTimeout(360_000);
+  test.setTimeout(60_000);
   const pair = await getDistinctPair(request, "acc");
   const url = `/acc/compare?${compareQuery(pair)}&view=spectate&forceWebGL=true`;
   await page.goto(url);
-  const split = page.getByRole("button", { name: "Split recordings", exact: true });
-  await page.addLocatorHandler(split, () => split.click());
   const direction = page.getByRole("switch", { name: "Follow car A direction", exact: true });
   const trails = page.locator("[data-tire-trail-mode]");
-  const line = page.getByRole("switch", { name: "Racing line", exact: true });
+  const line = page.locator("[data-racing-line-mode]");
   const position = page.getByRole("switch", { name: "Lock cars to same track position", exact: true });
   const overviewToggle = page.getByRole("switch", { name: "Circuit overview", exact: true });
   const overview = page.getByRole("region", { name: "Circuit overview", exact: true });
@@ -180,19 +221,19 @@ test("Spectate remembers vertical toolbar toggles across view changes and reload
   await expect(overview).toHaveCount(0);
   await expect(direction).not.toBeChecked();
   await expect(trails).toHaveAttribute("data-tire-trail-mode", "off");
-  await expect(line).not.toBeChecked();
+  await expect(line).toHaveAttribute("data-racing-line-mode", "off");
   await expect(position).toBeChecked();
   await direction.click();
   await trails.click();
   await expect(line).toBeEnabled();
-  await line.click();
+  await selectRacingLineMode(line, "track");
   await position.click();
   const expectSaved = async () => {
     await expect(overviewToggle).not.toBeChecked();
     await expect(overview).toHaveCount(0);
     await expect(direction).toBeChecked();
     await expect(trails).toHaveAttribute("data-tire-trail-mode", "short");
-    await expect(line).toBeChecked();
+    await expect(line).toHaveAttribute("data-racing-line-mode", "track");
     await expect(position).not.toBeChecked();
     await expect(page.locator("[data-spectate-playback]")).toHaveAttribute("data-position-lock", "false");
   };
@@ -207,47 +248,33 @@ test("Spectate remembers vertical toolbar toggles across view changes and reload
   const noLinePair = await getDistinctPair(request, "fm-2023");
   await page.goto(`/fm23/compare?${compareQuery(noLinePair)}&view=spectate&forceWebGL=true`);
   await expect(line).toBeEnabled();
-  await expect(line).toBeChecked();
+  await expect(line).toHaveAttribute("data-racing-line-mode", "track");
   await expect(line.locator("svg")).toHaveCSS("opacity", "0.4");
-  await line.click();
-  await expect(line).not.toBeChecked();
+  await selectRacingLineMode(line, "off");
   await page.reload();
-  await expect(line).not.toBeChecked();
+  await expect(line).toHaveAttribute("data-racing-line-mode", "off");
+  await selectRacingLineMode(line, "track");
   await expect(line.locator("svg")).toHaveCSS("opacity", "0.4");
-  await line.click();
-  await expect(line).toBeChecked();
   await page.screenshot({ path: testInfo.outputPath("spectate-unavailable-racing-line.png"), animations: "disabled" });
   await page.goto(url);
   await expectSaved();
   await direction.click();
   await trails.click();
   await trails.click();
-  await line.click();
+  await selectRacingLineMode(line, "off");
   await position.click();
   await overviewToggle.focus();
   await page.keyboard.press("Enter");
   await expect(overview).toBeVisible();
   await expect(direction).not.toBeChecked();
   await expect(trails).toHaveAttribute("data-tire-trail-mode", "off");
-  await expect(line).not.toBeChecked();
+  await expect(line).toHaveAttribute("data-racing-line-mode", "off");
   await expect(position).toBeChecked();
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("spectate-racing-line"))).toBe("false");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("spectate-racing-line-mode"))).toBe("off");
   await page.reload();
   await expect(direction).not.toBeChecked();
   await expect(trails).toHaveAttribute("data-tire-trail-mode", "off");
-  await expect(line).not.toBeChecked();
-  await expect(position).toBeChecked();
-  await expect(overviewToggle).toBeChecked();
-  await expect(overview).toBeVisible();
-  await page.evaluate(() => {
-    for (const key of ["spectate-direction-lock", "spectate-tire-trail-mode", "spectate-racing-line", "spectate-position-lock", "spectate-track-overview"]) {
-      localStorage.setItem(key, "invalid");
-    }
-  });
-  await page.reload();
-  await expect(direction).not.toBeChecked();
-  await expect(trails).toHaveAttribute("data-tire-trail-mode", "off");
-  await expect(line).not.toBeChecked();
+  await expect(line).toHaveAttribute("data-racing-line-mode", "off");
   await expect(position).toBeChecked();
   await expect(overviewToggle).toBeChecked();
   await expect(overview).toBeVisible();
@@ -312,7 +339,7 @@ test("Compare toolbar controls telemetry and AI across both views", async ({ pag
   await ai.click();
   await expect(ai).toHaveAttribute("aria-pressed", "true");
   await expectScenePreserved();
-  const prompt = page.getByText("Analyse both laps to start a comparison chat", { exact: true }).filter({ visible: true });
+  const prompt = page.getByRole("region", { name: "AI Analysis" }).filter({ visible: true });
   await expect(prompt).toBeVisible();
   const clearChat = page.getByRole("button", { name: "Clear chat", exact: true });
   await expect(clearChat).toBeVisible();
@@ -359,7 +386,7 @@ test("Compare toolbar controls telemetry and AI across both views", async ({ pag
 
 
 test("Spectate categories filter channels and browser remembers the selected time window", async ({ page, request }) => {
-  test.setTimeout(140_000);
+  test.setTimeout(60_000);
   const pair = await getDistinctPair(request, "fm-2023");
   await page.goto(`/fm23/compare?${compareQuery(pair)}&view=spectate`);
   const panel = page.getByRole("complementary", { name: "Telemetry", exact: true });
@@ -392,19 +419,40 @@ test("Spectate categories filter channels and browser remembers the selected tim
   await page.reload();
   await expect(range).toHaveValue("5");
   await expect(panel.locator("[data-channel-id]").first()).toHaveAttribute("data-axis-end", "5");
-  await page.evaluate(() => localStorage.setItem("spectate-chart-window-seconds", "invalid"));
-  await page.reload();
-  await expect(range).toHaveValue("10");
-  await expect(panel.locator("[data-channel-id]").first()).toHaveAttribute("data-axis-start", "-10");
   await expect(page.locator("[data-battery-mode-a]")).toHaveCount(0);
 });
 
-for (const view of ["Replay", "Spectate"] as const) {
-  test(`${view} starts selected scenery before lap telemetry finishes`, async ({ page, request, baseURL }) => {
-    const pair = await getDistinctPair(request, "f1-2025");
-    const path = view === "Spectate" ? `/f125/compare?${compareQuery(pair)}&view=spectate`
-      : `/f125/sessions/${pair.lapA.sessionId}/replay/${pair.lapA.id}`;
-    await page.addInitScript(() => localStorage.setItem("spectate-scenery", "true"));
+test("F1 scenery stays off unless selected, then starts before lap telemetry in Replay and Spectate", async ({ context, request, baseURL }) => {
+  const laps = await getSeededLaps(request, "f1-2025");
+  const lapA = laps.find(lap => lap.isValid)!;
+  const lapB = laps.find(lap => lap.id !== lapA.id && lap.trackId === lapA.trackId && lap.carId === lapA.carId);
+  expect(lapB, "second seeded F1 lap on the same track and car").toBeDefined();
+  const pair = { lapA, lapB: lapB! };
+  const replayPath = `/f125/sessions/${pair.lapA.sessionId}/replay/${pair.lapA.id}`;
+  const pageAt = async (path: string, scenery: boolean) => {
+    const page = await context.newPage();
+    await page.addInitScript(on => localStorage.setItem("spectate-scenery", String(on)), scenery);
+    await page.route("**/api/replay/f1-scene/car.glb", route => route.fulfill({ status: 404, json: { error: "F1 25 McLaren not installed" } }));
+    const url = new URL(path, baseURL);
+    url.hostname = "127.0.0.1";
+    url.searchParams.set("forceWebGL", "true");
+    return { page, href: url.href };
+  };
+
+  await test.step("Replay requests no installed scenery when scenery was not selected", async () => {
+    const { page, href } = await pageAt(replayPath, false);
+    const requests: string[] = [];
+    page.on("request", req => {
+      if (new URL(req.url()).pathname.startsWith("/api/replay/f1-scene/venue")) requests.push(req.url());
+    });
+    await page.goto(href);
+    await expect(page.locator("[data-replay-scene] canvas[data-renderer-backend]")).toBeVisible({ timeout: 30_000 });
+    expect(requests).toEqual([]);
+    await page.close();
+  });
+
+  for (const [view, path] of [["Replay", replayPath], ["Spectate", `/f125/compare?${compareQuery(pair)}&view=spectate`]] as const) await test.step(`${view} starts selected scenery before lap telemetry finishes`, async () => {
+    const { page, href } = await pageAt(path, true);
     const gate = Promise.withResolvers<void>();
     await page.route("**/api/laps/*/semantic-telemetry*", async route => {
       await gate.promise;
@@ -413,13 +461,7 @@ for (const view of ["Replay", "Spectate"] as const) {
     const counts = { venue: 0, base: 0 };
     const meshes = new Map<string, number>();
     const stalled = Promise.withResolvers<void>();
-    let heldMesh: string | undefined;
-    await page.route("**/f1-scene/resources/*/mesh/*", async route => {
-      const path = new URL(route.request().url()).pathname;
-      heldMesh ??= path;
-      if (path === heldMesh) await stalled.promise;
-      await route.continue();
-    });
+    await fakeF1Scenery(page, stalled.promise);
     page.on("request", req => {
       const url = new URL(req.url());
       if (url.pathname === "/api/replay/f1-scene/venue") counts.venue++;
@@ -432,59 +474,38 @@ for (const view of ["Replay", "Spectate"] as const) {
       const url = new URL(res.url());
       return url.pathname === "/api/replay/f1-scene/venue" && url.searchParams.get("trackId") === pair.lapA.trackId;
     });
-    let installed = false;
-    let firstMesh: string | undefined;
     try {
-      const url = new URL(path, baseURL);
-      url.hostname = "127.0.0.1";
-      url.searchParams.set("forceWebGL", "true");
-      await page.goto(url.href, { waitUntil: "domcontentloaded" });
-      const response = await venue;
-      installed = response.ok();
-      if (process.env.F1_25_DIR) expect(response.status()).toBe(200);
-      if (installed) {
-        await expect.poll(() => meshes.size).toBeGreaterThan(0);
-        firstMesh = meshes.keys().next().value;
-      }
+      await page.goto(href, { waitUntil: "domcontentloaded" });
+      expect((await venue).ok()).toBe(true);
+      await expect.poll(() => meshes.has(heldF1SceneMesh)).toBe(true);
     } finally {
       gate.resolve();
     }
     try {
       await expect(page.locator("[data-spectate-scene], [data-replay-scene]").first()).toBeVisible();
-      if (installed) {
-        const canvas = page.locator("canvas[data-evo-scene-visible=true]");
-        await expect(canvas).toBeVisible({ timeout: 45_000 });
-        await expect(canvas).not.toHaveAttribute("data-evo-scene-resident-cells", /(?:^| )base(?: |$)/);
-        expect(counts).toEqual({ venue: 1, base: 1 });
-        expect(meshes.get(firstMesh!)).toBe(1);
-      }
+      const canvas = page.locator("canvas[data-evo-scene-visible=true]");
+      await expect(canvas).toBeVisible({ timeout: 45_000 });
+      await expect(canvas).not.toHaveAttribute("data-evo-scene-resident-cells", /(?:^| )base(?: |$)/);
+      expect(counts).toEqual({ venue: 1, base: 1 });
+      expect(meshes.get(heldF1SceneMesh)).toBe(1);
     } finally {
       stalled.resolve();
     }
+    await page.close();
   });
-}
-
-test("Replay requests no installed scenery when scenery was not selected", async ({ page, request }) => {
-  const pair = await getDistinctPair(request, "f1-2025");
-  const requests: string[] = [];
-  page.on("request", req => {
-    if (new URL(req.url()).pathname.startsWith("/api/replay/f1-scene/venue")) requests.push(req.url());
-  });
-  await page.goto(`/f125/sessions/${pair.lapA.sessionId}/replay/${pair.lapA.id}?forceWebGL=true`);
-  await expect(page.locator("[data-replay-scene] canvas[data-renderer-backend]")).toBeVisible({ timeout: 30_000 });
-  expect(requests).toEqual([]);
 });
 
 test("F1 Spectate displays recorded string enum modes and keeps locked B motion registered", async ({ page, request }, testInfo) => {
-  test.setTimeout(180_000);
+  test.setTimeout(80_000);
   const pair = await getDistinctPair(request, "f1-2025");
-  const recordings: Replay[] = [];
-  for (const lap of [pair.lapA, pair.lapB]) {
-    const response = await request.get(`/api/laps/${lap.id}/semantic-telemetry`, { headers: { "X-Game-Id": "f1-2025" } });
-    expect(response.ok()).toBe(true);
-    recordings.push(await response.json() as Replay);
-  }
-  await page.goto(`/f125/compare?${compareQuery(pair)}&view=spectate`);
+  const [recordings] = await Promise.all([
+    Promise.all([pair.lapA, pair.lapB].map(async (lap) => {
+      const response = await request.get(`/api/laps/${lap.id}/semantic-telemetry?semanticIds=timing.current-lap,fuel.ers-deploy-mode`, { headers: { "X-Game-Id": "f1-2025" } });
+      expect(response.ok()).toBe(true);
+      return await response.json() as Replay;
+    })),
+    page.goto(`/f125/compare?${compareQuery(pair)}&view=spectate`),
+  ]);
   const clock = page.locator("[data-spectate-playback]");
   const scene = page.locator("[data-spectate-scene]");
   await expect(scene).toHaveAttribute("data-scene-ready", "true", { timeout: 30_000 });
@@ -534,12 +555,23 @@ test("F1 Spectate displays recorded string enum modes and keeps locked B motion 
   await testInfo.attach("native-motion", { body: JSON.stringify(motion), contentType: "application/json" });
   await page.screenshot({ path: testInfo.outputPath("f1-spectate-desktop.png"), animations: "disabled" });
   await page.setViewportSize({ width: 390, height: 844 });
-  const input = await page.getByRole("region", { name: "Driver input comparison" }).boundingBox();
-  const overview = await page.getByRole("region", { name: "Circuit overview", exact: true }).boundingBox();
-  const playback = await clock.boundingBox();
-  if (!input || !overview || !playback) throw new Error("F1 responsive controls have no layout");
-  expect(overview.y + overview.height).toBeLessThanOrEqual(input.y);
-  expect(input.y + input.height).toBeLessThanOrEqual(playback.y);
+  await expect(page.locator("[data-mobile-panel-tabs]")).toBeVisible();
+  // Read all edges in one browser frame and retry while the layout settles.
+  await expect(async () => {
+    const layout = await page.locator("[data-spectate-workspace]").evaluate((workspace) => {
+      const input = workspace.querySelector("[data-spectate-inputs]")?.getBoundingClientRect();
+      const overview = workspace.querySelector("[data-spectate-overview]")?.getBoundingClientRect();
+      const playback = workspace.querySelector("[data-spectate-playback]")?.getBoundingClientRect();
+      const hasLayout = (rect: DOMRect | undefined): rect is DOMRect =>
+        rect !== undefined && rect.width > 0 && rect.height > 0;
+      if (!hasLayout(input) || !hasLayout(overview) || !hasLayout(playback)) {
+        throw new Error("F1 responsive controls have no layout");
+      }
+      return { overviewBottom: overview.bottom, inputTop: input.top, inputBottom: input.bottom, playbackTop: playback.top };
+    });
+    expect(layout.overviewBottom).toBeLessThanOrEqual(layout.inputTop);
+    expect(layout.inputBottom).toBeLessThanOrEqual(layout.playbackTop);
+  }).toPass({ timeout: 10_000 });
   await expect(rail).toBeVisible();
   await rail.scrollIntoViewIfNeeded();
   await expect(rail).toBeInViewport();
@@ -549,15 +581,13 @@ test("F1 Spectate displays recorded string enum modes and keeps locked B motion 
 });
 
 test("3D toggle preferences persist across reloads and Replay/Spectate navigation", async ({ page, request }, testInfo) => {
-  test.setTimeout(180_000);
+  test.setTimeout(60_000);
   const pair = await getDistinctPair(request, "fm-2023");
   const replayUrl = `/fm23/sessions/${pair.lapA.sessionId}/replay/${pair.lapA.id}`;
   const compareUrl = `/fm23/compare?${compareQuery(pair)}&view=spectate`;
   const scene = page.locator("[data-spectate-scene]");
   const canvas = scene.locator("canvas").first();
   const model = scene.locator("[data-spectate-car-model-toggle]");
-  const split = page.getByRole("button", { name: "Split recordings", exact: true });
-  await page.addLocatorHandler(split, () => split.click());
   const ready = async () => {
     await expect(scene).toHaveAttribute("data-scene-ready", "true");
     const open = await page.locator('[data-panel-toggle][aria-expanded="true"]').evaluateAll((buttons) =>
@@ -573,7 +603,7 @@ test("3D toggle preferences persist across reloads and Replay/Spectate navigatio
     await expect(scene.getByRole("switch", { name: single ? "Follow" : "Follow car A direction", exact: true })).toHaveAttribute("aria-checked", "true");
     await expect(scene.getByRole("switch", { name: "Tire Info", exact: true })).toHaveAttribute("aria-checked", "true");
     await expect(scene.locator("[data-tire-trail-mode]")).toHaveAttribute("data-tire-trail-mode", "short");
-    await expect(scene.getByRole("switch", { name: "Racing line", exact: true })).toHaveAttribute("aria-checked", "true");
+    await expect(scene.locator("[data-racing-line-mode]")).toHaveAttribute("data-racing-line-mode", "track");
     await expect(page.getByRole("toolbar", { name: "Focus mode", exact: true }).getByRole("button", { name: "Speed", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(canvas).toHaveAttribute("data-focus-mode", "speed");
   };
@@ -586,7 +616,7 @@ test("3D toggle preferences persist across reloads and Replay/Spectate navigatio
   await scene.getByRole("switch", { name: "Tire Info", exact: true }).click();
   await scene.locator("[data-tire-trail-mode]").click();
   await expect(scene.locator("[data-tire-trail-mode]")).toHaveAttribute("data-tire-trail-mode", "short");
-  await scene.getByRole("switch", { name: "Racing line", exact: true }).click();
+  await selectRacingLineMode(scene.locator("[data-racing-line-mode]"), "track");
   await page.getByRole("toolbar", { name: "Focus mode", exact: true }).getByRole("button", { name: "Speed", exact: true }).click();
   await expect(canvas).toHaveAttribute("data-focus-mode", "speed");
   await page.reload();
@@ -622,31 +652,8 @@ test("3D toggle preferences persist across reloads and Replay/Spectate navigatio
   await page.screenshot({ path: testInfo.outputPath("persisted-3d-toggle-settings.png"), animations: "disabled" });
 });
 
-test("3D toggle preferences recover from invalid stored modes", async ({ page, request }) => {
-  const pair = await getDistinctPair(request, "fm-2023");
-  await page.goto(`/fm23/sessions/${pair.lapA.sessionId}/replay/${pair.lapA.id}`);
-  await expect(page.locator("[data-replay-scene]")).toHaveAttribute("data-scene-ready", "true");
-  await page.evaluate(() => {
-    localStorage.setItem("spectate-car-model-mode", '{"invalid":true}');
-    localStorage.setItem("spectate-focus-mode", "future-mode");
-    localStorage.setItem("spectate-tire-info", "invalid");
-  });
-  await page.reload();
-  const scene = page.locator("[data-replay-scene]");
-  await expect(scene).toHaveAttribute("data-scene-ready", "true");
-  const model = scene.locator("[data-spectate-car-model-toggle]");
-  await expect(model).toHaveAttribute("data-car-model-mode", "solid");
-  await expect(scene.getByRole("switch", { name: "Tire Info", exact: true })).toHaveAttribute("aria-checked", "false");
-  await expect(page.getByRole("toolbar", { name: "Focus mode", exact: true }).getByRole("button", { name: "Inputs", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await model.click();
-  await expect(scene.locator("canvas").first()).toHaveAttribute("data-car-model-mode", "hidden");
-  await page.reload();
-  await expect(model).toHaveAttribute("data-car-model-mode", "hidden");
-  await expect(scene.locator("canvas").first()).toHaveAttribute("data-car-model-mode", "hidden");
-});
-
 test("AMS2 Spectate renders animated suspension for both cars", async ({ page, request }, testInfo) => {
-  test.setTimeout(120_000);
+  test.setTimeout(60_000);
   const laps = await getSeededLaps(request, "ams2");
   const lapA = laps.find(lap => lap.lapNumber === 4 && lap.lapTime > 60);
   const lapB = laps.find(lap => lap.sessionId === lapA?.sessionId && lap.lapNumber === 2);

@@ -1,0 +1,133 @@
+{
+  "sectors": {
+    "s1End": 0.305,
+    "s2End": 0.703
+  },
+  "segments": [
+    {
+      "key": "s19",
+      "startFrac": 0,
+      "endFrac": 0.0185
+    },
+    {
+      "key": "t1",
+      "startFrac": 0.0185,
+      "endFrac": 0.053
+    },
+    {
+      "key": "s1",
+      "startFrac": 0.053,
+      "endFrac": 0.1195
+    },
+    {
+      "key": "t2",
+      "startFrac": 0.1195,
+      "endFrac": 0.1624
+    },
+    {
+      "key": "t3",
+      "startFrac": 0.1624,
+      "endFrac": 0.1894
+    },
+    {
+      "key": "t4",
+      "startFrac": 0.1894,
+      "endFrac": 0.2277
+    },
+    {
+      "key": "s4",
+      "startFrac": 0.2277,
+      "endFrac": 0.3043
+    },
+    {
+      "key": "t5",
+      "startFrac": 0.3043,
+      "endFrac": 0.3358
+    },
+    {
+      "key": "t6",
+      "startFrac": 0.3358,
+      "endFrac": 0.352
+    },
+    {
+      "key": "t7",
+      "startFrac": 0.352,
+      "endFrac": 0.3938
+    },
+    {
+      "key": "t8",
+      "startFrac": 0.3938,
+      "endFrac": 0.4455
+    },
+    {
+      "key": "t9",
+      "startFrac": 0.4455,
+      "endFrac": 0.4701
+    },
+    {
+      "key": "s9",
+      "startFrac": 0.4701,
+      "endFrac": 0.5012
+    },
+    {
+      "key": "t10-11",
+      "startFrac": 0.5012,
+      "endFrac": 0.5984
+    },
+    {
+      "key": "t12",
+      "startFrac": 0.5984,
+      "endFrac": 0.6404
+    },
+    {
+      "key": "t13",
+      "startFrac": 0.6404,
+      "endFrac": 0.6731
+    },
+    {
+      "key": "t14",
+      "startFrac": 0.6731,
+      "endFrac": 0.7053
+    },
+    {
+      "key": "t15",
+      "startFrac": 0.7053,
+      "endFrac": 0.743
+    },
+    {
+      "key": "s15",
+      "startFrac": 0.743,
+      "endFrac": 0.7935
+    },
+    {
+      "key": "t16",
+      "startFrac": 0.7935,
+      "endFrac": 0.8502
+    },
+    {
+      "key": "t17",
+      "startFrac": 0.8502,
+      "endFrac": 0.8897
+    },
+    {
+      "key": "s17",
+      "startFrac": 0.8897,
+      "endFrac": 0.9241
+    },
+    {
+      "key": "t18",
+      "startFrac": 0.9241,
+      "endFrac": 0.9511
+    },
+    {
+      "key": "t19",
+      "startFrac": 0.9511,
+      "endFrac": 0.9694
+    },
+    {
+      "key": "s19",
+      "startFrac": 0.9694,
+      "endFrac": 1
+    }
+  ]
+}

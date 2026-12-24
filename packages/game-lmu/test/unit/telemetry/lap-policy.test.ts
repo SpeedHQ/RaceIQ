@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { LMU_LAP_DETECTOR_POLICY } from "@raceiq/telemetry-core/processor/lap-policy";
+import { LMU_LAP_DETECTOR_POLICY } from "@raceiq/game-lmu/lap-policy";
 
 function packet(overrides: Partial<TelemetryPacket> = {}): TelemetryPacket {
   return {
@@ -20,6 +20,12 @@ describe("LMU lap policy", () => {
     expect(LMU_LAP_DETECTOR_POLICY.resolveLapTime(longLmuLap.slice(0, 30), packet({ CurrentLap: 0 }))).toBe(0);
     expect(LMU_LAP_DETECTOR_POLICY.classifyPitCycle(completeLap(), 0)).toBeNull();
     expect(LMU_LAP_DETECTOR_POLICY.classifyPitCycle(completeLap(), 1)).toBeNull();
+  });
+
+  test("ignores a LastLap that has not yet updated at the line", () => {
+    const lap = [...completeLap(), packet({ CurrentLap: 87.2, LastLap: 76.1, DistanceTraveled: 120 })];
+    expect(LMU_LAP_DETECTOR_POLICY.resolveLapTime(lap, packet({ CurrentLap: 0, LastLap: 76.1 }))).toBe(87.2);
+    expect(LMU_LAP_DETECTOR_POLICY.resolveLapTime(lap, packet({ CurrentLap: 0, LastLap: 87.19 }))).toBe(87.19);
   });
 
   test("treats a pit-started opening segment as incomplete rather than in-lap", () => {

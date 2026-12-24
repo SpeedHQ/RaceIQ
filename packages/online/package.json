@@ -25,41 +25,45 @@
     "./server/auth-page": "./server/auth-page.ts",
     "./server/local": "./server/local.ts",
     "./server/cloud-lap-import-controller": "./server/cloud-lap-import-controller.ts",
-    "./server/import-contract": "./server/import-contract.ts"
+    "./server/import-contract": "./server/import-contract.ts",
+    "./tailwind.css": "./tailwind.css",
+    "./contracts/ui-host": "./contracts/ui-host.ts",
+    "./test-support/online-e2e-platform": "./test/support/online-e2e-platform.ts"
   },
   "scripts": {
     "typecheck": "bun check --project tsconfig.ui.json && bun check --project tsconfig.server.json && bun check --project tsconfig.json",
-    "lint": "../../client/node_modules/.bin/oxlint .",
-    "test:boundaries": "bun ../../scripts/test/check-feature-boundaries.ts online",
-    "e2e:impact": "bun ../../scripts/test/check-feature-boundaries.ts online",
-    "test:e2e": "cd ../../playwright && E2E_SERVER_MODE=compiled PW_SERVER_SET=seeded PW_SEEDED_E2E_PORT=3126 PW_SEEDED_E2E_CLIENT_PORT=4126 PW_SEEDED_E2E_UDP_PORT=15326 PW_SEEDED_E2E_DATA_DIR=./test-results/test-data-online RACEIQ_FEATURE_F1_EXPERIMENTS=true RACEIQ_FEATURE_IRACING_ADAPTER=true bun ../scripts/playwright-ci.ts test --config=playwright.config.ts --project=online --output=test-results/online",
-    "test": "bun ../../scripts/test/run-suite.ts all --package @raceiq/online",
-    "test:unit": "bun ../../scripts/test/run-suite.ts unit --package @raceiq/online",
-    "test:integration": "bun ../../scripts/test/run-suite.ts integration --package @raceiq/online"
+    "lint": "oxlint .",
+    "test:boundaries": "bun ../tooling/test/check-feature-boundaries.ts online",
+    "e2e:impact": "bun ../tooling/test/check-feature-boundaries.ts online",
+    "test:e2e": "cd ../../apps/e2e && E2E_SERVER_MODE=compiled PW_SERVER_SET=seeded PW_SEEDED_E2E_PORT=3126 PW_SEEDED_E2E_CLIENT_PORT=4126 PW_SEEDED_E2E_UDP_PORT=15326 PW_SEEDED_E2E_DATA_DIR=./test-results/test-data-online bun ../../packages/tooling/test/seeded-database.ts bun ../../packages/tooling/playwright-ci.ts test --config=playwright.config.ts --project=online --output=test-results/online",
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/online",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/online",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/online"
   },
   "dependencies": {
-    "@base-ui/react": "^1.8.0",
-    "@effect/sql-sqlite-bun": "4.0.4",
-    "@libsql/client": "^0.18.0",
+    "@base-ui/react": "^1.9.0",
+    "@effect/sql-sqlite-bun": "4.2.1",
     "@hono/zod-validator": "0.9.1",
-    "@raceiq/shared": "workspace:*",
-    "@tanstack/react-query": "^5.103.1",
-    "@tanstack/react-router": "^1.170.38",
-    "hono": "4.13.22",
-    "react": "^19.3.0",
-    "lucide-react": "^1.47.0",
-    "react-icons": "^5.7.0",
+    "@libsql/client": "^0.18.0",
     "@raceiq/game-ac-evo-metadata": "workspace:*",
     "@raceiq/game-acc-metadata": "workspace:*",
     "@raceiq/game-f1-2025-metadata": "workspace:*",
     "@raceiq/game-iracing-metadata": "workspace:*",
     "@raceiq/game-lmu-metadata": "workspace:*",
+    "@raceiq/shared": "workspace:*",
     "@speedhq/live-client": "0.2.1",
-    "effect": "4.0.4",
-    "zod": "^4.6.5"
+    "@tanstack/react-query": "^5.108.7",
+    "@tanstack/react-router": "^1.171.0",
+    "effect": "4.2.1",
+    "hono": "5.0.3",
+    "libsql": "^0.5.29",
+    "lucide-react": "^1.92.0",
+    "react": "^19.3.1",
+    "react-icons": "^5.7.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/react": "^19.3.0",
-    "@playwright/test": "1.65.1"
+    "@types/react": "^19.3.4",
+    "@playwright/test": "1.66.0"
   }
 }

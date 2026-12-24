@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { ReplayLineSpread } from "../../contracts/host"
-import type { SpectateLap } from "../../contracts/spectate";
+import type { SpectateLap } from "@raceiq/lap-replay-contracts";
 import { buildRaceLineSpread, meanLineSpread, windowLineSpread } from "../../ui/spectate-line-spread";
 
 const trace: ReplayLineSpread = { fracs: [0, 0.25, 0.5, 0.75, 1], spreadM: [0, 0, 4, 0, 0], lapCount: 2, overallSpreadM: 0.8, consistencyScore: 84 };
@@ -38,11 +38,11 @@ test("single replay measures metres against the aligned race line and leaves gap
   }));
   const lap = { samples, replay: {} } as SpectateLap;
   const line = [{ x: 0, z: 0 }, { x: 0, z: 10 }];
-  const spread = buildRaceLineSpread(lap, line, true)!;
+  const spread = buildRaceLineSpread(lap, line)!;
   expect(meanLineSpread(spread.times, spread.spreadM, 0, 0.1)).toBe(0.5);
   expect(meanLineSpread(spread.times, spread.spreadM, 0.1, 2)).toBeNull();
   expect(meanLineSpread(spread.times, spread.spreadM, 2, 2.1)).toBeCloseTo(2.5);
-  const reflected = buildRaceLineSpread(lap, line.map(p => ({ ...p, x: 2 })), true)!;
-  expect(meanLineSpread(reflected.times, reflected.spreadM, 2, 2)).toBe(0);
-  expect(buildRaceLineSpread(lap, [line[0]!, line[0]!], false)).toBeNull();
+  const shifted = buildRaceLineSpread(lap, line.map(p => ({ ...p, x: -2 })))!;
+  expect(meanLineSpread(shifted.times, shifted.spreadM, 2, 2)).toBe(0);
+  expect(buildRaceLineSpread(lap, [line[0]!, line[0]!])).toBeNull();
 });

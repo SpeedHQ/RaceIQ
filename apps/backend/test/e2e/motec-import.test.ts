@@ -1,31 +1,31 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { unzipSync } from "fflate";
+import { readZip } from "@raceiq/backend-core/archive/bounded-unzip";
 import { mkdtemp, readdir, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, sep } from "node:path";
-import { loadSettings, saveSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { parseRawLapFrames } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { startRecordingDirectoryMove, getRecordingDirectoryMoveStatus } from "@raceiq/backend-core/session-capture/relocate-recordings";
 import "../support/setup-app";
-import { parseLd, findChannel } from "@raceiq/backend-core/motec/ld";
+import { parseLd, findChannel } from "@raceiq/game-sdk/motec/ld";
 import { parseLdxBeacons } from "@raceiq/backend-core/motec/ldx";
-import { db } from "@raceiq/backend-core/db/index";
-import { sessions } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { sessions } from "@raceiq/db/schema";
 import { eq } from "drizzle-orm";
 import { importMotec } from "@raceiq/backend-core/motec/import";
 import { resolveMotecTarget } from "@raceiq/backend-core/motec/targets";
 import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/normalization";
-import { MOTEC_STEER_LOCK_DEG, MOTEC_SYNTH_HZ } from "@raceiq/backend-core/motec/kunos-synthesis";
-import { getTrackOutlineByOrdinal } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
+import { MOTEC_STEER_LOCK_DEG, MOTEC_SYNTH_HZ } from "@raceiq/game-kunos/motec-synthesis";
+import { accTrackGeometry } from "@raceiq/game-acc/track-geometry";
 
-const FIXTURE = "test/artifacts/motec/acc-barcelona-porsche-992.zip";
+const FIXTURE = "packages/test-fixtures/artifacts/motec/acc-barcelona-porsche-992.zip";
 
 type AccFixture = { ld: Buffer; ldx: Buffer };
 
-function loadAccFixture(): AccFixture {
-  const members = unzipSync(readFileSync(FIXTURE));
+async function loadAccFixture(): Promise<AccFixture> {
+  const members = await readZip(readFileSync(FIXTURE));
   const ldNames = Object.keys(members).filter((name) => name.endsWith(".ld"));
   const ldxNames = Object.keys(members).filter((name) => name.endsWith(".ldx"));
   if (ldNames.length !== 1 || ldxNames.length !== 1) {
@@ -48,8 +48,9 @@ async function waitForRecordingMove(): Promise<void> {
   throw new Error("Recording-directory move did not finish");
 }
 
+const fixture = await loadAccFixture();
+
 describe("MoTeC real recording", () => {
-  const fixture = loadAccFixture();
   const log = parseLd(fixture.ld);
   const beacons = parseLdxBeacons(fixture.ldx.toString("utf8"));
 
@@ -86,7 +87,7 @@ describe("MoTeC real recording", () => {
     expect(packets[0]!.acc?.tireRadius).toEqual([0, 0, 0, 0]);
     expect(packets[0]!.acc?.absVibrations).toBe(0);
     const normalizedPackets = packets.map((packet) => ({ ...packet }));
-    for (const packet of normalizedPackets) normalizeTelemetryPacket(packet, true);
+    for (const packet of normalizedPackets) normalizeTelemetryPacket(packet);
     const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
     let yawSamples = 0;
     let maxAbsYaw = 0;
@@ -96,12 +97,13 @@ describe("MoTeC real recording", () => {
       if (i === 0) continue;
       const previous = normalizedPackets[i - 1]!;
       if (packet.LapNumber !== previous.LapNumber) continue;
-      const expectedYawDelta = -packet.AngularVelocityY / MOTEC_SYNTH_HZ;
+      const expectedYawDelta = packet.AngularVelocityY / MOTEC_SYNTH_HZ; // normalization negates ACC Yaw, raw delta is -AngularVelocityY/hz
       const actualYawDelta = wrap(packet.Yaw - previous.Yaw);
       expect(Math.abs(wrap(actualYawDelta - expectedYawDelta))).toBeLessThanOrEqual(0.01001);
       const horizontalSpeed = Math.hypot(packet.VelocityX, packet.VelocityZ);
       if (horizontalSpeed <= 1) continue;
       const velocityDirection = Math.atan2(packet.VelocityX, packet.VelocityZ);
+      expect(Math.abs(wrap(packet.Yaw - velocityDirection))).toBeLessThan(0.1);
       expect(Math.abs(wrap(packet.Yaw - velocityDirection))).toBeLessThan(0.1);
       yawSamples++;
     }
@@ -129,7 +131,7 @@ describe("MoTeC real recording", () => {
       expect(packet.SuspensionTravelMFL).toBeCloseTo(suspension / 1000, 5);
     }
 
-    const outline = getTrackOutlineByOrdinal(8, "acc");
+    const outline = accTrackGeometry.outline("8");
     expect(outline).not.toBeNull();
     const nearestStartDistance = Math.min(...outline!.map((point) => Math.hypot(
       packets[0]!.PositionX - point.x,

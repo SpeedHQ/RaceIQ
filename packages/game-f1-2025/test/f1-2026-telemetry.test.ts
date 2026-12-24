@@ -201,8 +201,8 @@ test("2026 wire telemetry decodes car 24 without treating it as a 2025 packet", 
     gameId: "f1-2025", // DLC is the same installed game, not a history migration.
     Speed: 80,
     CurrentLap: 62.5,
-    PositionX: -321,
-    Yaw: -0.25,
+    PositionX: 321,
+    Yaw: 0.25,
     AccelerationX: 1.25 * 9.81,
     AccelerationZ: 2.5 * 9.81,
     f1: {

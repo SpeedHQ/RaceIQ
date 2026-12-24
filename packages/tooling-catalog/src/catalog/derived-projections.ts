@@ -117,6 +117,7 @@ function addSectorDerivedVariables(
         "current lap time - time at native sector-index transition",
         "RaceIQ times LMU native sector transitions.",
       ),
+      gt7: unavailable("source-not-provided", "GT7 telemetry does not provide sector boundaries or split times."),
     },
   );
 
@@ -203,6 +204,7 @@ function addSectorDerivedVariables(
         "source-not-provided",
         "LMU source frames expose current sector index but not completed current-lap sector splits.",
       ),
+      gt7: unavailable("source-not-provided", "GT7 telemetry does not provide sector boundaries or split times."),
     },
   );
 
@@ -246,6 +248,7 @@ function addSectorDerivedVariables(
         "source-not-provided",
         "LMU source frames do not expose completed sector split times.",
       ),
+      gt7: unavailable("source-not-provided", "GT7 telemetry does not provide sector boundaries or split times."),
     },
   );
 
@@ -312,11 +315,8 @@ function addSectorDerivedVariables(
   }
 }
 
-export
-function addCrossSourceProjections(
-  variables: Map<string, CatalogVariable>,
-  groups: Map<string, CatalogGroup>,
-): void {
+function addTireAndSessionProjections
+(variables: Map<string, CatalogVariable>): void {
   const physicalSlipAngle = variables.get("tires.tire-slip-angle");
   const normalizedSlipAngle = variables.get(
     "tires.normalized-tire-slip-angle",
@@ -388,14 +388,11 @@ function addCrossSourceProjections(
       "clamp current-lap distance / track length to 0-1",
       "RaceIQ can derive F1 lap fraction from native lap distance and track length.",
     );
-    lapFraction.games["ac-evo"] = derivedLink(
-      "m and km",
-      ["TelemetryPacket.DistanceTraveled", "acc.acEvo.lapLengthKm"],
-      "(session distance modulo (lap length km * 1000)) / (lap length km * 1000)",
-      "RaceIQ can derive AC Evo lap fraction from integrated distance and lap length.",
-    );
   }
+}
 
+function addCompoundProjection
+(variables: Map<string, CatalogVariable>): void {
   const compound = variables.get("tires.tire-compound");
   if (compound) {
     compound.games.acc = {
@@ -423,12 +420,19 @@ function addCrossSourceProjections(
       description: "iRacing common compound is projected from detailed source code.",
     };
   }
+}
 
+function addFuelProjections
+(
+  variables: Map<string, CatalogVariable>,
+  groups: Map<string, CatalogGroup>,
+): void {
   addDefinedVariable(variables, groups, "fuel.remaining-volume", {
     "fm-2023": unavailable(
       "source-not-provided",
       "Forza packet provides fuel fraction but no tank capacity, so litres cannot be derived safely.",
     ),
+    gt7: unavailable("source-not-provided", "GT7 fuel capacity is not a reliable fuel-volume channel across combustion and electric cars."),
     "f1-2025": derivedLink(
       "fraction and L",
       ["TelemetryPacket.Fuel", "TelemetryPacket.FuelCapacity"],
@@ -486,6 +490,12 @@ function addCrossSourceProjections(
       "fraction * 100",
       "RaceIQ converts F1 fuel fraction to percentage.",
     );
+    fuelPercent.games.gt7 = derivedLink(
+      "native fuel units",
+      ["GT7.Packet.0x44.fuelLevel", "GT7.Packet.0x48.fuelCapacity"],
+      "fuel level / capacity * 100 when capacity is positive and both values use the same units",
+      "GT7 fuel percentage can be computed from matching level and capacity; no percentage is available when capacity is not reported.",
+    );
     for (const gameId of ["acc", "ac-evo", "lmu", "ams2"] as const) {
       fuelPercent.games[gameId] = derivedLink(
         "L",
@@ -495,4 +505,68 @@ function addCrossSourceProjections(
       );
     }
   }
+
+  const fuelPerLap = variables.get("fuel.fuel-per-lap");
+  if (fuelPerLap) {
+    for (const gameId of ["f1-2025", "iracing", "lmu", "ams2"] as const) {
+      fuelPerLap.games[gameId] = derivedLink(
+        "L",
+        gameId === "f1-2025"
+          ? ["TelemetryPacket.Fuel", "TelemetryPacket.FuelCapacity", "TelemetryPacket.LapNumber", "TelemetryPacket.CurrentLap"]
+          : ["TelemetryPacket.Fuel", "TelemetryPacket.LapNumber", "TelemetryPacket.CurrentLap"],
+        "mean fuel-volume drop across the last five clean lap-number crossings; refuelled laps and laps over twice the typical lap time are excluded",
+        `RaceIQ derives ${gameId} fuel per lap from remaining fuel volume at each lap crossing; unavailable until one clean lap completes.`,
+      );
+    }
+  }
+
+  const lapsRemaining = variables.get("fuel.laps-remaining");
+  if (lapsRemaining) {
+    lapsRemaining.games["fm-2023"] = derivedLink(
+      "count",
+      ["TelemetryPacket.Fuel", "TelemetryPacket.LapNumber", "TelemetryPacket.CurrentLap"],
+      "fuel percentage / mean fuel-percentage drop across the last five clean lap-number crossings; refuelled laps and laps over twice the typical lap time are excluded",
+      "RaceIQ derives Forza laps of fuel left from its fuel fraction at each lap crossing; unavailable until one clean lap completes.",
+    );
+  }
+}
+
+function addRelativeGapProjection
+(
+  variables: Map<string, CatalogVariable>,
+  groups: Map<string, CatalogGroup>,
+): void {
+  addDefinedVariable(variables, groups, "timing.competitor.relative-gap", {
+    "fm-2023": unavailable("source-not-provided", "Forza provides no competitor timing."),
+    "f1-2025": unavailable("source-not-provided", "F1 25 reports native competitor gaps; no on-track relative gap is derived."),
+    acc: unavailable("source-not-provided", "ACC provides no competitor timing."),
+    "ac-evo": unavailable("source-not-provided", "AC Evo provides no competitor timing."),
+    iracing: derivedLink(
+      "s",
+      [
+        "iRacing.CarIdxEstTime",
+        "iRacing.CarIdxLapDistPct",
+        "iRacing.CarIdxTrackSurface",
+        "iRacing.SessionInfo.DriverInfo.Drivers[].CarIsPaceCar",
+        "iRacing.SessionInfo.DriverInfo.Drivers[].CarClassEstLapTime",
+        "iRacing.PlayerCarIdx",
+      ],
+      "-(CarIdxEstTime[i] - CarIdxEstTime[player]), wrapped by the player's class estimated lap time when the lap-fraction difference exceeds 0.5; null for pace car and cars with track location <= 0",
+      "RaceIQ derives the signed on-track time gap to each car from native estimated lap-position time; negative means ahead of the player.",
+    ),
+    ams2: unavailable("source-not-provided", "AMS2 provides no competitor timing."),
+    lmu: unavailable("source-not-provided", "LMU provides no competitor timing."),
+    gt7: unavailable("source-not-provided", "GT7 provides no competitor timing."),
+  });
+}
+
+export
+function addCrossSourceProjections(
+  variables: Map<string, CatalogVariable>,
+  groups: Map<string, CatalogGroup>,
+): void {
+  addTireAndSessionProjections(variables);
+  addCompoundProjection(variables);
+  addFuelProjections(variables, groups);
+  addRelativeGapProjection(variables, groups);
 }

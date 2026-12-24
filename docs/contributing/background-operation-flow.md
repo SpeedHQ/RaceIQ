@@ -6,13 +6,13 @@ Do not use it for short requests that only need a disabled button, tasks that re
 
 ## Implementation map
 
-- [`CaptureMigration`](../../client/src/components/CaptureMigration.tsx): centered confirmation, bottom-right progress/result, and inline maintenance view.
-- [`CaptureMigrationState` and store actions](../../client/src/stores/telemetry.ts): operation status and counters shared across views.
-- [`useWebSocket`](../../client/src/hooks/useWebSocket.ts): status restoration on connection and migration events.
-- [`AppShell`](../../client/src/routes/__root.tsx): root-level mounting and recording-layout migration precedence.
-- [`ProcessingMaintenance`](../../client/src/components/ProcessingMaintenance.tsx): the inline `<CaptureMigration compact />` consumer.
-- [`RecordingLayoutMigration`](../../client/src/components/RecordingLayoutMigration.tsx): related flow with a destination choice, deferral, and a docked progress bar. Its policy is not identical to sparse conversion.
-- [`Dialog` primitives](../../client/src/components/ui/dialog.tsx) and [`Button`](../../client/src/components/ui/button.tsx): shared interaction and control building blocks.
+- [`CaptureMigration`](../../apps/client/src/components/CaptureMigration.tsx): centered confirmation, bottom-right progress/result, and inline maintenance view.
+- [`CaptureMigrationState` and store actions](../../apps/client/src/stores/telemetry.ts): operation status and counters shared across views.
+- [`useWebSocket`](../../apps/client/src/hooks/useWebSocket.ts): status restoration on connection and migration events.
+- [`AppShell`](../../apps/client/src/routes/__root.tsx): root-level mounting and recording-layout migration precedence.
+- [`ProcessingMaintenance`](../../apps/client/src/components/ProcessingMaintenance.tsx): the inline `<CaptureMigration compact />` consumer.
+- [`RecordingLayoutMigration`](../../apps/client/src/components/RecordingLayoutMigration.tsx): related flow with a destination choice, deferral, and a docked progress bar. Its policy is not identical to sparse conversion.
+- [`Dialog` primitives](../../apps/client/src/components/ui/dialog.tsx) and [`Button`](../../apps/client/src/components/ui/button.tsx): shared interaction and control building blocks.
 
 ## Sparse conversion lifecycle
 
@@ -79,7 +79,7 @@ Compose the existing primitives rather than importing `CaptureMigration` into an
 6. Make deferral, dismissal, and cancellation distinct. Add Later only when deferral is supported. Add Cancel only with a real backend cancellation contract. Decide whether dismissal is session-local or persistent.
 7. Coordinate dock ownership before adding another global operation. Currently recording-layout migration suppresses sparse conversion while layout work exists, is running/partial/error, or has an undismissed success. This is feature-specific precedence, not a general queue or stacking manager.
 
-For new docks, use viewport-safe width such as the layout migration's `w-[min(24rem,calc(100%-2rem))]`, a scrollable maximum height, and wrapping for long paths. Preserve the current sparse implementation as evidence, not a license to copy incidental styling: it includes `shadow-xl`, while the [design system](../../client/DESIGN.md) prefers tonal separation over decorative shadows.
+For new docks, use viewport-safe width such as the layout migration's `w-[min(24rem,calc(100%-2rem))]`, a scrollable maximum height, and wrapping for long paths. Preserve the current sparse implementation as evidence, not a license to copy incidental styling: it includes `shadow-xl`, while the [design system](../../apps/client/DESIGN.md) prefers tonal separation over decorative shadows.
 
 ### Accessibility and verification
 

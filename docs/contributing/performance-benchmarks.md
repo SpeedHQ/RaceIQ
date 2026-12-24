@@ -1,6 +1,6 @@
 # Performance benchmarks
 
-RaceIQ keeps performance measurements separate from ordinary tests. `bun run bench` runs parser/pipeline benchmarks; `bun run bench:replay-io` measures end-to-end replay storage and I/O. Process-isolated benchmark tooling lives in `apps/backend/scripts/quality/process-bench.ts` with fixtures under `test/benchmarks/`.
+RaceIQ keeps performance measurements separate from ordinary tests. `bun run bench` runs parser/pipeline benchmarks; `bun run bench:replay-io` measures end-to-end replay storage and I/O. Process-isolated benchmark tooling lives in `apps/backend/scripts/quality/process-bench.ts` with fixtures under `apps/backend/test/benchmarks/`.
 
 ## Direct recording audit: timing and memory
 
@@ -241,7 +241,7 @@ Each complete run verifies native bytes/order/timestamps, standalone lap replay,
 
 The `imports` workload runs the production lap-index parser and detector through an isolated `LiveTelemetryPipeline` with captured in-memory session/lap outcomes. It includes decompression, framing, parser construction, and processing. Fixture reads and module initialization are outside the timer. Database and capture persistence, history seeding, developer-state updates, reconciliation, and acquisition are excluded; this is not the persistent `importSessionBin` API. Separate fresh-process memory trials measure whole-process resources, not parser allocations.
 
-Stage benchmarks and in-memory imports explicitly register iRacing, including their memory children, independently of `RACEIQ_FEATURE_IRACING_ADAPTER`. Production adapter feature gating is unchanged. Recorder resource sampling uses `ps` on macOS/Linux and Windows PowerShell (`powershell.exe`) with `Get-CimInstance Win32_Process` on Windows. Unix CPU times accept `minutes:seconds` and `[days-]hours:minutes:seconds`; Windows kernel/user CPU ticks and working-set bytes are converted to the same CPU-seconds/RSS-bytes report. Sampling commands reject spawn failures, nonzero exits, and execution exceeding 10 seconds. Background sampling failures are surfaced by `stop()`, and an unavailable initial root-process sample fails instead of producing zero resource measurements.
+Recorder resource sampling uses `ps` on macOS/Linux and Windows PowerShell (`powershell.exe`) with `Get-CimInstance Win32_Process` on Windows. Unix CPU times accept `minutes:seconds` and `[days-]hours:minutes:seconds`; Windows kernel/user CPU ticks and working-set bytes are converted to the same CPU-seconds/RSS-bytes report. Sampling commands reject spawn failures, nonzero exits, and execution exceeding 10 seconds. Background sampling failures are surfaced by `stop()`, and an unavailable initial root-process sample fails instead of producing zero resource measurements.
 
 Sampling subprocesses run with piped output and `windowsHide: true`; Windows PowerShell runs without a profile and in non-interactive mode, so sampling does not open a console window or prompt the user.
 
@@ -287,7 +287,7 @@ Run focused contract coverage:
 
 ```sh
 bun test apps/backend/test/tooling/process-bench.test.ts --timeout 60000
-bun test scripts/test/tests/bench-compare.test.ts --timeout 60000
+bun test packages/tooling/test/tests/bench-compare.test.ts --timeout 60000
 ```
 
 Run a small process smoke test:

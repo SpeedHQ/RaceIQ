@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { F1StateAccumulator } from "@raceiq/game-f1-2025/f1-state";
 import { f1ServerAdapter } from "@raceiq/game-f1-2025";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import {
   encodeFrameLength, encodeMetaFrame, encodeParserBootstrapFrame, encodeSessionClockAnchor,
   iterateSessionCaptureRecords, type SessionCaptureRecord,

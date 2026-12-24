@@ -5,16 +5,17 @@ import { basename, join } from "node:path";
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { eq } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { sessions } from "@raceiq/backend-core/db/schema";
-import { resolveDataDir } from "@raceiq/backend-core/runtime/config/data-dir";
-import { resolveRecordingDirectory } from "@raceiq/backend-core/runtime/config/recording-directory";
-import { loadSettings, saveSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { db } from "@raceiq/db";
+import { sessions } from "@raceiq/db/schema";
+import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
+import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
+import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { miscRoutes } from "../../src/routes/system/index";
 import { startRecordingDirectoryMove, getRecordingDirectoryMoveStatus } from "@raceiq/backend-core/session-capture/relocate-recordings";
-import { isLayoutMigrationReadyForStartup } from "@raceiq/backend-core/session-capture/layout-migration";
+import { drainLayoutMigration, isLayoutMigrationReadyForStartup } from "@raceiq/backend-core/session-capture/layout-migration";
 import { beginRecordingStorageImport } from "@raceiq/backend-core/session-capture/storage-activity";
-import { withSessionCaptureMaintenanceLock, cleanupOrphanSessionFiles } from "@raceiq/backend-core/session-capture/cleanup";
+import { cleanupOrphanSessionFiles } from "@raceiq/backend-core/session-capture/cleanup";
+import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
 
 initGameAdapters();
 const inserted: number[] = [];
@@ -33,12 +34,9 @@ async function addSession(rawFile: string, ownership: "mine" | "others"): Promis
   return row.id;
 }
 async function waitForMigration(): Promise<{ status: string; done: number; total: number }> {
-  for (let attempt = 0; attempt < 2000; attempt++) {
-    const response = await miscRoutes.request("/api/storage/layout-migration");
-    const body = await response.json() as { progress: { status: string; done: number; total: number } };
-    if (body.progress.status === "success" || body.progress.status === "partial" || body.progress.status === "error") return body.progress;
-  }
-  throw new Error("Layout migration did not finish");
+  await drainLayoutMigration();
+  const response = await miscRoutes.request("/api/storage/layout-migration");
+  return (await response.json() as { progress: { status: string; done: number; total: number } }).progress;
 }
 async function startMigration(directory?: string) {
   return miscRoutes.request("/api/storage/layout-migration", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(directory === undefined ? {} : { directory }) });
@@ -306,7 +304,7 @@ describe("recording layout migration", () => {
     expect((await migration).status).toBe(202);
     expect(await waitForMigration()).toMatchObject({ status: "success", error: null });
   });
-  test("rejects a symlinked migration journal without reading its external target", async () => {
+  test("rejects a linked migration journal without reading its external target", async () => {
     const root = await mkdtemp(join(tmpdir(), "raceiq-layout-journal-root-"));
     const external = await mkdtemp(join(tmpdir(), "raceiq-layout-journal-external-"));
     temporary.push(root, external);
@@ -341,5 +339,22 @@ describe("recording layout migration", () => {
     expect(await waitForMigration()).toMatchObject({ status: "error" });
     expect(await readFile(source)).toEqual(bytes);
     expect(await Bun.file(destination).exists()).toBe(false);
+  });
+  test("shutdown rejects migration waiting for opponent-index storage and releases its reservation", () => {
+    const script = `
+      import assert from "node:assert/strict";
+      import { startLayoutMigration, stopLayoutMigrationAdmission, drainLayoutMigration } from "@raceiq/backend-core/session-capture/layout-migration";
+      import { reserveRecordingStorageOperation } from "@raceiq/backend-core/session-capture/storage-activity";
+      const releaseIndex = reserveRecordingStorageOperation("opponent-index");
+      const migration = startLayoutMigration();
+      stopLayoutMigrationAdmission();
+      await drainLayoutMigration();
+      releaseIndex();
+      await assert.rejects(migration, { code: "MIGRATION_STOPPING" });
+      const releaseMove = reserveRecordingStorageOperation("directory-move");
+      releaseMove();
+    `;
+    const child = Bun.spawnSync([process.execPath, "--eval", script], { cwd: join(import.meta.dir, "../.."), env: { ...process.env, DATA_DIR: resolveDataDir() }, stdout: "pipe", stderr: "pipe" });
+    expect(child.exitCode, child.stderr.toString()).toBe(0);
   });
 });

@@ -2,66 +2,36 @@ import { expect, test } from "bun:test";
 import { createReadStream, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { Readable } from "node:stream";
 import { createGunzip } from "node:zlib";
-import { readLMUFramesFromBuffer } from "@raceiq/capture-formats/lmu/dump-decoder";
 import { encodeMetaFrame, encodeFrameLength, encodeSegmentBoundaryFrame, encodeSegmentContextFrame, encodeSegmentContextEndFrame,
-  encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords, type SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+  encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords, iterateSessionCaptureRecordsAsync, type SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { lmuServerAdapter } from "@raceiq/game-lmu";
 import { assertNativeOnlineDriver, createNativeOnlineRecordingCodec, encodeNativeOnlineRecording } from "@raceiq/backend-core/session-capture/online-recording-codec";
-import { decodeLMUSourceFrame, LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/source-frame";
+import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
+import { LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/frame-header";
 import { LMU_TELEMETRY } from "@raceiq/capture-formats/lmu/layout";
 import { iterateOnlineLapSourceRecords, type OnlineLapSource } from "@raceiq/backend-core/session-capture/online-source";
 
 registerServerGame(lmuServerAdapter);
 const codec = createNativeOnlineRecordingCodec("lmu");
 const originals = [
-  [1, "lmu-2026-09-19T20-09-44-686Z.bin.gz"],
-  [2, "lmu-2026-09-22T21-18-23-218Z.bin.gz.part1"],
+  [1, "packages/game-lmu/test/fixtures/laps/lmu-2026-09-19T20-09-44-686Z.bin.gz"],
+  [2, "packages/test-fixtures/artifacts/sessions/lmu-2026-09-22T21-18-23-218Z/lmu-2026-09-22T21-18-23-218Z.bin.gz"],
 ] as const;
 
-// The split v2 original exceeds a whole-buffer limit; only read its first three actual polls.
-async function nativeFrames(filename: string) {
-  const file = createReadStream(resolve(import.meta.dir, "../../../../test/artifacts/laps", filename));
-  const gzip = createGunzip();
-  const chunks: Buffer[] = [];
-  let length = 0, needed = 21;
+/** Stream native polls from a dump (v1) or a sparse session capture (v2) without buffering the original. */
+async function* nativePolls(filename: string): AsyncGenerator<Buffer> {
+  const file = createReadStream(resolve(import.meta.dir, "../../../..", filename));
+  const decoded = file.pipe(createGunzip());
   try {
-    for await (const chunk of file.pipe(gzip)) {
-      const bytes = chunk as Buffer;
-      chunks.push(bytes);
-      length += bytes.length;
-      if (needed === 21 && length >= 21) needed = 16 + 3 * (5 + Buffer.concat(chunks).readUInt32LE(17));
-      if (length >= needed) {
-        const frames = readLMUFramesFromBuffer(Buffer.concat(chunks), 3);
-        if (frames.length !== 3) throw new Error("Genuine LMU original lacks three native polls");
-        return frames;
+    if (!filename.includes("game-lmu/test/fixtures/laps")) {
+      for await (const record of iterateSessionCaptureRecordsAsync(decoded)) {
+        if (record.kind === "frame") yield Buffer.from(record.frame);
       }
+      return;
     }
-    throw new Error("Genuine LMU original ended before its native polls");
-  } finally {
-    gzip.destroy();
-    file.destroy();
-  }
-}
-
-async function nativeBoundaryFrames(filename: string, continuation?: string): Promise<[Buffer, Buffer, Buffer]> {
-  const compressed = Readable.from((async function* () {
-    for (const part of [filename, ...(continuation ? [continuation] : [])]) {
-      const file = createReadStream(resolve(import.meta.dir, "../../../../test/artifacts/laps", part));
-      try {
-        for await (const chunk of file) yield chunk as Buffer;
-      } finally {
-        file.destroy();
-      }
-    }
-  })(), { objectMode: false });
-  const gzip = createGunzip();
-  const decoded = compressed.pipe(gzip);
-  let pending = Buffer.alloc(0), header = false;
-  const prior: { frame: Buffer; elapsed: number; lapStart: number }[] = [];
-  try {
+    let pending = Buffer.alloc(0), header = false;
     for await (const chunk of decoded) {
       pending = Buffer.concat([pending, chunk as Buffer]);
       if (!header) {
@@ -78,26 +48,41 @@ async function nativeBoundaryFrames(filename: string, continuation?: string): Pr
           throw new Error("Genuine LMU original has an invalid source frame");
         }
         if (pending.length < 5 + length) break;
-        const frame = Buffer.from(pending.subarray(5, 5 + length));
-        const native = decodeLMUSourceFrame(frame);
-        if (!native) throw new Error("Genuine LMU original has an invalid native poll");
-        const elapsed = native.telemetry.readDoubleLE(LMU_TELEMETRY.elapsedTime);
-        const lapStart = native.telemetry.readDoubleLE(LMU_TELEMETRY.lapStartElapsedTime);
-        const before = prior.at(-2), latest = prior.at(-1);
-        if (before && latest && lapStart > latest.lapStart + 5 &&
-            latest.elapsed > lapStart && before.elapsed <= lapStart) {
-          return [before.frame, latest.frame, frame];
-        }
-        prior.push({ frame, elapsed, lapStart });
-        if (prior.length > 2) prior.shift();
+        yield Buffer.from(pending.subarray(5, 5 + length));
         pending = pending.subarray(5 + length);
       }
     }
-    throw new Error("Genuine LMU original lacks a predecessor poll across native lap start");
   } finally {
     decoded.destroy();
-    compressed.destroy();
+    file.destroy();
   }
+}
+
+async function nativeFrames(filename: string) {
+  const frames: Buffer[] = [];
+  for await (const frame of nativePolls(filename)) {
+    frames.push(frame);
+    if (frames.length === 3) return frames;
+  }
+  throw new Error("Genuine LMU original ended before its native polls");
+}
+
+async function nativeBoundaryFrames(filename: string): Promise<[Buffer, Buffer, Buffer]> {
+  const prior: { frame: Buffer; elapsed: number; lapStart: number }[] = [];
+  for await (const frame of nativePolls(filename)) {
+    const native = decodeLMUSourceFrame(frame);
+    if (!native) throw new Error("Genuine LMU original has an invalid native poll");
+    const elapsed = native.telemetry.readDoubleLE(LMU_TELEMETRY.elapsedTime);
+    const lapStart = native.telemetry.readDoubleLE(LMU_TELEMETRY.lapStartElapsedTime);
+    const before = prior.at(-2), latest = prior.at(-1);
+    if (before && latest && lapStart > latest.lapStart + 5 &&
+        latest.elapsed > lapStart && before.elapsed <= lapStart) {
+      return [before.frame, latest.frame, frame];
+    }
+    prior.push({ frame, elapsed, lapStart });
+    if (prior.length > 2) prior.shift();
+  }
+  throw new Error("Genuine LMU original lacks a predecessor poll across native lap start");
 }
 
 const framed = (frame: Buffer, atMs?: number) => Buffer.concat([encodeFrameLength(frame.length, atMs), frame]);
@@ -185,9 +170,8 @@ test("LMU prepared context preserves native actor coverage across fractional lap
 }, 60_000);
 
 for (const [version, filename] of originals) {
-  const continuation = version === 2 ? "lmu-2026-09-22T21-18-23-218Z.bin.gz.part2" : undefined;
   test(`LMU v${version} source merges only exact bounded member overlap`, async () => {
-    const [a, b, c] = await nativeBoundaryFrames(filename, continuation);
+    const [a, b, c] = await nativeBoundaryFrames(filename);
     const native = decodeLMUSourceFrame(c!)!;
     const startMs = native.telemetry.readDoubleLE(LMU_TELEMETRY.lapStartElapsedTime) * 1000;
     for (const [history, prefix, expected] of [
@@ -205,7 +189,7 @@ for (const [version, filename] of originals) {
   }, 60_000);
 
   test(`LMU v${version} source retains distinct polls despite equal or backwards acquisition clocks`, async () => {
-    const [a, b, c] = await nativeBoundaryFrames(filename, continuation);
+    const [a, b, c] = await nativeBoundaryFrames(filename);
     const startMs = decodeLMUSourceFrame(c!)!.telemetry.readDoubleLE(LMU_TELEMETRY.lapStartElapsedTime) * 1000;
     for (const delta of [0, -1]) {
       const current = Buffer.from(b!);

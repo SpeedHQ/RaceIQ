@@ -5,26 +5,28 @@ import { promisify } from "node:util";
 import { z } from "zod";
 import { replayRoutes } from "@raceiq/lap-replay/server";
 import { createSessionAnalyseRoutes } from "@raceiq/session-analyse/server";
+import { lapClockSeconds } from "@raceiq/analysis-core/racing/laps/lap-clock";
 import { isTrustedLocalRequest } from "../../runtime/http-access";
 
 import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
-import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
+import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { getGame, tryGetGame } from "@raceiq/shared/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { encodeLmuPacket } from "@raceiq/shared/telemetry/lmu-context";
 import { backfillLapInsights, getOrComputeLapInsights } from "@raceiq/backend-core/lap-analysis/metrics-store";
-import { alignLapSet, prepareLapSetAlignmentIndex, type AlignmentLapInput } from "@raceiq/analysis-core/racing/laps/alignment/build";
-import { encodeAlignedLapSet } from "@raceiq/analysis-core/racing/laps/alignment/codec";
-import type { EncodedAlignedLapSet } from "@raceiq/analysis-core/racing/laps/alignment/types";
-import { getLaps, getLapById, getLapsByIds, getLapsRaw, getSessionLaps, getLapProcessingByIds } from "@raceiq/backend-core/db/lap-read-queries";
+import { alignLapSetOnPool } from "@raceiq/lap-replay/server/aligned-lap-set-job";
+import { getLaps, getLapById, getLapsByIds, getLapsRaw, getSessionLaps, getLapMetaById, getLapProcessingByIds } from "@raceiq/backend-core/db/lap-read-queries";
+import { getTrackLengthMeters } from "@raceiq/backend-core/tracks/info";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import { alignedTelemetryCacheGet, alignedTelemetryCacheSet, lapSetAlignmentIndexCacheGet, lapSetAlignmentIndexCacheSet } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { loadSessionCapture, loadSessionSource, resolveLapCaptureArtifact } from "@raceiq/backend-core/session-capture/source-loader";
 import { getLiveLapCaptureSnapshot } from "@raceiq/backend-core/db/live-capture-queries";
 import { resolveLiveLapCaptureArtifact } from "@raceiq/backend-core/session-capture/source-loader";
+import { iracingLapFinishContext } from "../../laps/archive";
 import { deleteLap, updateLapNotes, updateLapValidity } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { setLapFavorite } from "@raceiq/backend-core/db/session-queries";
 import { setLapExperimentExcluded } from "@raceiq/backend-core/db/experiment-lap-queries";
-import { recordAction } from "@raceiq/backend-core/db/experiment-action-queries";
+import { recordAction } from "@raceiq/db/experiment-action-queries";
 import { assessLapRecording } from "@raceiq/telemetry-core/processor/lap-policy";
 import { computeNativeSectorTimeline, computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import { generateExport } from "@raceiq/backend-core/lap-analysis/report";
@@ -100,29 +102,22 @@ export const resourceRoutes = new Hono()
       const cached = alignedTelemetryCacheGet(request.ids);
       if (cached !== undefined) return c.body(cached, 200, { "Content-Type": "application/json; charset=UTF-8", "X-RaceIQ-Cache": "HIT" });
     }
-    const laps = await getLapsByIds(request.ids, { processingByLapId: processingById });
-    const byId = new Map(laps.map((lap) => [lap.id, lap]));
-    for (const id of request.ids) if (!byId.has(id)) return c.json({ error: `Lap ${id} not found` }, 404);
-    for (const id of request.ids) if (byId.get(id)!.telemetry.length === 0) return c.json({ error: `Lap ${id} has no telemetry data` }, 400);
-    const first = byId.get(request.ids[0]!)!;
-    if (laps.some((lap) => lap.gameId !== first.gameId || lap.trackId !== first.trackId)) return c.json({ error: "Laps must belong to the same game and track" }, 400);
-    const inputs: AlignmentLapInput[] = request.ids.map((id) => {
-      const lap = byId.get(id)!;
-      return {
-        lapId: lap.id, lapNumber: lap.lapNumber, lapTime: lap.lapTime, isValid: lap.isValid, telemetry: lap.telemetry,
-        sectorTimes: lap.sectorTimes ?? null,
-        sectorStarts: getGame(lap.gameId as GameId).getNativeSectorLayout?.(lap.telemetry[0]!)?.starts ?? null,
-      };
+    const firstLapId = request.ids[0]!;
+    const firstMeta = await getLapMetaById(firstLapId, processingById.get(firstLapId));
+    const firstTrackId = firstMeta?.trackId;
+    const firstGameId = firstMeta?.gameId;
+    const trackLengthMeters = firstGameId && firstTrackId ? getTrackLengthMeters(firstGameId, firstTrackId) : null;
+    const result = await alignLapSetOnPool({
+      ids: request.ids, step: request.step, start: request.step === 0.1 ? request.start : undefined, end: request.step === 0.1 ? request.end : undefined,
+      processing: [...processingById], alignmentIndex: lapSetAlignmentIndexCacheGet(request.ids), trackLengthMeters,
     });
-    const cachedIndex = lapSetAlignmentIndexCacheGet(request.ids);
-    const alignmentIndex = cachedIndex ?? prepareLapSetAlignmentIndex(inputs, { gridStepMeters: request.step });
-    const range = request.step === 0.1 ? { start: request.start, end: request.end } : undefined;
-    const set = alignLapSet(inputs, { gridStepMeters: request.step, distanceRangeMeters: range, preparedIndex: alignmentIndex });
-    if (!cachedIndex) lapSetAlignmentIndexCacheSet(request.ids, alignmentIndex);
-    if (request.step === 0.1 && set.distanceEndMeters <= set.distanceStartMeters) return c.json({ error: "Detail range is outside aligned lap span" }, 400);
-    const body = JSON.stringify(encodeAlignedLapSet(set) as EncodedAlignedLapSet);
-    if (request.step === 1) alignedTelemetryCacheSet(request.ids, body);
-    return c.body(body, 200, { "Content-Type": "application/json; charset=UTF-8", "X-RaceIQ-Cache": "MISS" });
+    if (!result.ok) return c.json({ error: result.error }, result.status);
+    if (result.alignmentIndex) lapSetAlignmentIndexCacheSet(request.ids, result.alignmentIndex);
+    const headers = { "Content-Type": "application/json; charset=UTF-8", "X-RaceIQ-Cache": "MISS" };
+    if (request.step !== 1) return c.body(result.body, 200, headers);
+    const body = new TextDecoder().decode(result.body);
+    alignedTelemetryCacheSet(request.ids, body);
+    return c.body(body, 200, headers);
   })
   .get("/api/laps/:id/setup", zValidator("param", IdParamSchema), async (c) => {
     const gameIdResult = GameIdSchema.safeParse(c.req.header("X-Game-Id"));
@@ -181,9 +176,10 @@ export const resourceRoutes = new Hono()
         const sectors = resolveTrack(gameId, lap.trackId).sectors;
         if (sectors?.s1End && sectors?.s2End && lapDist > 0) {
           // Determine the best time source: CurrentLap if it progresses, else TimestampMS
-          const lapProgression = packets[packets.length - 1].CurrentLap - packets[0].CurrentLap;
+          const lapClock = lapClockSeconds(packets);
+          const lapProgression = lapClock[lapClock.length - 1] - lapClock[0];
           const useTimestamp = lapProgression < 1; // CurrentLap unreliable (e.g. ACC with invalid iCurrentTime)
-          const getTime = (i: number) => (useTimestamp ? (packets[i].TimestampMS - packets[0].TimestampMS) / 1000 : packets[i].CurrentLap - packets[0].CurrentLap);
+          const getTime = (i: number) => (useTimestamp ? (packets[i].TimestampMS - packets[0].TimestampMS) / 1000 : lapClock[i] - lapClock[0]);
 
           let s1Time = 0,
             s2Time = 0,
@@ -201,7 +197,7 @@ export const resourceRoutes = new Hono()
             }
           }
           const totalLapTime =
-            lap.lapTime || (useTimestamp ? (packets[packets.length - 1].TimestampMS - packets[0].TimestampMS) / 1000 : packets[packets.length - 1].CurrentLap - packets[0].CurrentLap);
+            lap.lapTime || (useTimestamp ? (packets[packets.length - 1].TimestampMS - packets[0].TimestampMS) / 1000 : lapClock[lapClock.length - 1] - lapClock[0]);
           let s3Time = totalLapTime - s1Time - s2Time;
           if (s3Time < 0) s3Time = 0;
           sectorTimes = {
@@ -253,28 +249,35 @@ export const resourceRoutes = new Hono()
 
     let bytes: Uint8Array;
     try {
-      if (row.captureLayoutVersion === 3) {
-        const live = await getLiveLapCaptureSnapshot(row.sessionId, row.id);
-        if (!live) return c.json({ error: "Live lap capture member is not committed" }, 409);
-        const artifact = resolveLiveLapCaptureArtifact(live.archivePath, live.snapshot);
-        bytes = await loadSessionCapture({
-          rawFile: artifact.path, artifact: artifact.artifact, source: null, gameId: row.gameId as GameId,
+      if (bundled) {
+        const artifact = row.captureLayoutVersion === 3
+          ? await (async () => {
+            const live = await getLiveLapCaptureSnapshot(row.sessionId, row.id);
+            if (!live) throw new Error("Live lap capture member is not committed");
+            return resolveLiveLapCaptureArtifact(live.archivePath, live.snapshot);
+          })()
+          : await resolveLapCaptureArtifact(row.captureManifestFile!, row.captureChunkId!, row.id, row);
+        const bundle = await loadSessionCapture({
+          rawFile: artifact.path, artifact: artifact.artifact, source: null, gameId: row.gameId,
           carId: row.carId, trackId: row.trackId,
         });
-      } else if (bundled) {
-        const artifact = await resolveLapCaptureArtifact(row.captureManifestFile!, row.captureChunkId!, row.id, row);
-        bytes = await loadSessionCapture({
-          rawFile: artifact.path, artifact: artifact.artifact, source: null, gameId: row.gameId as GameId,
-          carId: row.carId, trackId: row.trackId,
-        });
+        const finish = row.gameId === "iracing"
+          ? await iracingLapFinishContext(row, bundle, artifact.chunk.ownedFrameByteOffset!, artifact.chunk.ownedFrameCount!)
+          : [];
+        bytes = finish.length > 0 ? Buffer.concat([bundle, ...finish]) : bundle;
       } else {
+        if (row.rawFile!.toLowerCase().endsWith(".ibt")) {
+          const original = await Bun.file(row.rawFile!).arrayBuffer();
+          c.header("Content-Type", "application/octet-stream");
+          c.header("Content-Disposition", `attachment; filename="iracing-session${row.sessionId}.ibt"`);
+          c.header("Content-Length", String(original.byteLength));
+          return c.body(original);
+        }
         const loaded = await loadSessionSource({
-          rawFile: row.rawFile!, source: row.source ?? null, gameId: row.gameId as GameId,
+          rawFile: row.rawFile!, source: row.source ?? null, gameId: row.gameId,
           carId: row.carId, trackId: row.trackId, captureFormatVersion: row.captureFormatVersion,
         });
-        if (loaded.kind === "packets") {
-          return c.json({ error: "MoTeC sessions use canonical packets and have no BIN capture" }, 409);
-        }
+        if (loaded.kind === "packets") return c.json({ error: "MoTeC sessions use canonical packets and have no BIN capture" }, 409);
         bytes = loaded.buffer;
       }
     } catch (error) {
@@ -347,10 +350,9 @@ export const resourceRoutes = new Hono()
     if (packets.length >= 50 && lap.trackId) {
       sectors = await computeLapSectors(
         lap.trackId,
-        lap.gameId as GameId,
         packets,
         lap.lapTime,
-        { sectors: resolveTrack(lap.gameId, lap.trackId).sectors },
+        { sectors: resolveTrack(lap.gameId, lap.trackId).sectors, policy: getServerGame(lap.gameId).lapPolicy },
       );
     }
 

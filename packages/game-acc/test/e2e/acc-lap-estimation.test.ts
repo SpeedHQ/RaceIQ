@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 import { SectorTracker } from "@raceiq/backend-core/live-strategy/sector-tracker";
-import { parseDump } from "@raceiq/backend-core/test-support/recordings/parse-dump";
+import { parseDumpOnce } from "@raceiq/test-support/recordings/parse-dump-once";
 import { RECORDINGS_DIR } from "./shared";
 
 const recordingFile = "acc-2026-04-10T02-59-28-972Z.bin.gz";
@@ -14,7 +14,7 @@ describe(`${recordingFile} lap estimation`, () => {
   test("projects slower following lap delta at multiple positions", async () => {
     if (!existsSync(recording)) return;
 
-    const { laps } = await parseDump(accRecordingSupport, recording);
+    const { laps } = await parseDumpOnce(accRecordingSupport, recording);
     const reference = laps[2];
     const target = laps[3];
     if (!reference || !target || !reference.isValid || !target.isValid) {

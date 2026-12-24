@@ -1,10 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers"
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers"
 
 test("F1 Spectate camera follows playback without catch-up rubberbanding at close zoom", async ({ page, request }, testInfo) => {
-  test.setTimeout(120_000);
-  const split = page.getByRole("button", { name: "Split recordings", exact: true });
-  await page.addLocatorHandler(split, () => split.click());
+  test.setTimeout(60_000);
   const pair = await getDistinctPair(request, "f1-2025");
   await page.goto(`/f125/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
   const nativeGPU = await page.evaluate(async () => {

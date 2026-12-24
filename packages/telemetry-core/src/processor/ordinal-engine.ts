@@ -1,5 +1,6 @@
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { detectLapBoundary, detectLapReset, detectSessionBoundary, type LapResetResult } from "./boundaries";
+import type { LapLifecyclePolicy } from "./lifecycle-policy";
 
 /** Detector-owned source window; end is resolved from start ordinal and count. */
 export interface DetectorOwnershipWindow {
@@ -62,22 +63,20 @@ export interface OrdinalEngineState {
   tireWearHistory: OrdinalTireWearData[];
   currentPitCycleReason: string | null;
   nextPitCycleReason: string | null;
-  forzaRaceOffObserved: boolean;
+  raceOffObserved: boolean;
   recentPacketCount: number;
   lastRateCheck: number;
   packetRate: number;
 }
 export interface OrdinalEngineEffects {
-  resolveLapReset?(previous: TelemetryPacket, lastLastLap: number, packet: TelemetryPacket): LapResetResult;
   now(): number;
   createSession(packet: TelemetryPacket): Promise<Omit<OrdinalSession, "sessionKey"> | null>;
   finalizeLap(packet: TelemetryPacket, state: Readonly<OrdinalEngineState>): Promise<boolean>;
-  finalizeIncompleteLap(state: Readonly<OrdinalEngineState>): Promise<void>;
+  finalizeIncompleteLap(state: Readonly<OrdinalEngineState>, lapTime: number): Promise<void>;
   finalizeStaleLap(lapTime: number, isComplete: boolean, silenceMs: number, state: Readonly<OrdinalEngineState>): Promise<void>;
   finalizeSession(session: OrdinalSession): Promise<void>;
   onSessionStarted?(session: OrdinalSession): void | Promise<void>;
   onProvisionalLapResume?(startsNewSession: boolean): Promise<"discard" | "retain" | void> | "discard" | "retain" | void;
-  pitTransition?(previous: TelemetryPacket, next: TelemetryPacket, raceOffObserved: boolean): boolean;
   log?(message: string): void;
   ownershipWindow?(window: DetectorOwnershipWindow): void;
 }
@@ -92,11 +91,12 @@ export class OrdinalDetectorEngine {
     currentRawByteOffset: null, lapFrameCount: 0, completedLapCount: 0,
     fuelAtLapStart: -1, tireWearAtLapStart: { fl: -1, fr: -1, rl: -1, rr: -1 },
     fuelHistory: [], tireWearHistory: [], currentPitCycleReason: null,
-    nextPitCycleReason: null, forzaRaceOffObserved: false,
+    nextPitCycleReason: null, raceOffObserved: false,
     recentPacketCount: 0, lastRateCheck: 0, packetRate: 0,
   };
   private bypassPacketRateFilter: boolean;
   private readonly effects: OrdinalEngineEffects;
+  private readonly policy: LapLifecyclePolicy;
   private ownershipRevision = 0;
   private ownershipEndOrdinal: number | null = null;
   private ownershipWindows: DetectorOwnershipWindow[] = [];
@@ -110,10 +110,10 @@ export class OrdinalDetectorEngine {
   private ownershipTrackingEnabled = false;
   private pendingOwnershipTransitions: DetectorOwnershipTransition[] = [];
   private lastInputTelemetry: TelemetryPacket | null = null;
-  private readonly completedF1Laps = new Set<number>();
+  private readonly completedLaps = new Set<number>();
 
   hasCompletedCurrentLap(): boolean {
-    return this.completedF1Laps.has(this.state.lapNumber);
+    return this.policy.isRepeatedFinish?.(this.state.lapNumber, this.completedLaps) ?? false;
   }
 
   getOwnershipState(): DetectorOwnershipState {
@@ -157,38 +157,34 @@ export class OrdinalDetectorEngine {
     this.pendingOwnershipTransitions.push(Object.freeze({ revision: this.ownershipRevision, kind, window: published, state }));
   }
 
-  constructor(effects: OrdinalEngineEffects, options: { bypassPacketRateFilter?: boolean } = {}) {
+  constructor(effects: OrdinalEngineEffects, options: { bypassPacketRateFilter?: boolean; policy?: LapLifecyclePolicy | null } = {}) {
     this.effects = effects;
+    this.policy = options.policy ?? {};
     this.bypassPacketRateFilter = options.bypassPacketRateFilter ?? false;
   }
 
   setBypassPacketRateFilter(value: boolean): void { this.bypassPacketRateFilter = value; }
-  shouldCheckpoint(packet: TelemetryPacket): boolean {
+  private detectSessionBoundary(packet: TelemetryPacket, now: number) {
+    const s = this.state;
+    return detectSessionBoundary(s.session, s.lapNumber, s.lapBuffer.at(-1)?.DistanceTraveled ?? null, s.lastPacketTime, packet, now, this.policy);
+  }
+  private resolveLapReset(packet: TelemetryPacket): LapResetResult {
     const s = this.state;
     const previous = s.lapBuffer.at(-1);
+    if (!previous || s.lapNumber < 0 || s.lapBuffer.length <= 30 || packet.LapNumber !== s.lapNumber) return { action: "none" };
+    return this.policy.resolveLapReset?.(previous, s.lastLastLap, packet) ?? detectLapReset(previous, s.lastLastLap, packet);
+  }
+  shouldCheckpoint(packet: TelemetryPacket): boolean {
+    const s = this.state;
     if (!s.session || s.lapNumber < 0) return true;
 
-    const now = this.effects.now();
-    if (detectSessionBoundary(
-      s.session,
-      s.lapNumber,
-      previous?.DistanceTraveled ?? null,
-      s.lastPacketTime,
-      packet,
-      now,
-    )) return true;
+    if (this.detectSessionBoundary(packet, this.effects.now())) return true;
 
     if (s.lapNumber >= 0 && packet.LapNumber !== s.lapNumber) {
       detectLapBoundary(s.lapNumber, packet);
       return true;
     }
-    if (
-      s.lapNumber >= 0 &&
-      s.lapBuffer.length > 30 &&
-      packet.LapNumber === s.lapNumber &&
-      previous &&
-      detectLapReset(previous, s.lastLastLap, packet).action !== "none"
-    ) return true;
+    if (this.resolveLapReset(packet).action !== "none") return true;
     return s.lastTimestampMS > 0 &&
       packet.TimestampMS < s.lastTimestampMS &&
       packet.LapNumber === s.lapNumber;
@@ -223,7 +219,7 @@ export class OrdinalDetectorEngine {
     });
   }
   markProvisionalSnapshot(): void {
-    if (this.state.session?.gameId === "fm-2023") this.state.forzaRaceOffObserved = true;
+    this.state.raceOffObserved = true;
     this.publishOwnership("snapshot", this.activeWindow("provisional"));
   }
   clampCurrentLapOwnership(endOrdinal: number): void {
@@ -240,9 +236,9 @@ export class OrdinalDetectorEngine {
     if (s.lapNumber < 0 || s.lapByteOffset === null || frameCount <= 0) return null;
     return { revision: this.ownershipRevision + 1, lapNumber: s.lapNumber, startOffset: s.lapByteOffset, startOrdinal: this.lapStartOrdinal, frameCount, status, trailingContextFrameCount: 0, bounded: true };
   }
-  private observeRunningStartCandidate(packet: TelemetryPacket): void {
+  private observeRunningStartCandidate(packet: TelemetryPacket, allowCandidate: boolean): void {
     const previous = this.lastInputTelemetry;
-    if (previous && this.state.session?.gameId === packet.gameId && this.state.lapNumber >= 0 && previous.CurrentLap > 5 && packet.CurrentLap < 1) {
+    if (allowCandidate && previous && this.state.session?.gameId === packet.gameId && this.state.lapNumber >= 0 && (this.policy.isRunningStart?.(previous, packet) ?? isRunningStart(previous, packet))) {
       // Candidate is preparation-only; trimRunningStartPackets remains ownership authority.
       this.publishOwnership("candidate-start", {
         revision: this.ownershipRevision + 1,
@@ -266,7 +262,6 @@ export class OrdinalDetectorEngine {
     }
     if (rawByteOffset !== undefined) this.processingSourceOffset = rawByteOffset;
     s.currentRawByteOffset = rawByteOffset ?? s.currentRawByteOffset;
-    this.observeRunningStartCandidate(packet);
     const now = this.effects.now();
     s.recentPacketCount++;
     if (now - s.lastRateCheck >= 1000) {
@@ -279,15 +274,17 @@ export class OrdinalDetectorEngine {
       return;
     }
     const previous = s.lapBuffer.at(-1);
-    const reason = detectSessionBoundary(s.session, s.lapNumber, previous?.DistanceTraveled ?? null, s.lastPacketTime, packet, now);
-    const startsNewSession = !(reason === "silence-timeout" && packet.gameId === "fm-2023") && reason !== null;
+    const reason = this.detectSessionBoundary(packet, now);
+    const startsNewSession = reason !== null;
+    this.observeRunningStartCandidate(packet, !startsNewSession);
     if (reason) this.effects.log?.(`[Session] New session: ${reason}`);
-    if (!startsNewSession && previous && s.session?.gameId === "fm-2023" && this.effects.pitTransition?.(previous, packet, s.forzaRaceOffObserved)) {
+    const pitEvidence = !startsNewSession && previous ? this.policy.pitTransition?.(previous, packet, s.raceOffObserved) : null;
+    if (pitEvidence) {
       s.currentPitCycleReason = mergePitCycleReason(s.currentPitCycleReason, "inlap");
       s.nextPitCycleReason = mergePitCycleReason(s.nextPitCycleReason, "outlap");
-      this.effects.log?.(`[Lap] FM pit transition`);
+      this.effects.log?.(`[Lap] Pit transition: ${pitEvidence}`);
     }
-    s.forzaRaceOffObserved = false;
+    s.raceOffObserved = false;
     const provisional = await this.effects.onProvisionalLapResume?.(startsNewSession);
     if (startsNewSession) {
       if (provisional === "discard") this.discardIncompleteLap();
@@ -297,11 +294,11 @@ export class OrdinalDetectorEngine {
         s.lapNumber = -1; s.lapBuffer = []; s.lapIsValid = true; s.invalidReason = null;
         s.session = { ...identity, sessionKey: ++this.sessionSequence, gameId: packet.gameId };
         s.completedLapCount = 0; s.lastTimestampMS = 0; s.distanceAtLapStart = packet.DistanceTraveled;
-        this.completedF1Laps.clear();
+        this.completedLaps.clear();
         s.lapByteOffset = null; s.lapFrameCount = 0; this.lapStartOrdinal = null; this.lapFrameOrdinals = [];
         this.ownershipEndOrdinal = null;
         s.fuelAtLapStart = packet.Fuel; s.tireWearAtLapStart = tireWear(packet);
-        s.currentPitCycleReason = null; s.nextPitCycleReason = null; s.forzaRaceOffObserved = false;
+        s.currentPitCycleReason = null; s.nextPitCycleReason = null; s.raceOffObserved = false;
         await this.effects.onSessionStarted?.(s.session);
       }
     }
@@ -310,18 +307,15 @@ export class OrdinalDetectorEngine {
       s.lastPacketTime = now;
       return;
     }
-    const sameLapRewind = packet.LapNumber === s.lapNumber && s.lastTimestampMS > 0 && packet.TimestampMS < s.lastTimestampMS;
-    if (s.lapNumber >= 0 && s.lapBuffer.length > 30 && packet.LapNumber === s.lapNumber && !(packet.gameId === "f1-2025" && sameLapRewind)) {
-      const reset = (this.effects.resolveLapReset ?? detectLapReset)(s.lapBuffer[s.lapBuffer.length - 1], s.lastLastLap, packet);
-      if (reset.action === "complete-final-lap") {
-        this.effects.log?.(`[Lap] Final lap completed: LastLap ${s.lastLastLap.toFixed(3)} -> ${packet.LastLap.toFixed(3)}`);
-        await this.complete(packet);
-      } else if (reset.action === "reset-untimed-lap") {
-        this.effects.log?.("[Lap] Untimed start-line crossing — starting lap buffer");
-        this.reset(packet, true);
-      } else if (reset.action === "reset-restart") {
-        this.reset(packet, true);
-      }
+    const reset = this.resolveLapReset(packet);
+    if (reset.action === "complete-final-lap") {
+      this.effects.log?.(`[Lap] Final lap completed: LastLap ${s.lastLastLap.toFixed(3)} -> ${packet.LastLap.toFixed(3)}`);
+      await this.complete(packet);
+    } else if (reset.action === "reset-untimed-lap") {
+      this.effects.log?.("[Lap] Untimed start-line crossing — starting lap buffer");
+      this.reset(packet, true);
+    } else if (reset.action === "reset-restart") {
+      this.reset(packet, true);
     }
     if (s.lastTimestampMS > 0 && packet.TimestampMS < s.lastTimestampMS && packet.LapNumber === s.lapNumber) {
       this.effects.log?.(`[Lap] Rewind: timestamp ${s.lastTimestampMS} -> ${packet.TimestampMS}. Marking lap invalid.`);
@@ -363,12 +357,17 @@ export class OrdinalDetectorEngine {
     this.trimRunningStartPackets(true);
     const window = this.activeWindow("incomplete");
     if (window) s.lapFrameCount = window.frameCount;
-    if (!this.hasCompletedCurrentLap() && s.lapBuffer.length && s.lapBuffer[s.lapBuffer.length - 1].CurrentLap >= 10) {
-      await this.effects.finalizeIncompleteLap(s);
+    const lapTime = this.hasCompletedCurrentLap() ? null : this.incompleteLapTime(s.lapBuffer);
+    if (lapTime !== null) {
+      await this.effects.finalizeIncompleteLap(s, lapTime);
       this.publishOwnership("final-incomplete", window);
     } else {
       this.publishOwnership("window-abandoned", window);
     }
+  }
+  /** Recorded time for the current lap if it ends here without crossing the line; null drops it. */
+  incompleteLapTime(packets: readonly TelemetryPacket[]): number | null {
+    return this.policy.resolveIncompleteLapTime ? this.policy.resolveIncompleteLapTime(packets) : resolveIncompleteLapTime(packets);
   }
   finalizeRetainedIncompleteOwnership(): void {
     this.processingSourceOrdinal = this.currentSourceOrdinal;
@@ -384,7 +383,7 @@ export class OrdinalDetectorEngine {
 
   async flushStaleLap(): Promise<void> {
     const s = this.state;
-    if (!s.session || s.lapBuffer.length < 30 || s.lapNumber < 0 || !s.lastPacketTime || s.session.gameId === "fm-2023") return;
+    if (!s.session || s.lapBuffer.length < 30 || s.lapNumber < 0 || !s.lastPacketTime || this.policy.retainLapOnSilence) return;
     const silenceMs = this.effects.now() - s.lastPacketTime;
     if (silenceMs < 10_000) return;
     if (this.hasCompletedCurrentLap()) {
@@ -395,8 +394,8 @@ export class OrdinalDetectorEngine {
     if (s.lapBuffer.length < 30) return;
     const last = s.lapBuffer[s.lapBuffer.length - 1];
     const isComplete = last.LastLap > 0 && last.LastLap !== s.lastLastLap;
-    const lapTime = isComplete ? last.LastLap : last.CurrentLap;
-    if (lapTime < 10) return;
+    const lapTime = isComplete ? last.LastLap : this.incompleteLapTime(s.lapBuffer);
+    if (lapTime === null || (isComplete && lapTime < 10)) return;
     await this.effects.finalizeStaleLap(lapTime, isComplete, silenceMs, s);
     this.publishOwnership(isComplete ? "window-finalized" : "final-incomplete", this.activeWindow(isComplete ? "final" : "incomplete"));
     this.discardIncompleteLap();
@@ -424,7 +423,7 @@ export class OrdinalDetectorEngine {
     if (s.tireWearAtLapStart.fl >= 0) { const end=tireWear(last), start=s.tireWearAtLapStart; s.tireWearHistory.push({lap:s.lapNumber,start:{...start},end,worn:{fl:start.fl-end.fl,fr:start.fr-end.fr,rl:start.rl-end.rl,rr:start.rr-end.rr}}); if(s.tireWearHistory.length>50)s.tireWearHistory.shift(); }
     const saved = await this.effects.finalizeLap(next, s);
     if (saved) {
-      if (s.session.gameId === "f1-2025") this.completedF1Laps.add(s.lapNumber);
+      this.completedLaps.add(s.lapNumber);
       s.completedLapCount++;
       this.publishOwnership("window-finalized", this.activeWindow("final", s.lapFrameCount));
     } else {
@@ -449,7 +448,7 @@ export class OrdinalDetectorEngine {
   invalidate(reason: string): void { this.state.lapIsValid=false; this.state.invalidReason=reason; }
   trimRunningStartPackets(_includeCurrentRecord = false): void {
     const p=this.state.lapBuffer;
-    const start=runningStartPacketIndex(p);
+    const start=runningStartPacketIndex(p, this.policy.isRunningStart);
     if(start>0) {
       this.effects.log?.(`[Lap] Trimmed ${start} pre-start packets (running start), ${p.length - start} remain`);
       // Keep source ownership anchored to the original lap start. Capture consumers
@@ -467,10 +466,27 @@ export class OrdinalDetectorEngine {
   }
 }
 
-export function runningStartPacketIndex(packets: readonly TelemetryPacket[]): number {
+/** Default running start: the timer restarts after more than five seconds of the previous lap. */
+export function isRunningStart(previous: TelemetryPacket, packet: TelemetryPacket): boolean {
+  return previous.CurrentLap > 5 && packet.CurrentLap < 1;
+}
+
+/** Shortest incomplete lap worth keeping. */
+export const MIN_INCOMPLETE_LAP_SECONDS = 10;
+
+/** Default incomplete-lap timing: the native lap timer, kept once it reaches MIN_INCOMPLETE_LAP_SECONDS. */
+export function resolveIncompleteLapTime(packets: readonly TelemetryPacket[]): number | null {
+  const elapsed = packets.at(-1)?.CurrentLap;
+  return elapsed !== undefined && elapsed >= MIN_INCOMPLETE_LAP_SECONDS ? elapsed : null;
+}
+
+export function runningStartPacketIndex(
+  packets: readonly TelemetryPacket[],
+  isStart: (previous: TelemetryPacket, packet: TelemetryPacket) => boolean = isRunningStart,
+): number {
   let start = 0;
   for (let index = 1; index < packets.length; index++) {
-    if (packets[index - 1]!.CurrentLap > 5 && packets[index]!.CurrentLap < 1) {
+    if (isStart(packets[index - 1]!, packets[index]!)) {
       start = index;
     }
   }

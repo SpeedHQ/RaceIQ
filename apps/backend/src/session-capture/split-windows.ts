@@ -1,6 +1,6 @@
 import { PARSER_BOOTSTRAP_VERSION } from "@raceiq/capture-formats/session/framing";
 import { prepareSplitWindows, type DetectedLapWindow, type LapWindow, type Progress } from "@raceiq/capture-splitting";
-import type { ServerGameAdapter } from "@raceiq/backend-core/games/types";
+import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import { iterateSessionCaptureRecordsFromSource, type SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
 
 export type { DetectedLapWindow };

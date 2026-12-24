@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { collectBrowserErrors } from "../../../../playwright/tests/support/browser-errors";
+import { collectBrowserErrors } from "../support/browser-errors";
 
 test.beforeEach(async ({ page, request }, testInfo) => {
   if (!["connected Settings opens website consent without accepting it locally", "Settings clears consent gate after remote acceptance of current policy versions"].includes(testInfo.title)) {
     const classification = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Historical lap classification", exact: true }) });
     await page.addLocatorHandler(classification, async (dialog) => {
-      await dialog.getByRole("button", { name: "Close", exact: true }).click();
+      // The non-modal notice also dismisses itself when Settings takes focus.
+      await dialog.getByRole("button", { name: "Close", exact: true }).click({ timeout: 1_000 }).catch(() => undefined);
     });
   }
   const response = await request.get("/api/online/state");
@@ -204,8 +205,12 @@ test("onboarding opens website consent after connected auth without accepting it
   await page.goto("/onboarding?welcome=true", { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Get Started", exact: true }).click();
   await page.getByRole("group").getByRole("radio").nth(0).check();
+  // Completing this login would password-protect the shared server; the fresh-install suite covers it end to end.
+  const platformOrigin = new URL(connect.authorizationUrl).origin;
+  await page.route(`${platformOrigin}/**`, (route) => route.fulfill({ status: 204 }));
+  const discordNavigation = page.waitForRequest((request) => request.isNavigationRequest() && new URL(request.url()).origin === platformOrigin);
   await page.getByRole("button", { name: /Continue with Discord/, exact: true }).click();
-  await expect(page.getByRole("heading", { name: "RaceIQ Online", exact: true })).toBeVisible();
+  await discordNavigation;
   const connectedState = await (await request.get("/api/online/state")).json();
   expect(connectedState.consent.status).not.toBe("accepted");
 

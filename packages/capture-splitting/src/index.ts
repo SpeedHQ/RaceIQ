@@ -9,13 +9,13 @@ import { Effect, Schema } from "effect";
 import {
   encodeMetaFrame, encodeParserBootstrapFrame, encodeSegmentBoundaryFrame, encodeSparseCaptureFormatFrame,
   encodeSegmentContextEndFrame, encodeSegmentContextFrame, encodeSessionClockAnchor, iterateSessionCaptureRecordsAsync,
-  type SessionCaptureRecord,
+  PARSER_ANCHOR_INTERVAL, PARSER_BOOTSTRAP_VERSION, type SessionCaptureRecord,
 } from "@raceiq/capture-formats/session/framing";
 import { SparseCaptureEncoder } from "@raceiq/capture-formats/session/sparse-recorder";
-import { MAX_CAPTURE_MANIFEST_BYTES, ChunkSchema, ManifestSchema, PublishedManifestSchema, type Chunk, type PublishedManifest, type GameId, type LapWindow, type Progress } from "./contract";
+import { MAX_CAPTURE_MANIFEST_BYTES, MAX_CANDIDATE_SUFFIX_FRAMES, TRAILING_CONTEXT_GAME_IDS, ChunkSchema, ManifestSchema, PublishedManifestSchema, type Chunk, type PublishedManifest, type GameId, type LapWindow, type Progress } from "./contract";
 import { openCaptureArchive } from "./archive";
 import { encodeStreamingFrame, matchesNativeRecord } from "./streaming";
-const STATEFUL_GAME_IDS = new Set<GameId>(["ac-evo", "ams2", "f1-2025", "iracing"]);
+const STATEFUL_GAME_IDS = new Set<GameId>(["ac-evo", "ams2", "f1-2025", "iracing", "gt7"]);
 const MAX_AUXILIARY_MEMBER_BYTES = 64 * 1024 * 1024;
 
 
@@ -412,6 +412,9 @@ export const verifyManifest = (
         onProgress?.(verifiedRecords, verifiedFrames, value.endOffset);
         return value;
       };
+      const verifiesTrailingContext = manifest.version === 3 && manifest.sourceCoordinates === "native-wire-v1" &&
+        TRAILING_CONTEXT_GAME_IDS.has(manifest.gameId);
+      const recentSourceFrames: SessionCaptureRecord[] = [];
       let expectedOrdinal = 0;
       const seenLapIds = new Set<string>();
       const archive = manifest.version === 4 ? await openCaptureArchive(join(outputDirectory, manifest.archiveFile), manifest) : null;
@@ -422,6 +425,8 @@ export const verifyManifest = (
           chunk.sourceByteEnd <= chunk.sourceByteStart) {
           throw new SplitFailure("VERIFY", `invalid chunk range: ${chunkPath}`);
         }
+        const nativePrefixOffset = verifiesTrailingContext && "sourceRecordByteOffset" in chunk ? chunk.sourceRecordByteOffset : undefined;
+        const maxTrailingFrames = nativePrefixOffset === undefined ? 1 : MAX_CANDIDATE_SUFFIX_FRAMES;
         if (chunk.kind === "lap") {
           const provenance = [
             chunk.lapGuid, chunk.originalActivityId, chunk.driverAttribution, chunk.driverAttributionStints,
@@ -434,7 +439,7 @@ export const verifyManifest = (
               chunk.ownedFrameByteOffset === undefined || chunk.ownedFrameCount === undefined ||
               (STATEFUL_GAME_IDS.has(manifest.gameId) !== (chunk.parserBootstrapHash !== undefined)) ||
               (chunk.parserBootstrapHash !== undefined && !/^[0-9a-f]{64}$/.test(chunk.parserBootstrapHash)) ||
-              ![0, 1].includes(chunk.trailingContextFrameCount ?? 0) ||
+              (chunk.trailingContextFrameCount ?? 0) > maxTrailingFrames ||
               (chunk.lapGuid !== undefined && !guidPattern.test(chunk.lapGuid)) ||
               (chunk.originalActivityId !== undefined && !chunk.originalActivityId.trim()) ||
               (chunk.originalSourceRevision !== undefined && !chunk.originalSourceRevision.trim()) ||
@@ -446,7 +451,10 @@ export const verifyManifest = (
           seenLapIds.add(chunk.lapId);
         } else if (chunk.lapId !== undefined || chunk.lapNumber !== undefined ||
           chunk.ownedFrameByteOffset !== undefined || chunk.ownedFrameCount !== undefined ||
-          chunk.parserBootstrapHash !== undefined || chunk.trailingContextFrameCount !== undefined ||
+          (chunk.parserBootstrapHash !== undefined &&
+            (nativePrefixOffset === undefined || !/^[0-9a-f]{64}$/.test(chunk.parserBootstrapHash))) ||
+          (chunk.trailingContextFrameCount !== undefined &&
+            (nativePrefixOffset === undefined || chunk.trailingContextFrameCount > maxTrailingFrames)) ||
           chunk.lapGuid !== undefined || chunk.originalActivityId !== undefined ||
           chunk.originalSourceRevision !== undefined || chunk.sourceClockDomain !== undefined ||
           chunk.sourceLapStartMs !== undefined || chunk.sourceLapEndMs !== undefined ||
@@ -461,13 +469,41 @@ export const verifyManifest = (
         const outputIterator = iterateSessionCaptureRecordsAsync(outputStream, { strict: true })[Symbol.asyncIterator]();
         try {
           let outputNext = await outputIterator.next();
+          let bootstrapEndOffset: number | undefined;
           if (chunk.parserBootstrapHash !== undefined) {
             if (outputNext.done || outputNext.value.kind !== "parser-bootstrap" ||
                 outputNext.value.gameId !== manifest.gameId ||
+                (nativePrefixOffset !== undefined && outputNext.value.formatVersion !== PARSER_BOOTSTRAP_VERSION) ||
                 createHash("sha256").update(outputNext.value.payload).digest("hex") !== chunk.parserBootstrapHash) {
               throw new SplitFailure("VERIFY", `parser bootstrap mismatch: ${chunkPath}`);
             }
+            bootstrapEndOffset = outputNext.value.endOffset;
             outputNext = await outputIterator.next();
+          }
+          if (nativePrefixOffset !== undefined && bootstrapEndOffset !== undefined) {
+            // Rotation copies the native frames immediately preceding the new source range.
+            if (!outputNext.done && outputNext.value.kind === "segment-context") {
+              const contextFrames: SessionCaptureRecord[] = [];
+              outputNext = await outputIterator.next();
+              while (!outputNext.done && outputNext.value.kind === "frame") {
+                if (contextFrames.length === recentSourceFrames.length) {
+                  throw new SplitFailure("VERIFY", `parser context exceeds source history: ${chunkPath}`);
+                }
+                contextFrames.push(outputNext.value);
+                outputNext = await outputIterator.next();
+              }
+              if (contextFrames.length === 0 || outputNext.done || outputNext.value.kind !== "segment-context-end" ||
+                  outputNext.value.endOffset !== nativePrefixOffset) {
+                throw new SplitFailure("VERIFY", `invalid parser context boundary: ${chunkPath}`);
+              }
+              const expectedContext = recentSourceFrames.slice(-contextFrames.length);
+              if (!contextFrames.every((record, index) => matchesNativeRecord(record, expectedContext[index]!))) {
+                throw new SplitFailure("VERIFY", `parser context does not match source: ${chunkPath}`);
+              }
+              outputNext = await outputIterator.next();
+            } else if (bootstrapEndOffset !== nativePrefixOffset) {
+              throw new SplitFailure("VERIFY", `invalid parser bootstrap boundary: ${chunkPath}`);
+            }
           }
           let chunkRecordCount = 0;
           let chunkFrameCount = 0;
@@ -486,6 +522,10 @@ export const verifyManifest = (
             if (original.kind === "frame") {
               chunkFrameCount++;
               firstFrameOffset ??= outputNext.value.offset;
+              if (verifiesTrailingContext) {
+                recentSourceFrames.push(original);
+                if (recentSourceFrames.length > PARSER_ANCHOR_INTERVAL) recentSourceFrames.shift();
+              }
             }
             chunkRecordCount++;
             expectedOrdinal++;
@@ -498,8 +538,8 @@ export const verifyManifest = (
               (chunkFrameCount !== chunk.ownedFrameCount || firstFrameOffset !== chunk.ownedFrameByteOffset)) {
             throw new SplitFailure("VERIFY", `owned frame window mismatch: ${chunkPath}`);
           }
+          const deferredSourceRecords: SessionCaptureRecord[] = [];
           for (let index = 0; index < (chunk.trailingContextFrameCount ?? 0); index++) {
-            const deferredSourceRecords: SessionCaptureRecord[] = [];
             let original = await readSourceRecord();
             while (original && (original.kind === "segment-context" || original.kind === "segment-context-end")) {
               deferredSourceRecords.push(original);
@@ -510,9 +550,10 @@ export const verifyManifest = (
                 !matchesNativeRecord(outputNext.value, original)) {
               throw new SplitFailure("VERIFY", `trailing context mismatch: ${chunkPath}`);
             }
-            pendingSourceRecords.unshift(...deferredSourceRecords, original);
+            deferredSourceRecords.push(original);
             outputNext = await outputIterator.next();
           }
+          pendingSourceRecords.unshift(...deferredSourceRecords);
           if (!outputNext.done) throw new SplitFailure("VERIFY", `unexpected output record: ${chunkPath}`);
         } finally {
           await outputIterator.return?.(0);

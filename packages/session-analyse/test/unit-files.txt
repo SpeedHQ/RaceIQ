@@ -1,1 +1,3 @@
+packages/session-analyse/test/unit/debrief-model.test.ts
+packages/session-analyse/test/unit/lap-selection.test.ts
 packages/session-analyse/test/unit/session-analyse-helpers.test.ts

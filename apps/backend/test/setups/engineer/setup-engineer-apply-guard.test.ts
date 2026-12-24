@@ -11,7 +11,7 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { detectCorners } from "@raceiq/backend-core/lap-analysis/corners";
 import { telemetryToSymptoms } from "@raceiq/backend-core/ai/tune-symptoms";
 import { symptomsToIssues } from "@raceiq/backend-core/ai/tune-issues";
-import { analyzeLapIssues } from "@raceiq/backend-core/experiments/lap-issues";
+import { analyzeLapIssues } from "@raceiq/experiments/lap-issues";
 import { RequestContext } from "@mastra/core/request-context";
 import { setupEngineerTools } from "../../../src/mastra/tools/setup-engineer";
 
@@ -25,8 +25,8 @@ import { setupEngineerTools } from "../../../src/mastra/tools/setup-engineer";
 // namespaces are captured by static import, which evaluates before any
 // `mock.module` call below.
 import * as RealSetupIo from "../../../src/setups/io";
-import * as RealTestQueries from "@raceiq/backend-core/db/experiment-version-queries";
-import * as RealSessionQueries from "@raceiq/backend-core/db/experiment-queries";
+import * as RealTestQueries from "@raceiq/db/experiment-version-queries";
+import * as RealSessionQueries from "@raceiq/db/experiment-queries";
 import * as RealChatAgent from "@raceiq/assistant/ai/chat-agent";
 import * as RealAppliedMarkdown from "@raceiq/backend-core/setups/applied-change-markdown";
 import * as RealRepresentativeLap from "../../../src/experiments/representative-lap";
@@ -34,12 +34,12 @@ import * as RealTrackConditions from "@raceiq/backend-core/ai/track-conditions";
 import * as RealSetupLineage from "../../../src/experiments/setup-lineage";
 import * as RealLapReadQueries from "@raceiq/backend-core/db/lap-read-queries";
 import * as RealExperimentLapQueries from "@raceiq/backend-core/db/experiment-lap-queries";
-import * as RealActionQueries from "@raceiq/backend-core/db/experiment-action-queries";
-import * as RealUndo from "@raceiq/backend-core/experiments/undo"
+import * as RealActionQueries from "@raceiq/db/experiment-action-queries";
+import * as RealUndo from "@raceiq/experiments/undo"
 import * as RealConsult from "../../../src/ai/consult-lap-analyst";
 import * as RealCleanLap from "../../../src/experiments/lap-evidence/aggregate";
 import * as RealComparison from "@raceiq/backend-core/lap-analysis/comparison"
-import * as RealSettings from "@raceiq/backend-core/runtime/config/settings";
+import * as RealSettings from "@raceiq/runtime-config/settings";
 import * as RealMastraModel from "@raceiq/assistant/mastra/model";
 
 let stubsActive = false;
@@ -133,7 +133,7 @@ mock.module("../../../src/setups/io", () => ({
   readActiveSetup: gate(RealSetupIo.readActiveSetup, readActiveSetup),
   writeAppliedSetup: gate(RealSetupIo.writeAppliedSetup, writeAppliedSetup),
 }));
-mock.module("@raceiq/backend-core/db/experiment-version-queries", () => ({
+mock.module("@raceiq/db/experiment-version-queries", () => ({
   ...RealTestQueries,
   createExperimentVersionAndSetHead: gate(RealTestQueries.createExperimentVersionAndSetHead, createExperimentVersionAndSetHead),
   deleteTestSubtree: gate(RealTestQueries.deleteTestSubtree, mock(async () => ({ deletedIds: [], headMoved: false, prevHeadTestId: 1, newHeadTestId: 1 }))),
@@ -144,7 +144,7 @@ mock.module("@raceiq/backend-core/db/experiment-version-queries", () => ({
   setExperimentVersionNoteGuarded: gate(RealTestQueries.setExperimentVersionNoteGuarded, mock(async () => ({ ok: false, previous: null }))),
   setExperimentVersionNotesGuarded: gate(RealTestQueries.setExperimentVersionNotesGuarded, mock(async () => ({ ok: false, previous: null }))),
 }));
-mock.module("@raceiq/backend-core/db/experiment-queries", () => ({
+mock.module("@raceiq/db/experiment-queries", () => ({
   ...RealSessionQueries,
   setSessionHead: gate(RealSessionQueries.setSessionHead, setSessionHead),
   getExperiment: gate(RealSessionQueries.getExperiment, mock(async (id: number) => ({ ...fakeCtx.session, id }))),
@@ -180,11 +180,11 @@ mock.module("@raceiq/backend-core/db/experiment-lap-queries", () => ({
   setLapExperimentExcluded: gate(RealExperimentLapQueries.setLapExperimentExcluded, mock(async () => {})),
   getLapsForExperiment: gate(RealExperimentLapQueries.getLapsForExperiment, getLapsForExperiment),
 }));
-mock.module("@raceiq/backend-core/db/experiment-action-queries", () => ({
+mock.module("@raceiq/db/experiment-action-queries", () => ({
   ...RealActionQueries,
   recordAction: gate(RealActionQueries.recordAction, recordAction),
 }));
-mock.module("@raceiq/backend-core/experiments/undo", () => ({
+mock.module("@raceiq/experiments/undo", () => ({
   ...RealUndo,
   undoLastAction: gate(RealUndo.undoLastAction, mock(async () => ({ ok: true }))),
 }));
@@ -200,7 +200,7 @@ mock.module("@raceiq/backend-core/lap-analysis/comparison", () => ({
   ...RealComparison,
   compareLaps: gate(RealComparison.compareLaps, mock(() => ({}))),
 }));
-mock.module("@raceiq/backend-core/runtime/config/settings", () => ({
+mock.module("@raceiq/runtime-config/settings", () => ({
   ...RealSettings,
   loadSettings: gate(RealSettings.loadSettings, mock(() => ({ ai: {} }))),
 }));
@@ -252,14 +252,14 @@ describe("apply_changes — no-op guard when every change is skipped", () => {
 });
 
 
-describe("get_lap_issues — explicit experiment-scoped worker analysis", () => {
+describe("get_setup_issues — explicit experiment-scoped worker analysis", () => {
   async function invokeIssues(lapId?: number, sessionId = 61) {
     const context = new RequestContext();
     context.set("gameId", "acc");
     context.set("sessionId", sessionId);
     context.set("raceiq.experimentChatBranch", testBranch(sessionId));
-    const executionContext = { requestContext: context } as Parameters<NonNullable<typeof setupEngineerTools.getLapIssuesTool.execute>>[1];
-    const result = await setupEngineerTools.getLapIssuesTool.execute!({ lapId }, executionContext);
+    const executionContext = { requestContext: context } as Parameters<NonNullable<typeof setupEngineerTools.getSetupIssuesTool.execute>>[1];
+    const result = await setupEngineerTools.getSetupIssuesTool.execute!({ lapId }, executionContext);
     if (!result || !("ok" in result)) throw new Error("Unexpected tool validation failure");
     return result;
   }

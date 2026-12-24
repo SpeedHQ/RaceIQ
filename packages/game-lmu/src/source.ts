@@ -1,11 +1,9 @@
 import { LmuOpponentIdentityTracker } from "@raceiq/capture-formats/lmu/opponent-snapshot";
 import { randomUUID } from "node:crypto";
-import { invalidateParserDriverEvidence, parsePacket } from "@raceiq/backend-core/games/packet-dispatch";
-import { invalidateNativeBindingCandidates, processPacket } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
-import { getRecordingFrequencyHz } from "@raceiq/backend-core/runtime/config/recording-frequency";
-import { NativeCaptureRateLimiter } from "@raceiq/backend-core/games/shared/native-capture-rate-limiter";
-import { acquireHighResolutionTimer, releaseHighResolutionTimer } from "@raceiq/backend-core/games/shared/win-timer-resolution";
+import { requireHostPort, type GameHostPorts, type GameIngestPort } from "@raceiq/game-sdk/games/host-ports";
+import { getRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
+import { NativeCaptureRateLimiter } from "@raceiq/game-sdk/games/shared/native-capture-rate-limiter";
+import { acquireHighResolutionTimer, releaseHighResolutionTimer } from "@raceiq/game-sdk/games/shared/win-timer-resolution";
 import { LMUSharedMemoryReader } from "./memory-reader";
 import { identityFromLMUSourceFrame } from "./normalizer";
 import { lmuRecorder, type LMURecorderContract } from "./recorder";
@@ -14,22 +12,39 @@ import { encodeLMUSourceFrame, encodeLMUScoringSourceFrame, type LMUIdentity } f
 import { LMU_MAX_VEHICLES, LMU_SHARED_MEMORY_SIZE, LMU_TELEMETRY_HEADER_OFFSET, LMU_TELEMETRY_INFO_OFFSET, LMU_TELEMETRY_INFO_SIZE, LMU_TELEMETRY, LMU_SCORING_INFO_OFFSET, LMU_SCORING_INFO_SIZE, LMU_SCORING_INFO, LMU_SCORING_VEHICLES_OFFSET, LMU_SCORING_VEHICLE_SIZE, LMU_SCORING_VEHICLE, LMU_SESSION_EVENT_OFFSET } from "@raceiq/capture-formats/lmu/layout";
 import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
 
+// LMU keeps only its newest frame, so poll well above its 100Hz publish rate.
+const CAPTURE_POLL_INTERVAL_MS = 2;
+
 export interface LMUFrameReader { start(): void; stop(): Promise<void>; readLatest(): Buffer | null; }
 export interface LMUTelemetrySourceOptions {
   reader?: LMUFrameReader;
   dispatchRawFrame?: (rawFrame: Buffer, frameTimeMs?: number) => Promise<void>;
   publishUnavailable?: (context: LmuLiveContext) => void;
   publishScoringContext?: (context: LmuLiveContext) => void;
+  /** Host-owned ingest and LMU context publication; required for any default not overridden above. */
+  ports?: LmuHostPorts;
   pollIntervalMs?: number;
   recordingEnabled?: boolean;
   recordingDir?: string;
   recorder?: LMURecorderContract;
   rest?: LmuRestOptions | false;
 }
+/** LMU-specific live-context publication supplied by the host alongside the shared ports. */
+export interface LmuContextPublisher {
+  invalidateLmuTelemetry(context: LmuLiveContext): void;
+  publishLmuContext(context: LmuLiveContext): void;
+}
+export interface LmuHostPorts extends GameHostPorts {
+  lmuContext: LmuContextPublisher;
+}
 interface QueuedLMUFrame { rawFrame: Buffer; frameTimeMs: number; identity: LMUIdentity | null; scoringContext?: LmuLiveContext; resolve: (accepted: boolean) => void; }
-async function dispatchThroughParser(rawFrame: Buffer, frameTimeMs?: number): Promise<void> {
-  const packet = parsePacket(rawFrame, frameTimeMs);
-  if (packet?.IsRaceOn) await processPacket(packet, rawFrame, frameTimeMs);
+async function dispatchThroughParser(ingest: GameIngestPort, rawFrame: Buffer, frameTimeMs?: number): Promise<void> {
+  const packet = ingest.parsePacket(rawFrame, frameTimeMs);
+  if (packet?.IsRaceOn) await ingest.processPacket(packet, rawFrame, frameTimeMs);
+}
+function requireLmuContext(ports: LmuHostPorts | undefined): LmuContextPublisher {
+  if (!ports?.lmuContext) throw new Error("LMUTelemetrySource requires host ports.lmuContext");
+  return ports.lmuContext;
 }
 function opponentGeneration(memory: Buffer, runKey: string): string {
   return `${runKey}:${memory.readUInt32LE(LMU_SESSION_EVENT_OFFSET)}:${memory.readInt32LE(LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.session)}:${memory.subarray(LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.trackName, LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.trackName + 64).toString("hex")}`;
@@ -41,6 +56,7 @@ export class LMUTelemetrySource {
   private readonly dispatchRawFrame: (rawFrame: Buffer, frameTimeMs?: number) => Promise<void>;
   private readonly publishUnavailable: (context: LmuLiveContext) => void;
   private readonly publishScoringContext: (context: LmuLiveContext) => void;
+  private readonly ingest: GameIngestPort | undefined;
   private readonly pollIntervalMs: number;
   private readonly recordingEnabled: boolean;
   private readonly recordingDir: string | undefined;
@@ -53,6 +69,8 @@ export class LMUTelemetrySource {
   private drainPromise: Promise<void> | null = null;
   private holdsTimerResolution = false;
   private readonly captureRateLimiter = new NativeCaptureRateLimiter();
+  // A poll waiting on a session change holds a memory copy, so cap how many can queue.
+  private readonly blockedPollLimiter = new NativeCaptureRateLimiter();
   private lastFrameKey = "";
   private lastPlayerRestRevision: number | undefined;
   private identity: LMUIdentity | null = null;
@@ -73,10 +91,15 @@ export class LMUTelemetrySource {
 
   constructor(options: LMUTelemetrySourceOptions = {}) {
     this.reader = options.reader ?? new LMUSharedMemoryReader();
-    this.dispatchRawFrame = options.dispatchRawFrame ?? dispatchThroughParser;
-    this.publishUnavailable = options.publishUnavailable ?? ((context) => wsManager.invalidateLmuTelemetry(context));
-    this.publishScoringContext = options.publishScoringContext ?? ((context) => wsManager.publishLmuContext(context));
-    this.pollIntervalMs = options.pollIntervalMs ?? 10;
+    const ports = options.ports;
+    this.ingest = ports?.ingest;
+    this.dispatchRawFrame = options.dispatchRawFrame ??
+      ((rawFrame, frameTimeMs) => dispatchThroughParser(requireHostPort(ports, "ingest", "LMUTelemetrySource"), rawFrame, frameTimeMs));
+    this.publishUnavailable = options.publishUnavailable ??
+      ((context) => requireLmuContext(ports).invalidateLmuTelemetry(context));
+    this.publishScoringContext = options.publishScoringContext ??
+      ((context) => requireLmuContext(ports).publishLmuContext(context));
+    this.pollIntervalMs = options.pollIntervalMs ?? CAPTURE_POLL_INTERVAL_MS;
     this.recordingEnabled = options.recordingEnabled ?? false;
     this.recordingDir = options.recordingDir;
     this.recorder = options.recorder ?? lmuRecorder;
@@ -103,7 +126,7 @@ export class LMUTelemetrySource {
     this.timer = setInterval(async () => {
       // Diagnostic acquisition must not queue snapshots faster than disk can accept them.
       if (this.recordingEnabled && this.pollInProgress) return;
-      if (!this.captureRateLimiter.shouldCapture(performance.now(), getRecordingFrequencyHz())) return;
+      if (this.pollLock && !this.blockedPollLimiter.shouldCapture(performance.now(), getRecordingFrequencyHz())) return;
       this.pollInProgress = true;
       try { await this.pollOnce(); }
       finally { this.pollInProgress = false; }
@@ -216,11 +239,14 @@ export class LMUTelemetrySource {
         scoringTime <= elapsed && (elapsed - scoringTime) * 1000 <= 2_000;
       const previous = this.nativeControl;
       if (!previous || previous.role !== role || previous.fresh !== fresh) {
-        invalidateNativeBindingCandidates("lmu", now);
+        this.ingest?.invalidateNativeBindingCandidates("lmu", now);
         this.nativeControl = { role, fresh };
       }
       const restRevision = this.rest?.revision ?? 0;
       if (sameFrameTime && restRevision === this.lastPlayerRestRevision) return false;
+      // LMU steps its clock every 10ms but publishes 6-14ms apart; pacing on wall time would drop frames.
+      // An unchanged clock reaches here only for new REST data, which must publish even while paused.
+      if (this.running && !sameFrameTime && !this.captureRateLimiter.shouldCapture(Math.round(elapsed * 1000), getRecordingFrequencyHz())) return false;
       const captureSequence = this.sequence + 1n;
       const sessionGeneration = opponentGeneration(memory, this.runKey);
       const competitors = this.opponentIdentityTracker.snapshot(memory, sessionGeneration, captureSequence, vehicleId);
@@ -295,8 +321,8 @@ export class LMUTelemetrySource {
   }
 
   private async invalidate(): Promise<void> {
-    invalidateParserDriverEvidence("lmu", Date.now());
-    invalidateNativeBindingCandidates("lmu", Date.now());
+    this.ingest?.invalidateParserDriverEvidence("lmu", Date.now());
+    this.ingest?.invalidateNativeBindingCandidates("lmu", Date.now());
     this.nativeControl = null;
     const previous = this.context;
     if (!previous) return;
@@ -314,7 +340,7 @@ export class LMUTelemetrySource {
     const generation = this.generation;
     await this.drainPromise;
     if (generation === this.generation && !this.context) {
-      invalidateNativeBindingCandidates("lmu", Date.now());
+      this.ingest?.invalidateNativeBindingCandidates("lmu", Date.now());
       const { competitors: _competitors, ...previousContext } = previous;
       const unavailable: LmuLiveContext = { ...previousContext, playerVehicleId: null, status: "unavailable", supplemental: [], key: { ...previous.key, captureSequence: (++this.sequence).toString(), frameTime: { domain: "wall-clock", milliseconds: Date.now() } } };
       if (scoringOnly) this.publishScoringContext(unavailable);

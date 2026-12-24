@@ -1,0 +1,42 @@
+{
+  "name": "@raceiq/assistant-ui",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./tailwind.css": "./tailwind.css",
+    "./ui": "./ui/index.ts",
+    "./contracts": "./contracts/index.ts",
+    "./test-support/host": "./test/fixtures/host.ts"
+  },
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "bun check --project tsconfig.ui.json",
+    "test:boundaries": "bun ../tooling/test/check-feature-boundaries.ts assistant-ui",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/assistant-ui"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "@base-ui/react": "^1.9.0",
+    "@tanstack/react-query": "^5.108.7",
+    "@tanstack/react-router": "^1.171.0",
+    "lucide-react": "^1.92.0",
+    "zod": "^4.6.7",
+    "@raceiq/shared": "workspace:*",
+    "@raceiq/frontend-pure": "workspace:*",
+    "@raceiq/scene-3d": "workspace:*",
+    "@raceiq/lap-replay": "workspace:*",
+    "@raceiq/lap-replay-contracts": "workspace:*",
+    "@assistant-ui/react": "0.15.40",
+    "@assistant-ui/react-ai-sdk": "1.4.26",
+    "@assistant-ui/react-markdown": "0.14.27",
+    "ai": "7.1.5",
+    "class-variance-authority": "^0.7.1",
+    "html-to-image": "^1.11.13",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@playwright/test": "1.66.0"
+  }
+}

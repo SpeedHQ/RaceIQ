@@ -119,7 +119,7 @@ describe("pure telemetry batch validation", () => {
 
   test("iRacing delayed native finish evidence completes one lap; later native telemetry starts another", async () => {
     const native = {
-      sessionTick: 1, sessionNum: 1, driverCarIdx: 0, trackLengthM: 3_500, lapDistanceM: 0, lapDistancePct: 0,
+      sessionTick: 1, sessionNum: 1, sessionType: "Practice", driverCarIdx: 0, trackLengthM: 3_500, lapDistanceM: 0, lapDistancePct: 0,
       onPitRoad: false, playerTrackSurface: 3, incidents: 0, trackWetness: 0,
       carName: "native-car", carClassName: "native-class", trackName: "native-track",
     };

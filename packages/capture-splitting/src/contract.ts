@@ -4,15 +4,21 @@ export const PositiveInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
 
 export const ManifestVersion = 3;
 export const MAX_CAPTURE_MANIFEST_BYTES = 16 * 1024 * 1024;
-export const GameId = Schema.Literals(["acc", "ac-evo", "f1-2025", "fm-2023", "iracing", "lmu", "ams2"]);
+export const GameId = Schema.Literals(["acc", "ac-evo", "f1-2025", "fm-2023", "iracing", "lmu", "ams2", "gt7"]);
 export type GameId = typeof GameId.Type;
 export const SourceDescriptorSchema = Schema.Struct({ path: Schema.String, revision: Schema.String });
 export type SourceDescriptor = typeof SourceDescriptorSchema.Type;
 
+/**
+ * Games whose direct captures record every trailing context frame on each chunk,
+ * including auxiliary chunks left by abandoned laps.
+ */
+export const TRAILING_CONTEXT_GAME_IDS: ReadonlySet<GameId> = new Set<GameId>(["ams2"]);
+/** Frames a direct capture can retain while a running-start candidate is pending. */
+export const MAX_CANDIDATE_SUFFIX_FRAMES = 1_200;
 
-export const DriverGameId = Schema.Literals(["acc", "ac-evo", "ams2", "f1-2025", "fm-2023", "iracing", "lmu"]);
 export const DriverActorSchema = Schema.Struct({
-  gameId: DriverGameId,
+  gameId: GameId,
   source: Schema.String,
   actorId: Schema.String,
   bindingScope: Schema.Literals(["session", "installation"]),
@@ -22,7 +28,7 @@ export const DriverActorSchema = Schema.Struct({
   evidenceExpiresAtMs: Schema.optional(Schema.Finite),
 });
 export const DriverAttributionStintSchema = Schema.Struct({
-  gameId: DriverGameId,
+  gameId: GameId,
   source: Schema.String,
   sessionId: Schema.String,
   startMs: Schema.Finite,
@@ -34,7 +40,7 @@ export const DriverAttributionStintSchema = Schema.Struct({
   bindingRevision: Schema.NullOr(PositiveInt),
   bindingSnapshot: Schema.optional(Schema.Struct({
     id: Schema.String,
-    gameId: DriverGameId,
+    gameId: GameId,
     sourceKind: Schema.String,
     nativeIdentity: Schema.String,
     confirmation: Schema.Literals(["native_verified", "user_confirmed"]),

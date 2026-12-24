@@ -1,16 +1,15 @@
 import { expect, test } from "bun:test";
 import { getAccTracks } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc";
-import { getTrackBoundariesByOrdinal } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
-import { getTrackRacelineByOrdinal } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { findCenterlines, loadCenterline } from "@raceiq/shared/racing/tracks/curation/generate";
 import { getBundledTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
+import { accTrackGeometry } from "@raceiq/game-acc/track-geometry";
 
 const distance = (a: { x: number; z: number }, b: { x: number; z: number }) =>
   Math.hypot(a.x - b.x, a.z - b.z);
 
 test("ACC bundled map edges follow the same closed track at driving width", () => {
   for (const ordinal of getAccTracks().keys()) {
-    const boundaries = getTrackBoundariesByOrdinal(ordinal, "acc");
+    const boundaries = accTrackGeometry.boundaries(String(ordinal));
     expect(boundaries, `ACC track ${ordinal}`).not.toBeNull();
     const { leftEdge, rightEdge } = boundaries!;
     expect(leftEdge.length, `ACC track ${ordinal}`).toBe(rightEdge.length);
@@ -29,8 +28,8 @@ test("ACC bundled map edges follow the same closed track at driving width", () =
 
 test("ACC segment centre line stays on track near the timing origin", () => {
   for (const ordinal of getAccTracks().keys()) {
-    const boundaries = getTrackBoundariesByOrdinal(ordinal, "acc")!;
-    const racingLine = getTrackRacelineByOrdinal(ordinal, "acc")!;
+    const boundaries = accTrackGeometry.boundaries(String(ordinal))!;
+    const racingLine = accTrackGeometry.raceLine(String(ordinal))!;
     const slug = getBundledTrackName("acc", ordinal)!;
     const source = findCenterlines(slug, "acc")[0];
     expect(source, `ACC track ${ordinal} segment geometry`).toBeDefined();
@@ -48,8 +47,8 @@ test("ACC segment centre line stays on track near the timing origin", () => {
 
 test("ACC racing line stays near independent map-spline edges", () => {
   for (const ordinal of [0, 6, 35]) {
-    const { leftEdge, rightEdge } = getTrackBoundariesByOrdinal(ordinal, "acc")!;
-    const racingLine = getTrackRacelineByOrdinal(ordinal, "acc")!;
+    const { leftEdge, rightEdge } = accTrackGeometry.boundaries(String(ordinal))!;
+    const racingLine = accTrackGeometry.raceLine(String(ordinal))!;
     expect(racingLine.length).toBeGreaterThan(100);
     for (let i = 0; i < racingLine.length; i += 40) {
       const point = racingLine[i];

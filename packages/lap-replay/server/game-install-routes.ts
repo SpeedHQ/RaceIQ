@@ -2,8 +2,9 @@ import { realpathSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { Hono } from "hono";
 import { z } from "zod";
+import { featureFlags } from "@raceiq/runtime-config/feature-flags";
 import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
-import { archiveIdentity, evoArchiveOverride, findEvoSceneArchive, isLocalAbsolute, steamGameDirectories } from "./evo-scene-install";
+import { archiveIdentity, discoversHostInstalls, evoArchiveOverride, findEvoSceneArchive, isLocalAbsolute, steamGameDirectories } from "./evo-scene-install";
 import { f1CarArchive, f1GameRoots, f1TracksDirectory } from "./f1-scene-install";
 import { manualGameDirectory, saveManualGameDirectory } from "./game-install-settings";
 
@@ -13,13 +14,13 @@ const installMarkers = {
   iracing: { steam: "iRacing", files: ["iRacingSim64DX11.exe"] },
   lmu: { steam: "Le Mans Ultimate", files: ["Le Mans Ultimate.exe"] },
   ams2: { steam: "Automobilista 2", files: ["AMS2.exe", "AMS2AVX.exe"] },
-} satisfies Record<Exclude<GameId, "ac-evo" | "f1-2025">, { steam: string; files: string[] }>;
+} satisfies Record<Exclude<GameId, "ac-evo" | "f1-2025" | "gt7">, { steam: string; files: string[] }>;
 
 const selectionSchema = z.strictObject({ directory: z.string().nullable() });
 const path = "/api/replay/game-installs/:game";
 
 function hasGameAssets(game: GameId, directory: string): boolean {
-  if (!isLocalAbsolute(directory)) return false;
+  if (game === "gt7" || !isLocalAbsolute(directory)) return false;
   if (game === "ac-evo") return archiveIdentity(join(directory, "content.kspkg")) !== undefined;
   if (game === "f1-2025") return f1TracksDirectory(directory) !== undefined || archiveIdentity(f1CarArchive(directory)) !== undefined;
   return installMarkers[game].files.some(file => archiveIdentity(join(directory, file)) !== undefined);
@@ -27,7 +28,7 @@ function hasGameAssets(game: GameId, directory: string): boolean {
 
 function* otherGameRoots(game: keyof typeof installMarkers) {
   yield* steamGameDirectories(installMarkers[game].steam);
-  if (process.platform !== "win32") return;
+  if (process.platform !== "win32" || !discoversHostInstalls) return;
   if (game === "iracing") {
     yield join(process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)", "iRacing");
     yield join(process.env.ProgramFiles ?? "C:\\Program Files", "iRacing");
@@ -37,6 +38,7 @@ function* otherGameRoots(game: keyof typeof installMarkers) {
 }
 
 function status(game: GameId) {
+  if (game === "gt7") return { directory: null, source: null, detected: false } as const;
   const manual = manualGameDirectory(game);
   if (manual !== undefined) return { directory: manual, source: "manual", detected: hasGameAssets(game, manual) } as const;
   if (game === "ac-evo") {
@@ -58,6 +60,12 @@ function validDirectory(game: GameId, directory: string): string | undefined {
   } catch { /* The selected folder is missing or inaccessible. */ }
 }
 
+function gameInstallId(value: string): GameId | undefined {
+  const game = GameIdSchema.safeParse(value);
+  if (!game.success || (game.data === "gt7" && !featureFlags().gt7)) return;
+  return game.data;
+}
+
 export const gameInstallRoutes = new Hono()
   .onError((_error, c) => c.json({ error: "Game installation settings unavailable" }, 503, { "Cache-Control": "no-store" }))
   .use(path, async (c, next) => {
@@ -65,13 +73,12 @@ export const gameInstallRoutes = new Hono()
     await next();
   })
   .get(path, c => {
-    const game = GameIdSchema.safeParse(c.req.param("game"));
-    return game.success ? c.json(status(game.data)) : c.json({ error: "Unknown game" }, 404);
+    const game = gameInstallId(c.req.param("game"));
+    return game ? c.json(status(game)) : c.json({ error: "Unknown game" }, 404);
   })
   .put(path, async c => {
-    const parsedGame = GameIdSchema.safeParse(c.req.param("game"));
-    if (!parsedGame.success) return c.json({ error: "Unknown game" }, 404);
-    const game = parsedGame.data;
+    const game = gameInstallId(c.req.param("game"));
+    if (!game) return c.json({ error: "Unknown game" }, 404);
     const selection = selectionSchema.safeParse(await c.req.json().catch(() => undefined));
     if (!selection.success) return c.json({ code: "INVALID_DIRECTORY", error: "Expected a directory or null" }, 400);
     const requested = selection.data.directory;

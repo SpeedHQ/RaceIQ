@@ -4,8 +4,8 @@ import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { sessions, liveCaptures } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { sessions, liveCaptures } from "@raceiq/db/schema";
 import {
   beginLiveCapture,
   bindLiveCaptureSourceIdentity,

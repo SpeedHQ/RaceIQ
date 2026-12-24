@@ -83,6 +83,11 @@ describe("restoreOriginalUserMessage", () => {
     expect(saved).toHaveLength(1);
     expect((saved[0] as any).content.parts).toEqual([{ type: "text", text: "hi" }]);
     expect((saved[0] as any).content.content).toBe("hi");
+    const result = await truncateChatAfterUserMessage("thread", "client-user-id", {
+      recall: async () => ({ messages: saved }), deleteMessages: async () => {},
+    });
+    expect(result.messageId).toBe("generated-user-id");
+    expect(result.prompt).toBe("hi");
   });
 });
 

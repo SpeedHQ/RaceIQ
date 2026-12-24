@@ -1,0 +1,721 @@
+[
+  {
+    "component": "front-left-wing",
+    "simulators": [
+      "f1-2025"
+    ],
+    "semanticId": "damage.front-left-wing-damage",
+    "kind": "percentage",
+    "part": "left side of the front wing"
+  },
+  {
+    "component": "front-right-wing",
+    "simulators": [
+      "f1-2025"
+    ],
+    "semanticId": "damage.front-right-wing-damage",
+    "kind": "percentage",
+    "part": "right side of the front wing"
+  },
+  {
+    "component": "rear-wing",
+    "simulators": [
+      "f1-2025"
+    ],
+    "semanticId": "damage.rear-wing-damage",
+    "kind": "percentage",
+    "part": "rear wing"
+  },
+  {
+    "component": "floor",
+    "simulators": [
+      "f1-2025"
+    ],
+    "semanticId": "damage.floor-damage",
+    "kind": "percentage",
+    "part": "floor"
+  },
+  {
+    "component": "diffuser",
+    "simulators": [
+      "f1-2025"
+    ],
+    "semanticId": "damage.diffuser-damage",
+    "kind": "percentage",
+    "part": "diffuser"
+  },
+  {
+    "component": "sidepod",
+    "simulators": [
+      "f1-2025"
+    ],
+    "semanticId": "damage.sidepod-damage",
+    "kind": "percentage",
+    "part": "sidepod"
+  },
+  {
+    "component": "engine",
+    "simulators": [
+      "f1-2025",
+      "ams2"
+    ],
+    "semanticId": "damage.engine-damage",
+    "kind": "percentage",
+    "part": "engine"
+  },
+  {
+    "component": "gearbox",
+    "simulators": [
+      "f1-2025"
+    ],
+    "semanticId": "inputs.gear-box-damage",
+    "kind": "percentage",
+    "part": "gearbox"
+  },
+  {
+    "component": "front-left-tyre",
+    "simulators": [
+      "f1-2025"
+    ],
+    "semanticId": "damage.tyres-damage",
+    "kind": "percentage",
+    "index": 0,
+    "part": "front-left tyre"
+  },
+  {
+    "component": "front-left-brake",
+    "simulators": [
+      "f1-2025",
+      "ams2"
+    ],
+    "semanticId": "damage.brakes-damage",
+    "kind": "percentage",
+    "index": 0,
+    "part": "front-left brake"
+  },
+  {
+    "component": "front-right-tyre",
+    "simulators": [
+      "f1-2025"
+    ],
+    "semanticId": "damage.tyres-damage",
+    "kind": "percentage",
+    "index": 1,
+    "part": "front-right tyre"
+  },
+  {
+    "component": "front-right-brake",
+    "simulators": [
+      "f1-2025",
+      "ams2"
+    ],
+    "semanticId": "damage.brakes-damage",
+    "kind": "percentage",
+    "index": 1,
+    "part": "front-right brake"
+  },
+  {
+    "component": "rear-left-tyre",
+    "simulators": [
+      "f1-2025"
+    ],
+    "semanticId": "damage.tyres-damage",
+    "kind": "percentage",
+    "index": 2,
+    "part": "rear-left tyre"
+  },
+  {
+    "component": "rear-left-brake",
+    "simulators": [
+      "f1-2025",
+      "ams2"
+    ],
+    "semanticId": "damage.brakes-damage",
+    "kind": "percentage",
+    "index": 2,
+    "part": "rear-left brake"
+  },
+  {
+    "component": "rear-right-tyre",
+    "simulators": [
+      "f1-2025"
+    ],
+    "semanticId": "damage.tyres-damage",
+    "kind": "percentage",
+    "index": 3,
+    "part": "rear-right tyre"
+  },
+  {
+    "component": "rear-right-brake",
+    "simulators": [
+      "f1-2025",
+      "ams2"
+    ],
+    "semanticId": "damage.brakes-damage",
+    "kind": "percentage",
+    "index": 3,
+    "part": "rear-right brake"
+  },
+  {
+    "component": "drs-fault",
+    "simulators": [
+      "f1-2025"
+    ],
+    "semanticId": "damage.drs-fault",
+    "kind": "flag",
+    "critical": false,
+    "lines": [
+      "We've got a DRS fault.",
+      "DRS fault, don't rely on it.",
+      "DRS has a fault.",
+      "DRS isn't working, we've got a fault.",
+      "Problem with the DRS, it's faulty.",
+      "DRS fault, you won't have it.",
+      "We're showing a DRS fault.",
+      "DRS has failed, manage without it.",
+      "Lost the DRS, it's a fault.",
+      "DRS fault on the car."
+    ]
+  },
+  {
+    "component": "ers-fault",
+    "simulators": [
+      "f1-2025"
+    ],
+    "semanticId": "damage.ers-fault",
+    "kind": "flag",
+    "critical": false,
+    "lines": [
+      "We've got an ERS fault.",
+      "ERS fault, expect less deployment.",
+      "ERS has a fault.",
+      "Problem with the ERS, it's faulty.",
+      "ERS isn't working properly.",
+      "We're showing an ERS fault.",
+      "ERS fault, you'll be down on power.",
+      "Lost some ERS, there's a fault.",
+      "ERS has failed, manage the power.",
+      "ERS fault on the car."
+    ]
+  },
+  {
+    "component": "engine-blown",
+    "simulators": [
+      "f1-2025"
+    ],
+    "semanticId": "engine.engine-blown",
+    "kind": "flag",
+    "critical": true,
+    "lines": [
+      "The engine's blown.",
+      "Engine's gone, it's blown.",
+      "We've lost the engine, it's blown.",
+      "Engine failure, it's blown.",
+      "That's the engine, it's blown up.",
+      "Engine has let go.",
+      "We've blown the engine.",
+      "Engine's blown, park it safely.",
+      "Big engine failure, it's blown.",
+      "The engine's done, it's blown."
+    ]
+  },
+  {
+    "component": "engine-seized",
+    "simulators": [
+      "f1-2025"
+    ],
+    "semanticId": "engine.engine-seized",
+    "kind": "flag",
+    "critical": true,
+    "lines": [
+      "The engine has seized.",
+      "Engine's seized.",
+      "We've lost the engine, it's seized.",
+      "Engine failure, it's seized.",
+      "The engine has locked up.",
+      "Engine's seized, park it safely.",
+      "We've seized the engine.",
+      "That's the engine, it's seized.",
+      "Engine has seized up.",
+      "The engine's done, it's seized."
+    ]
+  },
+  {
+    "component": "front-bodywork",
+    "simulators": [
+      "acc",
+      "ac-evo"
+    ],
+    "semanticId": "damage.car-damage-front",
+    "kind": "bodywork",
+    "lines": [
+      "You've got some dents on the front, we should be fine to continue.",
+      "Bit of damage on the front, nothing serious, keep going.",
+      "Light damage on the front. Should be fine to continue.",
+      "Few scratches on the front, the car's okay.",
+      "Small knock on the front. Nothing to worry about.",
+      "You've picked up some dents on the front, carry on.",
+      "Little bit of contact damage on the front, we're fine.",
+      "Some cosmetic damage on the front, keep pushing.",
+      "Got a bit of a dent on the front, no problem.",
+      "Bodywork's marked on the front, but we're good to go."
+    ]
+  },
+  {
+    "component": "rear-bodywork",
+    "simulators": [
+      "acc",
+      "ac-evo"
+    ],
+    "semanticId": "damage.car-damage-rear",
+    "kind": "bodywork",
+    "lines": [
+      "You've got some dents on the rear, we should be fine to continue.",
+      "Bit of damage on the rear, nothing serious, keep going.",
+      "Light damage on the rear. Should be fine to continue.",
+      "Few scratches on the rear, the car's okay.",
+      "Small knock on the rear. Nothing to worry about.",
+      "You've picked up some dents on the rear, carry on.",
+      "Little bit of contact damage on the rear, we're fine.",
+      "Some cosmetic damage on the rear, keep pushing.",
+      "Got a bit of a dent on the rear, no problem.",
+      "Bodywork's marked on the rear, but we're good to go."
+    ]
+  },
+  {
+    "component": "left-bodywork",
+    "simulators": [
+      "acc",
+      "ac-evo"
+    ],
+    "semanticId": "damage.car-damage-left",
+    "kind": "bodywork",
+    "lines": [
+      "You've got some dents on the left, we should be fine to continue.",
+      "Bit of damage on the left, nothing serious, keep going.",
+      "Light damage on the left. Should be fine to continue.",
+      "Few scratches on the left, the car's okay.",
+      "Small knock on the left. Nothing to worry about.",
+      "You've picked up some dents on the left, carry on.",
+      "Little bit of contact damage on the left, we're fine.",
+      "Some cosmetic damage on the left, keep pushing.",
+      "Got a bit of a dent on the left, no problem.",
+      "Bodywork's marked on the left, but we're good to go."
+    ]
+  },
+  {
+    "component": "right-bodywork",
+    "simulators": [
+      "acc",
+      "ac-evo"
+    ],
+    "semanticId": "damage.car-damage-right",
+    "kind": "bodywork",
+    "lines": [
+      "You've got some dents on the right, we should be fine to continue.",
+      "Bit of damage on the right, nothing serious, keep going.",
+      "Light damage on the right. Should be fine to continue.",
+      "Few scratches on the right, the car's okay.",
+      "Small knock on the right. Nothing to worry about.",
+      "You've picked up some dents on the right, carry on.",
+      "Little bit of contact damage on the right, we're fine.",
+      "Some cosmetic damage on the right, keep pushing.",
+      "Got a bit of a dent on the right, no problem.",
+      "Bodywork's marked on the right, but we're good to go."
+    ]
+  },
+  {
+    "component": "bodywork",
+    "simulators": [
+      "acc"
+    ],
+    "semanticId": "damage.car-damage-centre",
+    "kind": "bodywork",
+    "lines": [
+      "You've got some dents on the car, we should be fine to continue.",
+      "Bit of damage on the car, nothing serious, keep going.",
+      "Light damage on the car. Should be fine to continue.",
+      "Few scratches on the car, the car's okay.",
+      "Small knock on the car. Nothing to worry about.",
+      "You've picked up some dents on the car, carry on.",
+      "Little bit of contact damage on the car, we're fine.",
+      "Some cosmetic damage on the car, keep pushing.",
+      "Got a bit of a dent on the car, no problem.",
+      "Bodywork's marked on the car, but we're good to go."
+    ]
+  },
+  {
+    "component": "coolant-warning",
+    "simulators": [
+      "iracing"
+    ],
+    "semanticId": "engine.engine-warnings",
+    "kind": "bitfield",
+    "mask": 1,
+    "lines": [
+      "Coolant temperature is high, watch it.",
+      "Coolant's getting hot.",
+      "Coolant temperature warning.",
+      "Water temps are climbing.",
+      "Coolant's running hot, get some air to it.",
+      "We're seeing high coolant temperature.",
+      "Coolant warning, back off a touch.",
+      "Temps are high on the coolant.",
+      "Watch the coolant, it's getting hot.",
+      "Coolant is overheating."
+    ]
+  },
+  {
+    "component": "fuel-pressure-warning",
+    "simulators": [
+      "iracing"
+    ],
+    "semanticId": "engine.engine-warnings",
+    "kind": "bitfield",
+    "mask": 2,
+    "lines": [
+      "We've got low fuel pressure.",
+      "Fuel pressure warning.",
+      "Fuel pressure is dropping.",
+      "Low fuel pressure.",
+      "We're seeing a fuel pressure problem.",
+      "Fuel pressure's low.",
+      "Fuel pressure warning on the car.",
+      "Watch it, fuel pressure is down.",
+      "Fuel pressure is falling.",
+      "Problem with fuel pressure."
+    ]
+  },
+  {
+    "component": "oil-pressure-warning",
+    "simulators": [
+      "iracing"
+    ],
+    "semanticId": "engine.engine-warnings",
+    "kind": "bitfield",
+    "mask": 4,
+    "lines": [
+      "We've got low oil pressure.",
+      "Oil pressure warning.",
+      "Oil pressure is dropping.",
+      "Low oil pressure.",
+      "We're seeing an oil pressure problem.",
+      "Oil pressure's low.",
+      "Oil pressure warning on the car.",
+      "Watch it, oil pressure is down.",
+      "Oil pressure is falling.",
+      "Problem with oil pressure."
+    ]
+  },
+  {
+    "component": "engine-stalled",
+    "simulators": [
+      "iracing"
+    ],
+    "semanticId": "engine.engine-warnings",
+    "kind": "bitfield",
+    "mask": 8,
+    "lines": [
+      "You've stalled the engine.",
+      "Engine's stalled, fire it up.",
+      "Engine stalled.",
+      "Stalled it, get it restarted.",
+      "Engine's off, you've stalled.",
+      "You've stalled, restart the engine.",
+      "Engine stall, fire it back up.",
+      "We've stalled.",
+      "Stalled engine, get going again.",
+      "The engine's stalled."
+    ]
+  },
+  {
+    "component": "oil-temperature-warning",
+    "simulators": [
+      "iracing"
+    ],
+    "semanticId": "engine.engine-warnings",
+    "kind": "bitfield",
+    "mask": 64,
+    "lines": [
+      "Oil temperature is high, watch it.",
+      "Oil's getting hot.",
+      "Oil temperature warning.",
+      "Oil temps are climbing.",
+      "Oil's running hot, ease off a touch.",
+      "We're seeing high oil temperature.",
+      "Oil temperature warning, manage it.",
+      "Temps are high on the oil.",
+      "Watch the oil, it's getting hot.",
+      "Oil is overheating."
+    ]
+  },
+  {
+    "component": "required-repairs",
+    "simulators": [
+      "iracing"
+    ],
+    "semanticId": "race.pit-service.mandatory-repair-time-remaining",
+    "kind": "repair",
+    "lines": [
+      "You've got mandatory repairs to serve.",
+      "Repairs are required, we'll need to box.",
+      "There are required repairs on the car.",
+      "We need repairs before we carry on.",
+      "Mandatory repairs, box when you can.",
+      "The car needs repairs, it's required.",
+      "Required repairs pending.",
+      "We'll have to fix the car, repairs are mandatory.",
+      "You need to pit for required repairs.",
+      "Repairs needed, we have to box."
+    ]
+  },
+  {
+    "component": "optional-repairs",
+    "simulators": [
+      "iracing"
+    ],
+    "semanticId": "race.pit-service.optional-repair-time-remaining",
+    "kind": "repair",
+    "lines": [
+      "Optional repairs are available if we box.",
+      "We can fix some damage at the stop.",
+      "There are optional repairs available.",
+      "Optional repairs on offer at the next stop.",
+      "We could repair a few things if we pit.",
+      "Some optional repairs are available.",
+      "Repairs are optional, your call.",
+      "There's damage we can fix at the stop.",
+      "Optional repairs, worth considering.",
+      "We can tidy up the car if we box."
+    ]
+  },
+  {
+    "component": "front-left-tyre-flat",
+    "simulators": [
+      "lmu"
+    ],
+    "semanticId": "tires.wheel-flat",
+    "kind": "flag",
+    "index": 0,
+    "critical": true,
+    "lines": [
+      "Front-left tyre is flat.",
+      "Puncture, front left.",
+      "We've got a flat, front left.",
+      "Front-left is deflating, it's a puncture.",
+      "Flat tyre on the front left.",
+      "You've got a front left puncture.",
+      "Front-left tyre's gone flat, bring it in.",
+      "Puncture on the front left, box.",
+      "We've lost pressure on the front left, it's flat.",
+      "Front-left tyre puncture."
+    ]
+  },
+  {
+    "component": "front-left-wheel-detached",
+    "simulators": [
+      "lmu"
+    ],
+    "semanticId": "tires.wheel-detached",
+    "kind": "flag",
+    "index": 0,
+    "critical": true,
+    "lines": [
+      "Front-left wheel is off the car.",
+      "We've lost the front left wheel.",
+      "Front-left wheel has come off.",
+      "Front-left wheel is gone.",
+      "The front left wheel has detached.",
+      "Lost a wheel, front left.",
+      "Front-left wheel's off, stop safely.",
+      "We've lost the front left, the wheel is off.",
+      "Wheel off, front left.",
+      "Front-left wheel has detached from the car."
+    ]
+  },
+  {
+    "component": "front-right-tyre-flat",
+    "simulators": [
+      "lmu"
+    ],
+    "semanticId": "tires.wheel-flat",
+    "kind": "flag",
+    "index": 1,
+    "critical": true,
+    "lines": [
+      "Front-right tyre is flat.",
+      "Puncture, front right.",
+      "We've got a flat, front right.",
+      "Front-right is deflating, it's a puncture.",
+      "Flat tyre on the front right.",
+      "You've got a front right puncture.",
+      "Front-right tyre's gone flat, bring it in.",
+      "Puncture on the front right, box.",
+      "We've lost pressure on the front right, it's flat.",
+      "Front-right tyre puncture."
+    ]
+  },
+  {
+    "component": "front-right-wheel-detached",
+    "simulators": [
+      "lmu"
+    ],
+    "semanticId": "tires.wheel-detached",
+    "kind": "flag",
+    "index": 1,
+    "critical": true,
+    "lines": [
+      "Front-right wheel is off the car.",
+      "We've lost the front right wheel.",
+      "Front-right wheel has come off.",
+      "Front-right wheel is gone.",
+      "The front right wheel has detached.",
+      "Lost a wheel, front right.",
+      "Front-right wheel's off, stop safely.",
+      "We've lost the front right, the wheel is off.",
+      "Wheel off, front right.",
+      "Front-right wheel has detached from the car."
+    ]
+  },
+  {
+    "component": "rear-left-tyre-flat",
+    "simulators": [
+      "lmu"
+    ],
+    "semanticId": "tires.wheel-flat",
+    "kind": "flag",
+    "index": 2,
+    "critical": true,
+    "lines": [
+      "Rear-left tyre is flat.",
+      "Puncture, rear left.",
+      "We've got a flat, rear left.",
+      "Rear-left is deflating, it's a puncture.",
+      "Flat tyre on the rear left.",
+      "You've got a rear left puncture.",
+      "Rear-left tyre's gone flat, bring it in.",
+      "Puncture on the rear left, box.",
+      "We've lost pressure on the rear left, it's flat.",
+      "Rear-left tyre puncture."
+    ]
+  },
+  {
+    "component": "rear-left-wheel-detached",
+    "simulators": [
+      "lmu"
+    ],
+    "semanticId": "tires.wheel-detached",
+    "kind": "flag",
+    "index": 2,
+    "critical": true,
+    "lines": [
+      "Rear-left wheel is off the car.",
+      "We've lost the rear left wheel.",
+      "Rear-left wheel has come off.",
+      "Rear-left wheel is gone.",
+      "The rear left wheel has detached.",
+      "Lost a wheel, rear left.",
+      "Rear-left wheel's off, stop safely.",
+      "We've lost the rear left, the wheel is off.",
+      "Wheel off, rear left.",
+      "Rear-left wheel has detached from the car."
+    ]
+  },
+  {
+    "component": "rear-right-tyre-flat",
+    "simulators": [
+      "lmu"
+    ],
+    "semanticId": "tires.wheel-flat",
+    "kind": "flag",
+    "index": 3,
+    "critical": true,
+    "lines": [
+      "Rear-right tyre is flat.",
+      "Puncture, rear right.",
+      "We've got a flat, rear right.",
+      "Rear-right is deflating, it's a puncture.",
+      "Flat tyre on the rear right.",
+      "You've got a rear right puncture.",
+      "Rear-right tyre's gone flat, bring it in.",
+      "Puncture on the rear right, box.",
+      "We've lost pressure on the rear right, it's flat.",
+      "Rear-right tyre puncture."
+    ]
+  },
+  {
+    "component": "rear-right-wheel-detached",
+    "simulators": [
+      "lmu"
+    ],
+    "semanticId": "tires.wheel-detached",
+    "kind": "flag",
+    "index": 3,
+    "critical": true,
+    "lines": [
+      "Rear-right wheel is off the car.",
+      "We've lost the rear right wheel.",
+      "Rear-right wheel has come off.",
+      "Rear-right wheel is gone.",
+      "The rear right wheel has detached.",
+      "Lost a wheel, rear right.",
+      "Rear-right wheel's off, stop safely.",
+      "We've lost the rear right, the wheel is off.",
+      "Wheel off, rear right.",
+      "Rear-right wheel has detached from the car."
+    ]
+  },
+  {
+    "component": "front-left-suspension",
+    "simulators": [
+      "ac-evo",
+      "ams2"
+    ],
+    "semanticId": "damage.suspension-damage",
+    "kind": "percentage",
+    "index": 0,
+    "part": "front-left suspension"
+  },
+  {
+    "component": "front-right-suspension",
+    "simulators": [
+      "ac-evo",
+      "ams2"
+    ],
+    "semanticId": "damage.suspension-damage",
+    "kind": "percentage",
+    "index": 1,
+    "part": "front-right suspension"
+  },
+  {
+    "component": "rear-left-suspension",
+    "simulators": [
+      "ac-evo",
+      "ams2"
+    ],
+    "semanticId": "damage.suspension-damage",
+    "kind": "percentage",
+    "index": 2,
+    "part": "rear-left suspension"
+  },
+  {
+    "component": "rear-right-suspension",
+    "simulators": [
+      "ac-evo",
+      "ams2"
+    ],
+    "semanticId": "damage.suspension-damage",
+    "kind": "percentage",
+    "index": 3,
+    "part": "rear-right suspension"
+  },
+  {
+    "component": "aero",
+    "simulators": [
+      "ams2"
+    ],
+    "semanticId": "damage.aero-damage",
+    "kind": "percentage",
+    "part": "aero"
+  }
+]

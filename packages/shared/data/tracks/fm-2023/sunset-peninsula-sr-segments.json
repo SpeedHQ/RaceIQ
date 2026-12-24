@@ -1,0 +1,59 @@
+{
+  "segments": [
+    {
+      "key": "s8",
+      "startFrac": 0,
+      "endFrac": 0.1236
+    },
+    {
+      "key": "t1",
+      "startFrac": 0.1236,
+      "endFrac": 0.2
+    },
+    {
+      "key": "s1",
+      "startFrac": 0.2,
+      "endFrac": 0.3139
+    },
+    {
+      "key": "t2",
+      "startFrac": 0.3139,
+      "endFrac": 0.4682
+    },
+    {
+      "key": "t3",
+      "startFrac": 0.4682,
+      "endFrac": 0.5172
+    },
+    {
+      "key": "s3",
+      "startFrac": 0.5172,
+      "endFrac": 0.6331
+    },
+    {
+      "key": "t4",
+      "startFrac": 0.6331,
+      "endFrac": 0.6886
+    },
+    {
+      "key": "t5",
+      "startFrac": 0.6886,
+      "endFrac": 0.7566
+    },
+    {
+      "key": "t6",
+      "startFrac": 0.7566,
+      "endFrac": 0.7928
+    },
+    {
+      "key": "t7",
+      "startFrac": 0.7928,
+      "endFrac": 0.8938
+    },
+    {
+      "key": "t8",
+      "startFrac": 0.8938,
+      "endFrac": 1
+    }
+  ]
+}

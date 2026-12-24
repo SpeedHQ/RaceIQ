@@ -14,6 +14,7 @@
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { assertLapInBoundScope } from "./lap-scope";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import {
   topCatalogReferences,
@@ -76,8 +77,9 @@ export const compareF1SetupToCatalogTool = createTool({
       )
       .default([]),
   }),
-  execute: async (inputData) => {
+  execute: async (inputData, ctx) => {
     const { lapId, limit: rawLimit } = inputData;
+    assertLapInBoundScope(ctx?.requestContext, lapId);
     const limit = rawLimit ?? 5;
     const lap = await getLapById(lapId);
 
@@ -138,6 +140,7 @@ export const compareF1SetupToCatalogTool = createTool({
     };
   },
 });
+
 
 function emptyResult(lapId: number, reason: string) {
   return {

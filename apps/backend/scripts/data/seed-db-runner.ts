@@ -1,8 +1,10 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
-import { createReadStream, existsSync, readFileSync } from "node:fs";
-import { basename, join, relative, resolve, sep } from "node:path";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
+import { db, closeDb } from "@raceiq/db";
+import { initDb } from "@raceiq/db/init";
+import { createReadStream, readdirSync, readFileSync, statSync } from "node:fs";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { createGunzip } from "node:zlib";
-import { db, closeDb, initDb } from "@raceiq/backend-core/db/index";
+import { commitStagedIbt, stageIbtUpload } from "../../src/imports/iracing-ibt";
 import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";
 import { importSessionFrames } from "@raceiq/backend-core/session-capture/import-pipeline";
 import {
@@ -14,27 +16,36 @@ import {
 } from "@raceiq/capture-formats/session/framing";
 import { SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
-import { LMU_DUMP_MAGIC, LMU_DUMP_VERSION } from "@raceiq/capture-formats/lmu/dump-decoder";
-import { decodeLMUSourceFrame, LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/source-frame";
+import { LMU_DUMP_LEGACY_VERSION, LMU_DUMP_MAGIC, LMU_DUMP_RAW_MEMORY_TYPE, LMU_DUMP_VERSION } from "@raceiq/capture-formats/lmu/dump-decoder";
+import { LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/frame-header";
+import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
-import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
-import { profiles, sessions } from "@raceiq/backend-core/db/schema";
+import { profiles, sessions } from "@raceiq/db/schema";
 import { eq, inArray, like, and } from "drizzle-orm";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { seedIRacingSession } from "@raceiq/tooling-data/data/seed-db-iracing";
 import { assertSafeTarget, seedRowCount } from "@raceiq/tooling-data/data/seed-db-safety";
-import { insertDemoRows, markOnboardingComplete, repairDemoDashboardAttribution } from "@raceiq/tooling-data/data/seed-db-demo";
+import { seedIRacingSession } from "@raceiq/tooling-data/data/seed-db-iracing";
+import { insertDemoChats, insertDemoRows, markOnboardingComplete, repairDemoDashboardAttribution } from "@raceiq/tooling-data/data/seed-db-demo";
+import { seedSnapshotState } from "@raceiq/tooling-data/data/seed-snapshot";
 import { removeSeedData } from "@raceiq/tooling-data/data/seed-db-reset";
-import { FIXTURES, LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS, PROFILE_NAME, parseOptions, SEED_MARKER } from "@raceiq/tooling-data/data/seed-db-options";
+import { FIXTURES, LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS } from "@raceiq/test-support/data/fixture-paths";
+import { pullRemoteFixtures, remoteFixturePaths } from "@raceiq/test-support/data/remote-fixtures";
+import { PROFILE_NAME, parseOptions, SEED_MARKER } from "@raceiq/test-support/data/seed-db-options";
+import { dumpSourceFrames, KUNOS_DUMP_MAGIC } from "@raceiq/test-support/data/dump-source-frames";
+import type { GameId } from "@raceiq/shared/games/ids";
 import { combineRecordingParts } from "@raceiq/backend-core/session-capture/combine-recording-parts";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { notifyDriverProfileLap } from "../../src/driver-profile/runner";
 import { reconcileLmuOpponentIndexes, stopLmuOpponentIndexRuntime } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
-import { importSeedSplits } from "./import-seed-splits";
+import { prepareSeedSplits, type SeedSplitPreparation } from "./import-seed-splits";
+import { backfillLapConditions } from "@raceiq/race-strategy-core/server/lap-conditions-backfill";
+import { backfillSessionStrategies } from "@raceiq/race-strategy-core/server/strategy-backfill";
+
+const REMOTE_FIXTURES = new Set(remoteFixturePaths(ROOT_DIR));
 import { link, mkdir, unlink } from "node:fs/promises";
-import { resolveRecordingDirectory } from "@raceiq/backend-core/runtime/config/recording-directory";
+import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
 
 async function placeSeedRecordingsInLegacyLayout(): Promise<void> {
   const root = resolveRecordingDirectory();
@@ -78,7 +89,7 @@ async function* streamLMUSeedFrames(path: string): AsyncGenerator<Buffer> {
     if (!headerRead) {
       if (pending.length < 16) continue;
       if (!pending.subarray(0, 8).equals(LMU_DUMP_MAGIC) ||
-          pending.readUInt32LE(8) !== LMU_DUMP_VERSION) {
+          ![LMU_DUMP_LEGACY_VERSION, LMU_DUMP_VERSION].includes(pending.readUInt32LE(8))) {
         throw new Error(`Invalid LMU seed recording: ${path}`);
       }
       declaredCount = pending.readUInt32LE(12);
@@ -88,7 +99,8 @@ async function* streamLMUSeedFrames(path: string): AsyncGenerator<Buffer> {
     while (offset + 5 <= pending.length && (!declaredCount || count < declaredCount)) {
       const type = pending.readUInt8(offset);
       const size = pending.readUInt32LE(offset + 1);
-      if (type !== 0 || size === 0 || size > LMU_MAX_SOURCE_FRAME_SIZE) {
+      const raw = type === LMU_DUMP_RAW_MEMORY_TYPE;
+      if (!raw && (type !== 0 || size === 0 || size > LMU_MAX_SOURCE_FRAME_SIZE)) {
         throw new Error(`Invalid LMU seed frame ${count}`);
       }
       if (offset + 5 + size > pending.length) break;
@@ -96,7 +108,8 @@ async function* streamLMUSeedFrames(path: string): AsyncGenerator<Buffer> {
       const frame = pending.subarray(offset, offset + size);
       offset += size;
       count++;
-      yield frame;
+      // Raw game-memory records are for reprocessing; seeding uses the processed frames.
+      if (!raw) yield frame;
     }
     pending = pending.subarray(offset);
     offset = 0;
@@ -127,8 +140,12 @@ async function importLMUSeedFrames(frames: AsyncGenerator<Buffer>, path: string)
   }
 }
 
-function* seedCaptureFrames(path: string) {
+function* seedCaptureFrames(game: GameId, path: string) {
   const bytes = decompressIfGzipSync(readFileSync(path));
+  if (bytes.subarray(0, KUNOS_DUMP_MAGIC.length).equals(KUNOS_DUMP_MAGIC)) {
+    yield* dumpSourceFrames(game, bytes);
+    return;
+  }
   for (const record of iterateSessionCaptureRecords(bytes)) {
     if (record.kind === "frame") {
       yield record.frameTimeMs === undefined
@@ -158,8 +175,8 @@ async function main(): Promise<void> {
   let importDurationMs = 0;
   const options = parseOptions();
   await initDb();
-  initGameAdapters(developmentReleaseFeatures);
-  initServerGameAdapters(developmentReleaseFeatures);
+  initGameAdapters();
+  initServerGameAdapters();
   registerDriverProfileLapNotifier(notifyDriverProfileLap);
   await assertSafeTarget(options.force);
   if (options.reset) await removeSeedData();
@@ -168,6 +185,7 @@ async function main(): Promise<void> {
     if (repaired) console.log(`[DB Seed] Restored dashboard attribution for ${repaired} demo laps.`);
     if (options.legacyRecordings) await placeSeedRecordingsInLegacyLayout();
     markOnboardingComplete();
+    if (seedSnapshotState.restored) await insertDemoChats();
     const indexDurationMs = await reconcileSeedLmuOpponentIndexes();
     const seedDurationMs = performance.now() - seedStartedAt;
     console.log(`[DB Seed] Durations: seed=${seedDurationMs.toFixed(1)}ms, import=0.0ms, index=${indexDurationMs.toFixed(1)}ms.`);
@@ -176,81 +194,131 @@ async function main(): Promise<void> {
   }
 
   const importedLapIds: number[] = [];
+  let deferredFinalize: (() => Promise<void>) | null = null;
   const excludedFixtures = new Set(options.excludedFixtures);
-  for (const game of options.games) {
+  const plan = options.games.map((game) => {
     const defaultFixtures = options.playwright && game === "lmu"
       ? LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS
       : FIXTURES[game];
-    const fixtures = (options.fixtures ?? defaultFixtures).filter((fixture) => !excludedFixtures.has(fixture));
-    for (const fixture of fixtures) {
-      if (basename(fixture) === "fixture.json") {
-        const path = resolve(ROOT_DIR, fixture);
-        const started = performance.now();
-        const result = await importSeedSplits(path, game);
-        if (!result.sessionIds.length) throw new Error(`No ${game} telemetry imported from ${fixture}`);
-        if (game !== "iracing") importedLapIds.push(...result.laps.filter(lap => lap.isValid).map(lap => lap.lapId));
-        importDurationMs += performance.now() - started;
-        console.log(`[DB Seed] ${game}: ${result.packetCount} packets, ${result.laps.length} laps from ${fixture}`);
+    return { game, fixtures: (options.fixtures ?? defaultFixtures).filter((fixture) => !excludedFixtures.has(fixture)) };
+  });
+  // Replay and splitting run in isolated workers, so every recording fixture prepares concurrently
+  // (largest first, so the longest job never queues behind short ones); publication below stays in fixture order.
+  const preparations = new Map<string, SeedSplitPreparation>();
+  const recordingFixtures = plan.flatMap(({ game, fixtures }) => fixtures
+    .filter((fixture) => basename(fixture) === "fixture.json")
+    .map((fixture) => {
+      const path = resolve(ROOT_DIR, fixture);
+      const bytes = readdirSync(dirname(path)).reduce((sum, name) => sum + statSync(join(dirname(path), name)).size, 0);
+      return { game, fixture, path, bytes };
+    }));
+  let index: Promise<number>;
+  try {
+    for (const { game, fixture, path } of recordingFixtures.sort((a, b) => b.bytes - a.bytes)) {
+      // Playwright specs import their own LMU captures; two seeded laps keep the startup opponent index build short.
+      preparations.set(`${game}\0${fixture}`, prepareSeedSplits(path, game, options.playwright && game === "lmu" ? 2 : undefined));
+    }
+    const lastPrepared = plan.flatMap(({ game, fixtures }) => fixtures.map((fixture) => `${game}\0${fixture}`))
+      .findLast((key) => preparations.has(key));
+    for (const { game, fixtures } of plan) {
+      if (fixtures.length === 0) {
+        console.log(`[DB Seed] ${game}: skipped; no recording fixtures are configured.`);
         continue;
       }
-      const partMatch = /^(.*)\.part(\d+)$/i.exec(fixture);
-      if (partMatch && Number(partMatch[2]) !== 1) continue;
-      const partPaths = (partMatch
-        ? fixtures.filter((path) => {
-            const match = /^(.*)\.part\d+$/i.exec(path);
-            return match?.[1]?.toLowerCase() === partMatch[1]!.toLowerCase();
-          })
-        : [fixture]
-      ).map((path) => resolve(ROOT_DIR, path));
-      for (const partPath of partPaths) {
-        if (!existsSync(partPath)) throw new Error(`Missing seed fixture: ${partPath}`);
-      }
-      const combined = partMatch ? await combineRecordingParts(partPaths) : null;
-      const fixturePath = combined?.path ?? partPaths[0]!;
-      try {
-        if (game === "iracing") {
-          const importStartedAt = performance.now();
-          try {
-            await seedIRacingSession(fixturePath);
-          } finally {
-            importDurationMs += performance.now() - importStartedAt;
-          }
+      for (const fixture of fixtures) {
+        const key = `${game}\0${fixture}`;
+        const preparation = preparations.get(key);
+        if (preparation) {
+          const started = performance.now();
+          const result = await preparation.publish();
+          // The final publication's processing overlaps opponent indexing below; earlier ones overlap remaining preparation.
+          // Indexing asks this thread for admission on every source read, so LMU processing must not occupy it meanwhile.
+          if (key === lastPrepared) deferredFinalize = () => result.finalize(game === "lmu");
+          else await result.finalize();
+          if (!result.sessionIds.length) throw new Error(`No ${game} telemetry imported from ${fixture}`);
+          if (game !== "iracing") importedLapIds.push(...result.laps.filter(lap => lap.isValid).map(lap => lap.lapId));
+          importDurationMs += performance.now() - started;
+          console.log(`[DB Seed] ${game}: ${result.packetCount} packets, ${result.laps.length} laps from ${fixture}`);
           continue;
         }
-        const existingSessionIds = new Set(
-          (await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.gameId, game)).all()).map((row) => row.id),
-        );
-        console.log(`[DB Seed] ${game}: ${game === "lmu" ? "streaming" : "converting"} ${fixture} to sparse storage...`);
-        const importStartedAt = performance.now();
-        const converted = game === "lmu" ? null : await convertSeedFramesToSparse(
-          game,
-          game === "ams2" ? readAMS2DumpFrames(fixturePath) : seedCaptureFrames(fixturePath),
-        );
+        const partMatch = /^(.*)\.part(\d+)$/i.exec(fixture);
+        if (partMatch && Number(partMatch[2]) !== 1) continue;
+        const parts = partMatch
+          ? fixtures.filter((path) => {
+              const match = /^(.*)\.part\d+$/i.exec(path);
+              return match?.[1]?.toLowerCase() === partMatch[1]!.toLowerCase();
+            })
+          : [fixture];
+        const partPaths = parts.map((path) => resolve(ROOT_DIR, path));
+        const remoteParts = parts.filter((path) => REMOTE_FIXTURES.has(path));
+        if (remoteParts.length > 0) await pullRemoteFixtures(remoteParts);
+        const combined = partMatch ? await combineRecordingParts(partPaths) : null;
+        const fixturePath = combined?.path ?? partPaths[0]!;
         try {
-          const importOptions = {
-            notifyDriverProfile: false,
-            recorder: new SparseSessionRecorderAdapter("mine", {}, "offline"),
-          };
-          const result = converted
-            ? await importSessionBin(readFileSync(converted.path), game, importOptions)
-            : await importLMUSeedFrames(streamLMUSeedFrames(fixturePath), fixturePath);
-          importDurationMs += performance.now() - importStartedAt;
-          const seededSessionIds = (await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.gameId, game)).all())
-            .map((row) => row.id)
-            .filter((id) => !existingSessionIds.has(id));
-          if (seededSessionIds.length === 0) {
-            throw new Error(`No ${game} telemetry imported from ${fixturePath}`);
+          if (game === "iracing") {
+            if (!fixturePath.toLowerCase().endsWith(".ibt")) {
+              await seedIRacingSession(fixturePath);
+              continue;
+            }
+            const existingSessionIds = new Set(
+              (await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.gameId, game)).all()).map((row) => row.id),
+            );
+            const staged = await stageIbtUpload(
+              Bun.file(fixturePath).stream(),
+              basename(fixturePath),
+            );
+            if (!staged.token) throw new Error(`iRacing seed fixture cannot be imported: ${staged.preview.reason ?? fixturePath}`);
+            const result = await commitStagedIbt(staged.token, "mine", { notifyDriverProfile: false });
+            const createdSessionIds = (await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.gameId, game)).all())
+              .map((row) => row.id)
+              .filter((id) => !existingSessionIds.has(id));
+            if (createdSessionIds.length === 0) throw new Error(`No iRacing telemetry imported from ${fixturePath}`);
+            await db.update(sessions).set({ notes: SEED_MARKER }).where(inArray(sessions.id, createdSessionIds)).run();
+            importedLapIds.push(...result.laps.filter((lap) => lap.isValid).map((lap) => lap.lapId));
+            console.log(`[DB Seed] iracing: ${result.laps.length} laps from ${fixture}`);
+            continue;
           }
-          await db.update(sessions).set({ notes: SEED_MARKER }).where(inArray(sessions.id, seededSessionIds)).run();
-          importedLapIds.push(...result.laps.filter((lap) => lap.isValid).map((lap) => lap.lapId));
-          console.log(`[DB Seed] ${game}: ${result.packetCount} packets, ${result.laps.length} laps from ${fixture}`);
+          const existingSessionIds = new Set(
+            (await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.gameId, game)).all()).map((row) => row.id),
+          );
+          console.log(`[DB Seed] ${game}: ${game === "lmu" ? "streaming" : "converting"} ${fixture} to sparse storage...`);
+          const importStartedAt = performance.now();
+          const converted = game === "lmu" ? null : await convertSeedFramesToSparse(
+            game,
+            game === "ams2" ? readAMS2DumpFrames(fixturePath) : seedCaptureFrames(game, fixturePath),
+          );
+          try {
+            const importOptions = {
+              notifyDriverProfile: false,
+              recorder: new SparseSessionRecorderAdapter("mine", {}, "offline"),
+            };
+            const result = converted
+              ? await importSessionBin(readFileSync(converted.path), game, importOptions)
+              : await importLMUSeedFrames(streamLMUSeedFrames(fixturePath), fixturePath);
+            importDurationMs += performance.now() - importStartedAt;
+            const seededSessionIds = (await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.gameId, game)).all())
+              .map((row) => row.id)
+              .filter((id) => !existingSessionIds.has(id));
+            if (seededSessionIds.length === 0) {
+              throw new Error(`No ${game} telemetry imported from ${fixturePath}`);
+            }
+            await db.update(sessions).set({ notes: SEED_MARKER }).where(inArray(sessions.id, seededSessionIds)).run();
+            importedLapIds.push(...result.laps.filter((lap) => lap.isValid).map((lap) => lap.lapId));
+            console.log(`[DB Seed] ${game}: ${result.packetCount} packets, ${result.laps.length} laps from ${fixture}`);
+          } finally {
+            converted?.cleanup();
+          }
         } finally {
-          converted?.cleanup();
+          combined?.cleanup();
         }
-      } finally {
-        combined?.cleanup();
       }
     }
+    // Opponent indexing reads only session and lap rows, so its worker overlaps the last result and dashboard processing.
+    index = reconcileSeedLmuOpponentIndexes();
+    index.catch(() => {});
+    await deferredFinalize?.();
+  } finally {
+    await Promise.all([...preparations.values()].map((preparation) => preparation.dispose()));
   }
   const profile = await db.insert(profiles).values({ name: PROFILE_NAME }).returning({ id: profiles.id }).get();
   if (importedLapIds.length) {
@@ -261,7 +329,10 @@ async function main(): Promise<void> {
   await repairDemoDashboardAttribution();
   if (options.legacyRecordings) await placeSeedRecordingsInLegacyLayout();
   markOnboardingComplete();
-  const indexDurationMs = await reconcileSeedLmuOpponentIndexes();
+  // Seeded databases ship with strategy history and lap conditions so every server start skips the full recording backfills.
+  console.log("[DB Seed] Strategy backfill:", await backfillSessionStrategies());
+  console.log("[DB Seed] Lap conditions backfill:", await backfillLapConditions());
+  const indexDurationMs = await index;
   const seedDurationMs = performance.now() - seedStartedAt;
   console.log(`[DB Seed] Durations: seed=${seedDurationMs.toFixed(1)}ms, import=${importDurationMs.toFixed(1)}ms, index=${indexDurationMs.toFixed(1)}ms.`);
   console.log(`[DB Seed] Seed complete: ${importedLapIds.length} valid laps, ${options.games.join(", ")}.`);

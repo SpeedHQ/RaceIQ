@@ -330,6 +330,11 @@ function decodeMip(read: Read, path: string, maxSize: number, kind: MaterialMap)
   return { width, height, rgba, colorSpace: color && (format === 1 || format === 5 || format === 6) ? "linear" : undefined };
 }
 
+/** Decode one colour texture down to at most `maxSize` pixels on its longest side, or null when it is missing or in an unknown format. */
+export function decodeColorTexture(read: Read, path: string, maxSize: number): DecodedTexture | null {
+  return optionalMip(read, path, maxSize, "color");
+}
+
 function optionalMip(read: Read, path: string, maxSize: number, kind: MaterialMap): DecodedTexture | null {
   try {
     return decodeMip(read, path, maxSize, kind);
@@ -339,26 +344,81 @@ function optionalMip(read: Read, path: string, maxSize: number, kind: MaterialMa
   }
 }
 
-export function decodeMaterial(read: Read, path: string, exists: (path: string) => boolean, maps: readonly SurfaceMap[] = SURFACE_MAPS) {
-  let info: MaterialTextures | undefined;
-  let unavailable: "missing-material" | "invalid-material" | undefined;
-  const bytes = readOptional(read, path);
-  if (bytes) {
-    try {
-      info = readMaterialTextures(bytes);
-    } catch (error) {
-      if (!(error instanceof InvalidTexture)) throw error;
-      unavailable = "invalid-material";
-    }
-  } else unavailable = "missing-material";
-
-  if (!info) {
-    return {
-      path, unavailable, surface: undefined,
-      alphaTest: 0, transparent: false, doubleSide: true,
-    };
+/**
+ * The material a material instance derives from. Instances such as the Eifel beeches bind only editor
+ * placeholder textures themselves and take their real textures from this parent.
+ */
+function parentMaterial(bytes: Buffer, path: string): string | undefined {
+  const self = path.replaceAll("/", "\\").toLowerCase();
+  // eslint-disable-next-line no-control-regex -- exclude control chars in path bytes
+  for (const [candidate] of bytes.toString("latin1").matchAll(/content\\[^\x00-\x1f*"]+?\.material/gi)) {
+    if (candidate.toLowerCase() !== self) return candidate;
   }
+}
 
+const MAX_MATERIAL_DEPTH = 4;
+
+/** A material ready to draw: its surface maps and the render state the client applies. */
+interface DecodedMaterial {
+  path: string;
+  unavailable?: "missing-material" | "invalid-material";
+  shader?: string;
+  surface: Surface | undefined;
+  alphaTest: number;
+  transparent: boolean;
+  doubleSide: boolean;
+}
+
+/** Whether a material, or the parent it derives from, binds a shipped colour texture; without one it draws flat. */
+export function materialHasColorTexture(read: Read, path: string, exists: (path: string) => boolean, depth = 0): boolean {
+  const bytes = readOptional(read, path);
+  if (!bytes) return false;
+  try {
+    const info = readMaterialTextures(bytes);
+    for (const binding of textureBindings(info, "color")) {
+      if (exists(binding.path) && exists(`${binding.path}mips`)) return true;
+    }
+  } catch (error) {
+    if (!(error instanceof InvalidTexture)) throw error;
+  }
+  const parent = depth < MAX_MATERIAL_DEPTH ? parentMaterial(bytes, path) : undefined;
+  return parent !== undefined && materialHasColorTexture(read, parent, exists, depth + 1);
+}
+
+export function decodeMaterial(
+  read: Read,
+  path: string,
+  exists: (path: string) => boolean,
+  maps: readonly SurfaceMap[] = SURFACE_MAPS,
+  depth = 0,
+): DecodedMaterial {
+  const own = decodeOwnMaterial(read, path, exists, maps);
+  if (own.surface?.color || depth >= MAX_MATERIAL_DEPTH) return own;
+  const bytes = readOptional(read, path);
+  const parent = bytes && parentMaterial(bytes, path);
+  if (!parent) return own;
+  const inherited = decodeMaterial(read, parent, exists, maps, depth + 1);
+  return inherited.surface?.color ? { ...inherited, path } : own;
+}
+
+function readOwnMaterialInfo(read: Read, path: string): { info?: MaterialTextures; unavailable?: "missing-material" | "invalid-material" } {
+  const bytes = readOptional(read, path);
+  if (!bytes) return { unavailable: "missing-material" };
+  try {
+    return { info: readMaterialTextures(bytes) };
+  } catch (error) {
+    if (!(error instanceof InvalidTexture)) throw error;
+    return { unavailable: "invalid-material" };
+  }
+}
+
+function resolveSurfaceMaps(
+  read: Read,
+  path: string,
+  info: MaterialTextures,
+  exists: (path: string) => boolean,
+  maps: readonly SurfaceMap[],
+): Surface {
   const colorSize = /asph|grass|terrain|topograph|curb|brake/i.test(path) ? 1024 : 512;
   const surface: Surface = materialSurface(info);
   for (const kind of maps) {
@@ -370,7 +430,18 @@ export function decodeMaterial(read: Read, path: string, exists: (path: string) 
       break;
     }
   }
+  return surface;
+}
 
+function decodeOwnMaterial(read: Read, path: string, exists: (path: string) => boolean, maps: readonly SurfaceMap[]): DecodedMaterial {
+  const { info, unavailable } = readOwnMaterialInfo(read, path);
+  if (!info) {
+    return {
+      path, unavailable, surface: undefined,
+      alphaTest: 0, transparent: false, doubleSide: true,
+    };
+  }
+  const surface = resolveSurfaceMaps(read, path, info, exists, maps);
   return {
     path, unavailable, shader: info.shader, surface, ...materialRenderState(info),
   };

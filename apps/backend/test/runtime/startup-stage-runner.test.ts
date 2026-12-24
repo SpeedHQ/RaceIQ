@@ -155,3 +155,16 @@ test("failure settling during stop still drains and cannot launch the next stage
     expect(await runner.getState()).toEqual({ state: "stopped" });
   } finally { release.resolve(0); await runner.stop(); }
 });
+
+test("independent stages still run after a blocked stage without un-blocking the queue", async () => {
+  const called: string[] = [];
+  const runner = createStartupStageRunner([
+    defineStartupStage({ id: "historical", name: "historical", run: async () => { called.push("historical"); return 1; }, isComplete: (count) => count === 0, blockedReason: () => "repairs remain" }),
+    defineStartupStage({ id: "dependent", name: "dependent", run: async () => { called.push("dependent"); return 0; }, isComplete: () => true, blockedReason: () => "" }),
+    defineStartupStage({ id: "tail", name: "tail", independent: true, run: async () => { called.push("tail"); return 0; }, isComplete: () => true, blockedReason: () => "" }),
+  ], () => {});
+  try {
+    expect(await runner.run()).toBe(false);
+    expect(called).toEqual(["historical", "tail"]);
+  } finally { await runner.stop(); }
+});

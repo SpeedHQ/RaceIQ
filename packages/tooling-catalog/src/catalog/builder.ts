@@ -8,7 +8,6 @@ import {
   IRACING_DIAGNOSTIC,
   IRACING_SESSION_INFO_CAPTURE_DIRECTORY,
   IRACING_SESSION_INFO_SOURCE_FILES,
-  PACKAGE_VERSION,
   PARSER_FILES,
   ROOT,
   TELEMETRY_TYPE_SOURCE_FILES,
@@ -17,6 +16,7 @@ import {
   IRACING_SESSION_INFO_CATALOG_FIELDS,
 } from "@raceiq/game-iracing-metadata/session-info/catalog";
 import { getSchemaForGame } from "@raceiq/shared/racing/setups/schema";
+import { RACE_ENGINEER_CALLOUT_SEMANTIC_IDS } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
 import {
   assertIRacingSessionInfoCaptureCoverage,
   readIRacingSessionInfoCaptures,
@@ -58,6 +58,7 @@ import {
   extensionFields,
   unavailableGames,
   normalizedSemantic,
+  normalizedLink,
   addSource,
 } from "./extension-mapping";
 import {
@@ -72,6 +73,7 @@ import type {
   BuiltTelemetryCatalog,
   CatalogGroup,
   CatalogMetadata,
+  CatalogProvenance,
   CatalogVariable,
   GameId,
   GameLink,
@@ -105,7 +107,10 @@ const CATALOG_GENERATOR_SOURCE_FILES = [
 "packages/tooling-catalog/src/catalog/setup-link-mapping.ts",
 ] as const;
 
-export async function buildTelemetryCatalog(): Promise<BuiltTelemetryCatalog> {
+export async function buildTelemetryCatalog(): Promise<{
+  catalog: BuiltTelemetryCatalog;
+  provenance: CatalogProvenance;
+}> {
   const iracingSessionInfoCaptures =
     await readIRacingSessionInfoCaptures(
       IRACING_SESSION_INFO_CAPTURE_DIRECTORY,
@@ -139,7 +144,7 @@ export async function buildTelemetryCatalog(): Promise<BuiltTelemetryCatalog> {
     typesSource,
     typesTree,
     "TelemetryPacket",
-  ).filter((field) => !["gameId", "f1", "acc", "iracing", "lmu", "ams2"].includes(field.name));
+  ).filter((field) => !["gameId", "f1", "acc", "iracing", "lmu", "ams2", "gt7"].includes(field.name));
   const packetFieldNames = packetFields.map((field) => field.name);
   const packetSets = wheelFieldSets(packetFieldNames);
 
@@ -161,6 +166,7 @@ export async function buildTelemetryCatalog(): Promise<BuiltTelemetryCatalog> {
     iracing: [],
     lmu: [],
     ams2: [],
+    gt7: [],
   };
   for (const set of packetSets) {
     const semantic = normalizedSemantic(set);
@@ -246,7 +252,7 @@ export async function buildTelemetryCatalog(): Promise<BuiltTelemetryCatalog> {
       sources: [frameTimeSource],
       freshness: "continuous",
       description: "RaceIQ records frame acquisition UTC for new captures; historical captures may lack it.",
-      provenance: { origin: "parser", artifact: "server/session-capture/frame-time.ts" },
+      provenance: { origin: "parser", artifact: "packages/backend-core/session-capture/frame-time.ts" },
     }])) as Record<GameId, GameLink>,
   );
   for (const gameId of GAME_IDS) {
@@ -353,6 +359,7 @@ export async function buildTelemetryCatalog(): Promise<BuiltTelemetryCatalog> {
     ["motion.competitor.local-velocity.z", "m/s", "localVelocity.z", false],
     ["motion.competitor.speed", "m/s", "localVelocity", true],
     ["motion.competitor.orientation", "matrix", "orientation", false],
+    ["motion.competitor.yaw", "rad", "orientation", true],
     ["race.competitor.pit-stop-count", "count", "pitStopCount", false],
     ["race.competitor.time-behind-next", "s", "timeBehindNext", false],
     ["race.competitor.time-behind-leader", "s", "timeBehindLeader", false],
@@ -363,11 +370,12 @@ export async function buildTelemetryCatalog(): Promise<BuiltTelemetryCatalog> {
     ["race.competitor.server-scored", "boolean", "serverScored", false],
   ] as const;
   const lmuOpponentNormalizations: Record<string, string> = {
-    "race.competitor.current-lap-number": "completed laps + 1",
-    "race.competitor.class-position": "rank positive overall places among vehicles with the same class",
-    "race.competitor.lap-fraction": "lap distance / track length when distance is within track bounds",
-    "fuel.competitor.ambiguous-fuel-fraction": "native byte / 255",
-    "motion.competitor.speed": "magnitude of finite local velocity components",
+    "race.competitor.current-lap-number": "completedLaps + 1",
+    "race.competitor.class-position": "1 + count of positive same-class positions lower than native position",
+    "race.competitor.lap-fraction": "lapDistance / trackLength when both are finite and lapDistance is within track length",
+    "fuel.competitor.ambiguous-fuel-fraction": "unsigned 8-bit native value / 255",
+    "motion.competitor.speed": "magnitude of local velocity vector",
+    "motion.competitor.yaw": "atan2(-orientation[2], orientation[8]) when finite and nonzero",
   };
   for (const [id, unit, nativeFields, derived] of lmuOpponentChannels) {
     const definition = SEMANTIC_DEFINITIONS[id];
@@ -378,11 +386,30 @@ export async function buildTelemetryCatalog(): Promise<BuiltTelemetryCatalog> {
       ...definition,
       games: unavailableGames("No equivalent opponent scoring snapshot source is currently identified for this game."),
     };
+    const arraySources = variable.games.lmu.kind === "unavailable" ? [] : [...variable.games.lmu.sources as string[]];
     variable.games.lmu = {
       kind: derived ? "derived" : "direct",
       nativeUnit: unit,
-      sources: [source],
+      sources: [...arraySources, source],
       freshness: "continuous",
+      ...(derived
+        ? {
+            normalization:
+              id === "race.competitor.current-lap-number"
+                ? "completedLapsPlusOne: completed laps + 1"
+                : id === "race.competitor.class-position"
+                  ? "nativeClassPlace: count same-class places below native place + 1"
+                  : id === "race.competitor.lap-fraction"
+                    ? "distanceFraction: valid lap distance / valid track length"
+                    : id === "fuel.competitor.ambiguous-fuel-fraction"
+                      ? "byteFraction: native byte / 255"
+                      : id === "motion.competitor.speed"
+                        ? "localVelocityMagnitude: hypot of finite velocity components"
+                        : id === "motion.competitor.yaw"
+                          ? "yawFromOrientationMatrix: atan2(-orientation[2], orientation[8]) when orientation is finite and nonzero"
+                          : undefined,
+          }
+        : {}),
       description: `${derived ? "Derived from" : "Read from"} native LMU scoring data: ${nativeFields}.`,
       ...(derived ? { normalization: lmuOpponentNormalizations[id] } : {}),
       provenance: { origin: derived ? "derivation" : "parser", artifact: "packages/capture-formats/src/lmu/opponent-snapshot.ts" },
@@ -430,6 +457,19 @@ export async function buildTelemetryCatalog(): Promise<BuiltTelemetryCatalog> {
   };
   if (diagnostic.format !== "raceiq-iracing-all-vars-v1") {
     throw new Error(`Unexpected iRacing diagnostic format ${diagnostic.format}`);
+  }
+  // Disk-only IBT channels are absent from the captured live SDK inventory.
+  const diskOnly = new Set(["Lat", "Lon", "Alt"]);
+  const ibtRetained = new Set([...diskOnly, "dcBrakeBias"]);
+  for (const [name, type, unit, description] of [
+    ["Lat", "double", "deg", "Recorded vehicle latitude; available only in native IBT telemetry."],
+    ["Lon", "double", "deg", "Recorded vehicle longitude; available only in native IBT telemetry."],
+    ["Alt", "float", "m", "Recorded vehicle altitude; available only in native IBT telemetry."],
+    ["dcBrakeBias", "float", "", "In car brake bias adjustment"],
+  ]) {
+    if (!diagnostic.variables.some((variable) => variable.name === name)) {
+      diagnostic.variables.push({ name, type, unit, description, count: 1 });
+    }
   }
   const selected = new Set(diagnostic.raceIQSelected?.present ?? []);
   const existingIRacingSources = new Map<string, string>();
@@ -503,7 +543,9 @@ export async function buildTelemetryCatalog(): Promise<BuiltTelemetryCatalog> {
                       : `convert ${nativeUnit} to ${semantic.canonicalUnit}`,
               }
             : {}),
-          description: "Native iRacing SDK variable linked to shared semantic value.",
+          description: diskOnly.has(raw.name)
+            ? "Native iRacing disk-only variable; available when the replay source contains IBT data."
+            : "Native iRacing SDK variable linked to shared semantic value.",
         };
       } else if (Array.isArray(link.sources) && !link.sources.includes(sdkSource)) {
         link.sources.push(sdkSource);
@@ -523,8 +565,8 @@ export async function buildTelemetryCatalog(): Promise<BuiltTelemetryCatalog> {
         description: raw.description,
         semanticId: existingSemantic,
         sourceKind: "sdk",
-        recordedByRaceIQ: selected.has(raw.name),
-        retention: selected.has(raw.name) ? "exact" : "not-recorded",
+        recordedByRaceIQ: selected.has(raw.name) || ibtRetained.has(raw.name),
+        retention: selected.has(raw.name) || ibtRetained.has(raw.name) ? "exact" : "not-recorded",
       });
       continue;
     }
@@ -638,6 +680,16 @@ export async function buildTelemetryCatalog(): Promise<BuiltTelemetryCatalog> {
   }
 
   addCrossSourceProjections(variables, groups);
+  const semanticCapabilityIds = new Set([...RACE_ENGINEER_CALLOUT_SEMANTIC_IDS, "timing.sector.current-lap.times"]);
+  for (const id of semanticCapabilityIds) {
+    if (id === "timing.sector.current-lap.times") continue;
+    if (variables.has(id)) continue;
+    const definition = SEMANTIC_DEFINITIONS[id];
+    if (!definition) continue;
+    const variable: CatalogVariable = { id, ...definition, games: unavailableGames("No source mapping is currently exposed by RaceIQ.") };
+    variables.set(id, variable);
+    attachChild(groups, variable.parentId, id);
+  }
   addSectorDerivedVariables(variables, groups);
 
   for (const variable of variables.values()) {
@@ -654,6 +706,24 @@ export async function buildTelemetryCatalog(): Promise<BuiltTelemetryCatalog> {
       // Other game extension paths are read via their own mappings; they are not packet fields.
       addSource(inventories, "ams2", {path, label: path, semanticId: semantic, unit, dataType: unit === "boolean" ? "boolean" : unit === "text" ? "string" : "number", description: "AMS2 recorded shared-memory extension", sourceKind: "extension", recordedByRaceIQ: true, retention: "exact"});
     }
+  }
+
+  for (const [semantic, path, description] of [
+    ["damage.aero-damage", "ams2.aeroDamage", "AMS2 native aero damage fraction."],
+    ["damage.engine-damage", "ams2.engineDamage", "AMS2 native engine damage fraction."],
+    ["damage.suspension-damage", "ams2.suspensionDamage", "AMS2 native suspension damage fractions, FL/FR/RL/RR."],
+    ["damage.brakes-damage", "ams2.brakeDamage", "AMS2 native brake damage fractions, FL/FR/RL/RR."],
+  ] as const) {
+    const variable = variables.get(semantic);
+    if (!variable) continue;
+    variable.games.ams2 = normalizedLink("fraction", [path], "fraction * 100", description);
+    addSource(inventories, "ams2", {path, label: path, semanticId: semantic, unit: "fraction", dataType: "number", description, sourceKind: "extension", recordedByRaceIQ: true, retention: "exact"});
+  }
+  const finishStatus = variables.get("race.finish-status");
+  if (finishStatus) {
+    const description = "AMS2 mRaceState mapped to finish status: finished 1, retired or DNF 2, disqualified 3, otherwise 0.";
+    finishStatus.games.ams2 = { kind: "direct", nativeUnit: "enum", sources: ["ams2.finishStatus"], freshness: "continuous", description };
+    addSource(inventories, "ams2", {path: "ams2.finishStatus", label: "ams2.finishStatus", semanticId: "race.finish-status", unit: "enum", dataType: "number", description, sourceKind: "extension", recordedByRaceIQ: true, retention: "exact"});
   }
 
   for (const group of groups.values()) {
@@ -711,14 +781,9 @@ export async function buildTelemetryCatalog(): Promise<BuiltTelemetryCatalog> {
   );
 
   const metadataWithoutHash: Omit<CatalogMetadata, "contentHash"> = {
-    catalogVersion: PACKAGE_VERSION,
+    catalogVersion: CATALOG_SCHEMA_VERSION,
     schemaVersion: CATALOG_SCHEMA_VERSION,
-    generator: {
-      name: GENERATOR_NAME,
-      version: PACKAGE_VERSION,
-      sourceHash: generatorSourceHash,
-    },
-    sourceHashes,
+    generator: { name: GENERATOR_NAME },
   };
   const catalogWithoutHash: Omit<BuiltTelemetryCatalog, "metadata"> & {
     metadata: Omit<CatalogMetadata, "contentHash">;
@@ -728,11 +793,11 @@ export async function buildTelemetryCatalog(): Promise<BuiltTelemetryCatalog> {
     generatedFrom: [
       ...CATALOG_GENERATOR_SOURCE_FILES,
       ...TELEMETRY_TYPE_SOURCE_FILES,
-      "shared/racing/setups/schema.ts",
-      "shared/racing/setups/catalog/groups.ts",
-      "shared/racing/setups/catalog/concepts.ts",
-      "shared/racing/setups/catalog/parser-source-mappings.ts",
-      "shared/racing/setups/catalog/file-source-mappings.ts",
+      "packages/shared/racing/setups/schema.ts",
+      "packages/shared/racing/setups/catalog/groups.ts",
+      "packages/shared/racing/setups/catalog/concepts.ts",
+      "packages/shared/racing/setups/catalog/parser-source-mappings.ts",
+      "packages/shared/racing/setups/catalog/file-source-mappings.ts",
       ...IRACING_SESSION_INFO_SOURCE_FILES,
       ...Object.values(PARSER_FILES),
       "data/diagnostics/iracing-all-vars-2026-07-29T02-06-39-162Z.json",
@@ -749,10 +814,13 @@ export async function buildTelemetryCatalog(): Promise<BuiltTelemetryCatalog> {
   };
 
   return {
-    ...catalogWithoutHash,
-    metadata: {
-      ...metadataWithoutHash,
-      contentHash: contentHash(catalogWithoutHash),
+    catalog: {
+      ...catalogWithoutHash,
+      metadata: {
+        ...metadataWithoutHash,
+        contentHash: contentHash(catalogWithoutHash),
+      },
     },
+    provenance: { generatorSourceHash, sourceHashes },
   };
 }

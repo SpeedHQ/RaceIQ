@@ -1,5 +1,5 @@
 import { describe, test, expect } from "bun:test";
-import { guideEntries, KNOWN_NUMBERING_CONFLICTS, KNOWN_OUT_OF_ORDER } from "@raceiq/backend-core/test-support/tracks/track-guides";
+import { guideEntries, KNOWN_NUMBERING_CONFLICTS, KNOWN_OUT_OF_ORDER } from "@raceiq/test-support/tracks/track-guides";
 
 function proseTurns(type: string): number[] | null {
   const m = type.match(/\((?:T|Turn\s*)(\d+)(?:\s*[-–]\s*T?(\d+))?[,)]/i);

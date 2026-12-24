@@ -3,17 +3,18 @@ import { F1StateAccumulator } from "@raceiq/game-f1-2025/f1-state";
 import { F1_HEADER_SIZE, F1_PACKET_IDS, type F1Header } from "@raceiq/capture-formats/f1-2025/f1-wire";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
-import { CapturingDbAdapter, NullSessionRecorderAdapter, NullWsAdapter, RealDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
-import { LiveTelemetryPipeline, stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { captureLapDriverAttribution, encodeNativeDriverBinding, nativeDriverBindings, NativeAttributionTracker, NativeBindingCandidateCache, getNativeSourceClock, validateNativeDriverBinding } from "@raceiq/backend-core/lap-detection/native-attribution";
+import { RealDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { CapturingDbAdapter, NullSessionRecorderAdapter, NullWsAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
+import { LIVE_INGRESS_PACKET_OVERHEAD_BYTES, LIVE_INGRESS_QUEUE_BYTES, LiveTelemetryPipeline, stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { captureLapDriverAttribution, encodeNativeDriverBinding, nativeDriverBindings, NativeAttributionTracker, NativeBindingCandidateCache, getNativeSourceClock, validateNativeDriverBinding } from "@raceiq/game-sdk/lap-detection/native-attribution";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { classifyLapAttribution, type NativeDriverActor } from "@raceiq/shared/driver-attribution";
-import { client } from "@raceiq/backend-core/db/index";
-import { claimLocalAccountOwner, getLocalAccountOwner, getLocalGameBindingSnapshot, upsertLocalGameBinding } from "@raceiq/backend-core/db/local-account-queries";
-import { readOriginalActivitySourceProof } from "@raceiq/backend-core/db/original-activity-queries";
+import { client } from "@raceiq/db";
+import { claimLocalAccountOwner, getLocalAccountOwner, getLocalGameBindingSnapshot, upsertLocalGameBinding } from "@raceiq/db/local-account-queries";
+import { readOriginalActivitySourceProof } from "@raceiq/db/original-activity-queries";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
-import { listSessionDriverAttributionStints } from "@raceiq/backend-core/db/driver-summary-ledger-queries";
-import { installDatabaseWriteTestHooks, withDatabaseTransaction, withDatabaseWrite } from "@raceiq/backend-core/db/write-coordination";
+import { listSessionDriverAttributionStints } from "@raceiq/db/driver-summary-ledger-queries";
+import { installDatabaseWriteTestHooks, withDatabaseTransaction, withDatabaseWrite } from "@raceiq/db/write-coordination";
 
 initGameAdapters();
 initServerGameAdapters();
@@ -140,7 +141,7 @@ describe("native source -> live pipeline -> detector -> attribution persistence"
     const snapshot = barrier === "snapshot" ? pipeline.snapshotIncompleteLap()
       : barrier === "finalize" ? pipeline.finalizeCurrentSession() : Promise.resolve();
     let settled = 0;
-    for (let index = 1; index <= 640; index++) {
+    for (let index = 1; index <= LIVE_INGRESS_QUEUE_BYTES / LIVE_INGRESS_PACKET_OVERHEAD_BYTES + 128; index++) {
       pending.push(pipeline.processPacket(next(100.00025 + index * 0.03, index * 0.03, 1))
         .finally(() => { settled++; }));
     }

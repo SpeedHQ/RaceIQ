@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { discoveredTracks, discoveredCars, sessions, tunes, tuneAssignments } from "@raceiq/backend-core/db/schema";
-import { registerAcEvoTrack, registerDiscoveredTrack, listDiscoveredTracks, hydrateDiscoveredAcEvoTracks } from "@raceiq/backend-core/db/discovered-tracks";
-import { registerAcEvoCar, registerDiscoveredCar } from "@raceiq/backend-core/db/discovered-cars";
+import { db } from "@raceiq/db";
+import { discoveredTracks, discoveredCars, sessions, tunes, tuneAssignments } from "@raceiq/db/schema";
+import { registerDiscoveredTrack, listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
+import { registerDiscoveredCar } from "@raceiq/db/discovered-cars";
+import { registerAcEvoCar, registerAcEvoTrack, hydrateDiscoveredAcEvoTracks } from "@raceiq/backend-core/db/ac-evo-discovery";
 import { getAcEvoTrackByName, getAcEvoTrackName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 
 const TEST_TRACK = "RaceIQ Identity Test Circuit";

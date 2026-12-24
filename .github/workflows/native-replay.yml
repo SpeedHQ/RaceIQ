@@ -34,19 +34,29 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
 
+      - uses: ./.github/actions/bun-cache
       - name: Install workspace dependencies
         run: bun install --frozen-lockfile
 
+      - name: Set fixture cache path
+        shell: bash
+        run: echo "RACEIQ_FIXTURES_CACHE=$RUNNER_TEMP/raceiq-fixtures" >> "$GITHUB_ENV"
+      - name: Restore remote fixtures
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/raceiq-fixtures
+          key: raceiq-fixtures-tests-integration-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
+          restore-keys: raceiq-fixtures-tests-integration-${{ runner.os }}-
       - name: Replay committed native recording
-        run: bun scripts/test/run-turbo.ts test:e2e:recordings --filter=@raceiq/game-${{ inputs.game }} --force
+        run: bun packages/tooling/test/run-turbo.ts test:e2e:recordings --filter=@raceiq/game-${{ inputs.game }} --force
 
       - name: Record capture blocker in run summary
         if: always()
         env:
           GAME: ${{ inputs.game }}
-        run: bun scripts/ci/workflow-ops.ts native-summary
+        run: bun packages/tooling/ci/workflow-ops.ts native-summary
 
       - name: Upload replay artifacts
         if: always()
@@ -55,6 +65,6 @@ jobs:
           name: native-replay-${{ inputs.game }}
           path: |
             test-results/
-            test/artifacts/sessions/
+            packages/test-fixtures/artifacts/sessions/
           if-no-files-found: ignore
           retention-days: 7

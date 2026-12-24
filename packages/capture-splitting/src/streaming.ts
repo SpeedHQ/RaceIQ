@@ -53,6 +53,7 @@ export function matchesNativeRecord(outputRecord: SessionCaptureRecord, sourceRe
   if (outputRecord.kind === "clock-anchor" && sourceRecord.kind === "clock-anchor") {
     return outputRecord.frameTimeMs === sourceRecord.frameTimeMs && outputRecord.utcTimeMs === sourceRecord.utcTimeMs;
   }
+  if ("bytes" in outputRecord && "bytes" in sourceRecord) return outputRecord.bytes.equals(sourceRecord.bytes);
   return true;
 }
 
@@ -67,7 +68,7 @@ export function updateNativeRecordDigest(hash: Hash, record: SessionCaptureRecor
     hash.update(nativeDigestMetadata);
     hash.update(record.frame);
   } else {
-    const marker = record.kind === "segment-boundary" ? encodeSegmentBoundaryFrame()
+    const marker = "bytes" in record ? record.bytes : record.kind === "segment-boundary" ? encodeSegmentBoundaryFrame()
       : record.kind === "segment-context" ? encodeSegmentContextFrame()
       : record.kind === "segment-context-end" ? encodeSegmentContextEndFrame()
       : record.kind === "clock-anchor" ? encodeSessionClockAnchor(record.frameTimeMs, record.utcTimeMs)

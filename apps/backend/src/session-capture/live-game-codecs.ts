@@ -11,6 +11,7 @@ import { captureIRacingParserCheckpoint, createIRacingParserState, restoreIRacin
 import { iracingParser } from "@raceiq/game-iracing/game-parser";
 import { ams2Parser, type AMS2ParserState } from "@raceiq/game-ams2/game-parser";
 import { lmuParser } from "@raceiq/game-lmu/game-parser";
+import { gt7Parser, type GT7ParserState } from "@raceiq/game-gt7/parser";
 
 import { acEvoParser } from "@raceiq/game-ac-evo/game-parser";
 export interface LiveGameParserCodec {
@@ -165,9 +166,7 @@ export function createLiveGameParserCodec(gameId: GameId): LiveGameParserCodec {
           return checkpoint;
         },
         restoreState(checkpoint) {
-          const state = ams2Parser.restoreParserCheckpoint(null, checkpoint);
-          if (!state) throw new Error("Unexpected checkpoint");
-          return state;
+          return ams2Parser.restoreParserCheckpoint(null, checkpoint);
         },
         parseFrame(frame, state, timestampMs) {
           return ams2Parser.tryParse(frame, state as AMS2ParserState, timestampMs);
@@ -175,6 +174,21 @@ export function createLiveGameParserCodec(gameId: GameId): LiveGameParserCodec {
       };
     case "lmu":
       return frameLocalCodec((frame, timestampMs) => lmuParser.tryParse(frame, null, timestampMs));
+    case "gt7":
+      return {
+        createState: gt7Parser.createParserState,
+        captureState(state) {
+          const checkpoint = gt7Parser.captureParserCheckpoint(state);
+          if (!checkpoint) throw new Error("Unexpected checkpoint");
+          return checkpoint;
+        },
+        restoreState(checkpoint) {
+          return gt7Parser.restoreParserCheckpoint(null, checkpoint);
+        },
+        parseFrame(frame, state, timestampMs) {
+          return gt7Parser.tryParse(frame, state as GT7ParserState, timestampMs);
+        },
+      };
   }
 }
 
@@ -297,7 +311,7 @@ export class LiveParserEvidenceTracker {
       }
       return;
     }
-    if (record.kind === "clock-anchor") return;
+    if (record.kind !== "frame") return;
     // Auxiliary-only recovery tails require conservation, not lap parser evidence.
     if (!this.sourceInitialized && this.candidates.size === 0) return;
     if (!this.sourceInitialized || record.offset < this.sourceStartByteOffset!) {

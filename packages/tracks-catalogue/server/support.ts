@@ -1,27 +1,17 @@
 import { z } from "zod";
 import { autoTrackSegments } from "@raceiq/shared/racing/tracks/curation/generate";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
-import { getLapSummariesByTrack, getLapById } from "@raceiq/backend-core/db/lap-read-queries";
-import { getTrackOutline as getDbTrackOutline } from "@raceiq/backend-core/db/track-queries";
-import {
-  getTrackOutlineById,
-  getRecordedOutlineById,
-  recordLapTraceById,
-} from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta";
-import { loadSharedOutline } from "@raceiq/shared/racing/tracks/geometry/shared";
-import { tryGetServerGame } from "@raceiq/backend-core/games/registry";
+import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { tryGetGame } from "@raceiq/shared/games/registry";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
-import { getIRacingSvgTrackMap } from "@raceiq/game-iracing/track-map";
-import { applyAlignment, computeAlignment } from "@raceiq/shared/racing/tracks/geometry/points";
-import type { IRacingPitLine } from "@raceiq/game-iracing/track-map-svg";
-import { alignIRacingAutoSegmentsToTurnLabels, type IRacingMapLabel } from "@raceiq/game-iracing/track-map-svg";
-import { lapPath } from "@raceiq/shared/racing/tracks/path";
-import { getLMUTrack } from "@raceiq/game-lmu-metadata/catalog";
-import { getLMUTrackOutline } from "@raceiq/game-lmu-metadata/track-boundaries";
-import { isAcEvoTouristLayout, parseAcEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
+import { getIRacingTrackCalibration } from "./iracing-calibration";
+import type { IRacingTrackCalibration } from "@raceiq/shared/racing/tracks/geometry/iracing-reference";
+import { alignIRacingAutoSegmentsToTurnLabels, type IRacingPitLine, type IRacingMapLabel, type IRacingSvgTrackMap } from "@raceiq/game-iracing/track-map-svg";
+import { getIRacingTrack } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing";
+import type { TrackOutlineDetails } from "@raceiq/game-sdk/games/types";
+import { getTrackGeometry } from "./track-geometry";
 
 export const TrackIdParamSchema = z.object({ trackId: z.string().min(1) });
 type RecordingProcessingFailure =
@@ -65,146 +55,109 @@ export function getSharedTrackName(trackId: string, gameId?: string): string | u
   return adapter?.getSharedTrackName?.(trackId);
 }
 
-export interface ResolvedTrackOutline {
+export interface TrackProjectionGeometry {
+  points: { x: number; z: number }[];
+  /** Edges of the published map ribbon, in the same frame as projected positions. */
+  boundaries: {
+    leftEdge: { x: number; z: number }[];
+    rightEdge: { x: number; z: number }[];
+    centerLine: { x: number; z: number }[];
+    pitLane: null;
+    coordSystem: "iracing-map";
+  } | null;
+  source: "official-svg";
+  units: "m";
+  start: "start-finish";
+  direction: "forward";
+  calibration: IRacingTrackCalibration | null;
+}
+
+interface ResolvedTrackOutline {
   points: { x: number; z: number }[];
   labels: IRacingMapLabel[];
   recorded: boolean;
-  source: "shared" | "official-svg" | "generated" | "bundled" | "recorded" | "none";
+  source: "shared" | "official-svg" | "bundled" | "free-roam-route" | "none";
   pitLines: IRacingPitLine[];
   closed: boolean;
+  projection?: TrackProjectionGeometry | null;
 }
 
-function resolveTouristOutline(trackId: string): ResolvedTrackOutline {
-  // Tourist has no closed-circuit fallback; missing telemetry means no map.
-  const outline = getRecordedOutlineById(trackId, "ac-evo");
+export async function resolveIRacingProjection(trackId: string, official: IRacingSvgTrackMap | null): Promise<TrackProjectionGeometry | null> {
+  const track = getIRacingTrack(Number(trackId));
+  if (!official || !official.startFinishAligned || !official.forwardDirectionKnown || !track?.lengthKm || track.lengthKm <= 0) return null;
+  if (official.points.length < 2 || official.points.some(({ x, z }) => !Number.isFinite(x) || !Number.isFinite(z))) return null;
+  const closedPoints = [...official.points, official.points[0]];
+  const sourceLength = computeOutlineLength(closedPoints);
+  if (!Number.isFinite(sourceLength) || sourceLength <= 0) return null;
+  const scale = track.lengthKm * 1000 / sourceLength;
+  const points = closedPoints.map(({ x, z }) => ({ x: x * scale, z: z * scale }));
+  const edges = official.ribbonEdges;
+  const validEdges = edges && edges.leftEdge.length === official.points.length && edges.rightEdge.length === official.points.length
+    && edges.leftEdge.every(({ x, z }) => Number.isFinite(x) && Number.isFinite(z))
+    && edges.rightEdge.every(({ x, z }) => Number.isFinite(x) && Number.isFinite(z));
+  const scaleEdge = (edge: { x: number; z: number }[]) => {
+    const result = edge.map(({ x, z }) => ({ x: x * scale, z: z * scale }));
+    result.push({ ...result[0] });
+    return result;
+  };
+  const calibration = await getIRacingTrackCalibration(trackId, official, points);
   return {
-    // Restore raw game coordinates; replay mirrors outline and boundaries together.
-    points: outline ? outline.map(({ x, z }) => ({ x: -x, z })) : [],
+    points,
+    boundaries: validEdges ? { leftEdge: scaleEdge(edges.leftEdge), rightEdge: scaleEdge(edges.rightEdge), centerLine: points, pitLane: null, coordSystem: "iracing-map" } : null,
+    source: "official-svg",
+    units: "m",
+    start: "start-finish",
+    direction: "forward",
+    calibration,
+  };
+}
+
+function outlineFromDetails(details: TrackOutlineDetails): ResolvedTrackOutline {
+  return {
+    points: details.points,
     labels: [],
     pitLines: [],
-    recorded: !!outline,
-    source: outline ? "recorded" : "none",
-    closed: false,
+    recorded: details.recorded,
+    source: details.source,
+    closed: details.closed,
   };
 }
 
 /**
- * Resolve one renderable outline in quality order. iRacing layouts are kept
- * exact by native TrackID: curated RaceIQ data first, then that layout's
- * official SVG, then a trace generated by RaceIQ's existing lap recorder.
+ * Resolve one renderable outline in quality order: the game's published map, its own outline
+ * resolution, then the provider outline.
  */
 export async function resolveTrackOutline(
   trackId: string,
   gameId: string,
+  routeId?: string,
 ): Promise<ResolvedTrackOutline | null> {
-  if (gameId === "ac-evo") {
-    const source = parseAcEvoTrackId(trackId);
-    if (!source) return null;
-    if (isAcEvoTouristLayout(source)) return resolveTouristOutline(trackId);
-  }
-  const official = gameId === "iracing" ? await getIRacingSvgTrackMap(Number(trackId)) : null;
-  const sharedName = getSharedTrackName(trackId, gameId);
-
-  if (gameId === "iracing") {
-    if (sharedName) {
-      const shared = loadSharedOutline(sharedName);
-      const labelledSegments = loadLabelledSegments(sharedName, "iracing");
-      if (shared && labelledSegments.length > 0) {
-        const alignment = official ? computeAlignment(official.points, shared) : null;
-        return {
-          points: shared,
-          labels: [],
-          pitLines: official && alignment
-            ? (official.pitLines ?? []).map((line) => ({
-                ...line,
-                points: line.points.map((point) => applyAlignment(point, alignment)),
-              }))
-            : [],
-          recorded: false,
-          source: "shared",
-          closed: true,
-        };
-      }
-    }
-    if (official) {
-      return {
-        ...official,
-        recorded: false,
-        source: "official-svg",
-        closed: true,
-      };
-    }
-
-    const generated = getRecordedOutlineById(trackId, gameId);
-    if (generated) {
-      return {
-        points: generated,
-        labels: [],
-        pitLines: [],
-        recorded: true,
-        source: "generated",
-        closed: true,
-      };
-    }
-  } else {
-    const outline = getTrackOutlineById(trackId, gameId, sharedName);
-    if (outline) {
-      return {
-        points: outline,
-        labels: [],
-        pitLines: [],
-        recorded: true,
-        source: "bundled",
-        closed: true,
-      };
-    }
-  }
-
-  const dbOutline = await getDbTrackOutline(trackId, gameId as GameId);
-  if (dbOutline) {
+  const geometry = getTrackGeometry(gameId);
+  const map = await geometry?.map?.(trackId);
+  if (map) {
     return {
-      points: dbOutline,
-      labels: [],
-      pitLines: [],
-      recorded: true,
-      source: "recorded",
+      ...map,
+      recorded: false,
+      source: "official-svg",
       closed: true,
+      projection: await resolveIRacingProjection(trackId, map),
     };
   }
 
-  // Backfill the generated fallback for recordings made before iRacing live
-  // map support landed. This still goes through recordLapTraceById(), the same
-  // existing generator used at live lap completion.
-  if (gameId === "iracing") {
-    const laps = await getLapSummariesByTrack(trackId, "iracing");
-    for (const lap of laps) {
-      if (!lap.isValid) continue;
-      const saved = await getLapById(lap.lapId);
-      if (!saved?.telemetry || saved.telemetry.length < 50) continue;
-      const path = lapPath(saved.telemetry);
-      const trace = path.x.map((x, index) => ({
-        x,
-        z: path.z[index],
-      }));
-      recordLapTraceById(
-        trackId,
-        trace,
-        trace[0] ?? null,
-        saved.telemetry[0]?.Yaw ?? null,
-        "iracing",
-      );
-      const generated = getRecordedOutlineById(trackId, "iracing");
-      if (generated) {
-        return {
-          points: generated,
-          labels: [],
-          pitLines: [],
-          recorded: true,
-          source: "generated",
-          closed: true,
-        };
-      }
-    }
+  const details = geometry?.outlineDetails?.(trackId, { routeId });
+  if (details === null) return null;
+  if (details) return outlineFromDetails(details);
+
+  const outline = geometry?.outline(trackId, { sharedName: getSharedTrackName(trackId, gameId) }) ?? null;
+  if (outline) {
+    return {
+      points: outline,
+      labels: [],
+      pitLines: [],
+      recorded: true,
+      source: "bundled",
+      closed: true,
+    };
   }
 
   return null;
@@ -224,31 +177,20 @@ export async function resolveTrackSegments(
   trackId: string,
   gameId: string | undefined,
 ): Promise<{ segments: NamedSegment[]; totalDist: number; source: "shared" | "auto" | "none" }> {
-  if (gameId === "lmu") {
-    const track = getLMUTrack(trackId);
-    const metaSegments = track?.commonTrackName ? loadLabelledSegments(track.commonTrackName, gameId) : [];
-    if (track && metaSegments.length > 0) {
-      return { segments: metaSegments, totalDist: track.lengthKm * 1_000, source: "shared" };
-    }
-    const centerLine = track ? getLMUTrackOutline(track.id) : null;
-    if (!centerLine || centerLine.length < 20) return { segments: [], totalDist: 0, source: "none" };
-    const result = autoTrackSegments(centerLine);
-    return { ...result, source: "auto" };
-  }
-
+  const geometry = gameId ? getTrackGeometry(gameId) : null;
   const resolved = gameId ? await resolveTrackOutline(trackId, gameId) : null;
   const slug = getSharedTrackName(trackId, gameId);
   const metaSegments = resolved?.closed !== false && slug && gameId ? loadLabelledSegments(slug, gameId) : [];
   if (metaSegments.length > 0) {
-    return { segments: metaSegments, totalDist: 0, source: "shared" };
+    return { segments: metaSegments, totalDist: geometry?.sharedSegmentLengthMeters?.(trackId) ?? 0, source: "shared" };
   }
 
-  const outline = resolved?.points ?? null;
+  const outline = geometry?.referenceOutline?.(trackId) ?? resolved?.points ?? null;
   if (!outline || outline.length < 20) return { segments: [], totalDist: 0, source: "none" };
 
   const result = autoTrackSegments(outline);
   const segments =
-    gameId === "iracing" && resolved?.labels.length
+    resolved?.labels.length
       ? alignIRacingAutoSegmentsToTurnLabels(result.segments, outline, resolved.labels)
       : result.segments;
   return { segments, totalDist: result.totalDist, source: "auto" };

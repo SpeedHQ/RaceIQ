@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import { realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, relative } from "node:path";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { releaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
 import { iterateSessionCaptureRecordsFromSource, type SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
 import { parseRawLapFrames } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { initServerGameAdapters } from "../../src/games/init";
@@ -167,7 +166,7 @@ export async function validateFileImport(dataDir: string, gameId: string, respon
     }
   }
 
-  initServerGameAdapters({ ...releaseFeatureFlags({ RACEIQ_FEATURE_F1_EXPERIMENTS: undefined, RACEIQ_FEATURE_IRACING_ADAPTER: undefined, RACEIQ_FEATURE_AMS2_ADAPTER: undefined }), iracingAdapter: true, ams2Adapter: true });
+  initServerGameAdapters();
   let captureBytes = 0, captureRecords = 0, metricLapCount = 0, derivedMetricValueCount = 0, analysisMetricCount = 0;
   const captureStats = new Map<string, { frames: number; starts: Map<number, number> }>();
   const sessionOutcomes: FileImportValidation["sessionOutcomes"] = [];

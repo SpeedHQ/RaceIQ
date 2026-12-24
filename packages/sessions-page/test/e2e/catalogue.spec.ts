@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-import { collectBrowserErrors } from "../../../../playwright/tests/support/browser-errors"
-import { cleanDisposable, importDisposableLap, sessionsFor, sessionRows, type DisposableImport } from "../../../../playwright/tests/support/session-fixtures";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors"
+import { sessionsFor, sessionRows } from "@raceiq/e2e-support/support/session-fixtures";
 
-test("sessions filter, analysis, notes, export, and deletion confirmation preserve seeded data", async ({ page, request }) => {
+test("sessions filter, analysis, notes, export, deletion confirmation, true-empty tabs and pagination preserve seeded data", async ({ page, request }) => {
   const browserErrors = collectBrowserErrors(page);
   const seededBefore = await sessionsFor(request, "fm-2023");
   await page.goto("/fm23/sessions", { waitUntil: "domcontentloaded" });
@@ -17,7 +17,7 @@ test("sessions filter, analysis, notes, export, and deletion confirmation preser
   const firstRow = (await sessionRows(page)).first();
   await expect(firstRow).toBeVisible();
   await firstRow.getByRole("button", { name: "Analyse Session", exact: true }).click();
-  await expect(page).toHaveURL(/\/fm23\/sessions\/\d+\/analyse(?:\?.*)?$/);
+  await expect(page).toHaveURL(/\/fm23\/sessions\/\d+\/analyse\/debrief(?:\?.*)?$/);
   await page.goto("/fm23/sessions", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { name: "Sessions" })).toBeVisible();
   const returnedFirstRow = (await sessionRows(page)).first();
@@ -65,47 +65,53 @@ test("sessions filter, analysis, notes, export, and deletion confirmation preser
       expect(restored.ok(), "restore seeded note after failure").toBe(true);
     }
   }
-});
 
-test("sessions recorded and imported tabs expose true-empty state", async ({ page }) => {
-  const browserErrors = collectBrowserErrors(page);
-  await page.goto("/ac-evo/sessions?tab=others", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "Sessions" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Others", exact: true })).toHaveAttribute("aria-pressed", "true");
-  const search = page.getByPlaceholder("Search track, car, notes…");
-  await search.fill("definitely-no-imported-session");
-  await expect(page.getByText("No sessions from other drivers yet", { exact: true }).last()).toBeVisible();
-  await search.fill("");
-  await page.getByRole("button", { name: "Mine", exact: true }).click();
-  await expect(page).toHaveURL(/\/ac-evo\/sessions(?:\?.*)?$/);
-  await expect(page.getByRole("button", { name: "Mine", exact: true })).toHaveAttribute("aria-pressed", "true");
-  expect(browserErrors.errors).toEqual([]);
-});
-
-test("sessions pagination advances and filtering resets to the first page", async ({ page, request }) => {
-  const browserErrors = collectBrowserErrors(page);
-  const label = `pagination-${crypto.randomUUID()}`;
-  const disposable: DisposableImport[] = [];
-  try {
-    for (let index = 0; index < 26; index++) disposable.push(await importDisposableLap(request, "fm-2023", label));
-    await page.goto("/fm23/sessions", { waitUntil: "domcontentloaded" });
+  // Other drivers' tab of another game shows its own true-empty state.
+  {
+    await page.goto("/ac-evo/sessions?tab=others", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("heading", { name: "Sessions" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Others", exact: true })).toHaveAttribute("aria-pressed", "true");
     const search = page.getByPlaceholder("Search track, car, notes…");
-    await search.fill(label);
-    await expect(page.getByText("Showing 1–25 of 26", { exact: true })).toBeVisible();
-    await expect(sessionRows(page)).toHaveCount(25);
-    const next = page.getByRole("button", { name: "Next", exact: true });
-    await next.focus();
-    await next.press("Enter");
-    await expect(page.getByText("Showing 26–26 of 26", { exact: true })).toBeVisible();
-    await expect(sessionRows(page)).toHaveCount(1);
-    await expect(page.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Prev", exact: true })).toBeEnabled();
-    await search.fill(`${label}-no-match`);
-    await expect(page.getByText("No sessions recorded yet", { exact: true }).last()).toBeVisible();
-    await search.fill(label);
-    await expect(page.getByText("Showing 1–25 of 26", { exact: true })).toBeVisible();
-    expect(browserErrors.errors).toEqual([]);
-  } finally {
-    for (const imported of disposable) await cleanDisposable(request, imported);
+    await search.fill("definitely-no-imported-session");
+    await expect(page.getByText("No sessions from other drivers yet", { exact: true }).last()).toBeVisible();
+    await search.fill("");
+    await page.getByRole("button", { name: "Mine", exact: true }).click();
+    await expect(page).toHaveURL(/\/ac-evo\/sessions(?:\?.*)?$/);
+    await expect(page.getByRole("button", { name: "Mine", exact: true })).toHaveAttribute("aria-pressed", "true");
   }
+
+  // Pagination is client-side over the sessions list, so 26 listed sessions are
+  // enough; importing 26 captures would only rerun lap detection.
+  const label = `pagination-${crypto.randomUUID()}`;
+  const template = seededBefore[0];
+  if (!template) throw new Error("Pagination requires a seeded session");
+  const listed = Array.from({ length: 26 }, (_, index) => ({ ...template, id: 1_000_000_000 + index, notes: label }));
+  const stubbedSessionRequests: string[] = [];
+  page.on("request", (request) => {
+    if (listed.some(({ id }) => request.url().includes(`/${id}`))) stubbedSessionRequests.push(request.url());
+  });
+  await page.route(
+    (url) => url.pathname === "/api/sessions",
+    async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: [...(await response.json()), ...listed] });
+    },
+  );
+  await page.goto("/fm23/sessions", { waitUntil: "domcontentloaded" });
+  await search.fill(label);
+  await expect(page.getByText("Showing 1–25 of 26", { exact: true })).toBeVisible();
+  await expect(sessionRows(page)).toHaveCount(25);
+  const next = page.getByRole("button", { name: "Next", exact: true });
+  await next.focus();
+  await next.press("Enter");
+  await expect(page.getByText("Showing 26–26 of 26", { exact: true })).toBeVisible();
+  await expect(sessionRows(page)).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Prev", exact: true })).toBeEnabled();
+  await search.fill(`${label}-no-match`);
+  await expect(page.getByText("No sessions recorded yet", { exact: true }).last()).toBeVisible();
+  await search.fill(label);
+  await expect(page.getByText("Showing 1–25 of 26", { exact: true })).toBeVisible();
+  expect(browserErrors.errors).toEqual([]);
+  expect(stubbedSessionRequests, "stubbed sessions exist only in the list response").toEqual([]);
 });

@@ -1,3 +1,4 @@
+import { assertLapInBoundScope } from "./lap-scope";
 /**
  * Mastra tool: getCornerMetrics
  *
@@ -19,7 +20,7 @@
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import { computeCornerMetrics, type CornerMetrics } from "@raceiq/assistant/ai/corner-data";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { Corner } from "@raceiq/backend-core/lap-analysis/corners";
@@ -99,8 +100,9 @@ export function createCornerMetricsTool(resolveLapCorners: ResolveLapCorners) {
       })
     ),
   }),
-  execute: async (inputData) => {
+  execute: async (inputData, ctx) => {
     const { lapId, cornerId } = inputData;
+    assertLapInBoundScope(ctx?.requestContext, lapId);
 
     const lap = await getLapById(lapId);
     if (!lap) {

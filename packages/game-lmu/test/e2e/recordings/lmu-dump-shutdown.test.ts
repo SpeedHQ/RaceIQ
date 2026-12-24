@@ -4,6 +4,7 @@ import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { readLMUFrames } from "@raceiq/capture-formats/lmu/dump";
+import { RAW_DUMP_EXTENSION } from "@raceiq/capture-formats/raw-dump";
 import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { LMU_TELEMETRY } from "@raceiq/capture-formats/lmu/layout";
 import { killAndWait, removeProcessDirectory } from "@raceiq/backend/test-support/process";
@@ -50,7 +51,7 @@ afterEach(async () => {
           expect(server.exitCode).toBe(0);
         }
         server = null;
-        const files = readdirSync(dataDir).filter(file => file.endsWith(".bin"));
+        const files = readdirSync(dataDir).filter(file => file.endsWith(RAW_DUMP_EXTENSION));
         expect(files).toHaveLength(1);
         const file = join(dataDir, files[0]!);
         const bytes = readFileSync(file);

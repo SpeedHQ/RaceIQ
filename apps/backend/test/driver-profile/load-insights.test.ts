@@ -1,16 +1,17 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { deleteSession, insertSession } from "@raceiq/backend-core/db/session-queries";
+import { deleteSession, insertSession, updateSessionRawFile } from "@raceiq/backend-core/db/session-queries";
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { cacheSet } from "@raceiq/backend-core/db/telemetry-replay-storage";
-import { db } from "@raceiq/backend-core/db/index";
-import { lapMetrics } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { lapMetrics } from "@raceiq/db/schema";
 import { loadDriverProfile } from "../../src/driver-profile/load";
 import { driverRoutes } from "../../src/routes/driver-routes";
 import { STATIC_LAP_ANALYSIS_VERSION } from "@raceiq/backend-core/lap-analysis/insights";
 import { getOrComputeLapMetrics, getOrComputeLapMetricsBatch, getOrComputeLapInsightsBatch, recomputeLapInsights } from "@raceiq/backend-core/lap-analysis/metrics-store";
 import { initServerGameAdapters } from "../../src/games/init";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { attributeSessionToSelf } from "../support/self-attribution";
 
 const sessions: number[] = [];
 afterEach(async () => {
@@ -21,7 +22,9 @@ test("explicit profile request restores missing and stale detector evidence with
   initServerGameAdapters();
   const sessionId = await insertSession("1", "2", "fm-2023");
   sessions.push(sessionId);
-  const lapId = await insertLap(sessionId, 1, 90, true, null, 0, null, null, null, null, null);
+  await updateSessionRawFile(sessionId, "/virtual/profile-capture.bin", "test");
+  const lapId = await insertLap(sessionId, 1, 90, true, 12, 60, null, null, null, null, null);
+  await attributeSessionToSelf(sessionId);
   cacheSet(lapId, Array.from({ length: 60 }, (_, i) => ({
     gameId: "fm-2023", TimestampMS: i * 1000 / 30, IsRaceOn: 1,
     Speed: 25, Steer: 0, Accel: 0, Brake: 0, Clutch: 0, HandBrake: 0,
@@ -49,7 +52,8 @@ test("concurrent metric reads and forced insight reruns leave current evidence p
   initServerGameAdapters();
   const sessionId = await insertSession("1", "2", "fm-2023");
   sessions.push(sessionId);
-  const lapId = await insertLap(sessionId, 1, 90, true, null, 0, null, null, null, null, null);
+  await updateSessionRawFile(sessionId, "/virtual/profile-capture.bin", "test");
+  const lapId = await insertLap(sessionId, 1, 90, true, 12, 60, null, null, null, null, null);
   cacheSet(lapId, Array.from({ length: 60 }, (_, i) => ({
     gameId: "fm-2023", TimestampMS: i * 1000 / 30, IsRaceOn: 1,
     Speed: 25, Steer: 0, Accel: 0, Brake: 0, Clutch: 0, HandBrake: 0,
@@ -78,6 +82,7 @@ test("AMS2 and iRacing Driver requests retain their game scope and recorded lap 
     const sessionId = await insertSession("101", "202", gameId);
     sessions.push(sessionId);
     await insertLap(sessionId, 1, 90, true, null, 0, null, null, null, null, null);
+    await attributeSessionToSelf(sessionId);
     const response = await driverRoutes.request("/api/drivers/profile", { headers: { "X-Game-Id": gameId } });
     expect(response.status).toBe(200);
     const body = await response.json();

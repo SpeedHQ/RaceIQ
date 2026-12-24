@@ -1,14 +1,22 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { deleteSession, insertSession } from "@raceiq/backend-core/db/session-queries";
 import { cacheDelete, cacheSet } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { packet } from "@raceiq/telemetry-core/test-support/telemetry/resolver";
 import type { LMUExtendedData } from "@raceiq/shared/telemetry/lmu";
-import type { SemanticLapTelemetry } from "@raceiq/lap-replay/contracts";
+import type { SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
 import { replayRoutes } from "@raceiq/lap-replay/server";
+import { runDecodeJobsInline } from "@raceiq/lap-replay/server/scene-engine/decode-pool";
+import { sceneDecoders } from "@raceiq/lap-replay/server/scene-engine/decoders";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
+import { lmuServerAdapter } from "@raceiq/game-lmu";
 
 initGameAdapters();
+registerServerGame(lmuServerAdapter);
+
+beforeAll(() => runDecodeJobsInline(sceneDecoders));
+afterAll(() => runDecodeJobsInline(null));
 
 describe("LMU semantic replay", () => {
   test.each([true, false])("uses canonical TC-active=%s for replay insights", async (active) => {

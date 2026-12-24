@@ -1,0 +1,30 @@
+{
+  "name": "@raceiq/experiments",
+  "private": true,
+  "type": "module",
+  "description": "Experiment comparison, statistics, lap policy, undo and lap-issue analysis.",
+  "exports": {
+    "./comparison/compare": "./comparison/compare.ts",
+    "./comparison/metrics": "./comparison/metrics.ts",
+    "./comparison/presentation": "./comparison/presentation.ts",
+    "./comparison/stream": "./comparison/stream.ts",
+    "./lap-issues-worker": "./lap-issues-worker.ts",
+    "./lap-issues": "./lap-issues.ts",
+    "./lap-policy": "./lap-policy.ts",
+    "./statistics": "./statistics.ts",
+    "./undo": "./undo.ts"
+  },
+  "dependencies": {
+    "@raceiq/analysis-core": "workspace:*",
+    "@raceiq/backend-core": "workspace:*",
+    "@raceiq/db": "workspace:*",
+    "@raceiq/game-catalogs": "workspace:*",
+    "@raceiq/runtime-config": "workspace:*",
+    "@raceiq/shared": "workspace:*",
+    "drizzle-orm": "^0.45.4"
+  },
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "bun check --project tsconfig.json"
+  }
+}

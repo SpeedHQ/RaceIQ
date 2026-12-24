@@ -1,12 +1,12 @@
 import { readAcEvoPackets } from "../support/recordings";
 import { registerGame } from "@raceiq/shared/games/registry";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { acEvoServerAdapter } from "../../src/index";
 import { acEvoRecordingSupport } from "../support/recordings";
 /**
  * AC Evo v0.6 shared memory recording smoke test.
  *
- * Globs the latest ac-evo-*.bin in test/artifacts/sessions and validates the v0.6
+ * Globs the latest ac-evo-*.bin in packages/test-fixtures/artifacts/sessions and validates the v0.6
  * parser against it. Skipped if no recording exists.
  *
  * v0.6 confirmed working (via `Local\acevo_pmf_*` mappings, not ACC's acpmf_*):
@@ -17,15 +17,14 @@ import { acEvoRecordingSupport } from "../support/recordings";
 import { describe, test, expect, beforeAll } from "bun:test";
 import { existsSync } from "node:fs";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { CapturedLap } from "@raceiq/backend-core/telemetry/pipeline-ports"
-import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
-import { parseDump } from "@raceiq/backend-core/test-support/recordings/parse-dump";
+import type { CapturedLap } from "@raceiq/game-sdk/telemetry/pipeline-ports"
+import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
+import { parseDumpOnce } from "@raceiq/test-support/recordings/parse-dump-once";
 import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
 import { parseAcEvoLapIndex } from "../../src/lap-index";
 import { createAcEvoParserCache } from "../../src/parser";
 import { LapDetectorAcEvo } from "../../src/lap-detector";
-import { generateRecordingVisualizations } from "@raceiq/backend-core/test-support/laps/visualizations";
-import { assertValidLapHasSectors } from "@raceiq/backend-core/test-support/laps/assertions";
+import { assertValidLapHasSectors } from "@raceiq/test-support/laps/assertions";
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";
 
 type CapturedLapWithPackets = CapturedLap & { packets: TelemetryPacket[] };
@@ -41,7 +40,7 @@ function longestNativeInvalidRun(packets: readonly TelemetryPacket[]): number {
 }
 
 const AC_EVO_RECORDING =
-	"test/artifacts/sessions/ac-evo-2026-04-15T17-12-25-825Z.bin.gz";
+	"packages/test-fixtures/artifacts/sessions/ac-evo-2026-04-15T17-12-25-825Z.bin.gz";
 const recording = existsSync(AC_EVO_RECORDING) ? AC_EVO_RECORDING : null;
 
 let packets: TelemetryPacket[] = [];
@@ -58,7 +57,7 @@ beforeAll(async () => {
 	carModel = result.carModel;
 	trackName = result.trackName;
 	// Also run through the full pipeline so we get lap detection + outlap/inlap classification
-	const dump = await parseDump(acEvoRecordingSupport, recording);
+	const dump = await parseDumpOnce(acEvoRecordingSupport, recording);
 	if (dump.laps.some((lap) => lap.packets === undefined)) {
 		throw new Error("parseDump returned a lap without test packets");
 	}
@@ -131,10 +130,7 @@ describe("AC Evo v0.6 recording", () => {
 	test("npos (normalized track position) ramps 0→1", () => {
 		if (!recording) return;
 		const nposValues = packets
-			.map(
-				(p) =>
-					(p.acc as { normalizedCarPosition?: number })?.normalizedCarPosition,
-			)
+			.map((p) => p.acc?.acEvo?.normalizedCarPosition)
 			.filter((v): v is number => typeof v === "number" && v > 0);
 		expect(nposValues.length).toBeGreaterThan(100);
 		const maxNpos = Math.max(...nposValues);
@@ -148,6 +144,34 @@ describe("AC Evo v0.6 recording", () => {
 		const liveCount = packets.filter((p) => p.IsRaceOn === 1).length;
 		// Majority of recorded frames should be live
 		expect(liveCount / packets.length).toBeGreaterThan(0.5);
+	});
+
+	test("steering sign matches Brands Hatch GP corner directions", () => {
+		if (!recording) return;
+		// This recording is Brands Hatch GP (3.9 km lap, same world bounds as the
+		// ACC brands_hatch capture). Windows are npos ranges of sustained steering.
+		const corners = [
+			{ name: "Paddock Hill Bend", from: 0.035, to: 0.09, direction: "right" },
+			{ name: "Druids", from: 0.145, to: 0.165, direction: "right" },
+			{ name: "Surtees", from: 0.3, to: 0.315, direction: "left" },
+			{ name: "Westfield Bend", from: 0.592, to: 0.608, direction: "right" },
+			{ name: "Stirling's Bend", from: 0.76, to: 0.78, direction: "left" },
+		] as const;
+		const positive = packets.find((p) => p.nativeInputs)?.nativeInputs?.steeringPositive;
+		expect(positive).toBe("right");
+		for (const corner of corners) {
+			const inCorner = packets.filter((p) => {
+				const npos = p.acc?.acEvo?.normalizedCarPosition ?? NaN;
+				return p.Speed > 10 && npos >= corner.from && npos <= corner.to;
+			});
+			expect(inCorner.length).toBeGreaterThan(50);
+			const native = inCorner.reduce((sum, p) => sum + p.nativeInputs!.steering, 0) / inCorner.length;
+			const canonical = inCorner.reduce((sum, p) => sum + p.Steer, 0) / inCorner.length;
+			const expected = corner.direction === positive ? 1 : -1;
+			expect({ corner: corner.name, native: Math.sign(native) }).toEqual({ corner: corner.name, native: expected });
+			// Canonical Steer is right-positive for every game.
+			expect({ corner: corner.name, canonical: Math.sign(canonical) }).toEqual({ corner: corner.name, canonical: corner.direction === "right" ? 1 : -1 });
+		}
 	});
 
 	test("compact replay retains AC Evo track-limits classification", async () => {
@@ -300,15 +324,5 @@ describe("AC Evo v0.6 recording", () => {
 				expect(spread).toBeLessThan(10);
 			}
 		}
-	});
-
-	test("outputs SVG visualization", () => {
-		if (!recording) return;
-		const sampled = packets.filter((_, i) => i % 10 === 0);
-		generateRecordingVisualizations(
-			recording.split(/[\\/]/).pop()!,
-			laps,
-			sampled,
-		);
 	});
 });

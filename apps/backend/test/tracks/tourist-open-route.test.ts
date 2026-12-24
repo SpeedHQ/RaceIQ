@@ -1,49 +1,37 @@
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { discoveredTracks } from "@raceiq/backend-core/db/schema";
-import { registerAcEvoTrack } from "@raceiq/backend-core/db/discovered-tracks";
+import { db } from "@raceiq/db";
+import { discoveredTracks } from "@raceiq/db/schema";
+import { registerAcEvoTrack } from "@raceiq/backend-core/db/ac-evo-discovery";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { deleteRecordedOutlineById, getRecordedOutlineById, recordOpenLapTraceById, recordLapTraceById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { initServerGameAdapters } from "../../src/games/init";
 import { trackOutlineRoutes } from "@raceiq/tracks-catalogue/server"
 import { trackGeometryRoutes } from "@raceiq/tracks-catalogue/server"
-import { trackSectorBoundaryRoutes, trackSegmentRoutes } from "@raceiq/tracks-catalogue/server"
+import { trackSegmentRoutes } from "@raceiq/tracks-catalogue/server"
 
 initGameAdapters();
 initServerGameAdapters();
 
-test("Tourist geometry never falls back to closed circuit maps or sectors", async () => {
+test("Tourist map draws the bundled Nordschleife centre line as an open route with auto-detected turns", async () => {
   const trackId = await registerAcEvoTrack("Nurburgring", "Touristenfahrten");
-  const original = getRecordedOutlineById(trackId, "ac-evo");
-  deleteRecordedOutlineById(trackId, "ac-evo");
   try {
     const suffix = `${encodeURIComponent(trackId)}?gameId=ac-evo`;
-    const empty = await trackOutlineRoutes.request(`/api/track-outline/${suffix}`);
-    expect(empty.status).toBe(200);
-    expect(await empty.json()).toMatchObject({ points: [], closed: false, source: "none", pitLines: [] });
+    const outline = await trackOutlineRoutes.request(`/api/track-outline/${suffix}`);
+    expect(outline.status).toBe(200);
+    const body = await outline.json() as { points: { x: number; z: number }[]; closed: boolean; recorded: boolean; source: string; pitLines: unknown[] };
+    expect(body).toMatchObject({ closed: false, recorded: true, source: "bundled", pitLines: [] });
+    let routeLengthM = 0;
+    for (let i = 1; i < body.points.length; i++) routeLengthM += Math.hypot(body.points[i].x - body.points[i - 1].x, body.points[i].z - body.points[i - 1].z);
+    // Recorded Tourist laps cover about 18.9 km from start to finish; the full Nordschleife ring is 20.8 km.
+    expect(routeLengthM).toBeGreaterThan(18_800);
+    expect(routeLengthM).toBeLessThan(19_200);
     const boundaries = await trackGeometryRoutes.request(`/api/track-boundaries/${suffix}`);
     expect(await boundaries.json()).toBeNull();
-    const emptySegments = await trackSegmentRoutes.request(`/api/track-sectors/${suffix}`);
-    expect(await emptySegments.json()).toEqual({ segments: [] });
-    const trace = Array.from({ length: 100 }, (_, index) => ({ x: index * 10, z: 0 }));
-    recordOpenLapTraceById(trackId, trace, "ac-evo");
-    const recorded = await trackOutlineRoutes.request(`/api/track-outline/${suffix}`);
-    const recordedData = await recorded.json() as { points: { x: number; z: number }[]; closed: boolean; source: string; pitLines: unknown[] };
-    expect(recordedData).toMatchObject({ closed: false, source: "recorded", pitLines: [] });
-    // Applying the replay display flip must recover the recorded telemetry positions.
-    for (let index = 0; index < trace.length; index++) {
-      expect(Math.hypot(-recordedData.points[index].x - trace[index].x, recordedData.points[index].z - trace[index].z)).toBeLessThan(1e-6);
-    }
-    const unrelatedBoundaries = await trackGeometryRoutes.request(`/api/track-boundaries/${suffix}`);
-    expect(await unrelatedBoundaries.json()).toBeNull();
-    const sectors = await trackSectorBoundaryRoutes.request(`/api/track-sector-boundaries/${suffix}`);
-    expect(await sectors.json()).toEqual({ s1End: 1 / 3, s2End: 2 / 3, trackLength: 990 });
-    const segments = await trackSegmentRoutes.request(`/api/track-sectors/${suffix}`);
-    expect(await segments.json()).toEqual({ source: "auto", totalDist: 990, segments: [] });
+    const segmentsResponse = await trackSegmentRoutes.request(`/api/track-sectors/${suffix}`);
+    const segments = await segmentsResponse.json() as { source: string; segments: { type: string }[] };
+    expect(segments.source).toBe("auto");
+    expect(segments.segments.filter((segment) => segment.type === "corner").length).toBeGreaterThan(20);
   } finally {
-    deleteRecordedOutlineById(trackId, "ac-evo");
-    if (original) recordLapTraceById(trackId, original, null, null, "ac-evo");
     await db.delete(discoveredTracks).where(and(eq(discoveredTracks.gameId, "ac-evo"), eq(discoveredTracks.trackId, trackId))).run();
   }
 });

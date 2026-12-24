@@ -4,27 +4,39 @@ import { createHash } from "node:crypto";
 import dgram from "node:dgram";
 import { LAP_DETECTOR_AC_EVO_ID } from "@raceiq/game-ac-evo/lap-detector";
 import { CLASSIFICATION_MIGRATION_VERSION } from "@raceiq/backend-core/session-capture/classification-migration";
-import { LAP_DETECTOR_ID } from "@raceiq/backend-core/lap-detection/detector";
+import { LAP_DETECTOR_ID } from "@raceiq/game-sdk/lap-detection/detector";
 import { chmodSync, copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
 import { decompressIfGzipSync, iterateSessionCaptureRecords, SESSION_SEGMENT_BOUNDARY, SESSION_SEGMENT_CONTEXT, SESSION_SEGMENT_CONTEXT_END } from "@raceiq/capture-formats/session/framing";
 import { seedReleaseDatabase } from "./support/release-database";
 const ROOT = resolve(import.meta.dir, "../../../..");
-import { migrations } from "@raceiq/backend-core/db/migrations";
+const LIBSQL_CLIENT_MODULE_URL = pathToFileURL(Bun.resolveSync("@libsql/client/sqlite3", import.meta.dir)).href;
+import { migrations } from "@raceiq/db/migrations";
 const COMPLETE = "[SessionRepair] Historical session reconciliation complete:";
 const DEFERRED = "[StartupWorker] Deferred until recording layout migration completes";
 const temporaryDirectories: string[] = [];
+const CLEANUP_DEADLINE_MS = 30_000;
 afterEach(async () => {
-  // Wait until the test's stack has returned before collecting libsql's native
-  // statement handles. Windows cannot unlink a database while those remain open.
-  if (process.platform === "win32") { Bun.gc(true); await Bun.sleep(0); }
   for (const directory of temporaryDirectories.splice(0)) {
     const started = performance.now();
     console.log(`[Upgrade] Removing temporary data: ${directory}`);
-    await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    for (;;) {
+      // libsql statement handles close only when their native finalizers run. Windows cannot
+      // unlink an open database, and with a large shared heap (other test files in the same
+      // process) one collection does not reach every finalizer, so collect again until unlocked.
+      if (process.platform === "win32") { Bun.gc(true); await Bun.sleep(50); }
+      try {
+        await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+        break;
+      } catch (error) {
+        const busy = process.platform === "win32" && (error as NodeJS.ErrnoException).code === "EBUSY";
+        if (!busy || performance.now() - started > CLEANUP_DEADLINE_MS) throw error;
+      }
+    }
     console.log(`[Upgrade] Temporary data removed in ${Math.round(performance.now() - started)}ms`);
   }
 }, 60_000);
@@ -71,17 +83,20 @@ async function command(args: string[], cwd = ROOT, env = process.env) {
   return stdout;
 }
 
-function startBranch(dataDir: string, pauseStage: "historical" | "lmu-identity" | "race-results" | "dashboard" | null = null, udpPort = 0): StartupBackend {
+function startBranch(dataDir: string, pauseStage: "replay-stale" | "dashboard" | null = null, udpPort = 0): StartupBackend {
   const proc = Bun.spawn([process.execPath, "--eval", `
-    import { captureConsole } from "./server/runtime/logger";
+    import { captureConsole } from "./packages/backend-core/runtime/logger";
     import { bootServer } from "./apps/backend/src/runtime/boot";
     import { MessageChannel } from "node:worker_threads";
-    import { withSessionCaptureMaintenanceLock } from "./server/session-capture/cleanup";
-    import { getRecordingStorageActivity } from "./server/session-capture/storage-activity";
+    import { withSessionCaptureMaintenanceLock } from "./packages/backend-core/session-capture/maintenance-lock";
+    import { getRecordingStorageActivity } from "./packages/backend-core/session-capture/storage-activity";
     let pausedStage = ${JSON.stringify(pauseStage)};
     let testDependencies;
+    let port1;
     if (pausedStage) {
-      const { port1, port2 } = new MessageChannel();
+      const channel = new MessageChannel();
+      port1 = channel.port1;
+      const port2 = channel.port2;
       port1.on("message", async (event) => {
         if (event.type === "stageEntered" && event.stage === pausedStage) {
           const resources = await withSessionCaptureMaintenanceLock(async () => getRecordingStorageActivity());
@@ -93,13 +108,19 @@ function startBranch(dataDir: string, pauseStage: "historical" | "lmu-identity" 
         if (event.eventId) port1.postMessage({ type: "release", eventId: event.eventId });
       });
       testDependencies = { workerPort: port2 };
-      const control = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch() {
-        pausedStage = null;
-        port1.postMessage({ type: "release-all" });
-        return new Response(null, { status: 204 });
-      } });
-      console.log("[E2E] Stage control:", control.port);
     }
+    let control;
+    control = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(request) {
+      if (new URL(request.url).pathname === "/shutdown") {
+        process.emit("message", { type: "shutdown" });
+        setTimeout(() => control.stop(), 0);
+      } else {
+        pausedStage = null;
+        port1?.postMessage({ type: "release-all" });
+      }
+      return new Response(null, { status: 204 });
+    } });
+    console.log("[E2E] Stage control:", control.port);
     captureConsole();
     const backend = await bootServer({ httpPort: 0, udpPort: ${udpPort}, recordingGameId: null, testDependencies });
     const authSetup = await fetch("http://127.0.0.1:" + backend.httpServer.port + "/api/auth/setup", {
@@ -147,11 +168,26 @@ function startBranch(dataDir: string, pauseStage: "historical" | "lmu-identity" 
       expect(response.status).toBe(204);
     },
     async organize() {
-      const response = await this.request("/api/storage/layout-migration", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: "{}",
-      });
+      const moveDeadline = Date.now() + 180_000;
+      while (Date.now() < moveDeadline) {
+        const moveResponse = await this.request("/api/storage/recording-directory");
+        if (!moveResponse.ok) throw new Error(`Recording-directory status returned ${moveResponse.status}`);
+        const move = await moveResponse.json() as { state: string };
+        if (move.state !== "moving") break;
+        await Bun.sleep(25);
+      }
+      let response: Response;
+      do {
+        response = await this.request("/api/storage/layout-migration", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: "{}",
+        });
+        if (response.status !== 409) break;
+        const body = await response.clone().json() as { code?: string };
+        if (body.code !== "MOVE_ACTIVE") break;
+        await Bun.sleep(25);
+      } while (Date.now() < moveDeadline);
       if (response.status !== 202) throw new Error(`Layout migration returned ${response.status}: ${await response.text()}`);
       const deadline = Date.now() + 180_000;
       while (Date.now() < deadline) {
@@ -270,7 +306,7 @@ test("startup preserves ambiguous historical Tourist classification without chan
     `).run(collision, LAP_DETECTOR_AC_EVO_ID).lastInsertRowid;
     mkdirSync(dirname(collision), { recursive: true });
     writeFileSync(collision, "pre-existing user capture");
-    backend = startBranch(dataDir, "historical");
+    backend = startBranch(dataDir, "replay-stale");
     await backend.waitFor(DEFERRED);
     expect(await backend.organize()).toBe("failed");
     expect(readFileSync(collision, "utf8")).toBe("pre-existing user capture");
@@ -281,7 +317,7 @@ test("startup preserves ambiguous historical Tourist classification without chan
     database.prepare("DELETE FROM sessions WHERE id=?").run(collisionSessionId);
     await rm(collision);
     expect(await backend.organize()).toBe("success");
-    await backend.waitFor("[E2E] Stage entered: historical");
+    await backend.waitFor("[E2E] Stage entered: replay-stale");
     expect(backend.output()).toContain('[E2E] Stage resources: {"imports":0,"relocating":false}');
     expect(() => readFileSync(join(dataDir, "recording-layout-migration.json"))).toThrow();
     expect(database.prepare("SELECT DISTINCT raw_file FROM sessions").all()).toEqual([{ raw_file: collision }]);
@@ -356,7 +392,7 @@ test("startup discovers Tourist in already-processed AC Evo recordings and does 
   try {
     const fixture = join(temporary, "ac-evo-tourist.bin.gz");
     writeFileSync(fixture, Buffer.concat([1, 2].map((part) =>
-      readFileSync(join(ROOT, `test/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part${part}`)),
+      readFileSync(join(ROOT, `packages/test-fixtures/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part${part}`)),
     )));
     await command([process.execPath, "run", "db:seed", "--games=ac-evo", `--fixtures=${fixture}`], ROOT, environment(dataDir));
     database = new Database(join(dataDir, "app.db"));
@@ -401,19 +437,55 @@ test("startup discovers Tourist in already-processed AC Evo recordings and does 
     temporaryDirectories.push(temporary);
   }
 }, 240_000);
+test("startup replay and cleanup skip sessions created after boot", async () => {
+  const temporary = mkdtempSync(join(tmpdir(), "raceiq-startup-session-fence-"));
+  const dataDir = join(temporary, "data");
+  mkdirSync(dataDir);
+  let backend: StartupBackend | undefined;
+  let database: InstanceType<typeof Database> | undefined;
+  try {
+    await command([process.execPath, "--eval", `
+      import { closeDb } from "./packages/db/index";
+      import { initDb } from "./packages/db/init";
+      await initDb();
+      closeDb();
+    `], ROOT, environment(dataDir));
+    database = new Database(join(dataDir, "app.db"));
+    const insert = database.prepare(`
+      INSERT INTO sessions(game_id,car_id,track_id,lap_detector_version,capture_format_version,raw_file)
+      VALUES('ac-evo','Test car','Test track',?,1,?)
+    `);
+    const historical = insert.run(LAP_DETECTOR_AC_EVO_ID, null).lastInsertRowid;
+
+    backend = startBranch(dataDir, "replay-stale");
+    await backend.waitFor("[E2E] Stage entered: replay-stale");
+    const newEmpty = insert.run(LAP_DETECTOR_AC_EVO_ID, null).lastInsertRowid;
+    const newUnfinalized = insert.run(null, join(dataDir, "capture-not-finalized.bin")).lastInsertRowid;
+    await backend.releaseStage();
+    await backend.ready();
+    await backend.waitFor(COMPLETE);
+
+    const findSession = database.prepare("SELECT lap_detector_version FROM sessions WHERE id=?");
+    expect(findSession.get(historical)).toBeUndefined();
+    expect(findSession.get(newEmpty)).toMatchObject({ lap_detector_version: LAP_DETECTOR_AC_EVO_ID });
+    expect(findSession.get(newUnfinalized)).toMatchObject({ lap_detector_version: null });
+  } finally {
+    await backend?.stop();
+    database?.close();
+    temporaryDirectories.push(temporary);
+  }
+}, 60_000);
+
 test("stop drains a paused startup stage and suppresses every successor", async () => {
   const temporary = mkdtempSync(join(tmpdir(), "raceiq-startup-stop-"));
   const dataDir = join(temporary, "data");
   mkdirSync(dataDir);
   let backend: StartupBackend | undefined;
   try {
-    backend = startBranch(dataDir, "historical");
-    await backend.waitFor("[E2E] Stage entered: historical");
+    backend = startBranch(dataDir, "replay-stale");
+    await backend.waitFor("[E2E] Stage entered: replay-stale");
     expect((await backend.request("/api/storage/layout-migration")).status).toBe(200);
     await Promise.all([backend.stop(), backend.stop()]);
-    expect(backend.output()).not.toContain("[E2E] Stage entered: lmu-identity");
-    expect(backend.output()).not.toContain("[LMU] Session identity backfill");
-    expect(backend.output()).not.toContain("[RaceResults] Backfill");
     expect(backend.output()).not.toContain("[StartupWorker] Starting dashboard processor");
     expect(backend.output()).not.toContain("Shutdown grace expired");
   } finally {
@@ -422,7 +494,7 @@ test("stop drains a paused startup stage and suppresses every successor", async 
   }
 }, 60_000);
 
-test("current ambiguous and nonrace results remain terminal across real backend restart", async () => {
+test("sessions without a capture are left as they are across real backend restarts", async () => {
   const temporary = mkdtempSync(join(tmpdir(), "raceiq-startup-terminal-"));
   const dataDir = join(temporary, "data");
   mkdirSync(dataDir);
@@ -430,7 +502,8 @@ test("current ambiguous and nonrace results remain terminal across real backend 
   let database: InstanceType<typeof Database> | undefined;
   try {
     await command([process.execPath, "--eval", `
-      import { initDb, closeDb } from "./server/db/index";
+      import { closeDb } from "./packages/db/index";
+      import { initDb } from "./packages/db/init";
       await initDb();
       closeDb();
     `], ROOT, environment(dataDir));
@@ -445,10 +518,9 @@ test("current ambiguous and nonrace results remain terminal across real backend 
     await backend.waitFor("[StartupWorker] Starting dashboard processor");
     await backend.stop();
     backend = undefined;
-    const terminal = database.prepare("SELECT session_id,session_type,outcome_status,processor_version,updated_at FROM session_results ORDER BY session_id").all() as Array<{ session_id: number; session_type: string; outcome_status: string; processor_version: string }>;
-    expect(terminal).toHaveLength(2);
-    expect(terminal.some((row) => row.session_type === "race" && row.outcome_status === "unavailable")).toBe(true);
-    expect(terminal.some((row) => row.session_type === "practice")).toBe(true);
+    const terminal = database.prepare("SELECT session_id,session_type,outcome_status,processor_version,updated_at FROM session_results ORDER BY session_id").all();
+    expect(terminal).toEqual([]);
+    expect(database.prepare("SELECT session_id,lap_number,lap_time FROM laps ORDER BY session_id").all()).toHaveLength(2);
     database.exec(`
       CREATE TRIGGER reject_completed_result_insert BEFORE INSERT ON session_results BEGIN SELECT RAISE(ABORT,'completed result replayed'); END;
       CREATE TRIGGER reject_completed_result_update BEFORE UPDATE ON session_results BEGIN SELECT RAISE(ABORT,'completed result replayed'); END;
@@ -475,7 +547,8 @@ for (const journalState of ["unfinished", "malformed", "unreadable"] as const) {
     let backend: StartupBackend | undefined;
     try {
       await command([process.execPath, "--eval", `
-        import { initDb, client } from "./server/db/index";
+        import { client } from "./packages/db/index";
+        import { initDb } from "./packages/db/init";
         await initDb();
         await client.close();
       `], ROOT, environment(dataDir));
@@ -531,6 +604,15 @@ test.each([true, false])("recording splitting completes with UDP conflict %s", a
     await listening.promise;
     const port = conflict ? occupied.address().port : 0;
     await command([process.execPath, "run", "db:seed", "--games=fm-2023"], ROOT, environment(dataDir));
+    // Seeds publish per-lap splits already; return the recordings to the unsplit legacy state this migration consumes.
+    const seeded = new Database(join(dataDir, "app.db"));
+    try {
+      const manifests = seeded.prepare("SELECT capture_manifest_file AS file FROM sessions").all() as Array<{ file: string }>;
+      for (const { file } of manifests) rmSync(dirname(file), { recursive: true, force: true });
+      seeded.exec("UPDATE sessions SET capture_layout_version=NULL, capture_manifest_file=NULL; DELETE FROM session_capture_split_jobs;");
+    } finally {
+      seeded.close();
+    }
     backend = startBranch(dataDir, null, port);
     if (!conflict) await backend.waitFor("[UDP] Listening on");
     const initial = await backend.request("/api/storage/split-migration");
@@ -572,7 +654,7 @@ test(`${captureFailure} historical capture preserves pending repairs while HTTP 
   try {
     const fixture = join(temporary, "ac-evo-tourist.bin.gz");
     writeFileSync(fixture, Buffer.concat([1, 2].map((part) =>
-      readFileSync(join(ROOT, `test/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part${part}`)),
+      readFileSync(join(ROOT, `packages/test-fixtures/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part${part}`)),
     )));
     await command([process.execPath, "run", "db:seed", "--games=ac-evo", `--fixtures=${fixture}`], ROOT, environment(dataDir));
     const corruptCapture = join(temporary, "broken-sparse.bin");
@@ -589,14 +671,12 @@ test(`${captureFailure} historical capture preserves pending repairs while HTTP 
     database.prepare("UPDATE sessions SET raw_file = ?, lap_detector_version = NULL").run(corruptCapture);
 
     backend = startBranch(dataDir);
-    await backend.waitFor("[StartupWorker] Historical session reconciliation failed: Startup reconciliation incomplete:");
+    await backend.waitFor("[StartupWorker] Stale session replay failed: Startup reconciliation incomplete:");
     expect(backend.output()).toContain("[Server] HTTP/WS server listening");
     expect((await backend.request("/api/storage/layout-migration")).status).toBe(200);
     expect(database.prepare("SELECT id,session_id,lap_time FROM laps ORDER BY id").all()).toEqual(history);
     const pending = database.prepare("SELECT lap_detector_version,notes,is_favorite,raw_file FROM sessions").all() as Array<{ lap_detector_version: string | null; notes: string; is_favorite: number; raw_file: string }>;
     expect(pending.every((row) => row.lap_detector_version === null && row.notes === "preserve repair annotation" && row.is_favorite === 1 && row.raw_file === corruptCapture)).toBe(true);
-    expect(backend.output()).not.toContain("[LMU] Session identity backfill");
-    expect(backend.output()).not.toContain("[RaceResults] Backfill");
     expect(backend.output()).not.toContain("[StartupWorker] Starting dashboard processor");
     await backend.stop();
     writeFileSync(corruptCapture, originalCapture);
@@ -614,62 +694,42 @@ test(`${captureFailure} historical capture preserves pending repairs while HTTP 
 }, 240_000);
 }
 
-for (const failure of ["lmu", "lmu-numeric", "race"] as const) {
-  test(`${failure} incomplete result blocks dependent startup stages`, async () => {
-    const temporary = mkdtempSync(join(tmpdir(), `raceiq-startup-${failure}-blocked-`));
-    const dataDir = join(temporary, "data");
-    mkdirSync(dataDir);
-    let backend: StartupBackend | undefined;
-    let database: InstanceType<typeof Database> | undefined;
-    try {
-      await command([process.execPath, "--eval", `
-        import { initDb, client } from "./server/db/index";
-        await initDb();
-        await client.close();
-      `], ROOT, environment(dataDir));
-      database = new Database(join(dataDir, "app.db"));
-      database.exec("PRAGMA busy_timeout=5000;");
-      database.prepare(`
-        INSERT INTO sessions (game_id, car_id, track_id, lap_detector_version, capture_format_version)
-        VALUES (?, ?, ?, ?, 1)
-      `).run(
-        failure !== "race" ? "lmu" : "ac-evo",
-        failure === "lmu-numeric" ? "12345" : failure === "lmu" ? "" : "Test car",
-        failure === "lmu-numeric" ? "67890" : failure === "lmu" ? "" : '["Nurburgring","Touristenfahrten"]',
-        failure !== "race" ? LAP_DETECTOR_ID : LAP_DETECTOR_AC_EVO_ID,
-      );
-      database.exec("INSERT INTO laps (session_id, lap_number, lap_time) VALUES (1, 1, 100)");
-      if (failure === "race") {
-        // Exercise the real result writer against a controlled persistence failure.
-        database.exec(`
-          CREATE TRIGGER reject_result_write BEFORE INSERT ON session_results BEGIN
-            SELECT RAISE(ABORT, 'controlled race-result write failure');
-          END;
-        `);
-      }
-      backend = startBranch(dataDir);
-      const stage = failure !== "race" ? "LMU session identity backfill" : "Race-result backfill";
-      await backend.waitFor(`[StartupWorker] ${stage} failed: Startup reconciliation incomplete:`);
-      await backend.stop();
-      expect(backend.output()).toContain(COMPLETE);
-      if (failure !== "race") {
-        expect(backend.output()).toContain("unresolved=1");
-        expect(backend.output()).not.toContain("[RaceResults] Backfill");
-      } else {
-        expect(database.prepare("SELECT session_id FROM session_results").all()).toEqual([]);
-        expect(backend.output()).toContain("errors=1");
-      }
-      expect(backend.output()).not.toContain("[StartupWorker] Starting dashboard processor");
-      expect(backend.output()).not.toContain("Shutdown grace expired");
-      backend = undefined;
-    } finally {
-      await backend?.stop();
-      database?.close();
-      database = undefined;
-      temporaryDirectories.push(temporary);
-    }
-  }, 60_000);
-}
+test("a detected session whose capture is gone keeps its data and does not block startup", async () => {
+  const temporary = mkdtempSync(join(tmpdir(), "raceiq-startup-unreplayable-"));
+  const dataDir = join(temporary, "data");
+  mkdirSync(dataDir);
+  let backend: StartupBackend | undefined;
+  let database: InstanceType<typeof Database> | undefined;
+  try {
+    await command([process.execPath, "--eval", `
+      import { client } from "./packages/db/index";
+      import { initDb } from "./packages/db/init";
+      await initDb();
+      await client.close();
+    `], ROOT, environment(dataDir));
+    database = new Database(join(dataDir, "app.db"));
+    database.exec("PRAGMA busy_timeout=5000;");
+    database.prepare(`
+      INSERT INTO sessions (game_id, car_id, track_id, lap_detector_version, capture_format_version, raw_file)
+      VALUES ('ac-evo', 'Test car', '["Nurburgring","Touristenfahrten"]', ?, 1, ?)
+    `).run(LAP_DETECTOR_AC_EVO_ID, join(temporary, "deleted-capture.bin"));
+    database.exec("INSERT INTO laps (session_id, lap_number, lap_time) VALUES (1, 1, 100)");
+    database.prepare("UPDATE classification_migration_meta SET version=?,cutoff_session_id=0").run(CLASSIFICATION_MIGRATION_VERSION);
+    backend = startBranch(dataDir);
+    await backend.waitFor("[StartupWorker] Starting dashboard processor");
+    await backend.stop();
+    expect(backend.output()).toContain("[SessionRepair] Session 1 keeps its previous data");
+    expect(database.prepare("SELECT lap_number,lap_time FROM laps WHERE session_id=1").all()).toEqual([{ lap_number: 1, lap_time: 100 }]);
+    expect(database.prepare("SELECT lap_detector_version FROM sessions WHERE id=1").get()).toMatchObject({ lap_detector_version: LAP_DETECTOR_AC_EVO_ID });
+    expect(backend.output()).not.toContain("Shutdown grace expired");
+    backend = undefined;
+  } finally {
+    await backend?.stop();
+    database?.close();
+    database = undefined;
+    temporaryDirectories.push(temporary);
+  }
+}, 60_000);
 
 for (const history of ["v75", "upstream-v76", "frequency-v76", "frequency-v77", "upstream-v80", "upstream-v81", "conflicting-v81"] as const) {
   test(`recording frequency migration upgrades ${history} through production initialization`, async () => {
@@ -677,9 +737,9 @@ for (const history of ["v75", "upstream-v76", "frequency-v76", "frequency-v77", 
     let database: InstanceType<typeof Database> | undefined;
     try {
       await command([process.execPath, "--eval", `
-        import { createClient } from "@libsql/client/sqlite3";
+        import { createClient } from ${JSON.stringify(LIBSQL_CLIENT_MODULE_URL)};
         import { join } from "node:path";
-        import { bootstrap, runMigrations } from "./server/test-support/db/migrations";
+        import { bootstrap, runMigrations } from "./packages/test-support/src/db/migrations";
         const client = createClient({ url: "file:" + join(process.env.DATA_DIR, "app.db") });
         try {
           await bootstrap(client);
@@ -720,7 +780,8 @@ for (const history of ["v75", "upstream-v76", "frequency-v76", "frequency-v77", 
       database.close();
       database = undefined;
       const initializeArgs = [process.execPath, "--eval", `
-        import { initDb, client } from "./server/db";
+        import { client } from "./packages/db/index";
+        import { initDb } from "./packages/db/init";
         try { await initDb(); } finally { client.close(); }
       `];
       if (history === "conflicting-v81") {

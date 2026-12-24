@@ -4,6 +4,7 @@ import { decodeGenericSparseFrame, genericFrameIdentity, isGenericSparseFrame } 
 import { gzip, gzipSync, gunzip, gunzipSync } from "node:zlib";
 import { promisify } from "node:util";
 import { MAX_DECOMPRESSED_CAPTURE_BYTES } from "./limits";
+import { ACC_BROADCAST_CAPTURE_MAGIC, decodeAccBroadcastCaptureRecord, type AccBroadcastCaptureBatch } from "../acc/broadcast-capture";
 export type { PortableCaptureIdentity, PortableLapIdentity } from "./original-source";
 export { MAX_DECOMPRESSED_CAPTURE_BYTES } from "./limits";
 
@@ -22,8 +23,10 @@ export const SESSION_CLOCK_ANCHOR_MAGIC = 0x31414352;
 export const SESSION_CLOCK_ANCHOR_VERSION = 1;
 export const PARSER_BOOTSTRAP_MAGIC = 0x54425043;
 export const PARSER_BOOTSTRAP_VERSION = 1;
-export type ParserBootstrapGameId = "acc" | "ac-evo" | "f1-2025" | "fm-2023" | "iracing" | "lmu" | "ams2";
-const CAPTURE_GAME_IDS = ["acc", "ac-evo", "f1-2025", "fm-2023", "iracing", "lmu", "ams2"] as const;
+/** Native frames between live parser-state anchors; bounds parser context copied at capture rotation. */
+export const PARSER_ANCHOR_INTERVAL = 64;
+export type ParserBootstrapGameId = "acc" | "ac-evo" | "f1-2025" | "fm-2023" | "iracing" | "lmu" | "ams2" | "gt7";
+const CAPTURE_GAME_IDS = ["acc", "ac-evo", "f1-2025", "fm-2023", "iracing", "lmu", "ams2", "gt7"] as const;
 export const SPARSE_CAPTURE_FORMAT_MAGIC = 0x31505352;
 export const SPARSE_CAPTURE_FORMAT_VERSION = 1;
 export const SESSION_SEGMENT_BOUNDARY = Symbol("session-segment-boundary");
@@ -38,11 +41,14 @@ export type ParserBootstrapRecord = {
 };
 export type ParserBootstrapPayload = Omit<ParserBootstrapRecord, "offset" | "endOffset">;
 export type SessionCaptureRecord =
-  | { kind: "frame"; offset: number; endOffset: number; frame: Buffer; frameTimeMs?: number }
+  | { kind: "frame"; offset: number; endOffset: number; prefixOffset?: number; frame: Buffer; frameTimeMs?: number }
   | { kind: "clock-anchor"; offset: number; endOffset: number; frameTimeMs: number; utcTimeMs: number }
   | { kind: "segment-boundary"; offset: number; endOffset: number }
   | { kind: "segment-context"; offset: number; endOffset: number }
   | { kind: "segment-context-end"; offset: number; endOffset: number }
+  | { kind: "acc-broadcast"; offset: number; endOffset: number; bytes: Buffer; batch: AccBroadcastCaptureBatch }
+  | { kind: "acc-broadcast-malformed"; offset: number; endOffset: number; bytes: Buffer; reason: string }
+  | { kind: "metadata"; offset: number; endOffset: number; bytes: Buffer }
   | (ParserBootstrapRecord & { endOffset: number });
 
 const gunzipAsync = promisify(gunzip);
@@ -111,6 +117,9 @@ export function encodeSessionMetadataRecord(record: Exclude<SessionCaptureRecord
     case "segment-context": return encodeSegmentContextFrame();
     case "segment-context-end": return encodeSegmentContextEndFrame();
     case "parser-bootstrap": return encodeParserBootstrapFrame(record.gameId, record.payload);
+    case "acc-broadcast":
+    case "acc-broadcast-malformed":
+    case "metadata": return record.bytes;
   }
 }
 export function encodeParserBootstrapFrame(gameId: ParserBootstrapGameId, payload: Uint8Array): Buffer {
@@ -249,6 +258,7 @@ export function* iterateSessionCaptureRecords(
   let checkpointIdentity: string | null = null;
   let sawFrame = false;
   let sawClockAnchor = false;
+  let pendingPrefixOffset: number | undefined;
   while (offset + 4 <= bytes.length) {
     const recordOffset = offset;
     const isMeta = bytes.readUInt32LE(offset) === META_FRAME_MAGIC;
@@ -271,11 +281,20 @@ export function* iterateSessionCaptureRecords(
         if (options.strict) throw new Error(`Truncated session capture record at ${offset}`);
         return;
       }
+      const metaPayload = bytes.subarray(offset + 8, offset + 8 + payloadBytes);
       const anchor = decodeSessionClockAnchorPayload(bytes.subarray(offset + 8, offset + 8 + payloadBytes));
       if (anchor) {
         if (sawFrame || sawClockAnchor) throw new Error("Invalid or misplaced session clock anchor");
         sawClockAnchor = true;
         if (recordOffset >= requestedOffset) yield { ...anchor, offset: recordOffset, endOffset: offset + 8 + payloadBytes };
+      } else if (payloadBytes !== 8 && payloadBytes >= 4 && metaPayload.readUInt32LE(0) === ACC_BROADCAST_CAPTURE_MAGIC) {
+        pendingPrefixOffset ??= recordOffset;
+        try {
+          const batch = decodeAccBroadcastCaptureRecord(metaPayload);
+          if (recordOffset >= requestedOffset) yield { kind: "acc-broadcast", offset: recordOffset, endOffset: offset + 8 + payloadBytes, bytes: bytes.subarray(offset, offset + 8 + payloadBytes), batch };
+        } catch (error) {
+          if (recordOffset >= requestedOffset) yield { kind: "acc-broadcast-malformed", offset: recordOffset, endOffset: offset + 8 + payloadBytes, bytes: bytes.subarray(offset, offset + 8 + payloadBytes), reason: error instanceof Error ? error.message : "invalid ACCB record" };
+        }
       } else if (payloadBytes === 8) {
         const magic = bytes.readUInt32LE(offset + 8);
         const version = bytes.readUInt32LE(offset + 12);
@@ -283,13 +302,16 @@ export function* iterateSessionCaptureRecords(
           previous = null;
           checkpointOffset = -1;
           checkpointIdentity = null;
+          pendingPrefixOffset = undefined;
           if (recordOffset >= requestedOffset) yield { kind: "segment-boundary", offset: recordOffset, endOffset: offset + 8 + payloadBytes };
         } else if (magic === SEGMENT_CONTEXT_MAGIC && version === SEGMENT_CONTEXT_VERSION) {
+          pendingPrefixOffset = undefined;
           if (recordOffset >= requestedOffset) yield { kind: "segment-context", offset: recordOffset, endOffset: offset + 8 + payloadBytes };
         } else if (magic === SEGMENT_CONTEXT_END_MAGIC && version === SEGMENT_CONTEXT_VERSION) {
           previous = null;
           checkpointIdentity = null;
           checkpointOffset = -1;
+          pendingPrefixOffset = undefined;
           if (recordOffset >= requestedOffset) yield { kind: "segment-context-end", offset: recordOffset, endOffset: offset + 8 + payloadBytes };
         }
         else if (!(magic === SPARSE_CAPTURE_FORMAT_MAGIC && version === SPARSE_CAPTURE_FORMAT_VERSION) && options.strict) {
@@ -302,8 +324,11 @@ export function* iterateSessionCaptureRecords(
           checkpointOffset = -1;
           checkpointIdentity = null;
           if (recordOffset >= requestedOffset) yield { ...bootstrap, offset: recordOffset, endOffset: offset + 8 + payloadBytes };
+        } else if (payloadBytes !== META_FRAME_PAYLOAD_BYTES) {
+          if (options.strict) throw new Error(`Unknown capture metadata at ${offset}`);
+          pendingPrefixOffset ??= recordOffset;
+          if (recordOffset >= requestedOffset) yield { kind: "metadata", offset: recordOffset, endOffset: offset + 8 + payloadBytes, bytes: bytes.subarray(offset, offset + 8 + payloadBytes) };
         }
-        else if (payloadBytes !== META_FRAME_PAYLOAD_BYTES && options.strict) throw new Error(`Unknown capture metadata at ${offset}`);
       }
       offset += 8 + payloadBytes;
       continue;
@@ -346,9 +371,12 @@ export function* iterateSessionCaptureRecords(
     }
     previous = frame;
     if (recordOffset >= requestedOffset) {
-      if (frameTimeMs === undefined) yield { kind: "frame", offset: recordOffset, endOffset: payloadOffset + length, frame };
-      else yield { kind: "frame", offset: recordOffset, endOffset: payloadOffset + length, frame, frameTimeMs };
+      const record: Extract<SessionCaptureRecord, { kind: "frame" }> = { kind: "frame", offset: recordOffset, endOffset: payloadOffset + length, frame };
+      if (pendingPrefixOffset !== undefined) record.prefixOffset = pendingPrefixOffset;
+      if (frameTimeMs !== undefined) record.frameTimeMs = frameTimeMs;
+      yield record;
     }
+    pendingPrefixOffset = undefined;
     offset = payloadOffset + length;
   }
   if (offset < bytes.length && options.strict) throw new Error(`Truncated session capture record at ${offset}`);
@@ -369,16 +397,18 @@ export async function* iterateSessionCaptureRecordsAsync(
   const strict = options.strict ?? true;
   async function take(length: number): Promise<Buffer | null> {
     if (length < 0 || length > MAX_FRAME_LENGTH + 12) throw new Error("Invalid capture record length");
-    while (chunk.length - cursor < length && !ended) {
-      if (cursor) { chunk = chunk.subarray(cursor); cursor = 0; }
-      const next = await iterator.next();
-      if (next.done) { ended = true; break; }
-      const incoming = Buffer.from(next.value.buffer, next.value.byteOffset, next.value.byteLength);
-      if (chunk.length === 0) chunk = incoming;
-      else {
-        const merged = Buffer.allocUnsafe(chunk.length + incoming.length);
-        chunk.copy(merged); incoming.copy(merged, chunk.length); chunk = merged;
+    if (chunk.length - cursor < length && !ended) {
+      // Gather until the record fits, then copy once; merging per input chunk is quadratic for large frames.
+      const parts = cursor < chunk.length ? [chunk.subarray(cursor)] : [];
+      let available = chunk.length - cursor;
+      while (available < length) {
+        const next = await iterator.next();
+        if (next.done) { ended = true; break; }
+        parts.push(Buffer.from(next.value.buffer, next.value.byteOffset, next.value.byteLength));
+        available += next.value.byteLength;
       }
+      chunk = parts.length === 1 ? parts[0]! : Buffer.concat(parts, available);
+      cursor = 0;
     }
     if (chunk.length - cursor < length) {
       const remaining = chunk.length - cursor;
@@ -414,6 +444,7 @@ export async function* iterateSessionCaptureRecordsAsync(
     let checkpointIdentity: string | null = null;
     let sawFrame = false;
     let sawClockAnchor = false;
+    let pendingPrefixOffset: number | undefined;
     for (;;) {
       const initialMetadata = initialMetadataSize !== undefined;
       const availablePrefix = initialMetadata ? first : await take(4);
@@ -439,17 +470,31 @@ export async function* iterateSessionCaptureRecordsAsync(
           if (sawFrame || sawClockAnchor) throw new Error("Invalid or misplaced session clock anchor");
           sawClockAnchor = true;
           yield { ...anchor, offset: recordOffset, endOffset };
+        } else if (size !== 8 && size >= 4 && payload.readUInt32LE(0) === ACC_BROADCAST_CAPTURE_MAGIC) {
+          pendingPrefixOffset ??= recordOffset;
+          const header = Buffer.allocUnsafe(8);
+          header.writeUInt32LE(META_FRAME_MAGIC, 0);
+          header.writeUInt32LE(size, 4);
+          const bytes = Buffer.concat([header, payload]);
+          try {
+            yield { kind: "acc-broadcast", offset: recordOffset, endOffset, bytes, batch: decodeAccBroadcastCaptureRecord(payload) };
+          } catch (error) {
+            yield { kind: "acc-broadcast-malformed", offset: recordOffset, endOffset, bytes, reason: error instanceof Error ? error.message : "invalid ACCB record" };
+          }
         } else if (size === 8) {
           const magic = payload.readUInt32LE(0), version = payload.readUInt32LE(4);
           if (magic === SPARSE_CAPTURE_FORMAT_MAGIC && version === SPARSE_CAPTURE_FORMAT_VERSION) {
             // Format marker does not change checkpoint state.
           } else if (magic === SEGMENT_BOUNDARY_MAGIC && version === SEGMENT_BOUNDARY_VERSION) {
             previous = null; checkpointOffset = -1; checkpointIdentity = null;
+            pendingPrefixOffset = undefined;
             yield { kind: "segment-boundary", offset: recordOffset, endOffset };
           } else if (magic === SEGMENT_CONTEXT_MAGIC && version === SEGMENT_CONTEXT_VERSION) {
+            pendingPrefixOffset = undefined;
             yield { kind: "segment-context", offset: recordOffset, endOffset };
           } else if (magic === SEGMENT_CONTEXT_END_MAGIC && version === SEGMENT_CONTEXT_VERSION) {
             previous = null; checkpointOffset = -1; checkpointIdentity = null;
+            pendingPrefixOffset = undefined;
             yield { kind: "segment-context-end", offset: recordOffset, endOffset };
           } else if (strict) throw new Error(`Unknown capture segment marker at ${recordOffset}`);
         } else {
@@ -458,13 +503,23 @@ export async function* iterateSessionCaptureRecordsAsync(
             previous = null; checkpointOffset = -1; checkpointIdentity = null;
             yield { ...bootstrap, offset: recordOffset, endOffset };
           } else if (strict) throw new Error(`Unknown capture metadata at ${recordOffset}`);
+          else {
+            pendingPrefixOffset ??= recordOffset;
+            const header = Buffer.allocUnsafe(8);
+            header.writeUInt32LE(META_FRAME_MAGIC, 0);
+            header.writeUInt32LE(size, 4);
+            yield { kind: "metadata", offset: recordOffset, endOffset, bytes: Buffer.concat([header, payload]) };
+          }
         }
         continue;
       }
       sawFrame = true;
       const timestamped = (stored & TIMESTAMPED_LENGTH_FLAG) !== 0;
       const length = timestamped ? stored & ~TIMESTAMPED_LENGTH_FLAG : stored;
-      if (length > MAX_FRAME_LENGTH) throw new Error("Invalid capture frame length");
+      if (length > MAX_FRAME_LENGTH) {
+        if (strict) throw new Error("Invalid capture frame length");
+        return offset;
+      }
       let frameTimeMs: number | undefined;
       if (timestamped) {
         const ts = await take(8);
@@ -494,7 +549,11 @@ export async function* iterateSessionCaptureRecordsAsync(
       }
       previous = frame;
       const endOffset = offset;
-      yield frameTimeMs === undefined ? { kind: "frame", offset: recordOffset, endOffset, frame } : { kind: "frame", offset: recordOffset, endOffset, frame, frameTimeMs };
+      const record: Extract<SessionCaptureRecord, { kind: "frame" }> = { kind: "frame", offset: recordOffset, endOffset, frame };
+      if (pendingPrefixOffset !== undefined) record.prefixOffset = pendingPrefixOffset;
+      if (frameTimeMs !== undefined) record.frameTimeMs = frameTimeMs;
+      yield record;
+      pendingPrefixOffset = undefined;
     }
   } finally {
     await iterator.return?.();
@@ -505,7 +564,8 @@ export type SessionImportFrame =
   | typeof SESSION_SEGMENT_BOUNDARY
   | typeof SESSION_SEGMENT_CONTEXT
   | typeof SESSION_SEGMENT_CONTEXT_END
-  | ParserBootstrapPayload;
+  | ParserBootstrapPayload
+  | { kind: "metadata"; bytes: Buffer };
 export function* iterateSessionImportFrames(bytes: Buffer): Generator<SessionImportFrame> {
   for (const record of iterateSessionCaptureRecords(bytes)) {
     if (record.kind === "segment-boundary") yield SESSION_SEGMENT_BOUNDARY;
@@ -513,6 +573,7 @@ export function* iterateSessionImportFrames(bytes: Buffer): Generator<SessionImp
     else if (record.kind === "segment-context-end") yield SESSION_SEGMENT_CONTEXT_END;
     else if (record.kind === "parser-bootstrap") yield { kind: record.kind, gameId: record.gameId, formatVersion: record.formatVersion, payload: record.payload };
     else if (record.kind === "frame") yield record.frame;
+    else if (record.kind !== "clock-anchor") yield { kind: "metadata", bytes: record.kind === "metadata" ? record.bytes : bytes.subarray(record.offset, record.endOffset) };
   }
 }
 export function* iterateSessionFrameRecords(

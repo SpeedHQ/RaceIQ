@@ -1,22 +1,26 @@
 import { expect, test } from "bun:test";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 
 const E5_CHILD = String.raw`
 import { createHash } from "node:crypto";
-const { initDb, closeDb } = await import("@raceiq/backend-core/db/index");
+const { initDb } = await import("@raceiq/db/init");
+const { closeDb } = await import("@raceiq/db");
 await initDb();
 let runtime;
 let channel;
 let intentionalPause = false;
 try {
   const { initGameAdapters } = await import("@raceiq/game-catalogs/games/init");
-  const { registerServerGame } = await import("@raceiq/backend-core/games/registry");
+  const { registerServerGame } = await import("@raceiq/game-sdk/games/registry");
   const { lmuServerAdapter } = await import("@raceiq/game-lmu");
+  // Load the feature after database initialization in this isolated child.
+  const { registerRaceStrategyFeature } = await import("@raceiq/race-strategy-core/server");
   initGameAdapters();
+  registerRaceStrategyFeature();
   registerServerGame(lmuServerAdapter);
   runtime = await import("@raceiq/backend-core/session-capture/lmu-opponent-index-runtime");
   const instrumentation = await import("@raceiq/backend-core/session-capture/test-instrumentation");
@@ -180,6 +184,7 @@ let lapId;
       { headers: { "X-Game-Id": "lmu" } },
     );
     const selectedReplay = await selectedReplayResponse.json();
+    const replayMetrics = instrumentation.getLmuOpponentIndexInstrumentation();
     const comparisonResponse = await replayRoutes.request("/api/laps/" + lapId + "/opponent-comparison", {
       method: "POST",
       headers: { "X-Game-Id": "lmu", "Content-Type": "application/json" },
@@ -187,15 +192,23 @@ let lapId;
     });
     const comparison = await comparisonResponse.json();
     const nativeHashAfter = createHash("sha256").update(Buffer.from(await Bun.file(sourcePath).arrayBuffer())).digest("hex");
+    const postRequestMetrics = instrumentation.getLmuOpponentIndexInstrumentation();
+    const { iterateSessionCaptureRecordsFromSource } = await import("@raceiq/backend-core/session-capture/source-loader");
+    let playerLapFramesRead = 0;
+    for await (const record of iterateSessionCaptureRecordsFromSource(replaySource, { strict: true })) {
+      if (record.kind !== "frame" || record.offset < replaySource.rawByteOffset) continue;
+      if (++playerLapFramesRead > replaySource.rawFrameCount) break;
+    }
+    const playerLapReadFrameBound = instrumentation.getLmuOpponentIndexInstrumentation().sourceFramesScanned - postRequestMetrics.sourceFramesScanned;
     process.stdout.write("__E5_RECOVERED__" + JSON.stringify({
       lapId, sourcePath, firstReconcile, secondReconcile,
       firstState: firstStatus.indexState, secondState: secondStatus.indexState,
       firstPublicationPath: firstStatus.publicationPath,
       secondPublicationPath: secondStatus.publicationPath,
       catalog: { status: firstResponse.status, body: firstCatalog },
-      firstMetrics, secondMetrics, selectedReplay: { status: selectedReplayResponse.status, body: selectedReplay },
+      firstMetrics, secondMetrics, replayMetrics, selectedReplay: { status: selectedReplayResponse.status, body: selectedReplay },
       comparison: { status: comparisonResponse.status, body: comparison },
-      nativeHashBefore, nativeHashAfter, postRequestMetrics: instrumentation.getLmuOpponentIndexInstrumentation(),
+      nativeHashBefore, nativeHashAfter, playerLapReadFrameBound, replayMetrics, postRequestMetrics,
     }) + "\n");
   }
 
@@ -349,9 +362,10 @@ test("LMU opponent restart repairs interrupted staging/publication and exposes f
       catalog: { status: number; body: { indexState: string; sourceRevision: string; sessions: unknown[]; laps: { opponentLapId: string }[] } };
       firstMetrics: { sourceFramesScanned: number; parserStatePrimes: number; indexSamplesMaterialized: number; blocksWritten: number; processCpuUserMicros: number; processCpuSystemMicros: number; peakProcessRssBytes: number };
       secondMetrics: { sourceFramesScanned: number; parserStatePrimes: number; indexSamplesMaterialized: number; blocksWritten: number };
+      replayMetrics: { sourceFramesScanned: number; fullPacketsMaterialized: number };
       selectedReplay: { status: number; body: { envelopes: { sequence: number; values: { semanticId: string; value: unknown }[] }[] } };
       comparison: { status: number; body: { opponent: { opponentLapId: string }; traces: { semanticId: string; opponent: unknown[] }[] } };
-      nativeHashBefore: string; nativeHashAfter: string;
+      nativeHashBefore: string; nativeHashAfter: string; playerLapReadFrameBound: number;
       postRequestMetrics: {
         sourceFramesScanned: number; parserStatePrimes: number; indexSamplesMaterialized: number;
         fullPacketsMaterialized: number; blocksWritten: number;
@@ -385,7 +399,12 @@ test("LMU opponent restart repairs interrupted staging/publication and exposes f
     expect(recovered.comparison.body.traces.length).toBeGreaterThan(0);
     expect(recovered.comparison.body.traces.some((trace) => trace.opponent.length > 0)).toBe(true);
     expect(recovered.nativeHashAfter).toBe(recovered.nativeHashBefore);
-    expect(recovered.postRequestMetrics.sourceFramesScanned).toBe(recovered.secondMetrics.sourceFramesScanned);
+    // Comparison reads the player lap once from its source; the opponent side must come from the published index.
+    expect(recovered.replayMetrics.sourceFramesScanned).toBe(recovered.secondMetrics.sourceFramesScanned);
+    expect(recovered.replayMetrics.fullPacketsMaterialized).toBe(0);
+    const requestFramesScanned = recovered.postRequestMetrics.sourceFramesScanned - recovered.secondMetrics.sourceFramesScanned;
+    expect(requestFramesScanned).toBeGreaterThan(0);
+    expect(requestFramesScanned).toBeLessThanOrEqual(recovered.playerLapReadFrameBound);
     expect(recovered.postRequestMetrics).toMatchObject({
       parserStatePrimes: recovered.secondMetrics.parserStatePrimes,
       indexSamplesMaterialized: recovered.secondMetrics.indexSamplesMaterialized,
@@ -439,8 +458,9 @@ test("LMU opponent restart repairs interrupted staging/publication and exposes f
       indexState: "ready", publicationPath: originalPublicationPath, catalog: { body: { indexState: "ready" } },
     });
 
+    // An index published before the compressed-block format: same content, schema version 1.
     const incompatible = JSON.parse(readFileSync(originalPublicationPath, "utf8")) as Record<string, unknown>;
-    incompatible.algorithmVersion = 1;
+    incompatible.schemaVersion = 1;
     writeFileSync(originalPublicationPath, JSON.stringify(incompatible));
     child = startChild(dataDir, "inspect-identity", staging.lapId);
     const obsoletePublication = parseLine<{
@@ -488,6 +508,10 @@ test("LMU opponent restart repairs interrupted staging/publication and exposes f
     expect(repairedVersion.firstPublicationPath).not.toBe(originalPublicationPath);
     expect((JSON.parse(readFileSync(repairedVersion.firstPublicationPath!, "utf8")) as { algorithmVersion: number }).algorithmVersion).toBe(3);
     expect(repairedVersion.firstMetrics.sourceFramesScanned).toBeGreaterThan(0);
+    // Upgrading deletes the obsolete publication; only the rebuilt one remains.
+    expect(existsSync(dirname(originalPublicationPath))).toBe(false);
+    expect(readdirSync(indexRoot).filter((entry) => entry.startsWith("publication-")))
+      .toEqual([basename(dirname(repairedVersion.firstPublicationPath!))]);
 
     rmSync(indexRoot, { recursive: true, force: true });
     writeFileSync(indexRoot, "unwritable opponent index root");

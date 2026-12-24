@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import {
   assertDirectToSimplifiedCompatibilityReviews,
@@ -7,8 +8,14 @@ import {
   isTelemetryEnumValue,
   KNOWN_GAME_IDS,
   TELEMETRY_CATALOG,
-  TELEMETRY_CATALOG_VERSION,
 } from "../../support/telemetry/catalog";
+
+const { sourceHashes } = JSON.parse(
+  readFileSync(
+    new URL("../../../../../packages/shared/telemetry/catalog/generated/telemetry-catalog.provenance.json", import.meta.url),
+    "utf8",
+  ),
+) as { generatorSourceHash: string; sourceHashes: Record<string, string> };
 
 describe("semantic telemetry catalog contracts", () => {
   test("enforces resolver-ready value and mapping compatibility contracts", () => {
@@ -63,9 +70,7 @@ describe("semantic telemetry catalog contracts", () => {
           "artifact",
           "origin",
         ]);
-        expect(
-          TELEMETRY_CATALOG.metadata.sourceHashes[mapping.provenance.artifact],
-        ).toMatch(/^[a-f0-9]{64}$/);
+        expect(sourceHashes[mapping.provenance.artifact]).toMatch(/^[a-f0-9]{64}$/);
         expect(Array.isArray(mapping.limitations)).toBe(true);
         if (mapping.kind === "direct") {
           expect(mapping.nativeUnit).toBe(variable.canonicalUnit);
@@ -75,7 +80,7 @@ describe("semantic telemetry catalog contracts", () => {
         expect(mapping.normalization?.length).toBeGreaterThan(0);
         expect(mapping.execution).toMatchObject({
           deterministic: true,
-          version: TELEMETRY_CATALOG_VERSION,
+          version: "1",
         });
         expect(mapping.execution?.declaredInputs.length).toBeGreaterThan(0);
         expect(mapping.execution?.codeHash).toMatch(/^[a-f0-9]{64}$/);
@@ -98,7 +103,7 @@ describe("semantic telemetry catalog contracts", () => {
         mapping.kind === "unavailable" ? [] : [mapping.provenance.artifact],
       ),
     );
-    expect(Object.keys(TELEMETRY_CATALOG.metadata.sourceHashes).sort()).toEqual(
+    expect(Object.keys(sourceHashes).sort()).toEqual(
       [...new Set(mappingArtifacts)].sort(),
     );
     const setupProjection =
@@ -108,7 +113,7 @@ describe("semantic telemetry catalog contracts", () => {
     }
     expect(setupProjection.provenance).toEqual({
       origin: "projection",
-      artifact: "shared/racing/setups/schema.ts",
+      artifact: "packages/shared/racing/setups/schema.ts",
     });
     const sectorDerivation =
       getTelemetryVariable("timing.sector.current-index").games["fm-2023"];
@@ -206,11 +211,6 @@ describe("semantic telemetry catalog contracts", () => {
       ),
     ).toBe(false);
     expect(
-      TELEMETRY_CATALOG.variables.some(
-        (variable) => String(variable.id) === "tires.cold-pressure",
-      ),
-    ).toBe(false);
-    expect(
       TELEMETRY_CATALOG.variables
         .map((variable) => String(variable.id))
         .filter((id) => /-(?:fl|fr|rl|rr)-2$/.test(id)),
@@ -224,7 +224,10 @@ describe("semantic telemetry catalog contracts", () => {
     const lapFraction = getTelemetryVariable("timing.lap-fraction");
     expect(lapFraction.canonicalUnit).toBe("fraction");
     expect(lapFraction.games["f1-2025"].kind).toBe("derived");
-    expect(lapFraction.games["ac-evo"].kind).toBe("derived");
+    expect(lapFraction.games["ac-evo"]).toMatchObject({
+      kind: "direct",
+      sources: ["acc.acEvo.normalizedCarPosition"],
+    });
     expect(lapFraction.games.iracing).toMatchObject({
       kind: "normalized",
       sources: ["iracing.lapDistancePct", "iRacing.LapDistPct"],
@@ -304,9 +307,6 @@ describe("semantic telemetry catalog contracts", () => {
       "race.team-incident-count",
     );
     expect(sourceSemantics.get("IsOnTrack")).toBe("race.is-race-on");
-    expect(sourceSemantics.get("LFcoldPressure")).toBe(
-      "tires.tire-pressure",
-    );
     expect(sourceSemantics.get("CarIdxFastRepairsUsed")).toBe(
       "race.competitor.fast-repairs-used",
     );

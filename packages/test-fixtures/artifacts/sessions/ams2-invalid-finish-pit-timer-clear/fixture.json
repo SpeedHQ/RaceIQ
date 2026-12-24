@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "gameId": "ams2",
+  "rawHeader": "414d5332444d503101000000f4720000",
+  "rawFraming": "length-dump",
+  "rawSha256": "c61418b72751ba0b76bf1dfa55d8e2947493465b87a22d8d439e636cf2487285",
+  "file": "ams2-invalid-finish-pit-timer-clear.bin.gz",
+  "parts": 1,
+  "frameCount": 29428
+}

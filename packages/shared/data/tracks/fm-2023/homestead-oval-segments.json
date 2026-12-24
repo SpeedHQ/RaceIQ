@@ -1,0 +1,29 @@
+{
+  "segments": [
+    {
+      "key": "s3",
+      "startFrac": 0,
+      "endFrac": 0.0831
+    },
+    {
+      "key": "t1-2",
+      "startFrac": 0.0831,
+      "endFrac": 0.3915
+    },
+    {
+      "key": "s1",
+      "startFrac": 0.3915,
+      "endFrac": 0.6126
+    },
+    {
+      "key": "t3-4",
+      "startFrac": 0.6126,
+      "endFrac": 0.882
+    },
+    {
+      "key": "s3",
+      "startFrac": 0.882,
+      "endFrac": 1
+    }
+  ]
+}

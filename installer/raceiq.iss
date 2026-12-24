@@ -106,14 +106,19 @@ Source: "..\dist\credstore.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "raceiq-launcher.vbs"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
-; Public contains only packaged assets; replace it completely on every install/upgrade.
-; User data lives under data and is intentionally preserved.
+; public, data and node_modules hold only packaged software files; replace them completely on every
+; install/upgrade so files removed from a release don't linger. User data lives in %APPDATA%\RaceIQ
+; (database, settings, logs, userdata) and is never touched by the installer.
 Type: filesandordirs; Name: "{app}\public\*"
+Type: filesandordirs; Name: "{app}\data\*"
+Type: filesandordirs; Name: "{app}\node_modules\*"
 
 [Registry]
-; Create startup entry on install (enabled by default)
+; Create startup entry on install (enabled by default). StartupApproved 02 = enabled, 03 = disabled
+; (Task Manager format, see packages/runtime-config/platform/launch-on-login.ts). Only create it when absent
+; so an upgrade keeps a choice the user made in RaceIQ or Task Manager.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "RaceIQ"; ValueData: """{app}\raceiq.exe"""; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"; ValueType: binary; ValueName: "RaceIQ"; ValueData: 03 00 00 00 00 00 00 00 00 00 00 00; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"; ValueType: binary; ValueName: "RaceIQ"; ValueData: 02 00 00 00 00 00 00 00 00 00 00 00; Flags: uninsdeletevalue createvalueifdoesntexist
 ; Register per-user URL activation; Windows quotes executable and URL as separate arguments.
 Root: HKCU; Subkey: "Software\Classes\raceiq"; ValueType: string; ValueData: "URL:RaceIQ Protocol"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\raceiq"; ValueName: "URL Protocol"; ValueType: string; ValueData: ""

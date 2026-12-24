@@ -1,49 +1,65 @@
 import type { MessagePort } from "node:worker_threads";
+import { memorySnapshot } from "./system-summary";
 import { recoverRecordingDirectoryMove } from "@raceiq/backend-core/session-capture/relocate-recordings";
 import { existsSync } from "node:fs";
+import { featureFlags } from "@raceiq/runtime-config/feature-flags";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { resolve } from "node:path";
-import { serverReleaseFeatures } from "@raceiq/backend-core/runtime/config/release-features";
-import { hydrateDiscoveredAcEvoCars } from "@raceiq/backend-core/db/discovered-cars";
+import { hydrateDiscoveredAcEvoCars, hydrateDiscoveredAcEvoTracks } from "@raceiq/backend-core/db/ac-evo-discovery";
 import { injectDiscoveredIRacingIdentity } from "@raceiq/game-iracing-metadata/index";
 import { injectDiscoveredAMS2Identity } from "@raceiq/game-ams2-metadata/index";
 import { injectDiscoveredLMUIdentity } from "@raceiq/game-lmu-metadata/index";
 import app from "../routes/index";
 import { initServerGameAdapters } from "../games/init";
-import { initDb, DB_PATH, client, readClient } from "@raceiq/backend-core/db/index";
-import { initializeOnlineFastestLapWinners } from "@raceiq/backend-core/db/online-fastest-lap-queries";
+import { getSessionIdHighWater } from "@raceiq/backend-core/db/session-queries";
+import { startGameProcessMonitor } from "@raceiq/backend-core/games/running-game";
+import { DB_PATH, client, readClient } from "@raceiq/db";
+import { initDb } from "@raceiq/db/init";
+import { initializeOnlineFastestLapWinners } from "@raceiq/db/online-fastest-lap-queries";
 import { recoverCloudLapImports } from "@raceiq/backend-core/session-capture/cloud-lap-import";
-import { listDiscoveredCars } from "@raceiq/backend-core/db/discovered-cars";
-import { hydrateDiscoveredAcEvoTracks, listDiscoveredTracks } from "@raceiq/backend-core/db/discovered-tracks";
+import { listDiscoveredCars } from "@raceiq/db/discovered-cars";
+import { listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
 import { setCacheMaxBytes } from "@raceiq/backend-core/db/telemetry-replay-storage";
-import { isFirstRun, loadSettings } from "@raceiq/backend-core/runtime/config/settings";
-import { setRecordingFrequencyHz } from "@raceiq/backend-core/runtime/config/recording-frequency";
+import { isFirstRun, loadSettings } from "@raceiq/runtime-config/settings";
+import { setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 import { wsManager, type WSData } from "@raceiq/backend-core/runtime/websocket-manager";
 import { setDumpOnlyTelemetryRouting } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { udpListener } from "./udp-listener";
-import { PUBLIC_DIR, ROOT_DIR, IS_COMPILED } from "@raceiq/backend-core/runtime/config/paths";
+import { PUBLIC_DIR, ROOT_DIR, IS_COMPILED } from "@raceiq/runtime-config/paths";
 import { getOnboardingOverride } from "@raceiq/backend-core/runtime/options";
 import { openFirstRunDashboard, preventMacSleep } from "@raceiq/backend-core/runtime/desktop";
 import { clearHttpPort, startHttpServer } from "./http-server";
 import { startNativeSourceSupervisor, type NativeSourceSupervisor } from "./native-sources";
+import { iracingCaptureManager } from "./iracing-capture";
 import { installShutdown } from "./shutdown";
+import { handleOverlayHostMessage, startOverlayHostChannel } from "@raceiq/overlays/server";
+import { applyDesktopWindowHostMessage } from "@raceiq/runtime-config/platform/desktop-window";
 import { startStartupWorker, type StartupWorkerHandle } from "./startup-worker";
 import { getOnlineService, startOnlineWorker, wakeOnlineWorker } from "../integrations/online";
 import { nativeBindingCandidateHost, startMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { OnlineTestPlatformError } from "../integrations/online-test-platform";
-import { startMaintenanceJobs, startSyncAndStaleSessionJobs } from "./startup-jobs";
+import { startMaintenanceJobs, startSyncAndSplitJobs } from "./startup-jobs";
 import { startClassificationMigrationWorker, type ClassificationMigrationWorkerHandle } from "@raceiq/backend-core/session-capture/classification-migration-worker";
 import { setDashboardPublicationNotifier } from "@raceiq/backend-core/db/dashboard-summary-queries";
 import { startTray } from "@raceiq/backend-core/runtime/platform/tray";
 import { initMotecTargets } from "../games/motec-init";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
+import { registerTrackSegmentsResolver } from "@raceiq/backend-core/live-strategy/segment-tracker";
+import { resolveTrackSegments } from "@raceiq/tracks-catalogue/server";
 import { notifyDriverProfileLap } from "../driver-profile/runner";
-import { DashboardAuth, setDashboardAuth } from "./dashboard-auth";
+import { DashboardAuth, setDashboardAuth } from "@raceiq/backend-core/runtime/dashboard-auth";
 import { configureHttpAccess, getHttpAccess } from "./http-access";
+import { interruptActiveStrategyStints, publishStrategyChanges, subscribeStrategyHistory } from "@raceiq/race-strategy-core/server";
 import { readDesktopHostOptions } from "./desktop-host";
+import { startDesktopUpdateChannel } from "@raceiq/backend-core/runtime/update/check";
 import { chatGptAccounts, directChatGptPilot } from "./chatgpt-subscription-runtime";
 import { getChatGptPricing } from "@raceiq/assistant/ai/chatgpt-chat-pricing";
+import { startEventLoopMonitor } from "./event-loop-monitor";
+import { setRacingLineBuildRunner } from "@raceiq/backend-core/racing-line/worker";
+import { buildRacingLineOnPool } from "@raceiq/lap-replay/server/racing-line-job";
 
+import { subscribe as subscribePipelineEvents } from "@raceiq/event-pipeline";
+import { liveEngineerTtsEngine, liveEngineerVoicePack } from "./live-engineer";
 export interface BootOptions {
   httpPort?: number;
   udpPort?: number;
@@ -66,14 +82,19 @@ function recordingGameIdFromArgs(args: readonly string[]): string | null {
 export async function bootServer(options: BootOptions = {}): Promise<RunningServer> {
   const desktop = readDesktopHostOptions();
   const upgradingAccess = !isFirstRun();
-  initGameAdapters(serverReleaseFeatures);
-  initServerGameAdapters(serverReleaseFeatures);
+  initGameAdapters(featureFlags().gt7);
+  initServerGameAdapters();
+  setRacingLineBuildRunner(buildRacingLineOnPool);
+  // E2E servers never attach to a real game (native sources are off too); polling
+  // `tasklist` every second per server saturates CPU when many lanes run in parallel.
+  if (process.env.RACEIQ_E2E !== "1") startGameProcessMonitor();
   initMotecTargets();
   registerDriverProfileLapNotifier(notifyDriverProfileLap);
+  registerTrackSegmentsResolver(async (gameId, trackIdentity) => (await resolveTrackSegments(trackIdentity, gameId)).segments);
   void getChatGptPricing("boot");
 
   const assetDir = IS_COMPILED ? PUBLIC_DIR
-    : directChatGptPilot && chatGptAccounts ? resolve(ROOT_DIR, "client", "dist") : null;
+    : directChatGptPilot && chatGptAccounts ? resolve(ROOT_DIR, "apps", "client", "dist") : null;
   const staticDir = assetDir && existsSync(resolve(assetDir, "index.html")) ? assetDir : null;
   if (staticDir) {
     console.log(`[Server] Serving static assets from ${staticDir}`);
@@ -97,6 +118,10 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   await initDb();
   while (!(await initializeOnlineFastestLapWinners(200)).complete) await Bun.sleep(0);
   await recoverCloudLapImports();
+  await interruptActiveStrategyStints();
+  subscribeStrategyHistory((event) => wsManager.broadcastNotification({ ...event }));
+  subscribePipelineEvents({ durable: true }, (event) => wsManager.broadcastNotification({ type: "pipeline-event", event }));
+  subscribePipelineEvents({}, (event) => wsManager.broadcastDevEvent(event));
   await recoverRecordingDirectoryMove();
   const auth = await DashboardAuth.create(client, DB_PATH, process.env, false, readClient, getOnlineService());
   await auth.initialize(upgradingAccess);
@@ -135,7 +160,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
     await mountStudioServer(app);
   }
 
-  if (!dumpMode) await startSyncAndStaleSessionJobs();
+  if (!dumpMode) await startSyncAndSplitJobs();
   const httpServer = startHttpServer({
     app,
     port: httpPort,
@@ -153,7 +178,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
     console.log(`[Server] HTTP/WS server listening on http://${host.includes(":") ? `[${host}]` : host}:${boundHttpPort}`);
   }
 
-  if (recordingGameId === "fm-2023" || recordingGameId === "f1-2025") {
+  if (recordingGameId === "fm-2023" || recordingGameId === "f1-2025" || recordingGameId === "lmu") {
     udpListener.setRecordingGameId(recordingGameId);
   }
   udpListener.setDumpOnly(dumpMode);
@@ -162,11 +187,18 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   let startupWorker: StartupWorkerHandle | null = null;
   let onlineWorker: { stop(): Promise<void> } | null = null;
   let classificationWorker: ClassificationMigrationWorkerHandle | null = null;
-  installShutdown({
+  let stopLiveEngineerVoicePackChecks: (() => void) | null = null;
+  const stopEventLoopMonitor = startEventLoopMonitor();
+  const requestShutdown = installShutdown({
     getNativeSources: () => nativeSources,
     getStartupWorker: () => startupWorker,
     getOnlineWorker: () => onlineWorker,
     stopClassificationMigrationWorker: () => classificationWorker?.stop(),
+    stopLiveEngineerVoicePackChecks: () => {
+      stopLiveEngineerVoicePackChecks?.();
+      liveEngineerTtsEngine.stop();
+    },
+    stopEventLoopMonitor,
     clearDashboardPublicationNotifications: () => {
       setDashboardPublicationNotifier(null);
       wsManager.clearDashboardUpdateNotification();
@@ -175,12 +207,17 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   const notifyPublication = () => { wsManager.notifyDashboardUpdated(); wakeOnlineWorker(); };
   setDashboardPublicationNotifier(notifyPublication);
   if (!dumpMode) {
+    // Fence startup cleanup before telemetry listeners accept live sessions.
+    const startupSessionIdHighWater = await getSessionIdHighWater();
     startupWorker = startStartupWorker(
       notifyPublication,
       (reprocessed) => { wsManager.broadcastNotification({ type: "lap-reprocessed", ...reprocessed }); },
+      (event) => publishStrategyChanges([event]),
       () => wsManager.setStaleSessionsNotification(null),
       options.testDependencies?.workerPort,
+      startupSessionIdHighWater,
     );
+    stopLiveEngineerVoicePackChecks = liveEngineerVoicePack.startAutomaticChecks();
   }
   startMaintenanceTasks();
 
@@ -188,7 +225,8 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   setDumpOnlyTelemetryRouting(dumpMode);
   let udpListening = false;
   try {
-    await udpListener.start(udpPort);
+    // E2E launches uniquely named binaries; a wildcard bind would raise a firewall prompt for each one.
+    await udpListener.start(udpPort, process.env.RACEIQ_E2E === "1" ? "127.0.0.1" : undefined);
     udpListening = true;
   } catch (error) {
     console.error(`[UDP] Unable to listen on port ${udpPort}; recording processing remains available:`, error);
@@ -198,6 +236,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   catch(cause) { console.error("[OnlineWorker] Unavailable; local recording remains active",cause instanceof OnlineTestPlatformError?cause.reason:"startup_failed"); }
 
   nativeSources = startNativeSourceSupervisor(recordingGameId, dumpMode);
+  if (!dumpMode && loadSettings().iracingCaptureEnabled) await iracingCaptureManager.connect(true);
   classificationWorker = dumpMode ? null : startClassificationMigrationWorker({ resetInterrupted: true });
   const trayCandidates = httpAccess.hosts
     .map((host) => host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host)
@@ -213,11 +252,15 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
 
   if (!dumpMode) startMaintenanceJobs();
 
-  console.log("[Server] RaceIQ Server is ready!");
+  console.log(`[Server] RaceIQ Server is ready! (${memorySnapshot()})`);
   if (desktop) {
     // Unadorned machine-readable stdout, independent of diagnostic log formatting.
     process.stdout.write(`${JSON.stringify({ type: "raceiq-ready", protocolVersion: 1, url: `http://${desktop.hostname}:${boundHttpPort}`, udpPort, udpListening })}\n`);
+    startDesktopUpdateChannel(() => requestShutdown("SIGTERM"), (message) => {
+      if (!applyDesktopWindowHostMessage(message)) handleOverlayHostMessage(message);
+    });
   }
+  startOverlayHostChannel();
   process.send?.({ type: "shutdown-ready" });
 
   return { httpServer, httpPort: boundHttpPort, udpPort, dashboardUrl: trayUrl };

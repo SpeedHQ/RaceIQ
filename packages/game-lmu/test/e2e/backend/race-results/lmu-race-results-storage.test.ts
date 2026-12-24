@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { insertSession } from "@raceiq/backend-core/db/session-queries";
-import { db } from "@raceiq/backend-core/db/index";
-import { laps } from "@raceiq/backend-core/db/schema";
-import { upsertSessionResult } from "@raceiq/backend-core/db/session-result-queries";
+import { db } from "@raceiq/db";
+import { laps } from "@raceiq/db/schema";
+import { upsertSessionResult } from "@raceiq/db/session-result-queries";
 import { evidence, provenance } from "@raceiq/backend/test-support/race-results";
   test("LMU in-pits event at lap start does not override detected out-lap", async () => {
     const sessionId = await insertSession("lmu-car", "lmu-track", "lmu", "race");

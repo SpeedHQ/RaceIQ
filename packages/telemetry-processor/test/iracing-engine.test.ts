@@ -128,6 +128,18 @@ describe("IRacingDetectorEngine", () => {
     expect(invalid.engine.getDebugState().iracingDeferredPackets).toBe(0);
   });
 
+  test("flush does not time a lap with the previous lap's stale LastLap", async () => {
+    const h = harness();
+    h.engine.expectCompleteLapStart();
+    h.engine.observeSourceRecord(1, 2, 0);
+    await h.engine.feed(packet(16, 72.405, 0), 1, 0);
+    h.engine.observeSourceRecord(2, 3, 1);
+    await h.engine.feed(packet(17, 72.405, 0), 2, 1);
+    await h.engine.flushIncompleteLap();
+    expect(h.fed.map(({ packet: p, offset }) => [p.LapNumber, offset])).toEqual([[16, 1]]);
+    expect(h.engine.getDebugState().iracingDeferredPackets).toBe(0);
+  });
+
   test("finalizes once after deferred lap becomes stale and resets for a new session", async () => {
     const h = harness();
     h.engine.expectCompleteLapStart();

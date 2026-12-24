@@ -1,4 +1,4 @@
-import { client } from "@raceiq/backend-core/db/index";
+import { client } from "@raceiq/db";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { SessionRecap } from "@raceiq/shared/racing/sessions/types";
 type Row = Record<string, unknown>;

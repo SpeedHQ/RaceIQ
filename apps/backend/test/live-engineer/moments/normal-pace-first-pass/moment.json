@@ -1,0 +1,14 @@
+{
+  "game": "ac-evo",
+  "session": "2026-12-22T18-37-13-728Z-03402ed8-a5b5-49c8-99d8-ddb6c09acb6b",
+  "startMs": 1797964633493,
+  "slices": [
+    {
+      "file": "normal-pace-first-pass-47-53.capture.gz",
+      "sha256": "b50957e67df9c1bdbc184da2b8e58f8b4ba450462161fa23c84bbec4ae84d563",
+      "source": "ebd08803-be05-4514-8e29-311bc419f031.bin",
+      "byteStart": 5927421,
+      "byteEnd": 7211749
+    }
+  ]
+}

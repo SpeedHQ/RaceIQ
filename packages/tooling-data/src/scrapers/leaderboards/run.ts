@@ -6,7 +6,7 @@ import { runPool } from "../../lib/pool";
 
 const TRACK_SLUGS = ["australia", "china", "japan", "bahrain", "saudi_arabia", "miami", "imola", "monaco", "spain", "canada", "austria", "silverstone", "spa", "hungary", "netherlands", "monza", "azerbaijan", "singapore", "usa", "mexico", "brazil", "las_vegas", "qatar", "abudhabi"];
 const F1LAPS = "https://www.f1laps.com";
-const OUT_DIR = resolve(ROOT_DIR, "shared/data/tunes/f1-25/f1laps");
+const OUT_DIR = resolve(ROOT_DIR, "packages/shared/data/tunes/f1-25/f1laps");
 const HEADERS = { "User-Agent": "RaceIQ-LeaderboardScraper/1.0" };
 export interface LeaderboardEntry { rank: number; date: string; lapTime: string; player: string; team: string; sessionType: string; }
 export function parseLeaderboard(html: string): LeaderboardEntry[] {

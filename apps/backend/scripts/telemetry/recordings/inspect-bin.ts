@@ -13,7 +13,6 @@ import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { isGzip, gunzipIfNeeded } from "@raceiq/tooling-data/lib/compression";
 import { initServerGameAdapters } from "../../../src/games/init";
-import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
 import {
   importSessionBin,
   detectGameIdFromBuffer,
@@ -33,7 +32,7 @@ if (!path) {
   process.exit(1);
 }
 
-initServerGameAdapters(developmentReleaseFeatures);
+initServerGameAdapters();
 
 // ── Stage 1: header ──────────────────────────────────────────────
 const raw = readFileSync(path);

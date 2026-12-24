@@ -25,7 +25,7 @@ for (const p of packets) {
   csvRows.push(headers.map((h) => (p as unknown as Record<string, unknown>)[h] ?? 0).join(","));
 }
 
-const outPath = resolve(ROOT_DIR, "client/public/demo-lap.csv");
+const outPath = resolve(ROOT_DIR, "apps/client/public/demo-lap.csv");
 await Bun.write(outPath, csvRows.join("\n"));
 const stats = Bun.file(outPath);
 console.log(`Wrote ${packets.length} packets to ${outPath} (${((await stats.arrayBuffer()).byteLength / 1024).toFixed(0)} KB)`);

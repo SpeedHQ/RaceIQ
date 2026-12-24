@@ -14,14 +14,14 @@ event counting**, not for traces (section 3 vs 4), and our current format is
 carrying an easy **~29% of raw bytes** in repeated graphics pages plus a
 further curated per-channel-rate saving that we are not taking (section 6).
 
-Measured against `test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz`
+Measured against `packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz`
 (AC Evo, Porsche 992 GT3 R Rennsport at Brands Hatch, two complete laps) and
 `2.16.967_Spa_AMGEVO_MoTeC` (Mercedes AMG GT3 Evo at Spa, 137.2 s stint,
 55 channels). Locked in by `apps/backend/test/telemetry/telemetry-fidelity.test.ts`.
 
 ## 1. We are not capturing at 100 Hz, and a third of each frame is a re-read
 
-`server/games/kunos/triplet-assembler.ts` polls shared memory on a `setInterval`
+`packages/backend-core/games/kunos/triplet-assembler.ts` polls shared memory on a `setInterval`
 of `1000 / 100` (10 ms) and emits a triplet on **every poll — no dedupe, no
 gating on page change**. So the intended rate is 100 Hz. What lands on disk is
 not:
@@ -70,7 +70,7 @@ Two consequences the earlier draft missed:
   moves 10.07 ms to 10.00 ms — it corrects drift, not granularity.) The fix is
   to raise the process timer resolution via `bun:ffi` on `winmm.dll`, paired
   with `timeEndPeriod` on shutdown. We already `dlopen` `kernel32.dll` under a
-  Windows guard in `server/games/kunos/buffered-memory-reader.ts:147`, so there is
+  Windows guard in `packages/backend-core/games/kunos/buffered-memory-reader.ts:147`, so there is
   precedent and no new dependency.
 - **`triplet-assembler.ts` is not the only clamped timer.** The reader beneath
   it runs `setInterval(1000 / 300)` for physics and `setInterval(1000 / 60)` for
@@ -82,7 +82,7 @@ Two consequences the earlier draft missed:
 
 ### Status: fixed
 
-`server/games/shared/win-timer-resolution.ts` raises the process timer
+`packages/backend-core/games/shared/win-timer-resolution.ts` raises the process timer
 resolution via `timeBeginPeriod` on `winmm.dll`, clamped to the platform floor
 reported by `timeGetDevCaps`. Both shared-memory readers
 (`packages/game-acc/src/shared-memory.ts`, `packages/game-ac-evo/src/shared-memory.ts`)
@@ -100,7 +100,7 @@ what was granted. Trust the assembler's `pollIntervalMs` metrics
 (`ACC_METRICS=1`) for live capture truth.
 
 It is *not* the pipeline's packet-rate filter — that is a floor guard that
-discards sessions below 30 Hz (`server/lap-detection/detector.ts:171`), not a decimator.
+discards sessions below 30 Hz (`packages/backend-core/lap-detection/detector.ts:171`), not a decimator.
 
 Worth stating plainly, because it reframes section 2: **the sim publishes physics
 at 336 Hz** — above MoTeC's 200 Hz tier — and we discard 81% of it to a timer
@@ -286,4 +286,4 @@ widening.
 
 - [Telemetry recording](../architecture/telemetry-recording.md)
 - [Telemetry reference](../reference/telemetry.md)
-- [Generated telemetry catalog](../../shared/telemetry/catalog/generated/TELEMETRY_CATALOG.md)
+- [Generated telemetry catalog](../../packages/shared/telemetry/catalog/generated/TELEMETRY_CATALOG.md)

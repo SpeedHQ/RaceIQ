@@ -1,12 +1,14 @@
 import { resolve } from "node:path";
-import type { ServerGameAdapter } from "@raceiq/backend-core/games/types";
+import { accTrackGeometry } from "./track-geometry";
+import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { accAdapter } from "@raceiq/game-acc-metadata/index";
 import { getAccCarName } from "@raceiq/game-acc-metadata/racing/cars/acc"
 import { getAccTrackName, getAccSharedTrackName, getAccTrackByName, getAccTrackBySetupFolder } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc"
 import { LapDetectorAcc } from "./lap-detector"
-import { renderAnalystSchemaForPrompt } from "@raceiq/backend-core/ai/schemas";
-import { buildKunosAiContext } from "@raceiq/backend-core/games/kunos/ai-context";
+import { ACC_LAP_DETECTOR_POLICY } from "./lap-policy"
+import { renderAnalystSchemaForPrompt } from "@raceiq/game-sdk/ai/schemas";
+import { buildKunosAiContext } from "@raceiq/game-kunos/ai-context";
 
 import { accParser } from "./game-parser";
 const ACC_SYSTEM_PROMPT = `You are an expert GT racing engineer and data analyst specializing in Assetto Corsa Competizione.
@@ -45,6 +47,8 @@ export const accServerAdapter: ServerGameAdapter = {
   parserStateIsFrameLocal: true,
   ...accAdapter,
 
+  trackGeometry: accTrackGeometry,
+
   runtime: {
     pit: {
       seedFuelFromHistory: true,
@@ -52,7 +56,6 @@ export const accServerAdapter: ServerGameAdapter = {
       useDistanceBasedWearCurves: true,
     },
     bestLapFromSession: true,
-    normSuspensionTravelMm: { min: 0, max: 50 },
   },
 
   processNames: ["acc.exe", "acs2.exe", "AC2-Win64-Shipping.exe"],
@@ -92,6 +95,7 @@ export const accServerAdapter: ServerGameAdapter = {
     accParser.primeParserState(buf, state as never);
   },
   createParserState: accParser.createParserState,
+  lapPolicy: ACC_LAP_DETECTOR_POLICY,
   createLapDetector: (opts) => new LapDetectorAcc(opts),
 
   aiSystemPrompt: ACC_SYSTEM_PROMPT,

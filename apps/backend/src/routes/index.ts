@@ -1,12 +1,13 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { errorLogger } from "@raceiq/backend-core/runtime/logger";
-import { IS_DEV, IS_E2E } from "@raceiq/backend-core/runtime/config/env";
-import { getHttpAccess, isTrustedLocalRequest } from "../runtime/http-access";
+import { IS_DEV, IS_E2E } from "@raceiq/runtime-config/env";
+import { getHttpAccess, hasDirectLocalAiAccess, isTrustedLocalRequest } from "../runtime/http-access";
+import { udpListener } from "../runtime/udp-listener";
 import { chatGptAccounts } from "../runtime/chatgpt-subscription-runtime";
 import { readCodexUsage } from "@raceiq/assistant/ai/codex-usage";
 
-import { settingsRoutes } from "./settings-routes";
+import { createSettingsRoutes } from "@raceiq/settings/server";
 import { authRoutes } from "./auth-routes";
 import { createChatGptSubscriptionRoutes } from "./chatgpt-subscription-routes";
 import { lapRoutes } from "./laps/index";
@@ -18,10 +19,17 @@ import { isSessionIdentityInCatalog } from "../games/session-identity";
 import { trackRoutes } from "@raceiq/tracks-catalogue/server";
 import { accCarRoutes, acEvoCarRoutes } from "@raceiq/cars-catalogue/server";
 import { carRoutes } from "./catalogue-cars";
-import { tuneRoutes } from "./tune-routes";
+import { createSetupsRoutes } from "@raceiq/setups/server";
+import { tuneChatRoutes } from "./tune-chat-routes";
+import { getSetupsBaseDir, resolveGuardedSetupFile } from "../setups/file-guard";
+import { captureF1SetupFromLaps } from "../experiments/setup-lineage";
+import { loadArmComparison } from "../experiments/comparison/load";
+import { selectCleanLaps } from "../experiments/lap-evidence/selection";
+import { resolveLapCorners } from "../tracks/corner-resolution";
 import { accRoutes } from "./games/acc";
 import { acEvoRoutes } from "./games/ac-evo";
 import { f125Routes } from "./games/f1-2025";
+import { iracingRoutes } from "./games/iracing";
 import { miscRoutes } from "./system/index";
 import { cacheRoutes } from "./cache-routes";
 import { devRoutes } from "./dev/index";
@@ -29,10 +37,16 @@ import { createOnlineApplicationRoutes } from "@raceiq/online/server/routes";
 import { getOnlineService } from "../integrations/online";
 import { dashboardRoutes } from "./dashboard-routes";
 import { cloudLapImportRoutes } from "./cloud-lap-import-routes";
+import { liveEngineerEngineRoutes, liveEngineerRadioRoutes, liveEngineerTtsRoutes, liveEngineerVoicePack, liveEngineerVoiceRoutes, liveEngineerVoicePackRoutes } from "../runtime/live-engineer";
+import { fuelCalculatorRoutes } from "./fuel-calculator-routes";
+import { overlaysHostRoutes, overlaysLayoutRoutes, overlaysPresetsRoutes } from "@raceiq/overlays/server";
 
 const onlineService = getOnlineService();
 const onlineRoutes = createOnlineApplicationRoutes(onlineService, onlineService, { isDev: IS_DEV, serverPort: Number(process.env.SERVER_PORT) || 3117 });
 
+import { eventRoutes } from "@raceiq/event-pipeline/routes";
+import { racePlanRoutes } from "@raceiq/race-strategy-core/server";
+import { racePlanChatRoutes } from "./race-plan-chat-routes";
 const app = new Hono()
   .use("/*", async (c, next) => {
     const httpAccess = getHttpAccess();
@@ -59,18 +73,32 @@ const app = new Hono()
     service: chatGptAccounts,
     ...(chatGptAccounts ? { codexUsage: readCodexUsage } : {}),
   }))
-  .route("/", settingsRoutes)
+  .route("/", createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLocalRequest, hasDirectLocalAiAccess, checkAutomaticLiveEngineerVoicePackUpdate: () => liveEngineerVoicePack.checkAutomatic() }))
+  .route("/", liveEngineerVoicePackRoutes)
+  .route("/", liveEngineerEngineRoutes)
+  .route("/", liveEngineerRadioRoutes)
+  .route("/", liveEngineerTtsRoutes)
+  .route("/", liveEngineerVoiceRoutes)
+  .route("/", overlaysLayoutRoutes)
+  .route("/", overlaysPresetsRoutes)
+  .route("/", overlaysHostRoutes)
+  .route("/", fuelCalculatorRoutes)
   .route("/", lapRoutes)
   .route("/", driverRoutes)
   .route("/", chatsRoutes)
   .route("/", chatRunRoutes)
   .route("/", dashboardRoutes)
+  .route("/", racePlanChatRoutes)
+  .route("/", racePlanRoutes)
+  .route("/", eventRoutes)
   .route("/", createSessionRoutes(isSessionIdentityInCatalog))
   .route("/", trackRoutes)
   .route("/", carRoutes)
-  .route("/", tuneRoutes)
+  .route("/", createSetupsRoutes({ getSetupsBaseDir, resolveGuardedSetupFile, captureF1SetupFromLaps, loadArmComparison, selectCleanLaps, resolveLapCorners }))
+  .route("/", tuneChatRoutes)
   .route("/", accCarRoutes)
   .route("/", accRoutes)
+  .route("/", iracingRoutes)
   .route("/", acEvoCarRoutes)
   .route("/", acEvoRoutes)
   .route("/", f125Routes)

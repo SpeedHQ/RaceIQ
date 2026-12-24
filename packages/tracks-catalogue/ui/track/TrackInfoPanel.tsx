@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useTracksCatalogueHost } from "../host";
 import type { GameId } from "@raceiq/shared/games/ids";
+import { formatTrackLengthKm } from "./format-track-length";
 import type { TrackInfo as TrackInfoType, TrackSectors } from "../../contracts/types";
 
 /**
@@ -102,7 +103,7 @@ export function TrackInfoPanel({
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-2 @3xl/workspace:grid-cols-3">
-        <Stat label={m.trackinfo_length()} value={track.lengthKm > 0 ? `${track.lengthKm} km` : "—"} />
+        <Stat label={m.trackinfo_length()} value={track.lengthKm > 0 ? `${formatTrackLengthKm(track.lengthKm, gameId)} km` : "—"} />
         <Stat
           label={m.trackinfo_turns()}
           value={displayedTurnCount > 0 ? String(displayedTurnCount) : "—"}

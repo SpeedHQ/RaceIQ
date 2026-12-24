@@ -1,6 +1,6 @@
-import type { RecordingGameSupport } from "@raceiq/backend-core/test-support/recordings/parse-dump";
+import type { RecordingGameSupport } from "@raceiq/test-support/recordings/parse-dump";
 import { forzaServerAdapter } from "../../src/index";
-import { readUdpDump } from "@raceiq/backend-core/test-support/recordings/udp";
+import { readUdpDump } from "@raceiq/test-support/recordings/udp";
 
 export const fmRecordingSupport: RecordingGameSupport = {
   adapter: forzaServerAdapter,

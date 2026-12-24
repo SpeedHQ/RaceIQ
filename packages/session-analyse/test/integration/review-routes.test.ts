@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
 import { createSessionAnalyseRoutes } from "@raceiq/session-analyse/server";
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
-import { db } from "@raceiq/backend-core/db/index";
-import { sessionCaptureSplitJobs } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { sessionCaptureSplitJobs } from "@raceiq/db/schema";
 import { cacheDelete, cacheSet } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { deleteSession, insertSession, updateSessionRawFile } from "@raceiq/backend-core/db/session-queries";
 import { eq } from "drizzle-orm";
@@ -90,10 +90,11 @@ test("review line-spread validates lap ownership before processing readiness and
 test("review line-spread fallback handles empty, insufficient, and non-resampleable telemetry", async () => {
   const sessionId = await insertSession("10", "20", "acc");
   sessions.push(sessionId);
+  await updateSessionRawFile(sessionId, "/virtual/review-line-spread.bin", "test");
   const empty = await insertLap(sessionId, 1, 61, true, null, 0, null, null, null, null, null);
-  const short = await insertLap(sessionId, 2, 62, true, null, 0, null, null, null, null, null);
-  const noDistance = await insertLap(sessionId, 3, 63, true, null, 0, null, null, null, null, null);
-  const moving = await insertLap(sessionId, 4, 64, true, null, 0, null, null, null, null, null);
+  const short = await insertLap(sessionId, 2, 62, true, 12, 29, null, null, null, null, null);
+  const noDistance = await insertLap(sessionId, 3, 63, true, 41, 30, null, null, null, null, null);
+  const moving = await insertLap(sessionId, 4, 64, true, 71, 30, null, null, null, null, null);
   cachedLaps.push(short, noDistance, moving);
   const makePackets = (count: number, movingDistance: boolean) => Array.from({ length: count }, (_, index) => packet("acc", {
     DistanceTraveled: movingDistance ? index : 0,
@@ -112,4 +113,70 @@ test("review line-spread fallback handles empty, insufficient, and non-resamplea
   expect(await shortResponse.json()).toMatchObject({ fracs: [], spreadM: [], perCorner: [], consistencyScore: 0, overallSpreadM: 0, lapCount: 0 });
   const noTraceResponse = await routes.request(`/api/laps/review-line-spread?gameId=acc&sessionId=${sessionId}&lapIds=${noDistance},${moving}`);
   expect(await noTraceResponse.json()).toMatchObject({ fracs: [], spreadM: [], perCorner: [], consistencyScore: 0, overallSpreadM: 0, lapCount: 2 });
+});
+
+test("review route validates its query, prefers the session over track and car, and isolates games", async () => {
+  const sessionId = await insertSession("10", "30", "acc");
+  const otherGame = await insertSession("10", "30", "ac-evo");
+  sessions.push(sessionId, otherGame);
+  await updateSessionRawFile(sessionId, "review-validation.bin", "test");
+  await updateSessionRawFile(otherGame, "review-validation-evo.bin", "test");
+  await Promise.all([61, 59, 62].map((time, index) => insertLap(sessionId, index + 1, time, true, null, 0, null, null, null, null, null)));
+  await insertLap(otherGame, 1, 50, true, null, 0, null, null, null, null, null);
+  const ids = async (query: string) => ((await (await routes.request(`/api/laps/review?${query}`)).json()) as { id: number }[]).map((lap) => lap.id);
+
+  const review = await ids(`gameId=acc&sessionId=${sessionId}`);
+  expect(review).toHaveLength(3);
+  expect(await ids(`gameId=acc&sessionId=${sessionId}&trackId=missing-track&carId=missing-car`)).toEqual(review);
+  expect(await ids(`gameId=acc&sessionId=${sessionId}&limit=1`)).toEqual(review.slice(0, 1));
+  expect(await ids(`gameId=acc&sessionId=${sessionId}&limit=20`)).toEqual(review);
+  expect(await ids("gameId=acc&sessionId=999999999")).toEqual([]);
+  expect(await ids(`gameId=acc&sessionId=${otherGame}`)).toEqual([]);
+
+  for (const query of [
+    "sessionId=1",
+    "gameId=invalid",
+    "gameId=acc",
+    "gameId=acc&trackId=30",
+    "gameId=acc&sessionId=0",
+    `gameId=acc&sessionId=${sessionId}&limit=21`,
+    `gameId=acc&sessionId=${sessionId}&limit=0`,
+  ]) expect((await routes.request(`/api/laps/review?${query}`)).status, query).toBe(400);
+});
+
+test("review line-spread rejects malformed lap lists and laps of another game, and returns a compact trace for usable laps", async () => {
+  const sessionId = await insertSession("10", "31", "acc");
+  const otherGame = await insertSession("10", "31", "ac-evo");
+  sessions.push(sessionId, otherGame);
+  await updateSessionRawFile(sessionId, "/virtual/review-spread-success.bin", "test");
+  const first = await insertLap(sessionId, 1, 61, true, 11, 40, null, null, null, null, null);
+  const second = await insertLap(sessionId, 2, 62, true, 51, 40, null, null, null, null, null);
+  const foreign = await insertLap(otherGame, 1, 63, true, null, 0, null, null, null, null, null);
+  cachedLaps.push(first, second);
+  const makePackets = (offsetZ: number) => Array.from({ length: 40 }, (_, index) => packet("acc", {
+    DistanceTraveled: index * 10,
+    CurrentLap: index,
+    TimestampMS: index * 1_000,
+    PositionX: index * 10,
+    PositionZ: offsetZ,
+  }));
+  cacheSet(first, makePackets(0));
+  cacheSet(second, makePackets(2));
+  const spreadStatus = async (lapIds: string) => (await routes.request(`/api/laps/review-line-spread?gameId=acc&sessionId=${sessionId}&lapIds=${lapIds}`)).status;
+
+  expect(await spreadStatus(`${first},${first}`)).toBe(400);
+  expect(await spreadStatus("1,2,3,4,5,6")).toBe(400);
+  expect(await spreadStatus("0")).toBe(400);
+  expect(await spreadStatus("abc")).toBe(400);
+  expect(await spreadStatus("999999999")).toBe(400);
+  expect(await spreadStatus(String(foreign))).toBe(400);
+
+  const response = await routes.request(`/api/laps/review-line-spread?gameId=acc&sessionId=${sessionId}&lapIds=${first},${second}`);
+  expect(response.status).toBe(200);
+  const trace = await response.json() as Record<string, unknown> & { fracs: number[]; spreadM: number[] };
+  expect(trace.lapCount).toBe(2);
+  expect(trace.fracs.length).toBeGreaterThan(0);
+  expect(trace.spreadM).toHaveLength(trace.fracs.length);
+  expect(Array.isArray(trace.perCorner)).toBe(true);
+  expect(trace).not.toHaveProperty("lapLines");
 });

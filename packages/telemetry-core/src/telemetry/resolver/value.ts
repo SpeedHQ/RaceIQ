@@ -1,4 +1,4 @@
-import type { TelemetryVariableDefinition } from "@raceiq/shared/telemetry/catalog/contracts";
+import type { TelemetryStructuredValueSchema, TelemetryVariableDefinition } from "@raceiq/shared/telemetry/catalog/contracts";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { Mapping, NativeObject } from "./plan";
 
@@ -80,9 +80,31 @@ function indexedValue(value: unknown, index: number): unknown {
     : undefined;
 }
 
+function valueFieldLeaf(value: unknown): unknown {
+  if (value !== null && typeof value === "object" && !Array.isArray(value) && "value" in value) return value.value;
+  return value;
+}
+
+function structuredLeafAccepts(
+  schema: TelemetryStructuredValueSchema,
+  value: unknown,
+  allowNullEntries: boolean,
+): boolean {
+  if (value === null && allowNullEntries) return true;
+  if (schema.fields.length === 1 && schema.fields[0].id === "value") {
+    const field = schema.fields[0];
+    return primitiveAccepts(valueFieldLeaf(value), field.valueType, field.enumDomain);
+  }
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  return schema.fields.every((field) =>
+    primitiveAccepts(readPath(value, [field.id]), field.valueType, field.enumDomain),
+  );
+}
+
 function structuredValueAccepts(
   variable: TelemetryVariableDefinition,
   input: unknown,
+  allowNullEntries: boolean,
 ): boolean {
   const schema = variable.structuredSchema;
   if (!schema) return input !== null && typeof input === "object";
@@ -102,29 +124,7 @@ function structuredValueAccepts(
       return true;
     }
 
-    if (schema.fields.length === 1 && schema.fields[0].id === "value") {
-      const field = schema.fields[0];
-      let leaf = value;
-      if (
-        value !== null &&
-        typeof value === "object" &&
-        !Array.isArray(value) &&
-        "value" in value
-      ) {
-        leaf = value.value;
-      }
-      return primitiveAccepts(leaf, field.valueType, field.enumDomain);
-    }
-    if (value === null || typeof value !== "object" || Array.isArray(value)) {
-      return false;
-    }
-    return schema.fields.every((field) =>
-      primitiveAccepts(
-        readPath(value, [field.id]),
-        field.valueType,
-        field.enumDomain,
-      ),
-    );
+    return structuredLeafAccepts(schema, value, allowNullEntries);
   };
 
   return validate(input, 0);
@@ -145,9 +145,15 @@ function canonicalEnum(
     : INVALID_VALUE;
 }
 
+const SPARSE_COMPETITOR_ARRAYS: Record<string, true> = {
+  "motion.competitor.position-x": true, "motion.competitor.position-y": true, "motion.competitor.position-z": true,
+  "motion.competitor.speed": true, "motion.competitor.yaw": true, "race.competitor.in-pits": true,
+};
+
 export function canonicalValue(
   variable: TelemetryVariableDefinition,
   input: unknown,
+  allowNullEntries = false,
 ): unknown | typeof INVALID_VALUE {
   const expectsCollection =
     variable.shape === "per-wheel" ||
@@ -162,12 +168,18 @@ export function canonicalValue(
     return INVALID_VALUE;
   }
   if (variable.shape === "structured") {
-    return structuredValueAccepts(variable, input) ? input : INVALID_VALUE;
+    if (SPARSE_COMPETITOR_ARRAYS[variable.id] && Array.isArray(input)) {
+      for (let index = 0; index < input.length; index += 1) {
+        if (input[index] === undefined) input[index] = null;
+      }
+    }
+    return structuredValueAccepts(variable, input, allowNullEntries || SPARSE_COMPETITOR_ARRAYS[variable.id] === true) ? input : INVALID_VALUE;
   }
   if (Array.isArray(input)) {
     if (
       !cardinalityAccepts(input.length, variable.cardinality) ||
-      (variable.ordering !== undefined &&
+      (variable.shape !== "array" &&
+        variable.ordering !== undefined &&
         input.length !== variable.ordering.length)
     ) {
       return INVALID_VALUE;

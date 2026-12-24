@@ -3,7 +3,7 @@ import { beforeEach, test } from "bun:test";
 import type { DriverAttributionStint } from "@raceiq/shared/driver-attribution";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { DashboardCaptureObservation } from "@raceiq/backend-core/session-capture/dashboard-observation";
-import { NativeAttributionTracker, getNativeSourceClock, nativeDriverBindings, encodeNativeDriverBinding } from "@raceiq/backend-core/lap-detection/native-attribution";
+import { NativeAttributionTracker, getNativeSourceClock, nativeDriverBindings, encodeNativeDriverBinding } from "@raceiq/game-sdk/lap-detection/native-attribution";
 import { lmuDriverAttributionCapability } from "@raceiq/game-lmu-metadata/driver-attribution";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";

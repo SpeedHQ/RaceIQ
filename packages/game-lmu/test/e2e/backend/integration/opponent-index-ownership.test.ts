@@ -8,13 +8,16 @@ import { deleteLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 
 const SHUTDOWN_DRAIN_CHILD = String.raw`
-const { initDb, closeDb } = await import("@raceiq/backend-core/db/index");
+const { initDb } = await import("@raceiq/db/init");
+const { closeDb } = await import("@raceiq/db");
 await initDb();
 try {
   const { initGameAdapters } = await import("@raceiq/game-catalogs/games/init");
-  const { registerServerGame } = await import("@raceiq/backend-core/games/registry");
+  const { registerServerGame } = await import("@raceiq/game-sdk/games/registry");
   const { lmuServerAdapter } = await import("@raceiq/game-lmu");
+  const { registerRaceStrategyFeature } = await import("@raceiq/race-strategy-core/server");
   initGameAdapters();
+  registerRaceStrategyFeature();
   registerServerGame(lmuServerAdapter);
   const { makeLmuOpponentCapture } = await import("@raceiq/game-lmu/test-support/opponents");
   const { importSessionBin } = await import("@raceiq/backend-core/session-capture/import-capture");
@@ -78,15 +81,18 @@ test("runtime shutdown drains gated worker before resolving", async () => {
 test("relocation preserves native source and indexed opponent replay", async () => {
   const root = mkdtempSync(join(tmpdir(), "raceiq-opponent-relocation-"));
 const script = String.raw`
-const { initDb, closeDb } = await import("@raceiq/backend-core/db/index");
+const { initDb } = await import("@raceiq/db/init");
+const { closeDb } = await import("@raceiq/db");
 await initDb();
 const runtime = await import("@raceiq/backend-core/session-capture/lmu-opponent-index-runtime");
+const { initGameAdapters } = await import("@raceiq/game-catalogs/games/init");
+const { registerServerGame } = await import("@raceiq/game-sdk/games/registry");
+const { lmuServerAdapter } = await import("@raceiq/game-lmu");
+const { registerRaceStrategyFeature } = await import("@raceiq/race-strategy-core/server");
+initGameAdapters();
+registerRaceStrategyFeature();
+registerServerGame(lmuServerAdapter);
 try {
-  const { initGameAdapters } = await import("@raceiq/game-catalogs/games/init");
-  const { registerServerGame } = await import("@raceiq/backend-core/games/registry");
-  const { lmuServerAdapter } = await import("@raceiq/game-lmu");
-  initGameAdapters();
-  registerServerGame(lmuServerAdapter);
   const { makeLmuOpponentCapture } = await import("@raceiq/game-lmu/test-support/opponents");
   const { importSessionBin } = await import("@raceiq/backend-core/session-capture/import-capture");
   const { getLapReplaySource } = await import("@raceiq/backend-core/db/telemetry-replay-storage");
@@ -179,7 +185,7 @@ try {
 });
 import { getLapReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { lmuServerAdapter } from "@raceiq/game-lmu";
 import { makeLmuOpponentCapture } from "@raceiq/game-lmu/test-support/opponents";
 import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";

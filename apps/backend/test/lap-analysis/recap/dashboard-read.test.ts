@@ -1,15 +1,18 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { db } from "@raceiq/backend-core/db/index";
-import { laps, sessions } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { laps, sessions } from "@raceiq/db/schema";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { prepareDashboardPublicationCandidate, publishDashboardSession } from "@raceiq/backend-core/db/dashboard-summary-queries";
+import { telemetryToTrackConditions } from "@raceiq/backend-core/ai/track-conditions";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { getDashboardSessionRecap } from "@raceiq/backend-core/db/dashboard-recap-queries";
 
 import { dashboardRoutes } from "../../../src/routes/dashboard-routes";
 import { createSessionRoutes } from "@raceiq/sessions-page/server";
 import { isSessionIdentityInCatalog } from "../../../src/games/session-identity";
+import { attributeSessionToSelf } from "../../support/self-attribution";
 const sessionRoutes = createSessionRoutes(isSessionIdentityInCatalog);
 const ids: number[] = [];
 const gameId = "fm-2023" as GameId;
@@ -27,6 +30,7 @@ async function addSession(ownership: "mine" | "others", carId: string | null = "
 
 async function addLap(sessionId: number, lapNumber: number, lapTime: number, sectorTimes: number[] | null = null): Promise<void> {
   await db.insert(laps).values({ sessionId, lapNumber, lapTime, isValid: true, sectorTimes, createdAt: "2026-06-01T12:00:00.000Z" }).run();
+  await attributeSessionToSelf(sessionId);
 }
 async function publishSectors(sessionId: number, layoutKey: string): Promise<void> {
   const candidate = await prepareDashboardPublicationCandidate(sessionId);
@@ -121,4 +125,32 @@ test("dashboard recap preserves zero lap times in sparkline without treating the
   expect(recap?.lapsTotal).toBe(1);
   expect(recap?.lapsValid).toBe(0);
   expect(recap?.bestLapSec).toBeNull();
+});
+
+test("session recap reads stored weather and asks for capture parsing only while it is missing", async () => {
+  const f1 = "f1-2025" as GameId;
+  const packets = [[0, 0], [3, 12], [3, 12]].map(([weather, RainPercent]) => ({ gameId: f1, f1: { weather }, RainPercent }) as unknown as TelemetryPacket);
+  const row = await db.insert(sessions).values({ gameId: f1, carId: "1", trackId: "1", ownership: "mine", createdAt: "2026-06-01T12:00:00.000Z" }).returning({ id: sessions.id }).get();
+  ids.push(row.id);
+  await addLap(row.id, 1, 90);
+  const readRecap = async () => (await sessionRoutes.request(`/api/sessions/${row.id}/recap?gameId=${f1}`)).json();
+
+  expect(await readRecap()).toMatchObject({ weather: null, evidencePending: true });
+
+  const candidate = await prepareDashboardPublicationCandidate(row.id);
+  expect(await publishDashboardSession(candidate!, {
+    sourceRevision: candidate!.sourceRevision, captureRevision: "weather",
+    duration: { status: "unavailable", elapsedSeconds: null }, sectorLayout: null,
+    weather: { status: "available", revision: "weather", conditions: telemetryToTrackConditions(packets) },
+    trackLengthMeters: null, sourceSectorStarts: null,
+  })).toBe(true);
+  expect(await readRecap()).toMatchObject({ weather: { kind: 3, rainPercent: 8 }, evidencePending: false });
+
+  await db.run(sql`UPDATE dashboard_session_summaries SET weather_conditions_json=json_remove(weather_conditions_json,'$.weatherKind') WHERE session_id=${row.id}`);
+  expect(await readRecap()).toMatchObject({ weather: null, evidencePending: true });
+});
+
+test("track conditions leave rain and sky category unset when the source reports neither", () => {
+  const packet = { gameId: "lmu", lmu: {}, AirTemp: 20, WeatherType: NaN, RainPercent: NaN } as unknown as TelemetryPacket;
+  expect(telemetryToTrackConditions(packet)).toMatchObject({ weatherKind: null, rainPercent: null, rainIntensity: 0 });
 });

@@ -1,6 +1,6 @@
 import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
 
-const binPath = "test/artifacts/sessions/acc-2026-04-09T18-56-49-633Z.bin";
+const binPath = "packages/test-fixtures/artifacts/sessions/acc-2026-04-09T18-56-49-633Z.bin";
 const frames = readKunosFrames(binPath);
 
 // Find a frame where we know the car is moving (frame 5000+)

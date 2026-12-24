@@ -1,14 +1,17 @@
 process.title = "RaceIQ";
+import "./runtime/acquire-data-dir-lock";
 
 import { openDashboard } from "@raceiq/backend-core/runtime/desktop";
 import { dispatchCloudLapImport } from "./routes/cloud-lap-import-routes";
 import { forwardRaceIqActivation, isRaceIqImportActivation, parseRaceIqActivation, startRaceIqActivationBroker } from "./runtime/protocol-activation";
 import { captureConsole } from "@raceiq/backend-core/runtime/logger";
-import { closeDb } from "@raceiq/backend-core/db/index";
+import { closeDb } from "@raceiq/db";
 import { disableDashboardProtection, resetDashboardPassword } from "./runtime/auth-cli";
+import { systemSummary } from "./runtime/system-summary";
 import { bootServer } from "./runtime/boot";
 
 captureConsole();
+console.log(`[System] ${systemSummary()}`);
 if (process.argv.slice(2)[0] === "auth") {
   try {
     const args = process.argv.slice(2);

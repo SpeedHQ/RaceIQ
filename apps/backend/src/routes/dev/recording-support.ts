@@ -8,6 +8,7 @@ import { getAccCarByModel } from "@raceiq/game-acc-metadata/racing/cars/acc";
 import { getAccTrackByName } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc";
 import { type GameId, KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
 import { readRecordedTelemetry } from "../../session-capture/replay-packets";
+import { isRawDumpFileName, RAW_DUMP_EXTENSION } from "@raceiq/capture-formats/raw-dump";
 
 export type E2eRecordingFile = {
   name: string;
@@ -45,7 +46,7 @@ export type RecordingPathValidation =
       error: "Invalid filename" | "Access denied" | "Recording not found";
     };
 
-const ARTIFACTS_DIR = resolve(process.env.RACEIQ_APP_ROOT ?? process.cwd(), "test/artifacts/sessions");
+const ARTIFACTS_DIR = resolve(process.env.RACEIQ_APP_ROOT ?? process.cwd(), "packages/test-fixtures/artifacts/sessions");
 const RECORDING_GAME_IDS = [...KNOWN_GAME_IDS].sort(
   (left, right) => right.length - left.length,
 );
@@ -61,6 +62,8 @@ export function resolveRecordingPath(recordingName: string): RecordingPathValida
   }
 
   const candidates = [
+    resolve(ARTIFACTS_DIR, `${recordingName}${RAW_DUMP_EXTENSION}`),
+    resolve(ARTIFACTS_DIR, `${recordingName}${RAW_DUMP_EXTENSION}.gz`),
     resolve(ARTIFACTS_DIR, `${recordingName}.bin`),
     resolve(ARTIFACTS_DIR, `${recordingName}.bin.gz`),
   ];
@@ -91,16 +94,13 @@ export function listE2eRecordings(): E2eRecordingFile[] {
 
   const entries = readdirSync(ARTIFACTS_DIR, { withFileTypes: true });
   for (const entry of entries) {
-    if (
-      !entry.isFile() ||
-      (!entry.name.endsWith(".bin") && !entry.name.endsWith(".bin.gz"))
-    ) {
+    if (!entry.isFile() || !isRawDumpFileName(entry.name)) {
       continue;
     }
 
     const filePath = resolve(ARTIFACTS_DIR, entry.name);
     const stat = statSync(filePath);
-    const displayName = entry.name.replace(/\.bin(?:\.gz)?$/, "");
+    const displayName = entry.name.replace(/\.(?:riqdump|bin)(?:\.gz)?$/i, "");
     files.push({
       name: displayName,
       path: filePath,

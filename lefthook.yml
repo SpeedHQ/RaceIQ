@@ -9,6 +9,18 @@ pre-commit:
         - "*{lock,lockb}"
       run: bun run i18n:check-keys
 
+    - name: telemetry catalog
+      run: bun run telemetry:catalog && git add packages/shared/telemetry/catalog/generated
+
+    - name: race engineer catalog
+      glob:
+        - "packages/live-engineer-core/src/race-events/**"
+        - "packages/live-engineer-core/src/race-engineer/policy/**"
+        - "packages/shared/telemetry/**"
+        - "packages/tooling-catalog/src/**"
+        - "apps/backend/test/live-engineer/callout-baselines/**"
+      run: bun run race-engineer:catalog && git add packages/live-engineer-core/src/race-events/generated docs/reference/race-engineer-coverage.html
+
     - name: typecheck
       glob: *code_inputs
       run: bun run typecheck
@@ -19,12 +31,5 @@ pre-commit:
       glob: *code_inputs
       run: bun run test:unit
 
-    - name: tooling tests
-      glob: *code_inputs
-      run: bun run test:tooling
-
     - name: lint
       run: bun run lint
-
-    - name: telemetry catalog
-      run: bun run telemetry:catalog:check

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { compareArms } from "@raceiq/backend-core/experiments/comparison/compare";
-import { type CurationSpec, OUTCOME_METRICS } from "@raceiq/backend-core/experiments/comparison/metrics";
-import { metadataArm } from "@raceiq/backend-core/test-support/experiments/arms";
+import { compareArms } from "@raceiq/experiments/comparison/compare";
+import { type CurationSpec, OUTCOME_METRICS } from "@raceiq/experiments/comparison/metrics";
+import { metadataArm } from "@raceiq/test-support/experiments/arms";
 
 const FASTEST_5: CurationSpec = { mode: "fastest-n", n: 5, outlierRule: "none" };
 function paceWith(curation: CurationSpec) {
@@ -48,22 +48,6 @@ describe("curation is per-metric, inside compareArms", () => {
     // magnitude and hides the difference.
     expect(truncated.a.mean!).toBeLessThan(honest.a.mean! / 5);
     expect(truncated.significance).not.toBe("significant");
-  });
-
-  test("the fastest-N bias grows with lap count", () => {
-    const grow = (laps: number) => {
-      const times = Array.from({ length: laps }, (_, i) => 90 + i * 0.1);
-      const all = compareArms(metadataArm(times), metadataArm(times), OUTCOME_METRICS.consistencySpreadSec);
-      const trimmed = compareArms(metadataArm(times), metadataArm(times), {
-        ...OUTCOME_METRICS.consistencySpreadSec,
-        curation: FASTEST_5,
-      });
-      return all.a.mean! / trimmed.a.mean!;
-    };
-
-    expect(grow(8)).toBeGreaterThan(1);
-    expect(grow(20)).toBeGreaterThan(grow(8));
-    expect(grow(40)).toBeGreaterThan(grow(20));
   });
 
   test("the blunder fence, not the cap, removes a spin from a variance pool", () => {

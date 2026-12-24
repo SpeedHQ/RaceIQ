@@ -1,0 +1,49 @@
+{
+  "segments": [
+    {
+      "key": "t1",
+      "startFrac": 0,
+      "endFrac": 0.146
+    },
+    {
+      "key": "s1",
+      "startFrac": 0.146,
+      "endFrac": 0.2199
+    },
+    {
+      "key": "t2",
+      "startFrac": 0.2199,
+      "endFrac": 0.3202
+    },
+    {
+      "key": "t3",
+      "startFrac": 0.3202,
+      "endFrac": 0.4334
+    },
+    {
+      "key": "s3",
+      "startFrac": 0.4334,
+      "endFrac": 0.5955
+    },
+    {
+      "key": "t4",
+      "startFrac": 0.5955,
+      "endFrac": 0.7065
+    },
+    {
+      "key": "t5",
+      "startFrac": 0.7065,
+      "endFrac": 0.8181
+    },
+    {
+      "key": "t6",
+      "startFrac": 0.8181,
+      "endFrac": 0.9429
+    },
+    {
+      "key": "s6",
+      "startFrac": 0.9429,
+      "endFrac": 1
+    }
+  ]
+}

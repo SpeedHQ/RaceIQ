@@ -1,6 +1,6 @@
 import { readAccPackets } from "./load-packets";
 
-const binPath = "test/artifacts/sessions/acc-2026-04-09T18-56-49-633Z.bin";
+const binPath = "packages/test-fixtures/artifacts/sessions/acc-2026-04-09T18-56-49-633Z.bin";
 const lapSequence: number[] = [];
 
 for (const { packet } of readAccPackets(binPath, 15581)) {

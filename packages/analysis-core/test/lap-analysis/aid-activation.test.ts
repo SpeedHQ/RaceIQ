@@ -189,6 +189,26 @@ describe("static driver-aid activation detection", () => {
     expect(insights.find((insight) => insight.id === "driving-traction-control-activation")?.evidenceSource).toBe("inferred");
   });
 
+  test("low-pedal windows do not span missing inputs or clock gaps", () => {
+    const telemetry = Array.from({ length: 60 }, (_, i) => frame(i, {
+      TimestampMS: i * 20 + (i >= 14 ? 5_000 : 0), CurrentLap: i * 0.02 + (i >= 14 ? 5 : 0),
+      Accel: i === 7 ? NaN : 0, Brake: 0, Speed: 30,
+    }));
+    const result = runInsightScanWithCoverage(telemetry, "fm-2023");
+    const window = result.insights.find(item => item.id === "driving-low-pedal-window");
+    expect(window?.frameIndices).toEqual([14, 59]);
+    expect(window?.detail).toContain("5.28–6.18 s (0.90 s)");
+    expect(window?.timeLossS).toBeUndefined();
+  });
+
+  test("low-pedal windows shorter than half a second are not reported", () => {
+    const telemetry = Array.from({ length: 21 }, (_, i) => frame(i, {
+      TimestampMS: i * 20, CurrentLap: i * 0.02, Accel: 0, Brake: 0, Speed: 30,
+    }));
+    const result = runInsightScanWithCoverage(telemetry, "fm-2023");
+    expect(result.insights.find(item => item.id === "driving-low-pedal-window")).toBeUndefined();
+  });
+
   test("coverage reports inferred TC without native aid channel", () => {
     const check = runInsightScanWithCoverage(tractionRun(), "fm-2023").detectorCoverage
       .find((item) => item.id === "driving-traction-control-activation");

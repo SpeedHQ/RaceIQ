@@ -1,0 +1,68 @@
+import { useRef, useEffect } from "react";
+import { X } from "lucide-react";
+import { PitEstimate } from "@raceiq/race-strategy/ui";
+import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
+import { useOverlayData } from "../hooks/useOverlayData";
+import type { CanvasRect } from "../lib/overlay-canvas";
+import type { OverlayConfig } from "../lib/streaming-config";
+import { OverlayNotice } from "./overlay-ui";
+import { FuelCalculatorPanel } from "./widgets/FuelCalculatorWidget";
+import { Button, Tabs, TabsContent, TabsList, TabsTrigger, m, useTelemetryStore } from "../host";
+
+function RacePlannerTab() {
+  const view = useTelemetryStore((state) => state.telemetryView);
+  const pit = useTelemetryStore((state) => state.pit);
+  if (!view) return <OverlayNotice>{m.overlays_menu_planner_waiting()}</OverlayNotice>;
+  return (
+    <div className="border-b border-app-border">
+      <div>
+        <PitEstimate view={view} pit={pit} />
+      </div>
+    </div>
+  );
+}
+
+function FuelCalculatorTab({ unit }: { unit: OverlayConfig["unit"] }) {
+  const data = useOverlayData({ widget: "fuel", unit });
+  return <FuelCalculatorPanel data={data} unit={unit} />;
+}
+
+export function OverlayMenu({ rect, dpr, unit, onClose }: { rect: CanvasRect; dpr: number; unit: OverlayConfig["unit"]; onClose: () => void }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const racePlanner = useFeatureFlag("racePlanner");
+  useEffect(() => {
+    dialogRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  return (
+    <div className="pointer-events-auto fixed inset-0 z-40 bg-overlay-scrim" onPointerDown={onClose}>
+        <div
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label={m.overlays_menu_title()}
+          tabIndex={-1}
+          onPointerDown={(event) => event.stopPropagation()}
+          className="fixed flex flex-col overflow-hidden rounded-lg border border-app-border bg-app-bg text-app-text shadow-2xl outline-none"
+          style={{ left: rect.x / dpr, top: rect.y / dpr, width: rect.width / dpr, height: rect.height / dpr }}
+        >
+          <Tabs defaultValue="fuel" className="flex min-h-0 flex-1 flex-col">
+            <div className="flex items-center justify-between gap-2 border-b border-app-border px-3 py-2">
+              <TabsList variant="pills">
+                <TabsTrigger value="fuel" variant="pills">{m.overlays_menu_tab_fuel()}</TabsTrigger>
+                {racePlanner && <TabsTrigger value="planner" variant="pills">{m.overlays_menu_tab_planner()}</TabsTrigger>}
+              </TabsList>
+              <Button type="button" size="icon-sm" variant="default" aria-label={m.overlays_menu_close()} onClick={onClose}><X /></Button>
+            </div>
+            <TabsContent value="fuel" className="min-h-0 flex-1 overflow-auto p-3"><FuelCalculatorTab unit={unit} /></TabsContent>
+            {racePlanner && <TabsContent value="planner" className="min-h-0 flex-1 overflow-auto p-3"><RacePlannerTab /></TabsContent>}
+          </Tabs>
+        </div>
+    </div>
+  );
+}

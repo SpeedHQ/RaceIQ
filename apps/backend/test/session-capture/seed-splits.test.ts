@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const prepare = resolve(import.meta.dir, "../../scripts/data/prepare-seed-splits.ts");
-const fixture = resolve(import.meta.dir, "../../../../test/artifacts/sessions/fm-2023-with-pitting/fixture.json");
+const fixture = resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/fm-2023-with-pitting/fixture.json");
 
 test("seed lap splitting needs no SQLite client and rejects the wrong game", async () => {
   const directory = await mkdtemp(join(tmpdir(), "raceiq-split-test-"));

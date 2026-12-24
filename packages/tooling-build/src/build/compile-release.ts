@@ -1,18 +1,4 @@
-import { readFileSync } from "node:fs";
-import { parseEnv } from "node:util";
-import { releaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
-
-const productionEnv = parseEnv(readFileSync(".env.production", "utf8"));
-releaseFeatureFlags({
-  RACEIQ_FEATURE_F1_EXPERIMENTS: productionEnv.RACEIQ_FEATURE_F1_EXPERIMENTS,
-  RACEIQ_FEATURE_IRACING_ADAPTER: productionEnv.RACEIQ_FEATURE_IRACING_ADAPTER,
-  RACEIQ_FEATURE_AMS2_ADAPTER: productionEnv.RACEIQ_FEATURE_AMS2_ADAPTER,
-});
-const featureDefines = Object.entries({
-  RACEIQ_FEATURE_F1_EXPERIMENTS: productionEnv.RACEIQ_FEATURE_F1_EXPERIMENTS ?? "false",
-  RACEIQ_FEATURE_IRACING_ADAPTER: productionEnv.RACEIQ_FEATURE_IRACING_ADAPTER ?? "false",
-  RACEIQ_FEATURE_AMS2_ADAPTER: productionEnv.RACEIQ_FEATURE_AMS2_ADAPTER ?? "false",
-}).flatMap(([name, value]) => ["--define", `process.env.${name}=${JSON.stringify(value)}`]);
+export {};
 
 const version = process.argv[2] ?? "";
 if (!/^\d+\.\d+\.\d+$/.test(version)) {
@@ -21,8 +7,7 @@ if (!/^\d+\.\d+\.\d+$/.test(version)) {
 
 const child = Bun.spawn([
   "bun",
-  "build",
-  "--compile",
+  "compile",
   "--root",
   ".",
   "--target=bun-windows-x64",
@@ -35,16 +20,19 @@ const child = Bun.spawn([
   "@duckdb/node-bindings-*",
   "--define",
   'process.env.NODE_ENV="production"',
-  ...featureDefines,
+  "--define",
+  'process.env.RACEIQ_RELEASE_BUILD="1"',
   "apps/backend/src/bootstrap.ts",
-  "server/experiments/lap-issues-worker.ts",
+  "packages/experiments/lap-issues-worker.ts",
   "apps/backend/src/runtime/startup-worker-entry.ts",
   "apps/backend/src/runtime/online-worker-entry.ts",
   "packages/capture-splitting/src/worker.ts",
   "packages/capture-formats/src/session/source-writer-worker.ts",
   "apps/backend/src/session-capture/live-worker-entry.ts",
   "packages/lap-replay/server/scene-worker.ts",
-  "server/session-capture/lmu-opponent-index-worker.ts",
+  "packages/lap-replay/server/scene-engine/decode-worker.ts",
+  "packages/backend-core/session-capture/lmu-opponent-index-worker.ts",
+  "packages/game-lmu/src/duckdb-worker.ts",
   "--outfile",
   "dist/raceiq.exe",
 ], {

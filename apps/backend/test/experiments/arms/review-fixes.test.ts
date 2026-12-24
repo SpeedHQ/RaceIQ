@@ -6,14 +6,14 @@ import {
   holmAdjust,
   MIN_LAPS_PER_ARM,
   RECOMMENDED_LAPS_PER_ARM,
-} from "@raceiq/backend-core/experiments/comparison/compare";
+} from "@raceiq/experiments/comparison/compare";
 import {
   blunderFence,
   blunderFencesForArms,
   type MetadataOutcomeMetric,
   OUTCOME_METRICS,
-} from "@raceiq/backend-core/experiments/comparison/metrics";
-import { metadataArm } from "@raceiq/backend-core/test-support/experiments/arms";
+} from "@raceiq/experiments/comparison/metrics";
+import { metadataArm } from "@raceiq/test-support/experiments/arms";
 
 /**
  * Regression guards for the review findings on PR #137.

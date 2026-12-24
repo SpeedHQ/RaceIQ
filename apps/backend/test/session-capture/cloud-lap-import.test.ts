@@ -3,16 +3,15 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promis
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { and, eq } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { laps, sessions, onlineFastestComboLaps } from "@raceiq/backend-core/db/schema";
-import { loadSettings, saveSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { db } from "@raceiq/db";
+import { laps, sessions, onlineFastestComboLaps } from "@raceiq/db/schema";
+import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { cleanupOrphanSessionFiles } from "@raceiq/backend-core/session-capture/cleanup";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { buildCloudLapImportFixture } from "../fixtures/cloud-lap-import-fixture";
 import { CloudLapImportError,createCloudLapImporter,recoverCloudLapImports,validateCloudLapImportUrl,type CloudLapImportIdentity } from "@raceiq/backend-core/session-capture/cloud-lap-import";
 import { getLayoutMigrationStatus } from "@raceiq/backend-core/session-capture/layout-migration";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { serverReleaseFeatures } from "@raceiq/backend-core/runtime/config/release-features";
 
 describe("cloud lap import URL validation", () => {
   test("accepts only the trusted HTTPS import endpoint and a safe lap identifier", () => {
@@ -37,9 +36,9 @@ describe("cloud lap import URL validation", () => {
 
 describe("cloud lap importer SDK transport", () => {
   test("streams local HTTP SDK archive once for concurrent callers and stores metadata/setup", async () => {
-    initGameAdapters(serverReleaseFeatures);
+    initGameAdapters();
     const setup = Buffer.from([0, 1, 255, 2]);
-    const fixture = buildCloudLapImportFixture({ setup, finishedAt: "2026-09-01T12:01:31.234Z" });
+    const fixture = await buildCloudLapImportFixture({ setup, finishedAt: "2026-09-01T12:01:31.234Z" });
     const previousDataDir = process.env.DATA_DIR;
     const previousSettings = loadSettings();
     const dataDir = await mkdtemp(join(tmpdir(), "raceiq-cloud-import-"));
@@ -185,7 +184,7 @@ describe("cloud lap importer SDK transport", () => {
   });
 
   test("maps unavailable authentication and rejects mismatched identity and multi-segment archives", async () => {
-    const fixture = buildCloudLapImportFixture();
+    const fixture = await buildCloudLapImportFixture();
     const previousDataDir = process.env.DATA_DIR;
     const dataDir = await mkdtemp(join(tmpdir(), "raceiq-cloud-import-errors-"));
     process.env.DATA_DIR = dataDir;
@@ -211,7 +210,7 @@ describe("cloud lap importer SDK transport", () => {
         lapId: wrongLapId,
         sourceUrl: `${origin}/api/v1/laps/${wrongLapId}/import.zip`,
       })).rejects.toMatchObject({ code: "lap_id_mismatch" });
-      const multiSegment = buildCloudLapImportFixture({ secondSegment: true });
+      const multiSegment = await buildCloudLapImportFixture({ secondSegment: true });
       responseBytes = multiSegment.bytes;
       await expect(importer({
         ...base,

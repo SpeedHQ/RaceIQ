@@ -1,3 +1,4 @@
+import { cornerInputSummary } from "./driver-inputs";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 export interface CornerDef {
@@ -126,7 +127,7 @@ export function buildCornerData(
   const speedLabel = speedUnit === "kmh" ? "km/h" : "mph";
   const metrics = computeCornerMetrics(packets, corners, speedUnit);
 
-  if (metrics.length === 0) return "";
+  if (metrics.length === 0) return cornerInputSummary(packets, corners);
 
   let out = "\n--- Corner-by-Corner Data ---\n";
   out += `Corner | Entry ${speedLabel} | Min ${speedLabel} | Exit ${speedLabel} | Gear | Brake dist m | Time s | Throttle% | Brake% | Throttle-on m | Balance\n`;
@@ -135,13 +136,11 @@ export function buildCornerData(
     out += `${m.label.padEnd(6)} | ${m.entrySpeed.toFixed(0).padStart(9)} | ${m.minSpeed.toFixed(0).padStart(7)} | ${m.exitSpeed.toFixed(0).padStart(8)} | ${m.gear.toString().padStart(4)} | ${m.brakingDistance.toFixed(0).padStart(11)} | ${m.timeInCorner.toFixed(1).padStart(6)} | ${m.avgThrottle.toFixed(0).padStart(9)} | ${m.avgBrake.toFixed(0).padStart(5)} | ${m.throttleOnDist.toFixed(0).padStart(12)} | ${m.balance}\n`;
   }
 
-  const sorted = [...metrics].sort((a, b) => {
-    const ratioA = a.exitSpeed / (a.entrySpeed || 1);
-    const ratioB = b.exitSpeed / (b.entrySpeed || 1);
-    return ratioA - ratioB;
-  });
-  const problems = sorted.slice(0, 5);
-  out += `\nTop problem corners (lowest exit/entry speed ratio): ${problems.map(p => p.label).join(", ")}\n`;
+  const ranked = metrics.filter(m => Number.isFinite(m.minSpeed)).sort((a, b) => a.minSpeed - b.minSpeed);
+  if (ranked.length) {
+    const lowest = ranked.slice(0, 3).map(m => `${m.label}: ${m.minSpeed.toFixed(1)} ${speedLabel}`);
+    out += `\nLowest measured corner minima, ascending: ${lowest.join("; ")}. This ranks speed, not time lost. A near-stop is a measurement, not a normal cornering target. Without a comparable lap, time loss is unknown.\n`;
+  }
 
-  return out;
+  return out + cornerInputSummary(packets, corners);
 }

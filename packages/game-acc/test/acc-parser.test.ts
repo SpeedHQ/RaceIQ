@@ -1,13 +1,13 @@
 import { registerGame } from "@raceiq/shared/games/registry";
 import { accServerAdapter } from "../src/index";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { describe, test, expect, afterAll } from "bun:test";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { parseAccBuffers } from "../src/parser";
 import { parseAccLapIndex } from "../src/lap-index";
 import { PHYSICS, GRAPHICS, STATIC } from "@raceiq/capture-formats/acc/structs";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { parseRawLapFramesFromBuffer } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline"
 import { getAccTrackName } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc"
@@ -159,10 +159,10 @@ describe("ACC parser", () => {
     expect(packet!.Yaw).toBeCloseTo(1.5);
   });
 
-  test.each([[1, -127], [0, 0], [-1, 127]])("maps ACC steering %d to right-positive input %d", (native, expected) => {
-    const steer = parseAccBuffers(makePhysicsBuf({ steerAngle: native }), makeGraphicsBuf(), makeStaticBuf())!.Steer;
-    expect(steer).toBe(expected);
-    expect(accServerAdapter.driverSteeringInput!(steer)).toBe(native * 127);
+  test.each([[1, 127], [0, 0], [-1, -127]])("maps right-positive ACC steering %d to input %d", (native, expected) => {
+    const packet = parseAccBuffers(makePhysicsBuf({ steerAngle: native }), makeGraphicsBuf(), makeStaticBuf())!;
+    expect(packet.Steer).toBe(expected);
+    expect(packet.nativeInputs).toMatchObject({ steering: native, steeringPositive: "right" });
   });
 
   test("full and compact parsers agree on known, unknown, and legacy validity", () => {
@@ -183,6 +183,26 @@ describe("ACC parser", () => {
     const legacy = makeGraphicsBuf().subarray(0, 1320);
     expect(parseAccBuffers(physics, legacy, stat)?.acc?.isValidLap).toBeNull();
     expect(parseAccLapIndex(physics, legacy, stat, "", "")?.acc?.isValidLap).toBeNull();
+  });
+
+  test("parses ACC rain forecast fields, preserving zero and omission on legacy captures", () => {
+    const physics = makePhysicsBuf();
+    const stat = makeStaticBuf();
+    const graphics = makeGraphicsBuf();
+    graphics.writeInt32LE(0, GRAPHICS.rainIntensityIn10min.offset);
+    graphics.writeInt32LE(4, GRAPHICS.rainIntensityIn30min.offset);
+    const full = parseAccBuffers(physics, graphics, stat)!;
+    expect(full.acc).toMatchObject({ rainIntensityIn10min: 0, rainIntensityIn30min: 4 });
+
+    const legacy = parseAccBuffers(physics, makeGraphicsBuf().subarray(0, 1320), stat)!;
+    expect(legacy.acc).not.toHaveProperty("rainIntensityIn10min");
+    expect(legacy.acc).not.toHaveProperty("rainIntensityIn30min");
+
+    const partialGraphics = makeGraphicsBuf();
+    partialGraphics.writeInt32LE(3, GRAPHICS.rainIntensityIn10min.offset);
+    const partial = parseAccBuffers(physics, partialGraphics.subarray(0, GRAPHICS.rainIntensityIn10min.offset + 4), stat)!;
+    expect(partial.acc?.rainIntensityIn10min).toBe(3);
+    expect(partial.acc).not.toHaveProperty("rainIntensityIn30min");
   });
 
   test("parseAccBuffers populates ACC extended data", () => {
@@ -270,7 +290,7 @@ describe("ACC parser", () => {
   });
 });
 
-const ACC_SESSION_BIN = "test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz";
+const ACC_SESSION_BIN = "packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz";
 
 describe("parseRawLapFrames — ACC track coordinates", () => {
   test("keeps native X/Z and converts physics heading to world yaw", async () => {
@@ -335,4 +355,37 @@ test("ACC remains without a parser checkpoint codec", () => {
   expect("captureParserCheckpoint" in accServerAdapter).toBe(false);
   expect("restoreParserCheckpoint" in accServerAdapter).toBe(false);
 });
+});
+
+describe("ACC session time left and total laps", () => {
+  test("reads Graphics.sessionTimeLeft and numberOfLaps at documented offsets", () => {
+    const graphics = makeGraphicsBuf();
+    graphics.writeFloatLE(754321.5, GRAPHICS.sessionTimeLeft.offset);
+    graphics.writeInt32LE(27, GRAPHICS.numberOfLaps.offset);
+    const stat = makeStaticBuf();
+    const physics = makePhysicsBuf();
+
+    const packet = parseAccBuffers(physics, graphics, stat)!;
+    expect(packet.acc?.sessionTimeLeftMs).toBeCloseTo(754321.5, 1);
+    expect(packet.acc?.totalLaps).toBe(27);
+
+    const indexed = parseAccLapIndex(physics, graphics, stat, "1", "1");
+    expect(indexed?.acc?.sessionTimeLeftMs).toBeCloseTo(754321.5, 1);
+    expect(indexed?.acc?.totalLaps).toBe(27);
+  });
+
+  test("negative, non-finite, or non-positive values are unavailable", () => {
+    const graphics = makeGraphicsBuf();
+    graphics.writeFloatLE(-1, GRAPHICS.sessionTimeLeft.offset);
+    graphics.writeInt32LE(0, GRAPHICS.numberOfLaps.offset);
+    const packet = parseAccBuffers(makePhysicsBuf(), graphics, makeStaticBuf())!;
+    expect(packet.acc?.sessionTimeLeftMs).toBeNull();
+    expect(packet.acc?.totalLaps).toBeNull();
+
+    graphics.writeFloatLE(Number.NaN, GRAPHICS.sessionTimeLeft.offset);
+    graphics.writeInt32LE(-5, GRAPHICS.numberOfLaps.offset);
+    const bad = parseAccBuffers(makePhysicsBuf(), graphics, makeStaticBuf())!;
+    expect(bad.acc?.sessionTimeLeftMs).toBeNull();
+    expect(bad.acc?.totalLaps).toBeNull();
+  });
 });

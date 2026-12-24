@@ -13,7 +13,7 @@
     "@raceiq/shared": "workspace:*"
   },
   "scripts": {
-    "lint": "node ../../client/node_modules/oxlint/bin/oxlint .",
+    "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json"
   }
 }

@@ -4,9 +4,9 @@ RaceIQ supports five games, but not every product surface or telemetry source is
 
 Canonical sources:
 
-- `client/src/lib/game-routes.ts` owns navigation support for Driver, Experiments, Raw, and Setups. Shared Driver and Experiments routes enforce the same capability table.
+- `apps/client/src/lib/game-routes.ts` owns navigation support for Driver, Experiments, Raw, and Setups. Shared Driver and Experiments routes enforce the same capability table.
 - Global `/live` routes select the detected game's dashboard; `/live/pit` selects Pit Crew mode for Forza Motorsport and iRacing.
-- `shared/games/*/index.ts` owns high-level telemetry and analysis capabilities.
+- `packages/shared/games/*/index.ts` owns high-level telemetry and analysis capabilities.
 - [Telemetry reference](telemetry.md) points to generated field-level coverage. Do not duplicate that matrix here.
 - [End-to-end testing](../contributing/e2e-testing.md) records fixture and external-service limits separately.
 
@@ -61,6 +61,6 @@ Canonical sources:
 
 - iRacing is the only adapter with authoritative native sector starts. Other adapters use RaceIQ sector and track-curation paths.
 - F1 and ACC explicitly mark surface analysis unavailable. iRacing supplies vehicle-level surface state rather than per-wheel surface state.
-- Weather freshness differs where available: F1 is continuous and AC Evo is static. Field-level support for every game belongs in the generated [telemetry compatibility matrix](../../shared/telemetry/catalog/generated/telemetry-catalog-matrix.md).
+- Weather freshness differs where available: F1 is continuous and AC Evo is static. Field-level support for every game belongs in the generated [telemetry compatibility matrix](../../packages/shared/telemetry/catalog/generated/telemetry-catalog-matrix.md).
 
 Update this page when route capability guards or high-level adapter semantics change. Update generated telemetry artifacts instead when parser field coverage changes.

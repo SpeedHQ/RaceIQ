@@ -12,11 +12,17 @@ export interface TrackLap {
   createdAt?: string;
   sessionId?: number | null;
   sectorTimes?: number[] | null;
+  /** Game-defined splits when they differ from the three RaceIQ sectors (iRacing). */
+  nativeSectorTimes?: number[] | null;
   isValid?: boolean;
   classification: LapClassification | null;
   invalidReason?: string | null;
   division?: string | null;
   notes?: string | null;
+  /** The game's own compound name; null when the game reports none or the lap is not derived yet. */
+  tyreCompound?: string | null;
 }
 
 export type TrackLapSortKey = "car" | "class" | "type" | "lap" | "time" | "date" | "notes" | number;
+
+export type TrackLapSessionType = "race" | "quali";

@@ -1,36 +1,19 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash } from "node:crypto";
 import type { LMUSourceFrame } from "./source-frame";
 import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
-import { decodeLmuContext, isLmuLiveContextWire } from "@raceiq/shared/telemetry/lmu-context";
+import { decodeKnownCompetitorContext, decodeLmuContext, decodeLmuContextJson, decodeLmuContextKey, isLmuLiveContextWire, splitKnownCompetitors } from "@raceiq/shared/telemetry/lmu-context";
 import {
-  LMU_MAX_VEHICLES, LMU_SHARED_MEMORY_SIZE, LMU_SCORING_INFO_OFFSET,
+  LMU_MAX_VEHICLES, LMU_SCORING_INFO_OFFSET,
   LMU_SCORING_INFO_SIZE, LMU_SCORING_INFO, LMU_SCORING_VEHICLES_OFFSET,
   LMU_SCORING_VEHICLE_SIZE, LMU_SCORING_VEHICLE, LMU_TELEMETRY_HEADER_OFFSET,
   LMU_TELEMETRY_INFO_OFFSET, LMU_TELEMETRY_INFO_SIZE, LMU_TELEMETRY,
 } from "./layout";
-
-const SOURCE_MAGIC = Buffer.from("RQLMUSF\0", "ascii");
-export const LMU_COMPANION_MAGIC = Buffer.from("RQLMUCP\0", "ascii");
-export const LMU_PARTITION_SCHEMA_VERSION = 5;
-const HEADER = 28;
-const PRIMARY_HEADER = 56;
-const COMPANION_HEADER = 80;
-const NATIVE_END = HEADER + LMU_SHARED_MEMORY_SIZE;
-const MAX_CACHED_CONTEXT_BYTES = 1024 * 1024;
-const MAX_FRAME = 16 * 1024 * 1024;
-const ABSENT = 0xffffffff;
-type Range = { start: number; end: number };
-type StoredRange = Range & { bytes: Buffer };
-interface Primary {
-  originalLength: number;
-  originalVersion: 2 | 3;
-  telemetryOffset: number;
-  scoringOffset: number;
-  contextOffset: number;
-  contextLength: number;
-  projectedLength: number;
-  ranges: StoredRange[];
-}
+import {
+  ABSENT, COMPANION_HEADER, COMPANION_VERSION, HEADER, LMU_COMPANION_MAGIC, LMU_COMPANION_SHA256_VERSION,
+  MAX_FRAME, NATIVE_END, PRIMARY_HEADER, SOURCE_MAGIC,
+  isLMUPartitionCompanion, isLMUPartitionPrimary, readPrimary, readRanges, sourceSlice,
+  type Range,
+} from "./partition-format";
 
 function fail(): never { throw new Error("Invalid LMU source partition"); }
 function space(byte: number): boolean { return byte === 32 || byte === 9 || byte === 10 || byte === 13; }
@@ -144,85 +127,81 @@ function encodeRanges(header: Buffer, ranges: readonly Range[], original: Buffer
   return output;
 }
 
-function readRanges(frame: Buffer, header: number, count: number, originalLength: number): StoredRange[] {
-  if (count > 32 || header + count * 8 > frame.length) fail();
-  let cursor = header + count * 8;
-  let previousEnd = HEADER;
-  const result: StoredRange[] = [];
-  for (let index = 0; index < count; index++) {
-    const descriptor = header + index * 8;
-    const start = frame.readUInt32LE(descriptor);
-    const length = frame.readUInt32LE(descriptor + 4);
-    const end = start + length;
-    if (!length || start < previousEnd || end > originalLength || cursor + length > frame.length) fail();
-    result.push({ start, end, bytes: frame.subarray(cursor, cursor + length) });
-    previousEnd = end;
-    cursor += length;
-  }
-  if (cursor !== frame.length) fail();
-  return result;
-}
-
-function sourceSlice(ranges: readonly StoredRange[], start: number, length: number): Buffer {
-  const range = ranges.find((item) => item.start <= start && item.end >= start + length);
-  if (!range) fail();
-  return range.bytes.subarray(start - range.start, start - range.start + length);
-}
-
-function readPrimary(frame: Buffer): Primary {
-  if (frame.length < PRIMARY_HEADER || frame.length > MAX_FRAME || !frame.subarray(0, 8).equals(SOURCE_MAGIC) || frame.readUInt16LE(8) !== LMU_PARTITION_SCHEMA_VERSION) fail();
-  const originalLength = frame.readUInt32LE(28);
-  const originalVersion = frame.readUInt16LE(32);
-  const telemetryOffset = frame.readUInt32LE(36);
-  const scoringOffset = frame.readUInt32LE(40);
-  const contextOffset = frame.readUInt32LE(44);
-  const contextLength = frame.readUInt32LE(48);
-  const projectedLength = frame.readUInt32LE(52);
-  if ((originalVersion !== 2 && originalVersion !== 3) || originalLength < NATIVE_END || originalLength > MAX_FRAME) fail();
-  if (originalVersion === 2 ? originalLength !== NATIVE_END || contextOffset || contextLength || projectedLength : contextOffset !== NATIVE_END + 4 || contextLength !== originalLength - contextOffset || projectedLength > contextLength) fail();
-  const telemetryStart = HEADER + LMU_TELEMETRY_INFO_OFFSET;
-  const scoringStart = HEADER + LMU_SCORING_VEHICLES_OFFSET;
-  if (telemetryOffset !== ABSENT && (telemetryOffset < telemetryStart || telemetryOffset + LMU_TELEMETRY_INFO_SIZE > NATIVE_END || (telemetryOffset - telemetryStart) % LMU_TELEMETRY_INFO_SIZE)) fail();
-  if (scoringOffset !== ABSENT && (scoringOffset < scoringStart || scoringOffset + LMU_SCORING_VEHICLE_SIZE > scoringStart + LMU_MAX_VEHICLES * LMU_SCORING_VEHICLE_SIZE || (scoringOffset - scoringStart) % LMU_SCORING_VEHICLE_SIZE)) fail();
-  const ranges = readRanges(frame, PRIMARY_HEADER, frame.readUInt16LE(34), originalLength);
-  const allowed: Range[] = [
-    { start: HEADER, end: scoringStart },
-    { start: HEADER + LMU_TELEMETRY_HEADER_OFFSET, end: telemetryStart },
-  ];
-  if (telemetryOffset !== ABSENT) allowed.push({ start: telemetryOffset, end: telemetryOffset + LMU_TELEMETRY_INFO_SIZE });
-  if (scoringOffset !== ABSENT) allowed.push({ start: scoringOffset, end: scoringOffset + LMU_SCORING_VEHICLE_SIZE });
-  if (contextOffset) allowed.push({ start: NATIVE_END, end: originalLength });
-  for (const range of ranges) if (!allowed.some((item) => item.start <= range.start && item.end >= range.end)) fail();
-  sourceSlice(ranges, HEADER, LMU_SCORING_VEHICLES_OFFSET);
-  sourceSlice(ranges, HEADER + LMU_TELEMETRY_HEADER_OFFSET, 4);
-  if (telemetryOffset !== ABSENT) sourceSlice(ranges, telemetryOffset, LMU_TELEMETRY_INFO_SIZE);
-  if (scoringOffset !== ABSENT) sourceSlice(ranges, scoringOffset, LMU_SCORING_VEHICLE_SIZE);
-  return { originalLength, originalVersion, telemetryOffset, scoringOffset, contextOffset, contextLength, projectedLength, ranges };
-}
-
-export function isLMUPartitionPrimary(frame: Buffer): boolean {
-  try { readPrimary(frame); return true; } catch { return false; }
-}
-export function isLMUPartitionCompanion(frame: Buffer): boolean {
-  try {
-    if (frame.length < COMPANION_HEADER || frame.length > MAX_FRAME || !frame.subarray(0, 8).equals(LMU_COMPANION_MAGIC) || frame.readUInt16LE(8) !== 1) return false;
-    const length = frame.readUInt32LE(12);
-    if (length < NATIVE_END || length > MAX_FRAME) return false;
-    readRanges(frame, COMPANION_HEADER, frame.readUInt16LE(10), length);
-    return true;
-  } catch { return false; }
-}
 export function getLMUPartitionSourceLength(frame: Buffer): number | null {
   try { return readPrimary(frame).originalLength; } catch { return null; }
 }
 
-/** Pair identity is content-bound, never a nearest-timestamp association. */
-export function getLMUPartitionKey(frame: Buffer): string | null {
+function primaryDigest(primary: Buffer, companionVersion: number): Buffer {
+  if (companionVersion === LMU_COMPANION_SHA256_VERSION) return createHash("sha256").update(primary).digest();
+  const digest = Buffer.alloc(32);
+  digest.writeBigUInt64LE(Bun.hash.xxHash3(primary));
+  return digest;
+}
+
+export function getLMUCompanionVersion(companion: Buffer): number {
+  return companion.readUInt16LE(8);
+}
+
+/**
+ * Pair identity is content-bound, never a nearest-timestamp association. A primary's key is the digest a
+ * companion of `companionVersion` stores for it, so pairing with an older companion passes that companion's version.
+ */
+export function getLMUPartitionKey(frame: Buffer, companionVersion = COMPANION_VERSION): string | null {
   if (isLMUPartitionCompanion(frame)) return frame.subarray(16, 48).toString("hex");
-  return isLMUPartitionPrimary(frame) ? createHash("sha256").update(frame).digest("hex") : null;
+  return isLMUPartitionPrimary(frame) ? primaryDigest(frame, companionVersion).toString("hex") : null;
 }
 
 export type LMUContextDecoder = (bytes: Buffer, projected?: boolean, unavailable?: boolean) => LMUSourceFrame["lmuContext"] | null;
+
+/**
+ * Reuses the previous context while only its `key` changes between frames. Acceleration state only: every
+ * context remains independently decodable after a reset.
+ */
+export function createLMUContextDecoder(): { decode: LMUContextDecoder; reset(): void } {
+  let previous: { bytes: Buffer; start: number; end: number; verified: boolean; context: LmuLiveContext; projected: boolean; unavailable: boolean } | undefined;
+  let previousMissed = false;
+  const uniqueCachedKey = (bytes: Buffer): boolean => {
+    try { return lmuContextProperty(bytes, "key") !== null; }
+    catch { return false; }
+  };
+  return {
+    decode(bytes, projected = false, unavailable = false) {
+      try {
+        if (previous && previous.projected === projected && previous.unavailable === unavailable) {
+          const { start, end, context } = previous;
+          const suffixLength = previous.bytes.length - end;
+          const nextEnd = bytes.length - suffixLength;
+          if (nextEnd > start && bytes.subarray(0, start).equals(previous.bytes.subarray(0, start)) &&
+              bytes.subarray(nextEnd).equals(previous.bytes.subarray(end)) && (previous.verified || uniqueCachedKey(previous.bytes))) {
+            previous.verified = true;
+            previousMissed = false;
+            const key = decodeLmuContextKey(JSON.parse(bytes.subarray(start, nextEnd).toString("utf8")));
+            if (!key || (context.supplemental.length > 0 && key.sessionKey !== context.key.sessionKey)) {
+              previous = undefined;
+              return null;
+            }
+            return Object.freeze({ ...context, key });
+          }
+        }
+        const probeOnly = previous !== undefined && previousMissed;
+        previousMissed = previous !== undefined;
+        previous = undefined;
+        const known = projected || unavailable ? null : splitKnownCompetitors(bytes);
+        const context = known ? decodeKnownCompetitorContext(known) : decodeLmuContextJson(bytes.toString("utf8"), projected, unavailable);
+        if (!context) return null;
+        try {
+          const range = probeOnly && !known ? probeLmuContextKey(bytes) : lmuContextProperty(known?.head ?? bytes, "key")?.value;
+          if (range) previous = { bytes: Buffer.from(bytes), ...range, verified: !probeOnly || known !== null, context, projected, unavailable };
+        } catch {}
+        return context;
+      } catch {
+        previous = undefined;
+        return null;
+      }
+    },
+    reset() { previous = undefined; previousMissed = false; },
+  };
+}
 
 export function decodeLMUPartitionPrimary(frame: Buffer, decodeContext?: LMUContextDecoder): LMUSourceFrame | null {
   try {
@@ -258,10 +237,12 @@ export function decodeLMUPartitionPrimary(frame: Buffer, decodeContext?: LMUCont
 
 export class LMUPartitionContextCache {
   private previous?: { bytes: Buffer; range: Range; removed: Range | null; session: string | null; keyAllowedWithoutPlayer: boolean };
+  /** Decodes the projected context of each primary this cache partitions, so a stable context is parsed once, not per frame. */
+  readonly context = createLMUContextDecoder();
 
   project(json: Buffer, hasPlayer: boolean) {
     const previous = this.previous;
-    if (previous && json.length <= MAX_CACHED_CONTEXT_BYTES) {
+    if (previous) {
       const { start } = previous.range;
       const delta = json.length - previous.bytes.length;
       const end = previous.range.end + delta;
@@ -280,7 +261,7 @@ export class LMUPartitionContextCache {
     const range = { start: 0, end: 0 };
     const result = inspectPartitionContext(json, hasPlayer, range);
     this.previous = undefined;
-    if (range.end && json.length <= MAX_CACHED_CONTEXT_BYTES) {
+    if (range.end) {
       const bytes = previous?.bytes.length === json.length ? previous.bytes : Buffer.allocUnsafe(json.length);
       json.copy(bytes);
       this.previous = { bytes, range, removed: result.removed, session: result.session, keyAllowedWithoutPlayer: result.keyAllowedWithoutPlayer };
@@ -290,6 +271,15 @@ export class LMUPartitionContextCache {
 }
 
 function inspectPartitionContext(json: Buffer, hasPlayer: boolean, range?: Range) {
+  const known = splitKnownCompetitors(json);
+  if (known) {
+    lmuContextProperty(known.head, "key", range);
+    const keyAllowedWithoutPlayer = known.wire.playerVehicleId === null;
+    return {
+      removed: { start: known.head.length - 1, end: json.length - 1 }, keyAllowed: hasPlayer || keyAllowedWithoutPlayer, keyAllowedWithoutPlayer,
+      session: known.wire.supplemental.length ? known.wire.key.sessionKey : null,
+    };
+  }
   const wire: unknown = JSON.parse(json.toString("utf8"));
   if (!isLmuLiveContextWire(wire)) fail();
   const removed = lmuContextProperty(json, "competitors", range)?.property ?? null;
@@ -298,7 +288,7 @@ function inspectPartitionContext(json: Buffer, hasPlayer: boolean, range?: Range
 }
 
 export function partitionLMUSourceFrame(frame: Buffer, includeCompanion = true, cache?: LMUPartitionContextCache): { primary: Buffer; companion: Buffer | null; frameKey?: LmuLiveContext["key"] } | null {
-  if (frame.length >= 10 && frame.readUInt16LE(8) === 5) return decodeLMUPartitionPrimary(frame) ? { primary: frame, companion: null } : null;
+  if (frame.length >= 10 && frame.readUInt16LE(8) === 5) return decodeLMUPartitionPrimary(frame, cache?.context.decode) ? { primary: frame, companion: null } : null;
   if (frame.length < NATIVE_END || frame.length > MAX_FRAME || !frame.subarray(0, 8).equals(SOURCE_MAGIC)) return null;
   const version = frame.readUInt16LE(8);
   if (version !== 2 && version !== 3) return null;
@@ -364,32 +354,38 @@ export function partitionLMUSourceFrame(frame: Buffer, includeCompanion = true, 
     header.writeUInt32LE(contextLength, 48);
     header.writeUInt32LE(projectedLength, 52);
     const primary = encodeRanges(header, ranges, frame);
-    const decoded = decodeLMUPartitionPrimary(primary);
+    const decoded = decodeLMUPartitionPrimary(primary, cache?.context.decode);
     if (!decoded) fail();
     if (!includeCompanion) return { primary, companion: null };
     const companionHeader = Buffer.alloc(COMPANION_HEADER);
     LMU_COMPANION_MAGIC.copy(companionHeader);
-    companionHeader.writeUInt16LE(1, 8);
+    companionHeader.writeUInt16LE(COMPANION_VERSION, 8);
     companionHeader.writeUInt16LE(excluded.length, 10);
     companionHeader.writeUInt32LE(frame.length, 12);
-    createHash("sha256").update(primary).digest().copy(companionHeader, 16);
-    createHash("sha256").update(frame).digest().copy(companionHeader, 48);
+    primaryDigest(primary, COMPANION_VERSION).copy(companionHeader, 16);
+    companionHeader.writeBigUInt64LE(Bun.hash.xxHash3(frame), 48);
     return { primary, companion: encodeRanges(companionHeader, excluded, frame), frameKey: keyAllowed ? decoded.lmuContext?.key : undefined };
   } catch { return null; }
 }
 
-export function restoreLMUSourceFrame(primary: Buffer, companion: Buffer): Buffer {
+/** `primaryKey` is this primary's `getLMUPartitionKey` for the companion's version when the caller already paired by it; omitted, it is recomputed. */
+export function restoreLMUSourceFrame(primary: Buffer, companion: Buffer, primaryKey?: string): Buffer {
   const metadata = readPrimary(primary);
-  if (!isLMUPartitionCompanion(companion) || companion.readUInt32LE(12) !== metadata.originalLength || !timingSafeEqual(createHash("sha256").update(primary).digest(), companion.subarray(16, 48))) fail();
+  if (!isLMUPartitionCompanion(companion) || companion.readUInt32LE(12) !== metadata.originalLength ||
+      (primaryKey ?? primaryDigest(primary, getLMUCompanionVersion(companion)).toString("hex")) !== companion.toString("hex", 16, 48)) fail();
   const other = readRanges(companion, COMPANION_HEADER, companion.readUInt16LE(10), metadata.originalLength);
   const ranges = [...metadata.ranges, ...other].sort((a, b) => a.start - b.start);
   let cursor = HEADER;
   for (const range of ranges) { if (range.start !== cursor) fail(); cursor = range.end; }
-  if (cursor !== metadata.originalLength || !decodeLMUPartitionPrimary(primary)) fail();
+  // The restored bytes are digest-bound to the partitioned original, so decoding the primary here only repeats the consumer's decode.
+  if (cursor !== metadata.originalLength) fail();
   const original = Buffer.allocUnsafe(metadata.originalLength);
   primary.copy(original, 0, 0, HEADER);
   original.writeUInt16LE(metadata.originalVersion, 8);
   for (const range of ranges) range.bytes.copy(original, range.start);
-  if (!timingSafeEqual(createHash("sha256").update(original).digest(), companion.subarray(48, 80))) fail();
+  const intact = companion.readUInt16LE(8) === 1
+    ? createHash("sha256").update(original).digest().equals(companion.subarray(48, 80))
+    : Bun.hash.xxHash3(original) === companion.readBigUInt64LE(48);
+  if (!intact) fail();
   return original;
 }

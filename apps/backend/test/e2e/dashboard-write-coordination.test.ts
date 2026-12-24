@@ -7,11 +7,17 @@ import { join, resolve } from "node:path";
 import { z } from "zod";
 import { createRecording, drivenRows } from "@raceiq/game-iracing/test-support/games/iracing-ibt";
 import { createLMUDuckDB } from "@raceiq/game-lmu/test-support/duckdb";
-import { containsSparseCaptureFrames, decompressIfGzipSync } from "@raceiq/capture-formats/session/framing";
+import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
+import { containsSparseCaptureFrames, decompressIfGzipSync, iterateSessionCaptureRecords, SESSION_SEGMENT_BOUNDARY, SESSION_SEGMENT_CONTEXT, SESSION_SEGMENT_CONTEXT_END } from "@raceiq/capture-formats/session/framing";
+import { readLMUFramesFromBuffer } from "@raceiq/capture-formats/lmu/dump"
 import { DASHBOARD_PROCESSOR_VERSION } from "@raceiq/backend-core/db/dashboard-summary-queries";
 import { dashboardCarIdentity, dashboardTrackIdentity } from "@raceiq/shared/racing/sessions/dashboard";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { dashboardLapAttribution } from "@raceiq/backend-core/driver-summary/dashboard-input";
+import { IRacingIbtReader } from "@raceiq/game-iracing/ibt-reader";
+import type { CanonicalTelemetryEnvelope, SemanticTelemetryReplay } from "@raceiq/shared/telemetry/replay/contracts";
+import type { SyntheticIbtRecording } from "@raceiq/game-iracing/test-support/games/iracing-ibt";
+import { TELEMETRY_CATALOG } from "@raceiq/shared/telemetry/catalog/data";
+import { dashboardLapAttribution } from "@raceiq/shared/dashboard-input";
 
 async function removeDatabaseDirectory(directory: string) {
   // Release unreachable native handles before deleting the Windows fixture.
@@ -32,6 +38,12 @@ const ROOT = resolve(import.meta.dir, "../../../..");
 const PublicationSchema = z.object({ type: z.enum(["candidatePrepared", "transactionOpen", "beforeCommit", "afterCommit"]), eventId: z.number(), sessionId: z.number() });
 type Publication = z.infer<typeof PublicationSchema>;
 const ImportedSchema = z.object({ ok: z.boolean().optional(), imported: z.number().optional(), errors: z.array(z.string()).optional(), laps: z.array(z.object({ lapId: z.number(), sessionId: z.number() })).optional() });
+const StrategyHistoryEventSchema = z.object({
+  type: z.literal("strategy-history-updated"),
+  gameId: z.literal("fm-2023"),
+  driverKey: z.string().min(1),
+  historyRevision: z.number().int().nonnegative(),
+});
 let binBytes: Uint8Array<ArrayBuffer>;
 let ibtBytes: Uint8Array<ArrayBuffer>;
 let duckdbBytes: Uint8Array<ArrayBuffer>;
@@ -47,13 +59,15 @@ beforeAll(async () => {
   const duckdb = join(fixtureDirectory, "import.duckdb");
   await createLMUDuckDB(duckdb);
   duckdbBytes = Uint8Array.from(readFileSync(duckdb));
-  motecBytes = Uint8Array.from(readFileSync(join(ROOT, "test/artifacts/motec/acc-barcelona-porsche-992.zip")));
+  motecBytes = Uint8Array.from(readFileSync(join(ROOT, "packages/test-fixtures/artifacts/motec/acc-barcelona-porsche-992.zip")));
 }, 180_000);
 afterAll(() => { if (fixtureDirectory) rmSync(fixtureDirectory, { recursive: true, force: true }); });
 
 interface Backend {
   api(path: string, init?: RequestInit): Promise<Response>;
-  ready(): Promise<void>;
+  ready(waitForDashboard?: boolean): Promise<void>;
+  stage(): Promise<{ type: "stageEntered"; stage: "dashboard"; eventId: number }>;
+  releaseStage(stage: { eventId: number }): Promise<void>;
   pause(type: Publication["type"], sessionId?: number): Promise<void>;
   next(type: Publication["type"]): Promise<Publication>;
   waiting(operation?: string): Promise<void>;
@@ -70,20 +84,20 @@ interface Backend {
   stop(): Promise<void>;
 }
 
-function startBackend(dataDir: string): Backend {
+function startBackend(dataDir: string, pauseDashboard = false): Backend {
   const child = Bun.spawn([process.execPath, "--eval", `
     import { MessageChannel } from "node:worker_threads";
     import { bootServer } from "./apps/backend/src/runtime/boot";
-    import { withDatabaseWrite } from "./server/db/write-coordination";
-    import { client } from "./server/db/index";
-    import { markDashboardCaptureCheckpoint } from "./server/session-capture/dashboard-processor";
-    import { prepareDashboardPublicationCandidate, publishDashboardSession } from "./server/db/dashboard-summary-queries";
+    import { withDatabaseWrite } from "./packages/db/write-coordination";
+    import { client } from "./packages/db/index";
+    import { markDashboardCaptureCheckpoint } from "./packages/backend-core/session-capture/dashboard-processor";
+    import { prepareDashboardPublicationCandidate, publishDashboardSession } from "./packages/backend-core/db/dashboard-summary-queries";
     const { port1, port2 } = new MessageChannel();
     const events = [], waiters = [];
-    let selected = null, selectedSession = null, permitRelease = null, permitTask = null;
-    const matches = (event, type, operation) => event.type === type && (!operation || event.operation === operation);
+    let selected = null, selectedSession = null, selectedStage = process.env.RACEIQ_E2E_PAUSE_DASHBOARD === "true" ? "dashboard" : null, permitRelease = null, permitTask = null;
+    const matches = (event, type, operation) => event.type === type && (!operation || (type === "stageEntered" ? event.stage === operation : event.operation === operation));
     port2.on("message", (event) => {
-      if (event.eventId && (event.type === "stageEntered" || event.type !== selected || (selectedSession !== null && event.sessionId !== selectedSession))) {
+      if (event.eventId && (event.type === "stageEntered" ? event.stage !== selectedStage : event.type !== selected || (selectedSession !== null && event.sessionId !== selectedSession))) {
         port2.postMessage({ type: "release", eventId: event.eventId }); return;
       }
       const index = waiters.findIndex((waiter) => matches(event, waiter.type, waiter.operation));
@@ -106,8 +120,9 @@ function startBackend(dataDir: string): Backend {
       if (url.pathname === "/pause") {
         selected = body.type ?? null; selectedSession = body.sessionId ?? null;
         for (let index = events.length - 1; index >= 0; index--) if (events[index].type === "writeWaiting") events.splice(index, 1);
-      } else if (url.pathname === "/release") port2.postMessage({ type: "release", eventId: body.eventId });
-      else if (url.pathname === "/resume") { selected = null; selectedSession = null; port2.postMessage({ type: "release-all" }); }
+      } else if (url.pathname === "/release-stage") port2.postMessage({ type: "release", eventId: body.eventId });
+      else if (url.pathname === "/release") port2.postMessage({ type: "release", eventId: body.eventId });
+      else if (url.pathname === "/resume") { selected = null; selectedSession = null; selectedStage = null; port2.postMessage({ type: "release-all" }); }
       else if (url.pathname === "/command") port2.postMessage({ type: body.type });
       else if (url.pathname === "/checkpoint") await markDashboardCaptureCheckpoint(body.sessionId, true);
       else if (url.pathname === "/reject-imports") await withDatabaseWrite(() => client.execute(body.reject
@@ -130,7 +145,7 @@ function startBackend(dataDir: string): Backend {
     } });
     const server = await bootServer({ httpPort:0, udpPort:0, recordingGameId:null, testDependencies:{ workerPort:port1 } });
     console.log("[W-E2E] READY " + server.httpServer.port + " " + control.port);
-  `], { cwd: ROOT, env: { ...process.env, DATA_DIR: dataDir, NODE_ENV: "test", SERVER_HOST: "127.0.0.1", SERVER_PASSWORD: "", SERVER_ALLOWED_ORIGINS: "", RACEIQ_FEATURE_IRACING_ADAPTER: "true", RACEIQ_TEST_MODE: "0", DB_IN_MEMORY: "0",
+  `], { cwd: ROOT, env: { ...process.env, DATA_DIR: dataDir, NODE_ENV: "test", SERVER_HOST: "127.0.0.1", SERVER_PASSWORD: "", SERVER_ALLOWED_ORIGINS: "", RACEIQ_TEST_MODE: "0", DB_IN_MEMORY: "0", RACEIQ_E2E_PAUSE_DASHBOARD: String(pauseDashboard),
     RACEIQ_E2E: "1", RACEIQ_E2E_ONLINE_ORIGIN: "http://127.0.0.1:1", RACEIQ_E2E_AUTH_ORIGIN: "https://127.0.0.1:1", RACEIQ_E2E_AUTH_PUBLISHABLE_KEY: "e2e-loopback-only",
     RACEIQ_LAUNCHER_OPENS_BROWSER: "1", RACEIQ_DISABLE_TRAY: "1",
   }, stdout: "pipe", stderr: "pipe" });
@@ -186,12 +201,14 @@ function startBackend(dataDir: string): Backend {
   };
   return {
     api,
-    async ready() {
+    async ready(waitForDashboard = true) {
       await ready.promise;
       const setup = await api("/api/auth/setup", { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({password:null,exposureConfirmed:true}) });
       if (setup.status !== 200 && setup.status !== 409) throw new Error(`Auth setup failed ${setup.status}: ${await setup.text()}\n${output}`);
-      await dashboardStarted.promise;
+      if (waitForDashboard) await dashboardStarted.promise;
     },
+    stage: async () => z.object({ type:z.literal("stageEntered"), stage:z.literal("dashboard"), eventId:z.number() }).parse(await event("stageEntered", "dashboard")),
+    releaseStage: (stage: { eventId: number }) => control("/release-stage", stage),
     pause: (type: Publication["type"], sessionId?: number) => control("/pause", { type, sessionId }),
     next: async (type: Publication["type"]) => PublicationSchema.parse(await event(type)),
     async waiting(operation?: string) { const waiting = z.object({type:z.literal("writeWaiting"),operation:z.string()}).parse(await event("writeWaiting", operation)); if (operation) expect(waiting.operation).toBe(operation); },
@@ -245,8 +262,8 @@ async function postFile(backend: Backend, path: string, name: string, bytes: Uin
   for (const [key,value] of Object.entries(fields)) body.append(key,value);
   return backend.api(path, { method:"POST", body });
 }
-async function stagedIbt(backend: Backend) {
-  const preview = await backend.api("/api/laps/import-ibt/preview", {method:"POST",headers:{"x-file-name":"driven.ibt","x-file-size":String(ibtBytes.byteLength)},body:ibtBytes});
+async function stagedIbt(backend: Backend, bytes = ibtBytes, fileName = "driven.ibt") {
+  const preview = await backend.api("/api/laps/import-ibt/preview", {method:"POST",headers:{"x-file-name":fileName,"x-file-size":String(bytes.byteLength)},body:bytes});
   expect(preview.status).toBe(200);
   const staged = z.object({token:z.string(),preview:z.object({canImport:z.boolean()})}).parse(await preview.json());
   expect(staged.preview.canImport).toBe(true);
@@ -499,3 +516,221 @@ test("W-E7: worker exit rolls back mutated projections before a queued HTTP dele
     expect(restarted.output()).not.toContain("SQLITE_BUSY");
   } finally {await restarted?.stop();await f.close();}
 },180_000);
+test("startup strategy backfill publishes committed history to main WebSocket listeners", async () => {
+  const temporary = mkdtempSync(join(tmpdir(), "raceiq-strategy-backfill-"));
+  const dataDir = join(temporary, "data");
+  mkdirSync(dataDir);
+  const raw = decompressIfGzipSync(readFileSync(join(ROOT, "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz")));
+  const converted = await convertSeedFramesToSparse("fm-2023", (function* () {
+    for (const record of iterateSessionCaptureRecords(raw)) {
+      if (record.kind === "frame") yield record.frameTimeMs === undefined ? record.frame : { frame:record.frame, frameTimeMs:record.frameTimeMs };
+      else if (record.kind === "segment-boundary") yield SESSION_SEGMENT_BOUNDARY;
+      else if (record.kind === "segment-context") yield SESSION_SEGMENT_CONTEXT;
+      else if (record.kind === "segment-context-end") yield SESSION_SEGMENT_CONTEXT_END;
+    }
+  })());
+  const fixture = Uint8Array.from(readFileSync(converted.path));
+  converted.cleanup();
+  let backend: Backend | undefined;
+  let database: InstanceType<typeof Database> | undefined;
+  let socket: WebSocket | undefined;
+  try {
+    backend = startBackend(dataDir, true);
+    await backend.ready(false);
+    const stageResult = backend.stage().then((stage) => ({ stage }), (error: unknown) => ({ error }));
+    const root = await backend.api("/");
+    socket = new WebSocket(root.url.replace(/^http/, "ws").replace(/\/$/, "") + "/ws");
+    const opened = Promise.withResolvers<void>();
+    socket.addEventListener("open", () => opened.resolve(), { once: true });
+    const failed = Promise.withResolvers<never>();
+    socket.addEventListener("error", () => failed.reject(new Error("Main WebSocket connection failed")), { once: true });
+    await Promise.race([opened.promise, failed.promise]);
+    const imported = await postFile(backend, "/api/laps/import", "fm-backfill.bin", fixture, { ownership: "mine" });
+    const importedText = await imported.text();
+    if (imported.status !== 200) throw new Error(`Native FM import failed (${imported.status}): ${importedText}`);
+    const importedBody = z.object({ laps: z.array(z.object({ sessionId: z.number() })) }).parse(JSON.parse(importedText));
+    const sessionId = importedBody.laps[0]?.sessionId;
+    if (sessionId === undefined) throw new Error("Native FM import returned no lap session");
+    const stageOutcome = await stageResult;
+    if ("error" in stageOutcome) throw stageOutcome.error;
+    const stage = stageOutcome.stage;
+    database = new Database(join(dataDir, "app.db"));
+    database.exec("PRAGMA busy_timeout=5000;");
+    expect(scalar(database, `SELECT COUNT(*) n FROM strategy_stints WHERE session_id=${sessionId}`)).toBe(0);
+    const historyEvent = new Promise<z.infer<typeof StrategyHistoryEventSchema>>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("Strategy history WebSocket notification did not arrive")), 180_000);
+      const onMessage = (message: MessageEvent) => {
+        let payload: unknown;
+        try { payload = JSON.parse(String(message.data)); } catch { return; }
+        const parsed = StrategyHistoryEventSchema.safeParse(payload);
+        if (!parsed.success) return;
+        clearTimeout(timeout);
+        socket!.removeEventListener("message", onMessage);
+        resolve(parsed.data);
+      };
+      socket!.addEventListener("message", onMessage);
+    });
+    await backend.releaseStage(stage);
+    const event = await historyEvent;
+    const driverKey = z.string().parse(event.driverKey);
+    const persisted = database.prepare(`
+      SELECT COUNT(*) AS stint_count, MAX(json_extract(payload,'$.algorithmVersion')) AS algorithm_version
+      FROM strategy_stints WHERE session_id=?
+    `).get(sessionId) as { stint_count: number; algorithm_version: string };
+    const revision = database.prepare("SELECT revision FROM strategy_history_revisions WHERE game_id=? AND driver_key=?").get("fm-2023", driverKey) as { revision: number } | undefined;
+    expect(persisted.stint_count).toBeGreaterThan(0);
+    expect(persisted.algorithm_version).toBeDefined();
+    expect(revision?.revision).toBe(event.historyRevision);
+    expect(event).toMatchObject({ type:"strategy-history-updated", gameId:"fm-2023", driverKey });
+  } finally {
+    socket?.close();
+    await backend?.stop();
+    database?.close();
+    rmSync(temporary, { recursive:true, force:true });
+  }
+}, 240_000);
+
+test("IBT E1–E5: separate imports retain measured geography and optional brake bias through HTTP replay reload", async () => {
+  const f = await fixture();
+  let reloaded: Backend | undefined;
+  const recordings: SyntheticIbtRecording[] = [];
+  const value = (frame: CanonicalTelemetryEnvelope, id: string) => {
+    const found = frame.values.find((entry) => entry.semanticId === id);
+    if (!found) throw new Error(`Replay omitted requested channel ${id}`);
+    return found;
+  };
+  const replay = async (backend: Backend, lapId: number) => {
+    const response = await backend.api(`/api/laps/${lapId}/semantic-telemetry`, { headers: { "X-Game-Id": "iracing" } });
+    expect(response.status).toBe(200);
+    return await response.json() as SemanticTelemetryReplay;
+  };
+  const atTime = (body: SemanticTelemetryReplay, seconds: number) => {
+    const frame = body.envelopes.find((entry) => value(entry, "timing.current-race-time").value === seconds);
+    if (!frame) throw new Error(`Replay omitted SessionTime ${seconds}`);
+    return frame;
+  };
+  const source = (sessionId: number) => {
+    const row = z.object({ raw_file: z.string(), source: z.literal("ibt") }).parse(
+      f.database.prepare("SELECT raw_file, source FROM sessions WHERE id = ?").get(sessionId),
+    );
+    expect(row.raw_file).toEndWith(".ibt");
+    return readFileSync(row.raw_file);
+  };
+  const importBytes = async (bytes: Uint8Array<ArrayBuffer>, name: string) => {
+    const response = await stagedIbt(f.backend, bytes, name);
+    expect(response.status).toBe(200);
+    const imported = ImportedSchema.parse(await response.json());
+    expect(imported.errors ?? []).toEqual([]);
+    if (!imported.laps?.length) throw new Error("Import produced no laps");
+    await drain(f.database);
+    expect(imported.laps[0]!.sessionId).not.toBe(f.lap.sessionId);
+    expect(source(imported.laps[0]!.sessionId).equals(Buffer.from(bytes))).toBe(true);
+    return imported.laps;
+  };
+  const storedColumns = (row: unknown) => {
+    const { _metadata, ...columns } = z.record(z.string(), z.unknown()).parse(row);
+    return columns;
+  };
+  try {
+    // Settle the existing boot-time profile backfill before taking isolation evidence.
+    await f.backend.stop();
+    f.backend = startBackend(f.dataDir);
+    await f.backend.ready();
+    await drain(f.database);
+    const baselineSession = storedColumns(f.database.prepare("SELECT * FROM sessions WHERE id = ?").get(f.lap.sessionId));
+    const baselineLaps = f.database.prepare("SELECT * FROM laps WHERE session_id = ? ORDER BY id").all(f.lap.sessionId).map(storedColumns);
+    const baselineSource = source(f.lap.sessionId);
+    const baseline = await replay(f.backend, f.lap.lapId);
+    for (const id of ["brakes.brake-bias", "motion.latitude", "motion.longitude", "motion.altitude"]) {
+      expect(value(atTime(baseline, 50), id)).toMatchObject({ value: null, state: "missing" });
+    }
+    const biasedLaps: { lapId: number; sessionId: number; middle: number }[] = [];
+    for (const middle of [50, NaN]) {
+      const rows = drivenRows().map((row) => ({ ...row, brakeBias: row.sessionTime === 50 ? 0 : row.sessionTime === 105 ? 100 : 50 }));
+      rows.splice(3, 0, { sessionTime: 75, sessionTick: 4500, speed: 45, lap: 2, lapDistancePct: 0.5, currentLapTime: 30, brakeBias: middle });
+      const recording = createRecording(Number.isNaN(middle) ? "invalid-bias.ibt" : "bias.ibt", rows);
+      recordings.push(recording);
+      const [lap] = await importBytes(new Uint8Array(readFileSync(recording.path)), "bias.ibt");
+      biasedLaps.push({ ...lap!, middle });
+    }
+    const assertBias = (body: SemanticTelemetryReplay, middle: number) => {
+      // HTTP intentionally omits provenance; verify the authoritative mapping separately.
+      expect(TELEMETRY_CATALOG.variables.find((entry) => entry.id === "brakes.brake-bias")?.games.iracing).toMatchObject({
+        kind: "direct", nativeUnit: "%", sources: ["iRacing.dcBrakeBias"],
+      });
+      for (const [time, expected] of [[50, 0], [75, middle], [105, 100]]) {
+        const bias = value(atTime(body, time!), "brakes.brake-bias");
+        if (Number.isNaN(expected)) {
+          expect(bias.value).toBeNull();
+          expect(bias.state).not.toBe("ok");
+        } else {
+          expect(bias).toMatchObject({ value: expected, unit: "%", state: "ok", freshness: "fresh" });
+        }
+      }
+    };
+    for (const lap of biasedLaps) assertBias(await replay(f.backend, lap.lapId), lap.middle);
+
+    const realPath = join(ROOT, "packages/test-fixtures/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt");
+    const reader = new IRacingIbtReader(realPath);
+    let native: { values: Readonly<Record<string, unknown>> } | null = null;
+    try {
+      reader.start();
+      while (!reader.done) {
+        const row = reader.readLatest();
+        if (row?.values.SessionTime === 794.8166666697496 && row.values.RPM === 6366.2939453125) { native = row; break; }
+      }
+    } finally { await reader.stop(); }
+    if (!native) throw new Error("Navarra original lacks matching SessionTime/RPM sample");
+    const realBytes = new Uint8Array(readFileSync(realPath));
+    const realLaps = await importBytes(realBytes, "navarra.ibt");
+    let matchingLap: number | undefined;
+    const assertMeasured = (frame: CanonicalTelemetryEnvelope) => {
+      for (const [id, expected] of [
+        ["motion.latitude", 42.56038796677783], ["motion.longitude", -2.1656309237694855],
+        ["motion.altitude", 427.71051025390625], ["motion.yaw-north", 0.5409646034240723],
+        ["engine.current-engine-rpm", 6366.2939453125], ["timing.current-race-time", 794.8166666697496],
+        ["motion.speed", native!.values.Speed], ["motion.yaw", -Number(native!.values.Yaw)],
+        ["inputs.accel", Math.round(Number(native!.values.Throttle) * 255)],
+        ["inputs.brake", Math.round(Number(native!.values.Brake) * 255)],
+        ["inputs.steer", Math.round(Math.max(-1, Math.min(1, -Number(native!.values.SteeringWheelAngle) / Math.abs(Number(native!.values.SteeringWheelAngleMax)))) * 127)],
+      ] as const) {
+        expect(value(frame, id)).toMatchObject({ value: expected, state: "ok", freshness: "fresh" });
+      }
+      for (const id of [
+        "motion.position-x", "motion.position-z", "aero.drs-active",
+        "fuel.ers-store-energy", "fuel.ers-deploy-mode", "fuel.ers-deployed", "fuel.ers-harvested",
+        "brakes.brake-bias", "brakes.brake-temp", "tires.tire-radius",
+        "tire.temperature.surface.representative", "tire.temperature.surface.inner",
+        "tire.temperature.surface.middle", "tire.temperature.surface.outer",
+        "tire.temperature.core", "tire.temperature.carcass.representative",
+      ]) expect(value(frame, id)).toMatchObject({ value: null, state: "missing" });
+    };
+    for (const lap of realLaps) {
+      const body = await replay(f.backend, lap.lapId);
+      const frame = body.envelopes.find((entry) => value(entry, "timing.current-race-time").value === 794.8166666697496 && value(entry, "engine.current-engine-rpm").value === 6366.2939453125);
+      if (frame) { matchingLap = lap.lapId; assertMeasured(frame); break; }
+    }
+    expect(matchingLap).toBeDefined();
+    await drain(f.database);
+    // A fresh backend process must reload native values from persisted original bytes.
+    await f.backend.stop();
+    reloaded = startBackend(f.dataDir);
+    await reloaded.ready();
+    assertMeasured(atTime(await replay(reloaded, matchingLap!), 794.8166666697496));
+    for (const lap of biasedLaps) assertBias(await replay(reloaded, lap.lapId), lap.middle);
+    expect(await replay(reloaded, f.lap.lapId)).toEqual(baseline);
+    expect(source(realLaps[0]!.sessionId).equals(Buffer.from(realBytes))).toBe(true);
+    expect(storedColumns(f.database.prepare("SELECT * FROM sessions WHERE id = ?").get(f.lap.sessionId))).toEqual(baselineSession);
+    expect(f.database.prepare("SELECT * FROM laps WHERE session_id = ? ORDER BY id").all(f.lap.sessionId).map(storedColumns)).toEqual(baselineLaps);
+    expect(source(f.lap.sessionId).equals(baselineSource)).toBe(true);
+    expect(new Set([f.lap.sessionId, ...biasedLaps.map((lap) => lap.sessionId), realLaps[0]!.sessionId]).size).toBe(4);
+  } catch (error) {
+    console.error("IBT HTTP replay assertion failed:", error);
+    throw error;
+  } finally {
+    await reloaded?.stop();
+    await f.backend.stop();
+    await f.close();
+    for (const recording of recordings) recording.cleanup();
+  }
+}, 180_000);

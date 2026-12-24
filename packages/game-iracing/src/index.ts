@@ -1,11 +1,13 @@
 import { iracingAdapter } from "@raceiq/game-iracing-metadata/index";
+import { iracingTrackGeometry } from "./track-geometry";
 import { getIRacingSharedTrackName,
 getIRacingTrackName,
 getIRacingTrackIdByName, } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing"
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { renderAnalystSchemaForPrompt } from "@raceiq/backend-core/ai/schemas";
+import { renderAnalystSchemaForPrompt } from "@raceiq/game-sdk/ai/schemas";
 import { LapDetectorIRacing } from "./lap-detector";
-import type { ServerGameAdapter } from "@raceiq/backend-core/games/types";
+import { IRACING_LAP_DETECTOR_POLICY } from "./lap-policy";
+import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import { iracingParser } from "./game-parser";
 import {
   captureIRacingParserCheckpoint,
@@ -14,6 +16,8 @@ import {
   type IRacingParserState,
 } from "./normalizer";
 
+import { iterateIbtSource } from "./ibt-source";
+import { buildIRacingLiveNativeValues } from "./live-native-values";
 const IRACING_SYSTEM_PROMPT = `You are an expert iRacing driver coach and race engineer.
 
 Analyze the supplied lap telemetry and give specific, data-grounded advice.
@@ -29,6 +33,8 @@ Do not invent setup values or track landmarks that are absent from the input.`;
 export const iracingServerAdapter: ServerGameAdapter = {
   ...iracingAdapter,
 
+  trackGeometry: iracingTrackGeometry,
+
   runtime: {
     pit: {
       seedFuelFromHistory: true,
@@ -36,7 +42,6 @@ export const iracingServerAdapter: ServerGameAdapter = {
       useDistanceBasedWearCurves: false,
     },
     bestLapFromSession: false,
-    normSuspensionTravelMm: { min: 0, max: 100 },
   },
   processNames: [
     "iRacingSim64DX11.exe",
@@ -64,13 +69,19 @@ export const iracingServerAdapter: ServerGameAdapter = {
   tryParseLapIndex(buf, state) {
     return iracingParser.tryParseLapIndex(buf, state as never);
   },
+  liveNativeValues(state) {
+    return buildIRacingLiveNativeValues(state as IRacingParserState);
+  },
   primeParserState(buf, state) {
     iracingParser.primeParserState(buf, state as never);
   },
   createParserState: iracingParser.createParserState,
+  iterateImportedSource: iterateIbtSource,
   captureParserCheckpoint(state) { return captureIRacingParserCheckpoint(state as IRacingParserState); },
   restoreParserCheckpoint(_state, payload) { return restoreIRacingParserCheckpoint(payload); },
   invalidateDriverEvidence(state) { invalidateIRacingDriverEvidence(state as IRacingParserState); },
+
+  lapPolicy: IRACING_LAP_DETECTOR_POLICY,
 
   createLapDetector: (opts) => new LapDetectorIRacing(opts),
   aiSystemPrompt: IRACING_SYSTEM_PROMPT,

@@ -6,15 +6,17 @@ import { initServerGameAdapters } from "../../src/games/init";
 import { fixtureFrames } from "../benchmarks/live-lossless-release.bench";
 import { parsePacket, resetParserState, subscribeParserSource } from "@raceiq/backend-core/games/packet-dispatch";
 import { LiveTelemetryPipeline, stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { NullWsAdapter, RealDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { RealDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { NullWsAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { DirectSessionRecorderAdapter } from "@raceiq/backend-core/session-capture/direct-recorder";
-import { claimLocalAccountOwner, getLocalGameBindingSnapshot, upsertLocalGameBinding } from "@raceiq/backend-core/db/local-account-queries";
-import { initDb, client, closeDb, db } from "@raceiq/backend-core/db/index";
-import { laps as lapRows, sessions as sessionRows } from "@raceiq/backend-core/db/schema";
+import { claimLocalAccountOwner, getLocalGameBindingSnapshot, upsertLocalGameBinding } from "@raceiq/db/local-account-queries";
+import { client, closeDb, db } from "@raceiq/db";
+import { initDb } from "@raceiq/db/init";
+import { laps as lapRows, sessions as sessionRows } from "@raceiq/db/schema";
 import { eq } from "drizzle-orm";
 import { buildPortableCaptureIdentity, importPortableCapture, loadFullOriginalPortableCapture } from "@raceiq/backend-core/session-capture/portable-identity";
 import { closeDashboardReadDatabase } from "@raceiq/backend-core/db/dashboard-queries";
-import { encodeNativeDriverBinding } from "@raceiq/backend-core/lap-detection/native-attribution";
+import { encodeNativeDriverBinding } from "@raceiq/game-sdk/lap-detection/native-attribution";
 import type { NativeDriverActor } from "@raceiq/shared/driver-attribution";
 import { closeBindingStorage } from "@raceiq/online/server/binding-storage";
 
@@ -24,8 +26,8 @@ const requested = resolve(process.env.DATA_DIR!);
 assert.ok(process.env.RACEIQ_NATIVE_SOURCE_LAUNCH_TOKEN, "Run through online-upload-native-source.ts launcher");
 const owner = "a2345678-1234-5678-9abc-def012345678";
 const sources = [
-  { gameId: "f1-2025" as const, path: join(root, "test/artifacts/sessions", "f1-2025-2026-04-22T11-42-43-029Z.bin.gz") },
-  { gameId: "lmu" as const, path: join(root, "test/artifacts/laps", "lmu-2026-09-19T20-09-44-686Z.bin.gz") },
+  { gameId: "f1-2025" as const, path: join(root, "packages/test-fixtures/artifacts/sessions", "f1-2025-2026-04-22T11-42-43-029Z.bin.gz") },
+  { gameId: "lmu" as const, path: join(root, "packages/game-lmu/test/fixtures/laps", "lmu-2026-09-19T20-09-44-686Z.bin.gz") },
 ];
 let recorder: DirectSessionRecorderAdapter | undefined;
 let pipeline: LiveTelemetryPipeline | undefined;

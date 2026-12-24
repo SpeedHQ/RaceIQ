@@ -1,4 +1,5 @@
 import { getGame } from '@raceiq/shared/games/registry';
+import { lapClockSeconds } from '../../../laps/lap-clock';
 import type { GameId } from '@raceiq/shared/games/ids';
 import type { TelemetryPacket } from '@raceiq/shared/telemetry/types';
 import { createWheelCalibration, type AllWheelStates } from '../physics/vehicle';
@@ -9,6 +10,7 @@ import { createElectronicScan } from './electronics';
 import { createCoreDrivingScan } from './driving-core';
 import { createAdvancedDrivingScan } from './driving-advanced';
 import { createMechanicalScan } from './mechanical';
+import { createTrackLimitsScan } from './track-limits';
 import { INSIGHT_DETECTORS, INSIGHT_ORDER, type LapDetectorCoverage, type LapAnalysisContext, type LapInsight, type OrderedInsight, type TimeLossCtx } from './types';
 
 export interface InsightAccumulator {
@@ -38,11 +40,15 @@ export function runInsightScanWithCoverage(sourceTelemetry: TelemetryPacket[], g
   // FM, F1 and iRacing TimestampMS already contains simulator time. Kunos
   // timestamps are acquisition time; LMU's source clock is CurrentRaceTime.
   // Leave source packets untouched for replay and align every detector window.
-  const clock = gameId === "lmu" ? "CurrentRaceTime" : "CurrentLap";
   const useClock = gameId === "acc" || gameId === "ac-evo" || gameId === "lmu";
-  const telemetry = useClock && sourceTelemetry.some((packet) => packet[clock] !== undefined && packet.TimestampMS !== packet[clock] * 1000)
-    ? sourceTelemetry.map((packet) => ({ ...packet, TimestampMS: packet[clock] === undefined ? packet.TimestampMS
-      : Number.isFinite(packet[clock]) && packet[clock] >= 0 ? packet[clock] * 1000 : NaN }))
+  // Kunos laps can open with frames still on the previous lap's clock; the lap clock keeps them continuous.
+  const lapClock = useClock && gameId !== "lmu" ? lapClockSeconds(sourceTelemetry) : null;
+  const clockAt = (packet: TelemetryPacket, index: number) => lapClock ? (packet.CurrentLap === undefined ? undefined : lapClock[index]) : packet.CurrentRaceTime;
+  const telemetry = useClock && sourceTelemetry.some((packet, index) => { const time = clockAt(packet, index); return time !== undefined && packet.TimestampMS !== time * 1000; })
+    ? sourceTelemetry.map((packet, index) => {
+      const time = clockAt(packet, index);
+      return { ...packet, TimestampMS: time === undefined ? packet.TimestampMS : Number.isFinite(time) && time >= 0 ? time * 1000 : NaN };
+    })
     : sourceTelemetry;
   const game = getGame(gameId);
   const tireTemperatureUnit = game.telemetry.tireTemperature.packetUnit;
@@ -89,7 +95,9 @@ export function runInsightScanWithCoverage(sourceTelemetry: TelemetryPacket[], g
   if (!wheelEnabled) unavailableReason[31] = "Wheel-rotation evidence for rear slip unavailable";
   if (!game.telemetry.boost) unavailableReason[36] = "Game does not provide boost telemetry";
   if (!game.telemetry.power) unavailableReason[35] = "Game does not provide power telemetry";
-  if (telemetry.length < 2) for (let order = 0; order < 37; order++) unavailableReason[order] = "Insufficient lap telemetry";
+  if (!telemetry.some(p => Number.isFinite(p.CurrentLap) && Number.isFinite(p.Accel) && Number.isFinite(p.Brake) && Number.isFinite(p.Speed))) {
+    unavailableReason[INSIGHT_ORDER.lowPedalWindow] = "Lap time, speed or pedal inputs unavailable";
+  }
 
   const dt = new Array<number>(telemetry.length);
   const states = wheelEnabled ? new Array<AllWheelStates>(telemetry.length) : undefined;
@@ -107,10 +115,12 @@ export function runInsightScanWithCoverage(sourceTelemetry: TelemetryPacket[], g
       nativeValues: nativeTcActive ? context?.tractionControlActive : context?.tractionControlIntervention },
     f1Enabled: gameId === 'f1-2025',
   });
-  const core = createCoreDrivingScan(telemetry, ctx, states);
+  const core = createCoreDrivingScan(telemetry, ctx, states, lapClock ?? undefined);
   const advanced = createAdvancedDrivingScan(telemetry, { ctx, physicalSlipAngles, racingLine: context?.racingLine });
   const mechanical = createMechanicalScan(telemetry, { packetUnit: game.telemetry.fuel.packetUnit });
-  const detectors: InsightAccumulator[] = [buffered, tires, electronic, core, advanced, mechanical];
+  const trackLimits = createTrackLimitsScan(telemetry, context?.trackBoundaries, context?.segments);
+  if (trackLimits.unavailableReason) unavailableReason[INSIGHT_ORDER.wheelsOffTrack] = trackLimits.unavailableReason;
+  const detectors: InsightAccumulator[] = [buffered, tires, electronic, core, advanced, mechanical, trackLimits];
   const calibration = createWheelCalibration();
   const acceleration = createAccelReferenceCollector();
   let usableSeconds = 0;

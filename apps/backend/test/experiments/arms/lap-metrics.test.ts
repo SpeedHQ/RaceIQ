@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { deriveFuelPerLap, deriveTyreWear } from "@raceiq/backend-core/lap-analysis/metrics"
+import { deriveFuelPerLap, deriveTyreWear } from "@raceiq/game-sdk/lap-analysis/lap-fuel-tyre"
 
 /** Pure per-lap metric derivation behind GET /api/experiments/:id/lap-metrics
  *  (plan §2, Phase C). Tests the compute directly — importing the composed app

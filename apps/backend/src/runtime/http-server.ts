@@ -2,9 +2,9 @@ import { execSync } from "node:child_process";
 import { resolve, sep } from "node:path";
 import { wsManager, type WSData } from "@raceiq/backend-core/runtime/websocket-manager";
 import { MAX_IBT_BYTES } from "../imports/iracing-ibt";
-import { IS_WINDOWS } from "@raceiq/backend-core/runtime/platform/shell";
+import { IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
 import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
-import { beginRequestAuthorization, endRequestAuthorization, getHttpAccess, withDirectLocalAiAccess, type HttpAccess } from "./http-access";
+import { beginRequestAuthorization, getHttpAccess, withDirectLocalAiAccess, type HttpAccess } from "./http-access";
 
 type HttpApp = {
   fetch: (request: Request) => Response | Promise<Response>;
@@ -19,7 +19,7 @@ export function staticAssetHeaders(filePath: string): HeadersInit | undefined {
   };
 }
 
-export interface HttpServerOptions {
+interface HttpServerOptions {
   app: HttpApp;
   port: number;
   staticDir: string | null;
@@ -47,23 +47,6 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
   authorize: (request) => getHttpAccess().authorize(request),
   allowsOrigin: (origin, request) => getHttpAccess().allowsOrigin(origin, request),
 } }: HttpServerOptions): Bun.Server<WSData> {
-  // Also disconnect already-open sockets after logout/password replacement,
-  // including resets performed by another process against the shared DB.
-  const sockets = new Map<Bun.ServerWebSocket<WSData>, Request>();
-  const sessionCheck = setInterval(() => {
-    if (!access.usesSessions) return;
-    for (const [socket, request] of sockets) {
-      endRequestAuthorization(request);
-      void access
-        .authorize(request)
-        .then((denied) => {
-          if (denied) socket.close(1008, "Authentication required");
-        })
-        .catch(() => socket.close(1008, "Authentication unavailable"));
-    }
-  }, 1000);
-  sessionCheck.unref();
-  const requests = new WeakMap<WSData, Request>();
   const server = Bun.serve<WSData>({
     port,
     hostname: access.hostname,
@@ -85,9 +68,8 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
         }
       }
       if (url.pathname === "/ws") {
-        const data = { createdAt: Date.now(), devTelemetrySubscribed: false };
-        requests.set(data, req);
-        const upgraded = server.upgrade(req, { data });
+        // `/ws` is a public overlay read (PUBLIC_OVERLAY_READS), so open sockets need no session recheck.
+        const upgraded = server.upgrade(req, { data: { createdAt: Date.now(), devTelemetrySubscribed: false, radioSink: url.searchParams.get("radio") === "1" } });
         if (upgraded) return undefined as unknown as Response;
       }
 
@@ -134,6 +116,8 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
       const pathname = decodeURIComponent(url.pathname);
       const gameAsset = pathname.startsWith("/car-images/f1/")
         ? { game: "f1-2025", relative: pathname.slice(1) }
+        : pathname.startsWith("/car-images/ac-evo-")
+          ? { game: "ac-evo", relative: pathname.slice(1) }
         : pathname.startsWith("/car-images/acc-")
           ? { game: "acc", relative: pathname.slice(1) }
           : pathname.startsWith("/car-images/")
@@ -154,12 +138,9 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
     },
     websocket: {
       open(ws) {
-        const request = requests.get(ws.data);
-        if (request) sockets.set(ws, request);
         wsManager.addClient(ws);
       },
       close(ws) {
-        sockets.delete(ws);
         wsManager.removeClient(ws);
       },
       message(ws, msg) {
@@ -167,10 +148,5 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
       },
     },
   });
-  const stop = server.stop.bind(server);
-  server.stop = (closeActiveConnections) => {
-    clearInterval(sessionCheck);
-    return stop(closeActiveConnections);
-  };
   return server;
 }

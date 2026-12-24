@@ -1,12 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, inArray } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { laps, sessions } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { laps, sessions } from "@raceiq/db/schema";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { getDashboard } from "@raceiq/backend-core/db/dashboard-queries";
 import { prepareDashboardPublicationCandidate, publishDashboardSession } from "@raceiq/backend-core/db/dashboard-summary-queries";
 import { repairDemoDashboardAttribution } from "@raceiq/tooling-data/data/seed-db-demo";
-import { SEED_MARKER } from "@raceiq/tooling-data/data/seed-db-options";
+import { SEED_MARKER } from "@raceiq/test-support/data/seed-db-options";
 
 const sessionIds: number[] = [];
 afterEach(async () => {

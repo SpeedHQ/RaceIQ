@@ -1,4 +1,4 @@
-import { zipSync } from "fflate";
+import { createZip } from "@raceiq/backend-core/archive/bounded-unzip";
 import { gzipSync } from "node:zlib";
 import {
   encodeFrameLength,
@@ -19,7 +19,7 @@ export interface CloudLapFixtureOptions {
   secondSegment?: boolean;
 }
 
-export function buildCloudLapImportFixture(options: CloudLapFixtureOptions = {}) {
+export async function buildCloudLapImportFixture(options: CloudLapFixtureOptions = {}) {
   const lapId = options.lapId ?? `fixture-${crypto.randomUUID()}`;
   const frame = options.frame ?? (() => {
     const payload=Buffer.alloc(F1_HEADER_SIZE+22*60);
@@ -76,5 +76,5 @@ export function buildCloudLapImportFixture(options: CloudLapFixtureOptions = {})
     "recording.bin": recording,
   };
   if (setup) entries["setup/opaque"] = setup;
-  return { bytes: Buffer.from(zipSync(entries)), capture, recording, manifest, setup, frame };
+  return { bytes: Buffer.from(await createZip(entries)), capture, recording, manifest, setup, frame };
 }

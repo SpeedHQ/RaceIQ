@@ -1,5 +1,4 @@
 import { beforeAll, expect, test } from "bun:test";
-import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
 import { initServerGameAdapters } from "../../src/games/init";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
@@ -14,7 +13,7 @@ import {
   encodeSparseCaptureFormatFrame,
 } from "@raceiq/capture-formats/session/framing";
 import { getRecordedElapsedSeconds } from "@raceiq/backend-core/session-capture/elapsed-duration";
-beforeAll(() => initServerGameAdapters(developmentReleaseFeatures));
+beforeAll(() => initServerGameAdapters());
 
 function captureFrame(time: number): Buffer {
   const frame = Buffer.from([1, 2, 3]);

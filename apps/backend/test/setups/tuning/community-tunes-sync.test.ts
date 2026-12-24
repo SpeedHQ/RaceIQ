@@ -1,13 +1,13 @@
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { db } from "@raceiq/backend-core/db/index";
-import { communityTunes } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { communityTunes } from "@raceiq/db/schema";
 import {
   getCommunityTunes,
   getCommunityTuneById,
   replaceCommunityTunes,
-} from "@raceiq/backend-core/db/community-tune-queries";
-import { setCommunityTunesSyncState } from "@raceiq/backend-core/runtime/config/settings";
+} from "@raceiq/db/community-tune-queries";
+import { setCommunityTunesSyncState } from "@raceiq/runtime-config/settings";
 import { syncCommunityTunes } from "@raceiq/backend-core/tunes/community-sync"
 
 // Follows DATA_DIR so this never mutates the real dev database/settings —

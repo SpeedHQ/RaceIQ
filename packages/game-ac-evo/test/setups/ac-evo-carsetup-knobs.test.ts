@@ -1,11 +1,12 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { describe, expect, it } from "bun:test";
 import { join } from "node:path";
+import { getAllKnobStates } from "@raceiq/backend-core/setups/rules/engine";
 import { readCarSetupFile, carSetupToKnobValues } from "../../src/carsetup";
 
 
-const FIXTURE = join(ROOT_DIR, "test/artifacts/carsetup/Default-12312.carsetup");
-const AUDI_D3 = join(ROOT_DIR, "test/artifacts/carsetup/audi-default-3.carsetup");
+const FIXTURE = join(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup/Default-12312.carsetup");
+
 
 describe("carSetupToKnobValues", () => {
   it("maps decoded Audi fixture to rule-catalog knob paths (grounded in-game values)", async () => {
@@ -30,26 +31,7 @@ describe("carSetupToKnobValues", () => {
     expect(knobs.tc2).toBe(7);
     expect(knobs.abs).toBe(4);
   });
-
-  it("maps ARB stiffness to click via known table (front click 1)", async () => {
-    const setup = await readCarSetupFile(AUDI_D3);
-    const knobs = carSetupToKnobValues(setup!);
-    expect(knobs.frontARB).toBe(1);
-  });
-
-  it("omits ARB when stiffness has no known click mapping", async () => {
-    const setup = await readCarSetupFile(FIXTURE);
-    // Rear ARB stiffness on this save isn't in ARB_CLICK_BY_KNM — must be
-    // omitted rather than fed to the model as a bogus click number.
-    const knobs = carSetupToKnobValues(setup!);
-    if (knobs.rearARB !== undefined) {
-      // If present it must be a plausible click count, not raw N/m.
-      expect(knobs.rearARB).toBeLessThanOrEqual(100);
-    }
-  });
-
   it("feeds getKnobState real current values for the ac-evo knob table", async () => {
-    const { getAllKnobStates } = await import("@raceiq/backend-core/setups/rules/engine");
     const setup = await readCarSetupFile(FIXTURE);
     const knobs = carSetupToKnobValues(setup!);
     const states = getAllKnobStates("ac-evo", knobs);

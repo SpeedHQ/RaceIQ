@@ -2,10 +2,12 @@ import { getGame } from "@raceiq/shared/games/registry";
 import type { CarModelEnrichment } from "@raceiq/scene-3d/model-types";
 import { steeringAngleRadians } from "@raceiq/scene-3d/wireframe-utils";
 import type { ComparisonData } from "@raceiq/shared/racing/comparison/types";
-import type { SemanticLapTelemetry, SemanticReplayFrame } from "../contracts/replay"
-import { hasTelemetryGap, recordedTelemetryGapSeconds } from "./telemetry-gap"
-import type { OpponentSemanticLapTelemetry } from "../contracts/opponents"
-import type { SpectateController, SpectateFrameSelection, SpectateLap, SpectatePose, SpectateReading, SpectateSample, SpectateSeekTransition, SpectateSnapshot } from "../contracts/spectate";
+import { findCarriedLapFrames } from "@raceiq/analysis-core/racing/laps/lap-clock";
+import type { SemanticLapTelemetry, SemanticReplayFrame } from "@raceiq/lap-replay-contracts";
+import type { OpponentSemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
+import { hasTelemetryGap, recordedTelemetryGapSeconds } from "./telemetry-gap";
+import type { SpectateController, SpectateFrameSelection, SpectateLap, SpectatePose, SpectateReading, SpectateSample, SpectateSeekTransition, SpectateSnapshot } from "@raceiq/lap-replay-contracts";
+import { calibratedProjection, resolveScenePoses, type TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
 const OPPONENT_SAMPLE_GAP_SECONDS = 0.3;
 const AC_EVO_LAP_CLOCK_JITTER_SECONDS = 0.25;
 function isOpponentReplay(replay: SemanticLapTelemetry | OpponentSemanticLapTelemetry): replay is OpponentSemanticLapTelemetry {
@@ -91,11 +93,47 @@ function lowerBound<T>(items: readonly T[], target: number, value: (item: T) => 
   return lo;
 }
 
+// Some simulators refresh lap distance far slower than position (LMU: 5 Hz against 100 Hz), so the raw
+// value holds for ~9 m and then jumps. Spread each held step along the driven path between refreshes.
+function spreadHeldDistance(samples: SpectateSample[]): void {
+  let start = 0;
+  for (let next = 1; next < samples.length; next++) {
+    const anchor = samples[start]!, sample = samples[next]!;
+    if (sample.run !== anchor.run || !Number.isFinite(anchor.distance)) { start = next; continue; }
+    if (sample.distance === anchor.distance) continue;
+    if (next - start > 1 && Number.isFinite(sample.distance)) spreadSpan(samples, start, next);
+    start = next;
+  }
+}
+
+function drivenPath(samples: SpectateSample[], start: number, end: number): number[] {
+  const path = [0];
+  for (let i = start + 1; i <= end; i++) {
+    const a = spectateSamplePosition(samples[i - 1]!), b = spectateSamplePosition(samples[i]!);
+    path.push(path.at(-1)! + (a && b ? Math.hypot(b.x - a.x, b.z - a.z) : 0));
+  }
+  return path;
+}
+
+function spreadSpan(samples: SpectateSample[], start: number, next: number): void {
+  const anchor = samples[start]!, sample = samples[next]!;
+  const path = drivenPath(samples, start, next);
+  const total = path.at(-1)!, span = sample.distance - anchor.distance, duration = sample.time - anchor.time;
+  for (let i = start + 1; i < next; i++) {
+    const fraction = total > 0 ? path[i - start]! / total : (samples[i]!.time - anchor.time) / duration;
+    samples[i] = { ...samples[i]!, distance: anchor.distance + span * fraction };
+  }
+}
+
 /** Register native samples to aligned comparison path when supplied. */
 export function prepareSpectateLap(replay: SemanticLapTelemetry | OpponentSemanticLapTelemetry, comparison?: ComparisonData, side: "a" | "b" = "a", options?: { preserveLapDistance: boolean }): SpectateLap {
-  const maximumGapSeconds = !isOpponentReplay(replay) && replay.envelopes[0]?.simulator === "ams2"
-    ? recordedTelemetryGapSeconds(replay.envelopes.map(frame => frame.observedAt.milliseconds))
-    : undefined;
+  // iRacing live captures can briefly stall between otherwise contiguous SDK samples.
+  // Interpolate bounded stalls for playback; longer outages remain explicit gaps.
+  const maximumGapSeconds = !isOpponentReplay(replay) && replay.envelopes[0]?.simulator === "iracing"
+    ? 0.25
+    : !isOpponentReplay(replay) && replay.envelopes[0]?.simulator === "ams2"
+      ? recordedTelemetryGapSeconds(replay.envelopes.map(frame => frame.observedAt.milliseconds))
+      : undefined;
   const traces = comparison?.traces;
   const elapsed = traces ? (side === "a" ? traces.elapsedTimeA : traces.elapsedTimeB) : [];
   const aligned: Array<{ time: number; distance: number; first: number; last: number }> = [];
@@ -140,19 +178,25 @@ export function prepareSpectateLap(replay: SemanticLapTelemetry | OpponentSemant
   };
   const firstObserved = replay.envelopes.find((frame) => Number.isFinite(frame.observedAt.milliseconds))?.observedAt;
   const useObservedInterval = isOpponentReplay(replay) && comparison === undefined && !options?.preserveLapDistance;
+  // A lap split at the line can open with frames still on the previous lap's clock.
+  const carried = findCarriedLapFrames(replay.envelopes[0]?.simulator, replay.envelopes, frame => readNumber(frame, "timing.current-lap"), frame => readNumber(frame, "timing.last-lap"));
+  const lapClock = replay.envelopes.map((frame, index) => {
+    const native = readNumber(frame, "timing.current-lap");
+    return native !== null && carried && index < carried.count ? native - carried.lineClock : native;
+  });
   let clockAdvances = false,
     previousNative: number | null = null;
-  for (const frame of replay.envelopes) {
-    const native = readNumber(frame, "timing.current-lap");
+  for (const native of lapClock) {
     if (native !== null && previousNative !== null && native > previousNative + 0.001) {
       clockAdvances = true;
       break;
     }
     if (native !== null) previousNative = native;
   }
-  let nativeOrigin: number | null = null;
-  for (const frame of clockAdvances && !useObservedInterval ? replay.envelopes : []) {
-    const native = readNumber(frame, "timing.current-lap");
+  // Carried frames already read seconds since the line, so the lap clock is the replay clock.
+  let nativeOrigin: number | null = carried && clockAdvances && !useObservedInterval ? 0 : null;
+  for (const [index, frame] of (nativeOrigin === null && clockAdvances && !useObservedInterval ? replay.envelopes : []).entries()) {
+    const native = lapClock[index]!;
     if (native === null || native < 0) continue;
     const observedElapsed = firstObserved && frame.observedAt.domain === firstObserved.domain ? (frame.observedAt.milliseconds - firstObserved.milliseconds) / 1000 : 0;
     nativeOrigin = native - Math.max(0, observedElapsed);
@@ -165,11 +209,11 @@ export function prepareSpectateLap(replay: SemanticLapTelemetry | OpponentSemant
   const samples: SpectateSample[] = [];
   const entries: [string, unknown][] = [];
   let previousSequence: number | null = null;
-  for (const frame of replay.envelopes) {
+  for (const [frameIndex, frame] of replay.envelopes.entries()) {
     const sourceGap = frame.simulator === "lmu" && previousSequence !== null && frame.sequence > previousSequence + 1;
     if (sourceGap || (frame.simulator === "lmu" && previousSequence !== null && frame.sequence <= previousSequence)) run++;
     previousSequence = frame.sequence;
-    const native = readNumber(frame, "timing.current-lap");
+    const native = lapClock[frameIndex]!;
     const observed = firstObserved && frame.observedAt.domain === firstObserved.domain ? (frame.observedAt.milliseconds - firstObserved.milliseconds) / 1000 : null;
     let time = useObservedInterval ? observed : native !== null && native >= 0 && nativeOrigin !== null ? native - nativeOrigin : observed;
     // AC EVO can briefly report an older lap-clock reading within the same lap.
@@ -203,11 +247,17 @@ if (hasSourceAwareGap(previousTime, time, isOpponentReplay(replay), maximumGapSe
     if (x !== null && z !== null) distance = projectDistance(time, index, x, z) ?? distance;
     if (Number.isFinite(distance)) maxDistance = Math.max(maxDistance, distance);
     const sample = { time, distance, run, values, frame };
-    // Coalesced ticks replace the same instant, without creating a zero interval.
-    if (samples.at(-1)?.time === time) samples[samples.length - 1] = sample;
+    // Coalesced ticks replace the same instant, without creating a zero interval. Their readings stay in arrival
+    // order on `inputTicks`; they were published after this instant's clock tick and before the next one.
+    const previous = samples.at(-1);
+    if (previous?.time === time) samples[samples.length - 1] = { ...sample, inputTicks: [...(previous.inputTicks ?? [previous.values]), values] };
     else samples.push(sample);
     previousTime = time;
   }
+  // The first carried frame was sampled just past the line; hold its pose from the crossing at t=0.
+  const firstSample = samples[0];
+  if (carried && firstSample && firstSample.time > 0) samples.unshift({ ...firstSample, time: 0 });
+  if (aligned.length < 2) spreadHeldDistance(samples);
   // F1 lap-data and motion arrive independently. A held pose on a new lap tick
   // is not a stop: retain its telemetry, but interpolate motion to the next update.
   const motionSamples = replay.envelopes[0]?.simulator === "f1-2025" ? samples.filter((sample, index) => {
@@ -226,6 +276,50 @@ if (hasSourceAwareGap(previousTime, time, isOpponentReplay(replay), maximumGapSe
     lastDistance = sample.distance;
   }
   return { samples, motionSamples, maximumGapSeconds, duration: samples.at(-1)?.time ?? 0, distance: maxDistance, hasProgress: monotonic && progressCount > 1 && (traces ? aligned.length > 1 : trustworthy), replay };
+}
+
+/** Resolve both iRacing laps in one calibrated geographic frame. */
+export function placeIRacingSpectateLaps(laps: readonly [SpectateLap, SpectateLap], projection: TrackProjection | null): [SpectateLap, SpectateLap] {
+  const fixedProjection = projection?.calibration ? calibratedProjection(projection) : null;
+  const frames = laps.flatMap((lap) => lap.replay.envelopes.map((frame) => ({ values: frameValues(frame), states: {}, freshness: {} })));
+  const poses = resolveScenePoses("iracing", frames, fixedProjection);
+  const anyMeasured = poses.some((pose) => pose?.source === "measured");
+  let offset = 0;
+  const place = (lap: SpectateLap): SpectateLap => {
+    const start = offset;
+    offset += lap.replay.envelopes.length;
+    let lapPoses = poses.slice(start, offset);
+    if (fixedProjection && anyMeasured && !lapPoses.some(pose => pose?.source === "measured")) {
+      lapPoses = resolveScenePoses("iracing", frames.slice(start, offset), fixedProjection);
+    }
+    if (!fixedProjection && !anyMeasured && projection) {
+      const framesForLap = frames.slice(start, offset);
+      lapPoses = resolveScenePoses("iracing", framesForLap, projection);
+    }
+    const frameScenePoses = new Map(lap.replay.envelopes.map((frame, index) => {
+      const pose = lapPoses[index];
+      return [frame, pose ? { ...pose, y: pose.y ?? 0 } : null] as const;
+    }));
+    return {
+      ...lap,
+      frameScenePoses,
+      samples: lap.samples.map((sample) => ({
+        ...sample, scenePose: sample.frame ? frameScenePoses.get(sample.frame) ?? null : null,
+      })),
+    };
+  };
+  return [place(laps[0]), place(laps[1])];
+}
+
+export function spectateSamplePose(sample: SpectateSample, opponent = false): SpectatePose | null {
+  return sample.scenePose === undefined ? poseOf(sample.values, opponent && sample.frame?.simulator === "lmu") : sample.scenePose;
+}
+export function spectateSamplePosition(sample: SpectateSample): Pick<SpectatePose, "x" | "y" | "z"> | null {
+  if (sample.scenePose !== undefined) return sample.scenePose;
+  const x = number(sample.values["motion.position-x"]), z = number(sample.values["motion.position-z"]);
+  if (x === null || z === null) return null;
+  const y = number(sample.values["motion.position-y"]);
+  return { x, y: y ?? 0, z };
 }
 
 /** Vehicle sideslip estimate from ground-plane travel direction versus recorded heading. */
@@ -288,9 +382,10 @@ export function estimateWheelSlipAngles(
   if (steer === null) return unavailable;
   const adapter = getGame("ams2");
   const steering = steeringAngleRadians(steer, adapter);
+  // In the AMS2 world frame, physical right is (-cos(yaw), sin(yaw)).
   const wheelOffsets: [number, number][] = [
-    [model.halfWheelbase, -model.halfFrontTrack], [model.halfWheelbase, model.halfFrontTrack],
-    [-model.halfWheelbase, -model.halfRearTrack], [-model.halfWheelbase, model.halfRearTrack],
+    [model.halfWheelbase, model.halfFrontTrack], [model.halfWheelbase, -model.halfFrontTrack],
+    [-model.halfWheelbase, model.halfRearTrack], [-model.halfWheelbase, -model.halfRearTrack],
   ];
   const wheelVelocity = ([forwardOffset, rightOffset]: [number, number]) => {
     const wheelPosition = (x: number, z: number, yaw: number) => [
@@ -303,7 +398,8 @@ export function estimateWheelSlipAngles(
   };
   const result = wheelOffsets.map(([forwardOffset, rightOffset], wheel) => {
     const velocity = wheelVelocity([forwardOffset, rightOffset]);
-    const wheelYaw = currentYaw + (wheel < 2 ? steering : 0);
+    // World heading increases leftward; canonical steering is right-positive.
+    const wheelYaw = currentYaw - (wheel < 2 ? steering : 0);
     const forward = velocity[0]! * Math.sin(wheelYaw) + velocity[1]! * Math.cos(wheelYaw);
     const lateral = velocity[0]! * Math.cos(wheelYaw) - velocity[1]! * Math.sin(wheelYaw);
     return Number.isFinite(forward) && Number.isFinite(lateral) && Math.hypot(forward, lateral) >= 1
@@ -322,41 +418,45 @@ function poseOf(values: Readonly<Record<string, unknown>>, opponent = false): Sp
   if (roll !== null) pose.roll = roll;
   return pose;
 }
-export function sampleMotion(samples: readonly SpectateSample[], time: number, holdPose: boolean, opponent = false, maximumGapSeconds?: number): Pick<SpectateReading, "pose" | "distance"> {
-  const first = samples[0], last = samples.at(-1);
-  if (!first || !last || time < first.time) return { pose: null, distance: null };
-  if (time > last.time) return { pose: holdPose ? poseOf(last.values, opponent) : null, distance: holdPose && Number.isFinite(last.distance) ? last.distance : null };
-  const index = lowerBound(samples, time, (sample) => sample.time), right = samples[index]!;
-  if (right.time === time) return { pose: poseOf(right.values, opponent), distance: Number.isFinite(right.distance) ? right.distance : null };
-  const left = samples[index - 1];
-if (!left || left.run !== right.run || hasSourceAwareGap(left.time, right.time, opponent, maximumGapSeconds)) return { pose: null, distance: null };
-  const a = poseOf(left.values, opponent), b = poseOf(right.values, opponent);
-  if (!a || !b) return { pose: null, distance: null };
-  const fraction = (time - left.time) / (right.time - left.time);
+function interpolatePose(left: SpectateSample, right: SpectateSample, fraction: number, opponent = false): SpectatePose | null {
+  const a = spectateSamplePose(left, opponent), b = spectateSamplePose(right, opponent);
+  if (!a || !b) return null;
   const pose: SpectatePose = {
     x: a.x + (b.x - a.x) * fraction,
-    y: opponent ? 0 : a.y + (b.y - a.y) * fraction,
+    y: a.y + (b.y - a.y) * fraction,
     z: a.z + (b.z - a.z) * fraction,
     yaw: a.yaw + Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)) * fraction,
   };
   const pitch = interpolateAngle(a.pitch, b.pitch, fraction), roll = interpolateAngle(a.roll, b.roll, fraction);
   if (pitch !== null) pose.pitch = pitch;
   if (roll !== null) pose.roll = roll;
+  return pose;
+}
+export function sampleMotion(samples: readonly SpectateSample[], time: number, holdPose: boolean, opponent = false, maximumGapSeconds?: number): Pick<SpectateReading, "pose" | "distance"> {
+  const first = samples[0], last = samples.at(-1);
+  if (!first || !last || time < first.time) return { pose: null, distance: null };
+  if (time > last.time) return { pose: holdPose ? spectateSamplePose(last, opponent) : null, distance: holdPose && Number.isFinite(last.distance) ? last.distance : null };
+  const index = lowerBound(samples, time, (sample) => sample.time), right = samples[index]!;
+  if (right.time === time) return { pose: spectateSamplePose(right, opponent), distance: Number.isFinite(right.distance) ? right.distance : null };
+  const left = samples[index - 1];
+  if (!left || left.run !== right.run || hasSourceAwareGap(left.time, right.time, opponent, maximumGapSeconds)) return { pose: null, distance: null };
+  const fraction = (time - left.time) / (right.time - left.time);
+  const pose = interpolatePose(left, right, fraction, opponent);
+  if (!pose) return { pose: null, distance: null };
   return {
     pose,
     distance: Number.isFinite(left.distance) && Number.isFinite(right.distance) ? left.distance + (right.distance - left.distance) * fraction : null,
   };
 }
-export function sampleLap(lap: SpectateLap, time: number, holdPose: boolean): SpectateReading | null {
+export function sampleLap(lap: SpectateLap, time: number, holdPose: boolean, opponent = isOpponentReplay(lap.replay)): SpectateReading | null {
   const samples = lap.samples,
     first = samples[0],
     last = samples.at(-1);
   if (!first || !last || time < first.time) return null;
-  const opponent = isOpponentReplay(lap.replay);
-  if (time > last.time) return holdPose ? { time: last.time, distance: Number.isFinite(last.distance) ? last.distance : null, pose: poseOf(last.values, opponent), values: {} } : null;
+  if (time > last.time) return holdPose ? { time: last.time, distance: Number.isFinite(last.distance) ? last.distance : null, pose: spectateSamplePose(last, opponent), values: {} } : null;
   const index = lowerBound(samples, time, (sample) => sample.time);
   const right = samples[index]!;
-  if (right.time === time) return { time, distance: Number.isFinite(right.distance) ? right.distance : null, pose: poseOf(right.values, opponent), values: right.values, frame: right.frame };
+  if (right.time === time) return { time, distance: Number.isFinite(right.distance) ? right.distance : null, pose: spectateSamplePose(right, opponent), values: right.values, frame: right.frame };
   const left = samples[index - 1];
 if (!left || left.run !== right.run || hasSourceAwareGap(left.time, right.time, opponent, lap.maximumGapSeconds)) return null;
   const fraction = (time - left.time) / (right.time - left.time);
@@ -369,7 +469,7 @@ if (!left || left.run !== right.run || hasSourceAwareGap(left.time, right.time, 
     else values[key] = interpolateShape(a, b, fraction);
   }
   const distance = Number.isFinite(left.distance) && Number.isFinite(right.distance) ? left.distance + (right.distance - left.distance) * fraction : null;
-  return { time, distance, pose: poseOf(values, opponent), values, frame: left.frame };
+  return { time, distance, pose: interpolatePose(left, right, fraction, opponent), values, frame: left.frame };
 }
 
 /** Equal-distance samples retain plateau departure; lowerBound still finds earliest arrival. */
@@ -406,7 +506,9 @@ export function createSpectateSampler(a: SpectateLap, b: SpectateLap | null) {
       if (reading.frame !== frame) reading.distance = null;
       reading.frame = frame;
       reading.values = selectedFrame.values;
-      reading.pose = poseOf(selectedFrame.values, isOpponentReplay(lap.replay));
+      reading.pose = lap.frameScenePoses?.has(frame)
+        ? lap.frameScenePoses.get(frame) ?? null
+        : poseOf(selectedFrame.values, isOpponentReplay(lap.replay) && frame.simulator === "lmu");
       reading.exactFrame = true;
     }
     return reading;

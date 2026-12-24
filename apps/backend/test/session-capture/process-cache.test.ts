@@ -2,6 +2,8 @@ import { afterEach, expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+import { getGameProcessStatus, refreshProcessCache } from "@raceiq/backend-core/games/running-game";
+import { getServerGame, registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { initServerGameAdapters } from "../../src/games/init";
 
 let restore: (() => void) | undefined;
@@ -13,9 +15,9 @@ test("process cache refreshes after successful and failed tasklist calls", async
   const modeFile = join(directory, "mode");
   writeFileSync(modeFile, "running");
   if (process.platform === "win32") {
-    writeFileSync(script, `@echo off\r\nset /p mode=<"%RACEIQ_TEST_TASKLIST_MODE%"\r\nif "%mode%"=="running" echo "raceiqfake.exe","42"\r\nif "%mode%"=="absent" echo "other.exe","42"\r\nif "%mode%"=="failed" exit /b 1\r\n`);
+    writeFileSync(script, `@echo off\r\nset /p mode=<"%RACEIQ_TEST_TASKLIST_MODE%"\r\nif "%mode%"=="running" echo "raceiqfake.exe","999999"\r\nif "%mode%"=="absent" echo "other.exe","42"\r\nif "%mode%"=="failed" exit /b 1\r\n`);
   } else {
-    writeFileSync(script, `#!/bin/sh\ncase "$(cat "$RACEIQ_TEST_TASKLIST_MODE")" in\n  running) printf '"raceiqfake.exe","42"\\n' ;;\n  absent) printf '"other.exe","42"\\n' ;;\n  failed) exit 1 ;;\nesac\n`);
+    writeFileSync(script, `#!/bin/sh\ncase "$(cat "$RACEIQ_TEST_TASKLIST_MODE")" in\n  running) printf '"raceiqfake.exe","999999"\\n' ;;\n  absent) printf '"other.exe","42"\\n' ;;\n  failed) exit 1 ;;\nesac\n`);
     chmodSync(script, 0o755);
   }
   const oldPath = process.env.PATH;
@@ -31,26 +33,24 @@ test("process cache refreshes after successful and failed tasklist calls", async
     restore = undefined;
   };
 
-  // Load after PATH points at the isolated tasklist fixture; registry seeds its cache on import.
   initServerGameAdapters();
-  const registry = await import("@raceiq/backend-core/games/registry");
   const gameId = "ac-evo";
-  const originalAdapter = registry.getServerGame(gameId);
-  registry.registerServerGame({ ...originalAdapter, processNames: ["raceiqfake.exe"] });
+  const originalAdapter = getServerGame(gameId);
+  registerServerGame({ ...originalAdapter, processNames: ["raceiqfake.exe"] });
   const restoreEnvironment = restore;
   restore = () => {
-    registry.registerServerGame(originalAdapter);
+    registerServerGame(originalAdapter);
     restoreEnvironment?.();
   };
   const waitFor = async (expected: "running" | "absent" | "unknown"): Promise<void> => {
     const deadline = Date.now() + 3_000;
     while (Date.now() < deadline) {
-      registry.refreshProcessCache();
+      refreshProcessCache();
       // This integration test waits for real child_process callbacks from the fake tasklist executable.
       await new Promise((resolve) => setTimeout(resolve, 20));
-      if (registry.getGameProcessStatus(gameId) === expected) return;
+      if (getGameProcessStatus(gameId) === expected) return;
     }
-    expect(registry.getGameProcessStatus(gameId)).toBe(expected);
+    expect(getGameProcessStatus(gameId)).toBe(expected);
   };
 
   try {

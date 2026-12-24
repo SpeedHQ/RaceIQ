@@ -3,9 +3,9 @@ import { describe, expect, test } from "bun:test";
 import { getProviders } from "@raceiq/assistant/ai/providers";
 import { AI_PROVIDERS } from "@raceiq/assistant/ai/ai-features";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
-import { configureAiProviderEnvironment } from "@raceiq/assistant/ai/openai-compatible-provider";
+import { assertEndpointApiKey, configureAiProviderEnvironment } from "@raceiq/assistant/ai/openai-compatible-provider";
 import { getMastraModelId } from "@raceiq/assistant/mastra/model";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 
 describe("provider registry — DeepSeek", () => {
   test("includes DeepSeek", () => {
@@ -38,6 +38,12 @@ describe("provider dispatch", () => {
       autoTuneProvider: "unregistered" as never,
       autoTuneModel: "test",
     })).rejects.toMatchObject({ code: "unsupported-provider", provider: "unregistered" });
+  });
+
+  test("rejects OpenRouter without a key before any request is sent", () => {
+    expect(() => assertEndpointApiKey("https://openrouter.ai/api/v1", undefined)).toThrow("OpenRouter API key not set");
+    expect(() => assertEndpointApiKey("https://openrouter.ai/api/v1", "sk-or-v1-example")).not.toThrow();
+    expect(() => assertEndpointApiKey("http://localhost:1234/v1", undefined)).not.toThrow();
   });
 
   test("exposes a label and environment mapping for every registered provider", () => {

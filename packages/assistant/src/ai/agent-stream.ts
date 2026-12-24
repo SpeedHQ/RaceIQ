@@ -147,6 +147,7 @@ export async function restoreOriginalUserMessage(
           content: {
             ...target.content,
             format: 2,
+            ...(target.id !== original.id && { metadata: { ...target.content?.metadata, submittedMessageId: original.id } }),
             parts: [{ type: "text", text }],
             content: text,
           },

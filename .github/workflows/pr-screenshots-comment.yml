@@ -67,7 +67,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - name: Download preview artifact
         uses: actions/download-artifact@v8
         with:
@@ -75,6 +75,7 @@ jobs:
           path: pr-preview
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
+      - uses: ./.github/actions/bun-cache
       - name: Install visual comparison dependencies
         run: bun install --filter @raceiq/tooling-ui --frozen-lockfile
       - name: Compare base and PR renders
@@ -88,23 +89,23 @@ jobs:
         id: meta
         env:
           PR: ${{ github.event.workflow_run.pull_requests[0].number || '' }}
-        run: bun scripts/ci/read-pr-screenshot-meta.ts
+        run: bun packages/tooling/ci/read-pr-screenshot-meta.ts
       - name: Publish preview images to pr-previews branch
         if: steps.meta.outputs.changed == 'true'
         id: publish
         env:
           PR: ${{ steps.meta.outputs.pr }}
-        run: bun scripts/ci/publish-pr-screenshots.ts
+        run: bun packages/tooling/ci/publish-pr-screenshots.ts
       - name: Compose and post sticky comment
         env:
           PR: ${{ steps.meta.outputs.pr }}
           CHANGED: ${{ steps.meta.outputs.changed }}
           SUBDIR: ${{ steps.publish.outputs.subdir }}
           BASE_REF: ${{ steps.meta.outputs.base-ref }}
-        run: bun scripts/ci/comment-pr-screenshots.ts
+        run: bun packages/tooling/ci/comment-pr-screenshots.ts
       - name: Reconcile UI change label
         env:
           PR: ${{ steps.meta.outputs.pr }}
           LABEL: "ui change"
           CHANGED: ${{ steps.meta.outputs.changed }}
-        run: bun scripts/ci/label-pr-ui-change.ts
+        run: bun packages/tooling/ci/label-pr-ui-change.ts

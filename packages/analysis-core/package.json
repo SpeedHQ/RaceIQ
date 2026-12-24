@@ -8,6 +8,7 @@
     "./racing/analysis/laps/driving-style": "./src/racing/analysis/laps/driving-style.ts",
     "./racing/analysis/laps/frame-time": "./src/racing/analysis/laps/frame-time.ts",
     "./racing/analysis/laps/insights/types": "./src/racing/analysis/laps/insights/types.ts",
+    "./racing/analysis/laps/insights/trail-brake-detail": "./src/racing/analysis/laps/insights/trail-brake-detail.ts",
     "./racing/analysis/laps/insights/analyze": "./src/racing/analysis/laps/insights/analyze.ts",
     "./racing/analysis/laps/insights/process": "./src/racing/analysis/laps/insights/process.ts",
     "./racing/analysis/laps/insights/scan": "./src/racing/analysis/laps/insights/scan.ts",
@@ -19,6 +20,7 @@
     "./racing/analysis/laps/insights/tires": "./src/racing/analysis/laps/insights/tires.ts",
     "./racing/analysis/laps/physics/vehicle": "./src/racing/analysis/laps/physics/vehicle.ts",
     "./racing/laps/pit-cycle": "./src/racing/laps/pit-cycle.ts",
+    "./racing/laps/lap-clock": "./src/racing/laps/lap-clock.ts",
     "./racing/laps/classification": "./src/racing/laps/classification.ts",
     "./racing/laps/review-selection": "./src/racing/laps/review-selection.ts",
     "./racing/laps/stint-stats": "./src/racing/laps/stint-stats.ts",
@@ -27,21 +29,24 @@
     "./racing/laps/alignment/types": "./src/racing/laps/alignment/types.ts",
     "./racing/laps/trace/build": "./src/racing/laps/trace/build.ts",
     "./racing/laps/trace/codec": "./src/racing/laps/trace/codec.ts",
+    "./racing/laps/trace/sample": "./src/racing/laps/trace/sample.ts",
     "./racing/laps/trace/types": "./src/racing/laps/trace/types.ts",
     "./racing/laps/semantic-tune": "./src/racing/laps/semantic-tune.ts",
-    "./racing/laps/consistency-types": "./src/racing/laps/consistency-types.ts"
+    "./racing/laps/consistency-types": "./src/racing/laps/consistency-types.ts",
+    "./racing/analysis/laps/grip-envelope": "./src/racing/analysis/laps/grip-envelope.ts",
+    "./racing/analysis/laps/track-excursions": "./src/racing/analysis/laps/track-excursions.ts"
   },
   "scripts": {
-    "lint": "node ../../client/node_modules/oxlint/bin/oxlint .",
+    "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
-    "test": "bun ../../scripts/test/run-suite.ts all --package @raceiq/analysis-core",
-    "test:unit": "bun ../../scripts/test/run-suite.ts unit --package @raceiq/analysis-core",
-    "test:integration": "bun ../../scripts/test/run-suite.ts integration --package @raceiq/analysis-core"
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/analysis-core",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/analysis-core"
   },
-  "dependencies": { "@raceiq/shared": "workspace:*" },
+  "dependencies": {
+    "@raceiq/shared": "workspace:*"
+  },
   "devDependencies": {
     "@raceiq/game-acc-metadata": "workspace:*",
-    "@raceiq/game-ac-evo-metadata": "workspace:*",
     "@raceiq/game-fm-2023-metadata": "workspace:*"
   }
 }

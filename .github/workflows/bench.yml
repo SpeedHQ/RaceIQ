@@ -30,14 +30,14 @@ jobs:
           filter: blob:none
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Emit verification plan
         id: select
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: bun scripts/ci/affected-verification.ts --mode affected --scope pr --base "$BASE" --head "$HEAD"
+        run: bun packages/tooling/ci/affected-verification.ts --mode affected --scope pr --base "$BASE" --head "$HEAD"
 
   bench:
     needs: plan
@@ -58,11 +58,20 @@ jobs:
           path: base
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - name: Install benchmark dependencies
-        run: bun pr/scripts/ci/workflow-ops.ts bench-install
+        run: bun pr/packages/tooling/ci/workflow-ops.ts bench-install
+      - name: Set fixture cache path
+        shell: bash
+        run: echo "RACEIQ_FIXTURES_CACHE=$RUNNER_TEMP/raceiq-fixtures" >> "$GITHUB_ENV"
+      - name: Cache remote fixtures
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/raceiq-fixtures
+          key: raceiq-fixtures-bench-${{ runner.os }}-${{ hashFiles('pr/packages/test-fixtures/remote-fixtures.json') }}
+          restore-keys: raceiq-fixtures-bench-${{ runner.os }}-
       - name: Run counterbalanced benchmark rounds
-        run: bun pr/scripts/ci/workflow-ops.ts bench-run
+        run: bun pr/packages/tooling/ci/workflow-ops.ts bench-run
       - name: Upload benchmark comment
         uses: actions/upload-artifact@v7
         with:

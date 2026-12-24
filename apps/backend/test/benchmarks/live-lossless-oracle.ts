@@ -1,8 +1,8 @@
 import { link, mkdir, rm } from "node:fs/promises";
 import { and, asc, eq, gt, or } from "drizzle-orm";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { db } from "@raceiq/backend-core/db/index";
-import { laps, sessions } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { laps, sessions } from "@raceiq/db/schema";
 import { importSessionFrames } from "@raceiq/backend-core/session-capture/import-pipeline";
 import { SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
@@ -73,6 +73,7 @@ export async function verifyLiveCaptureAgainstOffline({ sessionId, outputDirecto
       else if (record.kind === "segment-boundary") yield SESSION_SEGMENT_BOUNDARY;
       else if (record.kind === "segment-context") yield SESSION_SEGMENT_CONTEXT;
       else if (record.kind === "segment-context-end") yield SESSION_SEGMENT_CONTEXT_END;
+      else if ("bytes" in record) yield { kind: "metadata" as const, bytes: record.bytes };
       else if (record.kind === "parser-bootstrap") yield record;
       // Clock anchors remain byte-for-byte in the linked source, never detector inputs.
     }

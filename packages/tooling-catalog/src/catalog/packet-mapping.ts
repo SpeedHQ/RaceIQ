@@ -18,7 +18,7 @@ import type {
   ParserOutput,
 } from "./model";
 import { SETUP_GROUP_DEFINITIONS } from "@raceiq/shared/racing/setups/catalog/groups";
-import ams2Sources from "../../../game-ams2/src/packet-sources.json";
+import ams2Sources from "@raceiq/game-ams2/packet-sources.json" with { type: "json" };
 const SOURCE_ROOTS: Partial<Record<GameId, Record<string, string>>> = {
   "f1-2025": {
     m: "F1.Motion",
@@ -58,15 +58,67 @@ const AMS2_PACKET_SOURCES: Record<string, string[]> = {
   ...Object.fromEntries(Object.entries(ams2Sources).map(([field, source]) => [field, [source]])),
   Fuel: ["AMS2.mFuelLevel", "AMS2.mFuelCapacity"],
   DistanceTraveled: ["AMS2.mParticipantInfo.mCurrentLapDistance", "AMS2.mParticipantInfo.mLapsCompleted", "AMS2.mTrackLength"],
+  nativeInputs: ["AMS2.mUnfilteredSteering", "AMS2.mUnfilteredThrottle", "AMS2.mUnfilteredBrake"],
   carId: ["AMS2.mCarName"],
   trackId: ["AMS2.mTrackLocation", "AMS2.mTrackVariation"],
   sessionUID: ["AMS2.SharedMemory.connectionEpoch", "AMS2.mSessionState", "AMS2.mCarName", "AMS2.mTrackLocation", "AMS2.mTrackVariation"],
+};
+// Offsets identify fields in the decrypted GT7 simulator interface datagram.
+const gt7Packet = (...fields: string[]) => fields.map((field) => `GT7.Packet.${field}`);
+const gt7Quaternion = gt7Packet("0x1c.rotationX", "0x20.rotationY", "0x24.rotationZ", "0x28.rotationW");
+const gt7WheelSources = [
+  ["FL", "0xa4", "0xb4", "0xc4", "0x60"],
+  ["FR", "0xa8", "0xb8", "0xc8", "0x64"],
+  ["RL", "0xac", "0xbc", "0xcc", "0x68"],
+  ["RR", "0xb0", "0xc0", "0xd0", "0x6c"],
+] as const;
+const GT7_PACKET_SOURCES: Record<string, string[]> = {
+  HandBrake: gt7Packet("0x8e.flags.handBrake"),
+  Boost: gt7Packet("0x50.boost"),
+  CurrentEngineRpm: gt7Packet("0x3c.engineRpm"),
+  Fuel: gt7Packet("0x44.fuelLevel"),
+  FuelCapacity: gt7Packet("0x48.fuelCapacity"),
+  carId: gt7Packet("0x124.carId"),
+  trackId: [...gt7Packet("0x04.positionX", "0x0c.positionZ", "0x4c.speed", "0x74.lapNumber", "0x76.totalLaps", "0x8e.flags", "0x124.carId", "0x15c.lapTimeMs"), "RaceIQ.SystemClock", "GT7.TrackSignatures"],
+  Accel: gt7Packet("0x91.throttle"),
+  Brake: gt7Packet("0x92.brake"),
+  Clutch: gt7Packet("0xf4.clutch"),
+  Gear: gt7Packet("0x90.gear.current"),
+  AngularVelocityX: gt7Packet("0x2c.angularVelocityX"),
+  AngularVelocityY: gt7Packet("0x30.angularVelocityY"),
+  AngularVelocityZ: gt7Packet("0x34.angularVelocityZ"),
+  Pitch: gt7Quaternion,
+  Roll: gt7Quaternion,
+  Yaw: gt7Quaternion,
+  PositionX: gt7Packet("0x04.positionX"),
+  PositionY: gt7Packet("0x08.positionY"),
+  PositionZ: gt7Packet("0x0c.positionZ"),
+  Speed: gt7Packet("0x4c.speed"),
+  VelocityX: gt7Packet("0x10.velocityX"),
+  VelocityY: gt7Packet("0x14.velocityY"),
+  VelocityZ: gt7Packet("0x18.velocityZ"),
+  IsRaceOn: gt7Packet("0x8e.flags.carOnTrack", "0x8e.flags.paused", "0x8e.flags.loading"),
+  RacePosition: gt7Packet("0x84.positionField"),
+  BestLap: gt7Packet("0x78.bestLapMs"),
+  CurrentLap: [...gt7Packet("0x15c.lapTimeMs", "0x74.lapNumber", "0x8e.flags"), "RaceIQ.SystemClock"],
+  DistanceTraveled: [...gt7Packet("0x4c.speed"), "RaceIQ.SystemClock"],
+  LapNumber: gt7Packet("0x74.lapNumber"),
+  LastLap: gt7Packet("0x7c.lastLapMs"),
+  ...Object.fromEntries(gt7WheelSources.flatMap(([wheel, rotation, radius, suspension, temperature]) => [
+    [`WheelRotationSpeed${wheel}`, gt7Packet(`${rotation}.wheelRotation.${wheel}`)],
+    [`TireSlipRatio${wheel}`, gt7Packet(`${rotation}.wheelRotation.${wheel}`, `${radius}.wheelRadius.${wheel}`, "0x4c.speed")],
+    [`SuspensionTravelM${wheel}`, gt7Packet(`${suspension}.suspensionTravel.${wheel}`)],
+    [`TireTemp${wheel}`, gt7Packet(`${temperature}.tireTemperature.${wheel}`)],
+  ])),
 };
 const PACKET_SOURCE_OVERRIDES: Partial<
   Record<GameId, Record<string, string[]>>
 > = {
   ams2: AMS2_PACKET_SOURCES,
+  gt7: GT7_PACKET_SOURCES,
   "f1-2025": {
+    CarOrdinal: ["F1.Participants.player.teamId"],
+    WeatherType: ["f1.weatherType"],
     carId: ["F1.Participants.player.teamId"],
     NumCylinders: ["RaceIQ.ParserConstant.NumCylinders"],
   },
@@ -75,6 +127,13 @@ const PACKET_SOURCE_OVERRIDES: Partial<
     trackId: ["ACC.Static.track"],
   },
   "ac-evo": {
+    driverActor: [
+      "AC-Evo.Physics.isAIControlled",
+      "AC-Evo.Graphics.player_car_id_a",
+      "AC-Evo.Graphics.player_car_id_b",
+      "AC-Evo.Graphics.focused_car_id_a",
+      "AC-Evo.Graphics.focused_car_id_b",
+    ],
     carId: ["AC-Evo.Graphics.car_model"],
     trackId: [
       "AC-Evo.Static.track",
@@ -408,6 +467,9 @@ function nativeSources(
 
 function specialIRacingSources(field: string): string[] | undefined {
   if (field === "TimestampMS") return ["iRacing.SessionTime"];
+  if (field === "driverActor") return [
+    "iRacing.SessionInfo.DriverInfo.DriverCarIdx", "iRacing.SessionInfo.DriverInfo.Drivers[].CarIdx", "iRacing.SessionInfo.DriverInfo.Drivers[].UserID",
+  ];
   if (field === "CurrentLap") return [
     "iRacing.SessionInfo.subSessionId", "iRacing.SessionInfo.sessionId", "iRacing.SessionInfo.sessionNum",
     "iRacing.Lap", "iRacing.SessionTime", "iRacing.LapCurrentLapTime",
@@ -486,6 +548,12 @@ function packetNativeMetadata(
   key: string,
   canonicalUnit: string,
 ): { nativeUnit: string; normalization?: string } {
+  if (gameId === "gt7") {
+    if (key === "HandBrake") return { nativeUnit: "flag", normalization: "handbrake flag set ? 255 : 0" };
+    if (key === "Clutch") return { nativeUnit: "ratio", normalization: "clamp to 0..1, multiply by 255 and round" };
+    if (key === "BestLap" || key === "LastLap") return { nativeUnit: "ms", normalization: "max(0, packet lap time in ms) / 1000" };
+    if (key === "CurrentLap") return { nativeUnit: "ms", normalization: "valid format-C lap time, otherwise elapsed capture time while active, divided by 1000" };
+  }
   if (gameId === "ams2") {
     if (key === "TirePressure") return { nativeUnit: "kPa", normalization: "kilopascals / 6.894757" };
     if (["Accel", "Brake", "Clutch", "Steer"].includes(key)) return {
@@ -559,23 +627,18 @@ function packetNativeMetadata(
 }
 
 
+const PACKET_DERIVED_FIELDS: Partial<Record<GameId, readonly string[]>> = {
+  gt7: ["CurrentLap", "DistanceTraveled", "TireSlipRatio", "Yaw", "Pitch", "Roll", "trackId"],
+  iracing: ["CurrentLap", "DistanceTraveled", "TireWear"],
+  "f1-2025": ["Power", "TireCombinedSlip"],
+};
+
 function isPacketSemanticDerivation(
   gameId: GameId,
   key: string,
   expressions: readonly string[],
 ): boolean {
-  if (
-    gameId === "iracing" &&
-    (key === "CurrentLap" || key === "DistanceTraveled" || key === "TireWear")
-  ) {
-    return true;
-  }
-  if (
-    gameId === "f1-2025" &&
-    (key === "Power" || key === "TireCombinedSlip")
-  ) {
-    return true;
-  }
+  if (PACKET_DERIVED_FIELDS[gameId]?.includes(key)) return true;
   return expressions.some((expression) =>
     /integrateDistance|tireWear|sector boundary|lap start/i.test(
       expression,
@@ -597,7 +660,7 @@ function isPacketRepresentationNormalization(
     return true;
   }
   return expressions.some((expression) =>
-    /input255|canonicalGear|clamp|Math\.(?:round|trunc)|Boolean\(|===|!==|\?/.test(
+    /input255|canonicalGear|clamp|positiveOrUndefined|Math\.(?:round|trunc)|Boolean\(|===|!==|\?/.test(
       expression,
     ),
   );
@@ -637,6 +700,12 @@ function packetGameLink(
   output: ParserOutput,
   unit: string,
 ): GameLink {
+  if (gameId === "iracing" && (/^Tire.*Temp/.test(set.key) || set.key === "TirePressure")) {
+    return unavailable(
+      "source-not-provided",
+      "iRacing reports tire temperatures only as pit snapshots and cold pressure as a setup value, not live tire telemetry. Raw SDK values remain available for source inspection.",
+    );
+  }
   const explicitlyUnavailable = UNAVAILABLE_PACKET_FIELDS[gameId]?.[set.key];
   if (explicitlyUnavailable) {
     return unavailable("parser-placeholder", explicitlyUnavailable);
@@ -696,12 +765,7 @@ function packetGameLink(
     return value ? expandedExpressionText(output, value) : "";
   });
   const native = packetNativeMetadata(gameId, set.key, unit);
-  const directIRacingCarcassBand =
-    gameId === "iracing" &&
-    /^TireCarcassTemp(Left|Middle|Right)$/.test(set.key);
-  const mappingKind = directIRacingCarcassBand
-    ? "direct"
-    : classifyPacketMapping(gameId, set.key, native, expressions);
+  const mappingKind = classifyPacketMapping(gameId, set.key, native, expressions);
   const sourceShape =
     set.shape === "per-wheel"
       ? Object.fromEntries(
@@ -933,17 +997,6 @@ function attachChild(groups: Map<string, CatalogGroup>, parentId: string, childI
   if (!parent.children.includes(childId)) parent.children.push(childId);
 }
 export {
-  SOURCE_ROOTS,
-  PACKET_SOURCE_OVERRIDES,
-  UNAVAILABLE_PACKET_FIELDS,
-  nativeSources,
-  specialIRacingSources,
-  expressionText,
-  expandedExpressionText,
-  packetNativeMetadata,
-  isPacketSemanticDerivation,
-  isPacketRepresentationNormalization,
-  classifyPacketMapping,
   packetGameLink,
   nativeFuelUnit,
   ensureCategoryGroups,

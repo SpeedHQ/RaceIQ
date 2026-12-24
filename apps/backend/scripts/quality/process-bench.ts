@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { existsSync } from "node:fs";
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { cpus, arch, platform, release } from "node:os";
 import { join } from "node:path";
 import { runChildBenchmark, type ProcessBenchmarkConfig, type ProcessBenchmarkReport, type RetainedHeapChildReport, type TimingChildReport } from "../../test/benchmarks/process-bench-contracts";

@@ -36,7 +36,7 @@ separate and has not been added for AMS2 yet.
 | Standalone exports | Backend tests verify sparse AMS2 windows decode independently with unchanged source frames and timestamps. | Browser-driven download/import round trips remain untested. |
 | Portable parsing | Shared processor tests replay Time Trial and pit-stop race captures using the same AMS2 parser and lap policy as the host adapter. | Raw-import stale transition filtering is still distinct from the live source guard. |
 
-Fixtures and provenance: [AMS2 fixture notes](../../test/artifacts/sessions/ams2-fixtures.md).
+Fixtures and provenance: [AMS2 fixture notes](../../packages/test-fixtures/artifacts/sessions/ams2-fixtures.md).
 Tests: `packages/game-ams2/test/e2e/recordings.test.ts`.
 Raw capture setup: [AMS2 dump recording](ams2-dump-recording.md).
 

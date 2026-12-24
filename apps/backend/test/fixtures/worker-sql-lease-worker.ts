@@ -1,7 +1,7 @@
 import { parentPort } from "node:worker_threads";
 import { drizzle } from "drizzle-orm/libsql";
 import { sql } from "drizzle-orm";
-import { createDatabaseWorkerClient, configureDatabaseWriteWorkerTransport, withDatabaseWrite, type WriteLeaseRequest, type WriteLeaseResponse } from "@raceiq/backend-core/db/write-coordination";
+import { createDatabaseWorkerClient, configureDatabaseWriteWorkerTransport, withDatabaseWrite, type WriteLeaseRequest, type WriteLeaseResponse } from "@raceiq/db/write-coordination";
 
 if (!parentPort) throw new Error("Worker SQL lease fixture requires a parent port");
 

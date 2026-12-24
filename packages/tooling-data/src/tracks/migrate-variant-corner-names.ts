@@ -1,9 +1,9 @@
 /**
  * Propagate corner names from a named parent layout to its unnamed variants.
  *
- *   before  shared/data/tracks/meta/silverstone.json    T9 "Copse"
- *           shared/data/tracks/meta/silverstone-s.json  T1 <unnamed>
- *   after   shared/data/tracks/meta/silverstone-s.json  T1 "Copse"
+ *   before  packages/shared/data/tracks/meta/silverstone.json    T9 "Copse"
+ *           packages/shared/data/tracks/meta/silverstone-s.json  T1 <unnamed>
+ *   after   packages/shared/data/tracks/meta/silverstone-s.json  T1 "Copse"
  *
  * Variants of the same circuit share `track` in their facts file, so a
  * variant's turn 1 is very often a parent turn under a different number. The
@@ -28,6 +28,7 @@ import { resolve } from "node:path";
 import { SHARED_DIR } from "@raceiq/shared/platform/runtime/data-paths"
 import type { CornerFact, TrackFacts } from "@raceiq/shared/racing/tracks/facts";
 import { loadAccSvgBoundaryByName } from "@raceiq/shared/racing/tracks/geometry/acc-svg";
+import { findCenterlines, loadCenterline as loadSvgCenterline } from "@raceiq/shared/racing/tracks/curation/generate";
 import { TrackGeometry } from "@raceiq/shared/racing/tracks/geometry";
 
 const META_DIR = resolve(SHARED_DIR, "tracks", "meta");
@@ -41,7 +42,7 @@ type Point = [number, number];
 /** Games that ship their own per-layout geometry, in preference order. */
 function candidateGames(): string[] {
   return readdirSync(TRACKS_DIR, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && !["meta", "tumftm"].includes(d.name))
+    .filter((d) => d.isDirectory() && d.name !== "meta")
     .map((d) => d.name);
 }
 
@@ -57,26 +58,15 @@ function loadGeometry(slug: string, game: string): TrackGeometry | null {
   return JSON.parse(readFileSync(p, "utf-8")) as TrackGeometry;
 }
 
-/** ACC centerlines derive from direction-aligned SVG edges; other games use CSV. */
-function loadCenterline(slug: string, game: string): Point[] | null {
+/** ACC centerlines derive from direction-aligned SVG edges; other games read their native track SVG. */
+function loadGameCenterline(slug: string, game: string): Point[] | null {
   if (game === "acc") {
     const centerLine = loadAccSvgBoundaryByName(slug)?.centerLine;
     return centerLine?.map((p) => [p.x, p.z]) ?? null;
   }
-
-  const dir = resolve(TRACKS_DIR, game);
-  if (!existsSync(dir)) return null;
-  const re = new RegExp(`^${slug}(?:-[0-9]+)?-centerline\\.csv$`);
-  const file = readdirSync(dir).find((f) => re.test(f));
-  if (!file) return null;
-  const rows = readFileSync(resolve(dir, file), "utf-8").trim().split(/\r?\n/).slice(1);
-  const pts = rows
-    .map((l): Point => {
-      const [x, y] = l.split(",");
-      return [Number(x), Number(y)];
-    })
-    .filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
-  return pts.length ? pts : null;
+  const file = findCenterlines(slug, game)[0]?.file;
+  const points = file ? loadSvgCenterline(file) : null;
+  return points?.map((p): Point => [p.x, p.z]) ?? null;
 }
 
 /** Geometry key for a fact: `t` + every turn number it covers, ascending. */
@@ -132,19 +122,19 @@ for (const [_track, layouts] of [...groups].sort()) {
       (g) =>
         loadGeometry(donor.slug, g) &&
         loadGeometry(recipient.slug, g) &&
-        loadCenterline(donor.slug, g) &&
-        loadCenterline(recipient.slug, g),
+        loadGameCenterline(donor.slug, g) &&
+        loadGameCenterline(recipient.slug, g),
     );
     if (!game) {
       console.log(`${recipient.slug.padEnd(22)} skip — no shared game geometry with ${donor.slug}`);
       continue;
     }
 
-    const dApex = apexes(donor, loadGeometry(donor.slug, game)!, loadCenterline(donor.slug, game)!);
+    const dApex = apexes(donor, loadGeometry(donor.slug, game)!, loadGameCenterline(donor.slug, game)!);
     const rApex = apexes(
       recipient,
       loadGeometry(recipient.slug, game)!,
-      loadCenterline(recipient.slug, game)!,
+      loadGameCenterline(recipient.slug, game)!,
     );
     const donorName = new Map(
       (donor.corners ?? [])
