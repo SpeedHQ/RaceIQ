@@ -33,10 +33,15 @@ type ToolbarOverrides = Partial<Pick<ComponentProps<typeof SessionToolbar>, "exp
 function toolbar(selectedLaps: Set<number>, allLaps: LapMeta[] = [lap], toolbarSessions: SessionMeta[] = sessions, overrides: ToolbarOverrides = {}) {
   capturedButtons.length = 0;
   return renderToStaticMarkup(
-    createElement(SessionsPageProvider, { host: { ...host, Button }, children: createElement(SessionToolbar, {
+    createElement(SessionsPageProvider, { host: { ...host, Button, getLocale: () => "en", useGameRoute: () => "/fm23" }, children: createElement(SessionToolbar, {
       sessions: toolbarSessions,
       allLaps,
-      filteredCount: 1,
+      trackNames: {},
+      count: 1,
+      view: "events",
+      setView: () => undefined,
+      showEmpty: false,
+      setShowEmpty: () => undefined,
       isLoading: false,
       sessionsError: false,
       tab: "mine",
@@ -47,7 +52,6 @@ function toolbar(selectedLaps: Set<number>, allLaps: LapMeta[] = [lap], toolbarS
       setActivity: () => undefined,
       search: "",
       setSearch: () => undefined,
-      setPage: () => undefined,
       selectedSessions: new Set(),
       selectedLaps,
       clearSelection: () => undefined,
@@ -60,6 +64,7 @@ function toolbar(selectedLaps: Set<number>, allLaps: LapMeta[] = [lap], toolbarS
       deleteSelected: () => undefined,
       isDeleting: false,
       deleteError: null,
+      selectAll: null,
     }) }),
   );
 }
@@ -104,14 +109,19 @@ describe("Sessions toolbar controls", () => {
   });
 
 
-  test.each([{ ids: [] }, { ids: [lap.id] }, { ids: [lap.id, secondLap.id, 103] }])("keeps Compare visible but disabled for selection %j", ({ ids }) => {
+  test("hides the selection bar while nothing is selected", () => {
+    toolbar(new Set(), [lap, secondLap]);
+    expect(capturedButtons.some(({ children }) => children === m.sessions_compare_laps())).toBe(false);
+  });
+
+  test.each([{ ids: [lap.id] }, { ids: [lap.id, secondLap.id, 103] }])("keeps Compare visible but disabled for selection %j", ({ ids }) => {
     toolbar(new Set(ids), [lap, secondLap]);
-    expect(capturedButtons.find(({ children }) => children === m.sessions_compare_two())?.disabled).toBe(true);
+    expect(capturedButtons.find(({ children }) => children === m.sessions_compare_laps())?.disabled).toBe(true);
   });
 
   test("enables Compare for exactly two compatible laps", () => {
     toolbar(new Set([lap.id, secondLap.id]), [lap, secondLap]);
-    expect(capturedButtons.find(({ children }) => children === m.sessions_compare_two())?.disabled).toBe(false);
+    expect(capturedButtons.find(({ children }) => children === m.sessions_compare_laps())?.disabled).toBe(false);
   });
 });
 
@@ -139,5 +149,5 @@ test("AMS2 race shows unavailable cooldown timing and preserves equal measured d
   );
   expect(markup.match(/lap-time-90/g)).toHaveLength(3);
   expect(markup).toContain("lap-time-91");
-  expect(markup).toContain("--:--.---");
+  expect(markup).not.toContain("--:--.---");
 });

@@ -155,7 +155,7 @@ In CI, the unit and tooling suites run in `test-fast` and the integration suite
 in three `test-integration` legs. E2E and visual checks wait for `build`, `test`, and
 `test-fast`, not for `test-integration`. An integration failure can appear while
 they run, and `CI result` is still red. The integration legs keep their temporary
-files in memory (`TMPDIR`), because recording tests flush every file and the
+files in memory (`TMPDIR`, set by `ci/memory-temp-dir.ts`), because recording tests flush every file and the
 runner disk can take seconds per flush.
 Database seeding starts right after planning. The suite jobs set
 `BUN_TEST_WORKERS=1` so that nested test parallelism does not overwhelm the

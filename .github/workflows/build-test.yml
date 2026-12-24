@@ -54,7 +54,8 @@ jobs:
         env:
           MODE: ${{ (github.event_name == 'pull_request' || inputs.verification_mode == 'affected') && 'affected' || 'full' }}
           SCOPE: ${{ github.event_name == 'pull_request' && 'pr' || 'non-pr' }}
-          BASE: ${{ github.event.pull_request.base.sha || inputs.base_ref }}
+          # A push to main compares with the previous main commit, only to decide on the desktop jobs.
+          BASE: ${{ github.event.pull_request.base.sha || inputs.base_ref || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || inputs.head_ref }}
         run: bun packages/tooling/ci/affected-verification.ts --mode "$MODE" --scope "$SCOPE" --base "$BASE" --head "$HEAD"
 
@@ -352,20 +353,7 @@ jobs:
       # Recording tests flush every file to disk, and a busy runner disk took up to 12 seconds per flush.
       - name: Keep integration test files in memory
         if: ${{ matrix.leg }}
-        shell: bash
-        run: |
-          directory=/mnt/raceiq-test-tmp
-          if mkdir -p "$directory" && mount -t tmpfs -o size=4g tmpfs "$directory"; then
-            echo "Mounted $directory"
-          elif [ "$(df --output=avail -k /dev/shm | tail -1)" -ge 3145728 ]; then
-            directory=/dev/shm/raceiq-test-tmp
-            mkdir -p "$directory"
-          else
-            echo "::warning::No memory-backed directory available; integration tests use the runner disk."
-            exit 0
-          fi
-          df -h "$directory"
-          echo "TMPDIR=$directory" >> "$GITHUB_ENV"
+        run: bun packages/tooling/ci/memory-temp-dir.ts
       - name: Run ${{ matrix.suite }} tests
         run: |
           args=("test:$SUITE" --log-order=stream --concurrency=100%)

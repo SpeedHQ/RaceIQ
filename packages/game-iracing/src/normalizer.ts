@@ -466,6 +466,7 @@ export function normalizeIRacingFrame(
     iracing: {
       sessionTick: Math.trunc(scalar(values, "SessionTick", 0)),
       sessionNum: session.sessionNum,
+      subSessionId: session.subSessionId,
       sessionType,
       driverCarIdx: session.driverCarIdx,
       playerCarClassId: session.carClassId >= 0 ? String(session.carClassId) : undefined,
@@ -682,7 +683,7 @@ export function projectIRacingLapIndex(frame: IRacingSourceFrame, state?: IRacin
     RainPercent: Math.round(clamp(scalar(values, "Precipitation", 0), 0, 1) * 100),
     iracing: {
       sessionType: parseIRacingSessionType("sessionInfo" in frame ? frame.sessionInfo : "", session.sessionNum),
-      sessionTick: Math.trunc(scalar(values, "SessionTick", 0)), sessionNum: session.sessionNum,
+      sessionTick: Math.trunc(scalar(values, "SessionTick", 0)), sessionNum: session.sessionNum, subSessionId: session.subSessionId,
       driverCarIdx: session.driverCarIdx, trackLengthM, lapDistanceM,
       lapDistancePct: clamp(scalar(values, "LapDistPct", 0), 0, 1), sdkCurrentLapTime,
       sectorStarts: normalizeSectorStarts(session.sectorStarts), onPitRoad: bool(values, "OnPitRoad"),

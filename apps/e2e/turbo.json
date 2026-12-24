@@ -114,8 +114,7 @@
         "!$TURBO_ROOT$/apps/client/src/routes/{fm23,f125,acc,ac-evo,ams2,iracing,lmu}/index.tsx",
         "!$TURBO_ROOT$/apps/client/src/routes/$gameid/driver.tsx",
         "!$TURBO_ROOT$/apps/client/src/components/{home,forza,driver}/**",
-        "!$TURBO_ROOT$/apps/client/src/components/ActivityHeatmap.tsx",
-        "!$TURBO_ROOT$/apps/client/src/components/SessionRecap.{tsx,css}",
+        "!$TURBO_ROOT$/apps/client/src/components/SessionRecap.tsx",
         "!$TURBO_ROOT$/apps/client/src/routes/{live.index,live.pit,overlay,dev,overlays.index,overlays.dashboards,overlays.streaming,overlays.game,overlays.combo-1,overlays.combo-2}.tsx",
         "!$TURBO_ROOT$/apps/client/src/routes/iracing/live.tsx",
         "!$TURBO_ROOT$/apps/client/src/routes/$gameid/raw.tsx",
@@ -153,8 +152,7 @@
         "$TURBO_ROOT$/apps/client/src/routes/{fm23,f125,acc,ac-evo,ams2,iracing,lmu}/index.tsx",
         "$TURBO_ROOT$/apps/client/src/routes/$gameid/driver.tsx",
         "$TURBO_ROOT$/apps/client/src/components/{home,forza,driver}/**",
-        "$TURBO_ROOT$/apps/client/src/components/ActivityHeatmap.tsx",
-        "$TURBO_ROOT$/apps/client/src/components/SessionRecap.{tsx,css}",
+        "$TURBO_ROOT$/apps/client/src/components/SessionRecap.tsx",
         "$TURBO_ROOT$/apps/backend/src/routes/driver-routes.ts"
       ]
     },

@@ -5,7 +5,9 @@ import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors
 import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
 import { cleanDisposable, importDisposableLap } from "@raceiq/e2e-support/support/session-fixtures";
 
+import type { LogbookResponse, LogbookVisit } from "@raceiq/shared/racing/laps/logbook";
 import type { TrackLap } from "../../contracts/laps";
+import type { TrackInfo } from "../../contracts/types";
 import type { TimeAttackRouteResponse } from "../../contracts/time-attack";
 
 const ONE_PIXEL_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
@@ -62,7 +64,8 @@ test("track lap actions refresh after capture readiness without navigation", asy
     });
   });
   await page.goto(`/${game.prefix}/tracks`, { waitUntil: "domcontentloaded" });
-  await page.getByTestId(`track-card-${game.trackId}`).click();
+  await page.getByTestId(`logbook-film-${game.trackId}`).click();
+  await page.getByRole("link", { name: "Open track", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/${game.prefix}/tracks/${game.trackId}/?$`));
   await expect(page.getByRole("tab", { name: "Info", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("tab", { name: /^Laps(?: \(\d+\))?$/ }).click();
@@ -87,29 +90,45 @@ test("track lap actions refresh after capture readiness without navigation", asy
   expect(page.url()).toBe(location);
 });
 
+async function openTrackFromLogbook(page: import("@playwright/test").Page, request: import("@playwright/test").APIRequestContext, game: (typeof SEEDED_GAME_CASES)[number]) {
+  await page.goto(`/${game.prefix}/tracks`, { waitUntil: "domcontentloaded" });
+  const search = page.getByRole("searchbox", { name: "Search tracks", exact: true });
+  await expect(search).toBeVisible({ timeout: 20_000 });
+  await search.fill("definitely-no-seeded-track");
+  await expect(page.getByText("Nothing you have driven matches this search.", { exact: true })).toBeVisible();
+  await expect(page.getByText("0 venues you have not driven yet", { exact: true })).toBeVisible();
+  await search.fill("");
+
+  const logbookResponse = await request.get("/api/logbook", { headers: { "X-Game-Id": game.gameId } });
+  expect(logbookResponse.ok()).toBe(true);
+  const catalog = await (await request.get("/api/tracks", { params: { gameId: game.gameId } })).json() as TrackInfo[];
+  const freeRoam = new Set(catalog.filter((track) => track.category === "free-roam").map((track) => track.id));
+  const visits = (await logbookResponse.json() as LogbookResponse).visits.filter((visit) => !freeRoam.has(visit.trackId));
+  const strip = page.getByRole("group", { name: "Tracks you have driven, latest first", exact: true });
+  await expect(strip.getByRole("button")).toHaveCount(new Set(visits.map((visit) => visit.trackId)).size);
+  await expect(page.getByTestId(`logbook-film-${visits[0].trackId}`)).toHaveAttribute("aria-pressed", "true");
+  const driven = page.getByTestId(`logbook-film-${game.trackId}`);
+  await driven.click();
+  await expect(driven).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("logbook-detail").getByRole("heading", { name: game.trackName, exact: true })).toBeVisible();
+  await search.fill(game.trackName);
+  await expect(driven).toBeVisible();
+  await search.fill("");
+  await page.evaluate(() => document.documentElement.setAttribute("data-same-document", ""));
+  await page.getByRole("link", { name: "Open track", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-same-document", "");
+  await expect(page).toHaveURL(new RegExp(`/${game.prefix}/tracks/.+/?$`));
+  const trackHeading = new RegExp(`^${game.trackName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\s+-\\s+.+)?$`);
+  await expect(page.getByText(trackHeading).first()).toBeVisible();
+}
+
 for (const game of SEEDED_GAME_CASES) {
   if (game.gameId === "acc") continue;
-  test(`${game.name} tracks support search, sorting, map, and capability routes`, async ({ page, request }) => {
+  test(`${game.name} tracks support search, selection, map, and capability routes`, async ({ page, request }) => {
     // Guide videos embed YouTube; CI runners reach it only through a proxy, so stub it to keep the check about RaceIQ.
     await page.route(/^https:\/\/www\.youtube\.com\//, (route) => route.fulfill({ status: 200, contentType: "text/html", body: "" }));
     const browserErrors = collectBrowserErrors(page);
-    await page.goto(`/${game.prefix}/tracks`, { waitUntil: "domcontentloaded" });
-    const search = page.getByPlaceholder("Search tracks...");
-    await expect(search).toBeVisible({ timeout: 20_000 });
-    await search.fill("definitely-no-seeded-track");
-    await expect(page.getByText(/No tracks matching/)).toBeVisible();
-    await search.fill("");
-
-    const lapsSort = page.getByRole("tab", { name: "Laps", exact: true });
-    await lapsSort.click();
-    await expect(lapsSort).toHaveAttribute("aria-selected", "true");
-
-    const trackCard = page.getByTestId(`track-card-${game.trackId}`);
-    await expect(trackCard).toBeVisible();
-    await trackCard.click();
-    await expect(page).toHaveURL(new RegExp(`/${game.prefix}/tracks/.+/?$`));
-    const trackHeading = new RegExp(`^${game.trackName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\s+-\\s+.+)?$`);
-    await expect(page.getByText(trackHeading).first()).toBeVisible();
+    await openTrackFromLogbook(page, request, game);
 
     const infoTab = page.getByRole("tab", { name: "Info", exact: true });
     await expect(infoTab).toHaveAttribute("aria-selected", "true");
@@ -184,6 +203,70 @@ for (const game of SEEDED_GAME_CASES) {
   });
 }
 
+/** Visits with known times: a gain, an invalid lap faster than the best, and a combination without a valid lap. */
+function fixtureVisits(trackIds: [string, string], carIds: [string, string]): LogbookVisit[] {
+  const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  return [
+    { sessionId: 9004, trackId: trackIds[0], carId: carIds[0], createdAt: daysAgo(0), laps: [{ id: 41, time: 90, valid: false }, { id: 42, time: 100.5, valid: true }] },
+    { sessionId: 9003, trackId: trackIds[0], carId: carIds[0], createdAt: daysAgo(1), laps: [{ id: 31, time: 101.5, valid: true }] },
+    { sessionId: 9002, trackId: trackIds[1], carId: carIds[1], createdAt: daysAgo(20), laps: [{ id: 21, time: 99, valid: false }] },
+  ];
+}
+
+test("tracks show the best lap, its gain and every visit from the driving history", async ({ page, request }) => {
+  const response = await request.get("/api/cars", { headers: { "X-Game-Id": "fm-2023" } });
+  const [first, second] = await response.json() as { id: string }[];
+  // STUBBED DATA: visits with known times. The real response is covered by the per-game tests above.
+  await page.route("**/api/logbook", (route) => route.fulfill({ json: { visits: fixtureVisits(["5", "860"], [first.id, second.id]) } satisfies LogbookResponse }));
+  await page.goto("/fm23/tracks", { waitUntil: "domcontentloaded" });
+
+  const detail = page.getByTestId("logbook-detail");
+  await expect(detail).toContainText("1:40.500", { timeout: 20_000 });
+  await expect(detail).toContainText("1.000 s faster than before");
+  await expect(detail.getByRole("img", { name: "Map of Road America", exact: true }).locator("[data-turn]").first()).toBeAttached();
+  await expect(detail.getByRole("img", { name: "Every lap in order, lower is faster", exact: true }).locator("[data-best-lap]")).toHaveCount(1);
+  await expect(detail.getByRole("link", { name: "Review best lap", exact: true })).toHaveAttribute("href", /\/fm23\/sessions\/9004\/replay\/42$/);
+  const visits = page.locator("section").filter({ has: page.getByRole("heading", { name: "Your visits", exact: true }) });
+  await expect(visits).toContainText("Today");
+  await expect(visits).toContainText("Yesterday");
+  await expect(page.getByTestId("logbook-similar").getByRole("link")).toHaveCount(3);
+  await expect(page.getByTestId("logbook-venue-5")).toHaveCount(0);
+
+  await page.getByTestId("logbook-film-860").click();
+  await expect(detail).toContainText("No valid lap yet");
+  await expect(detail).not.toContainText("faster than before");
+  await expect(detail.getByRole("link", { name: "Review best lap", exact: true })).toHaveCount(0);
+  await expect(detail.getByRole("link", { name: "Open track", exact: true })).toBeVisible();
+});
+
+test("a best lap opens its review and a new venue opens its track page", async ({ page, request }) => {
+  const { visits } = await (await request.get("/api/logbook", { headers: { "X-Game-Id": "fm-2023" } })).json() as LogbookResponse;
+  const timed = visits.find((visit, index) => visits.findIndex(({ trackId }) => trackId === visit.trackId) === index && visit.laps.some((lap) => lap.valid));
+  if (!timed) throw new Error("No seeded Forza track has a valid lap on its latest visit");
+  await page.goto("/fm23/tracks", { waitUntil: "domcontentloaded" });
+  await page.getByTestId(`logbook-film-${timed.trackId}`).click();
+  await page.getByRole("link", { name: "Review best lap", exact: true }).click();
+  await expect(page).toHaveURL(/\/fm23\/sessions\/\d+\/replay\/\d+(?:\?|$)/);
+  await expect(page.getByRole("slider", { name: "Replay position", exact: true })).toBeVisible({ timeout: 30_000 });
+  await page.goto("/fm23/tracks", { waitUntil: "domcontentloaded" });
+  const venue = page.locator('[data-testid^="logbook-venue-"]').first();
+  const trackId = (await venue.getAttribute("data-testid"))!.replace("logbook-venue-", "");
+  await venue.click();
+  await expect(page).toHaveURL(new RegExp(`/fm23/tracks/${trackId}/?$`));
+});
+
+test("tracks without driving list new venues, and a failed request offers a retry", async ({ page }) => {
+  await page.route("**/api/logbook", (route) => route.fulfill({ status: 500, json: { error: "failed" } }));
+  await page.goto("/fm23/tracks", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("alert").filter({ hasText: "Could not load your driving history." })).toBeVisible({ timeout: 20_000 });
+  await page.unroute("**/api/logbook");
+  await page.route("**/api/logbook", (route) => route.fulfill({ json: { visits: [] } satisfies LogbookResponse }));
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByText("No driving yet. Drive a lap and it appears here.", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("logbook-detail")).toHaveCount(0);
+  await expect(page.locator('[data-testid^="logbook-venue-"]').first()).toBeVisible();
+});
+
 test("track lap deletion uses imported disposable data and cleans imported session", async ({ page, request }) => {
   test.setTimeout(60_000);
   const browserErrors = collectBrowserErrors(page);
@@ -220,7 +303,7 @@ test("AC EVO Eifel free roam opens an explorable road map", async ({ page }) => 
     await route.fulfill({ response, json: tracks.map((track) => (track.category === "free-roam" ? { ...track, lapCount: 1 } : track)) });
   });
   await page.goto("/ac-evo/tracks", { waitUntil: "domcontentloaded" });
-  // Free roam sits on top as a card, above the Circuits tab; the circuit grid no longer holds it.
+  // Free roam sits on top as a card, above the Circuits tab; the circuits page does not repeat it.
   const hero = page.getByTestId("free-roam-hero");
   await expect(hero.locator("[data-track-map-layers=roads] path.road")).toHaveCount(1, { timeout: 20_000 });
   await expect(hero.getByTestId("free-roam-hero-interactive")).toHaveText("Interactive map");
@@ -230,8 +313,8 @@ test("AC EVO Eifel free roam opens an explorable road map", async ({ page }) => 
   // A card, not a full-width banner.
   expect((await hero.boundingBox())!.width).toBeLessThan(page.viewportSize()!.width * 0.6);
   await expect(page.getByRole("tab", { name: "Circuits", selected: true })).toBeVisible();
-  await expect(page.getByTestId(`track-card-${JSON.stringify(["Eifel", "Freeroam"])}`)).toHaveCount(0);
-  await expect(page.locator('[data-testid^="track-card-"]').first()).toBeVisible();
+  await expect(page.getByTestId(`logbook-venue-${JSON.stringify(["Eifel", "Freeroam"])}`)).toHaveCount(0);
+  await expect(page.locator('[data-testid^="logbook-venue-"]').first()).toBeVisible();
 
   // The Time Attack and Sprints tabs have their own URLs, list their own routes, and keep the card on top
   // without remounting it: a marker on the card's DOM node survives the tab switches.
@@ -244,7 +327,7 @@ test("AC EVO Eifel free roam opens an explorable road map", async ({ page }) => 
   await expect(page).toHaveURL(/\/ac-evo\/tracks\/time-attack\/?$/);
   await expect(page.locator('[data-testid^="free-roam-route-ta_"]')).toHaveCount(11);
   await expect(page.locator('[data-testid^="free-roam-route-sr_"]')).toHaveCount(0);
-  await expect(page.locator('[data-testid^="track-card-"]')).toHaveCount(0);
+  await expect(page.getByTestId("logbook-new-venues")).toHaveCount(0);
   await expect(hero).toHaveAttribute("data-mounted-before-tab-switch", "");
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.getByRole("tab", { name: "Time Attack", selected: true })).toBeVisible({ timeout: 20_000 });
@@ -735,4 +818,15 @@ test("stored laps report the tyre compound their telemetry recorded", async ({ r
   };
   expect((await compounds()).length).toBeGreaterThan(0);
   await expect.poll(compounds, { timeout: 30_000 }).not.toContain(null);
+});
+
+test("switching layout drops the lap selection of the previous layout", async ({ page }) => {
+  await openLapsWith(page, THREE_SESSIONS);
+  await page.getByTestId("track-lap-302").getByRole("checkbox").check();
+  await expect(page.getByRole("button", { name: /Delete/ })).toBeVisible();
+  await page.getByRole("combobox", { name: "Layout", exact: true }).click();
+  await page.getByRole("option", { name: "Full Circuit", exact: true }).click();
+  await expect(page).toHaveURL(/\/fm23\/tracks\/3\/laps$/);
+  await expect(page.getByTestId("track-lap-302").getByRole("checkbox")).not.toBeChecked();
+  await expect(page.getByRole("button", { name: /Delete/ })).toHaveCount(0);
 });

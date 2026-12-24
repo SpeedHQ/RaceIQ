@@ -1,8 +1,13 @@
 ### Features
 
+- The Sessions page now groups practice, qualifying and race into one event, with lap pace at a glance. Switch to **List** to see every recording on its own, and click its track to open the track page.
+- Le Mans Ultimate sessions now rank recorded opponents by best lap alongside yours, with gaps, sectors and a class filter.
+- Tracks and Cars pages: see everything you have driven, latest first, with your best lap, progress, every lap on a chart and new tracks to try. The pages no longer show setup counts, Forza spec tables, car comparison, F1 team profiles or tyre temperature guides.
+- Track pages: switch between a venue's layouts from a menu beside the title.
 - Explain during onboarding that RaceIQ records telemetry automatically in its own format, so you can turn off MoTeC recording in your games to reduce PC load.
 - AI chats: hold a hands-free voice conversation in English, German, Spanish, French, Italian, Dutch or Portuguese, or play any reply aloud again, with speech processed on your computer and the speech model downloaded on first use.
 - AI chats: larger, clearer text, a roomier message box, a one-line lap analysis bar that leaves more space for the conversation, starter questions in an empty chat, and time gained or lost per corner shown as a table in Replay and Compare.
+- The home page and each game's home are redesigned: they open on your latest session, show how far each sector was from your best, and add distance, new personal bests, 16 weeks of activity and, per game, your best laps and most-driven cars.
 
 ### Fixes
 
@@ -15,10 +20,14 @@
 - AI chats: replies sound more like an engineer talking, and spoken replies say times, speeds and corners in words.
 - AI chat and analysis: OpenCode Go subscriptions now work as an OpenAI-compatible endpoint.
 - On the Driver Profile page, laps are now analyzed in the background so live data and other pages stay responsive while your profile loads. New laps are analyzed after you finish recording, and a small notice shows while this happens.
+- Overlays and live pages no longer freeze while RaceIQ is busy with other work.
+- Assetto Corsa Competizione recordings no longer lose all opponent data when an update arrives while a frame is still being processed.
 - Live laps, fuel use and tire wear no longer lose data when the game sends fewer than 30 packets per second or RaceIQ is briefly busy.
 
 ### Internal
 
+- Adding a telemetry field no longer changes the wording the Race Engineer replay tests expect, which had been failing on `main`.
+- Run the live telemetry and recording path of every game on its own worker, with `RACEIQ_LIVE_WORKER=0` as a fallback (#679).
 - `bun run dev:tauri` now uses the worktree's `data/` directory instead of the installed app's, so worktrees no longer break each other's database.
 - The 342 client unit tests now run in CI; nine that had gone out of date are fixed.
 - The 40 recording test files now run on every push to `main`; four faulty tests are fixed.
@@ -29,8 +38,9 @@
 - CI now runs each feature's browser tests separately, with its own server, database and named result, on about nine runners.
 - CI now runs integration tests on three runners, split by recorded file times.
 - Four live race plan checks that only read the API now run as integration tests instead of browser tests.
+- The macOS and Windows desktop jobs now run on `main` only when the desktop app or its build inputs changed, as they already do on pull requests.
 - Integration tests in CI keep their temporary files in memory, so a slow runner disk no longer makes them time out.
-- In 18 small packages, the folder a test is in now decides which suite runs it, so new tests there need no list entry.
+- In 25 packages, the folder a test is in now decides which suite runs it, so new tests there need no list entry.
 - Added a guide for choosing a test tier, and a ledger with the current suite, target tier and owner of every test file.
 - CI now runs the race strategy browser tests in three parallel parts, balanced by recorded time.
 - CI now records how long each browser test file takes, and a weekly workflow proposes updated times in a pull request.

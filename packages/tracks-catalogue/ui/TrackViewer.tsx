@@ -1,9 +1,8 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useTracksCatalogueHost } from "./host";
 import { FreeRoamHero } from "./track/FreeRoamHero";
 import { FreeRoamRoutes } from "./track/free-roam/FreeRoamRoutes";
 import { TRACK_CARD_GRID_CLASS } from "./track/TrackCard";
-import { TrackCircuits } from "./TrackCircuits";
 import { TrackListControlsProvider, TrackListToolbar } from "./track-list-controls";
 import type { FreeRoamRouteKind } from "../contracts/time-attack";
 
@@ -25,7 +24,7 @@ export function TrackViewer({ tab, children }: { tab: TrackViewerTab; children: 
 
   return (
     // Reserve the scrollbar's space on every tab: a short tab (Sprints) has no scrollbar, which would otherwise widen the grid and resize the cards.
-    <div className="p-4 overflow-auto h-full [scrollbar-gutter:stable]">
+    <div className="px-5 pt-[18px] pb-[60px] overflow-auto h-full [scrollbar-gutter:stable]">
       <TrackListControlsProvider>
         {freeRoam.length > 0 && (
           <>
@@ -50,10 +49,20 @@ export function TrackViewer({ tab, children }: { tab: TrackViewerTab; children: 
           </>
         )}
         {/* A game without free roam has circuits only, whatever the URL says. */}
-        {freeRoam.length > 0 || tab === "circuits" ? children : <TrackCircuits />}
+        {freeRoam.length > 0 || tab === "circuits" ? children : <CircuitsRedirect />}
       </TrackListControlsProvider>
     </div>
   );
+}
+
+function CircuitsRedirect() {
+  const { useNavigate, useGameId, tracksIndexPath } = useTracksCatalogueHost();
+  const navigate = useNavigate();
+  const gameId = useGameId();
+  useEffect(() => {
+    if (gameId) void navigate({ to: tracksIndexPath(gameId), replace: true });
+  }, [gameId]);
+  return null;
 }
 
 /** One free-roam activity tab: the routes of that kind on every free-roam map, filtered and sorted by the shared search and sort. */

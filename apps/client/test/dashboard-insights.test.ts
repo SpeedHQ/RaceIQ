@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { DashboardResponse } from "@raceiq/shared/racing/sessions/dashboard";
-import { dashboardInsights, sessionCleanDrivingScore } from "../src/components/home/dashboard-insights";
+import { cleanLapTrend, sectorGaps, sessionCleanDrivingScore } from "../src/components/home/dashboard-insights";
 import { dashboardPeriodStart } from "../src/hooks/dashboard";
 
 test("dashboard periods use UTC boundaries independent of DST dates", () => {
@@ -31,53 +30,45 @@ describe("session clean driving score", () => {
   });
 });
 
-const response = {
-  request: { from: "2026-10-01T12:00:00.000Z", to: "2026-10-03T12:00:00.000Z" },
-  revision: 1,
-  coverage: { status: "complete", metadataComplete: true, mineSessions: 2, readySessions: 2, pendingSessions: 0 },
-  cards: {
-    "fm-2023": { laps: 0, drivenSeconds: 0 },
-    "f1-2025": { laps: 0, drivenSeconds: 0 },
-    acc: { laps: 0, drivenSeconds: 0 },
-    "ac-evo": { laps: 0, drivenSeconds: 0 },
-    iracing: { laps: 0, drivenSeconds: 0 },
-    lmu: { laps: 0, drivenSeconds: 0 },
-  },
-  totals: { laps: 4, positiveLaps: 3, validLaps: 2, drivenSeconds: 300, validSeconds: 200, bestLapSeconds: 90, averageLapSeconds: 100, tracks: 1, cars: 1, sessions: 2 },
-  calendar: [
-    { day: "2026-10-01", from: "2026-10-01T12:00:00.000Z", to: "2026-10-02T00:00:00.000Z", validLaps: 1, positiveLaps: 2, cleanRate: 0.5, drivenSeconds: 200, podiums: 1 },
-    { day: "2026-10-02", from: "2026-10-02T00:00:00.000Z", to: "2026-10-03T00:00:00.000Z", validLaps: 1, positiveLaps: 1, cleanRate: 1, drivenSeconds: 100, podiums: 0 },
-  ],
-  trackDistribution: { totalSeconds: 300, topFive: [], othersSeconds: 0, othersShare: 0, othersCount: 0 },
-  favouriteTrack: null,
-  favouriteCar: null,
-  consistency: { sessions: 0, averageStandardDeviation: null, deviations: [] },
-  sessionTypes: { shares: [], totalSeconds: 0, unknownSeconds: 0, unknownShare: 0, sessionsWithDuration: 0, sessionsWithoutDuration: 0 },
-  podiums: { total: 1, first: 1, second: 0, third: 0, available: true },
-  recentSessions: [],
-  latestRecapSessionId: null,
-} satisfies DashboardResponse;
-
-describe("dashboard response adapter", () => {
-  test("uses daily aggregates and preserves exact interval endpoints", () => {
-    const result = dashboardInsights(response);
-    expect(result.clean.trend.map(({ timestamp, valid, total }) => [new Date(timestamp).toISOString(), valid, total])).toEqual([
-      [response.request.from, 0, 0],
-      ["2026-10-02T00:00:00.000Z", 1, 2],
-      ["2026-10-03T00:00:00.000Z", 2, 3],
-      [response.request.to, 2, 3],
-    ]);
-    expect(result.podiums.trend.map(({ timestamp, podiums }) => [new Date(timestamp).toISOString(), podiums])).toEqual([
-      [response.request.from, 0],
-      ["2026-10-02T00:00:00.000Z", 1],
-      ["2026-10-03T00:00:00.000Z", 1],
-      [response.request.to, 1],
-    ]);
-    expect(result.clean.rate).toBe(2 / 3);
-    expect(result.podiums.total).toBe(1);
+describe("clean lap trend", () => {
+  const day = (validLaps: number, positiveLaps: number) => ({
+    day: "2026-10-01", from: "2026-10-01T00:00:00.000Z", to: "2026-10-02T00:00:00.000Z",
+    validLaps, positiveLaps, cleanRate: positiveLaps ? validLaps / positiveLaps : null, drivenSeconds: 0, podiums: 0,
   });
-  test("preserves unavailable-versus-confirmed-zero podium coverage", () => {
-    const result = dashboardInsights({ ...response, podiums: { total: 0, first: 0, second: 0, third: 0, available: false } });
-    expect(result.podiums).toMatchObject({ total: 0, available: false });
+
+  test("gives one rate per driven day and skips days without laps", () => {
+    expect(cleanLapTrend([day(1, 2), day(0, 0), day(3, 3), day(0, 4)])).toEqual([0.5, 1, 0]);
+    expect(cleanLapTrend([day(0, 0)])).toEqual([]);
+  });
+
+  test("pools neighbouring days by laps when a long period has too many", () => {
+    const trend = cleanLapTrend([day(9, 9), day(0, 1), ...Array.from({ length: 23 }, () => day(1, 1))]);
+    expect(trend).toHaveLength(9);
+    expect(trend[0]).toBeCloseTo(10 / 11);
+  });
+});
+
+describe("sector gaps", () => {
+  const sector = (index: number, bestLapSec: number, sessionBestSec: number, allTimeBestSec: number | null) =>
+    ({ index, bestLapSec, sessionBestSec, allTimeBestSec, status: "lost" as const });
+  const recap = (sectors: ReturnType<typeof sector>[], deltaToBestSec: number, lapsValid = 2) =>
+    ({ sectors, lapsValid, theoretical: { bestSectorTimes: [], sumSec: 0, deltaToBestSec } });
+
+  test("measures each sector against the faster of this session and earlier ones", () => {
+    const gaps = sectorGaps(recap([sector(1, 32, 31.5, 31.75), sector(2, 30, 30, 29.75), sector(3, 28, 28, null)], 0.5));
+    expect(gaps?.sectors.map(({ gapSec }) => gapSec)).toEqual([0.5, 0.25, 0]);
+    expect(gaps?.totalSec).toBe(0.75);
+    expect(gaps?.bestSectorsSec).toBe(89.25);
+  });
+
+  test("is unavailable without sectors or anything to compare", () => {
+    expect(sectorGaps({ sectors: null, theoretical: null, lapsValid: 4 })).toBeNull();
+    expect(sectorGaps(recap([sector(1, 32, 32, null), sector(2, 30, 30, null)], 0, 1))).toBeNull();
+    expect(sectorGaps(recap([sector(1, 32, 32, 31), sector(2, 30, 30, 30)], 0, 1))?.totalSec).toBe(1);
+  });
+
+  test("is unavailable when session bests stand in for the best lap's sectors", () => {
+    expect(sectorGaps(recap([sector(1, 32, 32, 31), sector(2, 30, 30, 29)], 0.4))).toBeNull();
+    expect(sectorGaps(recap([sector(1, 32, 32, 31), sector(2, 30, 30, 29)], 0.002))?.totalSec).toBe(2);
   });
 });

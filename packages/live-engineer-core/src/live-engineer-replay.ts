@@ -110,7 +110,8 @@ export function runLiveEngineerSessionReplay(input: LiveEngineerSessionReplayInp
   const consumption = `Synthetic fuel: 2 L per 4 km, starting at ${startingLitres} L. Simulated pit entry at ${simulatedPitEntryM} m of recorded driving distance; not a measured track landmark.`;
   if (simulatedFuel && !semanticIds.includes("fuel.fuel-per-lap")) semanticIds.push("fuel.fuel-per-lap");
   const executionMode = "diagnostic-all-games" as const;
-  const projector = new LiveTelemetryProjector({ engineerSemanticIds: semanticIds, allowUnsupportedGame: true, engineerEnabled: true });
+  // Callout wording is seeded from the stream ID; the default includes the telemetry catalog hash, so every new telemetry field would reword replays.
+  const projector = new LiveTelemetryProjector({ streamIdentity: "engineer-replay", engineerSemanticIds: semanticIds, allowUnsupportedGame: true, engineerEnabled: true });
   const detector = new RaceEventDetector({ allowUnsupportedGame: true });
   const annotations: LiveEngineerReplayAnnotationV1[] = [];
   const frames: LiveEngineerReplayFrameV1[] = [];

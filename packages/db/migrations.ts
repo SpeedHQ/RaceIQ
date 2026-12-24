@@ -2558,6 +2558,14 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
           WHERE game_id IN ('f1-2025','iracing','lmu'))`,
     ],
   },
+  {
+    version: 102,
+    name: "add session event identity and driver boundary",
+    sql: [
+      `ALTER TABLE sessions ADD COLUMN source_event_id TEXT`,
+      `ALTER TABLE sessions ADD COLUMN event_boundary TEXT CHECK (event_boundary IN ('start','join'))`,
+    ],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);

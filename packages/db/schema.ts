@@ -1,4 +1,5 @@
 import {
+	check,
 	sqliteTable,
 	text,
 	integer,
@@ -10,7 +11,7 @@ import {
 } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
-import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
+import type { SessionEventBoundary, SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import type { RaceResultEvidence, RaceResultOutcomeStatus, RaceResultProvenance } from "@raceiq/shared/racing/results/types";
 
 export const profiles = sqliteTable("profiles", {
@@ -102,6 +103,8 @@ export const sessions = sqliteTable(
 		trackId: text("track_id").notNull(),
 		gameId: text("game_id").notNull(),
 		sessionType: text("session_type"),
+		sourceEventId: text("source_event_id"),
+		eventBoundary: text("event_boundary").$type<SessionEventBoundary>(),
 		notes: text("notes"),
 		rawFile: text("raw_file"),
 		downsampledFrequencyHz: integer("downsampled_frequency_hz"),
@@ -131,6 +134,7 @@ export const sessions = sqliteTable(
 	(table) => [
 		index("idx_sessions_game_car_id").on(table.gameId, table.carId),
 		index("idx_sessions_game_track_id").on(table.gameId, table.trackId),
+		check("sessions_event_boundary_check", sql`${table.eventBoundary} IN ('start','join')`),
 	],
 );
 export const sessionResults = sqliteTable(

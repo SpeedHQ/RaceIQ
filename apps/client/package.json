@@ -9,6 +9,7 @@
     "./src/components/analyse/track-map/types": "./src/components/analyse/track-map/types.ts",
     "./src/components/connection-status-logic": "./src/components/connection-status-logic.ts",
     "./src/lib/canvas/draw-track": "./src/lib/canvas/draw-track.ts",
+    "./src/hooks/live-socket": "./src/hooks/live-socket.ts",
     "./src/hooks/websocket-url": "./src/hooks/websocket-url.ts",
     "./src/lib/aligned-telemetry-fidelity": "./src/lib/aligned-telemetry-fidelity.ts",
     "./src/lib/comparison-utils": "./src/lib/comparison-utils.ts",
