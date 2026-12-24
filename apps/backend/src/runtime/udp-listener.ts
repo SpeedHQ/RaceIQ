@@ -68,6 +68,11 @@ export class UdpListener {
     return this._receiving || this.source.counters.acceptedPackets > this.previous.acceptedPackets;
   }
 
+  /** Game sending packets over UDP, if any did. */
+  get gameId(): GameId | null {
+    return this.source.counters.gameId;
+  }
+
   get port(): number {
     return this._port;
   }

@@ -4,8 +4,8 @@ import { failOverflowedRecording, previewLivePacket } from "@raceiq/backend-core
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
-/** Large enough for several seconds of the biggest frames (LMU) at the highest recording frequency. */
-const MAX_PENDING_BYTES = 128 * 1024 * 1024;
+/** Over ten seconds of the biggest frames (LMU, 325 KB) at the highest recording frequency. */
+const MAX_PENDING_BYTES = 384 * 1024 * 1024;
 
 export interface QueuedFrame {
   /** Unknown until the first UDP datagram is recognised. */

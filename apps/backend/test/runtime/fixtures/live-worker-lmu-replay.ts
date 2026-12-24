@@ -9,6 +9,8 @@ import type { LMUFrameReader } from "@raceiq/game-lmu/source";
 export interface LmuReplayPlan {
   /** Shortest time between two frames. The game itself publishes every 10 ms. */
   paceMs: number;
+  /** Bytes the frame queue may hold. */
+  maxPendingBytes?: number;
 }
 
 const CAPTURE = "packages/test-fixtures/artifacts/sessions/lmu-spa-iron-lynx-gte.bin.gz";

@@ -259,6 +259,25 @@ for (const used of [FORZA, F1]) describe(used.gameId, () => {
     for (const { packets } of recorded) expectDrivenOrder(packets);
   }, 60_000);
 
+  test("frames appear while the main thread is blocked as the session starts", async () => {
+    const dashboard = await harness.connectClient();
+    const worker = await listenOnWorker();
+    try {
+      await Bun.sleep(1_000);
+      const sending = worker.sender.send(worker.listener.port, framesOf(slice(game.untilFinishedLap)).slice(-120), FRAMES_PER_SECOND);
+      const blockedAt = Date.now();
+      blockThisThread(1_000);
+      const unblockedAt = Date.now();
+      const arrivals = (await dashboard.takeFrames()).filter(({ live, at }) => live && at > blockedAt && at <= unblockedAt).map(({ at }) => at);
+      expect(arrivals.length).toBeGreaterThan(15);
+      expect(Math.max(...arrivals.slice(1).map((at, index) => at - arrivals[index]!))).toBeLessThanOrEqual(100);
+      await sending;
+    } finally {
+      await worker.close();
+      await dashboard.close();
+    }
+  }, 60_000);
+
   test("a crashed worker restarts on the same port and the finished lap stays readable", async () => {
     harness.errors.length = 0;
     const since = await latestSessionId();
@@ -274,10 +293,11 @@ for (const used of [FORZA, F1]) describe(used.gameId, () => {
       await Bun.sleep(1_500);
       await harness.until(async () => (await dashboard.takeFrames()).some(({ live }) => live));
       const crashedAt = Date.now();
+      const acceptedBefore = worker.host.counters.acceptedPackets;
       harness.crashWorker();
       await harness.until(async () => (await dashboard.takeFrames()).some(({ live, at }) => live && at > crashedAt + 500));
       expect(harness.errors.join("\n")).toContain("Worker exited unexpectedly");
-      await harness.until(() => worker.host.counters.readAtMs > crashedAt && worker.host.counters.acceptedPackets > 0);
+      await harness.until(() => worker.host.counters.readAtMs > crashedAt && worker.host.counters.acceptedPackets > acceptedBefore);
       expect(worker.listener.port).toBe(port);
       await expect(bindUdp(port)).rejects.toThrow("EADDRINUSE");
     } finally {

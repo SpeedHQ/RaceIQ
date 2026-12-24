@@ -3,6 +3,7 @@ import { MessageChannel } from "node:worker_threads";
 import { eq, gt } from "drizzle-orm";
 import { db } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
+import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { runSessionCaptureMaintenanceNow } from "@raceiq/backend-core/session-capture/compressor";
 import { canonicalLmuOpponentSourcePath, setLmuOpponentIndexTestPortForTest } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
@@ -111,6 +112,46 @@ test("the worker saves the same LMU laps and recording as the main-thread path",
   expect(expected[0]!.laps[1]!.sectorTimes).not.toBeNull();
   expect(actual.map(comparable)).toEqual(expected.map(comparable));
 }, 120_000);
+
+test("LMU frames queued while the database is busy are shown at once and all recorded", async () => {
+  const since = await latestSessionId();
+  const dashboard = await harness.connectClient();
+  const source = replaySource(REAL_TIME);
+  source.launch();
+  try {
+    await harness.until(async () => (await latestSessionId()) > since);
+    await withDatabaseWrite(async () => {
+      await dashboard.takeFrames();
+      await Bun.sleep(5_000);
+      const arrivals = (await dashboard.takeFrames()).map(({ at }) => at);
+      expect(arrivals.length).toBeGreaterThan(50);
+      expect(Math.max(...arrivals.slice(1).map((at, index) => at - arrivals[index]!))).toBeLessThanOrEqual(150);
+    });
+    await Bun.sleep(1_000);
+  } finally {
+    await source.shutDown();
+    await dashboard.close();
+  }
+  expect(dashboard.failures).toEqual([]);
+  const [recorded] = await harness.recordedSince(since);
+  await expectUnbrokenRecording(recorded!, 400);
+}, 120_000);
+
+test("a full LMU queue fails the recording and tells the driver", async () => {
+  const since = await latestSessionId();
+  const dashboard = await harness.connectClient();
+  const source = replaySource({ ...REAL_TIME, maxPendingBytes: 10_000_000 });
+  source.launch();
+  try {
+    await harness.until(async () => (await latestSessionId()) > since);
+    await withDatabaseWrite(() => Bun.sleep(3_000));
+    await harness.until(() => dashboard.failures.length > 0);
+    expect(dashboard.failures[0]!.sessionId).toBeGreaterThan(since);
+  } finally {
+    await source.shutDown();
+    await dashboard.close();
+  }
+}, 60_000);
 
 test("LMU frames keep arriving while the main thread is blocked", async () => {
   const since = await latestSessionId();

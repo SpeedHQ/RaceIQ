@@ -1,3 +1,4 @@
+import { Effect, Schedule } from "effect";
 import { format } from "node:util";
 import { parentPort, workerData } from "node:worker_threads";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
@@ -42,6 +43,7 @@ import { setLmuOpponentSourceHost } from "@raceiq/backend-core/session-capture/s
 interface LiveWorkerOptions {
   readers?: SourceReaders;
   maxPendingFrames?: number;
+  maxPendingBytes?: number;
 }
 
 const STATE_INTERVAL_MS = 250;
@@ -120,7 +122,7 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
     enqueueIndex: (path) => send({ type: "opponent-index", path }),
   });
 
-  const queue = createFrameQueue();
+  const queue = createFrameQueue(options.maxPendingBytes);
   const sources = new Map<NativeGame, GameSource>();
   const udp = new UdpReceiver({
     schedule(frame, frameTimeMs, process) {
@@ -129,6 +131,7 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
       queue.frame({ gameId, frame, frameTimeMs, process, accepts: () => !raceOff });
     },
   });
+  let resumedAddress: UdpAddress | null = null;
   let udpBinding: { address: UdpAddress; bound: Promise<number> } | null = null;
 
   const startUdp = (address: UdpAddress): Promise<number> => {
@@ -138,10 +141,23 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
     void binding.bound.catch(() => { if (udpBinding === binding) udpBinding = null; });
     return binding.bound;
   };
+  /** Takes back the port of the previous worker, which Windows may release late. */
+  const rebindUdp = (address: UdpAddress): void => {
+    resumedAddress = address;
+    void startUdp(address).catch((error) => {
+      console.error("[LiveWorker] UDP is unavailable; trying again:", error);
+      return Effect.runPromise(Effect.retry(Effect.tryPromise(() => startUdp(address)), {
+        schedule: Schedule.spaced("2 seconds"),
+        while: () => resumedAddress === address,
+      }));
+    }).catch(() => {});
+  };
   const stopUdp = async (): Promise<void> => {
+    resumedAddress = null;
     await udpBinding?.bound.catch(() => {});
     udpBinding = null;
     await udp.stop();
+    send({ type: "udp-counters", counters: udp.counters });
   };
 
   const stopSource = async (game: NativeGame, source: GameSource): Promise<void> => {
@@ -188,7 +204,10 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
     clearStrategyHistory,
     awaitSessionCaptureClosed,
     getDebugBuffers: async (game) => sources.get(game)?.getDebugBuffers?.() ?? null,
-    startUdp,
+    startUdp(address) {
+      resumedAddress = null;
+      return startUdp(address);
+    },
     stopUdp,
   };
 
@@ -215,7 +234,7 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
         wsManager.expireIdleFrame();
       }, HOUSEKEEPING_INTERVAL_MS),
     );
-    if (data.inputs.udp) await startUdp(data.inputs.udp).catch((error) => console.error("[LiveWorker] UDP is unavailable:", error));
+    if (data.inputs.udp) rebindUdp(data.inputs.udp);
     await applyInputs(data.inputs);
     send({ type: "ready", socketPort: socket?.port ?? null });
   };

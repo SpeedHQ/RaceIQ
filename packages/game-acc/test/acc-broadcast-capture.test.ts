@@ -54,6 +54,14 @@ test("a datagram that arrives while a frame waits to be processed is saved with 
   expect(decode(capture.encode(capture.prepare(20))).events.map(({ receivedAtMs }) => receivedAtMs)).toEqual([15]);
 });
 
+test("a clock set back does not stop later datagrams from being saved", () => {
+  const capture = new AccBroadcastCaptureBuffer();
+  capture.recordLifecycle("socket-open", 5_000);
+  capture.recordDatagram(Buffer.from([1]), 1_000);
+  const cursor = capture.prepare(1_001);
+  expect(decode(capture.encode(cursor)).events.map(({ sequence, receivedAtMs }) => [sequence, receivedAtMs])).toEqual([[0, 1_001], [1, 1_000]]);
+});
+
 test("pending byte cap includes retained event headers after acknowledging an older cursor", () => {
   const capture = new AccBroadcastCaptureBuffer();
   capture.recordLifecycle("socket-open", 0);

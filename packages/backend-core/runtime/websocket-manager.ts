@@ -545,7 +545,11 @@ export class WebSocketManager {
     const statusChanged = context.status !== this.lastLmuContextStatus;
     const urgent = statusChanged || sessionChanged || context.status !== "active";
     if (!urgent && now - this.lastLmuContextAt < LMU_CONTEXT_PUBLISH_INTERVAL_MS) return;
-    this.forwarder?.lmuContext(context);
+    if (this.forwarder) {
+      this.rememberLmuContext(context, now);
+      this.forwarder.lmuContext(context);
+      return;
+    }
     this.sendLmuContext(context, now);
   }
 
@@ -557,11 +561,16 @@ export class WebSocketManager {
   private sendLmuContext(context: LmuLiveContext, now: number): void {
     const json = JSON.stringify({ type: "lmu-context", lmu: encodeLmuContext(context) });
     this.lastLmuContextJson = json;
+    this.rememberLmuContext(context, now);
+    for (const client of this.clients) { try { client.send(json); } catch { this.dropClient(client); } }
+  }
+
+  private rememberLmuContext(context: LmuLiveContext, now: number): void {
     this.lastLmuContextSessionKey = context.key.sessionKey;
     this.lastLmuContextStatus = context.status;
     this.lastLmuContextAt = now;
-    for (const client of this.clients) { try { client.send(json); } catch { this.dropClient(client); } }
   }
+
   /** Clear only the LMU generation that lost its player/native source. */
 
   invalidateLmuTelemetry(context: LmuLiveContext): void {

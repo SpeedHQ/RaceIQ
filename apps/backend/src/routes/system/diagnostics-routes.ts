@@ -10,6 +10,7 @@ import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { IS_COMPILED, ROOT_DIR, USER_DATA_DIR } from "@raceiq/runtime-config/paths";
 import { udpListener } from "../../runtime/udp-listener";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { getRunningGame } from "@raceiq/backend-core/games/running-game";
 import { getCurrentDetectedGame } from "@raceiq/backend-core/games/packet-dispatch";
 import { loadSettings } from "@raceiq/runtime-config/settings";
@@ -290,7 +291,8 @@ export const diagnosticsRoutes = new Hono()
 
     const session = lapDetector.session;
     // Detect game from actual UDP packets being parsed, then fall back to process list
-    let runningGame = getCurrentDetectedGame();
+    const udpGameId = udpListener.gameId;
+    let runningGame = getCurrentDetectedGame() ?? (udpGameId ? getServerGame(udpGameId) : null);
     if (!runningGame) {
       runningGame = getRunningGame();
     }

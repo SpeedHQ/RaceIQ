@@ -327,7 +327,8 @@ export class LiveWorkerHost implements UdpSource {
 
   /** Clients take telemetry from the worker only while it has some, so replays on this thread reach them too. */
   private advertise(): void {
-    this.run?.advertise(this.inputs.games.length > 0 || performance.now() - this.lastUdpTelemetryAt < UDP_QUIET_MS);
+    const { games, runningGameId } = this.inputs;
+    this.run?.advertise(games.length > 0 || runningGameId !== null || performance.now() - this.lastUdpTelemetryAt < UDP_QUIET_MS);
   }
 
   private supervise(): Effect.Effect<void> {

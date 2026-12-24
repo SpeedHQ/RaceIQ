@@ -3,6 +3,7 @@ import { Data, Effect } from "effect";
 import { parsePacket } from "@raceiq/backend-core/games/packet-dispatch";
 import { getRunningGame } from "@raceiq/backend-core/games/running-game";
 import { lapDetector, processPacket } from "@raceiq/backend-core/telemetry/live-pipeline";
+import type { GameId } from "@raceiq/shared/games/ids";
 import { isForzaRaceOffPacket } from "@raceiq/game-fm-2023/parser";
 
 const MIN_PACKET_LENGTH = 29; // Minimum: F1 header size
@@ -16,9 +17,11 @@ export interface UdpCounters {
   /** Packets recognised as telemetry from a running game. */
   acceptedPackets: number;
   forzaRaceActive: boolean;
+  /** Game the packets come from, which may run on a console or another PC. */
+  gameId: GameId | null;
 }
 
-export const NO_UDP_COUNTERS: UdpCounters = { readAtMs: 0, totalPackets: 0, droppedPackets: 0, acceptedPackets: 0, forzaRaceActive: false };
+export const NO_UDP_COUNTERS: UdpCounters = { readAtMs: 0, totalPackets: 0, droppedPackets: 0, acceptedPackets: 0, forzaRaceActive: false, gameId: null };
 
 /** Receives game datagrams, on this thread or in the live worker. */
 export interface UdpSource {
@@ -48,6 +51,7 @@ export class UdpReceiver implements UdpSource {
   private droppedPackets = 0;
   private acceptedPackets = 0;
   private forzaRaceActive = false;
+  private gameId: GameId | null = null;
   private lastProcessingError: string | null = null;
 
   constructor({ ingest = processPacket, onDatagram, schedule = (_datagram, _time, process) => { void process(); } }: UdpReceiverOptions = {}) {
@@ -63,6 +67,7 @@ export class UdpReceiver implements UdpSource {
       droppedPackets: this.droppedPackets,
       acceptedPackets: this.acceptedPackets,
       forzaRaceActive: this.forzaRaceActive,
+      gameId: this.gameId,
     };
   }
 
@@ -131,6 +136,7 @@ export class UdpReceiver implements UdpSource {
     const packet = parsePacket(datagram, frameTimeMs);
     if (!packet) return;
     this.acceptedPackets++;
+    this.gameId = packet.gameId;
     if (packet.gameId === "fm-2023") this.forzaRaceActive = true;
     await this.ingest(packet, datagram, frameTimeMs);
     this.lastProcessingError = null;

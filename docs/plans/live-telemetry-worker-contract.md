@@ -12,7 +12,7 @@ The live worker owns reading, parsing, lap detection, strategy tracking, recordi
 
 ## Live socket
 
-- Advertised on `/ws` as `{ "type": "live-socket", "port": 53122 }` when a client connects while the worker has telemetry (a shared-memory game runs, or a UDP game sent packets in the last two minutes), and to every client whenever that changes. `port` is `null` otherwise.
+- Advertised on `/ws` as `{ "type": "live-socket", "port": 53122 }` when a client connects while a game runs on this PC or sent UDP packets in the last two minutes, and to every client whenever that changes. `port` is `null` otherwise.
 - URL: `ws://<same host as /ws>:<port>/ws`. The worker applies the `/ws` Host, Origin and cross-site rules against main's address, so the same callers are accepted and rejected.
 - Server to client only: `telemetry-schema`, `telemetry-frame` and `telemetry-idle`, with their existing shapes. On connect the latest schema, then the latest frame, are sent. Client messages are ignored.
 

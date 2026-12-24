@@ -59,10 +59,35 @@ function isRaceOn(packet: TelemetryPacket): boolean {
   return Boolean(packet.IsRaceOn);
 }
 
-/** Names a car or track ahead of the frames that use it, without holding up the source. */
-function registerInOrder(queue: FrameQueue, register: () => Promise<void>): void {
-  const attempt = Effect.retry(Effect.tryPromise(register), { times: 2, schedule: Schedule.exponential("250 millis") });
-  void queue.task(() => Effect.runPromise(attempt)).catch((error) => console.error("[LiveWorker] Car and track names were not saved:", error));
+/**
+ * Names a car or track ahead of the frames that use it. A failed name is saved later instead,
+ * so frames do not wait for it.
+ */
+function createIdentityRegistrar(queue: FrameQueue) {
+  let current: object | null = null;
+  return {
+    register(save: () => Promise<void>): void {
+      const identity = current = {};
+      const retry = Effect.retry(Effect.tryPromise(save), { schedule: Schedule.spaced("1 second"), while: () => current === identity });
+      void queue.task(save).catch((error) => {
+        console.error("[LiveWorker] Car and track names were not saved; trying again:", error);
+        return Effect.runPromise(retry);
+      }).catch(() => {});
+    },
+    stop(): void {
+      current = null;
+    },
+  };
+}
+
+function withRegistrar(source: GameSource, registrar: ReturnType<typeof createIdentityRegistrar>): GameSource {
+  return {
+    start: () => source.start(),
+    stop() {
+      registrar.stop();
+      return source.stop();
+    },
+  };
 }
 
 function kunosBacklog(gameId: "acc" | "ac-evo", { maxPendingFrames }: SourceContext) {
@@ -99,14 +124,15 @@ function createAccSource(context: SourceContext): GameSource {
 
 function createIRacingSource({ readers, queue, send }: SourceContext): GameSource {
   const { identities } = backendGameHostPorts;
+  const registrar = createIdentityRegistrar(queue);
   let reported = "";
   let reportedAt = 0;
-  return new IRacingTelemetrySource({
+  return withRegistrar(new IRacingTelemetrySource({
     reader: readers.iracing,
     dispatchRawFrame: dispatchThrough(queue, "iracing", isRaceOn),
     async registerIdentity(session) {
       const { carId, carName, trackId, trackName } = session;
-      registerInOrder(queue, async () => {
+      registrar.register(async () => {
         await registerLiveIRacingIdentity(identities, session);
         send({ type: "iracing-identity", identity: { carId, carName, trackId, trackName } });
       });
@@ -118,7 +144,7 @@ function createIRacingSource({ readers, queue, send }: SourceContext): GameSourc
       reportedAt = frameTimeMs;
       send({ type: "iracing-logging", values: { IsDiskLoggingEnabled, IsDiskLoggingActive }, frameTimeMs });
     },
-  });
+  }), registrar);
 }
 
 function createLmuSource({ readers, queue }: SourceContext): GameSource {
@@ -134,12 +160,13 @@ function createLmuSource({ readers, queue }: SourceContext): GameSource {
 
 function createAms2Source({ readers, queue }: SourceContext): GameSource {
   const { identities, ingest } = backendGameHostPorts;
-  return new AMS2TelemetrySource({
+  const registrar = createIdentityRegistrar(queue);
+  return withRegistrar(new AMS2TelemetrySource({
     reader: readers.ams2,
     dispatchRawFrame: dispatchThrough(queue, "ams2", () => true),
     async registerIdentity({ ams2, carId, trackId }) {
       if (!ams2) return;
-      registerInOrder(queue, async () => {
+      registrar.register(async () => {
         await identities.registerCar("ams2", carId, ams2.carName);
         await identities.registerTrack("ams2", trackId, ams2.trackName);
       });
@@ -148,7 +175,7 @@ function createAms2Source({ readers, queue }: SourceContext): GameSource {
       void queue.task(() => ingest.finalizeActiveSession("ams2"))
         .catch((error) => console.error("[LiveWorker] Session finalization failed:", error));
     },
-  });
+  }), registrar);
 }
 
 export function createGameSource(game: NativeGame, context: SourceContext): GameSource {

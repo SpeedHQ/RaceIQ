@@ -1,24 +1,19 @@
-import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
-import { once } from "node:events";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { Worker } from "node:worker_threads";
-import { and, asc, eq, gt } from "drizzle-orm";
+import { and, desc, gt } from "drizzle-orm";
 import { client, db } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { getSessionTelemetry } from "@raceiq/backend-core/db/telemetry-replay-storage";
-import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { runSessionCaptureMaintenanceNow } from "@raceiq/backend-core/session-capture/compressor";
 import { flushSessionRecorder, isRecordingSession, isSessionActive, setLiveIssuesEnabled } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { AcEvoSharedMemoryReader } from "@raceiq/game-ac-evo/shared-memory";
 import { getActiveStrategySessionId } from "@raceiq/race-strategy-core/server";
 import { ReplayedKunosMemoryReader } from "@raceiq/test-support/recordings/replayed-kunos-memory-reader";
-import { initServerGameAdapters } from "../../src/games/init";
 import { LiveWorkerHost } from "../../src/live-worker/host";
 import app from "../../src/routes/index";
-import { createHttpAccess } from "../../src/runtime/http-access";
-import { startHttpServer } from "../../src/runtime/http-server";
 import { blockThisThread, latestSessionId, startLiveWorkerHarness } from "./fixtures/live-worker-harness";
 import { replayFrames, type ReplayPlan } from "./fixtures/live-worker-replay";
 
@@ -198,4 +193,22 @@ test("a game relaunched while its last recording closes starts a new session", a
   }
   expect(getActiveStrategySessionId()).toBeNull();
   expect(await host.getDebugBuffers("ac-evo")).toBeNull();
+}, 60_000);
+
+test("switching to another game closes the first game's session", async () => {
+  const host = replaySource({ stride: 1, from: 200, to: 3_000 });
+  host.launch();
+  try {
+    await harness.until(() => getActiveStrategySessionId() !== null && isSessionActive());
+    const first = getActiveStrategySessionId()!;
+    host.setGames(["acc"]);
+    await harness.until(async () => {
+      const latest = await db.select().from(sessions).orderBy(desc(sessions.id)).limit(1).get();
+      return latest!.id > first && latest!.gameId === "acc" && isRecordingSession(latest!.id);
+    });
+    expect(isRecordingSession(first)).toBe(false);
+    expect((await getSessionTelemetry(first, "ac-evo")).length).toBeGreaterThan(0);
+  } finally {
+    await host.shutDown();
+  }
 }, 60_000);
