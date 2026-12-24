@@ -23,10 +23,14 @@ export interface StaleSessionReplayResult {
   errors: StaleSessionReplayError[];
 }
 
-/** Replay stale sessions once through the full pipeline, optionally bounded by the startup session ID. */
+/**
+ * Replay stale sessions once through the full pipeline, optionally bounded by the startup session ID.
+ * Aborting lets the current session finish and leaves the rest stale for the next run.
+ */
 export async function replayStaleSessions(
   onReprocessed?: (reprocessed: ReprocessResult) => void,
   throughSessionId?: number,
+  signal?: AbortSignal,
 ): Promise<StaleSessionReplayResult> {
   const result: StaleSessionReplayResult = {
     scanned: 0,
@@ -42,10 +46,11 @@ export async function replayStaleSessions(
   const detectorIds = [...new Set(games.map((game) =>
     game.createLapDetector({ db: new CapturingDbAdapter(), logger }).detectorId))];
   let afterId = 0;
-  while (true) {
+  while (!signal?.aborted) {
     const page = await selectStaleSessionRows(detectorIds, gameIds, { afterId, limit: SESSION_PAGE_SIZE, throughSessionId });
     if (page.length === 0) break;
     for (const row of page) {
+      if (signal?.aborted) return result;
       afterId = row.id;
       result.scanned++;
       await replayStaleSession(row, result, onReprocessed);

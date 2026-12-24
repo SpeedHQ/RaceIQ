@@ -16,6 +16,8 @@ import {
 import { buildGoogleProviderOptions } from "@raceiq/assistant/ai/google-provider-options";
 import type { DriverFingerprint } from "./fingerprint";
 import { loadDriverProfile } from "./load";
+import { Effect } from "effect";
+import { isSessionActive } from "@raceiq/backend-core/session-capture/session-activity";
 import { loadDriverProfileOverview } from "./load-overview";
 import {
   createDriverProfileRun,
@@ -337,14 +339,24 @@ export function runDriverProfile(
   return promise;
 }
 
+const awaitingRecordingEnd = new Set<string>();
+
+const recordingEnded = Effect.gen(function* () {
+  while (isSessionActive()) yield* Effect.sleep("1 second");
+});
+
 function scheduleScope(scope: DriverProfileScope, poolKey: string): void {
   const key = scopeKey(scope);
   const pending = pendingLaps.get(key);
   pendingLaps.set(key, { count: (pending?.count ?? 0) + 1, poolKey });
   const next = pendingLaps.get(key);
-  if (!next || next.count < BACKGROUND_LAP_BATCH) return;
-  pendingLaps.delete(key);
-  void runDriverProfile(scope, { trigger: "background" }).catch((err) => {
+  if (!next || next.count < BACKGROUND_LAP_BATCH || awaitingRecordingEnd.has(key)) return;
+  awaitingRecordingEnd.add(key);
+  void Effect.runPromise(recordingEnded).then(() => {
+    awaitingRecordingEnd.delete(key);
+    pendingLaps.delete(key);
+    return runDriverProfile(scope, { trigger: "background" });
+  }).catch((err) => {
     console.error("[AI] Background driver profile run failed:", err);
   });
 }

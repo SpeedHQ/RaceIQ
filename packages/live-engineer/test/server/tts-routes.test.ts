@@ -13,7 +13,10 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup();
 });
 
-async function harness(initial: { pocketTtsPath: string; liveEngineerCalloutLanguage?: "en" | "de" }) {
+async function harness(
+  initial: { pocketTtsPath: string; liveEngineerCalloutLanguage?: "en" | "de"; endlessText?: string },
+  timeouts: { firstChunkTimeoutMs?: number; stallTimeoutMs?: number } = {},
+) {
   const dataDir = await mkdtemp(join(tmpdir(), "raceiq-tts-"));
   const settings = { ...initial };
   const installedVoice: { path: string | null } = { path: null };
@@ -21,18 +24,37 @@ async function harness(initial: { pocketTtsPath: string; liveEngineerCalloutLang
     loadSettings: () => settings,
     resolveInstalledVoice: () => installedVoice.path,
     resolveOnPath: () => null,
-    buildCommand: (_executable, args) => [process.execPath, fakeExecutable, ...args, "--voice-log", join(dataDir, "voices.log"), "--request-log", join(dataDir, "requests.log")],
+    buildCommand: (_executable, args) => [process.execPath, fakeExecutable, ...args, "--voice-log", join(dataDir, "voices.log"), "--request-log", join(dataDir, "requests.log"), ...(initial.endlessText ? ["--endless-text", initial.endlessText] : [])],
     startupTimeoutMs: 10_000,
+    ...timeouts,
   });
   cleanups.push(() => engine.stop(), () => rm(dataDir, { recursive: true, force: true }));
   const app = createLiveEngineerTtsRoutes(engine);
   const get = () => app.fetch(new Request("http://localhost/api/live-engineer/tts"));
-  const post = (body: unknown) => app.fetch(new Request("http://localhost/api/live-engineer/tts", {
+  const post = async (body: unknown) => app.fetch(new Request("http://localhost/api/live-engineer/tts", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   }));
-  return { settings, installedVoice, dataDir, get, post };
+  const serve = () => {
+    const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: app.fetch });
+    cleanups.unshift(() => server.stop(true));
+    return (text: string, signal?: AbortSignal) => fetch(`http://127.0.0.1:${server.port}/api/live-engineer/tts/stream`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text }),
+      signal,
+    });
+  };
+  const requestLog = () => readFile(join(dataDir, "requests.log"), "utf8").catch(() => "");
+  const logged = async (line: string) => {
+    const deadline = Date.now() + 5_000;
+    while (!(await requestLog()).split("\n").includes(line)) {
+      if (Date.now() > deadline) throw new Error(`fake engine never logged ${line}`);
+      await Bun.sleep(20); // the fake engine is a child process; only its log is observable
+    }
+  };
+  return { settings, installedVoice, dataDir, get, post, serve, logged };
 }
 
 test("live mode starts lazily and returns engine WAV and omits --default-voice without an installed pack", async () => {
@@ -133,4 +155,107 @@ test("an installed voice sample reaches serve as --default-voice and no sample o
   h.installedVoice.path = null;
   await h.post({ text: "Drei." });
   expect((await readFile(log, "utf8")).trim().split("\n")).toEqual(["stock", sample, "stock"]);
+});
+
+test("streams the first audio before synthesis ends and ends cleanly when it completes", async () => {
+  const h = await harness({ pocketTtsPath: fakeExecutable });
+  const response = await h.serve()("stream:slow");
+  expect(response.status).toBe(200);
+  expect(response.headers.get("content-type")).toBe("audio/wav");
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  const reader = response.body!.getReader();
+  const startedAt = Date.now();
+  const first = (await reader.read()).value!;
+  expect(String.fromCharCode(...first.subarray(0, 4))).toBe("RIFF");
+  expect(Date.now() - startedAt).toBeLessThan(250);
+  let rest = 0;
+  for (let next = await reader.read(); !next.done; next = await reader.read()) rest += next.value.length;
+  expect(rest).toBeGreaterThan(0);
+  expect(Date.now() - startedAt).toBeGreaterThanOrEqual(350);
+});
+
+test("a client disconnect cancels synthesis in the engine", async () => {
+  const h = await harness({ pocketTtsPath: fakeExecutable });
+  const abort = new AbortController();
+  const response = await h.serve()("stream:endless", abort.signal);
+  await response.body!.getReader().read();
+  abort.abort();
+  await h.logged("cancelled stream:endless");
+});
+
+test("a callout errors the chat stream and refuses new ones until it finishes", async () => {
+  const h = await harness({ pocketTtsPath: fakeExecutable });
+  const stream = h.serve();
+  const chat = await stream("stream:endless");
+  const body = chat.arrayBuffer().then(() => "clean", () => "error");
+  let finished = false;
+  const callout = h.post({ text: "stream:slow" }).then((response) => { finished = true; return response; });
+  expect(await body).toBe("error");
+  await h.logged("stream:slow");
+  const refused = await stream("stream:slow");
+  expect(finished).toBe(false);
+  expect(refused.status).toBe(409);
+  expect(await refused.json()).toEqual({ error: "preempted" });
+  expect((await callout).status).toBe(200);
+  await h.logged("cancelled stream:endless");
+  const retried = await stream("stream:slow");
+  expect(retried.status).toBe(200);
+  await retried.body!.cancel();
+});
+
+test("a cached callout leaves the chat stream running", async () => {
+  const h = await harness({ pocketTtsPath: fakeExecutable });
+  await h.post({ text: "Box." });
+  const chat = await h.serve()("stream:slow");
+  expect((await h.post({ text: "Box." })).status).toBe(200);
+  expect((await chat.arrayBuffer()).byteLength).toBeGreaterThan(46);
+});
+
+test("a newer chat stream replaces the active one", async () => {
+  const h = await harness({ pocketTtsPath: fakeExecutable });
+  const stream = h.serve();
+  const first = await stream("stream:endless");
+  const body = first.arrayBuffer().then(() => "clean", () => "error");
+  const second = await stream("stream:slow");
+  expect(await body).toBe("error");
+  expect((await second.arrayBuffer()).byteLength).toBeGreaterThan(46);
+});
+
+test("an engine crash mid-stream errors the body", async () => {
+  const h = await harness({ pocketTtsPath: fakeExecutable });
+  const response = await h.serve()("stream:crash");
+  expect(response.status).toBe(200);
+  await expect(response.arrayBuffer()).rejects.toThrow();
+});
+
+test("an engine that sends no audio times out with 503", async () => {
+  const h = await harness({ pocketTtsPath: fakeExecutable }, { firstChunkTimeoutMs: 200 });
+  const response = await h.serve()("stream:silent");
+  expect(response.status).toBe(503);
+  expect(await response.json()).toEqual({ error: "unavailable", reason: "start-failed" });
+});
+
+test("a stall mid-stream errors the body, while a long steady stream does not time out", async () => {
+  const h = await harness({ pocketTtsPath: fakeExecutable }, { firstChunkTimeoutMs: 2_000, stallTimeoutMs: 250 });
+  const stream = h.serve();
+  expect((await (await stream("stream:slow")).arrayBuffer()).byteLength).toBeGreaterThan(46);
+  const stalled = await stream("stream:stall");
+  await expect(stalled.arrayBuffer()).rejects.toThrow();
+});
+
+test("prewarming yields to chat speech and resumes afterwards", async () => {
+  const pinned = urgentPhrases("en")[0]!;
+  const h = await harness({ pocketTtsPath: fakeExecutable, endlessText: pinned });
+  const abort = new AbortController();
+  await h.post({ text: "Box." });
+  await h.logged(pinned);
+  const chat = await h.serve()("stream:endless", abort.signal);
+  await h.logged(`cancelled ${pinned}`);
+  await chat.body!.getReader().read();
+  abort.abort();
+  const deadline = Date.now() + 5_000;
+  while ((await readFile(join(h.dataDir, "requests.log"), "utf8")).split("\n").filter((line) => line === pinned).length < 2) {
+    if (Date.now() > deadline) throw new Error("prewarm did not resume");
+    await Bun.sleep(20);
+  }
 });

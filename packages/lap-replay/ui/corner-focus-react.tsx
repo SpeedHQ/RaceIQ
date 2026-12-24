@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { CornerAction, ReplaySession, SpectateController, SpectateSegment } from "@raceiq/lap-replay-contracts";
+import type { CornerAction, CornerActionTarget, ReplaySession, SpectateController, SpectateSegment, TurnIdentity } from "@raceiq/lap-replay-contracts";
 import {
   cornerTurnsFromSegments,
   distanceScaleForLap,
@@ -28,6 +28,10 @@ export type CornerFocusController = {
   active: CornerFocusActive | null;
   /** True only while the focused range is being followed. */
   running: boolean;
+  /** Turns of the loaded track; text naming one of them can link to it. */
+  turns: readonly TurnIdentity[];
+  /** Laps a turn named in text plays: both when two are loaded. */
+  target: CornerActionTarget;
   /** False for the inert controller used outside a replay surface. */
   enabled: boolean;
 };
@@ -35,7 +39,8 @@ export type CornerFocusController = {
 const CornerFocusContext = createContext<CornerFocusController | null>(null);
 const noopFocus = () => false;
 const noopClear = () => undefined;
-const NOOP_CONTROLLER: CornerFocusController = { focus: noopFocus, clear: noopClear, active: null, running: false, enabled: false };
+const NO_TURNS: readonly TurnIdentity[] = [];
+const NOOP_CONTROLLER: CornerFocusController = { focus: noopFocus, clear: noopClear, active: null, running: false, turns: NO_TURNS, target: "solo", enabled: false };
 
 /** Safe outside a replay surface: inline references stay inert, never throw. */
 export function useCornerFocusController(): CornerFocusController {
@@ -124,5 +129,7 @@ export function useCornerFocus(
     setRunning(false);
   }, [stop]);
 
-  return useMemo(() => ({ focus, clear, active, running, enabled: true }), [focus, clear, active, running]);
+  const turns = context?.turns ?? NO_TURNS;
+  const target = pair?.b ? "linked" : "solo";
+  return useMemo(() => ({ focus, clear, active, running, turns, target, enabled: true }), [focus, clear, active, running, turns, target]);
 }

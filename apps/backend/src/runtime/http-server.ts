@@ -1,6 +1,7 @@
 import { execSync } from "node:child_process";
 import { resolve, sep } from "node:path";
 import { wsManager, type WSData } from "@raceiq/backend-core/runtime/websocket-manager";
+import { voiceChatListen } from "./voice-chat";
 import { MAX_IBT_BYTES } from "../imports/iracing-ibt";
 import { IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
 import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
@@ -47,6 +48,7 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
   authorize: (request) => httpAccess.authorize(request),
   allowsOrigin: (origin, request) => httpAccess.allowsOrigin(origin, request),
 } }: HttpServerOptions): Bun.Server<WSData> {
+  const listenSockets = new WeakSet<WSData>();
   const server = Bun.serve<WSData>({
     port,
     hostname: access.hostname,
@@ -63,6 +65,12 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
         // `/ws` is a public overlay read (PUBLIC_OVERLAY_READS), so open sockets need no session recheck.
         const upgraded = server.upgrade(req, { data: { createdAt: Date.now(), devTelemetrySubscribed: false, radioSink: url.searchParams.get("radio") === "1" } });
         if (upgraded) return undefined as unknown as Response;
+      }
+
+      if (url.pathname === "/api/voice-chat/listen") {
+        const data: WSData = { createdAt: Date.now(), devTelemetrySubscribed: false, radioSink: false };
+        listenSockets.add(data);
+        if (server.upgrade(req, { data })) return undefined as unknown as Response;
       }
 
       if (url.pathname.startsWith("/api") || url.pathname.startsWith("/studio-api")) {
@@ -130,12 +138,15 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
     },
     websocket: {
       open(ws) {
-        wsManager.addClient(ws);
+        if (listenSockets.has(ws.data)) voiceChatListen.open(ws);
+        else wsManager.addClient(ws);
       },
       close(ws) {
-        wsManager.removeClient(ws);
+        if (listenSockets.has(ws.data)) voiceChatListen.close(ws);
+        else wsManager.removeClient(ws);
       },
       message(ws, msg) {
+        if (listenSockets.has(ws.data)) return voiceChatListen.message(ws, msg);
         wsManager.handleMessage(ws, typeof msg === "string" ? msg : Buffer.from(msg));
       },
     },

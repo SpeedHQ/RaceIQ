@@ -3,7 +3,7 @@ import type { RequestContext } from "@mastra/core/request-context";
 import { getLatestChatTurnText } from "@raceiq/assistant/ai/chat-message-context";
 import { isCoachingPaceLap } from "@raceiq/shared/racing/lap-classification";
 import { segmentPromptNames } from "@raceiq/shared/racing/tracks/segment-label";
-import { getLapById, getSessionLaps } from "@raceiq/backend-core/db/lap-read-queries";
+import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { cacheGet } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { coachingTrace, segmentPassage } from "@raceiq/assistant/ai/coaching-trace";
 import { coastAfterBrakeCorners, compareEvidence } from "@raceiq/assistant/ai/compare-evidence";
@@ -13,7 +13,7 @@ import { resolveScopedLap } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { resolveLapSegments } from "../tracks/corner-resolution";
 
 type Recorded = NonNullable<Awaited<ReturnType<typeof getLapById>>>;
-type Scope = { lap: Recorded } | { branchLaps: readonly LapMeta[] };
+type Scope = { lap: Recorded; sessionLaps: readonly LapMeta[] } | { branchLaps: readonly LapMeta[] };
 
 type Kind = CornerCue["kind"];
 type Passage = { lapId: number; lapNumber: number; seconds: number; exitKmh: number | null; cues: Record<Kind, CornerCue | null> | null };
@@ -81,16 +81,16 @@ async function sessionCornerReferences(target: Recorded, roster: readonly LapMet
 }
 
 export function bindCornerCoaching(context: RequestContext, scope: Scope) {
+  const roster = "branchLaps" in scope ? scope.branchLaps : scope.sessionLaps;
   const evidence = new Map<number, ReturnType<typeof readTarget>>();
   async function readTarget(id: number) {
-    const target = "lap" in scope ? scope.lap : await getLapById(id);
+    const target = "lap" in scope && scope.lap.id === id ? scope.lap : await getLapById(id);
     if (!target?.gameId || target.telemetry.length < 2) return { available: false as const, reason: "Target telemetry unavailable." };
     const gameId = target.gameId;
     const segments = await resolveLapSegments(target.trackId, gameId);
     if (!segments.length) return { available: false as const, reason: "No measured corner boundaries." };
-    const laps = "branchLaps" in scope ? scope.branchLaps : await getSessionLaps(gameId, target.sessionId);
     const coasts = coastAfterBrakeCorners({ gameId, telemetry: target.telemetry }, segments);
-    return { available: true as const, target, coasts, references: await sessionCornerReferences(target, laps, segments, coasts) };
+    return { available: true as const, target, coasts, references: await sessionCornerReferences(target, roster, segments, coasts) };
   }
   setCornerCoachingReader(context, async (id, kind) => {
     const request = getLatestChatTurnText(context);
@@ -102,8 +102,7 @@ export function bindCornerCoaching(context: RequestContext, scope: Scope) {
       if (matches.length !== 1) return { available: false, reason: "Requested lap number unavailable or ambiguous in this branch. Ask which recording." };
       id = matches[0].id;
     }
-    const selected = "lap" in scope ? scope.lap : scope.branchLaps.find(lap => lap.id === id);
-    if (!selected || selected.id !== id) throw Error("Target lap outside coaching scope.");
+    if (!("lap" in scope && scope.lap.id === id) && !roster.some(lap => lap.id === id)) throw Error("Target lap outside coaching scope.");
     let read = evidence.get(id);
     if (!read) evidence.set(id, read = readTarget(id));
     const result = await read;
