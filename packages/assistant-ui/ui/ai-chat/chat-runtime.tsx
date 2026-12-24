@@ -57,6 +57,17 @@ function ChatActions({ onCopy, onExport, exportDisabled, onClear, onCompact, com
   );
 }
 
+function ChatActionStatus({ exportError, compacting, compactError }: { exportError: boolean; compacting: boolean; compactError: string | null }) {
+  const { m } = useAssistantUiHost();
+  return (
+    <>
+      {exportError && <div role="alert" className="shrink-0 px-2 py-1 text-status-danger">{m.ai_chat_export_failed()}</div>}
+      {compacting && <div role="status" className="shrink-0 px-2 py-1 text-app-text-muted">{m.ai_chat_compacting()}</div>}
+      {compactError && <div role="alert" className="shrink-0 px-2 py-1 text-status-danger">{compactError}</div>}
+    </>
+  );
+}
+
 export function ChatPanelThread({
   kind,
   api,
@@ -246,9 +257,7 @@ export function ChatPanelThread({
           />
         </div>
       </div>
-      {exportError && <div role="alert" className="shrink-0 px-2 py-1 text-status-danger">{m.ai_chat_export_failed()}</div>}
-      {compacting && <div role="status" className="shrink-0 px-2 py-1 text-app-text-muted">{m.ai_chat_compacting()}</div>}
-      {compactError && <div role="alert" className="shrink-0 px-2 py-1 text-status-danger">{compactError}</div>}
+      <ChatActionStatus exportError={exportError} compacting={compacting} compactError={compactError} />
       {readOnly && (
         <div className="shrink-0 border-b border-status-warning/30 bg-status-warning/10 px-2 py-1 text-app-compact text-status-warning">
           {m.ai_chat_read_only_notice()}
