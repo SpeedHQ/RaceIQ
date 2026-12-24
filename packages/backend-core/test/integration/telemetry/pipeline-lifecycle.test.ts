@@ -27,7 +27,7 @@ test("idle pipeline observers and maintenance do not require application feature
       closeDb();
       console.log(JSON.stringify({ before, after, unregistered }));
     `], {
-      cwd: resolve(import.meta.dir, "../.."),
+      cwd: resolve(import.meta.dir, "../../.."),
       env: { ...process.env, DATA_DIR: directory, RACEIQ_TEST_DATA_DIR: directory, RACEIQ_TEST_MODE: "1", RACEIQ_SETUP_HOME: resolve(directory, "setup-home") },
       stdout: "pipe",
       stderr: "pipe",

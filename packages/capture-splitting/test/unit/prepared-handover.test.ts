@@ -5,9 +5,9 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
-import type { StreamingMemberStage, StreamingSplitterHost } from "../src/streaming";
-import { FileStreamingSplitterHost } from "../src/streaming-host";
-import { StreamingCaptureSplitter } from "../src/streaming-state";
+import type { StreamingMemberStage, StreamingSplitterHost } from "../../src/streaming";
+import { FileStreamingSplitterHost } from "../../src/streaming-host";
+import { StreamingCaptureSplitter } from "../../src/streaming-state";
 
 function deferred() {
   let resolve!: () => void;

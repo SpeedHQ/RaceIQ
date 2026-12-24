@@ -4,11 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { iterateSessionCaptureRecords, type SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
-import type { LapWindow } from "../src/contract";
-import { FileStreamingSplitterHost } from "../src/streaming-host";
-import type { LiveParserReplayEvidence, StreamingMemberDescriptor, StreamingSplitterHost } from "../src/streaming";
-import { StreamingCaptureSplitter } from "../src/streaming-state";
-import { LiveWorkJournal } from "../src/live-work-journal";
+import type { LapWindow } from "../../src/contract";
+import { FileStreamingSplitterHost } from "../../src/streaming-host";
+import type { LiveParserReplayEvidence, StreamingMemberDescriptor, StreamingSplitterHost } from "../../src/streaming";
+import { StreamingCaptureSplitter } from "../../src/streaming-state";
+import { LiveWorkJournal } from "../../src/live-work-journal";
 
 const evidence: LiveParserReplayEvidence = {
   sourceFrameCount: 1,

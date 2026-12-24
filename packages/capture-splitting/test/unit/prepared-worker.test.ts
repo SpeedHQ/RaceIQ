@@ -4,8 +4,8 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { MessageChannel } from "node:worker_threads";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LiveWorkJournal } from "../src/live-work-journal";
-import { registerLiveSplitterWorker } from "../src/live-worker";
+import { LiveWorkJournal } from "../../src/live-work-journal";
+import { registerLiveSplitterWorker } from "../../src/live-worker";
 
 test("disposing during journal creation closes late-created storage without starting capture", async () => {
   const root = await mkdtemp(join(tmpdir(), "raceiq-prepared-worker-stop-"));

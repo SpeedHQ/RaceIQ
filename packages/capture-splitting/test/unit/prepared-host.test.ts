@@ -8,7 +8,7 @@ import type { ReadStream } from "node:fs";
 import type { Gunzip } from "node:zlib";
 import { join } from "node:path";
 import { encodeFrameLength } from "@raceiq/capture-formats/session/framing";
-import { FileStreamingSplitterHost } from "../src/streaming-host";
+import { FileStreamingSplitterHost } from "../../src/streaming-host";
 
 function host(root: string, archivePath = join(root, "archive.gz")) {
   return new FileStreamingSplitterHost({

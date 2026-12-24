@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { openLiveCaptureArchive, openLiveCaptureMember } from "../src/archive";
-import type { LiveArchiveIndex, LiveArchiveMember, LiveArchiveSnapshot } from "../src/contract";
+import { openLiveCaptureArchive, openLiveCaptureMember } from "../../src/archive";
+import type { LiveArchiveIndex, LiveArchiveMember, LiveArchiveSnapshot } from "../../src/contract";
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "raceiq-live-archive-"));

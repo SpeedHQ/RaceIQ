@@ -259,7 +259,7 @@ bun test apps/backend/test/session-capture/live-worker-catchup.test.ts apps/back
 Prepared handover has separate deterministic file-backed coverage:
 
 ```sh
-bun test packages/capture-splitting/test/prepared-host.test.ts packages/capture-splitting/test/prepared-handover.test.ts packages/capture-splitting/test/live-scenarios.test.ts --timeout 60000
+bun test packages/capture-splitting/test/unit/prepared-host.test.ts packages/capture-splitting/test/unit/prepared-handover.test.ts packages/capture-splitting/test/unit/live-scenarios.test.ts --timeout 60000
 ```
 
 The host tests exercise pre-opened spare files/journals and terminal cleanup. Handover tests hold finalization behind explicit gates: the next member must accept records before the previous gate is released, another boundary must respect the one-finalizer capacity, and close/failure must settle outstanding work without publishing an unverified member. These are ordering and losslessness assertions, not wall-clock speed thresholds; the production parser/detector smoke above remains the integration check.

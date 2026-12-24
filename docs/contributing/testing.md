@@ -45,7 +45,7 @@ A workspace with any manifest is still listed file by file. Do not mix the two f
 
 |Tier|Good example|Bad example|
 |---|---|---|
-|Unit|`packages/shared/test/racing/racing-line.test.ts` computes corner targets from a lap it generates in memory|`apps/backend/test/runtime/worker-sql.test.ts` runs SQL in a real worker against a database file, so it is an integration test|
+|Unit|`packages/shared/test/unit/racing/racing-line.test.ts` computes corner targets from a lap it generates in memory|`apps/backend/test/runtime/worker-sql.test.ts` runs SQL in a real worker against a database file, so it is an integration test|
 |Integration, `core`|`packages/setups/test/integration/tune-deletion-guard.test.ts` deletes setups through the route and checks the rows in the real database|`packages/live-engineer-core/test/race-events/game-switch.test.ts` sends in-memory frames through one callout catalog, so it is a unit test|
 |Integration, `recording`|`apps/backend/test/live-engineer/callout-baselines.test.ts` replays recordings of six games and compares every callout|`packages/game-lmu/test/e2e/recordings/lmu-dump-shutdown.test.ts` stops a dump process and replays no recording, so it belongs in `core`|
 |Integration, `browser`|`packages/lap-replay/test/e2e/compare/spectate-camera.spec.ts` moves the camera with a real pointer|`apps/e2e/ui-screenshots/marketing.spec.ts` takes screenshots for the website and checks no behaviour, so it does not count as a test of any page|

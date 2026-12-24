@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { runPowerShellScript } from "@raceiq/runtime-config/platform/shell";
 
-const SCRIPT = resolve(import.meta.dir, "../../runtime/platform/credstore.ps1");
+const SCRIPT = resolve(import.meta.dir, "../../../runtime/platform/credstore.ps1");
 const run = (...args: string[]) => runPowerShellScript(SCRIPT, args, 20_000);
 
 describe.skipIf(process.platform !== "win32")("credstore.ps1", () => {

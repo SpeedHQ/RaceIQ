@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { openCaptureArchive } from "../src/archive";
-import type { ArchiveManifest } from "../src/contract";
+import { openCaptureArchive } from "../../src/archive";
+import type { ArchiveManifest } from "../../src/contract";
 
 function fixture(members: Buffer[]): { root: string; path: string; manifest: ArchiveManifest } {
   const root = mkdtempSync(join(tmpdir(), "raceiq-gzip-archive-"));
@@ -63,7 +63,7 @@ test("rejects unsafe indexes before reading any compressed payload", async () =>
       { ...first, compressedByteLength: 17 },
       { ...first, compressedByteLength: 513 * 1024 * 1024 },
       { ...first, byteLength: 513 * 1024 * 1024 },
-      { ...first, entryName: "../escape.bin" },
+      { ...first, entryName: "../../escape.bin" },
       { ...first, entryName: manifest.chunks[1]!.entryName },
       { ...first, id: manifest.chunks[1]!.id },
     ];

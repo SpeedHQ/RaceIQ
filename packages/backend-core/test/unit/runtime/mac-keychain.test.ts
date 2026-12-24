@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createMacKeychain } from "../../runtime/platform/mac-keychain";
+import { createMacKeychain } from "../../../runtime/platform/mac-keychain";
 
 describe("macOS credential arguments", () => {
   test("passes shell metacharacters literally without invoking a shell", () => {

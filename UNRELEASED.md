@@ -38,7 +38,7 @@
 - CI now runs integration tests on three runners, split by recorded file times.
 - The macOS and Windows desktop jobs now run on `main` only when the desktop app or its build inputs changed, as they already do on pull requests.
 - Integration tests in CI keep their temporary files in memory, so a slow runner disk no longer makes them time out.
-- In 18 small packages, the folder a test is in now decides which suite runs it, so new tests there need no list entry.
+- In 25 packages, the folder a test is in now decides which suite runs it, so new tests there need no list entry.
 - Added a guide for choosing a test tier, and a ledger with the current suite, target tier and owner of every test file.
 - CI now runs the race strategy browser tests in three parallel parts, balanced by recorded time.
 - CI now records how long each browser test file takes, and a weekly workflow proposes updated times in a pull request.

@@ -7,7 +7,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGzip } from "node:zlib";
 import { encodeFrameLength, encodeMetaFrame, iterateSessionCaptureRecords, iterateSessionCaptureRecordsAsync } from "@raceiq/capture-formats/session/framing";
-import { splitCapture, splitCapturePromise } from "../src/index";
+import { splitCapture, splitCapturePromise } from "../../src/index";
 
 const directories: string[] = [];
 afterEach(() => {
