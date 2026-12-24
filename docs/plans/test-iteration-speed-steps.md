@@ -2406,6 +2406,8 @@ bun run test:e2e --affected
 - `7.1-b`: every test in both features has a verdict and a reason.
 - `7.1-c`: E2E seconds and number of runners before and after are recorded.
 
+**Result.** In progress. The eight longest files have a verdict for each of their 65 tests in [test-e2e-verdicts.csv](test-e2e-verdicts.csv): 43 stay as they are. `race-plan-live` is done: four checks that only read the API now run as integration tests against a real server, and one page load joined `E22/E26`. The spec went from nine browser tests to four. Six injected faults each failed the intended replacement. The simulated laps still take real time, so most of the saved browser time is now integration time. `stint-strategy`, `strategy-recalculation`, `race-plan-optimizer` and the `lap-replay` files wait for open pull requests that edit them.
+
 **Validation.** S7.
 
 **Rollback.** Per file.

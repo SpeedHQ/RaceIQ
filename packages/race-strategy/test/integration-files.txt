@@ -17,3 +17,4 @@ packages/race-strategy/test/integration/race-plan-execution-live.test.ts
 packages/race-strategy/test/integration/event-pipeline-store.test.ts
 packages/race-strategy/test/integration/strategy-baseline-live.test.ts
 packages/race-strategy/test/integration/generation-evidence.test.ts
+packages/race-strategy/test/integration/race-plan-live-ingestion.test.ts
