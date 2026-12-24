@@ -5,6 +5,7 @@ import {
   ELECTRONICS_WIDGET_SEMANTICS,
   FUEL_WIDGET_SEMANTICS,
   PIT_WIDGET_SEMANTICS,
+  RACE_ORDER_WIDGET_SEMANTICS,
   TIRES_WIDGET_SEMANTICS,
   TRACKMAP_WIDGET_SEMANTICS,
 } from "./overlay-widget-semantics";
@@ -29,6 +30,8 @@ export const OVERLAY_WIDGET_REQUIRED_SEMANTICS: Partial<Record<OverlayWidget, Wi
     "timing.gap-behind-ms",
     "timing.competitor.relative-gap",
   ],
+  standings: RACE_ORDER_WIDGET_SEMANTICS,
+  nearby: RACE_ORDER_WIDGET_SEMANTICS,
   radar: ["motion.competitor.position-x", "identity.car-left-right"],
   delta: "context",
   segments: "context",
