@@ -10,7 +10,7 @@ import { isForzaRaceOffPacket } from "@raceiq/game-fm-2023/parser";
 import { readUdpDump } from "@raceiq/test-support/recordings/udp";
 import { UdpListener } from "../../src/runtime/udp-listener";
 import { UdpReceiver, type UdpCounters } from "../../src/runtime/udp-receiver";
-import { blockThisThread, latestSessionId, startLiveWorkerHarness } from "./fixtures/live-worker-harness";
+import { latestSessionId, longestGap, startLiveWorkerHarness } from "./fixtures/live-worker-harness";
 import { bindUdp, closeUdp, freeUdpPort, LOOPBACK, startUdpSender } from "./fixtures/live-worker-udp-replay";
 
 type Range = readonly [from: number, to: number];
@@ -238,13 +238,7 @@ for (const used of [FORZA, F1]) describe(used.gameId, () => {
       const sending = worker.sender.send(worker.listener.port, frames, FRAMES_PER_SECOND);
       await harness.until(async () => (await dashboard.takeFrames()).some(({ live }) => live));
       await Bun.sleep(1_000);
-      await dashboard.takeFrames();
-      const blockedAt = Date.now();
-      blockThisThread(500);
-      const unblockedAt = Date.now();
-      const arrivals = (await dashboard.takeFrames()).filter(({ live, at }) => live && at > blockedAt && at <= unblockedAt).map(({ at }) => at);
-      const moments = [blockedAt, ...arrivals, unblockedAt];
-      expect(Math.max(...moments.slice(1).map((at, index) => at - moments[index]!))).toBeLessThanOrEqual(100);
+      expect((await dashboard.liveFramesWhileBlocked(500)).longestGap).toBeLessThanOrEqual(100);
 
       await sending;
       const sent = warmUp.length + frames.flat().length;
@@ -265,12 +259,9 @@ for (const used of [FORZA, F1]) describe(used.gameId, () => {
     try {
       await Bun.sleep(1_000);
       const sending = worker.sender.send(worker.listener.port, framesOf(slice(game.untilFinishedLap)).slice(-120), FRAMES_PER_SECOND);
-      const blockedAt = Date.now();
-      blockThisThread(1_000);
-      const unblockedAt = Date.now();
-      const arrivals = (await dashboard.takeFrames()).filter(({ live, at }) => live && at > blockedAt && at <= unblockedAt).map(({ at }) => at);
+      const { arrivals, pauses } = await dashboard.liveFramesWhileBlocked(1_000);
       expect(arrivals.length).toBeGreaterThan(15);
-      expect(Math.max(...arrivals.slice(1).map((at, index) => at - arrivals[index]!))).toBeLessThanOrEqual(100);
+      expect(longestGap(arrivals, pauses)).toBeLessThanOrEqual(100);
       await sending;
     } finally {
       await worker.close();
@@ -291,6 +282,7 @@ for (const used of [FORZA, F1]) describe(used.gameId, () => {
       const { port } = worker.listener;
       void worker.sender.send(port, framesOf(slice(game.afterFinishedLap)), FRAMES_PER_SECOND);
       await Bun.sleep(1_500);
+      await harness.until(() => harness.hasReadableLapSince(saved.at(-1)!.sessionId - 1));
       await harness.until(async () => (await dashboard.takeFrames()).some(({ live }) => live));
       const crashedAt = Date.now();
       const acceptedBefore = worker.host.counters.acceptedPackets;

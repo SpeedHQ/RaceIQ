@@ -1,8 +1,8 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { MessageChannel } from "node:worker_threads";
-import { eq, gt } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@raceiq/db";
-import { laps, sessions } from "@raceiq/db/schema";
+import { sessions } from "@raceiq/db/schema";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { runSessionCaptureMaintenanceNow } from "@raceiq/backend-core/session-capture/compressor";
@@ -17,7 +17,7 @@ import type { LiveWorkerHost } from "../../src/live-worker/host";
 import app from "../../src/routes/index";
 import { createHttpAccess } from "../../src/runtime/http-access";
 import { startHttpServer } from "../../src/runtime/http-server";
-import { blockThisThread, latestSessionId, startLiveWorkerHarness } from "./fixtures/live-worker-harness";
+import { latestSessionId, startLiveWorkerHarness } from "./fixtures/live-worker-harness";
 import { readLmuRecording, ReplayedLmuMemoryReader, type LmuReplayPlan } from "./fixtures/live-worker-lmu-replay";
 
 const FAST: LmuReplayPlan = { paceMs: 4 };
@@ -162,13 +162,7 @@ test("LMU frames keep arriving while the main thread is blocked", async () => {
   try {
     await harness.until(async () => (await dashboard.takeFrames()).some(({ live }) => live));
     await Bun.sleep(1_000);
-    await dashboard.takeFrames();
-    const blockedAt = Date.now();
-    blockThisThread(500);
-    const unblockedAt = Date.now();
-    const arrivals = (await dashboard.takeFrames()).map(({ at }) => at).filter((at) => at > blockedAt && at <= unblockedAt);
-    const gaps = [blockedAt, ...arrivals, unblockedAt];
-    expect(Math.max(...gaps.slice(1).map((at, index) => at - gaps[index]!))).toBeLessThanOrEqual(100);
+    expect((await dashboard.liveFramesWhileBlocked(500)).longestGap).toBeLessThanOrEqual(100);
   } finally {
     await source.shutDown();
     await dashboard.close();
@@ -220,10 +214,9 @@ test("a crashed worker releases its LMU opponent source, restarts and keeps the 
   source.launch();
   try {
     const crashedSession = await recordingStarts(since);
-    await harness.until(async () => (await db.select({ id: laps.id }).from(laps).where(gt(laps.sessionId, since)).all()).length > 0);
+    await harness.until(() => harness.hasReadableLapSince(since));
     const [crashedSource] = getActiveLmuOpponentSourcePaths();
     expect(crashedSource).toBeDefined();
-    await Bun.sleep(500);
     await dashboard.takeFrames();
     const crashedAt = Date.now();
     harness.crashWorker();

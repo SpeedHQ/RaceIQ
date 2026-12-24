@@ -1,16 +1,16 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
-import { eq, gt } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@raceiq/db";
 import { listDiscoveredCars } from "@raceiq/db/discovered-cars";
 import { listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
-import { discoveredCars, discoveredTracks, laps } from "@raceiq/db/schema";
+import { discoveredCars, discoveredTracks } from "@raceiq/db/schema";
 import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { runSessionCaptureMaintenanceNow } from "@raceiq/backend-core/session-capture/compressor";
 import { flushSessionRecorder, isRecordingSession, isSessionActive } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { AMS2TelemetrySource } from "@raceiq/game-ams2/source";
 import type { LiveWorkerHost } from "../../src/live-worker/host";
 import { createReplayedAms2MemoryReader } from "./fixtures/live-worker-ams2-replay";
-import { blockThisThread, latestSessionId, startLiveWorkerHarness } from "./fixtures/live-worker-harness";
+import { latestSessionId, startLiveWorkerHarness } from "./fixtures/live-worker-harness";
 
 const CAR = { carId: "325487790", name: "Volkswagen Polo" };
 const TRACK = { trackId: "165370945", name: "BrandsHatch - BrandsHatch_Indy" };
@@ -90,13 +90,7 @@ test("AMS2 frames keep arriving while the main thread is blocked", async () => {
   try {
     await harness.until(async () => (await dashboard.takeFrames()).some(({ live }) => live));
     await Bun.sleep(1_000);
-    await dashboard.takeFrames();
-    const blockedAt = Date.now();
-    blockThisThread(500);
-    const unblockedAt = Date.now();
-    const arrivals = (await dashboard.takeFrames()).map(({ at }) => at).filter((at) => at > blockedAt && at <= unblockedAt);
-    const gaps = [blockedAt, ...arrivals, unblockedAt];
-    expect(Math.max(...gaps.slice(1).map((at, index) => at - gaps[index]!))).toBeLessThanOrEqual(100);
+    expect((await dashboard.liveFramesWhileBlocked(500)).longestGap).toBeLessThanOrEqual(100);
   } finally {
     await source.shutDown();
     await dashboard.close();
@@ -137,8 +131,7 @@ test("a crashed worker restarts, AMS2 telemetry returns and the finished lap is 
   source.launch();
   try {
     const crashedSession = await recordingStarts(since);
-    await harness.until(async () => (await db.select({ id: laps.id }).from(laps).where(gt(laps.sessionId, since)).all()).length > 0);
-    await Bun.sleep(500);
+    await harness.until(() => harness.hasReadableLapSince(since));
     await dashboard.takeFrames();
     const crashedAt = Date.now();
     harness.crashWorker();

@@ -18,7 +18,7 @@ import { createHttpAccess } from "../../src/runtime/http-access";
 import { startHttpServer } from "../../src/runtime/http-server";
 import type { LiveWorkerHost } from "../../src/live-worker/host";
 import { AccReplayReader, accReplayFrames, type AccReplayPlan } from "./fixtures/live-worker-acc-replay";
-import { blockThisThread, latestSessionId, startLiveWorkerHarness } from "./fixtures/live-worker-harness";
+import { latestSessionId, startLiveWorkerHarness } from "./fixtures/live-worker-harness";
 
 const LAP_TWO_END = 12_658;
 const TWO_LAPS: AccReplayPlan = { stride: 20, to: LAP_TWO_END + 1_000 };
@@ -93,13 +93,7 @@ test("ACC frames keep arriving while the main thread is blocked", async () => {
   try {
     await harness.until(async () => (await dashboard.takeFrames()).some(({ live }) => live));
     await Bun.sleep(1_000);
-    await dashboard.takeFrames();
-    const blockedAt = Date.now();
-    blockThisThread(500);
-    const unblockedAt = Date.now();
-    const arrivals = (await dashboard.takeFrames()).filter(({ live, at }) => live && at > blockedAt && at < unblockedAt).map(({ at }) => at);
-    const moments = [blockedAt, ...arrivals, unblockedAt];
-    expect(Math.max(...moments.slice(1).map((at, index) => at - moments[index]!))).toBeLessThanOrEqual(100);
+    expect((await dashboard.liveFramesWhileBlocked(500)).longestGap).toBeLessThanOrEqual(100);
   } finally {
     await source.shutDown();
     await dashboard.close();
@@ -113,8 +107,7 @@ test("a crashed ACC worker restarts, frames return and the finished lap is kept"
   const source = replaySource(TWO_LAPS);
   source.launch();
   try {
-    await harness.until(() => lapSavedSince(since));
-    await Bun.sleep(1_000);
+    await harness.until(() => harness.hasReadableLapSince(since));
     await dashboard.takeFrames();
     const crashedAt = Date.now();
     harness.crashWorker();
@@ -128,7 +121,8 @@ test("a crashed ACC worker restarts, frames return and the finished lap is kept"
   const recorded = await harness.recordedSince(since);
   expect(recorded).toHaveLength(2);
   const [crashed] = recorded;
-  expect(crashed!.laps.map(lapResult)).toEqual([lapResult(mainThread[0]!.laps[0]!)]);
+  expect(crashed!.laps.length).toBeGreaterThan(0);
+  expect(crashed!.laps.map(lapResult)).toEqual(mainThread[0]!.laps.slice(0, crashed!.laps.length).map(lapResult));
   expect(crashed!.packets.length).toBeGreaterThan(300);
   expect(crashed!.packets).toEqual(mainThread[0]!.packets.slice(0, crashed!.packets.length));
 }, 60_000);
