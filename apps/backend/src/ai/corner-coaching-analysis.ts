@@ -68,7 +68,13 @@ async function sessionCornerReferences(target: Recorded, roster: readonly LapMet
   });
 }
 
-export async function analyzeCornerCoaching({ targetId, roster }: CornerCoachingInput, loadLap: LapLoader = getLapById): Promise<CornerCoachingAnalysis> {
+export async function analyzeCornerCoaching({ targetId, roster }: CornerCoachingInput, readLap: LapLoader = getLapById): Promise<CornerCoachingAnalysis> {
+  let allDecoded = true;
+  const loadLap: LapLoader = async (id) => {
+    const lap = await readLap(id);
+    if (!lap || lap.parseError) allDecoded = false;
+    return lap;
+  };
   const target = await loadLap(targetId);
   if (!target?.gameId || target.telemetry.length < 2) return { available: false, reason: "Target telemetry unavailable." };
   const gameId = target.gameId;
@@ -76,7 +82,7 @@ export async function analyzeCornerCoaching({ targetId, roster }: CornerCoaching
   if (!segments.length) return { available: false, reason: "No measured corner boundaries." };
   const coasts = coastAfterBrakeCorners({ gameId, telemetry: target.telemetry }, segments);
   const references = await sessionCornerReferences(target, roster, segments, coasts, loadLap);
-  return { available: true, targetLap: target.lapNumber, coasts, references: { brake: references("brake"), line: references("line") } };
+  return { available: true, targetLap: target.lapNumber, coasts, references: { brake: references("brake"), line: references("line") }, allDecoded };
 }
 
 async function loadLapWithoutCaching(id: number): Promise<Recorded | null> {

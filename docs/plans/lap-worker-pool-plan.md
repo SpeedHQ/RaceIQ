@@ -2,7 +2,7 @@
 
 ADR: [0027](../adr/0027-lap-worker-pool.md). Backend only: no route, response or UI changes, so there is no UI plan or shared contract.
 
-Status: approved, in progress.
+Status: implemented.
 
 ## Outcome
 
@@ -75,7 +75,7 @@ Code constants. Task 1 may change the values.
 ### Results
 
 - Line spread, evidence, coaching and profile jobs return analysis output only, never `TelemetryPacket[]`.
-- The three new jobs always use the pool. The backend keeps up to 128 of their finished results on the main thread and reuses one until a lap it used, a track segment or a corner changes. Workers only compute.
+- The three new jobs always use the pool. The backend keeps up to 128 of their finished results on the main thread and reuses one until a lap it used, a track segment or a corner changes. The key includes each lap's stored recording details, because other worker threads can change a lap without telling the main thread. A result is not kept when a lap could not be read. Workers only compute.
 - Callers of scene and replay jobs keep their current error responses.
 
 ## Tasks

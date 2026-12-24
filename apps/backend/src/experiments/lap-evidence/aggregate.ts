@@ -304,8 +304,8 @@ function emptyConsistency(confidence: Confidence): ConsistencyReport {
   };
 }
 
-async function representativeLapFallback({ fallback, strictBranch, sourceScope, headOwnLapCount, lapBreakdown }: EvidenceSelection): Promise<CleanLapAggregate> {
-  const lap = fallback && await getLapById(fallback.id, fallback.processing);
+async function representativeLapFallback({ fallback, strictBranch, sourceScope, headOwnLapCount, lapBreakdown }: EvidenceSelection, loadLap: typeof getLapById): Promise<CleanLapAggregate> {
+  const lap = fallback && await loadLap(fallback.id, fallback.processing);
   if (!lap || lap.telemetry.length < MIN_TELEMETRY_FRAMES) {
     return {
       ok: false,
@@ -391,18 +391,18 @@ export async function selectEvidenceLaps(sessionId: number, opts?: EvidenceOptio
  * Decode the selected laps and reduce them to a clean-lap evidence bundle.
  * Falls back to the single representative lap when fewer than 2 are usable.
  */
-export async function computeCleanLapAggregate(selection: EvidenceSelection): Promise<CleanLapAggregate> {
+export async function computeCleanLapAggregate(selection: EvidenceSelection, loadLap = getLapById): Promise<CleanLapAggregate> {
   const { laps, sourceScope, headOwnLapCount, lapBreakdown } = selection;
-  if (laps.length < 2) return representativeLapFallback(selection);
+  if (laps.length < 2) return representativeLapFallback(selection, loadLap);
 
   const loadedLaps: { meta: LapMeta; telemetry: TelemetryPacket[] }[] = [];
   for (const meta of laps) {
-    const lap = await getLapById(meta.id, meta.processing);
+    const lap = await loadLap(meta.id, meta.processing);
     if (!lap || lap.telemetry.length < MIN_TELEMETRY_FRAMES) continue;
     loadedLaps.push({ meta, telemetry: lap.telemetry });
   }
 
-  if (loadedLaps.length < 2) return representativeLapFallback(selection);
+  if (loadedLaps.length < 2) return representativeLapFallback(selection, loadLap);
   const fastestLoaded = loadedLaps[0]!;
 
   const corners = await resolveLapCorners(

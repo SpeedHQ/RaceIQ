@@ -71,11 +71,9 @@ test("thrown errors and results that cannot be cloned fail the job", async () =>
   expect(await runWorkerJob(echo, "still working")).toBe("still working");
 });
 
-test("buffers move in both directions, and a relay can move the result onward", async () => {
+test("result buffers move to the caller, and a relay can move the result onward", async () => {
   install();
-  const input = new Uint8Array([1, 2, 3]);
-  const { result, buffers } = await runWorkerJobWithBuffers(doubled, input, { transfer: [input.buffer] });
-  expect(input.byteLength).toBe(0);
+  const { result, buffers } = await runWorkerJobWithBuffers(doubled, new Uint8Array([1, 2, 3]));
   expect([...result.values]).toEqual([2, 4, 6]);
   expect(buffers).toHaveLength(1);
   expect(buffers[0]).toBe(result.values.buffer);

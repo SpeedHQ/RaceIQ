@@ -7,5 +7,6 @@ export async function loadCleanLapAggregate(sessionId: number, opts?: EvidenceOp
   const selection = await selectEvidenceLaps(sessionId, opts);
   const laps = selection.fallback ? [...selection.laps, selection.fallback] : selection.laps;
   if (laps.length === 0) return computeCleanLapAggregate(selection);
-  return runCachedLapJob(lapEvidenceJob, selection, { lapIds: laps.map((lap) => lap.id), keep: ({ ok }) => ok });
+  const { aggregate } = await runCachedLapJob(lapEvidenceJob, selection, { lapIds: laps.map((lap) => lap.id), keep: ({ allDecoded }) => allDecoded });
+  return aggregate;
 }

@@ -10,7 +10,8 @@ import { buildDriverTrend, DRIVER_TREND_WINDOW_LAPS } from "@raceiq/backend-core
 import { WORKER_JOB_TYPES, workerPoolLimits, workerPoolSize } from "@raceiq/worker-pool/config";
 import { runWorkerJob } from "@raceiq/worker-pool/client";
 import { driverLapsJob, type DriverLapRequest, type DriverLapResult, type DriverLapWork } from "./lap-job";
-import { getCachedLapStyle, readLapCaptures, watchLapStyles } from "./lap-style-cache";
+import { readLapCaptures } from "../lap-captures";
+import { getCachedLapStyle, watchLapStyles } from "./lap-style-cache";
 
 export interface DriverLapRunner {
   /** Most requests one profile submits at once. */

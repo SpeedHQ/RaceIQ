@@ -160,3 +160,4 @@ apps/backend/test/driver-profile/backfill.test.ts
 apps/backend/test/worker-pool/pool-lifecycle.test.ts
 apps/backend/test/worker-pool/corner-coaching-job.test.ts
 apps/backend/test/worker-pool/lap-analysis-jobs.test.ts
+apps/backend/test/worker-pool/recording-under-load.test.ts

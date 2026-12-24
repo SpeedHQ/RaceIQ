@@ -34,8 +34,6 @@ export interface WorkerJobOptions {
   readonly signal?: AbortSignal;
   /** Scales the timeout, for example by the number of laps. */
   readonly units?: number;
-  /** Buffers of the input to move to the worker. The job cannot be retried or rerun once they have left this thread. */
-  readonly transfer?: readonly ArrayBuffer[];
 }
 
 export interface WorkerJobRunner {

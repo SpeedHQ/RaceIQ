@@ -20,6 +20,8 @@ export interface ReviewLineSpreadResult {
   /** The requested laps that still existed when telemetry was loaded. */
   laps: LapIdentity[];
   trace: ReviewLineSpreadTrace;
+  /** False when a lap was missing or its telemetry could not be read. */
+  allDecoded: boolean;
 }
 
 export type ReviewLineSpreadRunner = (input: ReviewLineSpreadInput, signal: AbortSignal) => Promise<ReviewLineSpreadResult>;
@@ -36,12 +38,13 @@ export async function computeReviewLineSpread({ lapIds }: ReviewLineSpreadInput,
     processingByLapId: new Map(lapIds.map((id) => [id, READY])),
   });
   const laps = loaded.map(({ id, gameId, sessionId }) => ({ id, gameId, sessionId }));
+  const allDecoded = loaded.length === lapIds.length && loaded.every((lap) => !lap.parseError);
   const usable = loaded.filter((lap) => lap.telemetry.length >= MIN_SPREAD_FRAMES);
   const first = usable[0];
-  if (!first) return { laps, trace: emptyTrace(0) };
+  if (!first) return { laps, trace: emptyTrace(0), allDecoded };
   const corners = await resolveLapCorners(first.trackId, first.gameId, first.telemetry);
   const trace = computeLineSpreadTrace(usable.map((lap) => lap.telemetry), usable.map((lap) => lap.id), corners);
-  if (!trace) return { laps, trace: emptyTrace(usable.length) };
+  if (!trace) return { laps, trace: emptyTrace(usable.length), allDecoded };
   const { lapLines: _lapLines, ...compactTrace } = trace;
-  return { laps, trace: compactTrace };
+  return { laps, trace: compactTrace, allDecoded };
 }

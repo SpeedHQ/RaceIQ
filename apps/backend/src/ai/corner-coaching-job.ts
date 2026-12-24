@@ -25,6 +25,8 @@ export type CornerCoachingAnalysis =
     /** Start fractions of corners where the target coasts after releasing the brake. */
     readonly coasts: ReadonlySet<number>;
     readonly references: Readonly<Record<CornerCueKind, readonly CornerReference[]>>;
+    /** False when a lap was missing or its telemetry could not be read. */
+    readonly allDecoded: boolean;
   };
 
 export const cornerCoaching = defineWorkerJob<CornerCoachingInput, CornerCoachingAnalysis>("corner-coaching", "ai-coaching");

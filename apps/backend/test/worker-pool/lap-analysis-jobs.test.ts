@@ -1,5 +1,5 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { renameSync, rmSync } from "node:fs";
 import { eq, inArray } from "drizzle-orm";
 import { deleteLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
@@ -7,7 +7,7 @@ import { saveCorners } from "@raceiq/backend-core/db/track-queries";
 import { cacheDelete } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { db } from "@raceiq/db";
 import { createExperiment } from "@raceiq/db/experiment-queries";
-import { experiments, laps } from "@raceiq/db/schema";
+import { experiments, laps, sessions } from "@raceiq/db/schema";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { createSessionAnalyseRoutes } from "@raceiq/session-analyse/server";
 import { computeReviewLineSpread } from "@raceiq/session-analyse/server/line-spread";
@@ -26,6 +26,7 @@ initServerGameAdapters();
 
 const TIMEOUT_MS = 60_000;
 const SHORT_LAP = 2;
+const SHORT_LAP_FRAMES = 10;
 const UNDECODABLE_LAP = 4;
 const PAST_END_OF_FILE = 1_000_000_000;
 
@@ -59,7 +60,7 @@ async function recordLaps() {
   const recording = await recordFmSession([
     { frames: 90, coastFrames: 60 },
     { frames: 120, coastFrames: 30 },
-    { frames: 10, coastFrames: 0 },
+    { frames: SHORT_LAP_FRAMES, coastFrames: 0 },
     { frames: 150, coastFrames: 100 },
     { frames: 90, coastFrames: 30 },
   ]);
@@ -79,7 +80,7 @@ const lineSpreadUrl = (sessionId: number, lapIds: readonly number[]) =>
   `/api/laps/review-line-spread?gameId=fm-2023&sessionId=${sessionId}&lapIds=${lapIds.join(",")}`;
 
 test("line spread matches the direct computation and is reused until a lap or corner changes", async () => {
-  const { sessionId, lapIds } = await recordLaps();
+  const { sessionId, lapIds, decodable } = await recordLaps();
   const routes = createSessionAnalyseRoutes(runReviewLineSpread);
   const direct = async (ids: number[]) => {
     const { trace } = await computeReviewLineSpread({ lapIds: ids }, resolveLapCorners);
@@ -99,18 +100,48 @@ test("line spread matches the direct computation and is reused until a lap or co
   expect(await requested(lapIds)).toEqual(expectedAll);
   expect(coldPool.workerCount()).toBe(1);
 
-  const reusedPool = installPool();
+  const undecodableLapPool = installPool();
   expect(await requested(lapIds)).toEqual(expectedAll);
+  expect(undecodableLapPool.workerCount()).toBe(1);
+
+  const expectedDecodable = await direct(decodable);
+  expect(await requested(decodable)).toEqual(expectedDecodable);
+  const reusedPool = installPool();
+  expect(await requested(decodable)).toEqual(expectedDecodable);
   expect(reusedPool.workerCount()).toBe(0);
 
-  cacheDelete(lapIds[0]!);
-  expect(await requested(lapIds)).toEqual(expectedAll);
+  cacheDelete(decodable[0]!);
+  expect(await requested(decodable)).toEqual(expectedDecodable);
   expect(reusedPool.workerCount()).toBe(1);
 
   const afterCornerEditPool = installPool();
   await saveCorners("result-cache-test", [], "fm-2023");
-  expect(await requested(lapIds)).toEqual(expectedAll);
+  expect(await requested(decodable)).toEqual(expectedDecodable);
   expect(afterCornerEditPool.workerCount()).toBe(1);
+}, TIMEOUT_MS);
+
+test("line spread follows changes that send no invalidation to the main thread", async () => {
+  const { sessionId, decodable, rawFile } = await recordLaps();
+  const routes = createSessionAnalyseRoutes(runReviewLineSpread);
+  installPool();
+  const requested = async () => (await routes.request(lineSpreadUrl(sessionId, decodable))).json();
+  const direct = async () => JSON.parse(JSON.stringify((await computeReviewLineSpread({ lapIds: decodable }, resolveLapCorners)).trace)) as unknown;
+  const original = await requested();
+  expect(original).toEqual(await direct());
+
+  await db.update(laps).set({ rawFrameCount: SHORT_LAP_FRAMES }).where(eq(laps.id, decodable[0]!)).run();
+  const shortened = await requested();
+  expect(shortened).not.toEqual(original);
+  expect(shortened).toEqual(await direct());
+
+  await db.update(sessions).set({ trackId: "3" }).where(eq(sessions.id, sessionId)).run();
+  expect(await requested()).toEqual(await direct());
+  await db.update(sessions).set({ trackId: "2" }).where(eq(sessions.id, sessionId)).run();
+
+  renameSync(rawFile, `${rawFile}.away`);
+  expect(await requested()).toMatchObject({ lapCount: 0 });
+  renameSync(`${rawFile}.away`, rawFile);
+  expect(await requested()).toEqual(shortened);
 }, TIMEOUT_MS);
 
 test("lap evidence matches the direct computation and is reused until its laps change", async () => {
@@ -127,25 +158,28 @@ test("lap evidence matches the direct computation and is reused until its laps c
   expect(await loadCleanLapAggregate(experimentId)).toEqual(expected);
   expect(coldPool.workerCount()).toBe(1);
 
-  const reusedPool = installPool();
+  const undecodableLapPool = installPool();
   expect(await loadCleanLapAggregate(experimentId)).toEqual(expected);
-  expect(reusedPool.workerCount()).toBe(0);
+  expect(undecodableLapPool.workerCount()).toBe(1);
 
   await db.update(laps).set({ experimentId: null }).where(eq(laps.id, lapIds[UNDECODABLE_LAP]!)).run();
-  expect(await loadCleanLapAggregate(experimentId)).toEqual(await direct());
-  expect(reusedPool.workerCount()).toBe(1);
+  const expectedDecodable = await direct();
+  expect(await loadCleanLapAggregate(experimentId)).toEqual(expectedDecodable);
+  const reusedPool = installPool();
+  expect(await loadCleanLapAggregate(experimentId)).toEqual(expectedDecodable);
+  expect(reusedPool.workerCount()).toBe(0);
 }, TIMEOUT_MS);
 
 test("a lap changed while its job runs is not cached", async () => {
-  const { sessionId, lapIds } = await recordLaps();
+  const { sessionId, decodable } = await recordLaps();
   const routes = createSessionAnalyseRoutes(runReviewLineSpread);
   installPool();
-  const running = routes.request(lineSpreadUrl(sessionId, lapIds));
+  const running = routes.request(lineSpreadUrl(sessionId, decodable));
   await Bun.sleep(100);
-  cacheDelete(lapIds[0]!);
+  cacheDelete(decodable[0]!);
   expect((await running).status).toBe(200);
   const nextPool = installPool();
-  expect((await routes.request(lineSpreadUrl(sessionId, lapIds))).status).toBe(200);
+  expect((await routes.request(lineSpreadUrl(sessionId, decodable))).status).toBe(200);
   expect(nextPool.workerCount()).toBe(1);
 }, TIMEOUT_MS);
 

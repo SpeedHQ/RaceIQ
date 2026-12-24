@@ -25,14 +25,11 @@ interface PoolWorker {
 interface PoolJob {
   readonly token: WorkerJobToken<unknown, unknown>;
   readonly input: unknown;
-  readonly transfer: readonly ArrayBuffer[];
   readonly timeoutMs: number;
   readonly queuedAt: number;
   readonly interrupt: AbortController;
   /** The caller has its answer; nothing more should be attempted. */
   settled: boolean;
-  /** The input buffers now belong to a worker, so the job cannot be sent again. */
-  inputMoved: boolean;
   resolve(output: WorkerJobOutput<unknown>): void;
   reject(error: unknown): void;
 }
@@ -223,8 +220,7 @@ export function createWorkerPool({
       if (entry.failure) throw entry.failure;
       const pending = Promise.withResolvers<WorkerReply>();
       entry.pending = pending;
-      entry.worker.postMessage({ job: job.token.name, input: job.input } satisfies WorkerMessage, [...job.transfer]);
-      job.inputMoved = job.transfer.length > 0;
+      entry.worker.postMessage({ job: job.token.name, input: job.input } satisfies WorkerMessage);
       return pending.promise;
     },
     catch: attemptFailed,
@@ -247,14 +243,13 @@ export function createWorkerPool({
     Effect.flatMap(({ reply, stale }) => {
       if ("error" in reply) return Effect.fail(new AttemptFailed({ message: reply.error }));
       if (!stale || job.settled) return Effect.succeed(reply);
-      if (job.inputMoved) return Effect.fail(new AttemptFailed({ message: "track segments changed and its transferred input cannot be sent again" }));
       return runToCompletion(job);
     }),
   );
 
   async function processJob(job: PoolJob): Promise<void> {
     const exit = await Effect.runPromiseExit(runToCompletion(job).pipe(
-      Effect.retry({ times: 1, while: () => !job.settled && !job.inputMoved }),
+      Effect.retry({ times: 1, while: () => !job.settled }),
       Effect.mapError((failure) => workerJobError(job.token, "worker-failed", `failed: ${failure.message}`, failure)),
     ), { signal: job.interrupt.signal });
     if (Exit.isSuccess(exit)) job.resolve(exit.value);
@@ -325,7 +320,7 @@ export function createWorkerPool({
     }
   }
 
-  function submit(token: WorkerJobToken<unknown, unknown>, input: unknown, { signal, units = 1, transfer = [] }: WorkerJobOptions): Promise<WorkerJobOutput<unknown>> {
+  function submit(token: WorkerJobToken<unknown, unknown>, input: unknown, { signal, units = 1 }: WorkerJobOptions): Promise<WorkerJobOutput<unknown>> {
     if (closing) return Promise.reject(poolClosed(token));
     if (signal?.aborted) return Promise.reject(cancelled(token));
     const outcome = Promise.withResolvers<WorkerJobOutput<unknown>>();
@@ -336,12 +331,10 @@ export function createWorkerPool({
     const job: PoolJob = {
       token,
       input,
-      transfer,
       timeoutMs: jobTimeoutMs * Math.max(1, units),
       queuedAt: now(),
       interrupt: new AbortController(),
       settled: false,
-      inputMoved: false,
       resolve(output) {
         settle();
         outcome.resolve(output);

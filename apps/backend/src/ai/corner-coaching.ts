@@ -21,7 +21,7 @@ export function cornerCoachingInput(targetId: number, laps: readonly LapMeta[]):
 }
 
 function runCornerCoaching(input: CornerCoachingInput): Promise<CornerCoachingAnalysis> {
-  return runCachedLapJob(cornerCoaching, input, { lapIds: [input.targetId, ...input.roster.map((lap) => lap.id)], keep: ({ available }) => available });
+  return runCachedLapJob(cornerCoaching, input, { lapIds: [input.targetId, ...input.roster.map((lap) => lap.id)], keep: (analysis) => analysis.available && analysis.allDecoded });
 }
 
 export function bindCornerCoaching(context: RequestContext, scope: Scope) {
