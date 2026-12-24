@@ -11,7 +11,7 @@ test.beforeEach(({ request }) => resetPanelLayouts(request));
 test.afterEach(({ request }) => resetPanelLayouts(request));
 
 const TELEMETRY = "spectate-telemetry-panel";
-const KNOWN_PRESETS = ["classic", "basics", "current", "segment", "corners", "car", "braking", "traction", "hybrid", "racing-line"];
+const KNOWN_PRESETS = ["classic", "basics", "current", "corners", "car", "braking", "traction", "hybrid", "racing-line"];
 const dockPage = (page: Page, index: number) => page.locator(`[data-dock-pages] [data-dock-page="${index}"]`);
 
 async function animationFrames(page: Page, count: number) {

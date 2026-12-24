@@ -45,6 +45,8 @@ export interface SpectateWorkspacePanel {
 }
 type PanelLayout = ReplayPanelLayout;
 const EMPTY_LAYOUT: PanelLayout = { widths: {}, railWidth: null, preset: CLASSIC_PRESET };
+/** Two laps open on Time loss, the page after Overview, until the driver picks another. */
+const COMPARE_LAYOUT: PanelLayout = { ...EMPTY_LAYOUT, activePage: 1 };
 const NO_PAGE_PRESETS: readonly WorkspacePagePreset[] = [];
 export interface WorkspacePagePreset extends DockPagePreset {
   label: string;
@@ -166,6 +168,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
     ...extraPresets,
   ], [m, classicDocked, dockWidgets.presets, extraPresets]);
   const root = useRef<HTMLDivElement>(null);
+  const phoneDock = useRef<HTMLDivElement>(null);
   const drag = useRef<ResizeDrag | null>(null);
   const stackDrag = useRef<StackResize | null>(null);
   const pinnedDrag = useRef<PinnedResize | null>(null);
@@ -192,7 +195,8 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
   // Desktop layout lives in host settings, mirrored in a browser cache so first paint already has it.
   const { layout: savedLayout, loaded: savedLoaded, save: saveLayout } = usePanelLayout(storageKey);
   const desktopCacheKey = `${storageKey}-desktop`;
-  const [desktopLayout, setDesktopLayout] = useState<PanelLayout>(() => parseLayout(readLocalLayout(desktopCacheKey), panels) ?? EMPTY_LAYOUT);
+  const defaultLayout = dock?.pair.b ? COMPARE_LAYOUT : EMPTY_LAYOUT;
+  const [desktopLayout, setDesktopLayout] = useState<PanelLayout>(() => parseLayout(readLocalLayout(desktopCacheKey), panels) ?? defaultLayout);
   const desktopRef = useRef(desktopLayout);
   const loadedKey = useRef<string | null>(null);
   const initialViewport = useRef(typeof window === "undefined" ? 1024 : window.innerWidth);
@@ -270,13 +274,13 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
     loadedKey.current = storageKey;
     const saved = parseLayout(savedLayout, panelsRef.current);
     // Without a saved layout, adopt this browser's cache or the layout stored before layouts lived in settings.
-    const next = saved ?? parseLayout(readLocalLayout(desktopCacheKey), panelsRef.current) ?? parseLayout(readLocalLayout(storageKey), panelsRef.current) ?? EMPTY_LAYOUT;
+    const next = saved ?? parseLayout(readLocalLayout(desktopCacheKey), panelsRef.current) ?? parseLayout(readLocalLayout(storageKey), panelsRef.current) ?? defaultLayout;
     if (saved) {
       try { localStorage.setItem(desktopCacheKey, JSON.stringify(saved)); } catch { /* Storage may be unavailable. */ }
-    } else if (next !== EMPTY_LAYOUT) commitDesktop(next);
+    } else if (next !== defaultLayout) commitDesktop(next);
     desktopRef.current = next;
     setDesktopLayout(next);
-  }, [savedLoaded, savedLayout, storageKey, desktopCacheKey, commitDesktop]);
+  }, [savedLoaded, savedLayout, storageKey, desktopCacheKey, defaultLayout, commitDesktop]);
   useLayoutEffect(() => {
     if (loadedKey.current !== storageKey) return;
     const adopted = adoptNewPresets(desktopRef.current, pagePresets);
@@ -677,6 +681,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
     closeRename();
     const next = setActivePage(desktopRef.current, pagePresets, index);
     applyDesktop(next);
+    if (narrow) phoneDock.current?.scrollIntoView({ block: "start" });
     onPageSelected?.(pagePresets.find((preset) => preset.id === dockPages(next, pagePresets)[index]?.preset)?.id);
   };
   const escape = (event: globalThis.KeyboardEvent) => {
@@ -702,7 +707,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
       const digit = /^Digit([0-9])$/.exec(event.code)?.[1];
       if (!digit || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const target = event.target as HTMLElement | null;
-      if (target?.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])")) return;
+      if (target?.closest("input:not([type=range]), textarea, select, [contenteditable]:not([contenteditable=false])")) return;
       event.preventDefault();
       const pageIndex = visiblePageIndexes(desktopRef.current, pagePresets)[digit === "0" ? 9 : Number(digit) - 1];
       if (pageIndex !== undefined) dockApi.current.goToPage(pageIndex);
@@ -758,7 +763,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
   const pages = dockPages(desktopLayout, pagePresets);
   const pageTabs = visiblePageIndexes(desktopLayout, pagePresets).map((index, position) => {
     const preset = pagePresets.find((item) => item.id === pages[index]!.preset);
-    return { index, question: preset?.question, locked: !!preset, label: preset?.label ?? (pages[index]!.name?.trim() || m.spectate_dock_page({ number: position + 1 })) };
+    return { index, question: preset?.question, shortcut: narrow || position > 9 ? undefined : `Alt+${(position + 1) % 10}`, locked: !!preset, label: preset?.label ?? (pages[index]!.name?.trim() || m.spectate_dock_page({ number: position + 1 })) };
   });
   const pagesKey = pageTabs.map((tab) => `${tab.index}:${tab.label}`).join("|");
   useEffect(() => {
@@ -776,7 +781,13 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(measure); };
     const reveal = () => {
-      element.querySelector(`[data-dock-page="${activeIndex}"]`)?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: reduced ? "auto" : "smooth" });
+      const tab = element.querySelector(`[data-dock-page="${activeIndex}"]`)?.getBoundingClientRect();
+      if (tab) {
+        const strip = element.getBoundingClientRect();
+        const offset = Math.min(0, tab.left - strip.left) || Math.max(0, tab.right - strip.right);
+        // scrollIntoView would also scroll the phone page back up from the dock.
+        if (offset) element.scrollBy({ left: offset, behavior: reduced ? "auto" : "smooth" });
+      }
       schedule();
     };
     const observer = new ResizeObserver(reveal);
@@ -842,7 +853,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
     }));
   }, [publishActions, dockActionsKey]);
   useEffect(() => () => publishActions?.([]), [publishActions]);
-  const renderTab = ({ index, question, label, locked }: (typeof pageTabs)[number]) => {
+  const renderTab = ({ index, question, shortcut, label, locked }: (typeof pageTabs)[number]) => {
     if (renaming === index) return <input key={index} data-dock-page-name="" type="text" aria-label={m.spectate_dock_page_name()} value={renameDraft} maxLength={40} autoFocus
       onFocus={(event) => event.currentTarget.select()}
       onChange={(event) => setRenameDraft(event.target.value)}
@@ -861,6 +872,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
       "data-dock-page": index,
       type: "button" as const,
       "aria-pressed": index === activeIndex,
+      "aria-keyshortcuts": shortcut,
       onClick: () => {
         if (suppressTabClick.current) { suppressTabClick.current = false; return; }
         goToPage(index);
@@ -874,8 +886,8 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
       className: `relative flex shrink-0 items-center rounded-md px-3 text-app-label focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent ${pageDrop?.from === index ? "opacity-60" : ""} ${index === activeIndex ? "bg-app-surface-hover font-medium text-app-text" : editing ? "cursor-not-allowed text-app-text-muted" : "text-app-text-secondary hover:text-app-text"}`,
     };
     const content = <>{label}{dropSide && <span aria-hidden="true" data-dock-page-drop="" className={`pointer-events-none absolute inset-y-0 w-0.5 bg-app-accent ${dropSide}`} />}</>;
-    return question
-      ? <Tooltip key={index}><TooltipTrigger render={<button {...props} />}>{content}</TooltipTrigger><TooltipContent side="bottom">{question}</TooltipContent></Tooltip>
+    return question || shortcut
+      ? <Tooltip key={index}><TooltipTrigger render={<button {...props} />}>{content}</TooltipTrigger><TooltipContent side="bottom">{question}{shortcut && <kbd className="font-sans tabular-nums text-app-text-muted">{shortcut}</kbd>}</TooltipContent></Tooltip>
       : <button key={index} {...props}>{content}</button>;
   };
   const hiddenTabs = pageTabs.filter((tab) => clippedPages.includes(tab.index));
@@ -924,7 +936,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
     data-spectate-workspace="" data-spectate-view="" data-panel-width={railWidth} data-panel-collapsed={!panels.some((panel) => panel.collapseOnNarrow && panel.open)}>
     {panelHeaderTarget && !narrow ? createPortal(headers, panelHeaderTarget) : <div className="flex shrink-0 justify-end border-b border-app-border">{headers}</div>}
     <div className={`relative flex min-h-0 flex-1 ${narrow ? "flex-col overflow-y-auto" : "overflow-hidden"}`}>
-      <main className={`relative isolate flex min-h-0 min-w-0 flex-col overflow-hidden bg-app-bg ${narrow ? "h-[max(16rem,min(42rem,60svh))] flex-none" : "flex-1"}`}>
+      <main className={`relative isolate flex min-h-0 min-w-0 flex-col overflow-hidden bg-app-bg ${narrow ? "h-[max(16rem,min(42rem,60svh))] flex-none max-sm:has-[[data-spectate-overview]]:h-auto" : "flex-1"}`}>
         {children}
         {editActive && <div data-dock-drawer="" className="absolute inset-y-0 right-0 z-[70] w-[min(22rem,100%)] border-l border-app-border bg-app-bg">
           <SpectateDockCatalog
@@ -946,7 +958,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
           </div>}
         </div>}
       </main>
-      {narrow ? <div data-panel-rail="" data-dock-scoped={scope ? "" : undefined} className="flex shrink-0 flex-col" aria-label={m.spectate_telemetry()}>
+      {narrow ? <div ref={phoneDock} data-panel-rail="" data-dock-scoped={scope ? "" : undefined} className="flex min-h-svh shrink-0 flex-col" aria-label={m.spectate_telemetry()}>
         <DockBrief preset={activePreset} border="border-t" />
         {emptyState}
         {keySlot && <div className="sticky top-0 z-20 border-y border-app-border bg-app-bg">{keySlot}</div>}

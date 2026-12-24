@@ -158,6 +158,8 @@ function GCircle({ pair, controller, snapshot, title }: Props) {
 function Inputs({ pair, snapshot }: Props) {
   const m = useMessages();
   const steerReach = useMemo(() => Math.max(1e-6, lapReach(pair, (values) => readNumber(values, "inputs.steer"))), [pair]);
+  // Games with an automatic clutch record a channel that never moves.
+  const usesClutch = useMemo(() => lapReach(pair, (values) => readNumber(values, "inputs.clutch")) > 0, [pair]);
   const pedal = (id: string, single: string) => sides(pair, snapshot).map(({ side, values, color }) => {
     const raw = values ? readNumber(values, id) : null, percent = raw === null ? null : controlInputPercent(raw);
     return { side, color: pair.b ? color : single, value: percent === null ? null : percent / 100, text: percent === null ? null : `${Math.round(percent)}%` };
@@ -170,7 +172,7 @@ function Inputs({ pair, snapshot }: Props) {
       const steer = values ? readNumber(values, "inputs.steer") : null;
       return { side, color: pair.b ? color : "var(--ch-steer)", centered: true, value: steer === null ? null : steer / steerReach, text: steer === null ? null : `${Math.round(steer / steerReach * 100)}%` };
     }) },
-  ].filter((row) => row.entries.some((entry) => entry.value !== null));
+  ].filter((row) => row.entries.some((entry) => entry.value !== null) && (row.id !== "inputs.clutch" || usesClutch));
   return <div className="flex min-h-0 flex-1 flex-col justify-evenly">{rows.map((row) => <MeterRow key={row.id} label={row.label} entries={row.entries} />)}</div>;
 }
 

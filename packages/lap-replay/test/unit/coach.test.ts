@@ -11,7 +11,7 @@ describe("corner coach", () => {
   test("describes what the faster lap did, whichever lap it is", () => {
     const quick = section({ time: 9.5, braking: { point: 120, peak: 1, release: 0.4 }, apex: { speed: 24, at: 180 }, throttle: { pickup: 0.6, partial: 0.2 }, coasting: { time: 0, distance: 0 } });
     const slow = section({ time: 9.9, braking: { point: 108, peak: 1, release: 0.5 }, apex: { speed: 22, at: 176 }, throttle: { pickup: 1.1, partial: 0.3 }, coasting: { time: 0.3, distance: 12 } });
-    const findings = [{ kind: "brake-later", amount: 12 }, { kind: "apex-faster", amount: 2 }, { kind: "throttle-sooner", amount: 0.5 }, { kind: "coast-less", amount: 0.3 }];
+    const findings = [{ kind: "throttle-sooner", amount: 0.5 }, { kind: "coast-less", amount: 0.3 }, { kind: "brake-later", amount: 12 }, { kind: "apex-faster", amount: 2 }];
     const aFaster = coachVerdict(quick, slow);
     expect(aFaster.faster).toBe("a");
     expect(aFaster.gap).toBeCloseTo(0.4, 6);
@@ -26,7 +26,15 @@ describe("corner coach", () => {
       section({ time: 9.5, braking: { point: 100, peak: 1, release: 0.4 }, apex: { speed: 21, at: 170 } }),
       section({ time: 9.8, braking: { point: 110, peak: 1, release: 0.4 }, apex: { speed: 23, at: 170 } }),
     );
-    expect(verdict.findings.map(({ kind }) => kind)).toEqual(["brake-earlier", "apex-slower"]);
+    expect(verdict.findings.map(({ kind }) => kind)).toEqual(["apex-slower", "brake-earlier"]);
+  });
+
+  test("the difference that explains the gain leads, even when a costly one is larger", () => {
+    const { findings } = coachVerdict(
+      section({ time: 9.5, braking: { point: 100, peak: 1, release: 0.4 }, throttle: { pickup: 0.2, partial: 0.2 } }),
+      section({ time: 9.8, braking: { point: 130, peak: 1, release: 0.4 }, throttle: { pickup: 0.3, partial: 0.2 } }),
+    );
+    expect(findings.map(({ kind }) => kind)).toEqual(["throttle-sooner", "brake-earlier"]);
   });
 
   test("differences inside recording noise are not reported", () => {

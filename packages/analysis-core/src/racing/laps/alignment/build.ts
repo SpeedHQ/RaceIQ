@@ -16,10 +16,21 @@ function raw(p: TelemetryPacket[]) { const first = p.find((x) => Number.isFinite
 function fractions(p: TelemetryPacket[], total: number) { const vals = p.map((x) => x.iracing?.lapDistancePct); if (vals.filter((x) => Number.isFinite(x)).length < 2) return null; let prev = 0, offset = 0; const out = vals.map((x) => { if (!Number.isFinite(x)) return prev; let n = x! + offset; if (n < prev - .5) { offset++; n = x! + offset; } n = clamp(n, prev, 1); prev = n; return n; }); const a = out[0] ?? 0, b = out.at(-1) ?? a; return b > a ? out.map((x) => (x - a) / (b - a) * total) : null; }
 function projected(p: TelemetryPacket[], reference: TelemetryPacket[], total: number) {
   const path = lapPath(reference);
-  const pts = path.x.map((x, i) => ({ x, z: path.z[i] })).filter((q) => Number.isFinite(q.x) && Number.isFinite(q.z) && (q.x !== 0 || q.z !== 0));
+  const recorded = raw(reference);
+  const pts = path.x.map((x, i) => ({ x, z: path.z[i], recorded: recorded[i]! })).filter((q) => Number.isFinite(q.x) && Number.isFinite(q.z) && (q.x !== 0 || q.z !== 0));
   if (pts.length < 20) return null;
   const cumulative = [0];
   for (let i = 1; i < pts.length; i++) cumulative.push(cumulative[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+  // Uniformly scaled path length drifts from the distance the game records, which segments and corners are measured in.
+  const hasRecorded = recorded.at(-1)! > 0;
+  let recordedSegment = 0;
+  const recordedAt = (progress: number) => {
+    if (!hasRecorded) return progress;
+    while (recordedSegment < pts.length - 2 && cumulative[recordedSegment + 1] < progress) recordedSegment++;
+    const from = cumulative[recordedSegment], length = cumulative[recordedSegment + 1] - from;
+    return interp(recordedByPoint, recordedSegment, recordedSegment + 1, length > 0 ? (progress - from) / length : 0);
+  };
+  const recordedByPoint = pts.map((point) => point.recorded);
   const result: number[] = [];
   let prev = 0;
   let segmentStart = 0;
@@ -52,8 +63,9 @@ function projected(p: TelemetryPacket[], reference: TelemetryPacket[], total: nu
     prev = Math.max(prev, Math.min(high, best));
     result.push(prev);
   }
-  const a = result[0] ?? 0, b = result.at(-1) ?? a;
-  return b > a ? result.map((x) => (x - a) / (b - a) * total) : null;
+  const distances = result.map(recordedAt);
+  const a = distances[0] ?? 0, b = distances.at(-1) ?? a;
+  return b > a ? distances.map((x) => (x - a) / (b - a) * total) : null;
 }
 function choose(inputs: AlignmentLapInput[], length?: number|null) { let best=0; for(let i=1;i<inputs.length;i++){ const a=inputs[best],b=inputs[i]; const aCompleted=a.invalidReason!=="incomplete"&&Number.isFinite(a.lapTime)&&a.lapTime>0,bCompleted=b.invalidReason!=="incomplete"&&Number.isFinite(b.lapTime)&&b.lapTime>0; if(aCompleted!==bCompleted){if(bCompleted)best=i;continue;} if(a.isValid!==b.isValid){if(b.isValid)best=i;continue;} const sa=span(a.telemetry),sb=span(b.telemetry); if(length&&length>0&&Math.abs(sb-length)!==Math.abs(sa-length)){if(Math.abs(sb-length)<Math.abs(sa-length))best=i;continue;}  if(sb>0&&(sa<=0||sb>sa))best=i; } return best; }
 export function prepareLapSetAlignmentIndex(inputs: AlignmentLapInput[], options: Omit<AlignmentOptions,"preparedIndex">): LapSetAlignmentIndex { const ri=choose(inputs,options.trackLengthMeters); const ref=inputs[ri]; const nominal=span(ref.telemetry)||Math.max(...inputs.map(x=>span(x.telemetry))); const canProject=nominal>0&&inputs.every(x=>hasWorldPositions(x.telemetry)); let ds=inputs.map(x=>canProject?projected(x.telemetry,ref.telemetry,nominal):null); if(ds.some(x=>!x)){ const fs=inputs.map(x=>fractions(x.telemetry,nominal)); ds=fs.some(x=>!x)?inputs.map(x=>raw(x.telemetry)):fs; } return {referenceLapId:ref.lapId,nominalSpanMeters:nominal,distancesByLapId:new Map(inputs.map((x,i)=>[x.lapId,ds[i]!]))}; }

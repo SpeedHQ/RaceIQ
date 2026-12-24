@@ -7,7 +7,7 @@ test.afterEach(({ request }) => resetPanelLayouts(request));
 
 test("F1 Spectate camera follows playback without catch-up rubberbanding at close zoom", async ({ page, request }, testInfo) => {
   test.setTimeout(60_000);
-  expect((await request.put("/api/settings/panel-layouts/spectate-panel-width", { data: { widths: {}, railWidth: null, docked: ["spectate-telemetry-panel"], order: ["spectate-telemetry-panel"], knownPresets: ["classic", "basics", "current", "segment", "corners", "car", "braking", "traction", "hybrid"], pages: [], activePage: 0 } })).ok()).toBe(true);
+  expect((await request.put("/api/settings/panel-layouts/spectate-panel-width", { data: { widths: {}, railWidth: null, docked: ["spectate-telemetry-panel"], order: ["spectate-telemetry-panel"], knownPresets: ["classic", "basics", "current", "corners", "car", "braking", "traction", "hybrid"], pages: [], activePage: 0 } })).ok()).toBe(true);
   const pair = await getDistinctPair(request, "f1-2025");
   await page.goto(`/f125/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
   const nativeGPU = await page.evaluate(async () => {

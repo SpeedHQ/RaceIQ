@@ -63,12 +63,12 @@ export function useDockWidgets(dock: DockWidgetsInput | undefined): { panels: re
   const available = useMemo(() => pair ? availableDockWidgets(pair) : null, [pair]);
   const presets = useMemo(() => {
     if (!pair || !available) return NO_PRESETS;
-    const labels = dockPresetLabels(m), briefs = dockPresetBriefs(m);
-    return dockPresetsForGame(pair.gameId).map(({ id: presetId, columns }): DockWidgetPreset => {
+    const labels = dockPresetLabels(m), briefs = dockPresetBriefs(m, !single);
+    return dockPresetsForGame(pair.gameId, !single).map(({ id: presetId, columns }): DockWidgetPreset => {
       const shown = columns.map((column) => column.filter((widget) => available.has(widget)).map((widget) => dockWidgetPanelId(prefix, widget))).filter((column) => column.length > 0);
       return { id: presetId, label: labels[presetId], ...briefs[presetId], docked: shown.flat(), stacks: shown.filter((column) => column.length > 1) };
     });
-  }, [prefix, m, pair, available]);
+  }, [prefix, single, m, pair, available]);
   if (!pair || !controller || !segments || !available) return { panels: NO_PANELS, presets, scope: null, lapKey: null };
   const titles = dockWidgetTitles(m);
   const panels = dockWidgetKeys.filter((widget) => available.has(widget)).map((widget): DockWidgetPanelEntry => {

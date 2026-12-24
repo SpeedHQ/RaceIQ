@@ -1,11 +1,11 @@
 import { useMemo, type ReactNode } from "react";
 import { EMPTY_VALUE, formatSignedSeconds } from "@raceiq/shared/core/delta-format";
 import { useMessages, useUnits } from "../host";
-import { deltaMovement, lapDistanceOrigin, windowIndexAt, type WindowStats } from "../spectate-analytics";
+import { deltaRate, lapDistanceOrigin, windowIndexAt, type WindowStats } from "../spectate-analytics";
 import type { ReplaySession, SpectateSegment, SpectateSnapshot } from "@raceiq/lap-replay-contracts";
 import { analyticsWidgetTitles, type AnalyticsWidget } from "./catalog";
 import { ScopeHeading, WIDGET_ROOT } from "./charts";
-import { liveReading, runningWindowStats, sharedReadings, sharedWindows, type LiveReading } from "./readings";
+import { formatEnergy, liveReading, runningWindowStats, sharedReadings, sharedWindows, type LiveReading } from "./readings";
 
 type Format = (value: number) => string;
 /** `max` fixes the bar scale (shares); otherwise bars scale to the row's largest value across the lap. `signed` bars grow from the centre. */
@@ -29,7 +29,7 @@ const signedPercent: Format = (value) => `${signed(Math.round(value * 100))}%`;
 const metres: Format = (value) => `${Math.round(value)} m`;
 const count: Format = (value) => String(Math.round(value));
 const signedCount: Format = (value) => `${signed(Math.round(value))}`;
-const kilojoules: Format = (value) => Math.abs(value) >= 1_000_000 ? `${(value / 1_000_000).toFixed(2)} MJ` : `${Math.round(value / 1000)} kJ`;
+const energyDifference: Format = (value) => signed(formatEnergy(value));
 
 const finite = (stats: WindowStats | undefined, row: Row) => {
   const raw = stats ? row.read(stats) : null;
@@ -87,7 +87,7 @@ export function DockWidget({ pair, segments, snapshot, widget }: { pair: ReplayS
   const liveA = docked ? liveReading(analyticsA, index, distanceA) : null;
   const liveB = docked && pair.b && analyticsB ? liveReading(analyticsB, index, distanceB) : null;
   const delta = pair.comparison.traces?.distance.length && pair.comparison.timeDelta
-    ? deltaMovement(pair.comparison.traces.distance, pair.comparison.timeDelta, cursor, window, originA)
+    ? { window: statsA?.time != null && statsB?.time != null ? statsA.time - statsB.time : null, rate: deltaRate(pair.comparison.traces.distance, pair.comparison.timeDelta, cursor) }
     : null;
   const scope = !window ? m.spectate_analytics_outside() : window.name || m.label_lap();
 
@@ -140,12 +140,12 @@ export function DockWidget({ pair, segments, snapshot, widget }: { pair: ReplayS
       { id: "slip", title: titles.slip, rows: [
         { id: "lockups", label: m.spectate_analytics_lockups(), read: (s) => s.slip?.lockups, format: count, difference: signedCount },
         { id: "wheelspin", label: m.spectate_analytics_wheelspin(), read: (s) => s.slip?.wheelspin, format: count, difference: signedCount },
-        { id: "brake-bias", label: m.accsetup_brake_bias(), read: (s) => s.slip?.brakeBias, format: (value) => `${value.toFixed(1)}%`, max: 100 },
+        { id: "brake-bias", label: m.accsetup_brake_bias(), read: (s) => s.slip?.brakeBias, format: (value) => `${value.toFixed(1)}%`, difference: (value) => `${signed(value.toFixed(1))}%`, max: 100 },
       ] },
       { id: "ers", title: titles.ers, rows: [
-        { id: "deployed", label: m.analyse_deployed(), read: (s) => s.ers?.deployed, format: kilojoules },
-        { id: "harvested", label: m.analyse_harvested(), read: (s) => s.ers?.harvested, format: kilojoules },
-        { id: "store", label: m.spectate_analytics_store(), read: (s) => s.ers && s.ers.storeStart !== null && s.ers.storeEnd !== null ? s.ers.storeEnd - s.ers.storeStart : null, format: (value) => `${signed(Math.round(value / 1000))} kJ`, signed: true },
+        { id: "deployed", label: m.analyse_deployed(), read: (s) => s.ers?.deployed, format: formatEnergy, difference: energyDifference },
+        { id: "harvested", label: m.analyse_harvested(), read: (s) => s.ers?.harvested, format: formatEnergy, difference: energyDifference },
+        { id: "store", label: m.spectate_analytics_store(), read: (s) => s.ers && s.ers.storeStart !== null && s.ers.storeEnd !== null ? s.ers.storeEnd - s.ers.storeStart : null, format: energyDifference, difference: energyDifference, signed: true },
       ] },
       { id: "tires", title: titles.tires, rows: [
         { id: "front-temp", label: m.tune_position_front(), read: (s) => s.tires?.front, format: temperature, difference: temperatureDifference },
@@ -217,7 +217,7 @@ export function DockWidget({ pair, segments, snapshot, widget }: { pair: ReplayS
         <span className="flex gap-1.5 whitespace-nowrap">{r.slip.map((value, wheel) => <span key={wheel}><span className="text-app-text-muted">{slipLabels[wheel]}</span> {value.toFixed(2)}</span>)}</span>
       ) }];
       case "ers": return [
-        { id: "store", label: m.spectate_analytics_store(), read: (r) => map(r.ersStore, kilojoules) },
+        { id: "store", label: m.spectate_live_battery(), read: (r) => map(r.ersStore, formatEnergy) },
         { id: "mode", label: m.spectate_live_ers_mode(), read: (r) => map(r.ersMode, (v) => ersModes[v]) },
       ];
       case "tires": return [

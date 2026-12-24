@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { SpectateLap, SpectateSample, SpectateSegment } from "@raceiq/lap-replay-contracts";
-import { analyticsWindows, buildLapAnalytics, deltaMovement, windowIndexAt } from "../../ui/spectate-analytics";
+import { analyticsWindows, buildLapAnalytics, deltaRate, windowIndexAt } from "../../ui/spectate-analytics";
 
 initGameAdapters();
 const G = 9.80665;
@@ -125,15 +125,10 @@ describe("replay analytics", () => {
     expect(shifted.stats[0]!.braking!.point).toBe(130);
   });
 
-  test("delta movement keeps the A − B sign", () => {
+  test("delta rate keeps the A − B sign", () => {
     const grid = Array.from({ length: 31 }, (_, i) => i * 10);
     const delta = grid.map((d) => -0.001 * d);
-    const movement = deltaMovement(grid, delta, 200, windows[0], 0);
-    expect(movement.rate).toBeCloseTo(-0.1);
-    expect(movement.window).toBeCloseTo(-0.15);
-    expect(deltaMovement(grid, delta, null, windows[0], 0)).toEqual({ rate: null, window: null });
-    expect(deltaMovement(grid, delta, 200, windows[0], 100).window).toBeCloseTo(-0.05);
-    const wrapping = analyticsWindows(300, [{ name: "Final", type: "corner", startFrac: 0.9, endFrac: 0.1 }]);
-    expect(deltaMovement(grid, delta, 10, wrapping[0], 0).window).toBeCloseTo(-0.06);
+    expect(deltaRate(grid, delta, 200)).toBeCloseTo(-0.1);
+    expect(deltaRate(grid, delta, null)).toBeNull();
   });
 });

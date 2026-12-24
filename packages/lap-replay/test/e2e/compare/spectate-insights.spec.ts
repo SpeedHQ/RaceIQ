@@ -17,7 +17,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     test.setTimeout(60_000);
     await page.setViewportSize(viewport);
     await page.addInitScript(() => localStorage.setItem("compare-ai-open", "false"));
-    expect((await request.put("/api/settings/panel-layouts/spectate-panel-width", { data: { widths: {}, railWidth: null, docked: ["spectate-insights-panel"], order: ["spectate-insights-panel"], knownPresets: ["classic", "basics", "current", "segment", "corners", "car", "braking", "traction", "hybrid"], pages: [], activePage: 0 } })).ok()).toBe(true);
+    expect((await request.put("/api/settings/panel-layouts/spectate-panel-width", { data: { widths: {}, railWidth: null, docked: ["spectate-insights-panel"], order: ["spectate-insights-panel"], knownPresets: ["classic", "basics", "current", "corners", "car", "braking", "traction", "hybrid"], pages: [], activePage: 0 } })).ok()).toBe(true);
     const errors = collectBrowserErrors(page);
     const pair = await getDistinctPair(request, "fm-2023");
     const recordings: Replay[] = [];

@@ -8,7 +8,7 @@ import { ACEVO_PACKED_MAGIC, unpackTriplet } from "@raceiq/capture-formats/kunos
 import { encodeFrameLength, encodeMetaFrame, encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
 import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
 import { cleanDisposable, importDisposableLap, lapsFor, type DisposableImport } from "@raceiq/e2e-support/support/session-fixtures";
-const KNOWN_PRESETS = ["classic", "basics", "current", "segment", "corners", "car", "braking", "traction", "hybrid", "racing-line"];
+const KNOWN_PRESETS = ["classic", "basics", "current", "corners", "car", "braking", "traction", "hybrid", "racing-line"];
 
 test.beforeEach(({ request }) => resetPanelLayouts(request));
 test.afterEach(({ request }) => resetPanelLayouts(request));

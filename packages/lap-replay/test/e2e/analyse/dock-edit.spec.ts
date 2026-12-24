@@ -9,10 +9,10 @@ test.afterEach(({ request }) => resetPanelLayouts(request));
 const KEY = "spectate-panel-width";
 const braking = "spectate-analytics-braking", throttle = "spectate-analytics-throttle", grip = "spectate-analytics-grip";
 const telemetry = "spectate-telemetry-panel", insights = "spectate-insights-panel", ai = "spectate-ai-panel";
-const BUILTIN = ["Overview", "Time loss", "Car now", "Section", "Corner phases", "Balance", "Braking", "Traction"];
+const BUILTIN = ["Overview", "Time loss", "Car now", "Corner phases", "Balance", "Braking", "Traction"];
 const LIMIT_REASON = "The dock holds up to 20 pages. Delete a page to add another.";
 const NARROW_REASON = "Widen the window to edit pages.";
-const KNOWN_PRESETS = ["classic", "basics", "current", "segment", "corners", "car", "braking", "traction", "hybrid"];
+const KNOWN_PRESETS = ["classic", "basics", "current", "corners", "car", "braking", "traction", "hybrid"];
 
 const aiToggle = (page: Page) => page.locator(`[data-panel-toggle="${ai}"]`);
 const section = (page: Page, id: string) => page.locator(`section#${id}`);
@@ -234,18 +234,18 @@ test("Dock pages: add, persist, switch, delete and discard", async ({ page, requ
   // 1
   await runAction(page, /^New page/);
   await expect(catalog(page)).toBeVisible();
-  await expect(pageButton(page, 8)).toHaveText("Page 9");
-  await expect(pageButton(page, 8)).toHaveAttribute("aria-pressed", "true");
+  await expect(pageButton(page, 7)).toHaveText("Page 8");
+  await expect(pageButton(page, 7)).toHaveAttribute("aria-pressed", "true");
   await cardAdd(page, braking).click();
   await expectDocked(page, braking);
   await finishEdit(page);
   await expect(catalog(page)).toHaveCount(0);
 
   // 2
-  await expect.poll(async () => (await savedPanelLayout(request, KEY) as Paged).pages?.length).toBe(8);
+  await expect.poll(async () => (await savedPanelLayout(request, KEY) as Paged).pages?.length).toBe(7);
   const saved = await savedPanelLayout(request, KEY) as Paged;
   expect(saved.pages!.at(-1)!.docked).toContain(braking);
-  expect(saved.pages!.at(-1)!.name).toBe("Page 9");
+  expect(saved.pages!.at(-1)!.name).toBe("Page 8");
   expect(saved.activePage).toBe(saved.pages!.length);
   await expect(aiToggle(page)).toBeVisible();
 
@@ -255,9 +255,9 @@ test("Dock pages: add, persist, switch, delete and discard", async ({ page, requ
   await expect(section(page, braking)).toHaveCount(0);
   await expect(aiToggle(page)).toBeVisible();
   await expect.poll(async () => (await savedPanelLayout(request, KEY) as Paged).activePage).toBe(0);
-  await pageButton(page, 8).click();
+  await pageButton(page, 7).click();
   await expectDocked(page, braking);
-  await expect.poll(async () => (await savedPanelLayout(request, KEY) as Paged).activePage).toBe(8);
+  await expect.poll(async () => (await savedPanelLayout(request, KEY) as Paged).activePage).toBe(7);
 
   // 4
   const fresh = await browser.newContext({ baseURL, viewport: { width: 1600, height: 1000 } });
@@ -265,8 +265,8 @@ test("Dock pages: add, persist, switch, delete and discard", async ({ page, requ
     const other = await fresh.newPage();
     await other.goto(url);
     await expect(other.locator("[data-spectate-workspace]")).toBeVisible();
-    await expect(pageTabs(other)).toHaveCount(9);
-    await expect(pageButton(other, 8)).toHaveAttribute("aria-pressed", "true");
+    await expect(pageTabs(other)).toHaveCount(8);
+    await expect(pageButton(other, 7)).toHaveAttribute("aria-pressed", "true");
     await expectDocked(other, braking);
   } finally {
     await fresh.close();
@@ -279,11 +279,11 @@ test("Dock pages: add, persist, switch, delete and discard", async ({ page, requ
   await expect(drawer(page)).toHaveCount(0);
   await expect(discardPrompt(page)).toHaveCount(0);
   await runAction(page, /^Delete page/);
-  await expect(pageButton(page, 8)).toHaveCount(0);
-  await expect.poll(async () => (await savedPanelLayout(request, KEY) as Paged).pages?.length).toBe(7);
+  await expect(pageButton(page, 7)).toHaveCount(0);
+  await expect.poll(async () => (await savedPanelLayout(request, KEY) as Paged).pages?.length).toBe(6);
 
   // 6
-  for (let index = 0; index < 6; index++) {
+  for (let index = 0; index < 7; index++) {
     await pageButton(page, index).click();
     await expect(aiToggle(page)).toBeVisible();
     await expect(page.locator(`[data-dock-remove="${ai}"]`)).toHaveCount(0);
@@ -296,52 +296,52 @@ test("Built-in pages cannot be renamed; copies are renamed, edited alone, and de
   type Saved = { pages?: { preset?: string; docked?: string[]; name?: string }[] };
   const presetsSaved = async () => ((await savedPanelLayout(request, KEY)) as Saved).pages?.map((entry) => entry.preset);
 
-  await pageButton(page, 4).click();
+  await pageButton(page, 3).click();
   await actionsMenu(page).click();
   await expect(menuItem(page, /^Rename page/)).toHaveAttribute("aria-disabled", "true");
   await expect(menuItem(page, /^Edit dock/)).not.toHaveAttribute("aria-disabled", "true");
   await expect(menuItem(page, /^Duplicate page/)).not.toHaveAttribute("aria-disabled", "true");
   await page.keyboard.press("Escape");
-  await pageButton(page, 4).dblclick();
+  await pageButton(page, 3).dblclick();
   await expect(page.locator("[data-dock-page-name]")).toHaveCount(0);
   await expect(drawer(page)).toHaveCount(0);
   const cornersPanels = await page.locator("[data-spectate-workspace] [data-panel-header]").evaluateAll((items) => items.map((item) => item.getAttribute("data-panel-header")));
   expect(cornersPanels.length).toBeGreaterThan(1);
 
   await runAction(page, /^Duplicate page/);
-  await expect(tabs).toHaveText(["Overview", "Time loss", "Car now", "Section", "Corner phases", "Corner phases copy", "Balance", "Braking", "Traction"]);
-  await expect(pageButton(page, 5)).toHaveAttribute("aria-pressed", "true");
+  await expect(tabs).toHaveText(["Overview", "Time loss", "Car now", "Corner phases", "Corner phases copy", "Balance", "Braking", "Traction"]);
+  await expect(pageButton(page, 4)).toHaveAttribute("aria-pressed", "true");
   await expect(drawer(page)).toHaveCount(0);
   await startEdit(page);
   await page.locator(`[data-dock-remove="${cornersPanels[0]}"]`).click();
   await expect(section(page, cornersPanels[0]!)).toHaveCount(0);
   await finishEdit(page);
 
-  await pageButton(page, 5).dblclick();
+  await pageButton(page, 4).dblclick();
   const rename = page.locator("[data-dock-page-name]");
   await expect(rename).toBeFocused();
   await rename.fill("My corners");
   await rename.press("Enter");
   await expect(rename).toHaveCount(0);
-  await expect(tabs).toHaveText(["Overview", "Time loss", "Car now", "Section", "Corner phases", "My corners", "Balance", "Braking", "Traction"]);
-  await expect(pageButton(page, 5)).toHaveAttribute("aria-pressed", "true");
+  await expect(tabs).toHaveText(["Overview", "Time loss", "Car now", "Corner phases", "My corners", "Balance", "Braking", "Traction"]);
+  await expect(pageButton(page, 4)).toHaveAttribute("aria-pressed", "true");
   await expect(aiToggle(page)).toBeVisible();
-  await expect.poll(async () => ((await savedPanelLayout(request, KEY)) as Saved).pages?.[4]?.name).toBe("My corners");
-  const copy = ((await savedPanelLayout(request, KEY)) as Saved).pages![4]!;
+  await expect.poll(async () => ((await savedPanelLayout(request, KEY)) as Saved).pages?.[3]?.name).toBe("My corners");
+  const copy = ((await savedPanelLayout(request, KEY)) as Saved).pages![3]!;
   expect(copy.preset).toBeUndefined();
   expect(copy.docked).toEqual(expect.arrayContaining(cornersPanels.slice(1)));
   expect(copy.docked).not.toContain(cornersPanels[0]);
-  await pageButton(page, 4).click();
+  await pageButton(page, 3).click();
   await expect(section(page, cornersPanels[0]!)).toBeVisible();
 
   await runAction(page, /^Delete page/);
-  await expect(tabs).toHaveText(["Overview", "Time loss", "Car now", "Section", "My corners", "Balance", "Braking", "Traction"]);
+  await expect(tabs).toHaveText(["Overview", "Time loss", "Car now", "My corners", "Balance", "Braking", "Traction"]);
   await expect.poll(async () => (await presetsSaved())?.includes("corners")).toBe(false);
 
   await page.reload();
-  await expect(tabs).toHaveText(["Overview", "Time loss", "Car now", "Section", "My corners", "Balance", "Braking", "Traction"]);
+  await expect(tabs).toHaveText(["Overview", "Time loss", "Car now", "My corners", "Balance", "Braking", "Traction"]);
   await runAction(page, /^Restore built-in pages/);
-  await expect(tabs).toHaveCount(9);
+  await expect(tabs).toHaveCount(8);
   await expect(tabs.filter({ hasText: "Corner phases" })).toHaveCount(1);
   await expect(tabs.filter({ hasText: "My corners" })).toHaveCount(1);
   await expect.poll(async () => (await presetsSaved())?.includes("corners")).toBe(true);
@@ -354,12 +354,12 @@ test("Page-delete undo notice times out after 10 s, pauses while hovered, and th
   await page.clock.install();
   await openSpectate(page, request);
   const tabs = pageTabs(page);
-  await expect(tabs).toHaveCount(8);
+  await expect(tabs).toHaveCount(7);
 
   await runAction(page, /^Duplicate page/);
-  await expect(tabs).toHaveCount(9);
-  await runAction(page, /^Delete page/);
   await expect(tabs).toHaveCount(8);
+  await runAction(page, /^Delete page/);
+  await expect(tabs).toHaveCount(7);
   await expect(undoNotice(page)).toBeVisible();
   await expect(page.locator("[data-dock-page-undo-action]")).toBeVisible();
 
@@ -369,9 +369,9 @@ test("Page-delete undo notice times out after 10 s, pauses while hovered, and th
   await expect(undoNotice(page)).toHaveCount(0);
 
   await runAction(page, /^Duplicate page/);
-  await expect(tabs).toHaveCount(9);
-  await runAction(page, /^Delete page/);
   await expect(tabs).toHaveCount(8);
+  await runAction(page, /^Delete page/);
+  await expect(tabs).toHaveCount(7);
   await expect(undoNotice(page)).toBeVisible();
   await undoNotice(page).hover();
   await page.clock.fastForward(30_000);
@@ -383,11 +383,11 @@ test("Page-delete undo notice times out after 10 s, pauses while hovered, and th
   await page.clock.fastForward(1_500);
   await expect(undoNotice(page)).toHaveCount(0);
 
-  await expect(tabs).toHaveCount(8);
-  await expect.poll(async () => (await savedPanelLayout(request, KEY) as Paged).pages?.length).toBe(7);
+  await expect(tabs).toHaveCount(7);
+  await expect.poll(async () => (await savedPanelLayout(request, KEY) as Paged).pages?.length).toBe(6);
   await page.reload();
   await expect(page.locator("[data-spectate-workspace]")).toBeVisible();
-  await expect(tabs).toHaveCount(8);
+  await expect(tabs).toHaveCount(7);
 });
 
 test("Pages API keeps at most 19 pages beside the first and keeps legacy layouts unchanged", async ({ request }) => {
@@ -440,10 +440,10 @@ test("Segment plots hold still inside a segment while live widgets follow the cu
   const pair = await getDistinctPair(request, "fm-2023");
   await page.goto(`/fm23/compare?${compareQuery(pair)}&view=spectate`);
   await expect(page.locator("[data-spectate-workspace]")).toBeVisible();
-  await pageButton(page, 3).click();
+  await pageButton(page, 4).click();
   await expectDocked(page, ggPlot);
   await runAction(page, /^Duplicate page/);
-  await expect(pageButton(page, 4)).toHaveAttribute("aria-pressed", "true");
+  await expect(pageButton(page, 5)).toHaveAttribute("aria-pressed", "true");
   await startEdit(page);
   await cardAdd(page, liveInputs).click();
   await finishEdit(page);
@@ -545,7 +545,7 @@ test("E6b: F1 strip adds Hybrid, which docks the ERS widget", async ({ page, req
 test("E6c: a saved Hybrid page is hidden on Forza but survives a save", async ({ page, request }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   const put = await request.put(`/api/settings/panel-layouts/${KEY}`, {
-    data: { widths: {}, railWidth: null, knownPresets: ["basics", "current", "segment", "corners", "car", "braking", "traction", "hybrid"], pages: [{ preset: "hybrid", docked: [ers], widths: {}, railWidth: null }] },
+    data: { widths: {}, railWidth: null, knownPresets: ["basics", "current", "corners", "car", "braking", "traction", "hybrid"], pages: [{ preset: "hybrid", docked: [ers], widths: {}, railWidth: null }] },
   });
   expect(put.ok()).toBe(true);
   const pair = await getDistinctPair(request, "fm-2023");
@@ -674,7 +674,7 @@ test("E8-2: Esc or Cancel asks before discarding changes; a new page exists only
 
   await runAction(page, /^New page/);
   await expect(drawer(page)).toBeVisible();
-  await expect(tabs).toHaveCount(9);
+  await expect(tabs).toHaveCount(8);
   await page.keyboard.press("Escape");
   await expect(drawer(page)).toHaveCount(0);
   await expect(discardPrompt(page)).toHaveCount(0);
@@ -710,13 +710,13 @@ test("E8-2: Esc or Cancel asks before discarding changes; a new page exists only
   await expect(cancel).toBeFocused();
   await expectDocked(page, braking);
   await finishEdit(page);
-  await expect(tabs).toHaveText([...BUILTIN, "Page 9"]);
+  await expect(tabs).toHaveText([...BUILTIN, "Page 8"]);
   await expectDocked(page, braking);
-  await expect.poll(async () => (await savedPanelLayout(request, KEY) as Paged).pages?.at(-1)?.name).toBe("Page 9");
+  await expect.poll(async () => (await savedPanelLayout(request, KEY) as Paged).pages?.at(-1)?.name).toBe("Page 8");
   expect(((await savedPanelLayout(request, KEY)) as Paged).pages!.at(-1)!.docked).toContain(braking);
 
   await page.reload();
-  await expect(tabs).toHaveText([...BUILTIN, "Page 9"]);
+  await expect(tabs).toHaveText([...BUILTIN, "Page 8"]);
   await expectDocked(page, braking);
 });
 
@@ -731,26 +731,26 @@ test("E8-3: page names stay stable and renamed or moved pages keep their order a
   await runAction(page, /^New page/);
   await cardAdd(page, throttle).click();
   await finishEdit(page);
-  await expect(tabs).toHaveText([...BUILTIN, "Page 9", "Page 10"]);
+  await expect(tabs).toHaveText([...BUILTIN, "Page 8", "Page 9"]);
 
-  await pageButton(page, 8).dblclick();
+  await pageButton(page, 7).dblclick();
   await expect(rename).toBeFocused();
   await rename.fill("Late braking");
   await rename.press("Enter");
   await expect(rename).toHaveCount(0);
-  await expect(pageButton(page, 8)).toHaveText("Late braking");
+  await expect(pageButton(page, 7)).toHaveText("Late braking");
 
   await runAction(page, /^Rename page/);
   await expect(rename).toBeFocused();
   await rename.fill("Discarded name");
   await rename.press("Escape");
   await expect(rename).toHaveCount(0);
-  await expect(pageButton(page, 8)).toHaveText("Late braking");
+  await expect(pageButton(page, 7)).toHaveText("Late braking");
   await expect(drawer(page)).toHaveCount(0);
 
   await pageButton(page, 1).click();
   await runAction(page, /^Delete page/);
-  const expectedAfterDelete = ["Overview", "Car now", "Section", "Corner phases", "Balance", "Braking", "Traction", "Late braking", "Page 10"];
+  const expectedAfterDelete = ["Overview", "Car now", "Corner phases", "Balance", "Braking", "Traction", "Late braking", "Page 9"];
   await expect(tabs).toHaveText(expectedAfterDelete);
   await page.reload();
   await expect(tabs).toHaveText(expectedAfterDelete);
@@ -760,16 +760,16 @@ test("E8-3: page names stay stable and renamed or moved pages keep their order a
   await expect(menuItem(page, /^Move page left/)).toHaveAttribute("aria-disabled", "true");
   await page.keyboard.press("Escape");
 
-  await pageButton(page, 8).click();
+  await pageButton(page, 7).click();
   await runAction(page, /^Move page left/);
-  const expectedAfterMove = ["Overview", "Car now", "Section", "Corner phases", "Balance", "Braking", "Traction", "Page 10", "Late braking"];
+  const expectedAfterMove = ["Overview", "Car now", "Corner phases", "Balance", "Braking", "Traction", "Page 9", "Late braking"];
   await expect(tabs).toHaveText(expectedAfterMove);
-  await expect(pageButton(page, 7)).toHaveAttribute("aria-pressed", "true");
+  await expect(pageButton(page, 6)).toHaveAttribute("aria-pressed", "true");
   await page.reload();
   await expect(tabs).toHaveText(expectedAfterMove);
 
-  await dragTab(page, 8, 5);
-  const expectedAfterDrag = ["Overview", "Car now", "Section", "Corner phases", "Balance", "Late braking", "Braking", "Traction", "Page 10"];
+  await dragTab(page, 7, 4);
+  const expectedAfterDrag = ["Overview", "Car now", "Corner phases", "Balance", "Late braking", "Braking", "Traction", "Page 9"];
   await expect(tabs).toHaveText(expectedAfterDrag);
   await expect.poll(async () => ((await savedPanelLayout(request, KEY)) as Paged).pages?.map((entry) => entry.name ?? entry.preset)).toContain("Late braking");
 
@@ -810,9 +810,9 @@ test("E8-4: a deleted page can be undone from a floating notice and restored fro
   await pageButton(page, 1).click();
   await runAction(page, /^Delete page/);
   await pageButton(page, 2).click();
-  await expect(pageButton(page, 2)).toHaveText("Section");
+  await expect(pageButton(page, 2)).toHaveText("Corner phases");
   await runAction(page, /^Delete page/);
-  await expect(tabs).toHaveText(["Overview", "Car now", "Corner phases", "Balance", "Braking", "Traction"]);
+  await expect(tabs).toHaveText(["Overview", "Car now", "Balance", "Braking", "Traction"]);
   const active = (await activeTab(page).innerText()).trim();
   await runAction(page, /^Restore built-in pages/);
   await expect(tabs).toHaveText(BUILTIN);
@@ -871,14 +871,14 @@ test("E8-6: an empty page offers Add widgets on desktop and the widen-the-window
 
   await runAction(page, /^New page/);
   await finishEdit(page);
-  await expect(tabs).toHaveText([...BUILTIN, "Page 9"]);
+  await expect(tabs).toHaveText([...BUILTIN, "Page 8"]);
   await expect(empty).toBeVisible();
   await page.locator("[data-dock-empty-action]").click();
   await expect(drawer(page)).toBeVisible();
   await page.locator("[data-dock-cancel]").click();
   await expect(drawer(page)).toHaveCount(0);
   await expect(discardPrompt(page)).toHaveCount(0);
-  await expect(tabs).toHaveText([...BUILTIN, "Page 9"]);
+  await expect(tabs).toHaveText([...BUILTIN, "Page 8"]);
   await expect(empty).toBeVisible();
 
   await page.setViewportSize({ width: 700, height: 1000 });
@@ -898,13 +898,13 @@ test("E8-6: an empty page offers Add widgets on desktop and the widen-the-window
   await expect(tabs).toHaveText([...BUILTIN, "Quiet"]);
 
   await runAction(page, /^Move page left/);
-  await expect(tabs).toHaveText([...BUILTIN.slice(0, 7), "Quiet", "Traction"]);
+  await expect(tabs).toHaveText([...BUILTIN.slice(0, 6), "Quiet", "Traction"]);
 
   await pageButton(page, 1).click();
   await runAction(page, /^Delete page/);
-  await expect(tabs).toHaveCount(8);
+  await expect(tabs).toHaveCount(7);
   await runAction(page, /^Restore built-in pages/);
-  await expect(tabs).toHaveText([...BUILTIN.slice(0, 7), "Quiet", "Traction"]);
+  await expect(tabs).toHaveText([...BUILTIN.slice(0, 6), "Quiet", "Traction"]);
   await expect(drawer(page)).toHaveCount(0);
 });
 

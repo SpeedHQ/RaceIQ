@@ -347,7 +347,7 @@ return (
       data-spectate-zoom-indicator=""
       data-snap-zone-end={FOCUS_ZOOM_SNAP_ZONE_END}
       aria-hidden="true"
-      className="absolute left-14 top-1/2 z-30 -translate-y-1/2 rounded-sm border border-app-border bg-app-surface/90 p-2 max-sm:left-16 max-sm:top-44"
+      className="absolute left-14 top-1/2 z-30 -translate-y-1/2 rounded-sm border border-app-border bg-app-surface/90 p-2 max-sm:left-16 max-sm:top-[8.6rem]"
       style={{ display: "none" }}
     >
       <div className="relative h-24 w-1.5 rounded bg-app-border">
@@ -359,7 +359,7 @@ return (
       </div>
     </div>
     {!pair.b && ready && trackRacingLine?.spread && <SpectateLineScore raceLine={trackRacingLine.spread} pair={pair} controller={controller} />}
-    {overviewVisible && <div className="contents max-sm:absolute max-sm:bottom-[calc(var(--spectate-inputs-height,8rem)+1.5rem)] max-sm:left-3 max-sm:right-3 max-sm:z-20 max-sm:block max-sm:max-w-[360px]">{overview}
+    {overviewVisible && <div className="contents max-sm:absolute max-sm:bottom-3 max-sm:left-3 max-sm:right-3 max-sm:z-20 max-sm:block max-sm:max-w-[360px]">{overview}
       <button type="button" aria-label={`${m.common_close()} ${m.spectate_overview()}`} onClick={() => setOverviewVisible(false)}
         className="absolute right-2 top-2 z-[60] flex size-11 items-center justify-center rounded-sm text-app-text focus-visible:outline-2 focus-visible:outline-app-accent sm:hidden">
         <X size={18} aria-hidden="true" />

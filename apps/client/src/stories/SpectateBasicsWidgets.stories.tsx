@@ -64,3 +64,10 @@ export const TiresAndBalanceOnStraight: Story = { args: { widget: "tire-picture"
 export const TiresAndBalanceSingleLap: Story = { args: { widget: "tire-picture", comparing: false } };
 export const CornerCoachNarrow: Story = { args: { narrow: true } };
 export const TiresAndBalanceNarrow: Story = { args: { widget: "tire-picture", narrow: true } };
+export const EnergyBySection: Story = {
+  args: { widget: "energy-sections" },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelectorAll("[data-energy-section]").length).toBeGreaterThan(1);
+  },
+};
+export const EnergyBySectionSingleLap: Story = { args: { widget: "energy-sections", comparing: false } };

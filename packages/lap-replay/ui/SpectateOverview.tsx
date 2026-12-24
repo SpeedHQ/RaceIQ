@@ -240,7 +240,7 @@ const cornerFocusPaths = useMemo(() => {
 }, [cornerFocus.active, cornerFocus.running, distanceOrigin, geometry, maximum, runs]);
 return (
   <section
-    className="group/overview absolute left-3 top-3 z-20 max-h-[calc(100%-1.5rem)] w-[min(360px,calc(100%-1.5rem))] overflow-y-auto rounded-md border border-app-border bg-app-bg/75 p-2.5 text-app-label text-app-text opacity-50 transition-opacity hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100 max-sm:relative max-sm:left-auto max-sm:top-auto max-sm:z-30 max-sm:w-full max-sm:bg-app-bg max-sm:opacity-100 max-sm:w-[calc(100%-1.5rem)]"
+    className="group/overview absolute left-3 top-3 z-20 max-h-[calc(100%-1.5rem)] w-[min(360px,calc(100%-12rem))] @xl/scene:w-[min(360px,calc(100%-1.5rem))] overflow-y-auto rounded-md border border-app-border bg-app-bg/75 p-2.5 text-app-label text-app-text opacity-50 transition-opacity hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100 max-sm:relative max-sm:left-auto max-sm:top-auto max-sm:z-30 max-sm:bg-app-bg max-sm:opacity-100 max-sm:ml-auto max-sm:w-[calc(100%-3.5rem)]"
     aria-label={m.spectate_overview()}
     data-focus-mode={focus.mode}
     data-spectate-overview=""
@@ -251,7 +251,7 @@ return (
   >
     <div className="flex items-center justify-between max-sm:min-h-11 max-sm:pr-11">
       <strong>{m.spectate_overview()}</strong>
-      <span className="text-app-text-secondary max-[600px]:hidden">{m.spectate_select_segment()}</span>
+      <span className="text-app-text-secondary hidden @xl/scene:inline">{m.spectate_select_segment()}</span>
     </div>
     {geometry ? (
       <svg viewBox="0 0 200 108" className="mt-2 block h-48 w-full max-sm:aspect-[200/108] max-sm:h-auto" role="group" aria-label={m.spectate_segment_map()}>

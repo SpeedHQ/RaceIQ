@@ -237,6 +237,10 @@ export interface ReplayMessages {
   spectate_analytics_section_total: (input: { value: string }) => string;
   spectate_live_combined_g: () => string;
   spectate_live_grip_used: () => string;
+  spectate_live_battery: () => string;
+  spectate_widget_energy_sections: () => string;
+  spectate_dock_question_corners_single: () => string;
+  spectate_dock_look_for_corners_single: () => string;
   spectate_live_to_brake_point: () => string;
   spectate_live_to_apex: () => string;
   spectate_live_rpm: () => string;
@@ -279,14 +283,11 @@ export interface ReplayMessages {
   spectate_dock_preset_car: () => string;
   spectate_dock_preset_hybrid: () => string;
   spectate_dock_preset_current: () => string;
-  spectate_dock_preset_segment: () => string;
   spectate_dock_preset_basics: () => string;
   spectate_dock_question_basics: () => string;
   spectate_dock_look_for_basics: () => string;
   spectate_dock_question_current: () => string;
   spectate_dock_look_for_current: () => string;
-  spectate_dock_question_segment: () => string;
-  spectate_dock_look_for_segment: () => string;
   spectate_dock_question_corners: () => string;
   spectate_dock_look_for_corners: () => string;
   spectate_dock_question_car: () => string;
@@ -352,7 +353,6 @@ export interface ReplayMessages {
   spectate_coach_coast_less: (input: { lap: string; time: string }) => string;
   spectate_coach_coast_more: (input: { lap: string; time: string }) => string;
   spectate_coach_no_difference: () => string;
-  spectate_grip_spare: () => string;
   spectate_grip_near: () => string;
   spectate_grip_limit: () => string;
   spectate_gain_biggest: () => string;

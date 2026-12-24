@@ -4,14 +4,14 @@ import { getGame } from "@raceiq/shared/games/registry";
 import { EMPTY_VALUE, formatSignedSeconds } from "@raceiq/shared/core/delta-format";
 import type { AnalysisTelemetryModel } from "@raceiq/shared/games/types";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
-import { balanceColor, tireTempColor } from "@raceiq/scene-3d/vehicle-dynamics";
+import { balanceColor, resolveTireStatuses, tireTempColor } from "@raceiq/scene-3d/vehicle-dynamics";
 import { useMessages, useUnits } from "../host";
 import type { ReplaySession, SpectateController, SpectateSegment, SpectateSnapshot } from "@raceiq/lap-replay-contracts";
 import { combinedG, PEDAL_SCALE, windowIndexAt } from "../spectate-analytics";
 import type { BasicsWidget as BasicsWidgetId } from "./catalog";
 import { ChartArea, LAP_COLORS, LayeredCanvas, ScopeHeading, SINGLE_COLOR, WHEEL_LABELS, WIDGET_ROOT, type Draw } from "./charts";
 import { coachVerdict, type CoachFindingKind } from "./coach";
-import { liveReading, sharedReadings, sharedWindows, type LiveBalance, type LiveReading } from "./readings";
+import { formatEnergy, isSliding, liveReading, sharedReadings, sharedWindows, type LiveBalance, type LiveReading } from "./readings";
 import { readNumber, segmentOffset, segmentSpan, type Values } from "./segment-data";
 
 interface Props { pair: ReplaySession; controller: SpectateController; segments: readonly SpectateSegment[]; snapshot: SpectateSnapshot }
@@ -134,7 +134,7 @@ function GripGauge(props: Props) {
   const { pair } = props;
   const { windows, index, a, b, distanceA, distanceB, cars } = useCursor(props);
   const window = windows[index];
-  const zone = (usage: number) => usage >= GRIP_LIMIT ? m.spectate_grip_limit() : usage >= GRIP_NEAR ? m.spectate_grip_near() : m.spectate_grip_spare();
+  const zone = (usage: number) => usage >= GRIP_LIMIT ? m.spectate_grip_limit() : usage >= GRIP_NEAR ? m.spectate_grip_near() : m.spectate_live_grip_used();
   const curves = useMemo(() => {
     if (!window) return [];
     const span = segmentSpan(window, a.ordered[index] ?? []);
@@ -199,7 +199,7 @@ function GripGauge(props: Props) {
       {cars.map((car) => car.live?.gripUsage == null ? null : <span key={car.side} className="absolute w-[3px] -translate-x-1/2 rounded-full" style={{ left: mark(car.live.gripUsage), background: car.color, ...(pair.b ? (car.side === "a" ? { top: -4, bottom: "50%" } : { top: "50%", bottom: -4 }) : { top: -4, bottom: -4 }) }} />)}
     </div>
     <div aria-hidden className="relative h-4 shrink-0 pt-1 text-app-caption text-app-text-muted">
-      <span className="absolute left-0">{m.spectate_grip_spare()}</span>
+      <span className="absolute left-0 tabular-nums">0%</span>
       <span className="absolute right-0">{m.spectate_grip_limit()}</span>
     </div>
   </>;
@@ -213,7 +213,7 @@ function wheelTemps(values: Readonly<Record<string, unknown>> | undefined, analy
   return Array.isArray(raw) && raw.length >= 4 && raw.slice(0, 4).every((value) => typeof value === "number" && Number.isFinite(value)) ? raw as number[] : null;
 }
 const UNKNOWN_TIRE = "var(--app-border-hover)";
-/** One top-down car per lap: each tire coloured by temperature, the sliding axle outlined, and every tire placed on the game's temperature scale. */
+/** One top-down car per lap: each tire coloured by temperature, sliding tires outlined, and every tire placed on the game's temperature scale. */
 function TirePicture(props: Props) {
   const m = useMessages();
   const units = useUnits(props.pair.gameId);
@@ -239,8 +239,7 @@ function TirePicture(props: Props) {
     {cars.map((car) => {
       const temps = wheelTemps(car.values, analysis);
       const balance = car.live?.balance ?? null;
-      // Understeer is the front axle sliding and oversteer the rear.
-      const sliding = (wheel: number) => (balance === "understeer" && wheel < 2) || (balance === "oversteer" && wheel >= 2);
+      const statuses = car.values ? resolveTireStatuses({ values: car.values }, analysis) : [];
       return <div key={car.side} data-basics-car={car.side} className="flex min-w-0 flex-1 flex-col">
         {car.label && <span className="shrink-0 text-center text-app-caption font-bold tracking-[0.06em]" style={{ color: car.color }}>{car.label}</span>}
         <span className="sr-only" data-basics-value="tire-summary">{summary(car.label, temps, balance)}</span>
@@ -250,7 +249,7 @@ function TirePicture(props: Props) {
           <path d="M90 62h20M88 122h24" stroke="var(--app-border-hover)" strokeWidth="1.5" />
           {TIRES.map((tire, wheel) => <g key={wheel}>
             <rect x={tire.x} y={tire.y} width="20" height="36" rx="5" fill={temps ? tireTempColor(temps[wheel]!, thresholds) : UNKNOWN_TIRE} />
-            {sliding(wheel) && <rect x={tire.x - 4} y={tire.y - 4} width="28" height="44" rx="8" fill="none" stroke="var(--app-text)" strokeWidth="1.5" strokeDasharray="3 3" />}
+            {isSliding(statuses[wheel]) && <rect x={tire.x - 4} y={tire.y - 4} width="28" height="44" rx="8" fill="none" stroke="var(--app-text)" strokeWidth="1.5" strokeDasharray="3 3" />}
             {temps && <text x={tire.left ? tire.x - 9 : tire.x + 29} y={tire.y + 24} textAnchor={tire.left ? "end" : "start"} fontSize="17" fontWeight="600" fill="var(--app-text)" style={{ fontVariantNumeric: "tabular-nums" }}>{Math.round(units.temp(temps[wheel]!))}°</text>}
           </g>)}
         </svg>
@@ -276,7 +275,7 @@ const FINDINGS: Record<CoachFindingKind, { color: string; icon: LucideIcon }> = 
   "throttle-sooner": { color: "var(--ch-throttle)", icon: Zap }, "throttle-later": { color: "var(--ch-throttle)", icon: Zap },
   "coast-less": { color: "var(--app-text-muted)", icon: Wind }, "coast-more": { color: "var(--app-text-muted)", icon: Wind },
 };
-/** Which lap is faster through the section and what it did differently, biggest claim first, each with both laps' numbers. */
+/** Which lap is faster through the section and what it did differently, the largest advantage first, each with both laps' numbers. */
 function Coach(props: Props) {
   const m = useMessages();
   const units = useUnits(props.pair.gameId);
@@ -373,8 +372,37 @@ function GainLoss(props: Props) {
   </>;
 }
 
+/** Energy each lap deployed in every section, in lap order, so deployment can be matched to the straights. */
+function EnergySections(props: Props) {
+  const m = useMessages();
+  const { windows, index, a, b } = useCursor(props);
+  const laps = b ? [{ side: "a", lap: a, color: LAP_COLORS.a }, { side: "b", lap: b, color: LAP_COLORS.b }] as const : [{ side: "a", lap: a, color: SINGLE_COLOR }] as const;
+  const sections = windows.flatMap((window, at) => Number.isFinite(window.start)
+    ? [{ at, name: window.name || m.label_lap(), start: window.start, deployed: laps.map(({ lap }) => lap.stats[at]?.ers?.deployed ?? null) }]
+    : []);
+  const reach = Math.max(0, ...sections.flatMap((section) => section.deployed.map((value) => value ?? 0)));
+  if (reach <= 0) return <p role="status" className="text-app-text-muted">{m.spectate_dock_no_data()}</p>;
+  const text = (value: number | null) => value === null ? EMPTY_VALUE : formatEnergy(value);
+  const current = sections.find((section) => section.at === index);
+  return <>
+    <div className="flex shrink-0 justify-between gap-2 pb-1 text-app-caption tabular-nums text-app-text-muted"><span>{m.analyse_deployed()}</span><span>{formatEnergy(reach)}</span></div>
+    <div className="flex min-h-14 flex-1 gap-0.5 border-b border-app-border" data-energy-strip="">
+      {sections.map((section) => <button key={section.at} type="button" data-energy-section={section.at} title={section.name}
+        aria-label={m.spectate_basics_section_label({ name: section.name, delta: section.deployed.map((value, lap) => `${b ? `${lap ? "B" : "A"} ` : ""}${text(value)}`).join(", ") })}
+        onClick={() => props.controller.seekDistance(section.start - a.origin)}
+        className={`flex min-w-0 flex-1 cursor-pointer items-end gap-px rounded-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-app-accent ${section.at === index ? "bg-app-surface-hover outline outline-1 outline-app-border-hover" : "hover:bg-app-surface-hover"}`}>
+        {section.deployed.map((value, lap) => <span key={lap} aria-hidden className="min-w-0 flex-1 rounded-t-[2px]" style={{ height: `${(value ?? 0) / reach * 100}%`, background: laps[lap]!.color, opacity: section.at === index ? 1 : 0.65 }} />)}
+      </button>)}
+    </div>
+    <div className="flex min-h-8 shrink-0 items-baseline justify-between gap-2 pt-2.5">
+      <span className="truncate text-app-text-secondary">{current?.name ?? m.spectate_analytics_outside()}</span>
+      <span className="flex shrink-0 gap-3 font-semibold tabular-nums">{laps.map(({ side, color }, lap) => <span key={side} data-basics-value={`deployed-${side}`} style={{ color }}>{text(current?.deployed[lap] ?? null)}</span>)}</span>
+    </div>
+  </>;
+}
+
 const BASICS_COMPONENTS: Record<BasicsWidgetId, (props: Props) => ReactNode> = {
-  pedals: Pedals, coach: Coach, "grip-gauge": GripGauge, "tire-picture": TirePicture, "gain-loss": GainLoss,
+  pedals: Pedals, coach: Coach, "grip-gauge": GripGauge, "tire-picture": TirePicture, "gain-loss": GainLoss, "energy-sections": EnergySections,
 };
 /** Picture-first widgets for a quick read; each shows values the current-packet and section-stat widgets already compute. */
 export function BasicsWidget({ widget, ...props }: Props & { widget: BasicsWidgetId }) {

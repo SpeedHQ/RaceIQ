@@ -219,7 +219,7 @@ Contract: [revision 3](spectate-dock-edit-contract.md#revision-3-default-pages-p
   |tires|`tire.temperature.surface.representative`|
 
   `SpectateView` passes only available widgets to the workspace.
-- **U-T17 — presets per game:** `SpectateView` holds a table keyed by game id. Every game gets Corners and Car, and F1 25 also gets Hybrid (ERS, delta, throttle, shifts). Each preset's docked list is filtered by U-T16.
+- **U-T17 — presets per game:** `SpectateView` holds a table keyed by game id. Every game gets the D6 default list; F1 25 also gets Hybrid (ERS, deployment by section, delta, throttle, gear and RPM). Each preset's docked list is filtered by U-T16.
 - **U-T18 — hidden presets** (D13): the workspace page strip and Alt+number list only page 1, user pages, and pages whose preset is in the current game's list. Page indexes in the saved layout don't change.
 
 ### Acceptance criteria
@@ -302,7 +302,7 @@ UI only. The saved layout shape and the [contract](spectate-dock-edit-contract.m
 
 ### Tests
 
-`dock-edit` covers AC29 (page strip), AC30 (segment points vs live inputs while seeking) and AC32 (catalog). `dock-widgets.test.ts` covers AC31, segment membership, time-weighted histograms, recording gaps and offset wrap. Storybook adds `CurrentPage`, `SegmentPage` and `CatalogCategories`.
+`dock-edit` covers AC29 (page strip), AC30 (segment points vs live inputs while seeking) and AC32 (catalog). `dock-widgets.test.ts` covers AC31, segment membership, time-weighted histograms, recording gaps and offset wrap. Storybook adds `CurrentPage`, `SectionPlotPage` and `CatalogCategories`.
 
 ## Revision 8: page management and edit drawer
 

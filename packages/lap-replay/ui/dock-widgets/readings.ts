@@ -1,4 +1,5 @@
 import type { AnalysisTelemetryMetric } from "@raceiq/shared/games/types";
+import type { TireState } from "@raceiq/scene-3d/vehicle-dynamics";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { getGame } from "@raceiq/shared/games/registry";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
@@ -226,3 +227,10 @@ export function liveReading(analytics: LapReadings, index: number, distance: num
     toApex,
   };
 }
+
+const SLIDING_STATES: Partial<Record<TireState["label"], true>> = { LOCK: true, SPIN: true, SLIDE: true };
+/** A wheel whose recorded slip is past its grip: locked, spinning or sliding sideways. */
+export const isSliding = (state: TireState | null | undefined): boolean => !!state && SLIDING_STATES[state.label] === true;
+
+/** Energy in joules as kJ, or MJ from one million. */
+export const formatEnergy = (value: number): string => Math.abs(value) >= 1_000_000 ? `${(value / 1_000_000).toFixed(2)} MJ` : `${Math.round(value / 1000)} kJ`;

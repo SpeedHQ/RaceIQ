@@ -20,7 +20,7 @@ test("Replay Data panel shows no analysis widgets; the Corners page analyses the
   await expect(page.locator("section#replay-data-panel")).toBeVisible();
   await expect(page.locator("section#replay-data-panel [data-spectate-analytics]")).toHaveCount(0);
 
-  await page.keyboard.press("Alt+5");
+  await page.keyboard.press("Alt+3");
   const apex = page.locator("section#replay-analytics-apex [data-spectate-analytics]");
   await expect(apex).toBeVisible();
   await expect(apex.locator("[data-analytics-legend]")).toHaveCount(0);
@@ -29,7 +29,6 @@ test("Replay Data panel shows no analysis widgets; the Corners page analyses the
   await expect.poll(() => apex.getAttribute("data-analytics-window")).not.toBe("");
   const first = await apex.getAttribute("data-analytics-window");
   await expect(apex.locator("[data-analytics-row='min-speed'] [data-analytics-value='a']")).toHaveText(/\d+ (km\/h|mph)/);
-  await expect(page.locator("section#replay-analytics-throttle [data-analytics-row='partial'] [data-analytics-value='a']")).not.toHaveText("—");
 
   await seekTo(page, 0.75);
   await expect.poll(() => apex.getAttribute("data-analytics-window")).not.toBe(first);
@@ -42,7 +41,7 @@ test("Spectate Data panel shows no analysis widgets; the Corners page compares b
   await expect(page.locator("section#spectate-data-panel")).toBeVisible();
   await expect(page.locator("section#spectate-data-panel [data-spectate-analytics]")).toHaveCount(0);
 
-  await page.keyboard.press("Alt+5");
+  await page.keyboard.press("Alt+4");
   const apex = page.locator("section#spectate-analytics-apex [data-spectate-analytics]");
   await expect(apex).toBeVisible();
   await expect(apex.locator("[data-analytics-legend]")).toContainText("A − B");
@@ -54,7 +53,7 @@ test("Spectate Data panel shows no analysis widgets; the Corners page compares b
   await expect(minimum.nth(0)).not.toHaveText("—");
   await expect(minimum.nth(1)).not.toHaveText("—");
   await expect(minimum.nth(2)).toHaveText(/^[+-]?\d+ (km\/h|mph)$/);
-  await expect(page.locator("section#spectate-analytics-delta [data-analytics-row='window'] [data-analytics-value]")).toHaveText(/^[+\u2212]?\d+\.\d{3} s$/);
+  await expect(page.locator("section#spectate-analytics-phases [data-analytics-row='exit'] [data-analytics-value]").nth(2)).toHaveText(/^[+\u2212]?\d+\.\d{3} s$/);
 });
 
 test("Basics page docks its widgets under one section header and follows the cursor", async ({ page, request }) => {
@@ -63,7 +62,7 @@ test("Basics page docks its widgets under one section header and follows the cur
   await page.goto(`/fm23/compare?${compareQuery(pair)}&view=spectate`);
   await expect(page.locator("[data-spectate-workspace]")).toBeVisible();
   await page.getByRole("button", { name: "Time loss", exact: true }).click();
-  for (const widget of ["coach", "pedals", "gain-loss", "grip-gauge", "tire-picture"]) await expect(page.locator(`[data-dock-basics-widget="${widget}"]`)).toBeVisible();
+  for (const widget of ["coach", "pedals", "gain-loss", "grip-gauge"]) await expect(page.locator(`[data-dock-basics-widget="${widget}"]`)).toBeVisible();
 
   const scope = page.locator("[data-dock-scope]");
   const current = page.locator("[data-gain-loss-row='current']");

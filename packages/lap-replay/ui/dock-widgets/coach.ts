@@ -12,6 +12,7 @@ export interface CoachVerdict {
   faster: "a" | "b" | null;
   /** Seconds the faster lap gained in the section. */
   gap: number | null;
+  /** Differences that explain the gain come first, then the ones that cost time; larger multiples of the noise threshold lead each group. */
   findings: CoachFinding[];
 }
 
@@ -27,14 +28,15 @@ export function coachVerdict(a: WindowStats | undefined, b: WindowStats | undefi
   const difference = Math.round((timeA - timeB) * 1000) / 1000;
   if (difference === 0) return { faster: null, gap: 0, findings: [] };
   const [fast, slow] = difference < 0 ? [a, b] : [b, a];
-  const findings: CoachFinding[] = [];
+  const ranked: { finding: CoachFinding; helped: boolean; size: number }[] = [];
   const add = (delta: number | null, minimum: number, positive: CoachFindingKind, negative: CoachFindingKind) => {
-    if (delta !== null && Math.abs(delta) >= minimum) findings.push({ kind: delta > 0 ? positive : negative, amount: Math.abs(delta) });
+    if (delta !== null && Math.abs(delta) >= minimum) ranked.push({ finding: { kind: delta > 0 ? positive : negative, amount: Math.abs(delta) }, helped: delta > 0, size: Math.abs(delta) / minimum });
   };
   add(fast.braking && slow.braking ? fast.braking.point - slow.braking.point : null, MIN_BRAKE_POINT_M, "brake-later", "brake-earlier");
   add(fast.apex && slow.apex ? fast.apex.speed - slow.apex.speed : null, MIN_APEX_SPEED_MS, "apex-faster", "apex-slower");
   const pickupFast = fast.throttle?.pickup ?? null, pickupSlow = slow.throttle?.pickup ?? null;
   add(pickupFast !== null && pickupSlow !== null ? pickupSlow - pickupFast : null, MIN_SECONDS, "throttle-sooner", "throttle-later");
   add(fast.coasting && slow.coasting ? slow.coasting.time - fast.coasting.time : null, MIN_SECONDS, "coast-less", "coast-more");
-  return { faster: difference < 0 ? "a" : "b", gap: Math.abs(difference), findings };
+  ranked.sort((x, y) => Number(y.helped) - Number(x.helped) || y.size - x.size);
+  return { faster: difference < 0 ? "a" : "b", gap: Math.abs(difference), findings: ranked.map(({ finding }) => finding) };
 }

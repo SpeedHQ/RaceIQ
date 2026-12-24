@@ -90,7 +90,7 @@ C5–C8 are checked by scenarios E3 and E4 in the [UI plan](spectate-dock-edit-u
 
 ## Revision 3: default pages per game
 
-- **D6 (revised):** when `pages` is absent, the preset pages come from the current game's default list: Corners and Car for every game, plus Hybrid for F1 25. Each preset docks only the widgets this session's laps can show.
+- **D6 (revised):** when `pages` is absent, the preset pages come from the current game's default list: `basics` (two laps only), `current`, `corners`, `car`, `braking` and `traction` for every game, plus `hybrid` for F1 25. The former `segment` preset is retired; saved copies of it stay, and D13 hides a saved built-in one. A Compare layout that was never saved starts on `basics`. Each preset docks only the widgets this session's laps can show.
 - **D13 — presets the game doesn't define:** a saved page whose `preset` isn't in the current game's default list is hidden from the page strip and from Alt+number, but stays in `pages` when the layout is saved. Pages without a preset (user pages) show in every game. A layout first saved in one game keeps that game's preset pages; another game's missing presets are not added afterwards.
 - **D14 — widget availability:** a widget is available only when this session's laps record its channels (see the UI plan, revision 3). Unavailable widgets are hidden from the catalog and from pages, and stay in saved `docked` lists (D2).
 

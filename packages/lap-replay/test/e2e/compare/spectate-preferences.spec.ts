@@ -9,7 +9,7 @@ const heldF1SceneMesh = `${fakeF1SceneBase}/mesh/0`;
 
 const TELEMETRY = "spectate-telemetry-panel", CAR = "spectate-2d-panel", DATA = "spectate-data-panel", INSIGHTS = "spectate-insights-panel", AI = "spectate-ai-panel";
 const LAYOUT_URL = "/api/settings/panel-layouts/spectate-panel-width";
-const KNOWN_PRESETS = ["classic", "basics", "current", "segment", "corners", "car", "braking", "traction", "hybrid"];
+const KNOWN_PRESETS = ["classic", "basics", "current", "corners", "car", "braking", "traction", "hybrid"];
 
 test.beforeEach(({ request }) => resetPanelLayouts(request));
 test.afterEach(({ request }) => resetPanelLayouts(request));

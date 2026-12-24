@@ -290,24 +290,9 @@ function interpolate(grid: readonly number[], values: readonly number[], distanc
   return left + ((right - left) * (distance - grid[lo - 1]!)) / (grid[lo]! - grid[lo - 1]!);
 }
 
-/**
- * A − B delta movement, so negative values mean A gained. `distance` and the grid are replay
- * progress; `origin` converts the window's circuit distances into that space. `rate` covers the
- * last 100 m before the cursor; `window` covers the whole current window.
- */
-export function deltaMovement(grid: readonly number[], values: readonly number[], distance: number | null, window: AnalyticsWindow | undefined, origin: number): { rate: number | null; window: number | null } {
-  if (distance === null || !Number.isFinite(distance) || !grid.length) return { rate: null, window: null };
+/** A − B time change over the last 100 m of replay progress before `distance`; negative means A gained. */
+export function deltaRate(grid: readonly number[], values: readonly number[], distance: number | null): number | null {
+  if (distance === null || !Number.isFinite(distance)) return null;
   const now = interpolate(grid, values, distance), before = interpolate(grid, values, distance - DELTA_RATE_WINDOW_M);
-  const rate = now !== null && before !== null ? now - before : null;
-  const first = grid[0]!, last = grid.at(-1)!;
-  const clamp = (value: number) => Math.min(last, Math.max(first, value));
-  const change = (from: number, to: number) => {
-    const start = interpolate(grid, values, clamp(from)), end = interpolate(grid, values, clamp(to));
-    return start !== null && end !== null ? end - start : null;
-  };
-  if (!window || !Number.isFinite(window.start)) return { rate, window: change(first, last) };
-  const start = window.start - origin, end = window.end - origin;
-  if (end >= start) return { rate, window: change(start, end) };
-  const tail = change(start, last), head = change(first, end);
-  return { rate, window: tail !== null && head !== null ? tail + head : null };
+  return now !== null && before !== null ? now - before : null;
 }

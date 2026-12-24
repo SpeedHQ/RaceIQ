@@ -17,7 +17,7 @@ for (const gameId of ["fm-2023", "f1-2025"] as const) {
       const settings = await response.json();
       await route.fulfill({ response, json: { ...settings, renderFpsCap: 20 } });
     });
-    expect((await request.put("/api/settings/panel-layouts/spectate-panel-width", { data: { widths: {}, railWidth: null, docked: [], order: [], knownPresets: ["classic", "basics", "current", "segment", "corners", "car", "braking", "traction", "hybrid"], pages: [], activePage: 0 } })).ok()).toBe(true);
+    expect((await request.put("/api/settings/panel-layouts/spectate-panel-width", { data: { widths: {}, railWidth: null, docked: [], order: [], knownPresets: ["classic", "basics", "current", "corners", "car", "braking", "traction", "hybrid"], pages: [], activePage: 0 } })).ok()).toBe(true);
     const pair = await getDistinctPair(request, gameId);
     const prefix = gameId === "fm-2023" ? "fm23" : "f125";
     await page.goto(`/${prefix}/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });

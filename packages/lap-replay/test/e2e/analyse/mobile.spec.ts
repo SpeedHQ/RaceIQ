@@ -15,7 +15,7 @@ for (const [gameId, prefix] of [["fm-2023", "fm23"], ["f1-2025", "f125"]] as con
       docked: [dataId, telemetryId],
       order: [dataId, telemetryId],
       // The premade pages were already offered, so this layout keeps exactly the pages it saved.
-      knownPresets: ["classic", "basics", "current", "segment", "corners", "car", "braking", "traction", "hybrid", "racing-line"],
+      knownPresets: ["classic", "basics", "current", "corners", "car", "braking", "traction", "hybrid", "racing-line"],
       pages: [{ widths: {}, railWidth: null, docked: [segmentsId], order: [segmentsId] }],
     };
     expect((await request.put("/api/settings/panel-layouts/replay-panel-width", { data: seeded })).ok()).toBe(true);
@@ -28,7 +28,9 @@ for (const [gameId, prefix] of [["fm-2023", "fm23"], ["f1-2025", "f125"]] as con
     const dash = workspace.getByRole("region", { name: "Inputs", exact: true });
     const overview = workspace.getByRole("region", { name: "Circuit overview", exact: true });
     await expect(overview).toHaveCSS("opacity", "1");
-    expect((await overview.boundingBox())!.width).toBeGreaterThan(280);
+    const [overviewBox, toolbarBox] = await Promise.all([overview.boundingBox(), scene.getByRole("toolbar").first().boundingBox()]);
+    expect(overviewBox!.x, "the circuit overview must not cover the toolbar").toBeGreaterThanOrEqual(toolbarBox!.x + toolbarBox!.width);
+    expect(overviewBox!.width).toBeGreaterThan(220);
     const marker = overview.locator('[data-seek-distance]').nth(1);
     const distance = Number(await marker.getAttribute("data-seek-distance"));
     await marker.focus();

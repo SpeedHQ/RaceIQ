@@ -9,6 +9,7 @@ import type { ReplaySession, SpectateLap, SpectateReading, SpectateSnapshot } fr
 import { resolveLapSuspension, type LapSuspension } from "../replay-suspension";
 import { EMPTY_VALUE } from "@raceiq/shared/core/delta-format";
 import { LAP_COLORS, SINGLE_COLOR, WHEEL_LABELS } from "./charts";
+import { isSliding } from "./readings";
 
 interface Props { pair: ReplaySession; snapshot: SpectateSnapshot }
 type Side = "a" | "b";
@@ -25,7 +26,6 @@ const TIRES = [
   { x: 148, y: 128, springX: 198, armFrom: 189, armTo: 168 },
 ] as const;
 const UNKNOWN = "var(--app-border-hover)";
-const SLIDING: Partial<Record<TireState["label"], true>> = { LOCK: true, SPIN: true, SLIDE: true };
 
 interface LapSwing { suspension: LapSuspension; swing: number | null }
 const swingByLap = new WeakMap<SpectateLap, LapSwing>();
@@ -134,7 +134,7 @@ interface TireProps { wheel: number; status: TireState | null; temp: number | nu
 /** A tire colored by temperature and outlined while it locks, spins or slides. */
 function Tire({ wheel, status, temp, tireColor }: TireProps) {
   const { x, y } = TIRES[wheel]!;
-  const slip = status !== null && SLIDING[status.label] ? status : null;
+  const slip = isSliding(status) ? status : null;
   return <>
     <rect x={x} y={y} width="20" height="36" rx="5" fill={temp === null ? UNKNOWN : tireColor(temp)} />
     {slip && <rect x={x - 4} y={y - 4} width="28" height="44" rx="8" fill="none" stroke={slip.color} strokeWidth="2" strokeDasharray="4 3" />}
@@ -148,7 +148,7 @@ function WheelReadout({ wheel, state, formatTemp, bumpLabel, slipText }: Readout
   const left = wheel % 2 === 0;
   const temp = state.temps?.[wheel] ?? null;
   const status = state.statuses[wheel] ?? null;
-  const slip = status !== null && SLIDING[status.label] ? status : null;
+  const slip = isSliding(status) ? status : null;
   const heave = state.heaveMm[wheel] ?? null;
   const bump = state.bumpStop[wheel]!;
   return <div className={`absolute inset-x-0 flex -translate-y-1/2 flex-col gap-0.5 text-[11px] leading-[13px] ${left ? "items-end pr-1 text-right" : "items-start pl-1 text-left"}`} style={{ top: wheel < 2 ? "35%" : "73%", fontVariantNumeric: "tabular-nums" }}>

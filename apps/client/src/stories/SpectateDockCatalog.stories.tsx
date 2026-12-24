@@ -325,12 +325,11 @@ export const CurrentPage: Story = {
   },
 };
 
-export const SegmentPage: Story = {
+export const SectionPlotPage: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Section" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Balance" }));
     await expect(await canvas.findByRole("region", { name: /^G-G plot/ })).toBeVisible();
     await expect(canvasElement.querySelector("section#spectate-segment-gg [data-segment-points]")?.getAttribute("data-segment-points")).not.toBe("0");
-    await expect(canvasElement.querySelector("section#spectate-segment-histograms [data-histogram=\"throttle\"]")).not.toBeNull();
   },
 };
 

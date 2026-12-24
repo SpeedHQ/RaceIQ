@@ -7,7 +7,7 @@ import { decodeSemanticLapTelemetry, packSemanticLapTelemetry, SEMANTIC_REPLAY_M
 import { resetPanelLayouts } from "../../support/panel-layouts";
 import { actionsMenu, discardEdit, finishEdit, startEdit } from "../../support/dock-actions";
 
-const KNOWN_PRESETS = ["classic", "basics", "current", "segment", "corners", "car", "braking", "traction", "hybrid", "racing-line"];
+const KNOWN_PRESETS = ["classic", "basics", "current", "corners", "car", "braking", "traction", "hybrid", "racing-line"];
 const seededLayout = (docked: string[]) => ({ widths: {}, railWidth: null, docked, order: docked, knownPresets: KNOWN_PRESETS, pages: [], activePage: 0 });
 
 test.beforeEach(({ request }) => resetPanelLayouts(request));
