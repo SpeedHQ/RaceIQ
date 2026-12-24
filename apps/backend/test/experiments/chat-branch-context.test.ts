@@ -14,6 +14,7 @@ import { deleteChatLineage, getChatMemory, saveAssistantChatMessage, tuneSession
 import { finishRun, getActiveRun } from "@raceiq/assistant/ai/chat-run-registry";
 import type { ExperimentChatBranchContext } from "../../src/experiments/chat-branch-context";
 import { sessionAgentForFocus } from "../../src/ai/agents";
+import { VOICE_REPLY_INSTRUCTION } from "@raceiq/assistant/ai/chat-stream-options";
 import * as settingsModule from "@raceiq/runtime-config/settings";
 
 const sessionIds: number[] = [];
@@ -180,6 +181,47 @@ describe("experiment chat branch context", () => {
       release();
       await first;
       workflowSpy.mockRestore();
+    }
+  });
+
+  test("adds the spoken-style instruction only for voice turns and never stores it", async () => {
+    const sessionId = await createSession("chat-voice");
+    const head = await createExperimentVersion({ experimentId: sessionId, version: 1, label: "voice-head", parentVersionId: null });
+    await setSessionHead(sessionId, head);
+    const threadId = tuneSessionThreadId(sessionId);
+    const settingsSpy = spyOn(settingsModule, "loadSettings").mockReturnValue({
+      ...settingsModule.loadSettings(), chatProvider: "openai-compatible", chatModel: "fake", localEndpoint: "http://127.0.0.1:1234/v1",
+    });
+    const workflowSpy = spyOn(setupEngineerTurnWorkflow, "createRun").mockResolvedValue({
+      start: async () => ({ status: "success", result: { context: "Controlled prerequisite context" } }),
+    } as never);
+    const requests: string[] = [];
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (_input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push(String(init?.body));
+      const chunk = (delta: Record<string, unknown>, finish: string | null) =>
+        `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "fake", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+      return new Response(`${chunk({ role: "assistant", content: "Raise the wing." }, null)}${chunk({}, "stop")}data: [DONE]\n\n`,
+        { headers: { "Content-Type": "text/event-stream" } });
+    }) as typeof fetch);
+    const app = new Hono().route("/", tuneChatRoutes);
+    try {
+      for (const voice of [undefined, false, true]) {
+        const before = requests.length;
+        const response = await app.request(`/api/experiments/${sessionId}/chat`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ headVersionId: head, messages: [{ id: `voice-${voice}-${sessionId}`, role: "user", parts: [{ type: "text", text: "Too much oversteer." }] }], ...(voice === undefined ? {} : { voice }) }),
+        });
+        expect(response.status).toBe(200);
+        await response.text();
+        expect(requests.slice(before).some((body) => body.includes(VOICE_REPLY_INSTRUCTION))).toBe(voice === true);
+      }
+      const stored = JSON.stringify((await getChatMemory().recall({ threadId })).messages);
+      expect(stored).toContain("Too much oversteer.");
+      expect(stored).not.toContain(VOICE_REPLY_INSTRUCTION);
+    } finally {
+      fetchSpy.mockRestore();
+      workflowSpy.mockRestore();
+      settingsSpy.mockRestore();
     }
   });
 

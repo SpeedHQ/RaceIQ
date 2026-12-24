@@ -14,6 +14,7 @@ import type { OpenAiReasoningLevel } from "@raceiq/shared/integrations/ai/openai
 import type { ChatGptConnectResult, ChatGptSignOutResult, ChatGptSubscriptionState } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import type { IRacingCaptureStatus } from "@raceiq/shared/integrations/iracing-capture";
 import type { RecordingFrequencyHz } from "@raceiq/shared/platform/runtime/recording-frequency";
+import type { VoiceChatMode } from "@raceiq/shared/platform/voice-chat/protocol";
 import type { TireThresholdOverrides } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { OpponentRemovalPreview, OpponentRemovalRequest, OpponentRemovalStatus } from "@raceiq/shared/racing/sessions/opponent-removal";
 import type { SessionCleanupRequest, SessionCleanupResult } from "@raceiq/shared/racing/sessions/cleanup";
@@ -39,6 +40,8 @@ export interface DisplaySettings {
   chatThinkingBudget: number | null;
   chatReasoningLevel: OpenAiReasoningLevel;
   chatSubscriptionReasoningLevel: OpenAiReasoningLevel | null;
+  /** Voice mode of the in-app AI chats: the last one the user chose. Not for Race Engineer radio. */
+  aiChatVoiceMode: VoiceChatMode;
   autoTuneProvider: AiProvider | "";
   autoTuneModel: string;
   localEndpoint: string;

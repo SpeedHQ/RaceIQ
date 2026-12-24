@@ -14,7 +14,7 @@ import { agentToolRegistry, type SetupEngineerToolInput, type ExtraTools } from 
 import { Agent } from "@mastra/core/agent";
 
 import { aiLanguageInstruction } from "@raceiq/shared/integrations/ai/language";
-import { TRACK_GUIDE_PROMPT, ADJUSTMENT_FORMAT_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
+import { CHAT_TONE_PROMPT, TRACK_GUIDE_PROMPT, ADJUSTMENT_FORMAT_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
 import { getChatMemory } from "@raceiq/assistant/ai/chat-agent";
 import { getChatTurnContext } from "@raceiq/assistant/ai/chat-message-context";
 import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
@@ -102,7 +102,7 @@ export function createSetupEngineerAgent(setupEngineerTools: SetupEngineerToolIn
     defaultOptions: DEEPSEEK_AGENT_DEFAULTS,
   id: "setup-engineer",
   name: "Setup Engineer",
-  instructions: ({ requestContext }) => `${SETUP_ENGINEER_INSTRUCTIONS}${TRACK_GUIDE_PROMPT}${ADJUSTMENT_FORMAT_PROMPT}${aiLanguageInstruction(loadSettings().language)}\n\n${getChatTurnContext(requestContext)}`,
+  instructions: ({ requestContext }) => `${SETUP_ENGINEER_INSTRUCTIONS}${TRACK_GUIDE_PROMPT}${ADJUSTMENT_FORMAT_PROMPT}${CHAT_TONE_PROMPT}${aiLanguageInstruction(loadSettings().language)}\n\n${getChatTurnContext(requestContext)}`,
   model: ({ requestContext }) => getModel("chat", requestContext),
   // All setup tools stay callable. Read tools provide a direct fallback when
   // deterministic prerequisite context is absent or stale; mutation tools

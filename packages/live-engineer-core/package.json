@@ -26,6 +26,7 @@
     "./race-engineer/strategy-events": "./src/race-engineer/strategy-events.ts",
     "./audio-installation": "./src/audio-installation.ts",
     "./audio-package": "./src/audio-package.ts",
+    "./callout-locales": "./src/callout-locales/index.ts",
     "./engine-package": "./src/engine-package.ts",
     "./live-engineer-renderer": "./src/live-engineer-renderer.ts",
     "./live-engineer-replay": "./src/live-engineer-replay.ts",

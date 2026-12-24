@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { AnalystModelOutputSchema } from "@raceiq/game-sdk/ai/output-schema";
 import { InputsCompareSchema } from "@raceiq/assistant/ai/inputs-compare-prompt";
 import { getAnalystJsonSchema, renderAnalystSchemaForPrompt } from "@raceiq/game-sdk/ai/schemas";
-import { CORNER_ACTIONS_PROMPT, CHAT_CORNER_ACTIONS_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
+import { CORNER_ACTIONS_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
 
 const action = (overrides: Record<string, unknown> = {}) => ({
   id: "a1",
@@ -51,10 +51,8 @@ describe("corner action structured output", () => {
     expect(JSON.stringify(getAnalystJsonSchema())).toContain('"actions"');
   });
 
-  test("prompt snippets name the action fields and chat tool", () => {
+  test("the report prompt names the action fields", () => {
     expect(CORNER_ACTIONS_PROMPT).toContain("path");
     expect(CORNER_ACTIONS_PROMPT).toContain("span");
-    expect(CHAT_CORNER_ACTIONS_PROMPT).toContain("corner_actions");
-    expect(CHAT_CORNER_ACTIONS_PROMPT).toContain("span");
   });
 });

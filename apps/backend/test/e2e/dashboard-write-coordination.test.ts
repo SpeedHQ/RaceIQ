@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import Database from "libsql";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -62,10 +62,11 @@ beforeAll(async () => {
 }, 180_000);
 afterAll(() => { if (fixtureDirectory) rmSync(fixtureDirectory, { recursive: true, force: true }); });
 
+type PausedStage = "dashboard" | "replay-stale";
 interface Backend {
   api(path: string, init?: RequestInit): Promise<Response>;
   ready(waitForDashboard?: boolean): Promise<void>;
-  stage(): Promise<{ type: "stageEntered"; stage: "dashboard"; eventId: number }>;
+  stage(): Promise<{ type: "stageEntered"; stage: PausedStage; eventId: number }>;
   releaseStage(stage: { eventId: number }): Promise<void>;
   pause(type: Publication["type"], sessionId?: number): Promise<void>;
   next(type: Publication["type"]): Promise<Publication>;
@@ -83,7 +84,7 @@ interface Backend {
   stop(): Promise<void>;
 }
 
-function startBackend(dataDir: string, pauseDashboard = false): Backend {
+function startBackend(dataDir: string, pausedStage?: PausedStage): Backend {
   const child = Bun.spawn([process.execPath, "--eval", `
     import { MessageChannel } from "node:worker_threads";
     import { bootServer } from "./apps/backend/src/runtime/boot";
@@ -93,7 +94,7 @@ function startBackend(dataDir: string, pauseDashboard = false): Backend {
     import { prepareDashboardPublicationCandidate, publishDashboardSession } from "./packages/backend-core/db/dashboard-summary-queries";
     const { port1, port2 } = new MessageChannel();
     const events = [], waiters = [];
-    let selected = null, selectedSession = null, selectedStage = process.env.RACEIQ_E2E_PAUSE_DASHBOARD === "true" ? "dashboard" : null, permitRelease = null, permitTask = null;
+    let selected = null, selectedSession = null, selectedStage = process.env.RACEIQ_E2E_PAUSE_STAGE || null, permitRelease = null, permitTask = null;
     const matches = (event, type, operation) => event.type === type && (!operation || (type === "stageEntered" ? event.stage === operation : event.operation === operation));
     port2.on("message", (event) => {
       if (event.eventId && (event.type === "stageEntered" ? event.stage !== selectedStage : event.type !== selected || (selectedSession !== null && event.sessionId !== selectedSession))) {
@@ -144,7 +145,7 @@ function startBackend(dataDir: string, pauseDashboard = false): Backend {
     } });
     const server = await bootServer({ httpPort:0, udpPort:0, recordingGameId:null, testDependencies:{ workerPort:port1 } });
     console.log("[W-E2E] READY " + server.httpServer.port + " " + control.port);
-  `], { cwd: ROOT, env: { ...process.env, DATA_DIR: dataDir, NODE_ENV: "production", SERVER_HOST: "127.0.0.1", SERVER_PASSWORD: "", SERVER_ALLOWED_ORIGINS: "", RACEIQ_TEST_MODE: "0", DB_IN_MEMORY: "0", RACEIQ_E2E_PAUSE_DASHBOARD: String(pauseDashboard) }, stdout: "pipe", stderr: "pipe" });
+  `], { cwd: ROOT, env: { ...process.env, DATA_DIR: dataDir, NODE_ENV: "production", SERVER_HOST: "127.0.0.1", SERVER_PASSWORD: "", SERVER_ALLOWED_ORIGINS: "", RACEIQ_TEST_MODE: "0", DB_IN_MEMORY: "0", RACEIQ_E2E_PAUSE_STAGE: pausedStage ?? "" }, stdout: "pipe", stderr: "pipe" });
   let output = "";
   let ports: { api: number; control: number } | undefined;
   const ready = Promise.withResolvers<void>();
@@ -203,7 +204,7 @@ function startBackend(dataDir: string, pauseDashboard = false): Backend {
       if (setup.status !== 200 && setup.status !== 409) throw new Error(`Auth setup failed ${setup.status}: ${await setup.text()}\n${output}`);
       if (waitForDashboard) await dashboardStarted.promise;
     },
-    stage: async () => z.object({ type:z.literal("stageEntered"), stage:z.literal("dashboard"), eventId:z.number() }).parse(await event("stageEntered", "dashboard")),
+    stage: async () => z.object({ type:z.literal("stageEntered"), stage:z.enum(["dashboard", "replay-stale"]), eventId:z.number() }).parse(await event("stageEntered", pausedStage)),
     releaseStage: (stage: { eventId: number }) => control("/release-stage", stage),
     pause: (type: Publication["type"], sessionId?: number) => control("/pause", { type, sessionId }),
     next: async (type: Publication["type"]) => PublicationSchema.parse(await event(type)),
@@ -505,7 +506,7 @@ test("startup strategy backfill publishes committed history to main WebSocket li
   let database: InstanceType<typeof Database> | undefined;
   let socket: WebSocket | undefined;
   try {
-    backend = startBackend(dataDir, true);
+    backend = startBackend(dataDir, "dashboard");
     await backend.ready(false);
     const stageResult = backend.stage().then((stage) => ({ stage }), (error: unknown) => ({ error }));
     const root = await backend.api("/");
@@ -557,6 +558,64 @@ test("startup strategy backfill publishes committed history to main WebSocket li
     await backend?.stop();
     database?.close();
     rmSync(temporary, { recursive:true, force:true });
+  }
+}, 240_000);
+
+test("stopping during session repair finishes the current session and leaves the rest for the next start", async () => {
+  const temporary = mkdtempSync(join(tmpdir(), "raceiq-repair-stop-"));
+  const dataDir = join(temporary, "data");
+  mkdirSync(dataDir);
+  const raw = decompressIfGzipSync(readFileSync(join(ROOT, "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz")));
+  const converted = await convertSeedFramesToSparse("fm-2023", (function* () {
+    for (const record of iterateSessionCaptureRecords(raw)) if (record.kind === "frame") yield record.frame;
+  })());
+  const capture = Uint8Array.from(readFileSync(converted.path));
+  converted.cleanup();
+  let backend: Backend | undefined;
+  let database: InstanceType<typeof Database> | undefined;
+  try {
+    backend = startBackend(dataDir);
+    await backend.ready();
+    await backend.stop();
+
+    database = new Database(join(dataDir, "app.db"));
+    database.exec("PRAGMA busy_timeout=5000;");
+    const insert = database.prepare("INSERT INTO sessions (game_id, car_id, track_id, raw_file, capture_format_version) VALUES ('fm-2023', '0', '0', ?, 1)");
+    for (const name of ["first", "second", "third"]) {
+      const path = join(dataDir, `${name}.bin`);
+      writeFileSync(path, capture);
+      insert.run(path);
+    }
+    const repaired = () => z.array(z.object({ repaired: z.number(), laps: z.number() })).parse(database!.prepare(
+      "SELECT s.lap_detector_version IS NOT NULL AS repaired, (SELECT COUNT(*) FROM laps l WHERE l.session_id=s.id) AS laps FROM sessions s ORDER BY s.id",
+    ).all());
+
+    backend = startBackend(dataDir, "replay-stale");
+    await backend.ready(false);
+    const stage = await backend.stage();
+    expect(repaired().map((row) => row.repaired)).toEqual([0, 0, 0]);
+    await backend.holdPermit();
+    await backend.releaseStage(stage);
+    await backend.waiting("worker");
+    await backend.command("stopWorker");
+    await backend.lifecycle("workerStopping");
+    await backend.releasePermit();
+    await backend.lifecycle("workerExited");
+    const [current, ...deferred] = repaired();
+    expect(current!.repaired).toBe(1);
+    expect(current!.laps).toBeGreaterThan(0);
+    expect(deferred).toEqual([{ repaired: 0, laps: 0 }, { repaired: 0, laps: 0 }]);
+    await backend.stop();
+
+    backend = startBackend(dataDir);
+    await backend.ready();
+    const resumed = repaired();
+    expect(resumed.map((row) => row.repaired)).toEqual([1, 1, 1]);
+    expect(resumed.every((row) => row.laps === current!.laps)).toBe(true);
+  } finally {
+    await backend?.stop();
+    database?.close();
+    await removeDatabaseDirectory(temporary);
   }
 }, 240_000);
 
@@ -659,7 +718,7 @@ test("IBT E1–E5: separate imports retain measured geography and optional brake
         ["motion.latitude", 42.56038796677783], ["motion.longitude", -2.1656309237694855],
         ["motion.altitude", 427.71051025390625], ["motion.yaw-north", 0.5409646034240723],
         ["engine.current-engine-rpm", 6366.2939453125], ["timing.current-race-time", 794.8166666697496],
-        ["motion.speed", native!.values.Speed], ["motion.yaw", -Number(native!.values.Yaw)],
+        ["motion.speed", native!.values.Speed], ["motion.yaw", Number(native!.values.Yaw)],
         ["inputs.accel", Math.round(Number(native!.values.Throttle) * 255)],
         ["inputs.brake", Math.round(Number(native!.values.Brake) * 255)],
         ["inputs.steer", Math.round(Math.max(-1, Math.min(1, -Number(native!.values.SteeringWheelAngle) / Math.abs(Number(native!.values.SteeringWheelAngleMax)))) * 127)],

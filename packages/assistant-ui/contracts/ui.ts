@@ -8,7 +8,36 @@ import type { Tooltip as BaseTooltip } from "@base-ui/react/tooltip";
 import type { AiProvider } from "@raceiq/shared/integrations/ai/providers";
 import type { ChatGptPricingSnapshot } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import type { OpenAiReasoningLevel } from "@raceiq/shared/integrations/ai/openai-reasoning";
+import type { VoiceChatMode, VoiceChatModelStatus } from "@raceiq/shared/platform/voice-chat/protocol";
 import type { AssistantUiMessages } from "./messages";
+
+/** What a chat is about; decides the empty chat's title and starter questions. */
+export type ChatKind = "lap" | "compare" | "experiment" | "race-plan";
+
+export interface AssistantUiSpeechPlayback {
+  received: Promise<void>;
+  started: Promise<void>;
+  ended: Promise<void>;
+  cancel(): void;
+}
+
+export interface AssistantUiSpeechPlayer {
+  unlock(): Promise<void>;
+  play(body: ReadableStream<Uint8Array>): AssistantUiSpeechPlayback;
+  stop(): void;
+  dispose(): void;
+}
+
+export interface AssistantUiVoiceHost {
+  modelStatus: () => Promise<VoiceChatModelStatus>;
+  installModel: () => Promise<VoiceChatModelStatus>;
+  listenUrl: () => string;
+  synthesize: (text: string, signal: AbortSignal) => Promise<Pick<Response, "status" | "ok" | "json" | "body">>;
+  workletUrl: string;
+  createPlayer: () => AssistantUiSpeechPlayer;
+  useCalloutActive: () => boolean;
+  useRouteKey: () => string;
+}
 
 export type AssistantUiButtonVariant = "default" | "outline" | "ghost" | "destructive" | "app-outline" | "app-primary" | "app-ghost" | "ai-action" | "close-action" | "destructive-outline" | "analysis-summary" | "link";
 export type AssistantUiButtonSize = "sm" | "lg" | "icon" | "icon-xs" | "icon-sm" | "icon-lg" | "icon-destructive" | "app-sm" | "app-md";
@@ -18,8 +47,10 @@ export interface AssistantUiDisplaySettings {
   aiModel?: string;
   chatProvider?: "" | AiProvider;
   chatModel?: string;
+  localEndpoint?: string;
   chatReasoningLevel?: OpenAiReasoningLevel;
   chatSubscriptionReasoningLevel?: OpenAiReasoningLevel | null;
+  aiChatVoiceMode?: VoiceChatMode;
   geminiApiKeySet?: boolean;
   openaiApiKeySet?: boolean;
   anthropicApiKeySet?: boolean;
@@ -67,11 +98,10 @@ export interface AssistantUiHost {
   TooltipTrigger: ComponentType<BaseTooltip.Trigger.Props>;
   TooltipContent: ComponentType<BaseTooltip.Popup.Props & Pick<BaseTooltip.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">>;
   DropdownMenu: ComponentType<{ trigger: ReactNode; items: AssistantUiDropdownMenuItem[]; align?: "left" | "right" }>;
-  PanelSectionHeader: ComponentType<{ title: string; collapsed?: boolean; onToggle?: () => void; children?: ReactNode }>;
   AiModelPicker: ComponentType<{ id: string; value: string; onChange: (value: string) => void; models: AssistantUiModelInfo[]; explicit?: boolean; className?: string }>;
 
   useSettings: () => { displaySettings: AssistantUiDisplaySettings };
-  useSaveSettings: () => { mutate: (settings: { chatModel: string; chatThinkingBudget: null }) => void; isError: boolean };
+  useSaveSettings: () => { mutate: (settings: { chatModel: string; chatThinkingBudget: null } | { aiChatVoiceMode: VoiceChatMode }) => void; isError: boolean; isPending: boolean };
   useAiModelData: (selectedProviders: AiProvider[], keyStatus: Record<string, boolean>) => { aiModels?: AssistantUiModelsResponse; aiModelsFetching: boolean };
   modelsOrFallback: <T extends AssistantUiModelInfo>(provider: string, models: T[]) => (T | AssistantUiModelInfo)[];
   reasoningLevelLabels: Record<OpenAiReasoningLevel, string>;
@@ -83,6 +113,8 @@ export interface AssistantUiHost {
   localizeChatGptRecovery: (error: unknown) => string | null;
   downloadResponse: (res: Pick<Response, "headers" | "blob">, fallbackName: string) => Promise<void>;
 
+  voice: AssistantUiVoiceHost;
+  formatBytes: (bytes: number) => string;
   authenticatedFetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
   fetchCachedLapAnalysis: (lapId: number) => Promise<AssistantUiResponse>;
   deleteLapChatMessage: (lapId: string, messageId: string) => Promise<AssistantUiResponse>;

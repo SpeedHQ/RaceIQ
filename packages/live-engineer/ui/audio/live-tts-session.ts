@@ -8,6 +8,7 @@ export interface LiveTtsCallbacks {
   enqueueControl(message: LiveEngineerDeliveryStatusV3): void;
   finishVoiceLine(deliveryId: string): void;
   setPlayback(playback: "idle" | "playing" | "failed"): void;
+  setTestLine?(playing: boolean): void;
 }
 
 export type LiveTtsSynthesize = (text: string, signal: AbortSignal) => Promise<ArrayBuffer>;
@@ -92,7 +93,12 @@ export class LiveTtsPlaybackSession {
     this.abort = null;
     if (this.activeDeliveryId !== null) this.audio.stop();
     this.activeDeliveryId = null;
-    this.testLinePlaying = false;
+    this.setTestLinePlaying(false);
+  }
+
+  private setTestLinePlaying(playing: boolean): void {
+    this.testLinePlaying = playing;
+    this.callbacks.setTestLine?.(playing);
   }
 
   /** A line is queued behind the active one, so skip its closing radio click. */
@@ -108,10 +114,10 @@ export class LiveTtsPlaybackSession {
     if (this.activeDeliveryId !== null) return;
     if (this.testLinePlaying) this.cancel();
     const generation = ++this.generation;
-    this.testLinePlaying = true;
+    this.setTestLinePlaying(true);
     const abort = new AbortController();
     this.abort = abort;
-    const done = () => { if (generation === this.generation) this.testLinePlaying = false; };
+    const done = () => { if (generation === this.generation) this.setTestLinePlaying(false); };
     void (async () => {
       try {
         const buffer = await this.audio.decode(await this.synthesize(text, abort.signal));

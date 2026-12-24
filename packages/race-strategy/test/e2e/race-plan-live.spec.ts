@@ -46,6 +46,22 @@ test("live card renders pushed race-strategy snapshots without race-plan HTTP po
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   try {
     await saveAndActivatePlan(api);
+    const page = await context.newPage();
+    const revisions: number[] = [];
+    let lastPlanRequest = Date.now();
+    page.on("websocket", (socket) => socket.on("framereceived", ({ payload }) => {
+      try {
+        const message = JSON.parse(String(payload)) as { type?: string; snapshot?: unknown };
+        if (message.type === "race-strategy-snapshot") revisions.push(RaceStrategySnapshotSchema.parse(message.snapshot).revision);
+      } catch { /* Ignore non-snapshot live messages. */ }
+    }));
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith("/api/race-plans") || path === "/api/race-strategy/snapshot") lastPlanRequest = Date.now();
+    });
+    const connected = page.waitForEvent("websocket", { timeout: 60_000 });
+    await page.goto(`${runtime.baseURL}/live/pit`, { waitUntil: "domcontentloaded" });
+    await connected;
     await ingestAccLaps(runtime.udpPort, 3);
     const sessionId = await latestAccSessionId(api);
     const snapshotResponse = await api.get(`/api/race-strategy/snapshot?sessionId=${sessionId}`, { headers: { "X-Game-Id": "acc" } });
@@ -55,15 +71,6 @@ test("live card renders pushed race-strategy snapshots without race-plan HTTP po
     expect(snapshot.execution?.currentPlanStintIndex).toBe(0);
     expect(snapshot.execution?.remainingStopLaps).toEqual([8]);
 
-    const page = await context.newPage();
-    const revisions: number[] = [];
-    page.on("websocket", (socket) => socket.on("framereceived", ({ payload }) => {
-      try {
-        const message = JSON.parse(String(payload)) as { type?: string; snapshot?: unknown };
-        if (message.type === "race-strategy-snapshot") revisions.push(RaceStrategySnapshotSchema.parse(message.snapshot).revision);
-      } catch { /* Ignore non-snapshot live messages. */ }
-    }));
-    await page.goto(`${runtime.baseURL}/live/pit`, { waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("race-strategy-live")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId("race-status-stint")).toHaveText("Stint 1 of 2");
     await expect(page.getByTestId("race-status-next-stop")).toContainText("Next stop: lap 8");
@@ -72,14 +79,7 @@ test("live card renders pushed race-strategy snapshots without race-plan HTTP po
     await expect.poll(() => revisions.length, { timeout: 15_000 }).toBeGreaterThan(0);
     for (let index = 1; index < revisions.length; index++) expect(revisions[index]).toBeGreaterThanOrEqual(revisions[index! - 1]!);
 
-    const lateRequests: string[] = [];
-    page.on("request", (request) => {
-      const path = new URL(request.url()).pathname;
-      if (path.startsWith("/api/race-plans") || path === "/api/race-strategy/snapshot") lateRequests.push(path);
-    });
-    await page.waitForTimeout(1_500);
-    expect(lateRequests).toEqual([]);
-  } finally {
+    await expect.poll(() => Date.now() - lastPlanRequest, { timeout: 15_000 }).toBeGreaterThan(1_500);  } finally {
     await context.close();
     await api.dispose();
     await runtime.stop();

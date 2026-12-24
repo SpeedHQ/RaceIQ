@@ -1,4 +1,5 @@
 import type { OverlayHostMonitor, OverlayHostReason, OverlayHostStatus, OverlayLayoutV1 } from "../contracts/layout";
+import { writeStdout } from "@raceiq/backend-core/runtime/stdout";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { onExperimentRunEvent } from "@raceiq/backend-core/experiments/run-events";
 import { getOpenRunView } from "@raceiq/backend-core/experiments/run-service";
@@ -271,7 +272,7 @@ export const overlayHostChannel = createOverlayHostChannel({
   platform: process.platform,
   env: process.env,
   featureEnabled: featureFlags().gameOverlays,
-  write: (line) => { process.stdout.write(line); },
+  write: writeStdout,
   broadcast: (message) => wsManager.broadcastNotification(message),
   setTimer: (fn, ms) => {
     const handle = setTimeout(fn, ms);

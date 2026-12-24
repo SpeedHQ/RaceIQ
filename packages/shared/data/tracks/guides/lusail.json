@@ -1,7 +1,7 @@
 {
   "id": "lusail",
   "locale": "en",
-  "character": "Long, flowing former MotoGP circuit with a mix of high-speed sweeps and tighter technical corners, raced at night in the desert. Abrasive surface and sustained high-speed corners put a premium on tyre management.",
+  "character": "Long, flowing MotoGP and F1 circuit with a mix of high-speed sweeps and tighter technical corners, raced at night in the desert. Abrasive surface and sustained high-speed corners put a premium on tyre management.",
   "sources": "https://www.formula1.com/en/racing/2026/qatar/circuit — deliberately generic Turn-N labels (see comment above)",
   "notes": "Corner numbers only — deliberately avoids naming any corner (\"Bit-Kurve\" style errors have previously been hallucinated for this track). Character sourced from well-documented circuit facts (long, sweeping MotoGP-derived layout, desert night race).",
   "corners": [

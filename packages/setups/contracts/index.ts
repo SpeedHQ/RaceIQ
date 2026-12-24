@@ -103,7 +103,9 @@ export type SetupsUnits = {
   temperatureUnit: "C" | "F";
 };
 export type SetupsChatPanelProps = {
+  kind: "experiment";
   api: string;
+  keyTerms?: string[];
   fetchHistory: (gen?: number) => Promise<UIMessage[]>;
   historyQueryKey: unknown[];
   remountKey?: string;

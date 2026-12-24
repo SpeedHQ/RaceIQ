@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { createUIMessageStreamResponse } from "ai";
-import { buildReplayStream, getRun } from "@raceiq/assistant/ai/chat-run-registry";
+import { buildReplayStream, cancelChatRun, getRun } from "@raceiq/assistant/ai/chat-run-registry";
 
 /**
  * Detached-run status/resume/cancel endpoints, generic across every chat
@@ -33,13 +33,9 @@ export const chatRunRoutes = new Hono()
     return createUIMessageStreamResponse({ stream: buildReplayStream(run) });
   })
 
-  // POST /api/chats/:threadId/run/cancel — abort the active run, if any.
+  // POST /api/chats/:threadId/run/cancel — abort the active run, if any, and
+  // answer once it has finished, so the next turn cannot join the old run.
   .post("/api/chats/:threadId/run/cancel", async (c) => {
-    const threadId = c.req.param("threadId");
-    const run = getRun(threadId);
-    if (!run || run.status === "finished") {
-      return c.json({ ok: true, status: "finished" as const });
-    }
-    run.abortController.abort();
-    return c.json({ ok: true, status: "cancelling" as const });
+    await cancelChatRun(c.req.param("threadId"));
+    return c.json({ ok: true, status: "finished" as const });
   });

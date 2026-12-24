@@ -4,6 +4,7 @@
  * (<repo>/data in development), falling back to the exe directory, then cwd.
  */
 import { writeFileSync, mkdirSync } from "node:fs";
+import { checkSpeechRuntime } from "@raceiq/voice-chat/speech-check";
 import { dirname, join } from "node:path";
 import { IS_COMPILED, USER_DATA_DIR } from "@raceiq/runtime-config/paths";
 import { systemSummary } from "./runtime/system-summary";
@@ -40,6 +41,10 @@ process.on("unhandledRejection", (err) => {
 
 try {
   if (IS_COMPILED) process.chdir(dirname(process.execPath));
+  if (process.argv[2] === "speech-check") {
+    console.log(`Speech runtime ${await checkSpeechRuntime()} loaded`);
+    process.exit(0);
+  }
   await import("./index");
 } catch (err) {
   crashLog(err);
