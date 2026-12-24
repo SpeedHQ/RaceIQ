@@ -13,6 +13,9 @@
 - Track details: the map now shows the track edges when the racing line is on.
 
 ### Fixes
+- RaceIQ on Windows now waits for a previous session that is still closing and then opens, or says what is using the data folder.
+- Closing or updating RaceIQ no longer waits for every saved session to be reprocessed; the rest continue at the next start.
+- The desktop update window now shows RaceIQ finishing up before it installs the update and restarts.
 - RaceIQ now uses less memory at startup while it processes saved sessions after an update.
 - Fixed overlays and live data freezing briefly when a lap finishes in Assetto Corsa Competizione and Assetto Corsa Evo.
 - Fixed sessions closing before their last lap finished saving in Forza Motorsport, F1 25, Automobilista 2, Le Mans Ultimate, and iRacing.

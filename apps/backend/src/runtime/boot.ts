@@ -46,6 +46,7 @@ import { DashboardAuth, setDashboardAuth } from "@raceiq/backend-core/runtime/da
 import { configureHttpAccess, httpAccess } from "./http-access";
 import { interruptActiveStrategyStints, publishStrategyChanges, subscribeStrategyHistory } from "@raceiq/race-strategy-core/server";
 import { readDesktopHostOptions } from "./desktop-host";
+import { setStdoutClosedHandler, writeStdout } from "@raceiq/backend-core/runtime/stdout";
 import { startDesktopUpdateChannel } from "@raceiq/backend-core/runtime/update/check";
 import { chatGptAccounts, directChatGptPilot } from "./chatgpt-subscription-runtime";
 import { getChatGptPricing } from "@raceiq/assistant/ai/chatgpt-chat-pricing";
@@ -193,6 +194,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
       wsManager.clearDashboardUpdateNotification();
     },
   });
+  if (desktop) setStdoutClosedHandler(() => requestShutdown("SIGTERM"));
   setDashboardPublicationNotifier(() => wsManager.notifyDashboardUpdated());
   if (!dumpMode) {
     // Fence startup cleanup before telemetry listeners accept live sessions.
@@ -240,7 +242,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   console.log(`[Server] RaceIQ Server is ready! (${memorySnapshot()})`);
   if (desktop) {
     // Unadorned machine-readable stdout, independent of diagnostic log formatting.
-    process.stdout.write(`${JSON.stringify({ type: "raceiq-ready", protocolVersion: 1, url: `http://${desktop.hostname}:${boundHttpPort}`, udpPort, udpListening })}\n`);
+    writeStdout(`${JSON.stringify({ type: "raceiq-ready", protocolVersion: 1, url: `http://${desktop.hostname}:${boundHttpPort}`, udpPort, udpListening })}\n`);
     startDesktopUpdateChannel(() => requestShutdown("SIGTERM"), (message) => {
       if (!applyDesktopWindowHostMessage(message)) handleOverlayHostMessage(message);
     });
