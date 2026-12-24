@@ -1138,6 +1138,8 @@ bunx lefthook run pre-push
 - `2.9-a`: a commit runs no unit tests; a push with a broken unit test is stopped.
 - `2.9-b`: times before and after are recorded.
 
+**Result.** A push with a broken unit test is stopped in 6 s, a push without code changes skips the job, and a commit runs no unit tests. On Windows the unit tests took 59 s of a 65 s commit; that time now falls on the push. macOS is not measured.
+
 **Validation.** S26.
 
 **Rollback.** Move the job back.
