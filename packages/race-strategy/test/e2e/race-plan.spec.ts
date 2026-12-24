@@ -105,6 +105,7 @@ test("G1 Strategies page selects latest combo evidence and generates with locali
     await expect(selectedTrack).not.toHaveValue("");
     await expect(selectedCar).not.toHaveValue("");
     await expect(selectedCar).not.toHaveValue(/^Car #/);
+    await expect(selectedTrack).not.toHaveValue(/^Track #/);
     await expect(generator.getByRole("button", { name: "Generate race plan", exact: true })).toBeVisible();
     const sourceTrackValue = await selectedTrack.inputValue();
     const sourceCarValue = await selectedCar.inputValue();
@@ -132,9 +133,9 @@ test("G1 Strategies page selects latest combo evidence and generates with locali
     stints = await readStints();
     const readyEvidence = stints.find((stint) => stint.id === evidence.id)!;
     expect(readyEvidence.fuel.value).toBeCloseTo(0.03, 4);
-    expect(readyEvidence.fuel.eligibleLaps).toBe(5);
+    expect(readyEvidence.fuel.eligibleLaps).toBe(6);
     readyEvidence.tires.forEach((tire) => expect(tire.value).toBeCloseTo(0.002, 4));
-    expect(readyEvidence.tires.map((tire) => tire.eligibleLaps)).toEqual([5, 5, 5, 5]);
+    expect(readyEvidence.tires.map((tire) => tire.eligibleLaps)).toEqual([6, 6, 6, 6]);
     // Both sealed stints of the source session carry Forza's null compounds, so generation aggregates them.
     const sealed = stints.filter((stint) => stint.status !== "active");
     expect(sealed).toHaveLength(2);

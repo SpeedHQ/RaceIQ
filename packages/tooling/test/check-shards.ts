@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { listTestFiles } from "./list-test-files";
 import { discoverTestOwners, ownerTestRoot, readSuiteFiles, SUITES, type Suite } from "./owners";
 
 interface Assignment {
@@ -73,9 +74,20 @@ export function checkTestShards(root = resolve(import.meta.dir, "../../..")): Sh
   return { suiteCounts, testCount: discovered.length };
 }
 
+/** Test files outside every owner's test root, which no suite manifest can list. */
+export function unownedTests(root: string, files: string[]): string[] {
+  const testRoots = discoverTestOwners(root).map(ownerTestRoot);
+  return files.filter((file) => /\.test\.tsx?$/.test(file) && !testRoots.some((testRoot) => file.startsWith(`${testRoot}/`)));
+}
+
 if (import.meta.main) {
   try {
     const coverage = checkTestShards();
+    const root = resolve(import.meta.dir, "../../..");
+    const unowned = unownedTests(root, listTestFiles(root).filter((file) => existsSync(resolve(root, file))));
+    if (unowned.length > 0) {
+      throw new Error(`Tests that no suite runs:\n${unowned.map((file) => `- ${file}: move it into a workspace's test directory and list it in a suite manifest`).join("\n")}`);
+    }
     console.log(
       `All ${coverage.testCount} ordinary tests are assigned exactly once ` +
         `(${SUITES.map((suite) => `${coverage.suiteCounts[suite]} ${suite}`).join(", ")}).`,

@@ -152,11 +152,11 @@ class Edge {
         }
       }
     }
-    const best = aligned >= 0 ? aligned : any;
-    return best >= 0 ? this.hitOn(best, x, z) : null;
+    if (aligned >= 0) return this.hit(aligned, x, z);
+    return any >= 0 ? this.hit(any, x, z) : null;
   }
 
-  private hitOn(segment: number, x: number, z: number): EdgeHit {
+  private hit(segment: number, x: number, z: number): EdgeHit {
     const ax = this.xs[segment]!;
     const az = this.zs[segment]!;
     const e = this.end(segment);
@@ -167,11 +167,7 @@ class Edge {
     const px = ax + sx * u;
     const pz = az + sz * u;
     return {
-      x: px,
-      z: pz,
-      tx: sx / length,
-      tz: sz / length,
-      distance: Math.hypot(x - px, z - pz),
+      x: px, z: pz, tx: sx / length, tz: sz / length, distance: Math.hypot(x - px, z - pz),
       along: (this.cumulative[segment]! + length * u) / (this.cumulative[this.segments]! || 1),
     };
   }
