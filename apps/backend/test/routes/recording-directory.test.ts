@@ -14,23 +14,17 @@ import { sessions, sessionCaptureSplitJobs, liveCaptures, liveCaptureMembers, la
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import { preflightRecordingDirectoryMove, startRecordingDirectoryMove, getRecordingDirectoryMoveStatus, recoverRecordingDirectoryMove } from "@raceiq/backend-core/session-capture/relocate-recordings";
+import { settledRecordingDirectoryMove } from "../support/recording-directory-move";
 import { beginLiveCapture, getLiveLapCaptureSnapshot } from "@raceiq/backend-core/db/live-capture-queries";
 import { initServerGameAdapters } from "../../src/games/init";
 import { runSessionCaptureSplitQueueOnce } from "../../src/session-capture/split-manager";
 initServerGameAdapters();
 
 async function waitForMove(): Promise<void> {
-  // The move runs on real filesystem I/O in a detached background task; fake timers cannot advance that work.
-  for (let attempt = 0; attempt < 200 && getRecordingDirectoryMoveStatus().state === "moving"; attempt++) {
-    await new Promise<void>((resolve) => setTimeout(resolve, 10));
-  }
-  expect(getRecordingDirectoryMoveStatus().state).toBe("complete");
+  expect((await settledRecordingDirectoryMove()).state).toBe("complete");
 }
 async function waitForMoveError(code: string): Promise<void> {
-  for (let attempt = 0; attempt < 200 && getRecordingDirectoryMoveStatus().state === "moving"; attempt++) {
-    await new Promise<void>((resolve) => setTimeout(resolve, 10));
-  }
-  expect(getRecordingDirectoryMoveStatus()).toMatchObject({ state: "error", code });
+  expect(await settledRecordingDirectoryMove()).toMatchObject({ state: "error", code });
 }
 describe("recording-directory relocation", () => {
   const originalDirectory = loadSettings().recordingDirectory;
@@ -266,11 +260,7 @@ describe("recording-directory relocation", () => {
     const { operationId, noOp } = await startRecordingDirectoryMove(destination);
     expect(noOp).toBeUndefined();
     expect(operationId).toBeTruthy();
-    // The operation runs on the real filesystem; poll its observable status rather than mocking copy completion.
-    for (let attempt = 0; attempt < 200 && getRecordingDirectoryMoveStatus().state === "moving"; attempt++) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-    expect(getRecordingDirectoryMoveStatus().state).toBe("complete");
+    expect((await settledRecordingDirectoryMove()).state).toBe("complete");
     expect(loadSettings().recordingDirectory).toBe(await realpath(destination));
     expect(await readFile(join(destination, "test-game", "capture.bin"))).toEqual(bytes);
     await expect(readFile(capture)).rejects.toMatchObject({ code: "ENOENT" });

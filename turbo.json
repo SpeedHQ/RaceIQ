@@ -3,7 +3,7 @@
   "agentGuidance": false,
   "cacheDir": ".turbo/cache",
   "envMode": "strict",
-  "globalPassThroughEnv": ["RACEIQ_FIXTURES_CACHE", "RACEIQ_FIXTURES_DIR", "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH"],
+  "globalPassThroughEnv": ["RACEIQ_FIXTURES_CACHE", "RACEIQ_FIXTURES_DIR", "TMPDIR", "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH"],
   "futureFlags": {
     "affectedUsingTaskInputs": true
   },
