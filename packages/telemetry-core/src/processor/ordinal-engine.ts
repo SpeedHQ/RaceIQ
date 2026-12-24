@@ -67,6 +67,7 @@ export interface OrdinalEngineState {
   recentPacketCount: number;
   lastRateCheck: number;
   packetRate: number;
+  lowRateWindows: number;
 }
 export interface OrdinalEngineEffects {
   now(): number;
@@ -82,6 +83,8 @@ export interface OrdinalEngineEffects {
 }
 
 /** Backend-free ordinal lap/session transition engine. Host effects execute at original await sites. */
+const MIN_LIVE_PACKET_RATE = 30;
+
 export class OrdinalDetectorEngine {
   private sessionSequence = 0;
   readonly state: OrdinalEngineState = {
@@ -92,7 +95,7 @@ export class OrdinalDetectorEngine {
     fuelAtLapStart: -1, tireWearAtLapStart: { fl: -1, fr: -1, rl: -1, rr: -1 },
     fuelHistory: [], tireWearHistory: [], currentPitCycleReason: null,
     nextPitCycleReason: null, raceOffObserved: false,
-    recentPacketCount: 0, lastRateCheck: 0, packetRate: 0,
+    recentPacketCount: 0, lastRateCheck: 0, packetRate: 0, lowRateWindows: 0,
   };
   private bypassPacketRateFilter: boolean;
   private readonly effects: OrdinalEngineEffects;
@@ -263,13 +266,16 @@ export class OrdinalDetectorEngine {
     if (rawByteOffset !== undefined) this.processingSourceOffset = rawByteOffset;
     s.currentRawByteOffset = rawByteOffset ?? s.currentRawByteOffset;
     const now = this.effects.now();
+    if (s.lastRateCheck === 0) s.lastRateCheck = now;
     s.recentPacketCount++;
     if (now - s.lastRateCheck >= 1000) {
       s.packetRate = s.recentPacketCount;
+      s.lowRateWindows = s.packetRate < MIN_LIVE_PACKET_RATE ? s.lowRateWindows + 1 : 0;
       s.recentPacketCount = 0;
       s.lastRateCheck = now;
     }
-    if (!this.bypassPacketRateFilter && s.session && s.packetRate > 0 && s.packetRate < 30) {
+    // One low window can be a stalled server with packets still queued; only a sustained one is a menu trickle.
+    if (!this.bypassPacketRateFilter && s.session && s.lowRateWindows >= 2) {
       s.lastPacketTime = now;
       return;
     }
