@@ -1,6 +1,6 @@
 # Faster iteration: implementation steps
 
-Status: approved, in progress. Steps 1.1 to 1.6 are implemented. Conditions `1.1-c`, `1.2-a`, `1.2-c`, `1.3-a` and `1.6-a` to `1.6-c` need CI runs. An admin must still require `CI result`.
+Status: approved, in progress. Steps 1.1 to 1.6 are implemented. The first `main` run after the merge ([51570689326](https://github.com/SpeedHQ/RaceIQ/actions/runs/51570689326)) meets `1.1-c` (tooling suites pass), `1.2-a` (57 client files, 342 tests, no failure) and `1.3-a` (all 40 recording files ran; one test failed, see step 1.6). Conditions `1.2-c` and `1.6-a` need a pull request with a deliberate failure, `1.6-b` a documentation-only pull request, and `1.6-c` five passing `main` runs. An admin must still require `CI result`.
 
 This document says how to carry out the [test iteration speed plan](test-iteration-speed-plan.md). The plan holds the evidence, the acceptance criteria (AC), the edge cases (E) and the validation scenarios (S). This document refers to them by ID and adds step-level criteria such as `1.1-a`.
 
