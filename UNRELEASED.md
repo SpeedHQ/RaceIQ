@@ -1,7 +1,12 @@
 ### Features
+- Explain during onboarding that RaceIQ records telemetry automatically in its own format, so you can turn off MoTeC recording in your games to reduce PC load.
 
 ### Fixes
+- RaceIQ on Windows now waits for a previous session that is still closing and then opens, or says what is using the data folder.
+- Closing or updating RaceIQ no longer waits for every saved session to be reprocessed; the rest continue at the next start.
+- The desktop update window now shows RaceIQ finishing up before it installs the update and restarts.
 
+- On the Driver Profile page, laps are now analyzed in the background so live data and other pages stay responsive while your profile loads. New laps are analyzed after you finish recording, and a small notice shows while this happens.
 - In Assetto Corsa Evo, overlays and live pages no longer freeze while RaceIQ is busy with other work.
 - Live laps, fuel use and tire wear no longer lose data when the game sends fewer than 30 packets per second or RaceIQ is briefly busy.
 

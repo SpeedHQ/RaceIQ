@@ -79,6 +79,7 @@
     "./runtime/platform/keystore": "./runtime/platform/keystore.ts",
     "./runtime/platform/tray": "./runtime/platform/tray.ts",
     "./runtime/source-supervisor": "./runtime/source-supervisor.ts",
+    "./runtime/stdout": "./runtime/stdout.ts",
     "./runtime/update/check": "./runtime/update/check.ts",
     "./runtime/update/desktop-channel": "./runtime/update/desktop-channel.ts",
     "./session-capture/relocate-recordings": "./session-capture/relocate-recordings.ts",
