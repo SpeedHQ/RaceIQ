@@ -22,6 +22,7 @@ apps/backend/test/db/migrations/migration-regression.test.ts
 apps/backend/test/db/telemetry-version-identity.test.ts
 apps/backend/test/driver-profile/e2e-migrated-shell-profile-runs.test.ts
 apps/backend/test/driver-profile/load-insights.test.ts
+apps/backend/test/driver-profile/lap-worker-pool.test.ts
 apps/backend/test/driver-profile/runner.test.ts
 apps/backend/test/driver-profile/runs.test.ts
 apps/backend/test/experiments/arms/lap-link.test.ts
