@@ -1592,46 +1592,48 @@
       ]
     },
     "kyalami": {
-      "ctxWithSlug": "\n--- Expert Track Guide ---\nHigh-altitude South African circuit with a fast, flowing layout and dramatic elevation changes. Thinner air reduces aero and engine performance, similar to Mexico City.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• The Kink [flat-out right kink on the pit straight]: Minimal steering input, stay smooth through the fast section. TRAP: Any correction at speed here is costly\n• Crowthorne (1) [heavy-braking left-hander]: Brake early to account for reduced aero grip at altitude, late apex. TRAP: Misjudging braking distance due to the thinner air\n• T12 [medium-speed corner onto the pit straight]: Late apex, clean exit is critical for the run to the line. TRAP: Poor exit here costs time down the entire straight\n\nPriority corners (most impactful on lap time): Crowthorne (1), T12\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
-      "ctxNoSlug": "\n--- Expert Track Guide ---\nHigh-altitude South African circuit with a fast, flowing layout and dramatic elevation changes. Thinner air reduces aero and engine performance, similar to Mexico City.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• The Kink [flat-out right kink on the pit straight]: Minimal steering input, stay smooth through the fast section. TRAP: Any correction at speed here is costly\n• Crowthorne [heavy-braking left-hander]: Brake early to account for reduced aero grip at altitude, late apex. TRAP: Misjudging braking distance due to the thinner air\n• Final Corner [medium-speed corner onto the pit straight]: Late apex, clean exit is critical for the run to the line. TRAP: Poor exit here costs time down the entire straight\n\nPriority corners (most impactful on lap time): Crowthorne, Final Corner\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
+      "ctxWithSlug": "\n--- Expert Track Guide ---\nHigh-altitude South African circuit with a fast, flowing layout and dramatic elevation changes. Thinner air reduces aero and engine performance, similar to Mexico City.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• The Kink (1) [flat-out right kink on the pit straight]: Minimal steering input, stay smooth through the fast section. TRAP: Any correction at speed here is costly\n• Crowthorne (2) [heavy-braking left-hander]: Brake early to account for reduced aero grip at altitude, late apex. TRAP: Misjudging braking distance due to the thinner air\n• Ingwe (16) [medium-speed left onto the pit straight]: Late apex, clean exit is critical for the run to the line. TRAP: Poor exit here costs time down the entire straight\n\nPriority corners (most impactful on lap time): Crowthorne (2), Ingwe (16)\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
+      "ctxNoSlug": "\n--- Expert Track Guide ---\nHigh-altitude South African circuit with a fast, flowing layout and dramatic elevation changes. Thinner air reduces aero and engine performance, similar to Mexico City.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• The Kink [flat-out right kink on the pit straight]: Minimal steering input, stay smooth through the fast section. TRAP: Any correction at speed here is costly\n• Crowthorne [heavy-braking left-hander]: Brake early to account for reduced aero grip at altitude, late apex. TRAP: Misjudging braking distance due to the thinner air\n• Final Corner [medium-speed left onto the pit straight]: Late apex, clean exit is critical for the run to the line. TRAP: Poor exit here costs time down the entire straight\n\nPriority corners (most impactful on lap time): Crowthorne, Final Corner\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
       "resolved": {
         "id": "kyalami",
         "character": "High-altitude South African circuit with a fast, flowing layout and dramatic elevation changes. Thinner air reduces aero and engine performance, similar to Mexico City.",
         "corners": [
           {
-            "label": "The Kink",
+            "label": "The Kink (1)",
             "type": "flat-out right kink on the pit straight",
             "technique": "Minimal steering input, stay smooth through the fast section",
             "trap": "Any correction at speed here is costly",
-            "numbers": [],
+            "numbers": [
+              1
+            ],
             "priority": false
           },
           {
-            "label": "Crowthorne (1)",
+            "label": "Crowthorne (2)",
             "type": "heavy-braking left-hander",
             "technique": "Brake early to account for reduced aero grip at altitude, late apex",
             "trap": "Misjudging braking distance due to the thinner air",
             "numbers": [
-              1
+              2
             ],
             "priority": true
           },
           {
-            "label": "T12",
-            "type": "medium-speed corner onto the pit straight",
+            "label": "Ingwe (16)",
+            "type": "medium-speed left onto the pit straight",
             "technique": "Late apex, clean exit is critical for the run to the line",
             "trap": "Poor exit here costs time down the entire straight",
             "numbers": [
-              12
+              16
             ],
             "priority": true
           }
         ]
       },
       "labels": [
-        "The Kink",
-        "Crowthorne (1)",
-        "T12"
+        "The Kink (1)",
+        "Crowthorne (2)",
+        "Ingwe (16)"
       ],
       "labelsNoSlug": [
         "The Kink",
@@ -2734,8 +2736,8 @@
       ]
     },
     "mount-panorama": {
-      "ctxWithSlug": "\n--- Expert Track Guide ---\nLegendary 6.2km Australian circuit with 174m elevation change. Part public road, part purpose-built. The Mountain section is narrow and unforgiving with concrete walls. Conrod Straight allows 300+ km/h before heavy braking. Demands bravery on the Mountain and precision everywhere.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• Hell Corner (1) [tight left at circuit start]: Hard braking, late apex. Exit speed starts the Mountain climb. TRAP: Over-cooking entry and running wide — narrow exit\n• Mountain Straight [steep uphill straight]: Full throttle up the steep climb, prepare for Griffins Bend. TRAP: Not anticipating the crest and gradient changes\n• Griffins Bend (2) [right-hander at the top of Mountain Straight]: Brake on the uphill approach, late apex, use the camber on exit. TRAP: Running wide on exit costs the run up to The Cutting\n• The Cutting (3) [fast section through narrow walls]: Precision is critical — concrete walls on both sides. Smooth, committed driving. TRAP: Any correction near the walls risks contact\n• Reid Park (4) [tight left-right complex]: Hard braking, precise through the direction changes. Walls are very close. TRAP: Over-driving into the first part with walls millimeters away\n• The Esses (7-10) [crest at the top of the Mountain; fast downhill left-right-left sequence; fast compression into left]: Car goes light over the top — smooth inputs, let it settle Descending quickly with walls close. Rhythm and commitment, carry speed Car loads up in the dip — use the grip from compression. TRAP: Aggressive steering when the car is light = instant snap; Over-driving while descending — the gradient increases speed rapidly; Not using the compression advantage\n• Forrest's Elbow (12) [tight left leading to Conrod]: Late apex is critical — feeds the enormously fast Conrod Straight. TRAP: Early apex = slow Conrod Straight = massive time loss\n• Conrod Straight [very fast downhill straight]: Full throttle, 300+ km/h. Prepare braking for The Chase. TRAP: Not preparing early enough for the braking zone at The Chase\n• The Chase (13-14) [left-right chicane after Conrod]: Enormous braking zone from 300+ km/h. Hard, straight-line braking, precise through chicane. TRAP: Braking too late from the extremely high speeds; ABS fade\n• Murray's Corner (15) [final left-hander]: Late apex, progressive throttle. Exit speed feeds start/finish straight. TRAP: Over-committing on entry and losing exit drive\n\nPriority corners (most impactful on lap time): Forrest's Elbow (12), The Chase (13-14), Murray's Corner (15), The Esses (7-10)\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
-      "ctxNoSlug": "\n--- Expert Track Guide ---\nLegendary 6.2km Australian circuit with 174m elevation change. Part public road, part purpose-built. The Mountain section is narrow and unforgiving with concrete walls. Conrod Straight allows 300+ km/h before heavy braking. Demands bravery on the Mountain and precision everywhere.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• Hell Corner [tight left at circuit start]: Hard braking, late apex. Exit speed starts the Mountain climb. TRAP: Over-cooking entry and running wide — narrow exit\n• Mountain Straight [steep uphill straight]: Full throttle up the steep climb, prepare for Griffins Bend. TRAP: Not anticipating the crest and gradient changes\n• Griffins Bend [right-hander at the top of Mountain Straight]: Brake on the uphill approach, late apex, use the camber on exit. TRAP: Running wide on exit costs the run up to The Cutting\n• The Cutting [fast section through narrow walls]: Precision is critical — concrete walls on both sides. Smooth, committed driving. TRAP: Any correction near the walls risks contact\n• Reid Park [tight left-right complex]: Hard braking, precise through the direction changes. Walls are very close. TRAP: Over-driving into the first part with walls millimeters away\n• Skyline [crest at the top of the Mountain]: Car goes light over the top — smooth inputs, let it settle. TRAP: Aggressive steering when the car is light = instant snap\n• The Esses [fast downhill left-right-left sequence]: Descending quickly with walls close. Rhythm and commitment, carry speed. TRAP: Over-driving while descending — the gradient increases speed rapidly\n• The Dipper [fast compression into left]: Car loads up in the dip — use the grip from compression. TRAP: Not using the compression advantage\n• Forrest Elbow [tight left leading to Conrod]: Late apex is critical — feeds the enormously fast Conrod Straight. TRAP: Early apex = slow Conrod Straight = massive time loss\n• Conrod Straight [very fast downhill straight]: Full throttle, 300+ km/h. Prepare braking for The Chase. TRAP: Not preparing early enough for the braking zone at The Chase\n• The Chase [left-right chicane after Conrod]: Enormous braking zone from 300+ km/h. Hard, straight-line braking, precise through chicane. TRAP: Braking too late from the extremely high speeds; ABS fade\n• Murray's Corner [final left-hander]: Late apex, progressive throttle. Exit speed feeds start/finish straight. TRAP: Over-committing on entry and losing exit drive\n\nPriority corners (most impactful on lap time): Forrest Elbow, The Chase, Murray's Corner, The Esses\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
+      "ctxWithSlug": "\n--- Expert Track Guide ---\nLegendary 6.2km Australian circuit with 174m elevation change. Part public road, part purpose-built. The Mountain section is narrow and unforgiving with concrete walls. Conrod Straight allows 300+ km/h before heavy braking. Demands bravery on the Mountain and precision everywhere.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• Hell Corner (1) [tight left at circuit start]: Hard braking, late apex. Exit speed starts the Mountain climb. TRAP: Over-cooking entry and running wide — narrow exit\n• Mountain Straight [steep uphill straight]: Full throttle up the steep climb, prepare for Griffins Bend. TRAP: Not anticipating the crest and gradient changes\n• Griffins Bend (2) [right-hander at the top of Mountain Straight]: Brake on the uphill approach, late apex, use the camber on exit. TRAP: Running wide on exit costs the run up to The Cutting\n• The Cutting (3-4) [steep, tight left between narrow walls]: Precision is critical — concrete walls on both sides. Smooth, committed driving. TRAP: Any correction near the walls risks contact\n• Reid Park (6-7) [tight right-left complex]: Hard braking, precise through the direction changes. Walls are very close. TRAP: Over-driving into the first part with walls millimeters away\n• Skyline (11) [crest at the top of the Mountain]: Car goes light over the top — smooth inputs, let it settle. TRAP: Aggressive steering when the car is light = instant snap\n• The Esses (12-16) [fast downhill left-right-left sequence]: Descending quickly with walls close. Rhythm and commitment, carry speed. TRAP: Over-driving while descending — the gradient increases speed rapidly\n• The Dipper (17) [steep drop to the right, then left toward Forrest's Elbow]: Car loads up in the dip — use the grip from compression. TRAP: Not using the compression advantage\n• Forrest's Elbow (18) [tight left leading to Conrod]: Late apex is critical — feeds the enormously fast Conrod Straight. TRAP: Early apex = slow Conrod Straight = massive time loss\n• Conrod Straight [very fast downhill straight]: Full throttle, 300+ km/h. Prepare braking for The Chase. TRAP: Not preparing early enough for the braking zone at The Chase\n• The Chase (20-22) [left-right chicane after Conrod]: Enormous braking zone from 300+ km/h. Hard, straight-line braking, precise through chicane. TRAP: Braking too late from the extremely high speeds; ABS fade\n• Murray's Corner (23) [final left-hander]: Late apex, progressive throttle. Exit speed feeds start/finish straight. TRAP: Over-committing on entry and losing exit drive\n\nPriority corners (most impactful on lap time): Forrest's Elbow (18), The Chase (20-22), Murray's Corner (23), The Esses (12-16)\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
+      "ctxNoSlug": "\n--- Expert Track Guide ---\nLegendary 6.2km Australian circuit with 174m elevation change. Part public road, part purpose-built. The Mountain section is narrow and unforgiving with concrete walls. Conrod Straight allows 300+ km/h before heavy braking. Demands bravery on the Mountain and precision everywhere.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• Hell Corner [tight left at circuit start]: Hard braking, late apex. Exit speed starts the Mountain climb. TRAP: Over-cooking entry and running wide — narrow exit\n• Mountain Straight [steep uphill straight]: Full throttle up the steep climb, prepare for Griffins Bend. TRAP: Not anticipating the crest and gradient changes\n• Griffins Bend [right-hander at the top of Mountain Straight]: Brake on the uphill approach, late apex, use the camber on exit. TRAP: Running wide on exit costs the run up to The Cutting\n• The Cutting [steep, tight left between narrow walls]: Precision is critical — concrete walls on both sides. Smooth, committed driving. TRAP: Any correction near the walls risks contact\n• Reid Park [tight right-left complex]: Hard braking, precise through the direction changes. Walls are very close. TRAP: Over-driving into the first part with walls millimeters away\n• Skyline [crest at the top of the Mountain]: Car goes light over the top — smooth inputs, let it settle. TRAP: Aggressive steering when the car is light = instant snap\n• The Esses [fast downhill left-right-left sequence]: Descending quickly with walls close. Rhythm and commitment, carry speed. TRAP: Over-driving while descending — the gradient increases speed rapidly\n• The Dipper [steep drop to the right, then left toward Forrest's Elbow]: Car loads up in the dip — use the grip from compression. TRAP: Not using the compression advantage\n• Forrest Elbow [tight left leading to Conrod]: Late apex is critical — feeds the enormously fast Conrod Straight. TRAP: Early apex = slow Conrod Straight = massive time loss\n• Conrod Straight [very fast downhill straight]: Full throttle, 300+ km/h. Prepare braking for The Chase. TRAP: Not preparing early enough for the braking zone at The Chase\n• The Chase [left-right chicane after Conrod]: Enormous braking zone from 300+ km/h. Hard, straight-line braking, precise through chicane. TRAP: Braking too late from the extremely high speeds; ABS fade\n• Murray's Corner [final left-hander]: Late apex, progressive throttle. Exit speed feeds start/finish straight. TRAP: Over-committing on entry and losing exit drive\n\nPriority corners (most impactful on lap time): Forrest Elbow, The Chase, Murray's Corner, The Esses\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
       "resolved": {
         "id": "mount-panorama",
         "character": "Legendary 6.2km Australian circuit with 174m elevation change. Part public road, part purpose-built. The Mountain section is narrow and unforgiving with concrete walls. Conrod Straight allows 300+ km/h before heavy braking. Demands bravery on the Mountain and precision everywhere.",
@@ -2769,48 +2771,68 @@
             "priority": false
           },
           {
-            "label": "The Cutting (3)",
-            "type": "fast section through narrow walls",
+            "label": "The Cutting (3-4)",
+            "type": "steep, tight left between narrow walls",
             "technique": "Precision is critical — concrete walls on both sides. Smooth, committed driving",
             "trap": "Any correction near the walls risks contact",
             "numbers": [
-              3
-            ],
-            "priority": false
-          },
-          {
-            "label": "Reid Park (4)",
-            "type": "tight left-right complex",
-            "technique": "Hard braking, precise through the direction changes. Walls are very close",
-            "trap": "Over-driving into the first part with walls millimeters away",
-            "numbers": [
+              3,
               4
             ],
             "priority": false
           },
           {
-            "label": "The Esses (7-10)",
-            "type": "crest at the top of the Mountain; fast downhill left-right-left sequence; fast compression into left",
-            "technique": "Car goes light over the top — smooth inputs, let it settle Descending quickly with walls close. Rhythm and commitment, carry speed Car loads up in the dip — use the grip from compression",
-            "trap": "Aggressive steering when the car is light = instant snap; Over-driving while descending — the gradient increases speed rapidly; Not using the compression advantage",
+            "label": "Reid Park (6-7)",
+            "type": "tight right-left complex",
+            "technique": "Hard braking, precise through the direction changes. Walls are very close",
+            "trap": "Over-driving into the first part with walls millimeters away",
             "numbers": [
-              7,
-              7,
-              8,
-              8,
-              9,
-              9,
-              10
+              6,
+              7
+            ],
+            "priority": false
+          },
+          {
+            "label": "Skyline (11)",
+            "type": "crest at the top of the Mountain",
+            "technique": "Car goes light over the top — smooth inputs, let it settle",
+            "trap": "Aggressive steering when the car is light = instant snap",
+            "numbers": [
+              11
+            ],
+            "priority": false
+          },
+          {
+            "label": "The Esses (12-16)",
+            "type": "fast downhill left-right-left sequence",
+            "technique": "Descending quickly with walls close. Rhythm and commitment, carry speed",
+            "trap": "Over-driving while descending — the gradient increases speed rapidly",
+            "numbers": [
+              12,
+              13,
+              14,
+              15,
+              16
             ],
             "priority": true
           },
           {
-            "label": "Forrest's Elbow (12)",
+            "label": "The Dipper (17)",
+            "type": "steep drop to the right, then left toward Forrest's Elbow",
+            "technique": "Car loads up in the dip — use the grip from compression",
+            "trap": "Not using the compression advantage",
+            "numbers": [
+              17
+            ],
+            "priority": false
+          },
+          {
+            "label": "Forrest's Elbow (18)",
             "type": "tight left leading to Conrod",
             "technique": "Late apex is critical — feeds the enormously fast Conrod Straight",
             "trap": "Early apex = slow Conrod Straight = massive time loss",
             "numbers": [
-              12
+              18
             ],
             "priority": true
           },
@@ -2823,23 +2845,24 @@
             "priority": false
           },
           {
-            "label": "The Chase (13-14)",
+            "label": "The Chase (20-22)",
             "type": "left-right chicane after Conrod",
             "technique": "Enormous braking zone from 300+ km/h. Hard, straight-line braking, precise through chicane",
             "trap": "Braking too late from the extremely high speeds; ABS fade",
             "numbers": [
-              13,
-              14
+              20,
+              21,
+              22
             ],
             "priority": true
           },
           {
-            "label": "Murray's Corner (15)",
+            "label": "Murray's Corner (23)",
             "type": "final left-hander",
             "technique": "Late apex, progressive throttle. Exit speed feeds start/finish straight",
             "trap": "Over-committing on entry and losing exit drive",
             "numbers": [
-              15
+              23
             ],
             "priority": true
           }
@@ -2849,13 +2872,15 @@
         "Hell Corner (1)",
         "Mountain Straight",
         "Griffins Bend (2)",
-        "The Cutting (3)",
-        "Reid Park (4)",
-        "The Esses (7-10)",
-        "Forrest's Elbow (12)",
+        "The Cutting (3-4)",
+        "Reid Park (6-7)",
+        "Skyline (11)",
+        "The Esses (12-16)",
+        "The Dipper (17)",
+        "Forrest's Elbow (18)",
         "Conrod Straight",
-        "The Chase (13-14)",
-        "Murray's Corner (15)"
+        "The Chase (20-22)",
+        "Murray's Corner (23)"
       ],
       "labelsNoSlug": [
         "Hell Corner",
@@ -3051,8 +3076,8 @@
       ]
     },
     "nurburgring": {
-      "ctxWithSlug": "\n--- Expert Track Guide ---\n5.1km circuit in the Eifel Mountains. Technical first sector (Mercedes Arena), fast cascading second sector, and chicane-hairpin finale. Demands precision in slow sections and commitment in fast ones.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• Castrol-S (1) [sharp downhill right hairpin (T1)]: Brake at 100m board or start of red-white kerbing. 1st gear, late apex, use all exit road. TRAP: Misjudging braking on the downhill — easy to over-shoot\n• Mercedes Arena (2) [technical left-left-right sequence (T2-T4)]: T2: dab brake at grey kerbing ref, 2nd gear. Stick to inside through T3 as it tightens. T4: flick in early, short-shift to 2nd. TRAP: T3 keeps tightening — running wide here ruins T4 exit onto the straight\n• Turn 4-5 [left-right sequence]: Smooth direction changes, use inside kerbs. Good exit feeds Dunlop Kehre approach. TRAP: Over-driving compromises approach to the hairpin\n• Dunlop-Kehre (6) [downhill right hairpin (T6)]: Tricky braking — no clear reference point. Trail brake to early first apex, coast, then get on power for second apex. TRAP: Misjudging the downhill braking zone; no reference markers make this consistently tricky\n• Michael-Schumacher-S (7-8) [fast left-right (T7-T8)]: High-speed commitment, smooth direction change. Carry speed through both parts. TRAP: Fighting the car with corrections instead of flowing through\n• Turn 9-10 [medium-speed left-right sequence]: Good exit from T10 feeds Bit-Kurve and the fast section. TRAP: Over-driving T9 compromises T10 exit\n• Advan-Bogen (11) [fast right (T11)]: Flat-out right-hand kink, stay smooth. TRAP: Unnecessary lifting\n• NGK-Schikane (12-13) [fast left-right chicane (T12-T13)]: Brake between 100m and 50m, 3rd gear. Cut inside kerb T12, smash inside kerb T13 (if ride height allows). TRAP: Hitting concrete block on T12 kerb unsettles the car\n• Coca-Cola-Kurve (14) [final right hairpin (T14)]: Hard braking, tight hairpin. Clean exit onto start/finish straight. TRAP: Braking too late and missing the apex; poor exit costs pit straight speed\n\nPriority corners (most impactful on lap time): Castrol-S (1), Dunlop-Kehre (6), NGK-Schikane (12-13), Coca-Cola-Kurve (14)\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
-      "ctxNoSlug": "\n--- Expert Track Guide ---\n5.1km circuit in the Eifel Mountains. Technical first sector (Mercedes Arena), fast cascading second sector, and chicane-hairpin finale. Demands precision in slow sections and commitment in fast ones.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• Castrol-S [sharp downhill right hairpin (T1)]: Brake at 100m board or start of red-white kerbing. 1st gear, late apex, use all exit road. TRAP: Misjudging braking on the downhill — easy to over-shoot\n• Mercedes Arena [technical left-left-right sequence (T2-T4)]: T2: dab brake at grey kerbing ref, 2nd gear. Stick to inside through T3 as it tightens. T4: flick in early, short-shift to 2nd. TRAP: T3 keeps tightening — running wide here ruins T4 exit onto the straight\n• Turn 4-5 [left-right sequence]: Smooth direction changes, use inside kerbs. Good exit feeds Dunlop Kehre approach. TRAP: Over-driving compromises approach to the hairpin\n• Dunlop Kehre [downhill right hairpin (T6)]: Tricky braking — no clear reference point. Trail brake to early first apex, coast, then get on power for second apex. TRAP: Misjudging the downhill braking zone; no reference markers make this consistently tricky\n• Schumacher S [fast left-right (T7-T8)]: High-speed commitment, smooth direction change. Carry speed through both parts. TRAP: Fighting the car with corrections instead of flowing through\n• Turn 9-10 [medium-speed left-right sequence]: Good exit from T10 feeds Bit-Kurve and the fast section. TRAP: Over-driving T9 compromises T10 exit\n• Bit-Kurve [fast right (T11)]: Flat-out right-hand kink, stay smooth. TRAP: Unnecessary lifting\n• NGK Chicane [fast left-right chicane (T12-T13)]: Brake between 100m and 50m, 3rd gear. Cut inside kerb T12, smash inside kerb T13 (if ride height allows). TRAP: Hitting concrete block on T12 kerb unsettles the car\n• Coca-Cola-Kurve [final right hairpin (T14)]: Hard braking, tight hairpin. Clean exit onto start/finish straight. TRAP: Braking too late and missing the apex; poor exit costs pit straight speed\n\nPriority corners (most impactful on lap time): Castrol-S, Dunlop Kehre, NGK Chicane, Coca-Cola-Kurve\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
+      "ctxWithSlug": "\n--- Expert Track Guide ---\n5.1km circuit in the Eifel Mountains. Technical first sector (Mercedes Arena), fast cascading second sector, and chicane-hairpin finale. Demands precision in slow sections and commitment in fast ones.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• Castrol-S (1) [sharp downhill right hairpin (T1)]: Brake at 100m board or start of red-white kerbing. 1st gear, late apex, use all exit road. TRAP: Misjudging braking on the downhill — easy to over-shoot\n• Mercedes Arena [technical left-left-right sequence (T2-T4)]: T2: dab brake at grey kerbing ref, 2nd gear. Stick to inside through T3 as it tightens. T4: flick in early, short-shift to 2nd. TRAP: T3 keeps tightening — running wide here ruins T4 exit onto the straight\n• Turn 5-6 [left-right sequence]: Smooth direction changes, use inside kerbs. Good exit feeds Dunlop Kehre approach. TRAP: Over-driving compromises approach to the hairpin\n• Dunlop-Kehre (7) [downhill right hairpin (T7)]: Tricky braking — no clear reference point. Trail brake to early first apex, coast, then get on power for second apex. TRAP: Misjudging the downhill braking zone; no reference markers make this consistently tricky\n• Michael-Schumacher-S (8-9) [fast left-right (T8-T9)]: High-speed commitment, smooth direction change. Carry speed through both parts. TRAP: Fighting the car with corrections instead of flowing through\n• Turn 10-11 [medium-speed left-right sequence]: Good exit from T11 feeds Bit-Kurve and the fast section. TRAP: Over-driving T10 compromises T11 exit\n• Advan-Bogen (12) [fast right (T12)]: Flat-out right-hand kink, stay smooth. TRAP: Unnecessary lifting\n• NGK-Schikane (13-14) [fast left-right chicane (T13-T14)]: Brake between 100m and 50m, 3rd gear. Cut inside kerb T13, smash inside kerb T14 (if ride height allows). TRAP: Hitting concrete block on T13 kerb unsettles the car\n• Coca-Cola-Kurve (15) [final right hairpin (T15)]: Hard braking, tight hairpin. Clean exit onto start/finish straight. TRAP: Braking too late and missing the apex; poor exit costs pit straight speed\n\nPriority corners (most impactful on lap time): Castrol-S (1), Dunlop-Kehre (7), NGK-Schikane (13-14), Coca-Cola-Kurve (15)\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
+      "ctxNoSlug": "\n--- Expert Track Guide ---\n5.1km circuit in the Eifel Mountains. Technical first sector (Mercedes Arena), fast cascading second sector, and chicane-hairpin finale. Demands precision in slow sections and commitment in fast ones.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• Castrol-S [sharp downhill right hairpin (T1)]: Brake at 100m board or start of red-white kerbing. 1st gear, late apex, use all exit road. TRAP: Misjudging braking on the downhill — easy to over-shoot\n• Mercedes Arena [technical left-left-right sequence (T2-T4)]: T2: dab brake at grey kerbing ref, 2nd gear. Stick to inside through T3 as it tightens. T4: flick in early, short-shift to 2nd. TRAP: T3 keeps tightening — running wide here ruins T4 exit onto the straight\n• Turn 5-6 [left-right sequence]: Smooth direction changes, use inside kerbs. Good exit feeds Dunlop Kehre approach. TRAP: Over-driving compromises approach to the hairpin\n• Dunlop Kehre [downhill right hairpin (T7)]: Tricky braking — no clear reference point. Trail brake to early first apex, coast, then get on power for second apex. TRAP: Misjudging the downhill braking zone; no reference markers make this consistently tricky\n• Schumacher S [fast left-right (T8-T9)]: High-speed commitment, smooth direction change. Carry speed through both parts. TRAP: Fighting the car with corrections instead of flowing through\n• Turn 10-11 [medium-speed left-right sequence]: Good exit from T11 feeds Bit-Kurve and the fast section. TRAP: Over-driving T10 compromises T11 exit\n• Bit-Kurve [fast right (T12)]: Flat-out right-hand kink, stay smooth. TRAP: Unnecessary lifting\n• NGK Chicane [fast left-right chicane (T13-T14)]: Brake between 100m and 50m, 3rd gear. Cut inside kerb T13, smash inside kerb T14 (if ride height allows). TRAP: Hitting concrete block on T13 kerb unsettles the car\n• Coca-Cola-Kurve [final right hairpin (T15)]: Hard braking, tight hairpin. Clean exit onto start/finish straight. TRAP: Braking too late and missing the apex; poor exit costs pit straight speed\n\nPriority corners (most impactful on lap time): Castrol-S, Dunlop Kehre, NGK Chicane, Coca-Cola-Kurve\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
       "resolved": {
         "id": "nurburgring",
         "character": "5.1km circuit in the Eifel Mountains. Technical first sector (Mercedes Arena), fast cascading second sector, and chicane-hairpin finale. Demands precision in slow sections and commitment in fast ones.",
@@ -3068,86 +3093,88 @@
             "priority": true
           },
           {
-            "label": "Mercedes Arena (2)",
+            "label": "Mercedes Arena",
             "type": "technical left-left-right sequence (T2-T4)",
             "technique": "T2: dab brake at grey kerbing ref, 2nd gear. Stick to inside through T3 as it tightens. T4: flick in early, short-shift to 2nd",
             "trap": "T3 keeps tightening — running wide here ruins T4 exit onto the straight",
             "numbers": [
-              2
+              2,
+              3,
+              4
             ],
             "priority": false
           },
           {
-            "label": "Turn 4-5",
+            "label": "Turn 5-6",
             "type": "left-right sequence",
             "technique": "Smooth direction changes, use inside kerbs. Good exit feeds Dunlop Kehre approach",
             "trap": "Over-driving compromises approach to the hairpin",
             "numbers": [
-              4,
-              5
+              5,
+              6
             ],
             "priority": false
           },
           {
-            "label": "Dunlop-Kehre (6)",
-            "type": "downhill right hairpin (T6)",
+            "label": "Dunlop-Kehre (7)",
+            "type": "downhill right hairpin (T7)",
             "technique": "Tricky braking — no clear reference point. Trail brake to early first apex, coast, then get on power for second apex",
             "trap": "Misjudging the downhill braking zone; no reference markers make this consistently tricky",
             "numbers": [
-              6
+              7
             ],
             "priority": true
           },
           {
-            "label": "Michael-Schumacher-S (7-8)",
-            "type": "fast left-right (T7-T8)",
+            "label": "Michael-Schumacher-S (8-9)",
+            "type": "fast left-right (T8-T9)",
             "technique": "High-speed commitment, smooth direction change. Carry speed through both parts",
             "trap": "Fighting the car with corrections instead of flowing through",
             "numbers": [
-              7,
-              8
+              8,
+              9
             ],
             "priority": false
           },
           {
-            "label": "Turn 9-10",
+            "label": "Turn 10-11",
             "type": "medium-speed left-right sequence",
-            "technique": "Good exit from T10 feeds Bit-Kurve and the fast section",
-            "trap": "Over-driving T9 compromises T10 exit",
+            "technique": "Good exit from T11 feeds Bit-Kurve and the fast section",
+            "trap": "Over-driving T10 compromises T11 exit",
             "numbers": [
-              9,
-              10
-            ],
-            "priority": false
-          },
-          {
-            "label": "Advan-Bogen (11)",
-            "type": "fast right (T11)",
-            "technique": "Flat-out right-hand kink, stay smooth",
-            "trap": "Unnecessary lifting",
-            "numbers": [
+              10,
               11
             ],
             "priority": false
           },
           {
-            "label": "NGK-Schikane (12-13)",
-            "type": "fast left-right chicane (T12-T13)",
-            "technique": "Brake between 100m and 50m, 3rd gear. Cut inside kerb T12, smash inside kerb T13 (if ride height allows)",
-            "trap": "Hitting concrete block on T12 kerb unsettles the car",
+            "label": "Advan-Bogen (12)",
+            "type": "fast right (T12)",
+            "technique": "Flat-out right-hand kink, stay smooth",
+            "trap": "Unnecessary lifting",
             "numbers": [
-              12,
-              13
+              12
+            ],
+            "priority": false
+          },
+          {
+            "label": "NGK-Schikane (13-14)",
+            "type": "fast left-right chicane (T13-T14)",
+            "technique": "Brake between 100m and 50m, 3rd gear. Cut inside kerb T13, smash inside kerb T14 (if ride height allows)",
+            "trap": "Hitting concrete block on T13 kerb unsettles the car",
+            "numbers": [
+              13,
+              14
             ],
             "priority": true
           },
           {
-            "label": "Coca-Cola-Kurve (14)",
-            "type": "final right hairpin (T14)",
+            "label": "Coca-Cola-Kurve (15)",
+            "type": "final right hairpin (T15)",
             "technique": "Hard braking, tight hairpin. Clean exit onto start/finish straight",
             "trap": "Braking too late and missing the apex; poor exit costs pit straight speed",
             "numbers": [
-              14
+              15
             ],
             "priority": true
           }
@@ -3155,22 +3182,22 @@
       },
       "labels": [
         "Castrol-S (1)",
-        "Mercedes Arena (2)",
-        "Turn 4-5",
-        "Dunlop-Kehre (6)",
-        "Michael-Schumacher-S (7-8)",
-        "Turn 9-10",
-        "Advan-Bogen (11)",
-        "NGK-Schikane (12-13)",
-        "Coca-Cola-Kurve (14)"
+        "Mercedes Arena",
+        "Turn 5-6",
+        "Dunlop-Kehre (7)",
+        "Michael-Schumacher-S (8-9)",
+        "Turn 10-11",
+        "Advan-Bogen (12)",
+        "NGK-Schikane (13-14)",
+        "Coca-Cola-Kurve (15)"
       ],
       "labelsNoSlug": [
         "Castrol-S",
         "Mercedes Arena",
-        "Turn 4-5",
+        "Turn 5-6",
         "Dunlop Kehre",
         "Schumacher S",
-        "Turn 9-10",
+        "Turn 10-11",
         "Bit-Kurve",
         "NGK Chicane",
         "Coca-Cola-Kurve"
@@ -3239,7 +3266,7 @@
       ]
     },
     "paul-ricard": {
-      "ctxWithSlug": "\n--- Expert Track Guide ---\nWide, modern circuit with extensive run-off (blue/red asphalt in place of gravel) and the very long Mistral Straight bisected by an optional chicane. Rewards aero efficiency and braking stability.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• S de la Verrerie (1-2) [medium-speed left that flows into the Turn 2 right]: Firm braking, late apex to set up the run through the following corners. TRAP: Using too much of the wide run-off and carrying an unrealistic entry speed\n• Mistral Straight Chicane [chicane bisecting the long straight (variant-dependent)]: Hard, late braking from top speed if the chicane is in use, precise through the direction change. TRAP: Misjudging braking distance from the very high straight-line speed\n• Signes-Beausset [very fast right (Signes), then a long double-apex right (Beausset)]: Minimal lift for Signes, then brake for Beausset and wait for the second apex. TRAP: Carrying too much speed out of Signes and running wide in Beausset\n• Virage du Pont (12) [tight final right-hander onto the pit straight]: Late apex, clean exit is critical — feeds the start/finish straight. TRAP: Compromised exit costs time down the entire straight\n\nPriority corners (most impactful on lap time): Signes-Beausset, Virage du Pont (12)\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
+      "ctxWithSlug": "\n--- Expert Track Guide ---\nWide, modern circuit with extensive run-off (blue/red asphalt in place of gravel) and the very long Mistral Straight bisected by an optional chicane. Rewards aero efficiency and braking stability.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• S de la Verrerie (1-2) [medium-speed left that flows into the Turn 2 right]: Firm braking, late apex to set up the run through the following corners. TRAP: Using too much of the wide run-off and carrying an unrealistic entry speed\n• Mistral Straight Chicane [chicane bisecting the long straight (variant-dependent)]: Hard, late braking from top speed if the chicane is in use, precise through the direction change. TRAP: Misjudging braking distance from the very high straight-line speed\n• Signes-Beausset [very fast right (Signes), then a long double-apex right (Beausset)]: Minimal lift for Signes, then brake for Beausset and wait for the second apex. TRAP: Carrying too much speed out of Signes and running wide in Beausset\n• Virage du Pont (13) [tight final right-hander onto the pit straight]: Late apex, clean exit is critical — feeds the start/finish straight. TRAP: Compromised exit costs time down the entire straight\n\nPriority corners (most impactful on lap time): Signes-Beausset, Virage du Pont (13)\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
       "ctxNoSlug": "\n--- Expert Track Guide ---\nWide, modern circuit with extensive run-off (blue/red asphalt in place of gravel) and the very long Mistral Straight bisected by an optional chicane. Rewards aero efficiency and braking stability.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• Turn 1-2 [medium-speed left that flows into the Turn 2 right]: Firm braking, late apex to set up the run through the following corners. TRAP: Using too much of the wide run-off and carrying an unrealistic entry speed\n• Mistral Straight Chicane [chicane bisecting the long straight (variant-dependent)]: Hard, late braking from top speed if the chicane is in use, precise through the direction change. TRAP: Misjudging braking distance from the very high straight-line speed\n• Signes-Beausset [very fast right (Signes), then a long double-apex right (Beausset)]: Minimal lift for Signes, then brake for Beausset and wait for the second apex. TRAP: Carrying too much speed out of Signes and running wide in Beausset\n• Virage du Pont [tight final right-hander onto the pit straight]: Late apex, clean exit is critical — feeds the start/finish straight. TRAP: Compromised exit costs time down the entire straight\n\nPriority corners (most impactful on lap time): Signes-Beausset, Virage du Pont\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
       "resolved": {
         "id": "paul-ricard",
@@ -3270,18 +3297,18 @@
             "technique": "Minimal lift for Signes, then brake for Beausset and wait for the second apex",
             "trap": "Carrying too much speed out of Signes and running wide in Beausset",
             "numbers": [
-              7,
-              8
+              8,
+              9
             ],
             "priority": true
           },
           {
-            "label": "Virage du Pont (12)",
+            "label": "Virage du Pont (13)",
             "type": "tight final right-hander onto the pit straight",
             "technique": "Late apex, clean exit is critical — feeds the start/finish straight",
             "trap": "Compromised exit costs time down the entire straight",
             "numbers": [
-              12
+              13
             ],
             "priority": true
           }
@@ -3291,7 +3318,7 @@
         "S de la Verrerie (1-2)",
         "Mistral Straight Chicane",
         "Signes-Beausset",
-        "Virage du Pont (12)"
+        "Virage du Pont (13)"
       ],
       "labelsNoSlug": [
         "Turn 1-2",
@@ -4924,7 +4951,7 @@
     },
     "nurburgring": {
       "resolvedId": "nurburgring",
-      "ctx": "\n--- Expert Track Guide ---\n5.1km circuit in the Eifel Mountains. Technical first sector (Mercedes Arena), fast cascading second sector, and chicane-hairpin finale. Demands precision in slow sections and commitment in fast ones.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• Castrol-S [sharp downhill right hairpin (T1)]: Brake at 100m board or start of red-white kerbing. 1st gear, late apex, use all exit road. TRAP: Misjudging braking on the downhill — easy to over-shoot\n• Mercedes Arena [technical left-left-right sequence (T2-T4)]: T2: dab brake at grey kerbing ref, 2nd gear. Stick to inside through T3 as it tightens. T4: flick in early, short-shift to 2nd. TRAP: T3 keeps tightening — running wide here ruins T4 exit onto the straight\n• Turn 4-5 [left-right sequence]: Smooth direction changes, use inside kerbs. Good exit feeds Dunlop Kehre approach. TRAP: Over-driving compromises approach to the hairpin\n• Dunlop Kehre [downhill right hairpin (T6)]: Tricky braking — no clear reference point. Trail brake to early first apex, coast, then get on power for second apex. TRAP: Misjudging the downhill braking zone; no reference markers make this consistently tricky\n• Schumacher S [fast left-right (T7-T8)]: High-speed commitment, smooth direction change. Carry speed through both parts. TRAP: Fighting the car with corrections instead of flowing through\n• Turn 9-10 [medium-speed left-right sequence]: Good exit from T10 feeds Bit-Kurve and the fast section. TRAP: Over-driving T9 compromises T10 exit\n• Bit-Kurve [fast right (T11)]: Flat-out right-hand kink, stay smooth. TRAP: Unnecessary lifting\n• NGK Chicane [fast left-right chicane (T12-T13)]: Brake between 100m and 50m, 3rd gear. Cut inside kerb T12, smash inside kerb T13 (if ride height allows). TRAP: Hitting concrete block on T12 kerb unsettles the car\n• Coca-Cola-Kurve [final right hairpin (T14)]: Hard braking, tight hairpin. Clean exit onto start/finish straight. TRAP: Braking too late and missing the apex; poor exit costs pit straight speed\n\nPriority corners (most impactful on lap time): Castrol-S, Dunlop Kehre, NGK Chicane, Coca-Cola-Kurve\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n"
+      "ctx": "\n--- Expert Track Guide ---\n5.1km circuit in the Eifel Mountains. Technical first sector (Mercedes Arena), fast cascading second sector, and chicane-hairpin finale. Demands precision in slow sections and commitment in fast ones.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• Castrol-S [sharp downhill right hairpin (T1)]: Brake at 100m board or start of red-white kerbing. 1st gear, late apex, use all exit road. TRAP: Misjudging braking on the downhill — easy to over-shoot\n• Mercedes Arena [technical left-left-right sequence (T2-T4)]: T2: dab brake at grey kerbing ref, 2nd gear. Stick to inside through T3 as it tightens. T4: flick in early, short-shift to 2nd. TRAP: T3 keeps tightening — running wide here ruins T4 exit onto the straight\n• Turn 5-6 [left-right sequence]: Smooth direction changes, use inside kerbs. Good exit feeds Dunlop Kehre approach. TRAP: Over-driving compromises approach to the hairpin\n• Dunlop Kehre [downhill right hairpin (T7)]: Tricky braking — no clear reference point. Trail brake to early first apex, coast, then get on power for second apex. TRAP: Misjudging the downhill braking zone; no reference markers make this consistently tricky\n• Schumacher S [fast left-right (T8-T9)]: High-speed commitment, smooth direction change. Carry speed through both parts. TRAP: Fighting the car with corrections instead of flowing through\n• Turn 10-11 [medium-speed left-right sequence]: Good exit from T11 feeds Bit-Kurve and the fast section. TRAP: Over-driving T10 compromises T11 exit\n• Bit-Kurve [fast right (T12)]: Flat-out right-hand kink, stay smooth. TRAP: Unnecessary lifting\n• NGK Chicane [fast left-right chicane (T13-T14)]: Brake between 100m and 50m, 3rd gear. Cut inside kerb T13, smash inside kerb T14 (if ride height allows). TRAP: Hitting concrete block on T13 kerb unsettles the car\n• Coca-Cola-Kurve [final right hairpin (T15)]: Hard braking, tight hairpin. Clean exit onto start/finish straight. TRAP: Braking too late and missing the apex; poor exit costs pit straight speed\n\nPriority corners (most impactful on lap time): Castrol-S, Dunlop Kehre, NGK Chicane, Coca-Cola-Kurve\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n"
     },
     "Nurburgring Nordschleife": {
       "resolvedId": "nordschleife",
@@ -4948,11 +4975,11 @@
     },
     "mount panorama": {
       "resolvedId": "mount-panorama",
-      "ctx": "\n--- Expert Track Guide ---\nLegendary 6.2km Australian circuit with 174m elevation change. Part public road, part purpose-built. The Mountain section is narrow and unforgiving with concrete walls. Conrod Straight allows 300+ km/h before heavy braking. Demands bravery on the Mountain and precision everywhere.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• Hell Corner [tight left at circuit start]: Hard braking, late apex. Exit speed starts the Mountain climb. TRAP: Over-cooking entry and running wide — narrow exit\n• Mountain Straight [steep uphill straight]: Full throttle up the steep climb, prepare for Griffins Bend. TRAP: Not anticipating the crest and gradient changes\n• Griffins Bend [right-hander at the top of Mountain Straight]: Brake on the uphill approach, late apex, use the camber on exit. TRAP: Running wide on exit costs the run up to The Cutting\n• The Cutting [fast section through narrow walls]: Precision is critical — concrete walls on both sides. Smooth, committed driving. TRAP: Any correction near the walls risks contact\n• Reid Park [tight left-right complex]: Hard braking, precise through the direction changes. Walls are very close. TRAP: Over-driving into the first part with walls millimeters away\n• Skyline [crest at the top of the Mountain]: Car goes light over the top — smooth inputs, let it settle. TRAP: Aggressive steering when the car is light = instant snap\n• The Esses [fast downhill left-right-left sequence]: Descending quickly with walls close. Rhythm and commitment, carry speed. TRAP: Over-driving while descending — the gradient increases speed rapidly\n• The Dipper [fast compression into left]: Car loads up in the dip — use the grip from compression. TRAP: Not using the compression advantage\n• Forrest Elbow [tight left leading to Conrod]: Late apex is critical — feeds the enormously fast Conrod Straight. TRAP: Early apex = slow Conrod Straight = massive time loss\n• Conrod Straight [very fast downhill straight]: Full throttle, 300+ km/h. Prepare braking for The Chase. TRAP: Not preparing early enough for the braking zone at The Chase\n• The Chase [left-right chicane after Conrod]: Enormous braking zone from 300+ km/h. Hard, straight-line braking, precise through chicane. TRAP: Braking too late from the extremely high speeds; ABS fade\n• Murray's Corner [final left-hander]: Late apex, progressive throttle. Exit speed feeds start/finish straight. TRAP: Over-committing on entry and losing exit drive\n\nPriority corners (most impactful on lap time): Forrest Elbow, The Chase, Murray's Corner, The Esses\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n"
+      "ctx": "\n--- Expert Track Guide ---\nLegendary 6.2km Australian circuit with 174m elevation change. Part public road, part purpose-built. The Mountain section is narrow and unforgiving with concrete walls. Conrod Straight allows 300+ km/h before heavy braking. Demands bravery on the Mountain and precision everywhere.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• Hell Corner [tight left at circuit start]: Hard braking, late apex. Exit speed starts the Mountain climb. TRAP: Over-cooking entry and running wide — narrow exit\n• Mountain Straight [steep uphill straight]: Full throttle up the steep climb, prepare for Griffins Bend. TRAP: Not anticipating the crest and gradient changes\n• Griffins Bend [right-hander at the top of Mountain Straight]: Brake on the uphill approach, late apex, use the camber on exit. TRAP: Running wide on exit costs the run up to The Cutting\n• The Cutting [steep, tight left between narrow walls]: Precision is critical — concrete walls on both sides. Smooth, committed driving. TRAP: Any correction near the walls risks contact\n• Reid Park [tight right-left complex]: Hard braking, precise through the direction changes. Walls are very close. TRAP: Over-driving into the first part with walls millimeters away\n• Skyline [crest at the top of the Mountain]: Car goes light over the top — smooth inputs, let it settle. TRAP: Aggressive steering when the car is light = instant snap\n• The Esses [fast downhill left-right-left sequence]: Descending quickly with walls close. Rhythm and commitment, carry speed. TRAP: Over-driving while descending — the gradient increases speed rapidly\n• The Dipper [steep drop to the right, then left toward Forrest's Elbow]: Car loads up in the dip — use the grip from compression. TRAP: Not using the compression advantage\n• Forrest Elbow [tight left leading to Conrod]: Late apex is critical — feeds the enormously fast Conrod Straight. TRAP: Early apex = slow Conrod Straight = massive time loss\n• Conrod Straight [very fast downhill straight]: Full throttle, 300+ km/h. Prepare braking for The Chase. TRAP: Not preparing early enough for the braking zone at The Chase\n• The Chase [left-right chicane after Conrod]: Enormous braking zone from 300+ km/h. Hard, straight-line braking, precise through chicane. TRAP: Braking too late from the extremely high speeds; ABS fade\n• Murray's Corner [final left-hander]: Late apex, progressive throttle. Exit speed feeds start/finish straight. TRAP: Over-committing on entry and losing exit drive\n\nPriority corners (most impactful on lap time): Forrest Elbow, The Chase, Murray's Corner, The Esses\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n"
     },
     "bathurst": {
       "resolvedId": "mount-panorama",
-      "ctx": "\n--- Expert Track Guide ---\nLegendary 6.2km Australian circuit with 174m elevation change. Part public road, part purpose-built. The Mountain section is narrow and unforgiving with concrete walls. Conrod Straight allows 300+ km/h before heavy braking. Demands bravery on the Mountain and precision everywhere.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• Hell Corner [tight left at circuit start]: Hard braking, late apex. Exit speed starts the Mountain climb. TRAP: Over-cooking entry and running wide — narrow exit\n• Mountain Straight [steep uphill straight]: Full throttle up the steep climb, prepare for Griffins Bend. TRAP: Not anticipating the crest and gradient changes\n• Griffins Bend [right-hander at the top of Mountain Straight]: Brake on the uphill approach, late apex, use the camber on exit. TRAP: Running wide on exit costs the run up to The Cutting\n• The Cutting [fast section through narrow walls]: Precision is critical — concrete walls on both sides. Smooth, committed driving. TRAP: Any correction near the walls risks contact\n• Reid Park [tight left-right complex]: Hard braking, precise through the direction changes. Walls are very close. TRAP: Over-driving into the first part with walls millimeters away\n• Skyline [crest at the top of the Mountain]: Car goes light over the top — smooth inputs, let it settle. TRAP: Aggressive steering when the car is light = instant snap\n• The Esses [fast downhill left-right-left sequence]: Descending quickly with walls close. Rhythm and commitment, carry speed. TRAP: Over-driving while descending — the gradient increases speed rapidly\n• The Dipper [fast compression into left]: Car loads up in the dip — use the grip from compression. TRAP: Not using the compression advantage\n• Forrest Elbow [tight left leading to Conrod]: Late apex is critical — feeds the enormously fast Conrod Straight. TRAP: Early apex = slow Conrod Straight = massive time loss\n• Conrod Straight [very fast downhill straight]: Full throttle, 300+ km/h. Prepare braking for The Chase. TRAP: Not preparing early enough for the braking zone at The Chase\n• The Chase [left-right chicane after Conrod]: Enormous braking zone from 300+ km/h. Hard, straight-line braking, precise through chicane. TRAP: Braking too late from the extremely high speeds; ABS fade\n• Murray's Corner [final left-hander]: Late apex, progressive throttle. Exit speed feeds start/finish straight. TRAP: Over-committing on entry and losing exit drive\n\nPriority corners (most impactful on lap time): Forrest Elbow, The Chase, Murray's Corner, The Esses\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n"
+      "ctx": "\n--- Expert Track Guide ---\nLegendary 6.2km Australian circuit with 174m elevation change. Part public road, part purpose-built. The Mountain section is narrow and unforgiving with concrete walls. Conrod Straight allows 300+ km/h before heavy braking. Demands bravery on the Mountain and precision everywhere.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• Hell Corner [tight left at circuit start]: Hard braking, late apex. Exit speed starts the Mountain climb. TRAP: Over-cooking entry and running wide — narrow exit\n• Mountain Straight [steep uphill straight]: Full throttle up the steep climb, prepare for Griffins Bend. TRAP: Not anticipating the crest and gradient changes\n• Griffins Bend [right-hander at the top of Mountain Straight]: Brake on the uphill approach, late apex, use the camber on exit. TRAP: Running wide on exit costs the run up to The Cutting\n• The Cutting [steep, tight left between narrow walls]: Precision is critical — concrete walls on both sides. Smooth, committed driving. TRAP: Any correction near the walls risks contact\n• Reid Park [tight right-left complex]: Hard braking, precise through the direction changes. Walls are very close. TRAP: Over-driving into the first part with walls millimeters away\n• Skyline [crest at the top of the Mountain]: Car goes light over the top — smooth inputs, let it settle. TRAP: Aggressive steering when the car is light = instant snap\n• The Esses [fast downhill left-right-left sequence]: Descending quickly with walls close. Rhythm and commitment, carry speed. TRAP: Over-driving while descending — the gradient increases speed rapidly\n• The Dipper [steep drop to the right, then left toward Forrest's Elbow]: Car loads up in the dip — use the grip from compression. TRAP: Not using the compression advantage\n• Forrest Elbow [tight left leading to Conrod]: Late apex is critical — feeds the enormously fast Conrod Straight. TRAP: Early apex = slow Conrod Straight = massive time loss\n• Conrod Straight [very fast downhill straight]: Full throttle, 300+ km/h. Prepare braking for The Chase. TRAP: Not preparing early enough for the braking zone at The Chase\n• The Chase [left-right chicane after Conrod]: Enormous braking zone from 300+ km/h. Hard, straight-line braking, precise through chicane. TRAP: Braking too late from the extremely high speeds; ABS fade\n• Murray's Corner [final left-hander]: Late apex, progressive throttle. Exit speed feeds start/finish straight. TRAP: Over-committing on entry and losing exit drive\n\nPriority corners (most impactful on lap time): Forrest Elbow, The Chase, Murray's Corner, The Esses\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n"
     },
     "cota": {
       "resolvedId": "austin",

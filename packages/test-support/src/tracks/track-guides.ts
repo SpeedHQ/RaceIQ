@@ -32,7 +32,7 @@ export const KNOWN_ANCHOR_GAPS: Record<string, string[]> = {
   "mount-panorama": ["Mountain Straight", "Conrod Straight"],
   nordschleife: ["Fuchsröhre", "Döttinger Höhe"],
   "yas-marina": ["Hotel Corners", "Marina Section"], hockenheim: ["Motodrom"], "mid-ohio": ["Madness", "Thunder Valley"],
-  zolder: ["Kanaalbocht"], kyalami: ["The Kink"], "lime-rock": ["Righthander (No Name Straight approach)"], "paul-ricard": ["Mistral Straight Chicane"],
+  zolder: ["Kanaalbocht"], "lime-rock": ["Righthander (No Name Straight approach)"], "paul-ricard": ["Mistral Straight Chicane"],
   sochi: ["Turn 2", "Turn 3", "Turn 4", "Turn 12-13"], portimao: ["Primeira", "Turn 4", "Torre Vip", "Turn 15"], hanoi: ["Turn 1", "Turn 6-9", "Turn 11"],
 };
 export const FANTASY_SLUGS = new Set(["maple-valley", "fujimi-kaido", "sunset-peninsula", "grand-oak", "hakone", "eaglerock"]);
@@ -52,7 +52,7 @@ export function unanchoredEntries(): Record<string, string[]> {
 }
 export const KNOWN_MERGES: Record<string, string[][]> = {
   spa: [["Eau Rouge", "Raidillon"]], silverstone: [["Maggotts", "Becketts"]], suzuka: [["First Curve", "Second Curve"], ["Degner 1", "Degner 2"]],
-  imola: [["Rivazza 1", "Rivazza 2"]], "mount-panorama": [["Skyline", "The Esses", "The Dipper"]],
+  imola: [["Rivazza 1", "Rivazza 2"]],
   "road-atlanta": [["Turn 10a", "Turn 10b"]],
 };
 export type GuideEntry = { slug: string; name: string; numbers: number[]; type: string };

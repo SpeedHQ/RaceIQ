@@ -22,7 +22,7 @@
     {
       "key": "signes-beausset",
       "name": "Signes-Beausset",
-      "numbers": [7, 8],
+      "numbers": [8, 9],
       "type": "very fast right (Signes), then a long double-apex right (Beausset)",
       "technique": "Minimal lift for Signes, then brake for Beausset and wait for the second apex",
       "trap": "Carrying too much speed out of Signes and running wide in Beausset"
@@ -30,7 +30,7 @@
     {
       "key": "virage-du-pont",
       "name": "Virage du Pont",
-      "numbers": [12],
+      "numbers": [13],
       "type": "tight final right-hander onto the pit straight",
       "technique": "Late apex, clean exit is critical — feeds the start/finish straight",
       "trap": "Compromised exit costs time down the entire straight"

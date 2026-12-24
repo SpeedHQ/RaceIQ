@@ -44,7 +44,7 @@
     {
       "number": 7,
       "name": "",
-      "direction": "right"
+      "direction": "left"
     },
     {
       "number": 8,
@@ -91,7 +91,7 @@
     },
     {
       "number": 16,
-      "name": "",
+      "name": "Misano",
       "direction": "left",
       "group": "Misano"
     }

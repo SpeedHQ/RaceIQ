@@ -4,7 +4,7 @@
   "layout": "gp",
   "layoutName": "Grand Prix",
   "name": "Oulton Park",
-  "source": "Official Oulton Park circuit map",
+  "source": "Corner names per the official International circuit map; sequential numbering of detected corners (the circuit counts 17 but publishes no turn numbers)",
   "corners": [
     {
       "number": 1,
@@ -33,7 +33,7 @@
     },
     {
       "number": 6,
-      "name": "",
+      "name": "Brittens",
       "direction": "right"
     },
     {

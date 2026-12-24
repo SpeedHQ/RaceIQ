@@ -66,6 +66,10 @@ The repaired track/game lists use native CSV arc length and circuit-map landmark
 | Zandvoort | ACC, F1 25 | [Official corner map](https://www.circuitzandvoort.nl/en/corners/), [Formula 1 map](https://media.formula1.com/image/upload/c_fit,h_704/q_auto/v1740000001/content/dam/fom-website/2018-redesign-assets/Circuit%20maps%2016x9/Netherlands_Circuit.webp) |
 | Interlagos | F1 25 | [Formula 1 map](https://media.formula1.com/image/upload/c_fit,h_704/q_auto/v1740000001/content/dam/fom-website/2018-redesign-assets/Circuit%20maps%2016x9/Brazil_Circuit.webp) |
 | Monaco | F1 25 | [Formula 1 map](https://media.formula1.com/image/upload/c_fit,h_704/q_auto/v1740000001/content/dam/fom-website/2018-redesign-assets/Circuit%20maps%2016x9/Monaco_Circuit.webp) |
+| Nürburgring GP | ACC, AC Evo, FM 2023 | [Formula 1 map](https://media.formula1.com/image/upload/c_fit,h_704/q_auto/v1740000001/content/dam/fom-website/2018-redesign-assets/Circuit%20maps%2016x9/Germany_Circuit.webp) |
+| Paul Ricard | ACC, AC Evo | [Formula 1 map](https://media.formula1.com/image/upload/c_fit,h_704/q_auto/v1740000001/content/dam/fom-website/2018-redesign-assets/Circuit%20maps%2016x9/France_Circuit.webp), numbered without the Mistral chicane |
+| Kyalami | ACC, AC Evo, FM 2023 | [Event map, page 24](https://www.intercontinentalgtchallenge.com/documents/notice/3090/2022%2BKyalami%2B9%2Bhr%2BV1.pdf) |
+| Mount Panorama | ACC, AC Evo, FM 2023 | [Numbered 23-turn map](https://cardoracing.com/resources/wp-content/uploads/2021/06/CRS-Mount-Panorama.pdf) |
 | Fuji | AC Evo | [FIA WEC guide](https://storage.googleapis.com/fiawec-prod/assets/fileuploads/5d/8a/5d8a3c3a63038.pdf) |
 | Misano | ACC | [Corner names and directions](https://sport.sky.it/motogp/motogp-misano-curve) |
 | Valencia | ACC | [Official circuit guide](https://www.circuitricardotormo.com/circuito/) |

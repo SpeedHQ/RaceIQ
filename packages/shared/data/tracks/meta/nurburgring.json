@@ -4,7 +4,7 @@
   "layout": "gp",
   "layoutName": "GP",
   "name": "Nürburgring",
-  "source": "Landmark corner names, sequential numbering of detected corners",
+  "source": "15-turn Formula 1 map (https://media.formula1.com/image/upload/c_fit,h_704/q_auto/v1740000001/content/dam/fom-website/2018-redesign-assets/Circuit%20maps%2016x9/Germany_Circuit.webp); corner names per the Nürburgring GP plan; turn positions measured from centerline curvature",
   "corners": [
     {
       "number": 1,
@@ -18,65 +18,70 @@
     },
     {
       "number": 3,
-      "name": "",
-      "direction": "right"
+      "name": "Mercedes Arena",
+      "direction": "left"
     },
     {
       "number": 4,
-      "name": "",
-      "direction": "left"
+      "name": "Mercedes Arena",
+      "direction": "right"
     },
     {
       "number": 5,
       "name": "",
-      "direction": "right"
+      "direction": "left"
     },
     {
       "number": 6,
-      "name": "Dunlop-Kehre",
+      "name": "",
       "direction": "right"
     },
     {
       "number": 7,
+      "name": "Dunlop-Kehre",
+      "direction": "right"
+    },
+    {
+      "number": 8,
       "name": "Michael-Schumacher-S",
       "direction": "left",
       "group": "Michael-Schumacher-S"
     },
     {
-      "number": 8,
-      "name": "",
+      "number": 9,
+      "name": "Michael-Schumacher-S",
       "direction": "right",
       "group": "Michael-Schumacher-S"
     },
     {
-      "number": 9,
+      "number": 10,
       "name": "Michelin-Kurve",
       "direction": "left"
     },
     {
-      "number": 10,
+      "number": 11,
       "name": "Warsteiner-Kurve",
       "direction": "right"
     },
     {
-      "number": 11,
+      "number": 12,
       "name": "Advan-Bogen",
       "direction": "right"
     },
     {
-      "number": 12,
+      "number": 13,
       "name": "NGK-Schikane",
       "direction": "left",
       "group": "NGK-Schikane"
     },
     {
-      "number": 13,
-      "name": "",
+      "number": 14,
+      "name": "NGK-Schikane",
       "direction": "right",
       "group": "NGK-Schikane"
     },
     {
-      "number": 14,
+      "number": 15,
       "name": "Coca-Cola-Kurve",
       "direction": "right"
     }
