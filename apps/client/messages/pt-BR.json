@@ -4333,6 +4333,7 @@
   "driver_comparison_caption": "Últimos 90 dias, desde {from}, comparados com os 90 dias anteriores. {analysed} de {eligible} voltas dos dois períodos analisadas.",
   "driver_details": "Detalhes",
   "driver_details_failed": "Não foi possível carregar os detalhes.",
+  "background_processing": "Processando em segundo plano…",
   "driver_duration": "{hours} h {minutes} min",
   "driver_empty_no_laps": "Ainda não há voltas. Dê algumas voltas para começar seu perfil.",
   "driver_empty_no_recent_laps": "Nenhuma volta nos últimos 180 dias. Volte a pilotar para medir sua forma atual.",

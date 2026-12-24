@@ -4333,6 +4333,7 @@
   "driver_comparison_caption": "Viimeiset 90 päivää, alkaen {from}, verrattuna sitä edeltäviin 90 päivään. {analysed}/{eligible} kierrosta molemmilta jaksoilta analysoitu.",
   "driver_details": "Tiedot",
   "driver_details_failed": "Tietoja ei voitu ladata.",
+  "background_processing": "Käsitellään taustalla…",
   "driver_duration": "{hours} h {minutes} min",
   "driver_empty_no_laps": "Ei vielä kierroksia. Aja muutama kierros aloittaaksesi profiilisi.",
   "driver_empty_no_recent_laps": "Ei kierroksia viimeisten 180 päivän ajalta. Aja uudelleen, niin nykyinen vireesi voidaan mitata.",

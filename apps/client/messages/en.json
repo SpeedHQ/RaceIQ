@@ -2108,6 +2108,7 @@
   "driver_comparison_caption": "Last 90 days, since {from}, compared with the 90 days before. {analysed} of {eligible} laps from both periods analysed.",
   "driver_details": "Details",
   "driver_details_failed": "Could not load details.",
+  "background_processing": "Processing in the background…",
   "driver_duration": "{hours} h {minutes} min",
   "driver_empty_no_laps": "No laps yet. Drive a few laps to start your profile.",
   "driver_empty_no_recent_laps": "No laps in the last 180 days. Drive again to measure your current form.",
