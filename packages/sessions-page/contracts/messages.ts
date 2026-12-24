@@ -3,14 +3,12 @@ export type SessionsMessageKey =
   | "common_cancel"
   | "common_close"
   | "common_delete"
-  | "common_edit"
   | "common_error"
   | "common_loading"
   | "common_next"
   | "common_unknown"
   | "import_import_setup"
   | "label_best"
-  | "label_car"
   | "label_export"
   | "label_lap"
   | "label_laps"
@@ -20,7 +18,6 @@ export type SessionsMessageKey =
   | "label_tires"
   | "label_track"
   | "label_type"
-  | "review_session"
   | "session_choose_file"
   | "session_choose_file_hint"
   | "session_duckdb_conversion_hint"
@@ -62,19 +59,13 @@ export type SessionsMessageKey =
   | "sessions_capture_split_queued"
   | "sessions_capture_split_splitting"
   | "sessions_capture_split_verifying"
-  | "sessions_cleanup_free_space"
   | "sessions_col_best_lap"
-  | "sessions_col_classification"
   | "sessions_col_date"
   | "sessions_col_notes"
-  | "sessions_compare_two"
-  | "sessions_count_laps"
-  | "sessions_count_sessions"
   | "sessions_export_capture_not_ready"
   | "sessions_export_lap"
   | "sessions_export_motec_whole_session_confirm"
   | "sessions_filter_favorites"
-  | "sessions_filtered_count"
   | "sessions_import"
   | "sessions_lap_classification_caution"
   | "sessions_lap_classification_grid_start"
@@ -86,23 +77,16 @@ export type SessionsMessageKey =
   | "sessions_lap_classification_reset"
   | "sessions_lap_classification_unclassified"
   | "sessions_none"
-  | "sessions_none_favorites"
   | "sessions_none_others"
   | "sessions_prev"
   | "sessions_raw_telemetry_removed"
   | "sessions_recheck_validity"
   | "sessions_replay_lap"
-  | "sessions_search_placeholder"
   | "sessions_showing_of"
   | "sessions_showing_prefix"
   | "sessions_tab_mine"
   | "sessions_tab_others"
-  | "sessions_total"
   | "setup_import_button"
-  | "trackdetail_confirm"
-  | "trackdetail_selected"
-  | "trackdetail_yes"
-  | "tunes_deselect_all"
   | "tunes_select_all"
   | "compare_opponent_coverage_complete"
   | "compare_opponent_coverage_partial"
@@ -115,7 +99,6 @@ export type SessionsMessageKey =
   | "sessions_opponents_none"
   | "sessions_opponents_compare"
   | "sessions_opponents_identity"
-  | "sessions_opponents_partial"
   | "sessions_opponents_invalid"
   | "sessions_opponents_unknown"
   | "sessions_opponents_no_comparable"
@@ -123,7 +106,6 @@ export type SessionsMessageKey =
   | "compare_opponent_index_queued"
   | "compare_opponent_index_building"
   | "compare_opponent_index_failed"
-  | "recording_processing_loading"
   | "recording_processing_queued"
   | "recording_processing_running"
   | "recording_processing_failed"
@@ -137,7 +119,6 @@ export type SessionsMessageKey =
   | "sessions_view_label"
   | "sessions_view_events"
   | "sessions_view_list"
-  | "sessions_sort_label"
   | "sessions_show_empty"
   | "sessions_only_empty"
   | "sessions_event_practice"
@@ -151,13 +132,57 @@ export type SessionsMessageKey =
   | "sessions_event_record"
   | "sessions_event_split"
   | "sessions_event_merge"
-  | "sessions_event_change_failed";
+  | "sessions_event_change_failed"
+  | "sessions_processing_laps"
+  | "sessions_event_processing"
+  | "sessions_analyse"
+  | "sessions_event_count_one"
+  | "sessions_session_count_one"
+  | "sessions_lap_count_one"
+  | "sessions_hide_laps"
+  | "sessions_event_no_time_reason"
+  | "sessions_event_no_position"
+  | "sessions_event_won"
+  | "sessions_result_held"
+  | "sessions_result_last_seen"
+  | "sessions_no_time"
+  | "sessions_col_lap_type"
+  | "sessions_col_gap"
+  | "sessions_lap_invalid"
+  | "sessions_no_match"
+  | "sessions_no_match_hint"
+  | "sessions_clear_filters"
+  | "sessions_compare_laps"
+  | "sessions_compare_raw"
+  | "sessions_compare_pick"
+  | "sessions_compare_track"
+  | "sessions_compare_count"
+  | "sessions_free_up_space"
+  | "sessions_delete_permanent"
+  | "sessions_delete_warning"
+  | "sessions_clear_selection"
+  | "sessions_motec_import"
+  | "sessions_search";
 
 export type SessionsMessages = Record<Exclude<SessionsMessageKey, "recording_processing_failed">, () => string> & {
   recording_processing_failed: (inputs: { error: string }) => string;
   sessions_event_gap: (inputs: { gap: string }) => string;
-  sessions_event_finished: (inputs: { position: number }) => string;
-  sessions_event_last_seen: (inputs: { position: number }) => string;
+  sessions_event_finished: (inputs: { position: string }) => string;
+  sessions_event_last_seen: (inputs: { position: string }) => string;
+  sessions_event_count: (inputs: { count: number }) => string;
+  sessions_session_count: (inputs: { count: number }) => string;
+  sessions_lap_count: (inputs: { count: number }) => string;
+  sessions_attempt_count: (inputs: { count: number }) => string;
+  sessions_stage_laps: (inputs: { stage: string }) => string;
+  sessions_event_laps_of: (inputs: { laps: string; stages: string }) => string;
+  sessions_event_finished_from: (inputs: { position: string; qualified: string }) => string;
+  sessions_result_gained: (inputs: { count: number }) => string;
+  sessions_result_lost: (inputs: { count: number }) => string;
+  sessions_event_finished_held: (inputs: { position: string; qualified: string }) => string;
+  sessions_event_won_from: (inputs: { qualified: string }) => string;
+  sessions_event_won_held: (inputs: { qualified: string }) => string;
+  sessions_selected: (inputs: { items: string }) => string;
+  sessions_compare_same_track: (inputs: { track: string }) => string;
   sessions_event_joined: (inputs: { count: number }) => string;
   session_imported: (inputs: { count: number; skipped: string }) => string;
   session_skipped: (inputs: { count: number }) => string;

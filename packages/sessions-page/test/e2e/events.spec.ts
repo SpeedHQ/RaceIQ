@@ -21,7 +21,7 @@ test("recordings from one race evening form an event the driver can open, split 
     ], note);
 
     await page.goto("/fm23/sessions", { waitUntil: "domcontentloaded" });
-    const search = page.getByPlaceholder("Search track, car, notes…");
+    const search = page.getByPlaceholder("Search track, car or note");
     await search.fill(note);
     await expect(eventCards(page)).toHaveCount(2);
     const evening = page.locator(`[data-session-event="${practice}"]`);
@@ -34,7 +34,7 @@ test("recordings from one race evening form an event the driver can open, split 
     await expect(eventCards(page)).toHaveCount(2);
 
     // Checkbox selects without opening; the selection bar only exists while something is selected.
-    const deselect = page.getByRole("button", { name: "Deselect all", exact: true });
+    const deselect = page.getByRole("button", { name: "Clear", exact: true });
     await expect(deselect).toHaveCount(0);
     await evening.getByRole("checkbox", { name: "Select Qualifying" }).check();
     await expect(page.locator("[data-session-panel]")).toHaveCount(0);
@@ -42,7 +42,7 @@ test("recordings from one race evening form an event the driver can open, split 
     await expect(deselect).toHaveCount(0);
 
     // Opening a stage shows its laps; another stage replaces it; the same stage closes it.
-    const practiceLaps = evening.locator('[data-session-stage="practice"]').getByRole("button", { name: /laps/ });
+    const practiceLaps = evening.locator('[data-session-stage="practice"]').getByRole("button", { name: /laps?/ });
     await practiceLaps.press("Enter");
     await expect(practiceLaps).toHaveAttribute("aria-expanded", "true");
     await expect(page).toHaveURL(new RegExp(`open=${practice}(?:&|$)`));
@@ -78,10 +78,10 @@ test("recordings from one race evening form an event the driver can open, split 
     await page.locator(`[data-session-event="${race}"]`).getByRole("button", { name: "Merge with previous" }).click();
     await expect(eventCards(page)).toHaveCount(2);
     await page.locator(`[data-session-event="${laterRace}"]`).locator('[data-session-stage="race"]').click();
-    await page.getByRole("button", { name: "Merge with previous" }).click();
+    await page.locator(`[data-session-event="${laterRace}"]`).getByRole("button", { name: "Merge with previous" }).click();
     await expect(eventCards(page)).toHaveCount(1);
     // Both races are now attempts of one stage.
-    await evening.getByRole("button", { name: "Attempt 1", exact: true }).click();
+    await evening.getByRole("button", { name: /^Attempt 1/ }).click();
     await expect(page).toHaveURL(new RegExp(`open=${race}(?:&|$)`));
     expect(browserErrors.errors.filter((error) => !error.includes("404"))).toEqual([]);
   } finally {
@@ -105,7 +105,7 @@ test("the view switch shows recordings as a list and remembers the choice", asyn
 for (const width of [390, 1440]) test(`events fit a ${width}px screen`, async ({ page }) => {
   await page.setViewportSize({ width, height: 844 });
   await page.goto("/fm23/sessions", { waitUntil: "domcontentloaded" });
-  await page.locator("[data-session-stage]").first().getByRole("button", { name: /laps/ }).click();
+  await page.locator("[data-session-stage]").first().getByRole("button", { name: /laps?/ }).click();
   await expect(page.locator("[data-session-panel]")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 });

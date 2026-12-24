@@ -14,7 +14,7 @@ test("sessions sort laps and compare selected seeded laps", async ({ page, reque
   await page.goto("/fm23/sessions", { waitUntil: "domcontentloaded" });
   const first = (await sessionRows(page)).nth(targetSessionIndex);
   await first.click();
-  const lapTable = page.locator("[data-slot='table-container'] table").last();
+  const lapTable = page.locator("[data-session-laps] table").last();
   await expect(lapTable.getByRole("columnheader", { name: "Time" })).toBeVisible();
   await expect(lapTable.getByRole("columnheader", { name: "Tires", exact: true })).toHaveCount(0);
   await expect(lapTable.getByRole("button", { name: "Replay", exact: true }).first()).toBeVisible();
@@ -27,12 +27,12 @@ test("sessions sort laps and compare selected seeded laps", async ({ page, reque
   await expect(lapSort.locator("..")).toHaveAttribute("aria-sort", /ascending|descending/);
   const nextOrder = await lapTable.locator("tr").filter({ has: page.getByRole("button", { name: "Replay", exact: true }) }).allTextContents();
   expect(nextOrder).not.toEqual(previousOrder);
-  const lapRows = page.locator("tbody tbody tr").filter({ has: page.getByRole("button", { name: "Replay", exact: true }) });
+  const lapRows = page.locator("[data-session-laps] tbody tr").filter({ has: page.getByRole("button", { name: "Replay", exact: true }) });
   await expect(lapRows.nth(0)).toBeVisible();
   await expect(lapRows.nth(1)).toBeVisible();
   await lapRows.nth(0).getByRole("checkbox").check();
   await lapRows.nth(1).getByRole("checkbox").check();
-  await page.getByRole("button", { name: "Compare 2 laps", exact: true }).click();
+  await page.getByRole("button", { name: "Compare laps", exact: true }).click();
   await expect(page).toHaveURL(/\/fm23\/compare\?/);
   expect(browserErrors.errors).toEqual([]);
 });
@@ -48,7 +48,7 @@ test("session lap table shows the tyre compound the game recorded", async ({ pag
   expect(sessionIndex).toBeLessThan(25);
   await page.goto("/f125/sessions", { waitUntil: "domcontentloaded" });
   await (await sessionRows(page)).nth(sessionIndex).click();
-  const lapTable = page.locator("[data-slot='table-container'] table").last();
+  const lapTable = page.locator("[data-session-laps] table").last();
   await expect(lapTable.getByRole("columnheader", { name: "Tires", exact: true })).toBeVisible();
   const compound = lap.tyreCompound.charAt(0).toUpperCase() + lap.tyreCompound.slice(1).replaceAll("_", " ");
   await expect(lapTable.getByRole("cell", { name: compound, exact: true }).first()).toBeVisible();
@@ -62,7 +62,7 @@ test("replaying an available seeded lap opens analysis and AI panel", async ({ p
   const replayTarget = sessions.slice(0, 25).flatMap((session, sessionIndex) => {
     const visibleLaps = laps
       .filter((lap) => lap.sessionId === session.id)
-      .sort((left, right) => right.lapNumber - left.lapNumber)
+      .sort((left, right) => left.lapNumber - right.lapNumber)
       .slice(0, 15);
     const lapIndex = visibleLaps.findIndex((lap) => lap.isValid && lap.telemetryAvailable && (lap.rawFrameCount ?? 0) > 0);
     return lapIndex < 0 ? [] : [{ sessionIndex, lapIndex, lap: visibleLaps[lapIndex]! }];
@@ -73,7 +73,7 @@ test("replaying an available seeded lap opens analysis and AI panel", async ({ p
   await page.goto("/fm23/sessions", { waitUntil: "domcontentloaded" });
   await (await sessionRows(page)).nth(replayTarget.sessionIndex).click();
   await page
-    .locator("tbody tbody tr")
+    .locator("[data-session-laps] tbody tr")
     .filter({ has: page.getByRole("button", { name: "Replay", exact: true }) })
     .nth(replayTarget.lapIndex)
     .getByRole("button", { name: "Replay", exact: true })

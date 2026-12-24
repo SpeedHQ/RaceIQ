@@ -29,7 +29,7 @@ const MAX_GAP_MS = 30 * 60_000;
 const NEW_RACE_AFTER_LAPS = 3;
 const STAGE_ORDER = { practice: 1, qualifying: 2, race: 3, other: 0 } satisfies Record<SessionStageKind, number>;
 
-function sessionStageKind(type: string | null | undefined): SessionStageKind {
+export function sessionStageKind(type: string | null | undefined): SessionStageKind {
   const normalized = type?.trim().toLowerCase() ?? "";
   if (normalized.includes("practice") || normalized === "test-day" || normalized === "warmup") return "practice";
   if (normalized.includes("qual") || normalized.includes("shootout") || normalized.includes("superpole")) return "qualifying";

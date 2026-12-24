@@ -9,13 +9,10 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SortableTableHead } from "@/components/ui/sortable-table-head";
 import { AppInput } from "@/components/ui/AppInput";
-import { Toggle } from "@/components/ui/toggle";
-import { ToggleGroup03 } from "@/components/shadcn-studio/toggle-group/toggle-group-03";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NoteModal } from "@/components/ui/NoteModal";
 import { FavoriteToggleButton } from "@/components/FavoriteToggleButton";
 import { TyreCompoundIcon } from "@/components/TyreCompoundIcon";
-import { SessionTypeBadge } from "@/components/SessionTypeBadge";
 import { SessionCleanupDialog } from "@/components/SessionCleanupDialog";
 import { RaceResultLedger } from "@/components/race-results/RaceResultLedger";
 import { SessionIdentityDialog } from "@/components/import/SessionIdentityDialog";
@@ -46,8 +43,8 @@ function useIbtImport() {
 
 const sessionsPageHost: SessionsPageHost = {
   m, Button, Badge, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-  SortableTableHead, AppInput, Toggle, ToggleGroup03, Dialog, DialogContent, DialogHeader, DialogTitle,
-  NoteModal, FavoriteToggleButton, TyreCompoundIcon, TrackOutline: SessionTrackOutline, SessionTypeBadge, SessionCleanupDialog, RaceResultLedger,
+  SortableTableHead, AppInput, Dialog, DialogContent, DialogHeader, DialogTitle,
+  NoteModal, FavoriteToggleButton, TyreCompoundIcon, TrackOutline: SessionTrackOutline, SessionCleanupDialog, RaceResultLedger,
   SessionIdentityDialog, MotecImportModal, OwnershipChoice, ImportSetupFile, useAcEvoCars, IbtImportPreviewModal, useIbtImport,
   useGameId, useGameRoute, useSessions, useLaps, useDeleteLap, useResolveNames,
   useOpponentLapCatalog,

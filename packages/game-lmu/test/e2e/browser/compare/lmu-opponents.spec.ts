@@ -453,9 +453,7 @@ async function exerciseRealOpponentSessions(page: Page, request: APIRequestConte
   await expect(page.locator("[data-spectate-playback]")).toBeVisible();
   await expect(page.locator("[data-testid='opponent-lap-replay']")).toHaveCount(0);
   await page.goto("/lmu/sessions", { waitUntil: "domcontentloaded" });
-  const sessionRow = page.viewportSize()!.width < 600
-    ? page.getByRole("button").filter({ hasText: "Bahrain Outer Circuit" }).first()
-    : page.getByRole("row").filter({ hasText: "Bahrain Outer Circuit" }).first();
+  const sessionRow = page.locator("[data-session-row]").filter({ hasText: "Bahrain Outer Circuit" }).first();
   await expect(sessionRow).toBeVisible();
   const automaticCatalog = page.waitForResponse((response) => /\/api\/laps\/\d+\/opponent-laps$/.test(new URL(response.url()).pathname) && response.ok());
   await sessionRow.click();
@@ -686,11 +684,9 @@ test("OS-E4 renders native 200 ms opponent cadence and preserves real source gap
     }
     await page.goto("/lmu/sessions", { waitUntil: "domcontentloaded" });
     const track = "RaceIQ Opponent Fixture";
-    const sessionSearch = page.getByRole("searchbox", { name: "Search track, car, notes…" });
+    const sessionSearch = page.getByRole("searchbox", { name: "Search track, car or note" });
     await sessionSearch.fill(identity.slice(0, 20));
-    const sessionRow = page.viewportSize()!.width < 600
-      ? page.getByRole("button").filter({ hasText: track }).first()
-      : page.getByRole("row").filter({ hasText: track }).first();
+    const sessionRow = page.locator("[data-session-row]").filter({ hasText: track }).first();
     await expect(sessionRow).toBeVisible();
     const automaticCatalog = page.waitForResponse((response) => /\/api\/laps\/\d+\/opponent-laps$/.test(new URL(response.url()).pathname) && response.ok());
     await sessionRow.click();
@@ -1069,10 +1065,8 @@ test("Opponent replay picker applies alternate lap and Sessions restores session
     expect(alternateLap, "controlled fixture provides another complete opponent lap with unknown native validity").toBeDefined();
     expect(alternateLap!.lapTime).toMatchObject({ state: "ok", value: 18 });
     await page.goto("/lmu/sessions", { waitUntil: "domcontentloaded" });
-    await page.getByRole("searchbox", { name: "Search track, car, notes…" }).fill(identity.slice(0, 20));
-    const sessionRow = page.viewportSize()!.width < 600
-      ? page.getByRole("button").filter({ hasText: "RaceIQ Opponent Fixture" }).first()
-      : page.getByRole("row").filter({ hasText: "RaceIQ Opponent Fixture" }).first();
+    await page.getByRole("searchbox", { name: "Search track, car or note" }).fill(identity.slice(0, 20));
+    const sessionRow = page.locator("[data-session-row]").filter({ hasText: "RaceIQ Opponent Fixture" }).first();
     await sessionRow.click();
     const section = page.locator('[data-testid="opponent-sessions"]:visible');
     const opponent = section.getByTestId("opponent-session").filter({ hasText: opponentSession!.driverName! });
@@ -1136,9 +1130,7 @@ test.describe("LMU real grid recording", () => {
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/lmu/sessions", { waitUntil: "domcontentloaded" });
-      const sessionRow = width < 600
-        ? page.getByRole("button").filter({ hasText: "Bahrain Outer Circuit" }).first()
-        : page.getByRole("row").filter({ hasText: "Bahrain Outer Circuit" }).first();
+      const sessionRow = page.locator("[data-session-row]").filter({ hasText: "Bahrain Outer Circuit" }).first();
       await sessionRow.click();
       const section = page.locator('[data-testid="opponent-sessions"]:visible');
       await expect(section.getByTestId("opponent-session")).toHaveCount(15);
@@ -1185,7 +1177,7 @@ test.describe("LMU real grid recording", () => {
       expect(session.lapIds).toEqual(catalog.laps.filter((lap) => lap.vehicleId === session.vehicleId && lap.incarnation === session.incarnation).map((lap) => lap.opponentLapId));
     }
     await page.goto("/lmu/sessions", { waitUntil: "domcontentloaded" });
-    await page.getByRole("row").filter({ hasText: "Bahrain Outer Circuit" }).first().click();
+    await page.locator("[data-session-row]").filter({ hasText: "Bahrain Outer Circuit" }).first().click();
     await expect(page.getByTestId("opponent-player-lap")).toHaveCount(0);
     await expect(page.locator('[data-testid="opponent-session"]:visible')).toHaveCount(15);
     await expect(page.locator('[data-testid="opponent-session"]:visible').filter({ hasText: "cleverson santos" })).toContainText("#17/0");

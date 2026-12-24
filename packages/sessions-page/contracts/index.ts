@@ -1,7 +1,6 @@
-import type { ComponentProps, ComponentType, ReactNode } from "react";
+import type { ComponentProps, ComponentType } from "react";
 import type { Button as BaseButton } from "@base-ui/react/button";
 import type { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import type { Toggle as BaseToggle } from "@base-ui/react/toggle";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta, SessionEventBoundary, SessionMeta, SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import type { OpponentLapCatalog } from "@raceiq/lap-replay-contracts";
@@ -73,8 +72,6 @@ export interface SessionsPageHost extends IbtImportHost {
   TableRow: ComponentType<ComponentProps<"tr">>;
   SortableTableHead: ComponentType<Omit<ComponentProps<"th">, "onClick" | "aria-sort"> & { direction?: "ascending" | "descending"; onSort: () => void }>;
   AppInput: ComponentType<ComponentProps<"input">>;
-  Toggle: ComponentType<BaseToggle.Props & { variant?: "app-outline"; size?: "app-md"; showStar?: boolean }>;
-  ToggleGroup03: ComponentType<{ ariaLabel: string; options: readonly { value: string; label: ReactNode }[]; value: string; onValueChange: (value: string) => void }>;
   Dialog: ComponentType<BaseDialog.Root.Props>;
   DialogContent: ComponentType<BaseDialog.Popup.Props & { size?: "lg"; layout?: "scrollable"; showCloseButton?: boolean; overlayClassName?: string }>;
   DialogHeader: ComponentType<ComponentProps<"div">>;
@@ -83,7 +80,6 @@ export interface SessionsPageHost extends IbtImportHost {
   FavoriteToggleButton: ComponentType<{ target: "lap" | "session"; id: number; isFavorite: boolean }>;
   TyreCompoundIcon: ComponentType<{ compound: string }>;
   TrackOutline: ComponentType<{ trackId: string; className?: string }>;
-  SessionTypeBadge: ComponentType<{ type?: string | null; label?: string }>;
   SessionCleanupDialog: ComponentType<{ request: SessionCleanupRequest | null; onClose: () => void; onCompleted: (result: SessionCleanupResult) => void }>;
   RaceResultLedger: ComponentType<{ sessionId: number; gameId: GameId; enabled: boolean; laps: readonly LapMeta[] }>;
   SessionIdentityDialog: ComponentType<{ gameId: GameId; initialCarId?: string | null; initialTrackId?: string | null; onSave: (identity: { carId: string; trackId: string }) => Promise<void>; onClose: () => void }>;

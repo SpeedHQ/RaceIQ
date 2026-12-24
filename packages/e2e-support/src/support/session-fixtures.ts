@@ -213,8 +213,5 @@ export async function useSessionsListView(context: BrowserContext): Promise<void
 }
 
 export function sessionRows(page: Page) {
-  // Ignore hidden mobile lap tables when expanded sessions render both layouts.
-  // Restrict rows to the session body, excluding header and nested lap rows.
-  return page.locator("[data-slot='table-container'] table:visible").first().locator(":scope > tbody > tr")
-    .filter({ has: page.getByRole("checkbox") });
+  return page.locator("[data-session-row]");
 }

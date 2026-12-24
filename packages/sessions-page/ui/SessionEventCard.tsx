@@ -1,13 +1,18 @@
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
-import { useId } from "react";
-import { type SessionEvent, type SessionRun, type SessionStage } from "./events";
+import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
+import { useId, type CSSProperties } from "react";
+import { AnalyseButton } from "./AnalyseButton";
+import { analysisSession, type SessionEvent, type SessionRun, type SessionStage } from "./events";
+import { formatDay, formatList, formatPosition, formatTime } from "./format";
 import { sessionCarName, sessionTrackName } from "./helpers";
 import { useSessionsPageHost } from "./host";
-import { MotecBadge } from "./MotecBadge";
 import { NoteCell } from "./NoteCell";
 import type { SessionEventListProps } from "./SessionEventList";
 import { SessionLapPanel, type LapTableControls } from "./SessionLapPanel";
+import { resultPosition, useRetirementLabel } from "./SessionResultMeta";
 import { SessionStageCard } from "./SessionStageCard";
+import { useStageLabel } from "./SessionType";
+import { useCountLabels } from "./useCountLabels";
 
 type SessionEventCardProps = Pick<SessionEventListProps, "names" | "records" | "gameId" | "setOpenSessionId" | "selectedSessions" | "toggleRunSelection" | "saveSessionNotes" | "analyseSession" | "changeBoundary"> & {
   event: SessionEvent;
@@ -16,77 +21,157 @@ type SessionEventCardProps = Pick<SessionEventListProps, "names" | "records" | "
   lapTable: LapTableControls;
 };
 
-const STAGE_COLUMNS = ["", "", "@3xl/workspace:grid-cols-2", "@3xl/workspace:grid-cols-3", "@3xl/workspace:grid-cols-4"];
-
-export function SessionEventCard({ event, open, highlighted, names, records, gameId, setOpenSessionId, selectedSessions, toggleRunSelection, lapTable, saveSessionNotes, analyseSession, changeBoundary }: SessionEventCardProps) {
+export function SessionEventCard(props: SessionEventCardProps) {
+  const { event, highlighted, gameId } = props;
   const headingId = useId();
-  const panelId = useId();
-  const openRun = open && !isRunBlocked(open.run) ? open : null;
-  const classes = eventCardClasses(highlighted);
+  const Content = highlighted ? HighlightedEvent : ListedEvent;
   return (
-    <article
-      aria-labelledby={headingId}
-      data-session-event={event.id}
-      data-game-brand={gameId ?? undefined}
-      className={classes.article}
-    >
-      <div className={classes.grid}>
-        <EventHeading event={event} names={names} highlighted={highlighted} headingId={headingId} />
-        <EventStages event={event} openRun={openRun} panelId={panelId} records={records} selectedSessions={selectedSessions} toggleRunSelection={toggleRunSelection} setOpenSessionId={setOpenSessionId} refreshProcessingStatus={lapTable.refreshProcessingStatus} analyseSession={analyseSession} />
-      </div>
-      {openRun && <EventPanel id={panelId} event={event} run={openRun.run} gameId={gameId} lapTable={lapTable} saveSessionNotes={saveSessionNotes} changeBoundary={changeBoundary} />}
+    <article aria-labelledby={headingId} data-session-event={event.id} data-game-brand={gameId ?? undefined} className={highlighted ? "ses-hero" : "ses-ev"}>
+      <Content {...props} headingId={headingId} />
     </article>
   );
 }
 
-function EventHeading({ event, names, highlighted, headingId }: Pick<SessionEventCardProps, "event" | "names" | "highlighted"> & { headingId: string }) {
-  const { TrackOutline, getLocale } = useSessionsPageHost();
-  const first = event.sessions[0]!;
-  const trackName = sessionTrackName(first, names) || "—";
-  const startedAt = parseUtcTimestamp(first.createdAt);
+type EventContentProps = SessionEventCardProps & { headingId: string };
+
+function HighlightedEvent({ headingId, ...props }: EventContentProps) {
+  const { trackName, carName, when } = useEventHeading(props, "long");
+  const summary = useEventSummary(props.event);
   return (
-    <header className="flex min-w-0 items-center gap-4">
-      {first.trackId && <TrackOutline trackId={first.trackId} className={`shrink-0 text-(--brand-color) ${highlighted ? "h-20 w-28" : "h-12 w-16"}`} />}
-      <div className="min-w-0">
-        <time dateTime={startedAt.toISOString()} className="text-app-label text-app-text/90">
-          {startedAt.toLocaleString(getLocale(), { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
-        </time>
-        <h2 id={headingId} className={`truncate font-semibold text-app-text ${highlighted ? "text-xl" : "text-base"}`} title={trackName}>{trackName}</h2>
-        <p className="flex items-center gap-2 text-sm text-app-text/90">
-          <span className="truncate">{sessionCarName(first, names)}</span>
-          {first.source === "motec" && <MotecBadge />}
-        </p>
-      </div>
-    </header>
+    <>
+      <EventOutline event={props.event} />
+      <h2 id={headingId}>{trackName}</h2>
+      <p className="ses-lead">{summary}<br />{when}, {carName}<br /><MergeButton {...props} /></p>
+      <EventDetails {...props} />
+    </>
   );
 }
 
+function ListedEvent({ headingId, ...props }: EventContentProps) {
+  const { trackName, carName, when } = useEventHeading(props, "short");
+  const summary = useEventSummary(props.event);
+  return (
+    <>
+      <div className="ses-ev-trk"><EventOutline event={props.event} /></div>
+      <div>
+        <h2 id={headingId}>{trackName}</h2>
+        <p>{summary}</p>
+        <p className="ses-dim">{when}</p>
+        <p className="ses-dim">{carName}</p>
+        <MergeButton {...props} />
+      </div>
+      <div><EventDetails {...props} /></div>
+    </>
+  );
+}
+
+function useEventHeading({ event, names }: Pick<SessionEventCardProps, "event" | "names">, dayStyle: "long" | "short") {
+  const { getLocale } = useSessionsPageHost();
+  const first = event.sessions[0]!;
+  const startedAt = parseUtcTimestamp(first.createdAt);
+  return {
+    trackName: sessionTrackName(first, names) || "–",
+    carName: sessionCarName(first, names),
+    when: `${formatDay(startedAt, getLocale(), dayStyle)}, ${formatTime(startedAt, getLocale())}`,
+  };
+}
+
+function EventOutline({ event }: { event: SessionEvent }) {
+  const { TrackOutline } = useSessionsPageHost();
+  const { trackId } = event.sessions[0]!;
+  return trackId && <TrackOutline trackId={trackId} className="ses-trk" />;
+}
+
+function MergeButton({ event, changeBoundary }: Pick<SessionEventCardProps, "event" | "changeBoundary">) {
+  const { m } = useSessionsPageHost();
+  if (!event.canMergeWithPrevious) return null;
+  return <button type="button" className="ses-link ses-merge" onClick={() => changeBoundary(event.sessions[0]!.id, "join")}>{m.sessions_event_merge()}</button>;
+}
+
+function EventDetails({ event, open, records, gameId, setOpenSessionId, selectedSessions, toggleRunSelection, lapTable, saveSessionNotes, analyseSession, changeBoundary }: SessionEventCardProps) {
+  const panelId = useId();
+  const openRun = open && !isRunBlocked(open.run) ? open : null;
+  return (
+    <>
+      <EventStages event={event} openStage={openRun?.stage} panelId={panelId} records={records} selectedSessions={selectedSessions} toggleRunSelection={toggleRunSelection} setOpenSessionId={setOpenSessionId} refreshProcessingStatus={lapTable.refreshProcessingStatus} selectedLaps={lapTable.selectedLaps} analyseSession={analyseSession} />
+      {openRun && <EventPanel id={panelId} event={event} stage={openRun.stage} run={openRun.run} gameId={gameId} lapTable={lapTable} setOpenSessionId={setOpenSessionId} saveSessionNotes={saveSessionNotes} analyseSession={analyseSession} changeBoundary={changeBoundary} />}
+    </>
+  );
+}
+
+/** One line on how the event went. Only a confirmed result is called a finish; otherwise it is where the recording last saw the car. */
+function useEventSummary(event: SessionEvent): string {
+  const { m } = useSessionsPageHost();
+  const lapsSummary = useLapsSummary();
+  const raceSummary = useRaceSummary();
+  if (event.sessions.every((session) => session.processing.state === "queued" || session.processing.state === "processing")) return m.sessions_event_processing();
+  const race = event.stages.find((stage) => stage.kind === "race")?.bestRun;
+  return race ? raceSummary(race) : lapsSummary(event);
+}
+
+function useLapsSummary(): (event: SessionEvent) => string {
+  const { m, getLocale } = useSessionsPageHost();
+  const stageLabel = useStageLabel();
+  const counts = useCountLabels();
+  return (event) => {
+    const locale = getLocale();
+    const lapCount = event.sessions.reduce((total, session) => total + (session.lapCount ?? 0), 0);
+    const labels = event.stages.map((stage) => stageLabel(stage.kind, stage.runs[0]!.sessions[0]!.sessionType));
+    return m.sessions_event_laps_of({ laps: counts.laps(lapCount), stages: formatList(locale === "en" ? labels.map((label) => label.toLowerCase()) : labels, locale) });
+  };
+}
+
+function useRaceSummary(): (race: SessionRun) => string {
+  const { m, getLocale } = useSessionsPageHost();
+  const retirementLabel = useRetirementLabel();
+  return (race) => {
+    const locale = getLocale();
+    const result = race.sessions.findLast((session) => resultPosition(session) !== null);
+    if (result?.finishingPosition == null) return m.sessions_event_no_position();
+    const position = formatPosition(result.finishingPosition, locale);
+    const retirement = retirementLabel(result);
+    if (retirement) return `${retirement}, P${result.finishingPosition}`;
+    if (result.resultOutcomeStatus !== "confirmed" || result.resultClassification !== "finished") return m.sessions_event_last_seen({ position });
+    return finishSummary(m, result.finishingPosition, position, result.qualifyingPosition == null ? null : formatPosition(result.qualifyingPosition, locale));
+  };
+}
+
+function finishSummary(m: ReturnType<typeof useSessionsPageHost>["m"], place: number, position: string, qualified: string | null): string {
+  if (place === 1) {
+    if (qualified === null) return m.sessions_event_won();
+    return qualified === position ? m.sessions_event_won_held({ qualified }) : m.sessions_event_won_from({ qualified });
+  }
+  if (qualified === null) return m.sessions_event_finished({ position });
+  return qualified === position ? m.sessions_event_finished_held({ position, qualified }) : m.sessions_event_finished_from({ position, qualified });
+}
+
 type EventStagesProps = Pick<SessionEventCardProps, "event" | "records" | "selectedSessions" | "toggleRunSelection" | "setOpenSessionId" | "analyseSession"> & {
-  openRun: SessionEventCardProps["open"];
+  openStage: SessionStage | undefined;
   panelId: string;
   refreshProcessingStatus: () => void;
+  selectedLaps: ReadonlySet<number>;
 };
 
-function EventStages({ event, openRun, panelId, records, selectedSessions, toggleRunSelection, setOpenSessionId, refreshProcessingStatus, analyseSession }: EventStagesProps) {
-  const first = event.sessions[0]!;
+function EventStages({ event, openStage, panelId, records, selectedSessions, toggleRunSelection, setOpenSessionId, refreshProcessingStatus, selectedLaps, analyseSession }: EventStagesProps) {
+  const { trackId } = event.sessions[0]!;
   return (
-    <div className={`grid min-w-0 gap-2 ${STAGE_COLUMNS[event.stages.length]}`}>
+    <div className="ses-stages" style={{ "--n": event.stages.length } as CSSProperties}>
       {event.stages.map((stage) => {
-        const isOpen = openRun?.stage === stage;
-        const run = isOpen ? openRun.run : stage.bestRun;
+        const isOpen = openStage === stage;
+        const run = stage.bestRun;
         return (
           <SessionStageCard
             key={stage.kind}
             stage={stage}
-            run={run}
             isOpen={isOpen}
             isBlocked={isRunBlocked(run)}
             panelId={panelId}
             wide={event.stages.length === 1}
-            record={first.trackId ? records.get(first.trackId) : undefined}
+            record={trackId ? records.get(trackId) : undefined}
             selected={run.sessions.every((session) => selectedSessions.has(session.id))}
+            selectedLaps={selectedLaps}
             toggleSelection={() => toggleRunSelection(run)}
-            showRun={(next) => setOpenSessionId(next?.sessions[0]!.id)}
+            toggle={() => setOpenSessionId(isOpen ? undefined : run.sessions[0]!.id)}
             refreshProcessingStatus={refreshProcessingStatus}
             analyseSession={analyseSession}
           />
@@ -96,41 +181,49 @@ function EventStages({ event, openRun, panelId, records, selectedSessions, toggl
   );
 }
 
-function eventCardClasses(highlighted: boolean) {
-  const layout = highlighted ? "" : "@3xl/workspace:grid-cols-[20rem_minmax(0,1fr)] @3xl/workspace:items-center";
-  return {
-    article: `min-w-0 shrink-0 overflow-hidden rounded-xl border border-app-border ${highlighted ? "bg-linear-to-r from-(--brand-surface-start) to-app-surface" : "bg-app-surface"}`,
-    grid: `grid ${highlighted ? "gap-4 p-4" : "gap-3 p-3"} ${layout}`,
-  };
-}
-
-function EventPanel({ id, event, run, gameId, lapTable, saveSessionNotes, changeBoundary }: Pick<SessionEventCardProps, "event" | "gameId" | "lapTable" | "saveSessionNotes" | "changeBoundary"> & { id: string; run: SessionRun }) {
-  return (
-    <div id={id} data-session-panel className="border-t border-app-border bg-app-bg/40">
-      <RunNotes event={event} run={run} saveSessionNotes={saveSessionNotes} changeBoundary={changeBoundary} />
-      <SessionLapPanel key={run.sessions[0]!.id} sessions={run.sessions} bestLapTime={run.bestLapTime ?? undefined} laps={run.laps} gameId={gameId} controls={lapTable} />
-    </div>
-  );
-}
-
 function isRunBlocked(run: SessionRun): boolean {
   return run.sessions.every((session) => session.processing.state !== "ready");
 }
 
-function RunNotes({ event, run, saveSessionNotes, changeBoundary }: { event: SessionEvent; run: SessionRun } & Pick<SessionEventListProps, "saveSessionNotes" | "changeBoundary">) {
+type EventPanelProps = Pick<SessionEventCardProps, "event" | "gameId" | "lapTable" | "setOpenSessionId" | "saveSessionNotes" | "analyseSession" | "changeBoundary"> & { id: string; stage: SessionStage; run: SessionRun };
+
+function EventPanel({ id, event, stage, run, gameId, lapTable, setOpenSessionId, saveSessionNotes, analyseSession, changeBoundary }: EventPanelProps) {
   const { m, Button } = useSessionsPageHost();
+  const stageLabel = useStageLabel();
   const first = run.sessions[0]!;
   const noted = run.sessions.filter((session) => session.notes);
-  const noteTargets = noted.length > 0 ? noted : [first];
-  const startsEvent = event.sessions[0]!.id === first.id;
   return (
-    <div className="flex flex-wrap items-center gap-3 px-4 py-2">
-      {noteTargets.map((session) => <div key={session.id} className="w-full min-w-0 @3xl/workspace:w-80"><NoteCell value={session.notes ?? undefined} onSave={(notes) => saveSessionNotes(session.id, notes)} /></div>)}
-      {run.sessions.length > 1 && <span className="text-app-label text-app-text/90">{m.sessions_event_joined({ count: run.sessions.length })}</span>}
-      <div className="ml-auto empty:hidden">
-        {!startsEvent && <Button variant="app-outline" size="app-sm" onClick={() => changeBoundary(first.id, "start")}>{m.sessions_event_split()}</Button>}
-        {startsEvent && event.canMergeWithPrevious && <Button variant="app-outline" size="app-sm" onClick={() => changeBoundary(first.id, "join")}>{m.sessions_event_merge()}</Button>}
+    <div id={id} data-session-panel className="ses-panel">
+      <div className="ses-panel-head">
+        <h3>{m.sessions_stage_laps({ stage: stageLabel(stage.kind, first.sessionType) })}</h3>
+        {stage.runs.length > 1 && <AttemptPicker runs={stage.runs} shown={run} showRun={(next) => setOpenSessionId(next.sessions[0]!.id)} />}
       </div>
+      <div className="ses-panel-act">
+        <AnalyseButton session={analysisSession(run)} primary analyseSession={analyseSession} />
+        {event.sessions[0]!.id !== first.id && <Button className="ses-btn" onClick={() => changeBoundary(first.id, "start")}>{m.sessions_event_split()}</Button>}
+        {run.sessions.length > 1 && <span className="ses-dim">{m.sessions_event_joined({ count: run.sessions.length })}</span>}
+      </div>
+      <SessionLapPanel key={first.id} sessions={run.sessions} bestLapTime={run.bestLapTime ?? undefined} laps={run.laps} gameId={gameId} controls={lapTable}>
+        {(noted.length > 0 ? noted : [first]).map((session: SessionMeta) => <div key={session.id} className="ses-panel-note"><NoteCell value={session.notes ?? undefined} onSave={(notes) => saveSessionNotes(session.id, notes)} /></div>)}
+      </SessionLapPanel>
+    </div>
+  );
+}
+
+function AttemptPicker({ runs, shown, showRun }: { runs: SessionRun[]; shown: SessionRun; showRun: (run: SessionRun) => void }) {
+  const { m, formatLapTime, getLocale } = useSessionsPageHost();
+  const counts = useCountLabels();
+  return (
+    <div role="group" aria-label={m.sessions_event_attempts()} className="ses-tries">
+      {runs.map((run, index) => {
+        const startedAt = formatTime(parseUtcTimestamp(run.sessions[0]!.createdAt), getLocale());
+        const summary = `${run.bestLapTime ? formatLapTime(run.bestLapTime) : m.sessions_no_time()}, ${counts.laps(run.laps.length)}`;
+        return (
+          <button key={run.sessions[0]!.id} type="button" aria-label={`${m.sessions_event_attempt()} ${index + 1}, ${startedAt}, ${summary}`} aria-pressed={run === shown} onClick={() => showRun(run)}>
+            <b>{startedAt}</b><span>{summary}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

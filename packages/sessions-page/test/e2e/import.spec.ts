@@ -196,13 +196,13 @@ test("session lap context action rechecks disposable imported lap", async ({ pag
   try {
     disposable = await importDisposableLap(request, "fm-2023", "sessions-context");
     await page.goto("/fm23/sessions?tab=mine", { waitUntil: "domcontentloaded" });
-    const search = page.getByPlaceholder("Search track, car, notes…");
+    const search = page.getByPlaceholder("Search track, car or note");
     await search.fill(disposable.note);
     const row = (await sessionRows(page)).first();
     await expect(row).toBeVisible();
     await row.click();
     const lapRow = page
-      .locator("tbody tbody tr")
+      .locator("[data-session-laps] tbody tr")
       .filter({ has: page.getByRole("button", { name: "Replay", exact: true }) })
       .first();
     await expect(lapRow).toBeVisible();
@@ -283,8 +283,8 @@ test("MoTeC import fixture creates disposable imported session when repository e
     const beforeIds = new Set(sessionsBefore.map((session) => session.id));
     importedSessionIds = sessionsAfter.filter((session) => !beforeIds.has(session.id)).map((session) => session.id);
     expect(importedSessionIds.length).toBeGreaterThan(0);
-    await page.goto("/ac-evo/sessions?tab=imported", { waitUntil: "domcontentloaded" });
-    await expect(page.getByText("MoTeC", { exact: true }).last()).toBeVisible();
+    await page.goto("/ac-evo/sessions?tab=imported&view=list", { waitUntil: "domcontentloaded" });
+    await expect(page.getByText("MoTeC import", { exact: true }).last()).toBeVisible();
     expect(browserErrors.errors).toEqual([]);
   } finally {
     const lapCleanup = await request.post("/api/laps/bulk-delete", { data: { ids: importedLapIds } });

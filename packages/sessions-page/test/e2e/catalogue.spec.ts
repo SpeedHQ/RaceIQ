@@ -9,11 +9,11 @@ test("sessions filter, analysis, notes, export, deletion confirmation, true-empt
   const browserErrors = collectBrowserErrors(page);
   const seededBefore = await sessionsFor(request, "fm-2023");
   await page.goto("/fm23/sessions", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "Sessions" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
-  const search = page.getByPlaceholder("Search track, car, notes…");
+  const search = page.getByPlaceholder("Search track, car or note");
   await search.fill("definitely-no-seeded-session");
-  await expect(page.getByText("No sessions recorded yet", { exact: true }).last()).toBeVisible();
+  await expect(page.getByText("No sessions match", { exact: true })).toBeVisible();
   await search.fill("");
 
   const firstRow = (await sessionRows(page)).first();
@@ -21,7 +21,7 @@ test("sessions filter, analysis, notes, export, deletion confirmation, true-empt
   await firstRow.getByRole("button", { name: "Analyse Session", exact: true }).click();
   await expect(page).toHaveURL(/\/fm23\/sessions\/\d+\/analyse\/debrief(?:\?.*)?$/);
   await page.goto("/fm23/sessions", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "Sessions" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   const returnedFirstRow = (await sessionRows(page)).first();
   await returnedFirstRow.click();
   const exportReplay = page.getByRole("button", { name: "Replay", exact: true }).first();
@@ -30,7 +30,7 @@ test("sessions filter, analysis, notes, export, deletion confirmation, true-empt
   await page.getByRole("button", { name: "Export", exact: true }).click();
   expect((await downloadPromise).suggestedFilename()).toMatch(/\.zip$/);
 
-  const noteButton = firstRow.locator("td").last().getByRole("button");
+  const noteButton = firstRow.locator(".ses-note");
   const replacementNote = `seeded-e2e-note-${Date.now()}`;
   await noteButton.click();
   const noteDialog = page.getByRole("dialog");
@@ -48,10 +48,10 @@ test("sessions filter, analysis, notes, export, deletion confirmation, true-empt
     await search.fill("");
     const selection = (await sessionRows(page)).first().getByRole("checkbox");
     await selection.check();
-    await page.getByRole("button", { name: /^Delete / }).click();
-    await expect(page.getByText("Confirm?", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(page.getByText("This cannot be undone.", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
-    await expect(page.getByRole("button", { name: /^Delete / })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
     await selection.uncheck();
 
     const restored = await request.patch(`/api/sessions/${seededBefore[0]?.id}/notes`, { data: { notes: originalNote || null } });
@@ -71,11 +71,11 @@ test("sessions filter, analysis, notes, export, deletion confirmation, true-empt
   // Other drivers' tab of another game shows its own true-empty state.
   {
     await page.goto("/ac-evo/sessions?tab=others", { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("heading", { name: "Sessions" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.getByRole("button", { name: "Others", exact: true })).toHaveAttribute("aria-pressed", "true");
-    const search = page.getByPlaceholder("Search track, car, notes…");
+    const search = page.getByPlaceholder("Search track, car or note");
     await search.fill("definitely-no-imported-session");
-    await expect(page.getByText("No sessions from other drivers yet", { exact: true }).last()).toBeVisible();
+    await expect(page.getByText("No sessions match", { exact: true })).toBeVisible();
     await search.fill("");
     await page.getByRole("button", { name: "Mine", exact: true }).click();
     await expect(page).toHaveURL(/\/ac-evo\/sessions(?:\?.*)?$/);
@@ -111,7 +111,7 @@ test("sessions filter, analysis, notes, export, deletion confirmation, true-empt
   await expect(page.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Prev", exact: true })).toBeEnabled();
   await search.fill(`${label}-no-match`);
-  await expect(page.getByText("No sessions recorded yet", { exact: true }).last()).toBeVisible();
+  await expect(page.getByText("No sessions match", { exact: true })).toBeVisible();
   await search.fill(label);
   await expect(page.getByText("Showing 1–25 of 26", { exact: true })).toBeVisible();
   expect(browserErrors.errors).toEqual([]);

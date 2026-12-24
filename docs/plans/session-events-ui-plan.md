@@ -31,7 +31,7 @@ The open stage is kept in the URL, so Back from Analyse returns to it.
 2. **Event cards.** Newest event large, the rest compact. One, two or three stages share one component. A single stage uses the wide layout.
 3. **Lap panel.** Reuse `SessionLapTable`, plus `RaceResultLedger`, opponent records and capture status from the current expanded row. Merge a run's recordings and keep each lap's own session ID.
 4. **Corrections.** "Split into new event from here" in the panel, and "Merge with previous" when the previous event is at the same track. On failure restore the old grouping and show the error.
-5. **Toolbar.** Keep Mine/Others, AC Evo activity, favourites, search and import. Add sorting by date, best lap and track, and "Show empty" for sessions with no laps. An event matches a filter when any of its recordings does.
+5. **Toolbar.** Keep Mine/Others, AC Evo activity, favourites, search and import. List column headers sort by date, track, laps, best lap and result; Events stays newest first, as in the mockup. Add "Show empty" for sessions with no laps. An event matches a filter when any of its recordings does.
 6. **Selection bar.** Show it only when something is selected. Compare, export, cleanup and delete rules do not change.
 7. **Result wording.** "Finished 4th" only for confirmed results. Provisional results read "Last seen running 9th".
 8. **Pagination.** 25 events per page. Never split an event across pages.
