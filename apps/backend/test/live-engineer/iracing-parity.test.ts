@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { IRSDK_FLAGS } from "@raceiq/live-engineer-core/race-events/status";
 import {
-  aiContext, driveEngineer, fieldValues, flags, GT3, GTP, lapValues, perCar, PLAYER, samples, sessionInfo, TRACK_LENGTH_M,
+  aiContext, CLASS_LAP_S, driveEngineer, fieldValues, flags, GT3, GTP, lapValues, perCar, PLAYER, samples, sessionInfo, TRACK_LENGTH_M,
   type Entrant, type SdkValues,
 } from "../support/iracing-engineer-frames";
 
@@ -485,5 +485,64 @@ describe("C4 pace line-up", () => {
     expect(pacing(() => slot(-1, -1))).toEqual([]);
     expect(pacing(() => slot(2, -1))).toEqual([]);
     expect(pacing(() => slot(2, 1), { SessionState: 4 })).toEqual([]);
+  });
+});
+
+describe("D1 gaps to the cars around the player", () => {
+  const PACE_CAR = 0;
+  const AHEAD = 12;
+  const AHEAD_2 = 30;
+  const BEHIND = 20;
+  const lap = (seconds: number): number => seconds / CLASS_LAP_S;
+  const race = (rivals: (at: number) => readonly { carIdx: number; gapS: number; trackSurface?: number; lastLap?: number }[], until = 40) => {
+    const field = (at: number): Entrant[] => {
+      const progress = 3.9 + lap(at);
+      return [
+        { carIdx: PACE_CAR, ...GT3, paceCar: true, bestLap: -1, progress: progress + lap(1) },
+        { carIdx: PLAYER, ...GT3, bestLap: 100, progress },
+        ...rivals(at).map(({ carIdx, gapS, trackSurface = 3, lastLap = 100 }) => ({ carIdx, ...GT3, bestLap: lastLap, lastLap, trackSurface, progress: progress + lap(gapS) })),
+      ];
+    };
+    return driveEngineer(
+      samples(0, until, 0.5, (at) => ({ ...lapValues(3.9 + lap(at)), ...fieldValues(field(at)) })),
+      sessionInfo({ entrants: field(0) }),
+    );
+  };
+
+  test("D1 catching the car ahead across the start line is called with its car and gap", () => {
+    const run = race((at) => [{ carIdx: AHEAD, gapS: 6 - at * 0.08 }]);
+    const [event] = run.eventsOf("gap-ahead-closing");
+    expect(event?.payload.competitorIndex).toBe(AHEAD);
+    expect(event?.payload.gapSeconds as number).toBeCloseTo(6 - event!.at * 0.08, 0);
+    expect(run.textsOf("gap-ahead-closing")).toHaveLength(1);
+    expect(run.eventsOf("gap-behind-closing")).toEqual([]);
+  });
+
+  test("D1 a car closing from behind is called as behind", () => {
+    const run = race((at) => [{ carIdx: BEHIND, gapS: -4 + at * 0.06 }]);
+    expect(run.eventsOf("gap-behind-closing").map(({ payload }) => payload.competitorIndex)).toEqual([BEHIND]);
+    expect(run.eventsOf("gap-ahead-closing")).toEqual([]);
+  });
+
+  test("D1 steady gaps make no gap call", () => {
+    const run = race(() => [{ carIdx: AHEAD, gapS: 5 }, { carIdx: BEHIND, gapS: -3 }]);
+    expect(run.events.filter(({ key }) => key.startsWith("gap-"))).toEqual([]);
+  });
+
+  test("D1 cars off track or out of the world make no gap call", () => {
+    for (const trackSurface of [0, -1]) {
+      const run = race((at) => [{ carIdx: AHEAD, gapS: 6 - at * 0.08, trackSurface }]);
+      expect(run.events.filter(({ key }) => key.startsWith("gap-"))).toEqual([]);
+    }
+  });
+
+  test("D1 a car ahead that lapped faster is called with its pace", () => {
+    const run = race((at) => [{ carIdx: AHEAD, gapS: 5, lastLap: at < 12 ? 100 : 98 }], 60);
+    expect(run.eventsOf("lap-pace-neighbour").map(({ payload }) => [payload.side, payload.deltaS])).toEqual([["ahead", -2]]);
+  });
+
+  test("D1 two cars fighting ahead are called once", () => {
+    const run = race(() => [{ carIdx: AHEAD_2, gapS: 5.5 }, { carIdx: AHEAD, gapS: 5 }]);
+    expect(run.eventsOf("battle-ahead").map(({ payload }) => payload.carCount)).toEqual([2]);
   });
 });

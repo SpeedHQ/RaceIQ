@@ -17,6 +17,7 @@ initServerGameAdapters();
 
 export const PLAYER = 7;
 export const TRACK_LENGTH_M = 6515;
+export const CLASS_LAP_S = 100;
 const SESSION_NUM = 2;
 const CAR_SLOTS = 64;
 const SERVICIBLE_AND_START_HIDDEN = 0x10040000;
@@ -85,6 +86,7 @@ export function sessionInfo(options: SessionInfoOptions = {}): string {
       `   CarScreenName: ${className} Car`,
       `   CarClassID: ${classId}`,
       `   CarClassShortName: ${className}`,
+      `   CarClassEstLapTime: ${CLASS_LAP_S.toFixed(4)}`,
       `   CarIsPaceCar: ${paceCar ? 1 : 0}`,
       "   IsSpectator: 0",
     ]),
@@ -143,6 +145,7 @@ export const fieldValues = (entrants: readonly Entrant[]): SdkValues => ({
   CarIdxLap: column(entrants, -1, (car) => Math.floor(car.progress)),
   CarIdxLapCompleted: column(entrants, -1, (car) => Math.floor(car.progress) - 1),
   CarIdxLapDistPct: column(entrants, -1, (car) => car.progress - Math.floor(car.progress)),
+  CarIdxEstTime: column(entrants, 0, (car) => (car.progress - Math.floor(car.progress)) * CLASS_LAP_S),
   CarIdxOnPitRoad: column(entrants, false, (car) => car.onPitRoad ?? false),
   CarIdxTrackSurface: column(entrants, -1, (car) => car.trackSurface ?? 3),
   CarIdxLastLapTime: column(entrants, -1, (car) => car.lastLap ?? car.bestLap),

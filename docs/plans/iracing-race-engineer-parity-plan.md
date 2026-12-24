@@ -25,6 +25,7 @@ Out of scope: pit commands, UI changes, lucky-dog and wave-by calls (the referen
 | C2 | A warning is given when 4 and then 2 incident points remain before the limit. |
 | C3 | The debris flag is called once per showing. |
 | C4 | The assigned row is called while pacing. The lane is left out because iRacing's grid-side data is unreliable. |
+| D1 | Gap, battle and nearby-car pace calls work from live relative gaps, whatever order the driver roster is in. |
 
 ## Edge cases
 
@@ -39,6 +40,8 @@ Out of scope: pit commands, UI changes, lucky-dog and wave-by calls (the referen
 | Team race | Team incident count is compared with the limit | C2 |
 | Fill percentage missing | Full tank is used | A3 |
 | No pace row or line | No call | C4 |
+| Car off track, out of the world, or the pace car | No gap | D1 |
+| Lapped or other-class car nearby | Treated as the car ahead or behind on track, as in other games | D1 |
 
 ## Tasks
 
