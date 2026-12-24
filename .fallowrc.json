@@ -7,6 +7,8 @@
     // Playwright loads these by path string (reporter flag, webServer command).
     "apps/e2e/support/receipt-reporter.ts",
     "apps/e2e/support/server/start-servers.ts",
+    "apps/e2e/voice-chat.config.ts",
+    "apps/e2e/voice-chat/support/setup.ts",
     // Spawned by path from Playwright specs, so no module imports them.
     "apps/backend/test/support/lmu-live-entry.ts",
     // Started by path from a compiled executable and from the live worker test.

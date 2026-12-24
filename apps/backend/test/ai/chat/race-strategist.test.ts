@@ -5,6 +5,7 @@ import type { RacePlanBaseline } from "@raceiq/race-strategy-core/contracts/race
 import * as settingsModule from "@raceiq/runtime-config/settings";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { generationThreadId, saveChatMessages } from "@raceiq/assistant/ai/chat-agent";
+import { VOICE_REPLY_INSTRUCTION } from "@raceiq/assistant/ai/chat-stream-options";
 import { createRacePlanChatRoutes } from "../../../src/routes/race-plan-chat-routes";
 
 initGameAdapters();
@@ -74,6 +75,25 @@ afterEach(async () => {
 });
 
 describe("race strategist chat", () => {
+  test("voice adds the spoken-style instruction to the model request but not to history", async () => {
+    const requests: string[] = [];
+    fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (_input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push(String(init?.body));
+      return completion("Box now.");
+    }) as typeof fetch);
+    const path = `/api/race-plans/drafts/${crypto.randomUUID()}/chat`;
+    for (const voice of [undefined, false, true]) {
+      const response = await post(path, {
+        messages: [{ id: crypto.randomUUID(), role: "user", parts: [{ type: "text", text: "When do I stop?" }] }],
+        draft, draftRevision: 1, ...(voice === undefined ? {} : { voice }),
+      });
+      expect(response.status).toBe(200);
+      await response.text();
+    }
+    expect(requests.map((body) => body.includes(VOICE_REPLY_INSTRUCTION))).toEqual([false, false, true]);
+    expect(await (await app.request(path)).text()).not.toContain(VOICE_REPLY_INSTRUCTION);
+  });
+
   test("simulates, edits the posted draft, and the conversation follows the plan once saved", async () => {
     fetchSpy = scriptModel((results) => results === 0 ? { name: "simulate_plan", args: { label: "one stop" } }
       : results === 1 ? { name: "update_plan_draft", args: { ops: [{ op: "applySimulation", simulationId: "sim-1" }], summary: "Split the race at one stop." } }

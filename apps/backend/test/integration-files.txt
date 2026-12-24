@@ -33,6 +33,7 @@ apps/backend/test/experiments/drills/record.test.ts
 apps/backend/test/experiments/drills/setup-lineage.test.ts
 apps/backend/test/experiments/drills/undo.test.ts
 apps/backend/test/experiments/chat-branch-context.test.ts
+apps/backend/test/experiments/chat-run-cancel.test.ts
 apps/backend/test/experiments/chat-branch-evidence.test.ts
 apps/backend/test/experiments/drills/atomic-chat-mutations.test.ts
 apps/backend/test/experiments/drills/versions.test.ts

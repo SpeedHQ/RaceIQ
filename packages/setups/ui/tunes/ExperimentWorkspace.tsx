@@ -336,7 +336,7 @@ export function ExperimentWorkspace({ gameId, experimentId, manageActivation = t
               </PanelSectionHeader>
             </div>
             <div className="flex-1 min-h-0 flex flex-col overflow-hidden p-2">
-              <TuneSetupChat sessionId={session.id} headVersionId={session?.headVersionId ?? null} />
+              <TuneSetupChat keyTerms={[trackLabel, carLabel]} sessionId={session.id} headVersionId={session?.headVersionId ?? null} />
             </div>
           </div>
         )}
