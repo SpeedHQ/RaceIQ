@@ -1,8 +1,6 @@
 import type { LapStyleSummary } from "@raceiq/analysis-core/racing/analysis/laps/driving-style";
 import type { LapAnalysis } from "@raceiq/backend-core/lap-analysis/metrics-store";
-
-/** Minimum decoded frames for a lap to be worth reducing into profile inputs. */
-export const MIN_TELEMETRY_FRAMES = 30;
+import { defineWorkerJob } from "@raceiq/worker-pool/job";
 
 export interface DriverLapWork {
   lapId: number;
@@ -25,6 +23,5 @@ export interface DriverLapResult {
   analysis: LapAnalysis | null;
 }
 
-export type DriverLapWorkerMessage = DriverLapRequest | { close: true };
-/** Laps that no longer exist have no entry in `results`. */
-export type DriverLapWorkerReply = { results: DriverLapResult[] } | { error: string };
+/** Laps that no longer exist have no entry in the result. */
+export const driverLapsJob = defineWorkerJob<DriverLapRequest, DriverLapResult[]>("driver-profile-laps", "driver-profile");
