@@ -74,6 +74,7 @@ export function FreeRoamRoutes({ track, kind }: { track: TrackInfo; kind: FreeRo
               lengthKm: Math.round(route.lengthM / 10) / 100,
               hasOutline: false,
               createdAt: null,
+              cornerCount: null,
             }}
             map={<RouteOutline outline={route.outline} />}
             countLabel={kind === "sprint-race" ? null : `${route.runCount} ${route.runCount === 1 ? m.trackviewer_recording_singular() : m.trackviewer_recordings()}`}

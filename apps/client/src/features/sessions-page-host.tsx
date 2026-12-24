@@ -9,19 +9,17 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SortableTableHead } from "@/components/ui/sortable-table-head";
 import { AppInput } from "@/components/ui/AppInput";
-import { Toggle } from "@/components/ui/toggle";
-import { ToggleGroup03 } from "@/components/shadcn-studio/toggle-group/toggle-group-03";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NoteModal } from "@/components/ui/NoteModal";
 import { FavoriteToggleButton } from "@/components/FavoriteToggleButton";
 import { TyreCompoundIcon } from "@/components/TyreCompoundIcon";
-import { SessionTypeBadge } from "@/components/SessionTypeBadge";
 import { SessionCleanupDialog } from "@/components/SessionCleanupDialog";
 import { RaceResultLedger } from "@/components/race-results/RaceResultLedger";
 import { SessionIdentityDialog } from "@/components/import/SessionIdentityDialog";
 import { MotecImportModal } from "@/components/analyse/MotecImportModal";
 import { OwnershipChoice } from "@/components/import/OwnershipChoice";
 import { ImportSetupFile, useAcEvoCars } from "@raceiq/setups/ui";
+import { SessionTrackOutline } from "@/components/SessionTrackOutline";
 import { useDeleteLap, useLaps } from "@/hooks/laps";
 import { useSessions } from "@/hooks/session-queries";
 import { useResolveNames } from "@/hooks/catalog-queries";
@@ -45,8 +43,8 @@ function useIbtImport() {
 
 const sessionsPageHost: SessionsPageHost = {
   m, Button, Badge, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-  SortableTableHead, AppInput, Toggle, ToggleGroup03, Dialog, DialogContent, DialogHeader, DialogTitle,
-  NoteModal, FavoriteToggleButton, TyreCompoundIcon, SessionTypeBadge, SessionCleanupDialog, RaceResultLedger,
+  SortableTableHead, AppInput, Dialog, DialogContent, DialogHeader, DialogTitle,
+  NoteModal, FavoriteToggleButton, TyreCompoundIcon, TrackOutline: SessionTrackOutline, SessionCleanupDialog, RaceResultLedger,
   SessionIdentityDialog, MotecImportModal, OwnershipChoice, ImportSetupFile, useAcEvoCars, IbtImportPreviewModal, useIbtImport,
   useGameId, useGameRoute, useSessions, useLaps, useDeleteLap, useResolveNames,
   useOpponentLapCatalog,
@@ -55,6 +53,7 @@ const sessionsPageHost: SessionsPageHost = {
   storedLapsSectorCount, bestSectorLapIds, formatLapTime, getLocale, routePrefixForGameId,
   deleteSessions: (ids) => client.api.sessions["bulk-delete"].$post({ json: { ids } }),
   deleteLaps: (ids) => client.api.laps["bulk-delete"].$post({ json: { ids } }),
+  patchSessionEventBoundary: (id, boundary) => client.api.sessions[":id"]["event-boundary"].$patch({ param: { id: String(id) }, json: { boundary } }),
   patchSessionNotes: (id, notes) => client.api.sessions[":id"].notes.$patch({ param: { id: String(id) }, json: { notes } }),
   patchLapNotes: (id, notes) => client.api.laps[":id"].notes.$patch({ param: { id: String(id) }, json: { notes } }),
 };

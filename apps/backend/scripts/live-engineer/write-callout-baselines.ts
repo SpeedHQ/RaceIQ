@@ -89,12 +89,12 @@ function replaySpokenRows(replay: LiveEngineerSessionReplayV1): unknown[][] {
     ]);
 }
 
-interface ReplaySnapshots { events: unknown; spoken: unknown }
+interface ReplaySnapshots { replay: LiveEngineerSessionReplayV1; events: unknown; spoken: unknown }
 
 export async function buildReplaySnapshots(preset: (typeof ENGINEER_REPLAY_PRESETS)[number]): Promise<ReplaySnapshots> {
   const replay = await replayPreset(preset);
   const head = { preset: preset.id, game: preset.recordingGameId, scenario: preset.backendScenario };
-  return { events: { ...head, events: replayTriggerRows(replay) }, spoken: { ...head, events: replaySpokenRows(replay) } };
+  return { replay, events: { ...head, events: replayTriggerRows(replay) }, spoken: { ...head, events: replaySpokenRows(replay) } };
 }
 
 const serializeCapabilities = (snapshot: unknown): string => `${JSON.stringify(snapshot, null, 2)}\n`;

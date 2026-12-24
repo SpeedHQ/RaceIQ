@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { findTrackCarPairWithTwoLaps, getSeededLaps, lapOptionLabel } from "@raceiq/e2e-support/compare/helpers";
 import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
+import { scheduleSessions } from "@raceiq/e2e-support/support/session-fixtures";
+import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import type { DashboardResponse } from "@raceiq/shared/racing/sessions/dashboard";
 import { writeFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -107,6 +109,35 @@ for (const page of PAGES) {
   });
 }
 
+test("screenshot: sessions", async ({ page: p }) => {
+  test.setTimeout(120_000);
+  await p.addInitScript(() => localStorage.setItem("forza-onboarding-complete", "true"));
+  await expect.poll(async () => (await p.request.get("/api/sessions?gameId=acc")).ok(), {
+    timeout: 60_000,
+    message: "Seeded sessions must be ready before capture",
+  }).toBe(true);
+  const sessions: SessionMeta[] = await (await p.request.get("/api/sessions?gameId=acc")).json();
+  const practice = sessions.find((session) => session.sessionType === "practice");
+  const qualifying = sessions.find((session) => session.sessionType === "qualifying");
+  if (!practice || !qualifying) throw new Error("ACC seed needs a practice and a qualifying session for the sessions screenshot");
+  const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+  scheduleSessions([
+    { sessionId: practice.id, startedAt: minutesAgo(60) },
+    { sessionId: qualifying.id, startedAt: minutesAgo(40) },
+  ]);
+  const cleared = await p.request.patch(`/api/sessions/${qualifying.id}/notes`, { data: { notes: null } });
+  expect(cleared.ok()).toBe(true);
+  const backgroundJob = p.getByRole("dialog", { name: "Historical lap classification", exact: true });
+  await p.addLocatorHandler(backgroundJob, () => backgroundJob.getByRole("button", { name: "Close", exact: true }).click());
+  await p.goto(`/acc/sessions?open=${qualifying.id}`, { waitUntil: "domcontentloaded" });
+  await expect(p.locator("[data-session-event]")).toHaveCount(1);
+  await expect(p.locator("[data-session-stage]")).toHaveCount(2);
+  await expect(p.locator("[data-session-panel] table")).toBeVisible();
+  await p.waitForTimeout(1500);
+  await expect(backgroundJob).toHaveCount(0);
+  await p.screenshot({ path: `${SCREENSHOT_DIR}/sessions.png`, fullPage: false });
+});
+
 const SPECTATE_SHOTS = [
   { name: "compare-spectate" },
 ] as const;
@@ -162,8 +193,9 @@ for (const shot of SPECTATE_SHOTS) {
 test("screenshot: car-catalogue-f125-table", async ({ page: p }) => {
   await p.addInitScript(() => localStorage.setItem("forza-onboarding-complete", "true"));
   await p.goto("/f125/cars", { waitUntil: "domcontentloaded" });
-  await p.getByTitle("Table view").waitFor({ state: "visible" });
-  await p.getByTitle("Table view").click();
+  await expect(p.getByTestId("logbook-detail")).toBeVisible();
+  await p.getByTestId("logbook-shelves").getByRole("button", { expanded: false }).first().click();
+  await expect(p.getByTestId("logbook-shelf")).toBeVisible();
   await p.waitForTimeout(1500);
   await p.screenshot({
     path: `${SCREENSHOT_DIR}/car-catalogue-f125-table.png`,
@@ -174,8 +206,9 @@ test("screenshot: car-catalogue-f125-table", async ({ page: p }) => {
 test("screenshot: car-catalogue-forza-grid", async ({ page: p }) => {
   await p.addInitScript(() => localStorage.setItem("forza-onboarding-complete", "true"));
   await p.goto("/fm23/cars", { waitUntil: "domcontentloaded" });
-  await p.getByTitle("Grid view").waitFor({ state: "visible" });
-  await p.getByTitle("Grid view").click();
+  await expect(p.getByTestId("logbook-detail")).toBeVisible();
+  await p.getByTestId("logbook-shelves").getByRole("button", { expanded: false }).first().click();
+  await expect(p.getByTestId("logbook-shelf")).toBeVisible();
   await p.waitForTimeout(1500);
   await p.screenshot({
     path: `${SCREENSHOT_DIR}/car-catalogue-forza-grid.png`,

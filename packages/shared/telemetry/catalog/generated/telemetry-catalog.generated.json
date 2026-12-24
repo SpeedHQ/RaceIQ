@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "9dd941a9076d2b3542ac43fb36d34077655e1f4d4ee64346e5fe5bf7a395b056"
+    "contentHash": "b4c9ce90ba7849fdffff3c2daf96a18175009ebbf9d9217a8823afae0babcd79"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -198,6 +198,7 @@
         "diagnostics.vehicle-id",
         "diagnostics.vid-cap-active",
         "diagnostics.vid-cap-enabled",
+        "diagnostics.weekend-link-identifier",
         "engine.ignition-starter",
         "engine.overheating",
         "fuel.state-of-charge",
@@ -852,6 +853,7 @@
         "session.session-type",
         "session.session-uid",
         "session.sim-mode",
+        "session.sub-session-id",
         "session.subsession-id",
         "session.team-racing"
       ]
@@ -12488,6 +12490,73 @@
         }
       },
       "valueType": "boolean",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
+      "id": "diagnostics.weekend-link-identifier",
+      "label": "Weekend Link Identifier",
+      "description": "Weekend Link Identifier source value reported by f1-2025 in count.",
+      "parentId": "diagnostics",
+      "canonicalUnit": "count",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "direct",
+          "nativeUnit": "count",
+          "sources": [
+            "f1.weekendLinkIdentifier"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": []
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "number",
       "dimensions": [
         "dimensionless"
       ],
@@ -51616,6 +51685,73 @@
       "limitations": []
     },
     {
+      "id": "session.sub-session-id",
+      "label": "Sub Session Id",
+      "description": "Sub Session Id source value reported by iracing in count.",
+      "parentId": "session",
+      "canonicalUnit": "count",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "direct",
+          "nativeUnit": "count",
+          "sources": [
+            "iracing.subSessionId"
+          ],
+          "freshness": "continuous",
+          "description": "iracing parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-iracing/src/normalizer.ts"
+          },
+          "limitations": []
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
       "id": "session.subsession-id",
       "label": "Subsession ID",
       "description": "Native subsession or server-instance identifier.",
@@ -88291,6 +88427,18 @@
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
+      },
+      {
+        "path": "f1.weekendLinkIdentifier",
+        "label": "Weekend Link Identifier",
+        "unit": "count",
+        "dataType": "number",
+        "count": 1,
+        "description": "Weekend Link Identifier source value reported by f1-2025 in count.",
+        "semanticId": "diagnostics.weekend-link-identifier",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
       }
     ],
     "acc": [
@@ -106422,6 +106570,18 @@
         "retention": "exact"
       },
       {
+        "path": "iracing.subSessionId",
+        "label": "Sub Session Id",
+        "unit": "count",
+        "dataType": "number",
+        "count": 1,
+        "description": "Sub Session Id source value reported by iracing in count.",
+        "semanticId": "session.sub-session-id",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "iracing.trackLengthM",
         "label": "Track Length M",
         "unit": "m",
@@ -112355,7 +112515,7 @@
   },
   "coverage": {
     "normalizedPacketFields": 152,
-    "semanticVariables": 923,
+    "semanticVariables": 925,
     "sourceCounts": {
       "fm-2023": {
         "total": 96,
@@ -112367,13 +112527,13 @@
         "recorded": 96
       },
       "f1-2025": {
-        "total": 340,
+        "total": 341,
         "packet": 119,
-        "extension": 221,
+        "extension": 222,
         "sdk": 0,
         "yaml": 0,
         "setup": 0,
-        "recorded": 340
+        "recorded": 341
       },
       "acc": {
         "total": 241,
@@ -112394,13 +112554,13 @@
         "recorded": 273
       },
       "iracing": {
-        "total": 981,
+        "total": 982,
         "packet": 116,
-        "extension": 42,
+        "extension": 43,
         "sdk": 328,
         "yaml": 495,
         "setup": 0,
-        "recorded": 731
+        "recorded": 732
       },
       "lmu": {
         "total": 278,

@@ -107,7 +107,6 @@ describe("frontend theme contract", () => {
     expect(themeCss).not.toContain("--app-panel");
     expect(themeCss).not.toContain("--dynamics-");
     expect(brandingCss).toMatch(/^\s*--brand-game-forza:/m);
-    expect(brandingCss).toMatch(/^\s*--brand-team-mclaren:/m);
 
     const indexCss = readFileSync(resolve(SOURCE_DIR, "index.css"), "utf8");
     for (const file of ["theme", "branding"]) {

@@ -1,6 +1,5 @@
 export { FreeRoamRouteTab, TrackViewer, type TrackViewerTab } from "./TrackViewer";
-export { TrackCircuits } from "./TrackCircuits";
-export { TrackCard, TrackCardVisual, TRACK_CARD_SHELL_CLASS } from "./track/TrackCard";
+export { TrackCardVisual, TRACK_CARD_SHELL_CLASS } from "./track/TrackCard";
 export { TrackDetailRoute } from "./track/TrackDetailRoute";
 export { FreeRoamRoutePage } from "./track/free-roam/FreeRoamRoutePage";
 export { TrackDetail } from "./track/TrackDetail";

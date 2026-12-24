@@ -63,6 +63,22 @@
   --app-text-muted: #999999;
   --app-text-dim: #7b7b7b;
   --app-on-filled: #000000;
+
+  /* Tracks and Cars logbook pages */
+  --logbook-line: #8a8a8a;
+  --logbook-placeholder: #757575;
+  --logbook-row-hover: var(--app-surface-alt);
+  --logbook-start-line: #ffffff;
+  --logbook-turn-left: #fbbf24;
+  --logbook-pi-e: #8b8b8b;
+  --logbook-pi-d: #b8b8b8;
+  --logbook-pi-c: #34d399;
+  --logbook-pi-b: #60a5fa;
+  --logbook-pi-a: #c084fc;
+  --logbook-pi-s: #fbbf24;
+  --logbook-pi-r: #fb923c;
+  --logbook-pi-p: #f87171;
+  --logbook-pi-x: #f472b6;
   --app-accent: #22d3ee;
   --app-accent-hover: #67e8f9;
   --app-highlight: #06b6d4;
@@ -166,6 +182,9 @@
   --compass-north: var(--color-red-500);
   --compass-marker: var(--color-slate-400);
   --lap-record: var(--color-purple-400);
+  --session-stage-practice: var(--color-cyan-400);
+  --session-stage-qualifying: var(--color-purple-400);
+  --session-stage-race: var(--color-orange-400);
   --lap-pace-best: var(--color-purple-500);
   --lap-pace-average: var(--color-amber-400);
   --lap-pace-on-target: var(--color-emerald-400);
@@ -271,8 +290,6 @@
 .input-device-badge,
 .review-kind-badge,
 .catalog-category,
-.catalog-category-badge,
-.pi-class-badge,
 .setup-variant-badge {
   --badge-color: var(--app-text-dim);
   --badge-background-strength: 20%;
@@ -311,35 +328,6 @@
   color: var(--map-highlight);
   background: color-mix(in srgb, var(--map-highlight) 20%, transparent);
   border-color: color-mix(in srgb, var(--map-highlight) 60%, transparent);
-}
-
-.catalog-category-badge {
-  border-color: color-mix(in srgb, var(--badge-color) 30%, transparent);
-}
-
-[data-catalog-category="GT3"],
-[data-catalog-category="sports_car"] {
-  --badge-color: var(--visualization-series-2);
-}
-
-[data-catalog-category="GT4"],
-[data-catalog-category="Road"],
-[data-catalog-category="dirt_road"] {
-  --badge-color: var(--visualization-series-3);
-}
-
-[data-catalog-category="GTC"],
-[data-catalog-category="oval"] {
-  --badge-color: var(--visualization-series-4);
-}
-
-[data-catalog-category="TCX"],
-[data-catalog-category="formula_car"] {
-  --badge-color: var(--visualization-series-5);
-}
-
-[data-catalog-category="dirt_oval"] {
-  --badge-color: var(--visualization-series-8);
 }
 
 [data-pi-class] {
@@ -414,6 +402,13 @@
   --text-app-instrument-primary: clamp(3rem, 14vh, 8rem);
 
   --tracking-app-label: 0.15em;
+
+  --text-logbook-title: 2rem;
+  --text-logbook-title-compact: 1.625rem;
+  --text-logbook-figure: 2.75rem;
+  --tracking-logbook-heading: -0.01em;
+  --tracking-logbook-title: -0.02em;
+  --tracking-logbook-figure: -0.03em;
 }
 
 @theme inline {
