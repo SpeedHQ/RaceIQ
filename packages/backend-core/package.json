@@ -21,6 +21,7 @@
     "./db/lap-read-queries": "./db/lap-read-queries.ts",
     "./db/lap-reprocessing-queries": "./db/lap-reprocessing-queries.ts",
     "./db/live-capture-queries": "./db/live-capture-queries.ts",
+    "./db/logbook-queries": "./db/logbook-queries.ts",
     "./db/session-queries": "./db/session-queries.ts",
     "./db/telemetry-replay-storage": "./db/telemetry-replay-storage.ts",
     "./db/track-queries": "./db/track-queries.ts",

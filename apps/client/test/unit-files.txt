@@ -1,6 +1,5 @@
 apps/client/test/acc-opponent-standings.test.tsx
 apps/client/test/app-sidebar-navigation.test.ts
-apps/client/test/catalog-car-cards.test.tsx
 apps/client/test/classification-migration-dismiss.test.ts
 apps/client/test/comparison-cursor-alignment.test.ts
 apps/client/test/comparison-fidelity.test.ts
@@ -28,6 +27,7 @@ apps/client/test/live-track-drawing.test.ts
 apps/client/test/live-track-sample.test.ts
 apps/client/test/lmu-rpc-identity.test.ts
 apps/client/test/lmu-string-identity.test.ts
+apps/client/test/logbook-derive.test.ts
 apps/client/test/motec-import-result.test.ts
 apps/client/test/name-cache.test.ts
 apps/client/test/opponent-compare-search.test.ts

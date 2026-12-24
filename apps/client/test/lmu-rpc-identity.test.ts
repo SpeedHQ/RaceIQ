@@ -127,8 +127,8 @@ describe("LMU Hono identity requests", () => {
     const trackId = "spa_2023/spawec";
     await withIdentityRoutes(trackId, "ferrari_499p_2023", async ({ queries, urls, render }) => {
       render(createElement(TrackDetail, {
-        track: { id: trackId, ordinal: -1, name: "Spa", location: "Spa", country: "BE", variant: "WEC", lengthKm: 7.004, hasOutline: true, createdAt: null },
-        onBack: () => {}, tab: "laps", onTabChange: () => {},
+        track: { id: trackId, ordinal: -1, name: "Spa", location: "Spa", country: "BE", variant: "WEC", lengthKm: 7.004, hasOutline: true, createdAt: null, cornerCount: null },
+        onBack: () => {}, tab: "laps", onTabChange: () => {}, layouts: [], onLayoutChange: () => {},
       }));
       const directQueries = queries.getQueryCache().getAll();
       await Promise.all(directQueries.map((query) => query.fetch()));

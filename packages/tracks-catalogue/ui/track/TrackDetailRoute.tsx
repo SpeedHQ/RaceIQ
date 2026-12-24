@@ -29,6 +29,13 @@ export function TrackDetailRoute({ tab }: { tab: string }) {
     [navigate, gameId, trackKey, track?.id],
   );
 
+  const onLayoutChange = useCallback(
+    (trackId: string) => {
+      if (gameId && trackId) navigate({ to: trackRoutePath(gameId, trackId, tab) });
+    },
+    [navigate, gameId, trackRoutePath, tab],
+  );
+
   const onBack = useCallback(() => {
     if (!gameId) return;
     navigate({ to: tracksIndexPath(gameId) });
@@ -38,5 +45,6 @@ export function TrackDetailRoute({ tab }: { tab: string }) {
   if (!track) return <div className="p-4 text-app-text-dim">{m.trackdetailroute_not_found()}</div>;
 
   if (track.category === "free-roam" && track.mapUrl) return <FreeRoamDetail track={{ ...track, mapUrl: track.mapUrl }} onBack={onBack} />;
-  return <TrackDetail track={track} onBack={onBack} tab={tab} onTabChange={onTabChange} />;
+  const layouts = tracks.filter((candidate) => candidate.name === track.name && candidate.category !== "free-roam");
+  return <TrackDetail key={track.id} track={track} onBack={onBack} tab={tab} onTabChange={onTabChange} layouts={layouts} onLayoutChange={onLayoutChange} />;
 }

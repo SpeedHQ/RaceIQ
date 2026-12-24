@@ -28,6 +28,8 @@ export interface TrackInfo {
   startFinishMapUrl?: string | null;
   turnsMapUrl?: string | null;
   createdAt: string | null;
+  /** Mapped corners, combined ones counted individually; null when the layout has none mapped. */
+  cornerCount: number | null;
   lapCount?: number;
 }
 

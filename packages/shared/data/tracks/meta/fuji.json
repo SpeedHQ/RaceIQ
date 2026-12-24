@@ -8,47 +8,47 @@
     {
       "number": 1,
       "name": "",
-      "direction": "left"
+      "direction": "right"
     },
     {
       "number": 2,
       "name": "",
-      "direction": "right"
+      "direction": "left"
     },
     {
       "number": 3,
       "name": "",
-      "direction": "left"
+      "direction": "right"
     },
     {
       "number": 4,
       "name": "",
-      "direction": "right"
+      "direction": "left"
     },
     {
       "number": 5,
       "name": "",
-      "direction": "left"
+      "direction": "right"
     },
     {
       "number": 6,
       "name": "",
-      "direction": "right"
+      "direction": "left"
     },
     {
       "number": 7,
       "name": "",
-      "direction": "left"
+      "direction": "right"
     },
     {
       "number": 8,
       "name": "",
-      "direction": "right"
+      "direction": "left"
     },
     {
       "number": 9,
       "name": "",
-      "direction": "left"
+      "direction": "right"
     }
   ]
 }

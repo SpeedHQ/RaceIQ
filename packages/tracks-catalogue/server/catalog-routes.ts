@@ -17,7 +17,10 @@ import { getLMUTrackOutline } from "@raceiq/game-lmu-metadata/track-boundaries";
 import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
 import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
-import { computeOutlineLength, resolveTrackOutline } from "./support";
+import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta";
+import { turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";
+import type { GameId } from "@raceiq/shared/games/ids";
+import { computeOutlineLength, getSharedTrackName, resolveTrackOutline } from "./support";
 import { getTrackGeometry } from "./track-geometry";
 import { getIRacingTrack, getAllIRacingTracks } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing";
 
@@ -33,6 +36,16 @@ function lmuMapUrl(boundariesSvg: string): string {
   return `/api/lmu-assets/tracks/${encodeURIComponent(boundariesSvg.split("/").pop()!)}?v=${version}`;
 }
 
+/** Turns in the curated segments /api/track-sectors serves; auto-detected turns are guesses, so they do not count. */
+function countMappedCorners(trackId: string, gameId: GameId): number | null {
+  const slug = getSharedTrackName(trackId, gameId);
+  if (!slug) return null;
+  let count = 0;
+  for (const segment of loadLabelledSegments(slug, gameId)) {
+    if (segment.type === "corner") count += Math.max(1, turnNumbers(segment).length);
+  }
+  return count || null;
+}
 
 export const trackCatalogInfoRoutes = new Hono()
   .get("/api/lmu-assets/tracks/:asset", (c) => {
@@ -127,6 +140,7 @@ export const trackCatalogRoutes = new Hono()
             commonTrackName: info.commonTrackName || null,
             createdAt: null,
             lapCount: lapCounts.get(trackId) ?? 0,
+            cornerCount: countMappedCorners(trackId, "f1-2025"),
           };
         });
         tracks.sort((a, b) => a.name.localeCompare(b.name));
@@ -151,6 +165,7 @@ export const trackCatalogRoutes = new Hono()
             outlineSource: hasBundled ? "bundled" : null,
             createdAt: null,
             lapCount: lapCounts.get(trackId) ?? 0,
+            cornerCount: countMappedCorners(trackId, "acc"),
           };
         });
         tracks.sort((a, b) => a.name.localeCompare(b.name));
@@ -175,6 +190,7 @@ export const trackCatalogRoutes = new Hono()
             outlineSource: outline?.points.length ? outline.source : null,
             createdAt: null,
             lapCount: lapCounts.get(id) ?? 0,
+            cornerCount: outline?.closed === false ? null : countMappedCorners(id, "ac-evo"),
           };
         }));
         // Free-roam worlds have no laps or circuit outline; their detail page is the road map.
@@ -195,6 +211,7 @@ export const trackCatalogRoutes = new Hono()
           createdAt: null,
           // Free-roam drives are recordings: the time attack runs saved on this map.
           lapCount: await countTimeAttackRuns(map.key),
+          cornerCount: null,
         })));
         tracks.sort((a, b) => a.name.localeCompare(b.name) || a.variant.localeCompare(b.variant));
         return c.json([...tracks, ...freeRoam]);
@@ -217,6 +234,7 @@ export const trackCatalogRoutes = new Hono()
             outlineSource: "extracted",
             createdAt: null,
             lapCount: lapCounts.get(track.id) ?? 0,
+            cornerCount: countMappedCorners(track.id, "lmu"),
           };
         });
         const discovered = (await listDiscoveredTracks("lmu")).map((track) => ({
@@ -234,6 +252,7 @@ export const trackCatalogRoutes = new Hono()
           outlineSource: getLMUTrackOutline(track.trackId) ? "extracted" : null,
           createdAt: track.createdAt,
           lapCount: lapCounts.get(track.trackId) ?? 0,
+          cornerCount: countMappedCorners(track.trackId, "lmu"),
         }));
         return c.json([...tracks, ...discovered].sort((left, right) => left.name.localeCompare(right.name)));
       }
@@ -256,7 +275,7 @@ export const trackCatalogRoutes = new Hono()
             lengthKm: (getAMS2TrackLength(track.trackId) ?? catalogTrack?.lengthM ?? getTrackLengthMeters("ams2", track.trackId) ?? 0) / 1000,
             category: "", hasOutline, hasMap: hasOutline, mapUrl: null,
             outlineSource: extracted ? "extracted" : null, commonTrackName: getAMS2SharedTrackName(track.trackId) ?? null,
-            createdAt: track.createdAt, lapCount: counts.get(track.trackId) ?? 0};
+            createdAt: track.createdAt, lapCount: counts.get(track.trackId) ?? 0, cornerCount: countMappedCorners(track.trackId, "ams2")};
         });
         return c.json(tracks.sort((a, b) => a.name.localeCompare(b.name)));
       }
@@ -298,6 +317,7 @@ export const trackCatalogRoutes = new Hono()
             commonTrackName: info.commonTrackName || null,
             createdAt: null,
             lapCount: lapCounts.get(String(info.ordinal)) ?? 0,
+            cornerCount: countMappedCorners(String(info.ordinal), "iracing"),
           };
         });
         const discoveredOnly = (await listDiscoveredTracks("iracing"))
@@ -329,6 +349,7 @@ export const trackCatalogRoutes = new Hono()
             commonTrackName: null,
             createdAt: track.createdAt,
             lapCount: lapCounts.get(track.trackId) ?? 0,
+            cornerCount: countMappedCorners(track.trackId, "iracing"),
           }));
         const tracks = [...catalogEntries, ...discoveredOnly];
         tracks.sort((a, b) => {
@@ -360,6 +381,7 @@ export const trackCatalogRoutes = new Hono()
           outlineSource: hasBundled ? "bundled" : null,
           createdAt: null,
           lapCount: lapCounts.get(trackId) ?? 0,
+          cornerCount: countMappedCorners(trackId, "fm-2023"),
         };
       });
       // Sort: tracks with outlines first, then alphabetically

@@ -1,32 +1,16 @@
-const COUNTRY_NAMES: Record<string, string> = {
-  ARE: "UAE",
-  AUS: "Australia",
-  AUT: "Austria",
-  AZE: "Azerbaijan",
-  BEL: "Belgium",
-  BHR: "Bahrain",
-  BRA: "Brazil",
-  CAN: "Canada",
-  CHN: "China",
-  DEU: "Germany",
-  ESP: "Spain",
-  FRA: "France",
-  GBR: "Great Britain",
-  HUN: "Hungary",
-  ITA: "Italy",
-  JPN: "Japan",
-  MCO: "Monaco",
-  MEX: "Mexico",
-  NLD: "Netherlands",
-  PRT: "Portugal",
-  QAT: "Qatar",
-  RUS: "Russia",
-  SAU: "Saudi Arabia",
-  SGP: "Singapore",
-  USA: "USA",
-  VNM: "Vietnam",
+import { getLocale } from "@/paraglide/runtime";
+
+const REGION_CODES: Record<string, string> = {
+  ARE: "AE", AUS: "AU", AUT: "AT", AZE: "AZ", BEL: "BE", BHR: "BH", BRA: "BR", CAN: "CA", CHN: "CN",
+  DEU: "DE", ESP: "ES", FRA: "FR", GBR: "GB", GER: "DE", HUN: "HU", ITA: "IT", JPN: "JP", MCO: "MC",
+  MEX: "MX", NED: "NL", NLD: "NL", PRT: "PT", QAT: "QA", RSA: "ZA", RUS: "RU", SAU: "SA", SGP: "SG",
+  UAE: "AE", UK: "GB", USA: "US", VNM: "VN",
 };
 
-export function countryName(code: string): string {
-  return COUNTRY_NAMES[code.toUpperCase()] ?? code.toUpperCase();
+/** Catalogs carry two-letter codes, three-letter codes, sporting codes or full names. */
+export function countryName(country: string): string {
+  const code = country.toUpperCase();
+  const region = REGION_CODES[code] ?? (code.length === 2 ? code : undefined);
+  if (!region) return country;
+  return new Intl.DisplayNames(getLocale(), { type: "region" }).of(region) ?? country;
 }

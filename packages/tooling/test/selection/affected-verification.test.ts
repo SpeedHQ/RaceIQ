@@ -240,7 +240,7 @@ describe("affected verification selector", () => {
         "apps/client/src/routes/$gameid/experiments.$experimentId.tsx",
         "apps/client/src/routes/$gameid/cars.tsx",
         "apps/client/src/routes/$gameid/tracks.index.tsx",
-        "packages/cars-catalogue/ui/cars/CarsPage.tsx",
+        "packages/cars-catalogue/ui/f1/cars/data.ts",
         "packages/cars-catalogue/test/e2e/lmu-cars.spec.ts",
         "packages/cars-catalogue/server/car-routes.ts",
         "packages/tracks-catalogue/server/catalog-routes.ts",
