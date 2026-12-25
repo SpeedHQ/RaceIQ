@@ -122,6 +122,9 @@ async function replay(name: string) {
   }
 }
 
+let qualifyingReplay: ReturnType<typeof replay> | undefined;
+const replayQualifyingOnce = () => qualifyingReplay ??= replay("qualifying");
+
 const completed = (db: CapturingDbAdapter, sessionId = 1) =>
   db.laps.filter(lap => lap.sessionId === sessionId && lap.invalidReason !== "incomplete");
 
@@ -171,7 +174,7 @@ describe("AMS2 real raw-dump fixtures", () => {
   });
 
   test("healthy qualifying retains four valid timed laps", async () => {
-    const { db, diagnostics } = await replay("qualifying");
+    const { db, diagnostics } = await replayQualifyingOnce();
     expect(db.sessions.map(s => s.sessionType)).toEqual(["qualifying", "race"]);
     expect(completed(db).map(lap => lap.lapNumber)).toEqual([1, 2, 3, 4]);
     expect(completed(db).map(l => l.classification)).toEqual(["pace", "pace", "pace", "pace"]);
@@ -227,7 +230,7 @@ describe("AMS2 real raw-dump fixtures", () => {
         expect(raw).toEqual(original);
       }
       await detector.finalizeCurrentSession?.();
-      const live = await replay("qualifying");
+      const live = await replayQualifyingOnce();
       expect(staleBytes).not.toBeNull();
       expect(genuineResetAccepted).toBe(true);
       expect(db.sessions.map(session => session.sessionType)).toEqual(live.db.sessions.map(session => session.sessionType));

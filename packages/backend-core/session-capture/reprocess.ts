@@ -34,7 +34,10 @@ import type { LapDetectorCallbacks } from "@raceiq/game-sdk/lap-detection/types"
 import { cacheDelete } from "../db/telemetry-replay-storage";
 import type { StrategyHistoryUpdatedMessage } from "@raceiq/shared/racing/live/strategy";
 import { detectCaptureLaps } from "./capture-lap-detection";
+import { restoreUnpublishedSessionLaps } from "./direct-capture-repair";
 import { awaitSessionCaptureClosed } from "./direct-recorder";
+import { getSessionResult } from "@raceiq/db/session-result-queries";
+import { RACE_RESULT_PROCESSOR_ID } from "../race-results/processor";
 import type { Transaction } from "@libsql/client";
 
 export interface ReprocessResult {
@@ -69,6 +72,13 @@ export class SessionNotFoundError extends Error {
   }
 }
 
+export class RecordingIncompleteError extends Error {
+  constructor(sessionId: number, firstMissingLap: number, savedLaps: number) {
+    super(`Session ${sessionId} recording ends before lap ${firstMissingLap}; preserving ${savedLaps} saved lap(s)`);
+    this.name = "RecordingIncompleteError";
+  }
+}
+
 type ReprocessSession = Pick<typeof sessions.$inferSelect,
   "rawFile" | "source" | "gameId" | "carId" | "trackId" | "ownership" | "createdAt" | "lapDetectorVersion" | "captureFormatVersion"
 >;
@@ -92,6 +102,7 @@ interface ReplayRuntime {
   callbacks: LapDetectorCallbacks;
   accumulator: RaceSourceAccumulator;
   frameOrdinals: Map<number, number>;
+  lastFrameOffset: number | null;
   observePacket: (packet: TelemetryPacket) => void;
 }
 
@@ -103,6 +114,8 @@ interface ReprocessReplay {
   detectorId: string;
   packetIdentity: { carId: string; trackId: string } | null;
   frameOrdinals: Map<number, number>;
+  /** Null for imported packet sources, which are never cut short by a crash. */
+  lastFrameOffset: number | null;
 }
 
 interface PersistReprocessInput {
@@ -214,7 +227,10 @@ async function replayCanonicalSource(ctx: ReprocessContext, runtime: ReplayRunti
     callbacks: runtime.callbacks,
     observer: runtime.strategyRebuild,
     replayCompletionTail: true,
-    onFrame: (offset, ordinal) => runtime.frameOrdinals.set(offset, ordinal),
+    onFrame: (offset, ordinal) => {
+      runtime.frameOrdinals.set(offset, ordinal);
+      runtime.lastFrameOffset = offset;
+    },
     onOwnedPacket: runtime.observePacket,
   });
   return result!.detectorId;
@@ -243,12 +259,28 @@ async function replaySessionSource(ctx: ReprocessContext): Promise<ReprocessRepl
       packetIdentity = { carId: String(packet.carId), trackId: String(packet.trackId) };
     }
   };
-  const runtime: ReplayRuntime = { capturingDb, strategyRebuild, callbacks, accumulator, frameOrdinals, observePacket };
+  const runtime: ReplayRuntime = { capturingDb, strategyRebuild, callbacks, accumulator, frameOrdinals, lastFrameOffset: null, observePacket };
   let detectorId: string;
   if (ctx.ibt) detectorId = await replayImportedSource(ctx, runtime);
   else if (ctx.loaded?.kind === "packets") detectorId = await replayLoadedPackets(ctx, ctx.loaded, runtime);
   else detectorId = await replayCanonicalSource(ctx, runtime);
-  return { capturingDb, strategyRebuild, accumulator, packetCount, detectorId, packetIdentity, frameOrdinals };
+  return { capturingDb, strategyRebuild, accumulator, packetCount, detectorId, packetIdentity, frameOrdinals, lastFrameOffset: runtime.lastFrameOffset };
+}
+
+/** The first saved lap that starts after the last recorded frame, which only happens when the recording was cut short. */
+function firstLapBeyondRecording(existingLaps: readonly SessionReprocessLap[], lastFrameOffset: number | null): SessionReprocessLap | undefined {
+  if (lastFrameOffset === null) return undefined;
+  return existingLaps
+    .filter((lap) => lap.rawByteOffset !== null && lap.rawByteOffset > lastFrameOffset)
+    .sort((a, b) => a.rawByteOffset! - b.rawByteOffset!)[0];
+}
+
+/** Marks the session as replayed so startup does not retry it, without replacing a result derived from the whole recording. */
+async function recordIncompleteReplay(ctx: ReprocessContext, replay: ReprocessReplay, versionIdentity: TelemetryVersionIdentity): Promise<void> {
+  await updateSessionRawFile(ctx.sessionId, ctx.session.rawFile!, replay.detectorId, versionIdentity);
+  const result = await getSessionResult(ctx.sessionId, ctx.gameId);
+  if (result?.processorVersion === RACE_RESULT_PROCESSOR_ID) return;
+  await publishSessionResult(ctx.sessionId, ctx.gameId, replay.accumulator, replay.packetCount, ["recording-incomplete"]);
 }
 
 function resolveReprocessIdentity(session: ReprocessSession, detectedSession: { carId?: string | null; trackId?: string | null } | null) {
@@ -512,6 +544,7 @@ async function persistReprocessedLaps(input: PersistReprocessInput): Promise<{
 }
 
 async function reprocessSessionUnlocked(sessionId: number, strategyOnly = false, options: ReprocessSessionOptions = {}): Promise<ReprocessResult> {
+  await restoreUnpublishedSessionLaps(sessionId);
   const ctx = await loadReprocessSession(sessionId);
   const versionIdentity = currentTelemetryVersionIdentity(ctx.gameId);
   const replay = await replaySessionSource(ctx);
@@ -525,6 +558,11 @@ async function reprocessSessionUnlocked(sessionId: number, strategyOnly = false,
       await publishSessionResult(sessionId, ctx.gameId, replay.accumulator, replay.packetCount);
     }
     throw new Error(`Session ${sessionId} replay detected no laps; preserving ${ctx.existingLaps.length} existing lap(s)`);
+  }
+  const missingLap = firstLapBeyondRecording(ctx.existingLaps, replay.lastFrameOffset);
+  if (missingLap) {
+    if (!strategyOnly) await recordIncompleteReplay(ctx, replay, versionIdentity);
+    throw new RecordingIncompleteError(sessionId, missingLap.lapNumber, ctx.existingLaps.length);
   }
   const detectedSession = replay.capturingDb.sessions[0] ?? replay.packetIdentity;
   const identity = resolveReprocessIdentity(ctx.session, detectedSession);

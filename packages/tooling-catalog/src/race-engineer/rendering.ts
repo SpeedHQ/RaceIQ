@@ -10,7 +10,7 @@ import { ROOT_DIR } from "../root";
 const MATRIX_JSON_PATH = join(ROOT_DIR, "packages/live-engineer-core/src/race-events/generated/race-engineer-catalog.generated.json");
 const COVERAGE_DOC_PATH = join(ROOT_DIR, "docs/reference/race-engineer-coverage.html");
 const TELEMETRY_CATALOG_PATH = join(ROOT_DIR, "packages/shared/telemetry/catalog/generated/telemetry-catalog.generated.json");
-const BASELINES_DIR = join(ROOT_DIR, "apps/backend/test/live-engineer/callout-baselines");
+const BASELINES_DIR = join(ROOT_DIR, "packages/live-engineer-replay-tests/test/callout-baselines");
 
 const GAME_LABELS: Record<GameId, string> = {
   "fm-2023": "Forza",
@@ -133,7 +133,7 @@ function renderCoverageDoc(matrix: CalloutMatrix, unexercised: readonly string[]
     ...renderSection("Player events", player),
     ...renderSection("Opponent events", opponents),
     "<h2>Events no replay recording exercises</h2>",
-    `<p>${inline("Events whose family and variant never appear in `apps/backend/test/live-engineer/callout-baselines/replay-*.json`.")}</p>`,
+    `<p>${inline("Events whose family and variant never appear in `packages/live-engineer-replay-tests/test/callout-baselines/replay-*.json`.")}</p>`,
     `<ul>${unexercised.map((id) => `<li><code>${escapeHtml(id)}</code></li>`).join("")}</ul>`,
     "</body></html>",
     "",

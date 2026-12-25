@@ -74,7 +74,17 @@ describe("overlay layout routes", () => {
     expect(broadcasts).toHaveLength(2);
   });
 
+  // E5 (PW5): wrong reference value, or a reference on a non-marker widget, is rejected.
+  test("E5 valid reference on a marker widget is stored", async () => {
+    const response = await putLayout(layout([placement(ID_A, { widget: "brakepoints", reference: "session-best" })]));
+    expect(response.status).toBe(200);
+    const reread = await overlaysLayoutRoutes.request("http://localhost/api/overlays/layout");
+    expect(await reread.json()).toMatchObject({ placements: [{ reference: "session-best" }] });
+  });
+
   const invalid: Record<string, unknown> = {
+    "E5 unknown reference value": layout([placement(ID_A, { widget: "throttlepoints", reference: "fastest" as never })]),
+    "E5 reference on a non-marker widget": layout([placement(ID_A, { widget: "delta", reference: "last" })]),
     "not an object": "nope",
     "wrong version": { version: 2, unit: "metric", placements: [] },
     "bad unit": { version: 1, unit: "furlongs", placements: [] },

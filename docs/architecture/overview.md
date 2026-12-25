@@ -26,6 +26,8 @@ graph LR
 - Six `packages/game-<id>/` workspaces own backend adapters, parsers, native sources, recorders, and game-local replay helpers.
 - Six `packages/game-<id>-metadata/` workspaces own browser-safe adapters, static metadata, and separate Node car/track catalog leaves.
 - `packages/game-catalogs/` owns cross-game adapter registration, name/geometry composition, and assembled setup catalogs.
+- `packages/game-servers/` owns the list of backend game adapters and reads recordings of any game into telemetry packets. It may depend on game packages; games and foundations may not depend on it.
+- `packages/live-engineer-replay-tests/` replays recordings of every game through the Live Engineer and compares the callouts. It does not depend on the backend app.
 - `packages/tracks-catalogue/` and `packages/cars-catalogue/` own catalogue UI, server routes, browser-safe contracts and feature E2Es, with explicit public subpaths.
 - `packages/race-strategy-core/` owns the server engine and domain contracts for stint analysis/comparison, race planning, pit estimates/history, strategy persistence and recording-backed backfill. It carries no UI or game dependencies, so game packages can depend on it and register it in tests through `@raceiq/race-strategy-core/test-preload`. Backend-core retains source replay and exposes neutral registered strategy ports that this package implements.
 - `packages/race-strategy/` owns the race-strategy UI and its host contract, plus the unit, integration and browser tests for the whole feature.
@@ -41,7 +43,7 @@ For new or extracted product features, follow the [feature package pattern](feat
 
 ## Current game adapters
 
-Six metadata and backend adapters are available. Metadata adapters are composed by `packages/game-catalogs/src/games/init.ts`; backend adapters are registered by `apps/backend/src/games/init.ts`. Both registration lists include iRacing only when the `iracingAdapter` release feature is enabled; the other five adapters are registered unconditionally:
+Six metadata and backend adapters are available. Metadata adapters are composed by `packages/game-catalogs/src/games/init.ts`; backend adapters are listed in `packages/game-servers/src/index.ts` and registered at startup by `apps/backend/src/games/init.ts`. Both registration lists include iRacing only when the `iracingAdapter` release feature is enabled; the other five adapters are registered unconditionally:
 
 | Game | Internal ID | Ingestion | Route prefix |
 |---|---|---|---|

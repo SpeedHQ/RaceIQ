@@ -1,14 +1,17 @@
 import { expect, test } from "bun:test";
 import { getAcEvoLegacyOrdinalTracks } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { acEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
+import { acEvoServerAdapter } from "@raceiq/game-ac-evo";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { resolveTrackBoundaryReference } from "@raceiq/backend-core/lap-analysis/insights";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
+import { registerGame } from "@raceiq/shared/games/registry";
 import { toVehicleOffset } from "@raceiq/shared/telemetry/world-frame";
 import { TrackCorridorIndex } from "@raceiq/live-engineer-core/track-corridor";
-import { initServerGameAdapters } from "../../../src/games/init";
 
 initGameAdapters();
-initServerGameAdapters();
+registerServerGame(acEvoServerAdapter);
+registerGame(acEvoServerAdapter);
 
 const LATERAL_SHARE_OF_WIDTH = 0.4;
 const MIN_WIDTH_M = 3;
@@ -17,22 +20,27 @@ const SEPARATE_LAYER_STATIONS = 100;
 // Where the layout crosses over itself (Suzuka) both layers share x/z and differ only in height, which telemetry x/z cannot tell apart.
 const CELL_M = 40;
 const cellOf = (value: number): number => Math.floor(value / CELL_M);
+const cellKey = (ix: number, iz: number): number => ix * 200_003 + iz;
 
 function layerCrossings(left: readonly { x: number; z: number }[], right: readonly { x: number; z: number }[]) {
-  const cells = new Map<string, number[]>();
+  const cells = new Map<number, number[]>();
   for (const edge of [left, right]) {
     edge.forEach((p, i) => {
-      const key = `${cellOf(p.x)},${cellOf(p.z)}`;
-      cells.set(key, [...(cells.get(key) ?? []), i]);
+      const key = cellKey(cellOf(p.x), cellOf(p.z));
+      const cell = cells.get(key);
+      if (cell) cell.push(i);
+      else cells.set(key, [i]);
     });
   }
   const points = [left, right];
   return (station: number, reachM: number): boolean => {
     const here = left[station]!;
     const span = Math.ceil(reachM / CELL_M);
+    const hereX = cellOf(here.x);
+    const hereZ = cellOf(here.z);
     for (let dx = -span; dx <= span; dx += 1) {
       for (let dz = -span; dz <= span; dz += 1) {
-        for (const i of cells.get(`${cellOf(here.x) + dx},${cellOf(here.z) + dz}`) ?? []) {
+        for (const i of cells.get(cellKey(hereX + dx, hereZ + dz)) ?? []) {
           const apart = Math.abs(i - station);
           if (Math.min(apart, left.length - apart) <= SEPARATE_LAYER_STATIONS) continue;
           for (const edge of points) if (edge[i] && Math.hypot(edge[i]!.x - here.x, edge[i]!.z - here.z) <= reachM) return true;
@@ -88,7 +96,6 @@ test("on every bundled AC Evo track a point 40% of the width to the driver's lef
         }
         for (const [side, direction] of [["left", -1], ["right", 1]] as const) {
           const point = { x: inside.x + cross.x * rightward * direction * offsetM, z: inside.z + cross.z * rightward * direction * offsetM };
-          if (!index.locate(point.x, point.z, head.x, head.z)) continue;
           const reading = index.measure(mirrored, [{ ...point, headX: head.x, headZ: head.z }]);
           if (!reading) continue;
           checked += 1;

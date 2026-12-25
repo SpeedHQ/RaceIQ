@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 import { z } from "zod";
 import { AnthropicProviderAdapter } from "@raceiq/assistant/ai/provider-adapters";
+import { DEFAULT_RETRY_POLICY } from "@raceiq/assistant/ai/provider-resilience";
+
+const LONGEST_BACKOFF_MS = DEFAULT_RETRY_POLICY.baseDelayMs * 2 ** (DEFAULT_RETRY_POLICY.maxAttempts - 2);
 
 const errorResponse = (status: number) => new Response(JSON.stringify({
   type: "error",
@@ -22,7 +25,11 @@ function messageResponse(text: string): Response {
 
 async function withFetch(respond: (attempt: number, init?: RequestInit) => Response | Promise<Response>, run: () => Promise<void>) {
   const originalFetch = globalThis.fetch;
+  const originalSetTimeout = globalThis.setTimeout;
   let attempts = 0;
+  // Only backoff waits are cut short, so waiting out a long Retry-After still times the test out.
+  globalThis.setTimeout = ((handler: (...args: unknown[]) => void, delayMs = 0, ...args: unknown[]) =>
+    originalSetTimeout(handler, delayMs <= LONGEST_BACKOFF_MS ? 0 : delayMs, ...args)) as unknown as typeof setTimeout;
   globalThis.fetch = Object.assign(
     async (_input: string | URL | Request, init?: RequestInit) => respond(++attempts, init),
     { preconnect: originalFetch.preconnect },
@@ -32,6 +39,7 @@ async function withFetch(respond: (attempt: number, init?: RequestInit) => Respo
     return attempts;
   } finally {
     globalThis.fetch = originalFetch;
+    globalThis.setTimeout = originalSetTimeout;
   }
 }
 

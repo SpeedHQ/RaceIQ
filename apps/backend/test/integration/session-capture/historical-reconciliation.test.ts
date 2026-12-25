@@ -19,9 +19,12 @@ import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-captur
 import { copyAcEvoTouristCapture, seedCaptureFrames } from "../../support/seed-capture";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
+import { createSessionRoutes } from "@raceiq/sessions-page/server";
+import { isSessionIdentityInCatalog } from "../../../src/games/session-identity";
 
 initGameAdapters();
 initServerGameAdapters();
+const sessionRoutes = createSessionRoutes(isSessionIdentityInCatalog);
 
 const createdSessions: number[] = [];
 const directories: string[] = [];
@@ -129,6 +132,43 @@ describe("stale session replay", () => {
     await db.update(laps).set({ lapTime: 123.456 }).where(eq(laps.id, first.lapId)).run();
     await replayStaleSessions();
     expect(await db.select().from(laps).where(eq(laps.id, first.lapId)).get()).toMatchObject({ lapTime: 123.456, notes: "keep lap note" });
+  }, { timeout: 180_000 });
+
+  test("a recording that ends before a saved lap never deletes laps and is replayed once", async () => {
+    const session = await createSession("acc", await captureCopy("acc", "packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz"), 1);
+    await reprocessSession(session.id);
+    const last = (await db.select().from(laps).where(eq(laps.sessionId, session.id)).orderBy(laps.rawByteOffset).all()).at(-1)!;
+    await db.insert(laps).values({
+      sessionId: session.id, lapNumber: last.lapNumber + 1, lapTime: 101.5, isValid: true, notes: "recorded before the crash",
+      rawByteOffset: 2_000_000_000, rawFrameCount: 100, tyreCompound: "",
+    }).run();
+    await db.update(sessions).set({ lapDetectorVersion: null }).where(eq(sessions.id, session.id)).run();
+    const saved = await db.select().from(laps).where(eq(laps.sessionId, session.id)).orderBy(laps.id).all();
+    const message = `Session ${session.id} recording ends before lap ${last.lapNumber + 1}; preserving ${saved.length} saved lap(s)`;
+
+    expect(await replayStaleSessions()).toMatchObject({
+      scanned: 1, reprocessed: 0, failed: 0, unavailable: 1, errors: [{ sessionId: session.id, message }],
+    });
+    expect(await db.select().from(laps).where(eq(laps.sessionId, session.id)).orderBy(laps.id).all()).toEqual(saved);
+    expect((await replayStaleSessions()).scanned).toBe(0);
+
+    const manual = await sessionRoutes.request(`/api/sessions/${session.id}/reprocess`, { method: "POST" });
+    expect(manual.status).toBe(409);
+    expect(await manual.json()).toEqual({ error: message });
+    expect(await db.select().from(laps).where(eq(laps.sessionId, session.id)).orderBy(laps.id).all()).toEqual(saved);
+  }, { timeout: 180_000 });
+
+  test("a complete recording still drops a saved lap the detector no longer finds", async () => {
+    const session = await createSession("acc", await captureCopy("acc", "packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz"), 1);
+    await reprocessSession(session.id);
+    const detected = await db.select().from(laps).where(eq(laps.sessionId, session.id)).orderBy(laps.id).all();
+    const split = await db.insert(laps).values({
+      sessionId: session.id, lapNumber: 900, lapTime: 5, isValid: true, rawByteOffset: detected[0]!.rawByteOffset! + 1, rawFrameCount: 10,
+    }).returning().get();
+    await reprocessSession(session.id);
+    const kept = await db.select({ id: laps.id }).from(laps).where(eq(laps.sessionId, session.id)).orderBy(laps.id).all();
+    expect(kept.map(({ id }) => id)).toEqual(detected.map(({ id }) => id));
+    expect(kept.map(({ id }) => id)).not.toContain(split.id);
   }, { timeout: 180_000 });
 
   test("replacement invalidates caches for affected experiments and preserves matched lap IDs", async () => {
