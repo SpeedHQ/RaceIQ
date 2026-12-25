@@ -38,7 +38,7 @@ if (redline) {
     const cut = 1 - gain(-VOCAL_CUT * out(i / RATE));
     for (let c = 2 * i; c < 2 * i + 2; c++) bed[c] = song[start + c] - vocals[start + c] * cut;
   }
-} else bed.set(load("music/heart-on-red.mp3", 2).subarray(Math.floor(40.635 * RATE) * 2).subarray(0, N * 2));
+} else bed.set(load("music/heart-on-red.mp3", 2).subarray(Math.floor(83.475 * RATE) * 2).subarray(0, N * 2));
 for (let i = 0; i < N; i++) {
   const t = i / RATE, fade = Math.min(1, t / 0.12) * Math.cos(Math.min(1, Math.max(0, (t - END + 3.2) / 3.1)) * Math.PI / 2) ** 1.2;
   bed[2 * i] *= fade; bed[2 * i + 1] *= fade;

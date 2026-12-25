@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { ART, CAPTIONS, END, HERE, OVERLAYS_AT, OVERLAYS_END, PROJECT, R, SHADES, SHOTS, WIDGETS, WIDGET_SIZE, round, shotEnd } from "./cut.mjs";
+import { ART, ART_PACE, CAPTIONS, END, HERE, OVERLAYS_AT, OVERLAYS_END, PROJECT, R, SHADES, SHOTS, WIDGETS, WIDGET_SIZE, round, shotEnd } from "./cut.mjs";
 
 mkdirSync(`${PROJECT}/assets`, { recursive: true });
 process.chdir(PROJECT);
@@ -16,11 +16,13 @@ const encode = (skip, clip, filter, seconds, crf, preset, out) => {
 };
 
 if (args.includes("clips")) {
-  const closeUps = new Set(["a1", "a4"]), scenes3d = new Set(["a2", "a3", "h7", "s7", "rc3", "w3", "f1", "g4", "y1", "y2", "y4", "z1", "z2", "z3"]);
+  const scenes3d = new Set(["dive", "fr1", "fr2", "fr3", "fr4", "sp", "fz", "po", "rl", "ca", "cb", "cc", "fk", "ft", "ff", "fh"]);
+  // Bright lines and tires bleed a little light into the dark around them.
+  const lit = "scale=2560:1440,format=gbrp,eq=contrast=1.08:gamma=1.06,split[base][light];[light]scale=640:360,curves=all='0/0 0.32/0 1/1',gblur=sigma=9,scale=2560:1440[glow];[base][glow]blend=all_mode=screen:all_opacity=0.6,vignette=PI/6";
   for (const shot of SHOTS) {
     const [id, clip, a, , skip, speed] = shot;
     if (only.length && !only.includes(id)) continue;
-    const scale = closeUps.has(clip) ? "scale=3200:-2" : scenes3d.has(clip) ? "scale=2208:-2" : "scale=3200:1800";
+    const scale = scenes3d.has(clip) ? lit : "scale=3200:1800";
     encode(skip, clip, `setpts=(PTS-STARTPTS)/${speed},fps=30,${scale},setsar=1,tpad=stop_mode=clone:stop_duration=1.2`, shotEnd(shot) - a + 0.1, 16, "medium", id);
   }
   if (!only.length || only.includes("w")) {
@@ -78,7 +80,7 @@ T.forEach(([a,b],k)=>{const q="#ti"+k,f=b-a<1.1;tl.fromTo(q,{yPercent:110},{yPer
 SH.forEach(([a,b],k)=>{tl.fromTo("#sh"+k,{opacity:0},{opacity:1,duration:.3,ease:"none"},a).to("#sh"+k,{opacity:0,duration:.3,ease:"none"},b-.3);});
 for(const [n,a] of W)tl.fromTo("#w"+n,{opacity:0,scale:1.08},{opacity:1,scale:1,duration:.3,ease:"power2.out"},a);
 for(const [id,a,b,i,o] of A){if(i)tl.fromTo("#A"+id,{opacity:0},{opacity:1,duration:i,ease:"sine.inOut"},a);if(o)tl.to("#A"+id,{opacity:0,duration:o,ease:"sine.inOut"},b);}
-const TS=${R};for(const [f,t] of [[buildOpen,"art-open"],[SIGX.buildSig,"art-sig"],[buildGap,"art-gap"],[buildChange,"art-change"],[buildLoop,"art-loop"],[buildFlow,"art-flow"],[buildLaps,"art-laps"],[buildTrend,"art-trend"],[SIGX.buildEnd,"art-end"]]){const q=gsap.timeline();f(q,0);q.timeScale(1/TS);tl.add(q,A.find(a=>a[0]===t)[1])}
+const TS=${R},PACE=${JSON.stringify(ART_PACE)};for(const [f,t] of [[buildOpen,"art-open"],[SIGX.buildSig,"art-sig"],[buildGap,"art-gap"],[buildChange,"art-change"],[buildLoop,"art-loop"],[buildFlow,"art-flow"],[buildTrend,"art-trend"],[SIGX.buildEnd,"art-end"]]){const q=gsap.timeline();f(q,0);q.timeScale((PACE[t]||1)/TS);tl.add(q,A.find(a=>a[0]===t)[1])}
 tl.set({}, {}, ${END});
 window.__timelines["raceiq-promo"]=tl;
 `;

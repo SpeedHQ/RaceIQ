@@ -123,7 +123,7 @@ function buildSig(tl,t0){
     threads.push({lag:j*.012+k*.006,pts:ART.resample(pts,61),glow:el("path",{class:"thread-glow"},ring),line:el("path",{class:"thread"},ring),tail:el("path",{class:"pulse"},ring),spark:el("circle",{r:28,fill:"url(#art-sig-flare)"},ring)});
   }));
   const labels=names.map(n=>el("text",{class:"name"},ring,n[0]));
-  const rawHead=el("text",{class:"head",x:1072,y:574},svg,"Raw telemetry in."),outHead=el("text",{class:"head",x:80,y:132},svg,"Insights out.");
+  const rawHead=el("text",{class:"head",x:1072,y:574},svg,"You felt it."),outHead=el("text",{class:"head",x:80,y:132},svg,"RaceIQ found it.");
 
   const grid=el("g",{},svg),W=546.67,H=408;
   const slice=(pts,a,b)=>{const o=[];for(let i=1;i<pts.length;i++){const q=pts[i-1],r=pts[i];if(r[0]<a||q[0]>b)continue;const w=r[0]-q[0]||1,at=x=>[x,mix(q[1],r[1],(x-q[0])/w)];if(!o.length)o.push(q[0]<a?at(a):q);o.push(r[0]>b?at(b):r)}return o};
