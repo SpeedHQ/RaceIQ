@@ -26,7 +26,7 @@ export async function sceneryLoaded(p, u) {
 }
 
 // `hold` zooms like a TV camera so that many metres stay in view. Scripted camera, added to the scene code only while filming. A key is { t, p, a, fp, fa, fov, roll }: position and aim as
-// [right, up, forward] metres from the car. "w" pins that point to where the car was on the first frame, "c" rides along, "b" is bolted to the body and tilts with it.
+// [right, up, forward] metres from the car. "w" pins that point to where the car was on the first frame, "c" rides along, "b" is bolted to the body and tilts with it, "m" is halfway between two cars.
 const camApply = `;globalThis.__camApply = (rt, side) => {
   const C = self.__cam, g = rt.groups[C.side ?? 0].position, yaw = side.yaw, live = { x: g.x, y: g.y, z: g.z, yaw };
   if (rt.__camId !== C.id) { rt.__camId = C.id; rt.__anchor = live; }
@@ -35,7 +35,8 @@ const camApply = `;globalThis.__camApply = (rt, side) => {
     if (body) { const f = up.clone().set(s, 0, c); f.addScaledVector(up, -f.dot(up)).normalize(); const r = f.clone().cross(up); return [0, 1, 2].map(i => [o.x, o.y, o.z][i] + r.getComponent(i) * v[0] + up.getComponent(i) * v[1] + f.getComponent(i) * v[2]); } return [o.x + s * v[2] - c * v[0], o.y + v[1], o.z + c * v[2] + s * v[0]]; };
   const K = C.keys, i = Math.max(0, Math.min(K.length - 2, K.findIndex(k => k.t > C.u) - 1 < -1 ? K.length - 2 : K.findIndex(k => k.t > C.u) - 1)), A = K[i], B = K[i + 1] ?? A;
   let f = B === A ? 0 : Math.max(0, Math.min(1, (C.u - A.t) / (B.t - A.t))); if (B.e !== "l") f = f * f * (3 - 2 * f);
-  const mix = (a, b) => a + (b - a) * f, pt = (k, q, m) => at((k[m] ?? "c") === "w" ? rt.__anchor : live, k[q], (k[m] ?? "c") === "b");
+  const mix = (a, b) => a + (b - a) * f, pt = (k, q, m) => at((k[m] ?? "c") === "w" ? rt.__anchor : k[m] === "m" ? middle : live, k[q], (k[m] ?? "c") === "b");
+  const h = rt.groups[1].position, middle = { x: (g.x + h.x) / 2, y: (g.y + h.y) / 2, z: (g.z + h.z) / 2, yaw };
   const pos = pt(A, "p", "fp").map((v, j) => mix(v, pt(B, "p", "fp")[j])), aim = pt(A, "a", "fa").map((v, j) => mix(v, pt(B, "a", "fa")[j]));
   rt.__camSaved = [rt.camera.position.clone(), rt.camera.fov];
   rt.camera.position.set(...pos); const far = Math.hypot(...pos.map((v, j) => v - aim[j])), lens = k => k.hold ? Math.max(3, Math.min(75, 2 * Math.atan(k.hold / 2 / far) * 180 / Math.PI)) : k.fov ?? 45; rt.camera.fov = mix(lens(A), lens(B)); rt.camera.updateProjectionMatrix(); rt.camera.up.copy((A.fp === "b") ? up : up.clone().set(0, 1, 0)); rt.camera.lookAt(...aim); rt.camera.up.set(0, 1, 0); rt.camera.rotateZ(mix(A.roll ?? 0, B.roll ?? 0) * Math.PI / 180);
