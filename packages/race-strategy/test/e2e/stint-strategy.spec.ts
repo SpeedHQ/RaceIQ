@@ -955,7 +955,7 @@ test.describe("AF9 live fuel band", () => {
       "apps/backend/test/support/lmu-live-entry.ts", "packages/experiments/lap-issues-worker.ts",
       "apps/backend/src/runtime/startup-worker-entry.ts", "apps/backend/src/live-worker/entry.ts", "packages/capture-splitting/src/worker.ts",
       "packages/capture-formats/src/session/source-writer-worker.ts", "packages/lap-replay/server/scene-worker.ts",
-      "packages/lap-replay/server/scene-engine/decode-worker.ts", "apps/backend/src/session-capture/live-worker-entry.ts",
+      "apps/backend/src/worker-pool/entry.ts", "apps/backend/src/session-capture/live-worker-entry.ts",
       "packages/backend-core/session-capture/lmu-opponent-index-worker.ts", "--outfile", lmuBinary],
     { cwd: fileURLToPath(new URL("../../../../", import.meta.url)) });
   });

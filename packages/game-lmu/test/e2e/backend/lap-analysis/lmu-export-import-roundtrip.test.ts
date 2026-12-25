@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { db } from "@raceiq/db";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -27,6 +27,8 @@ import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/l
 import { reconcileLmuOpponentIndexes } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { replayRoutes } from "@raceiq/lap-replay/server";
+import { lapWorkerJobs } from "@raceiq/lap-replay/server/lap-worker-jobs";
+import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import { decodeSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay-contracts";
 import { buildLmuOpponentSemanticFrames } from "@raceiq/lap-replay/test-support/opponents";
 import type { LmuOpponentLapSummary, LmuOpponentSessionSummary } from "@raceiq/backend-core/lap-analysis/lmu-opponent-summary";
@@ -37,6 +39,8 @@ import { createHash } from "node:crypto";
 
 initGameAdapters();
 initServerGameAdapters();
+beforeAll(() => runWorkerJobsInline(lapWorkerJobs));
+afterAll(() => runWorkerJobsInline(null));
 registerDriverProfileLapNotifier(() => {});
 
 describe("LMU lap export/import round-trip", () => {

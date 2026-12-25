@@ -3,13 +3,20 @@ import { existsSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 import { desc } from "drizzle-orm";
 import { client, db } from "@raceiq/db";
+import { deleteRacingLineCache, getRacingLineCache } from "@raceiq/db/racing-line-cache-queries";
 import { sessions } from "@raceiq/db/schema";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { getSessionTelemetry } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
+import type { RacingLineBuildJob } from "@raceiq/backend-core/racing-line/worker";
+import { removeRacingLineSvg } from "@raceiq/backend-core/racing-line/svg";
 import { runSessionCaptureMaintenanceNow } from "@raceiq/backend-core/session-capture/compressor";
 import { flushSessionRecorder, isRecordingSession, isSessionActive, setLiveIssuesEnabled } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { AcEvoSharedMemoryReader } from "@raceiq/game-ac-evo/shared-memory";
+import { racingLineToken } from "@raceiq/lap-replay/server/lap-job-tokens";
+import type { PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
+import type { WorkerJob } from "@raceiq/worker-pool/job";
+import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import { getActiveStrategySessionId } from "@raceiq/race-strategy-core/server";
 import { ReplayedKunosMemoryReader } from "@raceiq/test-support/recordings/replayed-kunos-memory-reader";
 import { LiveWorkerHost } from "../../src/live-worker/host";
@@ -203,5 +210,37 @@ test("switching to another game closes the first game's session", async () => {
     expect((await getSessionTelemetry(first, "ac-evo")).length).toBeGreaterThan(0);
   } finally {
     await host.shutDown();
+  }
+}, 60_000);
+
+test("a racing line requested on the worker is built by the main thread's pool, and a failed build does not block the next", async () => {
+  const requested: RacingLineBuildJob[] = [];
+  const racingLineJob: WorkerJob<RacingLineBuildJob, PersonalRacingLine> = {
+    token: racingLineToken,
+    prepareLap: true,
+    run(job) {
+      requested.push(job);
+      if (job.trackId === "relay-fails") throw new Error("solve failed");
+      return { status: "insufficient-data", reason: "too-few-laps" };
+    },
+  };
+  runWorkerJobsInline([racingLineJob]);
+  const host = replaySource({ stride: 1, from: 200, to: 3_000 });
+  host.launch();
+  try {
+    await harness.until(isSessionActive);
+    harness.requestRacingLine("relay-fails", "relay-car");
+    harness.requestRacingLine("relay-builds", "relay-car");
+    await harness.until(async () => (await getRacingLineCache("ac-evo", "relay-builds", "relay-car")) !== null);
+    expect(requested.filter(({ trackId }) => trackId.startsWith("relay-")).map(({ gameId, trackId, lapIds }) => ({ gameId, trackId, lapIds }))).toEqual([
+      { gameId: "ac-evo", trackId: "relay-fails", lapIds: [] },
+      { gameId: "ac-evo", trackId: "relay-builds", lapIds: [] },
+    ]);
+    expect(await getRacingLineCache("ac-evo", "relay-fails", "relay-car")).toBeNull();
+  } finally {
+    await host.shutDown();
+    runWorkerJobsInline(null);
+    const filePath = await deleteRacingLineCache({ gameId: "ac-evo", trackId: "relay-builds", carId: "relay-car" });
+    if (filePath) await removeRacingLineSvg(filePath);
   }
 }, 60_000);

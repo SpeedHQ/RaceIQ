@@ -13,7 +13,7 @@ import type { LiveInputMarkers } from "@raceiq/shared/racing/live/input-markers"
 import { lmuSourceTimestamp, lmuTelemetryTimestamp } from "@raceiq/shared/telemetry/lmu-source-time";
 import { encodeLiveFrame, encodeLiveSchema } from "./live-wire";
 export interface LiveProjectionInput { packet: TelemetryPacket; /** Native source channels beyond the packet (iRacing CarIdx arrays, session info). */ nativeValues?: Readonly<Record<string, unknown>>; sessionId?: number | null; sectors?: LiveSectorData | null; pit?: LivePitData | null; liveIssues?: readonly TuneIssue[]; inputMarkers?: LiveInputMarkers | null; segments?: LiveSegmentTiming | null; runRoute?: LiveRunRoute | null; receivedAtMs: number; }
-export interface LiveTelemetryProjectorOptions { streamIdentity?: string; engineerSemanticIds?: readonly string[]; engineerEnabled?: boolean | ((gameId: GameId) => boolean); allowUnsupportedGame?: boolean; }
+export interface LiveTelemetryProjectorOptions { engineerSemanticIds?: readonly string[]; engineerEnabled?: boolean | ((gameId: GameId) => boolean); allowUnsupportedGame?: boolean; }
 export interface LiveProjection { schema?: LiveTelemetrySchemaMessageV1; frame?: LiveTelemetryFrameMessageV1; semanticFrame: LiveResolvedSemanticFrame; radarFrame?: LiveResolvedSemanticFrame; }
 type StateMap = Record<number, "missing" | "stale" | "invalid" | "not-applicable" | "error">;
 type FreshnessMap = Record<number, "stale" | "unknown">;
@@ -124,6 +124,6 @@ export class LiveTelemetryProjector {
     this.publicValues = new Array(this.publicIds.length); this.engineerValues = new Array(this.engineerIds.length); this.radarValues = new Array(this.radarIds.length);
     const schemaId = hash(["live", "1", gameId, this.resolver.catalogVersion, this.resolver.catalogHash, this.resolver.schemaVersion, this.resolver.parserVersion, this.resolver.resolverVersion, this.resolver.derivationVersion, ...this.publicIds]);
     this.schema = encodeLiveSchema(this.publicIds.map((semanticId) => ({ semanticId, unit: null, mappingStatus: "unavailable", schemaVersion: this.resolver!.schemaVersion, limitations: [] })), { schemaId, simulator: gameId, catalogVersion: this.resolver.catalogVersion, catalogHash: this.resolver.catalogHash, catalogSchemaVersion: this.resolver.schemaVersion, parserVersion: this.resolver.parserVersion, resolverVersion: this.resolver.resolverVersion, derivationVersion: this.resolver.derivationVersion });
-    this.streamId = hash(["stream", gameId, sessionId === null ? "none" : String(sessionId), this.options.streamIdentity ?? schemaId]);
+    this.streamId = hash(["stream", gameId, sessionId === null ? "none" : String(sessionId)]);
   }
 }

@@ -1,10 +1,12 @@
 import { eq } from "drizzle-orm";
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
+import { lapWorkerJobs } from "@raceiq/lap-replay/server/lap-worker-jobs";
+import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import { db } from "@raceiq/db";
 import { laps } from "@raceiq/db/schema";
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
@@ -44,6 +46,8 @@ function insertSparseMarkerAfterFirstFrame(bytes: Buffer): Buffer {
 }
 
 initServerGameAdapters();
+beforeAll(() => runWorkerJobsInline(lapWorkerJobs));
+afterAll(() => runWorkerJobsInline(null));
 afterEach(() => {
   for (const cleanup of sparseFixtureCleanups.splice(0)) cleanup();
 });

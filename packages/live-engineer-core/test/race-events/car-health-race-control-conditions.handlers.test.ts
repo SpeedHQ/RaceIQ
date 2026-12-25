@@ -8,9 +8,9 @@ import { raceEventSource, type RaceEventBatchV1, type RaceEventContextV1 } from 
 import { damageReportedFromZones, tyreTemperatureFromCore, tyreTemperatureFromCoreAtMidLap, tyreTemperatureFromSurface, waterTemperature, waterTemperatureWithPitGate } from "../../src/race-events/detectors/car-health";
 import {
   drsFromActiveFlag, flagChangeFromFlagStatus, flagChangeFromFlagStatusInSession, flagChangeFromLmuState, flagChangeFromSessionFlags,
-  penaltyIssuedFromCode, penaltyIssuedFromCount, trackCutFromLmuLimits, trackCutOnInvalidLap,
+  incidentLimitFromCount, paceLineupFromPaceRow, penaltyIssuedFromCode, penaltyIssuedFromCount, trackCutFromLmuLimits, trackCutOnInvalidLap,
 } from "../../src/race-events/detectors/race-control";
-import { rainChangedFromRainCode, rainChangedFromRainIntensity, rainChangedFromWeatherType } from "../../src/race-events/detectors/conditions";
+import { rainChangedFromRainCode, rainChangedFromRainIntensity, rainChangedFromRainPercent, rainChangedFromWeatherType } from "../../src/race-events/detectors/conditions";
 import { CALLOUTS, type AnyHandler, type CalloutEventId } from "../../src/race-events/types";
 import { fm2023CarHealth } from "../../src/race-events/games/fm-2023/car-health";
 import { fm2023RaceControl } from "../../src/race-events/games/fm-2023/race-control";
@@ -317,6 +317,55 @@ const rainScenarios = (id: string, clear: unknown, light: unknown, lightIntensit
   ]),
 ];
 
+const rainPercent = (percent: number): Values => ({ "weather.rain-percent": percent });
+const rainPercentChange = (intensity: number, bucket: string): Expected => ["rain-changed", { intensity, bucket }, ["weather.rain-percent"]];
+const rainPercentScenarios: Scenario[] = [
+  ...rainScenarios("weather.rain-percent", 0, 2, 2, 50, 50),
+  fire("rain-changed", [
+    { ms: 0, values: rainPercent(0) },
+    { ms: 10000, values: rainPercent(50), emits: [rainPercentChange(50, "heavy")] },
+    { ms: 20000, values: rainPercent(45) },
+    { ms: 30000, values: rainPercent(44.9), emits: [rainPercentChange(44.9, "light")] },
+    { ms: 40000, values: rainPercent(1) },
+    { ms: 50000, values: rainPercent(0), emits: [rainPercentChange(0, "clear")] },
+  ]),
+  silent("rain-changed", [
+    { ms: 0, values: rainPercent(0) }, { ms: 10000, values: rainPercent(1.99) }, { ms: 20000, values: rainPercent(100.1) }, { ms: 30000, values: rainPercent(-1) },
+  ]),
+];
+
+const incidents = (count: number, limit = "17"): Values => ({ "session.configuration.incident-limit": limit, "race.player-incident-count": count });
+const incidentWarning = (count: number, remaining: number): Expected =>
+  ["incident-limit-near", { count, limit: 17, remaining }, ["session.configuration.incident-limit", "race.player-incident-count"]];
+const incidentLimitScenarios: Scenario[] = [
+  fire("incident-limit-near", [
+    { ms: 0, values: incidents(12) },
+    { ms: 1000, values: incidents(13), emits: [incidentWarning(13, 4)] },
+    { ms: 2000, values: incidents(14) },
+    { ms: 3000, values: incidents(15), emits: [incidentWarning(15, 2)] },
+    { ms: 4000, values: incidents(16) },
+  ]),
+  silent("incident-limit-near", [{ ms: 0, values: incidents(11) }, { ms: 1000, values: incidents(12) }, { ms: 2000, values: incidents(17) }]),
+];
+
+const PACE_LINEUP_EVIDENCE = ["race.competitor.pace-row", "race.competitor.pace-line", "identity.player-car-index"];
+const pacing = (row: number, state = 3): Values => ({
+  "session.session-type": "race", "session.session-state": state, "identity.player-car-index": 1,
+  "race.competitor.pace-row": [0, row], "race.competitor.pace-line": [0, 1],
+});
+const paceLineupScenarios: Scenario[] = [
+  fire("pace-lineup", [
+    { ms: 0, values: pacing(1) },
+    { ms: 1999, values: pacing(1) },
+    { ms: 2000, values: pacing(1), emits: [["pace-lineup", { row: 2, lane: "single" }, PACE_LINEUP_EVIDENCE]] },
+    { ms: 6000, values: pacing(1) },
+  ]),
+  silent("pace-lineup", [
+    { ms: 0, values: pacing(1) }, { ms: 1500, values: pacing(2) }, { ms: 3000, values: pacing(1) }, { ms: 4900, values: pacing(1) },
+    { ms: 5100, values: pacing(1, 4) },
+  ]),
+];
+
 type Signal = { component: string; simulators: string[]; semanticId: string; kind: string; index?: number; mask?: number; critical?: boolean };
 const SIGNALS = damageCallouts as Signal[];
 const FIRE_RAW: Record<string, { raw: unknown; level: number; value: (s: Signal) => number }> = {
@@ -333,25 +382,32 @@ const damageValues = (signal: Signal, raw: unknown): Values => {
   array[signal.index] = raw;
   return { [signal.semanticId]: array };
 };
-const damageFire = (signal: Signal): Scenario => {
+// iRacing only reports damage from a running car on track after the first minute.
+const RUNNING_CAR: Partial<Record<GameId, { fromMs: number; values: Values }>> = {
+  iracing: { fromMs: 60_001, values: { "race.is-race-on": true, "race.on-pit-road": false, "engine.voltage": 13.5 } },
+};
+const runningCar = (game: GameId) => RUNNING_CAR[game] ?? { fromMs: 0, values: {} };
+const damageFire = (signal: Signal, game: GameId): Scenario => {
+  const { fromMs, values: running } = runningCar(game);
   const firing = signal.kind === "bitfield" ? signal.mask : FIRE_RAW[signal.kind]!.raw;
-  const values = damageValues(signal, firing);
+  const values = { ...running, ...damageValues(signal, firing) };
   return fire("damage-reported", [
     {
-      ms: 0, values,
+      ms: fromMs, values,
       emits: [["damage-reported", { component: signal.component, level: FIRE_RAW[signal.kind]!.level, value: FIRE_RAW[signal.kind]!.value(signal), critical: signal.critical ?? false }, [signal.semanticId]]],
     },
-    { ms: 2999, values },
-    { ms: 3000, values },
-    { ms: 3001, values }, { ms: 60000, values },
+    { ms: fromMs + 2999, values },
+    { ms: fromMs + 3000, values },
+    { ms: fromMs + 3001, values }, { ms: fromMs + 60000, values },
   ]);
 };
-const damageSilent = (signal: Signal): Scenario => {
-  const values = damageValues(signal, QUIET_RAW[signal.kind]);
-  return silent("damage-reported", [{ ms: 0, values }, { ms: 3000, values }, { ms: 60000, values }]);
+const damageSilent = (signal: Signal, game: GameId): Scenario => {
+  const { fromMs, values: running } = runningCar(game);
+  const values = { ...running, ...damageValues(signal, QUIET_RAW[signal.kind]) };
+  return silent("damage-reported", [{ ms: fromMs, values }, { ms: fromMs + 3000, values }, { ms: fromMs + 60000, values }]);
 };
 const signalsOf = (game: GameId): Signal[] => SIGNALS.filter((signal) => signal.simulators.includes(game));
-const damageScenarios = (game: GameId): Scenario[] => signalsOf(game).flatMap((signal) => [damageFire(signal), damageSilent(signal)]);
+const damageScenarios = (game: GameId): Scenario[] => signalsOf(game).flatMap((signal) => [damageFire(signal, game), damageSilent(signal, game)]);
 
 const lapValid = (valid: boolean, lap = 3): Values => ({ "timing.current-lap-valid": valid, "timing.lap-number": lap });
 const trackCutScenarios: Scenario[] = [
@@ -394,6 +450,9 @@ const SCENARIOS = new Map<AnyHandler, Scenario[]>([
   [rainChangedFromWeatherType, rainScenarios("weather.weather-type", "2", "3", 3, "4", 4)],
   [rainChangedFromRainCode, rainScenarios("weather.rain-intensity-code", 0, 2, 2, 3, 3)],
   [rainChangedFromRainIntensity, rainScenarios("weather.rain-intensity", 0, 0.49, 0.49, 0.5, 0.5)],
+  [rainChangedFromRainPercent, rainPercentScenarios],
+  [incidentLimitFromCount, incidentLimitScenarios],
+  [paceLineupFromPaceRow, paceLineupScenarios],
 ]);
 
 const DAMAGE_GAMES = ["f1-2025", "acc", "ac-evo", "iracing", "lmu", "ams2"] as const;
@@ -420,7 +479,7 @@ const scenariosFor = (game: GameId, handler: AnyHandler): Scenario[] =>
 
 const FAMILY_OF_EVENT: Partial<Record<CalloutEventId, string>> = {
   "tyre-temperature": "TyreMonitor", "water-temperature": "EngineMonitor", "damage-reported": "DamageReporting",
-  "flag-change": "FlagsMonitor", "penalty-issued": "Penalties", "track-cut": "Penalties", drs: "OvertakingAidsMonitor", "rain-changed": "ConditionsMonitor",
+  "flag-change": "FlagsMonitor", "penalty-issued": "Penalties", "track-cut": "Penalties", "incident-limit": "Penalties", "pace-lineup": "FrozenOrderMonitor", drs: "OvertakingAidsMonitor", "rain-changed": "ConditionsMonitor",
 };
 
 const toExpected = ([variant, payload, evidenceSemanticIds]: Expected): Omit<EmittedDraft, "subjectId"> =>
@@ -530,7 +589,7 @@ describe("game cells", () => {
   test("every game answers every event of the three areas", () => {
     for (const game of Object.keys(GAME_AREAS) as GameId[]) {
       const events = GAME_AREAS[game].flatMap((area) => Object.keys(area)).sort();
-      expect(events).toEqual(["damage-reported", "drs", "flag-change", "penalty-issued", "rain-changed", "track-cut", "tyre-temperature", "water-temperature"].sort());
+      expect(events).toEqual(["damage-reported", "drs", "flag-change", "incident-limit", "pace-lineup", "penalty-issued", "rain-changed", "track-cut", "tyre-temperature", "water-temperature"].sort());
     }
   });
 
@@ -570,7 +629,7 @@ describe("game cells", () => {
     const noDataCells = CELLS.filter((c) => c.cell.status === "no-data").map((c) => `${c.game}:${c.event}`).sort();
     expect(noDataCells).toEqual([
       "ac-evo:penalty-issued", "ac-evo:rain-changed", "f1-2025:water-temperature", "fm-2023:flag-change", "fm-2023:penalty-issued",
-      "fm-2023:rain-changed", "fm-2023:water-temperature", "iracing:penalty-issued", "iracing:rain-changed", "iracing:tyre-temperature",
+      "fm-2023:rain-changed", "fm-2023:water-temperature", "iracing:penalty-issued", "iracing:tyre-temperature",
     ]);
   });
 });

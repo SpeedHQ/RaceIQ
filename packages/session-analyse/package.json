@@ -6,6 +6,7 @@
     "./tailwind.css": "./tailwind.css",
     "./ui": "./ui/index.ts",
     "./server": "./server/index.ts",
+    "./server/line-spread": "./server/line-spread.ts",
     "./contracts": "./contracts/index.ts"
   },
   "scripts": {
@@ -33,7 +34,8 @@
     "@raceiq/frontend-pure": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",
     "@raceiq/db": "workspace:*",
-    "@raceiq/race-strategy": "workspace:*"
+    "@raceiq/race-strategy": "workspace:*",
+    "@raceiq/worker-pool": "workspace:*"
   },
   "devDependencies": {
     "@raceiq/e2e-support": "workspace:*",

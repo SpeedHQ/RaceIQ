@@ -1,33 +1,19 @@
 import { getGame } from "@raceiq/shared/games/registry";
 import { getLapsByIds } from "@raceiq/backend-core/db/lap-read-queries";
-import { alignLapSet, prepareLapSetAlignmentIndex, type AlignmentLapInput, type LapSetAlignmentIndex } from "@raceiq/analysis-core/racing/laps/alignment/build";
+import { alignLapSet, prepareLapSetAlignmentIndex, type AlignmentLapInput } from "@raceiq/analysis-core/racing/laps/alignment/build";
 import { encodeAlignedLapSet } from "@raceiq/analysis-core/racing/laps/alignment/codec";
-import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
-import type { SceneDecoder } from "./scene-engine/scene-decoder";
-
-export type AlignedLapSetInput = {
-  ids: number[];
-  step: 1 | 0.1;
-  start?: number;
-  end?: number;
-  processing: [number, ProcessingMetadata][];
-  alignmentIndex?: LapSetAlignmentIndex;
-  trackLengthMeters?: number | null;
-};
-
-export type AlignedLapSetResult =
-  | { ok: true; body: Uint8Array<ArrayBuffer>; alignmentIndex?: LapSetAlignmentIndex }
-  | { ok: false; status: 400 | 404; error: string };
-
-export const ALIGNED_LAP_SET_JOB = "aligned-lap-set";
+import type { WorkerJob } from "@raceiq/worker-pool/job";
+import { alignedLapSetToken, type AlignedLapSetInput, type AlignedLapSetResult } from "./lap-job-tokens";
 
 const encoder = new TextEncoder();
 
 const failure = (status: 400 | 404, error: string): AlignedLapSetResult => ({ ok: false, status, error });
 
-/** Align a lap set on a decode worker. The alignment index is built here only when the caller has none cached; it is returned for the caller's cache. */
-export const alignedLapSetDecoder: SceneDecoder<AlignedLapSetInput, AlignedLapSetResult> = {
-  async decode({ ids, step, start, end, processing, alignmentIndex: cachedIndex, trackLengthMeters }) {
+/** Align a lap set on a pool worker. The alignment index is built here only when the caller has none cached; it is returned for the caller's cache. */
+export const alignedLapSetJob: WorkerJob<AlignedLapSetInput, AlignedLapSetResult> = {
+  token: alignedLapSetToken,
+  prepareLap: true,
+  async run({ ids, step, start, end, processing, alignmentIndex: cachedIndex, trackLengthMeters }) {
     const laps = await getLapsByIds(ids, { processingByLapId: new Map(processing) });
     const byId = new Map(laps.map((lap) => [lap.id, lap]));
     for (const id of ids) if (!byId.has(id)) return failure(404, `Lap ${id} not found`);

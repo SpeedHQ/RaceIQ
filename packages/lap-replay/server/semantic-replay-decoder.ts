@@ -7,8 +7,8 @@ import { localizeInsightSpeeds } from "@raceiq/analysis-core/racing/analysis/lap
 import { INSIGHT_DETECTORS } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
 import { loadGeneratedRacingLineReference, resolveLapAnalysisContext } from "@raceiq/backend-core/lap-analysis/insights";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
-import { type LapReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
-import { loadSessionCapture, type SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
+import type { LapReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
+import { loadSessionCapture } from "@raceiq/backend-core/session-capture/source-loader";
 import { createRawCaptureIdentity, loadRawCaptureIdentity, type RawCaptureIdentity } from "@raceiq/backend-core/session-capture/identity";
 import { visitTelemetryReplayFrames } from "@raceiq/backend-core/telemetry/replay";
 import { canonicalizeTelemetryScalar, canonicalTelemetryValue } from "@raceiq/telemetry-core/telemetry/replay/canonicalize";
@@ -18,27 +18,8 @@ import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { SuspensionStops, SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { createSemanticReplayEncoder, MOTION_REPLAY_MEDIA_TYPE, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay-contracts";
-import type { SceneDecoder } from "./scene-engine/scene-decoder";
-
-interface ReplayCapture { path: string; artifact?: SessionCaptureSource["artifact"] }
-export type ReplayFailure = { status: 200 | 400 | 404 | 409 | 422; json: object };
-
-export interface SemanticReplayInput {
-  lapId: number;
-  meta: LapMeta;
-  source: LapReplaySource;
-  capture: ReplayCapture | undefined;
-  semanticIds: string[];
-  motionOnly: boolean;
-  compact: boolean;
-  unit: "metric" | "imperial";
-  suspensionStops: SuspensionStops | null;
-  /** Answers decided on the main thread that apply once the lap is known to parse; a lap that cannot parse is reported first. */
-  beforeCapture?: ReplayFailure;
-  afterCapture?: ReplayFailure;
-}
-
-export type SemanticReplayResult = { ok: true; contentType: string; body: Uint8Array<ArrayBuffer> } | ({ ok: false } & ReplayFailure);
+import type { WorkerJob } from "@raceiq/worker-pool/job";
+import { semanticReplayToken, type ReplayCapture, type SemanticReplayInput, type SemanticReplayResult } from "./lap-job-tokens";
 
 interface SemanticMetadataInput {
   lapId: number;
@@ -162,10 +143,10 @@ async function encodeCompactReplay(input: SemanticReplayInput): Promise<Semantic
   return { ok: true, contentType: SEMANTIC_REPLAY_MEDIA_TYPE, body: jsonBody(encoder.finish(metadata)) };
 }
 
-export const SEMANTIC_REPLAY_JOB = "semantic-replay";
-
-export const semanticReplayDecoder: SceneDecoder<SemanticReplayInput, SemanticReplayResult> = {
-  async decode(input) {
+export const semanticReplayJob: WorkerJob<SemanticReplayInput, SemanticReplayResult> = {
+  token: semanticReplayToken,
+  prepareLap: true,
+  async run(input) {
     try {
       return await encodeCompactReplay(input);
     } catch (error) {

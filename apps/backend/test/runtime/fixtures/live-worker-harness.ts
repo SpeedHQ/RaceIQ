@@ -13,6 +13,7 @@ import app from "../../../src/routes/index";
 import { createHttpAccess } from "../../../src/runtime/http-access";
 import { startHttpServer } from "../../../src/runtime/http-server";
 import { REPLAY_CHANNEL } from "./live-worker-channel";
+import { longestGap, type Interval } from "./live-worker-starvation";
 
 /** A main HTTP server, the worker replaying into it, and everything logged as an error. */
 export async function startLiveWorkerHarness(gameId: GameId) {
@@ -45,6 +46,7 @@ export async function startLiveWorkerHarness(gameId: GameId) {
       return promise;
     },
     crashWorker: () => channel.postMessage("crash"),
+    requestRacingLine: (trackId: string, carId: string) => channel.postMessage({ racingLine: { gameId, trackId, carId } }),
     connectClient: () => connectClient(server.port!),
     recordedSince: (sessionId: number) => recordedSince(gameId, sessionId),
     hasReadableLapSince: (sessionId: number) => hasReadableLapSince(gameId, sessionId),
@@ -95,15 +97,7 @@ interface ReceivedFrame {
 
 interface Received {
   frames: ReceivedFrame[];
-  pauses: { from: number; to: number }[];
-}
-
-/** Longest time between `moments`, leaving out the time in which the whole test machine stood still. */
-export function longestGap(moments: number[], pauses: Received["pauses"]): number {
-  return Math.max(...moments.slice(1).map((to, index) => {
-    const from = moments[index]!;
-    return to - from - pauses.reduce((paused, pause) => paused + Math.max(0, Math.min(to, pause.to) - Math.max(from, pause.from)), 0);
-  }));
+  starved: Interval[];
 }
 
 async function connectClient(port: number) {
@@ -131,9 +125,9 @@ async function connectClient(port: number) {
       const blockedAt = Date.now();
       blockThisThread(durationMs);
       const unblockedAt = Date.now();
-      const { frames, pauses } = await take();
+      const { frames, starved } = await take();
       const arrivals = frames.filter(({ live, at }) => live && at > blockedAt && at <= unblockedAt).map(({ at }) => at);
-      return { arrivals, pauses, longestGap: longestGap([blockedAt, ...arrivals, unblockedAt], pauses) };
+      return { arrivals, starved, longestGap: longestGap([blockedAt, ...arrivals, unblockedAt], starved) };
     },
     close: () => thread.terminate(),
   };

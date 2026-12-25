@@ -20,7 +20,7 @@ const PRIORITIES = {
   "fuel-low": "normal", "fuel-critical": "high", "pit-this-lap": "normal", "pit-pit-pit": "high",
   "fuel-save-required": "normal", "fuel-to-finish": "low", "push-now": "low",
   "pit-entry": "low", "pit-exit": "low",
-  "flag-change": "normal", "penalty-issued": "normal", "track-cut": "normal", "rain-changed": "low",
+  "flag-change": "normal", "penalty-issued": "normal", "track-cut": "normal", "incident-limit-near": "normal", "pace-lineup": "normal", "rain-changed": "low",
   "drs-open": "low", "drs-closed": "low",
   "tyres-cold": "normal", "tyres-hot": "normal", "tyres-cooking": "high", "tyres-normal": "normal",
   "water-temperature-hot": "high", "water-temperature-clear": "low",
@@ -43,7 +43,7 @@ const INCIDENT_KEYS = ["incident-crash", "incident-pileup"] as const;
 const baseRule = (eventKey: RaceEventKey): CalloutRule => ({
   speak: eventKey !== "opponent-lap-completed" && eventKey !== "spotter-position",
   priority: PRIORITIES[eventKey],
-  cooldown: eventKey === "damage-reported" || eventKey === "lap-completed" || eventKey === "lap-pace-neighbour" ? "none" : "default",
+  cooldown: eventKey === "damage-reported" || eventKey === "lap-completed" || eventKey === "lap-pace-neighbour" || eventKey === "incident-limit-near" ? "none" : "default",
   expiresMs: DEFAULT_EXPIRES_MS,
 });
 

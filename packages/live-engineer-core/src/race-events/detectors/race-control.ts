@@ -46,6 +46,90 @@ export const penaltyIssuedFromCount = defineHandler({
   },
 });
 
+const INCIDENT_WARNING_POINTS = [4, 2] as const;
+
+type IncidentCountId = "race.team-incident-count" | "race.player-incident-count";
+interface IncidentLimitState { countId?: IncidentCountId; count: number; limit: number; crossed: number }
+
+const incidentLimitValue = (value: unknown): number | undefined => {
+  const limit = enumCode(typeof value === "string" ? value.trim() : value);
+  return limit !== undefined && limit > 0 ? limit : undefined;
+};
+
+const crossedWarnings = (remaining: number): number => INCIDENT_WARNING_POINTS.filter((points) => remaining <= points).length;
+
+const incidentWarningDue = (state: IncidentLimitState, countId: IncidentCountId, count: number, limit: number, crossed: number): boolean => {
+  const comparable = state.countId === countId && state.limit === limit;
+  return comparable && count > state.count && crossed > state.crossed && count < limit;
+};
+
+export const incidentLimitFromCount = defineHandler({
+  event: "incident-limit", method: "incident count nears the session limit",
+  requires: ["session.configuration.incident-limit", "race.player-incident-count"], readiness: [], optional: ["race.team-incident-count"],
+  emits: ["incident-limit-near"],
+  createState: (): IncidentLimitState => ({ count: 0, limit: 0, crossed: 0 }),
+  run({ frame }, state, emit) {
+    const limit = incidentLimitValue(frame.ok("session.configuration.incident-limit"));
+    const team = frame.ok("race.team-incident-count");
+    const countId: IncidentCountId = finite(team) ? "race.team-incident-count" : "race.player-incident-count";
+    const count = finite(team) ? team : frame.ok("race.player-incident-count");
+    if (limit === undefined || !finite(count) || count < 0) return;
+    const remaining = limit - count;
+    const crossed = crossedWarnings(remaining);
+    const due = incidentWarningDue(state, countId, count, limit, crossed);
+    Object.assign(state, { countId, count, limit, crossed });
+    if (due) emit("incident-limit-near", { count, limit, remaining }, ["session.configuration.incident-limit", countId]);
+  },
+});
+
+const PACE_LINEUP_STABLE_MS = 2_000;
+const IRACING_PARADE_LAPS = 3;
+const PACE_CAUTION_MASK = IRSDK_FLAGS.caution | IRSDK_FLAGS.cautionWaving | IRSDK_FLAGS.oneLapToGreen;
+
+interface PaceLineupState { row?: number; sinceMs: number; calledRow?: number }
+
+const paceSlot = (values: unknown, carIndex: unknown): number | undefined => {
+  const slot = Array.isArray(values) && finite(carIndex) ? values[carIndex] : undefined;
+  return finite(slot) && slot >= 0 ? slot : undefined;
+};
+
+const behindPaceCar = (frame: HandlerFrame<"session.session-type" | "session.session-state", "session.session-flags">): boolean => {
+  const flags = frame.ok("session.session-flags");
+  const caution = finite(flags) && (flags & PACE_CAUTION_MASK) !== 0;
+  return frame.ok("session.session-type") === "race" && (frame.ok("session.session-state") === IRACING_PARADE_LAPS || caution);
+};
+
+export const paceLineupFromPaceRow = defineHandler({
+  event: "pace-lineup", method: "assigned pace row holds for two seconds",
+  requires: ["race.competitor.pace-row", "race.competitor.pace-line", "identity.player-car-index", "session.session-state", "session.session-type"],
+  readiness: [], optional: ["session.session-flags"],
+  emits: ["pace-lineup"],
+  createState: (): PaceLineupState => ({ sinceMs: 0 }),
+  run({ frame, context, sessionTimeMs }, state, emit) {
+    if (!behindPaceCar(frame)) {
+      state.row = undefined;
+      state.calledRow = undefined;
+      return;
+    }
+    const carIndex = frame.ok("identity.player-car-index");
+    const row = paceSlot(frame.ok("race.competitor.pace-row"), carIndex);
+    const line = paceSlot(frame.ok("race.competitor.pace-line"), carIndex);
+    if (row === undefined || line === undefined || context.pit) {
+      state.row = undefined;
+      return;
+    }
+    if (row !== state.row || sessionTimeMs < state.sinceMs) {
+      state.row = row;
+      state.sinceMs = sessionTimeMs;
+      return;
+    }
+    if (row === state.calledRow || sessionTimeMs - state.sinceMs < PACE_LINEUP_STABLE_MS) return;
+    state.calledRow = row;
+    // The pace line only says "pole side" or "other side", and iRacing's session info is unreliable about which side pole is on.
+    emit("pace-lineup", { row: row + 1, lane: "single" }, ["race.competitor.pace-row", "race.competitor.pace-line", "identity.player-car-index"]);
+  },
+});
+
 const TRACK_CUT_SETTLE_MS = 200;
 
 interface TrackCutState { lap?: unknown; clean: boolean; invalidSinceMs?: number }
@@ -210,10 +294,14 @@ const statusReading = (frame: FlagFrame): FlagReading => {
 // When several bits are set, the first matching entry wins: stop orders, then personal orders, then track state.
 const IRACING_FLAG_PRIORITY: readonly (readonly [flag: string, mask: number])[] = [
   ["red", IRSDK_FLAGS.red],
-  ["black", IRSDK_FLAGS.black | IRSDK_FLAGS.disqualify],
+  ["black", IRSDK_FLAGS.disqualify],
+  // A furled black flag is a slow-down order even when the black bit comes with it.
+  ["slow_down", IRSDK_FLAGS.furled],
+  ["black", IRSDK_FLAGS.black],
   ["repair", IRSDK_FLAGS.repair],
   ["yellow", IRSDK_FLAGS.yellow | IRSDK_FLAGS.yellowWaving | IRSDK_FLAGS.caution | IRSDK_FLAGS.cautionWaving],
   ["blue", IRSDK_FLAGS.blue],
+  ["debris", IRSDK_FLAGS.debris],
   ["checkered", IRSDK_FLAGS.checkered],
   ["white", IRSDK_FLAGS.white],
 ];

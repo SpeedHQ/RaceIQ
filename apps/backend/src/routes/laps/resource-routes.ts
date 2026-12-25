@@ -35,6 +35,7 @@ import { computeLineSpreadTrace } from "@raceiq/backend-core/lap-analysis/consis
 import { hasWorldPositions } from "@raceiq/shared/racing/tracks/path";
 import { BulkDeleteSchema, LapsQuerySchema, CompareLineSpreadQuerySchema, AlignedTelemetryRequestSchema, LapInsightBackfillSchema } from "./support";
 import { resolveLapCorners } from "../../tracks/corner-resolution";
+import { runReviewLineSpread } from "../../worker-pool/jobs/line-spread-runner";
 import { resolveLapF1Setup } from "@raceiq/assistant/ai/f1-setup-identity";
 
 const gzipAsync = promisify(gzip);
@@ -53,7 +54,7 @@ export const resourceRoutes = new Hono()
     ? next()
     : c.json({ error: "Installed track scenes are available only on the local RaceIQ dashboard." }, 403, { "Cache-Control": "no-store" }))
   .route("/", replayRoutes)
-  .route("/", createSessionAnalyseRoutes(resolveLapCorners))
+  .route("/", createSessionAnalyseRoutes(runReviewLineSpread))
   .get("/api/laps", zValidator("query", LapsQuerySchema), async (c) => {
     const { gameId, sessionId } = c.req.valid("query");
     const lapList = sessionId != null ? await getSessionLaps(gameId!, sessionId) : await getLaps(gameId);

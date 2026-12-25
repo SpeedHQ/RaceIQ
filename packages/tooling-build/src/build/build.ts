@@ -71,8 +71,8 @@ async function main() {
 
   compileArgs.push("apps/backend/src/bootstrap.ts", "packages/experiments/lap-issues-worker.ts", "apps/backend/src/runtime/startup-worker-entry.ts", "apps/backend/src/live-worker/entry.ts",
     "packages/capture-splitting/src/worker.ts", "packages/capture-formats/src/session/source-writer-worker.ts",
-    "packages/lap-replay/server/scene-worker.ts", "packages/lap-replay/server/scene-engine/decode-worker.ts",
-    "apps/backend/src/session-capture/live-worker-entry.ts", "apps/backend/src/driver-profile/lap-worker-entry.ts", "packages/backend-core/session-capture/lmu-opponent-index-worker.ts", "packages/game-lmu/src/duckdb-worker.ts", "packages/voice-chat/server/recognition-worker.ts",
+    "packages/lap-replay/server/scene-worker.ts",
+    "apps/backend/src/session-capture/live-worker-entry.ts", "apps/backend/src/worker-pool/entry.ts", "packages/backend-core/session-capture/lmu-opponent-index-worker.ts", "packages/game-lmu/src/duckdb-worker.ts", "packages/voice-chat/server/recognition-worker.ts",
     // The speech runtime is downloaded on demand and loaded from the data directory.
     "--external", "sherpa-onnx-node", "--compile-autoload-package-json", "--outfile", join(distDir, "raceiq"));
 

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -19,6 +19,8 @@ import { iterateSessionCaptureFrames, clearSessionCaptureCache } from "@raceiq/b
 import { initServerGameAdapters } from "../../src/games/init";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { notifyDriverProfileLap } from "../../src/driver-profile/runner";
+import { lapWorkerJobs } from "@raceiq/lap-replay/server/lap-worker-jobs";
+import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import { lapRoutes } from "../../src/routes/laps/index";
 import { getRecordingFixture } from "@raceiq/test-support/recordings/fixtures";
 import { runSessionCaptureSplitQueueOnce } from "../../src/session-capture/split-manager";
@@ -28,6 +30,8 @@ import { SESSION_SEGMENT_BOUNDARY } from "@raceiq/capture-formats/session/framin
 import { queryLapTelemetryBySemanticId } from "@raceiq/backend-core/telemetry/replay";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
 initServerGameAdapters();
+beforeAll(() => runWorkerJobsInline(lapWorkerJobs));
+afterAll(() => runWorkerJobsInline(null));
 registerDriverProfileLapNotifier(notifyDriverProfileLap);
 const root = await mkdtemp(join(tmpdir(), "raceiq-bundle-consumers-"));
 const sessionIds: number[] = [];

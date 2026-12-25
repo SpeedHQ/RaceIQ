@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { RequestContext } from "@mastra/core/request-context";
 import { allowReferenceLap, bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { getCornerCoachingTool } from "@raceiq/assistant/mastra/tools/corner-coaching";
@@ -10,10 +10,15 @@ import { cacheDelete, cacheSet } from "@raceiq/backend-core/db/telemetry-replay-
 import { packet } from "@raceiq/telemetry-core/test-support/telemetry/resolver";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
+import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import { bindCornerCoaching } from "../../../src/ai/corner-coaching";
+import { cornerCoachingJob } from "../../../src/ai/corner-coaching-analysis";
 
 initGameAdapters();
 initServerGameAdapters();
+
+beforeAll(() => runWorkerJobsInline([cornerCoachingJob]));
+afterAll(() => runWorkerJobsInline(null));
 
 type Lookup = { available: boolean; reason?: string; targetLap?: number; corners?: { name: string }[] };
 

@@ -7,14 +7,29 @@ import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { getLapMetaForProfileScope } from "@raceiq/backend-core/db/lap-read-queries";
 import { buildDriverFingerprint, emptyFingerprint, type DriverFingerprint, type ProfileScope } from "./fingerprint";
 import { buildDriverTrend, DRIVER_TREND_WINDOW_LAPS } from "@raceiq/backend-core/driver-profile/trend";
-import { driverLapPool, type DriverLapPool } from "./lap-worker-pool";
-import type { DriverLapResult, DriverLapWork } from "./lap-worker-protocol";
-import { getCachedLapStyle, readLapCaptures, watchLapStyles } from "./lap-style-cache";
+import { WORKER_JOB_TYPES, workerPoolLimits, workerPoolSize } from "@raceiq/worker-pool/config";
+import { runWorkerJob } from "@raceiq/worker-pool/client";
+import { driverLapsJob, type DriverLapRequest, type DriverLapResult, type DriverLapWork } from "./lap-job";
+import { readLapCaptures } from "../lap-captures";
+import { getCachedLapStyle, watchLapStyles } from "./lap-style-cache";
+
+export interface DriverLapRunner {
+  /** Most requests one profile submits at once. */
+  readonly concurrency: number;
+  run(request: DriverLapRequest, signal: AbortSignal): Promise<DriverLapResult[]>;
+}
+
+const poolLimits = workerPoolLimits(workerPoolSize(process.env.RACEIQ_WORKER_POOL_SIZE, () => {}), WORKER_JOB_TYPES);
+
+export const pooledDriverLaps: DriverLapRunner = {
+  concurrency: Math.min(poolLimits.perType(driverLapsJob.type), poolLimits.background),
+  run: (request, signal) => runWorkerJob(driverLapsJob, request, { signal, units: request.laps.length }),
+};
 
 interface LoadDriverProfileOptions {
   gameId: GameId;
   computeMissingInsights?: boolean;
-  lapPool?: DriverLapPool;
+  lapRunner?: DriverLapRunner;
 }
 
 interface ProfileLapData {
@@ -68,7 +83,7 @@ function groupUncachedLaps(
   return groups;
 }
 
-async function loadProfileLaps(lapIds: readonly number[], computeMissingInsights: boolean, pool: DriverLapPool): Promise<ProfileLapData> {
+async function loadProfileLaps(lapIds: readonly number[], computeMissingInsights: boolean, lapRunner: DriverLapRunner): Promise<ProfileLapData> {
   const watch = watchLapStyles(lapIds);
   try {
     const captures = await readLapCaptures(lapIds);
@@ -76,7 +91,7 @@ async function loadProfileLaps(lapIds: readonly number[], computeMissingInsights
     const groups = groupUncachedLaps(lapIds, captures, data, computeMissingInsights);
 
     const processLaps = async (laps: DriverLapWork[], signal: AbortSignal) => {
-      const results = await pool.run({ laps }, signal);
+      const results = await lapRunner.run({ laps }, signal);
       for (const { lapId } of laps) data.styles.set(lapId, null);
       for (const { lapId, style, frameCount, parseError } of results) {
         data.styles.set(lapId, style);
@@ -89,7 +104,7 @@ async function loadProfileLaps(lapIds: readonly number[], computeMissingInsights
     const exit = await Effect.runPromiseExit(Effect.forEach(groups.values(), (group) => Effect.tryPromise({
       try: (signal) => processLapGroup(group, computeMissingInsights, data, (laps) => processLaps(laps, signal)),
       catch: (cause) => cause,
-    }), { concurrency: pool.size, discard: true }));
+    }), { concurrency: lapRunner.concurrency, discard: true }));
     if (Exit.isFailure(exit)) throw Cause.squash(exit.cause);
     return data;
   } finally {
@@ -98,7 +113,7 @@ async function loadProfileLaps(lapIds: readonly number[], computeMissingInsights
 }
 
 /** Load and reduce all driver laps for one selected game to a global fingerprint. */
-export async function loadDriverProfile({ gameId, computeMissingInsights = false, lapPool = driverLapPool }: LoadDriverProfileOptions): Promise<DriverFingerprint> {
+export async function loadDriverProfile({ gameId, computeMissingInsights = false, lapRunner = pooledDriverLaps }: LoadDriverProfileOptions): Promise<DriverFingerprint> {
   const scope: ProfileScope = { kind: "global", gameId, carId: null, trackId: null };
   const pool = await getLapMetaForProfileScope(gameId);
   const trend = buildDriverTrend(pool);
@@ -107,7 +122,7 @@ export async function loadDriverProfile({ gameId, computeMissingInsights = false
   }
 
   const selected = pool.slice(0, DRIVER_TREND_WINDOW_LAPS);
-  const { styles, insights } = await loadProfileLaps(selected.map((lap) => lap.id), computeMissingInsights, lapPool);
+  const { styles, insights } = await loadProfileLaps(selected.map((lap) => lap.id), computeMissingInsights, lapRunner);
 
   const laps: LapMeta[] = [];
   const perLapInsights: LapInsight[][] = [];

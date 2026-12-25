@@ -10,7 +10,8 @@ import { isForzaRaceOffPacket } from "@raceiq/game-fm-2023/parser";
 import { readUdpDump } from "@raceiq/test-support/recordings/udp";
 import { UdpListener } from "../../src/runtime/udp-listener";
 import { UdpReceiver, type UdpCounters } from "../../src/runtime/udp-receiver";
-import { latestSessionId, longestGap, startLiveWorkerHarness } from "./fixtures/live-worker-harness";
+import { latestSessionId, startLiveWorkerHarness } from "./fixtures/live-worker-harness";
+import { longestGap } from "./fixtures/live-worker-starvation";
 import { bindUdp, closeUdp, freeUdpPort, LOOPBACK, startUdpSender } from "./fixtures/live-worker-udp-replay";
 
 type Range = readonly [from: number, to: number];
@@ -259,9 +260,9 @@ for (const used of [FORZA, F1]) describe(used.gameId, () => {
     try {
       await Bun.sleep(1_000);
       const sending = worker.sender.send(worker.listener.port, framesOf(slice(game.untilFinishedLap)).slice(-120), FRAMES_PER_SECOND);
-      const { arrivals, pauses } = await dashboard.liveFramesWhileBlocked(1_000);
+      const { arrivals, starved } = await dashboard.liveFramesWhileBlocked(1_000);
       expect(arrivals.length).toBeGreaterThan(15);
-      expect(longestGap(arrivals, pauses)).toBeLessThanOrEqual(100);
+      expect(longestGap(arrivals, starved)).toBeLessThanOrEqual(100);
       await sending;
     } finally {
       await worker.close();
