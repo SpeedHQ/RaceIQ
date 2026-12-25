@@ -15,6 +15,8 @@ import { RecordedLaps } from "../RecordedLaps";
 import { PitEstimate } from "@raceiq/race-strategy/ui";
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { Button } from "@raceiq/client-ui/button";
+import { PracticeCoach } from "./PracticeCoach";
+import { isPracticeSession } from "@raceiq/shared/racing/sessions/session-type";
 import { F1CarDamageSection } from "./F1CarDamageSection";
 import type { CarDamageLabels } from "../telemetry/CarDamageSection";
 
@@ -60,6 +62,7 @@ export function F1LiveDashboard() {
   const sectors = useTelemetryStore((s) => s.sectors);
   const pit = useTelemetryStore((s) => s.pit);
   const sessionLaps = useTelemetryStore((s) => s.sessionLaps);
+  const sessionId = useTelemetryStore((s) => s.telemetryFrame?.sessionId ?? null);
   const { data: trackName } = useTrackName(view?.identity.trackId);
   const { data: carName } = useCarName(view?.identity.carId);
 
@@ -112,6 +115,7 @@ export function F1LiveDashboard() {
           showTrackMap={false}
           showSectors={true}
         />
+        {(typeof view.session.type === "string" && (isPracticeSession(view.session.type) || view.session.type === "short-practice" || view.session.type === "time-trial")) && <PracticeCoach laps={sessionLaps} sessionId={sessionId} pit={pit} trackId={view.identity.trackId} carId={view.identity.carId} view={view} />}
         <div className="shrink-0 h-[240px]">
           <LapTimeChart sessionLaps={sessionLaps} />
         </div>

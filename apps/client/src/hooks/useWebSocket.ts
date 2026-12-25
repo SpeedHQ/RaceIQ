@@ -74,6 +74,8 @@ function acceptLiveCaptureLifecycle(data: Record<string, unknown>) {
 }
 
 function invalidateCaptureReadiness() {
+  queryClient.invalidateQueries({ queryKey: ["practice-corner-plan"] });
+  queryClient.invalidateQueries({ queryKey: ["practice-references"] });
   queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
   queryClient.invalidateQueries({ queryKey: queryKeys.laps });
   queryClient.invalidateQueries({ queryKey: ["track-laps"] });
@@ -215,6 +217,7 @@ function applyRecordingLifecycle(data: Record<string, unknown>) {
 /** Returns true when the message concerned saved laps or their analysis. */
 function applyLapMessage(data: Record<string, unknown>): boolean {
   if (data.type === "lap-saved") {
+    queryClient.invalidateQueries({ queryKey: ["practice-references"] });
     queryClient.invalidateQueries({ queryKey: ["laps"] });
     invalidateDashboard();
     queryClient.invalidateQueries({ queryKey: queryKeys.userTunes });
