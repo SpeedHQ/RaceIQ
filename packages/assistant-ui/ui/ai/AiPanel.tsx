@@ -2,7 +2,7 @@ import type { UIMessage } from "ai";
 import { toPng } from "html-to-image";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { ChatPanel } from "../ai-chat/ChatPanel";
-import { useSettings } from "../host-components";
+import { Button, useSettings } from "../host-components";
 import { type ChatStreamError, type ChatStreamStatus, readChatStream } from "./chat-stream";
 import { resolveCssColor } from "@raceiq/scene-3d/rendering/css-values";
 
@@ -80,6 +80,8 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
   const chatConfigured = isAiChatConfigured(displaySettings);
 
   // Analysis state
+  const [codexAvailable, setCodexAvailable] = useState(false);
+  const lastProvider = useRef<"configured" | "codex">("configured");
   const [analysis, setAnalysis] = useState<AnalysisData | null>(null);
   const [usage, setUsage] = useState<AnalysisUsage | null>(null);
   const [loading, setLoading] = useState(false);
@@ -146,13 +148,15 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
   // UI can show "Thinking…" / tool-call chips / "Generating…" while the
   // model works — same protocol as the chat flow.
   const fetchAnalysis = useCallback(
-    async (regenerate = false) => {
+    async (regenerate = false, provider: "configured" | "codex" = "configured") => {
+      lastProvider.current = provider;
       setLoading(true);
       setError(null);
       setAnalyseStatus(null);
       setAnalyseTool(null);
       try {
-        const res = await authenticatedFetch(`/api/laps/${lapId}/analyse${regenerate ? "?regenerate=true" : ""}`, { method: "POST" });
+        const query = provider === "codex" ? "?provider=codex" : regenerate ? "?regenerate=true" : "";
+        const res = await authenticatedFetch(`/api/laps/${lapId}/analyse${query}`, { method: "POST" });
         if (!res.ok) {
           const data = (await res.json().catch(() => ({ error: m.aipanel_unknown_error() }))) as { error?: string };
           throw new Error(data.error || `HTTP ${res.status}`);
@@ -299,6 +303,19 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
     } catch {}
   }, [lapId]);
 
+  useEffect(() => {
+    if (!panelOpen) return;
+    const controller = new AbortController();
+    void fetch(`/api/laps/${lapId}/analyse/codex-availability`, { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = await res.json() as { available?: boolean };
+        if (!controller.signal.aborted) setCodexAvailable(data.available === true);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [lapId, panelOpen]);
+
   // Load cached analysis on open
   useEffect(() => {
     if (!panelOpen) return;
@@ -334,6 +351,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
 
   // Reset lap-scoped display state before loading the next cached result.
   useEffect(() => {
+    lastProvider.current = "configured";
     setAnalysis(null);
     setReportOutdated(false);
     setUsage(null);
@@ -367,7 +385,17 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
 
   const configureAi = useCallback(() => openSettings("ai"), [openSettings]);
   const runAnalysis = useCallback((regenerate = false) => launchAiFeature(aiConfigured, () => void fetchAnalysis(regenerate), configureAi), [aiConfigured, configureAi, fetchAnalysis]);
-  const regenerateAnalysis = useCallback(() => runAnalysis(true), [runAnalysis]);
+  const runCodex = useCallback(() => {
+    if (window.confirm(m.aipanel_codex_confirm())) void fetchAnalysis(true, "codex");
+  }, [fetchAnalysis, m]);
+  const codexReport = usage?.model.startsWith("codex-cli:") ?? false;
+  const regenerateAnalysis = useCallback(() => {
+    if (codexReport) {
+      if (codexAvailable) runCodex();
+    } else {
+      runAnalysis(true);
+    }
+  }, [codexAvailable, codexReport, runAnalysis, runCodex]);
   const deleteAnalysis = useCallback(async () => {
     if (analysisDeleting || loading || !window.confirm(m.aipanel_delete_confirmation())) return;
     setAnalysisDeleting(true);
@@ -399,6 +427,9 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
   return (
     <div className="flex flex-col flex-1 min-h-0">
       <div className="max-h-[50%] shrink-0 overflow-y-auto bg-app-surface px-3 py-2">
+        {codexAvailable && !loading && (
+          <Button type="button" variant="app-outline" size="app-sm" onClick={runCodex} disabled={analysisDeleting}>{m.aipanel_analyse_with_codex()}</Button>
+        )}
         <AnalysisResultCard
           title={!aiConfigured ? m.label_ai_not_set_up() : loading ? m.ai_chat_lap_analysis() : m.aipanel_no_analysis()}
           dotClass="bg-app-accent"
@@ -409,15 +440,16 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
           loadingLabel={loadingLabel}
           retryLabel={m.label_retry()}
           onRun={() => runAnalysis(false)}
-          onRetry={() => runAnalysis(false)}
-          onRegenerate={regenerateAnalysis}
+          onRetry={() => lastProvider.current === "codex" ? runCodex() : runAnalysis(false)}
+          onRegenerate={codexReport && !codexAvailable ? undefined : regenerateAnalysis}
           onDelete={() => void deleteAnalysis()}
           deleteLabel={m.label_clear()}
           actionsDisabled={analysisDeleting}
         >
-          {analysis && reportOutdated && <OutdatedReportNotice reason={reportStaleReason} onRegenerate={regenerateAnalysis} disabled={loading || analysisDeleting} className="mb-1.5" />}
+          {analysis && reportOutdated && <OutdatedReportNotice reason={reportStaleReason} onRegenerate={regenerateAnalysis} disabled={loading || analysisDeleting || (codexReport && !codexAvailable)} className="mb-1.5" />}
           {analysis && (
             <AnalysisSummaryRow
+              title={codexReport ? "Codex" : undefined}
               detail={`${analysis.corners?.length ?? 0} corners · ${analysis.coaching?.length ?? 0} tips · ${analysis.setup?.length ?? 0} setup`}
               onView={() => {
                 setModalTab("analysis");
@@ -448,7 +480,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
                 />
               ) : (
                 <>
-                  {reportOutdated && <OutdatedReportNotice reason={reportStaleReason} onRegenerate={regenerateAnalysis} disabled={loading || analysisDeleting} className="mb-3" />}
+                  {reportOutdated && <OutdatedReportNotice reason={reportStaleReason} onRegenerate={regenerateAnalysis} disabled={loading || analysisDeleting || (codexReport && !codexAvailable)} className="mb-3" />}
                   <AnalysisDisplay
                     analysis={analysis}
                     cornerFracs={cornerFracs}
@@ -459,7 +491,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
                     onJumpToFrac={onJumpToFrac}
                     onHighlightsChange={onHighlightsChange}
                     onExport={handleExport}
-                    onRegenerate={regenerateAnalysis}
+                    onRegenerate={codexReport && !codexAvailable ? undefined : regenerateAnalysis}
                     onClear={deleteAnalysis}
                     lapId={lapId}
                   />

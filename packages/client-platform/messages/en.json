@@ -531,6 +531,8 @@
   "aipanel_preparing_model": "Preparing model…",
   "aipanel_no_analysis": "No analysis yet",
   "aipanel_analyse_lap": "Analyse Lap",
+  "aipanel_analyse_with_codex": "Analyse with Codex",
+  "aipanel_codex_confirm": "Send measured data from this lap to Codex using your ChatGPT account? A successful result replaces the saved analysis for this lap.",
   "aipanel_export": "Export",
   "aipanel_regenerate_title": "Regenerate analysis and clear chat",
   "aipanel_clear_title": "Clear analysis and chat",

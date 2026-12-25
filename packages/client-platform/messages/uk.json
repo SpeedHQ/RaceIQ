@@ -541,6 +541,8 @@
   "aipanel_preparing_model": "Підготовка моделі…",
   "aipanel_no_analysis": "Аналізу ще немає",
   "aipanel_analyse_lap": "Аналізувати коло",
+  "aipanel_analyse_with_codex": "Аналізувати за допомогою Codex",
+  "aipanel_codex_confirm": "Надіслати виміряні дані цього кола до Codex через ваш обліковий запис ChatGPT? Успішний результат замінить збережений аналіз цього кола.",
   "aipanel_export": "Експорт",
   "aipanel_regenerate_title": "Заново створити аналіз і очистити чат",
   "aipanel_clear_title": "Очистити аналіз і чат",

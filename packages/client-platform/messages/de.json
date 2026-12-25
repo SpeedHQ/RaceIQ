@@ -540,6 +540,8 @@
   "aipanel_preparing_model": "Modell wird vorbereitet…",
   "aipanel_no_analysis": "Noch keine Analyse",
   "aipanel_analyse_lap": "Runde analysieren",
+  "aipanel_analyse_with_codex": "Mit Codex analysieren",
+  "aipanel_codex_confirm": "Die Messdaten dieser Runde mit deinem ChatGPT-Konto an Codex senden? Eine erfolgreiche Analyse ersetzt die gespeicherte Analyse dieser Runde.",
   "aipanel_export": "Exportieren",
   "aipanel_regenerate_title": "Analyse neu erstellen und Chat löschen",
   "aipanel_clear_title": "Analyse und Chat löschen",

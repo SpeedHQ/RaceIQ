@@ -541,6 +541,8 @@
   "aipanel_preparing_model": "モデルを準備中…",
   "aipanel_no_analysis": "分析はまだありません",
   "aipanel_analyse_lap": "ラップを分析",
+  "aipanel_analyse_with_codex": "Codex で分析",
+  "aipanel_codex_confirm": "このラップの計測データを ChatGPT アカウントで Codex に送信しますか？分析に成功すると、このラップの保存済み分析が置き換わります。",
   "aipanel_export": "エクスポート",
   "aipanel_regenerate_title": "分析を再生成してチャットをクリア",
   "aipanel_clear_title": "分析とチャットをクリア",

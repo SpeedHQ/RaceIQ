@@ -53,7 +53,7 @@ export function AnalysisResultCard({
   onRun: () => void;
   onRetry: () => void;
   actionsDisabled?: boolean;
-  onRegenerate: () => void;
+  onRegenerate?: () => void;
   onDelete: () => void;
   deleteLabel: string;
   children?: ReactNode;
@@ -95,9 +95,11 @@ export function AnalysisResultCard({
       {hasResult && (
         <div className="flex shrink-0 items-center gap-1">
           {loading && <div role="status" aria-label={loadingLabel} className="size-3 animate-spin rounded-full border border-app-border-input border-t-ai-accent" />}
+          {onRegenerate && (
           <Button type="button" variant="app-ghost" size="icon-sm" onClick={onRegenerate} disabled={actionsDisabled} title={m.label_regenerate()} aria-label={m.label_regenerate()}>
             <RefreshCw />
           </Button>
+          )}
           <Button type="button" variant="destructive-outline" size="icon-sm" onClick={onDelete} disabled={actionsDisabled} title={deleteLabel} aria-label={deleteLabel}>
             <Trash2 />
           </Button>

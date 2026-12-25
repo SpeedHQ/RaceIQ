@@ -155,6 +155,8 @@ export interface AssistantUiMessages {
   aidisplay_setup: () => string;
   aidisplay_symptom: () => string;
   aipanel_analyse_lap: () => string;
+  aipanel_analyse_with_codex: () => string;
+  aipanel_codex_confirm: () => string;
   aipanel_clear_title: () => string;
   aipanel_delete_confirmation: () => string;
   aipanel_delete_failed: () => string;

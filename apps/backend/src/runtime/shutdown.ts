@@ -1,3 +1,4 @@
+import { codexSupervisor } from "../ai/codex/supervisor";
 import { closeDb } from "@raceiq/db";
 import { closeDashboardReadDatabase } from "@raceiq/backend-core/db/dashboard-queries";
 import { stopDatabaseWriteAuthority } from "@raceiq/db/write-coordination";
@@ -37,6 +38,7 @@ export function installShutdown({
     stopLayoutMigrationAdmission();
     void stopEventLoopMonitor?.();
     const classificationStop = stopClassificationMigrationWorker?.();
+    const codexSettled = codexSupervisor.stop().then(() => ({ ok: true as const }), (error: unknown) => ({ ok: false as const, error }));
     const startupStop = getStartupWorker()?.stop();
     // Observe rejection immediately while the other ingress owners are draining.
     const startupSettled = Promise.resolve(startupStop).then(() => ({ ok: true as const }), (error: unknown) => ({ ok: false as const, error }));
@@ -61,6 +63,8 @@ export function installShutdown({
       if (!startup.ok) { failed = true; console.error("[Server] Startup worker shutdown failed:", startup.error); }
       const classification = await classificationSettled;
       if (!classification.ok) { failed = true; console.error("[Server] Classification migration shutdown failed:", classification.error); }
+      const codex = await codexSettled;
+      if (!codex.ok) { failed = true; console.error("[Server] Codex shutdown failed:", codex.error); }
       const workerPool = await workerPoolSettled;
       if (!workerPool.ok) { failed = true; console.error("[Server] Worker pool shutdown failed:", workerPool.error); }
       await stopDatabaseWriteAuthority();

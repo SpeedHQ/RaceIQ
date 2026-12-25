@@ -541,6 +541,8 @@
   "aipanel_preparing_model": "Preparando modelo…",
   "aipanel_no_analysis": "Nenhuma análise ainda",
   "aipanel_analyse_lap": "Analisar volta",
+  "aipanel_analyse_with_codex": "Analisar com o Codex",
+  "aipanel_codex_confirm": "Enviar os dados medidos desta volta para o Codex através da sua conta ChatGPT? Uma análise bem-sucedida substitui a análise guardada desta volta.",
   "aipanel_export": "Exportar",
   "aipanel_regenerate_title": "Gerar análise novamente e limpar conversa",
   "aipanel_clear_title": "Limpar análise e conversa",

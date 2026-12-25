@@ -21,7 +21,7 @@ import { formatClientAiErrorMessage, toClientAiError } from "@raceiq/assistant/a
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { runAiStructured } from "@raceiq/assistant/ai/model-provider";
 import { getOpenAiCompatibleModelsDetailed } from "@raceiq/assistant/ai/providers";
-import type { StructuredRequest, ResolvedAi } from "@raceiq/assistant/ai/ai-types";
+import type { AiResult, StructuredRequest, ResolvedAi } from "@raceiq/assistant/ai/ai-types";
 import { logLlmEvent } from "@raceiq/assistant/ai/diagnostic-logging";
 import { getResolvedAiInternals } from "@raceiq/assistant/ai/resolved-ai-internals";
 
@@ -70,6 +70,13 @@ export interface GenerateLapAnalysisDeps {
   generate?: AgentGenerate;
 }
 
+/** Per-request adapter, injected only by the direct lap-analysis HTTP action. */
+export type AlternateLapAnalysis = {
+  provider: string;
+  model: string;
+  generate(input: StructuredRequest<object>): Promise<AiResult>;
+};
+
 const invalidAnalysisError =
   "Model produced invalid analysis structure. Not cached. Try again or switch model.";
 
@@ -86,6 +93,7 @@ return async function generateLapAnalysis(
     regenerate?: boolean;
     cacheOnly?: boolean;
     preflight?: boolean;
+    alternate?: AlternateLapAnalysis;
   } = {},
   deps: GenerateLapAnalysisDeps = {},
 ): Promise<LapAnalysisResult> {
@@ -207,9 +215,10 @@ return async function generateLapAnalysis(
   }
 
 
-  let ai: ResolvedAi;
+  const alternate = options.alternate;
+  let ai: ResolvedAi | undefined;
   try {
-    ai = await (deps.resolveAi ?? resolveAi)("analysis", settings);
+    if (!alternate) ai = await (deps.resolveAi ?? resolveAi)("analysis", settings);
   } catch (err) {
     const error = formatClientAiErrorMessage(toClientAiError(err));
     logLlmEvent("llm-error", {
@@ -235,11 +244,11 @@ return async function generateLapAnalysis(
   const evidence = buildLapEvidence(lap, setupContext, metrics, sectors);
   evidence.facts.driverInputs = cornerInputSummary(lap.telemetry, corners).trim();
   const prompt = lapEvidencePrompt(evidence, settings.unit, settings.temperatureUnit, settings.language);
-  const model = ai.model;
+  const model = alternate?.model ?? ai?.model ?? "unconfigured";
   const startedAt = Date.now();
   try {
     const schema = getAnalystJsonSchema();
-    const input: StructuredRequest<unknown> = {
+    const input: StructuredRequest<object> = {
       prompt,
       schema,
       schemaName: "analyst_output",
@@ -247,31 +256,37 @@ return async function generateLapAnalysis(
       temperature: 0,
     };
     const diagnostic = {
-      provider: ai.provider,
+      provider: alternate?.provider ?? ai?.provider ?? "unconfigured",
       model,
       operation: "lap-analysis",
-      request: { lapId, ...input },
+      // Never persist outbound Codex telemetry in diagnostic logs.
+      request: alternate ? { lapId } : { lapId, ...input },
     };
-    logLlmEvent("llm-request", diagnostic);
-    const generationOptions = buildLapAnalysisRunOptions({
-      provider: ai.provider,
-      model,
-      reasoningLevel: settings.aiReasoningLevel,
-      thinkingBudget: settings.aiThinkingBudget,
-      structuringModel: getResolvedAiInternals(ai)?.model,
-    });
-    const generate =
-      deps.generate ??
-      (ai.provider === "chatgpt-subscription" ? streamSubscription : generateDefault);
-    const runStructured = deps.runAiStructured ?? runAiStructured;
-    const result = await runStructured(ai, input, (requestContext) =>
-      generate(prompt, { ...generationOptions, requestContext: bindReportLap(bindLapScope(requestContext, [lapId], lap.gameId), lap, metrics?.insights ?? []) }),
-    );
+    // The Codex operation is deliberately not registered as a shared provider:
+    // tools, chat, comparison and background jobs cannot select it.
+    const generateWithDefaultProvider = async (resolved: ResolvedAi | undefined) => {
+      if (!resolved) throw new Error("No lap analysis provider available.");
+      logLlmEvent("llm-request", diagnostic);
+      const generationOptions = buildLapAnalysisRunOptions({
+        provider: resolved.provider,
+        model,
+        reasoningLevel: settings.aiReasoningLevel,
+        thinkingBudget: settings.aiThinkingBudget,
+        structuringModel: getResolvedAiInternals(resolved)?.model,
+      });
+      const generate =
+        deps.generate ??
+        (resolved.provider === "chatgpt-subscription" ? streamSubscription : generateDefault);
+      const runStructured = deps.runAiStructured ?? runAiStructured;
+      return runStructured(resolved, input, (requestContext) =>
+        generate(prompt, { ...generationOptions, requestContext: bindReportLap(bindLapScope(requestContext, [lapId], lap.gameId), lap, metrics?.insights ?? []) }));
+    };
+    const result = alternate ? await alternate.generate(input) : await generateWithDefaultProvider(ai);
     const parsed = sanitizeAnalystOutput(result.analysis, setupContext);
     const report = parsed.success ? attachMeasuredFindings(parsed.data, evidence, lapId) : null;
     if (!report || !hasGroundedReferences(report, evidence)) {
       let error = invalidAnalysisError;
-      if (ai.provider === "openai-compatible") {
+      if (ai?.provider === "openai-compatible") {
         try {
           const contextLength = await (
             deps.getRuntimeContextLength ?? getRuntimeContextLength
@@ -283,7 +298,7 @@ return async function generateLapAnalysis(
           // Context discovery is diagnostic only.
         }
       }
-      logLlmEvent("llm-error", {
+      if (!alternate) logLlmEvent("llm-error", {
         ...diagnostic,
         response: result,
         error: new Error(error),
@@ -311,11 +326,11 @@ return async function generateLapAnalysis(
       model,
     };
     await writeAnalysis(lapId, text, usage);
-    logLlmEvent("llm-response", { ...diagnostic, response: result });
+    if (!alternate) logLlmEvent("llm-response", { ...diagnostic, response: result });
     return { analysis: text, cached: false, usage, cornerFracs, hasTune };
   } catch (err) {
-    logLlmEvent("llm-error", {
-      provider: ai.provider,
+    if (!alternate) logLlmEvent("llm-error", {
+      provider: ai?.provider ?? "unconfigured",
       model,
       operation: "lap-analysis",
       request: { lapId, prompt },

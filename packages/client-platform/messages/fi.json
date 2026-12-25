@@ -539,6 +539,8 @@
   "aipanel_preparing_model": "Mallia valmistellaan…",
   "aipanel_no_analysis": "Ei vielä analyysiä",
   "aipanel_analyse_lap": "Analysoi kierros",
+  "aipanel_analyse_with_codex": "Analysoi Codexilla",
+  "aipanel_codex_confirm": "Lähetetäänkö tämän kierroksen mittaustiedot Codexille ChatGPT-tililläsi? Onnistunut tulos korvaa tämän kierroksen tallennetun analyysin.",
   "aipanel_export": "Vie",
   "aipanel_regenerate_title": "Luo analyysi uudelleen ja tyhjennä keskustelu",
   "aipanel_clear_title": "Tyhjennä analyysi ja keskustelu",

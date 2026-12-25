@@ -21,6 +21,9 @@ import type { EncodedAlignedLapSet } from "@raceiq/analysis-core/racing/laps/ali
 import { deleteSession, insertSession, updateSessionRawFile } from "@raceiq/backend-core/db/session-queries";
 import { cacheDelete, cacheSet } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
+import { createAnalysisRoutes } from "../../../src/routes/laps/analysis-routes";
+import { beginRequestAuthorization } from "../../../src/runtime/http-access";
+import { createCodexLapAnalysisAdapter } from "../../../src/ai/codex/lap-analysis";
 import { lapRoutes } from "../../../src/routes/laps/index";
 import { initServerGameAdapters } from "../../../src/games/init";
 import { packet } from "@raceiq/telemetry-core/test-support/telemetry/resolver";
@@ -252,6 +255,66 @@ describe("POST /api/laps/aligned-telemetry", () => {
   });
 
 describe("POST /api/laps/:id/analyse", () => {
+  test("the mounted lap router resolves Codex availability as an analysis route", async () => {
+    const response = await lapRoutes.request("/api/laps/1/analyse/codex-availability");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ available: false });
+  });
+
+  test("requires a local opt-in, streams Codex evidence, and preserves the cached report on failed regeneration", async () => {
+    const session = await insertSession("10", "20", "fm-2023");
+    const lap = await insertLap(session, 1, 61, true, null, 0, null, null, null, null, null);
+    const originalSettings = loadSettings();
+    const cli = join(import.meta.dir, "../ai/providers/fixtures/codex-runtime-peer.ts");
+    let scenario: string | null = "grounded-lap";
+    let selections = 0;
+    const routes = createAnalysisRoutes(() => {
+      selections++;
+      return scenario == null ? null : createCodexLapAnalysisAdapter([process.execPath, cli, scenario]);
+    });
+    const server = Bun.serve({
+      hostname: "127.0.0.1", port: 0, fetch(request, listener) {
+        beginRequestAuthorization(request, listener);
+        return routes.fetch(request);
+      },
+    });
+    const origin = server.url.origin;
+    const path = origin + "/api/laps/" + lap + "/analyse";
+    const post = (query: string, headers: Record<string, string> = {}) => fetch(path + query, { method: "POST", headers });
+    try {
+      saveSettings({ ...originalSettings, aiProvider: "", aiModel: "" });
+      cacheSet(lap, [packet("fm-2023", { DistanceTraveled: 987654321, CurrentLap: 0, TimestampMS: 1000 })]);
+      expect(await (await fetch(path + "/codex-availability")).json()).toEqual({ available: true });
+      expect((await post("?provider=codex")).status).toBe(403);
+      expect((await post("?provider=codex", { Origin: "https://example.invalid" })).status).toBe(403);
+      expect((await post("?provider=codex", { Origin: origin, "x-forwarded-host": "example.invalid" })).status).toBe(403);
+      expect(await (await post("?provider=codex&cacheOnly=true")).json()).toMatchObject({ cached: false });
+      expect(selections).toBe(0);
+      expect((await post("")).status).toBe(400);
+      expect(selections).toBe(0);
+      const codex = await post("?provider=codex", { Origin: origin });
+      expect(codex.headers.get("content-type")).toContain("application/x-ndjson");
+      expect(await codex.text()).toContain("Recorded 61 seconds with Codex");
+      const saved = await (await post("?cacheOnly=true")).json() as { analysis: string };
+      expect(saved).toMatchObject({ cached: true, usage: { model: "codex-cli:gpt-6-luna" } });
+      expect(JSON.parse(saved.analysis).verdict).toBe("Recorded 61 seconds with Codex");
+      expect(selections).toBe(1);
+      scenario = "api-key";
+      const signedOut = await (await post("?provider=codex", { Origin: origin })).text();
+      expect(signedOut).toContain("codex login");
+      expect(signedOut).not.toContain('"type":"result"');
+      scenario = null;
+      const unavailable = await post("?provider=codex", { Origin: origin });
+      expect(unavailable.status).toBe(400);
+      expect(await unavailable.text()).toContain("Install Codex CLI");
+      expect(await (await post("?cacheOnly=true")).json()).toEqual(saved);
+    } finally {
+      server.stop(true);
+      saveSettings(originalSettings);
+      cacheDelete(lap);
+      await deleteSession(session);
+    }
+  });
   test.each(["f1-2025", "fm-2023"] as const)("sends evidence without source rows and reuses the generated %s report", async game => {
     const session = await insertSession("10", "20", game);
     const id = await insertLap(session, 1, 61, true, null, 0, null, null, null, null, null);

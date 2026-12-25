@@ -539,6 +539,8 @@
   "aipanel_preparing_model": "正在准备模型…",
   "aipanel_no_analysis": "暂无分析",
   "aipanel_analyse_lap": "分析圈速",
+  "aipanel_analyse_with_codex": "使用 Codex 分析",
+  "aipanel_codex_confirm": "要使用你的 ChatGPT 账户将本圈的测量数据发送给 Codex 吗？成功后，结果将替换本圈已保存的分析。",
   "aipanel_export": "导出",
   "aipanel_regenerate_title": "重新生成分析并清空聊天",
   "aipanel_clear_title": "清空分析和聊天",

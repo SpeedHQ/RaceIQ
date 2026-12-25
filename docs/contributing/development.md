@@ -21,6 +21,17 @@ Standalone `bun run dev:server` defaults to HTTP/WebSocket port `3117`, Vite alo
 
 Set `SERVER_PORT` to override automatic backend port selection or `DATA_DIR` to override development data location. Use `bun run dev --onboarding false` to bypass onboarding without changing persisted settings.
 
+## Preview Codex lap analysis
+
+From the repository root, use a local RaceIQ data directory containing a recorded lap. Prefer a copy if RaceIQ is already running against that directory.
+
+```bash
+DATA_DIR=/path/to/raceiq-data bun run codex:lap --preview 42
+DATA_DIR=/path/to/raceiq-data bun run codex:lap --send 42
+```
+
+`--preview` prints the evidence locally without contacting Codex. Only use `--send` after inspecting the preview: it submits the same evidence using the compatible, signed-in Codex CLI. The CLI rejects unsupported runtime profiles and discards reports without evidence citations that match the supplied lap. The developer command is optional; the dashboard also offers a separate Codex action for single-lap analysis. Neither changes the default analysis provider.
+
 ## Seed a disposable database
 
 Populate `DATA_DIR` with representative committed telemetry and demo records:

@@ -541,6 +541,8 @@
   "aipanel_preparing_model": "Preparando modelo…",
   "aipanel_no_analysis": "Todavía no hay análisis",
   "aipanel_analyse_lap": "Analizar vuelta",
+  "aipanel_analyse_with_codex": "Analizar con Codex",
+  "aipanel_codex_confirm": "¿Enviar los datos medidos de esta vuelta a Codex con tu cuenta de ChatGPT? Si se completa, el resultado sustituirá el análisis guardado de esta vuelta.",
   "aipanel_export": "Exportar",
   "aipanel_regenerate_title": "Regenerar análisis y borrar chat",
   "aipanel_clear_title": "Borrar análisis y chat",
