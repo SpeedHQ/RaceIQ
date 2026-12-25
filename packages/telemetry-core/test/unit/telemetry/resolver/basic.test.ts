@@ -350,4 +350,24 @@ describe("compiled telemetry resolver", () => {
       state: "missing",
     });
   });
+
+  test("shares a resolved value within one frame and never across frames", () => {
+    const resolver = compileTelemetryResolver(TELEMETRY_CATALOG, { simulator: "acc", requested: [{ semanticId: "motion.speed" }] });
+    const slot = resolver.slot("motion.speed");
+    const observation = (updateSequence: bigint) => ({ timestamp: { domain: "session" as const, milliseconds: 1_000 }, updateSequence });
+    const view = resolver.createFrameView(packet("acc", { Speed: 42 }), observation(1n));
+    const first = view.resolveValue(slot);
+    expect(view.resolveMany([slot, slot])).toEqual([first, first]);
+    expect(view.resolveMany([slot])[0]).toBe(first);
+    expect(view.resolveBoolean(slot).value).toBe(true);
+    const sample = view.resolveSample(slot);
+    expect(Object.keys(sample).sort()).toEqual(["freshness", "semanticId", "state", "unit", "value"]);
+    sample.value = 0;
+    expect(view.resolveValue(slot)).toBe(first);
+    expect(view.resolveSample(slot).value).toBe(42);
+
+    const next = resolver.createFrameView(packet("acc", { Speed: 43 }), observation(2n), view);
+    expect(next.resolveValue(slot)).toMatchObject({ value: 43 });
+    expect(first.value).toBe(42);
+  });
 });

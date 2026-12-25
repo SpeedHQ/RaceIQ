@@ -18,7 +18,7 @@ export interface LiveTelemetrySchemaMessageV1 { type: "telemetry-schema"; protoc
 /** The Time Attack or Sprint route of the free-roam run in progress. */
 export interface LiveRunRoute { mapName: string; routeName: string; routeId?: string; }
 export interface LiveTelemetryFrameMessageV1 { type: "telemetry-frame"; protocolVersion: 1; schemaId: string; streamId: string; sessionId: number | null; sequence: number; observedAt: { domain: "session" | "wall-clock"; milliseconds: number }; receivedAtMs: number; values: readonly CanonicalTelemetryScalar[]; states?: Readonly<Record<number, Exclude<ResolutionState, "ok">>>; freshness?: Readonly<Record<number, Exclude<FreshnessState, "fresh">>>; context: { sectors?: LiveSectorData; segments?: LiveSegmentTiming; pit?: LivePitData; inputMarkers?: LiveInputMarkers; liveIssues?: readonly TuneIssue[]; runRoute?: LiveRunRoute; opponentSource?: OpponentSourceStatusV1 | null; radar?: LiveRadarData | null; gapTrend?: LiveGapTrendData | null; }; }
-export type DevChannelV1 = "dev-telemetry" | "dev-state" | "dev-events";
+export type DevChannelV1 = "dev-telemetry" | "dev-state" | "dev-events" | "lmu-context";
 export type DevTelemetryControlMessageV1 = { type: "subscribe"; channel: DevChannelV1 } | { type: "unsubscribe"; channel: DevChannelV1 };
 export interface DevTelemetrySubscriptionMessageV1 { type: "subscription"; channel: DevChannelV1; subscribed: boolean; error?: "not-available" | "invalid-message"; }
 export interface DevTelemetryPacketMessageV1 { type: "dev-telemetry"; protocolVersion: 1; packet: LmuPacketWire; }
@@ -37,7 +37,7 @@ export interface DevPipelineEventMessageV1 { type: "dev-pipeline-event"; event: 
 export interface LiveSocketAdvertisementMessageV1 { type: "live-socket"; port: number | null; }
 /** Sent on `/ws` by a client that starts or stops reading worker telemetry from the live socket. */
 export interface LiveSocketAttachmentMessageV1 { type: "live-socket"; attached: boolean; }
-const DEV_CHANNELS: readonly unknown[] = ["dev-telemetry", "dev-state", "dev-events"] satisfies DevChannelV1[];
+const DEV_CHANNELS: readonly unknown[] = ["dev-telemetry", "dev-state", "dev-events", "lmu-context"] satisfies DevChannelV1[];
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const record = (value: unknown): Record<string, unknown> | undefined =>
