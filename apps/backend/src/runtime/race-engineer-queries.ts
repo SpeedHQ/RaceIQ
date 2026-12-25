@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { getSessionLaps } from "@raceiq/backend-core/db/lap-read-queries";
-import { loadAllTimeBestLap, type AllTimeBestLap } from "@raceiq/backend-core/live-strategy/engineer-all-time-best";
+import type { AllTimeBestLap } from "@raceiq/backend-core/live-strategy/engineer-all-time-best";
 import {
   answerEngineerQuery, historyResult, isLapAsked, joinedLateNote, readEngineerBrief, readEngineerLapInfo,
   type EngineerLapInfo, type EngineerLiveTool, type EngineerPlan, type EngineerQueryContext,
@@ -14,7 +14,7 @@ import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { EngineerDynamics, EngineerLapTrace, EngineerQueryPort, EngineerSessionHistory, EngineerToolArgs, EngineerToolData, EngineerToolName, EngineerToolResult } from "@raceiq/shared/racing/live/engineer-questions";
 import { isPartialLapReason } from "@raceiq/telemetry-core/processor/lap-policy";
 import type { LiveWorkerCalls } from "../live-worker/protocol";
-import { queryCarDynamics, queryLapTrace, type EngineerLapSource } from "../worker-pool/jobs/engineer-lap-runner";
+import { queryAllTimeBestLap, queryCarDynamics, queryLapTrace, type EngineerLapSource } from "../worker-pool/jobs/engineer-lap-runner";
 
 const RECENT_LAPS = 5;
 
@@ -34,6 +34,16 @@ const liveCalls = (): LiveCalls => worker && getRemoteLivePipeline()?.state.sess
 
 const unavailable = (reason: string): { status: "unavailable"; reason: string } => ({ status: "unavailable", reason });
 const NO_SESSION = unavailable("There is no live session.");
+
+/** A failed database read must not look like a lost live session. */
+function readOr<Value>(what: string, read: () => Promise<Value>, fallback: Value): Promise<Value> {
+  return Effect.runPromise(Effect.tryPromise(read).pipe(
+    Effect.catch((error) => Effect.sync(() => {
+      console.warn(`[RaceEngineer] The ${what} could not be read:`, error);
+      return fallback;
+    })),
+  ));
+}
 
 async function activePlan(): Promise<EngineerPlan | null> {
   const sessionId = lapDetector.session?.sessionId;
@@ -151,7 +161,7 @@ class AllTimeBest {
     this.sessionKey = sessionKey;
     this.loaded = null;
     const settle = (lap: AllTimeBestLap | null): void => { if (this.sessionKey === sessionKey) this.loaded = { sessionKey, lap }; };
-    void Effect.runPromise(Effect.tryPromise(() => loadAllTimeBestLap(gameId, carId, trackId, trackLengthM)).pipe(
+    void Effect.runPromise(Effect.tryPromise(() => queryAllTimeBestLap({ gameId, carId, trackId, trackLengthM })).pipe(
       Effect.map(settle),
       Effect.catch((error) => Effect.sync(() => {
         console.warn("[RaceEngineer] The all-time best lap could not be loaded:", error);
@@ -161,7 +171,8 @@ class AllTimeBest {
   }
 }
 
-export function createEngineerQueryPort(calls: () => LiveCalls = liveCalls): EngineerQueryPort {
+export function createEngineerQueryPort(calls: () => LiveCalls = liveCalls, loadPlan: () => Promise<EngineerPlan | null> = activePlan): EngineerQueryPort {
+  const readPlan = () => readOr("race plan", loadPlan, null);
   const allTimeBest = new AllTimeBest();
 
   async function answer(tool: EngineerToolName, args: EngineerToolArgs[EngineerToolName], lastDiscussedCarId: string | null): Promise<EngineerToolResult<unknown>> {
@@ -169,7 +180,7 @@ export function createEngineerQueryPort(calls: () => LiveCalls = liveCalls): Eng
     const readRecorded = recordedReader(tool, args);
     if (readRecorded) {
       const info = await live.engineerLapInfo();
-      return info ? readRecorded(info) : NO_SESSION;
+      return info ? readOr("recorded session", () => readRecorded(info), unavailable("The recorded laps could not be read.")) : NO_SESSION;
     }
     const isAllTime = tool === "get_section_time" && (args as EngineerToolArgs["get_section_time"]).reference === "all-time-best";
     if (isAllTime) {
@@ -178,7 +189,7 @@ export function createEngineerQueryPort(calls: () => LiveCalls = liveCalls): Eng
     }
     return live.engineerQuery(tool as EngineerLiveTool, args as EngineerToolArgs[EngineerLiveTool], {
       lastDiscussedCarId,
-      plan: tool === "get_gaps" || tool === "get_fuel_strategy" ? await activePlan() : null,
+      plan: tool === "get_gaps" || tool === "get_fuel_strategy" ? await readPlan() : null,
       allTimeBest: isAllTime ? allTimeBest.loaded : null,
     });
   }
@@ -186,7 +197,7 @@ export function createEngineerQueryPort(calls: () => LiveCalls = liveCalls): Eng
   return {
     async brief() {
       const live = calls();
-      const brief = await live.engineerBrief(await activePlan());
+      const brief = await live.engineerBrief(await readPlan());
       if (brief) void live.engineerLapInfo().then((info) => { if (info) allTimeBest.prepare(info); }, () => {});
       return brief;
     },

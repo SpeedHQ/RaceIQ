@@ -26,7 +26,7 @@ export function traceOfLap(packets: readonly TelemetryPacket[], lapTimeS: number
   return { source: "session-best", lapTimeS, distancesM: Float64Array.from(distancesM), timesS: Float64Array.from(timesS) };
 }
 
-/** Reads lap files, so it must not run on the live worker's thread. */
+/** Reads lap files, so it must run on a pool worker. */
 export async function loadAllTimeBestLap(gameId: GameId, carId: string, trackId: string, trackLengthM: number): Promise<AllTimeBestLap | null> {
   const metas = await getLapMetaForProfileScope(gameId, carId, trackId);
   const candidates = metas

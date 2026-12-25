@@ -1,5 +1,7 @@
 import { Effect } from "effect";
+import type { AllTimeBestLap } from "@raceiq/backend-core/live-strategy/engineer-all-time-best";
 import type { LiveLapSnapshot } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import type { GameId } from "@raceiq/shared/games/ids";
 import { ENGINEER_LAP_QUERY_TIMEOUT_MS, type EngineerDynamics, type EngineerLapTrace, type EngineerToolResult } from "@raceiq/shared/racing/live/engineer-questions";
 import { runWorkerJob } from "@raceiq/worker-pool/client";
 import { defineWorkerJob, type WorkerJobToken } from "@raceiq/worker-pool/job";
@@ -26,8 +28,17 @@ export interface EngineerDynamicsQuery {
   readonly section?: string;
 }
 
+export interface AllTimeBestQuery {
+  readonly gameId: GameId;
+  readonly carId: string;
+  readonly trackId: string;
+  readonly trackLengthM: number;
+}
+
 export const engineerTraceJob = defineWorkerJob<EngineerTraceQuery, EngineerToolResult<EngineerLapTrace>>("engineer-lap-trace", "engineer-query");
 export const engineerDynamicsJob = defineWorkerJob<EngineerDynamicsQuery, EngineerToolResult<EngineerDynamics>>("engineer-car-dynamics", "engineer-query");
+/** Not an engineer query: it may read several laps and must not hold up the question that started it. */
+export const engineerAllTimeBestJob = defineWorkerJob<AllTimeBestQuery, AllTimeBestLap | null>("engineer-all-time-best", "lap-replay");
 
 /** The deadline covers queueing and the pool's own retry, so an answer never waits longer than this. */
 function runEngineerJob<Input, Data>(
@@ -44,3 +55,4 @@ function runEngineerJob<Input, Data>(
 
 export const queryLapTrace = (query: EngineerTraceQuery, signal?: AbortSignal) => runEngineerJob(engineerTraceJob, query, signal);
 export const queryCarDynamics = (query: EngineerDynamicsQuery, signal?: AbortSignal) => runEngineerJob(engineerDynamicsJob, query, signal);
+export const queryAllTimeBestLap = (query: AllTimeBestQuery) => runWorkerJob(engineerAllTimeBestJob, query);

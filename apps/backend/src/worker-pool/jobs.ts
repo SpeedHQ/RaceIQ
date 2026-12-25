@@ -3,7 +3,7 @@ import { sceneWorkerJobs } from "@raceiq/lap-replay/server/scene-worker-jobs";
 import type { AnyWorkerJob } from "@raceiq/worker-pool/job";
 import { cornerCoachingJob } from "../ai/corner-coaching-analysis";
 import { driverLapsWorkerJob } from "../driver-profile/lap-job-worker";
-import { engineerDynamicsWorkerJob, engineerTraceWorkerJob } from "./jobs/engineer-lap";
+import { engineerAllTimeBestWorkerJob, engineerDynamicsWorkerJob, engineerTraceWorkerJob } from "./jobs/engineer-lap";
 import { lapEvidenceWorkerJob } from "./jobs/lap-evidence";
 import { reviewLineSpreadWorkerJob } from "./jobs/line-spread";
 
@@ -17,4 +17,5 @@ export const workerJobs: readonly AnyWorkerJob[] = [
   cornerCoachingJob,
   engineerTraceWorkerJob,
   engineerDynamicsWorkerJob,
+  engineerAllTimeBestWorkerJob,
 ];

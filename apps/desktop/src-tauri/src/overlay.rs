@@ -1020,9 +1020,9 @@ mod tests {
             interactive_rects(&placements, &monitors, true),
             vec![Rect { x: 10, y: 20, width: 420, height: 210 }]
         );
-        assert!(!parse_record(APPLY).unwrap().experiment_actions);
+        assert!(!parse_apply(APPLY).unwrap().experiment_actions);
         let on = APPLY.replace("\"editing\":false", "\"editing\":false,\"experimentActions\":true");
-        assert!(parse_record(&on).unwrap().experiment_actions);
+        assert!(parse_apply(&on).unwrap().experiment_actions);
     }
 
     #[test]

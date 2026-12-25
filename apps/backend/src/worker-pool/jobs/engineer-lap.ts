@@ -2,6 +2,7 @@ import { LIVE_DYNAMICS_SEMANTIC_IDS, summariseCornerDynamics } from "@raceiq/ana
 import type { SemanticMetricFrame } from "@raceiq/analysis-core/racing/analysis/metric-values";
 import { lapClockSeconds } from "@raceiq/analysis-core/racing/laps/lap-clock";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
+import { loadAllTimeBestLap, type AllTimeBestLap } from "@raceiq/backend-core/live-strategy/engineer-all-time-best";
 import { isPrivateChannel } from "@raceiq/backend-core/live-strategy/engineer-session-data";
 import { reportedLapPosition } from "@raceiq/backend-core/live-strategy/input-markers";
 import { createRawCaptureIdentity } from "@raceiq/backend-core/session-capture/identity";
@@ -25,7 +26,7 @@ import { lmuSourceTimestamp, lmuTelemetryTimestamp } from "@raceiq/shared/teleme
 import { compileTelemetryResolver } from "@raceiq/telemetry-core/telemetry/resolver/compile";
 import type { WorkerJob } from "@raceiq/worker-pool/job";
 import { resolveLapSegments } from "../../tracks/corner-resolution";
-import { engineerDynamicsJob, engineerTraceJob, type EngineerDynamicsQuery, type EngineerLapSource, type EngineerTraceQuery } from "./engineer-lap-runner";
+import { engineerAllTimeBestJob, engineerDynamicsJob, engineerTraceJob, type AllTimeBestQuery, type EngineerDynamicsQuery, type EngineerLapSource, type EngineerTraceQuery } from "./engineer-lap-runner";
 
 const getSharedTrackName = (trackId: string, gameId: GameId) => (tryGetServerGame(gameId) ?? tryGetGame(gameId))?.getSharedTrackName?.(trackId);
 
@@ -411,4 +412,8 @@ export const engineerTraceWorkerJob: WorkerJob<EngineerTraceQuery, EngineerToolR
 };
 export const engineerDynamicsWorkerJob: WorkerJob<EngineerDynamicsQuery, EngineerToolResult<EngineerDynamics>> = {
   token: engineerDynamicsJob, prepareLap: true, run: carDynamics,
+};
+export const engineerAllTimeBestWorkerJob: WorkerJob<AllTimeBestQuery, AllTimeBestLap | null> = {
+  token: engineerAllTimeBestJob, prepareLap: true,
+  run: ({ gameId, carId, trackId, trackLengthM }) => loadAllTimeBestLap(gameId, carId, trackId, trackLengthM),
 };

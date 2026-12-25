@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { AiProviderError } from "@raceiq/assistant/ai/provider-error";
 import { CALLOUT_LOCALES } from "@raceiq/live-engineer-core/callout-locales";
 import type { EngineerBrief, EngineerConversationV1, EngineerGap, EngineerToolResult } from "@raceiq/shared/racing/live/engineer-questions";
+import type { LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import { Effect } from "effect";
 import type { EngineerAnswerEvent, EngineerAnswerRequest } from "../../../src/runtime/race-engineer-answer";
 import { RaceEngineerConversation, type SynthesizedSpeech } from "../../../src/runtime/race-engineer-conversation";
@@ -67,6 +68,7 @@ function setup(...scripts: Script[]) {
     connected: true,
     sessionKey: "session-1" as string | null,
     modelKey: "openai/fast",
+    language: "en" as LiveEngineerCalloutLanguage,
     brief: async (): Promise<EngineerBrief | null> => state.sessionKey === null ? null : briefFor(state.sessionKey),
     query: async (): Promise<unknown> => ({ status: "unavailable", reason: "Not known." }),
     synthesize: async (text: string, _signal?: AbortSignal): Promise<SynthesizedSpeech> => ({ status: "audio", wav: wavOf(text) }),
@@ -85,7 +87,7 @@ function setup(...scripts: Script[]) {
     },
     modelKey: () => state.modelKey,
     liveGameId: () => "f1-2025",
-    language: () => "en",
+    language: () => state.language,
     synthesizeFixed: synthesize,
     synthesizeAnswer: synthesize,
     radio: {
@@ -249,11 +251,21 @@ test("a live worker that stops replying ends the question", async () => {
   expect(engineer.last()).toMatchObject({ phase: "failed", error: "no-live-session" });
 });
 
-const query = (tool: "get_pace" | "get_lap_trace", results: EngineerToolResult<unknown>[]): Script => async function* ({ port }) {
+const query = (tool: "get_pace" | "get_lap_trace" | "get_session_history", results: EngineerToolResult<unknown>[]): Script => async function* ({ port }) {
   yield { type: "tool", name: tool };
   results.push(await port.query(tool, {} as never, { lastDiscussedCarId: null }));
   yield { type: "text", text: "I could not read that lap." };
 };
+
+test("slow session history only makes that tool unavailable", async () => {
+  const results: EngineerToolResult<unknown>[] = [];
+  const engineer = setup(query("get_session_history", results));
+  engineer.state.query = () => new Promise(() => {});
+  await engineer.ask();
+  await engineer.clock.advance(3_000);
+  expect(results).toMatchObject([{ status: "unavailable" }]);
+  expect(engineer.last().error).toBeNull();
+});
 
 test("a slow lap file only makes that tool unavailable, while a lost worker ends the question", async () => {
   const results: EngineerToolResult<unknown>[] = [];
@@ -383,6 +395,14 @@ test("decimals and initials do not end a sentence", async () => {
   await engineer.ask();
   await engineer.finish();
   expect(await engineer.drain()).toEqual(["M. Verstappen is 1.4 seconds ahead.", "Push now"]);
+});
+
+test("German ordinals do not end a sentence", async () => {
+  const engineer = setup(say("Du bist auf dem 3.", " Platz. Der Abstand ist 2,1. ", "Du holst auf."));
+  engineer.state.language = "de";
+  await engineer.ask();
+  await engineer.finish();
+  expect(await engineer.drain()).toEqual(["Du bist auf dem 3. Platz.", "Der Abstand ist 2,1.", "Du holst auf."]);
 });
 
 test("a muted radio, a missing radio and a missing voice leave the answer as text", async () => {

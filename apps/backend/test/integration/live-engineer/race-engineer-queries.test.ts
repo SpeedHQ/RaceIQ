@@ -4,8 +4,7 @@ import { dirname, resolve } from "node:path";
 import { asc, eq, inArray } from "drizzle-orm";
 import { db } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
-import { loadAllTimeBestLap } from "@raceiq/backend-core/live-strategy/engineer-all-time-best";
-import { answerEngineerQuery, readEngineerBrief, readEngineerLapInfo, type EngineerLapInfo } from "@raceiq/backend-core/live-strategy/engineer-queries";
+import { answerEngineerQuery, readEngineerBrief, readEngineerLapInfo, type EngineerLapInfo, type EngineerLiveTool, type EngineerPlan, type EngineerQueryContext } from "@raceiq/backend-core/live-strategy/engineer-queries";
 import { sectionTimesFromTrace } from "@raceiq/backend-core/live-strategy/segment-lap-history";
 import { registerTrackSegmentsResolver } from "@raceiq/backend-core/live-strategy/segment-tracker";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
@@ -19,7 +18,8 @@ import { resolveTrackSegments } from "@raceiq/tracks-catalogue/server";
 import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import { initServerGameAdapters } from "../../../src/games/init";
 import { createEngineerQueryPort } from "../../../src/runtime/race-engineer-queries";
-import { engineerDynamicsWorkerJob, engineerTraceWorkerJob } from "../../../src/worker-pool/jobs/engineer-lap";
+import { queryAllTimeBestLap } from "../../../src/worker-pool/jobs/engineer-lap-runner";
+import { engineerAllTimeBestWorkerJob, engineerDynamicsWorkerJob, engineerTraceWorkerJob } from "../../../src/worker-pool/jobs/engineer-lap";
 import { fixtureFrames } from "../../benchmarks/live-lossless-release.bench";
 import { startLiveWorkerHarness } from "../../support/runtime/live-worker-harness";
 
@@ -40,16 +40,17 @@ const pipeline = new LiveTelemetryPipeline(new RealDbAdapter({ notifyDriverProfi
 });
 
 const current = (): LiveEngineerSession => ({ ...live, packetReceivedAtMs: Date.now() });
-const port = createEngineerQueryPort(() => ({
-  engineerBrief: async (plan) => readEngineerBrief(current(), plan),
-  engineerQuery: async (tool, args, context) => answerEngineerQuery(current(), tool, args as never, context),
+const calls = {
+  engineerBrief: async (plan: EngineerPlan | null) => readEngineerBrief(current(), plan),
+  engineerQuery: async (tool: EngineerLiveTool, args: unknown, context: EngineerQueryContext) => answerEngineerQuery(current(), tool, args as never, context),
   engineerLapInfo: async () => info,
-}));
+};
+const port = createEngineerQueryPort(() => calls);
 
 /** Records an F1 race until it is well into the lap after two measured ones. */
 beforeAll(async () => {
   initServerGameAdapters();
-  runWorkerJobsInline([engineerTraceWorkerJob, engineerDynamicsWorkerJob]);
+  runWorkerJobsInline([engineerTraceWorkerJob, engineerDynamicsWorkerJob, engineerAllTimeBestWorkerJob]);
   resetParserState("f1-2025");
   const known = new Set((await db.select({ id: sessions.id }).from(sessions).all()).map(({ id }) => id));
   const unsubscribe = subscribeParserSource((input) => pipeline.captureParserSource(input));
@@ -101,6 +102,17 @@ test("the brief and gaps match the raw grid of the newest frame", async () => {
   expect(gap.data.gapS).toBeCloseTo((isLeading ? rival : player).gapToCarAhead, 9);
 });
 
+test("a failed database read does not look like a lost session", async () => {
+  const unreadable = { ...calls, engineerLapInfo: async () => ({ ...info, sessionId: {} as never }) };
+  const failing = createEngineerQueryPort(() => unreadable, () => Promise.reject(new Error("database is locked")));
+  expect(await failing.brief()).not.toBeNull();
+  expect((await failing.query("get_fuel_strategy", {}, DISCUSSED)).status).toBeDefined();
+  expect(await failing.query("get_session_history", { kind: "laps" }, DISCUSSED)).toMatchObject({ status: "unavailable", reason: "The recorded laps could not be read." });
+
+  const lost = createEngineerQueryPort(() => ({ ...calls, engineerLapInfo: () => Promise.reject(new Error("worker exited")) }));
+  await expect(lost.query("get_session_history", { kind: "laps" }, DISCUSSED)).rejects.toThrow("worker exited");
+});
+
 test("lap history lists the saved laps and the unfinished one", async () => {
   const result = await port.query("get_session_history", { kind: "laps" }, DISCUSSED);
   if (result.status !== "ok") throw new Error(JSON.stringify(result));
@@ -127,7 +139,7 @@ test("the stored best lap gives the section times the live tracker measured", as
   const segments = sections.sections.flatMap(({ segment }) => segment ?? []);
   const trackLengthM = reference.getTrackLength();
   await pipeline.finalizeCurrentSession();
-  const best = (await loadAllTimeBestLap(info.gameId, info.carId, info.trackId, info.trackLengthM))!;
+  const best = (await queryAllTimeBestLap({ gameId: info.gameId, carId: info.carId, trackId: info.trackId, trackLengthM: info.trackLengthM }))!;
   expect(best.lapTimeS).toBe(sessionBest.lapTimeS);
   expect(segments.length).toBeGreaterThan(0);
   sectionTimesFromTrace(best.trace, segments, trackLengthM).forEach((time, index) => {

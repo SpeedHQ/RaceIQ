@@ -54,7 +54,7 @@ If no client is left to play the radio, Bun stops speaking; the answer stays vis
 | Model output | Final answer 150 tokens, tool steps 300; 1,024 each if reasoning cannot be turned off |
 | Model calls | At most 3: up to 2 tool rounds, then an answer with tools disabled. Tools may run in parallel |
 | Total time | 15 seconds, then `timeout`. Each call gets only the time left; no retry after 5 seconds |
-| One live query | 2 seconds; 3 seconds for lap recordings |
+| One live query | 2 seconds; 3 seconds for lap recordings and session history |
 | Follow-up memory | Last 4 exchanges and the last car discussed, same session, server memory only |
 | Unspoken sentence | Dropped 20 seconds after it arrives |
 
@@ -281,7 +281,7 @@ interface SessionDataQuery {
 | E21 | The last frame is only partly written | Ignored; earlier frames are used | AC17 |
 | E22 | The lap ends during the read, or has just ended | Read from the kept snapshot; the answer names the lap number | AC17 |
 | E23 | Lap just started, or nothing written yet | Says there is not enough of the lap yet | AC17 |
-| E24 | Recording is off, failed or removed | `unavailable`; live tools still work | AC17 |
+| E24 | Recording is off, failed or removed, or saved laps cannot be read | `unavailable`; live tools still work | AC17 |
 | E25 | Wheelspin or lockup on a straight | Counted as wheelspin or lockup, never as balance | AC20 |
 | E26 | Game lacks slip data | Uses only what the panel supports for that game, or says it is unavailable | AC19, AC20 |
 | E27 | Understeer on entry and oversteer on exit in one corner | Reported separately by phase | AC20 |

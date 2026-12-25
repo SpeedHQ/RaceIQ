@@ -36,8 +36,8 @@ const MODEL_ATTEMPTS = 3;
 const SYNTHESIS_RETRY_MS = 500;
 const PLAYBACK_ATTEMPTS = 2;
 const REMEMBERED_EXCHANGES = 4;
-/** These read a file, so a slow answer does not mean the live worker is gone. */
-const LAP_FILE_TOOLS: readonly EngineerToolName[] = ["get_lap_trace", "get_car_dynamics"];
+/** These read lap files or saved laps, so a slow answer does not mean the live worker is gone. */
+const RECORDING_TOOLS: readonly EngineerToolName[] = ["get_lap_trace", "get_car_dynamics", "get_session_history"];
 
 export type SynthesizedSpeech =
   | { status: "audio"; wav: ArrayBuffer }
@@ -246,7 +246,8 @@ export class RaceEngineerConversation {
     const stop = () => enough.abort(signal.reason);
     signal.addEventListener("abort", stop, { once: true });
     if (signal.aborted) stop();
-    let sentences = new AnswerSentences();
+    const language = this.deps.language();
+    let sentences = new AnswerSentences(language);
     try {
       const events = this.deps.answer({
         questionId: question.id,
@@ -264,7 +265,7 @@ export class RaceEngineerConversation {
           question.tools.add(event.name);
           // Text before a tool call is chatter, not the answer.
           this.discardAnswer(question);
-          sentences = new AnswerSentences();
+          sentences = new AnswerSentences(language);
           continue;
         }
         this.addSentences(question, sentences.push(event.text));
@@ -383,13 +384,13 @@ export class RaceEngineerConversation {
       args: EngineerToolArgs[Name],
       context: { lastDiscussedCarId: string | null },
     ): Promise<EngineerToolResult<EngineerToolData[Name]>> => {
-      const readsFile = LAP_FILE_TOOLS.includes(tool);
-      const result = await this.within(readsFile ? ENGINEER_LAP_QUERY_TIMEOUT_MS : ENGINEER_QUERY_TIMEOUT_MS, () => this.deps.port.query(tool, args, context));
+      const readsRecording = RECORDING_TOOLS.includes(tool);
+      const result = await this.within(readsRecording ? ENGINEER_LAP_QUERY_TIMEOUT_MS : ENGINEER_QUERY_TIMEOUT_MS, () => this.deps.port.query(tool, args, context));
       if (result.status === "done") {
         if (tool === "get_gaps" && result.value.status === "ok") question.discussedCarId = (result.value.data as EngineerGap).carId;
         return result.value;
       }
-      if (result.status === "expired" && readsFile) return { status: "unavailable", reason: "Reading the lap took too long." };
+      if (result.status === "expired" && readsRecording) return { status: "unavailable", reason: "Reading the recording took too long." };
       this.fail(question, "no-live-session");
       return { status: "unavailable", reason: "The live session ended." };
     };

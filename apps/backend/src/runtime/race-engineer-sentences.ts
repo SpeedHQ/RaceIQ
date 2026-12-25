@@ -1,7 +1,10 @@
+import type { LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import { ENGINEER_ANSWER_MAX_CHARS, ENGINEER_ANSWER_MAX_SENTENCES } from "@raceiq/shared/racing/live/engineer-questions";
 
 // A single capital before the full stop is an initial, as in "M. Verstappen".
 const SENTENCE_END = /(?<!(?:^|\s)\p{Lu})[.!?…]+["'”’)\]]*(?=\s)|\n/u;
+// German writes ordinals as digits and a full stop, as in "auf dem 3. Platz".
+const GERMAN_SENTENCE_END = /(?<!(?:^|\s)\p{Lu}|\S\s+\d{1,2}(?=\.))[.!?…]+["'”’)\]]*(?=\s)|\n/u;
 const LIST_NUMBER = /^\s*\d+[.)]$/;
 
 function clean(text: string): string {
@@ -15,13 +18,18 @@ export class AnswerSentences {
   private pending = "";
   private count = 0;
   private length = 0;
+  private readonly sentenceEnd: RegExp;
+
+  constructor(language: LiveEngineerCalloutLanguage) {
+    this.sentenceEnd = language === "de" ? GERMAN_SENTENCE_END : SENTENCE_END;
+  }
 
   push(text: string): string[] {
     if (this.limited) return [];
     this.pending += text;
     const sentences: string[] = [];
     while (!this.limited) {
-      const end = SENTENCE_END.exec(this.pending);
+      const end = this.sentenceEnd.exec(this.pending);
       if (!end) break;
       const length = end.index + end[0].length;
       const sentence = this.pending.slice(0, length);
