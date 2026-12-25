@@ -24,13 +24,13 @@ function lmuPacket(physicsSeconds: number, scoringSeconds: number, captureMs: nu
 describe("LiveTelemetryProjector", () => {
   test("F1 live frames expose derived lap fraction for coaching", () => {
     const projector = new LiveTelemetryProjector();
-    const sample = { ...packet("f1-2025"), DistanceTraveled: 1_350, f1: { trackLength: 5_400 } } as TelemetryPacket;
+    const sample = { ...packet("f1-2025"), DistanceTraveled: 1_350, f1: { trackLength: 5_400, safetyCarStatusUpdatedAt: 1 } } as TelemetryPacket;
     const result = projector.project({ packet: sample, sessionId: 1, receivedAtMs: 1000 });
     const index = result.schema!.definitions.findIndex((definition) => definition.semanticId === "timing.lap-fraction");
     expect(index).toBeGreaterThanOrEqual(0);
     expect(result.frame!.values[index]).toBeCloseTo(0.25);
     expect(result.frame!.states?.[index]).toBeUndefined();
-    const later = projector.project({ packet: { ...sample, TimestampMS: 400_000, DistanceTraveled: 2_700 }, sessionId: 1, receivedAtMs: 400_000 });
+    const later = projector.project({ packet: { ...sample, TimestampMS: 400_000, DistanceTraveled: 2_700, f1: { ...sample.f1!, safetyCarStatusUpdatedAt: 400 } }, sessionId: 1, receivedAtMs: 400_000 });
     expect(later.frame!.values[index]).toBeCloseTo(0.5);
     expect(later.frame!.states?.[index]).toBeUndefined();
   });

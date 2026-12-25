@@ -119,7 +119,7 @@ export class LiveTelemetryProjector {
     if (!enabled) this.engineerIds = [];
     this.radarIds = liveRadarSemanticIds(gameId);
     const compiledIds = [...new Set([...this.publicIds, ...this.engineerIds, ...this.radarIds])];
-    this.resolver = compileTelemetryResolver({ simulator: gameId, requested: compiledIds.map((semanticId) => ({ semanticId })), ...(gameId === "f1-2025" ? { staleAfterMs: { "timing.track-length": Number.POSITIVE_INFINITY } } : {}) });
+    this.resolver = compileTelemetryResolver({ simulator: gameId, requested: compiledIds.map((semanticId) => ({ semanticId })) });
     this.publicSlots = this.publicIds.map((semanticId) => this.resolver!.slot(semanticId)); this.engineerSlots = this.engineerIds.map((semanticId) => this.resolver!.slot(semanticId)); this.radarSlots = this.radarIds.map((semanticId) => this.resolver!.slot(semanticId));
     this.publicValues = new Array(this.publicIds.length); this.engineerValues = new Array(this.engineerIds.length); this.radarValues = new Array(this.radarIds.length);
     const schemaId = hash(["live", "1", gameId, this.resolver.catalogVersion, this.resolver.catalogHash, this.resolver.schemaVersion, this.resolver.parserVersion, this.resolver.resolverVersion, this.resolver.derivationVersion, ...this.publicIds]);
