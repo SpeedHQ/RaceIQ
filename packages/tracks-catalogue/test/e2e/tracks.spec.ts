@@ -7,7 +7,7 @@ import { cleanDisposable, importDisposableLap } from "@raceiq/e2e-support/suppor
 
 import type { LogbookResponse, LogbookVisit } from "@raceiq/shared/racing/laps/logbook";
 import type { TrackLap } from "../../contracts/laps";
-import type { TrackInfo } from "../../contracts/types";
+import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
 import type { TimeAttackRouteResponse } from "../../contracts/time-attack";
 
 const ONE_PIXEL_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");

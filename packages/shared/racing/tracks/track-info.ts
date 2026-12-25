@@ -71,3 +71,26 @@ export interface TrackBoundaries {
   generatedRaceLine?: Point[] | null;
   raceLineSource?: "game" | "generated" | null;
 }
+
+export interface PitLine { kind: "pit-road" | "merge-line"; points: Point[] }
+
+/** Optional drawing inputs for `drawTrack`; canvas, points and `large` stay positional. */
+export interface DrawTrackOptions {
+  sectors?: TrackSectors | null;
+  zoom?: number;
+  pan?: { x: number; z: number };
+  /** Source-defined sector bands; suppresses segment coloring. */
+  sectorOverride?: { starts: number[] };
+  sectorColors?: string[];
+  /** Debug editing: label every segment individually instead of once per group. */
+  perSegmentLabels?: boolean;
+  /** Reference preview: emphasize matching segments and suppress other labels. */
+  highlightedSegments?: readonly number[] | null;
+  /** Zero-based sector preview, using the source-defined boundaries. */
+  highlightedSector?: number | null;
+  /** Racing line drawn over the track in the same projection as the outline. */
+  racingLine?: Point[] | null;
+  /** Track limits drawn under the outline, in the same projection. */
+  edges?: Pick<TrackBoundaries, "leftEdge" | "rightEdge"> | null;
+  pitLines?: readonly PitLine[] | null;
+}

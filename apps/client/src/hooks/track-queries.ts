@@ -4,7 +4,7 @@ import { useLayoutEffect } from "react";
 import { isReplaySceneryEnabled } from "@raceiq/lap-replay/ui";
 import { resolveLMUTrack } from "@raceiq/game-lmu-metadata/catalog";
 import type { GameId } from "@raceiq/shared/games/ids";
-import type { PitLine } from "../lib/canvas/draw-track";
+import type { PitLine } from "@raceiq/shared/racing/tracks/track-info";
 import { client } from "../lib/rpc";
 import { rpcJson } from "../lib/rpc-json";
 import { useGameId } from "../stores/game";

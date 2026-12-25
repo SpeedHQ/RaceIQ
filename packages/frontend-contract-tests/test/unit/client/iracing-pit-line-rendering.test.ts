@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { drawPitLines, type PitLine } from "client/src/lib/canvas/draw-track";
+import { drawPitLines } from "client/src/lib/canvas/draw-track";
+import type { PitLine } from "@raceiq/shared/racing/tracks/track-info";
 
 describe("iRacing pit-line rendering", () => {
   test("draws pit-road and merge lines as separate solid paths", () => {

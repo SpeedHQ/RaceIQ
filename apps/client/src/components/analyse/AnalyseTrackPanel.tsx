@@ -1,5 +1,5 @@
 import type { GameId } from "@raceiq/shared/games/ids";
-import type { PitLine } from "@/lib/canvas/draw-track";
+import type { PitLine } from "@raceiq/shared/racing/tracks/track-info";
 import type { RefObject } from "react";
 import type { AnalysisHighlight } from "@raceiq/assistant-ui/ui";
 import { m } from "../../paraglide/messages";

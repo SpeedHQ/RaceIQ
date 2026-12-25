@@ -1,7 +1,8 @@
 import type { ComponentProps, ReactNode } from "react";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { TracksCatalogueProvider } from "@raceiq/tracks-catalogue/ui";
-import type { TracksCatalogueHost, TracksCatalogueOperations, CatalogueNavigate, TrackOutline, SectorBounds, SourcedTrackSectors, TrackLap, TrackBoundaries, TimeAttackRoutesResponse, TimeAttackRouteResponse, RoadChartIndex } from "@raceiq/tracks-catalogue/contracts";
+import type { TracksCatalogueHost, TracksCatalogueOperations, CatalogueNavigate, TrackOutline, SectorBounds, SourcedTrackSectors, TrackLap, TimeAttackRoutesResponse, TimeAttackRouteResponse, RoadChartIndex } from "@raceiq/tracks-catalogue/contracts";
+import type { TrackBoundaries } from "@raceiq/shared/racing/tracks/track-info";
 import type { ResolvedTrackGuide } from "@raceiq/shared/racing/tracks/guide/types";
 import { AppInput } from "@raceiq/client-ui/AppInput";
 import { Button } from "@raceiq/client-ui/button";

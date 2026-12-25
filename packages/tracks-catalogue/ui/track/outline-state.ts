@@ -1,5 +1,6 @@
-import type { PitLine, TrackOutline } from "../../contracts/host";
-import type { Point } from "../../contracts/types";
+import type { TrackOutline } from "../../contracts/host";
+import type { PitLine } from "@raceiq/shared/racing/tracks/track-info";
+import type { Point } from "@raceiq/shared/racing/tracks/track-info";
 
 /** A track outline response flattened into what the map canvas draws. */
 interface ParsedTrackOutline {

@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./racing/tracks/track-info": "./racing/tracks/track-info.ts",
     "./platform/runtime/version-info": "./platform/runtime/version-info.ts",
     "./platform/runtime/display-settings": "./platform/runtime/display-settings.ts",
     "./racing/strategy/race-time-strategy": "./racing/strategy/race-time-strategy.ts",
