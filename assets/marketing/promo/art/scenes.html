@@ -275,7 +275,7 @@ function buildWaves(tl,t0){
 }
 
 function buildFlow(tl,t0){
-  const {el,set,p,mix,hit,noise}=ART,D=4.08,SAY=1.45,svg=document.querySelector("#art-flow svg");
+  const {el,set,p,mix,hit,noise}=ART,D=6.12,LEAD=2.04,SAY=1.45,svg=document.querySelector("#art-flow svg");
   const all=el("g",{},svg),cy=664;
   const logos=ART_IMG.logos.map((src,i)=>el("image",{href:src,x:110,y:cy+(i-3)*102-34,width:176,height:68,preserveAspectRatio:"xMidYMid meet",class:i===6?"logo raster":"logo"},all));
   const lines=[];
@@ -298,37 +298,38 @@ function buildFlow(tl,t0){
   const head=el("text",{class:"head",x:110,y:176},svg,"Race Engineer. Live in your ear.");
   const V=ART_DATA.voice,loud=s=>{const f=s*60;if(f<=0||f>=V.length-1)return 0;const i=Math.floor(f);return mix(V[i],V[i+1],f-i)};
   ART.drive(tl,t0,D,t=>{
-    const push=p(t,1.12,1.78,"power3.inOut"),b1=hit(t,.68,.6),on=p(t,1.28,1.46,"power2.out"),gone=1-p(t,1.14,1.56,"power2.inOut");
+    const s=t-LEAD;
+    const push=p(s,1.12,1.78,"power3.inOut"),b1=hit(t,.68,.6),on=p(s,1.28,1.46,"power2.out"),gone=1-p(s,1.14,1.56,"power2.inOut");
     ART.rise(head,t,-.12,.3);
     set(all,{transform:`translate(${(-420*push-8*t).toFixed(3)} 0)`,opacity:gone});
     logos.forEach((l,i)=>set(l,{opacity:mix(.55,1,p(t,-.1+i*.05,.15+i*.05))}));
-    const reach=p(t,-.25,.5,"power2.out");
+    const reach=p(t,-.25,.8,"power2.out");
     lines.forEach(l=>{
       set(l.base,{"stroke-dasharray":"1 1","stroke-dashoffset":1-reach});
       const ph=((t*1.05+noise(l.i*6+l.j))%1.12)-.06;
       set(l.pulse,{"stroke-dasharray":".055 2","stroke-dashoffset":-ph,opacity:ph>0&&ph<.945&&ph<reach?1:0});
     });
-    const fill=p(t,.2,.68);
+    const fill=p(t,.4,1.3);
     cells.forEach((c,i)=>{
-      const q=t*4.5+noise(i)*7,k=Math.floor(q),ph=q-k,act=noise(i*3.7+k*17.3)>.8?Math.min(1,ph*8)*(1-ph*.75):0,wave=t>.5&&t<1.3?Math.max(0,1-Math.abs(c.c/20-(t-.62)*1.9)*5):0;
+      const q=t*4.5+noise(i)*7,k=Math.floor(q),ph=q-k,act=noise(i*3.7+k*17.3)>.8?Math.min(1,ph*8)*(1-ph*.75):0,wave=t>.5?Math.max(0,1-Math.abs(c.c/20-((t-.62)%1.02)*1.6)*5):0;
       const v=Math.max(act*(c.c/20<=fill*1.02?1:0),wave);
       set(c.e,{fill:v>.9?"#a5f3fc":v>.02?ART.cyan:"#2b3336","fill-opacity":v>.02?.25+.75*v:.55});
     });
     set(frame,{"stroke-opacity":.25+.75*b1});
-    link.forEach(l=>{const r=p(t,.6,.95);set(l.base,{"stroke-dasharray":"1 1","stroke-dashoffset":1-r});const ph=((t*1.6+l.j*.23)%1.2)-.1;set(l.pulse,{"stroke-dasharray":".16 2","stroke-dashoffset":-ph,opacity:t>.85&&ph>0&&ph<.84?1:0})});
-    const now=loud(t-SAY),end=p(t,3.88,4.06,"power2.inOut"),k=mix(2.9,4.7,push)*(1+.03*now),hx=mix(1322,410,push),hy=mix(cy,570,push);
+    link.forEach(l=>{const r=p(t,1.1,1.6);set(l.base,{"stroke-dasharray":"1 1","stroke-dashoffset":1-r});const ph=((t*1.6+l.j*.23)%1.2)-.1;set(l.pulse,{"stroke-dasharray":".16 2","stroke-dashoffset":-ph,opacity:t>1.5&&ph>0&&ph<.84?1:0})});
+    const now=loud(s-SAY),end=p(s,3.88,4.06,"power2.inOut"),k=mix(2.9,4.7,push)*(1+.03*now),hx=mix(1322,410,push),hy=mix(cy,570,push);
     set(hs,{transform:`translate(${(hx-26*k).toFixed(3)} ${(hy-30*k).toFixed(3)}) scale(${k.toFixed(5)})`});
     parts.forEach(e=>set(e,{"stroke-opacity":mix(.4,1,on)}));set(mic,{fill:on>.5?ART.cyan:"#fff","fill-opacity":mix(.4,1,on)});
-    halos.forEach((h,i)=>{const a=1.42+i*.16,x=p(t,a,a+.75,"power2.out");set(h,{r:mix(27,46,x),opacity:t<a?0:.7*(1-x)})});
+    halos.forEach((h,i)=>{const a=1.42+i*.16,x=p(s,a,a+.75,"power2.out");set(h,{r:mix(27,46,x),opacity:s<a?0:.7*(1-x)})});
     const breathe=on*(1-end)*.035;
     set(voice,{transform:`translate(${mix(1650,1180,push).toFixed(3)} ${mix(cy,570,push).toFixed(3)}) scale(${mix(.55,2.05,push).toFixed(5)})`});
     bars.forEach((b,i)=>{
       const c=Math.abs(i-(M-1)/2),shape=.3+.7*Math.pow(Math.cos(c/((M-1)/2)*1.4),1.1),grain=.55+.45*Math.abs(Math.sin(i*2.3+t*9)*.6+Math.sin(i*1.1-t*6)*.4);
-      const v=loud(t-SAY-c*.007)*shape*grain+breathe*(1+Math.sin(t*7-c*.5)),h=mix(5+165*v,3,end);
+      const v=loud(s-SAY-c*.007)*shape*grain+breathe*(1+Math.sin(t*7-c*.5)),h=mix(5+165*v,3,end);
       set(b,{x:(i-(M-1)/2)*12-3,y:-h/2,height:h,rx:Math.min(3,h/2),opacity:mix(.45,1,on)});
     });
     set(calm,{x:-267*end,width:534*end});
-    const ci=p(t,SAY,SAY+.24,"power3.out");set(cap,{opacity:ci*(1-p(t,3.92,4.05)),transform:`translate(0 ${((1-ci)*30).toFixed(3)})`});
+    const ci=p(s,SAY,SAY+.24,"power3.out");set(cap,{opacity:ci*(1-p(s,3.92,4.05)),transform:`translate(0 ${((1-ci)*30).toFixed(3)})`});
   },svg);
 }
 
