@@ -7,6 +7,7 @@ const paceLine = (id: string) => voiceLine(id, { family: "opponent-pace" });
 const flagLine = (id: string) => voiceLine(id, { segmentIds: [`race-engineer.${id}-flag`] });
 const hazardLine = (id: string, segment = "hazard-slow-ahead") => voiceLine(id, { segmentIds: [`race-engineer.${segment}`] });
 const lapLine = (id: string) => voiceLine(id, { segmentIds: ["lap.lead.your-lap-was", "lap.body.1-32"] });
+const experimentLine = (id: string, revision = 1) => voiceLine(id, { sessionId: "experiment-run:12", timelineEpoch: revision, segmentIds: ["race-engineer.experiment-target-reached"] });
 
 function setup() {
   const clock = { now: 1000, wall: 50_000 };
@@ -116,4 +117,31 @@ test("session-relative voice survives receipt but not a delayed transport", () =
   queue.receive({ ...line, sentAtUnixMs: clock.wall - 2000 });
   expect(queue.current).toBeNull();
   expect(reported).toEqual(["live:failed:expired"]);
+});
+
+test("the spotter goes before an experiment line in either arrival order", () => {
+  for (const lines of [[spotterLine("spotter"), experimentLine("target")], [experimentLine("target"), spotterLine("spotter")]]) {
+    const { receive, reported, playOrder } = setup();
+    receive(...lines);
+    expect(reported).toEqual([]);
+    expect(playOrder()).toEqual(["spotter", "target"]);
+  }
+});
+
+test("every other engineer line goes before a waiting experiment line without cancelling it", () => {
+  const { receive, reported, playOrder } = setup();
+  receive(experimentLine("current"), paceLine("gap"));
+  expect(playOrder()).toEqual(["current", "gap"]);
+  receive(paceLine("gap"), experimentLine("target"), flagLine("yellow"), damageLine("damage"));
+  expect(reported).toEqual(["yellow:failed:superseded"]);
+  expect(playOrder()).toEqual(["gap", "damage", "target"]);
+});
+
+test("a waiting experiment line is dropped once its run moves on or ends", () => {
+  for (const [revision, ended, kept] of [[7, false, true], [8, false, false], [7, true, false]] as const) {
+    const { receive, queue, playOrder } = setup();
+    receive(spotterLine("spotter"), experimentLine("target", 7));
+    queue.dropOutdatedExperimentLines({ id: 12, revision, ended });
+    expect(playOrder()).toEqual(kept ? ["spotter", "target"] : ["spotter"]);
+  }
 });

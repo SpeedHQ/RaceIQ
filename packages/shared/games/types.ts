@@ -167,6 +167,9 @@ export interface GameAdapter {
   /** Resolve a game-native track name to its identity, if available. */
   getTrackIdByName?(name: string): string | undefined;
 
+  /** Resolve a car name or setup folder to its identity, if it names exactly one car. */
+  getCarIdByName?(name: string): string | undefined;
+
   /** Tire health thresholds — health is 0 (dead) to 1 (fresh) */
   tireHealthThresholds: { green: number; yellow: number };
 

@@ -1,4 +1,5 @@
 import type { ComponentProps, ComponentType, ReactElement, ReactNode } from "react";
+import type { ExperimentRunView } from "@raceiq/shared/racing/experiments/run";
 import type { Button as BaseButton } from "@base-ui/react/button";
 import type { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import type { Tabs as BaseTabs } from "@base-ui/react/tabs";
@@ -121,6 +122,13 @@ export interface OverlaysSampleData {
   fakeSessionLaps: LapMeta[];
 }
 
+export interface OverlaysMutation<TVars> {
+  mutate: (vars: TVars) => void;
+  isPending: boolean;
+  error: (Error & { code?: string }) | null;
+  reset: () => void;
+}
+
 /** App-owned services, controls and sample data the overlay UI is composed with. */
 export interface OverlaysHost {
   m: OverlaysMessages;
@@ -154,12 +162,16 @@ export interface OverlaysHost {
   useTelemetryStore: <T>(selector: (state: OverlaysTelemetryState) => T) => T;
   useGameStore: <T>(selector: (state: { gameId: GameId | null }) => T) => T;
   useGameId: () => GameId | null;
-  useSettings: () => { displaySettings: { unit: "metric" | "imperial"; radioProximityRadarSensitivity?: number; radioProximityBeepMaxFrequencyHz?: number } };
+  useSettings: () => { displaySettings: { unit: "metric" | "imperial"; radioProximityRadarSensitivity?: number; radioProximityBeepMaxFrequencyHz?: number; experimentWidgetOfferDismissed?: boolean }; settingsLoaded: boolean };
   useSaveSettings: () => { mutate: (patch: Record<string, unknown>) => void };
   useCarName: (carId: string | undefined) => OverlaysQueryResult<string>;
   useTrackName: (trackId: string | undefined) => OverlaysQueryResult<string>;
   useTrackBoundaries: (trackId: string | undefined, gameId?: GameId | null) => OverlaysQueryResult<unknown>;
   useTrackOutline: (trackId: string | undefined, gameId?: GameId | null) => OverlaysQueryResult<unknown>;
   useSessions: (options?: OverlaysSessionsOptions) => OverlaysQueryResult<SessionMeta[]>;
+  useExperimentRun: () => OverlaysQueryResult<ExperimentRunView | null>;
+  useConfirmExperimentRunSetup: () => OverlaysMutation<{ runId: number; versionId: number }>;
+  useResumeExperimentRun: () => OverlaysMutation<number>;
+  useEndExperimentRun: () => OverlaysMutation<number>;
   useSessionRecap: (sessionId: number | null | undefined, gameId: GameId | null | undefined) => OverlaysQueryResult<SessionRecap>;
 }

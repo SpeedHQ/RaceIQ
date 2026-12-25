@@ -57,6 +57,7 @@ export async function runRadioWorker(): Promise<void> {
       receivers.set(message.line.deliveryId, receive);
       station.receiveLine(message.line);
     } else if (message.type === "beep") station.playBeep(message.pan, message.volume);
+    else if (message.type === "experiment-run") station.experimentRunChanged(message.run);
     else {
       station.reset();
       receivers.clear();
@@ -106,6 +107,7 @@ export async function runRadioWorker(): Promise<void> {
 
   const handlers: ControlHandlers = {
     line: produceForMain,
+    "experiment-run": produceForMain,
     beep: produceForMain,
     reset: produceForMain,
     "live-port": (message) => connectLiveWorker(message.port),

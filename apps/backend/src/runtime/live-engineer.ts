@@ -1,5 +1,8 @@
 import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { getLiveEngineerCalloutLanguage, loadSettings, subscribeSettingsSaved } from "@raceiq/runtime-config/settings";
+import { onExperimentRunEvent } from "@raceiq/backend-core/experiments/run-events";
+import { createExperimentCallouts } from "@raceiq/live-engineer-core/experiment-callouts";
+import { isLiveEngineerSubsystemEnabled } from "@raceiq/shared/platform/runtime/release-feature-flags";
 import { getSessionLaps } from "@raceiq/backend-core/db/lap-read-queries";
 import { getSessions } from "@raceiq/backend-core/db/session-queries";
 import { getSessionRawFile, getSessionTelemetryReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
@@ -23,9 +26,24 @@ import {
   createLiveEngineerVoicePackService,
 } from "@raceiq/live-engineer/server";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { isRadioEnabledForAnyGame } from "@raceiq/shared/racing/radio-callouts";
+import { isRadioEnabledForAnyGame, radioCalloutsForGame } from "@raceiq/shared/racing/radio-callouts";
 import { readRecordedTelemetry } from "../session-capture/replay-packets";
 import { radioWorker } from "./radio";
+
+onExperimentRunEvent((event) => {
+  if (event.kind !== "setup-found") radioWorker.producer.experimentRun({ id: event.run.id, revision: event.run.revision, ended: event.run.state === "ended" });
+});
+onExperimentRunEvent(createExperimentCallouts({
+  emit: (line) => radioWorker.producer.line(line),
+  settings: () => {
+    const settings = loadSettings({ syncLaunchOnLogin: false });
+    return {
+      raceEngineer: isLiveEngineerSubsystemEnabled(featureFlags(), "ac-evo", "race-engineer") && radioCalloutsForGame(settings, "ac-evo").raceEngineer,
+      lapCounted: settings.experimentLapCallouts,
+    };
+  },
+  language: getLiveEngineerCalloutLanguage,
+}));
 
 async function loadSession(gameId: GameId, sessionId: number) {
   const session = (await getSessions(gameId)).find((candidate) => candidate.id === sessionId);

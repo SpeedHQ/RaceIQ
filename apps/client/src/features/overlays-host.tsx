@@ -17,6 +17,7 @@ import { useSessionRecap, useSessions } from "@raceiq/client-platform/hooks/sess
 import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import { useTrackBoundaries, useTrackName, useTrackOutline } from "@raceiq/client-platform/hooks/track-queries";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { useConfirmExperimentRunSetup, useEndExperimentRun, useExperimentRun, useResumeExperimentRun } from "@/hooks/experiments";
 import { client } from "@/lib/rpc";
 import { errorFromResponse } from "@raceiq/client-platform/rpc/rpc-error";
 import { rpcJson } from "@raceiq/client-platform/rpc/rpc-json";
@@ -35,6 +36,7 @@ const overlaysHost: OverlaysHost = {
   RaceInfo, CarDamageDiagram, LiveTrackMap, LapTimeChart, WeatherIcon,
   useTelemetryStore, useGameStore, useGameId, useSettings, useSaveSettings,
   useCarName, useTrackName, useTrackBoundaries, useTrackOutline, useSessions, useSessionRecap,
+  useExperimentRun, useConfirmExperimentRunSetup, useResumeExperimentRun, useEndExperimentRun,
 };
 
 /** Binds the app services the overlay feature UI renders with; runs once from the feature host module. */

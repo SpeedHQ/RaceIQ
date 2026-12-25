@@ -79,3 +79,22 @@ test("a line that expires while its speech is being made is never sent", async (
   expect(history(late.deliveryId)).toEqual([{ status: "failed", reason: "expired" }]);
   expect(client.packets).toHaveLength(0);
 });
+
+test("an experiment line waits for the spotter and is dropped once its run ends", async () => {
+  radio.speech.set("Car left.", toneWav(600, 0));
+  radio.speech.set("Lap counted.", toneWav(200));
+  const experimentLine = () => ({
+    ...voiceLine({ family: "race-engineer", segmentIds: ["race-engineer.experiment-lap-counted"], text: "Lap counted." }),
+    sessionId: "experiment-run:12", timelineEpoch: 7,
+  });
+  for (const ended of [false, true]) {
+    const spotter = voiceLine({ family: "spotter", segmentIds: ["spotter.car-left"], text: "Car left." });
+    const experiment = experimentLine();
+    radioWorker.producer.line(spotter);
+    radioWorker.producer.line(experiment);
+    radioWorker.producer.experimentRun({ id: 12, revision: 7, ended });
+    await radio.waitForStatus(spotter.deliveryId, "completed");
+    await radio.waitForStatus(experiment.deliveryId, ended ? "failed" : "completed");
+    expect(history(experiment.deliveryId)).toEqual(ended ? [{ status: "failed", reason: "superseded" }] : [{ status: "started", reason: undefined }, { status: "completed", reason: undefined }]);
+  }
+});

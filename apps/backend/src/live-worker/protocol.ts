@@ -4,6 +4,7 @@ import type { StrategyHistoryUpdatedMessage } from "@raceiq/shared/racing/live/s
 import type { PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { PipelineEvent } from "@raceiq/event-pipeline";
+import type { ExperimentRunEventKind, LiveSessionIdentity } from "@raceiq/backend-core/experiments/run-service";
 import type { RemoteLiveState } from "@raceiq/backend-core/telemetry/remote-live-pipeline";
 import type { MarkerLapJob } from "@raceiq/backend-core/live-strategy/input-marker-tracker";
 import type { MarkerReferenceLap } from "@raceiq/backend-core/live-strategy/input-markers";
@@ -18,7 +19,6 @@ export interface LiveWorkerData {
   /** Address clients use for `/ws`; the live socket applies that address's access rules. */
   mainHttpPort: number;
   authenticated: boolean;
-  activeExperimentId: number | null;
   liveIssuesEnabled: boolean;
   inputs: LiveInputs;
 }
@@ -95,6 +95,8 @@ export type WorkerToMain =
   | { type: "dashboard-updated" }
   | { type: "driver-profile-lap"; gameId: GameId }
   | { type: "maintenance-lock-release"; lockId: number }
+  | { type: "experiment-run"; runId: number; kind: ExperimentRunEventKind }
+  | { type: "experiment-live-session"; session: LiveSessionIdentity | null }
   | { type: "udp-counters"; counters: UdpCounters }
   | { type: "iracing-logging"; values: Record<string, unknown>; frameTimeMs: number }
   | { type: "iracing-identity"; identity: Pick<IRacingSessionSnapshot, "carId" | "carName" | "trackId" | "trackName"> }
@@ -111,7 +113,6 @@ export type MainToWorker =
   | CallRequest<LiveWorkerCalls>
   | { type: "relay-ack"; demand: RelayDemand }
   | { type: "settings-saved" }
-  | { type: "active-experiment"; id: number | null }
   | { type: "live-issues"; enabled: boolean }
   /** Direct channel to the radio worker; null while there is none. */
   | { type: "radio-port"; port: MessagePort | null }
