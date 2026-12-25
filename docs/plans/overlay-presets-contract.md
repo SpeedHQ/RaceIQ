@@ -6,7 +6,7 @@ Plans: [Backend](overlay-presets-backend-plan.md), [UI](overlay-presets-ui-plan.
 
 ## Outcome
 
-Drivers save the current overlay layout as a named preset per game (for example "Race" and "Practice") and load one later. Presets are separate per game because the useful widgets differ per game. RaceIQ also offers built-in **Race** and **Practice** starter layouts for each game.
+Drivers save the current overlay layout as a named preset per game (for example "Race" and "Practice") and load one later. Presets are separate per game because the useful widgets differ per game. RaceIQ also offers built-in **Race** and **Practice** starter layouts for each game. The Race starter is a fixed layout per game, meant for use with the game's own HUD off: widgets fill the bottom of the screen, and only the proximity track map (just above, left of centre), the radar (screen centre), the AC Evo delta bar and the menu button (top right) sit above it. Both starters include the menu button, whose centred window opens on the fuel calculator.
 
 ## Types
 
@@ -64,6 +64,7 @@ X-Game-Id: f1-2025
 - **Overwrite** stores the current draft layout into the selected user preset, keeping its name.
 - **Delete** removes the selected user preset after confirmation.
 - Starter presets (**Race**, **Practice**) are built on the client for the selected game, use only widgets available for that game, are never stored, and cannot be overwritten or deleted.
+- The **Race** starter is a fixed layout per game, authored for 3840x2160, then scaled and centred on the primary monitor. It is meant for use with the game's own HUD off. A game without a Race layout gets no placements, never another game's layout.
 - The preset game defaults to the active game; with none active, to the first registered game. Never an implicit `fm-2023` fallback.
 
 ## Integration acceptance criteria
@@ -73,4 +74,4 @@ X-Game-Id: f1-2025
 - PC3: a preset survives a backend restart unchanged.
 - PC4: duplicate name, 17th preset, invalid body and missing `X-Game-Id` return the codes above and leave storage unchanged.
 - PC5: deleting a preset removes it from a second open tab without reload.
-- PC6: loading the **Race** or **Practice** starter for a game fills the draft with widgets available for that game only.
+- PC6: loading the **Race** or **Practice** starter for a game fills the draft with widgets available for that game only. The Race starter is that game's fixed layout, authored for 3840x2160 and scaled and centred on the primary monitor, with every widget on screen; it is meant for use with the game's own HUD off.

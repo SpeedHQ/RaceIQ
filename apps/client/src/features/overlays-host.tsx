@@ -6,7 +6,6 @@ import { LapTimeChart } from "@raceiq/client-ui/lap-time-chart";
 import { WeatherIcon } from "@/components/analyse/WeatherWidget";
 import { LiveTrackMap } from "@/components/live-track/LiveTrackMap";
 import { CarDamageDiagram } from "@/components/telemetry/CarDamageDiagram";
-import { WheelCard } from "@/components/telemetry/WheelCard";
 import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { ContextMenu } from "@raceiq/client-ui/DropdownMenu";
@@ -33,7 +32,7 @@ const overlaysHost: OverlaysHost = {
   sampleData: { fakeF1SemanticFixture, fakeGapTrend, fakePit, fakeSectors, fakeSessionLaps },
   Button, Input, Switch, Tabs, TabsContent, TabsList, TabsTrigger,
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, ContextMenu,
-  RaceInfo, CarDamageDiagram, WheelCard, LiveTrackMap, LapTimeChart, WeatherIcon,
+  RaceInfo, CarDamageDiagram, LiveTrackMap, LapTimeChart, WeatherIcon,
   useTelemetryStore, useGameStore, useGameId, useSettings, useSaveSettings,
   useCarName, useTrackName, useTrackBoundaries, useTrackOutline, useSessions, useSessionRecap,
 };
