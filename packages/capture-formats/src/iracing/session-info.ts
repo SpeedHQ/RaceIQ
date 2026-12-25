@@ -362,3 +362,20 @@ export function parseIRacingLiveSessionChannels(
   }
   return result;
 }
+
+/** Every car setup value, keyed `SessionInfo.CarSetup.<path>` like the catalog sources. */
+export function parseIRacingCarSetup(yaml: string): Readonly<Record<string, number | string>> {
+  const values: Record<string, number | string> = {};
+  const parents: { indent: number; key: string }[] = [];
+  for (const line of sectionLines(yaml.split(/\r?\n/), "CarSetup")) {
+    const match = line.trim().match(YAML_FIELD);
+    if (!match) continue;
+    const indent = indentOf(line);
+    while (parents.length > 0 && parents[parents.length - 1].indent >= indent) parents.pop();
+    const key = match[1];
+    const text = unquote(match[2]);
+    if (text === "") parents.push({ indent, key });
+    else values[["SessionInfo.CarSetup", ...parents.map((parent) => parent.key), key].join(".")] = text;
+  }
+  return values;
+}

@@ -16,7 +16,7 @@ import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import { devTelemetryStore } from "../stores/dev-telemetry";
 import { devEventsStore } from "../stores/dev-events";
-import { playProximityBeep, useLiveEngineerStore } from "@raceiq/live-engineer/ui";
+import { isEngineerConversationV1, isEngineerSpeechV1, playProximityBeep, useLiveEngineerStore } from "@raceiq/live-engineer/ui";
 import { isProximityBeepMessageV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
 import { queryKeys } from "./query-keys";
 import { buildWebSocketUrl, type DevWebSocketTarget } from "./websocket-url";
@@ -182,9 +182,12 @@ function applyStrategyMessage(data: Record<string, unknown>): boolean {
 }
 
 /** Returns true when the message was a live-engineer radio message. */
-function applyLiveEngineerMessage(data: Record<string, unknown>): boolean {
+export function applyLiveEngineerMessage(data: Record<string, unknown>): boolean {
   const liveStore = useLiveEngineerStore.getState();
   if (isLiveEngineerVoiceLineMessageV3(data)) liveStore.receiveVoiceLine(data);
+  else if (isEngineerSpeechV1(data)) liveStore.receiveEngineerSpeech(data);
+  else if (isEngineerConversationV1(data)) liveStore.setConversation(data);
+  else if (data.type === "live-engineer-callout-active" && typeof data.active === "boolean") liveStore.setCalloutActive(data.active);
   else if (data.type === "live-engineer-radio-test" && typeof data.volume === "number" && data.volume >= 0 && data.volume <= 1) {
     void queryClient.invalidateQueries({ queryKey: queryKeys.settings });
     liveStore.requestTestLine(data.volume);

@@ -1,5 +1,9 @@
 import { useEffect, useRef } from "react";
-import type { InputLevel, VoiceSession } from "./voice-session";
+
+export interface InputLevel { rms: number; speech: boolean }
+export type InputListener = (level: InputLevel, durationMs: number) => void;
+/** Anything that reports the microphone level once per captured frame. */
+export interface InputLevelSource { subscribeInput(listener: InputListener): () => void }
 
 const BAR_MS = 40;
 const REDUCED_MOTION_BAR_MS = 400;
@@ -34,7 +38,7 @@ function drawBars(canvas: HTMLCanvasElement, bars: InputLevel[]): void {
 }
 
 /** Scrolling microphone level; bars brighten while the driver is speaking. */
-export function VoiceWaveform({ session }: { session: VoiceSession }) {
+export function VoiceWaveform({ source }: { source: InputLevelSource }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -44,7 +48,7 @@ export function VoiceWaveform({ session }: { session: VoiceSession }) {
     let peak: InputLevel = { rms: 0, speech: false };
     let elapsed = 0;
     drawBars(canvas, bars);
-    return session.subscribeInput((level, durationMs) => {
+    return source.subscribeInput((level, durationMs) => {
       peak = { rms: Math.max(peak.rms, level.rms), speech: peak.speech || level.speech };
       elapsed += durationMs;
       if (elapsed < barMs) return;
@@ -53,6 +57,6 @@ export function VoiceWaveform({ session }: { session: VoiceSession }) {
       elapsed = 0;
       drawBars(canvas, bars);
     });
-  }, [session]);
+  }, [source]);
   return <canvas ref={ref} aria-hidden="true" className="h-12 w-full max-w-80 text-app-accent" />;
 }

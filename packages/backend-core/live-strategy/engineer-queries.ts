@@ -1,0 +1,352 @@
+import { IRSDK_FLAGS, isCautionStatus } from "@raceiq/live-engineer-core/race-events/status";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
+import type { GameId } from "@raceiq/shared/games/ids";
+import { cleanLapAverageFromLaps } from "@raceiq/shared/racing/live/clean-lap-average";
+import {
+  ENGINEER_HISTORY_MAX_ROWS,
+  type EngineerBrief, type EngineerFuelStrategy, type EngineerGap, type EngineerPace, type EngineerRaceStatus, type EngineerSectionTime,
+  type EngineerSessionHistory, type EngineerToolArgs, type EngineerToolData, type EngineerToolName, type EngineerToolResult,
+} from "@raceiq/shared/racing/live/engineer-questions";
+import { raceTimeLeftSeconds, raceTotalLaps } from "@raceiq/shared/racing/live/race-time-left";
+import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import type { LiveEngineerSession } from "../telemetry/live-pipeline";
+import type { LiveLapSnapshots } from "../telemetry/pipeline-ports";
+import type { AllTimeBestLap } from "./engineer-all-time-best";
+import { readSessionData } from "./engineer-session-data";
+import { readRaceField, resolveCar, type CarRelation, type RaceCar, type RaceField } from "./gap-lap-history";
+import { matchLiveMarker, type MarkerReferenceLap } from "./input-markers";
+import type { RecordingStart } from "./race-lap-history";
+import { sectionTimesFromTrace, type LapSection, type LapSectionTimes, type SectionLoss } from "./segment-lap-history";
+
+const MAX_FRAME_AGE_MS = 5_000;
+const RECENT_LAPS = 5;
+const BIGGEST_LOSSES = 3;
+const LMU_BLUE_FLAG = 6;
+const F1_SAFETY_CAR: Readonly<Record<number, string>> = { 1: "safety car", 2: "virtual safety car", 3: "formation lap" };
+
+export interface EngineerPlan {
+  sessionId: number;
+  /** Null when the plan has no stop left. */
+  nextStopLap: number | null;
+}
+
+export interface EngineerQueryContext {
+  lastDiscussedCarId: string | null;
+  plan: EngineerPlan | null;
+  /** Null while it loads or when no lap is stored. */
+  allTimeBest: { sessionKey: string; lap: AllTimeBestLap | null } | null;
+}
+
+/** What the main thread needs to pick lap recordings and database rows for the live session. */
+export interface EngineerLapInfo {
+  sessionKey: string;
+  sessionId: number;
+  gameId: GameId;
+  carId: string;
+  trackId: string;
+  trackLengthM: number;
+  currentLap: { lap: number; timeS: number; valid: boolean };
+  recordingStart: RecordingStart | null;
+  snapshots: LiveLapSnapshots;
+}
+
+export type EngineerLiveTool = Exclude<EngineerToolName, "get_car_dynamics" | "get_lap_trace">;
+
+interface LiveView {
+  live: LiveEngineerSession;
+  packet: TelemetryPacket;
+  field: RaceField;
+}
+
+const unavailable = (reason: string): { status: "unavailable"; reason: string } => ({ status: "unavailable", reason });
+const positive = (value: number | null | undefined): number | null => value != null && Number.isFinite(value) && value > 0 ? value : null;
+
+function viewOf(live: LiveEngineerSession | null): LiveView | null {
+  const latest = live?.history.latest;
+  if (!live || !latest || Date.now() - live.packetReceivedAtMs > MAX_FRAME_AGE_MS) return null;
+  return { live, packet: latest.packet, field: readRaceField(latest.packet, latest.nativeValues) };
+}
+
+function sessionKeyOf({ session: { gameId, sessionId, carId, trackId } }: LiveEngineerSession): string {
+  return JSON.stringify([gameId, sessionId, carId, trackId]);
+}
+
+function sessionTypeOf({ f1, iracing, lmu, acc, ams2 }: TelemetryPacket): string | null {
+  const type = f1?.sessionType ?? iracing?.sessionType ?? lmu?.sessionType ?? acc?.acEvo?.sessionType ?? acc?.sessionType ?? ams2?.sessionType;
+  return type && type !== "unknown" ? type : null;
+}
+
+/** Null when the game does not report flags. */
+function flagsOf({ f1, iracing, lmu, acc }: TelemetryPacket): string[] | null {
+  if (f1) {
+    if (f1.flagStatus === undefined && f1.safetyCarStatus === undefined) return null;
+    const safetyCar = F1_SAFETY_CAR[f1.safetyCarStatus ?? 0];
+    const flag = f1.flagStatus && f1.flagStatus !== "none" && f1.flagStatus !== "invalid" ? [f1.flagStatus] : [];
+    return safetyCar ? [...flag, safetyCar] : flag;
+  }
+  if (iracing) {
+    const { sessionFlags } = iracing;
+    if (sessionFlags === undefined) return null;
+    return Object.entries(IRSDK_FLAGS).filter(([, bit]) => (sessionFlags & bit) !== 0).map(([name]) => name.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`));
+  }
+  if (lmu) {
+    if (lmu.yellowFlagState === undefined && lmu.underYellow === undefined && lmu.primaryFlag === undefined) return null;
+    const flags = isCautionStatus("race.yellow-flag-state", lmu.yellowFlagState) ? ["full course yellow"] : lmu.underYellow ? ["yellow"] : [];
+    return lmu.primaryFlag === LMU_BLUE_FLAG ? [...flags, "blue"] : flags;
+  }
+  if (acc?.flagStatus === undefined) return null;
+  return acc.flagStatus === "none" || acc.flagStatus === "unknown" ? [] : [acc.flagStatus];
+}
+
+function statusOf({ live, packet, field }: LiveView): EngineerRaceStatus {
+  return {
+    sessionType: sessionTypeOf(packet),
+    position: field.player?.position ?? positive(packet.RacePosition),
+    classPosition: field.player?.classPosition ?? null,
+    lap: positive(packet.LapNumber),
+    totalLaps: raceTotalLaps(packet),
+    lapsRemaining: field.isRace === false ? null : live.pit?.raceLapsRemaining ?? null,
+    timeRemainingS: raceTimeLeftSeconds(packet),
+    flags: flagsOf(packet) ?? [],
+    inPit: field.playerInPit,
+  };
+}
+
+function raceStatus(view: LiveView): EngineerToolResult<EngineerRaceStatus> {
+  const limitations = flagsOf(view.packet) === null ? ["The game does not report flags."] : [];
+  return { status: "ok", asOfLap: view.packet.LapNumber, limitations, data: statusOf(view) };
+}
+
+const planFor = ({ session }: LiveEngineerSession, plan: EngineerPlan | null): EngineerPlan | null => plan?.sessionId === session.sessionId ? plan : null;
+
+function gapTo({ live, packet, field }: LiveView, car: RaceCar, relation: CarRelation, plan: EngineerPlan | null): { gap: EngineerGap; limitations: string[] } {
+  const remaining = live.pit?.raceLapsRemaining ?? null;
+  const totalLaps = raceTotalLaps(packet) ?? (remaining === null ? null : packet.LapNumber + remaining - 1);
+  const { gapS, bestLapDeltaS, catch: estimate, limitations } = live.history.gaps.report(field, car, relation, { totalLaps, plan: planFor(live, plan) });
+  const { id, name, position, classPosition, lastLapS, bestLapS, inPit, tyreCompound, tyreAgeLaps } = car;
+  return {
+    gap: { carId: id, name, position, classPosition, relation, gapS, bestLapDeltaS, catch: estimate, lastLapS, bestLapS, inPit, tyreCompound, tyreAgeLaps },
+    limitations,
+  };
+}
+
+function gaps(view: LiveView, { target }: EngineerToolArgs["get_gaps"], { lastDiscussedCarId, plan }: EngineerQueryContext): EngineerToolResult<EngineerGap> {
+  const found = resolveCar(view.field, target, lastDiscussedCarId);
+  if (found.status !== "ok") return found;
+  const { gap, limitations } = gapTo(view, found.car, found.relation, plan);
+  return { status: "ok", asOfLap: view.packet.LapNumber, limitations, data: gap };
+}
+
+function pace({ live, packet }: LiveView): EngineerToolResult<EngineerPace> {
+  const timed = live.laps.filter(({ lapTime }) => lapTime > 0);
+  const clean = timed.filter(({ isValid, classification }) => isValid && isPaceLap(classification)).map(({ lapTime }) => lapTime);
+  const bestLapS = positive(packet.BestLap) ?? (clean.length > 0 ? Math.min(...clean) : null);
+  if (timed.length === 0 && bestLapS === null) return unavailable("No lap has been completed yet.");
+  const { sectors } = live;
+  return {
+    status: "ok", asOfLap: packet.LapNumber,
+    limitations: clean.length === 0 ? ["No valid lap at race pace has been recorded yet, so there is no average."] : [],
+    data: {
+      recentLaps: timed.slice(-RECENT_LAPS).map(({ lapNumber, lapTime, isValid }) => ({ lap: lapNumber, timeS: lapTime, valid: isValid })),
+      bestLapS,
+      averageLapS: cleanLapAverageFromLaps(clean),
+      sectors: Array.from({ length: sectors?.sectorCount ?? 0 }, (_, index) => ({
+        sector: index + 1, lastS: positive(sectors!.lastTimes[index]), bestS: positive(sectors!.bestTimes[index]),
+      })),
+    },
+  };
+}
+
+interface ReferenceLap {
+  times: LapSectionTimes;
+  markers: MarkerReferenceLap | null;
+}
+
+function sessionBestReference({ history, markerLap }: LiveEngineerSession): ReferenceLap | null {
+  const times = history.sections.sessionBest;
+  const markers = markerLap("session-best");
+  return times && { times, markers: markers?.lapTimeS === times.lapTimeS ? markers : null };
+}
+
+function allTimeReference(live: LiveEngineerSession, { sectors, trace, ...markers }: AllTimeBestLap): ReferenceLap {
+  const best = sessionBestReference(live);
+  if (best && best.times.lapTimeS <= markers.lapTimeS) return best;
+  const segments = live.history.sections.sections.flatMap(({ segment }) => segment ?? []);
+  const segmentTimes = sectionTimesFromTrace(trace, segments, live.history.reference.getTrackLength());
+  return { times: { lapTimeS: markers.lapTimeS, segmentTimes, sectorTimes: sectors.map((time) => positive(time)) }, markers };
+}
+
+/** How much later the driver brakes for a corner and applies throttle in it, compared with the reference lap. */
+function markerDeltas(live: LiveEngineerSession, { segment }: LapSection, reference: MarkerReferenceLap | null): { brakeLaterM: number | null; throttleLaterM: number | null } {
+  const none = { brakeLaterM: null, throttleLaterM: null };
+  const driven = live.markerLap("last");
+  // The newest markers can come from a lap that was not measured.
+  if (!reference || !driven || driven.lapTimeS !== live.history.sections.laps.at(-1)?.lapTimeS) return none;
+  if (segment?.type !== "corner" || segment.startFrac > segment.endFrac) return none;
+  const trackLengthM = live.history.reference.getTrackLength();
+  const corners = live.history.sections.sections.flatMap((other) => other.segment?.type === "corner" ? [other.segment] : []);
+  const approachM = trackLengthM * Math.max(0, ...corners.map(({ endFrac }) => endFrac).filter((end) => end <= segment.startFrac));
+  const nextCornerM = trackLengthM * Math.min(1, ...corners.map(({ startFrac }) => startFrac).filter((start) => start >= segment.endFrac));
+  const brake = reference.brakes.findLast(({ lapDistanceM }) => lapDistanceM >= approachM && lapDistanceM < segment.endFrac * trackLengthM);
+  const throttleFromM = brake?.lapDistanceM ?? segment.startFrac * trackLengthM;
+  const throttle = reference.throttles.find(({ lapDistanceM }) => lapDistanceM >= throttleFromM && lapDistanceM < nextCornerM);
+  const drivenBrake = brake && matchLiveMarker(driven.brakes, brake.lapDistanceM);
+  const drivenThrottle = throttle && matchLiveMarker(driven.throttles, throttle.lapDistanceM);
+  return {
+    brakeLaterM: brake && drivenBrake ? drivenBrake.lapDistanceM - brake.lapDistanceM : null,
+    throttleLaterM: throttle && drivenThrottle ? drivenThrottle.lapDistanceM - throttle.lapDistanceM : null,
+  };
+}
+
+function sectionTimes(
+  { live, packet }: LiveView,
+  { section: wanted, reference: kind }: EngineerToolArgs["get_section_time"],
+  { allTimeBest }: EngineerQueryContext,
+): EngineerToolResult<EngineerSectionTime[]> {
+  const { sections, reference: track } = live.history;
+  let losses: SectionLoss[] | null = null;
+  let section: LapSection | null = null;
+  if (wanted?.trim()) {
+    const trackLengthM = track.getTrackLength();
+    const found = sections.lookup(wanted, live.lapDistanceM === null || trackLengthM <= 0 ? null : live.lapDistanceM / trackLengthM);
+    if (found.status !== "ok") return found;
+    section = found.section;
+  }
+  let reference = sessionBestReference(live);
+  if (kind === "all-time-best") {
+    if (allTimeBest?.sessionKey !== sessionKeyOf(live)) return unavailable("The all-time best lap is still loading.");
+    if (!allTimeBest.lap) return unavailable("No all-time best lap is stored for this car and track.");
+    reference = allTimeReference(live, allTimeBest.lap);
+  }
+  if (sections.laps.length < 2 || !reference) return unavailable("Fewer than two valid laps have section times.");
+  if (section) {
+    const loss = sections.lossIn(section, reference.times);
+    if (!loss) return unavailable(`${section.label} was not timed in enough laps to compare.`);
+    losses = [loss];
+  }
+  losses ??= sections.rankLosses(reference.times).slice(0, BIGGEST_LOSSES);
+  if (losses.length === 0) return unavailable("No section was timed in enough laps to compare.");
+  const data = losses.map(({ section: measured, lapsMeasured, lastS, averageS, referenceS, lossS, spreadS }) => ({
+    section: measured.label, lapsMeasured, lastS, averageS, referenceS, lossS, spreadS, ...markerDeltas(live, measured, reference.markers),
+  }));
+  const hasCause = data.some(({ brakeLaterM, throttleLaterM }) => brakeLaterM !== null || throttleLaterM !== null);
+  return {
+    status: "ok", asOfLap: sections.laps.at(-1)?.lap ?? packet.LapNumber,
+    limitations: hasCause ? [] : ["Braking and throttle points could not be compared, so the cause is not known."],
+    data,
+  };
+}
+
+function fuelStrategy({ live, packet }: LiveView, _args: unknown, context: EngineerQueryContext): EngineerToolResult<EngineerFuelStrategy> {
+  const plan = planFor(live, context.plan);
+  // Games that report a share of the tank store it as 0..1.
+  const isShare = getServerGame(packet.gameId).telemetry.fuel.packetUnit === "fraction";
+  const scale = isShare ? 100 : 1;
+  const perLap = positive(live.pit?.fuelPerLap);
+  const limitations = perLap === null ? ["Fuel use per lap is not known yet."] : [];
+  if (!plan) limitations.push("No race plan is active.");
+  else if (plan.nextStopLap === null) limitations.push("The race plan has no stop left.");
+  return {
+    status: "ok", asOfLap: packet.LapNumber, limitations,
+    data: {
+      fuel: Number.isFinite(packet.Fuel) ? packet.Fuel * scale : null,
+      fuelUnit: isShare ? "%" : "L",
+      fuelPerLap: perLap === null ? null : perLap * scale,
+      lapsOfFuelLeft: perLap === null ? null : live.pit?.fuelLapsRemaining ?? null,
+      nextStopLap: plan?.nextStopLap ?? null,
+    },
+  };
+}
+
+export function joinedLateNote(start: RecordingStart | null): string[] {
+  return start?.joinedMidSession ? [`Recording joined during lap ${start.lap}, so anything earlier is missing.`] : [];
+}
+
+/** Keeps the newest rows of the asked laps. */
+export function historyResult(
+  kind: EngineerSessionHistory["kind"], rows: EngineerSessionHistory["rows"], asOfLap: number, limitations: string[],
+): EngineerToolResult<EngineerSessionHistory> {
+  const trimmed = rows.length > ENGINEER_HISTORY_MAX_ROWS ? [`Only the newest ${ENGINEER_HISTORY_MAX_ROWS} of ${rows.length} rows are shown.`] : [];
+  return { status: "ok", asOfLap, limitations: [...limitations, ...trimmed], data: { kind, rows: rows.slice(-ENGINEER_HISTORY_MAX_ROWS) } };
+}
+
+export function isLapAsked(lap: number, { fromLap = -Infinity, toLap = Infinity }: { fromLap?: number; toLap?: number }): boolean {
+  return lap >= fromLap && lap <= toLap;
+}
+
+const PRIVATE_PAYLOAD = /(driver|user|car|team|club)id$|index$/i;
+
+function sessionHistory({ live, packet, field }: LiveView, args: EngineerToolArgs["get_session_history"], { lastDiscussedCarId }: EngineerQueryContext): EngineerToolResult<EngineerSessionHistory> {
+  const { race } = live.history;
+  let carId: string | null = null;
+  if (args.target?.trim()) {
+    const found = resolveCar(field, args.target, lastDiscussedCarId);
+    if (found.status !== "ok") return found;
+    carId = found.car.id;
+  }
+  const limitations = joinedLateNote(race.recordingStart);
+  if (args.kind === "events") {
+    if (!live.recordsEvents) return unavailable("Race events are not recorded for this game.");
+    // LMU events name the vehicle without the count of its reuses.
+    const carOf = (subjectId: string): RaceCar | undefined => field.cars.find(({ id }) => id === subjectId || id.startsWith(`${subjectId}/`));
+    const rows = race.events
+      .filter(({ lap, subjectId }) => isLapAsked(lap, args) && (carId === null || (subjectId !== null && (subjectId === carId || carOf(subjectId)?.id === carId))))
+      .map(({ lap, sessionTimeMs, family, eventKey, subjectId, payload }) => ({
+        ...Object.fromEntries(Object.entries(payload).filter(([key]) => !PRIVATE_PAYLOAD.test(key)).map(([key, value]) => [key, Array.isArray(value) ? value.join(", ") : value as string | number | boolean | null])),
+        lap, sessionTimeS: sessionTimeMs / 1000, family, event: eventKey,
+        car: subjectId === null ? null : race.nameOf(subjectId) ?? carOf(subjectId)?.name ?? null,
+      }));
+    return historyResult("events", rows, packet.LapNumber, limitations);
+  }
+  const rows = race.laps.filter(({ lap }) => isLapAsked(lap, args)).flatMap(({ lap, caution, cars }) => {
+    const car = cars.find((entry) => carId === null ? entry.isPlayer : entry.carId === carId);
+    return car ? [{ lap, car: race.nameOf(car.carId), position: car.position, classPosition: car.classPosition, inPit: car.inPit, pitted: car.pitted, caution }] : [];
+  });
+  if (rows.length === 0) return unavailable("No finished lap has a recorded position for that.");
+  return historyResult("positions", rows, packet.LapNumber, limitations);
+}
+
+const HANDLERS: { [Name in EngineerLiveTool]: (view: LiveView, args: EngineerToolArgs[Name], context: EngineerQueryContext) => EngineerToolResult<EngineerToolData[Name]> } = {
+  get_race_status: raceStatus,
+  get_gaps: gaps,
+  get_pace: pace,
+  get_section_time: sectionTimes,
+  get_fuel_strategy: fuelStrategy,
+  get_session_data: ({ live }, args, { lastDiscussedCarId }) => readSessionData({ packet: live.history.latest!.packet, nativeValues: live.history.latest!.readAllNativeValues() }, args, lastDiscussedCarId),
+  get_session_history: sessionHistory,
+};
+
+/** Answers from the pipeline's memory alone; laps and stints are database rows and belong to the main thread. */
+export function answerEngineerQuery<Name extends EngineerLiveTool>(
+  live: LiveEngineerSession | null, tool: Name, args: EngineerToolArgs[Name], context: EngineerQueryContext,
+): EngineerToolResult<EngineerToolData[Name]> {
+  const view = viewOf(live);
+  return view ? HANDLERS[tool](view, args, context) : unavailable("There is no live session.");
+}
+
+export function readEngineerBrief(live: LiveEngineerSession | null, plan: EngineerPlan | null): EngineerBrief | null {
+  const view = viewOf(live);
+  if (!view) return null;
+  const neighbour = (target: "next" | "behind"): EngineerGap | null => {
+    const found = resolveCar(view.field, target);
+    return found.status === "ok" ? gapTo(view, found.car, found.relation, plan).gap : null;
+  };
+  return {
+    sessionKey: sessionKeyOf(view.live), status: statusOf(view), ahead: neighbour("next"), behind: neighbour("behind"),
+    sections: view.live.history.sections.sections.map(({ label }) => label),
+  };
+}
+
+export function readEngineerLapInfo(live: LiveEngineerSession | null): EngineerLapInfo | null {
+  const view = viewOf(live);
+  if (!view) return null;
+  const { session: { sessionId, gameId, carId, trackId }, history, lapIsValid, lapSnapshots } = view.live;
+  return {
+    sessionKey: sessionKeyOf(view.live), sessionId, gameId, carId, trackId,
+    trackLengthM: history.reference.getTrackLength(),
+    currentLap: { lap: view.packet.LapNumber, timeS: view.packet.CurrentLap, valid: lapIsValid },
+    recordingStart: history.race.recordingStart,
+    snapshots: lapSnapshots,
+  };
+}

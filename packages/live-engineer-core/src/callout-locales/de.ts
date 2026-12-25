@@ -65,6 +65,17 @@ export const de: CalloutLocale = {
   },
   radioCheck: "Funkcheck.",
   greeting: ["Hey, hier ist dein Ingenieur. Ich bin per Funk für dich da. Los geht's auf die Strecke.", "Funk ist live, ich bin bei dir. Auf ein gutes Rennen."],
+  engineerQuestion: {
+    checking: ["Ich schaue nach.", "Lass mich kurz nachsehen.", "Moment, ich prüfe das."],
+    failures: {
+      "no-live-session": "Ich habe gerade keine Live-Daten.",
+      "missing-provider": "Ich brauche zuerst ein KI-Modell. Wähl eins in den Einstellungen aus.",
+      "provider-failed": "Sorry, ich habe keine Antwort bekommen. Frag mich noch mal.",
+      timeout: "Das hat zu lange gedauert. Frag mich noch mal.",
+      cancelled: "Okay, vergiss es.",
+      "session-changed": "Die Session hat gewechselt. Frag mich noch mal.",
+    },
+  },
   previewLines: {
     "tires-cold": "Die Reifen sind kalt.",
     "tires-optimal": "Die Reifen sind im optimalen Bereich.",

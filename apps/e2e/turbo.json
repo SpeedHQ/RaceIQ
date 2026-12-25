@@ -134,7 +134,8 @@
         "$TURBO_ROOT$/apps/client/messages/**",
         "$TURBO_ROOT$/packages/assistant-ui/{ui,contracts}/**",
         "$TURBO_ROOT$/packages/sessions-page/{ui,contracts}/**",
-        "$TURBO_ROOT$/packages/settings/{ui,contracts}/**"
+        "$TURBO_ROOT$/packages/settings/{ui,contracts}/**",
+        "$TURBO_ROOT$/packages/voice-input/src/**"
       ]
     },
     "browser:area-replay:impact": {
@@ -286,6 +287,8 @@
         "@raceiq/tooling-data#transit"
       ],
       "inputs": [
+        "support/fake-model.ts",
+        "support/race-engineer/**",
         "tests/seeded/live/**",
         "tests/seeded/raw/**",
         "tests/seeded/dash/**",

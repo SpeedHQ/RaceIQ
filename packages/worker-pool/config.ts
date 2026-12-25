@@ -1,15 +1,18 @@
 import { availableParallelism } from "node:os";
 
-export type WorkerJobType = "scene-asset" | "lap-replay" | "line-spread" | "ai-coaching" | "lap-evidence" | "racing-line" | "driver-profile";
+export type WorkerJobType = "scene-asset" | "lap-replay" | "line-spread" | "ai-coaching" | "lap-evidence" | "racing-line" | "driver-profile" | "engineer-query";
 
 export interface WorkerJobTypeConfig {
   /** Lower numbers start first. */
   readonly priority: 0 | 1 | 2;
   readonly max: number;
   readonly whileRecording: "run" | "reject";
+  /** Replaces the pool's job timeout for this type. */
+  readonly timeoutMs?: number;
 }
 
 export const WORKER_JOB_TYPES: Readonly<Record<WorkerJobType, WorkerJobTypeConfig>> = {
+  "engineer-query": { priority: 0, max: 1, whileRecording: "run", timeoutMs: 3_000 },
   "scene-asset": { priority: 0, max: 4, whileRecording: "run" },
   "lap-replay": { priority: 0, max: 3, whileRecording: "run" },
   "line-spread": { priority: 0, max: 3, whileRecording: "run" },

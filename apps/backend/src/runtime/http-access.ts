@@ -286,7 +286,14 @@ export async function createHttpAccess(env: NodeJS.ProcessEnv = process.env, aut
     sharedAuthorizationCache.set(request, pending);
     return pending;
   }
-  return { hostname, hosts, port, authorize, allowsOrigin, usesSessions: !!auth };
+  /** Public overlay reads pass `authorize` without a sign-in, so data that needs one asks here. */
+  async function isSignedIn(request: Request): Promise<boolean> {
+    if (!auth) return !password || !passwordDenial(request);
+    const status = await auth.status(request);
+    return !status.pending && (!status.protected || status.authenticated);
+  }
+
+  return { hostname, hosts, port, authorize, isSignedIn, allowsOrigin, usesSessions: !!auth };
 }
 
 export interface HttpAccess {
@@ -294,6 +301,7 @@ export interface HttpAccess {
   hosts: string[];
   port: number;
   authorize(request: Request): Promise<Response | undefined>;
+  isSignedIn(request: Request): Promise<boolean>;
   allowsOrigin(origin: string, request: Request): boolean;
   usesSessions: boolean;
 }

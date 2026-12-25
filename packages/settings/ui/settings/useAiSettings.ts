@@ -3,7 +3,7 @@ import { useSettingsHost } from "../host";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AiAnalysisState, AiAutoTuneState, AiChatState, AiDriverProfileState, ProviderSetupState } from "./ai-state";
-import { PROVIDER_KEY_LABELS, PROVIDER_KEY_MAP } from "./ai-state";
+import { PROVIDER_KEY_LABELS, PROVIDER_KEY_MAP, providerKeyStatus } from "./ai-state";
 import { isAiProvider, useAiModelData } from "./useAiModelData";
 import { modelsOrFallback } from "./recommended-model";
 import type { OpenAiReasoningLevel } from "@raceiq/shared/integrations/ai/openai-reasoning";
@@ -182,13 +182,7 @@ export function useAiSettings(): AiSettingsState {
   ]);
 
   const selectedProviders = Array.from(new Set([provider, chatProvider, autoTuneProvider, driverProfileProvider].filter(isAiProvider)));
-  const keyStatus: Record<string, boolean> = {
-    gemini: !!displaySettings.geminiApiKeySet,
-    openai: !!displaySettings.openaiApiKeySet,
-    anthropic: !!displaySettings.anthropicApiKeySet,
-    deepseek: !!displaySettings.deepseekApiKeySet,
-    "openai-compatible": !!displaySettings.openaiCompatibleApiKeySet,
-  };
+  const keyStatus = providerKeyStatus(displaySettings);
   const updateKeyStatusInSettingsCache = (providerKeyId: string, isSet: boolean) => {
     qc.setQueryData(["settings"], (prev: unknown) => {
       if (!prev || typeof prev !== "object") return prev;

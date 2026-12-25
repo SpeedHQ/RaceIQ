@@ -73,6 +73,12 @@ Storage maintenance remains excluded while active or retiring captures drain. Or
 
 Repair does not infer ownership from orphan files, reconstruct unsnapshotted tails, merge sessions, or recover bytes never written. Missing/unsafe/truncated files, incomplete companion evidence, and ownership conflicts remain failures with their files preserved. Referenced recovery snapshots are protected; controlled orphan snapshots become eligible for cleanup once no session references their manifest.
 
+### Reading a lap before it is published
+
+`DirectSessionRecorderAdapter.lapSnapshots()` describes the lap being recorded and the last lap that ended. It only reads state: no flush, wait or lock. `writtenBytes` counts bytes the writer has confirmed, not queued ones. The ended lap stays available until its recording is published. The snapshots are empty before the first lap and after the session ends.
+
+`live-lap-reader.ts` opens the file read-only, reads exactly those bytes and decodes them with the parser state stored at the start of the file. It ignores a partly written last frame, frames before the lap's first own frame, and frames that belong or may belong to the next lap. It returns `unavailable` when the file is missing, or when the game needs a starting parser state and the file has none.
+
 ## Lossless per-lap capture splitting
 
 `@raceiq/capture-formats` owns exact encoded record boundaries and strict decoding. `@raceiq/capture-splitting` owns indexed-window normalization, opaque parser initialization preparation through injected game codecs, sequential artifact writing, and independent conservation verification. Ownership comes only from detector byte offsets/frame counts; lap numbers are labels. A shared boundary frame belongs to the next lap and may appear once as trailing non-owned context in the previous artifact. Source offsets count decompressed encoded bytes; the physical source byte length remains separately recorded.

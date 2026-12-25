@@ -113,6 +113,12 @@ export class PreopenedFileWriter {
   get standbyReady(): boolean { return !!this.standby?.opened; }
   get standbyOpened(): Promise<PreopenedFileInfo> { return this.standbyPromise.then(state => state.info); }
 
+  /** Bytes of an open file that are confirmed written, without queued ones; null once the file is released. */
+  writtenBytes(id: string): number | null {
+    for (const state of this.states) if (state.info.id === id) return state.writtenBytes;
+    return null;
+  }
+
   appendOwned(bytes: Buffer): void {
     if (this.failure !== undefined) throw this.failure;
     if (this.closing) throw new WriterClosed();

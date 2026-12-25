@@ -84,7 +84,7 @@ test.describe("practice overlay widgets", () => {
   // E2 (PW2, UB2): the editor's reference select saves through the real layout API.
   test("E2 editor reference select saves the reference through PUT /api/overlays/layout", async ({ page, request }) => {
     setStoredLayout({ version: 1, unit: "metric", placements: [placement("brakepoints", { reference: "last" })] });
-    await page.route("**/api/overlays/host", (route) => route.fulfill({ json: { state: "stopped", editing: false, monitors: [], hideHotkey: "Alt+1", hideHotkeyRegistered: true } }));
+    await page.route("**/api/overlays/host", (route) => route.fulfill({ json: { state: "stopped", editing: false, monitors: [], hideHotkey: "Alt+1", hideHotkeyRegistered: true, talkKey: null, talkKeyRegistered: null } }));
     await page.goto("/overlays/game", { waitUntil: "domcontentloaded" });
     const editor = page.locator("section").filter({ has: page.getByRole("heading", { name: "Overlay layout", exact: true }) });
     await expect(editor).toBeVisible({ timeout: 30_000 });

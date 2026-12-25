@@ -62,6 +62,17 @@ export const it: CalloutLocale = {
   },
   radioCheck: "Controllo radio.",
   greeting: ["Ehi, sono il tuo ingegnere. Resto in radio con te. Andiamo a correre.", "La radio è attiva, ti sento. Facciamo una bella gara."],
+  engineerQuestion: {
+    checking: ["Controllo.", "Fammi controllare.", "Un attimo, controllo subito."],
+    failures: {
+      "no-live-session": "Al momento non ho dati in diretta.",
+      "missing-provider": "Prima mi serve un modello di IA. Scegline uno nelle impostazioni.",
+      "provider-failed": "Scusa, non sono riuscito ad avere una risposta. Chiedimelo di nuovo.",
+      timeout: "Ci è voluto troppo. Chiedimelo di nuovo.",
+      cancelled: "Ok, lascia stare.",
+      "session-changed": "La sessione è cambiata. Chiedimelo di nuovo.",
+    },
+  },
   previewLines: {
     "tires-cold": "Le gomme sono fredde.",
     "tires-optimal": "Le gomme sono ottimali.",

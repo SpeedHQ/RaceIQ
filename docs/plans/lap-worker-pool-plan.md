@@ -46,6 +46,7 @@ Code constants. Task 1 may change the values.
 
 | Job type | Jobs | Priority | Max at once | While recording |
 |---|---|---|---|---|
+| `engineer-query` | Race Engineer lap trace, car dynamics | 0 | 1 | run |
 | `scene-asset` | Game scene decoders | 0 | 4 | run |
 | `lap-replay` | Aligned lap set, semantic replay | 0 | 3 | run |
 | `line-spread` | Session line spread | 0 | 3 | run |

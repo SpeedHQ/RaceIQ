@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { StreamingSpeechPlayer, useLiveEngineerStore } from "@raceiq/live-engineer/ui";
-import type { VoiceChatModelStatus } from "@raceiq/shared/platform/voice-chat/protocol";
 import { AssistantUiProvider } from "@raceiq/assistant-ui/ui";
 import type { AssistantUiHost } from "@raceiq/assistant-ui/contracts";
 import { AiModelPicker, modelsOrFallback, reasoningLevelLabels, useAiModelData } from "@raceiq/settings/ui";
@@ -15,7 +14,6 @@ import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useSaveSettings, useSettings } from "@/hooks/settings";
-import { buildWebSocketUrl, type DevWebSocketTarget } from "@/hooks/websocket-url";
 import { localizeChatGptRecovery } from "@/lib/chatgpt-recovery";
 import { isAiAnalysisConfigured, isAiChatConfigured, launchAiFeature } from "@/lib/is-ai-configured";
 import { formatBytes } from "@/lib/format-bytes";
@@ -24,23 +22,14 @@ import { authenticatedFetch, client } from "@/lib/rpc";
 import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
 import { uiStore } from "@/stores/ui";
-import voiceWorkletUrl from "./voice-capture.worklet.js?url&no-inline";
-
-declare const __RACEIQ_DEV_WS_TARGET__: DevWebSocketTarget;
-
-async function voiceModel(response: { ok: boolean; status: number; json(): Promise<unknown> }): Promise<VoiceChatModelStatus> {
-  if (!response.ok) throw new Error(`Speech model request failed (${response.status})`);
-  return await response.json() as VoiceChatModelStatus;
-}
+import { isCalloutActive } from "./callout-active";
+import { voiceInputHost } from "./voice-input-host";
 
 const voice: AssistantUiHost["voice"] = {
-  modelStatus: async () => voiceModel(await client.api["voice-chat"].models.$get()),
-  installModel: async () => voiceModel(await client.api["voice-chat"].models.install.$post()),
-  listenUrl: () => buildWebSocketUrl(window.location, import.meta.env.DEV ? __RACEIQ_DEV_WS_TARGET__ : undefined).replace(/\/ws$/, "/api/voice-chat/listen"),
+  ...voiceInputHost,
   synthesize: (text, signal) => client.api["live-engineer"].tts.stream.$post({ json: { text } }, { init: { signal } }),
-  workletUrl: voiceWorkletUrl,
   createPlayer: () => new StreamingSpeechPlayer(),
-  useCalloutActive: () => useLiveEngineerStore((state) => state.playback === "playing" || state.testLinePlaying || !!state.voiceCurrent?.chained),
+  useCalloutActive: () => useLiveEngineerStore(isCalloutActive),
   useRouteKey: () => useRouterState({ select: (state) => state.location.pathname }),
 };
 

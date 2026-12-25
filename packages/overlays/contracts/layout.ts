@@ -200,6 +200,10 @@ export interface OverlayHostStatus {
   hideHotkey: string;
   /** False only while the desktop host reports it could not register `hideHotkey`. */
   hideHotkeyRegistered: boolean;
+  /** Global talk key a listening session currently wants; null when none does. */
+  talkKey: string | null;
+  /** False only while `talkKey` could not be registered; null without a desktop host. */
+  talkKeyRegistered: boolean | null;
 }
 
 const WIDGET_IDS: ReadonlySet<string> = new Set(OVERLAY_WIDGETS);

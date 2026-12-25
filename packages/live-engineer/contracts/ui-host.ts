@@ -2,9 +2,12 @@ import { type LiveEngineerCalloutLanguage, type LiveEngineerCalloutLanguageSetti
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { FlagCalloutMode } from "@raceiq/shared/racing/flag-sector-scope";
 import type { RadioGameCallouts } from "@raceiq/shared/racing/radio-callouts";
-import type { ComponentProps, ComponentType, ReactElement, ReactNode } from "react";
+import type { ComponentProps, ComponentType, MouseEvent, ReactElement, ReactNode } from "react";
 import type { LiveEngineerVoicePackCollection, LiveEngineerVoicePackStatus } from "@raceiq/live-engineer-core/audio-package";
 import type { LiveEngineerEngineStatus } from "@raceiq/live-engineer-core/engine-package";
+import type { AiProvider } from "@raceiq/shared/integrations/ai/providers";
+import type { VoiceChatMode } from "@raceiq/shared/platform/voice-chat/protocol";
+import type { SpeechModelHost, VoiceInputUi } from "@raceiq/voice-input";
 import type { LiveEngineerMessages } from "./ui-messages";
 
 export type { LiveEngineerMessages, ZeroArgMessageKey } from "./ui-messages";
@@ -23,6 +26,12 @@ export interface LiveEngineerDisplaySettings {
   pocketTtsPath: string;
   liveEngineerCalloutLanguage: LiveEngineerCalloutLanguageSetting;
   language?: string;
+  /** Shared with AI Chat. */
+  aiChatVoiceMode: VoiceChatMode;
+  /** Empty uses the AI Chat provider and model. */
+  raceEngineerProvider: AiProvider | "";
+  raceEngineerModel: string;
+  raceEngineerTalkKey: string;
 }
 
 export type LiveEngineerSettingsPatch = Partial<LiveEngineerDisplaySettings>;
@@ -39,10 +48,11 @@ export interface LiveEngineerSearchSelectProps {
 
 export interface LiveEngineerButtonProps {
   type?: "button" | "submit" | "reset";
-  size?: "sm" | "icon-lg";
-  variant?: "outline" | "app-outline" | "destructive";
+  size?: "sm" | "icon-lg" | "app-sm" | "app-md";
+  variant?: "outline" | "app-outline" | "app-primary" | "app-ghost" | "destructive";
   disabled?: boolean;
   onClick?: () => void;
+  onMouseDown?: (event: MouseEvent) => void;
   title?: string;
   "aria-label"?: string;
   children?: ReactNode;
@@ -104,6 +114,48 @@ export interface LiveEngineerVoicesApi {
   remove(voiceId: string): Promise<void>;
 }
 
+export interface LiveEngineerQuestionsApi {
+  /** The answer arrives as conversation state; rejects when the question could not be sent. */
+  ask(text: string): Promise<"accepted" | "no-live-session">;
+  cancel(): Promise<void>;
+  /** Opens the audio stream the server named; rejects on any non-200 or when `signal` aborts. */
+  openSpeech(url: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>>;
+}
+
+export interface LiveEngineerVoiceInputApi extends SpeechModelHost {
+  listenUrl: () => string;
+  workletUrl: string;
+}
+
+export interface LiveEngineerOverlayHostStatus {
+  hideHotkey: string;
+  /** Null without the desktop host; false when the key was refused or is taken by another app. */
+  talkKeyRegistered: boolean | null;
+}
+
+export interface LiveEngineerModelInfo { id: string; name: string }
+
+export interface LiveEngineerModelData {
+  aiProviders?: { id: string; name: string; ready?: boolean }[];
+  aiModels?: Partial<Record<Exclude<AiProvider, "chatgpt-subscription">, LiveEngineerModelInfo[]>> & {
+    "chatgpt-subscription"?: (LiveEngineerModelInfo & { features: string[] })[];
+  };
+  aiModelsFetching: boolean;
+  aiModelsError: boolean;
+  modelsRefreshing: boolean;
+  refreshModels: { mutate: () => void };
+}
+
+/** The AI settings controls, shared with the other AI features. */
+export interface LiveEngineerAiSettings {
+  useKeyStatus: () => Record<string, boolean>;
+  useAiModelData: (providers: AiProvider[], keyStatus: Record<string, boolean>) => LiveEngineerModelData;
+  modelsOrFallback: (provider: string, models: LiveEngineerModelInfo[]) => LiveEngineerModelInfo[];
+  defaultModelForProvider: (provider: string) => string;
+  AiProviderPicker: ComponentType<{ id: string; value: string; onChange: (value: string) => void; providers?: { id: string; name: string }[]; keyStatus: Record<string, boolean>; emptyLabel?: string }>;
+  AiModelPicker: ComponentType<{ id: string; value: string; onChange: (value: string) => void; models: LiveEngineerModelInfo[]; explicit?: boolean; className?: string; fast?: boolean }>;
+}
+
 export interface LiveEngineerSaveSettings {
   mutate(patch: LiveEngineerSettingsPatch, options?: { onError?: () => void; onSuccess?: () => void }): void;
 }
@@ -117,6 +169,12 @@ export interface LiveEngineerHost {
   voices: LiveEngineerVoicesApi;
   /** Asks the server to broadcast the radio-check line to every playback surface at this volume (0..1). */
   testRadioVolume(volume: number): Promise<void>;
+  questions: LiveEngineerQuestionsApi;
+  voiceInput: LiveEngineerVoiceInputApi;
+  voiceInputUi: VoiceInputUi;
+  aiSettings: LiveEngineerAiSettings;
+  useOverlayHostStatus: () => LiveEngineerOverlayHostStatus | undefined;
+  openSettings: (section: "live-engineer") => void;
   Button: ComponentType<LiveEngineerButtonProps>;
   Input: ComponentType<ComponentProps<"input">>;
   SearchSelect: ComponentType<LiveEngineerSearchSelectProps>;

@@ -28,7 +28,7 @@ function setSetting(key: "overlayLayout" | "overlayPresets", value: unknown): vo
   writeFileSync(SETTINGS_PATH, JSON.stringify(settings, null, 2));
 }
 
-const HOST_STOPPED = { state: "stopped", editing: false, monitors: [], hideHotkey: "Alt+1", hideHotkeyRegistered: true };
+const HOST_STOPPED = { state: "stopped", editing: false, monitors: [], hideHotkey: "Alt+1", hideHotkeyRegistered: true, talkKey: null, talkKeyRegistered: null };
 
 function layoutOf(widgets: string[]): StoredLayout {
   return {

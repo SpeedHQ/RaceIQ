@@ -1,8 +1,8 @@
 import type { AssistantRuntime } from "@assistant-ui/react";
+import { isEcho, spokenWords } from "@raceiq/shared/platform/voice-chat/echo";
 import { VOICE_CHAT_MAX_KEY_TERMS, type VoiceChatClientMessage, type VoiceChatMode, type VoiceChatServerMessage } from "@raceiq/shared/platform/voice-chat/protocol";
+import { type Capture, type CaptureFrame, type InputLevel, type InputListener, microphoneError, microphoneSupported, openCapture } from "@raceiq/voice-input";
 import type { AssistantUiSpeechPlayer, AssistantUiVoiceHost } from "../../../contracts";
-import { type Capture, type CaptureFrame, microphoneError, microphoneSupported, openCapture } from "./capture";
-import { isEcho, spokenWords } from "./echo";
 import { SentenceSplitter } from "./sentences";
 import { type SpeechNotice, SpeechQueue } from "./speech-queue";
 import { INITIAL_TURN, reduceTurn, type TurnEffect, type TurnEvent, type TurnState } from "./turn-machine";
@@ -27,9 +27,6 @@ export interface VoiceSnapshot extends TurnState {
   /** Speech is being generated and nothing has been heard yet. */
   preparing: boolean;
 }
-
-export interface InputLevel { rms: number; speech: boolean }
-type InputListener = (level: InputLevel, durationMs: number) => void;
 
 const SILENCE: InputLevel = { rms: 0, speech: false };
 
@@ -215,6 +212,7 @@ export class VoiceSession {
         signal,
         onFrame: (frame) => this.readFrame(frame),
         onEnded: () => this.dispatch({ type: "fail", error: "mic-lost" }),
+        onTaken: () => this.stop(),
       });
       if (signal.aborted) return capture.close();
       this.capture = capture;

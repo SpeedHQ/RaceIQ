@@ -1,9 +1,11 @@
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { EngineerBrief, EngineerToolArgs, EngineerToolData, EngineerToolResult } from "@raceiq/shared/racing/live/engineer-questions";
 import type { StrategyHistoryUpdatedMessage } from "@raceiq/shared/racing/live/strategy";
 import type { PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LiveEngineerDeliveryStatusV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import type { PipelineEvent } from "@raceiq/event-pipeline";
+import type { EngineerLapInfo, EngineerLiveTool, EngineerPlan, EngineerQueryContext } from "@raceiq/backend-core/live-strategy/engineer-queries";
 import type { RemoteLiveState } from "@raceiq/backend-core/telemetry/remote-live-pipeline";
 import type { RacingLineBuildJob } from "@raceiq/backend-core/racing-line/worker";
 import type { LiveTelemetryUpdate } from "@raceiq/backend-core/runtime/websocket-manager";
@@ -52,6 +54,9 @@ export interface LiveWorkerCalls {
   getDebugBuffers(game: NativeGame): Promise<SharedMemoryBuffers | null>;
   startUdp(address: UdpAddress): Promise<number>;
   stopUdp(): Promise<void>;
+  engineerBrief(plan: EngineerPlan | null): Promise<EngineerBrief | null>;
+  engineerQuery(tool: EngineerLiveTool, args: EngineerToolArgs[EngineerLiveTool], context: EngineerQueryContext): Promise<EngineerToolResult<EngineerToolData[EngineerLiveTool]>>;
+  engineerLapInfo(): Promise<EngineerLapInfo | null>;
 }
 
 /** Operations the worker runs on the main thread. */

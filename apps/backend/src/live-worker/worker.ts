@@ -15,6 +15,7 @@ import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-pr
 import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { getCurrentDetectedGame } from "@raceiq/backend-core/games/packet-dispatch";
 import { getRunningGame, setMirroredRunningGame } from "@raceiq/backend-core/games/running-game";
+import { answerEngineerQuery, readEngineerBrief, readEngineerLapInfo } from "@raceiq/backend-core/live-strategy/engineer-queries";
 import { registerTrackSegmentsResolver } from "@raceiq/backend-core/live-strategy/segment-tracker";
 import { setRacingLineBuildRunner } from "@raceiq/backend-core/racing-line/worker";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
@@ -22,7 +23,7 @@ import { awaitSessionCaptureClosed } from "@raceiq/backend-core/session-capture/
 import { setParentMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
 import {
   clearStrategyHistory, failOverflowedRecording, flushSessionRecorder, flushSessionRecorderBuffer, handleLiveEngineerMessage,
-  livePipelineState, previewLivePacket, recoverDeletedSessions, setLiveIssuesEnabled, setSessionResultFinalizer, stopMaintenanceTasks,
+  liveEngineerSession, livePipelineState, previewLivePacket, recoverDeletedSessions, setLiveIssuesEnabled, setSessionResultFinalizer, stopMaintenanceTasks,
 } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { subscribe as subscribePipelineEvents } from "@raceiq/event-pipeline";
 import { getActiveStrategySessionId, publishStrategyChanges, subscribeStrategyHistory } from "@raceiq/race-strategy-core/server";
@@ -211,6 +212,9 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
       return startUdp(address);
     },
     stopUdp,
+    engineerBrief: async (plan) => readEngineerBrief(liveEngineerSession(), plan),
+    engineerQuery: async (tool, args, context) => answerEngineerQuery(liveEngineerSession(), tool, args as never, context),
+    engineerLapInfo: async () => readEngineerLapInfo(liveEngineerSession()),
   };
 
   const start = async (): Promise<void> => {

@@ -1,10 +1,19 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { Headphones } from "lucide-react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Headphones, Mic } from "lucide-react";
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, useMessages } from "../bindings";
+import { useLiveEngineerHost } from "../host";
+import { AskEngineerPanel } from "./AskEngineerPanel";
+import { voiceStatusKey } from "./EngineerVoiceControls";
 import { RadioModal } from "./RadioModal";
+import { useEngineerVoice } from "./useEngineerVoice";
 
 export function RadioDock({ children }: { children?: ReactNode }) {
   const m = useMessages();
+  const { openSettings } = useLiveEngineerHost();
+  const voice = useEngineerVoice();
+  const [open, setOpen] = useState(false);
+  const voiceStatus = voiceStatusKey(voice.snapshot);
+  const label = voiceStatus ? `${m.label_radio()}: ${m[voiceStatus]()}` : m.label_radio();
   const dockRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const dock = dockRef.current;
@@ -19,10 +28,14 @@ export function RadioDock({ children }: { children?: ReactNode }) {
   return <>
     <div ref={dockRef} className="fixed right-4 bottom-4 z-50 flex flex-col items-end gap-2">
       {children}
-      <Dialog>
-        <DialogTrigger render={<Button type="button" size="icon-lg" variant="app-outline" aria-label={m.label_radio()} title={m.label_radio()} />}><Headphones aria-hidden="true" /></DialogTrigger>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <div className="flex items-center gap-2">
+          {voiceStatus && <span aria-hidden="true" className="rounded border border-app-border bg-app-surface px-2 py-1 text-xs text-app-text">{m[voiceStatus]()}</span>}
+          <DialogTrigger render={<Button type="button" size="icon-lg" variant="app-outline" aria-label={label} title={label} />}>{voiceStatus ? <Mic aria-hidden="true" /> : <Headphones aria-hidden="true" />}</DialogTrigger>
+        </div>
         <DialogContent size="sm">
           <DialogHeader><DialogTitle>{m.label_radio()}</DialogTitle><DialogDescription>{m.settings_radio_desc()}</DialogDescription></DialogHeader>
+          <AskEngineerPanel voice={voice} onOpenSettings={() => { setOpen(false); openSettings("live-engineer"); }} />
           <RadioModal />
         </DialogContent>
       </Dialog>

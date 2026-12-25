@@ -1,0 +1,79 @@
+import { RequestContext } from "@mastra/core/request-context";
+import { APICallError } from "ai";
+import { resolveAi, selectedAiSettings } from "@raceiq/assistant/ai/ai-runtime";
+import { buildEngineerStreamOptions } from "@raceiq/assistant/ai/chat-stream-options";
+import { createModelContext } from "@raceiq/assistant/ai/model-provider";
+import { AiProviderError, type AiProviderErrorCode } from "@raceiq/assistant/ai/provider-error";
+import { liveRaceEngineerPrepareStep } from "@raceiq/assistant/mastra/agents/live-race-engineer";
+import { ENGINEER_TURN_KEY, type EngineerTurn } from "@raceiq/assistant/mastra/tools/race-engineer-live";
+import { loadSettings, type AppSettings } from "@raceiq/runtime-config/settings";
+import type { EngineerAskError } from "@raceiq/shared/racing/live/engineer-questions";
+import { liveRaceEngineerAgent } from "../ai/agents";
+
+export interface EngineerExchange {
+  question: string;
+  answer: string;
+}
+
+export interface EngineerAnswerRequest extends EngineerTurn {
+  questionId: string;
+  text: string;
+  exchanges: readonly EngineerExchange[];
+  /** Aborts at the deadline, on cancellation and once the answer is long enough. */
+  signal: AbortSignal;
+}
+
+export type EngineerAnswerEvent = { type: "text"; text: string } | { type: "tool"; name: string };
+
+export interface EngineerAnswerFailure {
+  code: Extract<EngineerAskError, "missing-provider" | "provider-failed" | "timeout">;
+  retryable: boolean;
+}
+
+const NOT_CONFIGURED: readonly AiProviderErrorCode[] = ["missing-provider", "missing-model", "missing-api-key", "unsupported-provider"];
+
+export function engineerAnswerFailure(error: unknown): EngineerAnswerFailure {
+  if (error instanceof AiProviderError) {
+    if (NOT_CONFIGURED.includes(error.code)) return { code: "missing-provider", retryable: false };
+    return { code: error.code === "timeout" ? "timeout" : "provider-failed", retryable: error.isRetryable };
+  }
+  return { code: "provider-failed", retryable: APICallError.isInstance(error) && error.isRetryable };
+}
+
+export function engineerModelKey(settings: AppSettings = loadSettings()): string {
+  const { provider, model } = selectedAiSettings(settings, "raceEngineer");
+  return `${provider}/${model}`;
+}
+
+/** Streams one answer from the selected Race Engineer model. */
+export async function* answerWithModel(request: EngineerAnswerRequest, settings: AppSettings = loadSettings()): AsyncGenerator<EngineerAnswerEvent> {
+  const { questionId, text, exchanges, signal, ...turn } = request;
+  const ai = await resolveAi("raceEngineer", settings, undefined, (usage) => {
+    if (usage) console.log(`[RaceEngineer] question=${questionId} model=${usage.model} input=${usage.inputTokens} cached=${usage.cachedInputTokens} output=${usage.outputTokens}`);
+  });
+  signal.throwIfAborted();
+  const requestContext = new RequestContext();
+  createModelContext(ai, requestContext);
+  requestContext.set(ENGINEER_TURN_KEY, turn satisfies EngineerTurn);
+  const { reasons, modelSettings, providerOptions } = buildEngineerStreamOptions(ai.provider, ai.model);
+  const messages = [
+    ...exchanges.flatMap(({ question, answer }) => [
+      { role: "user" as const, content: question },
+      { role: "assistant" as const, content: answer },
+    ]),
+    { role: "user" as const, content: text },
+  ];
+  const output = await liveRaceEngineerAgent.stream(messages, {
+    requestContext,
+    abortSignal: signal,
+    modelSettings,
+    providerOptions,
+    prepareStep: liveRaceEngineerPrepareStep(reasons ? modelSettings.maxOutputTokens : undefined),
+  });
+  for await (const chunk of output.fullStream as AsyncIterable<{ type: string; payload?: Record<string, unknown> }>) {
+    const { type, payload } = chunk;
+    if (type === "error") throw payload?.error;
+    if (type === "text-delta" && typeof payload?.text === "string") yield { type: "text", text: payload.text };
+    if (type === "tool-call") yield { type: "tool", name: String(payload?.toolName) };
+  }
+}

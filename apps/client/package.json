@@ -70,6 +70,7 @@
     "@raceiq/setups": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
     "@raceiq/tracks-catalogue": "workspace:*",
+    "@raceiq/voice-input": "workspace:*",
     "@tailwindcss/typography": "^0.5.20",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-query": "^5.108.7",

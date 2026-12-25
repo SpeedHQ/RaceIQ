@@ -172,3 +172,7 @@ apps/backend/test/telemetry/catalog/race-engineer-callout-coverage.test.ts
 apps/backend/test/runtime/live-engineer-websocket.test.ts
 apps/backend/test/live-strategy/racing-line-markers.test.ts
 apps/backend/test/live-strategy/segment-tracker.test.ts
+apps/backend/test/live-strategy/catch-estimate.test.ts
+apps/backend/test/live-strategy/gap-lap-history.test.ts
+apps/backend/test/live-strategy/segment-lap-history.test.ts
+apps/backend/test/live-strategy/engineer-queries.test.ts

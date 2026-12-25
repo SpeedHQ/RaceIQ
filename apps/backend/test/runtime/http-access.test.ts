@@ -289,3 +289,12 @@ describe("HTTP access policy", () => {
     expect((await lan.authorize(new Request(url, { method: "PUT", headers: { origin } })))?.status).toBe(401);
   });
 });
+
+test("overlay reads stay public without counting as signed in", async () => {
+  const access = await createHttpAccess({ SERVER_PASSWORD: "correct horse", SERVER_HOST: "0.0.0.0" });
+  const socket = (headers: Record<string, string> = {}) => new Request("http://race.example/ws", { headers: { host: "race.example", ...headers } });
+  expect(await access.authorize(socket())).toBeUndefined();
+  expect(await access.isSignedIn(socket())).toBe(false);
+  expect(await access.isSignedIn(socket({ authorization: `Basic ${btoa("raceiq:correct horse")}` }))).toBe(true);
+  expect(await (await createHttpAccess({})).isSignedIn(socket())).toBe(true);
+});

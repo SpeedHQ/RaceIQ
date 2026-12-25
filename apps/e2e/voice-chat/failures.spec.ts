@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmdirSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { startFakeModel, type FakeModel, type Reply } from "./support/llm";
+import { startFakeModel, type FakeModel, type Reply } from "../support/fake-model";
 import { openLapChat, openVoicePage, startVoice, typedChatWorks, useModel, voiceBar, type OpenOptions, type VoicePage } from "./support/page";
 import { modelDir } from "./support/paths";
 import { startVoiceServer, type VoiceServer } from "./support/server";

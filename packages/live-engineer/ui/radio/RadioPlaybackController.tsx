@@ -2,11 +2,13 @@ import type { LiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/
 import { renderGreeting, renderRadioCheck } from "@raceiq/live-engineer-core/live-engineer-renderer";
 import { resolveCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import { isRadioEnabledForAnyGame, radioCalloutsForGame, type RadioCalloutSettings } from "@raceiq/shared/racing/radio-callouts";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSettings } from "../bindings";
 import { useLiveEngineerHost } from "../host";
+import { EngineerSpeechSink } from "../audio/engineer-speech-sink";
 import { LiveTtsAudioPlayer } from "../audio/live-tts-player";
 import { LiveTtsPlaybackSession } from "../audio/live-tts-session";
+import { RadioSpeechPlayer } from "../audio/radio-speech-player";
 import { useLiveEngineerStore } from "../store";
 
 function isRadioFamilyEnabled(
@@ -20,13 +22,19 @@ function isRadioFamilyEnabled(
 
 export function RadioPlaybackController() {
   const { displaySettings } = useSettings();
-  const { tts } = useLiveEngineerHost();
+  const { tts, questions } = useLiveEngineerHost();
   const sessionRef = useRef<LiveTtsPlaybackSession | null>(null);
   const line = useLiveEngineerStore((state) => state.voiceCurrent);
   const queuedNext = useLiveEngineerStore((state) => state.voiceQueue.length > 0);
   const testLineRequest = useLiveEngineerStore((state) => state.testLineRequest);
   const greetingRequest = useLiveEngineerStore((state) => state.greetingRequest);
   const enabled = isRadioFamilyEnabled(line, displaySettings);
+  const answersEnabled = isRadioEnabledForAnyGame(displaySettings, "raceEngineer");
+  const [answers] = useState(() => new EngineerSpeechSink({
+    openStream: questions.openSpeech,
+    createPlayer: () => new RadioSpeechPlayer(),
+    report: (status) => useLiveEngineerStore.getState().enqueueControl(status),
+  }));
   const sessionFor = () => sessionRef.current ?? (sessionRef.current = new LiveTtsPlaybackSession(
     new LiveTtsAudioPlayer(),
     {
@@ -40,7 +48,21 @@ export function RadioPlaybackController() {
 
   useEffect(() => {
     sessionRef.current?.setVolume(displaySettings.radioVolume);
-  }, [displaySettings.radioVolume]);
+    answers.setVolume(displaySettings.radioVolume);
+  }, [answers, displaySettings.radioVolume]);
+
+  useEffect(() => answers.setEnabled(answersEnabled), [answers, answersEnabled]);
+
+  // Outside React rendering, so a stop takes effect before the callout that follows it.
+  useEffect(() => {
+    const unsubscribe = useLiveEngineerStore.subscribe((state, previous) => {
+      if (state.engineerSpeech !== previous.engineerSpeech) answers.receive(state.engineerSpeech);
+    });
+    return () => {
+      unsubscribe();
+      answers.dispose();
+    };
+  }, [answers]);
 
   useEffect(() => {
     if (!line) return;

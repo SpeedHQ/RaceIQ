@@ -38,16 +38,16 @@ function harness(overrides: Partial<Pick<OverlayHostChannelDeps, "platform" | "e
   };
 }
 
-const HK = { monitors: [], hideHotkey: "Alt+1", hideHotkeyRegistered: true };
+const HK = { monitors: [], hideHotkey: "Alt+1", hideHotkeyRegistered: true, talkKey: null, talkKeyRegistered: true };
 
 describe("overlay host status", () => {
   test.each([
-    [{ platform: "darwin" }, "platform"],
-    [{ featureEnabled: false }, "feature-disabled"],
-    [{ env: {} }, "no-desktop-host"],
-  ] as const)("unsupported %j -> %s", (override, reason) => {
+    [{ platform: "darwin" }, "platform", null],
+    [{ featureEnabled: false }, "feature-disabled", true],
+    [{ env: {} }, "no-desktop-host", null],
+  ] as const)("unsupported %j -> %s", (override, reason, talkKeyRegistered) => {
     const h = harness(override);
-    expect(h.channel.getStatus()).toEqual({ state: "unsupported", reason, editing: false, ...HK });
+    expect(h.channel.getStatus()).toEqual({ state: "unsupported", reason, editing: false, ...HK, talkKeyRegistered });
     expect(h.channel.start().state).toBe("unsupported");
     expect(h.lines).toHaveLength(0);
     expect(h.channel.setEditing(true)).toBeNull();
@@ -154,12 +154,12 @@ describe("overlay host status", () => {
 
   test("HK1: default status reports Alt+1 registered, also when unsupported", () => {
     expect(harness().channel.getStatus()).toMatchObject(HK);
-    expect(harness({ platform: "darwin" }).channel.getStatus()).toMatchObject(HK);
+    expect(harness({ platform: "darwin" }).channel.getStatus()).toMatchObject({ ...HK, talkKeyRegistered: null });
   });
 
   test("HK2: setHideHotkey persists, broadcasts, re-applies only while active", () => {
     const h = harness();
-    expect(h.channel.setHideHotkey("Ctrl+Shift+H")).toEqual({ state: "stopped", editing: false, monitors: [], hideHotkey: "Ctrl+Shift+H", hideHotkeyRegistered: true });
+    expect(h.channel.setHideHotkey("Ctrl+Shift+H")).toEqual({ state: "stopped", editing: false, ...HK, hideHotkey: "Ctrl+Shift+H" });
     expect(h.broadcasts.at(-1)?.hideHotkey).toBe("Ctrl+Shift+H");
     expect(h.lines).toHaveLength(0);
     h.channel.start();

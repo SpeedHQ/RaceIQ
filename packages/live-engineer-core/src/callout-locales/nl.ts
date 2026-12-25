@@ -60,6 +60,17 @@ export const nl: CalloutLocale = {
   },
   radioCheck: "Radiocheck.",
   greeting: ["Hé, dit is je engineer. Ik ben via de radio bij je. Laten we gaan racen.", "Radio staat aan, ik heb je. Laten we er een goede van maken."],
+  engineerQuestion: {
+    checking: ["Ik kijk even.", "Even checken.", "Momentje, ik check het nu."],
+    failures: {
+      "no-live-session": "Ik heb nu geen livedata.",
+      "missing-provider": "Ik heb eerst een AI-model nodig. Kies er een in de instellingen.",
+      "provider-failed": "Sorry, ik kreeg geen antwoord. Vraag het me nog eens.",
+      timeout: "Dat duurde te lang. Vraag het me nog eens.",
+      cancelled: "Oké, laat maar.",
+      "session-changed": "De sessie is veranderd. Vraag het me nog eens.",
+    },
+  },
   previewLines: {
     "tires-cold": "De banden zijn koud.",
     "tires-optimal": "De banden zijn optimaal.",

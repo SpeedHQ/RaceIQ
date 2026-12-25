@@ -8,8 +8,14 @@ import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useSaveSettings, useSettings } from "@/hooks/settings";
-import { client } from "@/lib/rpc";
+import { useOverlayHost } from "@raceiq/overlays/ui";
+import { AiModelPicker, AiProviderPicker, defaultModelForProvider, modelsOrFallback, providerKeyStatus, useAiModelData } from "@raceiq/settings/ui";
+import { formatBytes } from "@/lib/format-bytes";
+import { authenticatedFetch, client } from "@/lib/rpc";
 import { m } from "@/paraglide/messages";
+import { gameStore } from "@/stores/game";
+import { uiStore } from "@/stores/ui";
+import { voiceInputHost } from "./voice-input-host";
 
 const voicePack: LiveEngineerHost["voicePack"] = {
   async status() {
@@ -98,6 +104,30 @@ const voices: LiveEngineerHost["voices"] = {
   },
 };
 
+const questions: LiveEngineerHost["questions"] = {
+  async ask(text) {
+    const { gameId } = gameStore.get();
+    if (!gameId) return "no-live-session";
+    const response = await client.api["race-engineer"].ask.$post({ json: { text } }, { headers: { "X-Game-Id": gameId } });
+    if (!response.ok) throw new Error(`Race Engineer question failed (${response.status})`);
+    return "accepted";
+  },
+  async cancel() {
+    const response = await client.api["race-engineer"].ask.$delete();
+    if (!response.ok) throw new Error(`Race Engineer cancel failed (${response.status})`);
+  },
+  async openSpeech(url, signal) {
+    const response = await authenticatedFetch(url, { signal });
+    if (!response.ok || !response.body) throw new Error(`Race Engineer speech failed (${response.status})`);
+    return response.body;
+  },
+};
+
+const aiSettings: LiveEngineerHost["aiSettings"] = {
+  useKeyStatus: () => providerKeyStatus(useSettings().displaySettings),
+  useAiModelData, modelsOrFallback, defaultModelForProvider, AiProviderPicker, AiModelPicker,
+};
+
 async function testRadioVolume(volume: number) {
   const response = await client.api["live-engineer"]["radio-test"].$post({ json: { volume } });
   if (!response.ok) throw new Error(`Radio test failed (${response.status})`);
@@ -110,6 +140,12 @@ const liveEngineerHost: LiveEngineerHost = {
   tts,
   voices,
   testRadioVolume,
+  questions,
+  voiceInput: voiceInputHost,
+  voiceInputUi: { m, Button, formatBytes },
+  aiSettings,
+  useOverlayHostStatus: () => useOverlayHost().status,
+  openSettings: uiStore.actions.openSettings,
   Button, Input, SearchSelect, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
   Tabs, TabsContent, TabsList, TabsTrigger,
   useSettings, useSaveSettings,

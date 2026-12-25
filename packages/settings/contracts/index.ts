@@ -44,6 +44,10 @@ export interface DisplaySettings {
   aiChatVoiceMode: VoiceChatMode;
   autoTuneProvider: AiProvider | "";
   autoTuneModel: string;
+  /** Empty uses the AI Chat provider and model. */
+  raceEngineerProvider: AiProvider | "";
+  raceEngineerModel: string;
+  raceEngineerTalkKey: string;
   localEndpoint: string;
   wsRefreshRate: string;
   /** Max 3D Canvas render rate for the analyse wireframe (15–120 fps). */

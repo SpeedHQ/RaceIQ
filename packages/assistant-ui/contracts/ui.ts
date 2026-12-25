@@ -8,7 +8,8 @@ import type { Tooltip as BaseTooltip } from "@base-ui/react/tooltip";
 import type { AiProvider } from "@raceiq/shared/integrations/ai/providers";
 import type { ChatGptPricingSnapshot } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import type { OpenAiReasoningLevel } from "@raceiq/shared/integrations/ai/openai-reasoning";
-import type { VoiceChatMode, VoiceChatModelStatus } from "@raceiq/shared/platform/voice-chat/protocol";
+import type { VoiceChatMode } from "@raceiq/shared/platform/voice-chat/protocol";
+import type { SpeechModelHost } from "@raceiq/voice-input";
 import type { AssistantUiMessages } from "./messages";
 
 /** What a chat is about; decides the empty chat's title and starter questions. */
@@ -28,9 +29,7 @@ export interface AssistantUiSpeechPlayer {
   dispose(): void;
 }
 
-export interface AssistantUiVoiceHost {
-  modelStatus: () => Promise<VoiceChatModelStatus>;
-  installModel: () => Promise<VoiceChatModelStatus>;
+export interface AssistantUiVoiceHost extends SpeechModelHost {
   listenUrl: () => string;
   synthesize: (text: string, signal: AbortSignal) => Promise<Pick<Response, "status" | "ok" | "json" | "body">>;
   workletUrl: string;

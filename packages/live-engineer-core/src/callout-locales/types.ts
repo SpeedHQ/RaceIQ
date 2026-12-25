@@ -1,4 +1,5 @@
 import type { SpotterStateV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
+import type { EngineerAskError } from "@raceiq/shared/racing/live/engineer-questions";
 
 export type RiskyLevel = "medium" | "high";
 
@@ -85,6 +86,7 @@ export interface CalloutLocale {
   previewLines: Readonly<Record<PreviewLineId, string>>;
   radioCheck: string;
   greeting: Variants;
+  engineerQuestion: { checking: Variants; failures: Readonly<Record<EngineerAskError, string>> };
   spotter: Readonly<Record<SpotterStateV1, string>>;
   compose: { joiners: readonly string[]; lowercaseStart: RegExp | null };
   position(value: number): string;

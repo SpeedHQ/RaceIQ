@@ -74,8 +74,8 @@ test("text broadcasts all clients while automatic voice routes to one stable cli
   clients.forEach((client) => manager.addClient(client as never));
   manager.broadcastNotification(raceEngineerCallout);
   manager.broadcastNotification(v3Voice);
-  expect(sent[0]).toHaveLength(2);
-  expect(sent[1]).toHaveLength(1);
+  expect(sent[0]).toHaveLength(3);
+  expect(sent[1]).toHaveLength(2);
 });
 
 test("accepts delivery statuses only in protocol v3", () => {

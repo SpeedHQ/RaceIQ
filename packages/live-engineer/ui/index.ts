@@ -5,6 +5,7 @@ export { RadioPlaybackController } from "./radio/RadioPlaybackController";
 export { LiveEngineerSection } from "./settings/LiveEngineerSection";
 export { LiveEngineerVoiceUpdateCard } from "./settings/LiveEngineerVoiceUpdateCard";
 export { LiveEngineerPackageStep } from "./settings/LiveEngineerPackageStep";
+export { isEngineerConversationV1, isEngineerSpeechV1 } from "./engineer-question-messages";
 export { useLiveEngineerStore } from "./store";
 export { StreamingSpeechPlayer } from "./audio/streaming-speech-player";
 export { useLiveEngineerVoicePackMutation, useLiveEngineerVoicePackOnboarding, useLiveEngineerVoicePackStatus } from "./voice-pack";

@@ -32,7 +32,7 @@ import { clearHttpPort, startHttpServer } from "./http-server";
 import { startNativeSourceSupervisor, type NativeSourceSupervisor } from "./native-sources";
 import { iracingCaptureManager } from "./iracing-capture";
 import { installShutdown } from "./shutdown";
-import { handleOverlayHostMessage, startOverlayHostChannel } from "@raceiq/overlays/server";
+import { handleOverlayHostClosed, handleOverlayHostMessage, startOverlayHostChannel } from "@raceiq/overlays/server";
 import { applyDesktopWindowHostMessage } from "@raceiq/runtime-config/platform/desktop-window";
 import { startStartupWorker, type StartupWorkerHandle } from "./startup-worker";
 import { startMaintenanceJobs, startSyncAndSplitJobs } from "./startup-jobs";
@@ -264,7 +264,10 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   if (desktop) {
     // Unadorned machine-readable stdout, independent of diagnostic log formatting.
     writeStdout(`${JSON.stringify({ type: "raceiq-ready", protocolVersion: 1, url: `http://${desktop.hostname}:${boundHttpPort}`, udpPort, udpListening })}\n`);
-    startDesktopUpdateChannel(() => requestShutdown("SIGTERM"), (message) => {
+    startDesktopUpdateChannel(() => {
+      handleOverlayHostClosed();
+      requestShutdown("SIGTERM");
+    }, (message) => {
       if (!applyDesktopWindowHostMessage(message)) handleOverlayHostMessage(message);
     });
   }

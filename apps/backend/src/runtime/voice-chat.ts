@@ -1,11 +1,14 @@
-import { getLiveEngineerCalloutLanguage } from "@raceiq/runtime-config/settings";
+import { getLiveEngineerCalloutLanguage, loadSettings, subscribeSettingsSaved } from "@raceiq/runtime-config/settings";
+import { setTalkKeyWanted, subscribeTalkKey } from "@raceiq/overlays/server";
 import {
   createListenSocketHandlers,
   createRecognizer,
   createSpeechModelService,
   createVoiceChatModelRoutes,
   defaultSpeechModelRoot,
+  type RaceEngineerListening,
 } from "@raceiq/voice-chat/server";
+import { raceEngineerConversation } from "./race-engineer";
 
 const speechModels = createSpeechModelService({
   root: defaultSpeechModelRoot(),
@@ -15,4 +18,26 @@ const speechModels = createSpeechModelService({
 });
 
 export const voiceChatModelRoutes = createVoiceChatModelRoutes(speechModels);
-export const voiceChatListen = createListenSocketHandlers(createRecognizer({ onFailure: speechModels.repair }), speechModels);
+
+let pushToTalkSessions = 0;
+
+function updateTalkKey() {
+  setTalkKeyWanted(pushToTalkSessions > 0 ? loadSettings().raceEngineerTalkKey || null : null);
+}
+
+const raceEngineerListening: RaceEngineerListening = {
+  heard: (speech) => raceEngineerConversation.hear(speech),
+  subscribeTalkKey,
+  pushToTalkActive(active) {
+    pushToTalkSessions += active ? 1 : -1;
+    updateTalkKey();
+  },
+};
+subscribeSettingsSaved(() => { if (pushToTalkSessions > 0) updateTalkKey(); });
+
+export const voiceChatListen = createListenSocketHandlers(
+  createRecognizer({ onFailure: speechModels.repair }),
+  speechModels,
+  undefined,
+  raceEngineerListening,
+);

@@ -46,6 +46,7 @@ export function clearHttpPort(port: number): void {
 export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
   ...httpAccess,
   authorize: (request) => httpAccess.authorize(request),
+  isSignedIn: (request) => httpAccess.isSignedIn(request),
   allowsOrigin: (origin, request) => httpAccess.allowsOrigin(origin, request),
 } }: HttpServerOptions): Bun.Server<WSData> {
   const listenSockets = new WeakSet<WSData>();
@@ -63,14 +64,17 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
       const url = new URL(req.url);
       if (url.pathname === "/ws") {
         // `/ws` is a public overlay read (PUBLIC_OVERLAY_READS), so open sockets need no session recheck.
-        const upgraded = server.upgrade(req, { data: { createdAt: Date.now(), devTelemetrySubscribed: false, radioSink: url.searchParams.get("radio") === "1" } });
+        const upgraded = server.upgrade(req, { data: {
+          createdAt: Date.now(), devTelemetrySubscribed: false, radioSink: url.searchParams.get("radio") === "1",
+          conversationAccess: await access.isSignedIn(req),
+        } });
         if (upgraded) return undefined as unknown as Response;
       }
 
       if (url.pathname === "/api/voice-chat/listen") {
         const data: WSData = { createdAt: Date.now(), devTelemetrySubscribed: false, radioSink: false };
         listenSockets.add(data);
-        if (server.upgrade(req, { data })) return undefined as unknown as Response;
+        if (withDirectLocalAiAccess(req, () => server.upgrade(req, { data }))) return undefined as unknown as Response;
       }
 
       if (url.pathname.startsWith("/api") || url.pathname.startsWith("/studio-api")) {

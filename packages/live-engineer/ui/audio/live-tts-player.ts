@@ -70,6 +70,23 @@ function speechBounds(buffer: AudioBuffer): { offsetS: number; durationS: number
   return { offsetS, durationS: endS - offsetS };
 }
 
+/** Radio sound: band limit, compression and drive. The returned gain sets the volume. */
+export function createRadioChain(context: AudioContext): GainNode {
+  const input = context.createGain();
+  const highPass = context.createBiquadFilter();
+  const lowPass = context.createBiquadFilter();
+  const compressor = context.createDynamicsCompressor();
+  const makeup = context.createGain();
+  const drive = context.createWaveShaper();
+  highPass.type = "highpass"; highPass.frequency.value = DEFAULT_RADIO_FILTER.lowCutHz;
+  lowPass.type = "lowpass"; lowPass.frequency.value = DEFAULT_RADIO_FILTER.highCutHz;
+  compressor.threshold.value = DEFAULT_RADIO_COMPRESSOR.thresholdDb; compressor.knee.value = 12; compressor.ratio.value = DEFAULT_RADIO_COMPRESSOR.ratio; compressor.attack.value = 0.003; compressor.release.value = 0.12;
+  makeup.gain.value = MAKEUP_GAIN;
+  drive.curve = createDriveCurve(); drive.oversample = "2x";
+  input.connect(highPass); highPass.connect(lowPass); lowPass.connect(compressor); compressor.connect(makeup); makeup.connect(drive); drive.connect(context.destination);
+  return input;
+}
+
 /** Plays synthesized WAV audio through its own copy of the Live Engineer radio chain. */
 export class LiveTtsAudioPlayer implements LiveTtsAudioPort {
   private readonly context: AudioContext;
@@ -82,18 +99,7 @@ export class LiveTtsAudioPlayer implements LiveTtsAudioPort {
 
   constructor(audioContext?: AudioContext) {
     this.context = audioContext ?? new AudioContext();
-    this.gainNode = this.context.createGain();
-    const highPass = this.context.createBiquadFilter();
-    const lowPass = this.context.createBiquadFilter();
-    const compressor = this.context.createDynamicsCompressor();
-    const makeup = this.context.createGain();
-    const drive = this.context.createWaveShaper();
-    highPass.type = "highpass"; highPass.frequency.value = DEFAULT_RADIO_FILTER.lowCutHz;
-    lowPass.type = "lowpass"; lowPass.frequency.value = DEFAULT_RADIO_FILTER.highCutHz;
-    compressor.threshold.value = DEFAULT_RADIO_COMPRESSOR.thresholdDb; compressor.knee.value = 12; compressor.ratio.value = DEFAULT_RADIO_COMPRESSOR.ratio; compressor.attack.value = 0.003; compressor.release.value = 0.12;
-    makeup.gain.value = MAKEUP_GAIN;
-    drive.curve = createDriveCurve(); drive.oversample = "2x";
-    this.gainNode.connect(highPass); highPass.connect(lowPass); lowPass.connect(compressor); compressor.connect(makeup); makeup.connect(drive); drive.connect(this.context.destination);
+    this.gainNode = createRadioChain(this.context);
     this.setVolume(0.8);
   }
 

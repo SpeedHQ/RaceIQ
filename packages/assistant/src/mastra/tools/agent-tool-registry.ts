@@ -10,6 +10,7 @@ import { listSessionLapsTool } from "./session-laps";
 import { getTrackGuideTool, listTrackGuidesTool } from "./track-guide";
 import { lapEvidenceTools, reportWindowsTool } from "./lap-evidence";
 import { lapScopeGameId } from "./lap-scope";
+import { raceEngineerLiveTools } from "./race-engineer-live";
 
 type NamedTools<K extends string> = Record<K, ToolSet[string]>;
 type SessionReadToolKey = "listLapsTool" | "getLapDetailTool" | "getSetupIssuesTool" | "compareLapsTool";
@@ -120,4 +121,5 @@ export const agentToolRegistry = {
     };
   },
   driverProfiler: lapEvidenceTools,
+  liveRaceEngineer: raceEngineerLiveTools,
 };

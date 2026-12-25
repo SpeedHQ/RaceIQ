@@ -16,3 +16,4 @@ packages/overlays/test/unit/overlay-widgets/track-map.test.ts
 packages/overlays/test/unit/overlay-widgets/widget-format.test.ts
 packages/overlays/test/unit/streaming-config.test.ts
 packages/overlays/test/unit/streaming-data.test.ts
+packages/overlays/test/unit/talk-key.test.ts

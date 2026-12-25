@@ -11,7 +11,7 @@ import { runtime } from "@raceiq/e2e-support/config/runtime";
  */
 
 const SETTINGS_PATH = resolve(runtime.seeded.dataDir, "settings.json");
-const HOST_BASE = { editing: false, monitors: [], hideHotkey: "Alt+1", hideHotkeyRegistered: true };
+const HOST_BASE = { editing: false, monitors: [], hideHotkey: "Alt+1", hideHotkeyRegistered: true, talkKey: null, talkKeyRegistered: null };
 const CANVAS = { width: 1600, height: 1000 };
 
 type Stored = { id: string; widget: string; x: number; y: number; width: number; height: number; [key: string]: unknown };

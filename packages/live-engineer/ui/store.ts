@@ -1,12 +1,13 @@
 import type { LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
+import type { EngineerConversationV1, EngineerSpeechStatusV1, EngineerSpeechV1 } from "@raceiq/shared/racing/live/engineer-questions";
 import { create } from "zustand";
 import { LAP_TIME_LEAD_SEGMENT, isRaceEngineerDamageSegment, isRaceEngineerFlagSegment, isRaceEngineerHazardSegment, type LiveEngineerDeliveryStatusV3, type LiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
-type Outbound = LiveEngineerDeliveryStatusV3;
+type Outbound = LiveEngineerDeliveryStatusV3 | EngineerSpeechStatusV1;
 const MAX_OUTBOUND = 64;
 const appended = (outbound: Outbound[], message: Outbound): Outbound[] => [...outbound, message].slice(-MAX_OUTBOUND);
 type ScheduledVoiceLine = LiveEngineerVoiceLineMessageV3 & { playbackDeadlineMs: number; chained?: boolean };
 const failed = (deliveryId: string, reason: "superseded" | "expired"): Outbound => ({ type: "live-engineer-delivery-status", protocolVersion: 3, deliveryId, status: "failed", reason });
-interface LiveEngineerState { voiceCurrent: ScheduledVoiceLine | null; voiceQueue: ScheduledVoiceLine[]; playback: "idle" | "playing" | "failed"; testLinePlaying: boolean; setTestLine: (playing: boolean) => void; outbound: Outbound[]; testLineRequest: { id: number; volume: number } | null; requestTestLine: (volume: number) => void; greetingRequest: { id: number; language: LiveEngineerCalloutLanguage } | null; requestGreeting: (language: LiveEngineerCalloutLanguage) => void; receiveVoiceLine: (line: LiveEngineerVoiceLineMessageV3, currentSessionTimeMs?: number) => void; finishVoiceLine: (deliveryId: string) => void; enqueueControl: (message: Outbound) => void; takeOutbound: () => Outbound | undefined; requeueOutbound: (message: Outbound) => void; resetVoice: () => void; setPlayback: (playback: LiveEngineerState["playback"]) => void; }
+interface LiveEngineerState { voiceCurrent: ScheduledVoiceLine | null; voiceQueue: ScheduledVoiceLine[]; playback: "idle" | "playing" | "failed"; testLinePlaying: boolean; setTestLine: (playing: boolean) => void; calloutActive: boolean; setCalloutActive: (active: boolean) => void; conversation: EngineerConversationV1 | null; setConversation: (conversation: EngineerConversationV1) => void; engineerSpeech: EngineerSpeechV1 | null; receiveEngineerSpeech: (message: EngineerSpeechV1) => void; outbound: Outbound[]; testLineRequest: { id: number; volume: number } | null; requestTestLine: (volume: number) => void; greetingRequest: { id: number; language: LiveEngineerCalloutLanguage } | null; requestGreeting: (language: LiveEngineerCalloutLanguage) => void; receiveVoiceLine: (line: LiveEngineerVoiceLineMessageV3, currentSessionTimeMs?: number) => void; finishVoiceLine: (deliveryId: string) => void; enqueueControl: (message: Outbound) => void; takeOutbound: () => Outbound | undefined; requeueOutbound: (message: Outbound) => void; resetVoice: () => void; setPlayback: (playback: LiveEngineerState["playback"]) => void; }
 type VoiceLine = LiveEngineerVoiceLineMessageV3;
 const hasDamageSegment = (line: VoiceLine): boolean => line.segmentIds.some(isRaceEngineerDamageSegment);
 const isHazardLine = (line: VoiceLine): boolean => line.segmentIds.some(isRaceEngineerHazardSegment);
@@ -73,7 +74,7 @@ function contendForVoice(state: LiveEngineerState, current: ScheduledVoiceLine, 
   return { ...state, outbound: appended(state.outbound, failed(line.deliveryId, "superseded")) };
 }
 
-export const useLiveEngineerStore = create<LiveEngineerState>((set, get) => ({ voiceCurrent: null, voiceQueue: [], playback: "idle", testLinePlaying: false, setTestLine: (testLinePlaying) => set({ testLinePlaying }), outbound: [], testLineRequest: null, greetingRequest: null,
+export const useLiveEngineerStore = create<LiveEngineerState>((set, get) => ({ voiceCurrent: null, voiceQueue: [], playback: "idle", testLinePlaying: false, setTestLine: (testLinePlaying) => set({ testLinePlaying }), calloutActive: false, setCalloutActive: (calloutActive) => set({ calloutActive }), conversation: null, setConversation: (conversation) => set({ conversation }), engineerSpeech: null, receiveEngineerSpeech: (engineerSpeech) => set({ engineerSpeech }), outbound: [], testLineRequest: null, greetingRequest: null,
  requestTestLine: (volume) => set((state) => ({ testLineRequest: { id: (state.testLineRequest?.id ?? 0) + 1, volume } })),
  requestGreeting: (language) => set((state) => ({ greetingRequest: { id: (state.greetingRequest?.id ?? 0) + 1, language } })),
  receiveVoiceLine: (line, currentSessionTimeMs) => set((state) => updateVoiceLine(state, line, voiceLineNow(line, currentSessionTimeMs))),
@@ -90,4 +91,4 @@ export const useLiveEngineerStore = create<LiveEngineerState>((set, get) => ({ v
   if (next) return { ...state, voiceCurrent: { ...next, chained: true }, voiceQueue: remaining, playback: "idle", outbound };
   return { ...state, voiceCurrent: null, voiceQueue: [], playback: "idle", outbound };
  }),
- enqueueControl: (message) => set((state) => ({ outbound: appended(state.outbound, message) })), takeOutbound: () => { const next = get().outbound[0]; if (next) set((s) => ({ outbound: s.outbound.slice(1) })); return next; }, requeueOutbound: (message) => set((s) => ({ outbound: [message, ...s.outbound].slice(0, MAX_OUTBOUND) })), resetVoice: () => set({ voiceCurrent: null, voiceQueue: [], playback: "idle", outbound: [] }), setPlayback: (playback) => set({ playback }) }));
+ enqueueControl: (message) => set((state) => ({ outbound: appended(state.outbound, message) })), takeOutbound: () => { const next = get().outbound[0]; if (next) set((s) => ({ outbound: s.outbound.slice(1) })); return next; }, requeueOutbound: (message) => set((s) => ({ outbound: [message, ...s.outbound].slice(0, MAX_OUTBOUND) })), resetVoice: () => set({ calloutActive: false, conversation: null, engineerSpeech: null, voiceCurrent: null, voiceQueue: [], playback: "idle", outbound: [] }), setPlayback: (playback) => set({ playback }) }));

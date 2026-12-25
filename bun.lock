@@ -125,6 +125,7 @@
         "@raceiq/setups": "workspace:*",
         "@raceiq/telemetry-core": "workspace:*",
         "@raceiq/tracks-catalogue": "workspace:*",
+        "@raceiq/voice-input": "workspace:*",
         "@tailwindcss/typography": "^0.5.20",
         "@tailwindcss/vite": "^4.3.5",
         "@tanstack/react-query": "^5.108.7",
@@ -223,8 +224,14 @@
         "@raceiq/shared": "workspace:*",
       },
       "devDependencies": {
+        "@raceiq/game-ac-evo-metadata": "workspace:*",
         "@raceiq/game-acc-metadata": "workspace:*",
+        "@raceiq/game-ams2-metadata": "workspace:*",
+        "@raceiq/game-f1-2025-metadata": "workspace:*",
         "@raceiq/game-fm-2023-metadata": "workspace:*",
+        "@raceiq/game-gt7-metadata": "workspace:*",
+        "@raceiq/game-iracing-metadata": "workspace:*",
+        "@raceiq/game-lmu-metadata": "workspace:*",
       },
     },
     "packages/assistant": {
@@ -269,6 +276,7 @@
         "@raceiq/lap-replay-contracts": "workspace:*",
         "@raceiq/scene-3d": "workspace:*",
         "@raceiq/shared": "workspace:*",
+        "@raceiq/voice-input": "workspace:*",
         "@tanstack/react-query": "^5.108.7",
         "@tanstack/react-router": "^1.171.0",
         "ai": "7.1.5",
@@ -778,6 +786,7 @@
         "@raceiq/runtime-config": "workspace:*",
         "@raceiq/scene-3d": "workspace:*",
         "@raceiq/shared": "workspace:*",
+        "@raceiq/voice-input": "workspace:*",
         "@tanstack/react-query": "^5.108.7",
         "@tanstack/react-router": "^1.171.0",
         "hono": "5.0.3",
@@ -1270,6 +1279,18 @@
         "effect": "4.2.1",
         "hono": "5.0.3",
         "zod": "^4.6.7",
+      },
+    },
+    "packages/voice-input": {
+      "name": "@raceiq/voice-input",
+      "dependencies": {
+        "@base-ui/react": "^1.9.0",
+        "@raceiq/shared": "workspace:*",
+        "@tanstack/react-query": "^5.108.7",
+        "react": "^19.3.1",
+      },
+      "devDependencies": {
+        "@types/react": "^19.3.4",
       },
     },
     "packages/worker-pool": {
@@ -2064,6 +2085,8 @@
     "@raceiq/tracks-catalogue": ["@raceiq/tracks-catalogue@workspace:packages/tracks-catalogue"],
 
     "@raceiq/voice-chat": ["@raceiq/voice-chat@workspace:packages/voice-chat"],
+
+    "@raceiq/voice-input": ["@raceiq/voice-input@workspace:packages/voice-input"],
 
     "@raceiq/worker-pool": ["@raceiq/worker-pool@workspace:packages/worker-pool"],
 

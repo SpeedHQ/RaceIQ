@@ -2,6 +2,7 @@ import type { OverlayHostMonitor, OverlayHostReason, OverlayHostStatus, OverlayL
 import { writeStdout } from "@raceiq/backend-core/runtime/stdout";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { OVERLAY_EDIT_HOTKEY } from "@raceiq/runtime-config/overlay-hide-hotkey";
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import {
   getOverlayHideHotkey,
@@ -50,7 +51,13 @@ interface OverlayHostChannel {
   setHideHotkey(hotkey: string): OverlayHostStatus;
   /** Releases the hide hotkey while the dashboard records a new one; cleared by stop and setHideHotkey. */
   suspendHideHotkey(suspended: boolean): void;
+  /** The global key to hold for talking, or null to give it back to the game. Independent of overlays running. */
+  setTalkKeyWanted(key: string | null): void;
+  /** Reports each change of the hold; any end of the registration while held reports false. */
+  subscribeTalkKey(listener: (held: boolean) => void): () => void;
   handleMessage(message: unknown): void;
+  /** The desktop host closed its channel; no further messages will arrive. */
+  handleHostClosed(): void;
 }
 
 function unsupportedReason(deps: OverlayHostChannelDeps): OverlayHostReason | null {
@@ -86,12 +93,17 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
   let monitors: OverlayHostMonitor[] = [];
   let cancelTimer: (() => void) | null = null;
   let unsubscribe: (() => void) | null = null;
+  let talkHost = deps.platform === "win32" && deps.env.RACEIQ_DESKTOP_OVERLAYS === "1";
+  let talkKey: string | null = null;
+  let sentTalkKey: string | null = null;
+  let talkKeyRegistered = true;
+  let talkKeyHeld = false;
+  const talkKeyListeners = new Set<(held: boolean) => void>();
 
   const status = (): OverlayHostStatus => {
     const hideHotkey = deps.layoutStore.getHideHotkey();
-    return reason
-      ? { state, reason, editing, monitors, hideHotkey, hideHotkeyRegistered }
-      : { state, editing, monitors, hideHotkey, hideHotkeyRegistered };
+    const common = { editing, monitors, hideHotkey, hideHotkeyRegistered, talkKey, talkKeyRegistered: talkHost ? talkKeyRegistered : null };
+    return reason ? { state, reason, ...common } : { state, ...common };
   };
 
   const clearTimer = () => { cancelTimer?.(); cancelTimer = null; };
@@ -124,6 +136,42 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
     if (running) {
       cancelTimer = deps.setTimer(() => { cancelTimer = null; fail(); }, deps.applyTimeoutMs);
     }
+  };
+
+  const setTalkKeyHeld = (held: boolean) => {
+    if (held === talkKeyHeld) return;
+    talkKeyHeld = held;
+    for (const listener of talkKeyListeners) listener(held);
+  };
+
+  const setTalkKeyRegistered = (registered: boolean) => {
+    if (registered !== talkKeyRegistered) {
+      talkKeyRegistered = registered;
+      deps.broadcast({ type: "overlay-host-status", status: status() });
+    }
+    if (!registered) setTalkKeyHeld(false);
+  };
+
+  /** Sends the wanted key to the host, or none while it conflicts with an overlay hotkey. */
+  const syncTalkKey = () => {
+    if (!talkHost) return;
+    const conflict = talkKey !== null && (talkKey === OVERLAY_EDIT_HOTKEY || talkKey === deps.layoutStore.getHideHotkey());
+    const next = conflict ? null : talkKey;
+    const changed = next !== sentTalkKey;
+    let registered = !conflict;
+    if (changed || (next !== null && !talkKeyRegistered)) {
+      sentTalkKey = next;
+      try {
+        deps.write(`${JSON.stringify({ type: "raceiq-talk-key", protocolVersion: 1, hotkey: next })}\n`);
+      } catch (error) {
+        console.error("[Overlays] Could not send the talk key to the desktop host:", error);
+        sentTalkKey = null;
+        registered = talkKey === null;
+      }
+    }
+    setTalkKeyRegistered(registered);
+    // Last, because a listener may ask for another key.
+    if (changed) setTalkKeyHeld(false);
   };
 
   const active = () => state === "starting" || state === "running";
@@ -181,6 +229,19 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
     deps.broadcast({ type: "overlay-host-status", status: status() });
   };
 
+  const onTalkKey = (message: Record<string, unknown>) => {
+    if (typeof message.held === "boolean" && sentTalkKey !== null && message.hotkey === sentTalkKey) setTalkKeyHeld(message.held);
+  };
+
+  const onTalkKeyRegistered = (message: Record<string, unknown>) => {
+    if (typeof message.registered === "boolean" && sentTalkKey !== null && message.hotkey === sentTalkKey) setTalkKeyRegistered(message.registered);
+  };
+
+  const talkKeyHandlers = new Map<string, (message: Record<string, unknown>) => void>([
+    ["talk-key", onTalkKey],
+    ["talk-key-registered", onTalkKeyRegistered],
+  ]);
+
   const messageHandlers = new Map<string, (message: Record<string, unknown>) => void>([
     ["overlay-applied", onApplied],
     ["overlay-editing", onEditing],
@@ -220,7 +281,10 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
       hideHotkeyRegistered = true;
       hideHotkeySuspended = false;
       deps.broadcast({ type: "overlay-host-status", status: status() });
+      // The host must drop a key from its old use before it registers the key for its new one.
+      if (hotkey === talkKey) syncTalkKey();
       if (active()) emitApply(true);
+      if (hotkey !== talkKey) syncTalkKey();
       return status();
     },
     suspendHideHotkey(suspended) {
@@ -228,9 +292,28 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
       hideHotkeySuspended = suspended;
       if (active()) emitApply(true);
     },
+    setTalkKeyWanted(key) {
+      const next = key || null;
+      const changed = next !== talkKey;
+      talkKey = next;
+      if (changed) deps.broadcast({ type: "overlay-host-status", status: status() });
+      syncTalkKey();
+    },
+    subscribeTalkKey(listener) {
+      talkKeyListeners.add(listener);
+      return () => { talkKeyListeners.delete(listener); };
+    },
     handleMessage(message) {
-      if (!isRecord(message) || typeof message.type !== "string" || state === "unsupported") return;
-      messageHandlers.get(message.type)?.(message);
+      if (!isRecord(message) || typeof message.type !== "string") return;
+      if (talkHost) talkKeyHandlers.get(message.type)?.(message);
+      if (state !== "unsupported") messageHandlers.get(message.type)?.(message);
+    },
+    handleHostClosed() {
+      if (!talkHost) return;
+      talkHost = false;
+      sentTalkKey = null;
+      setTalkKeyHeld(false);
+      deps.broadcast({ type: "overlay-host-status", status: status() });
     },
   };
 }
@@ -263,4 +346,16 @@ export function startOverlayHostChannel(): void {
 
 export function handleOverlayHostMessage(message: unknown): void {
   overlayHostChannel.handleMessage(message);
+}
+
+export function handleOverlayHostClosed(): void {
+  overlayHostChannel.handleHostClosed();
+}
+
+export function setTalkKeyWanted(key: string | null): void {
+  overlayHostChannel.setTalkKeyWanted(key);
+}
+
+export function subscribeTalkKey(listener: (held: boolean) => void): () => void {
+  return overlayHostChannel.subscribeTalkKey(listener);
 }

@@ -103,6 +103,34 @@ Confirmed unresolved coverage gaps live in [Test Coverage Gaps](../../docs/proje
 
 Track catalog checks cover the Debug tab in dev mode and assert its absence in compiled production mode. Cleanup fixtures inspect captures under `<game>/own`; setup deletion teardown removes the setup before deleting its disposable sessions and their laps.
 
+## Race Engineer questions
+
+The scenarios are defined in the [questions contract](../../docs/plans/race-engineer-questions-contract.md#end-to-end-scenarios). `answers` and `callouts` are `tests/seeded/live/race-engineer-*.spec.ts`. They start their own app, send a recorded race to its UDP port and answer with the scripted model in `support/fake-model.ts`, so the tool results in the model's requests are the app's own. Expected values come from the game's bytes in the recording. `voice` is `voice-chat/race-engineer.spec.ts` in the separate voice suite, which installs the speech engine and models on first use:
+
+```bash
+cd apps/e2e && bunx playwright test -c voice-chat.config.ts race-engineer
+```
+
+Unless they start with `packages/`, paths in the last column are under `apps/backend/test/`. Those tests use the real live worker or its query code for situations that these recordings do not contain.
+
+| Scenario | Browser test | Also covered by |
+| --- | --- | --- |
+| S1 | `answers` | `live-engineer/race-engineer-conversation.test.ts` |
+| S2 | `callouts` | `live-engineer/race-engineer-conversation.test.ts` |
+| S3 | `answers` | `live-engineer/race-engineer-conversation.test.ts` |
+| S4 | `answers`; a worker that restarts is not covered here | `live-engineer/race-engineer-{conversation,queries}.test.ts` |
+| S5 | `answers`: sector losses and order | Invalid and pit laps, causes: `live-strategy/{segment-lap-history,engineer-queries}.test.ts` |
+| S6 | `answers`: unknown corner, duplicate name, one lap | Track without corners: `live-strategy/segment-lap-history.test.ts` |
+| S7 | `answers`: dropping back | Other catch states, overtakes: `live-strategy/{catch-estimate,gap-lap-history}.test.ts` |
+| S8 | `answers`: qualifying, no rival data | Leading, classes, pitting target: `live-strategy/gap-lap-history.test.ts` |
+| S9 | `answers`: long and empty answers | Other providers: `live-engineer/race-engineer-conversation.test.ts`. Hostile name: `packages/assistant/test/live-race-engineer.test.ts`. A scripted model cannot prove a refusal |
+| S10 | `answers` | `live-engineer/race-engineer-conversation.test.ts` |
+| S11 | `voice`; the missing speech model is in `answers` | Callout echo: `live-engineer/race-engineer-conversation.test.ts` |
+| S12 | `answers`: F1 and Forza, limits | iRacing, ACC: `live-strategy/engineer-queries.test.ts`. AC Evo, LMU and AMS2 have no question test |
+| S13 | `answers`; joined mid-session in `callouts` | `live-strategy/race-lap-history.test.ts` |
+| S14 | `answers`: unfinished, just started and just ended lap | Unchanged recording, unreadable lap: `session-capture/live-lap-reader.test.ts` |
+| S15 | `answers`: corner, phase and measured range | Patterns, single events, missing slip data: `packages/analysis-core/test/lap-analysis/live-dynamics{,-games}.test.ts` |
+
 ## Data safety and generated output
 
 Launchers create configured E2E data directories and delete only their SQLite database files at startup. They preserve non-database fixture files and do not perform teardown cleanup. Seeded tests share one isolated server per shard; tests that mutate notes, imports, sessions, or settings must restore their own state. CI containers are disposable.
