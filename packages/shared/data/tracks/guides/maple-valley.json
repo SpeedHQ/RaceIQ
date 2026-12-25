@@ -1,40 +1,74 @@
 {
   "id": "maple-valley",
   "locale": "en",
-  "character": "Fictional Forza Motorsport original circuit set in a Vermont valley — a fast, flowing layout with sweeping corners and gentle elevation changes. No community-established corner names exist; downhill sections in particular reward precise braking and turn-in.",
-  "notes": "Community knowledge (no formal, verified corner-name guide available). Character sourced from official Forza track-list description (forza.net) and community track discussion; no individual corner names are community-established, so generic Turn-N labels are used deliberately.",
+  "character": "Original Forza circuit, in the series since the first Forza Motorsport (2005). The 4.8 km Full layout crosses itself in a figure of eight. Long corners dominate: Turns 1, 5, 6 and 9 do most of the turning, with short straights between them.",
+  "sources": "https://forza.net/news/forza-motorsport-20th-anniversary; https://forza.net/news/forza-motorsport-track-list",
+  "notes": "No corner names or driving guide are published, so corners use turn numbers. Directions, angles and distances are measured on the Full layout's bundled centerline. Angles are rounded.",
   "corners": [
     {
       "key": "turn-1",
       "name": "Turn 1",
       "numbers": [1],
-      "type": "medium-speed corner off the front straight",
-      "technique": "Firm braking, late apex",
-      "trap": "Running wide compromises the run into the following section"
+      "type": "long right, more than 230 degrees, the longest corner on the lap",
+      "technique": "One patient arc; wait for the exit before adding throttle",
+      "trap": "Too much speed early in the corner pushes the car wide for a long time"
     },
     {
-      "key": "turn-5",
-      "name": "Turn 5",
-      "numbers": [5],
-      "type": "fast, downhill sweeper",
-      "technique": "Commit through the downhill section with smooth steering; be precise with braking and turn-in on the descent",
-      "trap": "Braking too late on the downhill approach and running wide"
+      "key": "turn-2-3",
+      "name": "Turn 2-3",
+      "numbers": [2, 3],
+      "type": "double left, about 130 degrees in total",
+      "technique": "Link the two; exit onto a short straight",
+      "trap": "Early apex at Turn 2 spoils the line for Turn 3"
+    },
+    {
+      "key": "turn-4",
+      "name": "Turn 4",
+      "numbers": [4],
+      "type": "left bend, about 30 degrees",
+      "technique": "Keep it smooth and stay placed for Turn 5",
+      "trap": "Drifting offline before Turn 5"
+    },
+    {
+      "key": "turn-5-6",
+      "name": "Turn 5-6",
+      "numbers": [5, 6],
+      "type": "long double left, about 300 degrees in total",
+      "technique": "Even speed and small steering changes; save the throttle for the exit of Turn 6",
+      "trap": "Speeding up between the two and running wide in Turn 6"
+    },
+    {
+      "key": "turn-7-8",
+      "name": "Turn 7-8",
+      "numbers": [7, 8],
+      "type": "right-left direction change",
+      "technique": "Smooth and quick; finish placed for Turn 9",
+      "trap": "Over-driving Turn 7 and missing the line for Turn 8"
     },
     {
       "key": "turn-9",
       "name": "Turn 9",
       "numbers": [9],
-      "type": "tight, technical corner in the infield",
-      "technique": "Patient braking, low-speed precision, prioritise a clean exit",
-      "trap": "Carrying too much speed in and running out of track"
+      "type": "long right, about 200 degrees",
+      "technique": "Late apex; hold one arc until the exit opens",
+      "trap": "Early apex runs wide at the exit"
     },
     {
-      "key": "final-corner",
-      "name": "Final Corner",
-      "type": "corner onto the front straight",
-      "technique": "Late apex, clean exit is critical — feeds the front straight",
-      "trap": "Compromised exit costs time down the entire straight"
+      "key": "turn-10",
+      "name": "Turn 10",
+      "numbers": [10],
+      "type": "left, about 50 degrees",
+      "technique": "Clean direction change; full throttle early for the run home",
+      "trap": "Still slowing the car here costs speed to the line"
+    },
+    {
+      "key": "turn-11-13",
+      "name": "Turn 11-13",
+      "numbers": [11, 12, 13],
+      "type": "three right bends of about 40 degrees or less onto the front straight",
+      "technique": "Join them with one smooth line and carry speed",
+      "trap": "A lift or big steering correction costs time down the front straight"
     }
   ],
-  "priorityCorners": ["turn-5","final-corner"]
+  "priorityCorners": ["turn-1", "turn-5-6", "turn-9"]
 }

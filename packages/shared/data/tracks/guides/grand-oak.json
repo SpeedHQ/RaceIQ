@@ -1,39 +1,66 @@
 {
   "id": "grand-oak",
   "locale": "en",
-  "character": "Fictional New Hampshire circuit introduced in Forza Motorsport (2023). A technical, tree-lined layout in the style of classic New England road courses; no individual corners have established community names.",
-  "notes": "Community knowledge (no formal corner-name guide available). Character based on official Forza track-list description; no individual corners have established community names.",
+  "character": "Original Forza circuit, new in Forza Motorsport (2023). A 3.7 km anticlockwise lap of long, linked corners: Turns 2 and 3 run together, and so do Turns 5 to 7. The two back straights, each just under 400 m, make the exits of Turns 3 and 4 count.",
+  "sources": "https://forza.net/news/forza-motorsport-track-list; https://forza.net/news/forza-motorsport-20th-anniversary",
+  "notes": "No corner names or driving guide are published, so corners use turn numbers. Directions, angles and distances are measured on the National layout's bundled centerline. Angles are rounded.",
   "corners": [
     {
       "key": "turn-1",
       "name": "Turn 1",
       "numbers": [1],
-      "type": "medium-speed corner off the front straight",
-      "technique": "Firm braking, late apex",
-      "trap": "Running wide compromises the run into the following section"
+      "type": "left at the end of the front straight, about 85 degrees",
+      "technique": "Brake straight, late apex, stay in place for Turn 2",
+      "trap": "Running wide on exit and starting Turn 2 offline"
+    },
+    {
+      "key": "turn-2",
+      "name": "Turn 2",
+      "numbers": [2],
+      "type": "long right, about 170 degrees, straight into Turn 3",
+      "technique": "Give up some exit speed to be well placed for Turn 3",
+      "trap": "Chasing exit speed that Turn 3 takes away again"
+    },
+    {
+      "key": "turn-3",
+      "name": "Turn 3",
+      "numbers": [3],
+      "type": "long left, more than 210 degrees, onto a back straight",
+      "technique": "Patient through the middle, late apex, then early throttle",
+      "trap": "Apexing too early and waiting on the throttle"
+    },
+    {
+      "key": "turn-4",
+      "name": "Turn 4",
+      "numbers": [4],
+      "type": "left between the two back straights, about 100 degrees",
+      "technique": "Late apex and a clean exit; it feeds the second straight",
+      "trap": "Overshooting the braking point and losing the exit"
     },
     {
       "key": "turn-5",
       "name": "Turn 5",
       "numbers": [5],
-      "type": "fast, tree-lined sweeper",
-      "technique": "Commit with smooth steering, carry speed through the corner",
-      "trap": "Lifting unnecessarily costs momentum through the fast section"
+      "type": "right at the end of the second back straight, about 110 degrees",
+      "technique": "Finish on the side that opens up Turn 6",
+      "trap": "Letting the car run out and pinching the entry to Turn 6"
     },
     {
-      "key": "turn-9",
-      "name": "Turn 9",
-      "type": "tight, technical corner",
-      "technique": "Patient braking, low-speed precision, prioritise a clean exit",
-      "trap": "Carrying too much speed in and running out of track"
+      "key": "turn-6",
+      "name": "Turn 6",
+      "numbers": [6],
+      "type": "long left, about 170 degrees",
+      "technique": "Hold one arc and wait for the exit to open",
+      "trap": "Too much speed early in the corner pushes the car wide"
     },
     {
-      "key": "final-corner",
-      "name": "Final Corner",
-      "type": "corner onto the front straight",
-      "technique": "Late apex, clean exit is critical — feeds the front straight",
-      "trap": "Compromised exit costs time down the entire straight"
+      "key": "turn-7",
+      "name": "Turn 7",
+      "numbers": [7],
+      "type": "left onto the front straight, about 65 degrees",
+      "technique": "Unwind the steering early and get to full throttle",
+      "trap": "Compromised exit costs time down the front straight"
     }
   ],
-  "priorityCorners": ["turn-5","final-corner"]
+  "priorityCorners": ["turn-3", "turn-4", "turn-7"]
 }

@@ -35,7 +35,8 @@ export const KNOWN_ANCHOR_GAPS: Record<string, string[]> = {
   zolder: ["Kanaalbocht"], "lime-rock": ["Righthander (No Name Straight approach)"], "paul-ricard": ["Mistral Straight Chicane"],
   sochi: ["Turn 2", "Turn 3", "Turn 4", "Turn 12-13"], portimao: ["Primeira", "Turn 4", "Torre Vip", "Turn 15"], hanoi: ["Turn 1", "Turn 6-9", "Turn 11"],
 };
-export const FANTASY_SLUGS = new Set(["maple-valley", "fujimi-kaido", "sunset-peninsula", "grand-oak", "hakone", "eaglerock"]);
+/** Fujimi Kaido has no turn data, so its guide describes sections of the road instead. */
+export const UNNUMBERED_ROUTE_SLUGS = new Set(["fujimi-kaido"]);
 /** Published sources give these layouts no agreed turn numbering, so their guides name corners instead. */
 export const UNNUMBERED_LAYOUT_SLUGS = new Set([
   "austin-national",
@@ -68,7 +69,7 @@ export const UNNUMBERED_LAYOUT_SLUGS = new Set([
 export function unanchoredEntries(): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   for (const slug of listTrackGuideSlugs()) {
-    if (FANTASY_SLUGS.has(slug) || UNNUMBERED_LAYOUT_SLUGS.has(slug)) continue;
+    if (UNNUMBERED_ROUTE_SLUGS.has(slug) || UNNUMBERED_LAYOUT_SLUGS.has(slug)) continue;
     const guide = loadTrackGuide(slug);
     if (!guide) continue;
     for (const c of guide.corners) {
