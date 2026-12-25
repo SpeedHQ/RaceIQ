@@ -27,7 +27,7 @@ import { loadMarkerLapOnPool } from "@raceiq/lap-replay/server/marker-lap-job";
 import { buildRacingLineOnPool } from "@raceiq/lap-replay/server/racing-line-job";
 import type { RadioWorkerHost } from "../radio-worker/host";
 import { answerCall, createCaller } from "./calls";
-import type { LiveHostCalls, LiveWorkerCalls, LiveInputs, LiveWorkerData, MainToWorker, NativeGame, SharedMemoryBuffers, WorkerToMain } from "./protocol";
+import type { LiveHostCalls, LiveWorkerCalls, LiveInputs, LiveWorkerData, MainToWorker, NativeGame, RelayDemand, SharedMemoryBuffers, WorkerToMain } from "./protocol";
 
 /** Longer than a pit stop, when Forza sends nothing. */
 const UDP_QUIET_MS = 120_000;
@@ -47,6 +47,15 @@ type PipelineMessageHandlers = { [Type in PipelineMessage["type"]]: (message: Ex
 
 function createLiveWorker(workerData: LiveWorkerData): Worker {
   return new Worker(IS_COMPILED ? "./apps/backend/src/live-worker/entry.ts" : new URL("./entry.ts", import.meta.url), { workerData });
+}
+
+function relayDemand(): RelayDemand {
+  return {
+    devTelemetry: wsManager.wantsDevTelemetry,
+    devState: wsManager.wantsDevState,
+    devEvents: wsManager.wantsDevEvents,
+    lmuContext: wsManager.wantsLmuContext,
+  };
 }
 
 /** Runs one worker until it exits. */
@@ -74,12 +83,14 @@ class LiveWorkerRun implements WorkerRun {
     this.calls = createCaller<LiveWorkerCalls>((request) => this.post(request));
     this.authority = createDatabaseWriteLeaseAuthority((message) => this.post(message), client);
     this.unsubscribes = [
+      wsManager.subscribeDemand(() => this.postDemand()),
       subscribeSettingsSaved(() => this.post({ type: "settings-saved" })),
       subscribeRacePlans((gameId) => this.post({ type: "race-plans", gameId })),
       subscribeStrategyHistory((event) => {
         if (!this.applyingWorkerEvent) this.post({ type: "strategy-history", event });
       }),
     ];
+    this.postDemand();
     setRemoteLivePipeline(this.pipeline);
     setEngineerWorker({
       engineerBrief: (plan) => this.calls.call("engineerBrief", plan),
@@ -114,6 +125,10 @@ class LiveWorkerRun implements WorkerRun {
 
   post(message: MainToWorker): void {
     if (this.alive) this.worker.postMessage(message);
+  }
+
+  private postDemand(): void {
+    this.post({ type: "relay-demand", demand: relayDemand() });
   }
 
   private readonly pipeline: RemoteLivePipeline & { state: RemoteLiveState } = {
@@ -160,10 +175,7 @@ class LiveWorkerRun implements WorkerRun {
       wsManager.recordRemotePackets(message.packets, message.samples);
       if (message.update.schema || message.update.frame) wsManager.publishRemoteTelemetry(message.update);
       if (message.devPacket) wsManager.stageDevTelemetry(message.devPacket);
-      this.post({
-        type: "relay-ack",
-        demand: { devTelemetry: wsManager.wantsDevTelemetry, devState: wsManager.wantsDevState, devEvents: wsManager.wantsDevEvents },
-      });
+      this.post({ type: "relay-ack", demand: relayDemand() });
     },
     "maintenance-lock-release": (message) => this.releaseLock(message.lockId),
     "experiment-run": (message) => { void publishExperimentRun(message.runId, message.kind); },

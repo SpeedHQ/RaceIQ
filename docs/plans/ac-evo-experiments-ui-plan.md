@@ -68,7 +68,7 @@ The [wireframes](ac-evo-experiments.html) use RaceIQ's theme and controls. They 
 | U4 | Interactive overlay widget and menu tab | `packages/overlays/`, `apps/desktop/src-tauri/src/overlay.rs` | B1: shared types | A10, A15, A20 |
 | U5 | Messages, stories, user guide and release notes | `apps/client/messages/`, setup and overlay message contracts, `ExperimentFlow.stories.tsx`, `user-docs/guides/experiments.md`, `UNRELEASED.md` | U1–U4: final English copy | A6 |
 
-- U1 owns `packages/setups/contracts/` and `apps/client/src/features/setups-host.tsx`. U2 and U3 pass their needs to U1.
+- U1 owns `packages/setups/contracts/`. U2 and U3 pass their needs to U1.
 - U1 and U4 can start together with fixtures that match the contract. Fixtures never become production fallbacks.
 - File reading, base64 conversion and validation now live in both `NewExperimentModal` and `ImportSetupFile`. U2 moves them into one helper, which U3 uses.
 - Add every message to all 16 locale files through the `locale-translator` flow.

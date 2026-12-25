@@ -23,6 +23,10 @@
 
 ### Fixes
 
+- Finishing a recording no longer waits on unrelated disks on macOS and Linux.
+- Starting a chart zoom right after closing a dialog no longer gets ignored.
+- Laps saved just before RaceIQ is closed by a crash are no longer deleted at the next start.
+- Le Mans Ultimate: opponent laps no longer become permanently unavailable when their page is open while RaceIQ finishes preparing them on Windows.
 - Live telemetry no longer freezes for up to a second at the start of a session on a track and car you already have laps for.
 - RaceIQ no longer freezes for seconds while it works out line spread, setup evidence or corner coaching, and asking for the same result again is almost instant.
 - RaceIQ on Windows now waits for a previous session that is still closing and then opens, or says what is using the data folder.
@@ -42,9 +46,15 @@
 - Race Engineer in iRacing now calls the final lap when you start it, uses your class position, reads a slow-down penalty correctly instead of as a black flag, and stays quiet about engine warnings in the pits.
 - Race Engineer in iRacing now tells you when the cars ahead and behind are closing or pulling away, and how their pace compares with yours.
 - iRacing laps now use the fuel limit set by the session, and AI analysis reports your real incident count.
+- Assetto Corsa EVO free-roam laps are now compared with the racing line for the route you drove.
+- RaceIQ uses less CPU while you race: in our tests, processing live telemetry took about a fifth of the CPU time in Le Mans Ultimate and half in F1 25 compared with v0.29.0.
+- RaceIQ uses less CPU while idle with a large session library: a repeated background check ran more than 20 times faster with 4,000 sessions.
+- New Assetto Corsa Competizione recordings take less disk space: about 60% less in our test.
+- Starting to record no longer waits for an older recording to finish being split into laps.
 
 ### Internal
 
+- Feature packages now import the controls, stores and API clients they use instead of receiving them from the app, so a change to one feature runs the browser tests of the features that use it.
 - Types and helpers that several features share (settings, track maps, race strategy, feature flags) moved out of the feature packages, so shared client code no longer depends on a feature.
 - Shared controls moved from `apps/client/src/components/ui` to the `@raceiq/client-ui` package, so feature packages can import them directly.
 - `bun run test:smoke` and a new `smoke` CI job check in under a minute that the compiled app starts and that its nine main journeys work, from the setup wizard to export and import.
@@ -57,6 +67,8 @@
 - Running tests or a typecheck beside `bun run dev` no longer stalls the app's requests or reloads the page.
 - `bun run dev:tauri` now uses the worktree's `data/` directory instead of the installed app's, so worktrees no longer break each other's database.
 - The 342 client unit tests now run in CI; nine that had gone out of date are fixed.
+- Race strategy browser tests start fewer servers, and strategy checks that never open a page now run as integration tests.
+- About 180 tests moved from the backend app to the packages they test, including the Race Engineer replays, so changing only the backend app no longer reruns them. Slow integration and browser tests also share imports and replays, with the same checks.
 - A test's folder now decides its suite: `test/unit`, `test/integration` or `test/recording`. The `*-files.txt` lists and the `tooling` suite are gone, and `test:e2e:recordings` is now `test:recording`. Every misfiled test moved to the suite that matches what it does.
 - A unit test that opens a database, server, process or file for writing now fails and names the folder it belongs in.
 - The Le Mans Ultimate and Automobilista 2 tests no longer run twice in CI.

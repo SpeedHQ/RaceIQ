@@ -1,5 +1,9 @@
-import { Badge, Button, Input, useSelectRecordingDirectory } from "../bindings";
-import { useSettingsHost } from "../host";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
+import { m } from "@raceiq/client-platform/messages";
+import { Badge } from "@raceiq/client-ui/badge";
+import { Button } from "@raceiq/client-ui/button";
+import { Input } from "@raceiq/client-ui/input";
+import { useSelectRecordingDirectory } from "../storage/recording-storage";
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -12,7 +16,6 @@ export function GameInstallLocation({ gameId, name, heading, toggle }: {
   heading: ReactNode;
   toggle: ReactNode;
 }) {
-  const { authenticatedFetch, m } = useSettingsHost();
   const queryClient = useQueryClient();
   const queryKey = ["game-install", gameId] as const;
   const endpoint = `/api/replay/game-installs/${gameId}`;

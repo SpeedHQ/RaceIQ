@@ -48,8 +48,8 @@ const app = new Hono()
   .use("/*", async (c, next) => {
     const denied = await httpAccess.authorize(c.req.raw);
     if (denied) return denied;
-    if (httpAccess.usesSessions) c.header("Cache-Control", "no-store");
     await next();
+    if (httpAccess.usesSessions && !c.res.headers.has("Cache-Control")) c.header("Cache-Control", "no-store");
   })
   .use(
     "/*",

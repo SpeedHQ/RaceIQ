@@ -10,7 +10,17 @@ import { planningRate } from "@raceiq/race-strategy-core/contracts/planning-rate
 import type { StintSummary } from "@raceiq/shared/racing/live/strategy";
 import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import { getTireCompoundOptions, getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
-import { useRaceStrategyHost } from "./host";
+import { compoundLabel } from "@raceiq/client-platform/format/compound-label";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { AppInput } from "@raceiq/client-ui/AppInput";
+import { DropdownMenu } from "@raceiq/client-ui/DropdownMenu";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { NativeSelect } from "@raceiq/client-ui/native-select";
+import { raceStrategyApi } from "./rpc";
 import { racePlanKeys, OptimizeRacePlansResponseSchema, useActiveRacePlans, useDeleteRacePlan, useFetchRacePlan, useRacePlanSummaries, useRecalculateRacePlan, useSetActiveRacePlan } from "./race-plans";
 import type { RankedPlan } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { plannerMessages } from "./planner-messages";
@@ -20,7 +30,7 @@ import { RaceStrategyPlanner, useStableOptions } from "./RaceStrategyPlanner";
 import { useCatalogLabels } from "./catalog-labels";
 import { aggregateRacePlanEvidence } from "@raceiq/race-strategy-core/contracts/race-plan-evidence";
 import { reportsTireCompounds } from "@raceiq/race-strategy-core/contracts/race-rules";
-import { compoundLabel, formatLapSeconds, useStrategyFormat } from "./strategy-format";
+import { formatLapSeconds, useStrategyFormat } from "./strategy-format";
 import { liveMessages } from "./live-messages";
 import { PlanPreview } from "./PlanPreview";
 import { GenerationReadinessPanel } from "./GenerationReadinessPanel";
@@ -45,14 +55,13 @@ export function ResourceFields({ fractional, energy, values, errors, onChange, d
   fractional: boolean; energy: boolean; values: ResourceValues; errors: ResourceErrors;
   onChange(field: ResourceField, value: string): void; disabled?: boolean;
 }) {
-  const { m, Input } = useRaceStrategyHost();
   const uid = useId();
   const errorId = (field: ResourceField) => `${uid}-${field}-error`;
   return <>
-    <div className="min-w-0"><label className="block text-app-detail">{m.race_plan_capacity()} ({fractional ? "%" : "L"})<Input required className={fieldClass} type="number" min={0.001} max={fractional ? 100 : undefined} step="any" value={values.capacity} disabled={disabled} {...invalidProps(errorId("capacity"), errors.capacity)} onChange={(event) => onChange("capacity", event.target.value)} /></label><FieldError id={errorId("capacity")} message={errors.capacity} /></div>
-    <div className="min-w-0"><label className="block text-app-detail">{m.race_plan_reserve()} ({fractional ? "%" : "L"})<Input required className={fieldClass} type="number" min={0} max={fractional ? 100 : undefined} step="any" value={values.reserve} disabled={disabled} {...invalidProps(errorId("reserve"), errors.reserve)} onChange={(event) => onChange("reserve", event.target.value)} /></label><FieldError id={errorId("reserve")} message={errors.reserve} /></div>
-    {energy && <div className="min-w-0"><label className="block text-app-detail">{m.race_plan_energy_reserve()} (%)<Input required className={fieldClass} type="number" min={0} max={99.99} step="any" value={values.energyReserve} disabled={disabled} {...invalidProps(errorId("energyReserve"), errors.energyReserve)} onChange={(event) => onChange("energyReserve", event.target.value)} /></label><FieldError id={errorId("energyReserve")} message={errors.energyReserve} /></div>}
-    <div className="min-w-0"><label className="block text-app-detail">{m.race_plan_safety_margin()}<Input required className={fieldClass} type="number" min={0} max={50} step="any" value={values.margin} disabled={disabled} {...invalidProps(errorId("margin"), errors.margin)} onChange={(event) => onChange("margin", event.target.value)} /></label><FieldError id={errorId("margin")} message={errors.margin} /></div>
+    <div className="min-w-0"><label className="block text-app-detail">{m.race_plan_capacity()} ({fractional ? "%" : "L"})<AppInput required className={fieldClass} type="number" min={0.001} max={fractional ? 100 : undefined} step="any" value={values.capacity} disabled={disabled} {...invalidProps(errorId("capacity"), errors.capacity)} onChange={(event) => onChange("capacity", event.target.value)} /></label><FieldError id={errorId("capacity")} message={errors.capacity} /></div>
+    <div className="min-w-0"><label className="block text-app-detail">{m.race_plan_reserve()} ({fractional ? "%" : "L"})<AppInput required className={fieldClass} type="number" min={0} max={fractional ? 100 : undefined} step="any" value={values.reserve} disabled={disabled} {...invalidProps(errorId("reserve"), errors.reserve)} onChange={(event) => onChange("reserve", event.target.value)} /></label><FieldError id={errorId("reserve")} message={errors.reserve} /></div>
+    {energy && <div className="min-w-0"><label className="block text-app-detail">{m.race_plan_energy_reserve()} (%)<AppInput required className={fieldClass} type="number" min={0} max={99.99} step="any" value={values.energyReserve} disabled={disabled} {...invalidProps(errorId("energyReserve"), errors.energyReserve)} onChange={(event) => onChange("energyReserve", event.target.value)} /></label><FieldError id={errorId("energyReserve")} message={errors.energyReserve} /></div>}
+    <div className="min-w-0"><label className="block text-app-detail">{m.race_plan_safety_margin()}<AppInput required className={fieldClass} type="number" min={0} max={50} step="any" value={values.margin} disabled={disabled} {...invalidProps(errorId("margin"), errors.margin)} onChange={(event) => onChange("margin", event.target.value)} /></label><FieldError id={errorId("margin")} message={errors.margin} /></div>
   </>;
 }
 
@@ -105,8 +114,7 @@ export function useResourceValues(defaults: ResourceValues) {
 
 /** Tank capacity from live telemetry, only when it describes the selected game, car and track. */
 export function useLiveCapacity(gameId: GameId, carId: string, trackId: string, fractional: boolean): string | null {
-  const { useTelemetryState } = useRaceStrategyHost();
-  const capacity = useTelemetryState((state) => {
+  const capacity = useTelemetryStore((state) => {
     const view = state.telemetryView;
     return view && view.simulator === gameId && view.identity.carId === carId && view.identity.trackId === trackId ? view.fuel.capacity : null;
   });
@@ -115,13 +123,11 @@ export function useLiveCapacity(gameId: GameId, carId: string, trackId: string, 
 }
 
 function RetryAlert({ when, message, onRetry }: { when: boolean; message: string; onRetry(): void }) {
-  const { m, Button } = useRaceStrategyHost();
   if (!when) return null;
   return <p role="alert">{message} <Button variant="app-ghost" onClick={onRetry}>{m.strategy_retry()}</Button></p>;
 }
 
 function GenerationEvidence({ gameId, source, safetyMarginFraction }: { gameId: GameId; source: RacePlanBaseline; safetyMarginFraction: number }) {
-  const { m } = useRaceStrategyHost();
   const { strategyRateText } = useStrategyFormat();
   const { carLabel, trackLabel } = useCatalogLabels(gameId);
   const energy = source.virtualEnergy?.value;
@@ -143,14 +149,12 @@ function GenerationEvidence({ gameId, source, safetyMarginFraction }: { gameId: 
 }
 
 function WeatherNote({ weather, source }: { weather: RacePlanWeather; source: RacePlanBaseline | null }) {
-  const { m } = useRaceStrategyHost();
   if (weather !== "any" || !source) return null;
   if (source.weather === "unknown") return <p role="status">{m.race_plan_weather_unknown()}</p>;
   return <p role="status">{m.race_plan_weather()}: {source.weather === "dry" ? m.race_plan_weather_dry() : m.race_plan_weather_wet()}</p>;
 }
 
 export function RaceLengthField({ mode, laps, minutes, onLaps, onMinutes, error }: { mode: "laps" | "time"; laps: number | null; minutes: number | null; onLaps(value: number | null): void; onMinutes(value: number | null): void; error?: string }) {
-  const { m } = useRaceStrategyHost();
   const errorId = `${useId()}-length-error`;
   const invalid = invalidProps(errorId, error);
   return <div className="min-w-0">
@@ -192,11 +196,10 @@ function generatedDraft(gameId: GameId, source: RacePlanBaseline, form: Generato
 }
 
 export function useGenerationEvidence(gameId: GameId, carId: string, trackId: string, weather: RacePlanWeather, sessionId: number | null) {
-  const { api } = useRaceStrategyHost();
   return useQuery({
     queryKey: ["race-plan-generation-evidence", gameId, trackId, carId, weather, sessionId],
     enabled: !!trackId && !!carId,
-    queryFn: async ({ signal }) => RacePlanGenerationEvidenceResponseSchema.parse(await api.generationEvidence({ gameId, carId, trackId, weather, ...(sessionId == null ? {} : { sessionId }) }, signal)),
+    queryFn: async ({ signal }) => RacePlanGenerationEvidenceResponseSchema.parse(await raceStrategyApi.generationEvidence({ gameId, carId, trackId, weather, ...(sessionId == null ? {} : { sessionId }) }, signal)),
     refetchOnMount: "always",
   });
 }
@@ -222,7 +225,6 @@ function useGeneratorConditions(latest: SessionMeta | undefined) {
 type RetryableQuery = { isError: boolean; refetch(): unknown };
 
 function GeneratorAlerts({ gameId, catalog, evidence }: { gameId: GameId; catalog: Record<"sessions" | "trackCatalog" | "carCatalog", RetryableQuery>; evidence: RetryableQuery }) {
-  const { m } = useRaceStrategyHost();
   const { sessions, trackCatalog, carCatalog } = catalog;
   return <>
     {gameId === "lmu" && <p className="max-w-prose text-app-detail text-app-text-muted">{m.race_plan_energy_assumption()}</p>}
@@ -237,7 +239,6 @@ function GeneratorStatus({ gameId, weather, source, readiness, loading, missingE
   gameId: GameId; weather: RacePlanWeather; source: RacePlanBaseline | null; readiness: RacePlanGenerationReadiness | null; loading: boolean; missingEvidence: boolean; mode: "laps" | "time"; totalLaps: number | null;
   safetyMarginFraction: number; evidenceErrorId: string; missingEvidenceId: string; evidenceError?: string; fitError?: string; fitErrorId: string;
 }) {
-  const { m } = useRaceStrategyHost();
   const estimate = () => totalLaps == null ? m.race_plan_time_unavailable() : m.race_plan_time_estimate_lap({ laps: totalLaps, lap: formatLapSeconds(source!.averageLapSeconds!) });
   return <>
     <WeatherNote weather={weather} source={source} />
@@ -284,17 +285,16 @@ type GeneratorFieldsProps = {
 };
 
 function GeneratorFields({ catalog, conditions, form, resources, shown, nameErrorId, fractional, energy, disabledResources, onSelect, onWeather }: GeneratorFieldsProps) {
-  const { m, Input, Select, SearchSelect } = useRaceStrategyHost();
   const { trackId, carId, weather } = conditions;
   const { name, mode, minutes } = form;
   const trackOptions = useStableOptions(catalog.tracks.map((id) => ({ value: id, label: catalog.trackLabel(id) })));
   const carOptions = useStableOptions(catalog.cars.map((id) => ({ value: id, label: catalog.carLabel(id) })));
   return <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-    <div className="min-w-0"><label className="block text-app-detail">{m.race_plan_name()}<Input required className={fieldClass} value={name} {...invalidProps(nameErrorId, shown.name)} onChange={(event) => form.setName(event.target.value)} /></label><FieldError id={nameErrorId} message={shown.name} /></div>
+    <div className="min-w-0"><label className="block text-app-detail">{m.race_plan_name()}<AppInput required className={fieldClass} value={name} {...invalidProps(nameErrorId, shown.name)} onChange={(event) => form.setName(event.target.value)} /></label><FieldError id={nameErrorId} message={shown.name} /></div>
     <label className="min-w-0 text-app-detail">{m.analyse_track_label()}<SearchSelect ariaLabel={m.analyse_track_label()} placeholder={m.race_plan_select_track()} className={fieldClass} value={trackId} onChange={(value) => onSelect({ trackId: value })} options={trackOptions} /></label>
     <label className="min-w-0 text-app-detail">{m.analyse_car_label()}<SearchSelect ariaLabel={m.analyse_car_label()} placeholder={m.race_plan_select_car()} className={fieldClass} value={carId} onChange={(value) => onSelect({ carId: value })} options={carOptions} /></label>
-    <label className="min-w-0 text-app-detail">{m.race_plan_weather()}<Select aria-label={m.race_plan_weather()} className={fieldClass} value={weather} onChange={(event) => onWeather(event.target.value as RacePlanWeather)}><option value="any">{m.race_plan_weather_any()}</option><option value="dry">{m.race_plan_weather_dry()}</option><option value="wet">{m.race_plan_weather_wet()}</option></Select></label>
-    <label className="min-w-0 text-app-detail">{m.race_plan_length_mode()}<Select aria-label={m.race_plan_length_mode()} className={fieldClass} value={mode} onChange={(event) => form.setMode(event.target.value as "laps" | "time")}><option value="laps">{m.label_laps()}</option><option value="time">{m.race_plan_time()}</option></Select></label>
+    <label className="min-w-0 text-app-detail">{m.race_plan_weather()}<NativeSelect aria-label={m.race_plan_weather()} className={fieldClass} value={weather} onChange={(event) => onWeather(event.target.value as RacePlanWeather)}><option value="any">{m.race_plan_weather_any()}</option><option value="dry">{m.race_plan_weather_dry()}</option><option value="wet">{m.race_plan_weather_wet()}</option></NativeSelect></label>
+    <label className="min-w-0 text-app-detail">{m.race_plan_length_mode()}<NativeSelect aria-label={m.race_plan_length_mode()} className={fieldClass} value={mode} onChange={(event) => form.setMode(event.target.value as "laps" | "time")}><option value="laps">{m.label_laps()}</option><option value="time">{m.race_plan_time()}</option></NativeSelect></label>
     <RaceLengthField mode={mode} laps={form.laps} minutes={minutes} onLaps={form.setLaps} onMinutes={form.setMinutes} error={shown.length} />
     <ResourceFields fractional={fractional} energy={energy} values={resources.values} errors={shown} onChange={resources.change} disabled={disabledResources} />
   </div>;
@@ -312,7 +312,6 @@ type GeneratorSubmissionArgs = {
 };
 
 export function useGeneratorSubmission({ gameId, sessionId, source, fractional, generatorForm, form, errors, inputsKey, minPitStops, maxPitStops, pitLimitError, startingCompound, onGenerate }: GeneratorSubmissionArgs) {
-  const { m, api, useSettings } = useRaceStrategyHost();
   const { displaySettings } = useSettings();
   const pm = plannerMessages(m);
   const liveSessionId = useLiveSessionId(sessionId ?? null);
@@ -330,7 +329,7 @@ export function useGeneratorSubmission({ gameId, sessionId, source, fractional, 
     setOptimizing(true);
     void (async () => {
       try {
-        const result = await api.optimizeRacePlan(gameId, { input, sessionId: liveSessionId ?? undefined });
+        const result = await raceStrategyApi.optimizeRacePlan(gameId, { input, sessionId: liveSessionId ?? undefined });
         if (!result.ok) {
           setOptimizeError(result.body?.limit === "maxPitStops"
             ? pm.race_plan_error_max_pit_stops()
@@ -356,7 +355,6 @@ export function useGeneratorSubmission({ gameId, sessionId, source, fractional, 
 }
 
 function StrategyGenerator({ gameId, sessionId, examplePlan, onGenerate }: { gameId: GameId; sessionId?: number; examplePlan?: RacePlan | null; onGenerate(input: RacePlanInput, baseline: RacePlanBaseline, options: RankedPlan[], optionIndex: number): void }) {
-  const { m, Button, Input, Select, useSettings } = useRaceStrategyHost();
   const pm = plannerMessages(m);
   const [minPitStopsText, setMinPitStopsText] = useState(gameId === "f1-2025" ? "1" : "");
   const [startingCompound, setStartingCompound] = useState("");
@@ -433,10 +431,10 @@ function StrategyGenerator({ gameId, sessionId, examplePlan, onGenerate }: { gam
         <form noValidate onSubmit={(event) => { event.preventDefault(); generate(); }} className="space-y-4">
           <GeneratorFields catalog={catalog} conditions={conditions} form={form} resources={resources} shown={shown} nameErrorId={nameErrorId} fractional={fractional} energy={energy} disabledResources={!source} onSelect={selectConditions} onWeather={(next) => changeConditions({ weather: next })} />
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-            <label className="min-w-0 text-app-detail">{pm.race_plan_min_pit_stops()}<Input className={fieldClass} type="number" min={0} max={10000} step={1} value={minPitStopsText} aria-invalid={pitLimitError ? true : undefined} onChange={(event) => setMinPitStopsText(event.target.value)} /></label>
-            <label className="min-w-0 text-app-detail">{pm.race_plan_max_pit_stops()}<Input className={fieldClass} type="number" min={0} max={10000} step={1} value={maxPitStopsText} aria-invalid={pitLimitError ? true : undefined} onChange={(event) => setMaxPitStopsText(event.target.value)} /></label>
+            <label className="min-w-0 text-app-detail">{pm.race_plan_min_pit_stops()}<AppInput className={fieldClass} type="number" min={0} max={10000} step={1} value={minPitStopsText} aria-invalid={pitLimitError ? true : undefined} onChange={(event) => setMinPitStopsText(event.target.value)} /></label>
+            <label className="min-w-0 text-app-detail">{pm.race_plan_max_pit_stops()}<AppInput className={fieldClass} type="number" min={0} max={10000} step={1} value={maxPitStopsText} aria-invalid={pitLimitError ? true : undefined} onChange={(event) => setMaxPitStopsText(event.target.value)} /></label>
           </div>
-          {compoundOptions.length > 0 && <label className="block min-w-0 text-app-detail sm:max-w-[50%]">{pm.race_plan_starting_compound()}<Select aria-label={pm.race_plan_starting_compound()} className={fieldClass} value={startingCompound} onChange={(event) => setStartingCompound(event.target.value)}><option value="">{pm.race_plan_starting_compound_auto()}</option>{compoundOptions.map((compound) => <option key={compound} value={compound}>{compoundLabel(compound, m)}</option>)}</Select></label>}
+          {compoundOptions.length > 0 && <label className="block min-w-0 text-app-detail sm:max-w-[50%]">{pm.race_plan_starting_compound()}<NativeSelect aria-label={pm.race_plan_starting_compound()} className={fieldClass} value={startingCompound} onChange={(event) => setStartingCompound(event.target.value)}><option value="">{pm.race_plan_starting_compound_auto()}</option>{compoundOptions.map((compound) => <option key={compound} value={compound}>{compoundLabel(compound, m)}</option>)}</NativeSelect></label>}
           {pitLimitError && <p role="alert" data-testid="pit-stop-limit-error" className="text-app-detail text-status-danger">{pitLimitError}</p>}
           {optimizeError && <p role="alert" data-testid="optimize-error" className="text-app-detail text-status-danger">{optimizeError}</p>}
           <GeneratorStatus gameId={gameId} weather={weather} source={source} readiness={evidence.data?.readiness ?? null} loading={loading} missingEvidence={missingEvidence} missingEvidenceId={noEvidenceId} mode={mode} totalLaps={totalLaps} safetyMarginFraction={marginFraction(resources.values.margin)} evidenceErrorId={evidenceErrorId} evidenceError={shown.evidence} fitError={fitError} fitErrorId={fitErrorId} />
@@ -472,7 +470,6 @@ function initialResources(plan: RacePlan): ResourceValues {
 }
 
 function StrategyRecalculator({ plan, onGenerate }: { plan: RacePlan; onGenerate(input: RacePlanInput, sources: StintSummary[]): void }) {
-  const { m, Button } = useRaceStrategyHost();
   const recalculate = useRecalculateRacePlan();
   const mounted = useMountedRef();
   const fractional = plan.fuelUnit === "tankFraction";
@@ -512,7 +509,6 @@ function sourceFuelRate(source: StintSummary, m: RaceStrategyMessages): string {
 }
 
 function LatestEvidence({ gameId, sources }: { gameId: GameId; sources: StintSummary[] }) {
-  const { m } = useRaceStrategyHost();
   const { carLabel, trackLabel } = useCatalogLabels(gameId);
   const rateText = (value: number | null) => value == null ? m.strategy_unavailable() : m.strategy_rate_points({ value: (value * 100).toFixed(2) });
   return <section aria-label={m.race_plan_latest_evidence()} className="space-y-2 border-l-2 border-app-accent/60 pl-3 text-app-detail">
@@ -531,7 +527,6 @@ function LatestEvidence({ gameId, sources }: { gameId: GameId; sources: StintSum
 export function ConfirmDialog({ open, title, description, confirmLabel, cancelLabel, destructive = false, onConfirm, onOpenChange }: {
   open: boolean; title: string; description: string; confirmLabel: string; cancelLabel: string; destructive?: boolean; onConfirm(): void; onOpenChange(open: boolean): void;
 }) {
-  const { Button, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } = useRaceStrategyHost();
   return <Dialog open={open} onOpenChange={(next) => onOpenChange(next)}>
     <DialogContent showCloseButton={false}>
       <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
@@ -544,7 +539,6 @@ export function ConfirmDialog({ open, title, description, confirmLabel, cancelLa
 }
 
 export function PlanEditor({ editing, gameId, sessionId, saving, backLabel, onSavingChange, onDirtyChange, onClose }: { editing: Editor; gameId: GameId; sessionId?: number; saving: boolean; backLabel?: string; onSavingChange(saving: boolean): void; onDirtyChange?(dirty: boolean): void; onClose(): void }) {
-  const { m, Button } = useRaceStrategyHost();
   const { original, draft } = editing;
   const [dirty, setDirtyState] = useState(false);
   const setDirty = (next: boolean) => { setDirtyState(next); onDirtyChange?.(next); };
@@ -566,7 +560,6 @@ function SavedPlanRow({ plan, carName, trackName, loaded, loadDisabled, deleteDi
   plan: RacePlanSummary; derivedFrom?: { lap: number } | null; carName: string; trackName: string; loaded: boolean; loadDisabled: boolean; deleteDisabled: boolean; pending: boolean;
   onOpen(): void; onRecalculate(): void; onDuplicate(): void; onToggleLoaded(): void; onDelete(): void;
 }) {
-  const { m, Button, DropdownMenu } = useRaceStrategyHost();
   const lm = liveMessages(m);
   return <li className="grid min-w-0 gap-3 p-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
     <div className="min-w-0 space-y-1">
@@ -602,7 +595,6 @@ function filterPlans(saved: RacePlanSummary[], filter: string, carLabel: (id: st
 }
 
 function useSavedPlanActions() {
-  const { m } = useRaceStrategyHost();
   const activate = useSetActiveRacePlan();
   const remove = useDeleteRacePlan();
   const fetchPlan = useFetchRacePlan();
@@ -639,7 +631,6 @@ function useSavedPlanActions() {
 }
 
 function SavedPlansStatus({ plans, active, error }: { plans: ReturnType<typeof useRacePlanSummaries>; active: ReturnType<typeof useActiveRacePlans>; error: string | null }) {
-  const { m } = useRaceStrategyHost();
   const noPlans = !plans.isLoading && !plans.isError && plans.data?.plans.length === 0;
   return <>
     {plans.isLoading && <p role="status" className="text-app-detail">{m.common_loading()}</p>}
@@ -651,10 +642,9 @@ function SavedPlansStatus({ plans, active, error }: { plans: ReturnType<typeof u
 }
 
 function SavedPlanList({ savedCount, visible, filter, onFilter, renderRow }: { savedCount: number; visible: RacePlanSummary[]; filter: string; onFilter(value: string): void; renderRow(plan: RacePlanSummary): ReactNode }) {
-  const { m, Input } = useRaceStrategyHost();
   const hasSaved = savedCount > 0;
   return <>
-    {hasSaved && <Input type="search" aria-label={m.race_plan_filter_label()} placeholder={m.race_plan_filter_label()} className="w-full max-w-sm border border-app-border-input bg-app-bg text-app-detail text-app-text" value={filter} onChange={(event) => onFilter(event.target.value)} />}
+    {hasSaved && <AppInput type="search" aria-label={m.race_plan_filter_label()} placeholder={m.race_plan_filter_label()} className="w-full max-w-sm border border-app-border-input bg-app-bg text-app-detail text-app-text" value={filter} onChange={(event) => onFilter(event.target.value)} />}
     {hasSaved && visible.length === 0 && <p role="status" className="rounded-xl border border-dashed border-app-border p-4 text-app-subtext text-app-text-muted">{m.race_plan_filter_empty()}</p>}
     {visible.length > 0 && <div data-testid="saved-strategies-table" className="overflow-hidden rounded-2xl border border-app-border bg-app-bg"><ul className="divide-y divide-app-border">
       {visible.map(renderRow)}
@@ -663,7 +653,6 @@ function SavedPlanList({ savedCount, visible, filter, onFilter, renderRow }: { s
 }
 
 function SavedPlans({ gameId, onOpen, onRecalculate, onDuplicate }: { gameId: GameId; onOpen(plan: RacePlan): void; onRecalculate(plan: RacePlan): void; onDuplicate(plan: RacePlan): void }) {
-  const { m } = useRaceStrategyHost();
   const plans = useRacePlanSummaries(gameId);
   const active = useActiveRacePlans();
   const actions = useSavedPlanActions();
@@ -685,18 +674,16 @@ function SavedPlans({ gameId, onOpen, onRecalculate, onDuplicate }: { gameId: Ga
 }
 
 function usePreviewPlan(gameId: GameId) {
-  const { api } = useRaceStrategyHost();
   const summaries = useRacePlanSummaries(gameId);
   const first = summaries.data?.plans[0];
   return useQuery({
     queryKey: racePlanKeys.plan(first?.id ?? `preview:${gameId}`),
     enabled: first != null,
-    queryFn: async ({ signal }) => RacePlanSchema.parse(await api.getPlan(first!.id, signal)),
+    queryFn: async ({ signal }) => RacePlanSchema.parse(await raceStrategyApi.getPlan(first!.id, signal)),
   });
 }
 
 export function RaceStrategiesPage({ gameId, sessionId }: { gameId: GameId; sessionId?: number }) {
-  const { m, Button } = useRaceStrategyHost();
   const [generating, setGenerating] = useState(sessionId != null);
   const [recalculating, setRecalculating] = useState<RacePlan | null>(null);
   const [editing, setEditing] = useState<Editor | null>(null);

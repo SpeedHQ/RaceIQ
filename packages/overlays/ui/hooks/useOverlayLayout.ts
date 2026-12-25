@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { EMPTY_OVERLAY_LAYOUT, type OverlayLayoutV1 } from "../../contracts/layout";
 import { effectiveLayout, isDirty, layoutsEqual } from "../lib/overlay-layout-edit";
-import { client, errorFromResponse } from "../host";
+import { errorFromResponse } from "@raceiq/client-platform/rpc/rpc-error";
+import { client } from "../rpc";
 
 export const OVERLAY_LAYOUT_QUERY_KEY = ["overlays", "layout"] as const;
 

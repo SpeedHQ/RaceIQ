@@ -5,7 +5,7 @@ import { answerEngineerQuery, readEngineerBrief } from "@raceiq/backend-core/liv
 import { registerTrackSegmentsResolver } from "@raceiq/backend-core/live-strategy/segment-tracker";
 import { resolveLapSegments } from "@raceiq/backend-core/lap-analysis/insights";
 import { LiveTelemetryPipeline, stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { readRecordedTelemetry } from "../../../src/session-capture/replay-packets";
+import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
 import { initServerGameAdapters } from "../../../src/games/init";
 
 initGameAdapters();

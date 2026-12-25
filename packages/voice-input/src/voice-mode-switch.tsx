@@ -1,9 +1,9 @@
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
 import type { VoiceChatMode } from "@raceiq/shared/platform/voice-chat/protocol";
-import type { VoiceInputUi } from "./ui";
 
 /** `extra` is a mode of the using feature alone, shown between the shared ones. */
-export function VoiceModeSwitch<Extra extends string = never>({ ui: { m, Button }, mode: current, extra, onChange }: {
-  ui: Pick<VoiceInputUi, "m" | "Button">;
+export function VoiceModeSwitch<Extra extends string = never>({ mode: current, extra, onChange }: {
   mode: VoiceChatMode | Extra;
   extra?: { mode: Extra; label: string };
   onChange: (mode: VoiceChatMode | Extra) => void;

@@ -1,16 +1,16 @@
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { Input } from "@raceiq/client-ui/input";
 import { ENGINEER_QUESTION_MAX_CHARS } from "@raceiq/shared/racing/live/engineer-questions";
 import { type FormEvent, useState } from "react";
-import type { ZeroArgMessageKey } from "../../contracts/ui-host";
-import { Button, Input, useMessages } from "../bindings";
-import { useLiveEngineerHost } from "../host";
+import type { ZeroArgMessageKey } from "../message-key";
+import { questions } from "../rpc";
 import { useLiveEngineerStore } from "../store";
 import { ASK_ERRORS, EngineerConversation } from "./EngineerConversation";
 import { EngineerVoiceControls } from "./EngineerVoiceControls";
 import type { EngineerVoice } from "./useEngineerVoice";
 
 export function AskEngineerPanel({ voice, onOpenSettings }: { voice: EngineerVoice; onOpenSettings: () => void }) {
-  const m = useMessages();
-  const { questions } = useLiveEngineerHost();
   const conversation = useLiveEngineerStore((state) => state.conversation);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);

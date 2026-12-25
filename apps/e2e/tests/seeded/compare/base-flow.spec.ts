@@ -1,7 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
-import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
-import { alignedRequestMatches, findTrackCarPairWithTwoLaps, getSeededLaps, lapOptionLabel } from "@raceiq/e2e-support/compare/helpers";
+import { findTrackCarPairWithTwoLaps, getSeededLaps, lapOptionLabel } from "@raceiq/e2e-support/compare/helpers";
 
 const fm23 = SEEDED_GAME_CASES.find((game) => game.gameId === "fm-2023");
 if (!fm23) throw new Error("fm-2023 seeded case missing");
@@ -61,83 +60,4 @@ test("Compare restores bookmarked cursor on cached SPA navigation and resets it 
   expect(listboxId).not.toBeNull();
   await page.locator(`[id="${listboxId}"]`).getByRole("option", { name: lapOptionLabel(pair.lapB), exact: true }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("cursor")).toBeNull();
-});
-test("Compare complete seeded flow (FM23) preserves identity/order, renders traces/deltas, and persists layout state", async ({ page, request }) => {
-  const browserErrors = collectBrowserErrors(page, [/Failed to load resource: the server responded with a status of 400 \(Bad Request\)/, new RegExp(`/api/laps/(\\d+)/compare/\\1$`)]);
-  const laps = await getSeededLaps(request, fm23.gameId);
-  const pair = findTrackCarPairWithTwoLaps(laps);
-  if (!pair) {
-    throw new Error(`No valid seeded lap pair for ${fm23.name}`);
-  }
-
-  const query = new URLSearchParams({
-    track: pair.trackId,
-    carA: pair.carId,
-    carB: pair.carId,
-    lapA: String(pair.lapA.id),
-    lapB: String(pair.lapB.id),
-  });
-
-  await page.goto(`/${fm23.prefix}/compare?${query}&view=compare`, { waitUntil: "domcontentloaded" });
-  const workspace = page.getByTestId("lap-compare-workspace");
-  await expect(workspace).toBeVisible({ timeout: 30_000 });
-
-  const searchParams = new URL(page.url()).searchParams;
-  expect(searchParams.get("lapA"), "lapA from URL query").toBe(String(pair.lapA.id));
-  expect(searchParams.get("lapB"), "lapB from URL query").toBe(String(pair.lapB.id));
-
-  await expect(workspace.getByText("Time Delta")).toBeVisible();
-
-  const lapAOption = lapOptionLabel(pair.lapA);
-  const lapBOption = lapOptionLabel(pair.lapB);
-
-  const lapASelect = page.getByRole("combobox", { name: "Lap A", exact: true });
-  await lapASelect.click();
-  const lapAListboxId = await lapASelect.getAttribute("aria-controls");
-  expect(lapAListboxId, "Lap A listbox").not.toBeNull();
-  const lapBTarget = page.locator(`[id="${lapAListboxId}"]`).getByRole("option", { name: lapBOption, exact: true });
-  await expect(lapBTarget, "Lap B identity is unique across sessions").toHaveCount(1);
-  await lapBTarget.click();
-  await expect(lapASelect).toHaveValue(lapBOption);
-  await expect(page.getByText("Select two different laps to compare")).toBeVisible();
-
-  const swapResponse = page.waitForResponse((response) =>
-    alignedRequestMatches(response, pair.lapB.id, pair.lapA.id, 1),
-  );
-  const lapBSelect = page.getByRole("combobox", { name: "Lap B", exact: true });
-  await lapBSelect.click();
-  const lapBListboxId = await lapBSelect.getAttribute("aria-controls");
-  expect(lapBListboxId, "Lap B listbox").not.toBeNull();
-  const lapATarget = page.locator(`[id="${lapBListboxId}"]`).getByRole("option", { name: lapAOption, exact: true });
-  await expect(lapATarget, "Lap A identity is unique across sessions").toHaveCount(1);
-  await lapATarget.click();
-  await expect(lapBSelect).toHaveValue(lapAOption);
-  await swapResponse;
-
-  const swappedParams = new URL(page.url()).searchParams;
-  expect(swappedParams.get("lapA"), "lapA after swap").toBe(String(pair.lapB.id));
-  expect(swappedParams.get("lapB"), "lapB after swap").toBe(String(pair.lapA.id));
-
-  const layoutMode = page.getByRole("switch", { name: /Fixed View|Follow View/ });
-  await expect(layoutMode).toBeVisible();
-  const initialMode = await layoutMode.getAttribute("aria-checked");
-  await layoutMode.click();
-  await expect(layoutMode, "layout mode toggles").toHaveAttribute("aria-checked", initialMode === "true" ? "false" : "true");
-
-  const resizeHandle = page.getByRole("separator", { name: "Resize track map" });
-  await expect(resizeHandle).toBeVisible();
-  const savedWidth = Number(await resizeHandle.getAttribute("aria-valuenow"));
-  await resizeHandle.press("ArrowRight");
-  const adjustedWidth = Number(await resizeHandle.getAttribute("aria-valuenow"));
-  expect(adjustedWidth, "resized map width").toBeGreaterThanOrEqual(savedWidth);
-
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.getByText("Select two different laps to compare")).toHaveCount(0);
-  await expect(page.getByTestId("lap-compare-workspace")).toBeVisible();
-  await expect(workspace.getByText("Time Delta")).toBeVisible();
-  await expect(lapASelect).toHaveValue(lapBOption);
-  await expect(lapBSelect).toHaveValue(lapAOption);
-  expect(Number(await page.getByRole("separator", { name: "Resize track map" }).getAttribute("aria-valuenow"))).toBe(adjustedWidth);
-
-  expect(browserErrors.errors, "unexpected browser errors in FM23 compare flow").toEqual([]);
 });

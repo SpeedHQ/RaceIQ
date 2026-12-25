@@ -14,6 +14,7 @@ import { AcEvoSharedMemoryReader } from "@raceiq/game-ac-evo/shared-memory";
 import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
 import { ReplayedKunosMemoryReader } from "@raceiq/test-support/recordings/replayed-kunos-memory-reader";
 import { materializeRawFixture } from "@raceiq/test-support/data/materialize-recording-fixtures";
+import { installScaledReplayClock } from "@raceiq/test-support/recordings/scaled-replay-clock";
 import type { TimeAttackRouteResponse, TimeAttackRoutesResponse } from "@raceiq/tracks-catalogue/contracts";
 import { initServerGameAdapters } from "../../../src/games/init";
 import app from "../../../src/routes/index";
@@ -46,9 +47,14 @@ test("AC Evo free-roam Time Attack runs are recorded as laps with their route an
     publishTelemetry.call(this, projection);
   };
   try {
-    source.start();
-    await memoryReader.exhausted;
-    await source.stop();
+    const restoreClock = installScaledReplayClock();
+    try {
+      source.start();
+      await memoryReader.exhausted;
+      await source.stop();
+    } finally {
+      restoreClock();
+    }
     await drainSessionRecorderWrites();
     await backendGameHostPorts.ingest.finalizeActiveSession("ac-evo");
 

@@ -1,7 +1,7 @@
-import { microphoneSupported, type SpeechModel, useSpeechModel } from "@raceiq/voice-input";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { microphoneSupported, type SpeechModel, useSpeechModel, voiceCaptureSource } from "@raceiq/voice-input";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useSettings } from "../bindings";
-import { useLiveEngineerHost } from "../host";
+import { useOverlayTalkKeyStatus } from "../overlay-host";
 import { EngineerMic, type EngineerMicSnapshot } from "./engineer-mic";
 import { listenForTalkKey } from "./talk-key";
 
@@ -17,14 +17,13 @@ export interface EngineerVoice {
 
 /** Owns the microphone for as long as the calling component is mounted. */
 export function useEngineerVoice(): EngineerVoice {
-  const { voiceInput, useOverlayHostStatus } = useLiveEngineerHost();
   const { displaySettings: { aiChatVoiceMode: mode, raceEngineerTalkKey } } = useSettings();
-  const [mic] = useState(() => new EngineerMic(voiceInput));
+  const [mic] = useState(() => new EngineerMic(voiceCaptureSource));
   const snapshot = useSyncExternalStore(mic.subscribe, mic.getSnapshot, mic.getSnapshot);
   const [setupOpen, setSetupOpen] = useState(false);
   const attempt = useRef(0);
-  const model = useSpeechModel(voiceInput, setupOpen);
-  const desktopHost = typeof useOverlayHostStatus()?.talkKeyRegistered === "boolean";
+  const model = useSpeechModel(setupOpen);
+  const desktopHost = typeof useOverlayTalkKeyStatus()?.talkKeyRegistered === "boolean";
 
   useEffect(() => mic.setMode(mode), [mic, mode]);
 

@@ -1,9 +1,10 @@
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
 import { WAKE_PHRASES } from "@raceiq/shared/platform/voice-chat/wake-word";
 import { SpeechModelSetup, TalkButton, VoiceModeSwitch, VoiceWaveform } from "@raceiq/voice-input";
 import { useState } from "react";
-import type { ZeroArgMessageKey } from "../../contracts/ui-host";
-import { Button, useMessages, useSaveSettings, useSettings } from "../bindings";
-import { useLiveEngineerHost } from "../host";
+import type { ZeroArgMessageKey } from "../message-key";
 import { useLiveEngineerCalloutLanguage } from "../voices";
 import type { EngineerMicSnapshot, EngineerVoiceError } from "./engineer-mic";
 import type { EngineerVoice } from "./useEngineerVoice";
@@ -35,21 +36,18 @@ function useWakePhrase(): string | null {
 }
 
 export function EngineerWakeHint() {
-  const m = useMessages();
   const language = useLiveEngineerCalloutLanguage();
   return <p className="text-xs text-app-text-muted">{m.race_engineer_voice_wake_hint({ phrase: WAKE_PHRASES[language][0]! })}</p>;
 }
 
 /** Hands-free and push to talk are shared with AI Chat; a running microphone follows the saved value. */
 export function EngineerVoiceMode() {
-  const m = useMessages();
-  const { voiceInputUi } = useLiveEngineerHost();
   const { displaySettings } = useSettings();
   const saveSettings = useSaveSettings();
   const [saveError, setSaveError] = useState(false);
   const current = useWakePhrase() ? "wake-word" : displaySettings.aiChatVoiceMode;
   return <div className="space-y-1">
-    <VoiceModeSwitch ui={voiceInputUi} mode={current} extra={{ mode: "wake-word", label: m.race_engineer_voice_mode_wake() }} onChange={(mode) => {
+    <VoiceModeSwitch mode={current} extra={{ mode: "wake-word", label: m.race_engineer_voice_mode_wake() }} onChange={(mode) => {
       setSaveError(false);
       if (mode === current) return;
       saveSettings.mutate({ aiChatVoiceMode: mode === "wake-word" ? "auto" : mode, raceEngineerWakeWord: mode === "wake-word" }, { onError: () => setSaveError(true) });
@@ -59,8 +57,6 @@ export function EngineerVoiceMode() {
 }
 
 export function EngineerVoiceControls({ voice }: { voice: EngineerVoice }) {
-  const m = useMessages();
-  const { voiceInputUi } = useLiveEngineerHost();
   const { snapshot, setup, mic } = voice;
   const active = snapshot.phase !== "off";
   const status = voiceStatusKey(snapshot);
@@ -74,10 +70,10 @@ export function EngineerVoiceControls({ voice }: { voice: EngineerVoice }) {
         : !setup.open && <Button type="button" variant="app-outline" size="app-sm" onClick={voice.start}>{m.race_engineer_voice_start()}</Button>}
     </div>
     <p role="status" aria-live="polite" className="text-sm">{isAwaitingPhrase ? m.race_engineer_voice_wake_ready({ phrase: wakePhrase }) : status ? m[status]() : ""}</p>
-    {setup.open && !active && <SpeechModelSetup ui={voiceInputUi} model={setup.model} onBegin={voice.begin} onCancel={voice.stop} />}
+    {setup.open && !active && <SpeechModelSetup model={setup.model} onBegin={voice.begin} onCancel={voice.stop} />}
     {active && <div className="flex flex-col items-center gap-2">
       <VoiceWaveform source={mic} />
-      {snapshot.mode === "push-to-talk" && <TalkButton ui={voiceInputUi} talking={snapshot.talking} disabled={snapshot.phase !== "on"} onTalk={(talking) => mic.setTalking(talking)} />}
+      {snapshot.mode === "push-to-talk" && <TalkButton talking={snapshot.talking} disabled={snapshot.phase !== "on"} onTalk={(talking) => mic.setTalking(talking)} />}
       {snapshot.partial && <p className="max-w-full break-words text-sm text-app-text-muted">{snapshot.partial}</p>}
     </div>}
     {snapshot.error && <p role="alert" className="text-sm text-status-danger">{m[VOICE_ERRORS[snapshot.error]]()}</p>}

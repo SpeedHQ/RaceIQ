@@ -1,5 +1,3 @@
-import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
-
 export type StartGameId = "acc" | "ac-evo";
 
 export interface StartCar {
@@ -77,11 +75,4 @@ export interface InitialSetup {
   tuneId: number;
   carId: string;
   trackId: string | null;
-}
-
-export interface StartHost {
-  useStartSetupFiles: (gameId: StartGameId | null) => UseQueryResult<StartSetupFiles, Error>;
-  useSetupCandidates: (experimentId: number) => UseQueryResult<SetupCandidate[], Error>;
-  usePlaceTune: () => UseMutationResult<PlacedSetup, PlaceSetupError, PlaceTuneInput, unknown>;
-  useCopySetup: () => UseMutationResult<PlacedSetup, PlaceSetupError, CopySetupInput, unknown>;
 }

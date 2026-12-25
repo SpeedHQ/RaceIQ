@@ -1,10 +1,10 @@
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { Dispatch, SetStateAction } from "react";
 import type { SessionListItem, SessionRow } from "./helpers";
-import { useSessionsPageHost } from "./host";
+import { m } from "@raceiq/client-platform/messages";
 import type { SessionsView } from "./types";
 
-export type SelectAllProps = {
+type SelectAllProps = {
   /** The items on the current page. */
   items: readonly (SessionRow | SessionListItem)[];
   lapsBySession: ReadonlyMap<number, LapMeta[]>;
@@ -37,14 +37,12 @@ type PageSelectAllProps = Omit<SelectAllProps, "items"> & {
 };
 
 export function PageSelectAll({ view, pageEvents, pageItems, isLoading, sessionsError, ...selection }: PageSelectAllProps) {
-  const { m } = useSessionsPageHost();
   const items = view === "events" ? pageEvents : pageItems;
   if (isLoading || sessionsError || items.length === 0) return null;
   return <label className="ses-all" data-view={view}><SelectAll items={items} {...selection} /><span aria-hidden="true">{m.tunes_select_all()}</span></label>;
 }
 
 export function SelectAll({ items, lapsBySession, selectedSessions, setSelectedSessions, selectedLaps, setSelectedLaps }: SelectAllProps) {
-  const { m } = useSessionsPageHost();
   const sessionIds = items.flatMap(itemSessions).map((session) => session.id);
   const lapIds = [
     ...sessionIds.flatMap((id) => lapsBySession.get(id) ?? []).map((lap) => lap.id),

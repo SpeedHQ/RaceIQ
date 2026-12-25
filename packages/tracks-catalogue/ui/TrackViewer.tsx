@@ -1,5 +1,10 @@
 import { useEffect, type ReactNode } from "react";
-import { useTracksCatalogueHost } from "./host";
+import { useTracks } from "@raceiq/client-platform/hooks/catalog-queries";
+import { m } from "@raceiq/client-platform/messages";
+import { tracksIndexPath } from "@raceiq/client-platform/routes/track-routes";
+import { getGameRoute, useGameId } from "@raceiq/client-platform/stores/game";
+import { Tabs, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
+import { useNavigate } from "@tanstack/react-router";
 import { FreeRoamHero } from "./track/FreeRoamHero";
 import { FreeRoamRoutes } from "./track/free-roam/FreeRoamRoutes";
 import { TRACK_CARD_GRID_CLASS } from "./track/TrackCard";
@@ -14,7 +19,6 @@ export type TrackViewerTab = "circuits" | FreeRoamRouteKind;
  * re-renders only the content below; the free-roam cards stay mounted. A game without free roam shows circuits only.
  */
 export function TrackViewer({ tab, children }: { tab: TrackViewerTab; children: ReactNode }) {
-  const { useNavigate, useGameId, useTracks, getGameRoute, m, Tabs, TabsList, TabsTrigger } = useTracksCatalogueHost();
   const navigate = useNavigate();
   const gameId = useGameId();
   const { data: tracks = [], isLoading } = useTracks();
@@ -36,7 +40,7 @@ export function TrackViewer({ tab, children }: { tab: TrackViewerTab; children: 
             <Tabs
               value={tab}
               onValueChange={(value) => {
-                if (gameId) void navigate({ to: `${getGameRoute(gameId)}/tracks${value === "circuits" ? "" : `/${value}`}` });
+                if (gameId) void navigate({ to: `${getGameRoute(gameId)}/tracks${value === "circuits" ? "" : `/${value}`}` as never });
               }}
               className="mb-3"
             >
@@ -56,18 +60,16 @@ export function TrackViewer({ tab, children }: { tab: TrackViewerTab; children: 
 }
 
 function CircuitsRedirect() {
-  const { useNavigate, useGameId, tracksIndexPath } = useTracksCatalogueHost();
   const navigate = useNavigate();
   const gameId = useGameId();
   useEffect(() => {
-    if (gameId) void navigate({ to: tracksIndexPath(gameId), replace: true });
+    if (gameId) void navigate({ to: tracksIndexPath(gameId) as never, replace: true });
   }, [gameId]);
   return null;
 }
 
 /** One free-roam activity tab: the routes of that kind on every free-roam map, filtered and sorted by the shared search and sort. */
 export function FreeRoamRouteTab({ kind }: { kind: FreeRoamRouteKind }) {
-  const { useTracks } = useTracksCatalogueHost();
   const { data: tracks = [] } = useTracks();
   const freeRoam = tracks.filter((track) => track.category === "free-roam" && track.mapUrl);
   return (

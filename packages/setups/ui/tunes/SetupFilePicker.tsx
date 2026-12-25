@@ -1,5 +1,7 @@
 import { SetupSections } from "./SetupSections";
-import { useSetupsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { useSetupFileContent } from "../queries/setup-files";
 
 
 /** Read-only modal showing the picked setup file — human-readable sections
@@ -8,7 +10,6 @@ import { useSetupsHost } from "../host";
 
 
 export function SetupContentModal({ gameId, path, fileName, onClose }: { gameId: "acc" | "ac-evo"; path: string; fileName: string; onClose: () => void }) {
-  const { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, m, useSetupFileContent } = useSetupsHost();
   const { data, isLoading, error } = useSetupFileContent(gameId, path);
   const sections = data?.sections?.length ? data.sections : null;
   const body = data?.formatted ?? (data?.setup ? JSON.stringify(data.setup, null, 2) : null);

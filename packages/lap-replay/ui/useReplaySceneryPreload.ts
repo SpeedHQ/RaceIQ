@@ -1,5 +1,5 @@
 import { useLayoutEffect } from "react";
-import { useReplayHost } from "./host";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
 import type { VenueStyle } from "@raceiq/scene-3d/rendering/venue-stream";
 import { loadReplaySceneryVenue, replaySceneryFailure, replayScenerySource, storedReplaySceneryStyle, type ReplaySceneryPreload, type ReplayScenerySource, type ReplaySceneryVenue } from "./replay-scenery-source";
 import { isReplaySceneryEnabled } from "@raceiq/frontend-pure/replay-scenery";
@@ -79,6 +79,5 @@ export function cancelReplaySceneryPreload(request: SpectateSceneFetch, gameId: 
 }
 
 export function useReplaySceneryPreload(gameId: ReplaySceneryId, trackId: ReplaySceneryId) {
-  const { requestScenery } = useReplayHost().spectateWorker;
-  useLayoutEffect(() => preloadReplayScenery(requestScenery, gameId, trackId, isReplaySceneryEnabled(), storedReplaySceneryStyle()), [requestScenery, gameId, trackId]);
+  useLayoutEffect(() => preloadReplayScenery(authenticatedFetch, gameId, trackId, isReplaySceneryEnabled(), storedReplaySceneryStyle()), [gameId, trackId]);
 }

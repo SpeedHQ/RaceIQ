@@ -2,10 +2,10 @@ import type { AssistantRuntime } from "@assistant-ui/react";
 import { isEcho, spokenWords } from "@raceiq/shared/platform/voice-chat/echo";
 import { VOICE_CHAT_MAX_KEY_TERMS, type VoiceChatClientMessage, type VoiceChatMode, type VoiceChatServerMessage } from "@raceiq/shared/platform/voice-chat/protocol";
 import { type Capture, type CaptureFrame, type InputLevel, type InputListener, microphoneError, microphoneSupported, openCapture } from "@raceiq/voice-input";
-import type { AssistantUiSpeechPlayer, AssistantUiVoiceHost } from "../../../contracts";
 import { SentenceSplitter } from "./sentences";
 import { type SpeechNotice, SpeechQueue } from "./speech-queue";
 import { INITIAL_TURN, reduceTurn, type TurnEffect, type TurnEvent, type TurnState } from "./turn-machine";
+import type { SpeechPlayer, VoiceIo } from "./voice-io";
 
 const SUSTAINED_SPEECH_MS = 150;
 // Playback is held as soon as speech is likely and only cancelled once it is sustained, so a noise costs a repeat, not the reply.
@@ -45,7 +45,7 @@ export class VoiceSession {
   private controller: AbortController | null = null;
   private socket: WebSocket | null = null;
   private capture: Capture | null = null;
-  private player: AssistantUiSpeechPlayer | null = null;
+  private player: SpeechPlayer | null = null;
   private speech: SpeechQueue | null = null;
   private unsubscribeThread: (() => void) | null = null;
   private ready = false;
@@ -62,13 +62,13 @@ export class VoiceSession {
   private reply: { id: string; splitter: SentenceSplitter } | null = null;
   private running = false;
 
-  private readonly host: AssistantUiVoiceHost;
+  private readonly io: VoiceIo;
   private readonly thread: Thread;
   private readonly keyTerms: () => string[];
   private readonly cancelServerRun: () => Promise<void>;
 
-  constructor(host: AssistantUiVoiceHost, thread: Thread, keyTerms: () => string[], cancelServerRun: () => Promise<void>) {
-    this.host = host;
+  constructor(io: VoiceIo, thread: Thread, keyTerms: () => string[], cancelServerRun: () => Promise<void>) {
+    this.io = io;
     this.thread = thread;
     this.keyTerms = keyTerms;
     this.cancelServerRun = cancelServerRun;
@@ -145,10 +145,10 @@ export class VoiceSession {
   }
 
   private openSpeech(): SpeechQueue {
-    this.player = this.host.createPlayer();
+    this.player = this.io.createPlayer();
     void this.player.unlock();
     this.speech = new SpeechQueue({
-      synthesize: this.host.synthesize,
+      synthesize: this.io.synthesize,
       player: this.player,
       onPreparing: (preparing) => this.update({ preparing }),
       onSpeaking: () => this.dispatch({ type: "reply-audio" }),
@@ -208,7 +208,7 @@ export class VoiceSession {
   private async connect(mode: VoiceChatMode, signal: AbortSignal): Promise<void> {
     try {
       const capture = await openCapture({
-        workletUrl: this.host.workletUrl,
+        workletUrl: this.io.workletUrl,
         signal,
         onFrame: (frame) => this.readFrame(frame),
         onEnded: () => this.dispatch({ type: "fail", error: "mic-lost" }),
@@ -220,7 +220,7 @@ export class VoiceSession {
       if (!signal.aborted) this.dispatch({ type: "fail", error: microphoneError(error) });
       return;
     }
-    const socket = new WebSocket(this.host.listenUrl());
+    const socket = new WebSocket(this.io.listenUrl());
     this.socket = socket;
     socket.onopen = () => this.send({ type: "start", mode, keyTerms: [...new Set(this.keyTerms().filter(Boolean))].slice(0, VOICE_CHAT_MAX_KEY_TERMS) });
     socket.onmessage = ({ data }) => this.readMessage(JSON.parse(String(data)) as VoiceChatServerMessage);

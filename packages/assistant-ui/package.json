@@ -5,8 +5,7 @@
   "exports": {
     "./tailwind.css": "./tailwind.css",
     "./ui": "./ui/index.ts",
-    "./contracts": "./contracts/index.ts",
-    "./test-support/host": "./test/fixtures/host.ts"
+    "./contracts": "./contracts/index.ts"
   },
   "scripts": {
     "lint": "oxlint .",
@@ -15,12 +14,16 @@
     "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/assistant-ui"
   },
   "dependencies": {
+    "hono": "5.0.3",
     "react": "^19.3.1",
-    "@base-ui/react": "^1.9.0",
     "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-router": "^1.171.0",
     "lucide-react": "^1.92.0",
     "zod": "^4.6.7",
+    "@raceiq/client-platform": "workspace:*",
+    "@raceiq/client-ui": "workspace:*",
+    "@raceiq/live-engineer": "workspace:*",
+    "@raceiq/settings": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@raceiq/frontend-pure": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",

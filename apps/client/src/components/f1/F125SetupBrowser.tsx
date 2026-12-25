@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { F125SetupValues } from "@/components/f1/f125-setup-groups";
+import { F125SetupValues } from "@raceiq/tracks-catalogue/ui";
 import { SetupBrowser, type SourceTab, type TuneRow } from "@raceiq/setups/ui";
 import { client } from "@/lib/rpc";
 import { m } from "@raceiq/client-platform/messages";

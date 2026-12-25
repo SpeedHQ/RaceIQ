@@ -1,4 +1,4 @@
-import { Button } from "../host-components";
+import { Button } from "@raceiq/client-ui/button";
 import { splitCornerActionSpans, type CornerAction } from "@raceiq/lap-replay-contracts";
 import { useCornerFocusController } from "@raceiq/lap-replay/ui";
 

@@ -112,4 +112,24 @@ describe("LiveTelemetryProjector", () => {
     const future = projector.project({ packet: lmuPacket(12, 13, 12_000), sessionId: 4, receivedAtMs: 12_000 }).frame!;
     expect(future.freshness?.[index] ?? "fresh").toBe("unknown");
   });
+
+  test("engineer gating flips mid-stream without restarting the stream", () => {
+    let enabled = false;
+    const projector = new LiveTelemetryProjector({ engineerEnabled: () => enabled });
+    const project = (speed: number) => projector.project({ packet: packet("acc", speed), sessionId: 1, receivedAtMs: 1000 });
+    const off = project(12);
+    expect(off.semanticFrame.ids).toEqual([]);
+    expect(off.semanticFrame.values).toEqual([]);
+    enabled = true;
+    const on = project(13);
+    expect(on.schema).toBeUndefined();
+    expect(on.frame?.streamId).toBe(off.frame?.streamId);
+    expect(on.semanticFrame.ids.length).toBeGreaterThan(0);
+    expect(on.semanticFrame.values.map((value) => value.semanticId)).toEqual([...on.semanticFrame.ids]);
+    enabled = false;
+    const offAgain = project(14);
+    expect(offAgain.semanticFrame.ids).toEqual([]);
+    expect(offAgain.semanticFrame.values).toEqual([]);
+    expect(offAgain.frame?.sequence).toBe(2);
+  });
 });

@@ -1,8 +1,8 @@
-import { useSettingsHost } from "../../host";
+import { WHEEL_STYLE_KEY, getWheelStyle } from "@raceiq/client-platform/settings/settings-storage";
+import { m } from "@raceiq/client-platform/messages";
 import { useState } from "react";
 import { WheelPicker } from "../../settings/WheelPicker";
 export function WheelStep() {
-  const { getWheelStyle, m, WHEEL_STYLE_KEY } = useSettingsHost();
   const [wheelStyle, setWheelStyle] = useState(() => getWheelStyle());
   return (
     <div>

@@ -282,6 +282,7 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
     reply: (message) => host.receive(message),
     call: (message) => { void started.then(() => answerCall<LiveWorkerCalls>(calls, message, send)); },
     "relay-ack": (message) => { relay.acknowledge(message.demand); },
+    "relay-demand": (message) => { relay.updateDemand(message.demand); },
     "settings-saved": () => applySettings(),
     "live-issues": (message) => { setLiveIssuesEnabled(message.enabled); },
     "radio-port": (message) => radio.connectPort(message.port),

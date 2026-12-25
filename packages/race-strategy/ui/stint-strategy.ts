@@ -4,7 +4,7 @@ import type { HistoricalBaseline, StrategyHistoryUpdatedMessage } from "@raceiq/
 import { z } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
-import { useRaceStrategyHost } from "./host";
+import { raceStrategyApi } from "./rpc";
 const highestHistoryRevision = new Map<string, number>();
 const historyNamespace = (gameId: GameId, driverKey: string) => `${gameId}\u0000${driverKey}`;
 const historyRevisionListeners = new Set<() => void>();
@@ -46,47 +46,43 @@ export const strategyKeys = {
 };
 
 export function useStrategyStints(gameId: GameId | null, sessionId: number | null) {
-  const { api } = useRaceStrategyHost();
   return useQuery({
     queryKey: strategyKeys.stints(gameId, sessionId),
     enabled: !!gameId && sessionId != null,
     refetchOnMount: "always",
     refetchOnReconnect: "always",
-    queryFn: async () => StintsResponseSchema.parse(await api.stints(gameId!, sessionId!)),
+    queryFn: async () => StintsResponseSchema.parse(await raceStrategyApi.stints(gameId!, sessionId!)),
   });
 }
 
 export function useStrategyLapMetrics(gameId: GameId | null, sessionId: number | null) {
-  const { api } = useRaceStrategyHost();
   return useQuery({
     queryKey: strategyKeys.lapMetrics(gameId, sessionId),
     enabled: !!gameId && sessionId != null,
     refetchOnMount: "always",
     refetchOnReconnect: "always",
-    queryFn: async () => StrategyLapMetricsResponseSchema.parse(await api.lapMetrics(gameId!, sessionId!)),
+    queryFn: async () => StrategyLapMetricsResponseSchema.parse(await raceStrategyApi.lapMetrics(gameId!, sessionId!)),
   });
 }
 
 export function usePitEstimatePage(gameId: GameId | null, sessionId: number | null, driverKey: string | null, cursor: string | null, compact = false) {
-  const { api } = useRaceStrategyHost();
   return useQuery({
     queryKey: strategyKeys.estimates(gameId, sessionId, driverKey, cursor, compact),
     enabled: !!gameId && sessionId != null,
     refetchOnMount: "always",
     refetchOnReconnect: "always",
-    queryFn: async () => PitEstimatePageSchema.parse(await api.estimates(gameId!, sessionId!, driverKey, cursor, compact)),
+    queryFn: async () => PitEstimatePageSchema.parse(await raceStrategyApi.estimates(gameId!, sessionId!, driverKey, cursor, compact)),
   });
 }
 
 export function useStrategyBaseline(gameId: GameId | null, sessionId: number | null, stintId: string | null, driverKey: string | null) {
-  const { api } = useRaceStrategyHost();
   return useQuery({
     queryKey: strategyKeys.baseline(gameId, sessionId, stintId, driverKey),
     enabled: !!gameId && sessionId != null && stintId != null,
     refetchOnMount: "always",
     refetchOnReconnect: "always",
     queryFn: async () => {
-      const result = BaselineResponseSchema.parse(await api.baseline(gameId!, sessionId!, stintId!));
+      const result = BaselineResponseSchema.parse(await raceStrategyApi.baseline(gameId!, sessionId!, stintId!));
       assertBaselineRevision(gameId!, driverKey, result.baseline);
       return result;
     },
@@ -94,12 +90,11 @@ export function useStrategyBaseline(gameId: GameId | null, sessionId: number | n
 }
 
 export function useClearPitEstimateHistory(gameId: GameId | null, sessionId: number | null, driverKey: string | null) {
-  const { api } = useRaceStrategyHost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
       if (!gameId || sessionId == null || !driverKey) throw new Error("Choose a driver history first");
-      return z.object({ cleared: z.number().int().nonnegative() }).parse(await api.clearEstimates(gameId, sessionId, driverKey));
+      return z.object({ cleared: z.number().int().nonnegative() }).parse(await raceStrategyApi.clearEstimates(gameId, sessionId, driverKey));
     },
     onSuccess: async () => {
       if (gameId && sessionId != null) await queryClient.invalidateQueries({ queryKey: ["strategy-estimates", gameId, sessionId] });

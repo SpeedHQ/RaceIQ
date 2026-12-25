@@ -1,15 +1,15 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@raceiq/client-ui/dialog";
+import { uiStore } from "@raceiq/client-platform/stores/ui";
 import { Headphones, Mic } from "lucide-react";
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, useMessages } from "../bindings";
-import { useLiveEngineerHost } from "../host";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AskEngineerPanel } from "./AskEngineerPanel";
 import { voiceStatusKey } from "./EngineerVoiceControls";
 import { RadioModal } from "./RadioModal";
 import { useEngineerVoice } from "./useEngineerVoice";
 
 export function RadioDock({ children }: { children?: ReactNode }) {
-  const m = useMessages();
-  const { openSettings } = useLiveEngineerHost();
   const voice = useEngineerVoice();
   const [open, setOpen] = useState(false);
   const voiceStatus = voiceStatusKey(voice.snapshot);
@@ -35,7 +35,7 @@ export function RadioDock({ children }: { children?: ReactNode }) {
         </div>
         <DialogContent size="sm">
           <DialogHeader><DialogTitle>{m.label_radio()}</DialogTitle><DialogDescription>{m.settings_radio_desc()}</DialogDescription></DialogHeader>
-          <AskEngineerPanel voice={voice} onOpenSettings={() => { setOpen(false); openSettings("live-engineer"); }} />
+          <AskEngineerPanel voice={voice} onOpenSettings={() => { setOpen(false); uiStore.actions.openSettings("live-engineer"); }} />
           <RadioModal />
         </DialogContent>
       </Dialog>

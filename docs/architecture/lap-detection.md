@@ -146,7 +146,7 @@ so a trailing partial lap is saved invalid rather than treated as complete.
 
 ## Tests
 
-- `apps/backend/test/unit/lap-analysis/detection/lap-boundary-reset.test.ts` covers pure
+- `packages/telemetry-core/test/unit/lap-analysis/detection/lap-boundary-reset.test.ts` covers pure
   boundary decisions.
 - `packages/telemetry-core/test/unit/processor/lifecycle-policy.test.ts` covers the default
   lifecycle rules and policy hooks.

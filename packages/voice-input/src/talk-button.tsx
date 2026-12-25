@@ -1,8 +1,8 @@
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
 import type { KeyboardEvent } from "react";
-import type { VoiceInputUi } from "./ui";
 
-export function TalkButton({ ui: { m, Button }, talking, disabled, onTalk }: {
-  ui: Pick<VoiceInputUi, "m" | "Button">;
+export function TalkButton({ talking, disabled, onTalk }: {
   talking: boolean;
   disabled: boolean;
   onTalk: (talking: boolean) => void;

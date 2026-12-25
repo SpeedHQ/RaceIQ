@@ -7,14 +7,13 @@ import { Label } from "@raceiq/client-ui/label";
 import { useSettings, useSaveSettings } from "@raceiq/client-platform/hooks/settings";
 import { normalizeHudHostname, hudUrl } from "@raceiq/shared/platform/network/hud-hostname";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
-import { dashboardPort } from "@/components/security/dashboard-port";
-import { dashboardShareTargets } from "@/components/security/dashboard-share";
+import { dashboardPort, dashboardShareTargets } from "@raceiq/client-platform/routes/dashboard-share";
 import { m } from "@raceiq/client-platform/messages";
 import { useDashboardAuth } from "@raceiq/client-platform/rpc/dashboard-auth";
 import { uiStore } from "@raceiq/client-platform/stores/ui";
 import { ComboDash } from "./ComboDash";
 import { ComboDash2 } from "./ComboDash2";
-import { fakeF1SemanticFixture, fakePit, fakeSectors, generateFakeSessionLaps } from "@/stories/fakeData";
+import { fakeF1SemanticFixture, fakePit, fakeSectors, generateFakeSessionLaps } from "@raceiq/overlays/sample-telemetry";
 
 const PREVIEW_LAPS = generateFakeSessionLaps(10);
 

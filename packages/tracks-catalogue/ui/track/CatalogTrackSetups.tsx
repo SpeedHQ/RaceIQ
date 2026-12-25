@@ -1,8 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
-import { useTracksCatalogueHost } from "../host";
-import type { TracksCatalogueMessages } from "../../contracts/host";
+import { useEffect, useMemo, useState, type ComponentType } from "react";
+import { useResolveNames } from "@raceiq/client-platform/hooks/catalog-queries";
+import { useCatalogTunes, useUserTunes } from "@raceiq/client-platform/hooks/tunes";
+import { m } from "@raceiq/client-platform/messages";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { Button } from "@raceiq/client-ui/button";
+import { tuneMatchesTrack } from "./track-match";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TuneSettings } from "@raceiq/shared/racing/tuning/types";
+
+/** Shows one saved setup's values; the page's route supplies it because the setups feature depends on this one. */
+export type SetupSettingsPanelComponent = ComponentType<{ gameId: GameId; settings: Record<string, unknown> }>;
 
 // Normalised community-or-user setup row for the panel list.
 interface SetupRow {
@@ -18,7 +26,7 @@ interface SetupRow {
 }
 
 // Category → short badge shown in the list row and detail header.
-function categoryBadges(m: TracksCatalogueMessages): Record<string, { label: string; cls: string }> { return {
+function categoryBadges(): Record<string, { label: string; cls: string }> { return {
   circuit: { label: m.tune_category_circuit().toUpperCase(), cls: "bg-(--tune-category-circuit)/20 text-(--tune-category-circuit)" },
   wet: { label: m.tune_category_wet().toUpperCase(), cls: "bg-(--tune-category-wet)/20 text-(--tune-category-wet)" },
   "low-drag": { label: m.tune_category_low_drag().toUpperCase(), cls: "bg-(--tune-category-low-drag)/20 text-(--tune-category-low-drag)" },
@@ -33,7 +41,6 @@ const fmt = (n: unknown, d = 2) => (isNum(n) ? n.toFixed(d) : "—");
 /** Forza's flat TuneSettings rendered in the same grouped grid the F1/ACC
  *  setup detail uses (a labelled value list per section). */
 function ForzaSettingsGrid({ s }: { s: Partial<TuneSettings> }) {
-  const { m } = useTracksCatalogueHost();
   // A row is only emitted when its value is a real number (or present string) —
   // partial user tunes may cover a subset, matching SetupSettingsPanel's skip.
   const num = (v: unknown, unit: string, d = 1): [boolean, string] => [isNum(v), `${fmt(v, d)}${unit}`];
@@ -130,12 +137,11 @@ function rowsOf(...entries: [string, boolean, string][]): [string, string][] {
  *  AC-EVO). Same shell as the ACC / F1 track setup panels — a filterable,
  *  selectable list on the left and a read-only settings grid on the right —
  *  minus the download/video pieces those games carry (this data has none). */
-export function CatalogTrackSetups({ gameId, trackName, trackVariant, trackId }: { gameId: GameId; trackName: string; trackVariant: string; trackId: string }) {
-  const { SetupSettingsPanel, SearchSelect, useResolveNames, useCatalogTunes, useUserTunes, tuneMatchesTrack, m, Button, useSetupSearch, useSelectSetup } = useTracksCatalogueHost();
-  const search = useSetupSearch();
-  const selectSetupSearch = useSelectSetup();
-  const CATEGORY_BADGE = useMemo(() => categoryBadges(m), [m]);
-  const DEFAULT_BADGE = useMemo(() => ({ label: m.catalogtracksetups_setups().toUpperCase(), cls: "bg-app-surface-alt text-app-text-muted" }), [m]);
+export function CatalogTrackSetups({ gameId, trackName, trackVariant, trackId, SetupSettingsPanel }: { gameId: GameId; trackName: string; trackVariant: string; trackId: string; SetupSettingsPanel: SetupSettingsPanelComponent }) {
+  const search = useSearch({ strict: false }) as { setup?: string };
+  const navigate = useNavigate();
+  const CATEGORY_BADGE = useMemo(() => categoryBadges(), []);
+  const DEFAULT_BADGE = useMemo(() => ({ label: m.catalogtracksetups_setups().toUpperCase(), cls: "bg-app-surface-alt text-app-text-muted" }), []);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filterCar, setFilterCar] = useState("");
 
@@ -195,7 +201,7 @@ export function CatalogTrackSetups({ gameId, trackName, trackVariant, trackId }:
 
   const selectSetup = (id: string) => {
     setSelectedId(id);
-    selectSetupSearch(id);
+    void navigate({ to: ".", search: (previous: Record<string, unknown>) => ({ ...previous, setup: id }), replace: true } as never);
   };
 
   const selected = setups.find((t) => t.id === selectedId) ?? setups[0];

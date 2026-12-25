@@ -10,7 +10,9 @@
   },
   "scripts": {
     "lint": "oxlint .",
-    "typecheck": "bun check --project tsconfig.json"
+    "typecheck": "bun check --project tsconfig.json",
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/game-sdk",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/game-sdk"
   },
   "exports": {
     "./ai/output-schema": "./src/ai/output-schema.ts",

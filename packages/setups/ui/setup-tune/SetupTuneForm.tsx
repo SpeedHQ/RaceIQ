@@ -3,8 +3,11 @@ import { useEffect, useMemo, useState } from "react";
 import { AcEvoSetupContent } from "./AcEvoSetupContent";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { FillForm } from "./FillForm";
-import { useSetupsHost } from "../host";
-import type { SetupsMessages } from "../../contracts";
+import { useTracksForGame } from "@raceiq/client-platform/hooks/catalog-queries";
+import { m } from "@raceiq/client-platform/messages";
+import { AppInput } from "@raceiq/client-ui/AppInput";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { Button } from "@raceiq/client-ui/button";
 export interface SetupTuneData {
   gameId: GameId;
   name: string;
@@ -23,7 +26,7 @@ export interface CategoryOption {
 
 // The four in-game ACC setup types plus a wet flag. Matches the four session
 // categories Kunos exposes in the setup menu.
-function accCategories(m: SetupsMessages): CategoryOption[] {
+function accCategories(): CategoryOption[] {
   return [
     { value: "qualifying", label: m.setup_tune_category_qualifying() },
     { value: "race", label: m.setup_tune_category_race() },
@@ -34,7 +37,7 @@ function accCategories(m: SetupsMessages): CategoryOption[] {
 
 // AC EVO covers road and track driving, so the categories include a broader
 // mix than ACC's four in-game types.
-function acEvoCategories(m: SetupsMessages): CategoryOption[] {
+function acEvoCategories(): CategoryOption[] {
   return [
     { value: "qualifying", label: m.setup_tune_category_qualifying() },
     { value: "race", label: m.setup_tune_category_race() },
@@ -46,9 +49,9 @@ function acEvoCategories(m: SetupsMessages): CategoryOption[] {
   ];
 }
 
-export function getCategoriesForGame(m: SetupsMessages, gameId: GameId): CategoryOption[] {
-  if (gameId === "acc") return accCategories(m);
-  if (gameId === "ac-evo") return acEvoCategories(m);
+export function getCategoriesForGame(gameId: GameId): CategoryOption[] {
+  if (gameId === "acc") return accCategories();
+  if (gameId === "ac-evo") return acEvoCategories();
   return [{ value: "circuit", label: m.setup_tune_category_circuit() }];
 }
 
@@ -70,10 +73,9 @@ export function SetupTuneForm({
   title: string;
   isSubmitting: boolean;
 }) {
-  const { AppInput, Button, SearchSelect, m, useTracksForGame } = useSetupsHost();
   const { data: tracks = [] } = useTracksForGame(gameId);
   const [trackId, setTrackId] = useState<string | null>(initialData?.trackId ?? null);
-  const categories = getCategoriesForGame(m, gameId);
+  const categories = getCategoriesForGame(gameId);
   const schema = useMemo(() => getSchemaForGame(gameId), [gameId]);
   const defaultCategory = categories[0]?.value ?? "race";
 

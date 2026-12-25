@@ -1,12 +1,12 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { Pause, Play } from "lucide-react";
-import { useMessages } from "./host"
+import { m } from "@raceiq/client-platform/messages";
 import type { SpectateController, ReplaySession } from "@raceiq/lap-replay-contracts";
 function stamp(seconds: number) {
   const minutes = Math.floor(seconds / 60);
   return `${String(minutes).padStart(2, "0")}:${(seconds - minutes * 60).toFixed(3).padStart(6, "0")}`;
 }
-export function SpectatePlayback({ controller, pair }: { controller: SpectateController; pair: ReplaySession }) { const m = useMessages(); const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+export function SpectatePlayback({ controller, pair }: { controller: SpectateController; pair: ReplaySession }) { const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
 const duration = Number.isFinite(snapshot.duration) ? Math.max(0, snapshot.duration) : 0;
 const time = Math.max(0, Math.min(duration, snapshot.time));
 // The replay clock always follows A's elapsed time, including position-lock mode.

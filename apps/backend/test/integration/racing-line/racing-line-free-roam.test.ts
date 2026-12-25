@@ -3,11 +3,16 @@ import { db } from "@raceiq/db";
 import { timeAttackRuns } from "@raceiq/db/schema";
 import { deleteLapOnly, insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { deleteSession, insertSession } from "@raceiq/backend-core/db/session-queries";
-import { racingLineBuildInputFromLaps, selectBasisLaps } from "@raceiq/backend-core/racing-line/build";
+import { getLapById, getLapMetaById } from "@raceiq/backend-core/db/lap-read-queries";
+import { racingLineBuildInputFromLaps, racingLineTrackKey, selectBasisLaps } from "@raceiq/backend-core/racing-line/build";
+import { compareLapToCachedRacingLine } from "@raceiq/backend-core/racing-line/service";
+import { RACING_LINE_ALGORITHM_VERSION } from "@raceiq/backend-core/racing-line/version";
+import { racingLineRelativePath, writeRacingLineSvg } from "@raceiq/backend-core/racing-line/svg";
+import { putRacingLineCache } from "@raceiq/db/racing-line-cache-queries";
 import { solveRacingLine } from "@raceiq/backend-core/racing-line/solve";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
-import { readRecordedTelemetry } from "../../../src/session-capture/replay-packets";
+import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
 
 initGameAdapters();
 initServerGameAdapters();
@@ -40,6 +45,29 @@ describe("free-roam personal racing line", () => {
       await deleteLapOnly(secondRun);
       await deleteLapOnly(firstRun);
     }
+  }, 60_000);
+
+  test("a lap is compared with the line of the route it was driven on", async () => {
+    const sessionId = await insertSession(CAR, EIFEL, "ac-evo");
+    sessionIds.push(sessionId);
+    const routeLap = await insertLap(sessionId, 1, 118.982, true, null, 0, null, null, null, null, "pace");
+    const plainLap = await insertLap(sessionId, 2, 119.5, true, null, 0, null, null, null, null, "pace");
+    await db.insert(timeAttackRuns).values({ lapId: routeLap, map: "eifel", routeId: ROUTE, splitsMs: "[60000,null]" }).run();
+    const lines = [
+      { trackId: racingLineTrackKey(EIFEL, ROUTE), lapId: routeLap, line: { status: "insufficient-data", reason: "no-drive" } },
+      { trackId: racingLineTrackKey(EIFEL), lapId: plainLap, line: { status: "insufficient-data", reason: "too-few-laps" } },
+    ] as const;
+    for (const { trackId, lapId, line } of lines) {
+      const filePath = racingLineRelativePath("ac-evo", trackId, CAR);
+      await writeRacingLineSvg(filePath, line);
+      await putRacingLineCache({ gameId: "ac-evo", trackId, carId: CAR, lapSetHash: "test", algorithmVersion: RACING_LINE_ALGORITHM_VERSION, filePath, computedAt: new Date().toISOString() }, [lapId]);
+    }
+
+    for (const load of [getLapMetaById, getLapById]) {
+      expect((await load(routeLap))?.freeRoamRun).toMatchObject({ kind: "time-attack", map: "eifel", routeId: ROUTE, checkpointsMs: [60000, null] });
+      expect((await load(plainLap))?.freeRoamRun).toBeUndefined();
+    }
+    for (const { lapId, line } of lines) expect(await compareLapToCachedRacingLine(lapId, "ac-evo")).toEqual(line);
   }, 60_000);
 
   test("a finished route run supplies the route boundary and segments to the line solve", async () => {

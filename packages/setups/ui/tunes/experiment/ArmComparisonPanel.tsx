@@ -1,6 +1,7 @@
 import { useState } from "react";
-import type { ExperimentArmComparison, ExperimentVersion, SetupsMessages } from "../../../contracts";
-import { useSetupsHost } from "../../host";
+import type { ExperimentArmComparison, ExperimentVersion } from "../../../contracts";
+import { m } from "@raceiq/client-platform/messages";
+import { useExperimentArmComparison } from "../../queries/experiments";
 
 const SELECT_CLASS = "rounded border border-app-border bg-app-surface-alt/30 px-2 py-1 text-xs text-app-text";
 
@@ -8,7 +9,7 @@ function fmt(value: number | null, unit: string): string {
   return value == null ? "—" : `${value.toFixed(3)} ${unit}`.trim();
 }
 
-function significanceLabel(m: SetupsMessages, significance: ExperimentArmComparison["significance"]): string {
+function significanceLabel(significance: ExperimentArmComparison["significance"]): string {
   if (significance === "significant") return m.tunes_compare_significant();
   if (significance === "not-significant") return m.tunes_compare_not_significant();
   return m.tunes_compare_inconclusive();
@@ -27,12 +28,11 @@ function deltaSuffix(data: ExperimentArmComparison): string {
 }
 
 function ComparisonResult({ data }: { data: ExperimentArmComparison }) {
-  const { m } = useSetupsHost();
   const favoured = favouredLabel(data);
   return (
     <div className="flex flex-col gap-1 text-xs text-app-text-dim">
       <div className="text-app-text">
-        {significanceLabel(m, data.significance)}
+        {significanceLabel(data.significance)}
         {data.significance === "significant" && favoured ? ` — ${m.tunes_compare_favours({ label: favoured })}` : ""}
       </div>
       <div className="font-mono tabular-nums">
@@ -49,7 +49,6 @@ function ComparisonResult({ data }: { data: ExperimentArmComparison }) {
 }
 
 function ComparisonBody({ same, isError, isFetching, data }: { same: boolean; isError: boolean; isFetching: boolean; data: ExperimentArmComparison | undefined }) {
-  const { m } = useSetupsHost();
   if (same) return <div className="text-xs text-app-text-dim">{m.tunes_compare_pick_two()}</div>;
   if (isError) {
     return (
@@ -68,7 +67,6 @@ function ComparisonBody({ same, isError, isFetching, data }: { same: boolean; is
  * whether the change was good — the verdict stays the driver's call.
  */
 export function ArmComparisonPanel({ sessionId, tests }: { sessionId: number; tests: ExperimentVersion[] }) {
-  const { m, useExperimentArmComparison } = useSetupsHost();
   const [pickedA, setPickedA] = useState<number | null>(null);
   const [pickedB, setPickedB] = useState<number | null>(null);
   const ids = new Set(tests.map((t) => t.id));

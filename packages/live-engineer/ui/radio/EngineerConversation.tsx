@@ -1,6 +1,7 @@
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
 import type { EngineerAskError, EngineerConversationPhase, EngineerConversationV1 } from "@raceiq/shared/racing/live/engineer-questions";
-import { Button, useMessages } from "../bindings";
-import type { ZeroArgMessageKey } from "../../contracts/ui-host";
+import type { ZeroArgMessageKey } from "../message-key";
 
 export const ASK_ERRORS: Record<EngineerAskError, ZeroArgMessageKey> = {
   "no-live-session": "race_engineer_ask_error_no_session",
@@ -23,7 +24,6 @@ export function EngineerConversation({ conversation, onCancel, onOpenSettings }:
   onCancel: () => void;
   onOpenSettings: () => void;
 }) {
-  const m = useMessages();
   const phase = conversation?.phase ?? "idle";
   const busy = phase === "checking" || phase === "answering";
   const error = phase === "failed" ? conversation?.error : null;

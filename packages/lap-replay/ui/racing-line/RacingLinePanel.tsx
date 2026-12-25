@@ -2,7 +2,8 @@ import { cornerKey } from "@raceiq/shared/racing/tracks/keys";
 import { segmentDisplayNames } from "@raceiq/shared/racing/tracks/segment-label";
 import { useMemo, useState } from "react";
 import type { ReplaySession, SpectateController, SpectateSegment } from "@raceiq/lap-replay-contracts";
-import { Tabs, TabsContent, TabsList, TabsTrigger, useMessages } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
 import { CornerTargetsPanel } from "./CornerTargetsPanel";
 import { GripEnvelopePanel } from "./GripEnvelopePanel";
 
@@ -19,7 +20,6 @@ function segmentLabels(segments: readonly SpectateSegment[]): Map<string, string
 }
 
 export function RacingLinePanel({ pair, controller, segments }: { pair: ReplaySession; controller: SpectateController; segments: readonly SpectateSegment[] }) {
-  const m = useMessages();
   const [tab, setTab] = useState<RacingLineTab>("corners");
   const labels = useMemo(() => segmentLabels(segments), [segments]);
   const lap = pair.comparison.lapA && !("kind" in pair.comparison.lapA) ? pair.comparison.lapA : null;

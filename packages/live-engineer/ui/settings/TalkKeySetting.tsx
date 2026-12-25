@@ -1,7 +1,9 @@
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
 import { type KeyboardEvent, useState } from "react";
-import type { ZeroArgMessageKey } from "../../contracts/ui-host";
-import { Button, useMessages, useSaveSettings, useSettings } from "../bindings";
-import { useLiveEngineerHost } from "../host";
+import type { ZeroArgMessageKey } from "../message-key";
+import { useOverlayTalkKeyStatus } from "../overlay-host";
 import { isReservedTalkKey, talkKeyFromEvent } from "../radio/talk-key";
 
 const MODIFIER_KEYS = new Set(["Control", "Alt", "Shift", "Meta"]);
@@ -18,9 +20,8 @@ export function readTalkKey(event: Pick<KeyboardEvent, "key" | "code" | "ctrlKey
 }
 
 export function TalkKeySetting() {
-  const m = useMessages();
   const { displaySettings: { raceEngineerTalkKey: key } } = useSettings();
-  const host = useLiveEngineerHost().useOverlayHostStatus();
+  const host = useOverlayTalkKeyStatus();
   const saveSettings = useSaveSettings();
   const [recording, setRecording] = useState(false);
   const [problem, setProblem] = useState<ZeroArgMessageKey | null>(null);
@@ -64,7 +65,6 @@ export function TalkKeySetting() {
 }
 
 export function TalkKeyStatus({ savedKey, hideHotkey, registered }: { savedKey: string; hideHotkey: string | undefined; registered: boolean | null }) {
-  const m = useMessages();
   if (isReservedTalkKey(savedKey, hideHotkey)) return <p role="alert" className="text-xs text-status-danger">{m.race_engineer_talk_key_reserved()}</p>;
   if (registered === false) return <p role="alert" className="text-xs text-status-danger">{m.race_engineer_talk_key_in_use()}</p>;
   return <p className="text-xs text-app-text-muted">{registered ? m.race_engineer_talk_key_registered() : m.race_engineer_talk_key_focus_only()}</p>;

@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import type { RacePlan } from "@raceiq/shared/racing/strategy/race-plan";
 import type { PitStopRecord, RaceStrategySnapshot } from "@raceiq/shared/racing/strategy/race-time-strategy";
-import { useRaceStrategyHost } from "./host";
-import { compoundLabel, fuelValueText } from "./strategy-format";
+import { compoundLabel } from "@raceiq/client-platform/format/compound-label";
+import { m as rawM } from "@raceiq/client-platform/messages";
+import { fuelValueText } from "./strategy-format";
 import { StrategyEventList } from "./StrategyEventList";
 import { useStrategyEvents } from "./useStrategyEvents";
 import { AutoPlanBadge } from "./AutoPlanBadge";
@@ -28,7 +29,6 @@ function serviceText(stop: PitStopRecord, plan: RacePlan | null, m: ReturnType<t
 }
 
 export function RacePlanExecutionReview({ snapshot, plan, showAutoBadge = true }: { snapshot: RaceStrategySnapshot; plan?: RacePlan | null; showAutoBadge?: boolean }) {
-  const { m: rawM } = useRaceStrategyHost();
   const m = liveMessages(rawM);
   const events = useStrategyEvents(snapshot.sessionId);
   const stops = snapshot.pitStops;

@@ -2,8 +2,10 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { LiveTestDashboard } from "@raceiq/setups/ui";
+import { AnalyseTrackPanel } from "@/components/analyse/AnalyseTrackPanel";
 import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "@raceiq/client-platform/stores/telemetry";
-import { fakeAccPacket, fakeSectors, fakeSessionLaps, makeSemanticFixture } from "./fakeData";
+import { fakeSectors, fakeSessionLaps, makeSemanticFixture } from "@raceiq/overlays/sample-telemetry";
+import { fakeAccPacket } from "./fakeData";
 import { fakeSectorTimes, generateFakeLapTelemetry } from "./setupEngineerFakeLap";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 
@@ -96,5 +98,5 @@ type Story = StoryObj<typeof LiveTestDashboard>;
 
 export const Default: Story = {
   // @ts-expect-error — animate is a story-only arg, not a component prop
-  args: { gameId: "acc", trackId: "7", initialViews: liveViews, animate: false },
+  args: { TrackPanel: AnalyseTrackPanel, gameId: "acc", trackId: "7", initialViews: liveViews, animate: false },
 };

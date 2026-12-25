@@ -9,7 +9,7 @@ import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
 import { NO_LAP_SNAPSHOTS, RealDbAdapter, SparseSessionRecorderAdapter, type LiveLapSnapshots } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { type DbAdapter, type WsAdapter, type SessionRecorderAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
-import { LiveTelemetryProjector, type LiveProjectionInput } from "@raceiq/telemetry-core/telemetry/live-projector";
+import { LiveTelemetryProjector, type LiveProjection, type LiveProjectionInput } from "@raceiq/telemetry-core/telemetry/live-projector";
 import { getRemoteLivePipeline, type RemoteLiveState } from "./remote-live-pipeline";
 import type { ILapDetector, LapCompleteEvent, LapDetectorCallbacks, SessionState } from "@raceiq/game-sdk/lap-detection/types";
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
@@ -47,12 +47,13 @@ import { RaceEventDetector } from "@raceiq/live-engineer-core/race-events/detect
 import { isLiveEngineerVoiceLineMessageV3, type LiveEngineerDeliveryStatusV3, type LiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { isLiveEngineerEnabled } from "@raceiq/shared/platform/runtime/release-feature-flags";
+import { SPOTTER_GAMES } from "@raceiq/shared/racing/radio-callouts";
 
 import { enqueueSessionCaptureSplit } from "../db/session-queries";
 import { liveNativeValuesFor, readNativeValuesFor, materializeParserInitializationPlan, subscribeParserSource, type ParserSourceInput, type ParserReplayLocator } from "../games/packet-dispatch";
 import { DirectSessionRecorderAdapter, type DirectCaptureRecording } from "../session-capture/direct-recorder";
 import { getPacketTireCompound, getTireThresholds, type TireThresholdOverrides, type TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
-import { getProximityBeepSettings, getStationaryCalloutsEnabled, getFlagCalloutMode, getLiveEngineerCalloutLanguage, getTireThresholdOverrides, loadSettings } from "@raceiq/runtime-config/settings";
+import { getProximityBeepSettings, getRadioCallouts, hasRaceEngineerProvider, getStationaryCalloutsEnabled, getFlagCalloutMode, getLiveEngineerCalloutLanguage, getTireThresholdOverrides, loadSettings } from "@raceiq/runtime-config/settings";
 import { ProximityBeeper } from "@raceiq/live-engineer-core/proximity-beeper";
 import { isProximityBeepMessageV1, type ProximityBeepMessageV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
 
@@ -160,6 +161,8 @@ export class LiveTelemetryPipeline {
   private _liveIssuesEnabled = false;
   private _engineerEnabledGameId: GameId | null = null;
   private _engineerEnabledCached = false;
+  private readonly _engineerWanted: ((gameId: GameId) => boolean) | undefined;
+  private _engineerRunning = false;
   private _voiceEngine: LiveEngineerVoiceEngine;
   private _raceEventDetector = new RaceEventDetector();
   private _proximityRadar = new ProximityRadar();
@@ -360,7 +363,10 @@ export class LiveTelemetryPipeline {
       /** False while replaying a capture: a line built mid-import would cache laps whose telemetry is not yet readable. */
       racingLineMarkers?: boolean;
       skipDevState?: boolean;
+      /** Whether this build offers the engineer for a game; read once per game. */
       engineerEnabled?: boolean | ((gameId: GameId) => boolean);
+      /** Whether anything uses the callouts right now; may change at any packet. */
+      engineerWanted?: (gameId: GameId) => boolean;
       prepareOnly?: boolean;
       recorder?: SessionRecorderAdapter;
       enqueueSessionCaptureSplits?: boolean;
@@ -371,7 +377,10 @@ export class LiveTelemetryPipeline {
     },
   ) {
     this._engineerEnabled = options?.engineerEnabled ?? false;
-    this.projector = new LiveTelemetryProjector({ engineerEnabled: this._engineerEnabled });
+    this._engineerWanted = options?.engineerWanted;
+    this.projector = new LiveTelemetryProjector({
+      engineerEnabled: this._engineerWanted ? (gameId) => this._isEngineerActive(gameId) : this._engineerEnabled,
+    });
     this.db = db;
     this.ws = ws;
     this.strategy = db instanceof RealDbAdapter ? raceStrategyRuntime().createLiveTracker((message) => ws.broadcastNotification(message)) : null;
@@ -389,7 +398,8 @@ export class LiveTelemetryPipeline {
     this._onTimelineReset = options?.onTimelineReset;
     this._voiceEngine = new LiveEngineerVoiceEngine({
       emit: (message) => this.ws.broadcastNotification(message.type === "live-engineer-voice-line" ? { ...message, gameId: this._lapDetectorGameId ?? undefined, sentAtUnixMs: Date.now() } : { ...message }),
-      isEnabled: () => !!this._lapDetectorGameId && this._isEngineerEnabled(this._lapDetectorGameId),
+      isEnabled: () => !!this._lapDetectorGameId && this._isEngineerActive(this._lapDetectorGameId) &&
+        (!this._engineerWanted || this._engineerRunning),
       flagCalloutsEnabled: () => !this._lapDetectorGameId || getFlagCalloutMode(this._lapDetectorGameId) !== "off",
       calloutLanguage: getLiveEngineerCalloutLanguage,
       onQueueChange: (snapshot) => publishTransient("race-engineer", "queue-snapshot", snapshot),
@@ -651,12 +661,11 @@ export class LiveTelemetryPipeline {
   private _observeDashboardPacket(
     sessionId: number | undefined,
     packet: TelemetryPacket,
-    source: PacketSourceReference | undefined,
     frameTimeMs?: number,
   ): void {
     if (sessionId === undefined) return;
     const entry = this._dashboardCaptureObservations.get(sessionId);
-    if (entry) entry.observation.observe(packet, source && !Buffer.isBuffer(source) && "frame" in source ? source.frame : source, frameTimeMs);
+    if (entry) entry.observation.observe(packet, frameTimeMs);
   }
 
   /** Persist packet-pass facts only after raw capture is closed and source revision checkpointed. */
@@ -891,8 +900,37 @@ export class LiveTelemetryPipeline {
     return this._engineerEnabledCached;
   }
 
+  private _isEngineerActive(gameId: GameId): boolean {
+    return this._isEngineerEnabled(gameId) && (this._engineerWanted?.(gameId) ?? true);
+  }
+
+  private _detectRaceEvents(gameId: GameId, projection: LiveProjection, gapTrend: LiveContext["derived"]["gapTrend"] | null, radar: ReturnType<ProximityRadar["feed"]> | null): void {
+    const active = this._isEngineerActive(gameId);
+    const resumed = active && !this._engineerRunning && this._engineerWanted !== undefined;
+    this._engineerRunning = active;
+    if (!active) return;
+    try {
+      if (resumed) {
+        this._voiceEngine.reset();
+        this._raceEventDetector.reset();
+      }
+      const flagMode = getFlagCalloutMode(gameId);
+      this._raceEventDetector.setFlagSectorScope(flagMode === "off" ? "all" : flagMode);
+      const batch = this._raceEventDetector.detect(projection.semanticFrame, undefined, gapTrend, radar?.radar, radar?.spotter);
+      this._raceHistory.onEvents(batch);
+      if (batch.timelineEpoch !== this._raceTimelineEpoch) {
+        this._raceTimelineEpoch = batch.timelineEpoch;
+        // Resuming opens a new epoch on an unchanged timeline, so speech already on the radio still applies.
+        if (!resumed) this._onTimelineReset?.();
+      }
+      publishTransient("race-events", "batch", batch);
+    } catch (error) {
+      logger.error({ err: error }, "Live engineer voice engine failed");
+    }
+  }
+
   handleLiveEngineerMessage(message: LiveEngineerDeliveryStatusV3): void {
-    if (!this._lapDetectorGameId || !this._isEngineerEnabled(this._lapDetectorGameId)) return;
+    if (!this._lapDetectorGameId || !this._isEngineerActive(this._lapDetectorGameId)) return;
     try {
       this._voiceEngine.handle(message);
     } catch (error) {
@@ -1237,7 +1275,7 @@ export class LiveTelemetryPipeline {
     }
     if (this._processingCaptureRecorded) this._processingCaptureSource?.acknowledgeRecorded();
 
-    this._observeDashboardPacket(detector.session?.sessionId, packet, source, frameTimeMs);
+    this._observeDashboardPacket(detector.session?.sessionId, packet, frameTimeMs);
     const runRoute = this.liveRunRoute(adapter, packet);
     if (runRoute?.routeId && runRoute.routeId !== this._markerRouteId) {
       this._markerRouteId = runRoute.routeId;
@@ -1293,21 +1331,7 @@ export class LiveTelemetryPipeline {
     this._lastLiveContext = { sessionId: detector.session?.sessionId, input: contextInput, derived };
     if (this.takePreviewed(frameTimeMs)) projection.frame = undefined;
     this.ws.publishTelemetry({ packet, sectors, pit, liveIssues, inputMarkers, projection });
-    if (this._isEngineerEnabled(packet.gameId as GameId)) {
-      try {
-        const flagMode = getFlagCalloutMode(packet.gameId as GameId);
-        this._raceEventDetector.setFlagSectorScope(flagMode === "off" ? "all" : flagMode);
-        const batch = this._raceEventDetector.detect(projection.semanticFrame, undefined, gapTrend, radarResult?.radar, radarResult?.spotter);
-        this._raceHistory.onEvents(batch);
-        if (batch.timelineEpoch !== this._raceTimelineEpoch) {
-          this._raceTimelineEpoch = batch.timelineEpoch;
-          this._onTimelineReset?.();
-        }
-        publishTransient("race-events", "batch", batch);
-      } catch (error) {
-        logger.error({ err: error }, "Live engineer voice engine failed");
-      }
-    }
+    this._detectRaceEvents(packet.gameId as GameId, projection, gapTrend, radarResult);
     if (projection.radarFrame && this._isEngineerEnabled(packet.gameId as GameId)) this._proximityBeeper.update(radarResult?.radar ?? null, maxFrequencyHz);
 
     if (!this._skipDevState && this.ws.wantsDevState) {
@@ -1364,7 +1388,7 @@ export class LiveTelemetryPipeline {
         else if ("rawOffset" in source) detector.setCurrentLapByteOffset?.(source.rawOffset);
       }
       this._drainOwnership();
-      this._observeDashboardPacket(detector.session?.sessionId, telemetryPacket, source, frameTimeMs);
+      this._observeDashboardPacket(detector.session?.sessionId, telemetryPacket, frameTimeMs);
       if (this._processingCaptureRecorded) this._processingCaptureSource?.acknowledgeRecorded();
     } finally {
       this._processingNativeFrame = null;
@@ -1514,6 +1538,10 @@ export function setSessionResultFinalizer(finalizer: typeof finalizeSessionResul
 function defaultPipeline(): LiveTelemetryPipeline {
   return _default ??= new LiveTelemetryPipeline(new RealDbAdapter(), _defaultWs, {
     engineerEnabled: (gameId: GameId) => isLiveEngineerEnabled(featureFlags(), gameId),
+    engineerWanted: (gameId: GameId) => {
+      const callouts = getRadioCallouts(gameId);
+      return callouts.raceEngineer || (callouts.spotter && SPOTTER_GAMES.has(gameId)) || hasRaceEngineerProvider() || wsManager.wantsDevEvents;
+    },
     experimentRuns: true,
     onTimelineReset: () => radioOutput?.reset(),
     onSessionFinalized: async (sessionId, gameId) => {

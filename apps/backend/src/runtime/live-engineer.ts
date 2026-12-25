@@ -28,7 +28,7 @@ import {
 import type { RadioAnswerEnd } from "@raceiq/live-engineer/server/radio";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { isRadioEnabledForAnyGame, radioCalloutsForGame } from "@raceiq/shared/racing/radio-callouts";
-import { readRecordedTelemetry } from "../session-capture/replay-packets";
+import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
 import { radioWorker } from "./radio";
 
 onExperimentRunEvent((event) => {

@@ -1,5 +1,5 @@
 import type { VoiceChatErrorCode, VoiceChatMode, VoiceChatServerMessage } from "@raceiq/shared/platform/voice-chat/protocol";
-import { type CaptureFrame, type InputLevelSource, type InputListener, type MicrophoneError, microphoneError, microphoneSupported, openCapture } from "@raceiq/voice-input";
+import { type CaptureFrame, type InputLevelSource, type InputListener, type MicrophoneError, microphoneError, microphoneSupported, openCapture, type VoiceCaptureSource } from "@raceiq/voice-input";
 
 const AUDIBLE_RMS = 0.03;
 const SILENCE = { rms: 0, speech: false };
@@ -14,8 +14,6 @@ export interface EngineerMicSnapshot {
   error: EngineerVoiceError | null;
 }
 
-interface EngineerMicHost { listenUrl: () => string; workletUrl: string }
-
 /** Sends microphone audio to the server, which recognises it and asks the question itself. */
 export class EngineerMic implements InputLevelSource {
   private snapshot: EngineerMicSnapshot = { phase: "off", mode: "auto", talking: false, partial: "", error: null };
@@ -23,9 +21,9 @@ export class EngineerMic implements InputLevelSource {
   private readonly inputListeners = new Set<InputListener>();
   private controller: AbortController | null = null;
   private socket: WebSocket | null = null;
-  private readonly host: EngineerMicHost;
+  private readonly host: VoiceCaptureSource;
 
-  constructor(host: EngineerMicHost) {
+  constructor(host: VoiceCaptureSource) {
     this.host = host;
   }
 

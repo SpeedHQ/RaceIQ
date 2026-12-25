@@ -3,11 +3,12 @@ import { useCallback, useState } from "react";
 import type { SessionCleanupResult } from "@raceiq/shared/racing/sessions/cleanup";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { SessionRun } from "./events";
-import { useSessionsPageHost } from "./host";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
+import { invalidateDashboardQueries } from "@raceiq/client-platform/hooks/dashboard";
+import { deleteLaps, deleteSessions } from "./rpc";
 import type { SessionSelectionEvent } from "./types";
 
 export function useSessionSelection(allLaps: LapMeta[], lapsBySession: Map<number, LapMeta[]>) {
-  const { queryKeys, invalidateDashboardQueries, deleteSessions, deleteLaps } = useSessionsPageHost();
   const queryClient = useQueryClient();
   const [selectedLaps, setSelectedLaps] = useState<Set<number>>(new Set());
   const [selectedSessions, setSelectedSessions] = useState<Set<number>>(new Set());

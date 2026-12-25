@@ -9,7 +9,7 @@ import { TooltipIconButton } from "./tooltip-icon-button";
 import { Composer } from "./thread-composer";
 import { EMPTY_COMPONENTS, ImageDisabledContext, ImageNoticeContext, InputDisabledContext, RegenerateContext, RemoveFailedTurnContext, type ThreadComponents, ThreadComponentsContext, type ThreadGroupPart, type ThreadProps } from "./thread-context";
 import { ThreadMessage } from "./thread-message";
-import { useAssistantUiHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
 
 
 export type { ThreadComponents, ThreadGroupPart, ThreadProps };
@@ -66,7 +66,6 @@ const ThreadRoot: FC<Pick<ThreadProps, "kind">> = ({ kind }) => {
 };
 
 const ThreadScrollToBottom: FC = () => {
-  const { m } = useAssistantUiHost();
   return (
     <ThreadPrimitive.ScrollToBottom
       render={<TooltipIconButton tooltip={m.ai_chat_scroll_to_bottom()} variant="app-outline" className="aui-thread-scroll-to-bottom absolute -top-10 z-10 size-7 self-center bg-app-surface-alt hover:bg-app-surface-hover disabled:invisible" />}

@@ -7,7 +7,7 @@ import { runtime } from "@raceiq/e2e-support/config/runtime";
 import { RECORDING_BY_GAME } from "@raceiq/e2e-support/support/seeded/recordings";
 
 /**
- * Practice overlays E1-E5 (docs/plans/practice-overlays-ui-plan.md, "End-to-end").
+ * Practice overlays E1-E4 and E6, E5 lives in test/integration/layout-routes.test.ts (docs/plans/practice-overlays-ui-plan.md, "End-to-end").
  * Real backend replaying committed recordings plus the real layout API. E1/E3/E4 read
  * `frame.context.inputMarkers` and `frame.context.pit` produced by the server pipeline.
  */
@@ -24,6 +24,7 @@ const LAST_CORNER = /Last corner\s+(\d+) m (?:earlier|later)/i;
 // Laps 2 and 3 of the F1 25 recording brake within about 25 m of each other at every corner.
 const MAX_PLAUSIBLE_DELTA = 40;
 const SHORT_REPLAY_QUERY = "packets=400&intervalMs=40";
+const CARD_REPLAY_QUERY = "packets=200&intervalMs=40";
 
 function readSettings(): Record<string, unknown> {
   return JSON.parse(readFileSync(SETTINGS_PATH, "utf-8")) as Record<string, unknown>;
@@ -125,72 +126,50 @@ test.describe("practice overlay widgets", () => {
 
   // E6 (PW3): `available: false` from the server renders unsupported on both marker widgets. No registered
   // game lacks brake, throttle or lap distance, so the replay route switches marker support off.
-  for (const widget of ["brakepoints", "throttlepoints"] as const) {
-    test(`E6 F1 25 replay without marker support: ${widget} shows unsupported and no values`, async ({ browser, request }) => {
-      const { context, page } = await openWidget(browser, `widget=${widget}`);
-      try {
-        await expect(notLive(page)).toBeAttached({ timeout: 30_000 });
-        const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["f1-2025"]}?${LONG_REPLAY_QUERY}&inputMarkers=unsupported`, { timeout: 120_000 });
-        await expect(page.getByRole("status")).toHaveText(UNSUPPORTED, { timeout: 30_000 });
-        expect(((await page.locator("#root").innerText()).match(/\d/g) ?? []).length).toBe(0);
-        expect((await replay).ok()).toBe(true);
-      } finally {
-        await context.close();
-      }
-    });
-  }
+  test("E6 F1 25 replay without marker support: brakepoints and throttlepoints show unsupported and no values", async ({ browser, request }) => {
+    const opened: { context: BrowserContext; page: Page }[] = [];
+    try {
+      for (const widget of ["brakepoints", "throttlepoints"]) opened.push(await openWidget(browser, `widget=${widget}`));
+      for (const { page } of opened) await expect(notLive(page)).toBeAttached({ timeout: 30_000 });
+      const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["f1-2025"]}?${LONG_REPLAY_QUERY}&inputMarkers=unsupported`, { timeout: 120_000 });
+      await Promise.all(
+        opened.map(async ({ page }) => {
+          await expect(page.getByRole("status")).toHaveText(UNSUPPORTED, { timeout: 30_000 });
+          expect(((await page.locator("#root").innerText()).match(/\d/g) ?? []).length).toBe(0);
+        }),
+      );
+      expect((await replay).ok()).toBe(true);
+    } finally {
+      await Promise.all(opened.map(({ context }) => context.close()));
+    }
+  });
 
   // E4 (PW4, UB3): the pit estimate shows fuel and tire laps; pit-in and the limiter appear only once a stop is needed before the finish.
-  test("E4 F1 25 replay: pit estimate shows fuel and tire laps", async ({ browser, request }) => {
-    const { context, page } = await openWidget(browser, "widget=pit");
+  test("E4 F1 25 replay: pit estimate, pit window and race widgets show their live cards", async ({ browser, request }) => {
+    const opened: { context: BrowserContext; page: Page }[] = [];
+    const open = async (widget: string): Promise<Page> => {
+      const entry = await openWidget(browser, `widget=${widget}`);
+      opened.push(entry);
+      return entry.page;
+    };
     try {
-      await expect(notLive(page)).toBeAttached({ timeout: 30_000 });
-      const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["f1-2025"]}?${SHORT_REPLAY_QUERY}`, { timeout: 60_000 });
+      const pit = await open("pit");
+      const pitWindow = await open("pitwindow");
+      const race = await open("race");
+      for (const { page } of opened) await expect(notLive(page)).toBeAttached({ timeout: 30_000 });
+      const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["f1-2025"]}?${CARD_REPLAY_QUERY}`, { timeout: 60_000 });
       const live = { timeout: 20_000, useInnerText: true };
-      await expect(page.locator("#root")).toContainText(/Pit estimate[\s\S]*Fuel laps\s+\d+\.\d\s*laps[\s\S]*Tire laps\s+\d+\.\d\s*laps/i, live);
+      const panel = pitWindow.getByTestId("pit-countdown-panel");
+      await Promise.all([
+        expect(pit.locator("#root")).toContainText(/Pit estimate[\s\S]*Fuel laps\s+\d+\.\d\s*laps[\s\S]*Tire laps\s+\d+\.\d\s*laps/i, live),
+        expect(panel)
+          .toBeVisible(live)
+          .then(() => expect(panel).toContainText(/Pit Window|Race status/i, live)),
+        expect(race.locator("#root")).toContainText(/Race[\s\S]*Position\s+P\d+[\s\S]*Lap\s+\d+/i, live),
+      ]);
       expect((await replay).ok()).toBe(true);
     } finally {
-      await context.close();
-    }
-  });
-
-  test("pit window widget shows the live dashboard pit window card", async ({ browser, request }) => {
-    const { context, page } = await openWidget(browser, "widget=pitwindow");
-    try {
-      await expect(notLive(page)).toBeAttached({ timeout: 30_000 });
-      const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["f1-2025"]}?${SHORT_REPLAY_QUERY}`, { timeout: 60_000 });
-      const live = { timeout: 20_000, useInnerText: true };
-      await expect(page.getByTestId("pit-countdown-panel")).toBeVisible(live);
-      await expect(page.getByTestId("pit-countdown-panel")).toContainText(/Pit Window|Race status/i, live);
-      expect((await replay).ok()).toBe(true);
-    } finally {
-      await context.close();
-    }
-  });
-
-  test("race widget shows the live dashboard race card", async ({ browser, request }) => {
-    const { context, page } = await openWidget(browser, "widget=race");
-    try {
-      await expect(notLive(page)).toBeAttached({ timeout: 30_000 });
-      const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["f1-2025"]}?${SHORT_REPLAY_QUERY}`, { timeout: 60_000 });
-      const live = { timeout: 20_000, useInnerText: true };
-      await expect(page.locator("#root")).toContainText(/Race[\s\S]*Position\s+P\d+[\s\S]*Lap\s+\d+/i, live);
-      expect((await replay).ok()).toBe(true);
-    } finally {
-      await context.close();
-    }
-  });
-
-  // E5 (PW5): wrong reference value, or a reference on a non-marker widget, is rejected.
-  test("E5 invalid reference is rejected with 400 invalid-layout", async ({ request }) => {
-    const accepted = await request.put("/api/overlays/layout", { data: { version: 1, unit: "metric", placements: [placement("brakepoints", { reference: "session-best" })] } });
-    expect(accepted.status()).toBe(200);
-    expect((await (await request.get("/api/overlays/layout")).json()) as { placements: unknown[] }).toMatchObject({ placements: [{ reference: "session-best" }] });
-
-    for (const bad of [placement("throttlepoints", { reference: "fastest" }), placement("delta", { reference: "last" })]) {
-      const response = await request.put("/api/overlays/layout", { data: { version: 1, unit: "metric", placements: [bad] } });
-      expect(response.status()).toBe(400);
-      expect(await response.json()).toEqual({ error: "invalid-layout" });
+      await Promise.all(opened.map(({ context }) => context.close()));
     }
   });
 });

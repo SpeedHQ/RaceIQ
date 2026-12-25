@@ -4,6 +4,7 @@ import { connect, createServer, type Server, type Socket } from "node:net";
 import { resolve } from "node:path";
 import { dlopen, FFIType } from "bun:ffi";
 import { Effect, Option } from "effect";
+import { syncCreatedDirectories } from "@raceiq/capture-formats/session/durable-directory";
 import { IS_COMPILED } from "@raceiq/runtime-config/paths";
 
 /**
@@ -125,9 +126,14 @@ function acquirePosix(dir: string): DataDirLock {
 
 async function acquireDataDirLock(dataDir: string): Promise<DataDirLock> {
   const dir = resolve(dataDir);
-  mkdirSync(dir, { recursive: true });
+  const firstCreated = mkdirSync(dir, { recursive: true });
   const lock = process.platform === "win32" ? await acquireWindows(dir) : acquirePosix(dir);
   recordOwner(dir);
+  if (firstCreated !== undefined) {
+    await syncCreatedDirectories(dir, firstCreated).catch((error) => {
+      console.warn(`[System] Could not sync the new data directory ${dir}:`, error);
+    });
+  }
   return lock;
 }
 

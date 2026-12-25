@@ -28,6 +28,10 @@
     "./worker-sql": "./worker-sql.ts",
     "./write-coordination": "./write-coordination.ts",
     "./transaction-statements": "./transaction-statements.ts",
+    "./test-data-dir": "./test-data-dir.ts",
+    "./test-preload": "./test-preload.ts",
+    "./test-support/native-database-test": "./test-support/native-database-test.ts",
+    "./test-support/migrations": "./test-support/migrations.ts",
     "./experiment-run-queries": "./experiment-run-queries.ts"
   },
   "dependencies": {
@@ -41,6 +45,19 @@
   },
   "scripts": {
     "lint": "oxlint .",
-    "typecheck": "bun check --project tsconfig.json"
+    "typecheck": "bun check --project tsconfig.json",
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/db",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/db",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/db"
+  },
+  "devDependencies": {
+    "libsql": "^0.5.29"
+  },
+  "raceiq": {
+    "testPreloads": {
+      "nonUnit": [
+        "./test-preload.ts"
+      ]
+    }
   }
 }

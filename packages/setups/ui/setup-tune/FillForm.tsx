@@ -1,6 +1,11 @@
 import { type FieldDef, readSetupField, readSetupSection, type SectionDef, SETUP_FORM_TAB_ORDER, writeSetupField } from "@raceiq/shared/racing/setups/schema";
 import { useState } from "react";
-import { useSetupsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { AppInput } from "@raceiq/client-ui/AppInput";
+import { Badge } from "@raceiq/client-ui/badge";
+import { Button } from "@raceiq/client-ui/button";
+import { Card } from "@raceiq/client-ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
 
 // Renders each setup section as a collapsible card with numeric inputs.
 // `settings` is the source of truth; every edit calls `onChange` with a
@@ -24,7 +29,6 @@ function displayValue(v: unknown): string {
 }
 
 function ScalarInput({ field, settings, onChange }: { field: FieldDef; settings: Record<string, unknown>; onChange: (next: Record<string, unknown>) => void }) {
-  const { AppInput } = useSetupsHost();
   const value = readSetupField(settings, field);
   return (
     <label className="space-y-1 block">
@@ -47,7 +51,6 @@ function ScalarInput({ field, settings, onChange }: { field: FieldDef; settings:
 }
 
 function ArrayInput({ field, settings, onChange }: { field: FieldDef; settings: Record<string, unknown>; onChange: (next: Record<string, unknown>) => void }) {
-  const { AppInput } = useSetupsHost();
   if (field.cardinality.kind !== "fixed") throw new Error(`Expected fixed cardinality for ${field.path}`);
   const { count: len, ordering: labels } = field.cardinality;
   const raw = readSetupField(settings, field);
@@ -97,7 +100,6 @@ function SectionCard({
   onChange: (next: Record<string, unknown>) => void;
   defaultOpen: boolean;
 }) {
-  const { Badge, Button, Card, m } = useSetupsHost();
   const [open, setOpen] = useState(defaultOpen);
   const present = readSetupSection(settings, section);
   const hasData = present != null && typeof present === "object";
@@ -129,7 +131,6 @@ function SectionCard({
 }
 
 export function FillForm({ sections, settings, onChange }: { sections: readonly SectionDef[]; settings: Record<string, unknown>; onChange: (next: Record<string, unknown>) => void }) {
-  const { Tabs, TabsContent, TabsList, TabsTrigger } = useSetupsHost();
   const tabs = SETUP_FORM_TAB_ORDER.map((label) => ({
     label,
     sections: sections.filter((section) => section.tab === label),

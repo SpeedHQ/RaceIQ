@@ -520,3 +520,5 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
     });
   });
 }
+
+export type SettingsRoutes = ReturnType<typeof createSettingsRoutes>;

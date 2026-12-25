@@ -1978,6 +1978,8 @@ bun run test:affected-canary --commits 20
 
 **Rollback.** Not applicable; no code changes.
 
+**Decision.** The user chose to convert the other features, although the pilot was safe but not more accurate.
+
 **Move on when** the user approves the outcome.
 
 ## 5.3 Convert the other features
@@ -2046,6 +2048,15 @@ bun run test:affected-canary --commits 20
 **Validation.** S12, S18, S20, S22 for each feature.
 
 **Rollback.** Per feature.
+
+**Result.** All ten features are converted, in one pull request instead of ten. The user asked for the shortest path, and the conversions change the same shared files.
+
+- `apps/client/src/features` keeps two files: the translated labels of the shared controls, and the panels of Analyse and Compare that lap replay shows. No control, store or transport is injected (`5.3-b`).
+- The package graph selects the specs of every feature. `@raceiq/game-lmu` keeps its input list, because it has no page and its specs open the pages of other features.
+- Each `test:e2e` task also names the app pages that its specs open. The car pages (`apps/client/src/components/logbook`) are still in the app, so the car task names the packages that they use. The selection test found that gap.
+- Components that moved from the app to a feature stay visible to the app-side suites: `browser:ui-shared:impact` and the area tasks list those `ui/` folders.
+- Composition stays a prop: `SetupImport` on `SessionsPage`, and the Analyse and Compare panels listed in `docs/architecture/feature-packages.md`.
+- New dependencies: `settings` on `sessions-page` and `live-engineer`; `setups` and `race-strategy` on `assistant-ui`; `overlays` on `setups`. `settings` no longer depends on `race-strategy`. Turborepo reports no circle.
 
 **Move on when** all ten are converted, or the remaining ones are listed with a reason and keep their old inputs.
 
@@ -2183,6 +2194,11 @@ bunx turbo boundaries
 
 **Rollback.** Per destination.
 
+**Result.** 176 test files moved from `apps/backend/test` to the packages they test, which leaves 207 of 383 there. A change only in `apps/backend` now selects the suites of the backend, the client, the browser harness, `game-lmu-tests` and `frontend-contract-tests`, and of no package that received tests. Differences from the plan:
+
+- Tests below `test-support` in the package graph cannot use it, so five helpers moved next to their owner instead: the migration runner and the native database loader to `packages/db/test-support`, the dashboard reducer to `packages/shared/test-support`, and two AI provider helpers to `packages/assistant/test/support`.
+- 14 files that do not import the backend stay, each with a reason in the ledger. Most start the backend as a process; `acc-fuel-scenarios`, `lap-detector-ac` and `track-sectors` need several games and can move once `game-servers` exists.
+
 **Move on when** all three criteria hold.
 
 ## 6.2 Move live engineer tests
@@ -2249,6 +2265,8 @@ CI=true bun packages/tooling/test/run-suite.ts integration --package @raceiq/liv
 
 **Rollback.** Revert the test move and the adapter package separately.
 
+**Result.** `packages/game-servers` holds the server adapter list, in the same order, and the recorded packet reader. The four live engineer replay suites, their scripts and their byte-identical baselines are in `packages/live-engineer-replay-tests`. A backend change no longer selects them; a change in `live-engineer-core` or in any of the seven game packages does. `apps/backend/src/games/init.ts` stays as a small wrapper that also registers race strategy, so its 140 importers did not change. The recorded moments stay in `apps/backend/test/live-engineer/moments`, because their captures are stored under that path in the fixtures repository; the new package lists them as inputs.
+
 **Move on when** all three criteria hold.
 
 ## 6.3 Move session capture code and tests
@@ -2313,6 +2331,8 @@ bunx turbo boundaries
 **Validation.** S27, on Linux and Windows.
 
 **Rollback.** One pull request per group of files. The disk format does not change, so reverting is safe.
+
+**Result.** The four `split-*` files, `live-source-reader.ts` and the recovery replay (now `live-recovery-replay.ts`) are in `backend-core`, which still depends on no game implementation. The app passes the capture worker in, and the worker entry and build configuration did not change. Only `live-source-reader.test.ts` could move: the other tests start real game parsers, the worker or the app. `6.3-b` was checked with the compiled Windows app: it recorded four laps over UDP, was force-stopped, and after a restart all four laps had their full telemetry, before and after reprocessing. It then recorded two more.
 
 **Move on when** all three criteria hold.
 
@@ -2445,6 +2465,8 @@ bun run test:e2e --affected
 
 **Rollback.** Per file.
 
+**Result so far.** Every race strategy browser check has a verdict and a reason in `docs/plans/test-e2e-verdicts.csv`. Checks that never open a page now run as four new integration files, and the remaining specs share servers. `lap-replay` waits for pull request 593, which rewrites its specs.
+
 **Move on when** all three criteria hold.
 
 ## 7.2 Audit everything else
@@ -2494,6 +2516,8 @@ fallow mutation --plan --base <ref>
 **Validation.** S7, S11.
 
 **Rollback.** Per file.
+
+**Result so far.** Every integration file with a recorded time over 10 s and every browser spec outside `lap-replay` was audited; pull request 593 rewrites those. The ledger gives a verdict and the new home of each moved check for the files that changed. Local times on a loaded Windows machine: `ac-evo-time-attack` 15 s and `ac-evo-free-roam-visit` 12 s (45 s and 46 s recorded in CI), `f1-rewind-live` 43 s (89 s), `raw-binary-storage` 6 s. A proposal to sample fewer frames in `iracing-parity.test.ts` was rejected, because it could miss short faults.
 
 **Done when** all three criteria hold and AC1 to AC21 have recorded evidence in the plan.
 

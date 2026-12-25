@@ -19,7 +19,7 @@ import type { OpponentRemovalRequest } from "@raceiq/shared/racing/sessions/oppo
 import { getSessionOpponentRemovalStatus, previewSessionOpponentRemoval, startSessionOpponentRemoval } from "@raceiq/backend-core/session-capture/opponent-removal";
 
 import { getAllGames } from "@raceiq/shared/games/registry";
-import { consentToStartupSplitMigration, getStartupSplitMigrationStatus } from "../../session-capture/split-migration";
+import { consentToStartupSplitMigration, getStartupSplitMigrationStatus } from "@raceiq/backend-core/session-capture/split-migration";
 
 interface GameStorageStats {
   binCount: number;

@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { OverlayLayoutV1 } from "../../contracts/layout";
 import type { OverlayPresetList, OverlayPresetV1 } from "../../contracts/presets";
-import { client, errorFromResponse } from "../host";
+import { errorFromResponse } from "@raceiq/client-platform/rpc/rpc-error";
+import { client } from "../rpc";
 
 const overlayPresetsQueryKey = (gameId: string) => ["overlays", "presets", gameId] as const;
 

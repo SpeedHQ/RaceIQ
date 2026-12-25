@@ -7,7 +7,12 @@ import { buildTrackGeometry, headingUpRotation, lapFractionMarker, proximityRadi
 import { useOverlaySample } from "../../lib/overlay-widgets/sample";
 import { DEFAULT_TRACK_MAP_ZOOM_LEVEL, type TrackMapZoom } from "../../../contracts/layout";
 import { DASH, OverlayLabel, OverlayMeter, OverlayNotice, OverlayPanel, OverlayStat } from "../overlay-ui";
-import { LapTimeChart, LiveTrackMap, WeatherIcon, m, useTelemetryStore, useTrackBoundaries, useTrackOutline } from "../../host";
+import { useTrackBoundaries, useTrackOutline } from "@raceiq/client-platform/hooks/track-queries";
+import { m } from "@raceiq/client-platform/messages";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { LapTimeChart } from "@raceiq/client-ui/lap-time-chart";
+import { WeatherIcon } from "@raceiq/client-ui/weather-icon";
+import { LiveTrackMap } from "../../live-track/LiveTrackMap";
 
 const LAP_FRACTION_MAP_SIZE = 396;
 const HEADING_LOOKAHEAD_FRACTION = 0.002;

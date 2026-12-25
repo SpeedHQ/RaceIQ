@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@raceiq/frontend-pure/class-names";
-import { formatLapTime } from "../host";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
 
 export const DASH = "—";
 

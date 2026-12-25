@@ -4,7 +4,19 @@ import { isPitCycleLap } from "@raceiq/analysis-core/racing/laps/pit-cycle"
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { useSessionsPageHost } from "./host";
+import { m } from "@raceiq/client-platform/messages";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
+import { bestSectorLapIds } from "@raceiq/client-platform/format/lap-sectors";
+import { SortableTableHead } from "@raceiq/client-ui/sortable-table-head";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { TyreCompoundIcon } from "@raceiq/client-ui/TyreCompoundIcon";
+import { Button } from "@raceiq/client-ui/button";
+import { FavoriteToggleButton } from "./FavoriteToggleButton";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
+import { useGameRoute } from "@raceiq/client-platform/stores/game";
+import { patchLapNotes } from "./rpc";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
+import { exportLapsZip } from "@raceiq/client-platform/media/lap-export";
 import { sortLaps, lapGap } from "./helpers";
 import { NoteCell } from "./NoteCell";
 import { SessionProcessingStatus } from "./SessionCaptureSplitStatus";
@@ -14,7 +26,7 @@ type ContextMenu = { x: number; y: number; lapId: number } | null;
 
 type ClassificationLabels = Record<NonNullable<LapMeta["classification"]>, string>;
 
-function lapClassificationLabels(m: ReturnType<typeof useSessionsPageHost>["m"]): ClassificationLabels {
+function lapClassificationLabels(): ClassificationLabels {
   return {
     pace: m.sessions_lap_classification_pace(),
     out_lap: m.sessions_lap_classification_out_lap(),
@@ -36,10 +48,9 @@ function sortDirection(key: LapSortKey, { lapSortKey, lapSortDir }: Pick<Session
 }
 
 export function SessionLapTable({ session, laps, sectorCount, lapSortKey, lapSortDir, toggleLapSort, selectedLaps, toggleLapSelection, refreshProcessingStatus }: SessionLapTableProps & { refreshProcessingStatus: () => void }) {
-  const { m, Table, TableBody, bestSectorLapIds } = useSessionsPageHost();
   const [contextMenu, setContextMenu] = useState<ContextMenu>(null);
   const sectorLabels = Array.from({ length: sectorCount }, (_, index) => `S${index + 1}`);
-  const classificationLabels = lapClassificationLabels(m);
+  const classificationLabels = lapClassificationLabels();
   const bestSectors = useMemo(
     () =>
       bestSectorLapIds(
@@ -87,7 +98,6 @@ export function SessionLapTable({ session, laps, sectorCount, lapSortKey, lapSor
 type LapTableHeaderProps = Pick<SessionLapTableProps, "lapSortKey" | "lapSortDir" | "toggleLapSort"> & { sectorLabels: string[]; hasTyreCompounds: boolean };
 
 function LapTableHeader({ sectorLabels, hasTyreCompounds, lapSortKey, lapSortDir, toggleLapSort }: LapTableHeaderProps) {
-  const { m, TableHead, TableHeader, TableRow, SortableTableHead } = useSessionsPageHost();
   const sort = { lapSortKey, lapSortDir };
   return (
     <TableHeader>
@@ -119,7 +129,6 @@ type LapRowProps = {
 };
 
 function LapRow({ lap, bestLapTime, sectorLabels, bestSectors, classificationLabels, hasTyreCompounds, selected, toggleLapSelection, refreshProcessingStatus, openContextMenu }: LapRowProps) {
-  const { m, TableCell, TableRow } = useSessionsPageHost();
   const { state } = lap.processing;
   return (
     <TableRow
@@ -143,7 +152,6 @@ function LapRow({ lap, bestLapTime, sectorLabels, bestSectors, classificationLab
 }
 
 function LapTimeCells({ lap, best }: { lap: LapMeta; best: number }) {
-  const { m, formatLapTime, TableCell } = useSessionsPageHost();
   const isBest = best > 0 && Math.abs(lap.lapTime - best) < 0.001;
   const gap = isBest ? m.label_best() : lapGap(lap.lapTime, best);
   return (
@@ -155,13 +163,11 @@ function LapTimeCells({ lap, best }: { lap: LapMeta; best: number }) {
 }
 
 function SectorCell({ value, best }: { value: number; best: number | undefined }) {
-  const { formatLapTime, TableCell } = useSessionsPageHost();
   const time = value < 60 ? value.toFixed(3) : formatLapTime(value);
   return <TableCell className={value > 0 && value === best ? "ses-best" : ""}>{value <= 0 ? "–" : time}</TableCell>;
 }
 
 function LapTypeLabel({ lap, classificationLabels }: { lap: LapMeta; classificationLabels: ClassificationLabels }) {
-  const { m } = useSessionsPageHost();
   const classification = lap.classification == null ? m.sessions_lap_classification_unclassified() : classificationLabels[lap.classification];
   if (lap.isValid) return classification;
   if (isIncompleteLap(lap)) return m.sessions_lap_classification_incomplete();
@@ -169,12 +175,10 @@ function LapTypeLabel({ lap, classificationLabels }: { lap: LapMeta; classificat
 }
 
 function TyreCell({ compound }: { compound: LapMeta["tyreCompound"] }) {
-  const { TableCell, TyreCompoundIcon } = useSessionsPageHost();
   return <TableCell className="ses-l ses-dim">{compound ? <TyreCompoundIcon compound={compound} /> : "–"}</TableCell>;
 }
 
 function LapActions({ lap }: { lap: LapMeta }) {
-  const { m, Button, FavoriteToggleButton, queryKeys, useGameRoute, patchLapNotes } = useSessionsPageHost();
   const gameRoute = useGameRoute();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -204,7 +208,6 @@ function LapActions({ lap }: { lap: LapMeta }) {
 }
 
 function LapContextMenu({ lap, position, close }: { lap: LapMeta; position: { x: number; y: number }; close: () => void }) {
-  const { m, Button } = useSessionsPageHost();
   return (
     <>
       <Button
@@ -225,7 +228,6 @@ function LapContextMenu({ lap, position, close }: { lap: LapMeta; position: { x:
 }
 
 function LapMenuActions({ lap, close }: { lap: LapMeta; close: () => void }) {
-  const { m, Button, queryKeys, authenticatedFetch, exportLapsZip } = useSessionsPageHost();
   const queryClient = useQueryClient();
   const captureNotReady = lap.source !== "motec" && lap.standaloneCaptureReady === false;
   return (

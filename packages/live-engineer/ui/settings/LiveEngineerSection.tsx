@@ -1,14 +1,14 @@
-import { Tabs, TabsContent, TabsList, TabsTrigger, useMessages } from "../bindings";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
+import { m } from "@raceiq/client-platform/messages";
 import { LiveEngineerVoiceSettings } from "./LiveEngineerVoiceSettings";
 import { LiveEngineerVoicePackCard } from "./LiveEngineerVoicePackCard";
 import { RadioModal } from "../radio/RadioModal";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useLiveEngineerStore } from "../store";
 import { EngineerQuestionSettings } from "./EngineerQuestionSettings";
 import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 
-export function LiveEngineerSection() {
-  const m = useMessages();
+export function LiveEngineerSection({ modelSetting }: { modelSetting: ReactNode }) {
   const enabled = useFeatureFlag("liveSpotterEngineer");
   // A question that failed for lack of a provider brought the driver here to choose one.
   const [initialTab] = useState(() => (useLiveEngineerStore.getState().conversation?.error === "missing-provider" ? "questions" : "voice-packs"));
@@ -28,7 +28,7 @@ export function LiveEngineerSection() {
       </TabsContent>
       <TabsContent value="language"><LiveEngineerVoiceSettings /></TabsContent>
       <TabsContent value="features"><RadioModal /></TabsContent>
-      <TabsContent value="questions"><EngineerQuestionSettings /></TabsContent>
+      <TabsContent value="questions"><EngineerQuestionSettings modelSetting={modelSetting} /></TabsContent>
     </Tabs>
   </section>;
 }

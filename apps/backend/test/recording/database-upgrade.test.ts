@@ -740,7 +740,7 @@ for (const history of ["v75", "upstream-v76", "frequency-v76", "frequency-v77", 
       await command([process.execPath, "--eval", `
         import { createClient } from ${JSON.stringify(LIBSQL_CLIENT_MODULE_URL)};
         import { join } from "node:path";
-        import { bootstrap, runMigrations } from "./packages/test-support/src/db/migrations";
+        import { bootstrap, runMigrations } from "./packages/db/test-support/migrations";
         const client = createClient({ url: "file:" + join(process.env.DATA_DIR, "app.db") });
         try {
           await bootstrap(client);

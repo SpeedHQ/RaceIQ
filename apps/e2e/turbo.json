@@ -99,6 +99,7 @@
         "browser:runtime:impact"
       ],
       "inputs": [
+        "$TURBO_ROOT$/packages/live-engineer/{ui,contracts}/**",
         "$TURBO_ROOT$/packages/client-ui/**",
         "$TURBO_ROOT$/packages/client-platform/{messages,src}/**",
         "$TURBO_ROOT$/packages/client-platform/{package.json,project.inlang/settings.json}",
@@ -110,9 +111,6 @@
         "!$TURBO_ROOT$/apps/client/src/routes/$gameid/sessions/**",
         "!$TURBO_ROOT$/apps/client/src/components/{TelemetryChart,TimeDelta,PointerLoadingIndicator,Compass,SectorTimes}.tsx",
         "!$TURBO_ROOT$/apps/client/src/components/race-results/**",
-        "!$TURBO_ROOT$/apps/client/src/features/sessions-page-host.tsx",
-        "!$TURBO_ROOT$/apps/client/src/features/setups-host.tsx",
-        "!$TURBO_ROOT$/apps/client/src/features/overlays-host.tsx",
         "!$TURBO_ROOT$/apps/client/src/routes/index.tsx",
         "!$TURBO_ROOT$/apps/client/src/routes/{fm23,f125,acc,ac-evo,ams2,iracing,lmu}/index.tsx",
         "!$TURBO_ROOT$/apps/client/src/routes/$gameid/driver.tsx",
@@ -130,10 +128,8 @@
         "!$TURBO_ROOT$/apps/client/src/routes/$gameid/{experiments*,chats}.tsx",
         "!$TURBO_ROOT$/apps/client/src/components/{ChatsPage,Compass,SectorTimes}.tsx",
         "!$TURBO_ROOT$/apps/client/src/routes/$gameid/tracks*.tsx",
-        "!$TURBO_ROOT$/apps/client/src/features/tracks-catalogue-host.tsx",
         "!$TURBO_ROOT$/apps/client/src/routes/$gameid/cars.tsx",
         "!$TURBO_ROOT$/apps/client/src/routes/fm23/cars_.$carId.tsx",
-        "!$TURBO_ROOT$/apps/client/src/features/cars-catalogue-host.tsx",
         "$TURBO_ROOT$/packages/assistant-ui/{ui,contracts}/**",
         "$TURBO_ROOT$/packages/sessions-page/{ui,contracts}/**",
         "$TURBO_ROOT$/packages/settings/{ui,contracts}/**",
@@ -145,8 +141,7 @@
         "$TURBO_ROOT$/apps/client/src/routes/$gameid/{compare,sessions,sessions.index,sessions.analyse}.tsx",
         "$TURBO_ROOT$/apps/client/src/routes/$gameid/sessions/**",
         "$TURBO_ROOT$/apps/client/src/components/{TelemetryChart,TimeDelta,PointerLoadingIndicator,Compass,SectorTimes}.tsx",
-        "$TURBO_ROOT$/apps/client/src/components/race-results/**",
-        "$TURBO_ROOT$/apps/client/src/features/sessions-page-host.tsx"
+        "$TURBO_ROOT$/apps/client/src/components/race-results/**"
       ]
     },
     "browser:area-home:impact": {
@@ -161,29 +156,31 @@
     },
     "browser:area-live:impact": {
       "inputs": [
+        "$TURBO_ROOT$/packages/race-strategy/{ui,contracts}/**",
         "$TURBO_ROOT$/apps/client/src/routes/{live.index,live.pit,overlay,dev,overlays.index,overlays.dashboards,overlays.streaming,overlays.game,overlays.combo-1,overlays.combo-2}.tsx",
         "$TURBO_ROOT$/apps/client/src/routes/iracing/live.tsx",
         "$TURBO_ROOT$/apps/client/src/routes/$gameid/raw.tsx",
         "$TURBO_ROOT$/apps/client/src/components/{acc,dashes,dev,f1,live-track,lmu}/**",
         "$TURBO_ROOT$/apps/client/src/components/{DevStateViewer,ForzaLiveDashboard,LapTimeChart,LiveDashboardPage,NoDataView,RaceInfo,RawTelemetry,RecordedLaps,SectorTimes}.tsx",
         "$TURBO_ROOT$/apps/client/src/stories/fakeData.ts",
-        "$TURBO_ROOT$/apps/client/src/features/overlays-host.tsx",
         "$TURBO_ROOT$/packages/overlays/{ui,contracts,server}/**",
         "$TURBO_ROOT$/apps/backend/src/routes/dev/**"
       ]
     },
     "browser:area-setups:impact": {
       "inputs": [
+        "$TURBO_ROOT$/packages/setups/{ui,contracts}/**",
+        "$TURBO_ROOT$/packages/tracks-catalogue/{ui,contracts}/**",
         "$TURBO_ROOT$/apps/client/src/routes/{acc,ac-evo,ams2,fm23,f125}/{setups,tunes}.tsx",
         "$TURBO_ROOT$/apps/client/src/routes/{acc,ac-evo,ams2,fm23,f125}/{setups,tunes}/**",
         "$TURBO_ROOT$/apps/client/src/components/{acc,f1,tune}/**",
-        "$TURBO_ROOT$/apps/client/src/features/setups-host.tsx",
         "$TURBO_ROOT$/apps/backend/src/setups/**",
         "$TURBO_ROOT$/apps/backend/src/routes/tune-chat-routes.ts"
       ]
     },
     "browser:area-experiments:impact": {
       "inputs": [
+        "$TURBO_ROOT$/packages/setups/{ui,contracts}/**",
         "$TURBO_ROOT$/apps/client/src/routes/$gameid/{experiments*,chats}.tsx",
         "$TURBO_ROOT$/apps/client/src/components/{ChatsPage,Compass,SectorTimes}.tsx",
         "$TURBO_ROOT$/apps/backend/src/routes/tune-chat-routes.ts",
@@ -192,15 +189,14 @@
     },
     "browser:area-tracks:impact": {
       "inputs": [
-        "$TURBO_ROOT$/apps/client/src/routes/$gameid/tracks*.tsx",
-        "$TURBO_ROOT$/apps/client/src/features/tracks-catalogue-host.tsx"
+        "$TURBO_ROOT$/packages/tracks-catalogue/{ui,contracts}/**",
+        "$TURBO_ROOT$/apps/client/src/routes/$gameid/tracks*.tsx"
       ]
     },
     "browser:area-cars:impact": {
       "inputs": [
         "$TURBO_ROOT$/apps/client/src/routes/$gameid/cars.tsx",
-        "$TURBO_ROOT$/apps/client/src/routes/fm23/cars_.$carId.tsx",
-        "$TURBO_ROOT$/apps/client/src/features/cars-catalogue-host.tsx"
+        "$TURBO_ROOT$/apps/client/src/routes/fm23/cars_.$carId.tsx"
       ]
     },
     "browser:fresh:impact": {
@@ -246,18 +242,6 @@
         "tests/tunes/acc.spec.ts",
         "tests/tunes/support/**",
         "$TURBO_ROOT$/packages/test-support/src/data/seed-db-options.ts"
-      ]
-    },
-    "browser:isolated:impact": {
-      "dependsOn": [
-        "browser:runtime:impact",
-        "browser:ui-shared:impact"
-      ],
-      "inputs": [
-        "$TURBO_ROOT$/packages/race-strategy/test/e2e/**",
-        "$TURBO_ROOT$/apps/backend/test/support/lmu-live-entry.ts",
-        "$TURBO_ROOT$/apps/backend/test/support/lmu-live-source.ts",
-        "$TURBO_ROOT$/apps/backend/test/support/convert-lmu-fixture.ts"
       ]
     },
     "browser:seeded-analyse:impact": {
@@ -477,7 +461,7 @@
         "$TURBO_ROOT$/packages/live-engineer-core/src/race-engineer/**",
         "$TURBO_ROOT$/packages/tooling-catalog/src/race-engineer/**",
         "$TURBO_ROOT$/packages/shared/telemetry/**",
-        "$TURBO_ROOT$/apps/backend/test/live-engineer/callout-baselines/**",
+        "$TURBO_ROOT$/packages/live-engineer-replay-tests/test/callout-baselines/**",
         "$TURBO_ROOT$/docs/reference/race-engineer-coverage.html"
       ]
     }

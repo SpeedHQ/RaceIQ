@@ -1,4 +1,4 @@
-import { publishPipelineEvent } from "../stores/pipeline-events";
+import { publishPipelineEvent } from "@raceiq/client-platform/stores/pipeline-events";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { useEffect, useRef } from "react";
 import { queryClient } from "@raceiq/client-platform/query/queryClient";
@@ -14,16 +14,15 @@ import { telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import { devTelemetryStore } from "@raceiq/client-platform/stores/dev-telemetry";
-import { devEventsStore } from "@/stores/dev-events";
-import { isEngineerConversationV1, useLiveEngineerStore } from "@raceiq/live-engineer/ui";
+import { devEventsStore, isEngineerConversationV1, useLiveEngineerStore } from "@raceiq/live-engineer/ui";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
-import { applyExperimentRun, experimentRunKey } from "./experiments";
+import { applyExperimentRun, experimentRunKey } from "@raceiq/setups/queries/experiments";
 import { EXPERIMENT_RUN_UPDATED, type ExperimentRunView } from "@raceiq/shared/racing/experiments/run";
-import { buildWebSocketUrl, type DevWebSocketTarget } from "./websocket-url";
+import { buildWebSocketUrl, type DevWebSocketTarget } from "@raceiq/client-platform/transport/websocket-url";
 import { invalidateDashboardQueries as invalidateDashboard } from "@raceiq/client-platform/hooks/dashboard";
 import { noteStrategyHistoryRevision } from "@raceiq/race-strategy/ui";
 import type { StrategyEstimatesClearedMessage, StrategyHistoryUpdatedMessage } from "@raceiq/shared/racing/live/strategy";
-import { refreshClassificationMigration, acceptClassificationMigrationSnapshot } from "@/lib/classification-migration";
+import { refreshClassificationMigration, acceptClassificationMigrationSnapshot } from "@raceiq/sessions-page/ui";
 import type { ClassificationMigrationStatus } from "@raceiq/shared/racing/laps/classification-migration";
 import { isLapReprocessProgressNotification } from "@raceiq/shared/racing/laps/lap-reprocess";
 import { isBackgroundProcessingNotification } from "@raceiq/shared/platform/runtime/background-processing";
@@ -384,6 +383,9 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
         if (telemetry.devStateConsumers > 0 && !telemetry.devStatePaused) {
           ws.send(JSON.stringify({ type: "subscribe", channel: "dev-state" }));
         }
+        if (telemetry.lmuContextConsumers > 0) {
+          ws.send(JSON.stringify({ type: "subscribe", channel: "lmu-context" }));
+        }
       };
 
       const handleMessage = (message: string) => {
@@ -488,6 +490,16 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
         ws.send(JSON.stringify({ type: wanted ? "subscribe" : "unsubscribe", channel: "dev-state" }));
       }
     });
+    let previousLmuContextWanted = telemetry.lmuContextConsumers > 0;
+    const unsubscribeLmuContext = telemetryStore.subscribe((state) => {
+      const wanted = state.lmuContextConsumers > 0;
+      if (wanted === previousLmuContextWanted) return;
+      previousLmuContextWanted = wanted;
+      const ws = wsRef.current;
+      if (ws?.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: wanted ? "subscribe" : "unsubscribe", channel: "lmu-context" }));
+      }
+    });
 
     connect();
 
@@ -502,6 +514,7 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
       unsubscribeDev.unsubscribe();
       unsubscribeDevEvents.unsubscribe();
       unsubscribeDevState.unsubscribe();
+      unsubscribeLmuContext.unsubscribe();
       clearInterval(interval);
       clearTimeout(reconnectTimeoutRef.current);
       abortVersionRequest();

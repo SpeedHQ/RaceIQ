@@ -23,6 +23,7 @@ import type {
 
 const EPS = 1e-9;
 const TIME_EPS = 1e-7;
+const MIN_BURN_GAP = 1e-4;
 const NULL_COMPOUND_KEY = "\u0000";
 
 type CompoundValue = string | null;
@@ -190,6 +191,7 @@ interface Context {
   pitTime: PaceEvidence["pitTime"];
   thresholds: (compound: string) => TireThresholds;
   cells: PaceCell[];
+  cellsByCondition: Map<WetnessBucket, Map<CompoundValue, PaceCell | null>>;
   wearRates: Map<string, number>;
   durability: Map<string, number>;
   baseMin: Map<string, number>;
@@ -233,6 +235,20 @@ function conditionForRange(ctx: Context, startLap: number, endLap: number, start
 }
 
 function findCell(ctx: Context, compound: CompoundValue, wetness: WetnessBucket): PaceCell | null {
+  let byCompound = ctx.cellsByCondition.get(wetness);
+  if (!byCompound) {
+    byCompound = new Map();
+    ctx.cellsByCondition.set(wetness, byCompound);
+  }
+  let cell = byCompound.get(compound);
+  if (cell === undefined) {
+    cell = selectCell(ctx, compound, wetness);
+    byCompound.set(compound, cell);
+  }
+  return cell;
+}
+
+function selectCell(ctx: Context, compound: CompoundValue, wetness: WetnessBucket): PaceCell | null {
   const sameCompound = ctx.cells.filter((cell) => compoundKey(cell.compound) === compoundKey(compound));
   if (sameCompound.length === 0) return null;
   if (wetness === "unknown") {
@@ -297,6 +313,7 @@ interface PlanSetup {
   runOfStint: number[];
   maxStintLaps: number[];
   maxRunLaps: number[];
+  positionSensitive: boolean;
 }
 
 interface PlanEvaluation {
@@ -436,6 +453,7 @@ function buildSetup(ctx: Context, seq: CompoundValue[], fresh: boolean[], condit
     runOfStint,
     maxStintLaps,
     maxRunLaps,
+    positionSensitive: false,
   };
 }
 
@@ -469,49 +487,78 @@ function marginalFor(setup: PlanSetup, lengths: number[], runTotals: number[], j
   return marginal;
 }
 
+/** Whether two tied stints are interchangeable whichever run comes first. The first run always comes first. */
+function sameRunState(setup: PlanSetup, lengths: number[], runTotals: number[], a: number, b: number): boolean {
+  const runA = setup.runs[setup.runOfStint[a]!]!;
+  const runB = setup.runs[setup.runOfStint[b]!]!;
+  if (runA === runB || runA.id === 0) return true;
+  const stints = runA.endJ - runA.startJ;
+  if (stints !== runB.endJ - runB.startJ || runTotals[runA.id] !== runTotals[runB.id]) return false;
+  if (stints === 0) return true;
+  const lengthsA = lengths.slice(runA.startJ, runA.endJ + 1).sort((x, y) => x - y);
+  const lengthsB = lengths.slice(runB.startJ, runB.endJ + 1).sort((x, y) => x - y);
+  return lengthsA.every((length, index) => length === lengthsB[index]);
+}
+
+/** Gives every stint its first lap. Returns false when a stint or tyre run cannot hold that many laps. */
+function placeFirstLaps(setup: PlanSetup, runTotals: number[]): boolean {
+  for (let j = 0; j < setup.seq.length; j++) {
+    if (setup.maxStintLaps[j]! < 1) return false;
+    const runId = setup.runs[setup.runOfStint[j]!]!.id;
+    runTotals[runId] = runTotals[runId]! + 1;
+    if (runTotals[runId]! > setup.maxRunLaps[runId]!) return false;
+  }
+  return true;
+}
+
+function canExtendStint(setup: PlanSetup, lengths: number[], runTotals: number[], j: number): boolean {
+  if (lengths[j]! >= setup.maxStintLaps[j]!) return false;
+  const runId = setup.runs[setup.runOfStint[j]!]!.id;
+  return runTotals[runId]! < setup.maxRunLaps[runId]!;
+}
+
+/** Negative when stint `j` should take the next lap instead of the earlier `bestJ`; zero when only position separates them. */
+function compareNextLap(setup: PlanSetup, lengths: number[], j: number, marginal: number, bestJ: number, bestMarginal: number): number {
+  if (bestJ === -1 || marginal < bestMarginal - EPS) return -1;
+  if (Math.abs(marginal - bestMarginal) > EPS) return 1;
+  return compareSofter(setup.ctx, setup.seq[j]!, setup.seq[bestJ]!) || lengths[j]! - lengths[bestJ]!;
+}
+
+/** The stint that takes the next lap at the lowest marginal time, or -1 when no stint can. */
+function pickNextLapStint(setup: PlanSetup, lengths: number[], runTotals: number[]): number {
+  let bestJ = -1;
+  let bestMarginal = Number.POSITIVE_INFINITY;
+  let positionDecided = false;
+  for (let j = 0; j < lengths.length; j++) {
+    if (!canExtendStint(setup, lengths, runTotals, j)) continue;
+    const marginal = marginalFor(setup, lengths, runTotals, j);
+    if (!Number.isFinite(marginal)) return -1;
+    const comparison = compareNextLap(setup, lengths, j, marginal, bestJ, bestMarginal);
+    if (comparison < 0) {
+      bestJ = j;
+      bestMarginal = marginal;
+      positionDecided = false;
+    } else if (comparison === 0 && !sameRunState(setup, lengths, runTotals, bestJ, j)) {
+      positionDecided = true;
+    }
+  }
+  if (positionDecided) setup.positionSensitive = true;
+  return bestJ;
+}
+
 function greedyLengths(setup: PlanSetup): number[] | null {
-  const ctx = setup.ctx;
-  const N = ctx.remainingLaps;
+  const N = setup.ctx.remainingLaps;
   const s = setup.seq.length;
   if (N < s) return null;
   const lengths = new Array<number>(s).fill(1);
   const runTotals = setup.runs.map(() => 0);
-  for (let j = 0; j < s; j++) {
-    if (setup.maxStintLaps[j]! < 1) return null;
-    const run = setup.runs[setup.runOfStint[j]!]!;
-    runTotals[run.id] = runTotals[run.id]! + 1;
-    if (runTotals[run.id]! > setup.maxRunLaps[run.id]!) return null;
-  }
-  let remaining = N - s;
-  while (remaining > 0) {
-    let bestJ = -1;
-    let bestMarginal = Number.POSITIVE_INFINITY;
-    for (let j = 0; j < s; j++) {
-      const length = lengths[j]!;
-      if (length >= setup.maxStintLaps[j]!) continue;
-      const run = setup.runs[setup.runOfStint[j]!]!;
-      if (runTotals[run.id]! >= setup.maxRunLaps[run.id]!) continue;
-      const marginal = marginalFor(setup, lengths, runTotals, j);
-      if (!Number.isFinite(marginal)) return null;
-      if (bestJ === -1) {
-        bestJ = j;
-        bestMarginal = marginal;
-      } else if (marginal < bestMarginal - EPS) {
-        bestJ = j;
-        bestMarginal = marginal;
-      } else if (Math.abs(marginal - bestMarginal) <= EPS) {
-        const softer = compareSofter(ctx, setup.seq[j]!, setup.seq[bestJ]!);
-        if (softer < 0 || (softer === 0 && (length < lengths[bestJ]! || (length === lengths[bestJ]! && j < bestJ)))) {
-          bestJ = j;
-          bestMarginal = marginal;
-        }
-      }
-    }
-    if (bestJ < 0) return null;
-    lengths[bestJ] = lengths[bestJ]! + 1;
-    const run = setup.runs[setup.runOfStint[bestJ]!]!;
-    runTotals[run.id] = runTotals[run.id]! + 1;
-    remaining--;
+  if (!placeFirstLaps(setup, runTotals)) return null;
+  for (let remaining = N - s; remaining > 0; remaining--) {
+    const j = pickNextLapStint(setup, lengths, runTotals);
+    if (j < 0) return null;
+    lengths[j] = lengths[j]! + 1;
+    const runId = setup.runs[setup.runOfStint[j]!]!.id;
+    runTotals[runId] = runTotals[runId]! + 1;
   }
   return lengths;
 }
@@ -1044,6 +1091,7 @@ function buildContext(input: OptimizeRacePlanInput, evidence: OptimizeRacePlanEv
     pitTime: evidence.pitTime,
     thresholds,
     cells: evidence.cells,
+    cellsByCondition: new Map<WetnessBucket, Map<CompoundValue, PaceCell | null>>(),
     driverSegments,
     defaultCondition,
     forecast: forecastIntervals,
@@ -1253,6 +1301,177 @@ function blockHasService(ctx: Context, fresh: boolean, length: number): boolean 
   return fuelAdded > 0 || tyresChanged || energyAdded > 0;
 }
 
+/** Every wetness `conditionForRange` can return for the remaining laps; may include unreachable ones. */
+function reachableWetness(ctx: Context): WetnessBucket[] {
+  const reachable = new Set<WetnessBucket>();
+  let coveredLaps = 0;
+  for (const segment of ctx.driverSegments) {
+    const start = Math.max(segment.startLap, ctx.completedLaps + 1);
+    const end = Math.min(segment.endLap, ctx.totalLaps);
+    if (end < start) continue;
+    reachable.add(segment.wetness);
+    coveredLaps += end - start + 1;
+  }
+  if (coveredLaps >= ctx.remainingLaps) return [...reachable];
+  for (const sample of ctx.forecast) reachable.add(sample.wetness);
+  if (!(ctx.forecast.length > 0 && ctx.forecast[0]!.t0 <= 0)) reachable.add(ctx.defaultCondition);
+  return [...reachable];
+}
+
+interface RunOrdering {
+  /** Usable compounds in the order that minimises race time for any set of later runs, softest first on a tie. */
+  compounds: CompoundValue[];
+  /** Equal marginals may be taken in any order without changing the total. */
+  convex: boolean;
+}
+
+/**
+ * With one cell per compound, a plan's time depends only on its first run and the set of later runs. The exception is
+ * fuel burn without refuelling, where laps on the largest fuel slope belong last. Returns null when that does not hold.
+ */
+function fixedRunOrdering(ctx: Context, compounds: readonly CompoundValue[]): RunOrdering | null {
+  const reachable = reachableWetness(ctx);
+  const burnRate = !ctx.refueling && ctx.fuelRate != null ? ctx.fuelRate : 0;
+  const usable: CompoundBurn[] = [];
+  let convex = serviceTimesNeverFall(ctx);
+  for (const compound of compounds) {
+    const cell = sharedCell(ctx, compound, reachable);
+    if (cell === undefined) return null;
+    if (!cell) continue;
+    convex &&= marginalsNeverFall(ctx, cell);
+    usable.push({ compound, burn: (cell.fuelSlope ?? 0) * burnRate });
+  }
+  usable.sort((a, b) => a.burn - b.burn || compareSofter(ctx, a.compound, b.compound));
+  return burnsAreDistinct(usable) ? { compounds: usable.map((entry) => entry.compound), convex } : null;
+}
+
+interface CompoundBurn {
+  compound: CompoundValue;
+  burn: number;
+}
+
+/** The cell a compound uses in every reachable wetness, null when it is never usable, undefined when it varies. */
+function sharedCell(ctx: Context, compound: CompoundValue, reachable: readonly WetnessBucket[]): PaceCell | null | undefined {
+  const cellIn = (wetness: WetnessBucket) => compoundFeasibleForWetness(ctx.gameId, compound, wetness) ? findCell(ctx, compound, wetness) : null;
+  const cell = cellIn(reachable[0]!);
+  return reachable.some((wetness) => cellIn(wetness) !== cell) ? undefined : cell;
+}
+
+function serviceTimesNeverFall({ pitTime }: Context): boolean {
+  return pitTime.fuelSecondsPerUnit >= 0 && pitTime.tyreChangeSeconds >= 0 && pitTime.energySecondsPerFraction >= 0;
+}
+
+function marginalsNeverFall(ctx: Context, cell: PaceCell): boolean {
+  return !((cell.wearSlope ?? 0) < 0 || (ctx.refueling && (cell.fuelSlope ?? 0) < 0));
+}
+
+/** Whether sorted burns are each equal to or clearly apart from the one before. */
+function burnsAreDistinct(sorted: readonly CompoundBurn[]): boolean {
+  for (let index = 1; index < sorted.length; index++) {
+    const gap = sorted[index]!.burn - sorted[index - 1]!.burn;
+    if (gap !== 0 && !(gap > MIN_BURN_GAP)) return false;
+  }
+  return true;
+}
+
+interface StintCondition {
+  wetness: WetnessBucket;
+  source: ConditionsSource;
+}
+
+function sequenceRunsInConditions(ctx: Context, seq: readonly CompoundValue[], conditions: readonly StintCondition[]): boolean {
+  for (let j = 0; j < seq.length; j++) {
+    const { wetness } = conditions[j]!;
+    if (!compoundFeasibleForWetness(ctx.gameId, seq[j]!, wetness) || findCell(ctx, seq[j]!, wetness) == null) return false;
+  }
+  return true;
+}
+
+function possibleWetness(ctx: Context): WetnessBucket[] {
+  const wetness = new Set<WetnessBucket>([ctx.defaultCondition]);
+  for (const segment of ctx.driverSegments) wetness.add(segment.wetness);
+  for (const sample of ctx.forecast) wetness.add(sample.wetness);
+  return [...wetness];
+}
+
+/** Compounds allowed in any of the given conditions, softest first. */
+function usableCompounds(ctx: Context, wetnesses: readonly WetnessBucket[]): CompoundValue[] {
+  const seen = new Map<string, CompoundValue>();
+  for (const wetness of wetnesses) {
+    for (const compound of allowedCompounds(ctx, wetness)) {
+      const key = compoundKey(compound);
+      if (!seen.has(key)) seen.set(key, compound);
+    }
+  }
+  return [...seen.values()].sort((a, b) => compareSofter(ctx, a, b));
+}
+
+/** Compounds a plan may start on; empty when a fixed starting compound cannot run or nothing is usable. */
+function startingCompounds(ctx: Context, wetnesses: readonly WetnessBucket[], usable: CompoundValue[]): CompoundValue[] {
+  const fixedStart = ctx.live && ctx.initial ? ctx.initial.compound : ctx.startingCompound;
+  if (fixedStart === undefined || usable.length === 0) return usable;
+  const feasible = wetnesses.some((wetness) => compoundFeasibleForWetness(ctx.gameId, fixedStart, wetness)
+    && findCell(ctx, fixedStart, wetness) != null);
+  return feasible ? [fixedStart] : [];
+}
+
+/** Whether stints can be reordered freely without changing the race time. */
+function isStintOrderIrrelevant(ctx: Context, wetnessCount: number, initialConditions: readonly StintCondition[]): boolean {
+  const uniformCondition = initialConditions.every((condition) => condition.wetness === initialConditions[0]!.wetness);
+  return !ctx.live && uniformCondition && wetnessCount <= 1 && ctx.damage == null
+    && ctx.pitTime.fuelSecondsPerUnit <= EPS && ctx.pitTime.tyreChangeSeconds <= EPS;
+}
+
+type SequenceVisitor = (seq: CompoundValue[], fresh: boolean[]) => void;
+
+/** Visits each set of `size` compounds once, on fresh tyres every stint. */
+function visitCompoundSets(ordered: readonly CompoundValue[], size: number, visit: SequenceVisitor): void {
+  const chosen: CompoundValue[] = [];
+  const generate = (start: number) => {
+    if (chosen.length === size) {
+      visit(chosen.slice(), new Array<boolean>(size).fill(true));
+      return;
+    }
+    for (let index = start; index < ordered.length; index++) {
+      chosen.push(ordered[index]!);
+      generate(index);
+      chosen.pop();
+    }
+  };
+  generate(0);
+}
+
+/** Visits every compound order of `size` stints from the given starts, with and without keeping tyres where `canKeep` allows. */
+function visitCompoundOrders(
+  starts: readonly CompoundValue[],
+  usable: readonly CompoundValue[],
+  size: number,
+  canKeep: (compound: CompoundValue) => boolean,
+  visit: SequenceVisitor,
+): void {
+  const seq: CompoundValue[] = [];
+  const fresh: boolean[] = [];
+  const extendWith = (compound: CompoundValue, isFresh: boolean) => {
+    seq.push(compound);
+    fresh.push(isFresh);
+    extend();
+    seq.pop();
+    fresh.pop();
+  };
+  const extend = () => {
+    if (seq.length === size) {
+      visit(seq.slice(), fresh.slice());
+      return;
+    }
+    const previous = seq[seq.length - 1]!;
+    for (const compound of usable) {
+      extendWith(compound, true);
+      if (compoundKey(compound) === compoundKey(previous) && canKeep(compound)) extendWith(compound, false);
+    }
+  };
+  for (const first of starts) extendWith(first, true);
+}
+
 function solveRace(ctx: Context, minTotal: number, maxTotal: number | null): RankedPlan[] {
   if (!Number.isInteger(minTotal) || minTotal < 0 || (maxTotal != null && (!Number.isInteger(maxTotal) || maxTotal < 0))) {
     throw optimizeFailure("invalid-pit-stop-limits", "Pit stop limits must be non-negative integers", "minPitStops");
@@ -1330,128 +1549,129 @@ function solveRace(ctx: Context, minTotal: number, maxTotal: number | null): Ran
     }
   };
 
-  const processSequence = (seq: CompoundValue[], fresh: boolean[], initialConditions: { wetness: WetnessBucket; source: ConditionsSource }[]) => {
-    if (!meetsF1TwoCompoundRule(ctx.gameId, minTotal, seq.map((compound) => ({ compounds: [compound, compound, compound, compound] as FourWheels<string | null> })))) return;
+  const evaluateSequence = (seq: CompoundValue[], fresh: boolean[], initialConditions: StintCondition[]): Candidate | null => {
+    if (!meetsF1TwoCompoundRule(ctx.gameId, minTotal, seq.map((compound) => ({ compounds: [compound, compound, compound, compound] as FourWheels<string | null> })))) return null;
     let conditions = initialConditions.map((condition) => condition.wetness);
-    let sources = initialConditions.map((condition) => condition.source);
     for (let iteration = 0; iteration < 3; iteration++) {
       const setup = buildSetup(ctx, seq, fresh, conditions);
-      if (!setup) return;
+      if (!setup) return null;
       const lengths = greedyLengths(setup);
-      if (!lengths) return;
+      if (!lengths) return null;
       const repairFlags = chooseRepairFlags(ctx, lengths);
       const evaluation = evaluateLengths(setup, lengths, repairFlags);
-      if (!evaluation) return;
+      if (!evaluation) return null;
       const actual = computeActualConditions(ctx, lengths, evaluation);
-      const wetnessChanged = actual.some((condition, j) => condition.wetness !== conditions[j]);
-      sources = actual.map((condition) => condition.source);
-      let valid = true;
-      for (let j = 0; j < seq.length; j++) {
-        if (!compoundFeasibleForWetness(ctx.gameId, seq[j]!, actual[j]!.wetness) || findCell(ctx, seq[j]!, actual[j]!.wetness) == null) {
-          valid = false;
-          break;
-        }
-      }
-      if (!valid) return;
-      if (!wetnessChanged) {
-        const candidate = buildCandidate(ctx, setup, lengths, repairFlags, evaluation, conditions, sources);
-        commit(candidate);
-        return;
+      if (!sequenceRunsInConditions(ctx, seq, actual)) return null;
+      const evaluatedConditions = conditions;
+      if (!actual.some((condition, j) => condition.wetness !== evaluatedConditions[j])) {
+        return buildCandidate(ctx, setup, lengths, repairFlags, evaluation, conditions, actual.map((condition) => condition.source));
       }
       conditions = actual.map((condition) => condition.wetness);
     }
+    return null;
+  };
+
+  const processSequence = (seq: CompoundValue[], fresh: boolean[], initialConditions: { wetness: WetnessBucket; source: ConditionsSource }[]) => {
+    const candidate = evaluateSequence(seq, fresh, initialConditions);
+    if (candidate) commit(candidate);
+  };
+
+  /** Commits every order of the later runs that keeps the compound sequence, so ties resolve as in a full search. */
+  const commitRunOrders = (candidate: Candidate, initialConditions: { wetness: WetnessBucket; source: ConditionsSource }[]) => {
+    const [firstRun, ...laterRuns] = candidate.setup.runs.map((run) => ({ key: compoundKey(run.compound), stints: run.endJ - run.startJ + 1 }));
+    const arrange = (remaining: { key: string; stints: number }[], fresh: boolean[]) => {
+      if (remaining.length === 0) {
+        processSequence(candidate.seq, fresh, initialConditions);
+        return;
+      }
+      const tried = new Set<number>();
+      for (let index = 0; index < remaining.length && remaining[index]!.key === remaining[0]!.key; index++) {
+        const { stints } = remaining[index]!;
+        if (tried.has(stints)) continue;
+        tried.add(stints);
+        arrange(remaining.filter((_, other) => other !== index), [...fresh, true, ...new Array<boolean>(stints - 1).fill(false)]);
+      }
+    };
+    arrange(laterRuns, [true, ...new Array<boolean>(firstRun!.stints - 1).fill(false)]);
+  };
+
+  /** Searches one arrangement per set of runs. Returns false, committing nothing, when run order could change the time. */
+  const searchRunSets = (
+    ordering: RunOrdering,
+    starts: CompoundValue[],
+    s: number,
+    longestRun: number,
+    initialConditions: { wetness: WetnessBucket; source: ConditionsSource }[],
+  ): boolean => {
+    const bestByKey = new Map<string, Candidate[]>();
+    const seq: CompoundValue[] = [];
+    const fresh: boolean[] = [];
+    const offer = (): boolean => {
+      const candidate = evaluateSequence(seq.slice(), fresh.slice(), initialConditions);
+      if (!candidate) return true;
+      if (!ordering.convex && candidate.setup.positionSensitive) return false;
+      const key = strategyKey(candidate.futureStops, candidate.seq);
+      const tied = bestByKey.get(key);
+      const comparison = tied ? compareRawTime(candidate, tied[0]!, timed) || compareOrderingSofter(ctx, candidate, tied[0]!) : -1;
+      if (comparison < 0) bestByKey.set(key, [candidate]);
+      else if (comparison === 0) tied!.push(candidate);
+      return true;
+    };
+    const withRun = (compound: CompoundValue, stints: number, next: () => boolean): boolean => {
+      for (let index = 0; index < stints; index++) {
+        seq.push(compound);
+        fresh.push(index === 0);
+      }
+      const complete = next();
+      seq.length -= stints;
+      fresh.length -= stints;
+      return complete;
+    };
+    const addRuns = (compoundIndex: number, longest: number): boolean => {
+      if (seq.length === s) return offer();
+      for (let index = compoundIndex; index < ordering.compounds.length; index++) {
+        for (let stints = Math.min(s - seq.length, index === compoundIndex ? longest : longestRun); stints >= 1; stints--) {
+          if (!withRun(ordering.compounds[index]!, stints, () => addRuns(index, stints))) return false;
+        }
+      }
+      return true;
+    };
+    for (const start of starts) {
+      for (let stints = Math.min(s, longestRun); stints >= 1; stints--) {
+        if (!withRun(start, stints, () => addRuns(0, longestRun))) return false;
+      }
+    }
+    for (const tied of bestByKey.values()) {
+      for (const candidate of tied) commitRunOrders(candidate, initialConditions);
+    }
+    return true;
   };
 
   const enumerateForStops = (futureStops: number) => {
     const s = futureStops + 1;
     if (s > ctx.remainingLaps) return;
     const initialConditions = estimateInitialConditions(ctx, s);
-    const scenarioWetness = new Set<WetnessBucket>([ctx.defaultCondition]);
-    for (const segment of ctx.driverSegments) scenarioWetness.add(segment.wetness);
-    for (const sample of ctx.forecast) scenarioWetness.add(sample.wetness);
-    const scenarioList = [...scenarioWetness];
-    const allowedForPosition = (): CompoundValue[] => {
-      const seen = new Map<string, CompoundValue>();
-      for (const wetness of scenarioList) {
-        for (const compound of allowedCompounds(ctx, wetness)) {
-          const key = compoundKey(compound);
-          if (!seen.has(key)) seen.set(key, compound);
-        }
-      }
-      return [...seen.values()].sort((a, b) => compareSofter(ctx, a, b));
-    };
-    const allowed: CompoundValue[][] = [];
-    for (let j = 0; j < s; j++) {
-      const fixedStart = ctx.live && ctx.initial ? ctx.initial.compound : ctx.startingCompound;
-      if (j === 0 && fixedStart !== undefined) {
-        const current = fixedStart;
-        const feasible = scenarioList.some((wetness) => compoundFeasibleForWetness(ctx.gameId, current, wetness)
-          && findCell(ctx, current, wetness) != null);
-        if (!feasible) return;
-        allowed.push([current]);
-      } else {
-        const list = allowedForPosition();
-        if (list.length === 0) return;
-        allowed.push(list);
-      }
-    }
+    const wetnesses = possibleWetness(ctx);
+    const usable = usableCompounds(ctx, wetnesses);
+    const starts = startingCompounds(ctx, wetnesses, usable);
+    if (starts.length === 0) return;
+    const visit: SequenceVisitor = (seq, fresh) => processSequence(seq, fresh, initialConditions);
 
-    const uniformCondition = initialConditions.every((condition) => condition.wetness === initialConditions[0]!.wetness);
-    const orderIndependent = !ctx.live && uniformCondition && scenarioList.length <= 1 && ctx.damage == null
-      && ctx.pitTime.fuelSecondsPerUnit <= EPS && ctx.pitTime.tyreChangeSeconds <= EPS;
-    if (orderIndependent) {
-      const ordered = allowed[0]!.slice().sort((a, b) => compareSofter(ctx, a, b));
-      const chosen: CompoundValue[] = [];
-      const generate = (depth: number, start: number) => {
-        if (depth === s) {
-          processSequence(chosen.slice(), new Array<boolean>(s).fill(true), initialConditions);
-          return;
-        }
-        for (let index = start; index < ordered.length; index++) {
-          chosen.push(ordered[index]!);
-          generate(depth + 1, index);
-          chosen.pop();
-        }
-      };
-      generate(0, 0);
+    if (isStintOrderIrrelevant(ctx, wetnesses.length, initialConditions)) {
+      visitCompoundSets(starts.slice().sort((a, b) => compareSofter(ctx, a, b)), s, visit);
       return;
     }
 
-    const extend = (curSeq: CompoundValue[], curFresh: boolean[]) => {
-      if (curSeq.length === s) {
-        processSequence(curSeq.slice(), curFresh.slice(), initialConditions);
-        return;
-      }
-      const position = curSeq.length;
-      const previous = curSeq[position - 1]!;
-      for (const compound of allowed[position]!) {
-        const same = compoundKey(compound) === compoundKey(previous);
-        const canKeep = same && ctx.pitTime.tyreChangeSeconds > EPS && blockHasService(ctx, false, 1)
-          && scenarioList.some((wetness) => compoundFeasibleForWetness(ctx.gameId, compound, wetness));
-        if (canKeep) {
-          curSeq.push(compound);
-          curFresh.push(true);
-          extend(curSeq, curFresh);
-          curSeq.pop();
-          curFresh.pop();
-          curSeq.push(compound);
-          curFresh.push(false);
-          extend(curSeq, curFresh);
-          curSeq.pop();
-          curFresh.pop();
-        } else {
-          curSeq.push(compound);
-          curFresh.push(true);
-          extend(curSeq, curFresh);
-          curSeq.pop();
-          curFresh.pop();
-        }
-      }
-    };
-
-    for (const first of allowed[0]!) {
-      extend([first], [true]);
+    const canKeepTyres = ctx.pitTime.tyreChangeSeconds > EPS && blockHasService(ctx, false, 1);
+    const ordering = fixedRunOrdering(ctx, usable);
+    if (ordering) {
+      const usableStarts = starts.filter((start) => ordering.compounds.some((compound) => compoundKey(compound) === compoundKey(start)));
+      if (searchRunSets(ordering, usableStarts, s, canKeepTyres ? s : 1, initialConditions)) return;
     }
+
+    const canKeep = (compound: CompoundValue) => canKeepTyres
+      && wetnesses.some((wetness) => compoundFeasibleForWetness(ctx.gameId, compound, wetness));
+    visitCompoundOrders(starts, usable, s, canKeep, visit);
   };
 
   for (let futureStops = minStintCount; futureStops <= maxStintCount; futureStops++) {

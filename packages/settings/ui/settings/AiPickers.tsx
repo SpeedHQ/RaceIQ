@@ -1,5 +1,5 @@
-import { SearchSelect } from "../bindings";
-import { useSettingsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import type { ModelInfo } from "./ai-state";
 import { isFastModel, isRecommendedModel, recommendedFirst } from "./recommended-model";
 
@@ -21,7 +21,6 @@ export function AiProviderPicker({
   /** What an empty choice means, when it is not simply no provider. */
   emptyLabel?: string;
 }) {
-  const { m } = useSettingsHost();
   return (
     <SearchSelect
       id={id}
@@ -41,7 +40,6 @@ export function AiProviderPicker({
 export function AiModelPicker({ id, value, onChange, models, explicit = false, className, recommend = true, fast = false }: {
   id: string; value: string; onChange: (value: string) => void; models: ModelInfo[]; explicit?: boolean; className?: string; recommend?: boolean; fast?: boolean;
 }) {
-  const { m } = useSettingsHost();
   const standard = !explicit && recommend ? isRecommendedModel : null;
   const recommends = fast ? isFastModel : standard;
   const ordered = recommends ? recommendedFirst(models, recommends) : models;
@@ -68,7 +66,6 @@ export function AiModelPicker({ id, value, onChange, models, explicit = false, c
 }
 
 export function AiSubscriptionUsage({ ready }: { ready: boolean }) {
-  const { m } = useSettingsHost();
   return (
     <p className="text-xs text-app-text-muted" role="status">
       {m.ai_chatgpt_limit()}{" "}
