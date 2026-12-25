@@ -6,6 +6,8 @@ import { Hono } from "hono";
 import { publishExperimentRunEvent } from "@raceiq/backend-core/experiments/run-events";
 import { getExperiment } from "@raceiq/db/experiment-queries";
 import { listExperimentVersions } from "@raceiq/db/experiment-version-queries";
+import { acEvoCarImageModel } from "@raceiq/game-ac-evo-metadata/car-images";
+import { getAcEvoCarByFolder } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
 import { carSlugFromPresetId } from "@raceiq/game-ac-evo/carsetup";
 import { parseCarSetup } from "@raceiq/game-ac-evo/carsetup-wire";
 import { matchAcEvoSetupFolder } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
@@ -47,6 +49,10 @@ function carFolders(experiment: Experiment): Set<string> {
     } else {
       const car = findAcEvoCar(identity);
       if (car) folders.add(car.name.trim()).add(car.model);
+      if (car?.model) {
+        const installed = acEvoCarImageModel(car.model);
+        folders.add(installed).add(getAcEvoCarByFolder(installed)?.name.trim() ?? installed);
+      }
     }
   }
   return folders;
@@ -70,8 +76,7 @@ function isAcEvoSetupFor(bytes: Buffer, folders: Set<string>): boolean {
     const decoded = parseCarSetup(bytes);
     if (!decoded || decoded.raw.length === 0) return false;
     const slug = carSlugFromPresetId(decoded.presetId);
-    const car = slug ? findAcEvoCar(slug) : undefined;
-    return !car || folders.has(car.name.trim()) || folders.has(car.model);
+    return !slug || !getAcEvoCarByFolder(slug) || folders.has(slug);
   } catch {
     return false;
   }

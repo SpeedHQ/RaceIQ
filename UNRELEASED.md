@@ -22,6 +22,7 @@
 
 ### Fixes
 
+- Assetto Corsa EVO: BMW M4 GT3 Evo setups can be imported again and show the car's adjustment ranges.
 - Importing a setup shows only files the game can load and fills in the car from the setup.
 - Finishing a recording no longer waits on unrelated disks on macOS and Linux.
 - Starting a chart zoom right after closing a dialog no longer gets ignored.
