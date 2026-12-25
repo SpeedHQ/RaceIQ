@@ -76,11 +76,15 @@ If you change the layout on another device while you edit, RaceIQ keeps your edi
 Presets let you keep several layouts per game, for example **Race** and **Practice**. They appear under **Layout presets** on the **Game overlay** page and in the on-screen editor panel.
 
 1. Pick the game under **Preset game**. It starts as the game you are playing.
-2. Pick **Race starter** or **Practice starter**, or one of your saved presets, under **Preset**. The starters only contain widgets that work for that game.
+2. Pick **Race starter** or **Practice starter**, or one of your saved presets, under **Preset**. The starters only contain widgets that work for that game. Both include a menu button that opens the fuel calculator in the middle of the screen.
 3. Select **Load**. The layout appears in the editor. If you have unsaved changes, RaceIQ asks before it replaces them.
 4. Select **Save layout** (or **Save** on screen) to use the loaded layout in your overlays.
 5. To keep the current layout, select **Save as…**, type a name and select **Save preset**. Each game holds up to 16 presets, and names can't repeat within a game.
 6. With one of your presets selected, **Overwrite** replaces it with the current layout and **Delete** removes it. The starters can't be overwritten or deleted.
+
+The **Race starter** is made for each game and replaces the game's own on-screen display, so turn that display off in the game's settings. The widgets sit along the bottom of the screen so the road stays clear, with a zoomed map of the road around your car just above them, left of centre, and the radar in the centre in games that support it. It scales to fit your main monitor and sits in the centre of an ultrawide.
+
+In Forza Motorsport, AC Evo, Automobilista 2 and Gran Turismo 7, RaceIQ can't show the full standings, so leave the game's own leaderboard on. The layout keeps its spot free: bottom left in AC Evo, top left in the others.
 
 ## Overlays on top of your game
 

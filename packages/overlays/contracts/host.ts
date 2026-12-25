@@ -2,7 +2,6 @@ import type { ComponentProps, ComponentType, ReactElement, ReactNode } from "rea
 import type { Button as BaseButton } from "@base-ui/react/button";
 import type { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import type { Tabs as BaseTabs } from "@base-ui/react/tabs";
-import type { WheelState } from "@raceiq/analysis-core/racing/analysis/laps/physics/vehicle";
 import type { CarDamage } from "@raceiq/frontend-pure/car-damage";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -11,8 +10,6 @@ import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/typ
 import type { LapMeta, SessionMeta, SessionRecap } from "@raceiq/shared/racing/sessions/types";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
-import type { TireTemperatureReading } from "@raceiq/scene-3d/tire-temperature-profile";
-import type { TireState } from "@raceiq/scene-3d/vehicle-dynamics";
 import type { OverlayHostStatus, OverlayLayoutV1, TrackMapZoom } from "./layout";
 import type { OverlayPresetList, OverlayPresetV1 } from "./presets";
 import type { OverlaysMessages } from "./messages";
@@ -98,28 +95,6 @@ export interface OverlaysMenuItem {
   onClick: () => void;
 }
 
-export interface OverlaysWheelCardProps {
-  label: string;
-  temperatureReadings: TireTemperatureReading[];
-  carcassBands: readonly [number | null, number | null, number | null];
-  wear: number;
-  tireStatus: TireState | null;
-  outerSide: "left" | "right";
-  wheelState: WheelState;
-  steerAngle: number;
-  thresholds: { cold: number; warm: number; hot: number };
-  tempFn: (f: number) => number;
-  tempUnit: string;
-  onRumble: boolean;
-  puddleDepth: number;
-  brakeTemp?: number;
-  showWheelState: boolean;
-  tempCaption: string;
-  healthCaption: string;
-  healthAvailable: boolean;
-  readable?: boolean;
-}
-
 export interface OverlaysRaceInfoProps {
   view: LiveTelemetryView;
   sectors: LiveSectorData | null;
@@ -129,6 +104,7 @@ export interface OverlaysRaceInfoProps {
   sessionType?: string;
   showTrackMap?: boolean;
   showSectors?: boolean;
+  compactSectors?: boolean;
 }
 
 export interface OverlaysSessionsOptions {
@@ -171,7 +147,6 @@ export interface OverlaysHost {
   ContextMenu: ComponentType<{ trigger: ReactElement; items: OverlaysMenuItem[]; footer?: ReactNode }>;
   RaceInfo: ComponentType<OverlaysRaceInfoProps>;
   CarDamageDiagram: ComponentType<{ damage: CarDamage; className?: string }>;
-  WheelCard: ComponentType<OverlaysWheelCardProps>;
   LiveTrackMap: ComponentType<{ view: LiveTelemetryView | null; gapTrend?: LiveGapTrendData | null; embedded?: boolean; zoom?: TrackMapZoom; zoomLevel?: number }>;
   LapTimeChart: ComponentType<{ sessionLaps: LapMeta[]; height?: number; yTicks?: number; maxLaps?: number }>;
   WeatherIcon: ComponentType<{ weather: number | undefined }>;

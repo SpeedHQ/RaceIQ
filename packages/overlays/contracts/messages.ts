@@ -1,4 +1,5 @@
 export type OverlaysMessageKey =
+  | "analyse_wheels_pressure"
   | "analyse_wheels_temp"
   | "f1grid_header_position"
   | "f1live_damage_all_clear"
@@ -13,6 +14,9 @@ export type OverlaysMessageKey =
   | "f1live_weather_overcast"
   | "f1live_weather_storm"
   | "f1live_weather_unknown"
+  | "label_carcass"
+  | "label_core"
+  | "label_surface"
   | "live_boost"
   | "nav_game_overlay"
   | "overlays_canvas_bring_to_front"
@@ -105,7 +109,6 @@ export type OverlaysMessageKey =
   | "overlays_presets_save"
   | "overlays_presets_save_as"
   | "overlays_presets_saving"
-  | "overlays_presets_starter_ac_evo_race"
   | "overlays_presets_starter_practice"
   | "overlays_presets_starter_race"
   | "overlays_presets_title"
