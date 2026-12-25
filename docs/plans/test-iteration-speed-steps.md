@@ -2254,6 +2254,8 @@ CI=true bun packages/tooling/test/run-suite.ts integration --package @raceiq/liv
 
 **Rollback.** Revert the test move and the adapter package separately.
 
+**Result.** `packages/game-servers` holds the server adapter list, in the same order, and the recorded packet reader. The four live engineer replay suites, their scripts and their byte-identical baselines are in `packages/live-engineer-replay-tests`. A backend change no longer selects them; a change in `live-engineer-core` or in any of the seven game packages does. `apps/backend/src/games/init.ts` stays as a small wrapper that also registers race strategy, so its 140 importers did not change. The recorded moments stay in `apps/backend/test/live-engineer/moments`, because their captures are stored under that path in the fixtures repository; the new package lists them as inputs.
+
 **Move on when** all three criteria hold.
 
 ## 6.3 Move session capture code and tests
@@ -2318,6 +2320,8 @@ bunx turbo boundaries
 **Validation.** S27, on Linux and Windows.
 
 **Rollback.** One pull request per group of files. The disk format does not change, so reverting is safe.
+
+**Result.** The four `split-*` files, `live-source-reader.ts` and the recovery replay (now `live-recovery-replay.ts`) are in `backend-core`, which still depends on no game implementation. The app passes the capture worker in, and the worker entry and build configuration did not change. Only `live-source-reader.test.ts` could move: the other tests start real game parsers, the worker or the app. Still open: `6.3-b`, a forced stop and recovery in the compiled app.
 
 **Move on when** all three criteria hold.
 
@@ -2499,6 +2503,8 @@ fallow mutation --plan --base <ref>
 **Validation.** S7, S11.
 
 **Rollback.** Per file.
+
+**Result so far.** Every integration file with a recorded time over 10 s and every browser spec outside `lap-replay` was audited; pull request 593 rewrites those. The ledger gives a verdict and the new home of each moved check for the files that changed. Local times on a loaded Windows machine: `ac-evo-time-attack` 15 s and `ac-evo-free-roam-visit` 12 s (45 s and 46 s recorded in CI), `f1-rewind-live` 43 s (89 s), `raw-binary-storage` 6 s. A proposal to sample fewer frames in `iracing-parity.test.ts` was rejected, because it could miss short faults.
 
 **Done when** all three criteria hold and AC1 to AC21 have recorded evidence in the plan.
 

@@ -222,11 +222,30 @@ function parseDurableState(value: unknown): DurableState | null {
   return state as DurableState;
 }
 
+const stateFileOperations = new Map<string, Promise<void>>();
+
+/** Reads and replaces take turns: Windows refuses to replace a file another handle has open. */
+async function withStateFile<T>(indexRoot: string, operation: () => Promise<T>): Promise<T> {
+  const previous = stateFileOperations.get(indexRoot);
+  const { promise, resolve: release } = Promise.withResolvers<void>();
+  stateFileOperations.set(indexRoot, promise);
+  await previous;
+  try {
+    return await operation();
+  } finally {
+    release();
+    if (stateFileOperations.get(indexRoot) === promise) stateFileOperations.delete(indexRoot);
+  }
+}
+
 async function readDurableState(indexRoot: string): Promise<DurableState | null> {
   try {
-    const info = await stat(statePathFor(indexRoot));
-    if (!info.isFile() || info.size > MAX_STATE_BYTES) return null;
-    return parseDurableState(JSON.parse(await readFile(statePathFor(indexRoot), "utf8")));
+    const contents = await withStateFile(indexRoot, async () => {
+      const info = await stat(statePathFor(indexRoot));
+      if (!info.isFile() || info.size > MAX_STATE_BYTES) return null;
+      return readFile(statePathFor(indexRoot), "utf8");
+    });
+    return contents === null ? null : parseDurableState(JSON.parse(contents));
   } catch (error) {
     if (isErrno(error, "ENOENT") || isErrno(error, "ENOTDIR")) return null;
     return null;
@@ -247,7 +266,7 @@ async function writeDurableState(indexRoot: string, state: DurableState): Promis
     throw error;
   }
   await file.close();
-  await rename(temporary, target);
+  await withStateFile(indexRoot, () => rename(temporary, target));
   await syncDirectory(indexRoot);
 }
 
