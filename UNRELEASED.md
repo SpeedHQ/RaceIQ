@@ -19,6 +19,7 @@
 - Add a macOS installation guide to the user documentation.
 - Track guides now cover Madrid in F1 25 and 26 alternate layouts, mostly in Assetto Corsa Evo and Le Mans Ultimate, instead of showing the main circuit's corners or nothing.
 - Race Engineer in iRacing now calls faster and slower classes around you, rain, debris, your pace-car row, time remaining, fuel to the finish, and when you are close to the incident limit.
+- Setups: edit an Assetto Corsa EVO setup next to your installed car in 3D; point at a setting to see the part it changes and what it does.
 
 ### Fixes
 

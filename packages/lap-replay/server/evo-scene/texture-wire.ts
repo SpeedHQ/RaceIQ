@@ -199,9 +199,9 @@ export function materialRenderState(material: MaterialTextures) {
   };
 }
 
-const LAYERS = ["Red_", "Green_", "Blue_"] as const;
+export const LAYERS = ["Red_", "Green_", "Blue_"] as const;
 
-function materialSplat(material: MaterialTextures) {
+export function materialSplat(material: MaterialTextures) {
   const constant = scalar(material, "Splatmap_UseConstant") === 1
     ? vector(material, "Splatmap_Constant", 4, [0, 0, 0]) as RGB | undefined : undefined;
   const vertexOnly = scalar(material, "Splatmap_UseVertexInsteadOfTexture") === 1;

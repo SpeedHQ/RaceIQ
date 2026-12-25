@@ -1,6 +1,9 @@
 import { getSchemaForGame, readSetupSection } from "@raceiq/shared/racing/setups/schema";
 import { useEffect, useMemo, useState } from "react";
+import type { ComponentType } from "react";
 import { AcEvoSetupContent } from "./AcEvoSetupContent";
+import type { SetupStageProps } from "./setup-parts";
+import type { SetupEditorFrame } from "./SetupEditor";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { FillForm } from "./FillForm";
 import { useTracksForGame } from "@raceiq/client-platform/hooks/catalog-queries";
@@ -64,6 +67,8 @@ export function SetupTuneForm({
   onCancel,
   title,
   isSubmitting,
+  stage,
+  links,
 }: {
   gameId: GameId;
   cars: { id: string; name: string }[];
@@ -72,6 +77,10 @@ export function SetupTuneForm({
   onCancel: () => void;
   title: string;
   isSubmitting: boolean;
+  /** 3D car for the AC Evo editor; supplied by the app, which owns car models. */
+  stage?: ComponentType<SetupStageProps>;
+  /** Where the AC Evo editor's setup menu leads. */
+  links?: Pick<SetupEditorFrame, "otherSetups" | "onOpenSetup">;
 }) {
   const { data: tracks = [] } = useTracksForGame(gameId);
   const [trackId, setTrackId] = useState<string | null>(initialData?.trackId ?? null);
@@ -112,25 +121,8 @@ export function SetupTuneForm({
     onSubmit({ gameId, name, author, carId: selectedCarId, trackId, category, description, settings });
   };
 
-  return (
-    <form onSubmit={handleSubmit} className="flex flex-col min-h-full">
-      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b border-app-border bg-app-bg py-3 pr-4">
-        <Button variant="app-ghost" size="app-sm" onClick={onCancel}>
-          &larr;
-        </Button>
-        <h2 className="min-w-0 flex-1 text-base font-semibold text-app-text">{title}</h2>
-        <div className="flex items-center gap-2 ml-auto">
-          <Button variant="app-outline" size="app-sm" onClick={onCancel}>
-            {m.common_cancel()}
-          </Button>
-          <Button type="submit" variant="app-primary" size="app-sm" disabled={!name || selectedCarId == null || isSubmitting}>
-            {isSubmitting ? m.common_saving() : m.setupform_save_setup()}
-          </Button>
-        </div>
-      </div>
-
-      <div className="grid w-full grid-cols-1 gap-4 p-4 sm:grid-cols-2">
-
+  const fields = (
+    <>
         <label className="min-w-0 space-y-2">
           <span className="text-xs font-medium text-app-text-muted">{m.tune_form_name()}</span>
           <AppInput type="text" value={name} onChange={(e) => setName(e.target.value)} required className="h-8 w-full py-1" />
@@ -189,6 +181,51 @@ export function SetupTuneForm({
           <span className="text-xs font-medium text-app-text-muted">{m.tune_form_description()}</span>
           <AppInput type="text" value={description} onChange={(e) => setDescription(e.target.value)} className="h-8 w-full py-1" />
         </label>
+    </>
+  );
+
+  const setKnob = (knob: string, value: number | undefined) => setSettings((previous) => {
+    const next = { ...previous };
+    if (value === undefined) delete next[knob];
+    else next[knob] = value;
+    return next;
+  });
+
+  if (gameId === "ac-evo" && stage) return (
+    <form onSubmit={handleSubmit} className="h-full">
+      <AcEvoSetupContent settings={settings} carId={selectedCarId} onChange={setKnob} editor={{
+        ...links,
+        stage,
+        name,
+        savedSettings: initialData?.settings,
+        canSave: !!name && selectedCarId != null && !isSubmitting,
+        saving: isSubmitting,
+        onCancel,
+        details: <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{fields}</div>,
+      }} />
+    </form>
+  );
+
+  return (
+    <form onSubmit={handleSubmit} className="flex flex-col min-h-full">
+      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b border-app-border bg-app-bg py-3 pr-4">
+        <Button variant="app-ghost" size="app-sm" onClick={onCancel}>
+          &larr;
+        </Button>
+        <h2 className="min-w-0 flex-1 text-base font-semibold text-app-text">{title}</h2>
+        <div className="flex items-center gap-2 ml-auto">
+          <Button variant="app-outline" size="app-sm" onClick={onCancel}>
+            {m.common_cancel()}
+          </Button>
+          <Button type="submit" variant="app-primary" size="app-sm" disabled={!name || selectedCarId == null || isSubmitting}>
+            {isSubmitting ? m.common_saving() : m.setupform_save_setup()}
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid w-full grid-cols-1 gap-4 p-4 sm:grid-cols-2">
+
+        {fields}
 
         {gameId !== "ac-evo" && schema.length > 0 && (
           <div className="flex items-center justify-between sm:col-span-2">
@@ -201,12 +238,7 @@ export function SetupTuneForm({
 
         {gameId === "ac-evo" ? (
           <div className="min-w-0 border-t border-app-border pt-5 sm:col-span-2">
-            <AcEvoSetupContent settings={settings} onChange={(knob, value) => setSettings((previous) => {
-              const next = { ...previous };
-              if (value === undefined) delete next[knob];
-              else next[knob] = value;
-              return next;
-            })} />
+            <AcEvoSetupContent settings={settings} carId={selectedCarId} onChange={setKnob} />
           </div>
         ) : schema.length > 0 && <FillForm sections={schema} settings={settings} onChange={setSettings} />}
 

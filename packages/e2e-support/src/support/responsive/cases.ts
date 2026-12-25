@@ -71,6 +71,7 @@ export const RESPONSIVE_PAGES: readonly ResponsivePage[] = [
   { name: "iracing-track-detail", path: "/iracing/tracks/18/info", viewports: DESKTOP_ONLY, readyText: "Road America" },
   { name: "f125-setups", path: "/f125/setups", viewports: DESKTOP_ONLY },
   { name: "ac-evo-setups", path: "/ac-evo/setups", viewports: DESKTOP_ONLY },
+  { name: "ac-evo-setup-editor", path: "/ac-evo/setups/new" },
 
   // Seeded data states. These cover real lap-heavy and experiment detail
   // compositions for every game.
