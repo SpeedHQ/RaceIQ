@@ -25,8 +25,10 @@ const jobs = {
   responsive: browserTask("visual:responsive:impact"),
   storybook: browserTask("visual:storybook:impact"),
 } as const;
+// These features import what they use, so the package graph selects their specs. The rest list their inputs in `e2e:impact`.
+const graphSelectedFeatures: readonly string[] = ["session-analyse"];
 const projectTasks = new Map<string, string>([
-  ...featureProjects.map((name) => [name, `@raceiq/${name}#e2e:impact`] as const),
+  ...featureProjects.map((name) => [name, `@raceiq/${name}#${graphSelectedFeatures.includes(name) ? "test:e2e" : "e2e:impact"}`] as const),
   ...[
     ...independent.map(([project, server]) => [project, `browser:${server}:impact`] as const),
     ...[...seededAreaProjects, "seeded-routes"].map((name) => [name, `browser:${name}:impact`] as const),
@@ -246,7 +248,7 @@ function revisionInventory(cwd: string, base: string, head: string | undefined, 
     seen.add(item.fullName);
     if (item.fullName === strategyImpact) selected.add(projectTasks.get("race-strategy")!);
     else if (mapped.has(item.fullName)) selected.add(item.fullName);
-    else if (taskNames.includes(item.name) && inventory.get(item.fullName)?.executable) {
+    else if (item.name !== "test:e2e" && taskNames.includes(item.name) && inventory.get(item.fullName)?.executable) {
       throw new Error(`unknown impact task owner: ${item.fullName}`);
     }
   }

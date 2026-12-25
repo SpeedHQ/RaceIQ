@@ -1910,6 +1910,13 @@ bun run test:affected-replay --commits 40
 
 **Move on when** the pilot report for step 5.2 is complete.
 
+**Result.** `session-analyse` imports its controls, hooks and review views directly. `useSessionAnalyseHost`, its host files and the `e2e:impact` task are gone, and `LapAnalyse` is the only injected component. The production CSS is byte-identical, and the smoke journey passes 10 of 10. Differences from the plan:
+
+- `TireGrid` was injected but never used, so the injection was dropped. `LapTimeChart` and `SetupRangeBar` only take props and moved to `client-ui`.
+- `ui/rpc.ts` types the feature's requests from its own server routes. The boundary check allows type-only imports of `../server` and `hono` there and nowhere else.
+- The journey is a step in the existing smoke journey instead of a new `journeys/` project. It opens a lap inside its session and returns to the review, on the server that already runs.
+- `test:e2e` still depends on `browser:seed:impact`. This covers the test harness, the seeded database and the backend that serves every feature.
+
 ## 5.2 Decide whether to continue
 
 **Goal.** Continue only if the pilot shows that the approach works.

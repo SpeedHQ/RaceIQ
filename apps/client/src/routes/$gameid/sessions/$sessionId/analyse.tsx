@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { LapAnalyse } from "@/components/analyse/LapAnalyse";
 import { AnalyseRoute, SessionProcessingShell } from "@raceiq/session-analyse/ui";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { validateAnalyseSearch } from "@raceiq/session-analyse/contracts";
@@ -24,11 +25,11 @@ function SessionAnalyseReadiness({ gameId, sessionId }: { gameId: GameId; sessio
   }
   if (sessions.data === undefined) return <SessionProcessingShell loading />;
   const session = sessions.data.find((candidate) => candidate.id === sessionId);
-  if (!session) return <AnalyseRoute gameId={gameId} sessionId={sessionId} />;
+  if (!session) return <AnalyseRoute gameId={gameId} sessionId={sessionId} LapAnalyse={LapAnalyse} />;
   if (session.processing.state !== "ready") {
     return <SessionProcessingShell processing={session.processing} onRefresh={() => void sessions.refetch()} />;
   }
-  return <AnalyseRoute gameId={gameId} sessionId={sessionId} />;
+  return <AnalyseRoute gameId={gameId} sessionId={sessionId} LapAnalyse={LapAnalyse} />;
 }
 
 export const Route = createFileRoute("/$gameid/sessions/$sessionId/analyse")({

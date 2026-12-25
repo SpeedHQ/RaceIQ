@@ -206,7 +206,7 @@ and must restore any note/import/delete mutation in `finally`.
 
 ### Which browser projects a change selects
 
-Every Playwright project has a Turbo impact task (`browser:<project>:impact`, or `@raceiq/<package>#e2e:impact` for feature packages). CI and `bun run test:e2e --affected` both select projects from those tasks, so a source edit runs only the projects that exercise it.
+Every Playwright project has a Turbo impact task (`browser:<project>:impact`, or `@raceiq/<package>#e2e:impact` for feature packages), except `session-analyse`. That feature imports everything it uses, so its `test:e2e` task and the package graph select it, with no hand-written inputs apart from the seeded server (`browser:seed:impact`). Its `test:e2e` task must not depend on the app build, because every app change would then select it. CI and `bun run test:e2e --affected` both select projects from those tasks, so a source edit runs only the projects that exercise it.
 
 | Impact task | Inputs | Selects |
 | --- | --- | --- |

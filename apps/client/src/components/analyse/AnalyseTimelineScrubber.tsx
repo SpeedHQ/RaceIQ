@@ -6,7 +6,7 @@ import { type SemanticAnalysisFrame, semanticNumber } from "@raceiq/scene-3d/sem
 import { hasTelemetryGap, telemetryGapThreshold } from "./AnalyseTelemetryChart";
 import { m } from "@raceiq/client-platform/messages";
 import type { IRacingIncidentEvent } from "@raceiq/shared/racing/sessions/iracing-incidents";
-import { incidentEventLabel } from "../iracing/incident-format";
+import { incidentEventLabel } from "@raceiq/client-platform/format/incident-format";
 import type { GameId } from "@raceiq/shared/games/ids";
 
 const currentLap = (frame: SemanticAnalysisFrame): number => semanticNumber(frame, "timing.current-lap") ?? 0;

@@ -14,7 +14,7 @@ import { ToggleGroup03 } from "@raceiq/client-ui/toggle-group-03";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { PanelSectionHeader } from "@raceiq/client-ui/panel-section-header";
 import { SessionTypeBadge } from "@/components/SessionTypeBadge";
-import { SetupRangeBar } from "@/components/SetupRangeBar";
+import { SetupRangeBar } from "@raceiq/client-ui/setup-range-bar";
 import { SectorTimes } from "@/components/SectorTimes";
 import { F1SetupModal } from "@/components/analyse/F1SetupModal";
 import { AnalyseTrackPanel } from "@/components/analyse/AnalyseTrackPanel";

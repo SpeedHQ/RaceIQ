@@ -4,7 +4,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { CurrentLapTireStrip, LiveTestDashboard, METRICS, buildGeometry, buildSectorRanges, semanticSamples, tuneMetricsFor } from "@raceiq/setups/ui";
+import { METRICS, buildGeometry, buildSectorRanges, semanticSamples, tuneMetricsFor } from "@raceiq/session-analyse/ui";
+import { CurrentLapTireStrip, LiveTestDashboard } from "@raceiq/setups/ui";
 import type { SemanticReplayFrame } from "@raceiq/lap-replay-contracts"
 import { fakeAccSemanticFixture, fakeF1SemanticFixture } from "../../src/stories/fakeData";
 import { SetupsHostProvider } from "../../src/features/setups-host";

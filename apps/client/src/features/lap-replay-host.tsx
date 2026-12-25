@@ -15,7 +15,7 @@ import { useLocalStorage } from "@raceiq/client-platform/hooks/useLocalStorage";
 import { useLapSemanticTelemetry, useCompareLineSpread } from "@raceiq/client-platform/hooks/laps";
 import { useOpponentLapSemanticTelemetry } from "@raceiq/client-platform/hooks/opponents";
 import { useTrackBoundaries } from "@raceiq/client-platform/hooks/track-queries";
-import { usePersonalRacingLine, useLapRacingLine } from "@/hooks/racing-line";
+import { usePersonalRacingLine, useLapRacingLine } from "@raceiq/client-platform/hooks/racing-line";
 import { useTirePressureOptimal } from "@raceiq/client-platform/hooks/catalog-queries";
 import { loadCarModelConfigs } from "@/data/car-models";
 import { resolveCarModelSelection } from "@/components/wireframe/resolve-car-model";

@@ -55,7 +55,9 @@ export type PlatformRoutes = Hono<BlankEnv, {
   "/api/laps/:id/opponent-comparison": { $post: Endpoint<Id & { json: OpponentComparisonRequest }> };
   "/api/laps/:id/opponent-laps": { $get: Endpoint<Id> };
   "/api/laps/:id/opponent-laps/:opponentLapId/semantic-telemetry": { $get: Endpoint<{ param: { id: string; opponentLapId: string }; query: { sourceRevision: string } }> };
+  "/api/laps/:id/racing-line": { $get: Endpoint<Id> };
   "/api/laps/:id/semantic-telemetry": { $get: Endpoint<Id> };
+  "/api/racing-line": { $get: Endpoint<{ query: { trackId: string; carId: string } }> };
   "/api/sessions": { $get: Endpoint<{ query: { gameId?: GameId } }> };
   "/api/sessions/:id/recap": { $get: Endpoint<Id & { query: { gameId: GameId } }> };
   "/api/sessions/:id/recap/evidence": { $get: Endpoint<Id & { query: { gameId: GameId } }> };

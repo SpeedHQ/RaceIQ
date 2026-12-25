@@ -10,7 +10,7 @@ const queryInventory = {
   tasks: [
     ...Object.keys(JSON.parse(readFileSync(resolve(root, "apps/e2e/turbo.json"), "utf8")).tasks as object)
       .map((task) => `raceiq-e2e#${task}`),
-    ...["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse", "settings", "setups", "overlays", "game-lmu"].map((owner) => `@raceiq/${owner}#e2e:impact`),
+    ...["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse", "settings", "setups", "overlays", "game-lmu"].map((owner) => `@raceiq/${owner}#${owner === "session-analyse" ? "test:e2e" : "e2e:impact"}`),
     "@raceiq/backend#bench:replay",
   ].map((taskId) => ({ taskId, directory: ".", inputs: { "packages/tooling/i18n/check-message-keys.ts": "hash" }, dependencies: [] })),
 };
@@ -305,6 +305,11 @@ describe("affected verification selector", () => {
         "apps/e2e/tests/setup/seeded-startup.spec.ts",
         "docs/adr/0016-task-level-affected-verification.md",
         "apps/e2e/tests/fresh-install/fresh-install.spec.ts",
+        "packages/session-analyse/ui/OverviewView.tsx",
+        "packages/session-analyse/server/review-laps.ts",
+        "packages/session-analyse/test/e2e/group-review.spec.ts",
+        "packages/client-platform/src/hooks/laps.ts",
+        "apps/client/src/components/analyse/LapAnalyse.tsx",
       ];
     const files = command([
       "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
@@ -518,6 +523,29 @@ describe("affected verification selector", () => {
       const dev = projects(select("apps/backend/src/routes/dev/index.ts"));
       expect(dev.has("seeded-live")).toBe(true);
       expect(dev.has("seeded-analyse")).toBe(false);
+    });
+
+    scenario("the package graph alone selects session-analyse", () => {
+      for (const path of [
+        "packages/session-analyse/ui/OverviewView.tsx",
+        "packages/session-analyse/server/review-laps.ts",
+        "packages/session-analyse/test/e2e/group-review.spec.ts",
+        "packages/client-platform/src/hooks/laps.ts",
+        "packages/client-ui/src/table.tsx",
+      ]) {
+        const selection = select(path);
+        assertAffected(selection);
+        expect(projects(selection).has("session-analyse"), path).toBe(true);
+      }
+      for (const path of [
+        "packages/setups/ui/tunes/ExperimentWorkspace.tsx",
+        "apps/client/src/components/driver/DriverProfileView.tsx",
+        "apps/client/src/components/analyse/LapAnalyse.tsx",
+      ]) {
+        const selection = select(path);
+        assertAffected(selection);
+        expect(projects(selection).has("session-analyse"), path).toBe(false);
+      }
     });
 
     scenario("shared UI sources still select every UI project and the full fan-out", () => {

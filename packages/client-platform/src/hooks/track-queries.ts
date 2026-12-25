@@ -108,7 +108,7 @@ export function usePrefetchReplayTrackBoundaries(gameId: GameId | null, trackId:
   }, [queryClient, gameId, trackId]);
 }
 
-interface TrackCorner {
+export interface TrackCorner {
   index: number;
   label: string;
   distanceStart: number;

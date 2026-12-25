@@ -2,7 +2,7 @@ import { installOverlaysHost } from "@raceiq/overlays/ui";
 import type { OverlaysHost } from "@raceiq/overlays/contracts";
 import type { FuelCalculatorBaseline } from "@raceiq/shared/racing/fuel-calculator";
 import { RaceInfo } from "@/components/RaceInfo";
-import { LapTimeChart } from "@/components/LapTimeChart";
+import { LapTimeChart } from "@raceiq/client-ui/lap-time-chart";
 import { WeatherIcon } from "@/components/analyse/WeatherWidget";
 import { LiveTrackMap } from "@/components/live-track/LiveTrackMap";
 import { CarDamageDiagram } from "@/components/telemetry/CarDamageDiagram";

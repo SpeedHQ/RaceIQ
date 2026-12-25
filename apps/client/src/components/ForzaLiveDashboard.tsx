@@ -5,7 +5,7 @@ import { useTrackName } from "@raceiq/client-platform/hooks/track-queries";
 import { useDemoMode } from "../hooks/useDemoMode";
 import { useGameId } from "@raceiq/client-platform/stores/game";
 import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
-import { LapTimeChart } from "./LapTimeChart";
+import { LapTimeChart } from "@raceiq/client-ui/lap-time-chart";
 import { type DashboardMode, LiveTelemetry } from "./LiveTelemetry";
 import { NoDataView } from "./NoDataView";
 import { RaceInfo } from "./RaceInfo";

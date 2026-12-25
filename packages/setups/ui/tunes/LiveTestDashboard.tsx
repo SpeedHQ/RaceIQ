@@ -1,7 +1,7 @@
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import { useEffect, useMemo, useState } from "react";
 import { convertTemp } from "@raceiq/frontend-pure/temperature";
-import { semanticTuneSampleFromView } from "./semantic-tune";
+import { semanticTuneSampleFromView } from "@raceiq/session-analyse/ui";
 import { CurrentLapTireStrip } from "./CurrentLapTireStrip";
 import { LiveLapCards } from "./LiveLapCards";
 import { LiveLapInfo } from "./LiveLapInfo";
