@@ -1,6 +1,6 @@
 import { lstat, readdir, readFile, realpath, stat } from "node:fs/promises";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { Schema } from "effect";
 import { getLMUPartitionSourceLength } from "@raceiq/capture-formats/lmu/partition";
@@ -180,7 +180,8 @@ async function describeUnpublishedLap(
   }
   if (!first || frames < ownedFrameCount) return null;
   return {
-    id: randomUUID(), kind: "lap", lapId: String(lap.id), lapNumber: lap.lapNumber,
+    // Repairs on two threads can overlap, so both must give this file the same ID.
+    id: basename(path, ".bin"), kind: "lap", lapId: String(lap.id), lapNumber: lap.lapNumber,
     path: basename(path), byteLength: (await stat(path)).size, firstOrdinal, recordCount: ownedFrameCount,
     sourceStart: firstOrdinal, sourceEnd: firstOrdinal + ownedFrameCount,
     sourceByteStart: lap.rawByteOffset!, sourceByteEnd, sourceRecordByteOffset: first.offset,
