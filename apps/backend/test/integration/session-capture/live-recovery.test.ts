@@ -6,7 +6,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { eq } from "drizzle-orm";
-import { featureFlags, setFeatureFlags } from "@raceiq/runtime-config/feature-flags";
+import { featureFlags, setFeatureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { db } from "@raceiq/db";
 import { laps, sessions, liveCaptures, liveCaptureMembers, liveCaptureJournal } from "@raceiq/db/schema";
 import { beginLiveCapture, bindLiveCaptureSourceIdentity, commitLiveCaptureMember, getLiveLapCaptureSnapshot, persistLiveCaptureProgress, setLiveCaptureStatus } from "@raceiq/backend-core/db/live-capture-queries";

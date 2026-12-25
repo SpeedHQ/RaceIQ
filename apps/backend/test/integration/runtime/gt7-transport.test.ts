@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createSocket, type Socket } from "node:dgram";
 import { readFile } from "node:fs/promises";
-import { featureFlags, setFeatureFlags } from "@raceiq/runtime-config/feature-flags";
+import { featureFlags, setFeatureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { resetParserState } from "@raceiq/backend-core/games/packet-dispatch";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";

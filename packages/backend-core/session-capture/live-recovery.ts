@@ -3,7 +3,7 @@ import { and, eq, inArray, ne } from "drizzle-orm";
 import { db, readDb } from "@raceiq/db";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { liveCaptures, sessions } from "@raceiq/db/schema";
-import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 
 /** Host-bound replay implementation must be registered before restart recovery can publish catch-up work. */
