@@ -2,20 +2,12 @@ import { client, DB_PATH, readClient } from "@raceiq/db";
 import { DashboardAuth } from "@raceiq/backend-core/runtime/dashboard-auth";
 import { wsManager, type WSData } from "@raceiq/backend-core/runtime/websocket-manager";
 import { beginRequestAuthorization, createHttpAccess, type HttpAccess } from "../runtime/http-access";
+import { asMainRequest } from "../runtime/main-request";
 import type { LiveWorkerData } from "./protocol";
 
 export interface LiveSocket {
   port: number;
   stop(): Promise<void>;
-}
-
-/** The request as main would see it, so its Host, Origin and cross-site rules give the same answer. */
-function asMainRequest(request: Request, mainHttpPort: number): Request {
-  const url = new URL(request.url);
-  url.port = String(mainHttpPort);
-  const headers = new Headers(request.headers);
-  headers.set("host", url.host);
-  return new Request(url, { headers });
 }
 
 function serve(access: HttpAccess, mainHttpPort: number, hostname: string, port: number): Bun.Server<WSData> {

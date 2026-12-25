@@ -38,10 +38,17 @@ if (voiceLog) {
   appendFileSync(`${voiceLog}.languages`, `${language}\n`);
 }
 
-async function sendDelayedChunk(controller: ReadableStreamDefaultController<Uint8Array>, mode: string, ended: boolean): Promise<void> {
-  await Bun.sleep(mode === "stream:slow" ? 100 : 300);
+const pacing: Record<string, { delayMs: number; lastPull: number }> = {
+  "stream:slow": { delayMs: 100, lastPull: 5 },
+  "stream:steady": { delayMs: 25, lastPull: 40 },
+};
+const unendingPacing = { delayMs: 300, lastPull: Number.POSITIVE_INFINITY };
+
+async function sendDelayedChunk(controller: ReadableStreamDefaultController<Uint8Array>, mode: string, pulls: number): Promise<void> {
+  const { delayMs, lastPull } = pacing[mode] ?? unendingPacing;
+  await Bun.sleep(delayMs);
   if (mode === "stream:crash") process.exit(1);
-  if (ended) return controller.close();
+  if (pulls > lastPull) return controller.close();
   controller.enqueue(new Uint8Array([1, 0]));
 }
 
@@ -53,7 +60,7 @@ function streamed(mode: string): Response | Promise<Response> {
       pulls++;
       if (pulls === 1) return controller.enqueue(wav);
       if (mode === "stream:stall") return new Promise<void>(() => {});
-      await sendDelayedChunk(controller, mode, mode === "stream:slow" && pulls > 5);
+      await sendDelayedChunk(controller, mode, pulls);
     },
     cancel() {
       if (requestLog) appendFileSync(requestLog, `cancelled ${mode}\n`);

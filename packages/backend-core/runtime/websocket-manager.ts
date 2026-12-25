@@ -29,10 +29,7 @@ import {
   type DevTelemetryPacketMessageV1,
   type DevTelemetrySubscriptionMessageV1,
 } from "@raceiq/shared/telemetry/live/contracts";
-import {
-  isLiveEngineerDeliveryStatusV3,
-  type LiveEngineerDeliveryStatusV3,
-} from "@raceiq/live-engineer-core/contracts/engineer-contracts";
+import type { LiveEngineerRadioStateMessageV1 } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
 import type { PipelineEvent } from "@raceiq/event-pipeline";
 import { encodeLmuContext, encodeLmuPacket } from "@raceiq/shared/telemetry/lmu-context";
 import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
@@ -40,8 +37,6 @@ import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
 export interface WSData {
   createdAt: number;
   devTelemetrySubscribed: boolean;
-  /** Client that plays radio audio; voice lines go only to these. */
-  radioSink?: boolean;
   /** Live-worker socket: carries schema, frames and idle messages only. */
   telemetryOnly?: boolean;
   /** The client reads worker telemetry from the live socket, so `/ws` must not repeat it. */
@@ -150,6 +145,7 @@ export class WebSocketManager {
   private forwarder: LiveTelemetryForwarder | null = null;
   private remoteTelemetry = false;
   private liveSocketPort: number | null = null;
+  private radioSpeaking = false;
 
   setForwarder(forwarder: LiveTelemetryForwarder | null): void {
     this.forwarder = forwarder;
@@ -159,6 +155,17 @@ export class WebSocketManager {
     if (this.liveSocketPort === port) return;
     this.liveSocketPort = port;
     this.broadcastNotification(this.liveSocketAdvertisement());
+  }
+
+  /** Whether the radio speaks now; voice chat yields to it in every window. */
+  setRadioSpeaking(speaking: boolean): void {
+    if (this.radioSpeaking === speaking) return;
+    this.radioSpeaking = speaking;
+    this.broadcastNotification(this.radioState());
+  }
+
+  private radioState() {
+    return { type: "live-engineer-radio-state", speaking: this.radioSpeaking } satisfies LiveEngineerRadioStateMessageV1;
   }
 
   private liveSocketAdvertisement() {
@@ -206,10 +213,6 @@ export class WebSocketManager {
 
   setSessionLapsProvider(fn: () => readonly LapMeta[]): void {
     this._getSessionLaps = fn;
-  }
-  private _liveEngineerMessageHandler: ((message: LiveEngineerDeliveryStatusV3, ws: ServerWebSocket<WSData>) => void) | null = null;
-  setLiveEngineerMessageHandler(handler: ((message: LiveEngineerDeliveryStatusV3, ws: ServerWebSocket<WSData>) => void) | null): void {
-    this._liveEngineerMessageHandler = handler;
   }
 
   setStaleSessionsNotification(payload: Record<string, unknown> | null): void {
@@ -287,15 +290,20 @@ export class WebSocketManager {
   private sendConnectState(ws: ServerWebSocket<WSData>): boolean {
     let sendFailed = false;
     if (this.liveSocketPort !== null) { try { ws.send(JSON.stringify(this.liveSocketAdvertisement())); } catch { sendFailed = true; } }
+    try { ws.send(JSON.stringify(this.radioState())); } catch { sendFailed = true; }
     if (this.lastLmuContextJson) { try { ws.send(this.lastLmuContextJson); } catch { sendFailed = true; } }
     if (this.lastDevPacketJson && ws.data.devTelemetrySubscribed) { try { ws.send(this.lastDevPacketJson); } catch { sendFailed = true; } }
-    // Send current session laps so recorded laps survive refresh
-    const laps = this._getSessionLaps?.();
-    if (laps && laps.length > 0) {
-      try { ws.send(JSON.stringify({ type: "session-laps", laps })); } catch { sendFailed = true; }
-    }
+    if (this.sendSessionLaps(ws)) sendFailed = true;
     if (this.sendPendingNotifications(ws)) sendFailed = true;
     return sendFailed;
+  }
+
+  /** Sends current session laps so recorded laps survive refresh. Returns true when a send failed. */
+  private sendSessionLaps(ws: ServerWebSocket<WSData>): boolean {
+    const laps = this._getSessionLaps?.();
+    if (!laps || laps.length === 0) return false;
+    try { ws.send(JSON.stringify({ type: "session-laps", laps })); } catch { return true; }
+    return false;
   }
 
   /** Returns true when a send failed. */
@@ -341,7 +349,7 @@ export class WebSocketManager {
       this.dropClient(ws);
       return;
     }
-    console.log(`[WS] Client connected${ws.data.radioSink ? " (radio)" : ""}. Active: ${this.clients.size}`);
+    console.log(`[WS] Client connected. Active: ${this.clients.size}`);
     if (this.clients.size === 1) this.startBroadcastTimer(); // first client — start pushing
   }
 
@@ -412,26 +420,9 @@ export class WebSocketManager {
     this.retainLiveCaptureLifecycle(payload);
     if (this.clients.size === 0) return;
     const json = JSON.stringify(payload);
-    if (payload.type === "live-engineer-voice-line") {
-      if (!this.sendToRadioSink(json)) console.warn(`[WS] No radio client connected; dropped voice line ${String(payload.deliveryId ?? "")}`);
-      return;
-    }
-    if (payload.type === "proximity-beep") {
-      this.sendToRadioSink(json);
-      return;
-    }
     for (const client of this.clients) {
       try { client.send(json); } catch { this.dropClient(client); }
     }
-  }
-
-  /** Radio audio plays on exactly one sink so it is never heard twice. */
-  private sendToRadioSink(json: string): boolean {
-    for (const client of this.clients) {
-      if (client.data.radioSink !== true) continue;
-      try { client.send(json); return true; } catch { this.dropClient(client); }
-    }
-    return false;
   }
 
   broadcastDevEvent(event: PipelineEvent): void {
@@ -596,10 +587,6 @@ export class WebSocketManager {
   handleMessage(ws: ServerWebSocket<WSData>, message: string | Buffer): void {
     let parsed: unknown;
     try { parsed = JSON.parse(typeof message === "string" ? message : message.toString()); } catch { parsed = null; }
-    if (isLiveEngineerDeliveryStatusV3(parsed)) {
-      this._liveEngineerMessageHandler?.(parsed, ws);
-      return;
-    }
     if (isLiveSocketAttachmentMessageV1(parsed)) {
       this.setLiveSocketAttached(ws, parsed.attached);
       return;
