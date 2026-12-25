@@ -8,7 +8,7 @@ Everything needed to render both videos is in this folder. Output goes to the gi
 bash assets/marketing/promo/render.sh
 ```
 
-Needs `ffmpeg`, `python3`, `uv` and `npx`. Writes `raceiq-promo.mp4` (Heart on Red) and `raceiq-promo-redline.mp4`, each with a `-1080p` and a `-3mb` copy.
+Needs `ffmpeg`, `uv` and `npx`. On Windows, run it in Git Bash. Writes `raceiq-promo.mp4` (Heart on Red) and `raceiq-promo-redline.mp4`, each with a `-1080p` and a `-3mb` copy.
 
 | Path | Contents |
 | --- | --- |
