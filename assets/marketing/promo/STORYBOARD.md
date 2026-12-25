@@ -19,6 +19,8 @@ One driver loses 0.427 s at Sheene Curve. The video follows that one problem: se
 - Something always moves. No held screenshots.
 - One idea and one headline per scene, eight words at most.
 - UI is zoomed until its key text is readable on a phone.
+- 3D shots never zoom in and out with the music.
+- Track scenery is on, as wireframe, in every AC EVO and F1 25 replay. Other games have none.
 - App pages open wide, so the whole page is seen, then one slow push to the detail. Never start cropped.
 - A real action drives every app shot: a click, a hover sweep, a scroll, typing. No drifting over a still page.
 - UI scenes get 3 s or more. At most two camera moves per scene, each slow and eased.
@@ -54,7 +56,7 @@ Times sit on the 0.51 s beat.
 | 8 | 35.70–45.90 | **Live voice chat.** Driver asks aloud, answer appears as text, T9 clicked, replay jumps. From 43.35 the same corner with Your optimal line and the brake card | Ask how to fix it. / “How do I get that time back?” / It answers out loud. / One click to the corner. / Your optimal line, on track. |
 | 9 | 45.90–49.98 | **Experiment: proposal.** AI proposes one setup change, driver says yes. Chat shown once only | Change one thing. |
 | 10 | 49.98–53.04 | **New illustration: the change.** Car turns see-through, front anti-roll bar softens, front tires grip | One change. More front grip. |
-| 11 | 53.04–58.14 | **Experiment: result.** One 3D run to 54.57, then the verdict to 56.10, then the next suggestion | Drive it. / Did it work? Ask the data. |
+| 11 | 53.04–58.14 | **Experiment: result.** One 3D run to 54.57, the verdict to 56.10, then a loop illustration: change, drive, compare, climbing a ring each lap | Drive it. / Did it work? Ask the data. / Repeat. Get faster. |
 | 12 | 58.14–61.20 | **Race Engineer illustration.** Voice: “Caution right side, four hundred metres.” | Race Engineer. Live in your ear. |
 | 13 | 61.20–68.34 | **Overlays, answering the call.** Centred proximity radar first, then nine more around the edges, all up by 66.30 so there is time to read them | Now go race. |
 | 14 | 68.34–75.48 | **Sessions.** Debrief, lap picker, three laps overlaid. Cursor scrubs the charts and moves the map while the page scrolls | Every session, analysed. / Lap after lap. Line by line. |
