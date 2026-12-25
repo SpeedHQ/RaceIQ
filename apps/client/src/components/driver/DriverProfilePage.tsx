@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { getGame } from "@raceiq/shared/games/registry";
-import * as m from "@/paraglide/messages";
+import * as m from "@raceiq/client-platform/messages";
 import { useDriverProfile, useDriverProfileBackfill, useDriverProfileOverview } from "../../hooks/driver-profile";
 import { useUnits } from "../../hooks/useUnits";
 import { getGameRoute, useRequiredGameId } from "../../stores/game";

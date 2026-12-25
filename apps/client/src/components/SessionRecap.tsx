@@ -4,7 +4,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { ProcessingMetadata, SessionRecap as SessionRecapDto } from "@raceiq/shared/racing/sessions/types";
 import { indexProcessingById, useSessionRecapWithEvidence, useSessions } from "../hooks/session-queries";
 import { ProcessingStatus } from "./ProcessingStatus";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { useTrackOutline, useTrackSectorBoundaries } from "../hooks/track-queries";
 import { NEUTRAL_SECTOR_COLOR, resolveSectorStarts, SECTOR_COLORS, sectorLabel, type TrackSectorBounds } from "./sector-status";
 import { drawTrack } from "../lib/canvas/draw-track";
@@ -12,7 +12,7 @@ import type { PitLine } from "@raceiq/shared/racing/tracks/track-info";
 import { formatLapTime } from "../lib/format";
 import { getGameRoute, useGameId } from "../stores/game";
 import { Button } from "@raceiq/client-ui/button";
-import { getLocale } from "@/paraglide/runtime";
+import { getLocale } from "@raceiq/client-platform/runtime";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import { buildRecapText } from "../lib/session-recap-text";
 

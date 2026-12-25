@@ -7,7 +7,7 @@ import type { LogbookResponse, LogbookVisit } from "@raceiq/shared/racing/laps/l
 import { useResolveNames, useTracks } from "@/hooks/catalog-queries";
 import { client } from "@/lib/rpc";
 import { rpcJson } from "@/lib/rpc-json";
-import { getLocale } from "@/paraglide/runtime";
+import { getLocale } from "@raceiq/client-platform/runtime";
 import { loadLogbookCars, type LogbookCar } from "./cars";
 import { drivenIds, newestFirst } from "./derive";
 import { withDisplayName } from "./format";

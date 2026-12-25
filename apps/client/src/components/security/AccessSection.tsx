@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { client } from "@/lib/rpc";
 import { queryClient } from "@/lib/queryClient";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { Field, FieldGroup, FieldLabel, FieldDescription, FieldSet, FieldLegend } from "@raceiq/client-ui/field";
 import { Switch } from "@raceiq/client-ui/switch";

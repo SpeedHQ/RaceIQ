@@ -37,8 +37,8 @@ import { playBlip, preloadSound, previewCountdownTone, removeCachedSound } from 
 import { playProximityBeep } from "@raceiq/live-engineer/ui";
 import { telemetryStore, useTelemetryStore } from "@/stores/telemetry";
 import { uiStore } from "@/stores/ui";
-import { m } from "@/paraglide/messages";
-import { getLocale } from "@/paraglide/runtime";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
 import { LiveEngineerPackageStep, LiveEngineerSection, LiveEngineerVoiceUpdateCard, useLiveEngineerVoicePackOnboarding } from "@raceiq/live-engineer/ui";
 
 const settingsHost: SettingsHost = {

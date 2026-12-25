@@ -1,5 +1,5 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@raceiq/client-ui/tooltip";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { useTelemetryStore } from "../stores/telemetry";
 import { deriveConnectionStatusView } from "./connection-status-logic";
 

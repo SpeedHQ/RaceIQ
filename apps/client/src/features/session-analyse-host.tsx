@@ -26,7 +26,7 @@ import { getGameRoute, useGameId } from "@/stores/game";
 import { client } from "@/lib/rpc";
 import { rpcJson } from "@/lib/rpc-json";
 import { formatLapTime } from "@/lib/format";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 function useSessionCarImage(gameId: GameId | null | undefined, carId: string | null | undefined): SessionCarImage | undefined {
   const car = useDashboardCar(gameId, carId, Boolean(gameId && carId));

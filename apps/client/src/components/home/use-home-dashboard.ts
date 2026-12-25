@@ -14,7 +14,7 @@ import { client } from "@/lib/rpc";
 import { rpcJson } from "@/lib/rpc-json";
 import { resolveSectorStarts } from "@/components/sector-status";
 import { resolveTrackDisplayName } from "@/lib/track-display-name";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { getGameRoute, useGameId } from "@/stores/game";
 import type { DashboardState, HomeDashboardProps, LatestActivity, PeriodKey } from "./types";
 

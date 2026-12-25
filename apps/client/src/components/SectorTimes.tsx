@@ -3,7 +3,7 @@ import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import { formatLapTime } from "@/lib/format";
 import { getSoundEnabled } from "@/lib/settings-storage";
 import { playBlip } from "@/lib/sound";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 
 

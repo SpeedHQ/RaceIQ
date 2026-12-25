@@ -2,7 +2,7 @@ import { useState } from "react";
 import { submitStaleSessionReprocess } from "@/lib/reprocess-state";
 import { client } from "@/lib/rpc";
 import { invalidateDashboardQueries } from "@/hooks/dashboard";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { telemetryStore, useTelemetryStore } from "@/stores/telemetry";
 import { Button } from "@raceiq/client-ui/button";
 

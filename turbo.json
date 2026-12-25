@@ -415,7 +415,7 @@
       "outputs": []
     },
     "client#build": {
-      "dependsOn": ["transit", "i18n:compile"],
+      "dependsOn": ["transit", "@raceiq/client-platform#i18n:compile"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.env",
@@ -432,7 +432,7 @@
       "outputs": ["dist/**"]
     },
     "client#typecheck": {
-      "dependsOn": ["transit", "i18n:compile"]
+      "dependsOn": ["transit", "@raceiq/client-platform#i18n:compile"]
     },
     "dev": {
       "cache": false,

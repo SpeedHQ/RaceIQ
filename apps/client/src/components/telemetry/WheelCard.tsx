@@ -2,7 +2,7 @@ import { useId } from "react";
 import type { WheelState } from "@raceiq/analysis-core/racing/analysis/laps/physics/vehicle";
 import type { TireTemperatureReading } from "@raceiq/scene-3d/tire-temperature-profile"
 import { brakeTempColor, tireTempColor, type TireState } from "@raceiq/scene-3d/vehicle-dynamics";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 /**
  * WheelCard — SVG tire visualization for a single wheel.

@@ -1,6 +1,6 @@
 import type { IRacingEvidenceStatus, IRacingIncidentEvent } from "@raceiq/shared/racing/sessions/iracing-incidents";
 import { formatLapTime } from "@/lib/format";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 /** Simulator zero is a real time, not the lap formatter's missing-time sentinel. */
 export function formatIncidentTime(seconds: number | null): string {

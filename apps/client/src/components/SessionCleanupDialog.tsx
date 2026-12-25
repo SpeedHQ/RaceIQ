@@ -8,8 +8,8 @@ import { Label } from "@raceiq/client-ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
 import { formatBytes } from "@/lib/format-bytes";
-import { m } from "@/paraglide/messages";
-import { getLocale } from "@/paraglide/runtime";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import { authenticatedFetch } from "@/lib/rpc";
 type Props = {

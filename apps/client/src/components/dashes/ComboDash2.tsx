@@ -3,7 +3,7 @@ import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-vie
 import { LapTimeChart } from "../LapTimeChart";
 import { RecordedLaps } from "../RecordedLaps";
 import { DashShell } from "./dash-shell";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 interface ComboDash2Props {
   view?: LiveTelemetryView | null;

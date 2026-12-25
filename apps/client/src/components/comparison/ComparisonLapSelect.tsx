@@ -3,7 +3,7 @@ import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { ToggleGroup03 } from "@raceiq/client-ui/toggle-group-03";
 import { formatLapTime } from "@/lib/format";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 function lapLabel(lap: LapMeta) {
   const processing = lap.processing.state === "queued" ? m.recording_processing_queued()

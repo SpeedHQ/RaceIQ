@@ -1807,6 +1807,8 @@ bun run test:e2e --affected
 
 **Move on when** all five criteria hold.
 
+**Result so far.** The translations task is done; the shared client code follows in its own pull request. Messages, the inlang project and the compile task now live in `packages/client-platform`, and every consumer imports `@raceiq/client-platform/messages` and `/runtime`. All locales pass the key check and validation, the production CSS is byte-identical, and the smoke journey passes 9 of 9. The Storybook build key covered only files under `apps/`, so a package change could reuse an old Storybook build; it now covers the whole repository.
+
 ---
 
 # Step 5: let Turborepo select features

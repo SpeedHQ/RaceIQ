@@ -1,4 +1,4 @@
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { useEffect } from "react";
 import { useGameStore } from "../stores/game";
 import { useTelemetryStore, telemetryStore } from "../stores/telemetry";

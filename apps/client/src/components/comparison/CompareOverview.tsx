@@ -7,7 +7,7 @@ import { useCompareLineSpread, useLapSemanticTelemetry } from "@/hooks/laps";
 import { useUnits } from "@/hooks/useUnits";
 import { summarizeLapOverview } from "@/lib/lap-overview";
 import { formatLapTime } from "@/lib/format";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { useRequiredGameId } from "@/stores/game";
 import { severityRangeColor } from "@raceiq/scene-3d/colors";

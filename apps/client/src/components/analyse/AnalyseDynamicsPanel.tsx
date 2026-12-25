@@ -8,7 +8,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { useUnits } from "../../hooks/useUnits";
 import { severityRangeColor, signedBalanceColor } from "@raceiq/scene-3d/colors";
 import { frictionUtilColor, resolveTireStatuses, slipRatioColor, tireTempLabel } from "@raceiq/scene-3d/vehicle-dynamics";
-import { m } from "../../paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { WheelTable } from "./WheelTable";
 import { semanticNumber, semanticWheelNumbers, type SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import { Button } from "@raceiq/client-ui/button";

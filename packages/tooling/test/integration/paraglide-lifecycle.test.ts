@@ -17,8 +17,8 @@ test.skipIf(process.platform === "win32")("watcher exits on POSIX signals, inter
   }, 20_000);
   try {
     await mkdir(join(fixture, "packages/tooling/dev"), { recursive: true });
-    await mkdir(join(fixture, "apps/client/messages"), { recursive: true });
-    await mkdir(join(fixture, "apps/client/project.inlang"), { recursive: true });
+    await mkdir(join(fixture, "packages/client-platform/messages"), { recursive: true });
+    await mkdir(join(fixture, "packages/client-platform/project.inlang"), { recursive: true });
     for (const file of ["paraglide-dev.ts", "paraglide-cache.ts", "paraglide-declarations.ts"]) {
       await copyFile(join(root, "packages/tooling/dev", file), join(fixture, "packages/tooling/dev", file));
     }
@@ -27,10 +27,10 @@ test.skipIf(process.platform === "win32")("watcher exits on POSIX signals, inter
     await symlink(join(root, "apps/client/node_modules"), join(fixture, "apps/client/node_modules"), "junction");
     await writeFile(join(fixture, "apps/client/package.json"), '{"type":"module"}');
     // No remote plugins: lifecycle checks must run offline.
-    await writeFile(join(fixture, "apps/client/project.inlang/settings.json"), JSON.stringify({
+    await writeFile(join(fixture, "packages/client-platform/project.inlang/settings.json"), JSON.stringify({
       baseLocale: "en", locales: ["en", "de"], modules: [],
     }));
-    for (const locale of ["en", "de"]) await writeFile(join(fixture, "apps/client/messages", `${locale}.json`), "{}");
+    for (const locale of ["en", "de"]) await writeFile(join(fixture, "packages/client-platform/messages", `${locale}.json`), "{}");
 
     for (const signal of ["SIGINT", "SIGTERM"] as const) {
       const watcher = Bun.spawn(["bun", "packages/tooling/dev/paraglide-dev.ts"], {
@@ -71,7 +71,7 @@ setInterval(() => {}, 1000);
     orphanPid = undefined;
     reader.releaseLock();
 
-    await rm(join(fixture, "apps/client/project.inlang/.cache/raceiq-paraglide-dev.json"));
+    await rm(join(fixture, "packages/client-platform/project.inlang/.cache/raceiq-paraglide-dev.json"));
     const compiling = Bun.spawn(["bun", "packages/tooling/dev/paraglide-dev.ts", "--once"], {
       cwd: fixture, stdout: "pipe", stderr: "inherit",
       env: { ...process.env, NODE_ENV: "development" },
@@ -87,7 +87,7 @@ setInterval(() => {}, 1000);
     compilingReader.releaseLock();
     compiling.kill("SIGTERM");
     expect(await compiling.exited).toBe(0);
-    expect(await Bun.file(join(fixture, "apps/client/project.inlang/.cache/raceiq-paraglide-dev.json")).exists()).toBe(false);
+    expect(await Bun.file(join(fixture, "packages/client-platform/project.inlang/.cache/raceiq-paraglide-dev.json")).exists()).toBe(false);
   } finally {
     clearTimeout(deadline);
     for (const child of children) child.kill("SIGKILL");

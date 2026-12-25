@@ -1,5 +1,5 @@
-import { m } from "@/paraglide/messages";
-import { getLocale } from "@/paraglide/runtime";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
 import { formatLapTime } from "@/lib/format";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import type { DashboardRecentSession } from "@raceiq/shared/racing/sessions/dashboard";

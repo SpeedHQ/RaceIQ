@@ -1,6 +1,6 @@
 import { getAllGames } from "@raceiq/shared/games/registry"
 import { useSettings } from "../hooks/settings";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 function ForzaSetupGuide({ port }: { port: string }) {
 

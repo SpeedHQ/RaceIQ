@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { severityRangeColor } from "@raceiq/scene-3d/colors";
 import { syncCanvasSize } from "@/lib/rendering/canvas-size";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 

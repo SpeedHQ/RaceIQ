@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { CheckCircle2, RefreshCw, TriangleAlert } from "lucide-react";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { telemetryStore, useTelemetryStore, type TelemetryState } from "@/stores/telemetry";
 import { ProcessingNoticeCard } from "./ProcessingNoticeCard";
 

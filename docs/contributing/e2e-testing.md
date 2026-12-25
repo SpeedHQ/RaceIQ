@@ -211,7 +211,7 @@ Every Playwright project has a Turbo impact task (`browser:<project>:impact`, or
 | Impact task | Inputs | Selects |
 | --- | --- | --- |
 | `browser:runtime:impact` | Playwright config/support, build scripts, Vite config, app shell (`main.tsx`, root and game layout routes, router/styles), backend boot/runtime and every backend module not owned by an area, `packages/backend-core/`, `packages/shared/`, and the shared workspace packages | every project |
-| `browser:ui-shared:impact` | `apps/client/src/**` not owned by an area (`components/ui`, `lib`, `hooks`, `stores`, shared components, replay/session hosts), `apps/client/messages`, `sessions-page` UI/contracts | every UI project |
+| `browser:ui-shared:impact` | `apps/client/src/**` not owned by an area (`lib`, `hooks`, `stores`, shared components, replay/session hosts), `packages/client-ui`, `packages/client-platform/messages`, `sessions-page` UI/contracts | every UI project |
 | `browser:area-{replay,home,live,setups,experiments,tracks,cars}:impact` | Routes, components and backend route modules only that area renders | projects that visit the area |
 | `browser:seed:impact` | Seeded-database fixtures and importers | every seeded project and `tunes` |
 

@@ -3,7 +3,7 @@ import { lapPaceColor } from "@raceiq/scene-3d/colors";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import { m } from "../paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { formatLapTime } from "./LiveTelemetry";
 
 /**

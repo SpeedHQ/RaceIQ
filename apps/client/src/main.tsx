@@ -3,7 +3,7 @@ import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { lazy, StrictMode, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Button } from "@raceiq/client-ui/button";
-import { m } from "./paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { installCrashDiagnostics } from "./lib/crash-diagnostics";
 import { syncDocumentLang } from "./lib/locale";
 import { installTranslationDomGuard } from "./lib/translation-dom-guard";

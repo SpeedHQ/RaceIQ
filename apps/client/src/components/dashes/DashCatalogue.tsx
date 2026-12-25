@@ -9,7 +9,7 @@ import { normalizeHudHostname, hudUrl } from "@raceiq/shared/platform/network/hu
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { dashboardPort } from "@/components/security/dashboard-port";
 import { dashboardShareTargets } from "@/components/security/dashboard-share";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { useDashboardAuth } from "@/lib/dashboard-auth";
 import { uiStore } from "@/stores/ui";
 import { ComboDash } from "./ComboDash";

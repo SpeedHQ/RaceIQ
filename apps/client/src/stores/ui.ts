@@ -1,5 +1,5 @@
 import { createStore, useSelector, type StoreActionMap } from "@tanstack/react-store";
-import { getLocale } from "@/paraglide/runtime";
+import { getLocale } from "@raceiq/client-platform/runtime";
 export interface UiState {
   settingsOpen: boolean;
   settingsSection: string | undefined;

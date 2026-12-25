@@ -7,7 +7,7 @@ import type { PitLine } from "@raceiq/shared/racing/tracks/track-info";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import type { Point, SectorBoundaries, TrackMapBoundaries, TrackMapHandle, TrackMapLabel, TrackOverlayKey, TrackOverlays, TrackZoomBehavior } from "./track-map/types";
 import type { useUnits } from "../../hooks/useUnits";
-import { m } from "../../paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { AnalyseSegmentList } from "@raceiq/lap-replay/ui";
 import { AnalyseTrackPanel } from "./AnalyseTrackPanel";
 import { useEffect, useRef } from "react";

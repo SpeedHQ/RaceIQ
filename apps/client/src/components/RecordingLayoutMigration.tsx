@@ -6,7 +6,7 @@ import { Button } from "@raceiq/client-ui/button";
 import { Input } from "@raceiq/client-ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { useRecordingLayoutMigration, useSelectRecordingDirectory, useStartRecordingLayoutMigration } from "@/hooks/recording-storage";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { previewRecordingDirectories } from "@/lib/recording-storage-paths";
 
 export function RecordingLayoutMigration({ compact = false, onSuccessDismissed, onPrecedenceChange }: { compact?: boolean; onSuccessDismissed?: () => void; onPrecedenceChange?: (active: boolean) => void }) {

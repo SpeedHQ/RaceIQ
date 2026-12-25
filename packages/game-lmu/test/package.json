@@ -23,6 +23,7 @@
     "test:recording": "bun ../../tooling/test/run-suite.ts recording --package @raceiq/game-lmu-tests"
   },
   "devDependencies": {
+    "@raceiq/client-platform": "workspace:*",
     "@raceiq/e2e-support": "workspace:*",
     "@raceiq/test-support": "workspace:*",
     "@duckdb/node-api": "2.0.1-r.1",
@@ -46,7 +47,6 @@
     "@raceiq/worker-pool": "workspace:*",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "client": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "libsql": "^0.5.29",
     "react": "^19.3.1",

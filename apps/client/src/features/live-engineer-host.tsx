@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
 import { useSaveSettings, useSettings } from "@/hooks/settings";
 import { client } from "@/lib/rpc";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 const voicePack: LiveEngineerHost["voicePack"] = {
   async status() {

@@ -4,7 +4,7 @@ import { queryKeys } from "../hooks/query-keys";
 import { ProcessingStatus } from "./ProcessingStatus";
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import { useNavigate } from "@tanstack/react-router";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { storedLapsSectorCount } from "../lib/lap-sectors";
 import { useGameRoute } from "../stores/game";

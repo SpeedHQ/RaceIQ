@@ -1,7 +1,7 @@
 import { ChevronDown, Trash2 } from "lucide-react";
 import { forwardRef, useCallback, useImperativeHandle, useState } from "react";
 import { createPortal } from "react-dom";
-import { m } from "../../paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { authenticatedFetch } from "@/lib/rpc";
 import { uiStore } from "../../stores/ui";
 import { ChatPanel, LapAnalysisText } from "@raceiq/assistant-ui/ui";

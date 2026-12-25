@@ -101,7 +101,7 @@
       "inputs": [
         "$TURBO_ROOT$/packages/client-ui/**",
         "$TURBO_ROOT$/apps/client/src/**",
-        "!$TURBO_ROOT$/apps/client/src/paraglide/**",
+        "!$TURBO_ROOT$/packages/client-platform/src/paraglide/**",
         "!$TURBO_ROOT$/apps/client/src/stories/**",
         "!$TURBO_ROOT$/apps/client/src/**/*.md",
         "!$TURBO_ROOT$/apps/client/src/routes/$gameid/{compare,sessions,sessions.index,sessions.analyse}.tsx",
@@ -132,7 +132,8 @@
         "!$TURBO_ROOT$/apps/client/src/routes/$gameid/cars.tsx",
         "!$TURBO_ROOT$/apps/client/src/routes/fm23/cars_.$carId.tsx",
         "!$TURBO_ROOT$/apps/client/src/features/cars-catalogue-host.tsx",
-        "$TURBO_ROOT$/apps/client/messages/**",
+        "$TURBO_ROOT$/packages/client-platform/messages/**",
+        "$TURBO_ROOT$/packages/client-platform/{package.json,project.inlang/settings.json}",
         "$TURBO_ROOT$/packages/assistant-ui/{ui,contracts}/**",
         "$TURBO_ROOT$/packages/sessions-page/{ui,contracts}/**",
         "$TURBO_ROOT$/packages/settings/{ui,contracts}/**"
@@ -440,8 +441,8 @@
     },
     "ci:check-locales": {
       "inputs": [
-        "$TURBO_ROOT$/apps/client/messages/*.json",
-        "$TURBO_ROOT$/apps/client/project.inlang/settings.json",
+        "$TURBO_ROOT$/packages/client-platform/messages/*.json",
+        "$TURBO_ROOT$/packages/client-platform/project.inlang/settings.json",
         "$TURBO_ROOT$/packages/tooling/i18n/check-message-keys.ts"
       ]
     },

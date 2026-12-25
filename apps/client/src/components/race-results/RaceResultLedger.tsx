@@ -5,7 +5,7 @@ import { isPracticeSession } from "@raceiq/shared/racing/sessions/session-type";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useSessionResult } from "@/hooks/session-queries";
 import { cn } from "@raceiq/frontend-pure/class-names";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 type RaceResultTimelineNode =
   | { kind: "qualifying"; position: number }

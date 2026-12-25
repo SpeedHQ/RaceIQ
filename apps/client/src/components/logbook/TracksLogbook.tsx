@@ -8,7 +8,7 @@ import { formatLapTime } from "@/lib/format";
 import { countryName } from "@/lib/country-names";
 import { getGame } from "@raceiq/shared/games/registry";
 import { trackRoutePath } from "@/lib/track-routes";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import type { LogbookCar } from "./cars";
 import { bestLap, bestVisit, drivenIds, groupVenues, groupVisits, matchesSearch, similarVenues, undrivenVenues, type LogbookGroup, type Venue } from "./derive";
 import { cornerText, formatAgo, formatCount, formatTrackLength, lapCount, midSentence } from "./format";

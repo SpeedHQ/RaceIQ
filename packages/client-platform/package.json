@@ -1,0 +1,19 @@
+{
+  "name": "@raceiq/client-platform",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./messages": "./src/paraglide/messages.js",
+    "./runtime": "./src/paraglide/runtime.js",
+    "./test-support/messages/de": "./messages/de.json"
+  },
+  "scripts": {
+    "i18n:compile": "bun ../tooling/dev/paraglide-build.ts --client-root .",
+    "typecheck": "bun check --project tsconfig.json"
+  },
+  "devDependencies": {
+    "@inlang/paraglide-js": "^3.5.1",
+    "@inlang/plugin-m-function-matcher": "2.4.6",
+    "@inlang/plugin-message-format": "4.6.4"
+  }
+}

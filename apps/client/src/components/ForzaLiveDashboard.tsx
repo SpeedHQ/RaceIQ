@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { useCarName } from "../hooks/catalog-queries";
 import { useTrackName } from "../hooks/track-queries";
 import { useDemoMode } from "../hooks/useDemoMode";

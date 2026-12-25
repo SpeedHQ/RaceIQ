@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { SetupTuneForm, useAccCars } from "@raceiq/setups/ui";
 import { useCreateTune } from "../../../hooks/tunes";
 

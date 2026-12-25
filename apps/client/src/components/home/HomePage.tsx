@@ -5,7 +5,7 @@ import { type CSSProperties } from "react";
 import { Skeleton } from "@raceiq/client-ui/skeleton";
 import { useSettings } from "@/hooks/settings";
 import { formatLapTime } from "@/lib/format";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { formatCount, formatDriven, formatLaps, lapsLabel, NO_VALUE } from "./dashboard-format";
 import { GAME_BRANDS } from "./game-brands";
 import { ActivityPanel, CleanLapsPanel, ConsistencyPanel, FavouriteCarPanel, FavouriteTrackPanel, Panel, PanelEmpty, PanelTitle, PeriodSwitch, PodiumPanel, SessionTimePanel, TotalsStrip, TrackTimePanel } from "./panels";

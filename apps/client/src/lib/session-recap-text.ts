@@ -1,6 +1,6 @@
 import type { SessionRecap } from "@raceiq/shared/racing/sessions/types";
 import { formatLapTime } from "@/lib/format";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 function formatRecapDelta(seconds: number): string {
   return `${seconds >= 0 ? "-" : "+"}${Math.abs(seconds).toFixed(3)}`;

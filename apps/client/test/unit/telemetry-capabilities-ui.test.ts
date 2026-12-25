@@ -44,7 +44,7 @@ function renderToStaticMarkup(element: ReactNode): string {
   return renderMarkup(createElement(QueryClientProvider, { client: new QueryClient() },
     createElement(RaceStrategyHostProvider, { children: element })));
 }
-import { m } from "../../src/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 const semanticFrame = (values: Record<string, unknown>): SemanticAnalysisFrame => ({ values, states: {}, freshness: {} });
 

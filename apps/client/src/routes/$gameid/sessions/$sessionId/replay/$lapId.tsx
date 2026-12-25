@@ -1,4 +1,4 @@
-import { m } from "../../../../../paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { createFileRoute } from "@tanstack/react-router";
 import { useReplaySceneryPreload } from "@raceiq/lap-replay/ui";
 import { SessionProcessingShell } from "@raceiq/session-analyse/ui";

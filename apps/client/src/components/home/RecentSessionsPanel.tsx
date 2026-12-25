@@ -2,7 +2,7 @@ import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import type { DashboardRecentSession, DashboardSessionLap } from "@raceiq/shared/racing/sessions/dashboard";
 import { Skeleton } from "@raceiq/client-ui/skeleton";
 import { useTrackOutline } from "@/hooks/track-queries";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { formatBestLap, formatDay, formatLaps, formatTimeOfDay, inSentence, NO_VALUE, sessionResultLabel } from "./dashboard-format";
 import { trackPath, trackShape } from "./dashboard-track";
 import { gameBrand } from "./game-brands";

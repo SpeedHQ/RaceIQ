@@ -281,7 +281,7 @@ export async function ensureParaglideBuild(clientRoot: string): Promise<void> {
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
-  let root = resolve(SCRIPT_DIR, "../../../apps/client");
+  let root = resolve(SCRIPT_DIR, "../../../packages/client-platform");
   let keyOnly = false;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--client-root" && args[i + 1]) root = resolve(args[++i]);

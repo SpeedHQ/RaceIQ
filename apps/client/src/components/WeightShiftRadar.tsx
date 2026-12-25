@@ -5,7 +5,7 @@ import { getGame } from "@raceiq/shared/games/registry";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
 import { syncCanvasSize } from "@/lib/rendering/canvas-size";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@raceiq/client-ui/tooltip";
 

@@ -4,8 +4,8 @@ import type { OpponentLapSummary, OpponentSessionSummary } from "@raceiq/lap-rep
 import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { ComparisonLapSelect } from "./ComparisonLapSelect";
-import { m } from "@/paraglide/messages";
-import { getLocale } from "@/paraglide/runtime";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import { formatLapTime } from "@/lib/format";
 import { Button } from "@raceiq/client-ui/button";

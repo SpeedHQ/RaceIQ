@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Star } from "lucide-react";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { queryKeys } from "@/hooks/query-keys";
 import { client } from "@/lib/rpc";
 import { Button } from "@raceiq/client-ui/button";

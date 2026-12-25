@@ -22,7 +22,7 @@ import { client } from "@/lib/rpc";
 import { errorFromResponse } from "@/lib/rpc-error";
 import { rpcJson } from "@/lib/rpc-json";
 import { playCountdownTone } from "@/lib/sound";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { useGameId, useGameStore } from "@/stores/game";
 import { useTelemetryStore } from "@/stores/telemetry";
 import { fakeF1SemanticFixture, fakeGapTrend, fakePit, fakeSectors, fakeSessionLaps } from "@/stories/fakeData";

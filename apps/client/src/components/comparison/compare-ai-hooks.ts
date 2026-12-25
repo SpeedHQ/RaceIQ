@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useSettings } from "@/hooks/settings";
 import { isAiAnalysisConfigured, launchAiFeature } from "@/lib/is-ai-configured";
 import { authenticatedFetch } from "@/lib/rpc";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import type { InputsAnalysis } from "./compare-ai-types";
 
 type AnalysisStatus = { status?: "none" | "active" | "finished" | "failed"; error?: string };

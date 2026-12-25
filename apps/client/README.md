@@ -8,7 +8,7 @@
 - Shared primitives live in `packages/client-ui`; shared hooks, helpers, stores, and data live in their owning `src/hooks/`, `src/lib/`, `src/stores/`, or `src/data/` module. Shared code must not import feature code.
 - Use direct `@/` imports across feature boundaries and relative imports within one feature. Do not add barrel `index` files, compatibility exports, or deprecated path shims.
 - Route files under `src/routes/` own URL matching, params/search validation, capability guards, and route composition. Feature pages own rendered behavior; see [`src/routes/README.md`](src/routes/README.md).
-- `src/routeTree.gen.ts` and `src/paraglide/` are generated. Never edit them by hand; regenerate through existing tooling when their sources change.
+- `src/routeTree.gen.ts` and `../../packages/client-platform/src/paraglide/` are generated. Never edit them by hand; regenerate through existing tooling when their sources change.
 
 Keep CSS tokens and visual contracts aligned with [`DESIGN.md`](DESIGN.md). Frontend state, routing, accessibility, and UI composition guidance lives in [`docs/contributing/frontend.md`](../../docs/contributing/frontend.md). Repository test boundaries and fixture policy live in [`packages/test-fixtures/README.md`](../../packages/test-fixtures/README.md); browser evidence and Storybook snapshot boundaries live in [`docs/contributing/e2e-testing.md`](../../docs/contributing/e2e-testing.md).
 

@@ -1,8 +1,8 @@
 import { formatLapTime } from "../../lib/format";
-import { m } from "../../paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
-import { getLocale } from "@/paraglide/runtime";
+import { getLocale } from "@raceiq/client-platform/runtime";
 
 export interface ImportedLapSummary {
   lapId: number;

@@ -16,7 +16,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { useSessions } from "../hooks/session-queries";
 import { StrategyHistory } from "@raceiq/race-strategy/ui";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 function SavedStrategyHistory({ preferredGameId, currentSessionId }: { preferredGameId: GameId | null; currentSessionId: number | null }) {
   const query = useSessions({ allGames: true });

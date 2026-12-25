@@ -3,7 +3,7 @@ import { type AnyRouter, useRouteContext, useRouter } from "@tanstack/react-rout
 import { client, getSessionMutationGeneration, setCsrfToken } from "./rpc";
 import { queryClient } from "./queryClient";
 import { applyLocale } from "./locale";
-import { getLocale, isLocale } from "@/paraglide/runtime";
+import { getLocale, isLocale } from "@raceiq/client-platform/runtime";
 import { setClientErrorReportingEnabled } from "./report-error";
 
 export type AuthStatus = InferResponseType<typeof client.api.auth.status.$get>;

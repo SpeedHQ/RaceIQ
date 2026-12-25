@@ -8,7 +8,7 @@ import { RaceInfo } from "../RaceInfo";
 import { RecordedLaps } from "../RecordedLaps";
 import { PitEstimate } from "@raceiq/race-strategy/ui";
 import { carDamageFromView } from "@raceiq/frontend-pure/car-damage";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { CarDamageSection } from "../telemetry/CarDamageSection";
 // ── Main Dashboard ────────────────────────────────────────────────────────────
 

@@ -21,8 +21,8 @@ import { isAiAnalysisConfigured, isAiChatConfigured, launchAiFeature } from "@/l
 import { formatBytes } from "@/lib/format-bytes";
 import { downloadResponse } from "@/lib/lap-export";
 import { authenticatedFetch, client } from "@/lib/rpc";
-import { m } from "@/paraglide/messages";
-import { getLocale } from "@/paraglide/runtime";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
 import { uiStore } from "@/stores/ui";
 import voiceWorkletUrl from "./voice-capture.worklet.js?url&no-inline";
 

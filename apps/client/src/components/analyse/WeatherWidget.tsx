@@ -1,6 +1,6 @@
 import { Droplet } from "lucide-react";
 import { useUnits } from "../../hooks/useUnits";
-import { m } from "../../paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 const WEATHER_ICONS: Record<number, string> = {
   0: "\u2600\uFE0F",

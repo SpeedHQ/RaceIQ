@@ -3,7 +3,7 @@ import { useQueries } from "@tanstack/react-query";
 import { AlertTriangle, Check, X } from "lucide-react";
 import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@raceiq/client-ui/dialog";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { classificationMigrationActions, isClassificationMigrationDismissed, useClassificationMigration } from "@/stores/classification-migration";
 import { refreshClassificationMigration, retryClassificationRecording } from "@/lib/classification-migration";
 import { client } from "@/lib/rpc";

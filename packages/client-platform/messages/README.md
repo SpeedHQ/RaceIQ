@@ -20,8 +20,8 @@ exactly as they appear in `en.json`.
 ## Adding a new language
 
 1. Add an entry to `packages/shared/platform/i18n/locales.ts` (`code`, `label`, `aiName`).
-2. Add the same `code` to `locales` in `apps/client/project.inlang/settings.json`.
-3. Create `client/messages/<code>.json` (copy `en.json` as a starting point).
+2. Add the same `code` to `locales` in `packages/client-platform/project.inlang/settings.json`.
+3. Create `packages/client-platform/messages/<code>.json` (copy `en.json` as a starting point).
 4. Optionally run `bun run i18n:machine-translate` to pre-fill it from English,
    then refine by hand.
 

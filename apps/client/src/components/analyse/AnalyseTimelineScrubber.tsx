@@ -4,7 +4,7 @@ import { formatLapTime } from "@/lib/format";
 import { Button } from "@raceiq/client-ui/button";
 import { type SemanticAnalysisFrame, semanticNumber } from "@raceiq/scene-3d/semantic-frame";
 import { hasTelemetryGap, telemetryGapThreshold } from "./AnalyseTelemetryChart";
-import { m } from "../../paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import type { IRacingIncidentEvent } from "@raceiq/shared/racing/sessions/iracing-incidents";
 import { incidentEventLabel } from "../iracing/incident-format";
 import type { GameId } from "@raceiq/shared/games/ids";

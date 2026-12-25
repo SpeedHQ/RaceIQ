@@ -3,7 +3,7 @@ import { isPracticeSession } from "@raceiq/shared/racing/sessions/session-type";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { SessionTypeBadge } from "@/components/SessionTypeBadge";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { cn } from "@raceiq/frontend-pure/class-names";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { queryKeys } from "../../hooks/query-keys";

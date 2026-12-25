@@ -1,4 +1,4 @@
-import { getLocale, isLocale, setLocale } from "@/paraglide/runtime";
+import { getLocale, isLocale, setLocale } from "@raceiq/client-platform/runtime";
 import { uiStore } from "@/stores/ui";
 
 /**

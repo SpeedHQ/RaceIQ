@@ -11,7 +11,7 @@ import type { useUnits } from "@/hooks/useUnits";
 import { useGameId } from "@/stores/game";
 import { buildSpectateChannels, channelValue } from "@raceiq/lap-replay/ui"
 import { CATEGORY_LABELS, classify, type Category } from "@raceiq/lap-replay/ui"
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 export function ComparisonCharts({
   comparison,

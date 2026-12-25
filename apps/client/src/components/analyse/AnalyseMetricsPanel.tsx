@@ -4,7 +4,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { semanticNumber, type SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import { useUnits } from "../../hooks/useUnits";
 import { getSteeringLock } from "@/lib/settings-storage";
-import { m } from "../../paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 
 export function MetricsPanel({ frame, startFuel, gameId }: { frame: SemanticAnalysisFrame; startFuel?: number; gameId: GameId }) {

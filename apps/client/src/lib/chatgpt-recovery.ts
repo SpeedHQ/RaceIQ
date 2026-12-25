@@ -1,5 +1,5 @@
 import { chatGptRecoveryCode } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 export function localizeChatGptRecovery(error: unknown): string | null {
   const code = chatGptRecoveryCode(error);

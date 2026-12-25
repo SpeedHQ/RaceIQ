@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { F125SetupValues } from "@/components/f1/f125-setup-groups";
 import { SetupBrowser, type SourceTab, type TuneRow } from "@raceiq/setups/ui";
 import { client } from "@/lib/rpc";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { useUiStore } from "@/stores/ui";
 
 interface F125Setup {

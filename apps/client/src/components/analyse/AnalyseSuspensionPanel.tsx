@@ -4,7 +4,7 @@ import { resolveWheelMetric } from "@raceiq/analysis-core/racing/analysis/metric
 import { suspensionCompressionBias } from "@raceiq/analysis-core/racing/analysis/laps/physics/vehicle";
 import { Info } from "lucide-react";
 import { operatingRangeColor } from "@raceiq/scene-3d/colors";
-import { m } from "../../paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import { WheelTable } from "./WheelTable";
 

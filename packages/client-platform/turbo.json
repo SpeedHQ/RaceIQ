@@ -1,0 +1,10 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tags": ["client-lib"],
+  "tasks": {
+    "typecheck": {
+      "dependsOn": ["transit", "i18n:compile"]
+    }
+  }
+}

@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import { OwnershipChoice } from "../import/OwnershipChoice";
 import { formatLapTime } from "@/lib/format";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { queryKeys } from "@/hooks/query-keys";
 import { authenticatedFetch } from "@/lib/rpc";

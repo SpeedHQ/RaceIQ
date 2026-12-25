@@ -1,5 +1,5 @@
 import type { F1CarSetup } from "@raceiq/shared/telemetry/f1-2025";
-import { m } from "../../paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 // Stable keys for section metadata — labels resolved at render time via m.*()

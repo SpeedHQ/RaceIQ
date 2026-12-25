@@ -2,7 +2,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { PitLine } from "@raceiq/shared/racing/tracks/track-info";
 import type { RefObject } from "react";
 import type { AnalysisHighlight } from "@raceiq/assistant-ui/ui";
-import { m } from "../../paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { ChevronDownIcon } from "lucide-react";
 import { Compass } from "../Compass";
 import { Button } from "@raceiq/client-ui/button";

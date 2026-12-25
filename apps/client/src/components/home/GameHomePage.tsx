@@ -6,7 +6,7 @@ import type { TrackOutlineData } from "@/components/SessionRecap";
 import { useDashboardCar } from "@/hooks/dashboard-cars";
 import { useTrackOutline } from "@/hooks/track-queries";
 import { trackRoutePath } from "@/lib/track-routes";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { formatBestLap, formatCount, formatDay, formatDistance, formatDriven, formatLaps } from "./dashboard-format";
 import { trackPath, trackShape } from "./dashboard-track";
 import { gameBrand } from "./game-brands";

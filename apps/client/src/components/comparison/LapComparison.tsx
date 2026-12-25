@@ -14,7 +14,7 @@ import type { ChartRange } from "@/lib/chart-range";
 import { cropComparisonData, cropComparisonRange, mergeComparisonRange, normalizeFidelityRange, rangeComparison, selectFidelity } from "@/lib/comparison-fidelity";
 import { compareTrackFromSearch, compareTrackSearch, type CompareSearch } from "@/lib/game-routes";
 import { client } from "@/lib/rpc";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { useGameId } from "@/stores/game";
 import type { CompareAiPanelHandle } from "./CompareAiPanel";
 import { PointerLoadingIndicator } from "@/components/PointerLoadingIndicator";

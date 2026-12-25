@@ -7,7 +7,7 @@ import { useUnits } from "@/hooks/useUnits";
 import { formatLapTime } from "@/lib/format";
 import { getGame } from "@raceiq/shared/games/registry";
 import { supportsGameFeature } from "@/lib/game-routes";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { CarShelves } from "./CarShelves";
 import type { LogbookCar } from "./cars";
 import { bestVisit, distanceKm, drivenIds, groupVisits, matchesSearch, type LogbookGroup } from "./derive";

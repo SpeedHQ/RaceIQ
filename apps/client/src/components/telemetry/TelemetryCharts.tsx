@@ -6,7 +6,7 @@ import { useUnits } from "@/hooks/useUnits";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
 import type { SemanticMetricFrame } from "@raceiq/analysis-core/racing/analysis/metric-values";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 import { GRIP_MAX_SAMPLES } from "./GripSparkline";
 import { DualLineChart, FourLineChart, SingleLineChart } from "./MiniCharts";

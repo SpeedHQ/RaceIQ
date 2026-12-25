@@ -22,8 +22,8 @@ import { resolveCarModelSelection } from "@/components/wireframe/resolve-car-mod
 import { syncCanvasSize } from "@/lib/rendering/canvas-size";
 import { formatLapTime } from "@/lib/format";
 import { applyFetchAuthEffects, authenticatedFetch } from "@/lib/rpc";
-import { getLocale } from "@/paraglide/runtime";
-import { m } from "@/paraglide/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { m } from "@raceiq/client-platform/messages";
 
 function ReplayDataContent(props: ReplayDataProps) {
   const units = useUnits(props.gameId);

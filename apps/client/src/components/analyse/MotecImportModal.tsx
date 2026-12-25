@@ -14,7 +14,7 @@ import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { formatMotecLapTime, hasCompleteMotecSource } from "./motec-import-utils";
-import { m } from "../../paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 export interface MotecImportedLap {
   lapId: number;
   lapNumber: number;

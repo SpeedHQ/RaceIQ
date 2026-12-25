@@ -9,7 +9,7 @@ import type { DisplaySettings } from "@raceiq/shared/platform/runtime/display-se
 import { Button } from "@raceiq/client-ui/button";
 import { Input } from "@raceiq/client-ui/input";
 import { Label } from "@raceiq/client-ui/label";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { DEFAULT_DISPLAY_SETTINGS } from "../stores/telemetry";
 
 type SaveMode = "succeeds" | "fails" | "pending";

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { piClass } from "@raceiq/frontend-pure/pi-class";
 import { STUDIO_CAR_IMAGE_CLASS } from "@/hooks/dashboard-cars";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import type { LogbookCar } from "./cars";
 import { FOCUS, PRESSABLE, SECTION_HEADING, SMALL_DIM } from "./styles";
 

@@ -7,7 +7,7 @@ import { SETUP_GROUPS } from "@/components/f1/f125-setup-groups";
 import { SetupRangeBar } from "@/components/SetupRangeBar";
 import { Button } from "@raceiq/client-ui/button";
 import { client } from "@/lib/rpc";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 /* ── Compare tab: setup list + aggregated range bars ── */
 

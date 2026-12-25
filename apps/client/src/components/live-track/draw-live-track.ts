@@ -1,4 +1,4 @@
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { LiveRiskLevel } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { MutableRefObject, RefObject } from "react";

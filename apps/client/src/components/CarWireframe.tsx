@@ -4,7 +4,7 @@ import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemet
 import { ChevronDownIcon } from "lucide-react";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { recordGpuSnapshot } from "@/lib/crash-diagnostics";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TrackMapBoundaries } from "./analyse/track-map/types";
 import type { CarModelEnrichment } from "@raceiq/scene-3d/model-types";

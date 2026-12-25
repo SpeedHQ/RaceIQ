@@ -20,7 +20,7 @@ import { uiStore } from "../stores/ui";
 import { client } from "../lib/rpc";
 import { rpcJson } from "../lib/rpc-json";
 import { routePrefixForGameId, supportsGameFeature } from "../lib/game-routes";
-import { m } from "../paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 import { useCarsForGame, useTracksForGame } from "../hooks/catalog-queries";
 const sessionApi = client.api.sessions[":id"];
