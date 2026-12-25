@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
-import { END, HERE, PROJECT, R, VOCALS_OUT, VOICES, redline } from "./cut.mjs";
+import { END, HERE, PROJECT, VOICES, redline } from "./cut.mjs";
 
 const RATE = 48000, N = Math.floor(END * RATE);
 const LOUDNESS = -14, QUIETEST = -15, MAX_LIMITING = 3, MP3_PEAK = -1;
-const VOICE_LEVEL = -13, LINE_DUCK = 2, CAUTION_DUCK = 2, VOCAL_CUT = 10, MID_DIP = 6;
+const VOICE_LEVEL = -13, LINE_DUCK = 2, CAUTION_DUCK = 2, MID_DIP = 6;
 
 const gain = db => 10 ** (db / 20), toDb = x => 20 * Math.log10(x + 1e-9);
 const ffmpeg = (args, input) => {
@@ -32,13 +32,8 @@ const hold = (a, b, up, down) => t => {
 const rms = (x, from = 0, to = x.length) => { let s = 0; for (let i = from; i < to; i++) s += x[i] ** 2; return Math.sqrt(s / (to - from)); };
 
 const bed = new Float32Array(N * 2);
-if (redline) {
-  const start = Math.floor((56.27 + 4 * 0.4807) * RATE) * 2, song = load("music/redline.m4a", 2), vocals = load("music/redline-vocals.flac", 2), out = hold(...VOCALS_OUT, 0.9, 0.9);
-  for (let i = 0; i < N; i++) {
-    const cut = 1 - gain(-VOCAL_CUT * out(i / RATE));
-    for (let c = 2 * i; c < 2 * i + 2; c++) bed[c] = song[start + c] - vocals[start + c] * cut;
-  }
-} else bed.set(load("music/heart-on-red.mp3", 2).subarray(Math.round(48.795 * RATE) * 2).subarray(0, N * 2));
+const [song, from] = redline ? ["redline.m4a", 56.27] : ["heart-on-red.mp3", 48.795];
+bed.set(load(`music/${song}`, 2).subarray(Math.round(from * RATE) * 2).subarray(0, N * 2));
 for (let i = 0; i < N; i++) {
   const t = i / RATE, fade = Math.min(1, t / 0.12) * Math.cos(Math.min(1, Math.max(0, (t - END + 3.2) / 3.1)) * Math.PI / 2) ** 1.2;
   bed[2 * i] *= fade; bed[2 * i + 1] *= fade;

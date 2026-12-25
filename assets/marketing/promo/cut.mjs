@@ -6,9 +6,11 @@ export const OUT = resolve(HERE, "../../../tmp/promo");
 export const PROJECT = redline ? `${OUT}/redline` : OUT;
 
 export const round = (x, digits = 3) => Number(x.toFixed(digits));
-// Times are written for "Heart on Red"; Redline's faster beat shrinks them all by this ratio.
+// Times are written for "Heart on Red"; cuts move to Redline's faster beat, footage keeps its filmed speed.
 export const R = redline ? 0.4807 / 0.51 : 1;
-export const END = Math.round(119.34 * R * 30) / 30;
+// Redline's last drop comes eight beats later, so its finale runs longer and the end card lands on it.
+const beat = t => (redline && t >= 114.24 ? t + 4.08 : t) * R;
+export const END = Math.round(beat(119.34) * 30) / 30;
 
 // id, clip, start, end, skip into clip, speed, camera [time, x, y, scale, ease], fade-in, anchor y
 const shots = [
@@ -30,7 +32,15 @@ const shots = [
 ["car", "car96", 96.9, 100.98, 0.2, 1, [[96.9, 0.26, 0.62, 1.6], [100.98, 0.48, 0.6, 1.4, "sine.inOut"]], 0, 540],
 ["home", "home96", 100.98, 105.06, 0.2, 1, [[100.98, 0.3, 0.2, 2.2], [102.2, 0.55, 0.2, 2.2, "sine.inOut"], [103.6, 0.5, 0.5, 1.0, "power2.inOut"], [105.06, 0.5, 0.5, 1.0]], 0, 540],
 ["fin", "fh", 105.06, 114.24, 0.1, 1, [[105.06, 0.5, 0.5, 1], [114.24, 0.5, 0.5, 1]], 0, 540]];
-export const SHOTS = shots.map(([id, clip, a, b, skip, speed, cam, fade, anchor]) => [id, clip, round(a * R), round(b * R), skip, speed / R, cam.map(([t, ...c]) => [round(t * R), ...c]), fade, anchor]);
+
+const cuts = [...new Set([0, ...shots.flatMap(([, , a, b]) => [a, b]), 69.36, 81.6, 119.34])].sort((a, b) => a - b);
+/** A moment inside a shot: real seconds after its first frame, held back from the next cut if the shot got shorter. */
+const inside = t => {
+  if (cuts.includes(t)) return round(beat(t));
+  const i = cuts.findIndex(c => c > t);
+  return round(Math.min(beat(cuts[i - 1]) + t - cuts[i - 1], beat(cuts[i]) - Math.min(0.15, cuts[i] - t)));
+};
+export const SHOTS = shots.map(([id, clip, a, b, skip, speed, cam, fade, anchor]) => [id, redline && clip === "fh" ? "fhl" : clip, round(beat(a)), round(beat(b)), skip, speed, cam.map(([t, ...c]) => [inside(t), ...c]), fade, anchor]);
 export const shotEnd = shot => {
   const next = SHOTS[SHOTS.indexOf(shot) + 1];
   return round(shot[3] + (next?.[7] && Math.abs(next[2] - shot[3]) < 0.01 ? next[7] + 0.07 : 0));
@@ -45,8 +55,10 @@ export const WIDGET_SIZE = {"pitwindow":[1680,1440],"segments":[2560,480],"damag
 // section id, start, end, fade-in, fade-out
 export const ART = [
   ["art-open", 0, 4.08, 0, 0], ["art-sig", 14.28, 18.36, 0, 0], ["art-gap", 38.76, 48.96, 0, 0], ["art-change", 69.36, 73.44, 0, 0], ["art-wing", 77.52, 81.6, 0, 0], ["art-engineer", 88.74, 92.82, 0, 0], ["art-end", 114.24, 119.34, 0, 0],
-].map(([id, a, b, fadeIn, fadeOut]) => [id, round(a * R), id === "art-end" ? END : round(b * R), fadeIn, fadeOut]);
+].map(([id, a, b, fadeIn, fadeOut]) => [id, round(beat(a)), id === "art-end" ? END : round(beat(b)), fadeIn, fadeOut]);
 // How much faster than drawn an illustration plays.
+// These follow footage or a voice, so they keep real time in both versions.
+export const REAL_TIME = ["art-gap", "art-engineer"];
 export const ART_PACE = { "art-sig": 1.125, "art-change": 0.75, "art-wing": 0.375 };
 export const CAPTIONS = [
   ["RaceIQ. <em>Sim racing telemetry.</em>", 4.25, 6.5, "b"], ["Your lap, reconstructed.", 6.65, 9.1, "b"], ["The numbers behind the slide.", 9.35, 11.7, "b"], ["Click a mistake. <em>See it happen.</em>", 18.5, 22.3, "b"],
@@ -54,10 +66,9 @@ export const CAPTIONS = [
   ["Compare two laps. <em>Find the time.</em>", 39.0, 43.7, "b"], ["0.4 seconds, <em>lost in this corner.</em>", 44.0, 48.8, "b"], ["Ask your AI coach out loud.", 49.1, 52.0, "t"], ["Your AI coach answers out loud.", 52.6, 54.6, "b"], ["Click a corner. <em>See it on track.</em>", 55.0, 59, "b"],
   ["Drive the target line.", 59.4, 65.1, "b"], ["AI suggests one setup change.", 65.5, 69.2, "t"], ["Softer front bar. <em>More front grip.</em>", 69.6, 73.3, "b"], ["Compare laps before and after.", 73.65, 77.4, "t"], ["Next: less wing, <em>less drag.</em>", 77.7, 81.45, "b"],
   ["Overlays while you race.", 82.1, 85.5, "c"], ["See your pace improve.", 93.0, 96.75, "b"], ["Your history with each car.", 97.1, 100.85, "b"], ["All your racing in one place.", 101.2, 104.9, "b"], ["Throttle in <em class=\"go\">green</em>. Brakes in <em class=\"stop\">red</em>.", 105.4, 112.6, "b"],
-].map(([text, a, b, place]) => [text, round(a * R), round(b * R), place]);
+].map(([text, a, b, place]) => [text, inside(a), inside(b), place]);
 export const SHADES = [
   [4.08, 11.73, "b"], [18.36, 34.6, "b"], [34.68, 38.7, "t"], [43.9, 48.9, "b"], [48.96, 52.2, "t"], [52.5, 65.2, "b"], [65.3, 69.3, "t"], [73.44, 77.5, "t"], [81.9, 85.6, "b"], [92.82, 112.8, "b"],
-].map(([a, b, place]) => [round(a * R), round(b * R), place]);
+].map(([a, b, place]) => [inside(a), inside(b), place]);
 
-export const VOICES = [["driver", 49.627], ["answer", 52.513], ["caution", 89.35]].map(([id, at]) => [id, at * R]);
-export const VOCALS_OUT = [48.4 * R + 0.9, 58.5 * R - 0.9];
+export const VOICES = [["driver", 49.627], ["answer", 52.513], ["caution", 89.35]].map(([id, at]) => [id, inside(at)]);

@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { ART, ART_PACE, CAPTIONS, END, HERE, OVERLAYS_AT, OVERLAYS_END, PROJECT, R, SHADES, SHOTS, WIDGETS, WIDGET_SIZE, round, shotEnd } from "./cut.mjs";
+import { ART, ART_PACE, CAPTIONS, END, HERE, OVERLAYS_AT, OVERLAYS_END, PROJECT, R, REAL_TIME, SHADES, SHOTS, WIDGETS, WIDGET_SIZE, round, shotEnd } from "./cut.mjs";
 
 mkdirSync(`${PROJECT}/assets`, { recursive: true });
 process.chdir(PROJECT);
@@ -16,7 +16,7 @@ const encode = (skip, clip, filter, seconds, crf, preset, out) => {
 };
 
 if (args.includes("clips")) {
-  const scenes3d = new Set(["dive", "fr1", "fr2", "fr3", "fr4", "sp", "fz", "po", "rl", "ca", "cb", "cc", "gap", "fk", "ft", "fh"]);
+  const scenes3d = new Set(["dive", "fr1", "fr2", "fr3", "fr4", "sp", "fz", "po", "rl", "ca", "cb", "cc", "gap", "fk", "ft", "fh", "fhl"]);
   // Bright lines and tires bleed a little light into the dark around them.
   const lit = "scale=2560:1440,eq=contrast=1.1:gamma=1.22,format=gbrp,split[base][light];[light]scale=640:360,curves=all='0/0 0.5/0 1/1',gblur=sigma=9,scale=2560:1440,format=gbrp[glow];[base][glow]blend=all_mode=screen:all_opacity=0.6,vignette=PI/9";
   for (const shot of SHOTS) {
@@ -26,7 +26,7 @@ if (args.includes("clips")) {
     encode(skip, clip, `setpts=(PTS-STARTPTS)/${speed},fps=30,${scale},setsar=1,tpad=stop_mode=clone:stop_duration=1.2`, shotEnd(shot) - a + 0.1, 16, "medium", id);
   }
   if (!only.length || only.includes("w")) {
-    for (const [id, a, , , w] of WIDGETS) encode(((a - OVERLAYS_AT) / R + 0.3).toFixed(3), `ov80-${id}`, `setpts=(PTS-STARTPTS)*${R},fps=30,scale=${w * 2}:-2,setsar=1`, OVERLAYS_END - a + 0.3, 15, "medium", `w-${id}`);
+    for (const [id, a, , , w] of WIDGETS) encode((a - OVERLAYS_AT + 0.3).toFixed(3), `ov80-${id}`, `setpts=PTS-STARTPTS,fps=30,scale=${w * 2}:-2,setsar=1`, OVERLAYS_END - a + 0.3, 15, "medium", `w-${id}`);
   }
   const keep = new Set([...SHOTS.map(s => `${s[0]}.mp4`), ...WIDGETS.map(w => `w-${w[0]}.mp4`)]);
   for (const f of readdirSync("assets")) if (f.endsWith(".mp4") && !keep.has(f)) rmSync(`assets/${f}`);
@@ -80,7 +80,7 @@ T.forEach(([a,b],k)=>{const q="#ti"+k,f=b-a<1.1;tl.fromTo(q,{yPercent:110},{yPer
 SH.forEach(([a,b],k)=>{tl.fromTo("#sh"+k,{opacity:0},{opacity:1,duration:.3,ease:"none"},a).to("#sh"+k,{opacity:0,duration:.3,ease:"none"},b-.3);});
 for(const [n,a] of W){tl.fromTo("#w"+n,{opacity:0,scale:1.08},{opacity:1,scale:1,duration:.3,ease:"power2.out"},a);tl.to("#w"+n,{opacity:0,duration:.25,ease:"power2.in"},${round(OVERLAYS_END - 0.25)});}
 for(const [id,a,b,i,o] of A){if(i)tl.fromTo("#A"+id,{opacity:0},{opacity:1,duration:i,ease:"sine.inOut"},a);if(o)tl.to("#A"+id,{opacity:0,duration:o,ease:"sine.inOut"},b);}
-const TS=${R},PACE=${JSON.stringify(ART_PACE)};for(const [f,t] of [[buildOpen,"art-open"],[SIGX.buildSig,"art-sig"],[buildGap,"art-gap"],[buildChange,"art-change"],[buildWing,"art-wing"],[buildLoop,"art-loop"],[buildFlow,"art-flow"],[buildEngineer,"art-engineer"],[buildTrend,"art-trend"],[SIGX.buildEnd,"art-end"]]){if(!A.some(a=>a[0]===t))continue;const q=gsap.timeline();f(q,0);q.timeScale((PACE[t]||1)/TS);tl.add(q,A.find(a=>a[0]===t)[1])}
+const TS=${R},PACE=${JSON.stringify(ART_PACE)},REAL=${JSON.stringify(REAL_TIME)};for(const [f,t] of [[buildOpen,"art-open"],[SIGX.buildSig,"art-sig"],[buildGap,"art-gap"],[buildChange,"art-change"],[buildWing,"art-wing"],[buildLoop,"art-loop"],[buildFlow,"art-flow"],[buildEngineer,"art-engineer"],[buildTrend,"art-trend"],[SIGX.buildEnd,"art-end"]]){if(!A.some(a=>a[0]===t))continue;const q=gsap.timeline();f(q,0);q.timeScale((PACE[t]||1)/(REAL.includes(t)?1:TS));tl.add(q,A.find(a=>a[0]===t)[1])}
 tl.set({}, {}, ${END});
 window.__timelines["raceiq-promo"]=tl;
 `;
