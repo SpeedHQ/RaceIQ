@@ -1,8 +1,10 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import type { CornerAction } from "@raceiq/lap-replay-contracts";
 import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers";
+import { resetPanelLayouts } from "../../support/panel-layouts";
 
 test.describe.configure({ mode: "serial" });
+test.beforeEach(({ request }) => resetPanelLayouts(request));
 
 type TrackSegment = {
   type: string;
@@ -108,8 +110,6 @@ test("compare linked A/B focus highlights both bounds and targets each lap", asy
     await mock(page, pair.lapA.id, pair.lapB.id, inputsFixture(corner));
     await page.goto(`/fm23/compare?${compareQuery(pair)}&view=spectate&ai=1`);
     await expect(page.locator("[data-spectate-workspace]")).toBeVisible();
-    const telemetryToggle = page.locator('[data-panel-toggle="spectate-telemetry-panel"]');
-    if (await telemetryToggle.getAttribute("aria-expanded") !== "true") await telemetryToggle.click();
     await expect(page.locator("#spectate-telemetry-panel")).toBeVisible();
 
     await openInputsView(page);

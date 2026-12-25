@@ -1,8 +1,13 @@
 import { expect, test } from "@playwright/test";
+import { resetPanelLayouts } from "../../support/panel-layouts";
 import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers"
+
+test.beforeEach(({ request }) => resetPanelLayouts(request));
+test.afterEach(({ request }) => resetPanelLayouts(request));
 
 test("F1 Spectate camera follows playback without catch-up rubberbanding at close zoom", async ({ page, request }, testInfo) => {
   test.setTimeout(60_000);
+  expect((await request.put("/api/settings/panel-layouts/spectate-panel-width", { data: { widths: {}, railWidth: null, docked: ["spectate-telemetry-panel"], order: ["spectate-telemetry-panel"], knownPresets: ["classic", "basics", "current", "corners", "car", "braking", "traction", "hybrid"], pages: [], activePage: 0 } })).ok()).toBe(true);
   const pair = await getDistinctPair(request, "f1-2025");
   await page.goto(`/f125/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
   const nativeGPU = await page.evaluate(async () => {
@@ -14,7 +19,7 @@ test("F1 Spectate camera follows playback without catch-up rubberbanding at clos
   const canvas = page.locator("[data-spectate-scene] canvas").first();
   await expect(canvas).toHaveAttribute("data-scene-rendered", "true", { timeout: 60_000 });
   await expect(canvas).toHaveAttribute("data-renderer-backend", "webgpu");
-  await page.getByRole("button", { name: "Telemetry", exact: true }).click();
+  await expect(page.locator("#spectate-telemetry-panel")).toBeVisible();
   for (let index = 0; index < 20; index++) {
     if (Number(await canvas.getAttribute("data-camera-radius")) < 50) break;
     const bounds = await canvas.boundingBox();

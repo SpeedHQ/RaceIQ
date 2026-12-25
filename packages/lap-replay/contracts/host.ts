@@ -1,4 +1,4 @@
-import type { ComponentType, Dispatch, SetStateAction } from "react";
+import type { ComponentType, Dispatch, ReactNode, SetStateAction } from "react";
 import type { Button as BaseButton } from "@base-ui/react/button";
 import type { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import type { Tooltip as BaseTooltip } from "@base-ui/react/tooltip";
@@ -63,6 +63,7 @@ export interface ReplayHost {
   TooltipProvider: ComponentType<BaseTooltip.Provider.Props>;
   TooltipContent: ComponentType<BaseTooltip.Popup.Props & Pick<BaseTooltip.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">>;
   LoadingIndicator: ComponentType<{ label: string }>;
+  DropdownMenu: ComponentType<{ trigger: ReactNode; items: ({ key: string; type?: "action"; label: string; disabled?: boolean; title?: string; hint?: string; onClick: () => void } | { key: string; type: "separator" })[]; align?: "left" | "right" }>;
   TireDiagram: ComponentType<{ frame: SemanticAnalysisFrame; gameId: GameId; readable?: boolean; estimatedSlipAngles?: readonly [number | null, number | null, number | null, number | null] }>;
   SteeringWheel: ComponentType<{ steer: number; size?: number }>;
   DataContent: ComponentType<ReplayDataProps>;

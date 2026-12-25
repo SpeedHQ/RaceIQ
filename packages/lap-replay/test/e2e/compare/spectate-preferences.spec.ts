@@ -1,10 +1,27 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { compareQuery, getDistinctPair, selectRacingLineMode } from "@raceiq/e2e-support/compare/interaction-helpers"
 import { getSeededLaps } from "@raceiq/e2e-support/compare/helpers";
+import { resetPanelLayouts } from "../../support/panel-layouts";
 import { cleanDisposable, importDisposableLap } from "@raceiq/e2e-support/support/session-fixtures";
 
 const fakeF1SceneBase = "/api/replay/f1-scene/resources/00000000-0000-4000-8000-000000000000";
 const heldF1SceneMesh = `${fakeF1SceneBase}/mesh/0`;
+
+const TELEMETRY = "spectate-telemetry-panel", CAR = "spectate-2d-panel", DATA = "spectate-data-panel", INSIGHTS = "spectate-insights-panel", AI = "spectate-ai-panel";
+const LAYOUT_URL = "/api/settings/panel-layouts/spectate-panel-width";
+const KNOWN_PRESETS = ["classic", "basics", "current", "corners", "car", "braking", "traction", "hybrid"];
+
+test.beforeEach(({ request }) => resetPanelLayouts(request));
+test.afterEach(({ request }) => resetPanelLayouts(request));
+
+const pageTab = (page: Page, index: number) => page.locator(`[data-dock-page="${index}"]`);
+
+async function seedPages(request: APIRequestContext, pages: string[][]) {
+  const layout = (docked: string[]) => ({ widths: {}, railWidth: null, docked, order: docked });
+  const [first, ...rest] = pages;
+  const response = await request.put(LAYOUT_URL, { data: { ...layout(first!), pages: rest.map(layout), knownPresets: KNOWN_PRESETS, activePage: 0 } });
+  expect(response.ok()).toBe(true);
+}
 
 function scenePacket(header: object, ...arrays: (Float32Array | Uint32Array)[]) {
   const json = new TextEncoder().encode(JSON.stringify(header));
@@ -46,54 +63,57 @@ async function fakeF1Scenery(page: Page, release: Promise<void>) {
   });
 }
 
+const MASKS = [0, 1, 3, 15, 13, 12, 14, 2];
+
 test("Spectate panel headers stay aligned and remember opened panels", async ({ page, request }) => {
   test.setTimeout(60_000);
   const pair = await getDistinctPair(request, "acc");
+  const dockable = [TELEMETRY, CAR, DATA, INSIGHTS];
+  const docked = (mask: number) => dockable.filter((_, index) => mask & (1 << index));
+  await seedPages(request, MASKS.map(docked));
   await page.setViewportSize({ width: 2600, height: 1000 });
   await page.goto(`/acc/compare?${compareQuery(pair)}&view=spectate&forceWebGL=true`);
-  const ids = ["spectate-telemetry-panel", "spectate-2d-panel", "spectate-data-panel", "spectate-insights-panel", "spectate-ai-panel"];
-  const toggle = async (id: string, open: boolean) => {
-    const button = page.locator(`[data-panel-toggle="${id}"]`);
-    if ((await button.getAttribute("aria-expanded")) !== String(open)) await button.click();
+  const aiToggle = page.locator(`[data-panel-toggle="${AI}"]`);
+  const expectShown = async (mask: number) => {
+    for (const [index, id] of dockable.entries()) await expect(page.locator(`#${id}`)).toHaveCount(mask & (1 << index) ? 1 : 0);
   };
-  await expect(page.locator("[data-spectate-panel-headers]")).toBeVisible();
-  for (const mask of [0, 1, 3, 31, 29, 28, 30, 2]) {
-    for (const [index, id] of ids.entries()) await toggle(id, Boolean(mask & (1 << index)));
-    const layout = await page.evaluate((panelIds) => {
-      const clip = document.querySelector("[data-spectate-panel-headers]")!.getBoundingClientRect();
-      return {
-        headers: Array.from(document.querySelectorAll("[data-panel-header]"), (element) => {
-          const box = element.getBoundingClientRect();
-          return { top: box.top, bottom: box.bottom, height: box.height };
-        }),
-        panels: panelIds.filter((id) => document.getElementById(id)).map((id) => {
-          const header = document.querySelector(`[data-panel-header="${id}"]`)!.getBoundingClientRect();
-          const panel = document.getElementById(id)!.getBoundingClientRect();
-          return { id, offset: Math.abs(header.left - panel.left), widthDifference: Math.abs(header.width - panel.width), clipped: Math.abs(Math.max(0, header.right - clip.right) - Math.max(0, panel.right - document.querySelector("[data-panel-rail]")!.getBoundingClientRect().right)) };
-        }),
-      };
-    }, ids);
+  await expect(page.locator("[data-dock-pages]")).toBeVisible();
+  for (const [index, mask] of MASKS.entries()) {
+    await pageTab(page, index).click();
+    await expect(pageTab(page, index)).toHaveAttribute("aria-pressed", "true");
+    await expectShown(mask);
+    const layout = await page.evaluate((panelIds) => ({
+      headers: Array.from(document.querySelectorAll("[data-panel-header]"), (element) => {
+        const box = element.getBoundingClientRect();
+        return { top: box.top, bottom: box.bottom, height: box.height };
+      }),
+      panels: panelIds.filter((id) => document.getElementById(id)).map((id) => {
+        const header = document.querySelector(`[data-panel-header="${id}"]`)!.getBoundingClientRect();
+        const panel = document.getElementById(id)!.getBoundingClientRect();
+        return { id, offset: Math.abs(header.left - panel.left), widthDifference: Math.abs(header.width - panel.width) };
+      }),
+    }), dockable);
+    expect(layout.headers).toHaveLength(docked(mask).length);
     for (const header of layout.headers) {
       expect(header.height).toBe(layout.headers[0]!.height);
       expect(header.top).toBe(layout.headers[0]!.top);
       expect(header.bottom).toBe(layout.headers[0]!.bottom);
     }
     for (const panel of layout.panels) {
-      expect(panel.offset, `${panel.id} follows panel opening immediately`).toBeLessThanOrEqual(1);
+      expect(panel.offset, `${panel.id} header follows panel opening immediately`).toBeLessThanOrEqual(1);
       expect(panel.widthDifference, `${panel.id} header matches panel width`).toBeLessThanOrEqual(1);
-      expect(panel.clipped, `${panel.id} header and panel share the same scroll clipping`).toBeLessThanOrEqual(1);
     }
   }
-  await toggle("spectate-ai-panel", true);
-  const aiHeader = page.locator('[data-panel-header="spectate-ai-panel"]');
+  if ((await aiToggle.getAttribute("aria-pressed")) !== "true") await aiToggle.click();
+  const aiHeader = page.locator(`[data-panel-titlebar="${AI}"]`);
   await expect(aiHeader.getByRole("button", { name: "Clear chat", exact: true })).toBeVisible();
   await aiHeader.getByRole("button", { name: "Collapse AI Analysis", exact: true }).click();
   await expect(aiHeader.getByRole("button", { name: "Expand AI Analysis", exact: true })).toHaveAttribute("aria-expanded", "false");
   await aiHeader.getByRole("button", { name: "Expand AI Analysis", exact: true }).click();
   await page.reload();
-  for (const [index, open] of [false, true, false, false, true].entries()) {
-    await expect(page.locator(`[data-panel-toggle="${ids[index]}"]`)).toHaveAttribute("aria-expanded", String(open));
-  }
+  await expect(pageTab(page, MASKS.length - 1)).toHaveAttribute("aria-pressed", "true");
+  await expectShown(MASKS.at(-1)!);
+  await expect(aiToggle).toHaveAttribute("aria-pressed", "true");
   const carPanel = page.getByTestId("spectate-car-panel");
   await expect(carPanel.getByRole("img")).toHaveCount(8);
   expect(await carPanel.evaluate((element) => element.scrollHeight <= element.clientHeight && element.scrollWidth <= element.clientWidth), "both cars fit without adding panel scrolling").toBe(true);
@@ -101,19 +121,18 @@ test("Spectate panel headers stay aligned and remember opened panels", async ({ 
   await carPanel.locator('[data-slot="tooltip-trigger"]').first().hover();
   await expect(page.getByRole("tooltip")).toContainText("Share of current shock compression; this is not measured tire load.");
   await page.mouse.move(0, 0);
+  const allPanels = MASKS.indexOf(15);
   await page.setViewportSize({ width: 700, height: 950 });
-  for (const id of ids) {
-    await toggle(id, true);
-    for (const other of ids) {
-      await expect(page.locator(`[data-panel-toggle="${other}"]`)).toHaveAttribute("aria-expanded", String(other === id));
-    }
-  }
+  await pageTab(page, allPanels).click();
+  await expectShown(15);
   await page.reload();
-  // Narrow workspaces show one panel at a time; the last selection survives reload.
-  for (const id of ids) await expect(page.locator(`[data-panel-toggle="${id}"]`)).toHaveAttribute("aria-expanded", String(id === ids.at(-1)));
+  // Narrow workspaces stack every docked panel; the selected page survives reload.
+  await expect(pageTab(page, allPanels)).toHaveAttribute("aria-pressed", "true");
+  await expectShown(15);
   await page.setViewportSize({ width: 900, height: 950 });
   await expect(page.locator("[data-mobile-panel-tabs]")).toHaveCount(0);
-  for (const id of ids) await toggle(id, true);
+  if ((await aiToggle.getAttribute("aria-pressed")) === "true") await aiToggle.click();
+  await expect(aiToggle).toHaveAttribute("aria-pressed", "false");
   const compactLayout = await page.locator("[data-spectate-view]").evaluate((root) => {
     const rail = root.querySelector<HTMLElement>("aside")!;
     const scene = root.querySelector<HTMLElement>("main")!;
@@ -135,16 +154,11 @@ test("Spectate panel headers stay aligned and remember opened panels", async ({ 
 
 test("Spectate Data switches one recorded lap at a time and follows seeks", async ({ page, request }, testInfo) => {
   const pair = await getDistinctPair(request, "acc");
-  await page.addInitScript(() => {
-    localStorage.setItem("spectate-telemetry-open", "false");
-    localStorage.setItem("spectate-car-panel-open", "false");
-    localStorage.setItem("spectate-data-open", "false");
-  });
+  await seedPages(request, [[DATA], []]);
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto(`/acc/compare?${compareQuery(pair)}&view=spectate&forceWebGL=true`);
-  const toggle = page.locator('[data-panel-toggle="spectate-data-panel"]');
-  await toggle.click();
   const panel = page.locator("#spectate-data-panel");
+  await expect(panel).toBeVisible();
   const seek = page.getByRole("slider", { name: "Replay position" });
   await seek.press("Home");
   const packets: number[] = [];
@@ -167,9 +181,9 @@ test("Spectate Data switches one recorded lap at a time and follows seeks", asyn
   const afterSeek = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
   expect(afterSeek.packetNumber).toBeGreaterThan(packets[1]!);
   await page.screenshot({ path: testInfo.outputPath("spectate-data-b.png"), animations: "disabled" });
-  await toggle.click();
+  await pageTab(page, 1).click();
   await expect(panel).toHaveCount(0);
-  await toggle.click();
+  await pageTab(page, 0).click();
   await expect(panel.getByRole("tab", { name: "A", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.setViewportSize({ width: 600, height: 900 });
   await expect(panel.getByRole("tab", { name: "B", exact: true })).toBeVisible();
@@ -288,9 +302,10 @@ test("Compare toolbar controls telemetry and AI across both views", async ({ pag
   expect(lapA, "isolated comparison toolbar lap").toBeDefined();
   if (!lapA) throw new Error("Disposable comparison lap is missing");
   const pair = { lapA, lapB: sourcePair.lapB };
+  await seedPages(request, [[TELEMETRY], [DATA]]);
   await page.goto(`/fm23/compare?${compareQuery(pair)}&view=spectate`);
   const view = page.locator("[data-spectate-view]");
-  const telemetry = page.getByRole("button", { name: "Telemetry", exact: true });
+  const strip = page.locator("[data-dock-pages]");
   const ai = page.getByRole("button", { name: "AI Analysis", exact: true });
   await expect(view).toBeVisible();
   await expect(ai).toHaveCount(1);
@@ -318,24 +333,23 @@ test("Compare toolbar controls telemetry and AI across both views", async ({ pag
     await expect.poll(async () => Number(await originalCanvas.getAttribute("data-buffer-resizes"))).toBeGreaterThan(0);
     expect(await originalCanvas.getAttribute("data-unpainted-resizes")).toBe("0");
   };
-  await expect(telemetry).toHaveAttribute("aria-pressed", "true");
-  const telemetryBox = await telemetry.boundingBox();
+  await expect(pageTab(page, 0)).toHaveAttribute("aria-pressed", "true");
+  await expect(view).toHaveAttribute("data-panel-collapsed", "false");
+  const stripBox = await strip.boundingBox();
   const aiBox = await ai.boundingBox();
-  const tabBox = await page.getByRole("tab", { name: "Spectate", exact: true }).boundingBox();
-  if (!telemetryBox || !aiBox || !tabBox) throw new Error("Compare toolbar controls have no layout");
-  expect(Math.abs(telemetryBox.y - aiBox.y)).toBeLessThan(2);
-  expect(Math.abs(telemetryBox.y + telemetryBox.height - tabBox.y - tabBox.height)).toBeLessThanOrEqual(2);
-  expect(telemetryBox.x + telemetryBox.width <= aiBox.x || aiBox.x + aiBox.width <= telemetryBox.x, "toolbar controls do not overlap").toBe(true);
-  await telemetry.click();
+  if (!stripBox || !aiBox) throw new Error("Compare toolbar controls have no layout");
+  expect(Math.abs(stripBox.y + stripBox.height / 2 - aiBox.y - aiBox.height / 2)).toBeLessThan(2);
+  expect(stripBox.x + stripBox.width <= aiBox.x || aiBox.x + aiBox.width <= stripBox.x, "toolbar controls do not overlap").toBe(true);
+  await pageTab(page, 1).click();
   await expect(view).toHaveAttribute("data-panel-collapsed", "true");
-  await expect(telemetry).toHaveAttribute("aria-pressed", "false");
+  await expect(pageTab(page, 1)).toHaveAttribute("aria-pressed", "true");
   await expectScenePreserved();
-  await telemetry.press("Enter");
+  await pageTab(page, 0).press("Enter");
   await expect(view).toHaveAttribute("data-panel-collapsed", "false");
   await expectScenePreserved();
-  await telemetry.click();
-  await expect(telemetry).toHaveAttribute("aria-pressed", "false");
-  await telemetry.click();
+  await pageTab(page, 1).click();
+  await expect(pageTab(page, 1)).toHaveAttribute("aria-pressed", "true");
+  await pageTab(page, 0).click();
   await ai.click();
   await expect(ai).toHaveAttribute("aria-pressed", "true");
   await expectScenePreserved();
@@ -357,7 +371,7 @@ test("Compare toolbar controls telemetry and AI across both views", async ({ pag
   await expect(prompt).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("compare-toolbar-desktop.png"), animations: "disabled" });
   await page.getByRole("tab", { name: "Focus View", exact: true }).click();
-  await expect(telemetry).toBeHidden();
+  await expect(strip).toBeHidden();
   await expect(ai).toHaveAttribute("aria-pressed", "true");
   await expect(prompt).toBeVisible();
   await ai.click();
@@ -368,15 +382,16 @@ test("Compare toolbar controls telemetry and AI across both views", async ({ pag
   // Spectate remounts on demand; resize only once it observes the wide viewport.
   await expect(scene).toHaveAttribute("data-scene-ready", "true");
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(telemetry).toHaveAttribute("aria-pressed", "false");
-  await expect(view).toHaveAttribute("data-panel-collapsed", "true");
-  await telemetry.click();
+  await expect(pageTab(page, 0)).toHaveAttribute("aria-pressed", "true");
   await expect(view).toHaveAttribute("data-panel-collapsed", "false");
-  await expect(telemetry).toHaveAttribute("aria-pressed", "true");
+  await pageTab(page, 1).click();
+  await expect(view).toHaveAttribute("data-panel-collapsed", "true");
+  await pageTab(page, 0).click();
+  await expect(view).toHaveAttribute("data-panel-collapsed", "false");
   await ai.click();
   await expect(ai).toHaveAttribute("aria-pressed", "true");
   await ai.click();
-  await telemetry.scrollIntoViewIfNeeded();
+  await strip.scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath("compare-toolbar-narrow.png"), fullPage: true, animations: "disabled" });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   } finally {
@@ -388,6 +403,7 @@ test("Compare toolbar controls telemetry and AI across both views", async ({ pag
 test("Spectate categories filter channels and browser remembers the selected time window", async ({ page, request }) => {
   test.setTimeout(60_000);
   const pair = await getDistinctPair(request, "fm-2023");
+  await seedPages(request, [[TELEMETRY], [DATA]]);
   await page.goto(`/fm23/compare?${compareQuery(pair)}&view=spectate`);
   const panel = page.getByRole("complementary", { name: "Telemetry", exact: true });
   const clock = page.locator("[data-spectate-playback]");
@@ -413,8 +429,9 @@ test("Spectate categories filter channels and browser remembers the selected tim
   expect(await panel.locator("[data-channel-id]").evaluateAll((rows) => rows.every((row) => row.getAttribute("data-axis-start") === "-5" && row.getAttribute("data-axis-end") === "5"))).toBe(true);
   expect(await clock.getAttribute("data-time")).toBe(before);
   await expect.poll(() => page.evaluate(() => localStorage.getItem("spectate-chart-window-seconds"))).toBe("5");
-  await page.getByRole("button", { name: "Telemetry", exact: true }).click();
-  await page.getByRole("button", { name: "Telemetry", exact: true }).click();
+  await pageTab(page, 1).click();
+  await expect(page.locator(`#${TELEMETRY}`)).toHaveCount(0);
+  await pageTab(page, 0).click();
   await expect(range).toHaveValue("5");
   await page.reload();
   await expect(range).toHaveValue("5");
@@ -555,7 +572,7 @@ test("F1 Spectate displays recorded string enum modes and keeps locked B motion 
   await testInfo.attach("native-motion", { body: JSON.stringify(motion), contentType: "application/json" });
   await page.screenshot({ path: testInfo.outputPath("f1-spectate-desktop.png"), animations: "disabled" });
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator("[data-mobile-panel-tabs]")).toBeVisible();
+  await expect(page.locator("[data-dock-pages]")).toBeVisible();
   // Read all edges in one browser frame and retry while the layout settles.
   await expect(async () => {
     const layout = await page.locator("[data-spectate-workspace]").evaluate((workspace) => {

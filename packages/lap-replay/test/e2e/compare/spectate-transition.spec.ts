@@ -1,7 +1,11 @@
 import { expect, test } from "@playwright/test";
 import sharp from "sharp";
 import { writeFile } from "node:fs/promises";
+import { resetPanelLayouts } from "../../support/panel-layouts";
 import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers"
+
+test.beforeEach(({ request }) => resetPanelLayouts(request));
+test.afterEach(({ request }) => resetPanelLayouts(request));
 
 for (const gameId of ["fm-2023", "f1-2025"] as const) {
   test(`${gameId} zooms smoothly between stable zoom states and keeps badges independent`, async ({ page, request }, testInfo) => {
@@ -13,6 +17,7 @@ for (const gameId of ["fm-2023", "f1-2025"] as const) {
       const settings = await response.json();
       await route.fulfill({ response, json: { ...settings, renderFpsCap: 20 } });
     });
+    expect((await request.put("/api/settings/panel-layouts/spectate-panel-width", { data: { widths: {}, railWidth: null, docked: [], order: [], knownPresets: ["classic", "basics", "current", "corners", "car", "braking", "traction", "hybrid"], pages: [], activePage: 0 } })).ok()).toBe(true);
     const pair = await getDistinctPair(request, gameId);
     const prefix = gameId === "fm-2023" ? "fm23" : "f125";
     await page.goto(`/${prefix}/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
@@ -23,10 +28,7 @@ for (const gameId of ["fm-2023", "f1-2025"] as const) {
     await testInfo.attach("webgpu-adapter", { body: JSON.stringify(nativeGPU), contentType: "application/json" });
     expect(nativeGPU, "WebGPU project requires an adapter").not.toBeNull();
     await expect(page.locator("[data-spectate-scene]")).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
-    for (const name of ["Telemetry", "Car layout"]) {
-      const button = page.getByRole("button", { name, exact: true });
-      if (await button.getAttribute("aria-pressed") === "true") await button.click();
-    }
+    await expect(page.locator("[data-panel-header]")).toHaveCount(0);
     const canvas = page.locator("[data-spectate-scene] canvas").first();
     await expect(canvas).toHaveAttribute("data-renderer-backend", "webgpu");
     const box = (await canvas.boundingBox())!;

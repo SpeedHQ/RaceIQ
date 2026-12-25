@@ -110,7 +110,7 @@
     "@raceiq/tooling-data": "workspace:*",
     "@raceiq/tooling-ui": "workspace:*",
     "@storybook/react": "11.0.6",
-    "@storybook/react-vite": "11.0.6",
+    "@storybook/tanstack-react": "11.0.6",
     "@tanstack/devtools-event-client": "0.5.1",
     "@tanstack/devtools-vite": "0.8.7",
     "@tanstack/react-devtools": "0.10.15",

@@ -20,9 +20,9 @@ async function personalLineLap(request: Parameters<typeof gameRows>[0]): Promise
 }
 
 async function openRacingLinePanel(page: Page, tab: "Corners" | "Grip" = "Corners") {
-  const toggle = page.locator('[data-panel-toggle="replay-racing-line-panel"]');
-  await expect(toggle).toBeVisible();
-  if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
+  const pages = page.locator("[data-dock-pages]");
+  await pages.getByRole("button", { name: "Overview", exact: true }).click();
+  await pages.getByRole("button", { name: "Racing line", exact: true }).click();
   const panel = page.locator("#replay-racing-line-panel");
   await expect(panel.getByTestId("racing-line-panel")).toBeVisible();
   if (tab === "Grip") await panel.getByRole("tab").nth(1).click();
@@ -72,8 +72,7 @@ test("AC Evo lap: overlay toggles personal line, brake markers and target speed 
   await expect(canvas).toHaveAttribute("data-native-view-visible", "true");
   await expect(canvas).toHaveAttribute("data-personal-line-banner", /^(brake|throttle-on|throttle)$/);
 
-  const telemetryToggle = page.locator('[data-panel-toggle="replay-telemetry-panel"]');
-  if ((await telemetryToggle.getAttribute("aria-pressed")) !== "true") await telemetryToggle.click();
+  await page.locator("[data-dock-pages]").getByRole("button", { name: "Overview", exact: true }).click();
   await page.locator("#replay-telemetry-panel").getByRole("tab", { name: "Dynamics" }).click();
   await expect(page.locator('#replay-telemetry-panel [data-target-speed-series="on"]').first()).toBeVisible();
 
@@ -100,6 +99,7 @@ test("AC Evo lap: computing state precedes ready corner targets and grip envelop
   await page.route("**/api/racing-line?*", serveComputingFirst);
   await openAnalyseLap(page, lap, PERSONAL_LINE_GAME);
   const panel = await openRacingLinePanel(page);
+  await expect(page.locator(LINE_BUTTON)).toHaveAttribute("data-racing-line-mode", "personal");
 
   await expect(panel.getByTestId("corner-targets-computing")).toBeVisible({ timeout: BUILD_TIMEOUT });
   holdComputing = false;
@@ -156,6 +156,8 @@ test("AC Evo track-limits lap shows excursion segments with overlay on", async (
   expect(await sceneCount(page, "data-personal-line-points")).toBeGreaterThan(0);
 });
 
+type BoundariesPayload = { raceLineSource: "game" | "generated" | null; generatedRaceLine: unknown[] | null };
+
 test("ACC demo laps build a personal line with corner targets", async ({ page, request }) => {
   test.setTimeout(150_000);
   const laps = await gameRows<LapMeta>(request, "laps", "acc");
@@ -197,7 +199,7 @@ test("F1 lap exposes the racing line panel and button, and skips the generated l
   await openAnalyseLap(page, lap, "f125");
   const payload = await (await boundaries).json() as BoundariesPayload;
   expect(payload.raceLineSource).not.toBe("game");
-  await expect(page.locator('[data-panel-toggle="replay-racing-line-panel"]')).toBeVisible();
+  await expect(page.locator("[data-dock-pages]").getByRole("button", { name: "Racing line", exact: true })).toBeVisible();
   const toggle = page.locator(LINE_BUTTON);
   await expect(toggle).toHaveCount(1);
   const modes: (string | null)[] = [];

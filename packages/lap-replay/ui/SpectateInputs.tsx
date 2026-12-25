@@ -12,12 +12,7 @@ import { resolveBalance } from "@raceiq/analysis-core/racing/analysis/metric-val
 import { AMS2_POLO_GEOMETRY_DISCLOSURE } from "./spectate-replay";
 import { useEstimatedSlipAngles, type EstimatedSlipAngles } from "./use-estimated-slip-angles";
 import { ERS_DEPLOY_MODES, readERSDeployMode } from "./spectate-ers-mode";
-
-const AMS2_BALANCE_METRIC = {
-  source: "derived",
-  confidence: "high",
-  binding: { kind: "derived", derivation: "physical-balance-v1", requires: ["motion.speed", "motion.acceleration-x", "motion.angular-velocity-y"] },
-} satisfies AnalysisTelemetryMetric;
+import { AMS2_BALANCE_METRIC } from "./spectate-analytics";
 
 function number(reading: SpectateReading | null, key: string): number | null {
   const value = reading?.values[key];
@@ -30,7 +25,7 @@ function Pedal({ label, keyName, a, b, single }: { label: string; keyName: strin
   bv = number(b, keyName);
 const percent = (value: number | null) => (value === null ? null : controlInputPercent(value));
 return (
-  <div className="flex min-w-9 flex-col self-stretch text-center text-app-caption text-app-text-secondary sm:min-w-[54px]">
+  <div className="flex min-w-9 flex-col self-stretch text-center text-app-caption text-app-text-secondary @xl/scene:min-w-[54px]">
     <div className="order-last mt-0.5 text-app-caption sm:mt-1 sm:text-app-label">{label}</div>
     <div className="flex flex-1 justify-center gap-1.5">
       {[
@@ -183,7 +178,7 @@ const needle = (value: number | null, radius: number) => {
 const markerX = (value: number) => 16 + (Math.max(-1, Math.min(1, value / steeringScale)) + 1) * 64;
 return (
   <section
-    className="relative z-20 mx-auto my-3 grid sm:absolute sm:bottom-3 sm:left-1/2 sm:m-0 sm:-translate-x-1/2 w-[calc(100%-1.5rem)] max-w-[calc(100%-1.5rem)] grid-cols-[minmax(0,1fr)_minmax(0,1fr)_max-content_max-content_max-content] items-end gap-1 overflow-x-auto rounded-md border border-app-border bg-app-bg/80 px-2 py-1.5 text-app-caption backdrop-blur-md sm:w-max sm:grid-cols-[minmax(132px,1fr)_minmax(132px,1fr)_max-content_max-content_max-content] sm:gap-3 sm:px-3 sm:py-2 sm:text-app-label"
+    className="relative z-20 mx-auto my-3 grid sm:absolute sm:bottom-3 sm:left-1/2 sm:m-0 sm:-translate-x-1/2 w-[calc(100%-1.5rem)] max-w-[calc(100%-1.5rem)] grid-cols-[minmax(0,1fr)_minmax(0,1fr)_max-content_max-content_max-content] items-end gap-1 overflow-x-auto rounded-md border border-app-border bg-app-bg/80 px-2 py-1.5 text-app-caption backdrop-blur-md sm:w-max @xl/scene:grid-cols-[minmax(132px,1fr)_minmax(132px,1fr)_max-content_max-content_max-content] @xl/scene:gap-3 sm:px-3 sm:py-2 sm:text-app-label"
     aria-label={pair.b ? m.spectate_inputs() : m.overlay_inputs()}
     data-spectate-inputs=""
   >
@@ -202,7 +197,7 @@ return (
         <span className="text-app-caption text-app-text-secondary">{m.spectate_delta_trend_window()}</span>
       </div>
     </div>}
-    <div className="flex min-w-0 flex-col self-stretch text-center sm:min-w-[132px]">
+    <div className="flex min-w-0 flex-col self-stretch text-center @xl/scene:min-w-[132px]">
       <div className="order-last mt-1 text-app-text-secondary sm:whitespace-nowrap">
         {m.spectate_speed()} · {unitLabel}
       </div>
@@ -217,12 +212,12 @@ return (
         {pair.b && <span style={{ color: "var(--comparison-lap-b)" }}>B {display(valueB)}</span>}
       </div>
     </div>
-    <div className="flex min-w-0 flex-col self-stretch text-center sm:min-w-[132px]">
+    <div className="flex min-w-0 flex-col self-stretch text-center @xl/scene:min-w-[132px]">
       <div className="order-last mt-1 text-app-text-secondary sm:whitespace-nowrap">
         {m.spectate_steering()}
       </div>
       {isF1 && (steerA !== null || steerB !== null) ? (
-        <div className="mx-auto my-auto flex shrink-0 items-center justify-center gap-2">
+        <div className={`mx-auto my-auto flex shrink-0 items-center justify-center gap-2 ${pair.b ? "max-sm:[zoom:0.65]" : ""}`}>
           {steerA !== null && <div data-replay-steering-wheel="a"><SteeringWheel steer={steerA} size={44} /></div>}
           {pair.b && steerB !== null && <div data-replay-steering-wheel="b"><SteeringWheel steer={steerB} size={44} /></div>}
         </div>
@@ -247,7 +242,7 @@ return (
     </div>
     <Pedal label={m.spectate_brake()} keyName="inputs.brake" a={a} b={b} single={!pair.b} />
     <Pedal label={m.spectate_throttle()} keyName="inputs.accel" a={a} b={b} single={!pair.b} />
-    <div className="col-span-5 flex min-w-0 flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-app-border pt-1 sm:min-w-max">
+    <div className="col-span-5 flex min-w-0 flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-app-border pt-1">
       {isF1 && <BatteryModeRail a={a} b={b} single={!pair.b} />}
       {nativeAids.map(({ side, aids }) => {
         const reading = side === "a" ? a : b;
