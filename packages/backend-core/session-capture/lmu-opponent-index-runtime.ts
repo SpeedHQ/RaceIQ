@@ -857,10 +857,12 @@ async function sessionAdmissionStillCurrent(candidate: SourceCandidate): Promise
   return !liveStatuses.some((status) => ["recording", "finalizing", "recovering"].includes(status));
 }
 
-async function admitCandidate(candidate: SourceCandidate): Promise<boolean> {
-  if (runtimeStopping || recordingOrDraining() || invalidatedRoots.has(candidate.indexRoot) ||
-      isActiveLmuOpponentSource(candidate.sourcePath)) return false;
-  if (!await sessionAdmissionStillCurrent(candidate)) return false;
+/** A queued source can change before its turn, so the build uses the identity read here, not the queued one. */
+async function admitCandidate(queued: SourceCandidate): Promise<SourceCandidate | null> {
+  if (runtimeStopping || recordingOrDraining() || invalidatedRoots.has(queued.indexRoot) ||
+      isActiveLmuOpponentSource(queued.sourcePath)) return null;
+  if (!await sessionAdmissionStillCurrent(queued)) return null;
+  const candidate: SourceCandidate = { ...queued, ...await describeLmuOpponentSource(queued.source) };
   const previous = await readDurableState(candidate.indexRoot);
   const publicationPath = previous?.sourceRevision === candidate.sourceRevision &&
     dependenciesEqual(previous.sourceDependencies, candidate.sourceDependencies) &&
@@ -871,7 +873,7 @@ async function admitCandidate(candidate: SourceCandidate): Promise<boolean> {
     publicationPath,
   });
   memoryFailures.delete(candidate.indexRoot);
-  return true;
+  return candidate;
 }
 
 
@@ -1048,7 +1050,8 @@ async function failCandidate(candidate: SourceCandidate): Promise<void> {
   }
 }
 
-async function runCandidate(candidate: SourceCandidate): Promise<JobOutcome> {
+async function runCandidate(queued: SourceCandidate): Promise<JobOutcome> {
+  let candidate = queued;
   const runtime = controller ?? getRecordingMaintenanceController();
   controller = runtime;
   if (runtimeStopping || recordingOrDraining()) return "pending";
@@ -1069,7 +1072,9 @@ async function runCandidate(candidate: SourceCandidate): Promise<JobOutcome> {
       if (!maintenanceAdmitted) return "pending";
       try {
         await cleanupLmuOpponentIndexStaging(candidate.indexRoot);
-        if (!await admitCandidate(candidate)) return "pending";
+        const admitted = await admitCandidate(queued);
+        if (!admitted) return "pending";
+        candidate = admitted;
         activeWorkerRoots.add(candidate.indexRoot);
         workerActive = true;
         await waitAtTestBarrier("admission-granted", candidate.sourcePath);
