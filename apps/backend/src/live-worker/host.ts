@@ -1,4 +1,4 @@
-import { Worker } from "node:worker_threads";
+import { Worker, type MessagePort } from "node:worker_threads";
 import { Effect, Fiber } from "effect";
 import { IS_COMPILED } from "@raceiq/runtime-config/paths";
 import { subscribeSettingsSaved } from "@raceiq/runtime-config/settings";
@@ -16,6 +16,7 @@ import { subscribeRacePlans } from "@raceiq/race-strategy-core/server/race-plan-
 import { notifyDriverProfileLap } from "../driver-profile/runner";
 import { httpAccess } from "../runtime/http-access";
 import { iracingCaptureManager } from "../runtime/iracing-capture";
+import { superviseWorker, type WorkerRun } from "../runtime/worker-supervisor";
 import { NO_UDP_COUNTERS, type UdpCounters, type UdpSource } from "../runtime/udp-receiver";
 import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { enqueueLmuOpponentIndex } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
@@ -23,12 +24,10 @@ import { registerActiveLmuOpponentSource } from "@raceiq/backend-core/session-ca
 import { registerLiveIRacingIdentity } from "@raceiq/game-iracing/identity";
 import { loadMarkerLapOnPool } from "@raceiq/lap-replay/server/marker-lap-job";
 import { buildRacingLineOnPool } from "@raceiq/lap-replay/server/racing-line-job";
+import type { RadioWorkerHost } from "../radio-worker/host";
 import { answerCall, createCaller } from "./calls";
 import type { LiveHostCalls, LiveWorkerCalls, LiveInputs, LiveWorkerData, MainToWorker, NativeGame, SharedMemoryBuffers, WorkerToMain } from "./protocol";
 
-const INITIAL_RESTART_DELAY_MS = 250;
-const MAX_RESTART_DELAY_MS = 10_000;
-const STABLE_RUN_MS = 60_000;
 /** Longer than a pit stop, when Forza sends nothing. */
 const UDP_QUIET_MS = 120_000;
 const STOP_TIMEOUT_MS = 30_000;
@@ -38,6 +37,8 @@ interface LiveWorkerHostOptions {
   createWorker?(data: LiveWorkerData): Worker;
   /** Port clients use for `/ws`. */
   mainHttpPort?: number;
+  /** Where the worker sends lines and beeps without passing through this thread. */
+  radio?: Pick<RadioWorkerHost, "openLiveChannel" | "subscribeWorkerChange">;
 }
 
 type PipelineMessage = Exclude<WorkerToMain, WriteLeaseRequest>;
@@ -48,7 +49,7 @@ function createLiveWorker(workerData: LiveWorkerData): Worker {
 }
 
 /** Runs one worker until it exits. */
-class LiveWorkerRun {
+class LiveWorkerRun implements WorkerRun {
   readonly exited: Promise<void>;
   private readonly worker: Worker;
   readonly calls;
@@ -102,6 +103,10 @@ class LiveWorkerRun {
     if (this.alive) wsManager.setLiveSocketPort(active ? this.socketPort : null);
   }
 
+  attachRadio(port: MessagePort | null): void {
+    if (this.alive) this.worker.postMessage({ type: "radio-port", port } satisfies MainToWorker, port ? [port] : []);
+  }
+
   post(message: MainToWorker): void {
     if (this.alive) this.worker.postMessage(message);
   }
@@ -114,7 +119,6 @@ class LiveWorkerRun {
     awaitSessionCaptureClosed: async (sessionId) =>
       !this.pipeline.state.recordingSessionIds.includes(sessionId) || this.calls.call("awaitSessionCaptureClosed", sessionId),
     setLiveIssuesEnabled: (enabled) => this.post({ type: "live-issues", enabled }),
-    handleLiveEngineerMessage: (message) => this.post({ type: "engineer-message", message }),
   };
 
   private readonly hostCalls: LiveHostCalls = {
@@ -237,26 +241,13 @@ class LiveWorkerRun {
   }
 }
 
-function stopRun(run: LiveWorkerRun): Effect.Effect<void> {
-  return Effect.sync(() => run.stop()).pipe(
-    Effect.andThen(Effect.interruptible(Effect.promise(() => run.exited))),
-    Effect.timeoutOrElse({
-      duration: STOP_TIMEOUT_MS,
-      orElse: () => Effect.promise(async () => {
-        console.error("[LiveWorker] Worker did not stop in time; terminating it");
-        run.terminate();
-        await run.exited;
-      }),
-    }),
-  );
-}
-
 /** Keeps the live worker running, and tells it which games and UDP port to read. */
 export class LiveWorkerHost implements UdpSource {
   counters: UdpCounters = NO_UDP_COUNTERS;
   private readonly options: LiveWorkerHostOptions;
   private supervisor: Fiber.Fiber<void> | null = null;
   private run: LiveWorkerRun | null = null;
+  private unsubscribeRadio: (() => void) | null = null;
   private nextRun = Promise.withResolvers<LiveWorkerRun>();
   /** Totals of the runs before this one, so counters never go back. */
   private earlierCounters: UdpCounters = NO_UDP_COUNTERS;
@@ -269,13 +260,25 @@ export class LiveWorkerHost implements UdpSource {
 
   /** Starts the worker. Name the inputs first, or change them at any time. */
   launch(): void {
-    this.supervisor ??= Effect.runFork(this.supervise());
+    if (this.supervisor) return;
+    this.unsubscribeRadio = this.options.radio?.subscribeWorkerChange(() => this.attachRadio()) ?? null;
+    this.supervisor = Effect.runFork(superviseWorker({
+      label: "LiveWorker",
+      stopTimeoutMs: STOP_TIMEOUT_MS,
+      start: () => this.startRun(),
+      ended: () => {
+        this.run = null;
+        this.nextRun = Promise.withResolvers();
+      },
+    }));
   }
 
   async shutDown(): Promise<void> {
     if (this.supervisor) await Effect.runPromise(Fiber.interrupt(this.supervisor));
     this.supervisor = null;
     this.run = null;
+    this.unsubscribeRadio?.();
+    this.unsubscribeRadio = null;
   }
 
   /** Repeat while games run: a source that failed to start is tried again. */
@@ -334,40 +337,25 @@ export class LiveWorkerHost implements UdpSource {
     this.run?.advertise(games.length > 0 || runningGameId !== null || performance.now() - this.lastUdpTelemetryAt < UDP_QUIET_MS);
   }
 
-  private supervise(): Effect.Effect<void> {
-    const startRun = Effect.sync(() => {
-      const createWorker = this.options.createWorker ?? createLiveWorker;
-      this.earlierCounters = this.counters;
-      this.counters = { ...this.counters, forzaRaceActive: false };
-      const run = new LiveWorkerRun(createWorker({
-        mainHttpPort: this.options.mainHttpPort ?? httpAccess.port,
-        authenticated: httpAccess.usesSessions,
-        activeExperimentId: getActiveExperiment(),
-        liveIssuesEnabled: liveIssuesEnabled(),
-        inputs: this.inputs,
-      }), (counters) => this.receiveCounters(counters));
-      this.run = run;
-      this.advertise();
-      this.nextRun.resolve(run);
-      return run;
-    });
-    const endRun = Effect.sync(() => {
-      this.run = null;
-      this.nextRun = Promise.withResolvers();
-    });
-    const runOnce = Effect.scoped(Effect.gen(function* () {
-      const run = yield* Effect.acquireRelease(startRun, stopRun);
-      yield* Effect.promise(() => run.exited);
-    })).pipe(Effect.ensuring(endRun));
-    return Effect.gen(function* () {
-      let delayMs = INITIAL_RESTART_DELAY_MS;
-      while (true) {
-        const startedAt = performance.now();
-        yield* runOnce;
-        if (performance.now() - startedAt > STABLE_RUN_MS) delayMs = INITIAL_RESTART_DELAY_MS;
-        yield* Effect.sleep(delayMs);
-        delayMs = Math.min(delayMs * 2, MAX_RESTART_DELAY_MS);
-      }
-    });
+  private attachRadio(): void {
+    this.run?.attachRadio(this.options.radio?.openLiveChannel() ?? null);
+  }
+
+  private startRun(): LiveWorkerRun {
+    const createWorker = this.options.createWorker ?? createLiveWorker;
+    this.earlierCounters = this.counters;
+    this.counters = { ...this.counters, forzaRaceActive: false };
+    const run = new LiveWorkerRun(createWorker({
+      mainHttpPort: this.options.mainHttpPort ?? httpAccess.port,
+      authenticated: httpAccess.usesSessions,
+      activeExperimentId: getActiveExperiment(),
+      liveIssuesEnabled: liveIssuesEnabled(),
+      inputs: this.inputs,
+    }), (counters) => this.receiveCounters(counters));
+    this.run = run;
+    this.attachRadio();
+    this.advertise();
+    this.nextRun.resolve(run);
+    return run;
   }
 }

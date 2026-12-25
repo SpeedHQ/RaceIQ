@@ -10,14 +10,13 @@ interface WebSocketLocation {
   hostname: string;
 }
 
-export function buildWebSocketUrl(location: WebSocketLocation, devTarget?: DevWebSocketTarget, radioSink = false): string {
-  const query = radioSink ? "?radio=1" : "";
+export function buildWebSocketUrl(location: WebSocketLocation, devTarget?: DevWebSocketTarget): string {
   if (devTarget) {
     const hostname = devTarget.hostname || location.hostname;
     const port = devTarget.port ? `:${devTarget.port}` : "";
-    return `${devTarget.protocol}//${hostname}${port}/ws${query}`;
+    return `${devTarget.protocol}//${hostname}${port}/ws`;
   }
 
   const protocol = location.protocol === "https:" ? "wss:" : "ws:";
-  return `${protocol}//${location.host}/ws${query}`;
+  return `${protocol}//${location.host}/ws`;
 }

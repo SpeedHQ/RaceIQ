@@ -15,11 +15,14 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri-plugin-updater = "2"
 tauri-plugin-notification = "2"
+cpal = "0.18.2"
+tungstenite = "0.30"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
+cpal = { version = "0.18.2", features = ["realtime"] }
 winreg = "0.55"
 
 [target.'cfg(target_os = "macos")'.dependencies]
