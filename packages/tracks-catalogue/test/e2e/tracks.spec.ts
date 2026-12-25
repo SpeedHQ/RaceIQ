@@ -296,7 +296,7 @@ test("AC EVO Eifel free roam opens an explorable road map", async ({ page }) => 
   const browserErrors = collectBrowserErrors(page);
   await stubEvoSceneFilesAvailable(page);
   // STUBBED DATA: the catalogue as the real backend returns it, except the Eifel card reports one saved run.
-  // The server-side count from real saved runs is covered by apps/backend/test/runtime/ac-evo-time-attack.test.ts.
+  // The server-side count from real saved runs is covered by apps/backend/test/integration/runtime/ac-evo-time-attack.test.ts.
   await page.route(/\/api\/tracks(\?.*)?$/, async (route) => {
     const response = await route.fetch();
     const tracks = (await response.json()) as { category?: string; lapCount?: number }[];
@@ -407,7 +407,7 @@ const TIME_ATTACK_API = "**/api/ac-evo/free-roam/eifel/routes/time-attack";
 
 /**
  * STUBBED DATA: contract-shaped runs for one real route. The route (name, gates, sectors) comes from the real
- * backend; only `laps` is replaced. The un-stubbed recording path is covered by apps/backend/test/runtime/ac-evo-time-attack.test.ts.
+ * backend; only `laps` is replaced. The un-stubbed recording path is covered by apps/backend/test/integration/runtime/ac-evo-time-attack.test.ts.
  */
 async function stubTimeAttackRuns(page: import("@playwright/test").Page, routeId: string, laps: TrackLap[]) {
   await page.route(`${TIME_ATTACK_API}/${routeId}`, async (route) => {

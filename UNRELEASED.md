@@ -19,6 +19,7 @@
 
 ### Fixes
 
+- Live telemetry no longer freezes for up to a second at the start of a session on a track and car you already have laps for.
 - RaceIQ no longer freezes for seconds while it works out line spread, setup evidence or corner coaching, and asking for the same result again is almost instant.
 - RaceIQ on Windows now waits for a previous session that is still closing and then opens, or says what is using the data folder.
 - Track maps and guides now use the official corner numbers for Bahrain, Interlagos, Monaco, Baku, Zandvoort, Fuji, Misano, Valencia, Nürburgring GP, Kyalami, Mount Panorama, Brands Hatch, Daytona and Lime Rock. Paul Ricard now counts 13 turns, without the Mistral chicane. Wrong corner names and left/right directions are fixed on many other circuits.
@@ -48,12 +49,19 @@
 - Running tests or a typecheck beside `bun run dev` no longer stalls the app's requests or reloads the page.
 - `bun run dev:tauri` now uses the worktree's `data/` directory instead of the installed app's, so worktrees no longer break each other's database.
 - The 342 client unit tests now run in CI; nine that had gone out of date are fixed.
+- A test's folder now decides its suite: `test/unit`, `test/integration` or `test/recording`. The `*-files.txt` lists and the `tooling` suite are gone, and `test:e2e:recordings` is now `test:recording`.
+- The Le Mans Ultimate and Automobilista 2 tests no longer run twice in CI.
 - The 40 recording test files now run on every push to `main`; four faulty tests are fixed.
 - `bun run test:shards` rejects test files and browser specs that no CI job would run.
 - Every CI run now ends with one `CI result` check that fails when any needed job failed, was cancelled or did not run.
+- Tests of six packages that CI never ran now run, and `bun run test:shards` rejects a package whose tests have no script.
 - Every push to `main` now also runs all browser tests, finishes even when a newer push arrives, and reports failures in one issue.
 - CI now runs each feature's browser tests separately, with its own server, database and named result, on about nine runners.
 - CI now runs integration tests on three runners, split by recorded file times.
+- The macOS and Windows desktop jobs now run on `main` only when the desktop app or its build inputs changed, as they already do on pull requests.
+- Integration tests in CI keep their temporary files in memory, so a slow runner disk no longer makes them time out.
+- In 25 packages, the folder a test is in now decides which suite runs it, so new tests there need no list entry.
+- Added a guide for choosing a test tier, and a ledger with the current suite, target tier and owner of every test file.
 - CI now runs the race strategy browser tests in three parallel parts, balanced by recorded time.
 - CI now records how long each browser test file takes, and a weekly workflow proposes updated times in a pull request.
 - Two race strategy browser tests that never opened a page now run as integration tests against a real server.
@@ -63,3 +71,5 @@
 - Unit tests now run before a push instead of before every commit, which makes a commit about a minute faster.
 - Tooling tests that check affected-test selection no longer fail only on pushes to main.
 - The slowest race strategy browser test now drives one lap per session instead of thirty, cutting it from about 100 seconds to under 20 with the same checks.
+- The settings browser tests and the Storybook snapshot check work again with the redesigned home and session pages.
+- Live telemetry worker tests no longer fail when the test machine has a slow disk or briefly stands still.

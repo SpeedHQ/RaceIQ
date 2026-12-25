@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { advanceHeading, buildTrackGeometry, createHeadingState, headingUpRotation, lapFractionMarker, proximityRadiusM, selectTrackOutline, trackMapSource, trackWindowTransform } from "../../../ui/lib/overlay-widgets/track-map";
-import { makeSchema } from "./helpers";
+import { makeSchema } from "../../support/overlay-widgets";
 
 const square = [{ x: 0, z: 0 }, { x: 100, z: 0 }, { x: 100, z: 100 }, { x: 0, z: 100 }];
 

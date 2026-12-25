@@ -34,11 +34,15 @@ test.describe("game overlays layout", () => {
   test.beforeAll(() => { original = settings.read(); });
   test.afterEach(() => settings.write(original));
 
-  test("server-only run asks for RaceIQ Desktop instead of showing overlay controls and the layout editor", async ({ page }) => {
+  test("server-only run explains that game overlays need RaceIQ Desktop and offers no overlay controls", async ({ page }) => {
+    await page.goto("/overlays/streaming", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("button", { name: "Copy URL" }).first()).toBeVisible({ timeout: 30_000 });
     const hostStatus = page.waitForResponse((response) => response.url().endsWith("/api/overlays/host"));
-    await page.goto("/overlays/game", { waitUntil: "domcontentloaded" });
+    await page.getByRole("link", { name: "Game overlay" }).click();
+    await expect(page).toHaveURL(/\/overlays\/game$/);
     expect(await (await hostStatus).json()).toMatchObject({ state: "unsupported" });
-    await expect(page.getByRole("heading", { name: "Install RaceIQ Desktop to use the game overlay" })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("heading", { name: "Install RaceIQ Desktop to use the game overlay" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open the release page" })).toHaveAttribute("href", "https://github.com/SpeedHQ/RaceIQ/releases/latest");
     await expect(page.getByRole("heading", { name: "Overlay layout", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Start overlays" })).toHaveCount(0);
   });

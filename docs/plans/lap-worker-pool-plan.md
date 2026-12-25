@@ -127,7 +127,7 @@ Task 2 blocks 3 to 8. Tasks 3 to 7 are independent once the protocol is agreed. 
 
 ## End-to-end validation
 
-Move and extend `apps/backend/test/driver-profile/lap-worker-pool.test.ts`. Use real workers, a temporary database and recorded fixtures. Only E1 and E2 use controllable workers, for exact ordering.
+Move and extend `apps/backend/test/integration/driver-profile/lap-worker-pool.test.ts`. Use real workers, a temporary database and recorded fixtures. Only E1 and E2 use controllable workers, for exact ordering.
 
 | ID | Scenario | Expected | Covers |
 |---|---|---|---|
