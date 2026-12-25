@@ -1,7 +1,7 @@
 {
   "wholeRecordingReplays": [
-    "apps/backend/test/integration/live-engineer/callout-baselines.test.ts",
-    "apps/backend/test/integration/live-engineer/multi-game-callouts-replay.test.ts",
+    "packages/live-engineer-replay-tests/test/integration/callout-baselines.test.ts",
+    "packages/live-engineer-replay-tests/test/integration/multi-game-callouts-replay.test.ts",
     "apps/backend/test/integration/session-capture/f1-rewind-live.test.ts"
   ],
   "seconds": {
@@ -43,10 +43,10 @@
     "apps/backend/test/integration/lap-analysis/lap-export-zip.test.ts": 0.8,
     "apps/backend/test/integration/lap-analysis/recap/dashboard-read.test.ts": 0.7,
     "packages/tooling-data/test/integration/lap-analysis/telemetry-replay-running-start.test.ts": 0.96,
-    "apps/backend/test/integration/live-engineer/callout-baselines.test.ts": 152.63,
-    "apps/backend/test/integration/live-engineer/moments.test.ts": 29.18,
-    "apps/backend/test/integration/live-engineer/multi-game-callouts-replay.test.ts": 137.83,
-    "apps/backend/test/integration/live-engineer/race-events-independence.test.ts": 11.11,
+    "packages/live-engineer-replay-tests/test/integration/callout-baselines.test.ts": 152.63,
+    "packages/live-engineer-replay-tests/test/integration/moments.test.ts": 29.18,
+    "packages/live-engineer-replay-tests/test/integration/multi-game-callouts-replay.test.ts": 137.83,
+    "packages/live-engineer-replay-tests/test/integration/race-events-independence.test.ts": 11.11,
     "apps/backend/test/integration/live-strategy/acc-fuel-scenarios.test.ts": 8.79,
     "apps/backend/test/integration/live-strategy/acc-opponent-replay.test.ts": 1.07,
     "apps/backend/test/integration/live-strategy/race-time-left-pipeline.test.ts": 1.02,
@@ -103,7 +103,7 @@
     "apps/backend/test/integration/session-capture/live-parser-evidence.test.ts": 0.73,
     "apps/backend/test/integration/session-capture/live-recovery.test.ts": 2.62,
     "apps/backend/test/integration/session-capture/live-source-epoch.test.ts": 0.65,
-    "apps/backend/test/integration/session-capture/live-source-reader.test.ts": 0.63,
+    "packages/backend-core/test/integration/session-capture/live-source-reader.test.ts": 0.63,
     "apps/backend/test/integration/session-capture/live-worker-catchup.test.ts": 1.51,
     "apps/backend/test/integration/session-capture/live-worker-close.test.ts": 0.76,
     "apps/backend/test/integration/session-capture/raw-binary-storage.test.ts": 18.41,

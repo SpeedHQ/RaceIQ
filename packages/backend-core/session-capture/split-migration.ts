@@ -3,9 +3,9 @@ import { stat } from "node:fs/promises";
 import { db, readDb } from "@raceiq/db"
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { liveCaptures, sessionCaptureSplitJobs, sessions } from "@raceiq/db/schema";
-import { enqueueSessionCaptureSplit, getQueuedSessionCaptureSplitJobs, type SessionCaptureSplitWork } from "@raceiq/backend-core/db/session-queries";
-import { isSparseCaptureFile } from "@raceiq/backend-core/session-capture/source-loader";
-import { getRecordingStorageActivity, waitForOpponentIndexStorageOperation } from "@raceiq/backend-core/session-capture/storage-activity";
+import { enqueueSessionCaptureSplit, getQueuedSessionCaptureSplitJobs, type SessionCaptureSplitWork } from "../db/session-queries";
+import { isSparseCaptureFile } from "./source-loader";
+import { getRecordingStorageActivity, waitForOpponentIndexStorageOperation } from "./storage-activity";
 
 type SplitMigrationStatus = "idle" | "running" | "success" | "partial" | "error";
 interface SplitMigrationProgress {

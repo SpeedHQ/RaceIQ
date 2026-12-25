@@ -94,11 +94,12 @@ async function runDbStartup(dataDir: string, importRecording = false, configureP
   return { code, output: `${stdout}\n${stderr}` };
 }
 
+const FIXTURE_PROFILE = "preserved driver";
 const fixtureTemplates = new Map<number, Promise<string>>();
 let fixtureTemplateDir: string | undefined;
 
-// Each migration version is built once, then copied per test and given its profile.
-async function createFixture(databasePath: string, profileName: string, throughVersion = Number.POSITIVE_INFINITY): Promise<void> {
+// Each migration version is built once, then copied per test.
+async function createFixture(databasePath: string, throughVersion = Number.POSITIVE_INFINITY): Promise<void> {
   let template = fixtureTemplates.get(throughVersion);
   if (!template) {
     fixtureTemplateDir ??= mkdtempSync(join(tmpdir(), "raceiq-database-path-templates-"));
@@ -107,6 +108,9 @@ async function createFixture(databasePath: string, profileName: string, throughV
     fixtureTemplates.set(throughVersion, template);
   }
   copyFileSync(await template, databasePath);
+}
+
+async function renameFixtureProfile(databasePath: string, profileName: string): Promise<void> {
   await runFixtureScript(databasePath, `
     await client.execute({ sql: "UPDATE profiles SET name = ?", args: [${JSON.stringify(profileName)}] });
   `);
@@ -120,7 +124,7 @@ async function buildFixture(databasePath: string, throughVersion: number): Promi
   await runFixtureScript(databasePath, `
     await bootstrap(client);
     await runMigrations(client, ${throughVersion});
-    await client.execute("INSERT INTO profiles (name) VALUES ('fixture profile')");
+    await client.execute({ sql: "INSERT INTO profiles (name) VALUES (?)", args: [${JSON.stringify(FIXTURE_PROFILE)}] });
     const columns = await client.execute("PRAGMA table_info(sessions)");
     const hasStringIdentities = !columns.rows.some((column) => column.name === "car_ordinal");
     await client.execute({
@@ -281,7 +285,7 @@ describe("production database path", () => {
       for (const password of ["abcdefgh", null]) {
         const dataDir = makeDataDir();
         const appPath = join(dataDir, "app.db");
-        await createFixture(appPath, "preserved driver", version === 68 ? 67 : 62);
+        await createFixture(appPath, version === 68 ? 67 : 62);
         const before = new Database(appPath);
         for (const sql of migrations.find((migration) => migration.name === "persist dashboard access and login sessions")!.sql) before.exec(sql);
         before.prepare("INSERT INTO schema_migrations (version, name) VALUES (?, ?)").run(version, "persist dashboard access and login sessions");
@@ -308,14 +312,14 @@ describe("production database path", () => {
         } finally {
           upgradedClient.close();
         }
-        expect(profileNames(appPath)).toEqual(["preserved driver"]);
+        expect(profileNames(appPath)).toEqual([FIXTURE_PROFILE]);
       }
     }
   }, 60_000);
   test("a colliding auth draft with a lost access row remains closed after merging main", async () => {
     const dataDir = makeDataDir();
     const appPath = join(dataDir, "app.db");
-    await createFixture(appPath, "preserved driver", 62);
+    await createFixture(appPath, 62);
     const before = new Database(appPath);
     before.prepare("INSERT INTO schema_migrations (version, name) VALUES (64, ?)").run("persist dashboard access and login sessions");
     before.close();
@@ -339,7 +343,7 @@ describe("production database path", () => {
       for (const artifact of databaseArtifacts(appPath)) rmSync(artifact, { force: true });
       // A pre-auth database must not silently replace the configured instance.
       const legacyPath = join(dataDir, "forza-telemetry.db");
-      await createFixture(legacyPath, "preserve legacy", 62);
+      await createFixture(legacyPath, 62);
       const legacyBefore = snapshotArtifacts(legacyPath);
       const result = await runDbStartup(dataDir);
       expect(result.code).toBe(1);
@@ -352,8 +356,7 @@ describe("production database path", () => {
   test("startup applies dashboard access after the unreleased bookmarks migration used version 63", async () => {
     const dataDir = makeDataDir();
     const appPath = join(dataDir, "app.db");
-    const sentinel = `bookmarks-profile-${crypto.randomUUID()}`;
-    await createFixture(appPath, sentinel, 62);
+    await createFixture(appPath, 62);
     const before = new Database(appPath);
     before.exec("CREATE TABLE live_bookmarks (id INTEGER PRIMARY KEY, note TEXT); INSERT INTO live_bookmarks VALUES (1, 'preserve me')");
     before.prepare("INSERT INTO schema_migrations (version, name) VALUES (63, ?)").run("persist live session bookmarks");
@@ -361,7 +364,7 @@ describe("production database path", () => {
 
     const result = await runDbStartup(dataDir);
     expect(result.code, result.output).toBe(0);
-    expect(profileNames(appPath)).toEqual([sentinel]);
+    expect(profileNames(appPath)).toEqual([FIXTURE_PROFILE]);
     const after = new Database(appPath, { readonly: true, fileMustExist: true });
     try {
       expect(after.prepare("SELECT mode FROM dashboard_access WHERE id = 1").get()).toHaveProperty("mode", "pending");
@@ -392,14 +395,13 @@ describe("production database path", () => {
     const appPath = join(dataDir, "app.db");
     const legacyPath = join(dataDir, "forza-telemetry.db");
     const testPath = join(dataDir, "test.db");
-    const sentinel = `legacy-profile-${crypto.randomUUID()}`;
-    await createFixture(legacyPath, sentinel);
+    await createFixture(legacyPath);
 
     const result = await runDbStartup(dataDir);
 
     expect(result.code, result.output).toBe(0);
     expect(result.output).toContain("[DB] Migrated legacy database");
-    expect(profileNames(appPath)).toEqual([sentinel]);
+    expect(profileNames(appPath)).toEqual([FIXTURE_PROFILE]);
     expectArtifactsAbsent(legacyPath);
     expectArtifactsAbsent(testPath);
   });
@@ -409,13 +411,12 @@ describe("production database path", () => {
     const appPath = join(dataDir, "app.db");
     const legacyPath = join(dataDir, "forza-telemetry.db");
     const testPath = join(dataDir, "test.db");
-    const sentinel = `app-profile-${crypto.randomUUID()}`;
-    await createFixture(appPath, sentinel);
+    await createFixture(appPath);
 
     const result = await runDbStartup(dataDir);
 
     expect(result.code, result.output).toBe(0);
-    expect(profileNames(appPath)).toEqual([sentinel]);
+    expect(profileNames(appPath)).toEqual([FIXTURE_PROFILE]);
     expectArtifactsAbsent(legacyPath);
     expectArtifactsAbsent(testPath);
   });
@@ -423,13 +424,12 @@ describe("production database path", () => {
     test("imports a recording after upgrading a v57 database during startup", async () => {
       const dataDir = makeDataDir();
       const appPath = join(dataDir, "app.db");
-      const sentinel = `upgrade-profile-${crypto.randomUUID()}`;
-      await createFixture(appPath, sentinel, 57);
+      await createFixture(appPath, 57);
 
       const result = await runDbStartup(dataDir, true);
 
       expect(result.code, result.output).toBe(0);
-      expect(profileNames(appPath)).toEqual([sentinel]);
+      expect(profileNames(appPath)).toEqual([FIXTURE_PROFILE]);
       expect(sessionOwnerships(appPath)).toEqual(["mine", "mine"]);
       expectImportedRecording(appPath);
     });
@@ -456,8 +456,9 @@ describe("production database path", () => {
     const appPath = join(dataDir, "app.db");
     const legacyPath = join(dataDir, "forza-telemetry.db");
     const testPath = join(dataDir, "test.db");
-    await createFixture(appPath, `app-profile-${crypto.randomUUID()}`);
-    await createFixture(legacyPath, `legacy-profile-${crypto.randomUUID()}`);
+    await createFixture(appPath);
+    await renameFixtureProfile(appPath, `app-profile-${crypto.randomUUID()}`);
+    await createFixture(legacyPath);
     const appBefore = snapshotArtifacts(appPath);
     const legacyBefore = snapshotArtifacts(legacyPath);
 

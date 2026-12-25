@@ -23,10 +23,12 @@ import { LMU_SCORING_INFO, LMU_SCORING_INFO_OFFSET, LMU_SESSION_EVENT_OFFSET } f
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { lapWorkerJobs } from "@raceiq/lap-replay/server/lap-worker-jobs";
 import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
-import type { OpponentSessionSummary } from "@raceiq/lap-replay-contracts";
+import type { OpponentLapCatalog, OpponentSemanticLapTelemetry, OpponentSessionSummary, SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
 import type { LmuCompetitor } from "@raceiq/shared/telemetry/lmu";
 import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
 import { replayRoutes } from "@raceiq/lap-replay/server";
+import { prepareSpectateLap } from "@raceiq/lap-replay/test-support/spectate-replay";
+import { estimatedRaceLineSegments } from "@raceiq/lap-replay/test-support/spectate-scene-runtime";
 import { alignLmuOpponentPositionTraces, buildLmuOpponentSemanticFrames } from "@raceiq/lap-replay/test-support/opponents";
 import { indexLmuOpponentLaps, readLmuOpponentCaptureFrames } from "@raceiq/backend-core/lap-analysis/lmu-opponent-laps";
 import { readLmuOpponentIndex } from "@raceiq/backend-core/lap-analysis/lmu-opponent-index";
@@ -561,6 +563,38 @@ describe("opponent route serialization", () => {
     await reconcileLmuOpponentIndexes({ awaitPreparation: true });
     const finalResponse = await replayRoutes.request(`/api/laps/${lapId}/opponent-laps`, { headers: { "X-Game-Id": "lmu" } });
     expect(await finalResponse.json()).toMatchObject({ indexState: "ready", sessions: body.sessions, laps: body.laps });
+  }, { timeout: 60_000 });
+  test("estimates only bounded race-line connectors for both sides of an imported comparison", async () => {
+    initGameAdapters();
+    registerServerGame(lmuServerAdapter);
+    const imported = await importSessionBin(makeLmuOpponentCapture({ raceLineBoundaryFixture: true }), "lmu", { notifyDriverProfile: false });
+    const sessionIds = [...new Set(imported.laps.map((lap) => lap.sessionId))];
+    try {
+      await reconcileLmuOpponentIndexes({ awaitPreparation: true });
+      const headers = { "X-Game-Id": "lmu" };
+      const lapId = imported.laps[0]!.lapId;
+      const catalogResponse = await replayRoutes.request(`/api/laps/${lapId}/opponent-laps`, { headers });
+      expect(catalogResponse.status).toBe(200);
+      const catalog = await catalogResponse.json() as OpponentLapCatalog;
+      const candidate = catalog.laps.find((lap) => lap.mode === "telemetry" && lap.coverage === "complete");
+      if (!candidate) throw new Error("No completed opponent interval spans the recorded boundary gaps");
+      const [playerResponse, opponentResponse] = await Promise.all([
+        replayRoutes.request(`/api/laps/${lapId}/semantic-telemetry`, { headers }),
+        replayRoutes.request(
+          `/api/laps/${lapId}/opponent-laps/${candidate.opponentLapId}/semantic-telemetry?sourceRevision=${catalog.sourceRevision}`,
+          { headers },
+        ),
+      ]);
+      expect(playerResponse.status, await playerResponse.clone().text()).toBe(200);
+      expect(opponentResponse.status, await opponentResponse.clone().text()).toBe(200);
+      const player = prepareSpectateLap(await playerResponse.json() as SemanticLapTelemetry, undefined, "a", { preserveLapDistance: true });
+      const opponent = prepareSpectateLap(await opponentResponse.json() as OpponentSemanticLapTelemetry, undefined, "b", { preserveLapDistance: true });
+      const coordinatesPerSegment = 6;
+      expect(estimatedRaceLineSegments(player.samples, false, player.maximumGapSeconds)).toHaveLength(2 * coordinatesPerSegment);
+      expect(estimatedRaceLineSegments(opponent.samples, true, opponent.maximumGapSeconds)).toHaveLength(2 * coordinatesPerSegment);
+    } finally {
+      await Promise.all(sessionIds.map(deleteSession));
+    }
   }, { timeout: 60_000 });
   // Removes the shared capture's opponents, so it must run last.
   test("imports native capture and returns completed/partial timing through HTTP", async () => {

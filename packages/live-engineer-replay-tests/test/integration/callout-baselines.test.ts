@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { ENGINEER_REPLAY_PRESETS, type LiveEngineerSessionReplayV1 } from "@raceiq/live-engineer-core/contracts/engineer-replay-contracts";
 import {
   BASELINE_DIR,
@@ -10,7 +11,9 @@ import {
   buildReplaySnapshots,
   replayFile,
   spokenFile,
-} from "../../../scripts/live-engineer/write-callout-baselines";
+} from "../../scripts/write-callout-baselines";
+
+initGameAdapters();
 
 const readBaseline = (name: string): unknown => JSON.parse(readFileSync(resolve(BASELINE_DIR, name), "utf8"));
 /** Whole recordings take minutes, so only CI replays them; moments.test.ts covers callouts locally. */

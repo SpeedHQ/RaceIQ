@@ -24,7 +24,7 @@ import {
 } from "@raceiq/live-engineer/server";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { isRadioEnabledForAnyGame } from "@raceiq/shared/racing/radio-callouts";
-import { readRecordedTelemetry } from "../session-capture/replay-packets";
+import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
 import { radioWorker } from "./radio";
 
 async function loadSession(gameId: GameId, sessionId: number) {

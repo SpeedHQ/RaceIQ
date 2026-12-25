@@ -9,7 +9,7 @@ apps/backend/test/integration/ai/tools/corner-coaching-reader.test.ts,integratio
 apps/backend/test/integration/ai/tools/driver-inputs.test.ts,integration,integration,core,@raceiq/backend,,Stores laps with driver inputs and reads them back through the database,,,
 apps/backend/test/integration/ai/tools/lap-analysis-diagnostics.test.ts,integration,integration,core,@raceiq/backend,,"Reads a failed analysis back from the diagnostics archive, which holds the log file and database statistics",,,
 apps/backend/test/integration/db/dashboard-queries.test.ts,integration,integration,core,@raceiq/backend,,The route and publication tests use the real database,,,
-apps/backend/test/integration/db/database-path.test.ts,integration,integration,core,@raceiq/db,,Starts seed processes against real database files,,,
+apps/backend/test/integration/db/database-path.test.ts,integration,integration,core,@raceiq/db,,Starts seed processes against real database files,shrink,A renamed or legacy database loses data,Same assertions; most renames run in the test process
 apps/backend/test/integration/db/session-event-identity.test.ts,integration,integration,core,@raceiq/backend,,Migrates and edits a real database file,,,
 apps/backend/test/integration/db/telemetry-version-identity.test.ts,integration,integration,core,@raceiq/backend,,Stamps version identity on real database rows,,,
 apps/backend/test/integration/driver-profile/backfill.test.ts,integration,integration,core,@raceiq/backend,,Backfills insights in the real database,,,
@@ -29,11 +29,7 @@ apps/backend/test/integration/imports/iracing-ibt.test.ts,integration,integratio
 apps/backend/test/integration/lap-analysis/corner-resolution.test.ts,integration,integration,core,@raceiq/backend,,The corner lookup tests use stored corners in the real database,,,
 apps/backend/test/integration/lap-analysis/lap-export-zip.test.ts,integration,integration,core,@raceiq/backend,,Builds export archives from temporary captures and database rows,,,
 apps/backend/test/integration/lap-analysis/recap/dashboard-read.test.ts,integration,integration,core,@raceiq/backend,,Reads recap laps from the real database,,,
-apps/backend/test/integration/live-engineer/callout-baselines.test.ts,integration,integration,core,@raceiq/backend,151,Replays recordings of six games and compares all callouts; stays in core because the recording lane does not run on pull requests,,,
-apps/backend/test/integration/live-engineer/moments.test.ts,integration,integration,core,@raceiq/backend,,Runs short moments of a recorded Evo race through the pipeline,,,
-apps/backend/test/integration/live-engineer/multi-game-callouts-replay.test.ts,integration,integration,core,@raceiq/backend,129,Replays iRacing and other recordings through the live pipeline; stays in core because the recording lane does not run on pull requests,,,
-apps/backend/test/integration/live-engineer/race-events-independence.test.ts,integration,integration,core,@raceiq/backend,,"Runs recorded moments twice, with and without engineer rules",,,
-apps/backend/test/integration/live-strategy/acc-fuel-scenarios.test.ts,integration,integration,core,@raceiq/live-engineer-core,,Reads a recorded ACC lap and changes its fuel and pit data,,,
+apps/backend/test/integration/live-strategy/acc-fuel-scenarios.test.ts,integration,integration,core,@raceiq/live-engineer-core,,Reads a recorded ACC lap and changes its fuel and pit data,shrink,Fuel use leads to the wrong pit call,Same assertions; the recording is parsed once
 apps/backend/test/integration/live-strategy/acc-opponent-replay.test.ts,integration,integration,core,@raceiq/backend,,Imports ACC broadcast captures into the database and replays opponents,,,
 apps/backend/test/integration/live-strategy/race-time-left-pipeline.test.ts,integration,integration,core,@raceiq/backend,,Runs a template packet from an Evo recording through the pipeline,,,
 apps/backend/test/integration/live-strategy/segment-carousel-pipeline.test.ts,integration,integration,core,@raceiq/backend,,Replays an F1 recording and checks live segment timing,merge,Live segments or input markers are not published,Same assertions; now holds input-markers-pipeline.test.ts
@@ -103,30 +99,29 @@ apps/backend/test/integration/session-capture/direct-capture-repair.test.ts,inte
 apps/backend/test/integration/session-capture/direct-recorder.test.ts,integration,integration,core,@raceiq/backend,,Writes capture bundles to disk and publishes database rows,,,
 apps/backend/test/integration/session-capture/direct-recording-ingress.test.ts,integration,integration,core,@raceiq/backend,,Sends recorded packets through the recorder with real timers and files,,,
 apps/backend/test/integration/session-capture/elapsed-duration.test.ts,integration,integration,core,@raceiq/backend,,Measures the duration of temporary capture segments,,,
-apps/backend/test/integration/session-capture/f1-rewind-live.test.ts,integration,integration,core,@raceiq/backend,,"Replays an F1 session with rewinds, live and from its saved capture; stays in core because the recording lane does not run on pull requests",,,
+apps/backend/test/integration/session-capture/f1-rewind-live.test.ts,integration,integration,core,@raceiq/backend,,"Replays an F1 session with rewinds, live and from its saved capture; stays in core because the recording lane does not run on pull requests",merge,"A rewind is missed, or a normal lap is marked as one",The uninterrupted-lap checks run on laps 1 and 3 of the flashback recording
 apps/backend/test/integration/session-capture/generic-sparse-recorder.test.ts,integration,integration,core,@raceiq/backend,,Writes sparse recordings from fixture sessions and reads them back,,,
 apps/backend/test/integration/session-capture/historical-reconciliation.test.ts,integration,integration,core,@raceiq/backend,,Reprocesses old captures stored in files and the database,,,
-apps/backend/test/integration/session-capture/lap-index-import.test.ts,integration,integration,core,@raceiq/backend,,Imports recordings of all games with two parsers and compares the laps,,,
+apps/backend/test/integration/session-capture/lap-index-import.test.ts,integration,integration,core,@raceiq/backend,,Imports recordings of all games with two parsers and compares the laps,shrink,The lap index differs from the full parser,Same assertions; the first frame is read once
 apps/backend/test/integration/session-capture/live-parser-evidence.test.ts,integration,integration,core,@raceiq/backend,,Decodes and re-reads recorded captures with a second parser,,,
 apps/backend/test/integration/session-capture/live-recovery.test.ts,integration,integration,core,@raceiq/backend,,Recovers live laps from capture files after a restart,,,
 apps/backend/test/integration/session-capture/live-source-epoch.test.ts,integration,integration,core,@raceiq/backend,,Queues recorded input in a temporary capture and checks its source epoch,,,
-apps/backend/test/integration/session-capture/live-source-reader.test.ts,integration,integration,core,@raceiq/backend,,Seeks in temporary sparse captures during catch-up,,,
 apps/backend/test/integration/session-capture/live-worker-catchup.test.ts,integration,integration,core,@raceiq/backend,,Runs the live worker on a recording until it catches up,,,
 apps/backend/test/integration/session-capture/live-worker-close.test.ts,integration,integration,core,@raceiq/backend,,Closes a live capture in a temporary folder that must stay empty,,,
-apps/backend/test/integration/session-capture/raw-binary-storage.test.ts,integration,integration,core,@raceiq/backend,,"Writes session files, stores their lap offsets and reprocesses them through the database",,,
+apps/backend/test/integration/session-capture/raw-binary-storage.test.ts,integration,integration,core,@raceiq/backend,,"Writes session files, stores their lap offsets and reprocesses them through the database",shrink,Reprocessing a long lap loses or duplicates it,"Same checks on the two laps of the capture, now with exact lap times"
 apps/backend/test/integration/session-capture/seed-splits.test.ts,integration,integration,core,@raceiq/backend,,Runs the seed lap splitter as a process on a recorded session,,,
 apps/backend/test/integration/session-capture/session-downsample-publication.test.ts,integration,integration,core,@raceiq/backend,,Publishes a downsampled capture and updates database rows,,,
 apps/backend/test/integration/session-capture/session-downsample-rewrite.test.ts,integration,integration,core,@raceiq/backend,,Rewrites captures at a lower rate and replays their laps,,,
 apps/backend/test/integration/session-capture/session-downsample-routes.test.ts,integration,integration,core,@raceiq/backend,,Calls the downsample routes on temporary captures and database rows,,,
 apps/backend/test/integration/session-capture/session-downsample.test.ts,integration,integration,core,@raceiq/backend,,Previews downsampling on temporary captures and database rows,,,
 apps/backend/test/integration/session-capture/session-recorder.test.ts,integration,integration,core,@raceiq/backend,,Writes recorded packets to dump files and reads them back,,,
-apps/backend/test/integration/session-capture/single-pass-replay.test.ts,integration,integration,core,@raceiq/backend,,Repairs stale captures in one read and counts frames and database writes,,,
+apps/backend/test/integration/session-capture/single-pass-replay.test.ts,integration,integration,core,@raceiq/backend,,Repairs stale captures in one read and counts frames and database writes,shrink,"A stale replay loses notes or IDs, or scans twice",Same assertions; each fixture is converted once
 apps/backend/test/integration/setups/ac-evo/carsetup-file-io.test.ts,integration,integration,core,@raceiq/backend,,Resolves setup files in a temporary game folder with mock.module,,,
 apps/backend/test/integration/setups/engineer/setup-artifact-ownership.test.ts,integration,integration,core,@raceiq/backend,,Saves setups to temporary folders and database rows,,,
 apps/backend/test/integration/setups/engineer/setup-engineer-apply-guard.test.ts,integration,integration,core,@raceiq/backend,,"Applies setup changes to experiments in the database, with mock.module for one reader",,,
-apps/backend/test/integration/telemetry/bin-fixture-detection.test.ts,integration,integration,core,@raceiq/backend,,Replays 14 stored recordings through the parser,,,
+apps/backend/test/integration/telemetry/bin-fixture-detection.test.ts,integration,integration,core,@raceiq/backend,,Replays 14 stored recordings through the parser,shrink,A legacy recording is accepted as an upload,Same assertions; only the first bytes are decompressed for the header check
 apps/backend/test/integration/telemetry/live-pipeline-capture-prefix.test.ts,integration,integration,core,@raceiq/backend,,"Rotates sessions in the live pipeline, which queues the closed capture through the real database",,,
-apps/backend/test/integration/telemetry/lmu-live-chain.test.ts,integration,integration,core,@raceiq/backend,,Runs a recorded LMU grid through live flags and radar,,,
+apps/backend/test/integration/telemetry/lmu-live-chain.test.ts,integration,integration,core,@raceiq/backend,,Runs a recorded LMU grid through live flags and radar,shrink,"A flag, cut or risk is lost between shared memory and callout",Same assertions; the first frame is decoded once
 apps/backend/test/integration/telemetry/pipeline-live-issues.test.ts,integration,integration,core,@raceiq/backend,,"Sends built packets through the live pipeline, which reads stored laps from the real database",,,
 apps/backend/test/integration/telemetry/world-frame.test.ts,integration,integration,core,@raceiq/backend,,Reads recordings of several games and checks the world axes,,,
 apps/backend/test/integration/tooling/dev-model-routes.test.ts,integration,integration,core,@raceiq/backend,,Reads and serves a 66 MB model file through development routes,,,
@@ -145,7 +140,7 @@ apps/backend/test/recording/classification-migration.test.ts,recording,integrati
 apps/backend/test/recording/dashboard-write-coordination.test.ts,recording,integration,recording,@raceiq/backend,,Races dashboard writes between real processes on seeded databases,,,
 apps/backend/test/recording/database-upgrade.test.ts,recording,integration,recording,@raceiq/backend,,Upgrades release databases with a real server and seeded recordings,,,
 apps/backend/test/recording/games/shared/semantic-replay-native.test.ts,recording,integration,recording,@raceiq/backend,,Imports native recordings into the database and replays every frame,,,
-apps/backend/test/recording/lap-analysis/lap-export-import-roundtrip.test.ts,recording,integration,recording,@raceiq/backend,,"Exports and imports real recordings through files, processes and the database",,,
+apps/backend/test/recording/lap-analysis/lap-export-import-roundtrip.test.ts,recording,integration,recording,@raceiq/backend,,"Exports and imports real recordings through files, processes and the database",shrink,An exported lap or its metadata changes on import,Same assertions; 27 imports become 10
 apps/backend/test/recording/live-strategy/f1-2025-session-sectors.test.ts,recording,integration,recording,@raceiq/backend,,Replays a whole F1 session and checks its lap times,,,
 apps/backend/test/recording/motec-import.test.ts,recording,integration,recording,@raceiq/backend,,Imports a real MoTeC recording through the database and replays its laps,,,
 apps/backend/test/recording/udp-recording.test.ts,recording,integration,recording,@raceiq/backend,,Sends recorded packets over UDP to a real server and reads the dump,,,
@@ -275,10 +270,10 @@ apps/e2e/tests/seeded/chats/list-states.spec.ts,spec,integration,browser,raceiq-
 apps/e2e/tests/seeded/chats/saved-workspace.spec.ts,spec,integration,browser,raceiq-e2e,,Reopens saved chats from the browser,,,
 apps/e2e/tests/seeded/chats/streamed-setup.spec.ts,spec,integration,browser,raceiq-e2e,,Sends a setup chat prompt and reads the streamed answer in a browser,,,
 apps/e2e/tests/seeded/compare/ai-panel-design.spec.ts,spec,integration,browser,raceiq-e2e,,Compares panel sizes and styles in a browser,,,
-apps/e2e/tests/seeded/compare/base-flow.spec.ts,spec,integration,browser,raceiq-e2e,,Compares two laps with a bookmarked cursor in a browser; source of smoke scenario 6,,,
+apps/e2e/tests/seeded/compare/base-flow.spec.ts,spec,integration,browser,raceiq-e2e,,Compares two laps with a bookmarked cursor in a browser; source of smoke scenario 6,merge,"Lap selection, swap or reload shows the wrong laps",The swap and reload checks moved to interactions.spec.ts
 apps/e2e/tests/seeded/compare/channels.spec.ts,spec,integration,browser,raceiq-e2e,,Checks comparison channels and tab order in a browser,,,
-apps/e2e/tests/seeded/compare/chart-zoom.spec.ts,spec,integration,browser,raceiq-e2e,,Zooms comparison charts with a real pointer,,,
-apps/e2e/tests/seeded/compare/game-cases.spec.ts,spec,integration,browser,raceiq-e2e,,Compares seeded pairs of each game in a browser,,,
+apps/e2e/tests/seeded/compare/chart-zoom.spec.ts,spec,integration,browser,raceiq-e2e,,Zooms comparison charts with a real pointer,shrink,"Zoom, step back or markers change the wrong range",Same limits with fewer polls; the click check reuses the marker zoom
+apps/e2e/tests/seeded/compare/game-cases.spec.ts,spec,integration,browser,raceiq-e2e,,Compares seeded pairs of each game in a browser,shrink,Comparison does not open for one game,"Forza is covered by lap-replay spectate.spec.ts, which opens the same view"
 apps/e2e/tests/seeded/compare/interactions.spec.ts,spec,integration,browser,raceiq-e2e,,Moves the comparison cursor in a browser,,,
 apps/e2e/tests/seeded/compare/stale-report.spec.ts,spec,integration,browser,raceiq-e2e,,Shows a stale comparison report in a browser,,,
 apps/e2e/tests/seeded/dash/catalogue.spec.ts,spec,integration,browser,raceiq-e2e,,Selects dashboards in the browser catalogue,,,
@@ -300,7 +295,7 @@ apps/e2e/tests/seeded/live/driver-risk.spec.ts,spec,integration,browser,raceiq-e
 apps/e2e/tests/seeded/live/lap-pace.spec.ts,spec,integration,browser,raceiq-e2e,,Shows the lap pace panel in a browser,,,
 apps/e2e/tests/seeded/raw/ac-evo.spec.ts,spec,integration,browser,raceiq-e2e,,Opens the raw Evo page tabs in a browser,,,
 apps/e2e/tests/seeded/raw/catalog.spec.ts,spec,integration,browser,raceiq-e2e,,Compares raw telemetry rows with the catalog in a browser,,,
-apps/e2e/tests/seeded/routes/health.spec.ts,spec,integration,browser,raceiq-e2e,,Opens every route in a browser; smoke scenario 9 checks only the game home pages,,,
+apps/e2e/tests/seeded/routes/health.spec.ts,spec,integration,browser,raceiq-e2e,,Opens every route in a browser; smoke scenario 9 checks only the game home pages,merge,A page crashes or overflows on a direct load,"Landing, dashboards, cars and driver pages run the same check in their own specs"
 apps/e2e/tests/setup/seeded-startup.spec.ts,spec,integration,browser,raceiq-e2e,,Setup step that finishes LMU indexing before seeded browser specs; not a check of a page,,,
 apps/e2e/tests/smoke/first-run.spec.ts,spec,smoke,,raceiq-e2e,,Smoke scenario 1: a new driver finishes the wizard on the compiled app,,,
 apps/e2e/tests/smoke/journey.spec.ts,spec,smoke,,raceiq-e2e,,Smoke scenarios 3 to 9 in order on one compiled server,,,
@@ -395,13 +390,14 @@ packages/backend-core/test/integration/runtime/diagnostic-log-store.test.ts,inte
 packages/backend-core/test/integration/session-capture/classification-status.test.ts,integration,integration,core,@raceiq/backend-core,,Runs the classification status in a process with its own database,,,
 packages/backend-core/test/integration/session-capture/kunos-sparse-recorder.test.ts,integration,integration,core,@raceiq/backend-core,,Writes sparse Kunos session files and restores their frames,,,
 packages/backend-core/test/integration/session-capture/live-capture-boundaries.test.ts,integration,integration,core,@raceiq/backend-core,,Publishes live laps to the database from temporary captures,,,
+packages/backend-core/test/integration/session-capture/live-source-reader.test.ts,integration,integration,core,@raceiq/backend-core,,Seeks in temporary sparse captures during catch-up,,,
 packages/backend-core/test/integration/session-capture/session-cleanup.test.ts,integration,integration,core,@raceiq/backend-core,,Deletes temporary captures and database rows by age and size,,,
 packages/backend-core/test/integration/session-capture/session-compressor.test.ts,integration,integration,core,@raceiq/backend-core,,Compresses temporary session files and updates database rows,,,
 packages/backend-core/test/integration/session-capture/source-loader-stream.test.ts,integration,integration,core,@raceiq/backend-core,,Reads damaged and valid capture bundles from temporary folders,,,
 packages/backend-core/test/integration/setups/tuning/community-tunes-sync.test.ts,integration,integration,core,@raceiq/backend-core,,Replaces community tunes in the real database,,,
 packages/backend-core/test/integration/telemetry/dynamic-sector-persistence.test.ts,integration,integration,core,@raceiq/backend-core,,Writes six sector times to the database and reads them back,,,
 packages/backend-core/test/integration/telemetry/line-spread-cache.test.ts,integration,integration,core,@raceiq/backend-core,,Stores and evicts cached line spreads in the database,,,
-packages/backend-core/test/integration/telemetry/pipeline-lifecycle.test.ts,integration,integration,core,@raceiq/backend-core,,Starts an idle pipeline in a process with an empty data folder,,,
+packages/backend-core/test/integration/telemetry/pipeline-lifecycle.test.ts,integration,integration,core,@raceiq/backend-core,,Starts an idle pipeline in a process with an empty data folder,shrink,The idle maintenance tick crashes without the app's features,Same assertions; the timer runs every 20 ms and the test now proves that a tick ran
 packages/backend-core/test/integration/tracks/discovered-cars.test.ts,integration,integration,core,@raceiq/backend-core,,Registers cars in the real database,,,
 packages/backend-core/test/integration/tracks/discovered-tracks.test.ts,integration,integration,core,@raceiq/backend-core,,Registers tracks in the real database,,,
 packages/backend-core/test/unit/archive/bounded-unzip.test.ts,unit,unit,,@raceiq/backend-core,,Unzips in-memory archives within size limits,,,
@@ -550,7 +546,7 @@ packages/game-acc/test/recording/acc-2026-04-12T21-16-07-841Z.test.ts,recording,
 packages/game-acc/test/recording/acc-2026-04-12T21-44-38-899Z.test.ts,recording,integration,recording,@raceiq/game-acc,,Detects the outlap in a whole recorded ACC session,,,
 packages/game-acc/test/recording/acc-lap-estimation.test.ts,recording,integration,recording,@raceiq/game-acc,,Estimates lap times from recorded ACC sessions,,,
 packages/game-acc/test/recording/catalog/telemetry-catalog-acc-e2e.test.ts,recording,integration,recording,@raceiq/game-acc,,Resolves the telemetry catalog against a recorded ACC session,,,
-packages/game-acc/test/recording/lap-analysis/lap-detector-ac-recordings.test.ts,recording,integration,recording,@raceiq/game-acc,,Reads two ACC recordings through the parser and lap detector,,,
+packages/game-acc/test/recording/lap-analysis/lap-detector-ac-recordings.test.ts,recording,integration,recording,@raceiq/game-acc,,Reads two ACC recordings through the parser and lap detector,merge,ACC laps are not detected,The dropped case asserted more than 0 laps; acc-2026-04-10T02-59-28-972Z.test.ts asserts exactly 5 on the same file
 packages/game-acc/test/unit/acc-broadcast-capture.test.ts,unit,unit,,@raceiq/game-acc,,Encodes broadcast records in memory without a socket,,,
 packages/game-acc/test/unit/acc-broadcast-client.test.ts,unit,unit,,@raceiq/game-acc,,Runs the client against an in-memory socket with fake timers,,,
 packages/game-acc/test/unit/acc-broadcast-protocol.test.ts,unit,unit,,@raceiq/game-acc,,Encodes and decodes broadcast messages in memory,,,
@@ -560,7 +556,7 @@ packages/game-acc/test/unit/acc-parser.test.ts,unit,unit,,@raceiq/game-acc,,The 
 packages/game-acc/test/unit/acc-session-lifecycle.test.ts,unit,unit,,@raceiq/game-acc,,The status processor tests are pure,,,
 packages/game-acc/test/unit/tracks/acc-boundaries.test.ts,unit,unit,,@raceiq/game-acc,,Checks ACC track edges from bundled map files,,,
 packages/game-ams2/test/integration/dump.test.ts,integration,integration,core,@raceiq/game-ams2-tests,,Writes AMS2 dump files and reads them back,,,
-packages/game-ams2/test/recording/recordings.test.ts,recording,integration,recording,@raceiq/game-ams2-tests,,Replays recorded AMS2 sessions through the lap detector,,,
+packages/game-ams2/test/recording/recordings.test.ts,recording,integration,recording,@raceiq/game-ams2-tests,,Replays recorded AMS2 sessions through the lap detector,shrink,AMS2 qualifying laps are detected wrongly,Same assertions; both qualifying tests share one replay
 packages/game-ams2/test/unit/ams2-boundaries.test.ts,unit,unit,,@raceiq/game-ams2-tests,,Checks AMS2 track edges from bundled files,,,
 packages/game-ams2/test/unit/ams2.test.ts,unit,unit,,@raceiq/game-ams2-tests,,Parses built AMS2 memory pages,,,
 packages/game-catalogs/test/unit/lap-analysis/lap-insight-time-loss.test.ts,unit,unit,,@raceiq/game-catalogs,,Computes time loss from generated packets,,,
@@ -609,7 +605,7 @@ packages/game-iracing/test/unit/tracks/iracing-sector-layout.test.ts,unit,unit,,
 packages/game-iracing/test/unit/tracks/model/iracing-track-map.test.ts,unit,unit,,@raceiq/game-iracing,,Parses iRacing SVG maps from strings and bundled files,,,
 packages/game-kunos/test/unit/buffered-memory-reader.test.ts,unit,unit,,@raceiq/game-kunos,,Reads memory pages from a fake source,,,
 packages/game-lmu/test/e2e/browser/compare/lmu-opponent-cold-load.spec.ts,spec,integration,browser,@raceiq/game-lmu-tests,,Loads LMU opponents in a browser on an empty index,,,
-packages/game-lmu/test/e2e/browser/compare/lmu-opponents.spec.ts,spec,integration,browser,@raceiq/game-lmu-tests,192,Compares LMU opponents in the browser replay views,,,
+packages/game-lmu/test/e2e/browser/compare/lmu-opponents.spec.ts,spec,integration,browser,@raceiq/game-lmu-tests,192,Compares LMU opponents in the browser replay views,merge,Opponent replay or comparison breaks in the browser,"Phone-width tests keep seek, telemetry panel, compare and keyboard use; the rest runs at desktop width; connector limits in opponent-routes.test.ts"
 packages/game-lmu/test/e2e/browser/compare/sessions-opponent-cold-load.spec.ts,spec,integration,browser,@raceiq/game-lmu-tests,,Opens LMU opponents from the session list in a browser on an empty index,,,
 packages/game-lmu/test/e2e/browser/settings/lmu-opponent-removal.spec.ts,spec,integration,browser,@raceiq/game-lmu-tests,,Removes LMU opponents through the browser dialog,,,
 packages/game-lmu/test/e2e/browser/settings/lmu-recording-policy.spec.ts,spec,integration,browser,@raceiq/game-lmu-tests,,Changes the opponent recording setting in a browser,,,
@@ -621,7 +617,7 @@ packages/game-lmu/test/integration/backend/integration/opponent-index-recording-
 packages/game-lmu/test/integration/e2e/backend/db/lmu-session-identity.test.ts,integration,integration,core,@raceiq/game-lmu-tests,,Stores and reprocesses LMU sessions in the database,,,
 packages/game-lmu/test/integration/e2e/backend/duckdb-import-security.test.ts,integration,integration,core,@raceiq/game-lmu-tests,,Opens DuckDB files with restricted access,,,
 packages/game-lmu/test/integration/e2e/backend/imports/lmu-duckdb.test.ts,integration,integration,core,@raceiq/game-lmu-tests,,Reads uploaded DuckDB files from a temporary folder,,,
-packages/game-lmu/test/integration/e2e/backend/integration/opponent-routes.test.ts,integration,integration,core,@raceiq/game-lmu-tests,,"The route and index tests use the database, files and processes",shrink,Opponent routes return the wrong car or a stale index,Same assertions; four read-only tests share one import
+packages/game-lmu/test/integration/e2e/backend/integration/opponent-routes.test.ts,integration,integration,core,@raceiq/game-lmu-tests,,"The route and index tests use the database, files and processes",shrink,"Opponent routes return the wrong car, a stale index or unbounded connector lines",Same assertions; four read-only tests share one import; holds the connector test moved from lmu-opponents.spec.ts
 packages/game-lmu/test/integration/e2e/backend/integration/replay-routes.test.ts,integration,integration,core,@raceiq/game-lmu-tests,,Replays stored LMU laps through the database,,,
 packages/game-lmu/test/integration/e2e/backend/lap-analysis/lmu-export-import-roundtrip.test.ts,integration,integration,core,@raceiq/game-lmu-tests,,Exports and imports LMU recordings through files and the database,shrink,An exported lap loses samples or opponents,Same assertions; two generated captures last 25 s instead of 39 s
 packages/game-lmu/test/integration/e2e/backend/lap-analysis/lmu-opponent-native-v2.test.ts,integration,integration,core,@raceiq/game-lmu-tests,,Reads a recorded LMU grid from a sparse capture file,,,
@@ -762,6 +758,10 @@ packages/live-engineer-core/test/unit/race-events/timing-opponent-triggers.test.
 packages/live-engineer-core/test/unit/risk-level.test.ts,unit,unit,,@raceiq/live-engineer-core,,Computes driver risk levels from counts,,,
 packages/live-engineer-core/test/unit/spotter-observer.test.ts,unit,unit,,@raceiq/live-engineer-core,,Observes nearby cars on in-memory frames,,,
 packages/live-engineer-core/test/unit/spotter-pipeline.test.ts,unit,unit,,@raceiq/live-engineer-core,,Runs spotter callouts on in-memory frames,,,
+packages/live-engineer-replay-tests/test/integration/callout-baselines.test.ts,integration,integration,core,@raceiq/live-engineer-replay-tests,151,Replays recordings of six games and compares all callouts; stays in core because the recording lane does not run on pull requests,keep,A trigger or the spoken stream drifts over a whole session,
+packages/live-engineer-replay-tests/test/integration/moments.test.ts,integration,integration,core,@raceiq/live-engineer-replay-tests,,Runs short moments of a recorded Evo race through the pipeline,shrink,A false or missing call on real AC Evo moments,Same assertions; each moment is replayed once
+packages/live-engineer-replay-tests/test/integration/multi-game-callouts-replay.test.ts,integration,integration,core,@raceiq/live-engineer-replay-tests,129,Replays iRacing and other recordings through the live pipeline; stays in core because the recording lane does not run on pull requests,shrink,"A lap is called twice or with the wrong number, or radar sides are swapped",Same assertions; unchanged replays are shared
+packages/live-engineer-replay-tests/test/integration/race-events-independence.test.ts,integration,integration,core,@raceiq/live-engineer-replay-tests,,"Runs recorded moments twice, with and without engineer rules",shrink,Callout policy leaks into race events,Same assertions; packets are parsed once per test
 packages/live-engineer/test/integration/server/engine.test.ts,integration,integration,core,@raceiq/live-engineer,,Downloads an engine from a local server and installs it,,,
 packages/live-engineer/test/integration/server/tts-routes.test.ts,integration,integration,core,@raceiq/live-engineer,,Runs speech requests with cache files and real timers,,,
 packages/live-engineer/test/integration/server/voice-pack.test.ts,integration,integration,core,@raceiq/live-engineer,,Downloads a voice pack from a local server and installs it,,,
@@ -899,7 +899,7 @@ packages/settings/test/integration/settings-routes.test.ts,integration,integrati
 packages/settings/test/unit/launch-on-login-control.test.tsx,unit,unit,,@raceiq/settings,,Renders startup controls to static markup,,,
 packages/settings/test/unit/recommended-model.test.ts,unit,unit,,@raceiq/settings,,Finds the recommended model in a list,,,
 packages/setups/test/e2e/catalogue.spec.ts,spec,integration,browser,@raceiq/setups,,Filters setup catalogues in a browser,,,
-packages/setups/test/e2e/deletion.spec.ts,spec,integration,browser,@raceiq/setups,,Deletes setups through the browser dialog,,,
+packages/setups/test/e2e/deletion.spec.ts,spec,integration,browser,@raceiq/setups,,Deletes setups through the browser dialog,shrink,Deleting a setup loses laps or hides the linked-lap warning,The dialog is shared; the other game's server rules are in tune-deletion-guard.test.ts
 packages/setups/test/e2e/disposable-lifecycle.spec.ts,spec,integration,browser,@raceiq/setups,,Creates and restores experiments in a browser,,,
 packages/setups/test/e2e/f1-lifecycle.spec.ts,spec,integration,browser,@raceiq/setups,,Runs a whole F1 experiment in a browser,,,
 packages/setups/test/integration/tune-deletion-guard.test.ts,integration,integration,core,@raceiq/setups,,Deletes linked and unlinked setups through the route in the real database,,,
@@ -992,7 +992,7 @@ packages/tooling/test/selection/unit/update-e2e-timings.test.ts,unit,unit,,@race
 packages/tooling/test/unit/macos-desktop-workflow.test.ts,unit,unit,,@raceiq/tooling,,Reads the order of steps in the desktop workflow file,,,
 packages/tooling/test/unit/theme-contract.test.ts,unit,unit,,@raceiq/tooling,,Reads theme files and compares their tokens,,,
 packages/tracks-catalogue/test/e2e/track-racing-line.spec.ts,spec,integration,browser,@raceiq/tracks-catalogue,,Switches the racing line on the browser track page,,,
-packages/tracks-catalogue/test/e2e/tracks.spec.ts,spec,integration,browser,@raceiq/tracks-catalogue,,Searches tracks and opens their laps in a browser,,,
+packages/tracks-catalogue/test/e2e/tracks.spec.ts,spec,integration,browser,@raceiq/tracks-catalogue,,Searches tracks and opens their laps in a browser,merge,"Track pages, lap filters or compare selection break","F1 and AC Evo skip the 3D round trip, covered by f1-car.spec.ts and evo-car.spec.ts; class column checks share one page load"
 packages/tracks-catalogue/test/integration/iracing-calibration.test.ts,integration,integration,core,@raceiq/tracks-catalogue,,The persistence tests write a temporary folder,,,
 packages/tracks-catalogue/test/integration/tracks/model/ac-evo-free-roam-catalog.test.ts,integration,integration,core,@raceiq/tracks-catalogue,,Lists free-roam maps from bundled files and database rows,,,
 packages/tracks-catalogue/test/integration/tracks/model/iracing-projection.test.ts,integration,unit,,@raceiq/tracks-catalogue,,Projects an iRacing map onto the calibration that the real database holds,,,

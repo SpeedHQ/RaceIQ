@@ -36,6 +36,7 @@ const RELEASE_ERA_SPECIFIERS = [
   ["packages/db/init.ts", '"@raceiq/db/init"', '"@raceiq/db"'],
   ["packages/db", '"@raceiq/db"', '"@raceiq/backend-core/db/index"'],
   ["packages/db", '"@raceiq/db/schema"', '"@raceiq/backend-core/db/schema"'],
+  ["packages/backend-core/session-capture/split-manager.ts", '"@raceiq/backend-core/session-capture/split-manager"', '"../../src/session-capture/split-manager"'],
   ["packages/test-support", '"@raceiq/test-support/data/seed-db-options"', '"@raceiq/tooling-data/data/seed-db-options"'],
 ] as const;
 
@@ -218,7 +219,8 @@ export async function createSourceUpgradeHarness(): Promise<SourceUpgradeHarness
     },
     async preparePreviousSeed() {
       if (phase !== "previous") throw new Error(`preparePreviousSeed invalid in phase ${phase}`);
-      if (!existsSync(join(checkoutDir, "apps/backend/src/session-capture/split-manager.ts"))) {
+      const splitManagerPaths = ["packages/backend-core/session-capture/split-manager.ts", "apps/backend/src/session-capture/split-manager.ts"];
+      if (!splitManagerPaths.some((path) => existsSync(join(checkoutDir, path)))) {
         throw new Error(`${previousTag} does not support pre-split upgrade fixtures`);
       }
       const manifest: unknown = JSON.parse(readFileSync(join(checkoutDir, "package.json"), "utf8"));

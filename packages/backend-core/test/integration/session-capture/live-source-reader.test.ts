@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { decompressIfGzipSync, iterateSessionCaptureRecords, type SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
-import { LiveCanonicalSourceReader } from "../../../src/session-capture/live-source-reader";
+import { LiveCanonicalSourceReader } from "@raceiq/backend-core/session-capture/live-source-reader";
 
 async function recording() {
   const root = await mkdtemp(join(tmpdir(), "raceiq-live-source-reader-"));

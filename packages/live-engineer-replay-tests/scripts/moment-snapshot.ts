@@ -10,9 +10,9 @@ import { ProximityRadar, isProximityMuted, semanticFrameTimeMs } from "@raceiq/l
 import { RaceEventDetector } from "@raceiq/live-engineer-core/race-events/detector";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
-import { readRecordedTelemetry } from "../../src/session-capture/replay-packets";
+import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
 
-export const MOMENT_DIR = resolve(import.meta.dir, "../../test/live-engineer/moments");
+export const MOMENT_DIR = resolve(import.meta.dir, "../../../apps/backend/test/live-engineer/moments");
 
 export interface MomentSlice { file: string; sha256: string; source: string; byteStart: number; byteEnd: number }
 export interface MomentIndex { game: "ac-evo"; session: string; startMs: number; slices: MomentSlice[] }

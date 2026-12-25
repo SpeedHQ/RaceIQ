@@ -1,6 +1,6 @@
 /**
  * Cuts the few seconds around a Race Engineer problem out of a recorded session, byte for byte:
- * bun apps/backend/scripts/live-engineer/capture-moment.ts <session dir> <name> <from-to seconds> [<from-to> ...]
+ * bun packages/live-engineer-replay-tests/scripts/capture-moment.ts <session dir> <name> <from-to seconds> [<from-to> ...]
  * Slices belong in SpeedHQ/raceiq-fixtures; see packages/test-fixtures/README.md#remote-fixtures.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

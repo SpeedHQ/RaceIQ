@@ -7,8 +7,8 @@ import { ProximityRadar, semanticFrameTimeMs } from "@raceiq/live-engineer-core/
 import { RaceEventDetector } from "@raceiq/live-engineer-core/race-events/detector";
 import { policyFor } from "@raceiq/live-engineer-core/race-engineer/policy";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
-import { initServerGameAdapters } from "../../../src/games/init";
-import { readRecordedTelemetry } from "../../../src/session-capture/replay-packets";
+import { initServerGameAdapters } from "@raceiq/game-servers";
+import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
 
 initGameAdapters();
 initServerGameAdapters();
@@ -35,7 +35,14 @@ const recorded = (game: GameId, file: string): readonly TelemetryPacket[] => {
   return packets;
 };
 
-function replay(game: GameId, packets: readonly TelemetryPacket[], mutate?: (packet: TelemetryPacket, index: number) => void) {
+const copyTopLevel = (packet: TelemetryPacket): TelemetryPacket => ({ ...packet });
+
+function replay(
+  game: GameId,
+  packets: readonly TelemetryPacket[],
+  mutate?: (packet: TelemetryPacket, index: number) => void,
+  copy: (packet: TelemetryPacket) => TelemetryPacket = structuredClone,
+) {
   const projector = new LiveTelemetryProjector();
   const gaps = new GapTrendTracker();
   const radar = new ProximityRadar();
@@ -45,7 +52,7 @@ function replay(game: GameId, packets: readonly TelemetryPacket[], mutate?: (pac
   const events: Spoken[] = [];
   const radarFrames: { packet: TelemetryPacket; left: number; right: number; state: string; cars: string[] }[] = [];
   packets.forEach((source, index) => {
-    const packet = mutate ? structuredClone(source) : source;
+    const packet = mutate ? copy(source) : source;
     mutate?.(packet, index);
     const { radarFrame, semanticFrame } = projector.project({ packet, receivedAtMs: packet.TimestampMS });
     const frame = radarFrame ?? semanticFrame;
@@ -63,6 +70,15 @@ function replay(game: GameId, packets: readonly TelemetryPacket[], mutate?: (pac
   });
   return { spoken, events, radarFrames };
 }
+
+const unmutatedReplays = new Map<string, ReturnType<typeof replay>>();
+const replayRecorded = (game: GameId, file: string): ReturnType<typeof replay> => {
+  const cached = unmutatedReplays.get(file);
+  if (cached) return cached;
+  const result = replay(game, recorded(game, file));
+  unmutatedReplays.set(file, result);
+  return result;
+};
 
 const keys = (rows: readonly Spoken[], key: string): Spoken[] => rows.filter((row) => row.key === key);
 
@@ -151,7 +167,7 @@ const fullRecording = test.skipIf(!process.env.CI);
 
 describe("completed laps through the live pipeline", () => {
   fullRecording("lmu: an invalid lap gets its measured time while pit laps stay silent", () => {
-    const { events } = replay("lmu", recorded("lmu", LMU_INVALID));
+    const { events } = replayRecorded("lmu", LMU_INVALID);
     const laps = keys(events, "lap-completed").map(({ payload }) => [payload.lap, Number((payload.time as number).toFixed(1)), payload.invalid]);
     expect(laps).toEqual([[5, 95.5, true], [6, 85.2, undefined]]);
   }, 120_000);
@@ -165,7 +181,9 @@ describe("completed laps through the live pipeline", () => {
           const before = packets[index - 1];
           return before && packet.LapNumber > before.LapNumber ? [before.LapNumber + offset] : [];
         });
-        const { events } = replay(game, packets, lastLap === undefined ? undefined : (packet) => { packet.LastLap = lastLap; });
+        const { events } = lastLap === undefined
+          ? replayRecorded(game, file)
+          : replay(game, packets, (packet) => { packet.LastLap = lastLap; }, copyTopLevel);
         expect(completed.length).toBeGreaterThan(1);
         const called = keys(events, "lap-completed");
         const laps = called.map((call) => call.payload.lap as number);
@@ -180,8 +198,10 @@ describe("completed laps through the live pipeline", () => {
 describe("mid-lap callouts through the live pipeline", () => {
   for (const [game, file] of [["ac-evo", AC_EVO], ["lmu", LMU], ["f1-2025", F1], ["iracing", IRACING]] as const) {
     fullRecording(`${game}: pace is compared with the previous clean lap at most once per lap`, () => {
-      const mutate = game === "ac-evo" ? (packet: TelemetryPacket) => { packet.acc!.isValidLap = true; } : undefined;
-      const calls = keys(replay(game, recorded(game, file), mutate).events, "pace-update");
+      const { events } = game === "ac-evo"
+        ? replay(game, recorded(game, file), (packet) => { packet.acc!.isValidLap = true; })
+        : replayRecorded(game, file);
+      const calls = keys(events, "pace-update");
       const laps = calls.map((call) => call.payload.lap);
       expect(laps.length).toBeGreaterThan(0);
       expect(new Set(laps).size).toBe(laps.length);
@@ -190,7 +210,7 @@ describe("mid-lap callouts through the live pipeline", () => {
   }
 
   fullRecording("ac-evo: laps with track-limit invalidations still get a pace call", () => {
-    const laps = keys(replay("ac-evo", recorded("ac-evo", AC_EVO)).events, "pace-update").map((call) => call.payload.lap);
+    const laps = keys(replayRecorded("ac-evo", AC_EVO).events, "pace-update").map((call) => call.payload.lap);
     expect(laps.length).toBeGreaterThan(0);
     expect(new Set(laps).size).toBe(laps.length);
   }, 120_000);
@@ -199,7 +219,7 @@ describe("mid-lap callouts through the live pipeline", () => {
     const { events } = replay("ac-evo", recorded("ac-evo", AC_EVO), (packet) => {
       packet.TireTempFL = packet.TireTempFR = packet.TireTempRL = packet.TireTempRR = 120;
       for (const wheel of ["FL", "FR", "RL", "RR"] as const) packet[`TireCarcassTemp${wheel}`] = 120;
-    });
+    }, copyTopLevel);
     expect(keys(events, "tyres-hot")).toHaveLength(1);
   }, 120_000);
 
@@ -217,8 +237,11 @@ describe("mid-lap callouts through the live pipeline", () => {
 
 describe("F1 opponents through the live pipeline", () => {
   const window = () => recorded("f1-2025", F1).slice(1000, 3000);
+  let unmutatedWindow: ReturnType<typeof replay> | undefined;
   const carsSeen = (mutate?: (packet: TelemetryPacket) => void) => {
-    const { radarFrames } = replay("f1-2025", window(), mutate);
+    const { radarFrames } = mutate
+      ? replay("f1-2025", window(), mutate)
+      : (unmutatedWindow ??= replay("f1-2025", window()));
     return { live: radarFrames.filter((frame) => frame.state === "live").length, ids: new Set(radarFrames.flatMap((frame) => frame.cars)) };
   };
 
@@ -257,7 +280,7 @@ describe("F1 recording through the live pipeline", () => {
       if (Math.hypot(c.PositionX - a.PositionX, c.PositionZ - a.PositionZ) < 50) handedness += Math.sign(cross * b.Steer);
     }
     const rightSign = Math.sign(handedness);
-    const { radarFrames } = replay("f1-2025", packets);
+    const { radarFrames } = replayRecorded("f1-2025", F1);
     let agree = 0;
     let disagree = 0;
     radarFrames.forEach((frame, index) => {

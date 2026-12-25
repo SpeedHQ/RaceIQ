@@ -23,7 +23,7 @@ import { lapWorkerJobs } from "@raceiq/lap-replay/server/lap-worker-jobs";
 import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import { lapRoutes } from "../../../src/routes/laps/index";
 import { getRecordingFixture } from "@raceiq/test-support/recordings/fixtures";
-import { runSessionCaptureSplitQueueOnce } from "../../../src/session-capture/split-manager";
+import { runSessionCaptureSplitQueueOnce } from "@raceiq/backend-core/session-capture/split-manager";
 import { buildLapsZip, importLapsZip } from "../../../src/laps/archive";
 import { importSessionFrames } from "@raceiq/backend-core/session-capture/import-pipeline";
 import { SESSION_SEGMENT_BOUNDARY, type SessionImportFrame } from "@raceiq/capture-formats/session/framing";

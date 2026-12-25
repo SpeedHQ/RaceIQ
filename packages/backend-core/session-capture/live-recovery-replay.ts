@@ -1,21 +1,21 @@
 import { randomUUID } from "node:crypto";
 import type { FileHandle } from "node:fs/promises";
 import { open } from "node:fs/promises";
-import { createLiveCaptureWorker } from "./live-worker-factory";
+import type { Worker } from "node:worker_threads";
 import { Schema } from "effect";
 import { and, asc, eq, gte, gt, isNull, lte, notExists, or, sql } from "drizzle-orm";
 import {
   LiveMemberReadyMessageSchema, LiveReplayAckSchema, LiveArchiveMemberSchema,
 } from "@raceiq/capture-splitting";
 import type { GameId, LiveParserPlan } from "@raceiq/capture-splitting";
-import { GameIdSchema } from "@raceiq/shared/games/ids";
+import { GameIdSchema, type GameId as SharedGameId } from "@raceiq/shared/games/ids";
 import type { SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
 import { encodeParserBootstrapFrame, encodeSegmentContextEndFrame, encodeSegmentContextFrame, iterateSessionCaptureRecordsAsync } from "@raceiq/capture-formats/session/framing";
 import { db, readDb } from "@raceiq/db"
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { liveCaptures, liveCaptureJournal, liveCaptureMembers, laps, sessions } from "@raceiq/db/schema";
-import { commitLiveCaptureMember, persistLiveCaptureProgress, type LiveCaptureIdentity, type LiveMemberVerification } from "@raceiq/backend-core/db/live-capture-queries";
-import { sealLiveCaptureMetadata } from "@raceiq/backend-core/session-capture/live-seal";
+import { commitLiveCaptureMember, persistLiveCaptureProgress, type LiveCaptureIdentity, type LiveMemberVerification } from "../db/live-capture-queries";
+import { sealLiveCaptureMetadata } from "./live-seal";
 import { findReplayCheckpoint, MAX_CHECKPOINT_FRAMES, readSourceRange } from "./live-source-reader";
 
 const REPLAY_BATCH_BYTES = 1024 * 1024;
@@ -60,7 +60,10 @@ function toReplayRecord(record: SessionCaptureRecord, sequence: number): ReplayR
 }
 
 /** Replay durable journaled windows and bounded source suffix. Called by backend runtime registration. */
-export async function replayLiveCaptureTail(captureEpoch: string): Promise<void> {
+export async function replayLiveCaptureTail(
+  captureEpoch: string,
+  createLiveCaptureWorker: (gameId: SharedGameId) => Worker,
+): Promise<void> {
   const row = await readDb.select({ capture: liveCaptures, gameId: sessions.gameId }).from(liveCaptures)
     .innerJoin(sessions, eq(sessions.id, liveCaptures.sessionId)).where(eq(liveCaptures.captureEpoch, captureEpoch)).get();
   if (!row || row.capture.status !== "recovering") throw new Error("Live capture is not eligible for restart replay");

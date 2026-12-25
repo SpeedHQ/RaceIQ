@@ -3,13 +3,14 @@ import { resolve } from "node:path";
 import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
 import { ENGINEER_REPLAY_PRESETS, type LiveEngineerSessionReplayV1 } from "@raceiq/live-engineer-core/contracts/engineer-replay-contracts";
 import { createLiveEngineerReplayRoutes } from "@raceiq/live-engineer/server";
-import { readRecordedTelemetry } from "../../src/session-capture/replay-packets";
-import { initServerGameAdapters } from "../../src/games/init";
+import { registerRaceStrategyFeature } from "@raceiq/race-strategy-core/server";
+import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
+import { initServerGameAdapters } from "@raceiq/game-servers";
 import { resolveTrackBoundaryReference } from "@raceiq/backend-core/lap-analysis/insights";
 import { RACE_EVENT_DETECTORS, capabilities, evaluateRaceEngineerAvailability, gameRequirements, type RaceEventDetectorDescriptor } from "@raceiq/live-engineer-core/race-events/detector";
 
-const REPO_ROOT = resolve(import.meta.dir, "../../../..");
-export const BASELINE_DIR = resolve(import.meta.dir, "../../test/live-engineer/callout-baselines");
+const REPO_ROOT = resolve(import.meta.dir, "../../..");
+export const BASELINE_DIR = resolve(import.meta.dir, "../test/callout-baselines");
 export const CAPABILITIES_FILE = "capabilities.json";
 export const replayFile = (presetId: string) => `replay-${presetId}.json`;
 /** Written once from the original recording and never regenerated: list intended new calls in callout-baselines.test.ts. */
@@ -106,6 +107,7 @@ function serializeReplay(snapshot: unknown): string {
 }
 
 async function main(): Promise<void> {
+  registerRaceStrategyFeature();
   mkdirSync(BASELINE_DIR, { recursive: true });
   writeFileSync(resolve(BASELINE_DIR, CAPABILITIES_FILE), serializeCapabilities(buildCapabilitySnapshot()));
   for (const preset of ENGINEER_REPLAY_PRESETS) {

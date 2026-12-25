@@ -13,6 +13,8 @@ Owns RaceIQ raw-session persistence: length-prefixed frame recording, gzip stora
 - `classification-migration.ts` owns durable historical inventory, processing versions, revision-bound status/list/retry operations, and recording outcomes. `classification-migration-worker.ts` streams each recording through the shared parser/detector and updates matched lap metadata without replacing rows.
 - `identity.ts` hashes decompressed capture content so raw and gzip storage represent the same input.
 - `compressor.ts`, `cleanup.ts`, and `session-downsample.ts` coordinate post-capture maintenance. The Effect-owned scheduler orders compression, optional downsampling, deletion, and file cleanup; see the [scheduled recording maintenance guide](../../../docs/contributing/scheduled-recording-maintenance.md).
+- `split-manager.ts` drains queued split jobs through `split-runner.ts` and `split-windows.ts`; `split-migration.ts` owns startup split consent and status.
+- `live-recovery.ts` reconciles interrupted live captures. `live-recovery-replay.ts` replays their durable tail with a worker factory supplied by the host, and `live-source-reader.ts` reads bounded batches from the canonical source. Game codecs and the worker entry stay in `apps/backend/src/session-capture`.
 
 ## Boundaries and invariants
 

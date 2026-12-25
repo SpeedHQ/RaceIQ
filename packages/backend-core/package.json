@@ -127,7 +127,13 @@
     "./tunes/community-sync": "./tunes/community-sync.ts",
     "./runtime/test-preload": "./runtime/test-preload.ts",
     "./games/running-game": "./games/running-game.ts",
-    "./games/host-ports": "./games/host-ports.ts"
+    "./games/host-ports": "./games/host-ports.ts",
+    "./session-capture/split-manager": "./session-capture/split-manager.ts",
+    "./session-capture/split-migration": "./session-capture/split-migration.ts",
+    "./session-capture/split-runner": "./session-capture/split-runner.ts",
+    "./session-capture/split-windows": "./session-capture/split-windows.ts",
+    "./session-capture/live-source-reader": "./session-capture/live-source-reader.ts",
+    "./session-capture/live-recovery-replay": "./session-capture/live-recovery-replay.ts"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",

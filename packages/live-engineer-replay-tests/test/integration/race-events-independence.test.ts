@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { runLiveEngineerSessionReplay } from "@raceiq/live-engineer-core/live-engineer-replay";
 import { RaceEnginePolicy, policyFor } from "@raceiq/live-engineer-core/race-engineer/policy";
-import { initServerGameAdapters } from "../../../src/games/init";
-import { momentPackets } from "../../../scripts/live-engineer/moment-snapshot";
+import { initServerGameAdapters } from "@raceiq/game-servers";
+import { momentPackets } from "../../scripts/moment-snapshot";
 
 initGameAdapters();
 initServerGameAdapters();
@@ -15,8 +15,7 @@ const silencedPolicy: typeof policyFor = (game, spotterTiming) => {
   return policy;
 };
 
-const triggerRows = (name: string, policyFactory?: typeof policyFor) => {
-  const packets = momentPackets(name);
+const triggerRows = (packets: ReturnType<typeof momentPackets>, policyFactory?: typeof policyFor) => {
   const replay = runLiveEngineerSessionReplay({
     session: { id: 0, gameId: "ac-evo", trackId: packets[0]?.trackId, carId: packets[0]?.carId },
     packets,
@@ -31,9 +30,10 @@ const triggerRows = (name: string, policyFactory?: typeof policyFor) => {
 describe("race events are independent of the Race Engineer policy", () => {
   for (const name of ["crash-ahead", "closing-on-car-ahead", "race-finish", "fuel-to-finish"]) {
     test(`${name}: silencing every rule leaves the race-event stream unchanged`, () => {
-      const speaking = triggerRows(name);
+      const packets = momentPackets(name);
+      const speaking = triggerRows(packets);
       expect(speaking.length).toBeGreaterThan(0);
-      expect(triggerRows(name, silencedPolicy)).toEqual(speaking);
+      expect(triggerRows(packets, silencedPolicy)).toEqual(speaking);
     });
   }
 });

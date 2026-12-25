@@ -2,9 +2,9 @@ import type { PublishedManifest, WorkerMessage } from "@raceiq/capture-splitting
 import { mkdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { resolveRecordingGameDirectory } from "@raceiq/runtime-config/recording-directory";
-import { getQueuedSessionCaptureSplitJobs, claimSessionCaptureSplitJob, setSessionCaptureSplitStagingPath, updateSessionCaptureSplitProgress, failSessionCaptureSplitJob, publishSessionCaptureSplit, validateSessionCaptureSplitRevision, type SessionCaptureSplitWork } from "@raceiq/backend-core/db/session-queries";
-import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
-import { beginRecordingStorageImport, getRecordingStorageActivity } from "@raceiq/backend-core/session-capture/storage-activity";
+import { getQueuedSessionCaptureSplitJobs, claimSessionCaptureSplitJob, setSessionCaptureSplitStagingPath, updateSessionCaptureSplitProgress, failSessionCaptureSplitJob, publishSessionCaptureSplit, validateSessionCaptureSplitRevision, type SessionCaptureSplitWork } from "../db/session-queries";
+import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
+import { beginRecordingStorageImport, getRecordingStorageActivity } from "./storage-activity";
 import { shouldHoldStartupSplitMigration } from "./split-migration";
 import { runSessionCaptureSplit } from "./split-runner";
 

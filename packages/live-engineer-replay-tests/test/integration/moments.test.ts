@@ -1,18 +1,26 @@
 import { describe, expect, test } from "bun:test";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { initServerGameAdapters } from "../../../src/games/init";
-import { replayMoment, type MomentCallout } from "../../../scripts/live-engineer/moment-snapshot";
-import expectedCallouts from "../../live-engineer/moment-callouts.json";
+import { initServerGameAdapters } from "@raceiq/game-servers";
+import { replayMoment as replayRecordedMoment, type MomentCallout } from "../../scripts/moment-snapshot";
+import expectedCallouts from "../moment-callouts.json";
 
 initGameAdapters();
 initServerGameAdapters();
 
+const replayed = new Map<string, readonly MomentCallout[]>();
+const replayMoment = (name: string): readonly MomentCallout[] => {
+  const cached = replayed.get(name);
+  if (cached) return cached;
+  const callouts = replayRecordedMoment(name);
+  replayed.set(name, callouts);
+  return callouts;
+};
 const only = (name: string, prefix: string): MomentCallout[] => replayMoment(name).filter((callout) => callout.key.startsWith(prefix));
 const textsOf = (name: string, prefix: string): string[] => only(name, prefix).map((callout) => callout.text);
 const keysOf = (name: string): string[] => replayMoment(name).map((callout) => callout.key);
 const carWarnings = (name: string): string[] => keysOf(name).filter((key) => key.startsWith("hazard-") || key.startsWith("incident-"));
 
-/** Unmodified slices of recorded sessions, checked against their hash; see scripts/live-engineer/capture-moment.ts to add one. */
+/** Unmodified slices of recorded sessions, checked against their hash; see scripts/capture-moment.ts to add one. */
 describe("Race Engineer on moments from real AC Evo sessions", () => {
   test("cars whose position updates pause are not called stopped or crashed", () => {
     expect(carWarnings("paused-position-updates")).toEqual([]);

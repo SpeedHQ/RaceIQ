@@ -1,6 +1,6 @@
 import { runSplitWorker, type WorkerMessage, type Progress } from "@raceiq/capture-splitting";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
-import type { SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
+import type { SessionCaptureSource } from "./source-loader";
 import { prepareLapWindowsForSplit, type DetectedLapWindow } from "./split-windows";
 
 type SplitProgressMessage = Extract<WorkerMessage, { type: "progress" }>;
