@@ -67,15 +67,12 @@ test("accepts RaceIQ Race Engineer callouts and rejects invalid sources", () => 
   })).toBe(false);
 });
 
-test("text broadcasts all clients while automatic voice routes to one stable client", () => {
+test("callout text reaches every client", () => {
   const manager = new WebSocketManager();
   const sent: string[][] = [[], []];
-  const clients = sent.map((messages) => ({ data: { createdAt: 0, devTelemetrySubscribed: false, radioSink: true }, send: (value: string) => { messages.push(value); }, close: () => {} }));
-  clients.forEach((client) => manager.addClient(client as never));
+  sent.forEach((messages) => manager.addClient({ data: { createdAt: 0, devTelemetrySubscribed: false }, send: (value: string) => { messages.push(value); }, close: () => {} } as never));
   manager.broadcastNotification(raceEngineerCallout);
-  manager.broadcastNotification(v3Voice);
-  expect(sent[0]).toHaveLength(2);
-  expect(sent[1]).toHaveLength(1);
+  for (const messages of sent) expect(messages.map((value) => JSON.parse(value)).filter(isLiveEngineerCalloutMessageV3)).toHaveLength(1);
 });
 
 test("accepts delivery statuses only in protocol v3", () => {

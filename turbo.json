@@ -444,7 +444,8 @@
         "$TURBO_ROOT$/bun.lock",
         "$TURBO_ROOT$/packages/tooling/dev/paraglide-build.ts",
         "$TURBO_ROOT$/packages/tooling/dev/paraglide-cache.ts",
-        "$TURBO_ROOT$/packages/tooling/dev/paraglide-declarations.ts"
+        "$TURBO_ROOT$/packages/tooling/dev/paraglide-declarations.ts",
+        "$TURBO_ROOT$/packages/tooling/dev/paraglide-paths.ts"
       ],
       "outputs": [
         "src/paraglide/**",
