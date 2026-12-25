@@ -107,6 +107,17 @@ export async function getLapStats(gameId?: GameId): Promise<LapStats> {
  * Optionally filter by profileId.
  */
 
+type FreeRoamRunRow = { runMap?: string | null; runRouteId?: string | null; runSplitsMs?: string | null };
+
+function resolveFreeRoamRun({ runMap, runRouteId, runSplitsMs }: FreeRoamRunRow) {
+  const found = runMap != null && runRouteId != null ? findAcEvoFreeRoamRoute(runMap, runRouteId) : undefined;
+  if (!found) return undefined;
+  // Stored JSON written by insertTimeAttackRun.
+  const checkpointsMs: (number | null)[] = JSON.parse(runSplitsMs!);
+  const meta: FreeRoamRunMeta = { kind: found.kind, map: runMap!, routeId: runRouteId!, routeName: found.route.name, checkpointsMs };
+  return { route: found.route, meta };
+}
+
 export async function getLaps(gameId?: GameId, limit: number = 200, sessionId?: number): Promise<LapMeta[]> {
   const query = readDb.select({
     id: laps.id,
@@ -168,14 +179,11 @@ export async function getLaps(gameId?: GameId, limit: number = 200, sessionId?: 
 
   return (await withLapProcessingMetadata(rows)).map(({ runMap, runRouteId, runSplitsMs, ...row }) => {
     const lap = toLapMeta(row);
-    const found = runMap != null && runRouteId != null ? findAcEvoFreeRoamRoute(runMap, runRouteId) : undefined;
-    if (!found) return lap;
-    // Stored JSON written by insertTimeAttackRun.
-    const checkpointsMs: (number | null)[] = JSON.parse(runSplitsMs!);
-    const freeRoamRun: FreeRoamRunMeta = { kind: found.kind, map: runMap!, routeId: runRouteId!, routeName: found.route.name, checkpointsMs };
+    const run = resolveFreeRoamRun({ runMap, runRouteId, runSplitsMs });
+    if (!run) return lap;
     // Route sectors run checkpoint to checkpoint, so time them from the splits like the route's Runs page.
-    const sectorTimes = runSectorTimes(found.route, checkpointsMs, Math.round(lap.lapTime * 1000));
-    return { ...lap, freeRoamRun, sectorTimes: sectorTimes.length ? sectorTimes : lap.sectorTimes };
+    const sectorTimes = runSectorTimes(run.route, run.meta.checkpointsMs, Math.round(lap.lapTime * 1000));
+    return { ...lap, freeRoamRun: run.meta, sectorTimes: sectorTimes.length ? sectorTimes : lap.sectorTimes };
   });
 }
 
@@ -328,7 +336,7 @@ export async function getLapSummariesByTrack(trackId: string, gameId?: GameId): 
     }));
 }
 
-type LapMetadataRow = {
+type LapMetadataRow = FreeRoamRunRow & {
   id: number;
   sessionId: number;
   lapNumber: number;
@@ -383,10 +391,12 @@ async function getLapMetadataRow(id: number): Promise<LapMetadataRow | undefined
     sectorTimes: laps.sectorTimes, catalogVersion: laps.catalogVersion, catalogHash: laps.catalogHash,
     catalogSchemaVersion: laps.catalogSchemaVersion, parserVersion: laps.parserVersion,
     resolverVersion: laps.resolverVersion, derivationVersion: laps.derivationVersion,
+    runMap: timeAttackRuns.map, runRouteId: timeAttackRuns.routeId, runSplitsMs: timeAttackRuns.splitsMs,
     standaloneCaptureReady: sql<boolean>`(${sessions.captureLayoutVersion} IS NULL AND ${sessions.rawFile} IS NOT NULL AND substr(${sessions.rawFile}, -13) <> 'manifest.json' AND ${laps.rawByteOffset} IS NOT NULL AND ${laps.rawFrameCount} > 0) OR (${sessions.captureLayoutVersion} = 1 AND ${sessions.captureManifestFile} IS NOT NULL AND ${laps.captureChunkId} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 2 AND ${sessions.captureManifestFile} IS NOT NULL AND ${sessions.captureArchiveFile} IS NOT NULL AND ${laps.captureChunkId} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 3 AND ${laps.captureChunkId} IS NOT NULL AND EXISTS (SELECT 1 FROM live_capture_members m JOIN live_captures c ON c.capture_epoch = m.capture_epoch WHERE m.lap_id = ${laps.id} AND c.session_id = ${sessions.id} AND json_extract(m.descriptor, '$.id') = ${laps.captureChunkId}))`,
   })
     .from(laps).innerJoin(sessions, eq(laps.sessionId, sessions.id)).leftJoin(tunes, eq(laps.tuneId, tunes.id))
     .leftJoin(sessionCaptureSplitJobs, eq(sessionCaptureSplitJobs.sessionId, sessions.id))
+    .leftJoin(timeAttackRuns, eq(timeAttackRuns.lapId, laps.id))
     .where(eq(laps.id, id)).get();
 }
 
@@ -526,7 +536,7 @@ export async function getLapById(
   return parseError ? { ...result, parseError } : result;
 }
 
-type LapResultRow = {
+type LapResultRow = FreeRoamRunRow & {
   invalidReason?: string | null;
   processing: ProcessingMetadata;
   id: number;
@@ -595,6 +605,7 @@ function buildLapResult(
     parserVersion: row.parserVersion ?? undefined,
     resolverVersion: row.resolverVersion ?? undefined,
     derivationVersion: row.derivationVersion ?? undefined,
+    freeRoamRun: resolveFreeRoamRun(row)?.meta,
     telemetry,
   };
 }
