@@ -61,7 +61,7 @@ const camApply = `;globalThis.__camApply = (rt, side) => {
     const at = (s, off = 0) => { let i = along.findIndex(q => q >= s); if (i < 1) i = 1; const p = line[i - 1], q = line[i], n = along[i] - along[i - 1] || 1e-9, k = (s - along[i - 1]) / n, dx = (q.x - p.x) / n, dz = (q.z - p.z) / n, h = Math.max(0, Math.min(1, (s - b.s) / ((a.s - b.s) || 1))); return screen(p.x + (q.x - p.x) * k + dz * off, cars[1].y + (cars[0].y - cars[1].y) * h + 0.04, p.z + (q.z - p.z) * k - dx * off); };
     const marks = [...Array(Math.floor(d) + 1).keys(), d];
     self.__tape = { d, tape: marks.map(m => at(b.s + way * m)), ticks: marks.slice(1, -1).map(m => { const w = m % 5 ? 0.35 : 0.8; return [...at(b.s + way * m, -w), ...at(b.s + way * m, w)]; }),
-      gates: [a, b].map(c => { const l = c.off - 1.15, r = c.off + 1.15; return [[-5, Math.max(-5, l)], [Math.min(5, r), 5]].map(([p, q]) => [...at(c.s, p), ...at(c.s, q)]); }),
+      gates: [a, b].map(c => { const l = c.off - 1.15, r = c.off + 1.15; const lo = Math.min(-1.6, l), hi = Math.max(1.6, r); return [[lo, Math.max(lo, l)], [Math.min(hi, r), hi]].map(([p, q]) => [...at(c.s, p), ...at(c.s, q)]); }),
       tags: cars.map(q => screen(q.x, q.y + 1.75, q.z)) };
   }
 };\n`;

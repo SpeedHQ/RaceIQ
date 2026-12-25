@@ -79,7 +79,7 @@ Times sit on the 0.51 s beat.
 | 19 | 54.06–57.12 | **Race Engineer illustration.** Voice: “Caution right side, four hundred metres.” | Flat illustration | Race Engineer. Live in your ear. | The call puts us on track |
 | 20 | 57.12–64.26 | **The race.** Longest shot in the film. Proximity radar first, then nine more overlays around the edges | Bolted to the car just above the halo, facing forward | Now go race. | Road ahead, page opens |
 | 21 | 64.26–74.97 | **The burst.** Sessions 2.55 s, home 1.02, tracks 1.53, pace 2.04, driver 1.02, track outlines 1.53, cars 1.02 | One move per page, all in the same direction | Every session, analysed. / All your racing in one place. / Every track you drive. / See yourself getting faster. / Know your driving. / Every track. / Every car. | Dissolves, then car photo to 3D car |
-| 22 | 74.97–79.56 | **Four extremes:** kerb-level pass, straight down, fly-past, head-on into the lens | 1.02, 1.02, 1.02, 1.53 s | Every lap, in 3D. | The car fills the lens |
+| 22 | 74.97–79.56 | **Three extremes:** kerb-level pass, straight down, then up off the car until the whole circuit shows | 1.02, 1.02, 2.55 s. The last one is the opening dive in reverse | Every lap, in 3D. | The circuit lines become the logo strokes |
 | 23 | 79.56–84.66 | **End card.** Tire trails form the RaceIQ logo. Windows, Apple and Linux icons | Still | The complete sim racing companion. / Free. Open source. No account. / getraceiq.com | |
 
 Dropped from the last cut: the "Every lap teaches the next." illustration, which repeated the track outlines.
