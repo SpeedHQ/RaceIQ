@@ -1,7 +1,10 @@
-import { useRef, useEffect } from "react";
+import { useRef, useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { PitEstimate } from "@raceiq/race-strategy/ui";
 import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
+import { useVisibleExperimentRun } from "../hooks/useExperimentPanel";
+import { experimentRunNeedsAction } from "../lib/experiment-run";
+import { ExperimentPanel } from "./ExperimentPanel";
 import { useOverlayData } from "../hooks/useOverlayData";
 import type { CanvasRect } from "../lib/overlay-canvas";
 import type { OverlayConfig } from "../lib/streaming-config";
@@ -30,6 +33,11 @@ function FuelCalculatorTab({ unit }: { unit: OverlayConfig["unit"] }) {
 export function OverlayMenu({ rect, dpr, unit, onClose }: { rect: CanvasRect; dpr: number; unit: OverlayConfig["unit"]; onClose: () => void }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const racePlanner = useFeatureFlag("racePlanner");
+  const experimentActions = useFeatureFlag("experimentOverlayActions");
+  const run = useVisibleExperimentRun();
+  const experimentRun = experimentActions ? run : null;
+  const [chosenTab, setChosenTab] = useState<string | null>(null);
+  const tab = (chosenTab === "experiment" && !experimentRun ? null : chosenTab) ?? (experimentRunNeedsAction(experimentRun) ? "experiment" : "fuel");
   useEffect(() => {
     dialogRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
@@ -51,16 +59,18 @@ export function OverlayMenu({ rect, dpr, unit, onClose }: { rect: CanvasRect; dp
           className="fixed flex flex-col overflow-hidden rounded-lg border border-app-border bg-app-bg text-app-text shadow-2xl outline-none"
           style={{ left: rect.x / dpr, top: rect.y / dpr, width: rect.width / dpr, height: rect.height / dpr }}
         >
-          <Tabs defaultValue="fuel" className="flex min-h-0 flex-1 flex-col">
+          <Tabs value={tab} onValueChange={setChosenTab} className="flex min-h-0 flex-1 flex-col">
             <div className="flex items-center justify-between gap-2 border-b border-app-border px-3 py-2">
               <TabsList variant="pills">
                 <TabsTrigger value="fuel" variant="pills">{m.overlays_menu_tab_fuel()}</TabsTrigger>
                 {racePlanner && <TabsTrigger value="planner" variant="pills">{m.overlays_menu_tab_planner()}</TabsTrigger>}
+                {experimentRun && <TabsTrigger value="experiment" variant="pills">{m.overlays_menu_tab_experiment()}</TabsTrigger>}
               </TabsList>
               <Button type="button" size="icon-sm" variant="default" aria-label={m.overlays_menu_close()} onClick={onClose}><X /></Button>
             </div>
             <TabsContent value="fuel" className="min-h-0 flex-1 overflow-auto p-3"><FuelCalculatorTab unit={unit} /></TabsContent>
             {racePlanner && <TabsContent value="planner" className="min-h-0 flex-1 overflow-auto p-3"><RacePlannerTab /></TabsContent>}
+            {experimentRun && <TabsContent value="experiment" className="min-h-0 flex-1 overflow-auto"><ExperimentPanel run={experimentRun} variant="menu" interactive /></TabsContent>}
           </Tabs>
         </div>
     </div>

@@ -1,7 +1,7 @@
 import { RADIO_AUDIO_SERVER_LEAD_MS } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
 import type { LiveEngineerDeliveryStatusV3, LiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import { isRadioEnabledForAnyGame, radioCalloutsForGame, type RadioCalloutSettings } from "@raceiq/shared/racing/radio-callouts";
-import { RadioLineQueue, deliveryStatus, type ScheduledRadioLine } from "./line-queue";
+import { RadioLineQueue, deliveryStatus, type RadioExperimentRun, type ScheduledRadioLine } from "./line-queue";
 import { RadioMixer } from "./mixer";
 import { PacketPacer } from "./packet-pacer";
 import type { RadioStation, RadioStationOptions, RadioStationSettings } from "./types";
@@ -74,6 +74,10 @@ class Station implements RadioStation {
     if (this.queue.current !== previous) this.startCurrentLine();
     else if (this.queue.hasWaiting) this.speech?.voice?.holdChannelOpen();
     this.settle();
+  }
+
+  experimentRunChanged(run: RadioExperimentRun): void {
+    this.queue.dropOutdatedExperimentLines(run);
   }
 
   playAnnouncement(text: string, volume: number): void {

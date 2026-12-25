@@ -4,7 +4,6 @@
   "type": "module",
   "description": "SQLite connection, schema, migrations and self-contained query modules.",
   "exports": {
-    "./active-experiment": "./active-experiment.ts",
     "./analysis-queries": "./analysis-queries.ts",
     "./community-tune-queries": "./community-tune-queries.ts",
     "./discovered-cars": "./discovered-cars.ts",
@@ -32,7 +31,8 @@
     "./test-data-dir": "./test-data-dir.ts",
     "./test-preload": "./test-preload.ts",
     "./test-support/native-database-test": "./test-support/native-database-test.ts",
-    "./test-support/migrations": "./test-support/migrations.ts"
+    "./test-support/migrations": "./test-support/migrations.ts",
+    "./experiment-run-queries": "./experiment-run-queries.ts"
   },
   "dependencies": {
     "@raceiq/game-sdk": "workspace:*",

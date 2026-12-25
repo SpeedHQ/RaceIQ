@@ -85,6 +85,7 @@
     "./runtime/update/desktop-channel": "./runtime/update/desktop-channel.ts",
     "./session-capture/relocate-recordings": "./session-capture/relocate-recordings.ts",
     "./session-capture/storage-activity": "./session-capture/storage-activity.ts",
+    "./runtime/process-disposers": "./runtime/process-disposers.ts",
     "./runtime/websocket-manager": "./runtime/websocket-manager.ts",
     "./session-capture/cleanup": "./session-capture/cleanup.ts",
     "./session-capture/maintenance-lock": "./session-capture/maintenance-lock.ts",
@@ -133,7 +134,9 @@
     "./session-capture/split-runner": "./session-capture/split-runner.ts",
     "./session-capture/split-windows": "./session-capture/split-windows.ts",
     "./session-capture/live-source-reader": "./session-capture/live-source-reader.ts",
-    "./session-capture/live-recovery-replay": "./session-capture/live-recovery-replay.ts"
+    "./session-capture/live-recovery-replay": "./session-capture/live-recovery-replay.ts",
+    "./experiments/run-events": "./experiments/run-events.ts",
+    "./experiments/run-service": "./experiments/run-service.ts"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",

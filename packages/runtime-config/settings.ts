@@ -137,6 +137,8 @@ const AppSettingsSchema = z.object({
   // (packages/overlays/server/preset-store.ts).
   overlayPresets: z.unknown().default(null),
   // Whether overlay windows were running when the app last closed.
+  experimentWidgetOfferDismissed: z.boolean().default(false),
+  experimentLapCallouts: z.boolean().default(false),
   overlayHostRunning: z.boolean().default(false),
   // Global hotkey that hides game overlays while they run. Invalid stored values reset to the default.
   overlayHideHotkey: z.string().refine(isOverlayHideHotkey).catch(DEFAULT_OVERLAY_HIDE_HOTKEY),

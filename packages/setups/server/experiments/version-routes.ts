@@ -14,7 +14,11 @@ import {
   setExperimentVersionNote,
   setExperimentVersionNotes,
   updateExperimentVersionSetupSnapshot,
+  getExperimentVersionSetupCopy,
+  setExperimentVersionSetupPath,
 } from "@raceiq/db/experiment-version-queries";
+import { basename, dirname } from "node:path";
+import { otherAcEvoCarIn, SetupPathError, writeSetupExclusive } from "../tunes/setup-folder";
 import { recordAction } from "@raceiq/db/experiment-action-queries";
 import { tuneSessionThreadId, saveChatMessages } from "@raceiq/assistant/ai/chat-agent";
 import type { AccGameId } from "../services";
@@ -45,6 +49,7 @@ const AddBaseSchema = z.object({
   setupPath: z.string().min(1).max(1000),
   label: z.string().min(1).max(200).optional(),
   setHead: z.boolean().optional(),
+  parentVersionId: z.number().int().positive().optional(),
 });
 
 
@@ -57,7 +62,76 @@ const IncludeDeletedQuerySchema = z.object({
 
 
 
-export const createExperimentVersionRoutes = ({ captureF1SetupFromLaps, resolveGuardedSetupFile }: Pick<SetupsServerServices, "captureF1SetupFromLaps" | "resolveGuardedSetupFile">) => new Hono()
+const SESSION_NOT_FOUND = "Tuning session not found";
+
+async function findSessionVersion({ id, versionId }: { id: number; versionId: number }) {
+  const session = await getExperiment(id);
+  if (!session) return { error: SESSION_NOT_FOUND };
+  const version = await getExperimentVersion(versionId);
+  if (!version || version.experimentId !== id) return { error: "Version not found in this session" };
+  return { id, versionId, session, version };
+}
+
+type Session = NonNullable<Awaited<ReturnType<typeof getExperiment>>>;
+type GuardedSetupFile = Extract<Awaited<ReturnType<SetupsServerServices["resolveGuardedSetupFile"]>>, { ok: true }>;
+type VersionList = Awaited<ReturnType<typeof listExperimentVersions>>;
+
+function acEvoBaseRejection(session: Session, guarded: GuardedSetupFile): { error: string; code: "corrupt-setup" | "wrong-car" } | null {
+  if (!guarded.setup) return { error: "Couldn't decode that .carsetup file", code: "corrupt-setup" };
+  const otherCar = otherAcEvoCarIn(guarded.realPath, session.carId ?? session.carName);
+  if (otherCar) return { error: `This setup belongs to ${otherCar}`, code: "wrong-car" };
+  return null;
+}
+
+function isUnknownParent(tests: VersionList, parentVersionId: number | undefined): boolean {
+  return parentVersionId != null && !tests.some((test) => test.id === parentVersionId);
+}
+
+function isFirstBase(tests: VersionList, parentVersionId: number | undefined): boolean {
+  return parentVersionId == null && !tests.some((test) => test.setupPath || test.setupSnapshot);
+}
+
+async function createBaseVersion(experimentId: number, tests: VersionList, body: { label?: string; parentVersionId?: number }, setupPath: string) {
+  const takenLabels = new Set(tests.map((t) => t.label));
+  const version = await nextVersion(experimentId);
+  const label = nextFreeLabel(body.label ?? `v${version}`, takenLabels);
+  const versionId = await createExperimentVersion({
+    experimentId,
+    version,
+    label,
+    setupPath,
+    parentVersionId: body.parentVersionId ?? null,
+    kind: "setup",
+    engine: null,
+  });
+  return { versionId, label };
+}
+
+/** Best-effort undo log and chat ack; neither may fail the request. */
+async function announceBase(id: number, base: { versionId: number; label: string; setHead: boolean; prevHeadTestId: number | null }): Promise<void> {
+  const { versionId, label, setHead, prevHeadTestId } = base;
+  try {
+    await recordAction(id, "add-base", { versionId, prevHeadTestId: setHead ? prevHeadTestId : null });
+  } catch (err: any) {
+    console.error("[tune] Failed to log add-base action:", err?.message);
+  }
+
+  try {
+    await saveChatMessages(tuneSessionThreadId(id), [
+      { role: "user", markdown: `Add **${label}** as a new base.` },
+      {
+        role: "assistant",
+        markdown: setHead
+          ? `Added **${label}** as a new base and switched to it — I'll work from here.`
+          : `Added **${label}** as a new base.`,
+      },
+    ]);
+  } catch (err: any) {
+    console.error("[tune] Failed to post add-base note:", err?.message);
+  }
+}
+
+export const createExperimentVersionRoutes = ({ captureF1SetupFromLaps, getSetupsBaseDir, resolveGuardedSetupFile }: Pick<SetupsServerServices, "captureF1SetupFromLaps" | "getSetupsBaseDir" | "resolveGuardedSetupFile">) => new Hono()
   // GET /api/experiments/:id/versions — the setup versions under evaluation
   // in this session (v1 base → latest), oldest-first.
   .get("/api/experiments/:id/versions",
@@ -114,14 +188,10 @@ export const createExperimentVersionRoutes = ({ captureF1SetupFromLaps, resolveG
     zValidator("param", IdVersionParamSchema),
     zValidator("json", UpdateExperimentVersionSchema),
     async (c) => {
-      const { id, versionId } = c.req.valid("param");
       const body = c.req.valid("json");
-      const session = await getExperiment(id);
-      if (!session) return c.json({ error: "Tuning session not found" }, 404);
-      const test = await getExperimentVersion(versionId);
-      if (!test || test.experimentId !== id) {
-        return c.json({ error: "Version not found in this session" }, 404);
-      }
+      const found = await findSessionVersion(c.req.valid("param"));
+      if (found.error !== undefined) return c.json({ error: found.error }, 404);
+      const { id, versionId } = found;
 
       if (body.driverComment !== undefined) {
         const note = body.driverComment === "" ? null : body.driverComment;
@@ -156,13 +226,9 @@ export const createExperimentVersionRoutes = ({ captureF1SetupFromLaps, resolveG
   .post("/api/experiments/:id/versions/:versionId/delete",
     zValidator("param", IdVersionParamSchema),
     async (c) => {
-      const { id, versionId } = c.req.valid("param");
-      const session = await getExperiment(id);
-      if (!session) return c.json({ error: "Tuning session not found" }, 404);
-      const test = await getExperimentVersion(versionId);
-      if (!test || test.experimentId !== id) {
-        return c.json({ error: "Version not found in this session" }, 404);
-      }
+      const found = await findSessionVersion(c.req.valid("param"));
+      if (found.error !== undefined) return c.json({ error: found.error }, 404);
+      const { id, versionId, session, version: test } = found;
       if (test.status === "deleted") {
         return c.json({ error: "Version is already deleted" }, 400);
       }
@@ -203,13 +269,9 @@ export const createExperimentVersionRoutes = ({ captureF1SetupFromLaps, resolveG
   .post("/api/experiments/:id/versions/:versionId/restore",
     zValidator("param", IdVersionParamSchema),
     async (c) => {
-      const { id, versionId } = c.req.valid("param");
-      const session = await getExperiment(id);
-      if (!session) return c.json({ error: "Tuning session not found" }, 404);
-      const test = await getExperimentVersion(versionId);
-      if (!test || test.experimentId !== id) {
-        return c.json({ error: "Version not found in this session" }, 404);
-      }
+      const found = await findSessionVersion(c.req.valid("param"));
+      if (found.error !== undefined) return c.json({ error: found.error }, 404);
+      const { id, versionId, version: test } = found;
       if (test.status !== "deleted") {
         return c.json({ error: "Version is not deleted" }, 400);
       }
@@ -257,45 +319,44 @@ export const createExperimentVersionRoutes = ({ captureF1SetupFromLaps, resolveG
       const body = c.req.valid("json");
       const guarded = await resolveGuardedSetupFile(session.gameId as AccGameId, body.setupPath);
       if (!guarded.ok) return c.json({ error: guarded.error }, guarded.status);
+      const rejection = session.gameId === "ac-evo" ? acEvoBaseRejection(session, guarded) : null;
+      if (rejection) return c.json(rejection, 400);
 
       const tests = await listExperimentVersions(id);
-      const takenLabels = new Set(tests.map((t) => t.label));
-      const version = await nextVersion(id);
-      const label = nextFreeLabel(body.label ?? `v${version}`, takenLabels);
-      const versionId = await createExperimentVersion({
-        experimentId: id,
-        version,
-        label,
-        setupPath: guarded.realPath,
-        parentVersionId: null,
-        engine: null,
-      });
+      if (isUnknownParent(tests, body.parentVersionId)) {
+        return c.json({ error: "Version not found in this session" }, 404);
+      }
+      const setHead = body.setHead ?? isFirstBase(tests, body.parentVersionId);
+      const { versionId, label } = await createBaseVersion(id, tests, body, guarded.realPath);
 
       const prevHeadTestId = session.headVersionId ?? null;
-      if (body.setHead) await setSessionHead(id, versionId);
-
-      try {
-        await recordAction(id, "add-base", { versionId, prevHeadTestId: body.setHead ? prevHeadTestId : null });
-      } catch (err: any) {
-        console.error("[tune] Failed to log add-base action:", err?.message);
-      }
-
-      try {
-        await saveChatMessages(tuneSessionThreadId(id), [
-          { role: "user", markdown: `Add **${label}** as a new base.` },
-          {
-            role: "assistant",
-            markdown: body.setHead
-              ? `Added **${label}** as a new base and switched to it — I'll work from here.`
-              : `Added **${label}** as a new base.`,
-          },
-        ]);
-      } catch (err: any) {
-        console.error("[tune] Failed to post add-base note:", err?.message);
-      }
+      if (setHead) await setSessionHead(id, versionId);
+      await announceBase(id, { versionId, label, setHead, prevHeadTestId });
 
       const created = (await listExperimentVersions(id)).find((t) => t.id === versionId);
       return c.json(created, 201);
+    }
+  )
+
+  .post("/api/experiments/:id/versions/:versionId/restore-setup",
+    zValidator("param", IdVersionParamSchema),
+    async (c) => {
+      const found = await findSessionVersion(c.req.valid("param"));
+      if (found.error !== undefined) {
+        return c.json({ error: found.error, ...(found.error === SESSION_NOT_FOUND ? { code: "experiment-not-found" } : {}) }, 404);
+      }
+      const { versionId, session, version } = found;
+      const stored = await getExperimentVersionSetupCopy(versionId);
+      if (!stored || !version.setupPath) return c.json({ error: "No stored copy of this setup", code: "no-stored-copy" }, 409);
+      const baseDir = await getSetupsBaseDir(session.gameId as AccGameId, { create: true });
+      if (!baseDir) return c.json({ error: "Setups folder not found" }, 404);
+      try {
+        const written = writeSetupExclusive(baseDir, dirname(version.setupPath), basename(version.setupPath), stored, { reuseIdentical: false });
+        await setExperimentVersionSetupPath(versionId, written.absolutePath);
+        return c.json({ path: written.absolutePath });
+      } catch (err: any) {
+        return c.json({ error: `Couldn't write setup: ${err.message}` }, err instanceof SetupPathError ? 400 : 500);
+      }
     }
   )
 
