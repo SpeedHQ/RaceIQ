@@ -5,12 +5,12 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { HistoricalBaseline, PitEstimatePage, StintSummary } from "@raceiq/shared/racing/live/strategy";
-import { RacePlanSchema } from "@raceiq/race-strategy-core/contracts/race-plan";
+import { RacePlanSchema } from "@raceiq/shared/racing/strategy/race-plan";
 import { z } from "zod";
-import { BaselineResponseSchema, PitEstimatePageSchema, StintsResponseSchema, StrategyLapMetricsResponseSchema } from "@raceiq/race-strategy-core/contracts/strategy-schemas";
+import { BaselineResponseSchema, PitEstimatePageSchema, StintsResponseSchema, StrategyLapMetricsResponseSchema } from "@raceiq/shared/racing/strategy/strategy-schemas";
 import { ingestNativeRun, primeNativeRun, type NativeLap, type NativeRun } from "./native-source";
-import { ingestF1Laps } from "./f1-source";
-import { StrategyRuntime } from "./runtime";
+import { ingestF1Laps } from "@raceiq/e2e-support/server/f1-laps";
+import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 import { openProjectionSection } from "./ui";
 
 const headers = { "X-Game-Id": "fm-2023" };
@@ -44,8 +44,8 @@ async function sessionFor(api: APIRequestContext, carId: string): Promise<Strate
   return session!;
 }
 
-test("session Overview ends with stint trends and preserves optional comparison", async ({ browser, playwright }, testInfo) => {
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-session-stints"));
+test("session Debrief shows stint trends and preserves optional comparison", async ({ browser, playwright }, testInfo) => {
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-session-stints"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();
@@ -53,8 +53,9 @@ test("session Overview ends with stint trends and preserves optional comparison"
     await ingestNativeRun({ carId: 642, laps: [measuredLap, measuredLap, measuredLap] }, runtime.udpPort);
     const session = await sessionFor(api, "642");
     await expect.poll(async () => (await stints(api, session.id))[0]?.fuel.value).toBeCloseTo(0.02, 5);
-    const url = `${runtime.baseURL}/fm23/sessions/${session.id}/analyse`;
+    const url = `${runtime.baseURL}/fm23/sessions/${session.id}/analyse/debrief`;
     await page.goto(url);
+    await expect(page.getByTestId("session-debrief")).toBeVisible();
     await expect(page.getByRole("button", { name: /^Sector \d+$/ })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Stint trends", exact: true })).toBeVisible();
     const analysis = page.getByTestId("stint-analysis");
@@ -68,11 +69,6 @@ test("session Overview ends with stint trends and preserves optional comparison"
     await expect(analysis.getByRole("group", { name: "Tire temperature" })).toHaveCount(0);
     await expect(cards.getByRole("checkbox")).toHaveCount(0);
     await expect(page.getByTestId("stint-comparison")).toHaveCount(0);
-    const tires = await page.getByText("Tires at end of lap", { exact: true }).boundingBox();
-    const statistics = await analysis.boundingBox();
-    expect(tires).not.toBeNull();
-    expect(statistics).not.toBeNull();
-    expect(statistics!.y).toBeGreaterThan(tires!.y + tires!.height);
     await analysis.scrollIntoViewIfNeeded();
     await analysis.screenshot({ path: testInfo.outputPath("single-stint-desktop.png") });
     await page.setViewportSize({ width: 390, height: 844 });
@@ -101,9 +97,10 @@ test("session Overview ends with stint trends and preserves optional comparison"
     await expect(page.locator("html")).toHaveAttribute("data-navigation-probe", "retained");
     await selection.nth(1).uncheck();
     await expect(page.getByTestId("stint-comparison")).toHaveCount(0);
-    await page.getByRole("button", { name: "Analyse", exact: true }).click();
+    await page.getByRole("navigation", { name: "Analyse", exact: true }).getByRole("link", { name: "Analyse", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Analyse", exact: true }).click();
     await expect(analysis).toHaveCount(0);
-    await page.getByRole("button", { name: "Overview", exact: true }).click();
+    await page.getByRole("navigation", { name: "Analyse", exact: true }).getByRole("link", { name: "Debrief", exact: true }).click();
     await expect(stintCards).toHaveCount(2);
 
     await runtime.crash();
@@ -121,8 +118,48 @@ test("session Overview ends with stint trends and preserves optional comparison"
   }
 });
 
+test("stint trends state that fuel was not recorded instead of showing zero rates", async ({ browser, playwright }, testInfo) => {
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-stint-zero-fuel"));
+  const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  try {
+    const unfuelledLap: NativeLap = { ...measuredLap, fuelUsed: 0 };
+    await ingestNativeRun({ carId: 642, laps: [unfuelledLap, unfuelledLap, unfuelledLap] }, runtime.udpPort);
+    const session = await sessionFor(api, "642");
+    await expect.poll(async () => (await stints(api, session.id))[0]?.completedLaps).toBeGreaterThan(0);
+    await page.route(`**/api/sessions/${session.id}/stints`, async (route) => {
+      const response = await route.fetch();
+      const body = StintsResponseSchema.parse(await response.json());
+      const zero = { p50: 0, p95: 0 };
+      const unfuelled = body.stints.map((stint) => ({
+        ...stint,
+        fuel: { ...stint.fuel, value: 0, unit: "L/lap" },
+        fuelUnit: "L",
+        measuredFuelUsed: 0,
+        rateStatistics: stint.rateStatistics && { ...stint.rateStatistics, fuel: zero },
+        coldRateStatistics: zero,
+      }));
+      const [first] = unfuelled;
+      await route.fulfill({ response, json: { ...body, stints: [first!, { ...first!, id: `${first!.id}-second`, ordinal: first!.ordinal + 1 }] } });
+    });
+    await page.goto(`${runtime.baseURL}/fm23/sessions/${session.id}/analyse`);
+    const analysis = page.getByTestId("stint-analysis");
+    await expect(analysis.getByText("Fuel use was not recorded for this session.", { exact: true })).toBeVisible();
+    await expect(page.getByText(/(?<![\d.])0\.00 L\/lap/)).toHaveCount(0);
+    for (const checkbox of await analysis.getByRole("article").getByRole("checkbox").all()) await checkbox.check();
+    const comparison = page.getByTestId("stint-comparison");
+    await expect(comparison.getByRole("rowheader", { name: "FL", exact: true })).toBeVisible();
+    await expect(comparison.getByText(/fuel/i)).toHaveCount(0);
+  } finally {
+    await context.close();
+    await api.dispose();
+    await runtime.stop();
+  }
+});
+
 test("full-stint p50/p95 fuel and wear render and survive reload with per-metric lap evidence", async ({ browser, playwright }, testInfo) => {
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-stint-statistics"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-stint-statistics"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();
@@ -184,6 +221,9 @@ test("full-stint p50/p95 fuel and wear render and survive reload with per-metric
     await expect(chart.getByRole("status").filter({ hasText: /Select a lap/i })).toBeVisible();
     const firstPoint = plots.first().locator("[data-lap-id]").first();
     await expect(firstPoint).toHaveAttribute("aria-pressed", "false");
+    const lastPoint = plots.first().locator("[data-lap-id]").last();
+    await plots.first().hover({ position: { x: Number(await lastPoint.getAttribute("cx")), y: 2 } });
+    await expect(lastPoint, "hovering the chart away from a dot selects the nearest lap").toHaveAttribute("aria-pressed", "true");
     await firstPoint.hover();
     await expect(chart.locator("h3").filter({ hasText: "Lap 1" })).toBeVisible();
     await expect(firstPoint).toHaveAttribute("aria-pressed", "true");
@@ -244,7 +284,7 @@ test("full-stint p50/p95 fuel and wear render and survive reload with per-metric
 
 test("E2/E5 persisted per-lap thermal population, percentile overlays, focus and responsive view", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(240_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-stint-cold"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-stint-cold"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: "dark" });
   const page = await context.newPage();
@@ -262,8 +302,12 @@ test("E2/E5 persisted per-lap thermal population, percentile overlays, focus and
     await ingestNativeRun({ carId: 639, timestampMs: 501_250, laps: [measuredLap, measuredLap] }, runtime.udpPort);
     const otherSession = await sessionFor(api, "639");
     await expect.poll(async () => (await lapMetrics(api, otherSession.id)).length).toBe(2);
+    // The capture is flushed once per second. A crash before that flush makes startup replay a shorter capture,
+    // which drops the last lap and the edits below. An idle packet window proves the flush ran.
+    await expect.poll(async () => z.object({ packetsPerSec: z.number() }).parse(await (await api.get("/api/status")).json()).packetsPerSec).toBe(0);
 
-    await runtime.crash();
+    // A graceful stop seals the capture; killing here can drop a lap that is not yet published.
+    await runtime.stop();
     for (const sessionId of [session.id, otherSession.id]) {
       const rows = z.array(z.object({ lap_id: z.number(), payload: z.string() })).parse(
         await runtime.databaseStatement("SELECT lap_id,payload FROM strategy_lap_metrics WHERE session_id=? ORDER BY lap_id", [sessionId]),
@@ -349,7 +393,7 @@ test("E2/E5 persisted per-lap thermal population, percentile overlays, focus and
     const comparison = page.getByTestId("stint-comparison");
     await expect(comparison).toBeVisible();
     await expect(comparison).toBeFocused();
-    await expect(page.getByRole("button", { name: "View comparison", exact: true })).toHaveCount(3);
+    await expect(page.getByRole("button", { name: "View comparison", exact: true })).toHaveCount(1);
 
     const p50 = dashboard.getByLabel("p50", { exact: true });
     const p95 = dashboard.getByLabel("p95", { exact: true });
@@ -426,7 +470,7 @@ test("E2/E5 persisted per-lap thermal population, percentile overlays, focus and
         const bounds = plot.getBoundingClientRect();
         const viewport = plot.parentElement!.getBoundingClientRect();
         const chart = plot.closest('[data-testid="stint-summary-chart"]')!;
-        return bounds.width >= 560 && plot.parentElement!.scrollWidth >= bounds.width && viewport.width <= chart.clientWidth;
+        return bounds.width > 0 && bounds.width <= viewport.width && viewport.width <= chart.clientWidth;
       }),
     )).toBe(true);
     const articles = cards.getByRole("article");
@@ -469,7 +513,7 @@ test("E2/E5 persisted per-lap thermal population, percentile overlays, focus and
 });
 
 test("E4 plots valid zero and partial per-lap metrics; filters tire compounds without filtering fuel", async ({ browser, playwright }, testInfo) => {
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-stint-boundaries"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-stint-boundaries"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();
@@ -544,7 +588,7 @@ test("E4 plots valid zero and partial per-lap metrics; filters tire compounds wi
     await page.goto(`${runtime.baseURL}/fm23/sessions/${session.id}/analyse`);
     const dashboard = page.getByTestId("stint-summary-chart");
     const plots = dashboard.getByTestId("stint-lap-scatter-plot");
-    await expect(plots).toHaveCount(9);
+    await expect(plots).toHaveCount(5);
     await expect(plots.first().locator('[data-lap-id][data-value="0"]')).toHaveCount(1);
     await expect(plots.nth(1).locator('[data-lap-id][data-value="0"]')).toHaveCount(1);
     const filter = dashboard.getByLabel("Compounds", { exact: true });
@@ -582,7 +626,7 @@ test("E4 plots valid zero and partial per-lap metrics; filters tire compounds wi
 
 test("E6 real lap-metrics request loading and retry preserve page states", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(90_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-stint-loading"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-stint-loading"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
@@ -640,7 +684,7 @@ function measurements({ id, fuel, tires, rateStatistics, completedLaps, measured
 
 test("E1/E2/E6/E7/E8/E9 native ingestion persists independent stint metrics and ordered history across clear and restart", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(240_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-strategy"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-strategy"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: "dark" });
   const page = await context.newPage();
@@ -752,7 +796,7 @@ test("E1/E2/E6/E7/E8/E9 native ingestion persists independent stint metrics and 
 
 test("E3/E4/E7 persisted prior-session evidence seeds matching identities and refreshes when its source is deleted", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(180_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-strategy-history"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-strategy-history"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();
@@ -789,7 +833,7 @@ test("E3/E4/E7 persisted prior-session evidence seeds matching identities and re
     await expect(otherEvidence).toContainText(/· Historical evidence/i);
     await page.screenshot({ path: testInfo.outputPath("historical-evidence-desktop.png"), fullPage: true });
     const historySection = await openProjectionSection(page, "Projection history");
-    const historyEntry = historySection.locator("article").filter({ has: page.locator(`a[href*="/sessions/${source.id}/analyse#stint-"]`) }).first();
+    const historyEntry = historySection.locator("article").filter({ has: page.locator(`a[href*="/sessions/${source.id}/analyse/debrief#stint-"]`) }).first();
     await historyEntry.locator("summary").click();
     const historyLink = historyEntry.getByRole("link").first();
     const historyHref = await historyLink.getAttribute("href");
@@ -836,9 +880,19 @@ test("E3/E4/E7 persisted prior-session evidence seeds matching identities and re
   }
 });
 
+const ESTIMATE_PAGE_SIZE = 25;
+
+async function copyNewestEstimate(runtime: IsolatedServer, sessionId: number, copies: number): Promise<void> {
+  await runtime.databaseStatement(`WITH RECURSIVE copy(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM copy WHERE n < ?),
+    newest AS (SELECT * FROM pit_estimates WHERE session_id = ? ORDER BY epoch_ordinal DESC, sequence DESC, id DESC LIMIT 1)
+    INSERT INTO pit_estimates(id, session_id, driver_key, stint_id, epoch_ordinal, sequence, payload)
+    SELECT id || '-copy-' || n, session_id, driver_key, stint_id, epoch_ordinal, sequence + n,
+      json_set(payload, '$.id', id || '-copy-' || n, '$.sourceOrder.sequence', sequence + n) FROM newest, copy`, [copies, sessionId], true);
+}
+
 test("A5 recovers selected history after another client deletes its session", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(180_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-strategy-selection"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-strategy-selection"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const otherClient = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
@@ -849,9 +903,9 @@ test("A5 recovers selected history after another client deletes its session", as
     const history = page.getByTestId("strategy-history");
     await expect(history).toHaveCount(0);
 
-    await ingestNativeRun({ carId: 642, laps: Array.from({ length: 30 }, () => measuredLap) }, runtime.udpPort);
+    await ingestNativeRun({ carId: 642, laps: [measuredLap] }, runtime.udpPort);
     const source = await sessionFor(api, "642");
-    await ingestNativeRun({ carId: 639, timestampMs: 300_000, laps: Array.from({ length: 30 }, () => measuredLap) }, runtime.udpPort);
+    await ingestNativeRun({ carId: 639, timestampMs: 300_000, laps: [measuredLap] }, runtime.udpPort);
     const remaining = await sessionFor(api, "639");
     await expect.poll(async () => {
       const response = await api.get("/api/status");
@@ -862,6 +916,8 @@ test("A5 recovers selected history after another client deletes its session", as
     await expect(currentPicker).toHaveValue(String(remaining.id));
     await expect(currentPicker.locator(`option[value="${remaining.id}"]`)).toHaveCount(1);
     await expect.poll(async () => (await estimates(api, source.id)).estimates.length).toBeGreaterThan(0);
+    await copyNewestEstimate(runtime, source.id, ESTIMATE_PAGE_SIZE);
+    expect((await estimates(api, source.id)).nextCursor).not.toBeNull();
     await otherPage.goto(`${runtime.baseURL}/live/pit`);
     await page.bringToFront();
 
@@ -870,11 +926,8 @@ test("A5 recovers selected history after another client deletes its session", as
     await sessionPicker.selectOption(String(source.id));
     await expect(sessionPicker).toHaveValue(String(source.id));
     await expect(history.locator("article").first()).toBeVisible();
-    const older = history.getByRole("button", { name: "Older estimates", exact: true });
-    if (await older.isVisible()) {
-      await older.click();
-      await expect(history.getByRole("button", { name: "Recent pit estimates", exact: true })).toBeVisible();
-    }
+    await history.getByRole("button", { name: "Older estimates", exact: true }).click();
+    await expect(history.getByRole("button", { name: "Recent pit estimates", exact: true })).toBeVisible();
 
     await otherPage.bringToFront();
     const deletion = await otherClient.request.post(`${runtime.apiURL}/api/sessions/bulk-delete`, { data: { ids: [source.id] } });
@@ -897,7 +950,7 @@ const rawCopyPatterns = [/\b[a-z]+_[a-z0-9_]+\b/, /\b(?:current-stint|consider-c
 
 test("AF6 estimate history and stint review show localized copy, m:ss.sss lap times and clock pit times", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(180_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-af6-copy"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-af6-copy"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();
@@ -944,9 +997,9 @@ test.describe("AF9 live fuel band", () => {
       "--define", 'process.env.NODE_ENV="production"', "--define", 'process.env.RACEIQ_FEATURE_F1_EXPERIMENTS="true"',
       "--define", 'process.env.RACEIQ_FEATURE_IRACING_ADAPTER="true"',
       "apps/backend/test/support/lmu-live-entry.ts", "packages/experiments/lap-issues-worker.ts",
-      "apps/backend/src/runtime/startup-worker-entry.ts", "packages/capture-splitting/src/worker.ts",
+      "apps/backend/src/runtime/startup-worker-entry.ts", "apps/backend/src/live-worker/entry.ts", "apps/backend/src/radio-worker/entry.ts", "packages/capture-splitting/src/worker.ts",
       "packages/capture-formats/src/session/source-writer-worker.ts", "packages/lap-replay/server/scene-worker.ts",
-      "packages/lap-replay/server/scene-engine/decode-worker.ts", "apps/backend/src/session-capture/live-worker-entry.ts",
+      "apps/backend/src/worker-pool/entry.ts", "apps/backend/src/session-capture/live-worker-entry.ts",
       "packages/backend-core/session-capture/lmu-opponent-index-worker.ts", "--outfile", lmuBinary],
     { cwd: fileURLToPath(new URL("../../../../", import.meta.url)) });
   });
@@ -954,7 +1007,7 @@ test.describe("AF9 live fuel band", () => {
 
   test("a live fuel rate 2% above plan reads within plan and a rate clearly above the band reads over", async ({ browser, playwright }, testInfo) => {
     test.setTimeout(300_000);
-    const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-af9-band"), lmuBinary);
+    const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-af9-band"), { binaryPath: lmuBinary });
     const api = await playwright.request.newContext({ baseURL: runtime.apiURL, extraHTTPHeaders: { "X-Game-Id": "lmu" } });
     const context = await browser.newContext({ viewport: { width: 1365, height: 1000 } });
     const page = await context.newPage();
@@ -1015,7 +1068,7 @@ test.describe("AF9 live fuel band", () => {
 
 test("AF12 F1 25 without refueling stores fuel evidence and never a refuel suggestion or fuel pit limiter", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(180_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-af12-f1"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-af12-f1"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   try {
@@ -1055,7 +1108,7 @@ test("AF12 F1 25 without refueling stores fuel evidence and never a refuel sugge
 });
 
 test("C10 Forza's zero-based lap counter shows the first lap as plan lap 1", async ({ browser, playwright }, testInfo) => {
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-c10-forza-lap"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-c10-forza-lap"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();

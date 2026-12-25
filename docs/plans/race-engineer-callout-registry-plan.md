@@ -579,7 +579,7 @@ renderer text (untouched files), and real-data paths no recording exercises.
 - **AC4** Existing tests pass unchanged: everything under
   `packages/live-engineer-core/test/` (trigger, voice-engine and replay suites,
   including direct calls to exported family triggers) and
-  `apps/backend/test/routes/engineer-recording-presets.test.ts`.
+  `apps/backend/test/integration/routes/engineer-recording-presets.test.ts`.
 - **AC5** Replay stream: for every `ENGINEER_REPLAY_PRESETS` entry, the ordered list of
   `(frame sequence, family, eventKey, payload)` from `runLiveEngineerSessionReplay`
   equals the pre-refactor baseline exactly.

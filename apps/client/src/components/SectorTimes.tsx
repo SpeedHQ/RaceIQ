@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
 import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
-import { formatLapTime } from "@/lib/format";
-import { getSoundEnabled } from "@/lib/settings-storage";
-import { playBlip } from "@/lib/sound";
-import { m } from "@/paraglide/messages";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { getSoundEnabled } from "@raceiq/client-platform/settings/settings-storage";
+import { playBlip } from "@raceiq/client-platform/media/sound";
+import { m } from "@raceiq/client-platform/messages";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 
 
@@ -11,7 +11,7 @@ import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
  * SectorTimes — Display-only component for server-computed sector splits.
  * All timing computation happens server-side in SectorTracker.
  */
-export function SectorTimes({ sectors }: { sectors: LiveSectorData | null }) {
+export function SectorTimes({ sectors, compact = false }: { sectors: LiveSectorData | null; compact?: boolean }) {
   const prevSectorRef = useRef<number>(-1);
   const prevLapTimeRef = useRef<number>(0);
 
@@ -46,10 +46,10 @@ export function SectorTimes({ sectors }: { sectors: LiveSectorData | null }) {
       <div
         className="grid gap-2"
         style={{
-          gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
+          gridTemplateColumns: `repeat(auto-fit, minmax(${compact ? 135 : 170}px, 1fr))`,
         }}
       >
-        {sectorNames.map((name, i) => <SectorCell key={name} name={name} index={i} sectors={sectors} />)}
+        {sectorNames.map((name, i) => <SectorCell key={name} name={name} index={i} sectors={sectors} compact={compact} />)}
       </div>
     </div>
   );
@@ -62,7 +62,7 @@ function sectorTimeColor(current: number, best: number, isDone: boolean): string
   return current <= best + 0.0005 ? "var(--lap-record)" : "var(--delta-loss)";
 }
 
-function SectorCell({ name, index, sectors }: { name: string; index: number; sectors: LiveSectorData }) {
+function SectorCell({ name, index, sectors, compact }: { name: string; index: number; sectors: LiveSectorData; compact: boolean }) {
   const current = index === sectors.currentSector ? sectors.currentSectorTime : sectors.currentTimes[index];
   const best = sectors.bestTimes[index];
   const last = sectors.lastTimes[index];
@@ -73,17 +73,17 @@ function SectorCell({ name, index, sectors }: { name: string; index: number; sec
   const color = SECTOR_COLOR_VARS[index % SECTOR_COLOR_VARS.length];
   return (
     <div
-      className={`rounded p-2.5 ${isActive ? "ring-1" : ""}`}
+      className={`rounded ${compact ? "p-2" : "p-2.5"} ${isActive ? "ring-1" : ""}`}
       style={isActive ? ({ "--tw-ring-color": color } as React.CSSProperties) : {}}
     >
-      <div className="flex items-center gap-1.5 mb-1.5">
+      <div className={`flex items-center gap-1.5 mb-1.5 ${compact ? "flex-wrap" : ""}`}>
         <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: color }} />
         <span className="text-xs font-bold text-app-text-secondary">{name}</span>
-        <span className="text-xl font-mono font-bold tabular-nums leading-none ml-auto" style={{ color: sectorTimeColor(sectors.currentTimes[index], best, isDone) }}>
+        <span className={`text-xl font-mono font-bold tabular-nums leading-none ${compact ? "order-last w-full text-right" : "ml-auto"}`} style={{ color: sectorTimeColor(sectors.currentTimes[index], best, isDone) }}>
           {current > 0 ? formatLapTime(current) : "--:--.---"}
         </span>
         {showDelta && (
-          <span className="text-xs font-mono font-bold" style={{ color: delta <= 0 ? "var(--lap-record)" : "var(--delta-loss)" }}>
+          <span className={`text-xs font-mono font-bold ${compact ? "ml-auto" : ""}`} style={{ color: delta <= 0 ? "var(--lap-record)" : "var(--delta-loss)" }}>
             {delta <= 0 ? "" : "+"}
             {delta.toFixed(3)}
           </span>

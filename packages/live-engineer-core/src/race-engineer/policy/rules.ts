@@ -4,11 +4,14 @@ import { damageFilter } from "./damage";
 import { flagFilter } from "./flags";
 import { positionGainFilter } from "./position-gain";
 import { riskContextFilter } from "./risk-context";
+import { slowCarFilter } from "./slow-car";
+import { incidentFilter, stoppedCarFilter } from "./stopped-car";
 import { spotterFilter } from "./spotter";
 import type { CalloutPriority, CalloutRule } from "./types";
 
 export const DEFAULT_EXPIRES_MS = 12_000;
 export const SPOTTER_EXPIRES_MS = 2_000;
+const HAZARD_EXPIRES_MS = 4_000;
 
 const PRIORITIES = {
   "position-changed": "low",
@@ -17,7 +20,7 @@ const PRIORITIES = {
   "fuel-low": "normal", "fuel-critical": "high", "pit-this-lap": "normal", "pit-pit-pit": "high",
   "fuel-save-required": "normal", "fuel-to-finish": "low", "push-now": "low",
   "pit-entry": "low", "pit-exit": "low",
-  "flag-change": "normal", "penalty-issued": "normal", "rain-changed": "low",
+  "flag-change": "normal", "penalty-issued": "normal", "track-cut": "normal", "incident-limit-near": "normal", "pace-lineup": "normal", "rain-changed": "low",
   "drs-open": "low", "drs-closed": "low",
   "tyres-cold": "normal", "tyres-hot": "normal", "tyres-cooking": "high", "tyres-normal": "normal",
   "water-temperature-hot": "high", "water-temperature-clear": "low",
@@ -27,7 +30,7 @@ const PRIORITIES = {
   "gap-ahead-reversed-closing": "low", "gap-ahead-reversed-growing": "low", "gap-behind-reversed-closing": "low", "gap-behind-reversed-growing": "low",
   "battle-ahead": "low",
   "lap-pace-neighbour": "low",
-  "incident-crash": "normal", "incident-pileup": "normal", "hazard-stopped-ahead": "high", "hazard-slow-ahead": "normal",
+  "hazard-stopped-ahead": "high", "hazard-slow-ahead": "high", "incident-crash": "high", "incident-pileup": "high",
   "opponent-lap-completed": "low", "multiclass-traffic": "low", "heavy-traffic-ahead": "low", "risky-driver-ahead": "low", "risky-driver-behind": "low", "driver-changed": "low",
   "spotter-position": "low", "spotter-overlap": "high",
 } as const satisfies Record<RaceEventKey, CalloutPriority>;
@@ -35,10 +38,12 @@ const PRIORITIES = {
 export const RACE_EVENT_KEYS = Object.keys(PRIORITIES) as RaceEventKey[];
 const RISK_CONTEXT_KEYS = RACE_EVENT_KEYS.filter((key) => key.startsWith("gap-") || key.startsWith("risky-driver-"));
 
+const INCIDENT_KEYS = ["incident-crash", "incident-pileup"] as const;
+
 const baseRule = (eventKey: RaceEventKey): CalloutRule => ({
   speak: eventKey !== "opponent-lap-completed" && eventKey !== "spotter-position",
   priority: PRIORITIES[eventKey],
-  cooldown: eventKey === "damage-reported" || eventKey === "lap-completed" || eventKey === "lap-pace-neighbour" ? "none" : "default",
+  cooldown: eventKey === "damage-reported" || eventKey === "lap-completed" || eventKey === "lap-pace-neighbour" || eventKey === "incident-limit-near" ? "none" : "default",
   expiresMs: DEFAULT_EXPIRES_MS,
 });
 
@@ -47,6 +52,9 @@ export const defaultRules = (): Record<RaceEventKey, CalloutRule> => {
   for (const eventKey of RACE_EVENT_KEYS) rules[eventKey] = baseRule(eventKey);
   rules["damage-reported"] = { ...rules["damage-reported"], settleMs: 3_000, wheelDetachedRank: 2, filter: damageFilter };
   rules["flag-change"] = { ...rules["flag-change"], settleMs: 500, urgentFlags: ["red", "black"], filter: flagFilter };
+  rules["hazard-slow-ahead"] = { ...rules["hazard-slow-ahead"], expiresMs: HAZARD_EXPIRES_MS, filter: slowCarFilter };
+  rules["hazard-stopped-ahead"] = { ...rules["hazard-stopped-ahead"], expiresMs: HAZARD_EXPIRES_MS, filter: stoppedCarFilter };
+  for (const eventKey of INCIDENT_KEYS) rules[eventKey] = { ...rules[eventKey], expiresMs: HAZARD_EXPIRES_MS, filter: incidentFilter };
   for (const eventKey of RISK_CONTEXT_KEYS) rules[eventKey] = { ...rules[eventKey], filter: riskContextFilter };
   rules["position-changed"] = { ...rules["position-changed"], settleMs: 3_000, staleMs: 10_000, packRadiusM: 40, filter: positionGainFilter };
   rules["spotter-overlap"] = {

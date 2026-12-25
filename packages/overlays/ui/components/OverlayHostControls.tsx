@@ -126,6 +126,7 @@ export function OverlayHostControls({ host }: { host: OverlayHost }) {
         {status.state === "failed" ? <Button variant="app-outline" size="sm" disabled={host.isPending} onClick={host.start}>{m.overlays_shell_retry()}</Button> : null}
       </div>
       <HideHotkeyRow host={host} />
+      <p className="text-sm text-app-text">{m.overlays_shell_borderless_note()}</p>
       <p className="text-xs text-app-text-muted">{m.overlays_shell_focus_note()}</p>
       <p className="text-xs text-app-text-muted">{m.overlays_shell_remote_note()}</p>
     </section>

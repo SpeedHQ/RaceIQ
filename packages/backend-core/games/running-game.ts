@@ -21,10 +21,22 @@ function processNamesOf(adapter: ServerGameAdapter): string[] | undefined {
  * callers never block the event loop waiting on `tasklist`.
  */
 let _processNames: Set<string> = new Set();
+let _mirroredGameId: string | null = null;
 let _refreshing = false;
+let _gamePid: number | null = null;
+let _lastScanAt = 0;
+/** While a known game stays alive, how often to look for other games starting. */
+const RESCAN_WHILE_PLAYING_MS = 30_000;
+
+function isAlive(pid: number): boolean {
+  try { return process.kill(pid, 0); }
+  catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM"; }
+}
 
 function refreshProcessCache(): void {
   if (_refreshing) return;
+  // Launching a process blocks the event loop for ~25ms on Windows, long enough to lose telemetry frames.
+  if (_gamePid !== null && performance.now() - _lastScanAt < RESCAN_WHILE_PLAYING_MS && isAlive(_gamePid)) return;
   _refreshing = true;
   exec(
     'tasklist /FO CSV /NH',
@@ -32,11 +44,16 @@ function refreshProcessCache(): void {
     (err, stdout) => {
       _refreshing = false;
       if (err || !stdout) return; // keep stale cache on error
-      _processNames = new Set(
-        stdout.split(/\r?\n/)
-          .map((line) => line.match(/^"([^"]+)"/)?.[1]?.replace(/\.exe$/i, "").toLowerCase())
-          .filter((n): n is string => !!n)
-      );
+      const gameNames = new Set(getAllServerGames().flatMap((adapter) => processNamesOf(adapter) ?? []));
+      const names = new Set<string>();
+      _gamePid = null;
+      for (const [, image, pid] of stdout.matchAll(/^"([^"]+)","(\d+)"/gm)) {
+        const name = image!.replace(/\.exe$/i, "").toLowerCase();
+        names.add(name);
+        if (gameNames.has(name)) _gamePid = Number(pid);
+      }
+      _processNames = names;
+      _lastScanAt = performance.now();
     }
   );
 }
@@ -61,8 +78,14 @@ export function isGameRunning(gameId: string): boolean {
   return (adapter && processNamesOf(adapter)?.some((name) => _processNames.has(name))) ?? false;
 }
 
+/** Workers do not scan processes; main tells them what it detected. */
+export function setMirroredRunningGame(gameId: string | null): void {
+  _mirroredGameId = gameId;
+}
+
 /** Find which registered game is currently running. Returns null if none detected. */
 export function getRunningGame(): ServerGameAdapter | null {
+  if (_mirroredGameId) return getAllServerGames().find((adapter) => adapter.id === _mirroredGameId) ?? null;
   if (_processNames.size === 0) return null;
   for (const adapter of getAllServerGames()) {
     if (processNamesOf(adapter)?.some((name) => _processNames.has(name))) return adapter;

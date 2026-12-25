@@ -33,6 +33,10 @@ export interface DevPipelineEventWireV1 {
   payload: unknown;
 }
 export interface DevPipelineEventMessageV1 { type: "dev-pipeline-event"; event: DevPipelineEventWireV1; }
+/** Port of the live worker's telemetry socket; null when frames come only from `/ws`. */
+export interface LiveSocketAdvertisementMessageV1 { type: "live-socket"; port: number | null; }
+/** Sent on `/ws` by a client that starts or stops reading worker telemetry from the live socket. */
+export interface LiveSocketAttachmentMessageV1 { type: "live-socket"; attached: boolean; }
 const DEV_CHANNELS: readonly unknown[] = ["dev-telemetry", "dev-state", "dev-events"] satisfies DevChannelV1[];
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -87,6 +91,14 @@ export function isLiveTelemetryFrameMessageV1(value: unknown, schema?: LiveTelem
     (v.sessionId === null || finite(v.sessionId)) && finite(v.sequence) && finite(v.receivedAtMs) && hasValidObservedAt(v.observedAt) &&
     Array.isArray(v.values) && v.values.every(scalar) && sparseStates(v.states) && sparseFreshness(v.freshness) &&
     matchesSchema(v, schema);
+}
+export function isLiveSocketAdvertisementMessageV1(value: unknown): value is LiveSocketAdvertisementMessageV1 {
+  const v = record(value);
+  return v?.type === "live-socket" && (v.port === null || Number.isInteger(v.port));
+}
+export function isLiveSocketAttachmentMessageV1(value: unknown): value is LiveSocketAttachmentMessageV1 {
+  const v = record(value);
+  return v?.type === "live-socket" && typeof v.attached === "boolean";
 }
 export function isDevTelemetryControlMessageV1(value: unknown): value is DevTelemetryControlMessageV1 {
   const v = record(value);

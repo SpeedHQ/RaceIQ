@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { routePrefixForGameId } from "../../lib/game-routes";
+import { routePrefixForGameId } from "@raceiq/client-platform/routes/game-routes";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { F1CarSetup } from "@raceiq/shared/telemetry/f1-2025";
@@ -7,8 +7,8 @@ import type { AiPanelHandle } from "@raceiq/assistant-ui/ui";
 import { useCookieState } from "../../hooks/useCookieState";
 import type { AnalyseSearch } from "@raceiq/session-analyse/contracts";
 import { client } from "../../lib/rpc";
-import { useRequiredGameId } from "../../stores/game";
-import { queryKeys } from "../../hooks/query-keys";
+import { useRequiredGameId } from "@raceiq/client-platform/stores/game";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { AnalyseLapHeader } from "./AnalyseLapHeader";
 import { AnalyseWorkspaceModals } from "./AnalyseWorkspaceModals";
 import { SingleReplaySession } from "@raceiq/lap-replay/ui";
@@ -18,9 +18,9 @@ import { AnalyseWorkspaceStatus } from "./AnalyseWorkspaceStatus";
 import { useAnalyseImports } from "./useAnalyseImports";
 import { useAnalyseSelections } from "./useAnalyseSelections";
 import { SessionIdentityDialog } from "../import/SessionIdentityDialog";
-import { useCarsForGame, useTracksForGame } from "../../hooks/catalog-queries";
-import { useSessions } from "../../hooks/session-queries";
-import { buildExportCsv } from "../../lib/lap-export";
+import { useCarsForGame, useTracksForGame } from "@raceiq/client-platform/hooks/catalog-queries";
+import { useSessions } from "@raceiq/client-platform/hooks/session-queries";
+import { buildExportCsv } from "@raceiq/client-platform/media/lap-export";
 import { semanticValues } from "@raceiq/scene-3d/semantic-frame";
 
 // ── Main Component ───────────────────────────────────────────────────
@@ -210,7 +210,7 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
   const handleAnalyseSession = useCallback(() => {
     if (analyseSessionProcessing?.state !== "ready") return;
     const routePrefix = routePrefixForGameId(gameId);
-    if (routePrefix && analyseSessionId != null) void navigate({ to: `/${routePrefix}/sessions/${analyseSessionId}/analyse` as never });
+    if (routePrefix && analyseSessionId != null) void navigate({ to: `/${routePrefix}/sessions/${analyseSessionId}/analyse/debrief` as never });
   }, [analyseSessionId, analyseSessionProcessing, gameId, navigate]);
   return (
     <div data-testid="lap-analyse-workspace" className="flex min-h-full min-w-0 flex-col @5xl/workspace:h-full @5xl/workspace:min-h-0 @5xl/workspace:overflow-hidden">

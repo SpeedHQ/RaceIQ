@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useTracksCatalogueHost } from "../../host";
-import type { TrackInfo } from "../../../contracts/types";
+import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
 import type { FreeRoamRouteKind, TimeAttackRouteSummary } from "../../../contracts/time-attack";
 import { TRACK_CARD_GRID_CLASS, TRACK_CARD_SHELL_CLASS, TrackCardVisual } from "../TrackCard";
 import { useTrackListControls } from "../../track-list-controls";
@@ -74,6 +74,7 @@ export function FreeRoamRoutes({ track, kind }: { track: TrackInfo; kind: FreeRo
               lengthKm: Math.round(route.lengthM / 10) / 100,
               hasOutline: false,
               createdAt: null,
+              cornerCount: null,
             }}
             map={<RouteOutline outline={route.outline} />}
             countLabel={kind === "sprint-race" ? null : `${route.runCount} ${route.runCount === 1 ? m.trackviewer_recording_singular() : m.trackviewer_recordings()}`}

@@ -22,21 +22,29 @@
       "trap": "Overdriving the entry on a cold tyre and sliding wide"
     },
     {
-      "key": "turn-12-14",
-      "name": "Turn 12-14",
-      "numbers": [12, 13, 14],
-      "type": "technical street section",
-      "technique": "Patient, precise inputs through the tighter sequence",
-      "trap": "Wall contact from an overly ambitious line in the tight section"
+      "key": "turn-12",
+      "name": "Turn 12",
+      "numbers": [12],
+      "type": "90-degree left onto the Strip",
+      "technique": "Late apex, get the car straight early — this exit feeds the longest straight on the lap",
+      "trap": "Compromised exit costs significant time down the entire Strip"
+    },
+    {
+      "key": "turn-14-16",
+      "name": "Turn 14-16",
+      "numbers": [14, 15, 16],
+      "type": "heavy-braking left into a right-left chicane",
+      "technique": "Brake in a straight line from top speed, then prioritise the Turn 16 exit",
+      "trap": "Locking cold tyres at the end of the Strip"
     },
     {
       "key": "final-corner",
       "name": "Final Corner",
       "numbers": [17],
-      "type": "corner onto the long Strip straight",
-      "technique": "Clean exit is critical — feeds the longest straight on the lap",
-      "trap": "Compromised exit costs significant time down the following straight"
+      "type": "fast left onto the pit straight",
+      "technique": "Hold one smooth line and carry speed onto the pit straight",
+      "trap": "Any correction here costs speed down to Turn 1"
     }
   ],
-  "priorityCorners": ["turn-1","final-corner"]
+  "priorityCorners": ["turn-1","turn-12","turn-14-16"]
 }

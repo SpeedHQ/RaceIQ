@@ -23,7 +23,6 @@ import { Route as LmuRouteImport } from './routes/lmu'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as OverlayRouteImport } from './routes/overlay'
-import { Route as RadioRouteImport } from './routes/radio'
 import { Route as GameidCarsRouteImport } from './routes/$gameid/cars'
 import { Route as GameidChatsRouteImport } from './routes/$gameid/chats'
 import { Route as GameidCompareRouteImport } from './routes/$gameid/compare'
@@ -92,6 +91,12 @@ import { Route as GameidTracksListTimeAttackRouteImport } from './routes/$gameid
 import { Route as AcEvoSetupsEditTuneIdRouteImport } from './routes/ac-evo/setups/edit.$tuneId'
 import { Route as AccSetupsEditTuneIdRouteImport } from './routes/acc/setups/edit.$tuneId'
 import { Route as Fm23SetupsEditTuneIdRouteImport } from './routes/fm23/setups/edit.$tuneId'
+import { Route as GameidSessionsSessionIdAnalyseIndexRouteImport } from './routes/$gameid/sessions/$sessionId/analyse/index'
+import { Route as GameidSessionsSessionIdAnalyseCoachingRouteImport } from './routes/$gameid/sessions/$sessionId/analyse/coaching'
+import { Route as GameidSessionsSessionIdAnalyseDebriefRouteImport } from './routes/$gameid/sessions/$sessionId/analyse/debrief'
+import { Route as GameidSessionsSessionIdAnalyseIssuesRouteImport } from './routes/$gameid/sessions/$sessionId/analyse/issues'
+import { Route as GameidSessionsSessionIdAnalyseOverviewRouteImport } from './routes/$gameid/sessions/$sessionId/analyse/overview'
+import { Route as GameidSessionsSessionIdAnalyseTrackRouteImport } from './routes/$gameid/sessions/$sessionId/analyse/track'
 import { Route as GameidSessionsSessionIdReplayLapIdRouteImport } from './routes/$gameid/sessions/$sessionId/replay/$lapId'
 import { Route as GameidTracksTrackIdSprintRaceRouteIdIndexRouteImport } from './routes/$gameid/tracks.$trackId.sprint-race.$routeId.index'
 import { Route as GameidTracksTrackIdTimeAttackRouteIdIndexRouteImport } from './routes/$gameid/tracks.$trackId.time-attack.$routeId.index'
@@ -165,11 +170,6 @@ const OnboardingRoute = OnboardingRouteImport.update({
 const OverlayRoute = OverlayRouteImport.update({
   id: '/overlay',
   path: '/overlay',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RadioRoute = RadioRouteImport.update({
-  id: '/radio',
-  path: '/radio',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GameidCarsRoute = GameidCarsRouteImport.update({
@@ -517,6 +517,42 @@ const Fm23SetupsEditTuneIdRoute = Fm23SetupsEditTuneIdRouteImport.update({
   path: '/edit/$tuneId',
   getParentRoute: () => Fm23SetupsRoute,
 } as any)
+const GameidSessionsSessionIdAnalyseIndexRoute =
+  GameidSessionsSessionIdAnalyseIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => GameidSessionsSessionIdAnalyseRoute,
+  } as any)
+const GameidSessionsSessionIdAnalyseCoachingRoute =
+  GameidSessionsSessionIdAnalyseCoachingRouteImport.update({
+    id: '/coaching',
+    path: '/coaching',
+    getParentRoute: () => GameidSessionsSessionIdAnalyseRoute,
+  } as any)
+const GameidSessionsSessionIdAnalyseDebriefRoute =
+  GameidSessionsSessionIdAnalyseDebriefRouteImport.update({
+    id: '/debrief',
+    path: '/debrief',
+    getParentRoute: () => GameidSessionsSessionIdAnalyseRoute,
+  } as any)
+const GameidSessionsSessionIdAnalyseIssuesRoute =
+  GameidSessionsSessionIdAnalyseIssuesRouteImport.update({
+    id: '/issues',
+    path: '/issues',
+    getParentRoute: () => GameidSessionsSessionIdAnalyseRoute,
+  } as any)
+const GameidSessionsSessionIdAnalyseOverviewRoute =
+  GameidSessionsSessionIdAnalyseOverviewRouteImport.update({
+    id: '/overview',
+    path: '/overview',
+    getParentRoute: () => GameidSessionsSessionIdAnalyseRoute,
+  } as any)
+const GameidSessionsSessionIdAnalyseTrackRoute =
+  GameidSessionsSessionIdAnalyseTrackRouteImport.update({
+    id: '/track',
+    path: '/track',
+    getParentRoute: () => GameidSessionsSessionIdAnalyseRoute,
+  } as any)
 const GameidSessionsSessionIdReplayLapIdRoute =
   GameidSessionsSessionIdReplayLapIdRouteImport.update({
     id: '/$sessionId/replay/$lapId',
@@ -557,7 +593,6 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
   '/overlay': typeof OverlayRoute
-  '/radio': typeof RadioRoute
   '/$gameid/cars': typeof GameidCarsRoute
   '/$gameid/chats': typeof GameidChatsRoute
   '/$gameid/compare': typeof GameidCompareRoute
@@ -616,7 +651,7 @@ export interface FileRoutesByFullPath {
   '/f125/tunes/': typeof F125TunesIndexRoute
   '/fm23/setups/': typeof Fm23SetupsIndexRoute
   '/$gameid/experiments/$experimentId/review': typeof GameidExperimentsExperimentIdReviewRoute
-  '/$gameid/sessions/$sessionId/analyse': typeof GameidSessionsSessionIdAnalyseRoute
+  '/$gameid/sessions/$sessionId/analyse': typeof GameidSessionsSessionIdAnalyseRouteWithChildren
   '/$gameid/tracks/$trackId/$tab': typeof GameidTracksTrackIdTabRoute
   '/$gameid/tracks/sprint-race': typeof GameidTracksListSprintRaceRoute
   '/$gameid/tracks/time-attack': typeof GameidTracksListTimeAttackRoute
@@ -625,7 +660,13 @@ export interface FileRoutesByFullPath {
   '/fm23/setups/edit/$tuneId': typeof Fm23SetupsEditTuneIdRoute
   '/$gameid/tracks/$trackId/': typeof GameidTracksTrackIdIndexRoute
   '/$gameid/tracks/': typeof GameidTracksListIndexRoute
+  '/$gameid/sessions/$sessionId/analyse/coaching': typeof GameidSessionsSessionIdAnalyseCoachingRoute
+  '/$gameid/sessions/$sessionId/analyse/debrief': typeof GameidSessionsSessionIdAnalyseDebriefRoute
+  '/$gameid/sessions/$sessionId/analyse/issues': typeof GameidSessionsSessionIdAnalyseIssuesRoute
+  '/$gameid/sessions/$sessionId/analyse/overview': typeof GameidSessionsSessionIdAnalyseOverviewRoute
+  '/$gameid/sessions/$sessionId/analyse/track': typeof GameidSessionsSessionIdAnalyseTrackRoute
   '/$gameid/sessions/$sessionId/replay/$lapId': typeof GameidSessionsSessionIdReplayLapIdRoute
+  '/$gameid/sessions/$sessionId/analyse/': typeof GameidSessionsSessionIdAnalyseIndexRoute
   '/$gameid/tracks/$trackId/time-attack/$routeId/runs': typeof GameidTracksTrackIdTimeAttackRouteIdRunsRoute
   '/$gameid/tracks/$trackId/sprint-race/$routeId/': typeof GameidTracksTrackIdSprintRaceRouteIdIndexRoute
   '/$gameid/tracks/$trackId/time-attack/$routeId/': typeof GameidTracksTrackIdTimeAttackRouteIdIndexRoute
@@ -637,7 +678,6 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
   '/overlay': typeof OverlayRoute
-  '/radio': typeof RadioRoute
   '/$gameid/cars': typeof GameidCarsRoute
   '/$gameid/chats': typeof GameidChatsRoute
   '/$gameid/compare': typeof GameidCompareRoute
@@ -689,7 +729,6 @@ export interface FileRoutesByTo {
   '/f125/tunes': typeof F125TunesIndexRoute
   '/fm23/setups': typeof Fm23SetupsIndexRoute
   '/$gameid/experiments/$experimentId/review': typeof GameidExperimentsExperimentIdReviewRoute
-  '/$gameid/sessions/$sessionId/analyse': typeof GameidSessionsSessionIdAnalyseRoute
   '/$gameid/tracks/$trackId/$tab': typeof GameidTracksTrackIdTabRoute
   '/$gameid/tracks/sprint-race': typeof GameidTracksListSprintRaceRoute
   '/$gameid/tracks/time-attack': typeof GameidTracksListTimeAttackRoute
@@ -697,7 +736,13 @@ export interface FileRoutesByTo {
   '/acc/setups/edit/$tuneId': typeof AccSetupsEditTuneIdRoute
   '/fm23/setups/edit/$tuneId': typeof Fm23SetupsEditTuneIdRoute
   '/$gameid/tracks/$trackId': typeof GameidTracksTrackIdIndexRoute
+  '/$gameid/sessions/$sessionId/analyse/coaching': typeof GameidSessionsSessionIdAnalyseCoachingRoute
+  '/$gameid/sessions/$sessionId/analyse/debrief': typeof GameidSessionsSessionIdAnalyseDebriefRoute
+  '/$gameid/sessions/$sessionId/analyse/issues': typeof GameidSessionsSessionIdAnalyseIssuesRoute
+  '/$gameid/sessions/$sessionId/analyse/overview': typeof GameidSessionsSessionIdAnalyseOverviewRoute
+  '/$gameid/sessions/$sessionId/analyse/track': typeof GameidSessionsSessionIdAnalyseTrackRoute
   '/$gameid/sessions/$sessionId/replay/$lapId': typeof GameidSessionsSessionIdReplayLapIdRoute
+  '/$gameid/sessions/$sessionId/analyse': typeof GameidSessionsSessionIdAnalyseIndexRoute
   '/$gameid/tracks/$trackId/time-attack/$routeId/runs': typeof GameidTracksTrackIdTimeAttackRouteIdRunsRoute
   '/$gameid/tracks/$trackId/sprint-race/$routeId': typeof GameidTracksTrackIdSprintRaceRouteIdIndexRoute
   '/$gameid/tracks/$trackId/time-attack/$routeId': typeof GameidTracksTrackIdTimeAttackRouteIdIndexRoute
@@ -718,7 +763,6 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
   '/overlay': typeof OverlayRoute
-  '/radio': typeof RadioRoute
   '/$gameid/cars': typeof GameidCarsRoute
   '/$gameid/chats': typeof GameidChatsRoute
   '/$gameid/compare': typeof GameidCompareRoute
@@ -778,7 +822,7 @@ export interface FileRoutesById {
   '/f125/tunes/': typeof F125TunesIndexRoute
   '/fm23/setups/': typeof Fm23SetupsIndexRoute
   '/$gameid/experiments/$experimentId_/review': typeof GameidExperimentsExperimentIdReviewRoute
-  '/$gameid/sessions/$sessionId/analyse': typeof GameidSessionsSessionIdAnalyseRoute
+  '/$gameid/sessions/$sessionId/analyse': typeof GameidSessionsSessionIdAnalyseRouteWithChildren
   '/$gameid/tracks/$trackId/$tab': typeof GameidTracksTrackIdTabRoute
   '/$gameid/tracks/_list/sprint-race': typeof GameidTracksListSprintRaceRoute
   '/$gameid/tracks/_list/time-attack': typeof GameidTracksListTimeAttackRoute
@@ -787,7 +831,13 @@ export interface FileRoutesById {
   '/fm23/setups/edit/$tuneId': typeof Fm23SetupsEditTuneIdRoute
   '/$gameid/tracks/$trackId/': typeof GameidTracksTrackIdIndexRoute
   '/$gameid/tracks/_list/': typeof GameidTracksListIndexRoute
+  '/$gameid/sessions/$sessionId/analyse/coaching': typeof GameidSessionsSessionIdAnalyseCoachingRoute
+  '/$gameid/sessions/$sessionId/analyse/debrief': typeof GameidSessionsSessionIdAnalyseDebriefRoute
+  '/$gameid/sessions/$sessionId/analyse/issues': typeof GameidSessionsSessionIdAnalyseIssuesRoute
+  '/$gameid/sessions/$sessionId/analyse/overview': typeof GameidSessionsSessionIdAnalyseOverviewRoute
+  '/$gameid/sessions/$sessionId/analyse/track': typeof GameidSessionsSessionIdAnalyseTrackRoute
   '/$gameid/sessions/$sessionId/replay/$lapId': typeof GameidSessionsSessionIdReplayLapIdRoute
+  '/$gameid/sessions/$sessionId/analyse/': typeof GameidSessionsSessionIdAnalyseIndexRoute
   '/$gameid/tracks/$trackId/time-attack/$routeId/runs': typeof GameidTracksTrackIdTimeAttackRouteIdRunsRoute
   '/$gameid/tracks/$trackId/sprint-race/$routeId/': typeof GameidTracksTrackIdSprintRaceRouteIdIndexRoute
   '/$gameid/tracks/$trackId/time-attack/$routeId/': typeof GameidTracksTrackIdTimeAttackRouteIdIndexRoute
@@ -809,7 +859,6 @@ export interface FileRouteTypes {
     | '/login'
     | '/onboarding'
     | '/overlay'
-    | '/radio'
     | '/$gameid/cars'
     | '/$gameid/chats'
     | '/$gameid/compare'
@@ -877,7 +926,13 @@ export interface FileRouteTypes {
     | '/fm23/setups/edit/$tuneId'
     | '/$gameid/tracks/$trackId/'
     | '/$gameid/tracks/'
+    | '/$gameid/sessions/$sessionId/analyse/coaching'
+    | '/$gameid/sessions/$sessionId/analyse/debrief'
+    | '/$gameid/sessions/$sessionId/analyse/issues'
+    | '/$gameid/sessions/$sessionId/analyse/overview'
+    | '/$gameid/sessions/$sessionId/analyse/track'
     | '/$gameid/sessions/$sessionId/replay/$lapId'
+    | '/$gameid/sessions/$sessionId/analyse/'
     | '/$gameid/tracks/$trackId/time-attack/$routeId/runs'
     | '/$gameid/tracks/$trackId/sprint-race/$routeId/'
     | '/$gameid/tracks/$trackId/time-attack/$routeId/'
@@ -889,7 +944,6 @@ export interface FileRouteTypes {
     | '/login'
     | '/onboarding'
     | '/overlay'
-    | '/radio'
     | '/$gameid/cars'
     | '/$gameid/chats'
     | '/$gameid/compare'
@@ -941,7 +995,6 @@ export interface FileRouteTypes {
     | '/f125/tunes'
     | '/fm23/setups'
     | '/$gameid/experiments/$experimentId/review'
-    | '/$gameid/sessions/$sessionId/analyse'
     | '/$gameid/tracks/$trackId/$tab'
     | '/$gameid/tracks/sprint-race'
     | '/$gameid/tracks/time-attack'
@@ -949,7 +1002,13 @@ export interface FileRouteTypes {
     | '/acc/setups/edit/$tuneId'
     | '/fm23/setups/edit/$tuneId'
     | '/$gameid/tracks/$trackId'
+    | '/$gameid/sessions/$sessionId/analyse/coaching'
+    | '/$gameid/sessions/$sessionId/analyse/debrief'
+    | '/$gameid/sessions/$sessionId/analyse/issues'
+    | '/$gameid/sessions/$sessionId/analyse/overview'
+    | '/$gameid/sessions/$sessionId/analyse/track'
     | '/$gameid/sessions/$sessionId/replay/$lapId'
+    | '/$gameid/sessions/$sessionId/analyse'
     | '/$gameid/tracks/$trackId/time-attack/$routeId/runs'
     | '/$gameid/tracks/$trackId/sprint-race/$routeId'
     | '/$gameid/tracks/$trackId/time-attack/$routeId'
@@ -969,7 +1028,6 @@ export interface FileRouteTypes {
     | '/login'
     | '/onboarding'
     | '/overlay'
-    | '/radio'
     | '/$gameid/cars'
     | '/$gameid/chats'
     | '/$gameid/compare'
@@ -1038,7 +1096,13 @@ export interface FileRouteTypes {
     | '/fm23/setups/edit/$tuneId'
     | '/$gameid/tracks/$trackId/'
     | '/$gameid/tracks/_list/'
+    | '/$gameid/sessions/$sessionId/analyse/coaching'
+    | '/$gameid/sessions/$sessionId/analyse/debrief'
+    | '/$gameid/sessions/$sessionId/analyse/issues'
+    | '/$gameid/sessions/$sessionId/analyse/overview'
+    | '/$gameid/sessions/$sessionId/analyse/track'
     | '/$gameid/sessions/$sessionId/replay/$lapId'
+    | '/$gameid/sessions/$sessionId/analyse/'
     | '/$gameid/tracks/$trackId/time-attack/$routeId/runs'
     | '/$gameid/tracks/$trackId/sprint-race/$routeId/'
     | '/$gameid/tracks/$trackId/time-attack/$routeId/'
@@ -1059,7 +1123,6 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   OnboardingRoute: typeof OnboardingRoute
   OverlayRoute: typeof OverlayRoute
-  RadioRoute: typeof RadioRoute
   OverlaysCombo1Route: typeof OverlaysCombo1Route
   OverlaysCombo2Route: typeof OverlaysCombo2Route
   OverlaysDashboardsRoute: typeof OverlaysDashboardsRoute
@@ -1166,13 +1229,6 @@ declare module '@tanstack/react-router' {
       path: '/overlay'
       fullPath: '/overlay'
       preLoaderRoute: typeof OverlayRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/radio': {
-      id: '/radio'
-      path: '/radio'
-      fullPath: '/radio'
-      preLoaderRoute: typeof RadioRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/$gameid/cars': {
@@ -1651,6 +1707,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Fm23SetupsEditTuneIdRouteImport
       parentRoute: typeof Fm23SetupsRoute
     }
+    '/$gameid/sessions/$sessionId/analyse/': {
+      id: '/$gameid/sessions/$sessionId/analyse/'
+      path: '/'
+      fullPath: '/$gameid/sessions/$sessionId/analyse/'
+      preLoaderRoute: typeof GameidSessionsSessionIdAnalyseIndexRouteImport
+      parentRoute: typeof GameidSessionsSessionIdAnalyseRoute
+    }
+    '/$gameid/sessions/$sessionId/analyse/coaching': {
+      id: '/$gameid/sessions/$sessionId/analyse/coaching'
+      path: '/coaching'
+      fullPath: '/$gameid/sessions/$sessionId/analyse/coaching'
+      preLoaderRoute: typeof GameidSessionsSessionIdAnalyseCoachingRouteImport
+      parentRoute: typeof GameidSessionsSessionIdAnalyseRoute
+    }
+    '/$gameid/sessions/$sessionId/analyse/debrief': {
+      id: '/$gameid/sessions/$sessionId/analyse/debrief'
+      path: '/debrief'
+      fullPath: '/$gameid/sessions/$sessionId/analyse/debrief'
+      preLoaderRoute: typeof GameidSessionsSessionIdAnalyseDebriefRouteImport
+      parentRoute: typeof GameidSessionsSessionIdAnalyseRoute
+    }
+    '/$gameid/sessions/$sessionId/analyse/issues': {
+      id: '/$gameid/sessions/$sessionId/analyse/issues'
+      path: '/issues'
+      fullPath: '/$gameid/sessions/$sessionId/analyse/issues'
+      preLoaderRoute: typeof GameidSessionsSessionIdAnalyseIssuesRouteImport
+      parentRoute: typeof GameidSessionsSessionIdAnalyseRoute
+    }
+    '/$gameid/sessions/$sessionId/analyse/overview': {
+      id: '/$gameid/sessions/$sessionId/analyse/overview'
+      path: '/overview'
+      fullPath: '/$gameid/sessions/$sessionId/analyse/overview'
+      preLoaderRoute: typeof GameidSessionsSessionIdAnalyseOverviewRouteImport
+      parentRoute: typeof GameidSessionsSessionIdAnalyseRoute
+    }
+    '/$gameid/sessions/$sessionId/analyse/track': {
+      id: '/$gameid/sessions/$sessionId/analyse/track'
+      path: '/track'
+      fullPath: '/$gameid/sessions/$sessionId/analyse/track'
+      preLoaderRoute: typeof GameidSessionsSessionIdAnalyseTrackRouteImport
+      parentRoute: typeof GameidSessionsSessionIdAnalyseRoute
+    }
     '/$gameid/sessions/$sessionId/replay/$lapId': {
       id: '/$gameid/sessions/$sessionId/replay/$lapId'
       path: '/$sessionId/replay/$lapId'
@@ -1698,17 +1796,48 @@ const GameidExperimentsRouteChildren: GameidExperimentsRouteChildren = {
 const GameidExperimentsRouteWithChildren =
   GameidExperimentsRoute._addFileChildren(GameidExperimentsRouteChildren)
 
+interface GameidSessionsSessionIdAnalyseRouteChildren {
+  GameidSessionsSessionIdAnalyseCoachingRoute: typeof GameidSessionsSessionIdAnalyseCoachingRoute
+  GameidSessionsSessionIdAnalyseDebriefRoute: typeof GameidSessionsSessionIdAnalyseDebriefRoute
+  GameidSessionsSessionIdAnalyseIssuesRoute: typeof GameidSessionsSessionIdAnalyseIssuesRoute
+  GameidSessionsSessionIdAnalyseOverviewRoute: typeof GameidSessionsSessionIdAnalyseOverviewRoute
+  GameidSessionsSessionIdAnalyseTrackRoute: typeof GameidSessionsSessionIdAnalyseTrackRoute
+  GameidSessionsSessionIdAnalyseIndexRoute: typeof GameidSessionsSessionIdAnalyseIndexRoute
+}
+
+const GameidSessionsSessionIdAnalyseRouteChildren: GameidSessionsSessionIdAnalyseRouteChildren =
+  {
+    GameidSessionsSessionIdAnalyseCoachingRoute:
+      GameidSessionsSessionIdAnalyseCoachingRoute,
+    GameidSessionsSessionIdAnalyseDebriefRoute:
+      GameidSessionsSessionIdAnalyseDebriefRoute,
+    GameidSessionsSessionIdAnalyseIssuesRoute:
+      GameidSessionsSessionIdAnalyseIssuesRoute,
+    GameidSessionsSessionIdAnalyseOverviewRoute:
+      GameidSessionsSessionIdAnalyseOverviewRoute,
+    GameidSessionsSessionIdAnalyseTrackRoute:
+      GameidSessionsSessionIdAnalyseTrackRoute,
+    GameidSessionsSessionIdAnalyseIndexRoute:
+      GameidSessionsSessionIdAnalyseIndexRoute,
+  }
+
+const GameidSessionsSessionIdAnalyseRouteWithChildren =
+  GameidSessionsSessionIdAnalyseRoute._addFileChildren(
+    GameidSessionsSessionIdAnalyseRouteChildren,
+  )
+
 interface GameidSessionsRouteChildren {
   GameidSessionsAnalyseRoute: typeof GameidSessionsAnalyseRoute
   GameidSessionsIndexRoute: typeof GameidSessionsIndexRoute
-  GameidSessionsSessionIdAnalyseRoute: typeof GameidSessionsSessionIdAnalyseRoute
+  GameidSessionsSessionIdAnalyseRoute: typeof GameidSessionsSessionIdAnalyseRouteWithChildren
   GameidSessionsSessionIdReplayLapIdRoute: typeof GameidSessionsSessionIdReplayLapIdRoute
 }
 
 const GameidSessionsRouteChildren: GameidSessionsRouteChildren = {
   GameidSessionsAnalyseRoute: GameidSessionsAnalyseRoute,
   GameidSessionsIndexRoute: GameidSessionsIndexRoute,
-  GameidSessionsSessionIdAnalyseRoute: GameidSessionsSessionIdAnalyseRoute,
+  GameidSessionsSessionIdAnalyseRoute:
+    GameidSessionsSessionIdAnalyseRouteWithChildren,
   GameidSessionsSessionIdReplayLapIdRoute:
     GameidSessionsSessionIdReplayLapIdRoute,
 }
@@ -2014,7 +2143,6 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   OnboardingRoute: OnboardingRoute,
   OverlayRoute: OverlayRoute,
-  RadioRoute: RadioRoute,
   OverlaysCombo1Route: OverlaysCombo1Route,
   OverlaysCombo2Route: OverlaysCombo2Route,
   OverlaysDashboardsRoute: OverlaysDashboardsRoute,

@@ -3,7 +3,7 @@ import { ArrowLeft, Plus, Search, Trash2 } from "lucide-react";
 import { MAX_OVERLAY_PLACEMENTS, OVERLAY_WIDGETS, hasAudibleCountdown, hasTrackMapZoom, isInputMarkerWidget, type OverlayWidget } from "../../contracts/layout";
 import type { OverlayHost } from "../hooks/useOverlayHost";
 import type { useOverlayLayoutDraft } from "../hooks/useOverlayLayout";
-import { addPlacement, canAddPlacement, removePlacement, setPlacementAudibleCountdown, setPlacementMapZoom, setPlacementReference, updatePlacement } from "../lib/overlay-layout-edit";
+import { addPlacement, canAddPlacement, removePlacement, setPlacementAudibleCountdown, setPlacementMapZoom, setPlacementMapZoomLevel, setPlacementReference, updatePlacement } from "../lib/overlay-layout-edit";
 import { AudibleCountdownToggle } from "./AudibleCountdownToggle";
 import { TrackMapZoomSelect } from "./TrackMapZoomSelect";
 import { InputMarkerReferenceSelect } from "./InputMarkerReferenceSelect";
@@ -76,7 +76,8 @@ function PlacementList({ placements, edit }: { placements: OverlayLayoutDraft["l
       {hasAudibleCountdown(placement.widget) && <AudibleCountdownToggle className="basis-full" widgetTitle={title} checked={placement.audibleCountdown === true}
         onChange={(checked) => edit((current) => setPlacementAudibleCountdown(current, placement.id, checked))} />}
       {hasTrackMapZoom(placement.widget) && <TrackMapZoomSelect className="basis-full" widgetTitle={title} value={placement.mapZoom}
-        onChange={(mapZoom) => edit((current) => setPlacementMapZoom(current, placement.id, mapZoom))} />}
+        onChange={(mapZoom) => edit((current) => setPlacementMapZoom(current, placement.id, mapZoom))} 
+        level={placement.mapZoomLevel} onLevelChange={(level) => edit((current) => setPlacementMapZoomLevel(current, placement.id, level))} />}
     </li>;
     })}</ul>
   </div>;

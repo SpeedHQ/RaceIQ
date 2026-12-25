@@ -1,4 +1,7 @@
 import { type LiveEngineerCalloutLanguage, type LiveEngineerCalloutLanguageSetting } from "@raceiq/shared/platform/i18n/callout-languages";
+import type { GameId } from "@raceiq/shared/games/ids";
+import type { FlagCalloutMode } from "@raceiq/shared/racing/flag-sector-scope";
+import type { RadioGameCallouts } from "@raceiq/shared/racing/radio-callouts";
 import type { ComponentProps, ComponentType, ReactElement, ReactNode } from "react";
 import type { LiveEngineerVoicePackCollection, LiveEngineerVoicePackStatus } from "@raceiq/live-engineer-core/audio-package";
 import type { LiveEngineerEngineStatus } from "@raceiq/live-engineer-core/engine-package";
@@ -15,6 +18,9 @@ export interface LiveEngineerDisplaySettings {
   radioProximityRadarSensitivity: number;
   radioProximityBeepMaxFrequencyHz: number;
   radioStationaryCalloutsEnabled: boolean;
+  radioGameCallouts: Partial<Record<GameId, RadioGameCallouts>>;
+  experimentLapCallouts: boolean;
+  radioFlagCallouts: Partial<Record<GameId, FlagCalloutMode>>;
   pocketTtsPath: string;
   liveEngineerCalloutLanguage: LiveEngineerCalloutLanguageSetting;
   language?: string;
@@ -72,8 +78,6 @@ export type LiveEngineerTtsStatus =
 
 export interface LiveEngineerTtsApi {
   status(): Promise<LiveEngineerTtsStatus>;
-  /** Resolves with an encoded WAV; rejects on any non-200 or when `signal` aborts. */
-  synthesize(text: string, signal: AbortSignal): Promise<ArrayBuffer>;
 }
 
 export interface LiveEngineerVoice {
@@ -110,8 +114,10 @@ export interface LiveEngineerHost {
   engine: LiveEngineerEngineApi;
   tts: LiveEngineerTtsApi;
   voices: LiveEngineerVoicesApi;
-  /** Asks the server to broadcast the radio-check line to every playback surface at this volume (0..1). */
+  /** Asks the server to play the radio-check line at this volume (0..1) on the client that plays radio audio. */
   testRadioVolume(volume: number): Promise<void>;
+  /** WebSocket URL of the backend's radio audio endpoint, without a query. */
+  radioAudioUrl(): string;
   Button: ComponentType<LiveEngineerButtonProps>;
   Input: ComponentType<ComponentProps<"input">>;
   SearchSelect: ComponentType<LiveEngineerSearchSelectProps>;

@@ -2,8 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { deleteSession, insertSession } from "@raceiq/backend-core/db/session-queries";
 import { client } from "@raceiq/db";
-import { RacePlanSchema, type RacePlan } from "@raceiq/race-strategy-core/contracts/race-plan";
-import { RaceStrategySnapshotSchema } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import { RacePlanSchema, type RacePlan } from "@raceiq/shared/racing/strategy/race-plan";
+import { RaceStrategySnapshotSchema } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import {
   deleteRacePlan,
   getRaceStrategySnapshot,

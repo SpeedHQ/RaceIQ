@@ -7,6 +7,9 @@ import type { TelemetryVersionIdentity } from "../../telemetry/version";
 
 export type SessionOwnership = "mine" | "others";
 
+/** The driver's correction to automatic event grouping: begin a new event here, or join the previous one. */
+export type SessionEventBoundary = "start" | "join";
+
 export type ProcessingStage = "capture" | "opponent-index";
 
 export type OpponentIndexState =
@@ -139,6 +142,9 @@ export interface SessionMeta extends Partial<TelemetryVersionIdentity> {
   captureSplit?: SessionCaptureSplitStatus;
   /** An AC EVO free-roam visit: its laps are independent route runs, not laps of one session. */
   freeRoam?: boolean;
+  /** The game's own ID for the race weekend or server event; null when the game reports none. */
+  sourceEventId?: string | null;
+  eventBoundary?: SessionEventBoundary | null;
   gameId?: GameId;
 }
 export type SessionCaptureSplitPhase =
@@ -185,6 +191,9 @@ export function trackIdentityKey(identity: RacingIdentityFields): string | null 
   return identity.trackId ?? null;
 }
 
+/** Recap fields derived from the session capture rather than its lap rows. */
+export type SessionRecapEvidence = Required<Pick<SessionRecap, "weather" | "sectorStarts">>;
+
 export interface SessionRecap {
   sessionId: number;
   gameId: GameId;
@@ -193,8 +202,10 @@ export interface SessionRecap {
   carId: string;
   trackId: string;
   createdAt: string;
-  /** Recorded conditions at the start of the best lap (first lap if no valid best). */
+  /** Session conditions: most common sky category and mean rain. */
   weather?: { kind: number | null; rainPercent: number | null } | null;
+  /** Weather and sector starts are not stored yet; `/recap/evidence` can still read them from the capture. */
+  evidencePending?: boolean;
 
   /** Laps with isValid && lapTime > 0. */
   lapsValid: number;

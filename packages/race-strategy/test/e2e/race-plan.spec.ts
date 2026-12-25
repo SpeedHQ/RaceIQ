@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { ActiveRacePlansResponseSchema, RacePlanGenerationEvidenceResponseSchema, RacePlanSchema, RacePlansResponseSchema, type RacePlanCombo } from "@raceiq/race-strategy-core/contracts/race-plan";
-import { StintsResponseSchema } from "@raceiq/race-strategy-core/contracts/strategy-schemas";
+import { ActiveRacePlansResponseSchema, RacePlanGenerationEvidenceResponseSchema, RacePlanSchema, RacePlansResponseSchema, type RacePlanCombo } from "@raceiq/shared/racing/strategy/race-plan";
+import { StintsResponseSchema } from "@raceiq/shared/racing/strategy/strategy-schemas";
 import { getTireCompoundOptions } from "@raceiq/shared/racing/live/tire-thresholds";
-import { ingestF1Laps } from "./f1-source";
+import { ingestF1Laps } from "@raceiq/e2e-support/server/f1-laps";
 import { ingestNativeRun, primeNativeRun, type NativeRun } from "./native-source";
-import { StrategyRuntime } from "./runtime";
+import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 
 async function expectPlanInUse(page: Page, name: string) {
   await page.getByTestId("race-strategy-live").getByRole("button", { name: "Choose race plan", exact: true }).click();
@@ -55,7 +55,7 @@ async function activePlan(api: APIRequestContext, combo: RacePlanCombo) {
 }
 
 test("G0 generator without evidence keeps generation unavailable without offering manual planning", async ({ browser }, testInfo) => {
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-generator-no-evidence"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-generator-no-evidence"));
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
   try {
@@ -90,7 +90,7 @@ test("G0 generator without evidence keeps generation unavailable without offerin
 });
 test("G1 Strategies page selects latest combo evidence and generates with localized recorded rates", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(180_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-latest-combo-generator"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-latest-combo-generator"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
@@ -105,6 +105,7 @@ test("G1 Strategies page selects latest combo evidence and generates with locali
     await expect(selectedTrack).not.toHaveValue("");
     await expect(selectedCar).not.toHaveValue("");
     await expect(selectedCar).not.toHaveValue(/^Car #/);
+    await expect(selectedTrack).not.toHaveValue(/^Track #/);
     await expect(generator.getByRole("button", { name: "Generate race plan", exact: true })).toBeVisible();
     const sourceTrackValue = await selectedTrack.inputValue();
     const sourceCarValue = await selectedCar.inputValue();
@@ -132,9 +133,9 @@ test("G1 Strategies page selects latest combo evidence and generates with locali
     stints = await readStints();
     const readyEvidence = stints.find((stint) => stint.id === evidence.id)!;
     expect(readyEvidence.fuel.value).toBeCloseTo(0.03, 4);
-    expect(readyEvidence.fuel.eligibleLaps).toBe(5);
+    expect(readyEvidence.fuel.eligibleLaps).toBe(6);
     readyEvidence.tires.forEach((tire) => expect(tire.value).toBeCloseTo(0.002, 4));
-    expect(readyEvidence.tires.map((tire) => tire.eligibleLaps)).toEqual([5, 5, 5, 5]);
+    expect(readyEvidence.tires.map((tire) => tire.eligibleLaps)).toEqual([6, 6, 6, 6]);
     // Both sealed stints of the source session carry Forza's null compounds, so generation aggregates them.
     const sealed = stints.filter((stint) => stint.status !== "active");
     expect(sealed).toHaveLength(2);
@@ -207,7 +208,7 @@ test("G1 Strategies page selects latest combo evidence and generates with locali
   }
 });
 test("A6 Forza without measured laps keeps fuel projection unavailable", async ({ browser }, testInfo) => {
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-forza-no-fuel-forecast"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-forza-no-fuel-forecast"));
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
   try {
@@ -231,7 +232,7 @@ test("A6 Forza without measured laps keeps fuel projection unavailable", async (
 
 test("combo-pinned strategies migrate, remain independent, and restore through live identity switches", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(240_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-combo-pins"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-combo-pins"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
@@ -322,7 +323,7 @@ test("combo-pinned strategies migrate, remain independent, and restore through l
 
 
 test("F1 shows built-in pit estimates without RaceIQ planning", async ({ browser }, testInfo) => {
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-f1-built-in-strategy"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-f1-built-in-strategy"));
   const context = await browser.newContext();
   const page = await context.newPage();
   try {
@@ -341,7 +342,7 @@ test("F1 shows built-in pit estimates without RaceIQ planning", async ({ browser
 
 test("S2 active-plan request failure keeps the live plan and Retry restores the timeline plan details", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(360_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-strategy-selection-error"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-strategy-selection-error"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
@@ -412,7 +413,7 @@ test("S2 active-plan request failure keeps the live plan and Retry restores the 
 
 test("G1-G2/L1 generates measured stops and manages persisted strategies", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(360_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-generated-strategy"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-generated-strategy"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
@@ -628,7 +629,7 @@ async function afOpenPlan(page: Page, name: string) {
   return planner;
 }
 async function afSetup(browser: import("@playwright/test").Browser, playwright: import("@playwright/test").PlaywrightWorkerArgs["playwright"], dir: string) {
-  const runtime = await StrategyRuntime.start(dir);
+  const runtime = await IsolatedServer.start(dir);
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();

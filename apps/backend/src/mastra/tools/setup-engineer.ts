@@ -42,7 +42,7 @@ import { gameHasSetupFile } from "../../experiments/setup-lineage";
 import { readActiveSetup, writeAppliedSetup } from "../../setups/io";
 import { readSetupEngineerContext } from "./setup-engineer-request-context";
 import { consultLapAnalystForSession } from "../../ai/consult-lap-analyst";
-import { loadCleanLapAggregate } from "../../experiments/lap-evidence/aggregate";
+import { loadCleanLapAggregate } from "../../experiments/lap-evidence/load";
 import { setLapExperimentExcluded } from "@raceiq/backend-core/db/experiment-lap-queries";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";

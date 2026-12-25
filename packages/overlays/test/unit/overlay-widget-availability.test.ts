@@ -12,6 +12,18 @@ describe("overlay widget availability", () => {
     expect(isWidgetAvailableForGame("flags", "f1-2025")).toBe(true);
   });
 
+  test("Le Mans Ultimate reports relative gaps and flags", () => {
+    expect(isWidgetAvailableForGame("relative", "lmu")).toBe(true);
+    expect(isWidgetAvailableForGame("flags", "lmu")).toBe(true);
+  });
+
+  test("race order is offered only where the game reports competitor positions", () => {
+    const games = ["fm-2023", "f1-2025", "acc", "ac-evo", "iracing", "lmu", "ams2"];
+    for (const widget of ["standings", "nearby"] as const) {
+      expect(availableGameIdsForWidget(widget, games)).toEqual(["f1-2025", "acc", "iracing", "lmu"]);
+    }
+  });
+
   test("electronics follows its channel mappings", () => {
     for (const game of ["f1-2025", "acc", "ac-evo", "lmu"]) expect(isWidgetAvailableForGame("electronics", game)).toBe(true);
     expect(isWidgetAvailableForGame("electronics", "fm-2023")).toBe(false);

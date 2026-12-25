@@ -31,28 +31,10 @@ export interface CarSpecs {
 
 export interface Car {
   id: string;
+  /** Year, make and model. */
   name: string;
+  year: number;
+  make: string;
+  model: string;
   specs?: CarSpecs;
 }
-
-export type SortKey =
-  | "name"
-  | "pi"
-  | "hp"
-  | "torque"
-  | "weightKg"
-  | "topSpeedMph"
-  | "zeroToSixty"
-  | "zeroToHundred"
-  | "braking60"
-  | "speedRating"
-  | "brakingRating"
-  | "handlingRating"
-  | "accelRating"
-  | "division";
-
-export type Formatters = {
-  fmtSpeed: (mph: number) => string;
-  fmtBrake: (ft: number) => string;
-  fmtWeight: (kg: number, lbs: number) => string;
-};

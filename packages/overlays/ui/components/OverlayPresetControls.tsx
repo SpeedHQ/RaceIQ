@@ -4,7 +4,7 @@ import type { OverlayHostMonitor } from "../../contracts/layout";
 import { MAX_OVERLAY_PRESETS_PER_GAME, OVERLAY_PRESET_NAME_MAX_LENGTH, type OverlayPresetV1 } from "../../contracts/presets";
 import { useOverlayHost } from "../hooks/useOverlayHost";
 import { useOverlayPresets } from "../hooks/useOverlayPresets";
-import { overlayStarterKinds, starterPresetLayout, type OverlayScreenSize, type OverlayStarterKind } from "../lib/overlay-starter-presets";
+import { OVERLAY_STARTER_KINDS, starterPresetLayout, type OverlayScreenSize, type OverlayStarterKind } from "../lib/overlay-starter-presets";
 import type { OverlayLayoutDraft } from "./OverlayEditToolbar";
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, m, useGameStore } from "../host";
 
@@ -12,9 +12,7 @@ const STARTER_PREFIX = "starter:";
 const SELECT_CLASS = "mt-1 block w-full rounded-md border border-app-border bg-app-surface px-2 py-1.5 text-sm";
 
 function starterLabel(kind: OverlayStarterKind): string {
-  if (kind === "race") return m.overlays_presets_starter_race();
-  if (kind === "practice") return m.overlays_presets_starter_practice();
-  return m.overlays_presets_starter_ac_evo_race();
+  return kind === "race" ? m.overlays_presets_starter_race() : m.overlays_presets_starter_practice();
 }
 
 function failureMessage(error: unknown, fallback: string): string {
@@ -59,7 +57,7 @@ function PresetSelectors({ games, gameId, selectedValue, presets, onGameChange, 
     <label className="block text-xs font-medium">{m.overlays_presets_preset()}
       <select aria-label={m.overlays_presets_preset()} className={SELECT_CLASS} value={selectedValue} onChange={(event) => onPresetChange(event.target.value)}>
         <optgroup label={m.overlays_presets_group_starters()}>
-          {overlayStarterKinds(gameId).map((kind) => <option key={kind} value={`${STARTER_PREFIX}${kind}`}>{starterLabel(kind)}</option>)}
+          {OVERLAY_STARTER_KINDS.map((kind) => <option key={kind} value={`${STARTER_PREFIX}${kind}`}>{starterLabel(kind)}</option>)}
         </optgroup>
         {presets.length > 0 && <optgroup label={m.overlays_presets_group_saved()}>
           {presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}

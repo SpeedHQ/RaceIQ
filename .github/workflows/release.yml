@@ -76,11 +76,11 @@ jobs:
           key: raceiq-fixtures-iracing-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
           restore-keys: raceiq-fixtures-iracing-${{ runner.os }}-
       - name: Pull database upgrade fixtures
-        run: bun packages/test-support/src/data/remote-fixtures.ts packages/test-fixtures/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt
+        run: bun packages/test-support/src/data/pull-fixtures-for.ts apps/backend/test/integration/db/database-path.test.ts
       - name: Verify database upgrade startup
         env:
           RACEIQ_DB_UPGRADE_TESTS: "1"
-        run: bun test ./apps/backend/test/db/database-path.test.ts --timeout 120000
+        run: bun test ./apps/backend/test/integration/db/database-path.test.ts --timeout 120000
 
       - name: Generate release note artifact
         run: bun packages/tooling-release/src/release/generate-release-note.ts "${{ needs.compute-version.outputs.version }}"
@@ -183,6 +183,8 @@ jobs:
       # Without --env-file, Bun loads .env.development and bakes development feature flags into the server.
       - name: Build Linux server and client
         run: bun --env-file=.env.production run build
+      - name: Load packaged speech runtime
+        run: ./dist/raceiq speech-check
       - name: Optimize packaged images
         run: bun packages/tooling-build/src/build/optimize-client-images.ts
       - name: Build AppImage
@@ -235,7 +237,7 @@ jobs:
       # RaceIQ Desktop wraps the same server build; its build regenerates dist/, so it runs after the standalone AppImage is uploaded.
       - uses: dtolnay/rust-toolchain@stable
       - name: Install desktop build dependencies
-        run: sudo apt-get install --no-install-recommends -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf
+        run: sudo apt-get install --no-install-recommends -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libasound2-dev patchelf
       - name: Build Linux desktop app
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}

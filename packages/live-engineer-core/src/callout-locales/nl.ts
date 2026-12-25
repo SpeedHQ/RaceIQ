@@ -1,7 +1,5 @@
 import { capitalize, fillPart, gapLine, joinWords, present, sectorClearLine, spokenLapTime, uncapitalize } from "./shared";
-import type { CalloutLocale, TrackSide } from "./types";
-
-const sideWhere = (side: TrackSide): string => side === "left" ? "links" : side === "right" ? "rechts" : "in het midden";
+import type { CalloutLocale } from "./types";
 
 const ONES = ["nul", "één", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht", "negen", "tien", "elf", "twaalf", "dertien", "veertien", "vijftien", "zestien", "zeventien", "achttien", "negentien"] as const;
 const TENS = ["", "", "twintig", "dertig", "veertig", "vijftig", "zestig", "zeventig", "tachtig", "negentig"] as const;
@@ -25,6 +23,9 @@ const minutes = (count: number): string => count === 1 ? "één minuut" : `${wor
 const seconds = (count: number): string => count === 1 ? "één seconde" : `${words(count)} seconden`;
 const lapWords = { words, minutes, digits: DIGITS, point: "komma", flat: "precies" };
 const pace = (scope: "class" | "overall"): string => scope === "class" ? "klassetempo" : "algemene tempo";
+
+const COUNT_WORDS = ["nul", "één", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht", "negen", "tien", "elf", "twaalf", "dertien", "veertien", "vijftien", "zestien", "zeventien", "achttien", "negentien", "twintig"];
+const word = (count: number): string => COUNT_WORDS[count] ?? String(count);
 
 export const nl: CalloutLocale = {
   integerWords: words,
@@ -90,6 +91,7 @@ export const nl: CalloutLocale = {
     "green-flag": ["Groene vlag.", "We zijn groen.", "Groen, groen, groen."],
     "lap-completed": ["Ronde voltooid.", "Ronde klaar.", "Dat was de ronde."],
     "lap-invalidated": ["Ronde ongeldig.", "Die ronde telt niet mee.", "Ronde geschrapt."],
+    "track-cut": ["Track limits. Hou het netjes.", "Daar sneed je af. Hou je rondes schoon.", "Dat was naast de baan. Blijf binnen de lijnen."],
     "opponent-lap-completed": ["Een tegenstander heeft een ronde voltooid.", "Een tegenstander is net over de streep."],
     "multiclass-traffic": ["Multiclass-verkeer voor je.", "Verkeer voor je, andere klasse.", "Let op, multiclass-verkeer voor je."],
     "heavy-traffic-ahead": ["Zwaar verkeer verderop.", "Verkeer bouwt zich verderop op.", "Let op, zwaar verkeer verderop."],
@@ -173,8 +175,8 @@ export const nl: CalloutLocale = {
     withPosition: (position) => [`Geblokte vlag. Je finisht als ${position}.`, `Dat is de vlag, ${position}.`, `Race voorbij, je bent ${position}. Goed gedaan.`, `${position} over de streep. Volgende keer weer.`, `Geblokte vlag, ${position}. Breng hem thuis.`],
   },
   gapRate: {
-    gaining: (delta) => `Verschil kleiner met ${delta}.`,
-    losing: (delta) => `Verschil met de auto voor groeit met ${delta}.`,
+    gaining: (rate, gap) => gap ? `Je pakt ${rate} op je voorganger, gat ${gap}.` : `Je pakt ${rate} op je voorganger.`,
+    losing: (rate, gap) => gap ? `Je verliest ${rate} op je voorganger, gat ${gap}.` : `Je verliest ${rate} op je voorganger.`,
   },
   gapRepeat: (gap) => `Nu ${gap} gat.`,
   gaps: {
@@ -199,6 +201,7 @@ export const nl: CalloutLocale = {
     "gap-behind-reversed-closing": gapLine("Hij komt weer op je af, op {gap}.", "Hij komt weer op je af.", "Hij komt weer dichterbij."),
     "gap-behind-reversed-closing-explicit": gapLine("De auto achter je komt weer op je af, op {gap}.", "De auto achter je komt weer op je af.", "De auto achter je komt weer op je af."),
   },
+  nextCarGap: (gap) => `Gat naar de volgende auto is ${gap}.`,
   battleAhead: (threeCars, gap) => {
     const lead = threeCars ? "De drie auto's voor je vechten met elkaar" : "De twee auto's voor je strijden met elkaar";
     return present(gap ? `${lead}, op ${gap} van je. Ga ze pakken.` : undefined, `${lead}. Ga ze pakken.`);
@@ -208,6 +211,16 @@ export const nl: CalloutLocale = {
   paceUpdate: (faster, delta) => faster
     ? [`Je bent ${delta} sneller dan de vorige ronde.`, `Dat is ${delta} sneller dan de vorige ronde.`, `Je staat ${delta} voor op de vorige ronde.`]
     : [`Je bent ${delta} langzamer dan de vorige ronde.`, `Dat is ${delta} onder het tempo van de vorige ronde.`, `Je staat ${delta} achter op de vorige ronde.`],
+  multiclassBehind: ["Multiclass-verkeer achter je.", "Verkeer achter je, andere klasse.", "Let op, multiclass-verkeer achter je."],
+  multiclassFasterBehind: ["Snellere klasse achter je.", "Snellere auto komt van achteren, andere klasse.", "Let op, snellere klasse nadert van achteren."],
+  incidentLimit: (remaining, one) => one
+    ? ["Één incidentpunt over tot de limiet.", "Voorzichtig, nog één incidentpunt over."]
+    : [`${capitalize(remaining)} incidentpunten over tot de limiet.`, `Voorzichtig, nog ${remaining} incidentpunten over.`],
+  paceLineup: {
+    single: (row) => [`Sluit aan op rij ${row}.`],
+    left: (row) => [`Sluit aan op rij ${row}, linkerbaan.`, `Rij ${row}, links.`],
+    right: (row) => [`Sluit aan op rij ${row}, rechterbaan.`, `Rij ${row}, rechts.`],
+  },
   gapRisk: {
     medium: "Oranje risico.",
     high: "Rood risico.",
@@ -221,33 +234,18 @@ export const nl: CalloutLocale = {
       : [`Oranje risico, auto ${number} ${ahead ? "voor je" : "achter je"}.`],
   },
   hazards: {
-    located: {
-      stoppedSide: (side, blocking, distance) => {
-        if (side === "centre") return [distance ? `Auto stilstaand midden op de baan, ${distance} meter vooruit. Kies een kant.` : "Auto stilstaand midden op de baan vooruit. Kies een kant."];
-        if (!blocking) return [distance ? `Auto stilstaand naast de baan ${sideWhere(side)}, ${distance} meter vooruit.` : `Auto stilstaand naast de baan ${sideWhere(side)} vooruit.`];
-        if (side === "left") return [distance ? `Auto stilstaand links, ${distance} meter vooruit. Ga rechts.` : "Auto stilstaand links vooruit. Ga rechts."];
-        return [distance ? `Auto stilstaand rechts, ${distance} meter vooruit. Ga links.` : "Auto stilstaand rechts vooruit. Ga links."];
-      },
-      stoppedAcross: (clear, distance) => [distance ? `Auto dwars op de baan, ${distance} meter vooruit. Ruimte ${sideWhere(clear)}.` : `Auto dwars op de baan vooruit. Ruimte ${sideWhere(clear)}.`],
-      stoppedBlocked: (distance) => [distance ? `Baan geblokkeerd, ${distance} meter vooruit. Nu afremmen.` : "Baan vooruit geblokkeerd. Nu afremmen."],
-      manySide: (side) => [`Auto's stilstaand vooruit, de dichtstbijzijnde ${sideWhere(side)}. Opletten.`],
-      manyGap: (clear) => [`Auto's stilstaand vooruit, ruimte ${sideWhere(clear)}. Opletten.`],
-      manyBlocked: ["Auto's stilstaand vooruit, baan geblokkeerd. Nu afremmen."],
-    },
-    stoppedMany: ["Auto's staan stil op de baan voor je, mogelijk een crash. Pas op."],
-    stopped: (distance) => present(distance ? `Auto staat stil op de baan, ${distance} meter voor je, kan een crash zijn. Pas op.` : undefined, "Auto staat stil op de baan voor je, kan een crash zijn. Pas op."),
-    slow: (distance) => present(distance ? `Langzame auto voor je, ${distance} meter.` : undefined, "Langzame auto voor je."),
+    caution: { ahead: "Pas op voor je", left: "Pas op links", centre: "Pas op midden", right: "Pas op rechts" },
+    metres: { 50: "vijftig meter", 100: "honderd meter", 200: "tweehonderd meter", 300: "driehonderd meter", 400: "vierhonderd meter", 500: "vijfhonderd meter" },
+    blocked: "Baan voor je geblokkeerd. Rustig aan.",
+    gap: { left: "Stilstaande auto voor je. Ruimte links.", centre: "Stilstaande auto voor je. Ruimte in het midden.", right: "Stilstaande auto voor je. Ruimte rechts." },
+    manyGap: { left: "Stilstaande auto's voor je. Ruimte links.", centre: "Stilstaande auto's voor je. Ruimte in het midden.", right: "Stilstaande auto's voor je. Ruimte rechts." },
   },
   incident: {
-    track: {
-      blocked: "Baan geblokkeerd.",
-      gap: (clear) => `Ruimte ${sideWhere(clear)}.`,
-      offTrack: "Auto's naast de baan.",
-    },
-    crash: (ahead, corner, after) => [`Incident ${ahead ? "verderop " : ""}${after ? "na" : "bij"} ${corner}.`],
-    pileup: (ahead, corner, after, involved) => [`${involved ? `Incident met ${involved} auto's` : "Incident met meerdere auto's"} ${ahead ? "verderop " : ""}${after ? "na" : "bij"} ${corner}${ahead ? ". Oppassen." : "."}`],
-    crashUnlocated: () => ["Incident op de baan. Oppassen."],
-    pileupUnlocated: (involved) => [`${involved ? `Incident met ${involved} auto's` : "Incident met meerdere auto's"} op de baan. Oppassen.`],
+    crash: "Incident voor je.",
+    pileup: "Groot incident voor je.",
+    trackBlocked: "Baan geblokkeerd.",
+    offTrack: "Auto's naast de baan.",
+    gap: { left: "Ruimte links.", centre: "Ruimte in het midden.", right: "Ruimte rechts." },
   },
   flags: {
     black: ["Zwarte vlag. Zwarte vlag."],
@@ -260,6 +258,8 @@ export const nl: CalloutLocale = {
     penalty: ["Strafvlag getoond.", "Strafvlag."],
     black_white: ["Zwart-witte vlag. Dat is een waarschuwing, rij schoon.", "Zwart-witte vlag, je bent gewaarschuwd. Let op de baanlimieten.", "Waarschuwingsvlag, zwart en wit. Rij schoner."],
     red_yellow_stripes: ["Gladde baan voor je, rood-gele vlag.", "Rood-gele vlag, het wegdek is glad.", "Pas op, glad wegdek voor je."],
+    slow_down: ["Slow-down-straf. Geef de tijd terug.", "Doe rustig aan, je moet een straf inlossen."],
+    debris: ["Brokstukken op de baan.", "Brokstukkenvlag, let op de baan."],
     mechanical: ["Mechanische vlag. Kom deze ronde binnen voor reparatie."],
     none: ["Vlaggen weg.", "De baan is vrij van vlaggen.", "Geen vlaggen meer."],
   },
@@ -267,6 +267,8 @@ export const nl: CalloutLocale = {
     ? `${line} in sector ${sectors[0]}.`
     : `${line} in sectoren ${joinWords(sectors, "en")}.`,
   flagSectorClearLine: (cleared, remaining) => sectorClearLine({
+    one: "Sector {cleared} vrij.",
+    many: "Sectoren {cleared} vrij.",
     oneOne: "Sector {cleared} vrij, sector {remaining} nog geel.",
     oneMany: "Sector {cleared} vrij, sectoren {remaining} nog geel.",
     manyOne: "Sectoren {cleared} vrij, sector {remaining} nog geel.",
@@ -274,6 +276,13 @@ export const nl: CalloutLocale = {
   }, cleared, remaining, "en"),
   flagFollowUp: (line) => `Nu ${uncapitalize(line)}`,
   damage: {
+    bodyworkParts: { "front-bodywork": "de voorkant", "rear-bodywork": "de achterkant", "left-bodywork": "de linkerkant", "right-bodywork": "de rechterkant", bodywork: "het koetswerk" },
+    grouped: {
+      1: (parts) => `Lichte schade: ${joinWords(parts, "en")}. Rij door.`,
+      2: (parts) => `Zware schade: ${joinWords(parts, "en")}.`,
+      3: (parts) => `Kritieke schade: ${joinWords(parts, "en")}. Box voor reparatie.`,
+    },
+    allOver: { 1: "Lichte schade rondom de auto. Rij door.", 2: "Zware schade rondom de auto.", 3: "Kritieke schade rondom de auto. Box voor reparatie." },
     parts: {
       "left side of the front wing": "de linkerkant van de voorvleugel",
       "right side of the front wing": "de rechterkant van de voorvleugel",
@@ -328,5 +337,24 @@ export const nl: CalloutLocale = {
       "rear-right-tyre-flat": ["De band rechtsachter is lek.", "Lekke band rechtsachter."],
       "rear-right-wheel-detached": ["Het wiel rechtsachter is eraf.", "Wiel rechtsachter kwijt."],
     },
+  },
+  experiment: {
+    version: (label) => {
+      const number = /^v(\d+)$/i.exec(label)?.[1];
+      return number === undefined ? `${label}.` : `Versie ${number}.`;
+    },
+    cleanLaps: (count) => `${capitalize(word(count))} schone rondes.`,
+    rejected: {
+      "track-limits": "Die telt niet. Track limits.",
+      "car-reset": "Die telt niet. De auto is teruggezet.",
+      "incomplete": "Die telt niet. Ronde niet compleet.",
+      "game-invalid": "Die telt niet. Het spel keurt hem af.",
+      "pit-lap": "Die telt niet. Pitronde.",
+      "session-type": "Die telt niet. Verkeerd type sessie.",
+      "unknown": "Die ronde telt niet.",
+    },
+    targetReached: (count) => `Dat zijn er ${word(count)}. Kom binnen wanneer je wilt.`,
+    setupFound: "Setup gevonden.",
+    lapCounted: (count, target) => `Ronde telt. ${capitalize(word(count))} van ${word(target)}.`,
   },
 };

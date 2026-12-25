@@ -9,7 +9,7 @@ import { indexTelemetrySchema, readIndexedValue } from "@raceiq/frontend-pure/li
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { carDamageFromView, hasDamageReading, type CarDamage } from "@raceiq/frontend-pure/car-damage";
 import { hasSemantic } from "./overlay-widgets/timing-common";
-import { FUEL_WIDGET_SEMANTICS, TIRES_WIDGET_SEMANTICS } from "./overlay-widget-semantics";
+import { FUEL_WIDGET_SEMANTICS, RACE_ORDER_WIDGET_SEMANTICS, TIRES_WIDGET_SEMANTICS } from "./overlay-widget-semantics";
 import type { OverlayConfig } from "./streaming-config";
 
 export interface OverlayCompetitor {
@@ -113,6 +113,7 @@ export interface OverlayData {
   gLon?: number;
   weather: OverlayWeather;
   ers?: OverlayErs;
+  hybrid?: OverlayHybrid;
   electronics?: OverlayElectronics;
   standings: readonly OverlayCompetitor[];
   nearby: readonly OverlayCompetitor[];
@@ -229,9 +230,30 @@ export interface OverlayElectronics {
   batteryPct?: number;
 }
 
+export interface OverlayHybrid {
+  batteryPct?: number;
+  virtualEnergyPct?: number;
+  regenKw?: number;
+}
+
+function fractionToPercent(value: number | undefined): number | undefined {
+  return finite(value) && value >= 0 && value <= 1 ? value * 100 : undefined;
+}
+
+function projectHybrid(view: LiveTelemetryView): OverlayHybrid | undefined {
+  if (view.simulator !== "lmu") return undefined;
+  // LMU reports motor state 0 for cars without a hybrid system; their charge reads as an empty battery.
+  const hasMotor = view.hybrid.motorState !== 0;
+  const projected: OverlayHybrid = {
+    batteryPct: hasMotor ? fractionToPercent(view.fuel.batteryChargeFraction) : undefined,
+    virtualEnergyPct: fractionToPercent(view.fuel.virtualEnergyFraction),
+    regenKw: hasMotor && finite(view.hybrid.regenKw) ? view.hybrid.regenKw : undefined,
+  };
+  return Object.values(projected).some((value) => value !== undefined) ? projected : undefined;
+}
+
 function projectElectronics(view: LiveTelemetryView): OverlayElectronics | undefined {
   const e = view.electronics;
-  const battery = view.fuel.batteryChargeFraction;
   const projected: OverlayElectronics = {
     tcLevel: finite(e?.tcLevel) ? e.tcLevel : undefined,
     tcCut: finite(e?.tcCut) ? e.tcCut : finite(e?.tcCutLevel) ? e.tcCutLevel : undefined,
@@ -240,7 +262,7 @@ function projectElectronics(view: LiveTelemetryView): OverlayElectronics | undef
     absActive: e?.absActive ?? (finite(e?.absIntervention) ? e.absIntervention > 0 : undefined),
     drsActive: view.aero.drsActive,
     drsAvailable: view.aero.drsAvailable,
-    batteryPct: finite(battery) && battery >= 0 && battery <= 1 ? battery * 100 : undefined,
+    batteryPct: fractionToPercent(view.fuel.batteryChargeFraction),
   };
   return Object.values(projected).some((value) => value !== undefined) ? projected : undefined;
 }
@@ -286,8 +308,8 @@ function projectWeather(view: LiveTelemetryView): OverlayData["weather"] {
   };
 }
 
-function projectRace(view: LiveTelemetryView, racePosition: number | undefined): Pick<OverlayData, "standings" | "nearby" | "raceDataStatus"> {
-  if (view.simulator !== "f1-2025") return { standings: [], nearby: [], raceDataStatus: "unsupported" };
+function projectRace(schema: LiveTelemetrySchemaMessageV1, view: LiveTelemetryView, racePosition: number | undefined): Pick<OverlayData, "standings" | "nearby" | "raceDataStatus"> {
+  if (!RACE_ORDER_WIDGET_SEMANTICS.some((id) => hasSemantic(schema, id))) return { standings: [], nearby: [], raceDataStatus: "unsupported" };
   const candidates = view.competitors.flatMap((competitor, sourceIndex) => positiveInteger(competitor.position)
     ? [{ sourceIndex, position: competitor.position, name: typeof competitor.name === "string" ? competitor.name : undefined, gapToLeaderS: finite(competitor.gapToLeaderS) ? competitor.gapToLeaderS : undefined, isPlayer: competitor.position === racePosition }]
     : []);
@@ -375,7 +397,7 @@ export function projectOverlayData(
   const tiresDataStatus = overlayTiresStatus(activeSchema, tires);
   const fuelDataStatus = overlayFuelStatus(activeSchema, activeView, fuel);
 
-  const { standings, nearby, raceDataStatus } = projectRace(activeView, racePosition);
+  const { standings, nearby, raceDataStatus } = projectRace(activeSchema, activeView, racePosition);
   return {
     inputFrame: { streamId: activeFrame.streamId, sessionId: activeFrame.sessionId, sequence: activeFrame.sequence },
     status: "live", simulator: activeView.simulator, speed, speedUnit, gear, rpm, rpmFraction,
@@ -399,6 +421,7 @@ export function projectOverlayData(
     gLon: overlayGForce(acceleration?.z),
     weather: projectWeather(activeView),
     ers: projectErs(activeView, readIndexedValue(indexed, activeFrame, "identity.telemetry-wire-format")),
+    hybrid: projectHybrid(activeView),
     electronics: projectElectronics(activeView),
     racePosition, deltaToBestS, standings, nearby, raceDataStatus, damage, damageDataStatus,
   };

@@ -3,11 +3,11 @@ import { severityRangeColor } from "@raceiq/scene-3d/colors";
 import { suspensionTravelBias } from "@raceiq/scene-3d/suspension";
 import { getGame } from "@raceiq/shared/games/registry";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
-import { syncCanvasSize } from "@/lib/rendering/canvas-size";
+import { syncCanvasSize } from "@raceiq/client-platform/canvas/canvas-size";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@raceiq/client-ui/tooltip";
 
 /** Suspension-compression display, not measured tire forces or weight transfer. */
 export function WeightShiftRadar({

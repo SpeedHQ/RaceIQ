@@ -15,6 +15,7 @@ import { useAssistantUiHost } from "../host";
 
 
 export interface ChatPanelProps {
+  kind: ThreadProps["kind"];
   api: string;
   clearChatApi?: string;
   fetchHistory: (gen?: number) => Promise<UIMessage[]>;
@@ -28,9 +29,11 @@ export interface ChatPanelProps {
   /** A function is read at send time, for bodies that track live editor state. */
   extraBody?: Record<string, unknown> | (() => Record<string, unknown>);
   compactThreadId?: string;
+  /** Track, corner and car names that speech recognition should favour. */
+  keyTerms?: string[];
 }
 
-export function ChatPanel({ api, clearChatApi, fetchHistory, historyQueryKey, remountKey, onFinish, components, emptyState, className, extraBody, compactThreadId, inputDisabled }: ChatPanelProps) {
+export function ChatPanel({ kind, api, clearChatApi, fetchHistory, historyQueryKey, remountKey, onFinish, components, emptyState, className, extraBody, compactThreadId, inputDisabled, keyTerms }: ChatPanelProps) {
   const { m, authenticatedFetch, deleteLapChatMessage, openSettings, isAiChatConfigured } = useAssistantUiHost();
   const { displaySettings } = useSettings();
   const aiConfigured = isAiChatConfigured(displaySettings);
@@ -134,12 +137,14 @@ export function ChatPanel({ api, clearChatApi, fetchHistory, historyQueryKey, re
   return (
     <ChatPanelThread
       key={`${remountKey ?? ""}:${effectiveGen}:${clearVersion}:${regenerateVersion}`}
+      kind={kind}
       initialMessages={history ?? []}
       api={api}
       onFinish={onFinish}
       components={components}
       className={className}
       extraBody={extraBody}
+      keyTerms={keyTerms}
       compactThreadId={compactThreadId}
       historyQueryKey={fullHistoryQueryKey}
       generations={generations}

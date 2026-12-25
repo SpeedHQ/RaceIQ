@@ -17,7 +17,7 @@ import {
   type RacePlan,
   type RacePlanInput,
   type RacePlanStintInput,
-} from "../contracts/race-plan";
+} from "@raceiq/shared/racing/strategy/race-plan";
 import {
   compoundFeasibleForWetness,
   defaultMinPitStops,
@@ -35,8 +35,8 @@ import type {
   StrategyEventPayload,
   TyreVerdict,
   WetnessBucket,
-} from "../contracts/race-time-strategy";
-import { upcomingStopLaps } from "../contracts/race-time-strategy";
+} from "@raceiq/shared/racing/strategy/race-time-strategy";
+import { upcomingStopLaps } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { getSessionForecast } from "./weather-forecast";
 import { getFittedCompoundEvidence, getPaceEvidence, invalidatePaceEvidence, paceModelLapSeconds } from "./pace-evidence";
 import { savePitStopMeasurement } from "./lap-conditions-queries";

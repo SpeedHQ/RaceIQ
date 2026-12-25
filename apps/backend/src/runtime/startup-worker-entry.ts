@@ -1,6 +1,6 @@
 import { parentPort, workerData, type MessagePort } from "node:worker_threads";
 import type { DashboardPublicationHooks } from "@raceiq/backend-core/db/dashboard-summary-queries";
-import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../games/init";
 import { closeDb } from "@raceiq/db";
@@ -118,10 +118,10 @@ function formatFailure(error: unknown): string {
 const startupStages = {
   "replay-stale": registerStartupStage({
     name: "Stale session replay",
-    async run() {
+    async run(signal) {
       const counts = await replayStaleSessions((reprocessed) => {
         if (!stopping) port.postMessage({ type: "lap-reprocessed", reprocessed });
-      }, sessionIdHighWater);
+      }, sessionIdHighWater, signal);
       const stale = await countStaleSessions(ALL_DETECTOR_IDS, getAllServerGames().map((adapter) => adapter.id));
       return { ...counts, stale };
     },

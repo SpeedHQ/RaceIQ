@@ -17,5 +17,16 @@ export function createLiveEngineerTtsRoutes(engine: LiveEngineerTtsEngine) {
         });
       }
       return c.json({ error: "unavailable" as const, reason: result.reason }, 503);
+    })
+    .post("/api/live-engineer/tts/stream", zValidator("json", TtsBody), async (c) => {
+      const result = await engine.synthesizeStream(c.req.valid("json").text, c.req.raw.signal);
+      if (result.ok) {
+        return new Response(result.stream, {
+          status: 200,
+          headers: { "content-type": "audio/wav", "cache-control": "no-store" },
+        });
+      }
+      if (result.error === "preempted") return c.json({ error: "preempted" as const }, 409);
+      return c.json({ error: "unavailable" as const, reason: result.reason }, 503);
     });
 }

@@ -12,6 +12,8 @@ const REPO_ROOT = resolve(import.meta.dir, "../../../..");
 export const BASELINE_DIR = resolve(import.meta.dir, "../../test/live-engineer/callout-baselines");
 export const CAPABILITIES_FILE = "capabilities.json";
 export const replayFile = (presetId: string) => `replay-${presetId}.json`;
+/** Written once from the original recording and never regenerated: list intended new calls in callout-baselines.test.ts. */
+export const FROZEN_PRESETS: ReadonlySet<string> = new Set(["ac-evo-multi-lap"]);
 export const spokenFile = (presetId: string) => `spoken-${presetId}.json`;
 const SPOKEN_STAGES: Readonly<Record<string, true>> = { selected: true, callout: true, "voice-line": true };
 
@@ -87,12 +89,12 @@ function replaySpokenRows(replay: LiveEngineerSessionReplayV1): unknown[][] {
     ]);
 }
 
-interface ReplaySnapshots { events: unknown; spoken: unknown }
+interface ReplaySnapshots { replay: LiveEngineerSessionReplayV1; events: unknown; spoken: unknown }
 
 export async function buildReplaySnapshots(preset: (typeof ENGINEER_REPLAY_PRESETS)[number]): Promise<ReplaySnapshots> {
   const replay = await replayPreset(preset);
   const head = { preset: preset.id, game: preset.recordingGameId, scenario: preset.backendScenario };
-  return { events: { ...head, events: replayTriggerRows(replay) }, spoken: { ...head, events: replaySpokenRows(replay) } };
+  return { replay, events: { ...head, events: replayTriggerRows(replay) }, spoken: { ...head, events: replaySpokenRows(replay) } };
 }
 
 const serializeCapabilities = (snapshot: unknown): string => `${JSON.stringify(snapshot, null, 2)}\n`;
@@ -107,6 +109,7 @@ async function main(): Promise<void> {
   mkdirSync(BASELINE_DIR, { recursive: true });
   writeFileSync(resolve(BASELINE_DIR, CAPABILITIES_FILE), serializeCapabilities(buildCapabilitySnapshot()));
   for (const preset of ENGINEER_REPLAY_PRESETS) {
+    if (FROZEN_PRESETS.has(preset.id)) continue;
     const snapshots = await buildReplaySnapshots(preset);
     const events = serializeReplay(snapshots.events);
     const spoken = serializeReplay(snapshots.spoken);

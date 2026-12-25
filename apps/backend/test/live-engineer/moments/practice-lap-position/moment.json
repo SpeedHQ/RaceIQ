@@ -1,0 +1,28 @@
+{
+  "game": "ac-evo",
+  "session": "2026-12-22T21-13-23-571Z-ffad9496-d05b-47d5-aaca-503ef4a1361e",
+  "startMs": 1797974003541,
+  "slices": [
+    {
+      "file": "practice-lap-position-401-407.capture.gz",
+      "sha256": "005956255a33033dfa4aef9da979f723dc81f99b55a478a82cdfbf3c2f3e0fd9",
+      "source": "53193bb8-aee8-463f-be06-a92d1e2399f3.bin",
+      "byteStart": 20467916,
+      "byteEnd": 21513024
+    },
+    {
+      "file": "practice-lap-position-411-414.capture.gz",
+      "sha256": "bc0fd9c314a8042b09f83a4d9c59bb49a2848670e5ffbece9e6b019b560ee662",
+      "source": "53193bb8-aee8-463f-be06-a92d1e2399f3.bin",
+      "byteStart": 22046252,
+      "byteEnd": 22622304
+    },
+    {
+      "file": "practice-lap-position-415-421.capture.gz",
+      "sha256": "b53d1d47f6d6401342dbd5f6f70a77b8adc31311fa2e9ff6bf20bae52ede9e3d",
+      "source": "715a7051-08f9-488c-bc75-36dbddec69d8.bin",
+      "byteStart": 26227,
+      "byteEnd": 1021719
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
+import { enumCode } from "../common";
 import { defineHandler, type Emit } from "../types";
 
 const RAIN_SAMPLE_INTERVAL_MS = 10000;
@@ -46,9 +47,9 @@ export const rainChangedFromRainCode = defineHandler({
   emits: ["rain-changed"],
   createState: createRainState,
   run({ frame, sessionTimeMs }, state, emit) {
-    const raw = frame.ok("weather.rain-intensity-code");
+    const raw = enumCode(frame.ok("weather.rain-intensity-code"));
     stepRain(state, sessionTimeMs, emit, "weather.rain-intensity-code", () => {
-      if (!finite(raw) || !Number.isInteger(raw) || raw < 0 || raw > 5) return null;
+      if (raw === undefined || raw < 0 || raw > 5) return null;
       return { intensity: raw, bucket: raw === 0 ? "clear" : raw <= 2 ? "light" : "heavy" };
     });
   },
@@ -65,5 +66,28 @@ export const rainChangedFromRainIntensity = defineHandler({
       if (!finite(raw)) return null;
       return { intensity: raw, bucket: raw <= 0 ? "clear" : raw < 0.5 ? "light" : "heavy" };
     });
+  },
+});
+
+const RAIN_START_PERCENT = 2;
+const HEAVY_RAIN_PERCENT = 50;
+const HEAVY_RAIN_EASED_PERCENT = 45;
+
+/** Leaving a bucket takes a lower value than entering it, so rain hovering at a boundary is called once. */
+const rainPercentBucket = (percent: number, previous: string | undefined): string => {
+  if (percent >= (previous === "heavy" ? HEAVY_RAIN_EASED_PERCENT : HEAVY_RAIN_PERCENT)) return "heavy";
+  const raining = previous === "light" || previous === "heavy" ? percent > 0 : percent >= RAIN_START_PERCENT;
+  return raining ? "light" : "clear";
+};
+
+export const rainChangedFromRainPercent = defineHandler({
+  event: "rain-changed", method: "rain percentage bucket with separate enter and leave thresholds",
+  requires: ["weather.rain-percent"], readiness: [], optional: [],
+  emits: ["rain-changed"],
+  createState: createRainState,
+  run({ frame, sessionTimeMs }, state, emit) {
+    const percent = frame.ok("weather.rain-percent");
+    stepRain(state, sessionTimeMs, emit, "weather.rain-percent", () =>
+      finite(percent) && percent >= 0 && percent <= 100 ? { intensity: percent, bucket: rainPercentBucket(percent, state.bucket) } : null);
   },
 });

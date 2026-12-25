@@ -31,6 +31,8 @@ export async function runMigrations(
   await client.execute("PRAGMA foreign_keys = OFF");
   try {
     for (const migration of pending) {
+      // Each write transaction opens a new connection. These databases are deleted after the test, so waiting for the disk adds only time.
+      await client.execute("PRAGMA synchronous = OFF");
       const tx = await client.transaction("write");
       try {
         for (const sql of migration.sql) {

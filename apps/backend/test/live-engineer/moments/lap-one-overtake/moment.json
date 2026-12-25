@@ -1,0 +1,28 @@
+{
+  "game": "ac-evo",
+  "session": "2026-12-22T17-09-27-369Z-b5593ff3-28fb-443a-bdb9-6037e49fe117",
+  "startMs": 1797959366849,
+  "slices": [
+    {
+      "file": "lap-one-overtake-228-229.9.capture.gz",
+      "sha256": "746f6c2fc68b31834c2a92285187a689d331f41a6b1788ff982c6cb6e5546caa",
+      "source": "62af5bc9-dd25-4230-b9d3-9e0323ac4ee0.bin",
+      "byteStart": 34690394,
+      "byteEnd": 35112854
+    },
+    {
+      "file": "lap-one-overtake-232-233.capture.gz",
+      "sha256": "e062cdcbb4fa3849d4bd8ac778f9ca575bcc1a925d1056383aa36e1e797b83fb",
+      "source": "74598dce-5372-4da2-bdf8-d4f447146a23.bin",
+      "byteStart": 318334,
+      "byteEnd": 605778
+    },
+    {
+      "file": "lap-one-overtake-284-296.capture.gz",
+      "sha256": "52b7ff53cdfb99d00d195836e4494f4b6dc755364c5f26420bc033a5d1cb9c29",
+      "source": "74598dce-5372-4da2-bdf8-d4f447146a23.bin",
+      "byteStart": 9663646,
+      "byteEnd": 11910702
+    }
+  ]
+}

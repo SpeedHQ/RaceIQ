@@ -6,6 +6,7 @@
     ".": "./src/index.ts",
     "./track-geometry": "./src/track-geometry.ts",
     "./f1-state": "./src/f1-state.ts",
+    "./lap-policy": "./src/lap-policy.ts",
     "./game-parser": "./src/game-parser.ts",
     "./test-support/recordings": "./test/support/recordings.ts"
   },
@@ -24,7 +25,7 @@
     "typecheck": "bun check --project tsconfig.json",
     "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/game-f1-2025",
     "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/game-f1-2025",
-    "test:e2e:recordings": "bun ../tooling/test/run-suite.ts e2e --package @raceiq/game-f1-2025",
+    "test:recording": "bun ../tooling/test/run-suite.ts recording --package @raceiq/game-f1-2025",
     "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/game-f1-2025"
   },
   "devDependencies": {

@@ -1,4 +1,7 @@
+import { getGame } from "@raceiq/shared/games/registry";
+import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { OpenRunCard } from "../run/OpenRunCard";
 import { ExperimentGuideModal } from "../ExperimentGuideModal";
 import { ExperimentTable } from "./ExperimentTable";
 import { NewExperimentModal } from "./NewExperimentModal";
@@ -7,7 +10,9 @@ import type { ExperimentGameId } from "../../../contracts";
 import { useSetupsHost } from "../../host";
 
 export function ExperimentList({ gameId, onOpen }: { gameId: ExperimentGameId; onOpen: (id: number) => void }) {
-  const { AppInput, Button, m, useExperiments } = useSetupsHost();
+  const { AppInput, Button, m, useExperimentRun, useExperiments } = useSetupsHost();
+  const { data: run } = useExperimentRun();
+  const navigate = useNavigate();
   const { data: sessions = [], isLoading, isError } = useExperiments(gameId);
   const [creating, setCreating] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -64,7 +69,39 @@ export function ExperimentList({ gameId, onOpen }: { gameId: ExperimentGameId; o
           />
         ))}
       {guideOpen && <ExperimentGuideModal onClose={() => setGuideOpen(false)} />}
-      <ExperimentTable sessions={filteredSessions} onOpen={onOpen} isLoading={isLoading} isError={isError} gameId={gameId} />
+      {run && run.state !== "ended" && (
+        <OpenRunCard
+          run={run}
+          onOpen={() =>
+            run.gameId === gameId
+              ? onOpen(run.experimentId)
+              : // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                navigate({ to: `/${getGame(run.gameId).routePrefix}/experiments/${run.experimentId}` } as any)
+          }
+        />
+      )}
+      {!isLoading && !isError && sessions.length === 0 ? (
+        <div className="space-y-4 rounded-lg border border-app-border p-4">
+          <h2 className="text-sm font-semibold text-app-text">{m.experiment_empty_title()}</h2>
+          <ol className="grid gap-3 @3xl/workspace:grid-cols-3">
+            {[
+              [m.experiment_empty_step_pick(), m.experiment_empty_step_pick_note()],
+              [m.experiment_empty_step_drive(), m.experiment_empty_step_drive_note()],
+              [m.experiment_empty_step_compare(), m.experiment_empty_step_compare_note()],
+            ].map(([title, note]) => (
+              <li key={title}>
+                <p className="text-app-detail font-semibold text-app-text">{title}</p>
+                <p className="text-app-compact text-app-text-dim">{note}</p>
+              </li>
+            ))}
+          </ol>
+          <Button variant="app-primary" size="app-md" onClick={() => setCreating(true)}>
+            {m.experiment_empty_create()}
+          </Button>
+        </div>
+      ) : (
+        <ExperimentTable sessions={filteredSessions} run={run ?? null} onOpen={onOpen} isLoading={isLoading} isError={isError} gameId={gameId} />
+      )}
     </div>
   );
 }

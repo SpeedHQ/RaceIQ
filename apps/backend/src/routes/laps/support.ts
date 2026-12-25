@@ -46,6 +46,8 @@ export const LapInsightBackfillSchema = z.object({
   limit: z.number().int().min(1).max(500).default(100),
   afterLapId: z.number().int().positive().optional(),
   force: z.boolean().default(false),
+  gameId: GameIdSchema.optional(),
+  since: z.iso.datetime().optional(),
 });
 
 export const IbtImportTokenSchema = z.object({
@@ -69,5 +71,6 @@ export const ExportZipQuerySchema = z.object({
 
 export const ChatBodySchema = z.object({
   messages: z.array(z.any()),
+  voice: z.boolean().optional(),
 });
 

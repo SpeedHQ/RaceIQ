@@ -17,7 +17,7 @@ export const SOURCE_IDS = {
     "fm-2023": null,
     "f1-2025": [
       "identity.player-car-index", "motion.speed", "race.pit-status", "race.competitor.car-index", "race.competitor.pit-status",
-      "motion.competitor.position-x", "motion.competitor.position-z", "motion.competitor.yaw", "motion.competitor.speed",
+      "motion.position-y", "motion.competitor.position-x", "motion.competitor.position-y", "motion.competitor.position-z", "motion.competitor.yaw", "motion.competitor.speed",
       "race.safety-car-status", "race.flag-status", "timing.last-lap", "race.race-position", "race.competitor.position",
       "timing.competitor.gap-to-ahead", "identity.player-car-class-id", "timing.best-lap", "race.competitor.driver-name",
       "race.competitor.car-class-id", "timing.competitor.last-lap-time", "timing.competitor.best-lap-time",
@@ -25,7 +25,7 @@ export const SOURCE_IDS = {
     ],
     acc: [
       "identity.player-car-index", "session.session-state", "motion.speed", "race.pit-status", "race.competitor.car-index",
-      "race.competitor.connected", "race.competitor.pit-status", "motion.competitor.position-x", "motion.competitor.position-z",
+      "race.competitor.connected", "race.competitor.pit-status", "motion.position-y", "motion.competitor.position-x", "motion.competitor.position-z",
       "motion.competitor.yaw", "motion.competitor.speed", "race.flag-status", "timing.last-lap", "timing.gap-ahead-ms",
       "timing.gap-behind-ms", "race.competitor.position", "identity.player-car-class-id", "timing.best-lap",
       "race.competitor.driver-name", "race.competitor.car-class-id", "timing.competitor.last-lap-time",
@@ -33,7 +33,7 @@ export const SOURCE_IDS = {
     ],
     "ac-evo": [
       "identity.player-car-index", "motion.speed", "race.pit-status", "race.competitor.car-index",
-      "motion.competitor.position-x", "motion.competitor.position-z", "race.flag-status", "timing.last-lap",
+      "motion.position-y", "motion.competitor.position-x", "motion.competitor.position-y", "motion.competitor.position-z", "race.flag-status", "timing.last-lap",
       "timing.best-lap", "timing.lap-fraction", "timing.gap-ahead-ms", "timing.gap-behind-ms",
       "race.competitor.car-number",
     ],
@@ -46,9 +46,9 @@ export const SOURCE_IDS = {
     ],
     lmu: [
       "identity.player-car-index", "motion.speed", "race.on-pit-road", "race.competitor.car-index",
-      "motion.competitor.position-x", "motion.competitor.position-z", "motion.competitor.yaw", "motion.competitor.speed",
+      "motion.position-y", "motion.competitor.position-x", "motion.competitor.position-y", "motion.competitor.position-z", "motion.competitor.yaw", "motion.competitor.speed",
       "timing.last-lap", "timing.gap.car-ahead", "timing.gap.car-behind", "race.competitor.position",
-      "motion.position-x", "motion.position-z", "motion.yaw", "race.competitor.in-pits", "timing.best-lap",
+      "motion.position-x", "motion.position-z", "motion.yaw", "race.competitor.in-pits", "motion.competitor.path-lateral", "motion.competitor.track-edge", "timing.competitor.estimated-time", "timing.best-lap",
       "race.competitor.driver-name", "race.competitor.car-class-id", "timing.competitor.last-lap-time",
       "timing.competitor.best-lap-time",
     ],

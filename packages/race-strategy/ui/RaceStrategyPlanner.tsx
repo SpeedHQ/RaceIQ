@@ -4,12 +4,12 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { getGame } from "@raceiq/shared/games/registry";
 import { getTireCompoundOptions, getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
-import { estimateRaceLaps, type RacePlan, type RacePlanBaseline, type RacePlanInput, type RacePlanStintInput, type RacePlanLength } from "@raceiq/race-strategy-core/contracts/race-plan";
-import type { RankedPlan, WetnessBucket } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import { estimateRaceLaps, type RacePlan, type RacePlanBaseline, type RacePlanInput, type RacePlanStintInput, type RacePlanLength } from "@raceiq/shared/racing/strategy/race-plan";
+import type { RankedPlan, WetnessBucket } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { compoundFeasibleForWetness, defaultMinPitStops } from "@raceiq/race-strategy-core/contracts/race-rules";
 import type { StintSummary, StrategyFuelUnit } from "@raceiq/shared/racing/live/strategy";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
-import { StintsResponseSchema } from "@raceiq/race-strategy-core/contracts/strategy-schemas";
+import { StintsResponseSchema } from "@raceiq/shared/racing/strategy/strategy-schemas";
 import { useSaveRacePlan, useSetActiveRacePlan, usePaceEvidence, OptimizeRacePlansResponseSchema } from "./race-plans";
 import { strategyKeys } from "./stint-strategy";
 import { useRaceStrategyHost } from "./host";
@@ -888,11 +888,11 @@ function PlannerStints({ draft, replacedStints, changed, ctx }: { draft: Planner
   return <>{draft.stints.map((stint, index) => <StintRow key={stintKey(stint, index)} index={index} stint={stint} changed={replacedStints || changed(`stints.${index}`)} ctx={ctx} />)}</>;
 }
 
-function StrategistSidebar({ draft, planId, draftId, bridge, body }: {
-  draft: PlannerDraft; planId: string | undefined; draftId: string; bridge: StrategistBridge; body: () => ReturnType<typeof strategistBody>;
+function StrategistSidebar({ draft, labels, planId, draftId, bridge, body }: {
+  draft: PlannerDraft; labels: CatalogLabels; planId: string | undefined; draftId: string; bridge: StrategistBridge; body: () => ReturnType<typeof strategistBody>;
 }) {
   if (!draft.carId || !draft.trackId) return null;
-  return <StrategistPanel planId={planId} draftId={draftId} bridge={bridge} body={body} />;
+  return <StrategistPanel planId={planId} draftId={draftId} bridge={bridge} body={body} keyTerms={[labels.trackLabel(draft.trackId), labels.carLabel(draft.carId)]} />;
 }
 
 function PlannerStintsHeader({ saving, draft, splitIndex, update }: {
@@ -1206,6 +1206,6 @@ export function RaceStrategyPlanner(props: PlannerProps) {
         <PlannerFooter canSave={actions.draftValid} saving={save.isPending} existing={!!draft.id} savedCombo={actions.unloadableCombo} savePlan={savePlan} notice={notice} error={error} retryAction={retryAction} setNotice={setNotice} setError={setError} />
       </div>
   </section>
-    <StrategistSidebar draft={draft} planId={chatPlanId} draftId={draftId} bridge={strategist.bridge} body={strategist.body} />
+    <StrategistSidebar draft={draft} labels={labels} planId={chatPlanId} draftId={draftId} bridge={strategist.bridge} body={strategist.body} />
   </div>;
 }

@@ -2,8 +2,8 @@
 import type { RecordingDirectoryMoveStatus } from "@raceiq/backend-core/session-capture/relocate-recordings";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { client } from "@/lib/rpc";
-import { useDashboardAuth } from "@/lib/dashboard-auth";
-import { queryKeys } from "@/hooks/query-keys";
+import { useDashboardAuth } from "@raceiq/client-platform/rpc/dashboard-auth";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 
 export interface RecordingDirectoryPreflight {
   current: string;

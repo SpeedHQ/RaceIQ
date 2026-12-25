@@ -2,7 +2,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
 import type { RaceEventContextV1 } from "./contracts";
-import { CAUTION_SEMANTIC_IDS, isCautionStatus, isPitStatus } from "./status";
+import { CAUTION_SEMANTIC_IDS, isCautionStatus, isFormationPhase, isPitStatus } from "./status";
 
 const boolish = (value: unknown): boolean => typeof value === "boolean" ? value : typeof value === "number" ? value !== 0 : typeof value === "string" && ["true", "active", "caution", "yellow", "red", "pit"].includes(value.toLowerCase());
 
@@ -33,6 +33,6 @@ export class RaceEventFrame {
   context(): RaceEventContextV1 {
     const phase = this.ok<unknown>("session.session-state");
     const pit = isPitStatus(this.ok("race.pit-status")) || boolish(this.ok("race.on-pit-road"));
-    return { simulator: this.simulator, sessionActive: phase !== undefined && phase !== 0, formation: phase === 2 || phase === 3 || phase === 4, caution: CAUTION_SEMANTIC_IDS.some((id) => { const value = this.resolved(id); return value?.state === "ok" && isCautionStatus(id, value.value); }), pit, spectating: boolish(this.ok("session.is-spectating")) };
+    return { simulator: this.simulator, sessionActive: phase !== undefined && phase !== 0, formation: isFormationPhase(this.simulator, phase), caution: CAUTION_SEMANTIC_IDS.some((id) => { const value = this.resolved(id); return value?.state === "ok" && isCautionStatus(id, value.value); }), pit, spectating: boolish(this.ok("session.is-spectating")) };
   }
 }

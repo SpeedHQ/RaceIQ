@@ -3,10 +3,10 @@ import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { client } from "@/lib/rpc";
-import { useTelemetryStore } from "@/stores/telemetry";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { advanceLiveTrackPosition, type LiveTrackSample, liveTrackSampleFromView } from "./live-track-sample";
 import { drawLiveTrack, type Point, type TrackBoundaryData } from "./draw-live-track";
-import type { PitLine } from "@/lib/canvas/draw-track";
+import type { PitLine } from "@raceiq/shared/racing/tracks/track-info";
 import type { TrackMapZoom } from "@raceiq/overlays/contracts";
 import { createHeadingState, type HeadingState } from "@raceiq/overlays/track-map";
 
@@ -19,9 +19,10 @@ interface Props {
   /** Fills the parent's height, for broadcast overlays. */
   embedded?: boolean;
   zoom?: TrackMapZoom;
+  zoomLevel?: number;
 }
 
-export function LiveTrackMap({ view, gapTrend, issues, embedded = false, zoom = "full" }: Props) {
+export function LiveTrackMap({ view, gapTrend, issues, embedded = false, zoom = "full", zoomLevel }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const liveGapTrend = useTelemetryStore((state) => state.telemetryFrame?.context.gapTrend ?? null);
   const sample = useMemo(
@@ -161,7 +162,7 @@ export function LiveTrackMap({ view, gapTrend, issues, embedded = false, zoom = 
   }, [sample]);
 
   const drawRef = useRef(() => {});
-  drawRef.current = () => drawLiveTrack({ canvasRef, sample, outline, closed: outlineClosed, pitLines, noOutline, isRecorded, boundaries, issues, liveTraceRef, deadReckonedPosRef, lapDistRef, headingRef, zoom });
+  drawRef.current = () => drawLiveTrack({ canvasRef, sample, outline, closed: outlineClosed, pitLines, noOutline, isRecorded, boundaries, issues, liveTraceRef, deadReckonedPosRef, lapDistRef, headingRef, zoom, zoomLevel });
 
   // Redraw
   useEffect(() => {

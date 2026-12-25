@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { mockLiveScreenshotTelemetry } from "@raceiq/e2e-support/support/responsive/live-screenshot";
-import { RESPONSIVE_INTERACTION_CASES, RESPONSIVE_PAGES, RESPONSIVE_VIEWPORTS } from "@raceiq/e2e-support/support/responsive/cases";
+import { RESPONSIVE_INTERACTION_CASES, RESPONSIVE_PAGES, RESPONSIVE_VIEWPORTS, type SessionView } from "@raceiq/e2e-support/support/responsive/cases";
 import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 // Responsive screenshot tests.
@@ -55,6 +55,35 @@ async function openReplayRacingLine(page: Page, tab: "corners" | "grip") {
   await panel.scrollIntoViewIfNeeded();
 }
 
+async function closeClassificationNotice(page: Page) {
+  const notice = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Historical lap classification" }) });
+  if (await notice.isVisible()) await notice.getByRole("button", { name: "Close" }).click();
+}
+
+async function waitForSessionView(page: Page, view: SessionView) {
+  const workspace = page.locator("[data-responsive-workspace]");
+  if (view === "Debrief") {
+    await expectBranchFeature(workspace.getByTestId("session-debrief"));
+    await expect(workspace.getByTestId("debrief-track-map")).toBeVisible({ timeout: 30_000 });
+  } else {
+    await expectBranchFeature(workspace.getByRole("navigation", { name: "Analyse", exact: true }).locator('a[aria-current="page"]').filter({ hasText: view === "Track" ? "Analyse" : view }));
+    if (view === "Track") {
+      await expect(workspace.locator("[data-track-telemetry-lane] .u-over").first()).toBeVisible({ timeout: 30_000 });
+    } else if (view === "Coaching") {
+      await expect(workspace.getByTestId("racing-line-trend-corner").first()).toBeVisible({ timeout: RACING_LINE_TIMEOUT });
+    }
+  }
+  await page.waitForLoadState("networkidle");
+  await expect(workspace.getByText(/^Loading/)).toHaveCount(0, { timeout: 30_000 });
+  await closeClassificationNotice(page);
+}
+
+// The workspace scrolls internally, so a full-page capture would stop at the fold.
+async function fitViewportToWorkspace(page: Page, viewport: { width: number; height: number }) {
+  const overflow = await page.locator("[data-responsive-workspace]").evaluate((element) => element.scrollHeight - element.clientHeight);
+  if (overflow > 0) await page.setViewportSize({ width: viewport.width, height: viewport.height + overflow });
+}
+
 async function dismissTransientNotification(page: Page) {
   await page.addStyleTag({
     content: [
@@ -69,7 +98,8 @@ async function waitForScreenshotData(page: Page, name: string) {
   if (name === "fm23-setups") {
     await expect(workspace.getByRole("row", { name: /Road America Circuit/ })).toBeVisible();
   } else if (name === "fm23-driver") {
-    await expect(workspace.getByText("General movement", { exact: true })).toBeVisible();
+    // Base revisions before the 90-day overview show "General movement" instead.
+    await expect(workspace.getByText("Pace trend", { exact: true }).or(workspace.getByText("General movement", { exact: true }))).toBeVisible();
   } else if (name === "fm23-sessions") {
     await expect(workspace.getByRole("button", { name: "Analyse Session", exact: true }).first()).toBeVisible();
   } else if (name === "fm23-chats") {
@@ -84,8 +114,9 @@ async function waitForScreenshotData(page: Page, name: string) {
   } else if (name === "iracing-track-detail") {
     await expect(workspace.getByRole("listitem").filter({ hasText: "Canada Corner" }).first()).toBeVisible();
   } else if (name === "f125-cars") {
-    const images = workspace.locator("[data-team-brand] img");
-    await expect(images.last()).toBeAttached();
+    // Base revisions before the logbook page list teams in "[data-team-brand]" cards.
+    await expect(workspace.getByTestId("logbook-shelves").or(workspace.locator("[data-team-brand]").first())).toBeVisible();
+    const images = workspace.locator("img");
     await images.evaluateAll(async (elements) => {
       await Promise.all(elements.map((element) => {
         const image = element as HTMLImageElement;
@@ -96,19 +127,21 @@ async function waitForScreenshotData(page: Page, name: string) {
   } else if (name === "f125-setups" || name === "acc-setups") {
     await expect(workspace.getByText(/^1–\d+ of \d+ · page 1\/\d+$/)).toBeVisible();
   } else if (name.endsWith("-tracks")) {
-    await expect(workspace.getByTestId(/^track-card-/).first()).toBeVisible();
-    // Cards fetch outlines only once scrolled into view, so only on-screen cards must finish.
-    await expect.poll(() => workspace.locator('[data-outline="loading"]').evaluateAll((cards) =>
-      cards.filter((card) => {
-        const rect = card.getBoundingClientRect();
+    // Base revisions before the logbook page show track cards.
+    await expect(workspace.getByTestId("logbook-new-venues").or(workspace.getByTestId(/^track-card-/).first())).toBeVisible();
+    // Maps fetch outlines only once scrolled into view, so only on-screen maps must finish.
+    await expect.poll(() => workspace.locator('[data-outline="loading"]').evaluateAll((maps) =>
+      maps.filter((map) => {
+        const rect = map.getBoundingClientRect();
         return rect.bottom > 0 && rect.top < window.innerHeight && rect.right > 0 && rect.left < window.innerWidth;
       }).length), { timeout: 30_000 }).toBe(0);
   } else if (name === "fm23-cars") {
-    await expect(workspace.getByRole("checkbox").first()).toBeVisible();
+    // Base revisions before the logbook page show car cards with a compare checkbox.
+    await expect(workspace.getByTestId("logbook-shelves").or(workspace.getByRole("checkbox").first())).toBeVisible();
   } else if (name === "fm23-track-detail") {
     await expect(workspace.getByText("Paddock Hill Bend (1)", { exact: true })).toBeVisible();
   } else if (name === "home" || name.endsWith("-landing")) {
-    await expect(workspace.getByRole("heading", { name: "Recent activity" })).toBeVisible();
+    await expect(workspace.getByRole("heading", { name: /^Recent (activity|sessions)$/ })).toBeVisible();
     await expect(workspace.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
     await expect(workspace.getByRole("alert")).toHaveCount(0);
   } else {
@@ -142,8 +175,10 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
       if (page.viewports && !page.viewports.includes(viewport.name)) continue;
 
       test(page.name, async ({ page: p, request }) => {
+        if (page.sessionView) test.setTimeout(180_000);
         if (page.liveGameId) await mockLiveScreenshotTelemetry(p, request, page.liveGameId);
-        await p.goto(page.path, { waitUntil: "domcontentloaded" });
+        const path = page.sessionView ? page.path.replace("{sessionId}", String((await accBrandsHatchLap(request)).sessionId)) : page.path;
+        await p.goto(path, { waitUntil: "domcontentloaded" });
         await expect(p.locator("[data-responsive-workspace]")).toBeVisible();
         if (page.liveGameId) {
           await expect(p.locator("[data-live-dashboard-layout]")).toBeVisible();
@@ -154,8 +189,10 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
         if (page.seedReadyText) {
           await expect(p.getByText(page.seedReadyText, { exact: false }).first()).toBeVisible();
         }
-        await waitForScreenshotData(p, page.name);
+        if (page.sessionView) await waitForSessionView(p, page.sessionView);
+        else await waitForScreenshotData(p, page.name);
         await dismissTransientNotification(p);
+        if (page.sessionView) await fitViewportToWorkspace(p, viewport);
         await p.screenshot({
           path: `${SCREENSHOT_DIR}/${viewport.name}/${page.name}.png`,
           fullPage: true,
@@ -181,8 +218,7 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
         }
         if (replayGame) {
           await expect(p.getByRole("button", { name: "Actions", exact: true })).toBeVisible();
-          const notice = p.getByRole("dialog").filter({ has: p.getByRole("heading", { name: "Historical lap classification" }) });
-          if (await notice.isVisible()) await notice.getByRole("button", { name: "Close" }).click();
+          await closeClassificationNotice(p);
         }
         await dismissTransientNotification(p);
         if (screenshotCase.kind === "analyse-data-panel-loaded") await expect(p.getByRole("heading", { name: "Metrics at Cursor" })).toBeVisible();

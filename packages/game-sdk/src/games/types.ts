@@ -87,6 +87,9 @@ export interface ServerGameAdapter extends GameAdapter {
    */
   readonly parserStateIsFrameLocal?: boolean;
 
+  /** Race results carry the game's own grid position, not one inferred from telemetry. */
+  readonly hasNativeGridPosition?: boolean;
+
   /** AI analyst system prompt for this game */
   aiSystemPrompt: string;
 

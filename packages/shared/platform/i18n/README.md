@@ -23,15 +23,15 @@ Locale registry and language metadata shared across UI and AI prompt paths.
   - `packages/shared/integrations/ai/language.ts` for `aiLanguageInstruction`
   - `packages/settings/ui/onboarding/OnboardingModal.tsx`, `packages/settings/ui/settings/Settings.tsx`
   - `packages/runtime-config/settings.ts` validation via `LOCALE_CODES`
-  - translation files under `apps/client/messages/` (external to this folder)
+  - translation files under `packages/client-platform/messages/` (external to this folder)
 
 ## Source-of-truth and regeneration
 - Locale source-of-truth for in-app locale membership is `packages/shared/platform/i18n/locales.ts`.
-- Translation payloads are `apps/client/messages/*.json`.
+- Translation payloads are `packages/client-platform/messages/*.json`.
 - Update sequence for adding a locale:
   1. Add locale entry in `packages/shared/platform/i18n/locales.ts`.
-  2. Add same locale to `apps/client/project.inlang/settings.json`.
-  3. Add `apps/client/messages/<code>.json`.
+  2. Add same locale to `packages/client-platform/project.inlang/settings.json`.
+  3. Add `packages/client-platform/messages/<code>.json`.
   4. Run:
      - `bun run i18n:validate`
      - `bun run i18n:machine-translate` (optional baseline)

@@ -1,5 +1,5 @@
 import {
-  finalLapByCountAnySession, lapTimeSkippingPitStatus, paceUpdateSkippingPitStatus, positionSingleClassField,
+  finalLapByCountInF1Race, lapTimeSkippingPitStatus, paceUpdateSkippingPitStatus, positionSingleClassField,
   raceFinishedOnResultStatus, raceStartAtLightsOut,
 } from "../../detectors/session";
 import { notBuilt, supported, type AreaCallouts } from "../../types";
@@ -7,7 +7,7 @@ import { notBuilt, supported, type AreaCallouts } from "../../types";
 export const f12025Session: AreaCallouts<"f1-2025", "session"> = {
   "position-changed": supported(positionSingleClassField),
   "race-start": supported(raceStartAtLightsOut, { "pre-lights": notBuilt("no-game-branch", "F1 25 stamps the race start at lights out; no formation callout") }),
-  "final-lap": supported(finalLapByCountAnySession),
+  "final-lap": supported(finalLapByCountInF1Race),
   "lap-count": notBuilt("no-game-branch", "F1 25 counts laps only toward the final lap; no lap-completed callout"),
   "lap-time": supported(lapTimeSkippingPitStatus),
   "pace-update": supported(paceUpdateSkippingPitStatus),

@@ -9,6 +9,8 @@ import {
   isDirty,
   removePlacement,
   setPlacementMapZoom,
+  setPlacementMapZoomLevel,
+  setPlacementAudibleCountdown,
   updatePlacement,
 } from "../../ui/lib/overlay-layout-edit";
 
@@ -78,5 +80,12 @@ describe("setPlacementMapZoom", () => {
   test("sets zoom on the track map only", () => {
     expect(setPlacementMapZoom(layout, "map", "proximity").placements[0]?.mapZoom).toBe("proximity");
     expect(setPlacementMapZoom(layout, "rel", "proximity")).toEqual(layout);
+  });
+
+  test("zoom and audible countdown changes count as unsaved", () => {
+    expect(isDirty(setPlacementMapZoom(layout, "map", "proximity"), layout)).toBe(true);
+    expect(isDirty(setPlacementMapZoomLevel(layout, "map", 4), layout)).toBe(true);
+    const brake: OverlayLayoutV1 = { ...layout, placements: [{ ...base, id: "brake", widget: "brakepoints" }] };
+    expect(isDirty(setPlacementAudibleCountdown(brake, "brake", true), brake)).toBe(true);
   });
 });

@@ -1,8 +1,8 @@
 import { useEffect } from "react";
-import { CheckCircle2, RefreshCw, TriangleAlert, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { m } from "@/paraglide/messages";
-import { telemetryStore, useTelemetryStore, type TelemetryState } from "@/stores/telemetry";
+import { CheckCircle2, RefreshCw, TriangleAlert } from "lucide-react";
+import { m } from "@raceiq/client-platform/messages";
+import { telemetryStore, useTelemetryStore, type TelemetryState } from "@raceiq/client-platform/stores/telemetry";
+import { ProcessingNoticeCard } from "./ProcessingNoticeCard";
 
 const COMPLETE_DISMISS_MS = 5000;
 
@@ -38,17 +38,13 @@ export function LapReprocessProgress() {
   const { Icon, iconClass } = statusIcon(finished, succeeded);
 
   return (
-    <div role="status" aria-label={title} className="fixed right-4 bottom-4 z-50 w-72 rounded-lg border border-status-info/30 bg-app-surface p-4 shadow-xl">
-      <div className="mb-2 flex items-center gap-2">
-        <Icon aria-hidden="true" className={`size-4 shrink-0 ${iconClass}`} />
-        <span className="flex-1 text-sm font-semibold text-app-text">{title}</span>
-        {finished && (
-          <Button type="button" variant="ghost" size="icon-xs" aria-label={m.common_close()} onClick={() => telemetryStore.actions.setReprocessProgress(null)}>
-            <X aria-hidden="true" />
-          </Button>
-        )}
-      </div>
-      <p className={`mb-3 text-xs ${finished && !succeeded ? "text-status-danger" : "text-app-text-muted"}`}>
+    <ProcessingNoticeCard
+      title={title}
+      icon={<Icon aria-hidden="true" className={`size-4 shrink-0 ${iconClass}`} />}
+      className="z-50"
+      onClose={finished ? () => telemetryStore.actions.setReprocessProgress(null) : undefined}
+    >
+      <p className={`mt-2 mb-3 text-xs ${finished && !succeeded ? "text-status-danger" : "text-app-text-muted"}`}>
         {statusMessage(progress, finished, succeeded)}
       </p>
       <div
@@ -62,6 +58,6 @@ export function LapReprocessProgress() {
       >
         <div className={`h-full rounded-full transition-all duration-300 ${succeeded ? "bg-status-success" : "bg-status-info"}`} style={{ width: `${percent}%` }} />
       </div>
-    </div>
+    </ProcessingNoticeCard>
   );
 }

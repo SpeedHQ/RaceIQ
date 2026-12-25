@@ -55,6 +55,7 @@ export interface LMUExtendedData {
   currentSector1?: number;
   currentSector2?: number;
   lapInvalidated?: boolean;
+  currentLapValid?: boolean;
   inPits?: boolean;
   pitState?: number;
   frontTireCompound?: string;
@@ -121,9 +122,13 @@ export interface LMUExtendedData {
   competitorLastLapTime?: readonly number[];
   competitorBestLapTime?: readonly number[];
   competitorPositionX?: readonly number[];
+  competitorPositionY?: readonly (number | null)[];
   competitorPositionZ?: readonly number[];
   competitorSpeed?: readonly (number | null)[];
   competitorInPits?: readonly (boolean | null)[];
+  competitorPathLateral?: readonly (number | null)[];
+  competitorTrackEdge?: readonly (number | null)[];
+  competitorEstimatedTime?: readonly (number | null)[];
   competitorClassPosition?: readonly number[];
   competitorYaw?: readonly (number | null)[];
   scheduledStops?: number;
