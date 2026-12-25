@@ -6,7 +6,6 @@
     "./tailwind.css": "./tailwind.css",
     "./ui": "./ui/index.ts",
     "./test-support/segment-list": "./ui/AnalyseSegmentList.tsx",
-    "./spectate-scene-worker": "./ui/spectate-scene-worker.ts",
     "./server": "./server/index.ts",
     "./server/aligned-lap-set-job": "./server/aligned-lap-set-job.ts",
     "./server/marker-lap-job": "./server/marker-lap-job.ts",
@@ -25,13 +24,15 @@
     "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.ui.json && bun check --project tsconfig.server.json",
     "test:boundaries": "bun ../tooling/test/check-feature-boundaries.ts lap-replay",
-    "e2e:impact": "bun ../tooling/test/check-feature-boundaries.ts lap-replay",
     "scene:fm-audit": "bun dev/fm-scene-audit.ts",
     "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/lap-replay",
     "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/lap-replay",
-    "test:e2e": "cd ../../apps/e2e && E2E_SERVER_MODE=compiled PW_SERVER_SET=seeded PW_SEEDED_E2E_PORT=3164 PW_SEEDED_E2E_CLIENT_PORT=4164 PW_SEEDED_E2E_UDP_PORT=15364 PW_SEEDED_E2E_DATA_DIR=./test-results/test-data-lap-replay bun ../../packages/tooling/test/seeded-database.ts bun ../../packages/tooling/playwright-ci.ts test --config=playwright.config.ts --project=lap-replay --project=lap-replay-webgpu --output=test-results/lap-replay"
+    "test:e2e": "bun ../tooling/run-browser-verification.ts e2e --project=lap-replay"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@raceiq/client-platform": "workspace:*",
+    "@raceiq/client-ui": "workspace:*",
     "@raceiq/frontend-pure": "workspace:*",
     "@raceiq/game-catalogs": "workspace:*",
     "react": "^19.3.1",

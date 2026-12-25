@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { PitEstimatePageSchema, StintsResponseSchema, StrategyLapMetricsResponseSchema } from "@raceiq/shared/racing/strategy/strategy-schemas";
 import { ingestNativeRun, type NativeLap } from "../e2e/native-source";
-import { apiRequest, eventually, withStrategyServer } from "../support/server";
+import { apiRequest, eventually, waitForPublishedLaps, withStrategyServer } from "../support/server";
 
 const headers = { "X-Game-Id": "fm-2023" };
 const measuredLap: NativeLap = { fuelUsed: 0.02, wear: [0.008, 0.01, 0.006, 0.004] };
@@ -72,6 +72,7 @@ test("E1/E2/E6/E7/E8/E9 native ingestion persists stint metrics and estimate his
   const stale = await apiRequest(apiURL, `/api/sessions/${session.id}/pit-estimates?before=${encodeURIComponent(ledger.nextCursor!)}`, { headers });
   expect(stale.status).toBe(400);
 
+  await waitForPublishedLaps(runtime, session.id, 11);
   await runtime.crash();
   await runtime.restart();
   await runtime.waitForStrategyBackfill();

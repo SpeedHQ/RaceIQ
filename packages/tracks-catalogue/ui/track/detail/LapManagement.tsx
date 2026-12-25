@@ -1,5 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useTracksCatalogueHost } from "../../host";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { m } from "@raceiq/client-platform/messages";
+import { getGameRoute } from "@raceiq/client-platform/stores/game";
+import { ProcessingStatus } from "@raceiq/client-ui/ProcessingStatus";
+import { SearchMultiSelect } from "@raceiq/client-ui/SearchMultiSelect";
+import { TyreCompoundIcon } from "@raceiq/client-ui/TyreCompoundIcon";
+import { Button } from "@raceiq/client-ui/button";
+import { SortableTableHead } from "@raceiq/client-ui/sortable-table-head";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
+import { ToggleGroup03 } from "@raceiq/client-ui/toggle-group-03";
+import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
+import { VISUALIZATION_COLOR_VARS } from "@raceiq/scene-3d/colors";
+import { useNavigate } from "@tanstack/react-router";
+import { F125Leaderboard } from "../f1/F125Leaderboard";
 import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
 import { CommunityLeaderboard } from "../CommunityLeaderboard";
 import { formatTyreCompound } from "@raceiq/shared/racing/laps/tyre-compound";
@@ -64,7 +78,6 @@ interface LapManagementProps {
 }
 
 export function LapManagement(props: LapManagementProps) {
-  const { useNavigate, F125Leaderboard, SortableTableHead, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Button, SearchMultiSelect, Tabs, TabsContent, TabsList, TabsTrigger, formatLapTime, m, getGameRoute, parseUtcTimestamp, VISUALIZATION_COLOR_VARS, ProcessingStatus, TyreCompoundIcon, ToggleGroup03 } = useTracksCatalogueHost();
   const {
     track,
     gameId,
@@ -274,7 +287,7 @@ export function LapManagement(props: LapManagementProps) {
             disabled={!gameId || lap.sessionId == null || !openingReady}
             onClick={() => {
               if (!gameId || lap.sessionId == null || !openingReady) return;
-              navTo({ to: `${getGameRoute(gameId)}/sessions/${lap.sessionId}/replay/${lap.lapId}` });
+              navTo({ to: `${getGameRoute(gameId)}/sessions/${lap.sessionId}/replay/${lap.lapId}` as never });
             }}
           >
             {m.sessions_replay_lap()}
@@ -355,7 +368,7 @@ export function LapManagement(props: LapManagementProps) {
                     carA: trackLaps.find((l) => l.lapId === lapA)?.carId,
                     carB: trackLaps.find((l) => l.lapId === lapB)?.carId,
                   },
-                });
+                } as never);
               }}
               className="text-app-compact px-2 py-0.5 rounded bg-app-accent hover:bg-app-accent-hover text-app-on-filled font-medium"
             >

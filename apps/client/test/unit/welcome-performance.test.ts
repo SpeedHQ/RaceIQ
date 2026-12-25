@@ -4,7 +4,7 @@ import { buildDemoFixture } from "@raceiq/tooling-data/telemetry/generate-demo-f
 import { buildLoadTrail } from "@raceiq/scene-3d/wireframe/CarScene"
 import { canonicalModelYawAlignment } from "@raceiq/scene-3d/wireframe/CarBody"
 import type { CarModelEnrichment } from "@raceiq/scene-3d/model-types";
-import { DEMO_CAR, F1_CAR } from "../../src/data/car-models";
+import { DEMO_CAR, F1_CAR } from "@raceiq/client-platform/models/car-models";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 function frame(index: number): SemanticAnalysisFrame {

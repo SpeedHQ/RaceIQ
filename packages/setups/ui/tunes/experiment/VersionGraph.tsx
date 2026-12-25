@@ -12,7 +12,14 @@ import { NotesModal } from "./VersionGraphEditors";
 import { RecursiveVersionRows } from "./VersionGraphRows";
 import { buildForest } from "./version-graph-model";
 import type { ExperimentLapMetric, ExperimentVersion } from "../../../contracts";
-import { useSetupsHost } from "../../host";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { m } from "@raceiq/client-platform/messages";
+import { Badge } from "@raceiq/client-ui/badge";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { useDeleteVersion, useDeletedExperimentVersions, useRestoreVersion } from "../../queries/experiment-history";
+import { useExperimentFocusHistory, useSetHead } from "../../queries/experiments";
+import { F1SetupModal } from "../../setup-tune/F1SetupModal";
 
 function RowStat({ label, value, width }: { label: string; value: string; width?: string }) {
   return (
@@ -53,7 +60,6 @@ export interface VersionGraphProps {
 }
 
 export function VersionGraph({ sessionId, gameId, tests, headVersionId, lapsByTest, metricsById, onOpenReview }: VersionGraphProps) {
-  const { Badge, Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, F1SetupModal, formatLapTime, m, useDeleteVersion, useDeletedExperimentVersions, useExperimentFocusHistory, useRestoreVersion, useSetHead } = useSetupsHost();
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [notesForId, setNotesForId] = useState<number | null>(null);
   const [setupForId, setSetupForId] = useState<number | null>(null);

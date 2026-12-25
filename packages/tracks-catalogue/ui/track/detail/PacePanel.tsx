@@ -1,5 +1,11 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { useTracksCatalogueHost } from "../../host";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { m } from "@raceiq/client-platform/messages";
+import { InfoTooltip } from "@raceiq/client-ui/InfoTooltip";
+import { Button } from "@raceiq/client-ui/button";
+import { ToggleGroup03 } from "@raceiq/client-ui/toggle-group-03";
+import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
+import { ConsistencyCard } from "./ConsistencyCard";
 import type { TrackLap } from "../../../contracts/laps";
 import { rangeBandGradient } from "./helpers";
 import { summariseConsistency } from "@raceiq/shared/racing/sessions/dashboard";
@@ -32,7 +38,6 @@ interface PacePoint {
 }
 
 function PaceChart({ points, laps, grouping }: { points: PacePoint[]; laps: TrackLap[]; grouping: PaceGrouping }) {
-  const { formatLapTime, m } = useTracksCatalogueHost();
   const [hovered, setHovered] = useState<number | null>(null);
   const medians = points.map((point) => point.median);
   let fastest = Infinity;
@@ -106,7 +111,6 @@ function PaceChart({ points, laps, grouping }: { points: PacePoint[]; laps: Trac
 }
 
 function TrendTile({ label, tooltip, trend, format, testId }: { label: string; tooltip?: string; trend: PaceTrend | null; format: (value: number) => string; testId: string }) {
-  const { InfoTooltip, m } = useTracksCatalogueHost();
   const series = trend?.series ?? [];
   const low = Math.min(...series);
   const range = Math.max(...series) - low || 1;
@@ -160,7 +164,6 @@ function RangeBar({ min, max, med, p25, p75, height }: { min: number; max: numbe
 }
 
 function LapSpreadPanels({ laps, sectorCount, leading }: { laps: TrackLap[]; sectorCount: number; leading: ReactNode }) {
-  const { InfoTooltip, formatLapTime, m } = useTracksCatalogueHost();
   const times = laps.map((lap) => lap.lapTime).sort((a, b) => a - b);
   const hasLaps = times.length > 0;
   const minT = times[0];
@@ -259,7 +262,6 @@ function LapSpreadPanels({ laps, sectorCount, leading }: { laps: TrackLap[]; sec
 }
 
 export function PacePanel({ laps, sectorCount, freeRoamRuns, emptyMessage, onShowLaps }: { laps: TrackLap[]; sectorCount: number; freeRoamRuns: boolean; emptyMessage: string; onShowLaps: (lapIds: number[]) => void }) {
-  const { Button, ConsistencyCard, InfoTooltip, ToggleGroup03, formatLapTime, m, parseUtcTimestamp } = useTracksCatalogueHost();
   const [grouping, setGrouping] = useState<PaceGrouping>("laps");
   const stats = useMemo(() => buildPaceStats(laps, sectorCount, freeRoamRuns), [laps, sectorCount, freeRoamRuns]);
   const consistency = useMemo(() => summariseConsistency(sessionDeviations(stats?.sessions ?? [])), [stats]);

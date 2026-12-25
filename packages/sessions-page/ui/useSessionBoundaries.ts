@@ -1,10 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import type { SessionEventBoundary, SessionMeta } from "@raceiq/shared/racing/sessions/types";
-import { useSessionsPageHost } from "./host";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
+import { patchSessionEventBoundary } from "./rpc";
 
 export function useSessionBoundaries(storedSessions: SessionMeta[]) {
-  const { queryKeys, patchSessionEventBoundary } = useSessionsPageHost();
   const queryClient = useQueryClient();
   const [pendingBoundaries, setPendingBoundaries] = useState<ReadonlyMap<number, SessionEventBoundary>>(new Map());
   const [boundaryFailed, setBoundaryFailed] = useState(false);
@@ -34,7 +34,7 @@ export function useSessionBoundaries(storedSessions: SessionMeta[]) {
         });
       }
     },
-    [patchSessionEventBoundary, queryClient, queryKeys],
+    [queryClient],
   );
   return { sessions, boundaryFailed, changeBoundary };
 }

@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { useSessionsPageHost } from "./host";
+import { Button } from "@raceiq/client-ui/button";
+import { NoteModal } from "@raceiq/client-ui/NoteModal";
+import { m } from "@raceiq/client-platform/messages";
 
 type NoteCellProps = { value?: string; onSave: (value: string) => void };
 
 export function NoteCell({ value, onSave }: NoteCellProps) {
-  const { Button, NoteModal, m } = useSessionsPageHost();
   const [open, setOpen] = useState(false);
   return (
     <>

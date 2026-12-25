@@ -1,11 +1,11 @@
 import type { GameId } from "@raceiq/shared/games/ids";
-import { useRaceStrategyHost } from "./host";
+import { compoundLabel } from "@raceiq/client-platform/format/compound-label";
+import { m } from "@raceiq/client-platform/messages";
 import { usePaceEvidence } from "./race-plans";
 import { plannerMessages, conditionLabel } from "./planner-messages";
-import { compoundLabel, formatLapSeconds } from "./strategy-format";
+import { formatLapSeconds } from "./strategy-format";
 
 export function PaceEvidencePanel({ gameId, carId, trackId, pi }: { gameId: GameId; carId: string; trackId: string; pi: number | null }) {
-  const { m } = useRaceStrategyHost();
   const pm = plannerMessages(m);
   const evidence = usePaceEvidence(gameId, carId, trackId, pi);
   if (!carId || !trackId) return null;

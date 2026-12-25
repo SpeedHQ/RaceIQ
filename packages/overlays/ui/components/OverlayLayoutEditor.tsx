@@ -30,7 +30,10 @@ import {
   setPlacementReference,
   updatePlacement,
 } from "../lib/overlay-layout-edit";
-import { Button, Switch, m, useSaveSettings, useSettings } from "../host";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { Switch } from "@raceiq/client-ui/switch";
 
 function RadarWidgetSettings() {
   const { displaySettings } = useSettings();

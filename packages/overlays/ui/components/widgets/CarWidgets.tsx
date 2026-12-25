@@ -7,7 +7,8 @@ import type { OverlayConfig } from "../../lib/streaming-config";
 import type { OverlayCorner, OverlayData } from "../../lib/streaming-data";
 import { isUndamaged } from "@raceiq/frontend-pure/car-damage";
 import { DASH, formatOverlayFixed, OverlayLabel, OverlayMeter, OverlayNotice, OverlayPanel, OverlayStat } from "../overlay-ui";
-import { CarDamageDiagram, m } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { CarDamageDiagram } from "@raceiq/client-ui/car-damage-diagram";
 
 const AXLES: readonly (readonly [OverlayCorner, OverlayCorner])[] = [["fl", "fr"], ["rl", "rr"]];
 const FALLBACK_THRESHOLDS_C = { cold: 75, warm: 115, hot: 150 };

@@ -1,6 +1,10 @@
-import { Alert, AlertDescription, Field, FieldContent, FieldDescription, FieldLabel, FieldSet, FieldTitle, Switch, Button, useSaveSettings, useSettings } from "../bindings";
+import { m } from "@raceiq/client-platform/messages";
+import { Alert, AlertDescription } from "@raceiq/client-ui/alert";
+import { Field, FieldContent, FieldDescription, FieldLabel, FieldSet, FieldTitle } from "@raceiq/client-ui/field";
+import { Switch } from "@raceiq/client-ui/switch";
+import { Button } from "@raceiq/client-ui/button";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import type { DisplaySettings } from "@raceiq/shared/platform/runtime/display-settings";
-import { useSettingsHost } from "../host";
 import { useEffect, useState } from "react";
 import { isRecordingRetentionPolicyValid, RECORDING_FREQUENCIES_HZ } from "@raceiq/shared/platform/runtime/recording-frequency";
 
@@ -31,7 +35,6 @@ function sameDraft(a: RetentionDraft, b: RetentionDraft) {
 }
 
 export function RecordingRetentionControls({ disabled = false }: { disabled?: boolean }) {
-  const { m } = useSettingsHost();
   const { displaySettings, settingsLoaded } = useSettings();
   const saveSettings = useSaveSettings();
   const [baseline, setBaseline] = useState<RetentionDraft | null>(null);

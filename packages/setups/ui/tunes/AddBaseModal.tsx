@@ -1,6 +1,11 @@
 import { useState } from "react";
 import type { StartCar } from "../../contracts/start";
-import { useSetupsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { AppInput } from "@raceiq/client-ui/AppInput";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { useAddBase, useExperiment } from "../queries/experiments";
+import { useSetupFiles } from "../queries/setup-files";
 import { BaseSetupStep } from "./start/BaseSetupStep";
 import { CarTrackFields } from "./start/CarTrackFields";
 import { findCar } from "./start/matching";
@@ -11,10 +16,8 @@ function initialBaseChoice(source: "library" | "file" | undefined): BaseChoice |
   return source === "file" ? { source: "file", file: null } : null;
 }
 
-type Messages = ReturnType<typeof useSetupsHost>["m"];
-
 /** Refuses a file for another car, and adopts the file's car when none is picked. */
-function acceptCar(m: Messages, car: StartCar | undefined, fileCar: StartCar | undefined, adopt: (carId: string) => void): string | null {
+function acceptCar(car: StartCar | undefined, fileCar: StartCar | undefined, adopt: (carId: string) => void): string | null {
   if (!fileCar) return null;
   if (!car) {
     adopt(fileCar.carId);
@@ -23,7 +26,7 @@ function acceptCar(m: Messages, car: StartCar | undefined, fileCar: StartCar | u
   return fileCar.carId === car.carId ? null : m.experiment_file_other_car({ car: fileCar.name });
 }
 
-function missingField(m: Messages, car: StartCar | undefined, track: unknown, missingSetup: string | null): string | null {
+function missingField(car: StartCar | undefined, track: unknown, missingSetup: string | null): string | null {
   if (!car) return m.experiment_missing_car();
   return track ? missingSetup : m.experiment_missing_track();
 }
@@ -38,7 +41,6 @@ function AddErrorNotice({ message }: { message: string | null }) {
 }
 
 function useAddBaseSubmit({ sessionId, base, blocked, onClose, onAdded }: { sessionId: number; base: BaseSetup; blocked: boolean; onClose: () => void; onAdded?: (versionId: number) => void }) {
-  const { m, useAddBase } = useSetupsHost();
   const addBase = useAddBase();
   const [label, setLabel] = useState("");
   const [setHead, setSetHead] = useState(true);
@@ -85,8 +87,7 @@ export function AddBaseModal({
   onClose: () => void;
   onAdded?: (versionId: number) => void;
 }) {
-  const { AppInput, Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, m, useExperiment, useStartSetupFiles } = useSetupsHost();
-  const { data } = useStartSetupFiles(gameId);
+  const { data } = useSetupFiles(gameId);
   const { data: experiment } = useExperiment(sessionId);
   const [carKey, setCarKey] = useState(lockedCar ?? "");
   const [pickedTrack, setPickedTrack] = useState<string | null>(null);
@@ -101,9 +102,9 @@ export function AddBaseModal({
     track,
     allowLater: false,
     initialChoice: initialBaseChoice(initialSource),
-    acceptFileCar: (fileCar) => acceptCar(m, car, fileCar, setCarKey),
+    acceptFileCar: (fileCar) => acceptCar(car, fileCar, setCarKey),
   });
-  const missing = missingField(m, car, track, base.missing);
+  const missing = missingField(car, track, base.missing);
   const submitLabel = m.tunes_add_base_title();
   const { label, setLabel, setHead, setSetHead, submitting, addError, busy, submit } = useAddBaseSubmit({ sessionId, base, blocked: Boolean(missing), onClose, onAdded });
 

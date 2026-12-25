@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import { useMessages } from "./host"
-import { useReplayHost } from "./host"
+import { syncCanvasSize } from "@raceiq/client-platform/canvas/canvas-size";
+import { useLapRacingLine, usePersonalRacingLine } from "@raceiq/client-platform/hooks/racing-line";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
 import { getTelemetryVariable, isTelemetryVariableId } from "@raceiq/shared/telemetry/catalog/query";
-import { useUnits } from "./host"
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 import { DELTA_COLOR_VARS, deltaColor, WHEEL_COLOR_VARS } from "@raceiq/scene-3d/colors";
 
@@ -302,7 +304,7 @@ function ChartRow({
   groupComponents?: boolean;
   targetSpeed?: TargetSpeed | null;
   bands?: readonly ChartBand[];
-}) { const { syncCanvasSize } = useReplayHost(); const m = useMessages(); const root = useRef<HTMLDivElement>(null);
+}) { const root = useRef<HTMLDivElement>(null);
 const canvas = useRef<HTMLCanvasElement>(null);
 const [visible, setVisible] = useState(false);
 const [width, setWidth] = useState(0);
@@ -402,7 +404,7 @@ function value(reading: SpectateReading | null, source: SpectateChannel, side: "
 function format(value: number | null): string {
   return value === null || !Number.isFinite(value) ? "—" : value.toFixed(channel.id === "inputs.gear" ? 0 : 2);
 } }
-function ERSModeChartRow({ windowSeconds, controller, snapshot, single, bands }: { windowSeconds: 5 | 10; controller: SpectateController; snapshot: SpectateSnapshot; single?: boolean; bands?: readonly ChartBand[] }) { const m = useMessages(); const root = useRef<HTMLDivElement>(null);
+function ERSModeChartRow({ windowSeconds, controller, snapshot, single, bands }: { windowSeconds: 5 | 10; controller: SpectateController; snapshot: SpectateSnapshot; single?: boolean; bands?: readonly ChartBand[] }) { const root = useRef<HTMLDivElement>(null);
 const [visible, setVisible] = useState(false);
 const [width, setWidth] = useState(0);
 const points = useMemo(() => (visible ? sampleWindow(controller, snapshot, windowSeconds) : []), [visible, controller, windowSeconds, snapshot.time, snapshot.generation, snapshot.positionLock]);
@@ -470,7 +472,6 @@ return (
 ); }
 
 
-type Messages = ReturnType<typeof useMessages>;
 type Units = ReturnType<typeof useUnits>;
 
 function bandAttribute(bands: readonly ChartBand[], side: "a" | "b"): string | undefined {
@@ -498,13 +499,13 @@ function convertChannelValue(units: Units, id: string, value: number): number {
   return value;
 }
 
-const DERIVED_LABELS: Record<string, (m: Messages) => string> = {
-  "g-force": (m) => m.spectate_g_force(),
-  balance: (m) => m.spectate_balance(),
-  grip: (m) => m.spectate_grip_demand(),
-  "compression-bias": (m) => m.analyse_suspension_compression_bias(),
-  "wear-rate": (m) => m.analyse_wheels_wear_s(),
-  delta: (m) => m.spectate_time_delta(),
+const DERIVED_LABELS: Record<string, () => string> = {
+  "g-force": () => m.spectate_g_force(),
+  balance: () => m.spectate_balance(),
+  grip: () => m.spectate_grip_demand(),
+  "compression-bias": () => m.analyse_suspension_compression_bias(),
+  "wear-rate": () => m.analyse_wheels_wear_s(),
+  delta: () => m.spectate_time_delta(),
 };
 
 function hasChannelData(pair: ReplaySession, channel: SpectateChannel): boolean {
@@ -526,12 +527,12 @@ function channelUnit(channel: SpectateChannel, units: Units): string {
   return channel.unit === "°C" || channel.unit === "C" ? units.tempLabel : channel.unit;
 }
 
-function componentLabel(channel: SpectateChannel, component: SpectateChannel["components"][number], m: Messages): string {
+function componentLabel(channel: SpectateChannel, component: SpectateChannel["components"][number]): string {
   if (channel.derived !== "compression-bias") return component.label;
   return component.key === "front" ? m.analyse_suspension_front() : m.analyse_suspension_left();
 }
 
-function buildPanelChannels(pair: ReplaySession, units: Units, m: Messages) {
+function buildPanelChannels(pair: ReplaySession, units: Units) {
   return buildSpectateChannels(pair)
     .filter((channel) => hasChannelData(pair, channel))
     .flatMap((channel) => {
@@ -539,9 +540,9 @@ function buildPanelChannels(pair: ReplaySession, units: Units, m: Messages) {
       const components = groupWheels ? [null] : channel.components;
       return components.map((component) => ({
         ...channel,
-        label: DERIVED_LABELS[channel.derived ?? ""]?.(m) ?? channel.label,
+        label: DERIVED_LABELS[channel.derived ?? ""]?.() ?? channel.label,
         unit: channelUnit(channel, units),
-        components: component ? [{ ...component, label: componentLabel(channel, component, m) }] : channel.components,
+        components: component ? [{ ...component, label: componentLabel(channel, component) }] : channel.components,
       }));
     })
     .sort((a, b) => Number(b.derived === "delta") - Number(a.derived === "delta"));
@@ -555,7 +556,7 @@ function nextTabIndex(key: string, index: number, count: number): number {
   return -1;
 }
 
-function CategoryTabs({ tabs, active, onSelect, m }: { tabs: readonly Category[]; active: Category | undefined; onSelect: (category: Category) => void; m: Messages }) {
+function CategoryTabs({ tabs, active, onSelect }: { tabs: readonly Category[]; active: Category | undefined; onSelect: (category: Category) => void }) {
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     const next = nextTabIndex(event.key, active ? tabs.indexOf(active) : -1, tabs.length);
     if (next < 0) return;
@@ -591,7 +592,6 @@ function usePersistedWindowSeconds() {
 }
 
 function usePersonalTargetSpeed(pair: ReplaySession, units: Units): TargetSpeed | null {
-  const { usePersonalRacingLine, useLapRacingLine } = useReplayHost();
   const personalLap = !pair.b && !("kind" in pair.comparison.lapA) && (RACING_LINE_GAMES as readonly string[]).includes(pair.gameId) ? pair.comparison.lapA : null;
   const personalQuery = usePersonalRacingLine(pair.gameId, personalLap?.trackId, personalLap?.carId);
   const lapLineQuery = useLapRacingLine(pair.gameId, personalLap?.id, personalQuery.data?.status === "ready" ? personalQuery.data.basis.lapSetHash : undefined);
@@ -614,12 +614,12 @@ function WindowSelect({ target, value, onChange, format, label }: { target: HTML
   );
 }
 
-export function SpectateTelemetryPanel({ pair, controller, headerTarget, cornerFocus }: { pair: ReplaySession; controller: SpectateController; headerTarget: HTMLDivElement | null; cornerFocus: CornerFocusController }) { const { getLocale } = useReplayHost(); const m = useMessages(); const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+export function SpectateTelemetryPanel({ pair, controller, headerTarget, cornerFocus }: { pair: ReplaySession; controller: SpectateController; headerTarget: HTMLDivElement | null; cornerFocus: CornerFocusController }) { const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
 const units = useUnits(pair.gameId);
 const targetSpeed = usePersonalTargetSpeed(pair, units);
 const cornerBands = useMemo(() => buildCornerBands(pair, cornerFocus), [cornerFocus.active, cornerFocus.running, pair.a, pair.b]);
 const channels = useMemo(
-  () => buildPanelChannels(pair, units, m),
+  () => buildPanelChannels(pair, units),
   [pair, units.speedLabel, units.tempLabel],
 );
 const [windowSeconds, setWindowSeconds] = usePersistedWindowSeconds();
@@ -642,7 +642,7 @@ return (
     data-corner-bands-a={bandAttribute(cornerBands, "a")}
     data-corner-bands-b={bandAttribute(cornerBands, "b")}>
     {headerTarget && <WindowSelect target={headerTarget} value={windowSeconds} onChange={setWindowSeconds} format={formatSeconds} label={m.review_range()} />}
-    {tabs.length > 0 && <CategoryTabs tabs={tabs} active={activeCategory} onSelect={setCategory} m={m} />}
+    {tabs.length > 0 && <CategoryTabs tabs={tabs} active={activeCategory} onSelect={setCategory} />}
     <div className="flex justify-between px-4 pb-2 text-app-micro text-app-text-muted">
       <span>{formatSeconds(-windowSeconds)}</span>
       <span>{m.spectate_window_current()}</span>

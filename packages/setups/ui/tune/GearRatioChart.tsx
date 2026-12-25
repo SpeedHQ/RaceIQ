@@ -1,8 +1,7 @@
 import { useId } from "react";
-import { useSetupsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
 
 export function GearRatioChart({ ratios, finalDrive, topSpeedKph, topSpeedMph, maxRpm = 8000 }: { ratios: number[]; finalDrive: number; topSpeedKph?: number; topSpeedMph?: number; maxRpm?: number }) {
-  const { m } = useSetupsHost();
   const clipId = useId();
   if (!ratios.length) return null;
 

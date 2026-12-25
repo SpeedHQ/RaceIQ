@@ -1,6 +1,7 @@
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import { useSetupsHost } from "../host";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { m } from "@raceiq/client-platform/messages";
 
 interface LiveLapCardsProps {
   laps: LapMeta[];
@@ -18,7 +19,6 @@ interface LiveLapCardsProps {
  * (newest first), each showing just the lap number and final time.
  */
 export function LiveLapCards({ laps, trackId, sectors, currentLapNumber, maxLaps = 20 }: LiveLapCardsProps) {
-  const { formatLapTime, m } = useSetupsHost();
   const filtered = trackId != null ? laps.filter((l) => l.trackId === trackId) : laps;
   const sorted = [...filtered].sort((a, b) => b.lapNumber - a.lapNumber).slice(0, maxLaps);
   const best = sorted.length ? Math.min(...sorted.map((l) => l.lapTime)) : 0;

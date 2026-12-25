@@ -15,7 +15,7 @@ Race-engineer callouts can be spoken live by [Pocket TTS](https://github.com/kyu
 |`raceEngineerVoice`|`"clips" \| "live-tts"`|`"clips"`|Race-engineer voice source.|
 |`pocketTtsPath`|`string`|`""`|Pocket TTS executable. Empty → `pocket-tts` resolved on `PATH`.|
 
-Defined in `packages/runtime-config/settings.ts`, `packages/settings/contracts/index.ts`, `packages/live-engineer/contracts/ui-host.ts` (`LiveEngineerDisplaySettings`) and the client default in `apps/client/src/stores/telemetry.ts`.
+Defined in `packages/runtime-config/settings.ts`, `packages/settings/contracts/index.ts`, and the client default in `packages/client-platform/src/stores/telemetry.ts`.
 
 ## Wire (shared prerequisite, landed)
 

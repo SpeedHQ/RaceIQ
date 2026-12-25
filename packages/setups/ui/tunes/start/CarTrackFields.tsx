@@ -1,4 +1,5 @@
-import { useSetupsHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import type { StartCar, StartSetupFiles } from "../../../contracts/start";
 import { filesForTrack, isCarFile } from "./matching";
 
@@ -18,7 +19,6 @@ export function CarTrackFields({
   onCar: (carId: string) => void;
   onTrack: (trackId: string) => void;
 }) {
-  const { SearchSelect, m } = useSetupsHost();
   const files = data?.files ?? [];
   const trackOptions = data?.trackOptions ?? [];
   const carOptions = (data?.cars ?? [])

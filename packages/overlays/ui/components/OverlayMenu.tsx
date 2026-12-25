@@ -10,7 +10,10 @@ import type { CanvasRect } from "../lib/overlay-canvas";
 import type { OverlayConfig } from "../lib/streaming-config";
 import { OverlayNotice } from "./overlay-ui";
 import { FuelCalculatorPanel } from "./widgets/FuelCalculatorWidget";
-import { Button, Tabs, TabsContent, TabsList, TabsTrigger, m, useTelemetryStore } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { Button } from "@raceiq/client-ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
 
 function RacePlannerTab() {
   const view = useTelemetryStore((state) => state.telemetryView);

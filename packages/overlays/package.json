@@ -11,6 +11,10 @@
     "./track-map": "./ui/lib/overlay-widgets/track-map.ts",
     "./flags": "./ui/lib/overlay-widgets/flags.ts",
     "./relative": "./ui/lib/overlay-widgets/relative.ts",
+    "./race-info": "./ui/race-info/RaceInfo.tsx",
+    "./lap-pace-panel": "./ui/race-info/LapPacePanel.tsx",
+    "./lap-times": "./ui/race-info/LapTimes.tsx",
+    "./sample-telemetry": "./ui/lib/sample-telemetry.ts",
     "./contracts/layout": "./contracts/layout.ts",
     "./contracts/presets": "./contracts/presets.ts"
   },
@@ -18,14 +22,13 @@
     "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.ui.json && bun check --project tsconfig.server.json",
     "test:boundaries": "bun ../tooling/test/check-feature-boundaries.ts overlays",
-    "e2e:impact": "bun ../tooling/test/check-feature-boundaries.ts overlays",
     "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/overlays",
     "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/overlays",
-    "test:e2e": "cd ../../apps/e2e && E2E_SERVER_MODE=compiled PW_SERVER_SET=seeded PW_SEEDED_E2E_PORT=3171 PW_SEEDED_E2E_CLIENT_PORT=4171 PW_SEEDED_E2E_UDP_PORT=15371 PW_SEEDED_E2E_DATA_DIR=./test-results/test-data-overlays bun ../../packages/tooling/test/seeded-database.ts bun ../../packages/tooling/playwright-ci.ts test --config=playwright.config.ts --project=overlays --output=test-results/overlays"
+    "test:e2e": "bun ../tooling/run-browser-verification.ts e2e --project=overlays"
   },
   "dependencies": {
     "@raceiq/client-platform": "workspace:*",
-    "@base-ui/react": "^1.9.0",
+    "@raceiq/client-ui": "workspace:*",
     "@hono/zod-validator": "0.9.1",
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/backend-core": "workspace:*",
@@ -34,6 +37,7 @@
     "@raceiq/race-strategy": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",
+    "@raceiq/setups": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-router": "^1.171.0",

@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
-import { ProcessingStatus } from "./ProcessingStatus";
+import { ProcessingStatus } from "@raceiq/client-ui/ProcessingStatus";
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import { useNavigate } from "@tanstack/react-router";
 import { m } from "@raceiq/client-platform/messages";

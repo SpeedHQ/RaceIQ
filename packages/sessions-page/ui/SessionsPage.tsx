@@ -1,12 +1,18 @@
 import { useState } from "react";
 import type { SessionCleanupRequest } from "@raceiq/shared/racing/sessions/cleanup"
-import { useSessionsPageHost } from "./host";
+import { SessionCleanupDialog } from "./SessionCleanupDialog";
+import { useDeleteLap } from "@raceiq/client-platform/hooks/laps";
+import { storedLapsSectorCount } from "@raceiq/client-platform/format/lap-sectors";
+import { m } from "@raceiq/client-platform/messages";
+import { useGameId } from "@raceiq/client-platform/stores/game";
+import { getLocale } from "@raceiq/client-platform/runtime";
 import { SessionEventList } from "./SessionEventList";
 import { SessionList } from "./SessionList";
 import { SessionsImport } from "./SessionsImport";
 import { SessionsPager } from "./SessionsPager";
 import { PageSelectAll } from "./SelectAll";
 import { SessionToolbar } from "./SessionToolbar";
+import type { SetupImport } from "./types";
 import { useExpandedSessions } from "./useExpandedSessions";
 import { useLapSort } from "./useLapSort";
 import { useSessionBrowser } from "./useSessionBrowser";
@@ -14,8 +20,7 @@ import { useSessionActions } from "./useSessionActions";
 import { useSessionData } from "./useSessionData";
 import { useSessionSelection } from "./useSessionSelection";
 
-export function SessionsPage() {
-  const { SessionCleanupDialog, useDeleteLap, storedLapsSectorCount, m, useGameId, getLocale } = useSessionsPageHost();
+export function SessionsPage({ SetupImport }: { SetupImport: SetupImport }) {
   const gameId = useGameId();
   const { sessions, allLaps, lapsBySession, trackNames, names, isLoading, sessionsError, boundaryFailed, changeBoundary, refreshProcessingStatus } = useSessionData();
   const { exporting, runExport, analyseSession, saveSessionNotes } = useSessionActions(sessions, allLaps, gameId);
@@ -34,7 +39,7 @@ export function SessionsPage() {
 
   return (
     <div className="ses-view" data-locale={getLocale()}>
-      {importOpen && <SessionsImport gameId={gameId} onClose={() => setImportOpen(false)} />}
+      {importOpen && <SessionsImport gameId={gameId} SetupImport={SetupImport} onClose={() => setImportOpen(false)} />}
       <SessionCleanupDialog request={cleanupRequest} onClose={() => setCleanupRequest(null)} onCompleted={completedCleanup} />
       <SessionToolbar
         sessions={sessions}

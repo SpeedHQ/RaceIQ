@@ -3,7 +3,7 @@ import type { ChartRange } from "@/lib/chart-range";
 import { useEffect, useMemo, useState } from "react";
 import { TelemetryChart } from "@/components/TelemetryChart";
 import { TimeDelta } from "@/components/TimeDelta";
-import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { LoadingIndicator } from "@raceiq/client-ui/loading-indicator";
 import { COLOR_A, COLOR_B } from "@/lib/comparison-utils";
 import { prepareSpectateLap, sampleLap } from "@raceiq/lap-replay/ui"
 import { useLapSemanticTelemetry } from "@raceiq/client-platform/hooks/laps";

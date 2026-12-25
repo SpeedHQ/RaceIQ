@@ -7,9 +7,9 @@ import {
   pocketTtsEngineAsset,
   pocketTtsEngineExecutablePath,
   pocketTtsEngineUrl,
-  type LiveEngineerEngineStatus,
   type PocketTtsEngineAsset,
 } from "@raceiq/live-engineer-core/engine-package";
+import type { LiveEngineerEngineStatus } from "../contracts/engine";
 import { USER_POCKET_TTS_DIR } from "@raceiq/shared/platform/runtime/data-paths";
 import { resolvePocketTtsExecutable } from "./pocket-tts-executable";
 import { withVerifiedVoicePackArchive, type VoicePackFetch } from "./voice-pack-download";

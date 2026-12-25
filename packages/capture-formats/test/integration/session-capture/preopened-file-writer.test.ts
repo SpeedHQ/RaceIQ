@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import * as promises from "node:fs/promises";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +10,27 @@ afterEach(async () => { await Promise.all(directories.splice(0).map(directory =>
 async function temporaryDirectory(): Promise<string> { const directory = await mkdtemp(join(tmpdir(), "raceiq-writer-")); directories.push(directory); return directory; }
 
 describe("PreopenedFileWriter", () => {
+  test("syncs the directories it creates and the one they were added to, but nothing above", async () => {
+    const existing = await temporaryDirectory();
+    const game = join(existing, "acc");
+    const capture = join(game, "own", "capture");
+    const open = spyOn(promises, "open");
+    try {
+      const first = new PreopenedFileWriter(capture);
+      await first.ready;
+      expect(open.mock.calls.map(([path]) => path)).toEqual([capture, join(game, "own"), game, existing]);
+      await first.close();
+
+      open.mockClear();
+      const second = new PreopenedFileWriter(capture);
+      await second.ready;
+      expect(open).not.toHaveBeenCalled();
+      await second.close();
+    } finally {
+      open.mockRestore();
+    }
+  });
+
   test("reserves file paths synchronously, rotates, and closes completed files", async () => {
     const closed: string[] = [];
     const directory = await temporaryDirectory();

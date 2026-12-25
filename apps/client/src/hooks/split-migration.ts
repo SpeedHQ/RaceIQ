@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { useDashboardAuth } from "@raceiq/client-platform/rpc/dashboard-auth";
+import { errorWithBodyCode } from "@raceiq/client-platform/rpc/rpc-error";
 import { client } from "@/lib/rpc";
 
 export interface SplitMigrationStatus {
@@ -47,10 +48,7 @@ export function useStartSplitMigration() {
     mutationFn: async () => {
       const response = await client.api.storage["split-migration"].$post({ json: {} });
       const body: unknown = await response.json();
-      if (!response.ok) {
-        const code = body && typeof body === "object" && "code" in body && typeof body.code === "string" ? body.code : undefined;
-        throw Object.assign(new Error("split-migration-start"), { code });
-      }
+      if (!response.ok) throw errorWithBodyCode("split-migration-start", body);
       return body as SplitMigrationStatus;
     },
     onSuccess: (snapshot) => {

@@ -1,7 +1,6 @@
 // Tune form numeric field.
-import { useSetupsHost } from "../../host";
+import { AppInput } from "@raceiq/client-ui/AppInput";
 export function NumberField({ label, value, onChange, step, unit }: { label: string; value: number; onChange: (v: number) => void; step?: number; unit?: string }) {
-  const { AppInput } = useSetupsHost();
   return (
     <label className="flex items-center justify-between gap-3 text-xs">
       <span className="text-app-text-muted whitespace-nowrap">{label}</span>

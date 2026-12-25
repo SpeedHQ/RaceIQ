@@ -1,7 +1,9 @@
 import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import { AnalyseButton } from "./AnalyseButton";
 import { analysisSession, type SessionRun, type SessionStage } from "./events";
-import { useSessionsPageHost } from "./host";
+import { m } from "@raceiq/client-platform/messages";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { FavoriteToggleButton } from "./FavoriteToggleButton";
 import { LapPaceBars } from "./LapPaceBars";
 import { RecordGap } from "./RecordGap";
 import { SessionCaptureSplitStatus } from "./SessionCaptureSplitStatus";
@@ -63,7 +65,6 @@ function StageTitle({ run }: { run: SessionRun }) {
 }
 
 function StageTime({ run, record }: { run: SessionRun; record: number | undefined }) {
-  const { m, formatLapTime } = useSessionsPageHost();
   if (!run.bestLapTime) {
     return <><span className="ses-time">{m.sessions_event_no_time()}</span>{run.laps.length > 0 && <span className="ses-sub">{m.sessions_event_no_time_reason()}</span>}</>;
   }
@@ -76,7 +77,6 @@ function StageTime({ run, record }: { run: SessionRun; record: number | undefine
 }
 
 function StageFooter({ stage, isOpen, isBlocked, panelId, selected, toggleSelection, toggle, analyseSession }: Pick<SessionStageCardProps, "stage" | "isOpen" | "isBlocked" | "panelId" | "selected" | "toggleSelection" | "toggle" | "analyseSession">) {
-  const { m, FavoriteToggleButton } = useSessionsPageHost();
   const counts = useCountLabels();
   const stageLabel = useStageLabel();
   const run = stage.bestRun;

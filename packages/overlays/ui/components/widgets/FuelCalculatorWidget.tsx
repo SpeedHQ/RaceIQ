@@ -8,7 +8,11 @@ import type { OverlayConfig } from "../../lib/streaming-config";
 import type { OverlayData } from "../../lib/streaming-data";
 import { DASH, OverlayLabel, OverlayNotice, OverlayPanel, OverlayStat } from "../overlay-ui";
 import { fuelAmountForDisplay } from "./widget-format";
-import { Button, Input, fetchFuelBaseline, m, useTelemetryStore } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { Button } from "@raceiq/client-ui/button";
+import { Input } from "@raceiq/client-ui/input";
+import { fetchFuelBaseline } from "../../rpc";
 
 type Mode = FuelCalcInput["mode"];
 interface Stored { mode: Mode; raceLaps?: number; raceMinutes?: number; marginLaps: number }
