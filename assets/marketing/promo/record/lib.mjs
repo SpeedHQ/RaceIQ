@@ -43,10 +43,18 @@ const camApply = `;globalThis.__camApply = (rt, side) => {
   rt.camera.updateMatrixWorld(); rt.dirty = true;
   self.__tape = null;
   if (C.tape && rt.groups[1].visible) {
-    const [a, b] = [0, 1].map(i => { const q = rt.groups[i].position; return [q.x, q.y - rt.carLift(i), q.z]; }), d = Math.hypot(a[0] - b[0], a[2] - b[2]), dir = [(a[0] - b[0]) / d, (a[2] - b[2]) / d];
-    const near = Math.sign((pos[0] - b[0]) * -dir[1] + (pos[2] - b[2]) * dir[0]), v = rt.camera.position.clone();
-    const at = (m, off) => { v.set(b[0] + dir[0] * m - dir[1] * near * off, b[1] + (a[1] - b[1]) * m / d + 0.03, b[2] + dir[1] * m + dir[0] * near * off).project(rt.camera); return [(v.x + 1) / 2, (1 - v.y) / 2]; };
-    self.__tape = { d, marks: [...Array(Math.floor(d) + 1).keys(), d].map(m => [...at(m, 1.75), ...at(m, m === 0 || m === d ? 3.1 : m % 5 ? 2.15 : 2.55)]) };
+    const cars = [0, 1].map(i => { const q = rt.groups[i].position; return { x: q.x, y: q.y - rt.carLift(i), z: q.z }; }), v = rt.camera.position.clone();
+    const runs = rt.visibleTrackGeometry?.centerRuns?.length ? rt.visibleTrackGeometry.centerRuns : rt.centerLineRuns, line = [...(runs[0] ?? [])];
+    if (line.length < 2) throw new Error("this track has no centre line");
+    const along = [0]; for (let i = 1; i < line.length; i++) along.push(along[i - 1] + Math.hypot(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z));
+    const foot = q => { let best = [Infinity]; for (let i = 1; i < line.length; i++) { const p = line[i - 1], dx = line[i].x - p.x, dz = line[i].z - p.z, n = dx * dx + dz * dz || 1e-9, k = Math.max(0, Math.min(1, ((q.x - p.x) * dx + (q.z - p.z) * dz) / n)), e = Math.hypot(p.x + dx * k - q.x, p.z + dz * k - q.z); if (e < best[0]) best = [e, along[i - 1] + Math.sqrt(n) * k, ((q.x - p.x) * dz - (q.z - p.z) * dx) / Math.sqrt(n)]; } return { s: best[1], off: best[2] }; };
+    const [a, b] = cars.map(foot), way = Math.sign(a.s - b.s) || 1, d = Math.abs(a.s - b.s);
+    const screen = (x, y, z) => { v.set(x, y, z).project(rt.camera); return [(v.x + 1) / 2, (1 - v.y) / 2]; };
+    const at = (s, off = 0) => { let i = along.findIndex(q => q >= s); if (i < 1) i = 1; const p = line[i - 1], q = line[i], n = along[i] - along[i - 1] || 1e-9, k = (s - along[i - 1]) / n, dx = (q.x - p.x) / n, dz = (q.z - p.z) / n, h = Math.max(0, Math.min(1, (s - b.s) / ((a.s - b.s) || 1))); return screen(p.x + (q.x - p.x) * k + dz * off, cars[1].y + (cars[0].y - cars[1].y) * h + 0.04, p.z + (q.z - p.z) * k - dx * off); };
+    const marks = [...Array(Math.floor(d) + 1).keys(), d];
+    self.__tape = { d, tape: marks.map(m => at(b.s + way * m)), ticks: marks.slice(1, -1).map(m => { const w = m % 5 ? 0.35 : 0.8; return [...at(b.s + way * m, -w), ...at(b.s + way * m, w)]; }),
+      gates: [a, b].map(c => { const l = c.off - 1.15, r = c.off + 1.15; return [[-5, Math.max(-5, l)], [Math.min(5, r), 5]].map(([p, q]) => [...at(c.s, p), ...at(c.s, q)]); }),
+      tags: cars.map(q => screen(q.x, q.y + 1.75, q.z)) };
   }
 };\n`;
 export const camPatch = text => {
