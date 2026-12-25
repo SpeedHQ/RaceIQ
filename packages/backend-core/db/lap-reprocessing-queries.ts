@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { stat } from "node:fs/promises";
+import { storedFileHasDecodedLength } from "@raceiq/capture-formats/session/stored-file";
 import { cacheDelete } from "./telemetry-replay-storage";
 import { clearSessionCaptureCache, loadCaptureManifest } from "../session-capture/source-loader";
 import type { DownsampleCaptureBundle } from "../session-capture/downsample-bundles";
@@ -96,8 +97,8 @@ export async function commitSessionDownsample(input: {
       throw new Error("Downsample publication manifest changed");
     }
     for (const chunk of persisted.chunks) {
-      const info = await stat(join(dirname(bundle.manifestPath), chunk.path));
-      if (!info.isFile() || info.size !== chunk.byteLength) throw new Error("Downsample publication chunk changed");
+      const path = join(dirname(bundle.manifestPath), chunk.path);
+      if (!(await stat(path)).isFile() || !await storedFileHasDecodedLength(path, chunk.byteLength)) throw new Error("Downsample publication chunk changed");
     }
   }
   await withDatabaseWrite(() => db.transaction(async (tx) => {

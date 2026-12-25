@@ -18,7 +18,7 @@ import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
 
 // Insert a minimal session row. createdAt accepts an ISO string so we can
-// back-date it to simulate files older than 24 hours.
+// back-date it past the 30-minute compression delay.
 async function insertSession(rawFile: string | null, createdAt: string): Promise<number> {
   const result = await db.insert(sessions).values({
     gameId: "fm-2023",
@@ -35,8 +35,8 @@ async function deleteSession(id: number) {
   await db.delete(sessions).where(eq(sessions.id, id)).run();
 }
 
-const OLD_DATE = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
-const NEW_DATE = new Date(Date.now() - 1 * 60 * 60 * 1000).toISOString();
+const OLD_DATE = new Date(Date.now() - 31 * 60 * 1000).toISOString();
+const NEW_DATE = new Date(Date.now() - 29 * 60 * 1000).toISOString();
 
 describe("session-compressor", () => {
   let tmpDir: string;
@@ -69,7 +69,7 @@ describe("session-compressor", () => {
     expect(row?.rawFile).toBe(gzPath);
   });
 
-  test("skips .bin files newer than 24 hours", async () => {
+  test("skips .bin files newer than 30 minutes", async () => {
     const binPath = join(tmpDir, "new-session.bin");
     writeFileSync(binPath, Buffer.from("new data"));
 
@@ -126,20 +126,27 @@ describe("session-compressor", () => {
     const payload = Buffer.alloc(1024 * 1024, 0x5a);
     writeFileSync(binPath, payload);
     sessionId = await insertSession(binPath, OLD_DATE);
-    const createReadStream = fs.createReadStream;
-    const readStream = spyOn(fs, "createReadStream").mockImplementation((path, options) => {
-      const stream = createReadStream(path, options);
-      if (path === binPath) {
-        stream.once("data", () => stream.destroy(new Error("Injected source read failure")));
-      }
-      return stream;
-    });
+    const openFile = Bun.file;
+    let injectedFailures = 0;
+    const fileFactory = spyOn(Bun, "file").mockImplementation(((path: string) => {
+      const file = openFile(path);
+      if (path !== binPath) return file;
+      return Object.defineProperty(file, "stream", {
+        value: () => new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (injectedFailures++ === 0) controller.enqueue(payload.subarray(0, 64 * 1024));
+            else controller.error(new Error("Injected source read failure"));
+          },
+        }),
+      });
+    }) as typeof Bun.file);
     try {
       await runCompressionNow();
     } finally {
-      readStream.mockRestore();
+      fileFactory.mockRestore();
     }
 
+    expect(injectedFailures).toBeGreaterThan(1);
     expect(readFileSync(binPath)).toEqual(payload);
     expect(readdirSync(tmpDir)).toEqual(["session.bin"]);
     const row = await db.select({ rawFile: sessions.rawFile }).from(sessions).where(eq(sessions.id, sessionId)).get();

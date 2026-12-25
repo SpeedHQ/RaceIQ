@@ -1,3 +1,7 @@
+### Breaking
+
+- Recordings compressed by this version cannot be opened by older versions of RaceIQ.
+
 ### Features
 
 - Experiments: start without a setup in Assetto Corsa EVO; RaceIQ shows where to save one and picks it up when you do, or takes one from your library or a file.
@@ -50,6 +54,7 @@
 - RaceIQ uses less CPU while idle with a large session library: a repeated background check ran more than 20 times faster with 4,000 sessions.
 - New Assetto Corsa Competizione recordings take less disk space: about 60% less in our test.
 - Starting to record no longer waits for an older recording to finish being split into laps.
+- Live recordings are now compressed automatically 30 minutes after they finish and use less disk space.
 
 ### Internal
 

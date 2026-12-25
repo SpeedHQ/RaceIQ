@@ -18,7 +18,7 @@ Back up the whole data folder, not just `sessions`. Recordings are linked to the
 
 ## Save disk space
 
-RaceIQ compresses recordings automatically once they are a day old. To compress everything now, open **Settings → Storage** and select **Compress now**. Compressed sessions still replay normally.
+RaceIQ compresses recordings automatically 30 minutes after they finish. To compress everything now, open **Settings → Storage** and select **Compress now**. Compressed sessions still replay normally, but older versions of RaceIQ cannot open them.
 
 ## What RaceIQ cleans up for you
 
