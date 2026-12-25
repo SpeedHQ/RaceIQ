@@ -4,11 +4,11 @@ import { InputMarkerReferenceSelect, PracticeReferenceMarkers } from "@raceiq/ov
 import type { GameId } from "@raceiq/shared/games/ids";
 import { DEFAULT_INPUT_MARKER_REFERENCE, inputMarkersSupported, isInputMarkerReference, type InputMarkerReference } from "@raceiq/shared/racing/live/input-markers";
 import type { PracticeReferenceCatalog } from "@raceiq/shared/racing/practice/reference";
-import { useTelemetryStore } from "../stores/telemetry";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { authenticatedFetch } from "../lib/rpc";
-import { formatLapTime } from "../lib/format";
-import { getLocale } from "@/paraglide/runtime";
-import { m } from "@/paraglide/messages";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { m } from "@raceiq/client-platform/messages";
 
 interface Scope { gameId: GameId; carId: string; trackId: string }
 interface Preference { reference: InputMarkerReference; lapId?: number }
