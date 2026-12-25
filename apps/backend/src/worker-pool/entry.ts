@@ -15,7 +15,7 @@ import { initMotecTargets } from "../games/motec-init";
 import { workerJobs } from "./jobs";
 
 initGameAdapters(featureFlags().gt7);
-initServerGameAdapters();
+initServerGameAdapters(featureFlags().gt7);
 initMotecTargets();
 
 async function configureReadConnection(): Promise<void> {

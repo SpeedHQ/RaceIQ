@@ -1080,6 +1080,11 @@ export class LiveTelemetryPipeline {
 
   private async _processPacket(packet: TelemetryPacket, source: PacketSourceReference | undefined, frameTimeMs?: number): Promise<void> {
     applyFrameTime(packet, frameTimeMs);
+    // Keep the live session alive through pause without feeding paused telemetry into coaching or lap ownership.
+    if (packet.gameId === "gt7" && (packet.IsRaceOn === 0 || packet.gt7?.provisionalDrivingSeat)) {
+      if (this._lapDetectorGameId === "gt7" && packet.gt7?.paused) await this._lapDetector?.feed(packet);
+      return;
+    }
     if (this._lapDetector && this._lapDetectorGameId !== packet.gameId) {
       this._observeSourceTail();
       await this._lapDetector.finalizeCurrentSession?.();
@@ -1164,6 +1169,10 @@ export class LiveTelemetryPipeline {
       currentSession.sessionId === this._trackerSessionId &&
       (currentSession.trackId !== this._trackerTrackId || currentSession.carId !== this._trackerCarId)
     ) {
+      if (packet.gameId === "gt7" && this._trackerTrackId === "unknown" && currentSession.trackId !== "unknown") {
+        this.pitTracker.reset();
+        this.pitTracker.setTireWearAvailable(resolveAnalysisTelemetry(adapter).tireWearRate.source !== "unavailable");
+      }
       await this._resetTrackTrackers(currentSession);
     }
     const strategyIdentityMatches = !this.strategy || currentSession != null &&

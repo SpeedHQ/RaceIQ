@@ -8,7 +8,7 @@
     "packages/game-ams2/src/normalizer.ts": "6b71424b6e63d3c11b084722b0b64e126c0addc456be00cc0bf54f19c55747f9",
     "packages/game-f1-2025/src/f1-state.ts": "a7117be87be0c7feb4bcf653985df3c3b331ae9ef880e7ded66a5d298c83e2ad",
     "packages/game-fm-2023/src/parser.ts": "c47db468d33a4530d4b6d939481a1336c91797a88dd2f425d6c793a500fec62e",
-    "packages/game-gt7/src/parser.ts": "86992cd8c498689041feda7f63390f19ebfc0785c989596f96f28cd7ac917b5c",
+    "packages/game-gt7/src/parser.ts": "2457df0b44a260f20e98a84c06564d439267b37d9f3bd2afe213fa166893ab1b",
     "packages/game-iracing-metadata/src/session-info/catalog.ts": "4d39b51587bf71a519991ff91a7781efd01190cd633c8e8ef3f4234fa6affb98",
     "packages/game-iracing/src/normalizer.ts": "45a6934c71ad09a9dd1b5eb9d69a40e9add3da617f84666599f549ae03093bf1",
     "packages/game-lmu/src/normalizer.ts": "f956467b245d280f32b30bdfb6c13fc7e00719ef489fd19e589fc3649cc3a11c",

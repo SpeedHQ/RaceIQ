@@ -7,6 +7,11 @@ import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { LapPacePanel } from "./LapPacePanel";
 import { SectorTimes } from "@raceiq/client-ui/sector-times";
+
+function positiveOrdinal(value: number | null | undefined): number | string {
+  return value != null && value > 0 ? value : "--";
+}
+
 export function RaceInfo({
   view,
   sectors,
@@ -48,12 +53,12 @@ export function RaceInfo({
             <div className="flex items-baseline gap-4 mb-2">
               <div>
                 <div className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.label_position()}</div>
-                <div className="text-3xl font-mono font-bold text-app-text tabular-nums leading-none">P{view.timing.racePosition ?? "--"}</div>
+                <div className="text-3xl font-mono font-bold text-app-text tabular-nums leading-none">P{positiveOrdinal(view.timing.racePosition)}</div>
               </div>
               <div>
                 <div className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.race_lap()}</div>
                 <div className="text-3xl font-mono font-bold text-app-text tabular-nums leading-none">
-                  {view.timing.lapNumber ?? "--"}
+                  {positiveOrdinal(view.timing.lapNumber)}
                   {totalLaps && totalLaps > 0 ? `/${totalLaps}` : ""}
                 </div>
               </div>

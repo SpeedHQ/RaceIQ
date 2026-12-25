@@ -11,6 +11,7 @@ export interface SessionSnapshot {
 
 export type SessionBoundaryReason =
   | "no-session"
+  | "source-restarted"
   | "session-uid-changed"
   | "lap-number-reset"
   | "distance-reset"
@@ -28,6 +29,7 @@ export function detectSessionBoundary(
   policy?: LapLifecyclePolicy | null,
 ): SessionBoundaryReason | null {
   if (!session) return "no-session";
+  if (packet.gameId === "gt7" && packet.gt7?.sessionRestarted) return "source-restarted";
   const endsSession = (reason: SessionBoundaryReason) => !policy?.continuesSession?.(reason, session, packet);
   if (packet.sessionUID && session.sessionUID && packet.sessionUID !== session.sessionUID) {
     if (endsSession("session-uid-changed")) return "session-uid-changed";
@@ -65,11 +67,18 @@ export type LapResetResult =
   | { action: "complete-final-lap" }
   | { action: "reset-restart" };
 
+/** GT7 can hold lap 1 throughout an outlap; the native clock identifies the real start. */
+export function isGT7NativeLapStart(previous: TelemetryPacket, packet: TelemetryPacket): boolean {
+  return packet.gameId === "gt7" && packet.gt7?.nativeLapStarted === true &&
+    previous.LapNumber === packet.LapNumber && previous.CurrentLap === 0;
+}
+
 export function detectLapReset(
   lastBufferedPacket: TelemetryPacket,
   lastLastLap: number,
   packet: TelemetryPacket,
 ): LapResetResult {
+  if (isGT7NativeLapStart(lastBufferedPacket, packet)) return { action: "reset-untimed-lap" };
   const lapTimeReset = lastBufferedPacket.CurrentLap > 5 && packet.CurrentLap === 0;
   const distanceDrop = lastBufferedPacket.DistanceTraveled - packet.DistanceTraveled > 500;
   if (!lapTimeReset && !distanceDrop) return { action: "none" };

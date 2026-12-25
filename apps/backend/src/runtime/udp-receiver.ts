@@ -1,4 +1,6 @@
 import { createSocket, type Socket } from "node:dgram";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
+import { GT7Transport, readGT7TransportConfig } from "./gt7-transport";
 import { Data, Effect } from "effect";
 import { parsePacket } from "@raceiq/backend-core/games/packet-dispatch";
 import { getRunningGame } from "@raceiq/backend-core/games/running-game";
@@ -47,6 +49,7 @@ export class UdpReceiver implements UdpSource {
   private readonly onDatagram: UdpReceiverOptions["onDatagram"];
   private readonly schedule: NonNullable<UdpReceiverOptions["schedule"]>;
   private socket: Socket | null = null;
+  private readonly gt7Transport = new GT7Transport();
   private totalPackets = 0;
   private droppedPackets = 0;
   private acceptedPackets = 0;
@@ -72,6 +75,7 @@ export class UdpReceiver implements UdpSource {
   }
 
   async start(port: number, hostname: string): Promise<number> {
+    const gt7Config = featureFlags().gt7 ? readGT7TransportConfig(process.env) : null;
     const socket = createSocket("udp4");
     socket.on("message", (datagram) => this.receive(datagram));
     const { promise, resolve, reject } = Promise.withResolvers<void>();
@@ -91,18 +95,26 @@ export class UdpReceiver implements UdpSource {
       console.log("[UDP] Receive buffer set to 64MB");
     } catch {}
     this.socket = socket;
+    try {
+      if (gt7Config) await this.gt7Transport.start(gt7Config, socket, hostname, datagram => this.receive(datagram));
+    } catch (error) {
+      await this.stop();
+      throw error;
+    }
     const bound = socket.address().port;
     console.log(`[UDP] Listening on ${hostname}:${bound}`);
     return bound;
   }
 
   async stop(): Promise<void> {
+    this.gt7Transport.stop();
     if (this.socket) {
       this.socket.close();
       this.socket = null;
       console.log("[UDP] Listener stopped");
     }
     this.forzaRaceActive = false;
+    this.gameId = null;
   }
 
   gameChanged(gameId: string | null): void {

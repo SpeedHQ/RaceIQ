@@ -268,6 +268,16 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
       console.log("[Lap Detector] Started receiving packets from pipeline");
       this._loggedFeedOnce = true;
     }
+    if (packet.gameId === "gt7" && (packet.IsRaceOn === 0 || packet.gt7?.provisionalDrivingSeat)) {
+      await this.engine.feed(packet, rawByteOffset, rawOrdinal);
+      return;
+    }
+    if (packet.gameId === "gt7" && !packet.gt7?.sessionRestarted && packet.trackId !== "unknown" &&
+        this.currentSession?.gameId === "gt7" && this.currentSession.trackId === "unknown") {
+      await this.db.updateSessionCarTrack(this.currentSession.sessionId, this.currentSession.carId, packet.trackId);
+      this.currentSession.trackId = packet.trackId;
+      if (this.engine.state.session?.gameId === "gt7") this.engine.state.session.trackId = packet.trackId;
+    }
     await this.engine.feed(packet, rawByteOffset, rawOrdinal);
     await this.fillSourceEventId(packet);
   }
@@ -291,7 +301,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
   private async startNewSession(packet: TelemetryPacket): Promise<SessionState | null> {
     const gameId = packet.gameId;
     const iracingType = packet.iracing?.sessionType === "unknown" ? undefined : packet.iracing?.sessionType;
-    const sessionType = packet.f1?.sessionType ?? packet.lmu?.sessionType ?? packet.ams2?.sessionType ?? iracingType;
+    const sessionType = packet.f1?.sessionType ?? packet.lmu?.sessionType ?? packet.ams2?.sessionType ?? iracingType ?? packet.gt7?.sessionType;
     const sourceEventId = sourceEventIdOf(packet);
     const carId = packet.carId;
     const trackId = packet.trackId;

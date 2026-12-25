@@ -37,7 +37,7 @@ graph LR
 - `apps/client/` owns navigation, presentation state, live telemetry rendering, and historical-data queries.
 - All live games are read, parsed, recorded and streamed on one live worker (`apps/backend/src/live-worker/`), so a busy main thread does not stall overlays. Its live socket uses a free port next to `3117`; browsers that cannot reach it stay on `/ws`. Set `RACEIQ_LIVE_WORKER=0` to run them on the main thread. See the [live worker contract](../plans/live-telemetry-worker-contract.md).
 - Race Engineer radio audio is synthesized, mixed and streamed by the backend's radio worker (`apps/backend/src/radio-worker/`). The desktop app and browsers only play the stream. See the [radio audio stream contract](../plans/radio-audio-stream-contract.md).
-- HTTP and WebSocket traffic uses port `3117` by default. Forza and F1 telemetry use UDP port `5301` by default.
+- HTTP and WebSocket traffic uses port `3117` by default. Forza and F1 telemetry use UDP port `5301` by default. GT7 receives telemetry on UDP `33740` and sends heartbeats to `33739` in direct mode.
 
 For new or extracted product features, follow the [feature package pattern](feature-packages.md): one workspace owns top-level `ui/`, `server/`, `contracts/` and feature tests. Tracks, cars and race strategy implement this convention; dashboard and unrelated features have not been automatically migrated. The app supplies typed host bindings to existing shared controls, hooks, routing and authenticated RPC.
 
@@ -53,6 +53,7 @@ Six metadata and backend adapters are available. Metadata adapters are composed 
 | Assetto Corsa Evo | `ac-evo` | Windows shared-memory reader | `/ac-evo` |
 | iRacing | `iracing` | Windows SDK/shared-memory source | `/iracing` |
 | Le Mans Ultimate | `lmu` | Windows `LMU_Data` shared-memory source | `/lmu` |
+| Gran Turismo 7 | `gt7` | UDP relay by default; optional direct PS5 capture | `/gt7` |
 
 Each shared `GameAdapter` owns identity, route prefix, telemetry capabilities, coordinate conventions, and car/track resolution. Each server `ServerGameAdapter` adds parsing and parser-state contracts, runtime policy, a lap-detector factory, and analysis context. Source lifecycle is composed separately: `apps/backend/src/runtime/native-sources.ts` supervises native readers, `live-readers.ts` holds their active instances, and `udp-listener.ts` receives UDP frames.
 

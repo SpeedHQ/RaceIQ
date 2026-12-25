@@ -10,7 +10,7 @@ import type { SectorComputationOptions } from "@raceiq/telemetry-core/processor/
 import { computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { OrdinalDetectorEngine } from "@raceiq/telemetry-core/processor/ordinal-engine";
+import { OrdinalDetectorEngine, type OrdinalSession } from "@raceiq/telemetry-core/processor/ordinal-engine";
 import { KunosDetectorEngine, type KunosLapCapture } from "@raceiq/telemetry-core/processor/kunos-engine";
 import { IRacingDetectorEngine } from "@raceiq/telemetry-core/processor/iracing-engine";
 import { mergePitCycleReason, assessLapRecording, DEFAULT_LAP_DETECTOR_POLICY, type LapDetectorPolicy, type LapQualityResult } from "@raceiq/telemetry-core/processor/lap-policy";
@@ -49,6 +49,13 @@ export interface TelemetryBatchResult { sessions: TelemetryBatchSession[]; laps:
 export interface TelemetryBatchOptions {
   now?: () => number; policies?: Partial<Record<GameId, LapDetectorPolicy>>;
   sectors?: SectorComputationOptions["sectors"];
+}
+
+/** As in live capture, discovering GT7's track on the finish line doesn't start a session. */
+function backfillGT7Track(packet: TelemetryPacket, session: OrdinalSession | null, saved: TelemetryBatchSession | undefined): void {
+  if (packet.gameId !== "gt7" || packet.IsRaceOn === 0 || packet.gt7?.provisionalDrivingSeat || packet.gt7?.sessionRestarted || packet.trackId === "unknown" || session?.trackId !== "unknown" || packet.carId !== session.carId) return;
+  session.trackId = packet.trackId;
+  if (saved) saved.trackId = packet.trackId;
 }
 
 function kunosInvalidReason(capture: KunosLapCapture, pitReason: PitCycleReason | null, recordedValidity: boolean | null, quality: LapQualityResult, trackLimitReason: string | null): string | null {
@@ -193,7 +200,14 @@ export async function processTelemetryBatch(gameId: GameId, frames: readonly Tel
   }, { bypassPacketRateFilter: true, policy });
   const feed = gameId === "iracing" ? new IRacingDetectorEngine({ now, feed: async (p, o) => engine.feed(p, o), flushStaleLap: async () => {}, finalizeCurrentSession: async () => { await engine.flushIncompleteLap(); await engine.finalizeCurrentSession(); } }) : null;
   if (feed && completeLapStart) feed.expectCompleteLapStart();
-  for (const p of packets) { const offset = offsets.get(p); if (feed) await feed.feed(p, offset); else await engine.feed(p, offset); }
+  for (const p of packets) {
+    const offset = offsets.get(p);
+    if (feed) await feed.feed(p, offset);
+    else {
+      backfillGT7Track(p, engine.state.session, result.sessions.at(-1));
+      await engine.feed(p, offset);
+    }
+  }
   if (feed) { await feed.flushIncompleteLap(); await feed.finalizeCurrentSession(); }
   else { await engine.flushIncompleteLap(); await engine.finalizeCurrentSession(); }
   return result;

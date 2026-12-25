@@ -657,6 +657,7 @@
       "name": "@raceiq/game-gt7",
       "dependencies": {
         "@raceiq/game-gt7-metadata": "workspace:*",
+        "@raceiq/game-sdk": "workspace:*",
         "@raceiq/shared": "workspace:*",
       },
     },
@@ -788,6 +789,7 @@
         "@raceiq/game-ams2": "workspace:*",
         "@raceiq/game-f1-2025": "workspace:*",
         "@raceiq/game-fm-2023": "workspace:*",
+        "@raceiq/game-gt7": "workspace:*",
         "@raceiq/game-iracing": "workspace:*",
         "@raceiq/game-lmu": "workspace:*",
         "@raceiq/game-sdk": "workspace:*",
@@ -814,6 +816,7 @@
         "@raceiq/game-f1-2025": "workspace:*",
         "@raceiq/game-fm-2023": "workspace:*",
         "@raceiq/game-fm-2023-metadata": "workspace:*",
+        "@raceiq/game-gt7": "workspace:*",
         "@raceiq/game-iracing": "workspace:*",
         "@raceiq/game-lmu": "workspace:*",
         "@raceiq/game-sdk": "workspace:*",

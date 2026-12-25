@@ -92,7 +92,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   const desktop = readDesktopHostOptions();
   const upgradingAccess = !isFirstRun();
   initGameAdapters(featureFlags().gt7);
-  initServerGameAdapters();
+  initServerGameAdapters(featureFlags().gt7);
   const workerPool = createBackendWorkerPool();
   workerPool.onActivityChange("driver-profile", (active) => wsManager.setBackgroundProcessing("driver-profile-laps", active));
   installWorkerPool(workerPool);

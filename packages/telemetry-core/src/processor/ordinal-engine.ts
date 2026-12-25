@@ -1,5 +1,5 @@
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { detectLapBoundary, detectLapReset, detectSessionBoundary, type LapResetResult } from "./boundaries";
+import { detectLapBoundary, detectLapReset, detectSessionBoundary, isGT7NativeLapStart, type LapResetResult } from "./boundaries";
 import type { LapLifecyclePolicy } from "./lifecycle-policy";
 
 /** Detector-owned source window; end is resolved from start ordinal and count. */
@@ -175,10 +175,12 @@ export class OrdinalDetectorEngine {
   private resolveLapReset(packet: TelemetryPacket): LapResetResult {
     const s = this.state;
     const previous = s.lapBuffer.at(-1);
-    if (!previous || s.lapNumber < 0 || s.lapBuffer.length <= 30 || packet.LapNumber !== s.lapNumber) return { action: "none" };
+    if (!previous || s.lapNumber < 0 || packet.LapNumber !== s.lapNumber) return { action: "none" };
+    if (s.lapBuffer.length <= 30 && !isGT7NativeLapStart(previous, packet)) return { action: "none" };
     return this.policy.resolveLapReset?.(previous, s.lastLastLap, packet) ?? detectLapReset(previous, s.lastLastLap, packet);
   }
   shouldCheckpoint(packet: TelemetryPacket): boolean {
+    if (packet.gameId === "gt7" && (packet.IsRaceOn === 0 || packet.gt7?.provisionalDrivingSeat)) return false;
     const s = this.state;
     if (!s.session || s.lapNumber < 0) return true;
 
@@ -260,6 +262,12 @@ export class OrdinalDetectorEngine {
   }
   async feed(packet: TelemetryPacket, rawByteOffset?: number, rawOrdinal?: number): Promise<void> {
     const s = this.state;
+    // A paused driving seat keeps the active lap alive, but cannot start or advance a lap.
+    // Other inactive GT7 packets are rejected by the parser (defensive guard for callers).
+    if (packet.gameId === "gt7" && (packet.IsRaceOn === 0 || packet.gt7?.provisionalDrivingSeat)) {
+      if (s.session?.gameId === "gt7" && packet.gt7?.paused) s.lastPacketTime = this.effects.now();
+      return;
+    }
     if (rawOrdinal !== undefined) {
       this.currentSourceOrdinal = rawOrdinal;
       this.processingSourceOrdinal = rawOrdinal;
@@ -340,6 +348,13 @@ export class OrdinalDetectorEngine {
       }
     }
     s.lastLastLap = packet.LastLap;
+    // GT7 increments the lap number once at the chequered flag while holding
+    // the previous lap's time. The finishing frame closes that lap but must
+    // not open a fictitious running/incomplete lap beyond the race distance.
+    if (packet.gameId === "gt7" && packet.gt7?.raceCompleted) {
+      this.discardIncompleteLap();
+      return;
+    }
     if (s.lapNumber < 0) {
       s.lapNumber = packet.LapNumber; s.distanceAtLapStart = packet.DistanceTraveled;
       s.lapByteOffset = this.processingSourceOffset ?? s.currentRawByteOffset;
