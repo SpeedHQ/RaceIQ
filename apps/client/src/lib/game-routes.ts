@@ -1,5 +1,5 @@
 import { parseOptionalIdentityKey, parseOptionalNumber } from "@raceiq/frontend-pure/route-search";
-import type { TuneReviewTrackTab } from "@raceiq/session-analyse/contracts";
+import type { TuneReviewTrackTab } from "@raceiq/shared/racing/tuning/review-tab";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { featureFlags } from "@raceiq/runtime-config/feature-flags";
 import { getAllGames, tryGetGame } from "@raceiq/shared/games/registry"

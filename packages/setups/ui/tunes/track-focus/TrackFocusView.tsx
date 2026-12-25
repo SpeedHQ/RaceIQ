@@ -8,7 +8,7 @@ import type { LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insi
 import type { LineSpreadTrace } from "@raceiq/analysis-core/racing/laps/consistency-types";
 import { useAlignedTelemetryZoom } from "./useAlignedTelemetryZoom";
 import { semanticTuneSamplesFromAlignedTrace, type SemanticTuneSample } from "@raceiq/analysis-core/racing/laps/semantic-tune";
-import type { TuneReviewTrackTab } from "@raceiq/session-analyse/contracts";
+import type { TuneReviewTrackTab } from "@raceiq/shared/racing/tuning/review-tab";
 import { trackFractionRange } from "./aligned-telemetry-fidelity";
 
 import { extractEdges, type Pt, type SectorTimesLite } from "../track-map-geometry";
