@@ -45,7 +45,7 @@ export const stage = `;globalThis.__stage = (rt, C) => {
     const noise = q => { const v = Math.sin(q * 127.1 + 3.7) * 43758.5453; return v - Math.floor(v); }, M = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), col = new THREE.Color();
     const high = z => { if (z > 1.75) return high(1.75) - (z - 1.75) * .16; const q = clamp((z + 2.4) / 4.8) * 59, k = Math.min(58, Math.floor(q)); return mix(S.roof[k], S.roof[k + 1], q - k); };
     const at = (i, z) => { const x0 = mix(-.92, .92, (i + .5) / 60), lift = .05 + .3 * noise(i) ** 2, back = Math.max(0, -2.35 - z), rough = mix(.2, .015, calm) * Math.min(1, back * .8), climb = mix(.62, .13, calm);
-      return new THREE.Vector3(x0 * (1 + .06 * back) + rough * Math.sin(back * 4.1 + i * 2.3 + T * 17), high(Math.max(z, -2.35)) + lift + climb * (back - .22 * back * back / (1 + .25 * back)) + rough * Math.sin(back * 5.3 + i * 1.7 - T * 21), z); };
+      return new THREE.Vector3(x0 * (1 + .06 * back) + rough * Math.sin(back * 2.3 + i * 2.3 + T * 13), high(Math.max(z, -2.35)) + lift + climb * (back - .22 * back * back / (1 + .25 * back)) + rough * Math.sin(back * 2.9 + i * 1.7 - T * 15), z); };
     for (let i = 0; i < 60; i++) { let p = at(i, 3.4); for (let k = 0; k < 56; k++) {
       const z = 3.4 - (k + 1) * .17, q = at(i, z), run = (((k / 56 * 1.5 - T * (1.7 + .5 * noise(i + 9)) + noise(i + 40)) % 1) + 1) % 1, fade = Math.min(1, k / 8) * Math.min(1, (56 - k) / 16), v = air * fade * (.1 + .9 * run ** 5);
       X.subVectors(p, q); const len = X.length(); X.normalize(); Y.set(0, 1, 0); Z.crossVectors(X, Y).normalize(); Y.crossVectors(Z, X); const w = .006 + .005 * run;
