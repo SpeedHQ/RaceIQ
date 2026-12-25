@@ -24,8 +24,8 @@ test.skipIf(process.platform === "win32")("watcher exits on POSIX signals, inter
     }
     await copyFile(join(root, "package.json"), join(fixture, "package.json"));
     await symlink(join(root, "node_modules"), join(fixture, "node_modules"), "junction");
-    await symlink(join(root, "apps/client/node_modules"), join(fixture, "apps/client/node_modules"), "junction");
-    await writeFile(join(fixture, "apps/client/package.json"), '{"type":"module"}');
+    await symlink(join(root, "packages/client-platform/node_modules"), join(fixture, "packages/client-platform/node_modules"), "junction");
+    await writeFile(join(fixture, "packages/client-platform/package.json"), '{"type":"module"}');
     // No remote plugins: lifecycle checks must run offline.
     await writeFile(join(fixture, "packages/client-platform/project.inlang/settings.json"), JSON.stringify({
       baseLocale: "en", locales: ["en", "de"], modules: [],
