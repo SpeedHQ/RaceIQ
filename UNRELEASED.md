@@ -54,6 +54,7 @@
 
 ### Internal
 
+- A change to lap replay no longer runs the race strategy browser tests, and a change to the AI panel now runs the replay tests that use it.
 - Feature packages now import the controls, stores and API clients they use instead of receiving them from the app, so a change to one feature runs the browser tests of the features that use it.
 - Types and helpers that several features share (settings, track maps, race strategy, feature flags) moved out of the feature packages, so shared client code no longer depends on a feature.
 - Shared controls moved from `apps/client/src/components/ui` to the `@raceiq/client-ui` package, so feature packages can import them directly.

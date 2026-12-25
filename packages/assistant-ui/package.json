@@ -27,7 +27,6 @@
     "@raceiq/shared": "workspace:*",
     "@raceiq/frontend-pure": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",
-    "@raceiq/lap-replay": "workspace:*",
     "@raceiq/lap-replay-contracts": "workspace:*",
     "@raceiq/voice-input": "workspace:*",
     "@assistant-ui/react": "0.15.40",

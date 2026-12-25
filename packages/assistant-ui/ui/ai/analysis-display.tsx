@@ -4,7 +4,7 @@ import { m } from "@raceiq/client-platform/messages";
 import { getLocale } from "@raceiq/client-platform/runtime";
 import { Button } from "@raceiq/client-ui/button";
 import { cornerReferences, parseCornerActions, type CornerAction } from "@raceiq/lap-replay-contracts";
-import { useCornerFocusController } from "@raceiq/lap-replay/ui";
+import { useCornerFocusController } from "@raceiq/client-platform/stores/corner-focus";
 import { CornerActionText } from "./CornerActionText";
 
 import { MetricCard, SectionHeader, TrackCard } from "./analysis-primitives";
