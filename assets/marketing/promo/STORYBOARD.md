@@ -62,7 +62,7 @@ Times sit on the 0.51 s beat.
 | 2 | 4.08–6.63 | **The dive.** The wireframe circuit, then the car | One smooth fall from above the whole circuit to bumper height | Your lap, reconstructed. | The camera lands beside a wheel |
 | 3 | 6.63–8.67 | **Four details**, one per beat: front wheel, F1 rear tire, kerb-level pass, straight down | Macro, macro, trackside, overhead | Exactly how it was. | Kerb to suspension |
 | 4 | 8.67–10.20 | **Suspension** with live traces | Side view, close | Watch the suspension work. | Car direction carries on |
-| 5 | 10.20–11.73 | **The spin**, a real one | Long lens, standing at the track. The car slides toward us | none | Same spin, now from the car |
+| 5 | 10.20–11.73 | **The spin**, a real one | Raised, standing at the track. The car turns right around in front of us | none | Same spin, now from the car |
 | 6 | 11.73–13.26 | **The spin's data** in the open data panel | Rides with the car | The numbers behind the slide. | The wheel becomes the telemetry ring |
 | 7 | 13.26–16.32 | **Raw telemetry becomes insights**: ring, live waveforms, six named detectors | Flat illustration | You felt it. / RaceIQ found it. | Bass cuts out, everything stops |
 | 8 | 16.32–19.38 | **The freeze.** Hawthorn, almost stopped in time | One slow arc around the car, nose to rear | This one. | The app opens on the same car |
