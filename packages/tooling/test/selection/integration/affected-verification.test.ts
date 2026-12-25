@@ -352,6 +352,7 @@ describe("affected verification selector", () => {
       expect(docs.seedDatabase || docs.nativeWebgpu || docs.responsive || docs.storybook || docs.build || docs.desktop).toBe(false);
       expect(docs.expected.test).toBe(true);
       expect(docs.expected["seed-database"]).toBe(false);
+      expect(docs.expected.smoke).toBe(false);
     });
 
     const editLockfile = (lockEdit: (lock: string, version: string) => string, manifest = true) => {
@@ -491,6 +492,7 @@ describe("affected verification selector", () => {
       expect(units(area)).toEqual([expect.objectContaining({ feature: "seeded-live", serverSet: "seeded", part: 1, parts: 1, files: [] })]);
       expect(area.build).toBe(true);
       expect(area.expected.build).toBe(true);
+      expect(area.expected.smoke).toBe(true);
     });
 
     scenario("a small feature project selects one runner", () => {

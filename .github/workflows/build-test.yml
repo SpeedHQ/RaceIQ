@@ -499,6 +499,21 @@ jobs:
         with:
           command: audit
           comment: true
+  # Fast proof that the compiled app starts and its main journeys work. Feature E2E does not wait for it
+  # until it has passed 30 runs in a row.
+  smoke:
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && fromJSON(needs.plan.outputs.verification).expected.smoke }}
+    needs: [plan, build]
+    uses: ./.github/workflows/playwright.yml
+    with:
+      projects: --project=smoke
+      server-set: smoke
+      artifact-name: playwright-smoke
+      diagnostic-artifact-name: server-diagnostics-smoke
+      target-ref: ${{ fromJSON(needs.plan.outputs.verification).head }}
+      dist-artifact-prefix: raceiq-dist
+      dist-platforms: ${{ needs.build.outputs.linux }}
+
   # A failed seed does not stop this job: rows that need no seed still run, and CI result names the seed.
   # Each E2E row downloads the dist built for its own runner OS and architecture. A row on a
   # platform the build job did not cover builds locally.
@@ -533,7 +548,7 @@ jobs:
   ci-result:
     name: CI result
     if: ${{ always() }}
-    needs: [plan, build, macos-desktop, windows-desktop, test, test-fast, test-integration, test-recordings, seed-database, changelog, fallow, playwright-e2e, visual-regression]
+    needs: [plan, build, macos-desktop, windows-desktop, test, test-fast, test-integration, test-recordings, seed-database, changelog, fallow, smoke, playwright-e2e, visual-regression]
     runs-on: ubuntu-slim
     timeout-minutes: 5
     outputs:

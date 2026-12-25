@@ -2,14 +2,14 @@ import { expect, test } from "@playwright/test";
 import { z } from "zod";
 import { MetricRateSchema, StintsResponseSchema } from "@raceiq/race-strategy-core/contracts/strategy-schemas";
 import { ingestNativeRun, nativeRunFrames, writeSegmentedNativeCapture } from "./native-source";
-import { ingestF1Laps } from "./f1-source";
+import { ingestF1Laps } from "@raceiq/e2e-support/server/f1-laps";
 import { ingestAccLaps } from "./acc-source";
-import { StrategyRuntime } from "./runtime";
+import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 
 const sessionsSchema = z.array(z.object({ id: z.number().int() }));
 test("reprocess discards abandoned service-crossing lap before same-number clean lap", async ({ playwright }, testInfo) => {
   test.setTimeout(180_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-segmented-service-rebuild"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-segmented-service-rebuild"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const lap = { fuelUsed: 0.02, wear: [0.008, 0.01, 0.006, 0.004] as [number, number, number, number] };
   try {
@@ -58,7 +58,7 @@ test("reprocess discards abandoned service-crossing lap before same-number clean
 
 test("E2 native ACC litre consumption stays distinct from tank-fraction rates in the session cards and chart", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(180_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-strategy-litres"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-strategy-litres"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();
@@ -93,7 +93,7 @@ test("E2 native ACC litre consumption stays distinct from tank-fraction rates in
 
 test("native FM service boundaries coalesce quantized refuel packets and split after resumed driving", async ({ playwright }, testInfo) => {
   test.setTimeout(180_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-fm-refuel-boundaries"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-fm-refuel-boundaries"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const lap = { fuelUsed: 0.02, wear: [0, 0, 0, 0] as [number, number, number, number] };
   try {
@@ -125,7 +125,7 @@ test("native FM service boundaries coalesce quantized refuel packets and split a
 });
 
 test("E3 native F1 fraction fuel and historical wheel rates take over independently at three eligible laps", async ({ playwright }, testInfo) => {
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-f1-thresholds"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-f1-thresholds"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const socket = new WebSocket(`${runtime.apiURL.replace("http:", "ws:")}/ws`);
   const sample = z.object({
@@ -182,7 +182,7 @@ test("E3 native F1 fraction fuel and historical wheel rates take over independen
 });
 
 test("E4/E9 different native F1 compounds preserve measured values and suppress only wheel differences", async ({ browser, playwright }, testInfo) => {
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-f1-compound-comparison"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-f1-compound-comparison"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();

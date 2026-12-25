@@ -1558,6 +1558,8 @@ bun run test:smoke
 
 **Move on when** `3.5-a` and `3.5-b` hold.
 
+**Result.** Nine scenarios in three files run against the compiled app in 24 s on Windows after the build, with no seeded database, recording or external service. `upgrade.spec.ts` opens a database built by the migrations up to version 66. `journey.spec.ts` sends three synthetic F1 laps over UDP instead of importing a recording, so scenarios 4 to 8 use data that went through the real capture path. The server helper of the race strategy specs moved to `packages/e2e-support` as `IsolatedServer`; both suites use it. The project has no retries, 60 s per test and four minutes in total. Smoke fails when the binary exits at start, when a game home page does not exist and when a request on it returns 500. The `smoke` job is expected whenever CI builds the app. E2E and visual jobs do not wait for it yet: that needs 30 runs in a row on CI, as does `3.5-c`. The detailed wizard and route tests stay in their own projects.
+
 ---
 
 # Step 4: shared client packages

@@ -14,8 +14,17 @@ async function availablePort(): Promise<number> {
   return address.port;
 }
 
+export interface IsolatedServerOptions {
+  binaryPath?: string;
+  env?: Record<string, string>;
+  sourceEntry?: string;
+  /** `disabled` answers the password question before the first start, `new-install` leaves it open for the wizard, `older-release` leaves the database untouched. */
+  dashboardAccess?: "disabled" | "new-install" | "older-release";
+  onboardingComplete?: boolean;
+}
+
 /** Subprocess controls stay in the runner; the production app gains no test endpoints. */
-export class StrategyRuntime {
+export class IsolatedServer {
   private backend: ChildProcess | null = null;
   private readonly logs: string[] = [];
   private backendLogStart = 0;
@@ -23,12 +32,13 @@ export class StrategyRuntime {
   private inflightInputs = 0;
   private keepAlive: NodeJS.Timeout | null = null;
   private heldInput: { scoringLagSeconds?: number; inPits?: boolean } = {};
-  private constructor(readonly root: string, readonly dataDir: string, readonly backendPort: number, readonly udpPort: number, private readonly binaryPath?: string, private readonly extraEnv: Record<string, string> = {}, private readonly sourceEntry?: string) {}
+  private constructor(readonly root: string, readonly dataDir: string, readonly backendPort: number, readonly udpPort: number, private readonly options: IsolatedServerOptions) {}
+  private get accessPending(): boolean { return (this.options.dashboardAccess ?? "disabled") !== "disabled"; }
   get baseURL(): string { return this.apiURL; }
   get apiURL(): string { return `http://127.0.0.1:${this.backendPort}`; }
 
   private env(): NodeJS.ProcessEnv {
-    return { ...process.env, ...this.extraEnv, DATA_DIR: this.dataDir, SERVER_PORT: String(this.backendPort), UDP_PORT: String(this.udpPort), NODE_ENV: "test", RACEIQ_E2E: "1", PW_ACCESS_MODE: "disabled", RACEIQ_SETUP_HOME: resolve(this.dataDir, "setup-home") };
+    return { ...process.env, ...this.options.env, DATA_DIR: this.dataDir, SERVER_PORT: String(this.backendPort), UDP_PORT: String(this.udpPort), NODE_ENV: "test", RACEIQ_E2E: "1", PW_ACCESS_MODE: this.accessPending ? "pending" : "disabled", RACEIQ_SETUP_HOME: resolve(this.dataDir, "setup-home") };
   }
   private launch(args: string[], cwd = this.root, env = this.env(), command = "bun", input = false): ChildProcess {
     const child = spawn(command, args, { cwd, env, stdio: [input ? "pipe" : "ignore", "pipe", "pipe"] });
@@ -57,32 +67,36 @@ export class StrategyRuntime {
     } finally { clearTimeout(timer); }
   }
   /** Runs the backend from source, so integration tests need no compiled build. The Bun test preload sets test mode, which would select another database file. */
-  static startFromSource(dataDir: string): Promise<StrategyRuntime> {
-    return StrategyRuntime.start(dataDir, undefined, { RACEIQ_TEST_MODE: "0", DB_IN_MEMORY: "0" }, "apps/backend/src/bootstrap.ts");
+  static startFromSource(dataDir: string): Promise<IsolatedServer> {
+    return IsolatedServer.start(dataDir, { env: { RACEIQ_TEST_MODE: "0", DB_IN_MEMORY: "0" }, sourceEntry: "apps/backend/src/bootstrap.ts" });
   }
-  static async start(dataDir: string, binaryPath?: string, extraEnv: Record<string, string> = {}, sourceEntry?: string): Promise<StrategyRuntime> {
+  static async start(dataDir: string, options: IsolatedServerOptions = {}): Promise<IsolatedServer> {
     const root = fileURLToPath(new URL("../../../../", import.meta.url));
-    const runtime = new StrategyRuntime(root, dataDir, await availablePort(), await availablePort(), binaryPath, extraEnv, sourceEntry);
+    const runtime = new IsolatedServer(root, dataDir, await availablePort(), await availablePort(), options);
     await mkdir(dataDir, { recursive: true });
-    await writeFile(resolve(dataDir, "settings.json"), JSON.stringify({ onboardingComplete: true, udpPort: runtime.udpPort }));
-    const initialize = runtime.launch(["apps/e2e/support/server/initialize-access.ts"]);
-    const code = await new Promise<number | null>((accept) => initialize.once("exit", accept));
-    if (code !== 0) throw new Error(`Access initialization failed: ${runtime.logs.join("")}`);
+    await writeFile(resolve(dataDir, "settings.json"), JSON.stringify({ onboardingComplete: options.onboardingComplete ?? true, udpPort: runtime.udpPort }));
+    if (options.dashboardAccess !== "older-release") await runtime.initializeAccess();
     try {
       await runtime.startBackend();
       return runtime;
     } catch (error) { await runtime.stop(); throw error; }
   }
+  private async initializeAccess(): Promise<void> {
+    const initialize = this.launch(["apps/e2e/support/server/initialize-access.ts"]);
+    const code = await new Promise<number | null>((accept) => initialize.once("exit", accept));
+    if (code !== 0) throw new Error(`Access initialization failed: ${this.logs.join("")}`);
+  }
   private async startBackend(): Promise<void> {
     const env = { ...this.env(), NODE_ENV: "production", RACEIQ_APP_ROOT: this.root };
     this.backendLogStart = this.logs.length;
-    this.backend = this.sourceEntry ? this.launch([this.sourceEntry], this.root, env) : await this.launchBinary(env);
-    await this.waitReady(`${this.apiURL}/api/status`, this.backend);
+    this.backend = this.options.sourceEntry ? this.launch([this.options.sourceEntry], this.root, env) : await this.launchBinary(env);
+    // The API refuses every call until the password question is answered; the page itself loads.
+    await this.waitReady(`${this.apiURL}${this.accessPending ? "/" : "/api/status"}`, this.backend);
   }
   private async launchBinary(env: NodeJS.ProcessEnv): Promise<ChildProcess> {
-    const binary = this.binaryPath ?? process.env.PW_COMPILED_BINARY ?? resolve(this.root, "dist", process.platform === "win32" ? "raceiq.exe" : "raceiq");
+    const binary = this.options.binaryPath ?? process.env.PW_COMPILED_BINARY ?? resolve(this.root, "dist", process.platform === "win32" ? "raceiq.exe" : "raceiq");
     await access(binary);
-    return this.launch([], resolve(binary, ".."), env, binary, this.binaryPath != null);
+    return this.launch([], resolve(binary, ".."), env, binary, this.options.binaryPath != null);
   }
   /** Drive a runner-owned native-source fixture over stdin, not a production HTTP endpoint. A native source polls continuously in production, and the backend expires frames after 5s of silence, so idle gaps are filled with no-op polls. */
   async nativeInput(input: unknown): Promise<void> {

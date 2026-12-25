@@ -67,7 +67,7 @@ The folder decides the suite:
 |Integration, `core`|`packages/setups/test/integration/tune-deletion-guard.test.ts` deletes setups through the route and checks the rows in the real database|`packages/live-engineer-core/test/unit/race-events/game-switch.test.ts` sends in-memory frames through one callout catalog, so it is a unit test|
 |Integration, `recording`|`apps/backend/test/integration/live-engineer/callout-baselines.test.ts` replays recordings of six games and compares every callout|`packages/game-lmu/test/integration/recordings/lmu-dump-shutdown.test.ts` stops a dump process and replays no recording, so it belongs in `core`|
 |Integration, `browser`|`packages/lap-replay/test/e2e/compare/spectate-camera.spec.ts` moves the camera with a real pointer|`apps/e2e/ui-screenshots/marketing.spec.ts` takes screenshots for the website and checks no behaviour, so it does not count as a test of any page|
-|Smoke|The first-run wizard test in `apps/e2e/tests/fresh-install/fresh-install.spec.ts`: a new user starts the shipped app and reaches the home page|`apps/e2e/tests/seeded/compare/chart-zoom.spec.ts` checks one detail of one chart, so it stays in the `browser` lane|
+|Smoke|`apps/e2e/tests/smoke/first-run.spec.ts`: a new driver starts the shipped app and reaches the home page|`apps/e2e/tests/seeded/compare/chart-zoom.spec.ts` checks one detail of one chart, so it stays in the `browser` lane|
 
 The bad examples are real files that could be placed in the wrong tier. Update this table when they move.
 

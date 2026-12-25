@@ -379,6 +379,7 @@
       "dependencies": {
         "@playwright/test": "1.66.0",
         "@raceiq/analysis-core": "workspace:*",
+        "@raceiq/capture-formats": "workspace:*",
         "@raceiq/shared": "workspace:*",
         "@raceiq/test-support": "workspace:*",
         "libsql": "^0.5.29",

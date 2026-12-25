@@ -10,8 +10,8 @@ import { StintsResponseSchema } from "@raceiq/race-strategy-core/contracts/strat
 import type { StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { generateRacePlanStints } from "@raceiq/race-strategy-core/contracts/generate-race-plan";
 import { planningRate } from "@raceiq/race-strategy-core/contracts/planning-rate";
-import { ingestF1Laps } from "./f1-source";
-import { StrategyRuntime } from "./runtime";
+import { ingestF1Laps } from "@raceiq/e2e-support/server/f1-laps";
+import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 
 const sessionSchema = z.object({ id: z.number().int(), carId: z.string(), trackId: z.string() });
 async function newestSession(api: APIRequestContext, gameId: string) {
@@ -37,7 +37,7 @@ const measured = (source: StintSummary) => source.status !== "active" && source.
 
 test("C1/R1-R3/S1 recalculates saved strategy from newer improved sealed driving", async ({ playwright }, testInfo) => {
   test.setTimeout(420_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-recalculation"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-recalculation"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   try {
     await ingestF1Laps(runtime.udpPort, 6, 1101n, 0.8, 4);
@@ -174,7 +174,7 @@ test("C1/R1-R3/S1 recalculates saved strategy from newer improved sealed driving
 
 test("E1 native LMU energy independently limits stops and missing energy refuses recalculation", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(420_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-native-energy"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-native-energy"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
@@ -290,7 +290,7 @@ test.describe("AF live LMU generator", () => {
 
   test("AF4 generator capacity is prefilled from live capacity, survives weather, and resets when car or track changes", async ({ browser, playwright }, testInfo) => {
     test.setTimeout(300_000);
-    const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-capacity-prefill"), liveBinary);
+    const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-capacity-prefill"), { binaryPath: liveBinary });
     const api = await playwright.request.newContext({ baseURL: runtime.apiURL, extraHTTPHeaders: { "X-Game-Id": "lmu" } });
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await context.newPage();
@@ -334,7 +334,7 @@ test.describe("AF live LMU generator", () => {
 
   test("AF8 generated stint length is bounded by the p95 fuel rate times one plus the safety margin", async ({ browser, playwright }, testInfo) => {
     test.setTimeout(300_000);
-    const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-p95-bound"), liveBinary);
+    const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-p95-bound"), { binaryPath: liveBinary });
     const api = await playwright.request.newContext({ baseURL: runtime.apiURL, extraHTTPHeaders: { "X-Game-Id": "lmu" } });
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await context.newPage();

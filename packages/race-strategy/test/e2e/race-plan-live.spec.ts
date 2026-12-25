@@ -7,7 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { getTireCompoundOptions } from "@raceiq/shared/racing/live/tire-thresholds";
 import { ingestAccLaps, ingestAccRace, type AccPitVisit } from "./acc-source";
 import { nativeRunFrames, type NativeRun } from "./native-source";
-import { StrategyRuntime } from "./runtime";
+import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 
 const sessionsSchema = z.array(z.object({ id: z.number().int() }));
 
@@ -41,7 +41,7 @@ async function saveAndActivatePlan(api: APIRequestContext): Promise<string> {
 
 test("live card renders pushed race-strategy snapshots without race-plan HTTP polling", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(180_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-live-plan-snapshot"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-live-plan-snapshot"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   try {
@@ -88,7 +88,7 @@ test("live card renders pushed race-strategy snapshots without race-plan HTTP po
 
 test("session review reads the race-strategy snapshot route through Hono RPC", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(180_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-session-plan-review"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-session-plan-review"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   try {
@@ -146,7 +146,7 @@ async function ingestFmFrames(port: number, run: NativeRun, stationaryFrames: nu
 
 test("E4 stop one lap early re-anchors the plan without creating a new plan", async ({ playwright }, testInfo) => {
   test.setTimeout(180_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-live-e4"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-live-e4"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   try {
     const planId = await saveAndActivatePlan(api);
@@ -168,7 +168,7 @@ test("E4 stop one lap early re-anchors the plan without creating a new plan", as
 
 test("E5 skipped stop creates a replacement plan shown on the live card while the original stays unchanged", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(240_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-live-e5"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-live-e5"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   try {
@@ -195,7 +195,7 @@ test("E5 skipped stop creates a replacement plan shown on the live card while th
 
 test("E6 Forza tyre change against a no-tyre-change plan marks every wheel off-plan and creates a replacement", async ({ playwright }, testInfo) => {
   test.setTimeout(240_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-live-e6"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-live-e6"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const lap = { fuelUsed: 0.05, wear: [0.01, 0.01, 0.01, 0.01] as [number, number, number, number] };
   const base = { carId: 7_641, trackId: 7, pi: 800 };
@@ -230,7 +230,7 @@ test("E6 Forza tyre change against a no-tyre-change plan marks every wheel off-p
 
 test("E22 drive-through, fuel-only stop and tyre stop show three pit-lane entries and two stops in session review", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(240_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-live-e22"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-live-e22"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   try {
@@ -261,7 +261,7 @@ test("E22 drive-through, fuel-only stop and tyre stop show three pit-lane entrie
 
 test("E25 replacement reaches every open page over the websocket without race-plan or snapshot requests", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(240_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-live-e25"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-live-e25"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const first = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const second = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
@@ -306,7 +306,7 @@ test("E25 replacement reaches every open page over the websocket without race-pl
 
 test("E23 ACC wing damage shows measuring, then cost per lap and to the flag, then repair-at-next-stop advice; Forza shows no damage section", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(300_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-live-e23"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-live-e23"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   try {
@@ -354,7 +354,7 @@ test("E23 ACC wing damage shows measuring, then cost per lap and to the flag, th
 
 test("E26 early stop then drive-through lists pit stop, off plan, new plan created, drive-through in order live, after restart and in session review", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(300_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-live-e26"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-live-e26"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const order = ["pit-stop", "off-plan", "replacement-plan-created", "drive-through"];

@@ -7,7 +7,7 @@ import { StintsResponseSchema } from "@raceiq/race-strategy-core/contracts/strat
 import type { StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { getTireCompoundOptions } from "@raceiq/shared/racing/live/tire-thresholds";
 import { ingestNativeRun } from "./native-source";
-import { StrategyRuntime } from "./runtime";
+import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 
 type Step = { tool: string; args: Record<string, unknown> } | string;
 type ChatMessage = { role: string; content?: unknown };
@@ -81,7 +81,7 @@ async function sendToStrategist(page: Page, text: string) {
 test("S1 strategist edits the unsaved draft, supports undo and re-apply, and its conversation follows the saved plan", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(300_000);
   const model = await startFakeModel();
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-race-strategist"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-race-strategist"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();

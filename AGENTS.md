@@ -55,6 +55,7 @@ bun run dev:client
 bun run test                        # full suite: unit, integration, recording, Playwright E2E
 bun run test:affected-replay --commits 50   # compare owner-level vs file-level affected test selection over recent main commits
 bun run test:affected-canary --commits 20   # corrupt each commit's changed files and confirm tests skipped by file-level selection still pass
+bun run test:smoke                  # builds the app and runs its nine main journeys against the compiled server (under a minute after the build)
 bun run test:e2e --affected         # Playwright E2E for projects affected since the default-branch merge base (incl. uncommitted); reuses earlier local passes, --force ignores them
 bun test --timeout 60000 apps/backend/test/unit/games/shared/parser.test.ts   # single test file
 

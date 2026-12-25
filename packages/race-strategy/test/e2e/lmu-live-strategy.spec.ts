@@ -9,7 +9,7 @@ import { RacePlanGenerationEvidenceResponseSchema, RacePlanSchema, RacePlansResp
 import { generateRacePlanStints } from "@raceiq/race-strategy-core/contracts";
 import { StintsResponseSchema } from "@raceiq/race-strategy-core/contracts/strategy-schemas";
 
-import { StrategyRuntime } from "./runtime";
+import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 const binary = resolve(root, "dist", `lmu-live-e2e-${process.pid}${process.platform === "win32" ? ".exe" : ""}`);
@@ -29,7 +29,7 @@ test.afterAll(async () => { await rm(binary, { force: true }); });
 
 test("LMU-L1-L4 native live energy independently limits windows and actual service never restores unrelated resources", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(300_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-native-lmu-live"), binary);
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-native-lmu-live"), { binaryPath: binary });
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL, extraHTTPHeaders: headers });
   const context = await browser.newContext({ viewport: { width: 1365, height: 1000 } });
   const page = await context.newPage();

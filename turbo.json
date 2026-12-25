@@ -167,6 +167,7 @@
     "browser:runtime:impact": {},
     "browser:seed:impact": {},
     "browser:fresh:impact": {},
+    "browser:smoke:impact": {},
     "browser:tunes:impact": {},
     "browser:tunes-unseeded:impact": {},
     "browser:ui-shared:impact": {},

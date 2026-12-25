@@ -20,6 +20,7 @@ const utilities = {
 const browserTask = (name: string) => `raceiq-e2e#${name}`;
 const jobs = {
   build: browserTask("verify:build:impact"),
+  smoke: browserTask("browser:smoke:impact"),
   desktop: browserTask("verify:desktop:impact"),
   responsive: browserTask("visual:responsive:impact"),
   storybook: browserTask("visual:storybook:impact"),
@@ -104,8 +105,8 @@ function scopedJobs(selected: Set<string>, scope: Scope) {
 function plan(mode: "full" | "affected", reason: string, selected: Set<string>, scope: Scope, head: string, base = "", desktop = selected.has(jobs.desktop)) {
   const { browserMatrix, nativeWebgpu, responsive, storybook, benchmark, checks } = scopedJobs(selected, scope);
   const seedDatabase = nativeWebgpu || browserMatrix.some((runner) => runner.seed);
-  // CI builds dist once in the build job; browser runners download it, so any selected runner needs that job.
-  const build = selected.has(jobs.build) || browserMatrix.length > 0 || nativeWebgpu;
+  // CI builds dist once in the build job; smoke and browser runners download it, so any selected one needs that job.
+  const build = selected.has(jobs.build) || selected.has(jobs.smoke) || browserMatrix.length > 0 || nativeWebgpu;
   const expected = {
     build,
     "macos-desktop": desktop,
@@ -117,6 +118,8 @@ function plan(mode: "full" | "affected", reason: string, selected: Set<string>, 
     "seed-database": seedDatabase,
     changelog: scope === "pr",
     fallow: scope === "pr",
+    // Whatever changes the app or its tests also has to keep the app starting.
+    smoke: build,
     "playwright-e2e": browserMatrix.length > 0 || nativeWebgpu,
     "visual-regression": responsive || storybook,
   };

@@ -5,14 +5,14 @@ import { basename, dirname, resolve } from "node:path";
 import { promisify } from "node:util";
 import { RACE_RESULT_PROCESSOR_ID } from "@raceiq/backend-core/race-results/processor";
 import { StintsResponseSchema } from "@raceiq/race-strategy-core/contracts/strategy-schemas";
-import { StrategyRuntime } from "./runtime";
+import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 import { ingestNativeRun } from "./native-source";
 
 const lapState = "SELECT id,session_id,lap_number,lap_time,is_valid,notes,is_favorite,raw_byte_offset,raw_frame_count FROM laps WHERE session_id=? ORDER BY id";
 
 test("A1-A3 startup backfills missing LMU stints from their recording without changing stored laps", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(300_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-strategy-backfill-lmu"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-strategy-backfill-lmu"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext();
   try {
@@ -74,7 +74,7 @@ test("A1-A3 startup backfills missing LMU stints from their recording without ch
 
 test("A1/A4 backfill skips active and missing recordings while repairing another recorded session", async ({ playwright }, testInfo) => {
   test.setTimeout(240_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-strategy-backfill-isolation"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-strategy-backfill-isolation"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const readStints = async (id: number) => {
     const response = await api.get(`/api/sessions/${id}/stints`, { headers: { "X-Game-Id": "fm-2023" } });

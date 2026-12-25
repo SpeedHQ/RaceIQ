@@ -209,6 +209,19 @@
         "$TURBO_ROOT$/packages/test-support/src/data/seed-db-options.ts"
       ]
     },
+    "browser:smoke:impact": {
+      "inputs": [
+        "tests/smoke/**",
+        "support/smoke/**",
+        "support/server/initialize-access.ts",
+        "config/projects.ts",
+        "playwright.config.ts",
+        "$TURBO_ROOT$/packages/e2e-support/src/compare/helpers.ts",
+        "$TURBO_ROOT$/packages/e2e-support/src/config/runtime.ts",
+        "$TURBO_ROOT$/packages/e2e-support/src/server/{f1-laps,isolated-server}.ts",
+        "$TURBO_ROOT$/packages/e2e-support/src/support/browser-errors.ts"
+      ]
+    },
     "browser:tunes:impact": {
       "dependsOn": [
         "browser:seed:impact",
