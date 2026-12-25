@@ -179,7 +179,7 @@ export const createSetupCandidateRoutes = ({ getSetupsBaseDir }: Pick<SetupsServ
         now: Date.now(),
       };
 
-      for (const file of listSetupFiles(scan.realBase)) {
+      for (const file of listSetupFiles(gameId, scan.realBase)) {
         const candidate = scanFile(scan, file);
         if (candidate) candidates.push(candidate);
       }

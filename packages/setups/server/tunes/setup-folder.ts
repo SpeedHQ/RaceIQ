@@ -11,11 +11,12 @@ import { getAllAcEvoCars } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo
 import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { AccSetupJsonSchema, setupFileFormat } from "@raceiq/shared/racing/setups/file-formats";
 import type { AccGameId } from "../services";
+import { isSetupFileNameForGame } from "@raceiq/shared/racing/setups/file-formats";
 import { sanitisePathSegment } from "../tune-shared";
 
 interface SetupFileListing { carModel: string; trackName: string; fileName: string; absolutePath: string; modifiedAt: string; }
 
-export function listSetupFiles(baseDir: string): SetupFileListing[] {
+export function listSetupFiles(gameId: AccGameId, baseDir: string): SetupFileListing[] {
   const out: SetupFileListing[] = [];
   const directories = (dir: string) => {
     try { return readdirSync(dir).filter((name) => statSync(resolve(dir, name)).isDirectory()); }
@@ -25,7 +26,7 @@ export function listSetupFiles(baseDir: string): SetupFileListing[] {
     for (const trackName of directories(resolve(baseDir, carModel))) {
       const trackPath = resolve(baseDir, carModel, trackName);
       let files: string[];
-      try { files = readdirSync(trackPath).filter((f) => /\.(json|carsetup)$/i.test(f)); }
+      try { files = readdirSync(trackPath).filter((f) => isSetupFileNameForGame(gameId, f)); }
       catch { continue; }
       for (const fileName of files) {
         const absolutePath = resolve(trackPath, fileName);

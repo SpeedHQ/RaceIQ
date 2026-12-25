@@ -5,6 +5,7 @@ import { m } from "@raceiq/client-platform/messages";
 import { AppInput } from "@raceiq/client-ui/AppInput";
 import { Button } from "@raceiq/client-ui/button";
 import { useImportTuneFile, useInspectCarSetup, useSetupFiles } from "../queries/setup-files";
+import { findCar } from "../tunes/start/matching";
 import { readSetupFile } from "../tunes/start/setup-file";
 
 /** Imports game setup files into the tune catalog, from the game folder or an uploaded AC Evo binary. */
@@ -17,9 +18,9 @@ export function ImportSetupFile({ gameId, routePrefix, gameLabel, cars, initialF
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   const [selectedPath, setSelectedPath] = useState<string | null>(initialFile?.name ?? null);
-  const [carId, setCarId] = useState<string>(initialFile ? "" : cars[0]?.id ?? "");
-  const [carChosen, setCarChosen] = useState(false);
+  const [chosenCarId, setChosenCarId] = useState("");
   const [name, setName] = useState(initialFile?.name.replace(/\.carsetup$/i, "") ?? "");
+  const [nameEdited, setNameEdited] = useState(false);
   const [author, setAuthor] = useState("Me");
   const [carFilter, setCarFilter] = useState("");
   const categories = useMemo(() => getCategoriesForGame(gameId), [gameId]);
@@ -39,15 +40,13 @@ export function ImportSetupFile({ gameId, routePrefix, gameLabel, cars, initialF
     return () => { active = false; };
   }, [initialFile, inspect, gameId]);
 
-  useEffect(() => {
-    if (!carChosen && cars.length > 0) setCarId((current) => cars.some((car) => car.id === current) ? current : cars[0].id);
-  }, [cars, carChosen]);
-
-  useEffect(() => {
-    if (!upload?.carName) return;
-    const car = cars.find((candidate) => candidate.name === upload.carName);
-    if (car) setCarId(car.id);
-  }, [upload, cars]);
+  // The binary or its game folder names the car; only ask when neither does.
+  const fileCar = useMemo(() => {
+    const key = upload ? upload.carName : data?.files?.find((file) => file.absolutePath === selectedPath)?.carModel;
+    const known = findCar(data?.cars ?? [], key);
+    return cars.find((car) => car.name === key || car.id === known?.carId || car.name === known?.name);
+  }, [upload, data, selectedPath, cars]);
+  const carId = fileCar?.id ?? chosenCarId;
 
   const grouped = useMemo(() => {
     if (!data?.files) return new Map<string, { trackName: string; fileName: string; absolutePath: string }[]>();
@@ -131,7 +130,8 @@ export function ImportSetupFile({ gameId, routePrefix, gameLabel, cars, initialF
                       type="button"
                       onClick={() => {
                         setSelectedPath(f.absolutePath);
-                        if (!name) setName(f.fileName.replace(/\.(json|carsetup)$/i, ""));
+                        setChosenCarId("");
+                        if (!nameEdited) setName(f.fileName.replace(/\.(json|carsetup)$/i, ""));
                       }}
                       className={`w-full text-left px-3 py-1.5 text-xs transition-colors ${
                         selectedPath === f.absolutePath ? "bg-app-accent/20 text-app-accent" : "text-app-text hover:bg-app-surface-hover"
@@ -155,27 +155,34 @@ export function ImportSetupFile({ gameId, routePrefix, gameLabel, cars, initialF
                 </div>
                 <label className="space-y-1 block">
                   <span className="text-xs font-medium text-app-text-muted">{m.tune_form_name()}</span>
-                  <AppInput type="text" value={name} onChange={(e) => setName(e.target.value)} className="w-full" />
+                  <AppInput type="text" value={name} onChange={(e) => { setName(e.target.value); setNameEdited(true); }} className="w-full" />
                 </label>
                 <label className="space-y-1 block">
                   <span className="text-xs font-medium text-app-text-muted">{m.label_author()}</span>
                   <AppInput type="text" value={author} onChange={(e) => setAuthor(e.target.value)} className="w-full" />
                 </label>
-                <label className="space-y-1 block">
-                  <span className="text-xs font-medium text-app-text-muted">{m.label_car()}</span>
-                  <select
-                    value={carId}
-                    onChange={(e) => { setCarId(e.target.value); setCarChosen(true); }}
-                    className="w-full bg-app-bg border border-app-border rounded px-2 py-1.5 text-sm text-app-text focus:outline-none focus:ring-1 focus:ring-app-accent"
-                  >
-                    {initialFile && <option value="">{m.tune_form_select_car_placeholder()}</option>}
-                    {cars.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {fileCar ? (
+                  <div className="space-y-1">
+                    <span className="text-xs font-medium text-app-text-muted">{m.label_car()}</span>
+                    <div className="text-sm text-app-text">{fileCar.name}</div>
+                  </div>
+                ) : (
+                  <label className="space-y-1 block">
+                    <span className="text-xs font-medium text-app-text-muted">{m.label_car()}</span>
+                    <select
+                      value={carId}
+                      onChange={(e) => setChosenCarId(e.target.value)}
+                      className="w-full bg-app-bg border border-app-border rounded px-2 py-1.5 text-sm text-app-text focus:outline-none focus:ring-1 focus:ring-app-accent"
+                    >
+                      <option value="">{m.tune_form_select_car_placeholder()}</option>
+                      {cars.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <label className="space-y-1 block">
                   <span className="text-xs font-medium text-app-text-muted">{m.label_category()}</span>
                   <select

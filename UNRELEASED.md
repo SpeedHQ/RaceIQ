@@ -22,6 +22,7 @@
 
 ### Fixes
 
+- Importing a setup shows only files the game can load and fills in the car from the setup.
 - Finishing a recording no longer waits on unrelated disks on macOS and Linux.
 - Starting a chart zoom right after closing a dialog no longer gets ignored.
 - Laps saved just before RaceIQ is closed by a crash are no longer deleted at the next start.

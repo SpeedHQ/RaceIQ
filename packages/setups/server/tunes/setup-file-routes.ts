@@ -147,7 +147,7 @@ export const createTuneSetupFileRoutes = ({ getSetupsBaseDir, resolveGuardedSetu
         if (aliases.length > 1) trackAliases[key] = aliases;
       }
       const baseDir = await getSetupsBaseDir(gameId);
-      const files = baseDir ? listSetupFiles(baseDir) : [];
+      const files = baseDir ? listSetupFiles(gameId, baseDir) : [];
       const folders = [...new Set(files.map((file) => file.trackName))];
       const trackOptions = gameId === "acc"
         ? [...getAccTracks()].flatMap(([id, track]) => track.setupFolder
