@@ -2,8 +2,10 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { createCarBody, loadCarBodyModel } from "@raceiq/scene-3d/wireframe/CarBody";
+import { resolveCssColor } from "@raceiq/scene-3d/rendering/css-values";
 import { DEMO_CAR } from "@raceiq/client-platform/models/car-models";
 import type { SetupPart } from "@raceiq/setups/ui";
+import { carPieces, createPartShape, regionBlock, regionTriangles, type PartShape } from "./part-shapes";
 
 interface Model {
   halfWheelbase: number;
@@ -35,12 +37,17 @@ function partBox(part: SetupPart, model: Model, body: THREE.Box3): THREE.Box3 {
     case "wheelRR": return wheel(-wb, model.halfRearTrack);
     case "frontAxle": return span(wb - 0.4, wb + 0.4, 0, 0.55);
     case "rearAxle": return span(-wb - 0.4, -wb + 0.4, 0, 0.55);
-    case "frontWing": return span(wb + 0.45, body.max.x, 0, 0.3);
+    case "frontWing": return span(wb + 0.4, body.max.x, 0, 0.14);
     case "rearWing": return span(body.min.x, -wb - 0.25, 0.68, 1.1);
     case "frontFloor": return floor(0, body.max.x);
     case "rearFloor": return floor(body.min.x, 0);
     case "cockpit": return span(-0.5, 0.6, 0.5, 1);
-    case "fuel": return span(-wb + 0.05, -0.5, 0.15, 0.6);
+    case "fuel": {
+      const box = span(-wb + model.tireRadius + 0.05, -wb + model.tireRadius + 0.5, 0.15, 0.42);
+      box.min.z = -model.halfRearTrack * 0.6;
+      box.max.z = model.halfRearTrack * 0.6;
+      return box;
+    }
   }
 }
 
@@ -57,8 +64,6 @@ interface StageCar {
   model: Model;
   /** Shown as is: the game's own materials, or one grey paint for the bundled body. */
   body: THREE.Object3D;
-  /** Same geometry, for the highlight's wire material. */
-  wire: THREE.Object3D;
   standIn: StandInReason | null;
   dispose(): void;
 }
@@ -70,22 +75,19 @@ async function loadInstalledCar(carId: string): Promise<StageCar> {
   if (!chassis?.halfWheelbase || !chassis.halfFrontTrack || !chassis.halfRearTrack || !chassis.frontTireRadius) throw new Error("Installed car has no chassis dimensions");
   // Geometry and materials stay owned by the model cache.
   const { halfWheelbase, halfFrontTrack, halfRearTrack, frontTireRadius } = chassis;
-  return { model: { halfWheelbase, halfFrontTrack, halfRearTrack, tireRadius: frontTireRadius }, body: scene.clone(true), wire: scene.clone(true), standIn: null, dispose() {} };
+  return { model: { halfWheelbase, halfFrontTrack, halfRearTrack, tireRadius: frontTireRadius }, body: scene.clone(true), standIn: null, dispose() {} };
 }
 
 /** The server answers 404 when the car, or the game, is not installed. */
 const isMissing = (reason: unknown) => (reason as { response?: Response } | null)?.response?.status === 404;
 
 async function loadBundledCar(standIn: StandInReason): Promise<StageCar> {
-  const [solid, wire] = await Promise.all([
-    createCarBody(DEMO_CAR, "solid", 0, false, { preserveNativeWheels: true }),
-    createCarBody(DEMO_CAR, "wire", 0),
-  ]);
+  const solid = await createCarBody(DEMO_CAR, "solid", 0, false, { preserveNativeWheels: true });
   const paint = new THREE.MeshStandardMaterial({ color: 0x5b5e63, metalness: 0.55, roughness: 0.42, side: THREE.DoubleSide });
   solid.root.traverse((child) => {
     if ((child as THREE.Mesh).isMesh) (child as THREE.Mesh).material = paint;
   });
-  return { model: DEMO_CAR, body: solid.root, wire: wire.root, standIn, dispose() { paint.dispose(); solid.dispose(); wire.dispose(); } };
+  return { model: DEMO_CAR, body: solid.root, standIn, dispose() { paint.dispose(); solid.dispose(); } };
 }
 
 /** The game's own files come first; the bundled body only stands in when they cannot be used. */
@@ -126,9 +128,7 @@ function bodyVertices(root: THREE.Object3D): Float32Array {
 function createTrackSet(body: THREE.Box3) {
   const root = new THREE.Group();
   const line = new THREE.MeshBasicMaterial({ color: 0x4a4a4a });
-  const lamp = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
   const plane = new THREE.PlaneGeometry(1, 1);
-  const sphere = new THREE.SphereGeometry(0.05, 10, 8);
   const floor = body.min.y + 0.004;
   for (const [z, width] of [[-2.6, 0.12], [2.6, 0.12], [-7.5, 0.1], [7.5, 0.1]]) {
     const mesh = new THREE.Mesh(plane, line);
@@ -137,15 +137,13 @@ function createTrackSet(body: THREE.Box3) {
     mesh.position.set(0, floor, z!);
     root.add(mesh);
   }
-  for (const side of [-1, 1]) {
-    for (let i = -3; i <= 3; i++) {
-      const mesh = new THREE.Mesh(sphere, lamp);
-      mesh.position.set(i * 4.5, body.min.y + 2.1 + (i % 2) * 0.25, side * 14);
-      root.add(mesh);
-    }
-  }
-  return { root, dispose() { line.dispose(); lamp.dispose(); plane.dispose(); sphere.dispose(); } };
+  return { root, dispose() { line.dispose(); plane.dispose(); } };
 }
+
+/** Most the car turns toward a highlighted part, in radians. */
+const MAX_TURN = 0.25;
+
+const wrapAngle = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 /** Mounts the car in `host` and keeps `lead` and `dot` pointing at the highlighted part. */
 export async function createSetupStage(host: HTMLElement, lead: SVGPathElement, dot: SVGCircleElement, carId: string | null, cancelled: () => boolean): Promise<SetupStage | null> {
@@ -157,7 +155,6 @@ export async function createSetupStage(host: HTMLElement, lead: SVGPathElement, 
   const { model } = car;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.localClippingEnabled = true;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   host.append(renderer.domElement);
   renderer.domElement.className = "block h-full w-full cursor-grab active:cursor-grabbing [mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)]";
@@ -182,18 +179,26 @@ export async function createSetupStage(host: HTMLElement, lead: SVGPathElement, 
   const set = createTrackSet(body);
   scene.add(set.root);
 
-  const highlights: { root: THREE.Object3D; planes: THREE.Plane[]; material: THREE.MeshBasicMaterial }[] = [];
-  for (let slot = 0; slot < 4; slot++) {
-    const planes = [new THREE.Plane(new THREE.Vector3(1, 0, 0)), new THREE.Plane(new THREE.Vector3(-1, 0, 0)), new THREE.Plane(new THREE.Vector3(0, 1, 0)), new THREE.Plane(new THREE.Vector3(0, -1, 0)), new THREE.Plane(new THREE.Vector3(0, 0, 1)), new THREE.Plane(new THREE.Vector3(0, 0, -1))];
-    const material = new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.3, depthWrite: false, clippingPlanes: planes, polygonOffset: true, polygonOffsetFactor: -1 });
-    const root = slot === 0 ? car.wire : car.wire.clone(true);
-    root.traverse((child) => {
-      if ((child as THREE.Mesh).isMesh) (child as THREE.Mesh).material = material;
-    });
-    root.visible = false;
-    scene.add(root);
-    highlights.push({ root, planes, material });
-  }
+  /** Highlighted parts, drawn over the finished car so those on the far side show without turning it. */
+  const overlay = new THREE.Scene();
+  const accent = resolveCssColor("var(--app-accent)");
+  const fill = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  const line = new THREE.LineBasicMaterial({ color: accent, toneMapped: false });
+  overlay.environment = environment.texture;
+  overlay.environmentIntensity = 0.25;
+  const pieces = carPieces(car.body);
+  const shapes = new Map<SetupPart, PartShape>();
+  const partShape = (part: SetupPart) => {
+    let shape = shapes.get(part);
+    if (!shape) {
+      const region = partBox(part, model, body);
+      // No car model contains its fuel tank.
+      shape = createPartShape(part === "fuel" ? regionBlock(region) : regionTriangles(pieces, region), fill, line);
+      shapes.set(part, shape);
+      overlay.add(shape.root);
+    }
+    return shape;
+  };
 
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 60);
   const target = body.getCenter(new THREE.Vector3());
@@ -203,16 +208,20 @@ export async function createSetupStage(host: HTMLElement, lead: SVGPathElement, 
   controls.enableZoom = false;
   controls.enableDamping = true;
   controls.maxPolarAngle = Math.PI / 2 - 0.04;
-  let azimuth: number | null = null;
-  controls.addEventListener("start", () => { azimuth = null; });
   const length = body.max.x - body.min.x;
   const distance = length * 1.62;
   camera.position.set(target.x - distance * 0.55, target.y + 1.1, target.z - distance * 0.8);
   controls.update();
+  // The driver's own view; highlights turn a little away from it and never add up.
+  let home = controls.getAzimuthalAngle();
+  let heading: number | null = null;
+  let dragging = false;
+  controls.addEventListener("start", () => { dragging = true; heading = null; });
+  controls.addEventListener("end", () => { dragging = false; home = controls.getAzimuthalAngle(); });
 
   const anchor = new THREE.Vector3();
-  const offset = new THREE.Vector3();
-  const spherical = new THREE.Spherical();
+  const projected = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0);
   const resize = new ResizeObserver(() => {
     const { clientWidth: width, clientHeight: height } = host;
     if (!width || !height) return;
@@ -224,20 +233,24 @@ export async function createSetupStage(host: HTMLElement, lead: SVGPathElement, 
     camera.updateProjectionMatrix();
   });
   resize.observe(host);
+  const drawStage = () => {
+    renderer.render(scene, camera);
+    renderer.autoClear = false;
+    renderer.clearDepth();
+    renderer.render(overlay, camera);
+    renderer.autoClear = true;
+  };
   renderer.setAnimationLoop(() => {
-    if (azimuth !== null) {
-      offset.copy(camera.position).sub(target);
-      spherical.setFromVector3(offset);
-      const turn = Math.atan2(Math.sin(azimuth - spherical.theta), Math.cos(azimuth - spherical.theta));
-      if (Math.abs(turn) < 0.004) azimuth = null;
-      spherical.theta += turn * 0.12;
-      camera.position.copy(target).add(offset.setFromSpherical(spherical));
+    if (heading !== null) {
+      const turn = wrapAngle(heading - controls.getAzimuthalAngle());
+      if (Math.abs(turn) < 0.004) heading = null;
+      camera.position.sub(target).applyAxisAngle(up, turn * 0.12).add(target);
     }
     controls.update();
-    renderer.render(scene, camera);
-    offset.copy(anchor).project(camera);
-    const x = ((offset.x + 1) / 2) * host.clientWidth;
-    const y = ((1 - offset.y) / 2) * host.clientHeight;
+    drawStage();
+    projected.copy(anchor).project(camera);
+    const x = ((projected.x + 1) / 2) * host.clientWidth;
+    const y = ((1 - projected.y) / 2) * host.clientHeight;
     lead.setAttribute("d", `M${x} ${y}V${host.clientHeight - 9}M${x - 5} ${host.clientHeight - 9}h10l-5 8z`);
     dot.setAttribute("cx", String(x));
     dot.setAttribute("cy", String(y));
@@ -259,47 +272,36 @@ export async function createSetupStage(host: HTMLElement, lead: SVGPathElement, 
     partCamera.position.set(Math.sign(center.x) * 0.72 || 0.72, 0.42, center.z > 0.3 ? 0.75 : -0.75).normalize().multiplyScalar(distance).add(center);
     partCamera.lookAt(center);
     partCamera.updateProjectionMatrix();
-    car.body.visible = set.root.visible = false;
     renderer.setViewport(0, 0, width, height);
     renderer.clear();
-    renderer.render(scene, partCamera);
+    renderer.render(overlay, partCamera);
     const ratio = renderer.getPixelRatio();
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.drawImage(renderer.domElement, 0, (size.y - height) * ratio, width * ratio, height * ratio, 0, 0, canvas.width, canvas.height);
-    car.body.visible = set.root.visible = true;
     renderer.setViewport(0, 0, size.x, size.y);
-    renderer.render(scene, camera);
+    drawStage();
   };
 
   return {
     standIn: car.standIn,
     highlight(parts, partCanvas) {
-      const boxes = parts.map((part) => partBox(part, model, body));
-      highlights.forEach(({ root, planes }, index) => {
-        const box = boxes[index];
-        root.visible = box !== undefined;
-        if (!box) return;
-        [-box.min.x, box.max.x, -box.min.y, box.max.y, -box.min.z, box.max.z].forEach((constant, i) => { planes[i].constant = constant; });
-      });
-      if (!boxes.length) return;
-      const found = boxes.map((box) => {
-        const tight = new THREE.Box3();
-        const point = new THREE.Vector3();
-        for (let i = 0; i < vertices.length; i += 3) if (box.containsPoint(point.fromArray(vertices, i))) tight.expandByPoint(point);
-        return tight.isEmpty() ? box : tight;
-      });
-      found[0]!.getCenter(anchor);
-      if (partCanvas) drawPart(partCanvas, found.reduce((all, box) => all.union(box), new THREE.Box3()));
-      // Turn the car so the part faces the driver; a drag cancels the turn.
-      const front = anchor.x > 0.3;
-      const right = anchor.z > 0.3;
-      azimuth = Math.atan2(front ? 0.72 : -0.72, right ? 0.7 : -0.7);
+      for (const { root } of shapes.values()) root.visible = false;
+      const shown = parts.map(partShape);
+      for (const { root } of shown) root.visible = true;
+      if (!shown.length) return;
+      shown[0]!.bounds.getCenter(anchor);
+      if (partCanvas) drawPart(partCanvas, shown.reduce((all, { bounds }) => all.union(bounds), new THREE.Box3()));
+      if (dragging) return;
+      const facing = Math.atan2(anchor.x > 0.3 ? 1 : -1, anchor.z > 0.3 ? 1 : -1);
+      heading = home + THREE.MathUtils.clamp(wrapAngle(facing - home), -MAX_TURN, MAX_TURN);
     },
     dispose() {
       renderer.setAnimationLoop(null);
       resize.disconnect();
       controls.dispose();
-      highlights.forEach(({ material, root }) => { material.dispose(); root.removeFromParent(); });
+      shapes.forEach((shape) => shape.dispose());
+      fill.dispose();
+      line.dispose();
       set.dispose();
       environment.dispose();
       pmrem.dispose();

@@ -64,11 +64,11 @@ export function SetupEditor({ sections, settings, originalKnobs, carId, stage: S
           trigger={<button type="button" disabled={otherSetups.length === 0} className="flex min-w-0 items-center gap-1.5 text-base font-semibold text-app-text"><span className="truncate">{name || m.setup_editor_untitled()}</span>{otherSetups.length > 0 && <ChevronDown aria-label={m.setup_editor_other_setups()} className="size-4 shrink-0 text-app-text-muted" />}</button>}
           items={otherSetups.map((setup) => ({ key: setup.id, label: setup.name, disabled: unsaved, title: unsaved ? m.setup_editor_save_first() : undefined, onClick: () => onOpenSetup?.(setup.id) }))}
         />
-        <span className="hidden shrink-0 text-app-label text-app-text-muted @2xl/editor:block">{changes.length > 0 ? m.setup_editor_edited() : originalKnobs && m.setup_editor_unchanged()}</span>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <Button type="button" variant="app-outline" size="app-sm" onClick={() => setDetailsOpen(true)}>{m.setup_editor_settings()}</Button>
           <Button type="submit" variant="app-primary" size="app-sm" disabled={!canSave}>{saving ? m.common_saving() : m.common_save()}</Button>
         </div>
+        <span className="hidden shrink-0 text-app-label text-app-text-muted @2xl/editor:block">{changes.length > 0 ? m.setup_editor_edited() : originalKnobs && m.setup_editor_unchanged()}</span>
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto @5xl/editor:grid @5xl/editor:grid-cols-[24rem_minmax(0,1fr)_19rem] @5xl/editor:overflow-hidden">
