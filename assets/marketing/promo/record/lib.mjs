@@ -25,7 +25,7 @@ export async function sceneryLoaded(p, u) {
   console.log("scenery", await p.evaluate(() => document.querySelector("[data-evo-scene-status]")?.textContent || "ready"));
 }
 
-// Scripted camera, added to the scene code only while filming. A key is { t, p, a, fp, fa, fov, roll }: position and aim as
+// `hold` zooms like a TV camera so that many metres stay in view. Scripted camera, added to the scene code only while filming. A key is { t, p, a, fp, fa, fov, roll }: position and aim as
 // [right, up, forward] metres from the car. "w" pins that point to where the car was on the first frame, "c" rides along.
 const camApply = `;globalThis.__camApply = (rt, side) => {
   const C = self.__cam, g = rt.groups[C.side ?? 0].position, yaw = side.yaw, live = { x: g.x, y: g.y, z: g.z, yaw };
@@ -36,7 +36,7 @@ const camApply = `;globalThis.__camApply = (rt, side) => {
   const mix = (a, b) => a + (b - a) * f, pt = (k, q, m) => at((k[m] ?? "c") === "w" ? rt.__anchor : live, k[q]);
   const pos = pt(A, "p", "fp").map((v, j) => mix(v, pt(B, "p", "fp")[j])), aim = pt(A, "a", "fa").map((v, j) => mix(v, pt(B, "a", "fa")[j]));
   rt.__camSaved = [rt.camera.position.clone(), rt.camera.fov];
-  rt.camera.position.set(...pos); rt.camera.fov = mix(A.fov ?? 45, B.fov ?? 45); rt.camera.updateProjectionMatrix(); rt.camera.lookAt(...aim); rt.camera.rotateZ(mix(A.roll ?? 0, B.roll ?? 0) * Math.PI / 180);
+  rt.camera.position.set(...pos); const far = Math.hypot(...pos.map((v, j) => v - aim[j])), lens = k => k.hold ? Math.max(3, Math.min(75, 2 * Math.atan(k.hold / 2 / far) * 180 / Math.PI)) : k.fov ?? 45; rt.camera.fov = mix(lens(A), lens(B)); rt.camera.updateProjectionMatrix(); rt.camera.lookAt(...aim); rt.camera.rotateZ(mix(A.roll ?? 0, B.roll ?? 0) * Math.PI / 180);
   rt.camera.updateMatrixWorld(); rt.dirty = true;
 };\n`;
 export const camPatch = text => {

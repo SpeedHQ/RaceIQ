@@ -3,7 +3,7 @@ import { chromium } from "@playwright/test"; import { camPatch, prep, scenery, s
 const TRACK = encodeURIComponent('["Brands Hatch","GP"]'), CAR = encodeURIComponent("Porsche 992 GT3 R Rennsport");
 const L = (s, l, g = "acc") => `/${g}/sessions/${s}/replay/${l}?viz=3d`, CMP = `/ac-evo/compare?track=${TRACK}&carA=${CAR}&lapA=16&carB=${CAR}&lapB=17&view=spectate`;
 // n, url, t0, secs, tscale(from,to), phi, theta, out, dPhi, dTheta, opts
-export const S = [["ca", CMP, 47.6, 1.8, [1, 1], 66, 76, 5, 0, 0, { lock: 0, cam: [{ t: 0, p: [8, 1.2, 46], a: [0, .6, 0], fp: "w", fov: 34 }, { t: 1, p: [8, 1.2, 46], a: [0, .6, 0], fp: "w", fov: 34 }] }],
+export const S = [["ca", CMP, 47.6, 1.8, [1, 1], 66, 76, 5, 0, 0, { lock: 0, cam: [{ t: 0, p: [9, 1.2, 40], a: [0, .2, -4], fp: "w", hold: 6.5 }, { t: 1, p: [9, 1.2, 40], a: [0, .2, -4], fp: "w", hold: 5.5 }] }],
  ["cb", CMP, 49.3, 1.8, [1, 1], 74, 190, 5, 0, 0, { lock: 0, cam: [{ t: 0, p: [2.6, 1.1, -8], a: [0, .5, 8], fov: 58 }, { t: 1, p: [-1.6, .8, -6.5], a: [0, .5, 10], fov: 58 }] }],
  ["cc", CMP, 50.6, 2.4, [1, 1], 78, 75, 5, 0, 0, { lock: 1, cam: [{ t: 0, p: [5.4, .9, 6.5], a: [0, .3, 0], fov: 46 }, { t: 1, p: [-3.2, 1.7, 7.6], a: [0, .3, 0], fov: 46 }] }],
  ["cq1", CMP, 48.200, 2.20, [1.45, 1.45], 66, 76, 9, 0, 8, { lock: 0 }],
