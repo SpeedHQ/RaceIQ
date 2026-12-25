@@ -912,7 +912,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
     </button>}
     {!editActive && panels.filter((panel) => panel.pinned).map((panel) => <Button key={panel.id} data-panel-toggle={panel.id} variant="app-outline" aria-pressed={panel.open} aria-expanded={panel.open} aria-controls={panel.open ? panel.id : undefined}
       onClick={() => panel.toggle(!panel.open)}
-      className={`m-0.5 ml-1 flex h-8 shrink-0 items-center justify-center gap-1 border-app-accent px-3 text-app-label font-semibold ${panel.open ? "bg-app-accent text-app-bg hover:bg-app-accent" : "bg-transparent text-app-accent hover:bg-app-accent/10"}`}>
+      className={`m-0.5 ml-1 flex h-8 shrink-0 items-center justify-center gap-1 border-app-accent px-3 text-app-label font-semibold ${panel.open ? "bg-app-accent text-app-on-filled hover:bg-app-accent" : "bg-transparent text-app-accent hover:bg-app-accent/10"}`}>
       <Sparkles size={14} aria-hidden="true" /><span className="truncate">{panel.label}</span>
     </Button>)}
   </div>;

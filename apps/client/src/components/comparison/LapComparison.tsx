@@ -697,7 +697,7 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
           {spectateActive && <div ref={setSpectatePanelHeader} className="flex min-w-0 max-w-full flex-wrap items-end justify-end" />}
           {!spectateActive && <div data-panel-header="compare-ai-panel" className="flex items-center gap-2">
             <Button data-panel-toggle="compare-ai-panel" type="button" variant="app-outline" aria-pressed={aiPanelOpen} aria-expanded={aiPanelOpen} aria-controls={aiPanelOpen ? "compare-ai-panel" : undefined} disabled={!comparison} onClick={toggleAiPanel}
-              className={`m-0.5 ml-1 flex h-8 shrink-0 items-center justify-center gap-1 border-app-accent px-3 text-app-label font-semibold ${aiPanelOpen ? "bg-app-accent text-app-bg hover:bg-app-accent" : "bg-transparent text-app-accent hover:bg-app-accent/10"}`}>
+              className={`m-0.5 ml-1 flex h-8 shrink-0 items-center justify-center gap-1 border-app-accent px-3 text-app-label font-semibold ${aiPanelOpen ? "bg-app-accent text-app-on-filled hover:bg-app-accent" : "bg-transparent text-app-accent hover:bg-app-accent/10"}`}>
               <Sparkles size={14} aria-hidden="true" /><span className="truncate">{m.label_ai_analysis()}</span>
             </Button>
             {aiPanelOpen && <div ref={setCompareAiHeaderControls} className="shrink-0" />}

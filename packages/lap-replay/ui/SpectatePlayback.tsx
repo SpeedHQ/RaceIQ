@@ -130,7 +130,7 @@ return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-app-label">
       <button
         type="button"
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-app-text text-app-bg hover:bg-app-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-accent sm:h-8 sm:w-8"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-app-text text-app-on-filled hover:bg-app-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-accent sm:h-8 sm:w-8"
         aria-label={snapshot.playing ? m.spectate_pause() : m.spectate_play()}
         onClick={() => (snapshot.playing ? controller.pause() : controller.play())}
       >

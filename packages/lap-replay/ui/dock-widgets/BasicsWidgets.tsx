@@ -314,7 +314,7 @@ function Coach(props: Props) {
           const { color, icon: Icon } = FINDINGS[kind];
           const row = finding(kind, amount);
           return <li key={kind} data-coach-finding={kind} className="flex max-h-20 min-h-14 flex-1 items-center gap-3 border-t border-app-border/60">
-            <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-md text-app-bg" style={{ background: color }}><Icon size={14} strokeWidth={2.5} /></span>
+            <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-md text-app-on-filled" style={{ background: color }}><Icon size={14} strokeWidth={2.5} /></span>
             <span className="min-w-0 flex-1">
               <span className="line-clamp-2">{row.text}</span>
               <span className="block text-app-caption tabular-nums text-app-text-muted">
