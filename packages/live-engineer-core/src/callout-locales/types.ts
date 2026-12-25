@@ -1,14 +1,16 @@
+import type { LapRejectReason } from "@raceiq/shared/racing/experiments/run";
 import type { SpotterStateV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
 
 export type RiskyLevel = "medium" | "high";
 
 export type Variants = readonly string[];
 export type TrackSide = "left" | "centre" | "right";
+type SideLines = Readonly<Record<TrackSide, string>>;
 export type CalloutScope = "class" | "overall";
 export type PreviewLineId = "tires-cold" | "tires-optimal" | "pit-this-lap" | "pit-pit-pit";
 
 export const FIXED_EVENT_KEYS = [
-  "pre-lights", "green-flag", "lap-completed", "lap-invalidated", "opponent-lap-completed", "multiclass-traffic", "heavy-traffic-ahead", "penalty-issued",
+  "pre-lights", "green-flag", "lap-completed", "lap-invalidated", "track-cut", "opponent-lap-completed", "multiclass-traffic", "heavy-traffic-ahead", "penalty-issued",
   "strategy-pending", "flag-change", "pit-this-lap", "pit-pit-pit", "tyres-cold", "tyres-hot", "tyres-cooking", "water-temperature-hot",
   "water-temperature-clear", "rain-changed", "session-ended", "race-finished-p1", "race-finished-p2", "race-finished-p3", "driver-changed",
   "push-now", "drs-open", "drs-closed",
@@ -27,7 +29,7 @@ export const GAP_EVENT_KEYS = [
 ] as const;
 export type GapEventKey = (typeof GAP_EVENT_KEYS)[number];
 
-export const FLAG_KEYS = ["black", "blue", "green", "yellow", "red", "white", "checkered", "penalty", "black_white", "red_yellow_stripes", "mechanical", "none"] as const;
+export const FLAG_KEYS = ["black", "blue", "green", "yellow", "red", "white", "checkered", "penalty", "black_white", "red_yellow_stripes", "mechanical", "slow_down", "debris", "none"] as const;
 export type FlagKey = (typeof FLAG_KEYS)[number];
 
 export const DAMAGE_PARTS = [
@@ -36,6 +38,9 @@ export const DAMAGE_PARTS = [
   "front-left suspension", "front-right suspension", "rear-left suspension", "rear-right suspension", "aero",
 ] as const;
 export type DamagePart = (typeof DAMAGE_PARTS)[number];
+
+const BODYWORK_COMPONENTS = ["front-bodywork", "rear-bodywork", "left-bodywork", "right-bodywork", "bodywork"] as const;
+export type BodyworkComponent = (typeof BODYWORK_COMPONENTS)[number];
 
 export const DAMAGE_LINE_COMPONENTS = [
   "drs-fault", "ers-fault", "engine-blown", "engine-seized", "front-bodywork", "rear-bodywork", "left-bodywork", "right-bodywork", "bodywork",
@@ -54,7 +59,17 @@ export interface FuelLines {
   withLaps(laps: string): readonly [string, string];
 }
 
+export interface ExperimentLines {
+  version(label: string): string;
+  cleanLaps(count: number): string;
+  rejected: Readonly<Record<LapRejectReason, string>>;
+  targetReached(count: number): string;
+  setupFound: string;
+  lapCounted(count: number, target: number): string;
+}
+
 export interface CalloutLocale {
+  experiment: ExperimentLines;
   integerWords(value: number): string;
   digitWords: readonly string[];
   scopeTitle: Readonly<Record<CalloutScope, string>>;
@@ -106,39 +121,41 @@ export interface CalloutLocale {
     summary(stops: number, nextStopLap?: number): string;
   };
   raceFinished: { generic: Variants; withPosition(position: string): Variants };
-  gapRate: { gaining(delta: string): string; losing(delta: string): string };
+  gapRate: { gaining(rate: string, gap?: string): string; losing(rate: string, gap?: string): string };
   gapRepeat(gap: string): string;
   gaps: Readonly<Record<GapEventKey, GapLine>>;
   battleAhead(threeCars: boolean, gap?: string): Variants;
+  nextCarGap(gap: string): string;
   lapPaceNeighbour(side: "ahead" | "behind", faster: boolean, delta: string, estimated: boolean): Variants;
   paceUpdate(faster: boolean, delta: string): Variants;
+  multiclassBehind: Variants;
+  multiclassFasterBehind: Variants;
+  incidentLimit(remaining: string, one: boolean): Variants;
+  paceLineup: { single(row: string): Variants; left(row: string): Variants; right(row: string): Variants };
   gapRisk: Readonly<Record<RiskyLevel, string>>;
   riskyDriver: { named(name: string, ahead: boolean, level: RiskyLevel): Variants; numbered(number: string, ahead: boolean, level: RiskyLevel): Variants };
   hazards: {
-    stoppedMany: Variants;
-    stopped(distance?: string): Variants;
-    slow(distance?: string): Variants;
-    located: {
-      stoppedSide(side: TrackSide, blocking: boolean, distance?: string): Variants;
-      stoppedAcross(clear: TrackSide, distance?: string): Variants;
-      stoppedBlocked(distance?: string): Variants;
-      manySide(side: TrackSide): Variants;
-      manyGap(clear: TrackSide): Variants;
-      manyBlocked: Variants;
-    };
+    caution: SideLines & { ahead: string };
+    metres: Readonly<Record<50 | 100 | 200 | 300 | 400 | 500, string>>;
+    blocked: string;
+    gap: SideLines;
+    manyGap: SideLines;
   };
   incident: {
-    track: { blocked: string; gap(clear: TrackSide): string; offTrack: string };
-    crash(ahead: boolean, corner: string, after: boolean): Variants;
-    pileup(ahead: boolean, corner: string, after: boolean, involved: string): Variants;
-    crashUnlocated(): Variants;
-    pileupUnlocated(involved: string): Variants;
+    crash: string;
+    pileup: string;
+    trackBlocked: string;
+    offTrack: string;
+    gap: SideLines;
   };
   flags: Readonly<Record<FlagKey, Variants>>;
   flagSectorLine(line: string, sectors: readonly string[]): string;
   flagSectorClearLine(cleared: readonly string[], remaining: readonly string[]): string;
   flagFollowUp(line: string): string;
   damage: {
+    bodyworkParts: Readonly<Record<BodyworkComponent, string>>;
+    grouped: Readonly<Record<1 | 2 | 3, (parts: readonly string[]) => string>>;
+    allOver: Readonly<Record<1 | 2 | 3, string>>;
     parts: Readonly<Record<DamagePart, string>>;
     stage: Readonly<Record<1 | 2 | 3, (part: string) => Variants>>;
     lines: Readonly<Record<DamageLineComponent, Variants>>;

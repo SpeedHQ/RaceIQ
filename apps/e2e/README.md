@@ -14,15 +14,16 @@ This suite owns route-level browser tests and screenshot evidence. It is separat
 | `seeded-experiments` | `seeded/chats/**` | Seeded app |
 | `seeded-home` | `seeded/{landing,driver}/**` | Seeded app |
 | `seeded-routes` | `seeded/routes/**` | Seeded app |
-| `seeded-imports` | The sequential `seeded/` specs (`analyse/core-flow`, `dev-tools/server-import`, `settings/storage`) and `packages/game-lmu/test/e2e/browser/**` | Seeded app |
+| `game-lmu` | `packages/game-lmu/test/e2e/browser/**` | Seeded app |
+| `seeded-analyse-last`, `seeded-live-last` | `analyse/core-flow` and `dev-tools/server-import`; Playwright teardown projects, so they run after the rest of their area and with it | Seeded app |
 | `lap-replay` | `packages/lap-replay/test/e2e/**/*.spec.ts`, excluding native GPU specs | Seeded app |
 | `settings` | `packages/settings/test/e2e/**/*.spec.ts` | Seeded app |
 | `setups` | `packages/setups/test/e2e/**/*.spec.ts` | Seeded app |
 | `lap-replay-webgpu` | Package-owned native Spectate camera and transition specs | Seeded app with a WebGPU adapter (hardware or software) |
 | `record-demo` | `recording/demo.spec.ts` | Seeded replay with GPU launch flags |
 
-The names, spec directories and sequential import specs live in `packages/tooling/ci/e2e-project-inventory.ts`; `config/projects.ts`, the CI planner and the local runner all read it. Every spec under `tests/seeded/**` must belong to exactly one project (`packages/tooling/test/selection/affected-verification.test.ts` fails otherwise), so a new `tests/seeded/<area>/` directory must be added to `seededAreaDirectories`, to `packages/tooling/ci/e2e-project-timings.json`, and to a `browser:seeded-*:impact` task in `turbo.json` and `apps/e2e/turbo.json`.
-`record-demo` waits for the seeded route/import suites and all feature projects to finish before frame capture because they share seeded server state.
+The names, spec directories and last-run specs live in `packages/tooling/ci/e2e-project-inventory.ts`; `config/projects.ts`, the CI planner and the local runner all read it. Every spec under `tests/seeded/**` must belong to exactly one project (`packages/tooling/test/selection/integration/affected-verification.test.ts` fails otherwise), so a new `tests/seeded/<area>/` directory must be added to `seededAreaDirectories`, to `packages/tooling/ci/e2e-project-timings.json`, and to a `browser:seeded-*:impact` task in `turbo.json` and `apps/e2e/turbo.json`.
+`record-demo` waits for the seeded area and route suites and all feature projects to finish before frame capture because they share seeded server state.
 
 From the repository root, `bun run record:demo` builds the app and selects this suite's configuration and seeded server. For a short capture after building, run `E2E_SERVER_MODE=compiled PW_SERVER_SET=seeded DEMO_MAX_FRAMES=3 bunx playwright test --config=apps/e2e/playwright.config.ts --project=seeded-setup --project=record-demo --no-deps --workers=1` from the root. This runs migration setup before capture without the ordinary seeded suites; the one-worker limit preserves their order.
 
@@ -37,6 +38,10 @@ CI schedules this project only on `mars-macos-2vcpu-6g`. The Ubuntu runner's sof
 Root `test:e2e` (including `test:e2e:compiled`), its `fresh`/`tunes`/`seeded` variants, and root `screenshots` use `packages/tooling/run-browser-verification.ts`: this cross-platform runner builds the production app with both F1 experiments and iRacing adapter flags, then starts compiled-server verification. Outside CI it keeps the seeded snapshot in `apps/e2e/test-data-seed-cache/`, keyed by the same seed inputs as the CI cache (fixtures, importer and migration code, `apps/e2e/support/`, `bun.lock`, including uncommitted edits), and reseeds only when that key changes. `build:browser` exposes the feature-enabled build alone; ordinary `build` and release builds retain default feature settings. `ui:diff` builds both compared revisions with those flags before compiled responsive captures; `ui:diff:storybook` remains Storybook-only. The general `bun run test` sequence also performs a feature-enabled browser build immediately before Playwright E2E.
 
 `bun run test:e2e --affected` runs only the projects whose Turbo impact task changed against the merge base with the default branch, counting uncommitted and untracked edits. After a project passes, the runner stores a receipt keyed by that impact task's hash in `.turbo/e2e-receipts/`; a later `--affected` run skips projects whose current hash already has a receipt. Add `--force` to ignore receipts. Plain `bun run test:e2e` always runs every project. Receipts are local only: they are never read or written when `CI` is set, when extra Playwright arguments narrow the run, or for flaky or partially run projects. Deleted files and `package.json`/`turbo.json` edits select every project.
+
+## CI runners
+
+The planner (`packages/tooling/ci/e2e-runner-plan.ts`) splits features longer than the per-runner target and packs features and parts onto runners, using the times in `packages/tooling/ci/e2e-spec-timings.json`. On each runner, `packages/tooling/ci/run-feature-e2e.ts` runs them one after another, each with its own Playwright process, server, database, output directory and time limit (three times its recorded time, at least 5 minutes). A failure does not stop the next feature. Each writes a receipt, and `CI result` fails and names any feature whose receipt is missing or did not pass.
 
 ## Commands and server modes
 
@@ -114,6 +119,22 @@ Seeded shards and the `tunes` job download that artifact and set `PW_SEEDED_DATA
 Capture restoration includes manifest-referenced chunks, opponent companions, and capture archives. Session and live-capture database references are rebased to each shard's private directory. Source assets and destination directories must remain inside their respective roots after symlink resolution. The local all-tests runner creates a unique temporary seed producer directory and removes it after the suites finish.
 
 Playwright output goes to `apps/e2e/test-results/`. Responsive captures go to `apps/e2e/screenshots/` (mobile captures under `screenshots/mobile/`). Both are generated artifacts and must not be committed. Seeded data under `test-results/` is disposable.
+
+## Recorded test times
+
+`packages/tooling/ci/e2e-spec-timings.json` holds the median test time in seconds per feature and spec file, without setup. `splitFeature` in `packages/tooling/ci/e2e-runner-plan.ts` uses these times to divide a long feature into parts. A file without a time counts as the median of its feature, or of all files when the feature is new. Parts are named like `race-strategy 1/3` and come from the spec files on disk, so a new spec runs without a recorded time.
+
+A part passes its files to `packages/tooling/playwright-ci.ts` as a JSON list in `PLAYWRIGHT_SPEC_FILES`. Without that list, the whole project runs.
+
+With `CI` set, Playwright also writes `test-results/e2e-report.json`. Each successful CI job uploads it as `e2e-report-<artifact name>`, and GitHub keeps it for 30 days. To update the times from finished runs, use at least three runs:
+
+```bash
+bun packages/tooling/ci/update-e2e-timings.ts --runs <id>,<id>,<id>
+```
+
+The command needs the GitHub CLI. For reports you already have, use `--reports <directory>` with one folder per run. The command ignores failed runs and removes files that no longer exist. It changes a time only when it has at least three values, and it lists spec files without a time.
+
+The `Update E2E timings` workflow runs this every Monday and opens a pull request. GitHub does not start checks for a pull request that a workflow opened; close and reopen it to run them.
 
 ## Responsive visual baselines
 

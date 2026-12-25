@@ -23,7 +23,7 @@ export const ReasoningTimeLabel: FC = () => {
   const duration = new Intl.NumberFormat(getLocale(), {
     style: "unit", unit: ms < 1000 ? "millisecond" : "second", maximumFractionDigits: 1,
   }).format(ms < 1000 ? ms : ms / 1000);
-  return <p className="text-muted-foreground py-1.5 text-sm tabular-nums">{m.ai_chat_thought_for({ duration })}</p>;
+  return <p className="text-muted-foreground py-1.5 text-app-label tabular-nums">{m.ai_chat_thought_for({ duration })}</p>;
 };
 
 function useReasoningDurationSec(): number | undefined {

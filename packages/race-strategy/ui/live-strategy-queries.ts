@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { useRaceStrategyHost } from "./host";
-import { RaceStrategySnapshotSchema } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import { RaceStrategySnapshotSchema } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
 export const liveStrategyKeys = {
   prefix: ["race-strategy-snapshot"] as const,

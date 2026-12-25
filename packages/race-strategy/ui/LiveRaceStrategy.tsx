@@ -5,7 +5,7 @@ import { getGame } from "@raceiq/shared/games/registry";
 import { useActiveRacePlans } from "./race-plans";
 import { RacePlanPicker } from "./RacePlanPicker";
 import { useRaceStrategyHost } from "./host";
-import type { RacePlan } from "@raceiq/race-strategy-core/contracts/race-plan";
+import type { RacePlan } from "@raceiq/shared/racing/strategy/race-plan";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { isRacePlanApplicable, projectRacePlan, racePlanProgress, type StintForecast, type TireForecast } from "./race-plan-projection";
 import { compoundLabel } from "./strategy-format";
@@ -29,7 +29,7 @@ function CurrentStintDetail({ plan, stint, currentLap, m }: { plan: RacePlan; st
     <p>{m.race_plan_current_stint({ ordinal: plan.stints.indexOf(stint) + 1, endLap: stint.endLap })}</p>
     {stint.endLap === plan.totalLaps ? <p>{m.race_plan_finish_no_stop()}</p> : <p>{m.race_plan_next_stop({ lap: stint.endLap, remaining: Math.max(0, stint.endLap - currentLap! + 1) })}</p>}
     <p>{m.race_plan_live_fuel({ fuel: planFuelText(plan, stint.startFuel, m), compounds: compoundsText(stint.compounds, m) })}</p>
-    {evidence && <Link className="block text-xs text-app-text-muted underline" to="/$gameid/sessions/$sessionId/analyse" params={{ gameid: getGame(plan.gameId).routePrefix, sessionId: String(evidence.sessionId) }} hash={`stint-${encodeURIComponent(evidence.id)}`}>{m.race_plan_live_source({ session: stint.sourceSessionId ?? evidence.sessionId, stint: evidence.ordinal, laps: evidence.completedLaps })}</Link>}
+    {evidence && <Link className="block text-xs text-app-text-muted underline" to="/$gameid/sessions/$sessionId/analyse/debrief" params={{ gameid: getGame(plan.gameId).routePrefix, sessionId: String(evidence.sessionId) }} hash={`stint-${encodeURIComponent(evidence.id)}`}>{m.race_plan_live_source({ session: stint.sourceSessionId ?? evidence.sessionId, stint: evidence.ordinal, laps: evidence.completedLaps })}</Link>}
   </>;
 }
 
@@ -61,7 +61,7 @@ export function LiveRaceStrategy({ gameId, carId, trackId, pi, currentLap, onMan
   return <section data-testid="live-race-strategy" className="min-w-0 space-y-2 rounded-xl border border-app-border bg-app-surface p-3" aria-labelledby="live-race-strategy-title">
     <div className="flex min-w-0 flex-wrap items-start justify-between gap-2"><div className="min-w-0"><h2 id="live-race-strategy-title" className="text-sm font-semibold">{m.race_plan_live_title()}</h2>{body}</div><div className="flex shrink-0 flex-wrap items-center gap-2"><RacePlanPicker gameId={gameId} carId={carId} trackId={trackId} pi={pi} />{onManage && <Button variant="app-outline" size="app-sm" className="shrink-0" onClick={onManage}>{m.race_plan_manage()}</Button>}</div></div>
     {baseline && <ul aria-label={m.race_plan_sources_label()} className="flex flex-wrap gap-x-3 text-xs text-app-text-muted">
-      {baseline.sources.map((source) => <li key={`${source.sessionId}:${source.id}`}><Link className="underline" to="/$gameid/sessions/$sessionId/analyse" params={{ gameid: getGame(gameId).routePrefix, sessionId: String(source.sessionId) }} hash={`stint-${encodeURIComponent(source.id)}`}>{m.review_session()} {source.sessionId} · {new Date(source.endedAt ?? source.startedAt).toLocaleDateString()}</Link></li>)}
+      {baseline.sources.map((source) => <li key={`${source.sessionId}:${source.id}`}><Link className="underline" to="/$gameid/sessions/$sessionId/analyse/debrief" params={{ gameid: getGame(gameId).routePrefix, sessionId: String(source.sessionId) }} hash={`stint-${encodeURIComponent(source.id)}`}>{m.review_session()} {source.sessionId} · {new Date(source.endedAt ?? source.startedAt).toLocaleDateString()}</Link></li>)}
     </ul>}
   </section>;
 }

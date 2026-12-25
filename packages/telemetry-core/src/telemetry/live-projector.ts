@@ -124,6 +124,6 @@ export class LiveTelemetryProjector {
     this.publicValues = new Array(this.publicIds.length); this.engineerValues = new Array(this.engineerIds.length); this.radarValues = new Array(this.radarIds.length);
     const schemaId = hash(["live", "1", gameId, this.resolver.catalogVersion, this.resolver.catalogHash, this.resolver.schemaVersion, this.resolver.parserVersion, this.resolver.resolverVersion, this.resolver.derivationVersion, ...this.publicIds]);
     this.schema = encodeLiveSchema(this.publicIds.map((semanticId) => ({ semanticId, unit: null, mappingStatus: "unavailable", schemaVersion: this.resolver!.schemaVersion, limitations: [] })), { schemaId, simulator: gameId, catalogVersion: this.resolver.catalogVersion, catalogHash: this.resolver.catalogHash, catalogSchemaVersion: this.resolver.schemaVersion, parserVersion: this.resolver.parserVersion, resolverVersion: this.resolver.resolverVersion, derivationVersion: this.resolver.derivationVersion });
-    this.streamId = hash(["stream", gameId, sessionId === null ? "none" : String(sessionId), schemaId]);
+    this.streamId = hash(["stream", gameId, sessionId === null ? "none" : String(sessionId)]);
   }
 }

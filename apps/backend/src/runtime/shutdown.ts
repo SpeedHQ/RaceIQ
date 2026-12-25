@@ -15,6 +15,7 @@ interface ShutdownOptions {
   getNativeSources(): NativeSourceSupervisor | null;
   getStartupWorker(): StartupWorkerHandle | null;
   stopClassificationMigrationWorker?(): Promise<void> | void;
+  stopWorkerPool(): Promise<void>;
   stopEventLoopMonitor?(): Promise<void>;
   clearDashboardPublicationNotifications(): void;
   stopLiveEngineerVoicePackChecks?(): void;
@@ -24,6 +25,7 @@ export function installShutdown({
   getNativeSources,
   getStartupWorker,
   stopClassificationMigrationWorker,
+  stopWorkerPool,
   stopLiveEngineerVoicePackChecks,
   stopEventLoopMonitor,
   clearDashboardPublicationNotifications,
@@ -41,6 +43,7 @@ export function installShutdown({
     // Observe rejection immediately while the other ingress owners are draining.
     const startupSettled = Promise.resolve(startupStop).then(() => ({ ok: true as const }), (error: unknown) => ({ ok: false as const, error }));
     const classificationSettled = Promise.resolve(classificationStop).then(() => ({ ok: true as const }), (error: unknown) => ({ ok: false as const, error }));
+    const workerPoolSettled = Promise.resolve().then(stopWorkerPool).then(() => ({ ok: true as const }), (error: unknown) => ({ ok: false as const, error }));
     shutdownPromise = (async () => {
       let failed = false;
       const settle = async (owner: string, drain: () => Promise<unknown>) => {
@@ -62,6 +65,8 @@ export function installShutdown({
       if (!classification.ok) { failed = true; console.error("[Server] Classification migration shutdown failed:", classification.error); }
       const codex = await codexSettled;
       if (!codex.ok) { failed = true; console.error("[Server] Codex shutdown failed:", codex.error); }
+      const workerPool = await workerPoolSettled;
+      if (!workerPool.ok) { failed = true; console.error("[Server] Worker pool shutdown failed:", workerPool.error); }
       await stopDatabaseWriteAuthority();
       await settle("Dashboard read connection", async () => { closeDashboardReadDatabase(); });
       await settle("Database connections", async () => { closeDb(); });

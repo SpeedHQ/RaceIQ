@@ -1,0 +1,66 @@
+{
+  "name": "@raceiq/client-ui",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./AppInput": "./src/AppInput.tsx",
+    "./DropdownMenu": "./src/DropdownMenu.tsx",
+    "./InfoTooltip": "./src/InfoTooltip.tsx",
+    "./NoteModal": "./src/NoteModal.tsx",
+    "./SearchMultiSelect": "./src/SearchMultiSelect.tsx",
+    "./SearchSelect": "./src/SearchSelect.tsx",
+    "./alert": "./src/alert.tsx",
+    "./avatar": "./src/avatar.tsx",
+    "./badge": "./src/badge.tsx",
+    "./button": "./src/button.tsx",
+    "./card": "./src/card.tsx",
+    "./collapsible": "./src/collapsible.tsx",
+    "./combobox": "./src/combobox.tsx",
+    "./combobox-02": "./src/combobox-02.tsx",
+    "./control-labels": "./src/control-labels.tsx",
+    "./dialog": "./src/dialog.tsx",
+    "./empty-state-overlay": "./src/empty-state-overlay.tsx",
+    "./field": "./src/field.tsx",
+    "./input": "./src/input.tsx",
+    "./input-group": "./src/input-group.tsx",
+    "./label": "./src/label.tsx",
+    "./lap-time-chart": "./src/lap-time-chart.tsx",
+    "./native-select": "./src/native-select.tsx",
+    "./panel-section-header": "./src/panel-section-header.tsx",
+    "./separator": "./src/separator.tsx",
+    "./setup-range-bar": "./src/setup-range-bar.tsx",
+    "./skeleton": "./src/skeleton.tsx",
+    "./sortable-table-head": "./src/sortable-table-head.tsx",
+    "./switch": "./src/switch.tsx",
+    "./table": "./src/table.tsx",
+    "./tabs": "./src/tabs.tsx",
+    "./tailwind.css": "./tailwind.css",
+    "./textarea": "./src/textarea.tsx",
+    "./toggle": "./src/toggle.tsx",
+    "./toggle-group": "./src/toggle-group.tsx",
+    "./toggle-group-03": "./src/toggle-group-03.tsx",
+    "./tooltip": "./src/tooltip.tsx"
+  },
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "bun check --project tsconfig.json"
+  },
+  "dependencies": {
+    "@raceiq/shared": "workspace:*",
+    "@raceiq/scene-3d": "workspace:*",
+    "@raceiq/client-platform": "workspace:*",
+    "@base-ui/react": "^1.9.0",
+    "@raceiq/frontend-pure": "workspace:*",
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.5.2",
+    "lucide-react": "^1.92.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0"
+  },
+  "peerDependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { client } from "../lib/rpc";
-import { errorFromResponse } from "../lib/rpc-error";
-import { rpcJson } from "../lib/rpc-json";
+import { errorFromResponse } from "@raceiq/client-platform/rpc/rpc-error";
+import { rpcJson } from "@raceiq/client-platform/rpc/rpc-json";
 import type { ExperimentVersion } from "./experiments";
-import { queryKeys } from "./query-keys";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 
 export function useDeletedExperimentVersions(id: number | null | undefined, enabled: boolean) {
   return useQuery({

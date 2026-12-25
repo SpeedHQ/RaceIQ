@@ -12,11 +12,11 @@
     "./test-support/replay-packets": "./src/session-capture/replay-packets.ts",
     "./test-support/lap-archive": "./src/laps/archive.ts",
     "./test-support/fixture-frames": "./test/benchmarks/live-lossless-release.bench.ts",
-    "./test-support/release-database": "./test/e2e/support/release-database.ts",
-    "./test-support/upgrade-server": "./test/e2e/support/upgrade-server.ts",
-    "./test-support/classification-migration": "./test/e2e/support/classification-migration.ts",
-    "./test-support/process": "./test/e2e/support/process.ts",
-    "./test-support/race-results": "./test/race-results/fixtures.ts",
+    "./test-support/release-database": "./test/support/upgrade/release-database.ts",
+    "./test-support/upgrade-server": "./test/support/upgrade/upgrade-server.ts",
+    "./test-support/classification-migration": "./test/support/upgrade/classification-migration.ts",
+    "./test-support/process": "./test/support/upgrade/process.ts",
+    "./test-support/race-results": "./test/support/race-results/fixtures.ts",
     "./test-support/live-readers": "./src/runtime/live-readers.ts",
     "./test-support/boot": "./src/runtime/boot.ts",
     "./test-support/http-access": "./src/runtime/http-access.ts",
@@ -31,8 +31,7 @@
     "test": "bun ../../packages/tooling/test/run-suite.ts all --package @raceiq/backend",
     "test:integration": "bun ../../packages/tooling/test/run-suite.ts integration --package @raceiq/backend",
     "test:unit": "bun ../../packages/tooling/test/run-suite.ts unit --package @raceiq/backend",
-    "test:e2e:recordings": "bun ../../packages/tooling/test/run-suite.ts e2e --package @raceiq/backend",
-    "test:tooling": "bun ../../packages/tooling/test/run-suite.ts tooling --package @raceiq/backend"
+    "test:recording": "bun ../../packages/tooling/test/run-suite.ts recording --package @raceiq/backend"
   },
   "dependencies": {
     "@gltf-transform/core": "4.5.1",
@@ -76,6 +75,8 @@
     "@raceiq/overlays": "workspace:*",
     "@raceiq/live-engineer": "workspace:*",
     "@raceiq/live-engineer-core": "workspace:*",
+    "@raceiq/voice-chat": "workspace:*",
+    "@raceiq/worker-pool": "workspace:*",
     "@raceiq/event-pipeline": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/session-analyse": "workspace:*",
@@ -99,10 +100,11 @@
     "@raceiq/race-strategy-core": "workspace:*"
   },
   "devDependencies": {
+    "@raceiq/telemetry-processor": "workspace:*",
     "@raceiq/test-support": "workspace:*"
   },
   "raceiq": {
-    "integrationShards": 4,
+    "integrationShards": 2,
     "testPreloads": {
       "all": [
         "@raceiq/test-support/data/preload-recording-fixtures"

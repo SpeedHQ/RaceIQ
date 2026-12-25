@@ -1,3 +1,4 @@
+import { formatTrailBrakeDetail } from "./trail-brake-detail";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { reportableLoss, accelDeficitLoss, speedDeficitLoss, sumLosses } from "../time-loss";
 import type { AllWheelStates } from "../physics/vehicle";
@@ -377,7 +378,7 @@ export function createCoreDrivingScan(
       }
       appendInsights(output, INSIGHT_ORDER.trailBraking, trailEvents.length ? {
         id: "driving-trail-brake", category: "driving", severity: "info", label: "Trail Braking",
-        detail: `${trailPackets.length}/${trailEvents.length} brake zones (${((trailPackets.length / trailEvents.length) * 100).toFixed(0)}%)`,
+        detail: formatTrailBrakeDetail({ trailZones: trailPackets.length, brakeZones: trailEvents.length }),
         frameIndices: midFrame(trailEvents), occurrencePackets: trailPackets,
       } : null);
       appendInsights(output, INSIGHT_ORDER.earlyBraking, earlyEvents.length ? {

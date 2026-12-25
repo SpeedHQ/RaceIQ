@@ -1,0 +1,50 @@
+name: Update E2E timings
+
+on:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: e2e-timings
+  cancel-in-progress: true
+
+jobs:
+  update:
+    name: Propose new E2E timings
+    runs-on:
+      - mars-ubuntu-1vcpu-1g
+      - mars-retry-3
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - name: Update timings from recent successful runs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs=$(gh run list --workflow build-test.yml --status success --limit 10 --json databaseId --jq 'map(.databaseId) | join(",")')
+          bun packages/tooling/ci/update-e2e-timings.ts --runs "$runs"
+      - name: Open timing pull request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          base: main
+          branch: ci/e2e-timings
+          delete-branch: true
+          add-paths: packages/tooling/ci/e2e-spec-timings.json
+          title: "ci: update recorded E2E times"
+          commit-message: "ci: update recorded E2E times"
+          body: |
+            Weekly update of the recorded time per E2E spec file, from recent successful Build & Test runs.
+
+            Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

@@ -11,7 +11,7 @@ import { runtime } from "@raceiq/e2e-support/config/runtime";
  */
 
 const SETTINGS_PATH = resolve(runtime.seeded.dataDir, "settings.json");
-const PRACTICE_WIDGETS = ["timing", "delta", "segments", "sectors", "laps", "pace", "inputs", "brakepoints", "throttlepoints", "trackmap", "tires"];
+const PRACTICE_WIDGETS = ["menu", "timing", "delta", "segments", "sectors", "laps", "pace", "inputs", "brakepoints", "throttlepoints", "trackmap", "tires"];
 
 type StoredPlacement = { id: string; widget: string; x: number; y: number; width: number; height: number };
 type StoredLayout = { version: 1; unit: "metric" | "imperial"; placements: Record<string, unknown>[] };
@@ -193,7 +193,7 @@ test.describe("overlay layout presets", () => {
     await expect(gameOverlay.editor.getByText("Unsaved changes")).toBeHidden();
 
     const stored = (await getLayout(request)).placements as unknown as StoredPlacement[];
-    expect(stored.length).toBeGreaterThan(0);
+    expect(stored.map((entry) => entry.widget)).toContain("menu");
     expect(new Set(stored.map((entry) => entry.id)).size).toBe(stored.length);
     for (const entry of stored) {
       expect(PRACTICE_WIDGETS, `${entry.widget} belongs to the Practice starter`).toContain(entry.widget);
@@ -212,6 +212,34 @@ test.describe("overlay layout presets", () => {
     await gameOverlay.presetSelect.selectOption({ label: "Practice starter" });
     await expect(gameOverlay.overwrite).toHaveCount(0);
     await expect(gameOverlay.remove).toHaveCount(0);
+  });
+
+  test("E6 the Race starter loads each game's own layout scaled to the primary monitor", async ({ page, request }) => {
+    const gameOverlay = await openGameOverlay(page);
+    await page.route("**/api/overlays/host", (route) => route.fulfill({
+      json: { ...HOST_STOPPED, monitors: [{ id: "primary", width: 2560, height: 1440, primary: true }] },
+    }));
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(gameOverlay.controls).toBeVisible();
+
+    const widgetsByGame: Record<string, string[]> = {};
+    for (const gameId of ["f1-2025", "ac-evo"]) {
+      await gameOverlay.gameSelect.selectOption(gameId);
+      await expect(gameOverlay.presetSelect.getByRole("option", { name: /starter/ })).toHaveText(["Race starter", "Practice starter"]);
+      await gameOverlay.presetSelect.selectOption({ label: "Race starter" });
+      await gameOverlay.load.click();
+      await expect(gameOverlay.editor.getByText("Unsaved changes")).toBeVisible();
+      await gameOverlay.saveLayout.click();
+      await expect(gameOverlay.editor.getByText("Unsaved changes")).toBeHidden();
+
+      const stored = (await getLayout(request)).placements as unknown as StoredPlacement[];
+      widgetsByGame[gameId] = stored.map((entry) => entry.widget);
+      const radar = stored.find((entry) => entry.widget === "radar")!;
+      expect([radar.x + radar.width / 2, radar.y + radar.height / 2], `${gameId} radar is at the screen centre`).toEqual([1280, 720]);
+      expect(Math.max(...stored.map((entry) => entry.y + entry.height)), `${gameId} reaches the bottom edge`).toBe(1440);
+    }
+    expect(widgetsByGame["f1-2025"]).toEqual(expect.arrayContaining(["nearby", "ers"]));
+    expect(widgetsByGame["ac-evo"]).not.toContain("nearby");
   });
 
   test("E5 deleting a preset in one tab removes it from a second tab without reload", async ({ page, browser, request }) => {

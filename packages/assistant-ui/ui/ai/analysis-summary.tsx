@@ -14,8 +14,8 @@ export function AnalysisSummaryRow({ title, detail, onView }: { title?: string; 
     <Button variant="analysis-summary" size="app-sm" onClick={onView} className="min-w-0 flex-1">
       <Sparkles className="size-3 shrink-0 text-status-success" />
       <div className="min-w-0 flex-1">
-        <div className="text-app-caption font-semibold uppercase tracking-wider text-status-success">{title ?? m.compare_analysis_complete()}</div>
-        <div className="font-mono text-app-micro text-app-text-muted">{detail}</div>
+        <div className="truncate text-app-caption font-semibold text-status-success">{title ?? m.compare_analysis_complete()}</div>
+        <div className="truncate text-app-micro tabular-nums text-app-text-muted">{detail}</div>
       </div>
       <span className="flex shrink-0 items-center gap-1 text-app-caption text-app-text-secondary">
         <Eye className="size-3" /> {m.label_view()}
@@ -60,44 +60,51 @@ export function AnalysisResultCard({
 }) {
   const { m, localizeChatGptRecovery } = useAssistantUiHost();
   return (
-    <div className="rounded-lg border border-app-border-input/40 bg-app-surface-alt/30 px-2.5 py-2">
-      <div className="flex items-center gap-2 mb-1.5">
-        <span className={`w-2 h-2 rounded-full ${dotClass}`} />
-        <span className="text-app-compact font-semibold text-app-text truncate flex-1">{title}</span>
-        {hasResult && (
-          <>
-            {onRegenerate && (
-              <Button type="button" variant="app-ghost" size="icon-sm" onClick={onRegenerate} disabled={actionsDisabled} title={m.label_regenerate()} aria-label={m.label_regenerate()}>
-                <RefreshCw />
-              </Button>
-            )}
-            <Button type="button" variant="destructive-outline" size="icon-sm" onClick={onDelete} disabled={actionsDisabled} title={deleteLabel} aria-label={deleteLabel}>
-              <Trash2 />
-            </Button>
-          </>
-        )}
-      </div>
+    <div className="flex min-h-7 items-center gap-2 text-app-label">
+      {!hasResult && !error && (
+        <>
+          <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${dotClass}`} />
+          <span className="min-w-0 flex-1 truncate font-medium text-app-text-secondary">{title}</span>
+        </>
+      )}
       {!hasResult && !loading && !error && (
-        <Button type="button" variant="app-primary" size="app-md" onClick={onRun} className="w-full">
+        <Button type="button" variant="app-primary" size="app-sm" onClick={onRun} className="shrink-0">
           <Sparkles data-icon="inline-start" />
           {runLabel}
         </Button>
       )}
-      {loading && (
-        <div className="flex items-center gap-2 text-app-caption text-app-text-muted py-1">
-          <div className="size-3 border border-app-border-input border-t-amber-400 rounded-full animate-spin" />
-          {loadingLabel}
+      {loading && !hasResult && (
+        <div role="status" className="flex min-w-0 items-center gap-2 text-app-compact text-app-text-muted">
+          <div className="size-3 shrink-0 animate-spin rounded-full border border-app-border-input border-t-ai-accent" />
+          <span className="truncate">{loadingLabel}</span>
         </div>
       )}
-      {error && (
-        <div className="text-app-caption text-status-danger mb-1">
-          {localizeChatGptRecovery(error) ?? error}
-          <Button variant="app-outline" size="app-sm" onClick={onRetry} className="ml-2">
-            {retryLabel}
+      {(hasResult || error) && (
+        <div className="min-w-0 flex-1">
+          {error && (
+            <div role="alert" className="flex items-center gap-2 text-status-danger">
+              <span className="min-w-0 flex-1 wrap-break-word">{localizeChatGptRecovery(error) ?? error}</span>
+              <Button variant="app-outline" size="app-sm" onClick={onRetry} className="shrink-0">
+                {retryLabel}
+              </Button>
+            </div>
+          )}
+          {hasResult && <div className="flex flex-col">{children}</div>}
+        </div>
+      )}
+      {hasResult && (
+        <div className="flex shrink-0 items-center gap-1">
+          {loading && <div role="status" aria-label={loadingLabel} className="size-3 animate-spin rounded-full border border-app-border-input border-t-ai-accent" />}
+          {onRegenerate && (
+          <Button type="button" variant="app-ghost" size="icon-sm" onClick={onRegenerate} disabled={actionsDisabled} title={m.label_regenerate()} aria-label={m.label_regenerate()}>
+            <RefreshCw />
+          </Button>
+          )}
+          <Button type="button" variant="destructive-outline" size="icon-sm" onClick={onDelete} disabled={actionsDisabled} title={deleteLabel} aria-label={deleteLabel}>
+            <Trash2 />
           </Button>
         </div>
       )}
-      {hasResult && children}
     </div>
   );
 }

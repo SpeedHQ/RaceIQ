@@ -1,5 +1,5 @@
 import {
-  accRaceStart, accRaceTime, accSessionOver, finalLapByCountInRace, lapTimeSkippingPitStatus, paceUpdateSkippingPitStatus,
+  accRaceStart, accRaceTime, accSessionOver, finalLapByCountInRace, lapTimeSkippingPitStatus,
   positionSingleClassField, raceFinishedOnCheckeredFlagStatusGatedBySessionState, type AccPhases,
 } from "../../detectors/session";
 import { notBuilt, supported, type AreaCallouts } from "../../types";
@@ -12,7 +12,7 @@ export const accSession: AreaCallouts<"acc", "session"> = {
   "final-lap": supported(finalLapByCountInRace),
   "lap-count": notBuilt("no-game-branch", "ACC counts laps only toward the final lap; no lap-completed callout"),
   "lap-time": supported(lapTimeSkippingPitStatus),
-  "pace-update": supported(paceUpdateSkippingPitStatus),
+  "pace-update": notBuilt("not-applicable", "timing.lap-fraction is not published"),
   "race-time-remaining": supported(accRaceTime({ running: phases.running })),
   "race-finished": supported(raceFinishedOnCheckeredFlagStatusGatedBySessionState),
   "session-ended": supported(accSessionOver(phases)),

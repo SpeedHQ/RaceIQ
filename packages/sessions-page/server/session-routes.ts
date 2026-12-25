@@ -3,8 +3,8 @@ import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { GameIdQuerySchema, IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
-import { getSessions, deleteSession, updateSession, updateSessionCarTrack, countStaleSessions, getSessionProcessingById, getSessionRecapData, setSessionFavorite, SessionCaptureActiveError } from "@raceiq/backend-core/db/session-queries";
-import { reprocessSession, SessionNotFoundError, SessionRawFileMissingError } from "@raceiq/backend-core/session-capture/reprocess";
+import { getSessions, deleteSession, updateSession, updateSessionCarTrack, countStaleSessions, getSessionNativeSectorStarts, getStoredSessionRecapEvidence, getSessionProcessingById, getSessionRecapData, setSessionFavorite, setSessionEventBoundary, SessionCaptureActiveError } from "@raceiq/backend-core/db/session-queries";
+import { reprocessSession, SessionNotFoundError, SessionRawFileMissingError, SessionRecordingActiveError } from "@raceiq/backend-core/session-capture/reprocess";
 import { reprocessStaleSessionsAfterStartup } from "@raceiq/backend-core/session-capture/reprocess-stale";
 import {
   getClassificationMigrationStatus,
@@ -23,17 +23,46 @@ import { tryGetGame } from "@raceiq/shared/games/registry";
 import { getRaceResultAggregate, getRecentRaceResults } from "@raceiq/backend-core/race-results/aggregates";
 import { recoverDeletedSessions } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
-import { getLapReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
-import { resolveTelemetryReplay } from "@raceiq/backend-core/telemetry/replay";
-import { loadRawCaptureIdentity } from "@raceiq/backend-core/session-capture/identity";
+import { recapWeather, telemetryToTrackConditions } from "@raceiq/backend-core/ai/track-conditions";
 
 import { resolveCarName } from "@raceiq/game-catalogs/racing/cars/resolve-name";
 import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
 import type { GameId } from "@raceiq/shared/games/ids";
-import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
+import type { SessionMeta, SessionRecapEvidence } from "@raceiq/shared/racing/sessions/types";
 import { strategySessionRoutes } from "@raceiq/race-strategy-core/server";
 const ALL_DETECTOR_IDS = [LAP_DETECTOR_ID, LAP_DETECTOR_ACC_ID, LAP_DETECTOR_AC_EVO_ID, LAP_DETECTOR_IRACING_ID];
 
+async function loadSessionRecap(id: number, gameId: GameId) {
+  const processing = await getSessionProcessingById(id, gameId);
+  if (!processing) return { ok: false, status: 404, body: { error: "Session not found" } } as const;
+  if (processing.state === "queued" || processing.state === "processing") {
+    return { ok: false, status: 409, body: { code: "RECORDING_PROCESSING", error: "Recording is queued or processing" } } as const;
+  }
+  if (processing.state === "failed") {
+    return { ok: false, status: 422, body: { code: "RECORDING_PROCESSING_FAILED", error: processing.error } } as const;
+  }
+  const [data, evidence] = await Promise.all([getSessionRecapData(id, gameId), getStoredSessionRecapEvidence(id)]);
+  if (!data) return { ok: false, status: 404, body: { error: "Session not found" } } as const;
+  const adapter = tryGetGame(gameId);
+  const carId = data.session.carId ?? "";
+  const trackId = data.session.trackId ?? "";
+  const carName = adapter ? adapter.getCarName(carId) : resolveCarName(carId, gameId);
+  const trackName = adapter ? adapter.getTrackName(trackId) : resolveTrackName(trackId, gameId);
+  const recap = computeRecap({ ...data, carName, trackName, sectorStarts: evidence?.sectorStarts });
+  recap.weather = reportsRecapWeather(gameId) ? evidence?.weather ?? null : null;
+  recap.evidencePending = evidence === null && (reportsRecapWeather(gameId) || adapter?.nativeSectors === true);
+  return { ok: true, laps: data.laps, recap } as const;
+}
+
+function reportsRecapWeather(gameId: GameId): boolean {
+  return gameId === "f1-2025" || gameId === "iracing" || gameId === "lmu";
+}
+
+async function readLapWeather(lapId: number, gameId: GameId): Promise<SessionRecapEvidence["weather"]> {
+  if (!reportsRecapWeather(gameId)) return null;
+  const lap = await getLapById(lapId);
+  return lap && !lap.parseError ? recapWeather(telemetryToTrackConditions(lap.telemetry)) : null;
+}
 
 export const createSessionRoutes = (
   isSessionIdentityInCatalog: (gameId: GameId, carId: string, trackId: string) => boolean,
@@ -81,43 +110,21 @@ export const createSessionRoutes = (
     const { id } = c.req.valid("param");
     const { gameId } = c.req.valid("query");
     if (!gameId) return c.json({ error: "gameId is required" }, 400);
-    const processing = await getSessionProcessingById(id, gameId);
-    if (!processing) return c.json({ error: "Session not found" }, 404);
-    if (processing.state === "queued" || processing.state === "processing") {
-      return c.json({ code: "RECORDING_PROCESSING", error: "Recording is queued or processing" }, 409);
-    }
-    if (processing.state === "failed") {
-      return c.json({ code: "RECORDING_PROCESSING_FAILED", error: processing.error }, 422);
-    }
-    const data = await getSessionRecapData(id, gameId);
-    if (!data) return c.json({ error: "Session not found" }, 404);
-    const adapter = tryGetGame(gameId);
-    const carId = data.session.carId ?? "";
-    const trackId = data.session.trackId ?? "";
-    const carName = adapter ? adapter.getCarName(carId) : resolveCarName(carId, gameId);
-    const trackName = adapter ? adapter.getTrackName(trackId) : resolveTrackName(trackId, gameId);
-    const recap = computeRecap({ session: data.session, laps: data.laps, carName, trackName, trackLengthM: data.trackLengthM, allTimeBestSec: data.allTimeBestSec, allTimeBestSectors: data.allTimeBestSectors, sectorStarts: data.sectorStarts });
-    const weatherLapId = recap.bestLapId ?? data.laps[0]?.id;
-    let weather: { kind: number | null; rainPercent: number | null } | null = null;
-    if (weatherLapId != null && (gameId === "f1-2025" || gameId === "iracing" || gameId === "lmu")) {
-      const [lap, source] = await Promise.all([getLapById(weatherLapId), getLapReplaySource(weatherLapId)]);
-      const packet = lap?.telemetry[0];
-      if (packet && source && !lap?.parseError) {
-        const rawCapture = gameId === "iracing" && source.rawFile && !source.rawFile.toLowerCase().endsWith(".ibt") ? await loadRawCaptureIdentity(source.rawFile) : undefined;
-        const values = resolveTelemetryReplay(weatherLapId, source, [packet], ["weather.weather-type", "weather.rain-percent"], rawCapture).envelopes[0]?.values;
-        const number = (id: string) => {
-          const value = values?.find((entry) => entry.semanticId === id);
-          return value?.state === "ok" && typeof value.value === "number" && Number.isFinite(value.value) ? value.value : null;
-        };
-        // F1 and LMU normalize their observed conditions to the six weather categories.
-        const category = values?.find((entry) => entry.semanticId === "weather.weather-type");
-        const kind = (gameId === "f1-2025" || gameId === "lmu") && category?.state === "ok" && typeof category.value === "string" && /^[0-5]$/.test(category.value) ? Number(category.value) : null;
-        const rainPercent = number("weather.rain-percent");
-        if (kind != null || rainPercent != null) weather = { kind, rainPercent };
-      }
-    }
-    recap.weather = weather;
-    return c.json(recap);
+    const result = await loadSessionRecap(id, gameId);
+    return result.ok ? c.json(result.recap) : c.json(result.body, result.status);
+  })
+  .get("/api/sessions/:id/recap/evidence", zValidator("param", IdParamSchema), zValidator("query", GameIdQuerySchema), async (c) => {
+    const { id } = c.req.valid("param");
+    const { gameId } = c.req.valid("query");
+    if (!gameId) return c.json({ error: "gameId is required" }, 400);
+    const result = await loadSessionRecap(id, gameId);
+    if (!result.ok) return c.json(result.body, result.status);
+    const { recap, laps } = result;
+    const weatherLapId = recap.bestLapId ?? laps[0]?.id;
+    const weather = weatherLapId == null ? null : await readLapWeather(weatherLapId, gameId);
+    const starts = recap.sectors ? await getSessionNativeSectorStarts(gameId, laps) : null;
+    const sectorStarts = starts?.length === recap.sectors?.length ? starts : null;
+    return c.json<SessionRecapEvidence>({ weather, sectorStarts });
   })
   .get("/api/sessions/:id/result", zValidator("param", IdParamSchema), zValidator("query", GameIdQuerySchema), async (c) => {
     const { id } = c.req.valid("param");
@@ -159,6 +166,12 @@ export const createSessionRoutes = (
     if (!await setSessionFavorite(id, favorite)) return c.json({ error: "Session not found" }, 404);
     return c.json({ ok: true, sessionId: id, favorite });
   })
+  .patch("/api/sessions/:id/event-boundary", zValidator("param", IdParamSchema), zValidator("json", z.object({ boundary: z.enum(["start", "join"]).nullable() }).strict()), async (c) => {
+    const { id } = c.req.valid("param");
+    const { boundary } = c.req.valid("json");
+    if (!await setSessionEventBoundary(id, boundary)) return c.json({ error: "Session not found" }, 404);
+    return c.json({ ok: true, sessionId: id, boundary });
+  })
   .post("/api/sessions/:id/reprocess", zValidator("param", IdParamSchema), async (c) => {
     const { id } = c.req.valid("param");
     try {
@@ -176,6 +189,9 @@ export const createSessionRoutes = (
       }
       if (error instanceof SessionNotFoundError) {
         return c.json({ error: error.message }, 404);
+      }
+      if (error instanceof SessionRecordingActiveError) {
+        return c.json({ error: error.message }, 409);
       }
       throw error;
     }

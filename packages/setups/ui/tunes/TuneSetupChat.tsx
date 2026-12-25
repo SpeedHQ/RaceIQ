@@ -34,17 +34,21 @@ export function TuneSetupChat({
   sessionId,
   headVersionId,
   extendedContext,
+  keyTerms,
 }: {
   sessionId: number;
   headVersionId: number | null;
   /** Supplemental review detail; server branch evidence remains authoritative. */
   extendedContext?: string | null;
+  keyTerms: (string | null | undefined)[];
 }) {
   const { ChatPanel } = useSetupsHost();
   const queryClient = useQueryClient();
 
   return (
     <ChatPanel
+      kind="experiment"
+      keyTerms={keyTerms.filter((term): term is string => !!term)}
       api={`/api/experiments/${sessionId}/chat`}
       fetchHistory={(gen) => fetchTuneChatHistory(sessionId, gen)}
       historyQueryKey={["experiment-chat-history", sessionId]}

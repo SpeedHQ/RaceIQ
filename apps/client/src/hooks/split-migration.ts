@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { queryKeys } from "@/hooks/query-keys";
-import { useDashboardAuth } from "@/lib/dashboard-auth";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
+import { useDashboardAuth } from "@raceiq/client-platform/rpc/dashboard-auth";
 import { client } from "@/lib/rpc";
 
 export interface SplitMigrationStatus {

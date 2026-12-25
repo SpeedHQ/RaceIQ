@@ -32,5 +32,8 @@ describe("zoom param", () => {
   it("emits zoom only for proximity", () => {
     expect(new URL(buildOverlayUrl("http://x", { widget: "trackmap", unit: "metric", zoom: "proximity" })).searchParams.get("zoom")).toBe("proximity");
     expect(new URL(buildOverlayUrl("http://x", { widget: "trackmap", unit: "metric" })).searchParams.has("zoom")).toBe(false);
+    const zoomed = new URL(buildOverlayUrl("http://x", { widget: "trackmap", unit: "metric", zoom: "proximity", zoomLevel: 3.5 }));
+    expect(parseOverlayConfig(Object.fromEntries(zoomed.searchParams)).zoomLevel).toBe(3.5);
+    expect(parseOverlayConfig({ widget: "trackmap", zoom: "proximity", zoomLevel: "99" }).zoomLevel).toBeUndefined();
   });
 });

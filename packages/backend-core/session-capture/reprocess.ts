@@ -34,6 +34,7 @@ import type { LapDetectorCallbacks } from "@raceiq/game-sdk/lap-detection/types"
 import { cacheDelete } from "../db/telemetry-replay-storage";
 import type { StrategyHistoryUpdatedMessage } from "@raceiq/shared/racing/live/strategy";
 import { detectCaptureLaps } from "./capture-lap-detection";
+import { awaitSessionCaptureClosed } from "./direct-recorder";
 import type { Transaction } from "@libsql/client";
 
 export interface ReprocessResult {
@@ -51,6 +52,13 @@ export class SessionRawFileMissingError extends Error {
         : `Session ${sessionId} has no raw file to reprocess`,
     );
     this.name = "SessionRawFileMissingError";
+  }
+}
+
+export class SessionRecordingActiveError extends Error {
+  constructor(sessionId: number) {
+    super(`Session ${sessionId} is still recording; reprocess after the recording ends`);
+    this.name = "SessionRecordingActiveError";
   }
 }
 
@@ -119,11 +127,17 @@ export interface ReprocessSessionOptions {
   preserveCurrentStrategy?: boolean;
 }
 
+/** Only published chunks are replayable, so an open recording would silently lose its newest laps. */
+async function requireClosedCapture(sessionId: number): Promise<void> {
+  if (!await awaitSessionCaptureClosed(sessionId)) throw new SessionRecordingActiveError(sessionId);
+}
+
 /**
  * Replay a session's raw .bin file through the current lap detector.
  * Updates lap frame indexes and metadata in the DB.
  */
 export async function reprocessSession(sessionId: number, options: ReprocessSessionOptions = {}): Promise<ReprocessResult> {
+  await requireClosedCapture(sessionId);
   const result = await withSessionCaptureMaintenanceLock(() => reprocessSessionUnlocked(sessionId, false, options));
   const row = await readDb.select({ rawFile: sessions.rawFile }).from(sessions).where(eq(sessions.id, sessionId)).get();
   if (!row?.rawFile?.toLowerCase().endsWith(".ibt")) await enqueueSessionCaptureSplit(sessionId);
@@ -132,6 +146,7 @@ export async function reprocessSession(sessionId: number, options: ReprocessSess
 
 /** Reconstruct missing strategy evidence without updating or redetecting stored laps. */
 export async function backfillSessionStrategy(sessionId: number): Promise<ReprocessResult | null> {
+  await requireClosedCapture(sessionId);
   return withSessionCaptureMaintenanceLock(async () => {
     if (!await raceStrategyRuntime().needsBackfill(sessionId)) return null;
     return reprocessSessionUnlocked(sessionId, true);

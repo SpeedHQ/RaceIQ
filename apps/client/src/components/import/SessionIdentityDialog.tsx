@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { useCarsForGame, useTracksForGame } from "../../hooks/catalog-queries";
-import { Button } from "../ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
-import { SearchSelect } from "../ui/SearchSelect";
+import { useCarsForGame, useTracksForGame } from "@raceiq/client-platform/hooks/catalog-queries";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 export interface SessionIdentity {
   carId: string;
   trackId: string;

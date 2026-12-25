@@ -2,7 +2,7 @@ import { cornerInputSummary } from "./driver-inputs";
 import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { bindReportLap } from "../mastra/tools/lap-evidence";
 import { buildLapAnalysisRunOptions } from "./analysis-agent-options";
-import type { GameId } from "@raceiq/shared/games/ids";
+import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { setupContextForLap, type LinkedLapTuneSetup } from "@raceiq/assistant/ai/lap-setup-context";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import type { ResolveLapCorners } from "@raceiq/assistant/mastra/tools/corner-metrics";
@@ -199,10 +199,9 @@ return async function generateLapAnalysis(
     ) {
       const times = await (deps.computeLapSectors ?? computeLapSectors)(
         trackIdentity,
-        lap.gameId as GameId,
         lap.telemetry,
         lap.lapTime,
-        { sectors: track.sectors },
+        { sectors: track.sectors, policy: tryGetServerGame(lap.gameId)?.lapPolicy },
       );
       if (times && times.length >= 3) {
         sectors = {

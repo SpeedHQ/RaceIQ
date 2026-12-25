@@ -15,7 +15,11 @@ interface ResponsivePage {
   seedReadyText?: string;
   requiresSeed?: boolean;
   liveGameId?: GameId;
+  /** Label of the session review tab. Its path must contain `{sessionId}`, filled with a seeded ACC session. */
+  sessionView?: SessionView;
 }
+
+export type SessionView = "Debrief" | "Track" | "Coaching";
 
 const DESKTOP_ONLY = ["desktop"] as const;
 
@@ -25,7 +29,12 @@ export const RESPONSIVE_PAGES: readonly ResponsivePage[] = [
   { name: "fm23-live", path: "/live", liveGameId: "fm-2023" },
   { name: "live-pit", path: "/live/pit", viewports: DESKTOP_ONLY, liveGameId: "fm-2023" },
   { name: "fm23-sessions", path: "/fm23/sessions" },
+  { name: "fm23-sessions-list", path: "/fm23/sessions?view=list" },
+  { name: "lmu-sessions", path: "/lmu/sessions" },
   { name: "fm23-analyse", path: "/fm23/sessions/analyse" },
+  { name: "acc-session-debrief", path: "/acc/sessions/{sessionId}/analyse", sessionView: "Debrief" },
+  { name: "acc-session-track", path: "/acc/sessions/{sessionId}/analyse/track", viewports: DESKTOP_ONLY, sessionView: "Track" },
+  { name: "acc-session-coaching", path: "/acc/sessions/{sessionId}/analyse/coaching", viewports: DESKTOP_ONLY, sessionView: "Coaching" },
   { name: "fm23-compare", path: "/fm23/compare" },
   { name: "fm23-cars", path: "/fm23/cars" },
   { name: "fm23-tracks", path: "/fm23/tracks" },
@@ -33,6 +42,7 @@ export const RESPONSIVE_PAGES: readonly ResponsivePage[] = [
   { name: "fm23-chats", path: "/fm23/chats" },
   { name: "fm23-driver", path: "/fm23/driver" },
   { name: "f125-experiments", path: "/f125/experiments", seedReadyText: "Demo setup experiment" },
+  { name: "overlays-game", path: "/overlays/game" },
   { name: "fm23-setups", path: "/fm23/setups" },
   { name: "acc-setups", path: "/acc/setups" },
   { name: "f125-cars", path: "/f125/cars" },

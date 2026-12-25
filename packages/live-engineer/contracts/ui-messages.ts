@@ -1,10 +1,11 @@
-/** Paraglide messages used by the Live Engineer UI, supplied by the host. Signatures mirror `apps/client/src/paraglide/messages`. */
+/** Paraglide messages used by the Live Engineer UI, supplied by the host. Signatures mirror `packages/client-platform/src/paraglide/messages`. */
 export type ZeroArgMessageKey =
   | "common_cancel"
   | "common_disabled"
   | "common_enabled"
   | "label_language"
   | "label_live_engineer"
+  | "label_games"
   | "label_radio"
   | "label_retry"
   | "live_engineer_package_description"
@@ -66,6 +67,14 @@ export type ZeroArgMessageKey =
   | "settings_radio_desc"
   | "settings_radio_race_engineer"
   | "settings_radio_race_engineer_desc"
+  | "settings_radio_flag_sectors_all"
+  | "settings_radio_flag_sectors_current"
+  | "settings_radio_flag_sectors_desc"
+  | "settings_radio_flag_sectors_next"
+  | "settings_radio_flags"
+  | "settings_radio_flags_desc"
+  | "settings_radio_experiment_laps"
+  | "settings_radio_experiment_laps_desc"
   | "settings_radio_save_failed"
   | "settings_radio_spotter"
   | "settings_radio_spotter_desc"

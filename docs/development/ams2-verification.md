@@ -9,16 +9,16 @@ unchanged by the fixture organization work.
 From the repository root:
 
 ```powershell
-bun run --filter '@raceiq/game-ams2' test:integration
-bun run --filter '@raceiq/game-ams2' test:e2e:recordings
+bun run --filter '@raceiq/game-ams2-tests' test:integration
+bun run --filter '@raceiq/game-ams2-tests' test:recording
 bun run --filter '@raceiq/telemetry-processor' test:unit
-bun test apps/backend/test/lap-analysis/lap-export-zip.test.ts --timeout 60000
+bun test apps/backend/test/integration/lap-analysis/lap-export-zip.test.ts --timeout 60000
 bun run typecheck
 ```
 
 The two AMS2 suites use temporary isolated data directories. They do not open
 the driver's real session database. The package E2E command is also included
-in the root `bun run test:e2e:recordings` task. Browser Playwright coverage is
+in the root `bun run test:recording` task. Browser Playwright coverage is
 separate and has not been added for AMS2 yet.
 
 ## Existing automated evidence
@@ -37,7 +37,7 @@ separate and has not been added for AMS2 yet.
 | Portable parsing | Shared processor tests replay Time Trial and pit-stop race captures using the same AMS2 parser and lap policy as the host adapter. | Raw-import stale transition filtering is still distinct from the live source guard. |
 
 Fixtures and provenance: [AMS2 fixture notes](../../packages/test-fixtures/artifacts/sessions/ams2-fixtures.md).
-Tests: `packages/game-ams2/test/e2e/recordings.test.ts`.
+Tests: `packages/game-ams2/test/recording/recordings.test.ts`.
 Raw capture setup: [AMS2 dump recording](ams2-dump-recording.md).
 
 ## Real-game observations already supplied

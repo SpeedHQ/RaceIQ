@@ -5,13 +5,14 @@ import type { Tooltip as BaseTooltip } from "@base-ui/react/tooltip";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import type { CarModelEnrichment } from "@raceiq/scene-3d/model-types";
-import type { TrackBoundaries, Point } from "@raceiq/tracks-catalogue/contracts";
+import type { TrackBoundaries, Point } from "@raceiq/shared/racing/tracks/track-info";
 import type { LapRacingLineComparison, PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
-import type { OpponentLapReference, OpponentSemanticLapTelemetry, ReplayMessages, ReplayPanelLayout, SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
+import type { OpponentLapReference, OpponentSemanticLapTelemetry, ReplayMessages, SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
+import type { ReplayPanelLayout } from "@raceiq/shared/platform/runtime/display-settings";
 type OpponentReference = Extract<OpponentLapReference, { kind: "opponent" }>;
 
 export type TrackMapBoundaries = TrackBoundaries & { centerLine: Point[]; raceLine?: Point[] | null; generatedRaceLine?: Point[] | null; raceLineSource?: "game" | "generated" | null; additionalSections?: { leftEdge: Point[]; rightEdge: Point[] }[]; vertexHeightsM?: number[] | null };
-export type { Point } from "@raceiq/tracks-catalogue/contracts";
+
 export interface ReplayLineSpread { fracs: number[]; spreadM: number[]; consistencyScore: number; overallSpreadM: number; lapCount: number }
 export interface ReplayUnits { speed: (value: number) => number; speedLabel: string; distance: (metres: number) => number; distanceLabel: string; temp: (value: number) => number; tempLabel: string; temperatureUnit: "C" | "F" }
 export interface ReplayModelResources {
@@ -39,6 +40,7 @@ export interface ReplayComparisonAiProps {
   headerTarget?: HTMLDivElement | null;
   segments?: { name: string; startFrac: number; endFrac: number }[];
   onJumpToFrac?: (fraction: number) => void;
+  keyTerms?: string[];
 }
 export type ReplayButtonProps = BaseButton.Props & { variant?: "plain" | "app-outline" | "app-ghost"; size?: "content" | "icon-xs" };
 export type ReplayTabsProps = Omit<BaseTabs.Root.Props, "value" | "defaultValue" | "onValueChange"> & {

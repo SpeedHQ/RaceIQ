@@ -1,9 +1,80 @@
-import { laps, experiments, experimentVersions, experimentActions } from "./schema";
+import { laps, experiments, experimentRuns, experimentVersions, experimentActions } from "./schema";
 import { setSessionHead } from "./experiment-queries";
 import { DEFAULT_EXPERIMENT_FOCUS, type ExperimentFocus, versionKindForFocus, type VersionKind } from "@raceiq/shared/racing/experiments/focus";
-import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { sep } from "node:path";
+import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { db, readDb } from "./index"
 import { withDatabaseWrite } from "./write-coordination";
+
+const { setupContent: _setupContent, ...versionColumns } = getTableColumns(experimentVersions);
+
+/** Bytes of a setup file inside the game's Setups folder; null when it cannot be read from there. */
+function readSetupCopy(gameId: string, setupPath: string): { setupContent: Buffer; setupSha256: string } | null {
+  if (!/\.(json|carsetup)$/i.test(setupPath)) return null;
+  const bases = tryGetServerGame(gameId)?.getSetupsDirCandidates?.(process.env.RACEIQ_SETUP_HOME ?? homedir()) ?? [];
+  try {
+    const realPath = realpathSync(setupPath);
+    if (!bases.some((base) => existsSync(base) && realPath.startsWith(realpathSync(base) + sep))) return null;
+    const setupContent = readFileSync(realPath);
+    if (setupContent.length === 0) return null;
+    return { setupContent, setupSha256: createHash("sha256").update(setupContent).digest("hex") };
+  } catch {
+    return null;
+  }
+}
+
+async function setupCopyFor(data: { experimentId: number; setupPath?: string | null }) {
+  if (!data.setupPath) return null;
+  const experiment = await readDb.select({ gameId: experiments.gameId }).from(experiments)
+    .where(eq(experiments.id, data.experimentId)).get();
+  return experiment ? readSetupCopy(experiment.gameId, data.setupPath) : null;
+}
+
+/** Creation times are stored in whole seconds. */
+const CREATED_AT_PRECISION_MS = 1000;
+
+/** The file may have been saved over since the version was created; then its bytes are not the original. */
+function isUnchangedSince(setupPath: string, createdAt: string): boolean {
+  const stat = statSync(setupPath, { throwIfNoEntry: false });
+  return !!stat && stat.mtimeMs < Date.parse(`${createdAt.replace(" ", "T")}Z`) + CREATED_AT_PRECISION_MS;
+}
+
+/** Copies setup files that have not changed since their version was created into versions without a copy. Never replaces a copy. */
+export async function backfillSetupCopies(): Promise<number> {
+  const rows = await readDb.select({ id: experimentVersions.id, setupPath: experimentVersions.setupPath, gameId: experiments.gameId, createdAt: experimentVersions.createdAt })
+    .from(experimentVersions)
+    .innerJoin(experiments, eq(experiments.id, experimentVersions.experimentId))
+    .where(and(isNotNull(experimentVersions.setupPath), isNull(experimentVersions.setupContent)))
+    .all();
+  let copied = 0;
+  for (const row of rows) {
+    const copy = isUnchangedSince(row.setupPath!, row.createdAt) ? readSetupCopy(row.gameId, row.setupPath!) : null;
+    if (!copy) continue;
+    const result = await withDatabaseWrite(() => db.update(experimentVersions).set(copy)
+      .where(and(eq(experimentVersions.id, row.id), isNull(experimentVersions.setupContent))).run());
+    copied += result.rowsAffected;
+  }
+  return copied;
+}
+
+export async function getExperimentVersionSetupCopy(id: number): Promise<Buffer | null> {
+  const row = await readDb.select({ setupContent: experimentVersions.setupContent })
+    .from(experimentVersions).where(eq(experimentVersions.id, id)).get();
+  return row?.setupContent ? Buffer.from(row.setupContent) : null;
+}
+
+/** Point a version at a restored file holding its stored copy. */
+export async function setExperimentVersionSetupPath(id: number, setupPath: string): Promise<void> {
+  await withDatabaseWrite(() => db.transaction(async (tx) => {
+    await tx.update(experimentVersions).set({ setupPath }).where(eq(experimentVersions.id, id)).run();
+    await tx.update(experimentRuns).set({ revision: sql`${experimentRuns.revision} + 1` })
+      .where(and(eq(experimentRuns.versionId, id), ne(experimentRuns.state, "ended"))).run();
+  }));
+}
 
 interface CreateExperimentVersionData {
   experimentId: number;
@@ -38,9 +109,11 @@ export async function createExperimentVersion(data: CreateExperimentVersionData)
     kind = versionKindForFocus((parent?.focus as ExperimentFocus | undefined) ?? DEFAULT_EXPERIMENT_FOCUS);
   }
 
+  const copy = await setupCopyFor(data);
   const result = await withDatabaseWrite(() => db
     .insert(experimentVersions)
     .values({
+      ...copy,
       kind,
       experimentId: data.experimentId,
       version: data.version,
@@ -64,6 +137,7 @@ export async function createExperimentVersionAndSetHead(
   expectedHeadVersionId: number | null,
   action?: { kind: string; inversePayload: unknown },
 ): Promise<number | null> {
+  const copy = await setupCopyFor(data);
   try {
     return await withDatabaseWrite(() => db.transaction(async (tx) => {
       const current = await tx.select({ headVersionId: experiments.headVersionId, focus: experiments.focus })
@@ -71,7 +145,7 @@ export async function createExperimentVersionAndSetHead(
       if (!current || current.headVersionId !== expectedHeadVersionId) throw new Error("stale-experiment-head");
       const kind = data.kind ?? versionKindForFocus((current.focus as ExperimentFocus | undefined) ?? DEFAULT_EXPERIMENT_FOCUS);
       const inserted = await tx.insert(experimentVersions).values({
-        kind, experimentId: data.experimentId, version: data.version, label: data.label,
+        ...copy, kind, experimentId: data.experimentId, version: data.version, label: data.label,
         setupPath: data.setupPath ?? null, parentVersionId: data.parentVersionId ?? null,
         appliedChanges: data.appliedChanges ?? null, driverComment: data.driverComment ?? null,
         notes: data.notes ?? null, engine: data.engine ?? null, setupSnapshot: data.setupSnapshot ?? null,
@@ -109,7 +183,7 @@ export async function createExperimentVersionAndSetHead(
 export async function listExperimentVersions(sessionId: number, opts: { includeDeleted?: boolean } = {}) {
   const conds = [eq(experimentVersions.experimentId, sessionId)];
   if (!opts.includeDeleted) conds.push(ne(experimentVersions.status, "deleted"));
-  return await readDb.select()
+  return await readDb.select(versionColumns)
     .from(experimentVersions)
     .where(and(...conds))
     .orderBy(asc(experimentVersions.version), asc(experimentVersions.id))
@@ -259,7 +333,7 @@ export async function restoreTestSubtree(sessionId: number, versionId: number): 
 }
 
 export async function getExperimentVersion(id: number) {
-  return (await readDb.select().from(experimentVersions).where(eq(experimentVersions.id, id)).get()) ?? null;
+  return (await readDb.select(versionColumns).from(experimentVersions).where(eq(experimentVersions.id, id)).get()) ?? null;
 }
 
 /**
@@ -338,7 +412,7 @@ export async function setExperimentVersionNotesGuarded(
  *  by the setup-engineer agent's note tool, which reasons in version numbers
  *  (never internal test ids). Null when no such version exists. */
 export async function getExperimentVersionsByLabel(sessionId: number, version: number) {
-  return await readDb.select()
+  return await readDb.select(versionColumns)
     .from(experimentVersions)
     .where(and(eq(experimentVersions.experimentId, sessionId), eq(experimentVersions.version, version)))
     .get();

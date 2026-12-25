@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { submitStaleSessionReprocess } from "@/lib/reprocess-state";
 import { client } from "@/lib/rpc";
-import { invalidateDashboardQueries } from "@/hooks/dashboard";
-import { m } from "@/paraglide/messages";
-import { telemetryStore, useTelemetryStore } from "@/stores/telemetry";
-import { Button } from "./ui/button";
+import { invalidateDashboardQueries } from "@raceiq/client-platform/hooks/dashboard";
+import { m } from "@raceiq/client-platform/messages";
+import { telemetryStore, useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { Button } from "@raceiq/client-ui/button";
 
 function LapDetectorStatus() {
   const stale = useTelemetryStore((state) => state.staleLapDetection);

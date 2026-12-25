@@ -10,6 +10,7 @@ import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { IS_COMPILED, ROOT_DIR, USER_DATA_DIR } from "@raceiq/runtime-config/paths";
 import { udpListener } from "../../runtime/udp-listener";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { getRunningGame } from "@raceiq/backend-core/games/running-game";
 import { getCurrentDetectedGame } from "@raceiq/backend-core/games/packet-dispatch";
 import { loadSettings } from "@raceiq/runtime-config/settings";
@@ -57,6 +58,7 @@ const ClientLogSchema = z.object({
   scope: z.string().max(64),
   message: z.string().max(4000),
   occurredAtMs: z.number().int().min(0).max(8_640_000_000_000_000),
+  source: z.string().max(1000).optional(),
   detail: z.unknown().optional(),
 });
 
@@ -268,6 +270,12 @@ function probeWindowsHardware(): HardwareInfo {
   };
 }
 
+/** Detects the game from the UDP packets being parsed, then falls back to the process list. */
+function findDetectedGame() {
+  const udpGameId = udpListener.gameId;
+  return getCurrentDetectedGame() ?? (udpGameId ? getServerGame(udpGameId) : null) ?? getRunningGame();
+}
+
 export const diagnosticsRoutes = new Hono()
   /**
    * POST /api/client-log — sink for browser-side errors.
@@ -277,9 +285,9 @@ export const diagnosticsRoutes = new Hono()
    * The client posts here so user-reported chat failures are in `logs.txt`.
    */
   .post("/api/client-log", zValidator("json", ClientLogSchema), async (c) => {
-    const { level, scope, message, detail, occurredAtMs } = c.req.valid("json");
+    const { level, scope, message, detail, occurredAtMs, source } = c.req.valid("json");
     if (scope === "console" && message.startsWith("[vite]")) return c.json({ ok: true });
-    const record = { clientOccurredAt: new Date(occurredAtMs).toISOString(), clientScope: scope, clientDetail: detail };
+    const record = { clientOccurredAt: new Date(occurredAtMs).toISOString(), clientScope: scope, clientSource: source, clientDetail: detail };
     const line = `[Client/${scope}] ${message}`;
     log[level](record, line);
     return c.json({ ok: true });
@@ -288,11 +296,7 @@ export const diagnosticsRoutes = new Hono()
     let logs = "";
 
     const session = lapDetector.session;
-    // Detect game from actual UDP packets being parsed, then fall back to process list
-    let runningGame = getCurrentDetectedGame();
-    if (!runningGame) {
-      runningGame = getRunningGame();
-    }
+    const runningGame = findDetectedGame();
     const settings = loadSettings();
 
     // Browser details from query parameters

@@ -1,9 +1,8 @@
 import type { UIMessage } from "ai";
 import { toPng } from "html-to-image";
-import { Sparkles } from "lucide-react";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { ChatPanel } from "../ai-chat/ChatPanel";
-import { Button, PanelSectionHeader, useSettings } from "../host-components";
+import { Button, useSettings } from "../host-components";
 import { type ChatStreamError, type ChatStreamStatus, readChatStream } from "./chat-stream";
 import { resolveCssColor } from "@raceiq/scene-3d/rendering/css-values";
 
@@ -98,7 +97,6 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
   const [chatRemountKey, setChatRemountKey] = useState(0);
   const [analysisOpen, setAnalysisOpen] = useState(false);
   const [modalTab, setModalTab] = useState("analysis");
-  const [analysisCollapsed, setAnalysisCollapsed] = useState(false);
   const [analysisDeleting, setAnalysisDeleting] = useState(false);
   const [reportOutdated, setReportOutdated] = useState(false);
   const [reportStaleReason, setReportStaleReason] = useState<AnalysisStaleReason | undefined>(undefined);
@@ -418,117 +416,48 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
     }
   }, [analysisDeleting, lapId, loading, onHighlightsChange]);
 
+  const loadingLabel = analyseTool
+    ? `${m.aipanel_using_tool()} ${analyseTool}`
+    : analyseStatus === "generating"
+      ? m.aipanel_generating_analysis()
+      : analyseStatus === "thinking"
+        ? m.aipanel_thinking()
+        : m.aipanel_preparing_model();
+
   return (
     <div className="flex flex-col flex-1 min-h-0">
-      {/* Analysis area. Once the chat is mounted below it this shrinks to its
-          content — otherwise two flex-1 siblings would split the panel 50/50
-          and the collapsed row would sit on top of a tall empty box. */}
-      <div className="flex max-h-[50%] shrink-0 flex-col gap-2.5 overflow-y-auto px-3 py-3">
-        {analysis && !loading && <PanelSectionHeader title={m.ai_chat_lap_analysis()} collapsed={analysisCollapsed} onToggle={() => setAnalysisCollapsed((collapsed) => !collapsed)} />}
-        <div className={analysisCollapsed ? "hidden" : "contents"}>
-          {codexAvailable && !loading && (
-            <Button type="button" variant="app-outline" size="app-md" onClick={runCodex} disabled={analysisDeleting}>
-              {m.aipanel_analyse_with_codex()}
-            </Button>
+      <div className="max-h-[50%] shrink-0 overflow-y-auto bg-app-surface px-3 py-2">
+        {codexAvailable && !loading && (
+          <Button type="button" variant="app-outline" size="app-sm" onClick={runCodex} disabled={analysisDeleting}>{m.aipanel_analyse_with_codex()}</Button>
+        )}
+        <AnalysisResultCard
+          title={!aiConfigured ? m.label_ai_not_set_up() : loading ? m.ai_chat_lap_analysis() : m.aipanel_no_analysis()}
+          dotClass="bg-app-accent"
+          hasResult={!!analysis && !loading}
+          loading={loading}
+          error={loading ? null : error}
+          runLabel={aiConfigured ? m.aipanel_analyse_lap() : m.aipanel_set_up_ai()}
+          loadingLabel={loadingLabel}
+          retryLabel={m.label_retry()}
+          onRun={() => runAnalysis(false)}
+          onRetry={() => lastProvider.current === "codex" ? runCodex() : runAnalysis(false)}
+          onRegenerate={codexReport && !codexAvailable ? undefined : regenerateAnalysis}
+          onDelete={() => void deleteAnalysis()}
+          deleteLabel={m.label_clear()}
+          actionsDisabled={analysisDeleting}
+        >
+          {analysis && reportOutdated && <OutdatedReportNotice reason={reportStaleReason} onRegenerate={regenerateAnalysis} disabled={loading || analysisDeleting || (codexReport && !codexAvailable)} className="mb-1.5" />}
+          {analysis && (
+            <AnalysisSummaryRow
+              title={codexReport ? "Codex" : undefined}
+              detail={`${analysis.corners?.length ?? 0} corners · ${analysis.coaching?.length ?? 0} tips · ${analysis.setup?.length ?? 0} setup`}
+              onView={() => {
+                setModalTab("analysis");
+                setAnalysisOpen(true);
+              }}
+            />
           )}
-          {/* No default AI provider configured */}
-          {!aiConfigured && !analysis && !loading && !error && (
-            <div className="flex flex-col items-center justify-center py-12 gap-3 text-center">
-              <Sparkles className="size-5 text-app-text-dim" />
-              <div>
-                <p className="text-app-compact text-app-text-secondary font-medium">{m.label_ai_not_set_up()}</p>
-                <p className="text-app-caption text-app-text-muted mt-0.5">{m.aipanel_add_api_key()}</p>
-              </div>
-              <Button type="button" variant="ai-action" size="app-md" onClick={configureAi}>
-                {m.aipanel_set_up_ai()}
-              </Button>
-            </div>
-          )}
-
-          {/* Loading state */}
-          {loading && (
-            <div className="flex flex-col items-center py-10 gap-4">
-              <div className="relative">
-                <div className="size-10 border-2 border-app-border-input rounded-full" />
-                <div className="absolute inset-0 size-10 border-2 border-transparent border-t-ai-accent rounded-full animate-spin" />
-                <Sparkles className="absolute inset-0 m-auto size-4 text-ai-accent/60" />
-              </div>
-              <div className="text-center">
-                <p className="text-app-compact text-app-text-secondary font-medium">
-                  {analyseTool
-                    ? `${m.aipanel_using_tool()} ${analyseTool}`
-                    : analyseStatus === "generating"
-                      ? m.aipanel_generating_analysis()
-                      : analyseStatus === "thinking"
-                        ? m.aipanel_thinking()
-                        : m.aipanel_preparing_model()}
-                </p>
-                <p className="text-app-caption text-app-text-dim mt-1">{analyseStatus === "generating" ? m.aipanel_streaming_tokens() : m.aipanel_reviewing_data()}</p>
-                {!analyseStatus && <p className="text-app-micro text-app-text-dim mt-0.5">{m.aipanel_may_take()}</p>}
-              </div>
-              <div className="flex gap-1">
-                <div className="size-1 rounded-full bg-ai-accent animate-pulse" />
-                <div className="size-1 rounded-full bg-ai-accent animate-pulse [animation-delay:200ms]" />
-                <div className="size-1 rounded-full bg-ai-accent animate-pulse [animation-delay:400ms]" />
-              </div>
-            </div>
-          )}
-
-          {/* Empty state — after clear */}
-          {aiConfigured && !analysis && !loading && !error && (
-            <div className="flex flex-col items-center justify-center py-12 gap-3">
-              <Sparkles className="size-5 text-ai-accent" />
-              <p className="text-app-compact text-app-text-muted">{m.aipanel_no_analysis()}</p>
-              <Button type="button" variant="app-primary" size="app-md" onClick={() => runAnalysis(false)}>
-                <Sparkles data-icon="inline-start" />
-                {m.aipanel_analyse_lap()}
-              </Button>
-            </div>
-          )}
-
-          {/* Error state */}
-          {error && !loading && (
-            <div className="flex justify-start">
-              <div className="rounded-lg px-2.5 py-2 bg-status-danger/10 border border-status-danger/20">
-                <p className="text-app-compact text-status-danger">{error}</p>
-                <Button variant="app-outline" size="app-sm" onClick={() => lastProvider.current === "codex" ? runCodex() : void fetchAnalysis(false)} className="mt-1">
-                  {m.label_retry()}
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {/* Analysis collapses to a summary row; the full breakdown opens in a
-            modal. Both pieces are the shared components the compare panel
-            uses, so the two pages stay in lockstep. */}
-          {analysis && !loading && (
-            <AnalysisResultCard
-              title={trackName || m.ai_chat_lap_analysis()}
-              dotClass="bg-app-accent"
-              hasResult
-              loading={false}
-              error={null}
-              runLabel={m.aipanel_analyse_lap()}
-              loadingLabel={m.common_loading()}
-              retryLabel={m.label_retry()}
-              onRun={() => runAnalysis(false)}
-              onRetry={() => runAnalysis(false)}
-              onRegenerate={codexReport && !codexAvailable ? undefined : regenerateAnalysis}
-              onDelete={() => void deleteAnalysis()}
-              deleteLabel={m.label_clear()}
-              actionsDisabled={analysisDeleting}
-            >
-              {reportOutdated && <OutdatedReportNotice reason={reportStaleReason} onRegenerate={regenerateAnalysis} disabled={loading || analysisDeleting || (codexReport && !codexAvailable)} className="mb-1.5" />}
-              <AnalysisSummaryRow
-                title={codexReport ? "Codex" : undefined}
-                detail={`${analysis.corners?.length ?? 0} corners · ${analysis.coaching?.length ?? 0} tips · ${analysis.setup?.length ?? 0} setup`}
-                onView={() => {
-                  setModalTab("analysis");
-                  setAnalysisOpen(true);
-                }}
-              />
-            </AnalysisResultCard>
-          )}
+        </AnalysisResultCard>
 
           {analysis && !loading && analysisOpen && (
             <AnalysisModalShell
@@ -570,12 +499,13 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
               )}
             </AnalysisModalShell>
           )}
-        </div>
       </div>
 
       {(chatConfigured || aiConfigured) && (
         <div className="flex-1 min-h-0 flex flex-col border-t border-app-border">
           <ChatPanel
+            kind="lap"
+            keyTerms={[trackName, carName, ...cornerFracs.map((corner) => corner.name), ...(segments ?? []).map((segment) => segment.name)].filter((name): name is string => !!name)}
             key={`${lapId}:${chatRemountKey}`}
             api={`/api/laps/${lapId}/chat`}
             clearChatApi={`/api/laps/${lapId}/chat?keepAnalysis=true`}

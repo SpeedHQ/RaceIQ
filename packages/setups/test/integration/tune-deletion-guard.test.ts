@@ -2,7 +2,7 @@ import { describe, test, expect, afterEach } from "bun:test";
 import { eq } from "drizzle-orm";
 import { db } from "@raceiq/db";
 import { laps, sessions, tuneAssignments, tunes } from "@raceiq/db/schema";
-import { tuneResourceRoutes } from "../../server/tunes/resource-routes";
+import { createTuneResourceRoutes } from "../../server/tunes/resource-routes";
 
 const tuneIds: number[] = [];
 const sessionIds: number[] = [];
@@ -26,6 +26,8 @@ afterEach(async () => {
   sessionIds.length = 0;
   tuneIds.length = 0;
 });
+
+const tuneResourceRoutes = createTuneResourceRoutes({ getSetupsBaseDir: async () => null });
 
 describe("tune deletion guard API", () => {
   test.each(["fm-2023", "acc", "ac-evo"])("%s: refuses linked deletion without explicit confirmation and returns full usage", async (gameId) => {

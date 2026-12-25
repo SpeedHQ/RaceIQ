@@ -36,44 +36,54 @@
     {
       "number": 6,
       "name": "Ferradura",
-      "direction": "right"
+      "direction": "right",
+      "group": "Ferradura"
     },
     {
       "number": 7,
+      "name": "",
+      "direction": "right",
+      "group": "Ferradura"
+    },
+    {
+      "number": 8,
       "name": "Laranja",
       "direction": "right"
     },
     {
-      "number": 8,
+      "number": 9,
       "name": "Pinheirinho",
       "direction": "left"
     },
     {
-      "number": 9,
+      "number": 10,
       "name": "Bico de Pato",
       "direction": "right"
     },
     {
-      "number": 10,
+      "number": 11,
       "name": "Mergulho",
       "direction": "left"
     },
     {
-      "number": 11,
-      "name": "Juncão",
-      "direction": "left"
-    },
-    {
       "number": 12,
-      "name": "",
+      "name": "Junção",
       "direction": "left"
     },
     {
       "number": 13,
-      "covers": [
-        14,
-        15
-      ],
+      "name": "Subida dos Boxes",
+      "direction": "left",
+      "group": "Subida dos Boxes"
+    },
+    {
+      "number": 14,
+      "name": "",
+      "direction": "left",
+      "group": "Subida dos Boxes"
+    },
+    {
+      "number": 15,
       "name": "Arquibancadas",
       "direction": "left"
     }

@@ -52,7 +52,7 @@ Store the tyre compound of each lap and return it from `GET /api/tracks/:trackId
 
 ## Verification
 
-- `apps/backend/test/lap-analysis/persist-lap-metrics.test.ts`: B1, B2 and the edge cases for `deriveTyreCompound`.
-- `apps/backend/test/tracks/track-lap-tyre-compound.test.ts`: real database and route for B3, B4, B5.
+- `apps/backend/test/unit/lap-analysis/persist-lap-metrics.test.ts`: B1, B2 and the edge cases for `deriveTyreCompound`.
+- `apps/backend/test/integration/tracks/track-lap-tyre-compound.test.ts`: real database and route for B3, B4, B5.
 - Browser E2E is owned by the [UI plan](track-laps-pace-ui-plan.md#verification): scenario E5 reads the real `all-laps` response of the seeded server.
 - `bun run typecheck`, `bun run lint`.

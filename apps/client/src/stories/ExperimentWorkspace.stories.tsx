@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { ExperimentWorkspace } from "@raceiq/setups/ui";
-import { DEFAULT_DISPLAY_SETTINGS } from "../stores/telemetry";
+import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 import type { Experiment, ExperimentLapMetric, ExperimentVersion } from "@/hooks/experiments";
 import { fakeSessionLaps } from "./fakeData";
 
@@ -156,5 +156,5 @@ const meta: Meta<typeof ExperimentWorkspace> = {
 export default meta;
 type Story = StoryObj<typeof ExperimentWorkspace>;
 export const Default: Story = {
-  args: { gameId: "acc", experimentId: sessionId, manageActivation: false },
+  args: { gameId: "acc", experimentId: sessionId },
 };

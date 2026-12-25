@@ -120,9 +120,9 @@ export async function getDashboardSessionRecap(id: number, gameId: GameId): Prom
       sectorStarts: captureEvidenceCurrent && session.sector_status === "available" ? parseJson<number[]>(session.source_sector_starts_json) : null,
     });
     const conditions = captureEvidenceCurrent && session.weather_status === "available"
-      ? parseJson<{ rainIntensity?: number }>(session.weather_conditions_json) : null;
+      ? parseJson<{ rainIntensity?: number; weatherKind?: number | null }>(session.weather_conditions_json) : null;
     if (conditions) recap.weather = {
-      kind: null,
+      kind: conditions.weatherKind ?? null,
       rainPercent: typeof conditions.rainIntensity === "number" ? conditions.rainIntensity * 100 : null,
     };
     await tx.commit();

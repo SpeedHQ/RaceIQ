@@ -2,9 +2,9 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { CornerTargetsPanel, GripEnvelopePanel, ReplayProvider } from "@raceiq/lap-replay/ui";
 import type { ReplayHost } from "@raceiq/lap-replay/contracts";
 import type { LapRacingLineComparison, PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { m } from "@/paraglide/messages";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@raceiq/client-ui/tooltip";
+import { m } from "@raceiq/client-platform/messages";
 import { computingLine, insufficientLine, readyLap, readyLine, segmentLabel, unavailableLine } from "./racing-line-fixtures";
 
 function hostFor(line: PersonalRacingLine | undefined, lap: LapRacingLineComparison | undefined, isError = false): ReplayHost {

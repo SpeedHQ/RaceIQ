@@ -17,9 +17,6 @@ import {
   type FmMetaResult,
 } from "../fm-scene/venue";
 import type { SceneDecoder } from "./scene-decoder";
-import { ALIGNED_LAP_SET_JOB, alignedLapSetDecoder } from "../aligned-lap-set-decoder";
-import { SEMANTIC_REPLAY_JOB, semanticReplayDecoder } from "../semantic-replay-decoder";
-import { RACING_LINE_JOB, racingLineDecoder } from "../racing-line-decoder";
 
 interface FmSceneDecoders {
   "fm-venue-manifest": SceneDecoder<FmManifestInput, AssetManifestRibbon>;
@@ -29,7 +26,7 @@ interface FmSceneDecoders {
   "fm-texture": SceneDecoder<FmTextureInput, FmTextureResult | { missing: true }>;
 }
 
-/** Every decoder a pool worker can run. A game adds its decoders here. */
+/** Every scene decoder a pool worker can run. A game adds its decoders here. */
 export const sceneDecoders = {
   "evo-asset": evoAssetDecoder,
   "evo-ground-tile": evoGroundTileDecoder,
@@ -42,9 +39,6 @@ export const sceneDecoders = {
     "fm-base-tile": fmBaseTileDecoder,
     "fm-texture": fmTextureDecoder,
   } satisfies FmSceneDecoders),
-  [ALIGNED_LAP_SET_JOB]: alignedLapSetDecoder,
-  [SEMANTIC_REPLAY_JOB]: semanticReplayDecoder,
-  [RACING_LINE_JOB]: racingLineDecoder,
 };
 
 export type SceneDecoders = typeof sceneDecoders;

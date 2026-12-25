@@ -1,13 +1,14 @@
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { LiveRiskLevel } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { MutableRefObject, RefObject } from "react";
 import { pointForLiveTrackSample, type LiveTrackSample } from "./live-track-sample";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 
-import { drawPitLines, type PitLine } from "@/lib/canvas/draw-track";
-import { advanceHeading, headingUpRotation, trackWindowTransform, type HeadingState } from "@raceiq/overlays/track-map";
-import type { TrackMapZoom } from "@raceiq/overlays/contracts";
+import { drawPitLines } from "@raceiq/client-platform/canvas/draw-track";
+import type { PitLine } from "@raceiq/shared/racing/tracks/track-info";
+import { advanceHeading, headingUpRotation, proximityRadiusM, trackWindowTransform, type HeadingState } from "@raceiq/overlays/track-map";
+import { DEFAULT_TRACK_MAP_ZOOM_LEVEL, type TrackMapZoom } from "@raceiq/overlays/contracts";
 export interface Point {
   x: number;
   z: number;
@@ -155,8 +156,8 @@ function resolvePlayerProjection(
   return { point, proximity, rotation: heading === null ? 0 : headingUpRotation(heading) };
 }
 
-function createCanvasTransform(bounds: TrackBounds, w: number, h: number, rotation: number, proximity: Point | null): ToCanvas {
-  const { scale, offsetX, offsetZ } = trackWindowTransform(bounds, w, h, 20, proximity);
+function createCanvasTransform(bounds: TrackBounds, w: number, h: number, rotation: number, proximity: Point | null, zoomLevel: number): ToCanvas {
+  const { scale, offsetX, offsetZ } = trackWindowTransform(bounds, w, h, 20, proximity && { center: proximity, radiusM: proximityRadiusM(zoomLevel) });
   const cos = Math.cos(rotation);
   const sin = Math.sin(rotation);
   // Transform world-space to canvas pixels. Coords normalized server-side.
@@ -195,7 +196,9 @@ function resolveBoundaryEdges(boundaries: TrackBoundaryData | null): BoundaryEdg
   return leftEdge && leftEdge.length > 2 && rightEdge && rightEdge.length > 2 ? { leftEdge, rightEdge } : null;
 }
 
-function drawBoundaryEdges(ctx: CanvasRenderingContext2D, edges: BoundaryEdges, toCanvas: ToCanvas): void {
+function drawBoundaryEdges(ctx: CanvasRenderingContext2D, edges: BoundaryEdges, toCanvas: ToCanvas, zoom: TrackMapZoom): void {
+  // The zoomed map has no panel behind it, so its road must stand out against the game picture.
+  const zoomed = zoom === "proximity";
   ctx.beginPath();
   const [lx0, ly0] = toCanvas(edges.leftEdge[0].x, edges.leftEdge[0].z);
   ctx.moveTo(lx0, ly0);
@@ -208,11 +211,11 @@ function drawBoundaryEdges(ctx: CanvasRenderingContext2D, edges: BoundaryEdges, 
     ctx.lineTo(rx, ry);
   }
   ctx.closePath();
-  ctx.fillStyle = "color-mix(in srgb, var(--track-surface) 25%, transparent)";
+  ctx.fillStyle = `color-mix(in srgb, var(--track-surface) ${zoomed ? 85 : 25}%, transparent)`;
   ctx.fill();
 
-  ctx.strokeStyle = "color-mix(in srgb, var(--track-edge) 35%, transparent)";
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = zoomed ? "var(--app-text)" : "color-mix(in srgb, var(--track-edge) 35%, transparent)";
+  ctx.lineWidth = zoomed ? 2 : 1;
   strokeBoundaryEdge(ctx, edges.leftEdge, lx0, ly0, toCanvas);
   const [rx0, ry0] = toCanvas(edges.rightEdge[0].x, edges.rightEdge[0].z);
   strokeBoundaryEdge(ctx, edges.rightEdge, rx0, ry0, toCanvas);
@@ -398,6 +401,7 @@ export function drawLiveTrack({
   lapDistRef,
   headingRef,
   zoom = "full",
+  zoomLevel = DEFAULT_TRACK_MAP_ZOOM_LEVEL,
 }: {
   canvasRef: RefObject<HTMLCanvasElement | null>;
   sample: LiveTrackSample | null;
@@ -413,6 +417,7 @@ export function drawLiveTrack({
   lapDistRef: MutableRefObject<{ startDist: number; totalDist: number; lastLap: number }>;
   headingRef: MutableRefObject<HeadingState>;
   zoom?: TrackMapZoom;
+  zoomLevel?: number;
 }) {
   const prepared = prepareCanvas(canvasRef);
   if (!prepared) return;
@@ -441,13 +446,13 @@ export function drawLiveTrack({
     sample, displayOutline, isLiveTrace, isRecorded, hasGameCoordinates,
     deadReckonedPosRef, lapDistRef, headingRef, zoom,
   );
-  const toCanvas = createCanvasTransform(bounds, w, h, projection.rotation, projection.proximity);
+  const toCanvas = createCanvasTransform(bounds, w, h, projection.rotation, projection.proximity, zoomLevel);
   drawPitLines(ctx, pitLines, toCanvas);
 
   const { worldDists, jumpThreshold } = measureOutlineDistances(displayOutline);
   const isJump: JumpCheck = (index) => isJumpSegment(index, worldDists, jumpThreshold);
   const edges = resolveBoundaryEdges(boundaries);
-  if (edges) drawBoundaryEdges(ctx, edges, toCanvas);
+  if (edges) drawBoundaryEdges(ctx, edges, toCanvas, zoom);
 
   const [sx, sy] = toCanvas(displayOutline[0].x, displayOutline[0].z);
   drawTrackOutline(ctx, displayOutline, toCanvas, isJump, sx, sy, isLiveTrace, closed, zoom, edges !== null);

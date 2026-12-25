@@ -11,6 +11,7 @@ import { isTrustedLocalRequest } from "../../runtime/http-access";
 import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { getGame, tryGetGame } from "@raceiq/shared/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { encodeLmuPacket } from "@raceiq/shared/telemetry/lmu-context";
 import { backfillLapInsights, getOrComputeLapInsights } from "@raceiq/backend-core/lap-analysis/metrics-store";
 import { alignLapSetOnPool } from "@raceiq/lap-replay/server/aligned-lap-set-job";
@@ -34,6 +35,7 @@ import { computeLineSpreadTrace } from "@raceiq/backend-core/lap-analysis/consis
 import { hasWorldPositions } from "@raceiq/shared/racing/tracks/path";
 import { BulkDeleteSchema, LapsQuerySchema, CompareLineSpreadQuerySchema, AlignedTelemetryRequestSchema, LapInsightBackfillSchema } from "./support";
 import { resolveLapCorners } from "../../tracks/corner-resolution";
+import { runReviewLineSpread } from "../../worker-pool/jobs/line-spread-runner";
 import { resolveLapF1Setup } from "@raceiq/assistant/ai/f1-setup-identity";
 
 const gzipAsync = promisify(gzip);
@@ -52,7 +54,7 @@ export const resourceRoutes = new Hono()
     ? next()
     : c.json({ error: "Installed track scenes are available only on the local RaceIQ dashboard." }, 403, { "Cache-Control": "no-store" }))
   .route("/", replayRoutes)
-  .route("/", createSessionAnalyseRoutes(resolveLapCorners))
+  .route("/", createSessionAnalyseRoutes(runReviewLineSpread))
   .get("/api/laps", zValidator("query", LapsQuerySchema), async (c) => {
     const { gameId, sessionId } = c.req.valid("query");
     const lapList = sessionId != null ? await getSessionLaps(gameId!, sessionId) : await getLaps(gameId);
@@ -349,10 +351,9 @@ export const resourceRoutes = new Hono()
     if (packets.length >= 50 && lap.trackId) {
       sectors = await computeLapSectors(
         lap.trackId,
-        lap.gameId,
         packets,
         lap.lapTime,
-        { sectors: resolveTrack(lap.gameId, lap.trackId).sectors },
+        { sectors: resolveTrack(lap.gameId, lap.trackId).sectors, policy: getServerGame(lap.gameId).lapPolicy },
       );
     }
 

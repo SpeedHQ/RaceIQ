@@ -3,7 +3,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { formatTrackLengthKm } from "../format-track-length";
 import { useEffect, useRef, useState } from "react";
 import { useTracksCatalogueHost } from "../../host";
-import type { Point, TrackBoundaries, TrackSectors } from "../../../contracts/types";
+import type { Point, TrackBoundaries, TrackSectors } from "@raceiq/shared/racing/tracks/track-info";
 
 type TrackDebugCanvasProps = {
   outline: Point[] | null;

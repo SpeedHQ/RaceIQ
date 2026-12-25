@@ -74,9 +74,9 @@ SDK retains strict game boundaries; the child declares cross-layer test
 dependencies. Existing commands remain:
 
 ```sh
-bun run --cwd packages/game-lmu test:unit
-bun run --cwd packages/game-lmu test:integration
-bun run --cwd packages/game-lmu test:e2e:recordings
+bun run --cwd packages/game-lmu/test test:unit
+bun run --cwd packages/game-lmu/test test:integration
+bun run --cwd packages/game-lmu/test test:recording
 ```
 
 Direct owner-runner selection uses `--package @raceiq/game-lmu-tests`.
@@ -104,6 +104,15 @@ bun run test:all
 ```
 
 Backend type checking uses `bun run --cwd apps/backend typecheck`. It forces a full composite check rather than trusting incremental state: TypeScript 7.0.2 produced a locationless TS2589 on incremental runs while fresh checks passed. No diagnostics are disabled.
+
+## Git hooks
+
+`bun install` installs the hooks in `lefthook.yml`. A commit checks locale message keys, generated catalogs, types, test ownership and lint. A push with code changes also runs the unit tests of the affected packages. Try them without committing or pushing:
+
+```bash
+bunx lefthook run pre-commit
+bunx lefthook run pre-push
+```
 
 ## Effect scheduled work
 

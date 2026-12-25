@@ -1,4 +1,4 @@
-import { damageReportedFromZones, tyreTemperatureFromCore, waterTemperatureWithPitGate } from "../../detectors/car-health";
+import { damageReportedFromZones, tyreTemperatureFromCoreAtMidLap, waterTemperatureWithPitGate } from "../../detectors/car-health";
 import { notBuilt, supported, type AreaCallouts } from "../../types";
 
 const damage = damageReportedFromZones("ac-evo", [
@@ -10,7 +10,7 @@ const damage = damageReportedFromZones("ac-evo", [
 ] as const);
 
 export const acEvoCarHealth: AreaCallouts<"ac-evo", "car-health"> = {
-  "tyre-temperature": supported(tyreTemperatureFromCore, {
+  "tyre-temperature": supported(tyreTemperatureFromCoreAtMidLap, {
     "tyres-normal": notBuilt("no-game-branch", "core-temperature tyres never announce the normal band"),
   }),
   "water-temperature": supported(waterTemperatureWithPitGate),

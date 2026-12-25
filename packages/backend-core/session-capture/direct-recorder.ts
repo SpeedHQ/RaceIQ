@@ -21,6 +21,7 @@ import { SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pip
 import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { registerActiveLmuOpponentSource } from "./storage-activity";
+import { getRemoteLivePipeline } from "../telemetry/remote-live-pipeline";
 
 export interface DirectCaptureRecordingOptions {
   writerOptions?: PreopenedFileWriterOptions;
@@ -42,6 +43,17 @@ export function setDirectCaptureStopTestBarrierForTest(barrier: DirectCaptureSto
 
 async function waitAtDirectCaptureStopTestBarrier(point: Parameters<DirectCaptureStopTestBarrier>[0], detail?: string): Promise<void> {
   await directCaptureStopTestBarrier?.(point, detail);
+}
+
+const openRecordings = new Map<number, DirectCaptureRecording>();
+
+/** Waits out a finalizing capture. Returns false while the session is still being recorded. */
+export async function awaitSessionCaptureClosed(sessionId: number): Promise<boolean> {
+  const recording = openRecordings.get(sessionId);
+  if (!recording) return getRemoteLivePipeline()?.awaitSessionCaptureClosed(sessionId) ?? true;
+  if (!recording.retiring) return false;
+  await recording.stopped;
+  return true;
 }
 
 export class DirectCaptureRecording {
@@ -87,6 +99,9 @@ export class DirectCaptureRecording {
   private failure: Error | null = null;
   private companionFailure: Error | null = null;
   private closing = false;
+  retiring = false;
+  private markStopped!: () => void;
+  readonly stopped = new Promise<void>((resolveStopped) => { this.markStopped = resolveStopped; });
   private sealed = false;
   get queuedBytes(): number { return this.writer.queuedBytes + (this.companionWriter?.queuedBytes ?? 0); }
   get standbyReady(): boolean { return this.writer.standbyReady; }
@@ -166,6 +181,7 @@ export class DirectCaptureRecording {
 
   attachSession(sessionId: number, sourceRegistered: Promise<void>, notify: (event: Record<string, unknown>) => void): void {
     this.sessionId = sessionId; this.sourceRegistered = sourceRegistered; this.notify = notify;
+    openRecordings.set(sessionId, this);
     this.startupTask = this.ready.then(() => sourceRegistered).then(async () => {
       const snapshot = this.buildManifestSnapshot();
       await persistCaptureManifest(this.manifestPath, snapshot);
@@ -456,8 +472,13 @@ export class DirectCaptureRecording {
 
   stop(): Promise<void> {
     if (!this.stopTask) {
+      this.retiring = true;
       this.partitionCache = undefined;
-      this.stopTask = this.stopImpl().finally(() => this.releaseActiveOpponentSource?.());
+      this.stopTask = this.stopImpl().finally(() => {
+        if (this.sessionId !== null) openRecordings.delete(this.sessionId);
+        this.markStopped();
+        this.releaseActiveOpponentSource?.();
+      });
     }
     return this.stopTask;
   }
@@ -728,7 +749,7 @@ export class DirectSessionRecorderAdapter extends SparseSessionRecorderAdapter {
     this.directEpoch++;
   }
   attachSession(sessionId: number, sourceRegistered: Promise<void>, notify: (event: Record<string, unknown>) => void): void { this.directCapture?.attachSession(sessionId, sourceRegistered, notify); }
-  detachCapture(): DirectCaptureRecording | null { const capture = this.directCapture; this.directCapture = null; return capture; }
+  detachCapture(): DirectCaptureRecording | null { const capture = this.directCapture; this.directCapture = null; if (capture) capture.retiring = true; return capture; }
   bindLap(binding: PersistedLapBinding): void { this.directCapture?.bindLap(binding); }
   invalidateLap(lapId: number): void { this.directCapture?.invalidateLap(lapId); }
   processTransitions(transitions: readonly DetectorOwnershipTransition[], locator: ParserReplayLocator | null): void { this.directCapture?.processTransitions(transitions, locator); }

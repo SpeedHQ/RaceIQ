@@ -1,18 +1,16 @@
-import { createFileRoute, useParams } from "@tanstack/react-router";
-import { CarsPage, AcEvoCars, AccCars, F1Cars, IRacingCars, LMUCars } from "@raceiq/cars-catalogue/ui";
-
-type CarsSearch = { compare?: string };
+import { createFileRoute } from "@tanstack/react-router";
+import { CarsLogbook } from "@/components/logbook/CarsLogbook";
+import { useRequiredGameId } from "@raceiq/client-platform/stores/game";
 
 function CarsRoute() {
-  const { gameid } = useParams({ from: "/$gameid/cars" });
-  const page =
-    gameid === "ac-evo" ? <AcEvoCars /> : gameid === "acc" ? <AccCars /> : gameid === "f125" ? <F1Cars /> : gameid === "iracing" ? <IRacingCars /> : gameid === "lmu" ? <LMUCars /> : gameid === "ams2" ? <IRacingCars gameId="ams2" /> : <CarsPage />;
-  return page;
+  const gameId = useRequiredGameId();
+  return (
+    <div className="px-5 pt-[18px] pb-[60px]">
+      <CarsLogbook key={gameId} gameId={gameId} />
+    </div>
+  );
 }
 
 export const Route = createFileRoute("/$gameid/cars")({
   component: CarsRoute,
-  validateSearch: (search: Record<string, unknown>): CarsSearch => ({
-    compare: typeof search.compare === "string" ? search.compare : undefined,
-  }),
 });
