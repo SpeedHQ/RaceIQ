@@ -14,6 +14,7 @@
 
 ### Fixes
 
+- Live telemetry no longer freezes for up to a second at the start of a session on a track and car you already have laps for.
 - RaceIQ no longer freezes for seconds while it works out line spread, setup evidence or corner coaching, and asking for the same result again is almost instant.
 - RaceIQ on Windows now waits for a previous session that is still closing and then opens, or says what is using the data folder.
 - Track maps and guides now use the official corner numbers for Bahrain, Interlagos, Monaco, Baku, Zandvoort, Fuji, Misano, Valencia, Nürburgring GP, Kyalami, Mount Panorama, Brands Hatch, Daytona and Lime Rock. Paul Ricard now counts 13 turns, without the Mistral chicane. Wrong corner names and left/right directions are fixed on many other circuits.
@@ -33,6 +34,7 @@
 
 ### Internal
 
+- Storybook checks pass again: the Sessions stories now have an offline track outline.
 - Lap analysis and 3D scene decoding now share one pool of up to four background workers instead of separate pools; `bun run bench:worker-pool` measures it.
 - Run the live telemetry and recording path of every game on its own worker, with `RACEIQ_LIVE_WORKER=0` as a fallback (#679).
 - `bun run dev:tauri` now uses the worktree's `data/` directory instead of the installed app's, so worktrees no longer break each other's database.

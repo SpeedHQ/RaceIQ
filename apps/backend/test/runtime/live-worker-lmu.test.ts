@@ -5,6 +5,8 @@ import { db } from "@raceiq/db";
 import { sessions } from "@raceiq/db/schema";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
+import type { MarkerLapJob } from "@raceiq/backend-core/live-strategy/input-marker-tracker";
+import type { MarkerReferenceLap } from "@raceiq/backend-core/live-strategy/input-markers";
 import { runSessionCaptureMaintenanceNow } from "@raceiq/backend-core/session-capture/compressor";
 import { canonicalLmuOpponentSourcePath, setLmuOpponentIndexTestPortForTest } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
 import { getActiveLmuOpponentSourcePaths } from "@raceiq/backend-core/session-capture/storage-activity";
@@ -13,6 +15,9 @@ import { LMU_TELEMETRY } from "@raceiq/capture-formats/lmu/layout";
 import { LMUTelemetrySource } from "@raceiq/game-lmu/source";
 import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
 import { decodeLmuContext } from "@raceiq/shared/telemetry/lmu-context";
+import { markerLapToken } from "@raceiq/lap-replay/server/lap-job-tokens";
+import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
+import type { WorkerJob } from "@raceiq/worker-pool/job";
 import type { LiveWorkerHost } from "../../src/live-worker/host";
 import app from "../../src/routes/index";
 import { createHttpAccess } from "../../src/runtime/http-access";
@@ -151,6 +156,30 @@ test("a full LMU queue fails the recording and tells the driver", async () => {
   } finally {
     await source.shutDown();
     await dashboard.close();
+  }
+}, 60_000);
+
+test("the fastest saved lap for the input markers is read by the main thread's pool", async () => {
+  const requested: MarkerLapJob[] = [];
+  const markerLapJob: WorkerJob<MarkerLapJob, MarkerReferenceLap | null> = {
+    token: markerLapToken,
+    prepareLap: true,
+    run(job) {
+      requested.push(job);
+      return null;
+    },
+  };
+  runWorkerJobsInline([markerLapJob]);
+  const host = replaySource(FAST);
+  host.launch();
+  try {
+    await harness.until(() => requested.length > 0);
+    const lapTimes = requested[0]!.candidates.map(({ lapTimeS }) => lapTimeS);
+    expect(lapTimes).toEqual(lapTimes.toSorted((a, b) => a - b));
+    expect(lapTimes[0]).toBeGreaterThan(0);
+  } finally {
+    await host.shutDown();
+    runWorkerJobsInline(null);
   }
 }, 60_000);
 
