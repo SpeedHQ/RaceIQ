@@ -50,6 +50,65 @@ function layeredMaterial(archive: EvoSceneArchive, material: string): { info: Ma
   }
 }
 
+type DecodedSheet = NonNullable<ReturnType<typeof decodeColorTexture>>;
+
+interface PaintLayer {
+  /** Splat map channel that masks the layer. */
+  index: number;
+  linear: readonly number[];
+  srgb: readonly number[];
+}
+
+interface LayeredPaint {
+  splat: DecodedSheet;
+  layers: PaintLayer[];
+  multiplyColor: boolean;
+}
+
+function splatSheet(archive: EvoSceneArchive, path: string | undefined): DecodedSheet | null {
+  if (!path || !archive.exists(path) || !archive.exists(`${path}mips`)) return null;
+  return decodeColorTexture(file => archive.read(file), path, LIVERY_SIZE);
+}
+
+/** The paint layers of a material and the map that places them. */
+function layeredPaint(archive: EvoSceneArchive, material: string, chosen: readonly (Color | undefined)[]): LayeredPaint | undefined {
+  const layered = layeredMaterial(archive, material);
+  if (!layered) return;
+  const splat = splatSheet(archive, layered.splat.map?.path);
+  if (!splat) return;
+  const layers = layered.splat.layers.flatMap((prefix, index) => {
+    if (!prefix) return [];
+    const color = chosen[index] ?? materialSurface(layered.info, prefix).tint;
+    return [{ index, linear: color, srgb: [toSrgb(color[0]!), toSrgb(color[1]!), toSrgb(color[2]!)] }];
+  });
+  return { splat, layers, multiplyColor: layered.splat.multiplyColor };
+}
+
+function blendPixel(rgba: Uint8Array, pixel: number, { linear, srgb }: PaintLayer, weight: number, multiplyColor: boolean) {
+  for (let channel = 0; channel < 3; channel++) {
+    const under = rgba[pixel + channel]!;
+    const over = multiplyColor ? under * linear[channel]! : srgb[channel]!;
+    rgba[pixel + channel] = under + (over - under) * weight;
+  }
+}
+
+/** A copy of the sheet with the layers blended in wherever the splat map says so. */
+function paintSheet({ width, height, rgba: source }: DecodedSheet, { splat, layers, multiplyColor }: LayeredPaint) {
+  const rgba = Uint8Array.from(source);
+  for (let y = 0; y < height; y++) {
+    const splatRow = Math.floor(y * splat.height / height) * splat.width;
+    for (let x = 0; x < width; x++) {
+      const pixel = (y * width + x) * 4;
+      const mask = (splatRow + Math.floor(x * splat.width / width)) * 4;
+      for (const layer of layers) {
+        const weight = splat.rgba[mask + layer.index]! / 255;
+        if (weight) blendPixel(rgba, pixel, layer, weight, multiplyColor);
+      }
+    }
+  }
+  return rgba;
+}
+
 /** Lays the red, green and blue paint layers over the livery sheet wherever the material's splat map says so. */
 function paintedLivery(archive: EvoSceneArchive, material: string, chosen: readonly (Color | undefined)[]): MapImage | undefined {
   const read = (path: string) => archive.read(path);
@@ -58,34 +117,8 @@ function paintedLivery(archive: EvoSceneArchive, material: string, chosen: reado
   const sheet = decodeColorTexture(read, base.path, LIVERY_SIZE);
   if (!sheet) return;
   const image = { ...base, ...sheet, path: `${base.path}#${material}` };
-  const layered = layeredMaterial(archive, material);
-  const mapPath = layered?.splat.map?.path;
-  const splat = mapPath && archive.exists(mapPath) && archive.exists(`${mapPath}mips`) ? decodeColorTexture(read, mapPath, LIVERY_SIZE) : null;
-  if (!layered || !splat) return image;
-  const { width, height } = image;
-  const rgba = Uint8Array.from(sheet.rgba);
-  const layers = layered.splat.layers.flatMap((prefix, index) => {
-    if (!prefix) return [];
-    const color = chosen[index] ?? materialSurface(layered.info, prefix).tint;
-    return [{ index, linear: color, srgb: [toSrgb(color[0]!), toSrgb(color[1]!), toSrgb(color[2]!)] }];
-  });
-  for (let y = 0; y < height; y++) {
-    const splatRow = Math.floor(y * splat.height / height) * splat.width;
-    for (let x = 0; x < width; x++) {
-      const pixel = (y * width + x) * 4;
-      const mask = (splatRow + Math.floor(x * splat.width / width)) * 4;
-      for (const { index, linear, srgb } of layers) {
-        const weight = splat.rgba[mask + index]! / 255;
-        if (!weight) continue;
-        for (let channel = 0; channel < 3; channel++) {
-          const under = rgba[pixel + channel]!;
-          const over = layered.splat.multiplyColor ? under * linear[channel]! : srgb[channel]!;
-          rgba[pixel + channel] = under + (over - under) * weight;
-        }
-      }
-    }
-  }
-  return { ...image, rgba };
+  const paint = layeredPaint(archive, material, chosen);
+  return paint ? { ...image, rgba: paintSheet(sheet, paint) } : image;
 }
 
 /** Material slot → livery skin for the first visual preset the car's actor lists. */

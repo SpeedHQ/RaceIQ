@@ -38,22 +38,27 @@ interface SetupCandidate {
 
 const observations = new Map<number, Map<string, Observation>>();
 
+function accCarFolders(identity: string): string[] {
+  const car = getAllAccCars().find((candidate) => String(candidate.id) === identity || candidate.name === identity || candidate.model === identity);
+  return car ? [car.model] : [];
+}
+
+function acEvoCarFolders(identity: string): string[] {
+  const car = findAcEvoCar(identity);
+  if (!car) return [];
+  const names = [car.name.trim(), car.model];
+  if (!car.model) return names;
+  const installed = acEvoCarImageModel(car.model);
+  return [...names, installed, getAcEvoCarByFolder(installed)?.name.trim() ?? installed];
+}
+
 function carFolders(experiment: Experiment): Set<string> {
+  const knownFolders = experiment.gameId === "acc" ? accCarFolders : acEvoCarFolders;
   const folders = new Set<string>();
   for (const identity of [experiment.carId, experiment.carName]) {
     if (!identity) continue;
     folders.add(identity.trim());
-    if (experiment.gameId === "acc") {
-      const car = getAllAccCars().find((candidate) => String(candidate.id) === identity || candidate.name === identity || candidate.model === identity);
-      if (car) folders.add(car.model);
-    } else {
-      const car = findAcEvoCar(identity);
-      if (car) folders.add(car.name.trim()).add(car.model);
-      if (car?.model) {
-        const installed = acEvoCarImageModel(car.model);
-        folders.add(installed).add(getAcEvoCarByFolder(installed)?.name.trim() ?? installed);
-      }
-    }
+    for (const folder of knownFolders(identity)) folders.add(folder);
   }
   return folders;
 }

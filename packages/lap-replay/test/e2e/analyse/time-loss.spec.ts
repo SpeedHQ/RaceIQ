@@ -51,7 +51,7 @@ async function keepOneValidLap(page: Page, lapId: number) {
   });
 }
 
-test("Time loss agrees between session analysis, single replay and two-lap replay", async ({ page, request }) => {
+test("Time loss agrees between session analysis, replay and Compare", async ({ page, request }) => {
   const target = await findTarget(request);
   await page.goto(sessionUrl(target));
   const session = await readLoss(sessionView(page));
@@ -69,6 +69,9 @@ test("Time loss agrees between session analysis, single replay and two-lap repla
 
   await page.goto(`/${target.prefix}/compare?${compareQuery({ lapA: target.lap, lapB: target.best } as Parameters<typeof compareQuery>[0])}&view=spectate`);
   expect(await readLoss(panel(page))).toEqual(session);
+
+  await page.getByRole("tab", { name: "Time loss", exact: true }).click();
+  expect(await readLoss(page.getByRole("tabpanel", { name: "Time loss" }))).toEqual(session);
 
   await page.goto(`/${target.prefix}/compare?${compareQuery({ lapA: target.best, lapB: target.lap } as Parameters<typeof compareQuery>[0])}&view=spectate`);
   await expect(page.getByTestId("time-loss-reference")).toContainText(`Lap ${target.lap.lapNumber} `, { timeout: 60_000 });
@@ -143,6 +146,7 @@ test("Laps from different tracks never open a Time loss comparison", async ({ pa
   await page.goto(`/${target.prefix}/compare?${compareQuery({ lapA: target.lap, lapB: target.best } as Parameters<typeof compareQuery>[0])}&view=spectate`);
   await expect(page.getByText("Select two laps above to compare", { exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('[data-panel-toggle="spectate-time-loss-panel"]')).toHaveCount(0);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("Time loss is translated and fits a phone", async ({ page, request }) => {

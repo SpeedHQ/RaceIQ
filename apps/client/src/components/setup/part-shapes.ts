@@ -110,28 +110,40 @@ function clipTriangle(triangle: THREE.Vector3[], region: THREE.Box3): THREE.Vect
 
 const cornerPoint = ({ positions }: CarPiece, corner: number) => new THREE.Vector3().fromArray(positions, corner * 3);
 
+function mostlyInside(piece: CarPiece, region: THREE.Box3): boolean {
+  const inside = piece.corners.filter((corner) => region.containsPoint(cornerPoint(piece, corner)));
+  return inside.length >= piece.corners.length * INSIDE;
+}
+
+function fillRegion(pieces: readonly CarPiece[], size: THREE.Vector3): boolean {
+  const found = pieces.reduce((all, { box }) => all.union(box), new THREE.Box3()).getSize(new THREE.Vector3());
+  return found.x >= size.x * FILLED && found.z >= size.z * FILLED;
+}
+
+function wholeTriangles(pieces: readonly CarPiece[]): Float32Array {
+  const out: number[] = [];
+  for (const { positions, corners } of pieces) for (const corner of corners) out.push(positions[corner * 3]!, positions[corner * 3 + 1]!, positions[corner * 3 + 2]!);
+  return Float32Array.from(out);
+}
+
+function cutTriangles(pieces: readonly CarPiece[], region: THREE.Box3): Float32Array {
+  const out: number[] = [];
+  for (const piece of pieces) {
+    for (let i = 0; i < piece.corners.length; i += 3) {
+      const triangle = piece.corners.slice(i, i + 3).map((corner) => cornerPoint(piece, corner));
+      for (const { x, y, z } of clipTriangle(triangle, region)) out.push(x, y, z);
+    }
+  }
+  return Float32Array.from(out);
+}
+
 /** World positions of the triangles that make up a region: whole pieces, or a clean cut through the car when they do not fill it. */
 export function regionTriangles(pieces: readonly CarPiece[], region: THREE.Box3): Float32Array {
   const size = region.getSize(new THREE.Vector3());
   const smallest = size.length() * SPECK;
   const near = pieces.filter(({ box }) => box.intersectsBox(region) && box.min.distanceTo(box.max) >= smallest);
-  const whole = near.filter((piece) => {
-    const inside = piece.corners.filter((corner) => region.containsPoint(cornerPoint(piece, corner)));
-    return inside.length >= piece.corners.length * INSIDE;
-  });
-  const found = whole.reduce((all, { box }) => all.union(box), new THREE.Box3()).getSize(new THREE.Vector3());
-  const out: number[] = [];
-  if (found.x >= size.x * FILLED && found.z >= size.z * FILLED) {
-    for (const { positions, corners } of whole) for (const corner of corners) out.push(positions[corner * 3]!, positions[corner * 3 + 1]!, positions[corner * 3 + 2]!);
-  } else {
-    for (const piece of near) {
-      for (let i = 0; i < piece.corners.length; i += 3) {
-        const triangle = piece.corners.slice(i, i + 3).map((corner) => cornerPoint(piece, corner));
-        for (const { x, y, z } of clipTriangle(triangle, region)) out.push(x, y, z);
-      }
-    }
-  }
-  return Float32Array.from(out);
+  const whole = near.filter((piece) => mostlyInside(piece, region));
+  return fillRegion(whole, size) ? wholeTriangles(whole) : cutTriangles(near, region);
 }
 
 /** The region itself, for parts the car model does not contain. */

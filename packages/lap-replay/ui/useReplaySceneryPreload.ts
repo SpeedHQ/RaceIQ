@@ -1,7 +1,8 @@
 import { useLayoutEffect } from "react";
 import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
 import type { VenueStyle } from "@raceiq/scene-3d/rendering/venue-stream";
-import { loadReplaySceneryVenue, replaySceneryFailure, replayScenerySource, storedReplaySceneryStyle, type ReplaySceneryPreload, type ReplayScenerySource, type ReplaySceneryVenue } from "./replay-scenery-source";
+import { loadInstalledVenue, venueSource, type InstalledVenue, type VenueSource } from "@raceiq/scene-3d/rendering/venue-source";
+import { replaySceneryFailure, storedReplaySceneryStyle, type ReplaySceneryPreload } from "./replay-scenery-source";
 import { isReplaySceneryEnabled } from "@raceiq/frontend-pure/replay-scenery";
 import { createReplaySceneryWarmup, type ReplaySceneryWarmup } from "./replay-scenery-assets";
 import type { SpectateSceneFetch } from "./spectate-scene-worker-protocol";
@@ -11,10 +12,10 @@ type ReplaySceneryId = string | null | undefined;
 
 const preloads = new WeakMap<SpectateSceneFetch, Map<string, Preload>>();
 
-async function loadBase(source: ReplayScenerySource, signal: AbortSignal, request: SpectateSceneFetch, warmup: ReplaySceneryWarmup): Promise<ReplaySceneryPreload> {
-  let data: ReplaySceneryVenue;
+async function loadBase(source: VenueSource, signal: AbortSignal, request: SpectateSceneFetch, warmup: ReplaySceneryWarmup): Promise<ReplaySceneryPreload> {
+  let data: InstalledVenue;
   try {
-    data = await loadReplaySceneryVenue(source, signal, request);
+    data = await loadInstalledVenue(source, signal, request);
   } catch (error) {
     return { failure: replaySceneryFailure(error) };
   }
@@ -36,7 +37,7 @@ async function loadBase(source: ReplayScenerySource, signal: AbortSignal, reques
 
 export function preloadReplayScenery(request: SpectateSceneFetch, gameId: ReplaySceneryId, trackId: ReplaySceneryId, enabled: boolean, style: VenueStyle) {
   if (!enabled) return;
-  const source = replayScenerySource(gameId, trackId);
+  const source = venueSource(gameId, trackId);
   if (!source) return;
   const { path } = source;
   let pending = preloads.get(request);
@@ -65,7 +66,7 @@ export function preloadReplayScenery(request: SpectateSceneFetch, gameId: Replay
 
 // Hand off ownership to the renderer; the base buffer is transferred only once.
 export function takeReplaySceneryPreload(request: SpectateSceneFetch, gameId: ReplaySceneryId, trackId: ReplaySceneryId) {
-  const source = replayScenerySource(gameId, trackId);
+  const source = venueSource(gameId, trackId);
   if (!source) return;
   const jobs = preloads.get(request);
   if (!jobs) return;

@@ -10,7 +10,7 @@ export interface SetupStageProps {
   partCanvas?: HTMLCanvasElement | null;
 }
 
-export interface SetupEditorRow {
+interface SetupEditorRow {
   label: () => string;
   /** One knob, a front/rear pair, or FL/FR/RL/RR. */
   knobs: readonly string[];

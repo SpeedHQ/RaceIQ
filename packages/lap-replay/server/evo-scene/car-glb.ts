@@ -363,55 +363,101 @@ function groupMaterial(archive: EvoSceneArchive, group: { material: string }, ap
   return applied && !decoded.surface ? decode(group.material) : decoded;
 }
 
-function pushMaterial(
-  state: GlbState,
-  applied: Paint | undefined,
-  surface: Surface | undefined,
-  alphaTest: boolean | number | undefined,
-  transparent: boolean | undefined,
-  bound: SurfaceBindings,
-  gameColors: boolean,
-) {
+/** A mesh group's decoded material as the primitive shows it. */
+interface ResolvedMaterial {
+  applied: Paint | undefined;
+  surface: Surface | undefined;
+  alphaTest: boolean | number | undefined;
+  transparent: boolean | undefined;
+}
+
+function alphaMode({ alphaTest, transparent }: ResolvedMaterial) {
+  if (alphaTest) return "MASK";
+  return transparent ? "BLEND" : "OPAQUE";
+}
+
+function materialExtras(applied: Paint | undefined, hasColor: boolean) {
+  if (applied) return { evoInstalledPaint: true };
+  return hasColor ? undefined : { evoReplayTint: true };
+}
+
+const emissiveFactor = (surface: Surface | undefined) => (surface?.emissiveColor ?? [1, 1, 1]).map(unit);
+
+const baseColorFactor = ({ applied, surface }: ResolvedMaterial, gameColors: boolean) =>
+  applied?.factor ?? (gameColors ? surface?.tint.map(unit) : undefined);
+
+const metallicFactor = (surface: Surface | undefined, hasPackedMetalness: boolean) =>
+  unit(surface?.metalnessFactor ?? (hasPackedMetalness ? 1 : 0));
+
+function roughnessFactor(surface: Surface | undefined, gameColors: boolean): number {
+  if (!surface) return 1;
+  // The game's roughness value stands in for a missing map; multiplying both turns rubber into a mirror.
+  return gameColors && surface.roughness ? 1 : unit(surface.roughnessFactor);
+}
+
+function pushMaterial(state: GlbState, resolved: ResolvedMaterial, bound: SurfaceBindings, gameColors: boolean) {
+  const { applied, surface, alphaTest } = resolved;
   const { baseColorTexture, normalTexture, metallicRoughnessTexture, occlusionTexture, emissiveTexture } = bound;
   return state.materials.push({
     name: applied?.material.split("\\").at(-1),
     doubleSided: true,
-    alphaMode: alphaTest ? "MASK" : transparent ? "BLEND" : "OPAQUE",
+    alphaMode: alphaMode(resolved),
     alphaCutoff: alphaTest || undefined,
-    extras: applied ? { evoInstalledPaint: true } : !bound.hasColor ? { evoReplayTint: true } : undefined,
+    extras: materialExtras(applied, bound.hasColor),
     normalTexture, occlusionTexture, emissiveTexture,
-    emissiveFactor: emissiveTexture ? (surface?.emissiveColor ?? [1, 1, 1]).map(unit) : undefined,
+    emissiveFactor: emissiveTexture ? emissiveFactor(surface) : undefined,
     pbrMetallicRoughness: {
-      baseColorFactor: applied?.factor ?? (gameColors ? surface?.tint.map(unit) : undefined),
+      baseColorFactor: baseColorFactor(resolved, gameColors),
       baseColorTexture, metallicRoughnessTexture,
-      metallicFactor: unit(surface?.metalnessFactor ?? (bound.hasPackedMetalness ? 1 : 0)),
-      // The game's roughness value stands in for a missing map; multiplying both turns rubber into a mirror.
-      roughnessFactor: gameColors && surface?.roughness ? 1 : unit(surface?.roughnessFactor ?? 1),
+      metallicFactor: metallicFactor(surface, bound.hasPackedMetalness),
+      roughnessFactor: roughnessFactor(surface, gameColors),
     },
   }) - 1;
 }
 
+/** The installed paint, when this group is the car's painted skin. */
+function appliedPaint({ paint, root }: PrimitiveContext, material: string): Paint | undefined {
+  if (!paint) return;
+  const materialPath = material.replaceAll("/", "\\").toLowerCase();
+  return materialPath === paint.material || materialPath === `${root}materials\\ext_skin.material` ? paint : undefined;
+}
+
+function gameSurface(surface: Surface, skin: LiverySkin | undefined): Surface {
+  return {
+    ...surface,
+    color: skin?.color ?? surface.color,
+    // Car normal maps are BC6H, which the texture decoder reads as BC5 noise.
+    normal: undefined,
+    tint: skin?.tinted ? [1, 1, 1, 1] as const : surface.tint,
+  };
+}
+
+function resolveMaterial(context: PrimitiveContext, group: { material: string }, skin: LiverySkin | undefined): ResolvedMaterial {
+  const { archive, gameColors } = context;
+  const applied = skin ? undefined : appliedPaint(context, group.material);
+  const { alphaTest, transparent, surface } = groupMaterial(archive, skin ?? group, applied, gameColors);
+  return { applied, alphaTest, transparent, surface: gameColors && surface ? gameSurface(surface, skin) : surface };
+}
+
+/** Binds the maps and adds the material; undefined when the group would get no visible one. */
+function bindMaterial(context: PrimitiveContext, resolved: ResolvedMaterial, attributes: Record<string, number>): number | undefined {
+  const { state, gameColors } = context;
+  const { applied, surface, alphaTest, transparent } = resolved;
+  const bound = bindSurface(context, surface, !!(alphaTest || transparent), attributes);
+  if (!bound.boundChannels && !applied && !gameColors) return;
+  return pushMaterial(state, resolved, bound, gameColors);
+}
+
 /** One primitive per mesh group, with a material when the group has textures or the installed paint applies. */
 function buildPrimitive(context: PrimitiveContext, group: { start: number; count: number; material: string }, skin?: LiverySkin) {
-  const { archive, state, root, paint, indexView, positionAccessor, gameColors } = context;
+  const { state, indexView, positionAccessor } = context;
   const index = state.accessors.push({ bufferView: indexView, byteOffset: group.start * 4, componentType: 5125, count: group.count, type: "SCALAR" }) - 1;
   const attributes: Record<string, number> = { POSITION: positionAccessor, NORMAL: positionAccessor + 1 };
   const flat = { attributes, indices: index };
-  const materialPath = group.material.replaceAll("/", "\\").toLowerCase();
-  const applied = !skin && paint && (materialPath === paint.material || materialPath === `${root}materials\\ext_skin.material`) ? paint : undefined;
-  const decoded = groupMaterial(archive, skin ?? group, applied, gameColors);
-  const { alphaTest, transparent } = decoded;
-  const surface = gameColors && decoded.surface ? {
-    ...decoded.surface,
-    color: skin?.color ?? decoded.surface.color,
-    // Car normal maps are BC6H, which the texture decoder reads as BC5 noise.
-    normal: undefined,
-    tint: skin?.tinted ? [1, 1, 1, 1] as const : decoded.surface.tint,
-  } : decoded.surface;
-  if (!surface && !applied) return flat;
-  const bound = bindSurface(context, surface, !!(alphaTest || transparent), attributes);
-  if (!bound.boundChannels && !applied && !gameColors) return flat;
-  return { ...flat, material: pushMaterial(state, applied, surface, alphaTest, transparent, bound, gameColors) };
+  const resolved = resolveMaterial(context, group, skin);
+  if (!resolved.surface && !resolved.applied) return flat;
+  const material = bindMaterial(context, resolved, attributes);
+  return material === undefined ? flat : { ...flat, material };
 }
 
 /** Wraps the JSON chunk and the packed buffers into a binary glTF container. */

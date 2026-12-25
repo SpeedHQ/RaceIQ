@@ -14,6 +14,7 @@ export interface CornerLoss {
   startIdx: number;
   endIdx: number;
   apexIdx: number;
+  refApexIdx: number;
   lossS: number;
   lap: CornerInputs;
   ref: CornerInputs;
@@ -91,8 +92,8 @@ export function computeLapLoss(set: AlignedLapSet, lapId: number, refId: number,
     const startIdx = i === 0 ? 0 : at((ordered[i - 1].distanceEnd + zone.distanceStart) / 2);
     const endIdx = i === ordered.length - 1 ? n - 1 : at((zone.distanceEnd + ordered[i + 1].distanceStart) / 2);
     const { apexIdx, ...lapInputs } = inputsAt(lap, at(zone.distanceStart), at(zone.distanceEnd), set.stepMeters);
-    const { apexIdx: _refApex, ...refInputs } = inputsAt(ref, at(zone.distanceStart), at(zone.distanceEnd), set.stepMeters);
-    return { index: i, label: zone.label, startIdx, endIdx, apexIdx, lossS: deltaS[endIdx] - deltaS[startIdx], lap: lapInputs, ref: refInputs };
+    const { apexIdx: refApexIdx, ...refInputs } = inputsAt(ref, at(zone.distanceStart), at(zone.distanceEnd), set.stepMeters);
+    return { index: i, label: zone.label, startIdx, endIdx, apexIdx, refApexIdx, lossS: deltaS[endIdx] - deltaS[startIdx], lap: lapInputs, ref: refInputs };
   });
 
   return { deltaS, levels, offsetM: lateralOffset(lap, ref, w), corners, gapS: deltaS[n - 1], unrecordedS: lap.lapTime - ref.lapTime - deltaS[n - 1] };

@@ -5,6 +5,7 @@ export { ExperimentReviewDashboard } from "./ExperimentReviewDashboard";
 export { SessionDebriefRoute } from "./SessionDebrief";
 export { supportsCoaching } from "./CoachingView";
 export { SessionCoachingRoute, SessionTimeLossRoute, SessionTrackRoute } from "./session-routes";
+export { PairTimeLoss } from "./time-loss/PairTimeLoss";
 export { TimeLossPanel } from "./time-loss/TimeLossPanel";
 export { IssuePill } from "./review/ReviewIssues";
 export { buildLiveRanges, buildSectorRanges, CornerBars, CORNERS, METRICS, sectorIndexForTelemetryIndex, tuneMetricsFor } from "./review/SectorRangeBreakdown";

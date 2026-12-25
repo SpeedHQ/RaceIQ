@@ -12,12 +12,12 @@ export interface SetupCell {
   column: "front" | "rear" | "full";
 }
 
-export interface SetupRow {
+interface SetupRow {
   label: string;
   cells: readonly SetupCell[];
 }
 
-export interface SetupRowGroup {
+interface SetupRowGroup {
   title: string;
   /** Whether the rows split into front and rear columns. */
   paired: boolean;

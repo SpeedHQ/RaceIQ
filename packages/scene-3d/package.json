@@ -15,6 +15,8 @@
     "./rendering/css-values": "./src/rendering/css-values.ts",
     "./rendering/css-canvas": "./src/rendering/css-canvas.ts",
     "./rendering/venue-sky": "./src/rendering/venue-sky.ts",
+  "./rendering/venue-source": "./src/rendering/venue-source.ts",
+    "./rendering/installed-track": "./src/rendering/installed-track.ts",
     "./rendering/venue-stream": "./src/rendering/venue-stream.ts",
     "./wireframe/SceneRuntime": "./src/wireframe/SceneRuntime.ts",
     "./wireframe/SceneOverlays": "./src/wireframe/SceneOverlays.ts",

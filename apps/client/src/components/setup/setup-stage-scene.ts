@@ -14,42 +14,49 @@ interface Model {
   tireRadius: number;
 }
 
-/** Regions come from wheelbase, track and body size, so no per-model part names are needed. +x is forward, +z is right. */
-function partBox(part: SetupPart, model: Model, body: THREE.Box3): THREE.Box3 {
+interface CarFrame { model: Model; body: THREE.Box3 }
+
+function wheelBox({ model, body }: CarFrame, x: number, z: number): THREE.Box3 {
   const r = model.tireRadius;
-  const wheel = (x: number, z: number) => new THREE.Box3(new THREE.Vector3(x - r * 1.08, body.min.y, z - 0.24), new THREE.Vector3(x + r * 1.08, body.min.y + r * 2.1, z + 0.24));
-  const span = (x0: number, x1: number, y0: number, y1: number) => {
-    const h = body.max.y - body.min.y;
-    return new THREE.Box3(new THREE.Vector3(x0, body.min.y + h * y0, body.min.z), new THREE.Vector3(x1, body.min.y + h * y1, body.max.z));
-  };
-  const floor = (x0: number, x1: number) => {
-    const box = span(x0, x1, 0, 0.16);
-    const inner = Math.min(model.halfFrontTrack, model.halfRearTrack) - 0.2;
-    box.min.z = -inner;
-    box.max.z = inner;
-    return box;
-  };
-  const wb = model.halfWheelbase;
-  switch (part) {
-    case "wheelFL": return wheel(wb, -model.halfFrontTrack);
-    case "wheelFR": return wheel(wb, model.halfFrontTrack);
-    case "wheelRL": return wheel(-wb, -model.halfRearTrack);
-    case "wheelRR": return wheel(-wb, model.halfRearTrack);
-    case "frontAxle": return span(wb - 0.4, wb + 0.4, 0, 0.55);
-    case "rearAxle": return span(-wb - 0.4, -wb + 0.4, 0, 0.55);
-    case "frontWing": return span(wb + 0.4, body.max.x, 0, 0.14);
-    case "rearWing": return span(body.min.x, -wb - 0.25, 0.68, 1.1);
-    case "frontFloor": return floor(0, body.max.x);
-    case "rearFloor": return floor(body.min.x, 0);
-    case "cockpit": return span(-0.5, 0.6, 0.5, 1);
-    case "fuel": {
-      const box = span(-wb + model.tireRadius + 0.05, -wb + model.tireRadius + 0.5, 0.15, 0.42);
-      box.min.z = -model.halfRearTrack * 0.6;
-      box.max.z = model.halfRearTrack * 0.6;
-      return box;
-    }
-  }
+  return new THREE.Box3(new THREE.Vector3(x - r * 1.08, body.min.y, z - 0.24), new THREE.Vector3(x + r * 1.08, body.min.y + r * 2.1, z + 0.24));
 }
+
+/** Full-width slice of the body; `y0` and `y1` are shares of its height. */
+function spanBox({ body }: CarFrame, x0: number, x1: number, y0: number, y1: number): THREE.Box3 {
+  const h = body.max.y - body.min.y;
+  return new THREE.Box3(new THREE.Vector3(x0, body.min.y + h * y0, body.min.z), new THREE.Vector3(x1, body.min.y + h * y1, body.max.z));
+}
+
+function narrowed(box: THREE.Box3, halfWidth: number): THREE.Box3 {
+  box.min.z = -halfWidth;
+  box.max.z = halfWidth;
+  return box;
+}
+
+function floorBox(car: CarFrame, x0: number, x1: number): THREE.Box3 {
+  return narrowed(spanBox(car, x0, x1, 0, 0.16), Math.min(car.model.halfFrontTrack, car.model.halfRearTrack) - 0.2);
+}
+
+function fuelBox(car: CarFrame): THREE.Box3 {
+  const { halfWheelbase, halfRearTrack, tireRadius } = car.model;
+  return narrowed(spanBox(car, -halfWheelbase + tireRadius + 0.05, -halfWheelbase + tireRadius + 0.5, 0.15, 0.42), halfRearTrack * 0.6);
+}
+
+/** Regions come from wheelbase, track and body size, so no per-model part names are needed. +x is forward, +z is right. */
+const PART_BOXES: Record<SetupPart, (car: CarFrame) => THREE.Box3> = {
+  wheelFL: (car) => wheelBox(car, car.model.halfWheelbase, -car.model.halfFrontTrack),
+  wheelFR: (car) => wheelBox(car, car.model.halfWheelbase, car.model.halfFrontTrack),
+  wheelRL: (car) => wheelBox(car, -car.model.halfWheelbase, -car.model.halfRearTrack),
+  wheelRR: (car) => wheelBox(car, -car.model.halfWheelbase, car.model.halfRearTrack),
+  frontAxle: (car) => spanBox(car, car.model.halfWheelbase - 0.4, car.model.halfWheelbase + 0.4, 0, 0.55),
+  rearAxle: (car) => spanBox(car, -car.model.halfWheelbase - 0.4, -car.model.halfWheelbase + 0.4, 0, 0.55),
+  frontWing: (car) => spanBox(car, car.model.halfWheelbase + 0.4, car.body.max.x, 0, 0.14),
+  rearWing: (car) => spanBox(car, car.body.min.x, -car.model.halfWheelbase - 0.25, 0.68, 1.1),
+  frontFloor: (car) => floorBox(car, 0, car.body.max.x),
+  rearFloor: (car) => floorBox(car, car.body.min.x, 0),
+  cockpit: (car) => spanBox(car, -0.5, 0.6, 0.5, 1),
+  fuel: fuelBox,
+};
 
 /** Why the bundled body stands in for the game's own car. */
 export type StandInReason = "missing" | "failed" | "no-car";
@@ -78,8 +85,13 @@ async function loadInstalledCar(carId: string): Promise<StageCar> {
   return { model: { halfWheelbase, halfFrontTrack, halfRearTrack, tireRadius: frontTireRadius }, body: scene.clone(true), standIn: null, dispose() {} };
 }
 
-/** The server answers 404 when the car, or the game, is not installed. */
-const isMissing = (reason: unknown) => (reason as { response?: Response } | null)?.response?.status === 404;
+/** Why the installed car could not be shown; the server answers 404 when the car, or the game, is not installed. */
+function standInReason(error: unknown): StandInReason {
+  const response = (error as { response?: Response } | null)?.response;
+  // An unread body keeps its connection open.
+  void response?.body?.cancel();
+  return response?.status === 404 ? "missing" : "failed";
+}
 
 async function loadBundledCar(standIn: StandInReason): Promise<StageCar> {
   const solid = await createCarBody(DEMO_CAR, "solid", 0, false, { preserveNativeWheels: true });
@@ -93,7 +105,7 @@ async function loadBundledCar(standIn: StandInReason): Promise<StageCar> {
 /** The game's own files come first; the bundled body only stands in when they cannot be used. */
 async function loadCar(carId: string | null): Promise<StageCar> {
   if (!carId) return loadBundledCar("no-car");
-  return loadInstalledCar(carId).catch((reason: unknown) => loadBundledCar(isMissing(reason) ? "missing" : "failed"));
+  return loadInstalledCar(carId).catch((error: unknown) => loadBundledCar(standInReason(error)));
 }
 
 /** Keeps textures sharp on panels seen at a shallow angle. */
@@ -191,7 +203,7 @@ export async function createSetupStage(host: HTMLElement, lead: SVGPathElement, 
   const partShape = (part: SetupPart) => {
     let shape = shapes.get(part);
     if (!shape) {
-      const region = partBox(part, model, body);
+      const region = PART_BOXES[part]({ model, body });
       // No car model contains its fuel tank.
       shape = createPartShape(part === "fuel" ? regionBlock(region) : regionTriangles(pieces, region), fill, line);
       shapes.set(part, shape);
@@ -219,6 +231,8 @@ export async function createSetupStage(host: HTMLElement, lead: SVGPathElement, 
   controls.addEventListener("start", () => { dragging = true; heading = null; });
   controls.addEventListener("end", () => { dragging = false; home = controls.getAzimuthalAngle(); });
 
+  /** The picture no longer matches the scene; without it an idle stage costs no drawing. */
+  let stale = true;
   const anchor = new THREE.Vector3();
   const projected = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
@@ -231,6 +245,7 @@ export async function createSetupStage(host: HTMLElement, lead: SVGPathElement, 
     const halfWidth = (length * 0.58) / distance;
     camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.max(halfWidth / camera.aspect, 0.2)));
     camera.updateProjectionMatrix();
+    stale = true;
   });
   resize.observe(host);
   const drawStage = () => {
@@ -246,7 +261,8 @@ export async function createSetupStage(host: HTMLElement, lead: SVGPathElement, 
       if (Math.abs(turn) < 0.004) heading = null;
       camera.position.sub(target).applyAxisAngle(up, turn * 0.12).add(target);
     }
-    controls.update();
+    if (!controls.update() && !stale) return;
+    stale = false;
     drawStage();
     projected.copy(anchor).project(camera);
     const x = ((projected.x + 1) / 2) * host.clientWidth;
@@ -285,6 +301,7 @@ export async function createSetupStage(host: HTMLElement, lead: SVGPathElement, 
   return {
     standIn: car.standIn,
     highlight(parts, partCanvas) {
+      stale = true;
       for (const { root } of shapes.values()) root.visible = false;
       const shown = parts.map(partShape);
       for (const { root } of shown) root.visible = true;

@@ -4,6 +4,9 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { getAllGames, tryGetGame } from "@raceiq/shared/games/registry"
 
+export const COMPARE_BODY_VIEWS = ["spectate", "compare", "time-loss"] as const;
+export type CompareBodyView = (typeof COMPARE_BODY_VIEWS)[number];
+
 export type CompareSearch = {
   track?: string;
   layout?: string;
@@ -16,7 +19,7 @@ export type CompareSearch = {
   reference?: "player" | "opponent";
   cursor?: number;
   ai?: number;
-  view?: "compare" | "spectate";
+  view?: CompareBodyView;
 };
 export function compareTrackFromSearch(track: unknown, layoutValue: unknown): string | undefined {
   const layout = parseOptionalIdentityKey(layoutValue);
@@ -110,7 +113,7 @@ export function validateCompareSearch(search: Record<string, unknown>): CompareS
     reference: search.reference === "opponent" ? "opponent" : search.reference === "player" ? "player" : undefined,
     cursor: parseOptionalNumber(search.cursor),
     ai: parseOptionalNumber(search.ai),
-    view: search.view === "spectate" ? "spectate" : search.view === "compare" ? "compare" : undefined,
+    view: COMPARE_BODY_VIEWS.find((view) => view === search.view),
   };
 }
 
