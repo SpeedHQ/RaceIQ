@@ -1,5 +1,5 @@
 import type { FmMaterialResource, FmVenueIndex } from "./fm-scene/venue";
-import { decodeSceneOnPool } from "./scene-engine/scene-decode-pool";
+import { decodeSceneOnPool } from "./scene-engine/scene-job-tokens";
 import { packet, packetHeaders as headers, sceneError, type SceneResources } from "./scene-engine/packet";
 
 const TEXTURED_MATERIAL_CACHE_SIZE = 192;

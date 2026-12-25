@@ -281,9 +281,9 @@ test.describe("AF live LMU generator", () => {
       "--define", 'process.env.NODE_ENV="production"', "--define", 'process.env.RACEIQ_FEATURE_F1_EXPERIMENTS="true"',
       "--define", 'process.env.RACEIQ_FEATURE_IRACING_ADAPTER="true"',
       "apps/backend/test/support/lmu-live-entry.ts", "packages/experiments/lap-issues-worker.ts",
-      "apps/backend/src/runtime/startup-worker-entry.ts", "apps/backend/src/live-worker/entry.ts", "packages/capture-splitting/src/worker.ts",
+      "apps/backend/src/runtime/startup-worker-entry.ts", "apps/backend/src/live-worker/entry.ts", "apps/backend/src/radio-worker/entry.ts", "packages/capture-splitting/src/worker.ts",
       "packages/capture-formats/src/session/source-writer-worker.ts", "packages/lap-replay/server/scene-worker.ts",
-      "packages/lap-replay/server/scene-engine/decode-worker.ts", "apps/backend/src/session-capture/live-worker-entry.ts",
+      "apps/backend/src/worker-pool/entry.ts", "apps/backend/src/session-capture/live-worker-entry.ts",
       "packages/backend-core/session-capture/lmu-opponent-index-worker.ts", "--outfile", liveBinary], { cwd: root });
   });
   test.afterAll(async () => { await rm(liveBinary, { force: true }); });

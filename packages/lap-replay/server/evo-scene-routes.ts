@@ -4,7 +4,7 @@ import { getAcEvoFreeRoamRoutes, getAllAcEvoFreeRoamRoutes } from "@raceiq/game-
 import type { TimeAttackRoute } from "@raceiq/game-ac-evo-metadata/racing/free-roam/types";
 import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { groundResponse } from "./evo-scene/ground-tile";
-import { decodeSceneOnPool } from "./scene-engine/scene-decode-pool";
+import { decodeSceneOnPool } from "./scene-engine/scene-job-tokens";
 import { roadChartIndex, roadChartTilePng, type RoadChartIndex } from "./evo-scene/road-chart";
 import { groundDirectory, type GroundField } from "./evo-scene/ground";
 import { evoCarBumpstops, evoCarGlb, installedEvoCarModel } from "./evo-scene/car-glb";

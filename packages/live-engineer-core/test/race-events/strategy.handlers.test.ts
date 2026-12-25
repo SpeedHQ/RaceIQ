@@ -183,11 +183,28 @@ const evoLapRace: Values = { "session.session-type": "race", "race.is-race-on": 
 const ACC_EVIDENCE = ["timing.session-time-remain", "timing.last-lap", "fuel.remaining-volume", "fuel.fuel-per-lap"];
 const EVO_TIMED_EVIDENCE = ["race.is-timed-race", "timing.session-time-left-ms", "timing.last-lap", "fuel.laps-remaining"];
 const EVO_LAP_EVIDENCE = ["race.is-timed-race", "timing.total-laps", "timing.lap-number", "fuel.laps-remaining"];
-const fuelLapsInput = (race: "acc" | "evo-timed" | "evo-lap", laps: number): Values => race === "acc" ? { "fuel.remaining-volume": Math.round(laps * 10) } : { "fuel.laps-remaining": laps };
+const iracingTimedRace: Values = {
+  "session.session-type": "race", "session.session-state": 4, "session.session-flags": 0x4, "race.is-race-on": true, "race.on-pit-road": false,
+  "timing.session-time-remain": 640, "timing.total-laps": 32_767, "timing.lap-number": 5, "timing.lap-fraction": 0.5, "timing.last-lap": 100,
+  "race.race-position": 1, "fuel.remaining-volume": 100, "fuel.fuel-per-lap": 10,
+};
+const iracingLapRace: Values = { ...iracingTimedRace, "timing.total-laps": 20, "timing.lap-number": 18 };
+const iracingFollower: Values = {
+  ...iracingTimedRace, "race.race-position": 2, "identity.player-car-index": 0, "race.competitor.position": [2, 0, 1],
+  "race.competitor.car-index": [0, 2], "timing.competitor.lap-fraction": [0.5, 0, 0.3], "timing.competitor.last-lap-time": [100, 90],
+};
+const IRACING_VOLUME_EVIDENCE = ["fuel.remaining-volume", "fuel.fuel-per-lap"];
+const IRACING_TIMED_EVIDENCE = [...ACC_EVIDENCE, "timing.lap-fraction"];
+const IRACING_LAP_EVIDENCE = ["timing.total-laps", "timing.lap-number", "timing.lap-fraction", ...IRACING_VOLUME_EVIDENCE];
+const IRACING_WHITE_EVIDENCE = ["session.session-flags", "timing.lap-fraction", ...IRACING_VOLUME_EVIDENCE];
+const VOLUME_RACES: readonly string[] = ["acc", "iracing-timed", "iracing-lap"];
+const fuelLapsInput = (race: "acc" | "evo-timed" | "evo-lap" | "iracing-timed" | "iracing-lap", laps: number): Values => VOLUME_RACES.includes(race) ? { "fuel.remaining-volume": Math.round(laps * 10) } : { "fuel.laps-remaining": laps };
 const SCENARIOS = {
   acc: { game: "acc" as GameId, base: accRace, evidence: ACC_EVIDENCE, basis: "timed", remaining: 7 },
   "evo-timed": { game: "ac-evo" as GameId, base: evoTimedRace, evidence: EVO_TIMED_EVIDENCE, basis: "timed", remaining: 7 },
   "evo-lap": { game: "ac-evo" as GameId, base: evoLapRace, evidence: EVO_LAP_EVIDENCE, basis: "laps", remaining: 3 },
+  "iracing-timed": { game: "iracing" as GameId, base: iracingTimedRace, evidence: IRACING_TIMED_EVIDENCE, basis: "timed", remaining: 7.5 },
+  "iracing-lap": { game: "iracing" as GameId, base: iracingLapRace, evidence: IRACING_LAP_EVIDENCE, basis: "laps", remaining: 2.5 },
 } as const;
 
 const withBase = (base: Values, ...changes: Values[]) => [base, ...changes].map((values) => ({ values: { ...base, ...values } }));
@@ -220,8 +237,14 @@ describe("fuel-to-finish handlers", () => {
     ]]);
   });
 
+  test("iracing follower under the white flag still has a lap to go when the leader is behind it on the lap", () => {
+    expect(finishSteps("fuel-to-finish", "iracing", iracingFollower, { "timing.lap-number": 6, "session.session-flags": 0x2, "fuel.remaining-volume": 12 })).toEqual([[
+      { variant: "fuel-save-required", payload: { basis: "timed", estimatedRaceLapsRemaining: 1.5, fuelLapsRemaining: 1.2, reserveLaps: 1.2 - 1.5 }, evidenceSemanticIds: IRACING_WHITE_EVIDENCE },
+    ]]);
+  });
+
   const shortAfterBaseline = (game: GameId, base: Values, changes: Values) =>
-    drive(game, "fuel-to-finish", withBase(base, game === "acc" ? { ...changes, "fuel.remaining-volume": 60 } : { "fuel.laps-remaining": 1, ...changes }))[1];
+    drive(game, "fuel-to-finish", withBase(base, game === "acc" || game === "iracing" ? { ...changes, "fuel.remaining-volume": 60 } : { "fuel.laps-remaining": 1, ...changes }))[1];
   const gated: [string, GameId, Values, Values][] = [
     ["acc practice session", "acc", accRace, { "session.session-type": "practice" }],
     ["acc race-on false", "acc", accRace, { "race.is-race-on": false }],
@@ -234,6 +257,11 @@ describe("fuel-to-finish handlers", () => {
     ["ac-evo formation phase", "ac-evo", evoTimedRace, { "session.session-state": 2 }],
     ["ac-evo caution flag", "ac-evo", evoTimedRace, { "race.flag-status": "yellow" }],
     ["ac-evo spectating", "ac-evo", evoTimedRace, { "session.is-spectating": true }],
+    ["iracing practice session", "iracing", iracingTimedRace, { "session.session-type": "practice" }],
+    ["iracing race-on false", "iracing", iracingTimedRace, { "race.is-race-on": false }],
+    ["iracing pace laps", "iracing", iracingTimedRace, { "session.session-state": 3 }],
+    ["iracing on pit road", "iracing", iracingTimedRace, { "race.on-pit-road": true }],
+    ["iracing spectating", "iracing", iracingTimedRace, { "session.is-spectating": true }],
   ];
   for (const [name, game, base, changes] of gated) {
     test(`${name}: stays silent while the race is not running`, () => {
@@ -258,6 +286,10 @@ describe("fuel-to-finish handlers", () => {
     ["ac-evo lap race with fractional total", "ac-evo", evoLapRace, { "timing.total-laps": 20.5 }],
     ["ac-evo timed race with last lap of 0", "ac-evo", evoTimedRace, { "timing.last-lap": 0 }],
     ["ac-evo negative fuel laps", "ac-evo", evoTimedRace, { "fuel.laps-remaining": -1 }],
+    ["iracing unlimited session time", "iracing", iracingTimedRace, { "timing.lap-number": 6, "timing.session-time-remain": 604_800 }],
+    ["iracing fuel-per-lap of 0", "iracing", iracingTimedRace, { "fuel.fuel-per-lap": 0 }],
+    ["iracing at the line, where lap number and fraction can disagree", "iracing", iracingTimedRace, { "timing.lap-fraction": 0.995 }],
+    ["iracing lap race with lap past total", "iracing", iracingLapRace, { "timing.lap-number": 21 }],
   ];
   for (const [name, game, base, changes] of unusable) {
     test(`${name}: projection is unavailable so the handler stays silent`, () => {
@@ -301,6 +333,25 @@ describe("push-now handlers", () => {
       { variant: "push-now", payload: { reason: "fuel-backed-finish", basis: "laps", estimatedRaceLapsRemaining: 2, fuelLapsRemaining: 3, reserveLaps: 1 }, evidenceSemanticIds: EVO_LAP_EVIDENCE },
     ], [], []]);
   });
+  const iracingPush = (basis: string, evidenceSemanticIds: string[]): EmittedDraft => ({
+    variant: "push-now", payload: { reason: "fuel-backed-finish", basis, estimatedRaceLapsRemaining: 1.5, fuelLapsRemaining: 10, reserveLaps: 8.5 }, evidenceSemanticIds,
+  });
+  test("iracing lap race push-now fires once on the last lap but one, silent before and after", () => {
+    const laps = [17, 18, 19, 19, 20].map((lap) => ({ "timing.lap-number": lap }));
+    expect(finishSteps("push-now", "iracing", iracingLapRace, ...laps)).toEqual([[], [], [iracingPush("laps", IRACING_LAP_EVIDENCE)], [], []]);
+  });
+  test("iracing timed race push-now fires once when the clock leaves only the white-flag lap after this one", () => {
+    const at = (lap: number, seconds: number) => ({ "timing.lap-number": lap, "timing.session-time-remain": seconds });
+    expect(finishSteps("push-now", "iracing", { ...iracingTimedRace, ...at(5, 140) }, at(5, 139), at(6, 40), at(6, 39)))
+      .toEqual([[], [iracingPush("timed", IRACING_TIMED_EVIDENCE)], []]);
+  });
+  test("iracing follower push-now fires under the white flag with a full lap still to run", () => {
+    expect(finishSteps("push-now", "iracing", iracingFollower, { "timing.lap-number": 6, "session.session-flags": 0x2 }))
+      .toEqual([[iracingPush("timed", IRACING_WHITE_EVIDENCE)]]);
+  });
+  test("iracing push-now stays silent on pit road", () => {
+    expect(finishSteps("push-now", "iracing", iracingLapRace, { "timing.lap-number": 19, "race.on-pit-road": true })).toEqual([[]]);
+  });
   for (const game of ["acc", "ac-evo"] as const) {
     test(`${game} push-now stays silent while the race is not running`, () => {
       const base = game === "acc" ? { ...accRace, "timing.session-time-remain": 201 } : { ...evoTimedRace, "timing.session-time-left-ms": 201_000 };
@@ -311,9 +362,10 @@ describe("push-now handlers", () => {
 });
 
 describe("pit-lane handler", () => {
-  const draft = (variant: "pit-entry" | "pit-exit", status: string): EmittedDraft => ({ variant, payload: { status }, evidenceSemanticIds: ["race.pit-status"] });
-  const status = (current: unknown) => ({ values: { "race.pit-status": current } as Values });
   for (const game of ["f1-2025", "acc", "ac-evo", "fm-2023", "iracing"] as const) {
+    const pitId = game === "iracing" ? "race.on-pit-road" : "race.pit-status";
+    const draft = (variant: "pit-entry" | "pit-exit", status: string): EmittedDraft => ({ variant, payload: { status }, evidenceSemanticIds: [pitId] });
+    const status = (current: unknown) => ({ values: { [pitId]: current } as Values });
     test(`${game} pit-entry fires on out to pit, pit-exit on return, once each`, () => {
       expect(drive(game, "pit-lane", [status("out"), status("out"), status("pit"), status("pit"), status("out"), status("out")]))
         .toEqual([[], [], [draft("pit-entry", "in-pit")], [], [draft("pit-exit", "out-of-pit")], []]);
@@ -342,7 +394,7 @@ describe("cell status", () => {
     "f1-2025": { "fuel-warning": "not-built", "fuel-to-finish": "not-built", "push-now": "not-built", "pit-lane": "supported" },
     acc: { "fuel-warning": "supported", "fuel-to-finish": "supported", "push-now": "supported", "pit-lane": "supported" },
     "ac-evo": { "fuel-warning": "supported", "fuel-to-finish": "supported", "push-now": "supported", "pit-lane": "supported" },
-    iracing: { "fuel-warning": "supported", "fuel-to-finish": "not-built", "push-now": "not-built", "pit-lane": "no-data" },
+    iracing: { "fuel-warning": "supported", "fuel-to-finish": "supported", "push-now": "supported", "pit-lane": "supported" },
     lmu: { "fuel-warning": "supported", "fuel-to-finish": "not-built", "push-now": "not-built", "pit-lane": "not-built" },
     ams2: { "fuel-warning": "supported", "fuel-to-finish": "not-built", "push-now": "not-built", "pit-lane": "not-built" },
     gt7: { "fuel-warning": "not-built", "fuel-to-finish": "not-built", "push-now": "not-built", "pit-lane": "not-built" },

@@ -210,6 +210,14 @@ export const nl: CalloutLocale = {
     : [`Je bent ${delta} langzamer dan de vorige ronde.`, `Dat is ${delta} onder het tempo van de vorige ronde.`, `Je staat ${delta} achter op de vorige ronde.`],
   multiclassBehind: ["Multiclass-verkeer achter je.", "Verkeer achter je, andere klasse.", "Let op, multiclass-verkeer achter je."],
   multiclassFasterBehind: ["Snellere klasse achter je.", "Snellere auto komt van achteren, andere klasse.", "Let op, snellere klasse nadert van achteren."],
+  incidentLimit: (remaining, one) => one
+    ? ["Één incidentpunt over tot de limiet.", "Voorzichtig, nog één incidentpunt over."]
+    : [`${capitalize(remaining)} incidentpunten over tot de limiet.`, `Voorzichtig, nog ${remaining} incidentpunten over.`],
+  paceLineup: {
+    single: (row) => [`Sluit aan op rij ${row}.`],
+    left: (row) => [`Sluit aan op rij ${row}, linkerbaan.`, `Rij ${row}, links.`],
+    right: (row) => [`Sluit aan op rij ${row}, rechterbaan.`, `Rij ${row}, rechts.`],
+  },
   gapRisk: {
     medium: "Oranje risico.",
     high: "Rood risico.",
@@ -247,6 +255,8 @@ export const nl: CalloutLocale = {
     penalty: ["Strafvlag getoond.", "Strafvlag."],
     black_white: ["Zwart-witte vlag. Dat is een waarschuwing, rij schoon.", "Zwart-witte vlag, je bent gewaarschuwd. Let op de baanlimieten.", "Waarschuwingsvlag, zwart en wit. Rij schoner."],
     red_yellow_stripes: ["Gladde baan voor je, rood-gele vlag.", "Rood-gele vlag, het wegdek is glad.", "Pas op, glad wegdek voor je."],
+    slow_down: ["Slow-down-straf. Geef de tijd terug.", "Doe rustig aan, je moet een straf inlossen."],
+    debris: ["Brokstukken op de baan.", "Brokstukkenvlag, let op de baan."],
     mechanical: ["Mechanische vlag. Kom deze ronde binnen voor reparatie."],
     none: ["Vlaggen weg.", "De baan is vrij van vlaggen.", "Geen vlaggen meer."],
   },

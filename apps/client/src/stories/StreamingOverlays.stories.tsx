@@ -221,3 +221,12 @@ export const GameOverlay: Story = {
     </StoryShell>
   ),
 };
+
+/** Game overlay page outside RaceIQ Desktop: install notice with the release page link. */
+export const GameOverlayDesktopRequired: Story = {
+  render: () => (
+    <StoryShell host={{ state: "unsupported", reason: "no-desktop-host", editing: false }}>
+      <GameOverlayPage />
+    </StoryShell>
+  ),
+};

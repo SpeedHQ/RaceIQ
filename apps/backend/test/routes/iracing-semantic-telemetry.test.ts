@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,12 +6,16 @@ import { eq } from "drizzle-orm";
 import { db } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
+import { lapWorkerJobs } from "@raceiq/lap-replay/server/lap-worker-jobs";
+import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import { lapRoutes } from "../../src/routes/laps/index";
 import { initServerGameAdapters } from "../../src/games/init";
 import { createIRacingIncidentFixture, type IRacingIncidentFixtureRecord } from "../support/iracing-incident-fixture";
 
 initGameAdapters();
 initServerGameAdapters();
+beforeAll(() => runWorkerJobsInline(lapWorkerJobs));
+afterAll(() => runWorkerJobsInline(null));
 
 const sessionIds: number[] = [];
 const tempDirs: string[] = [];

@@ -1,10 +1,12 @@
-import { expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { inArray } from "drizzle-orm";
 import { decodeSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay-contracts";
 import { replayRoutes } from "@raceiq/lap-replay/server";
+import { lapWorkerJobs } from "@raceiq/lap-replay/server/lap-worker-jobs";
+import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import { prepareSpectateLap } from "@raceiq/lap-replay/test-support/spectate-replay";
 import { db } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
@@ -54,6 +56,9 @@ function scanRewindFixture(): RewindScan {
   rewindScan = { original, target, lapFrames, end };
   return rewindScan;
 }
+
+beforeAll(() => runWorkerJobsInline(lapWorkerJobs));
+afterAll(() => runWorkerJobsInline(null));
 
 test.each([
   { scenario: "uninterrupted lap", rewindTo: 25, quit: false, reason: null },

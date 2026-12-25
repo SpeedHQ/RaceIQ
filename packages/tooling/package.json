@@ -11,6 +11,7 @@
     "./ci/update-e2e-timings": "./ci/update-e2e-timings.ts",
     "./ci/update-integration-timings": "./ci/update-integration-timings.ts",
     "./dev/dashboard-listeners": "./dev/dashboard-listeners.ts",
+    "./dev/paraglide-paths": "./dev/paraglide-paths.ts",
     "./test/e2e-receipts": "./test/e2e-receipts.ts",
     "./test/fixtures/nested-turbo": "./test/fixtures/nested-turbo.ts",
     "./test/list-test-files": "./test/list-test-files.ts",

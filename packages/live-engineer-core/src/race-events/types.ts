@@ -39,6 +39,8 @@ export const CALLOUTS = {
   "flag-change": { description: "Calls yellow, blue, green and other flag changes.", family: "FlagsMonitor", source: "frame", variants: { "flag-change": {} } },
   "penalty-issued": { description: "Tells you when you receive a penalty.", family: "Penalties", source: "frame", variants: { "penalty-issued": {} } },
   "track-cut": { description: "Tells you when you cut the track or break track limits, once per lap.", family: "Penalties", source: "frame", variants: { "track-cut": {} } },
+  "incident-limit": { description: "Warns when you are close to the incident limit.", family: "Penalties", source: "frame", variants: { "incident-limit-near": {} } },
+  "pace-lineup": { description: "Tells you which row and lane to line up in behind the pace car.", family: "FrozenOrderMonitor", source: "frame", variants: { "pace-lineup": {} } },
   "rain-changed": { description: "Calls changes in rain.", family: "ConditionsMonitor", source: "frame", variants: { "rain-changed": {} } },
   drs: { description: "Tells you when DRS opens or closes.", family: "OvertakingAidsMonitor", source: "frame", variants: { "drs-open": {}, "drs-closed": {} } },
   "tyre-temperature": {
@@ -58,7 +60,7 @@ export const CALLOUTS = {
   incident: { description: "Calls crashes and pileups elsewhere on track.", family: "Timings", source: "gap-trend", variants: { "incident-crash": {}, "incident-pileup": {} } },
   hazard: { description: "Warns of slow or stopped cars on the road ahead.", family: "Timings", source: "gap-trend", variants: { "hazard-stopped-ahead": {}, "hazard-slow-ahead": {} } },
   "opponent-lap-completed": { description: "Silent marker when a rival crosses the line; never voiced.", family: "Opponents", source: "frame", variants: { "opponent-lap-completed": {} } },
-  "multiclass-traffic": { description: "Warns when a car from a different class closes within 25 m; in LMU, a faster class behind is called from three seconds away.", family: "MulticlassWarnings", source: "frame", variants: { "multiclass-traffic": {} } },
+  "multiclass-traffic": { description: "Warns when a car from a different class closes within 25 m; in LMU, a faster class behind is called from three seconds away. In iRacing, the warning goes by distance around the lap.", family: "MulticlassWarnings", source: "frame", variants: { "multiclass-traffic": {} } },
   "heavy-traffic-ahead": { description: "Warns when three or more cars are close ahead on track.", family: "Timings", source: "gap-trend", variants: { "heavy-traffic-ahead": {} } },
   "risky-driver-near": { description: "Warns when a driver who has been in several incidents or keeps cutting the track is close ahead or behind.", family: "Timings", source: "gap-trend", variants: { "risky-driver-ahead": {}, "risky-driver-behind": {} } },
   "driver-changed": { description: "Confirms a driver swap in endurance races.", family: "DriverSwaps", source: "frame", variants: { "driver-changed": {} } },
@@ -77,7 +79,7 @@ export const CALLOUT_AREAS = {
   session: ["position-changed", "race-start", "final-lap", "lap-count", "lap-time", "pace-update", "race-time-remaining", "race-finished", "session-ended"],
   strategy: ["fuel-warning", "fuel-to-finish", "push-now", "pit-lane"],
   "car-health": ["tyre-temperature", "water-temperature", "damage-reported"],
-  "race-control": ["flag-change", "penalty-issued", "track-cut", "drs"],
+  "race-control": ["flag-change", "penalty-issued", "track-cut", "incident-limit", "pace-lineup", "drs"],
   conditions: ["rain-changed"],
   opponents: [
     "gap-trend", "battle-ahead", "lap-pace-neighbour", "incident", "hazard", "opponent-lap-completed", "multiclass-traffic", "heavy-traffic-ahead", "risky-driver-near", "driver-changed",
@@ -98,7 +100,7 @@ type Penalty = { previousCode: number; code: number } | { previous: Scalar; coun
 type DefinePayloads<T extends { [E in CalloutEventId]: { [V in Variant<E>]: RaceEventDraftV1["payload"] } }> = T;
 
 export type EventPayloads = DefinePayloads<{
-  "position-changed": { "position-changed": { position: number; previous?: number; scope?: "overall" | "lap-time" } };
+  "position-changed": { "position-changed": { position: number; previous?: number; scope?: "overall" | "lap-time" | "class" } };
   "race-start": { "pre-lights": { sessionPhase: "formation" }; "green-flag": { sessionPhase: "green" } };
   "final-lap": { "final-lap": { lap?: number; totalLaps?: number } };
   "lap-count": { "lap-completed": { lap?: number; totalLaps?: number } };
@@ -119,6 +121,8 @@ export type EventPayloads = DefinePayloads<{
   "flag-change": { "flag-change": { previous: string; current: string | null; reminder?: true; sector?: number; sectors?: readonly number[]; clearedSector?: number; clearedSectors?: readonly number[]; scopedOut?: true; outOfScopeSectors?: readonly number[] } };
   "penalty-issued": { "penalty-issued": Penalty };
   "track-cut": { "track-cut": { lap: number } };
+  "incident-limit": { "incident-limit-near": { count: number; limit: number; remaining: number } };
+  "pace-lineup": { "pace-lineup": { row: number; lane: "left" | "right" | "single" } };
   "rain-changed": { "rain-changed": { intensity: Scalar; bucket: string } };
   drs: { "drs-open": { active: boolean }; "drs-closed": { active: boolean } };
   "tyre-temperature": { "tyres-cold": Tyre; "tyres-hot": Tyre; "tyres-cooking": Tyre; "tyres-normal": Tyre };

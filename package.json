@@ -60,6 +60,7 @@
     "bench:recorder": "bun apps/backend/test/benchmarks/recorder.bench.ts",
     "bench:race-engineer": "bun apps/backend/test/benchmarks/race-engineer-trigger-catalog.bench.ts",
     "bench:direct-compare": "bun apps/backend/test/benchmarks/direct-recorder-compare.ts",
+    "bench:worker-pool": "bun apps/backend/test/benchmarks/worker-pool.bench.ts",
     "tracks:segments": "bun packages/tooling-data/src/tracks/generate-track-segments.ts",
     "tracks:coverage": "bun packages/tooling-data/src/tracks/track-coverage.ts",
     "tracks:racing-line-bench": "bun packages/tooling-data/src/tracks/racing-line-bench.ts",
