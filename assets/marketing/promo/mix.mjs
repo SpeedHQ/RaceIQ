@@ -38,14 +38,7 @@ if (redline) {
     const cut = 1 - gain(-VOCAL_CUT * out(i / RATE));
     for (let c = 2 * i; c < 2 * i + 2; c++) bed[c] = song[start + c] - vocals[start + c] * cut;
   }
-} else {
-  // Four bars come out on a bar line inside a repeating section, so the drops land on scene cuts.
-  const song = load("music/heart-on-red.mp3", 2), join = Math.round((52.875 - 40.635) * RATE), half = Math.round(0.012 * RATE), from = Math.round(40.635 * RATE), gap = Math.round(8.16 * RATE);
-  for (let i = 0; i < N; i++) {
-    const k = Math.min(1, Math.max(0, (i - join + half) / (2 * half)));
-    for (const c of [0, 1]) bed[2 * i + c] = Math.cos(k * Math.PI / 2) * song[2 * (from + i) + c] + Math.sin(k * Math.PI / 2) * (song[2 * (from + gap + i) + c] ?? 0);
-  }
-}
+} else bed.set(load("music/heart-on-red.mp3", 2).subarray(Math.round(48.795 * RATE) * 2).subarray(0, N * 2));
 for (let i = 0; i < N; i++) {
   const t = i / RATE, fade = Math.min(1, t / 0.12) * Math.cos(Math.min(1, Math.max(0, (t - END + 3.2) / 3.1)) * Math.PI / 2) ** 1.2;
   bed[2 * i] *= fade; bed[2 * i + 1] *= fade;

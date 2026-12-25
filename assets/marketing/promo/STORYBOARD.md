@@ -18,19 +18,20 @@ A tour of what the app can do. The opener asks where the lap time went. The film
 
 ## Song
 
-"Heart on Red", one beat is 0.51 s. Film starts at 40.635 s in the song. Song 52.875 to 61.035 is taken out on the bar line, inside a repeating section. Drop 0:04.08, verse 0:14.28, second drop 0:38.76, quiet from 0:48.96, biggest drop 1:21.60, ending 1:54.24.
+"Heart on Red", one beat is 0.51 s. Plays in one unbroken piece from 48.795 s in the song, never cut or rearranged. Second drop 0:38.76, quiet from 0:48.96, biggest drop 1:21.60, ending 1:54.24.
 
 ## Scenes
 
 | # | Time | Capability | Picture | Camera | Words | Into the next shot |
 |---|---|---|---|---|---|---|
 | 1 | 0:00.00–0:04.08 | Hook | White line races round a dark circuit, an orange one falls behind | One unbroken move along the line | Felt fast. / 0.4s slower. / Where? | Outline becomes the real circuit |
-| 2 | 0:04.08–0:11.22 | 3D replay | Brands Hatch in wireframe with scenery, then one car, then riding beside it | One fall from 760 m to the car (3 s), then alongside at 3 m, door height | RaceIQ. Sim racing telemetry. (3 s) / Your lap, reconstructed. | Cut on the car's motion |
-| 3 | 0:11.22–0:17.34 | Live data | The real spin, whole car, no panel (3 s). Then the app's tire numbers fill the frame | Fixed trackside, close, car at least half the frame. Then a locked close-up of the panel | The numbers behind the slide. | Hard cut |
-| 4 | 0:17.34–0:25.50 | Insights and suspension | App's insights list. Click 1: a mistake, the replay glides there (4 s). Click 2: suspension, tight on the front wheel with the app's suspension graph (4 s) | App, pushed in. Second click: 2 m from the wheel, 0.4 m high | RaceIQ finds mistakes. Click to see. / Watch the suspension work. | Graph line into the next chart |
-| 5 | 0:25.50–0:29.58 | Session analysis | One lap chart and the map. Cursor drags, the dot runs along the track | Locked, 2x | Check any moment of any session. | Hard cut |
-| 6 | 0:29.58–0:33.66 | Track detail | Track map fills the frame | Slow slide across the map | Know every corner of the track. | Hard cut |
-| 7 | 0:33.66–0:38.76 | Driver profile | Style radar fills 70% of the height, scores readable | Locked, finished radar holds | Know your driving style. | Hard cut on the drop, cars at full speed |
+| 2 | 0:04.08–0:09.18 | 3D replay | Brands Hatch in wireframe with scenery, then one car, then riding beside it | One fall from 760 m to the car (3 s), then alongside at 3 m, door height | RaceIQ. Sim racing telemetry. (3 s) / Your lap, reconstructed. | Cut on the car's motion |
+| 3 | 0:09.18–0:14.28 | Live data | The real spin, whole car, no panel (3 s). Then the app's tire numbers fill the frame | Fixed trackside, close, car at least half the frame. Then a locked close-up of the panel | The numbers behind the slide. | Hard cut |
+| 3b | 0:14.28–0:18.36 | Automatic detection | Six signal traces draw, each event lights up as it is found | Flat drawing | In the drawing | Hard cut |
+| 4 | 0:18.36–0:26.52 | Insights and suspension | App's insights list. Click 1: a mistake, the replay glides there (4 s). Click 2: suspension, tight on the front wheel with the app's suspension graph (4 s) | App, pushed in. Second click: 2 m from the wheel, 0.4 m high | Click a mistake. See it happen. / Watch the suspension work. | Graph line into the next chart |
+| 5 | 0:26.52–0:30.60 | Session analysis | One lap chart and the map. Cursor drags, the dot runs along the track | Locked, 2x | Check any moment of any session. | Hard cut |
+| 6 | 0:30.60–0:34.68 | Track detail | Track map fills the frame | Slow slide across the map | Know every corner of the track. | Hard cut |
+| 7 | 0:34.68–0:38.76 | Driver profile | Style radar fills 70% of the height, scores readable | Locked, finished radar holds | Know your driving style. | Hard cut on the drop, cars at full speed |
 | 8 | 0:38.76–0:48.96 | Lap compare | DROP. Two real laps, orange and blue, through one corner. Speed and throttle tags first (5 s), then the tape along the centre line (5 s) | 10 m away and 5 m up, one move back to 28 m and 16 m. Last 2 s nearly still | Compare two laps. Find the time. / 0.4 seconds, lost in this corner. | Music empties, a voice asks about the gap |
 | 9 | 0:48.96–0:59.16 | AI coach, by voice | Driver asks aloud, big waveform. App answers aloud, two lines, large. Cursor clicks the corner link T6 | App at 2x, no car, slow push that ends on the link | Ask your AI coach out loud. / It answers. Click the corner to see it. | The click cuts to that corner |
 | 10 | 0:59.16–1:05.28 | Optimal line | The corner the link named. Target line on the road with braking and throttle markers | From 7 m behind and 2.5 m up, sinking to 4 m and 1 m | Drive the target line. | Hard cut |
@@ -38,7 +39,7 @@ A tour of what the app can do. The opener asks where the lap time went. The film
 | 11b | 1:09.36–1:13.44 | Setup: first change | Drawing. Front anti-roll bar 11 to 9, front tires bite | Pushing in to the front wheel | Softer front bar. More front grip. | Hard cut |
 | 11c | 1:13.44–1:17.52 | Setup: result | App's result page, new laps against old. The app's own verdict stays readable | App at 2x, locked | Compare laps before and after. | Hard cut |
 | 11d | 1:17.52–1:21.60 | Setup: second change | Drawing. Rear wing 2 to 1, messy air goes smooth. Music builds | From behind, rising to the wing | Next: less wing, less drag. | Drawn wing to F1 wing |
-| 12 | 1:21.60–1:28.74 | Overlays | BIGGEST DROP. F1 car, surge from behind the wing to the halo in 1 s, then locked. Overlays arrive one at a time and stay clear of the car | Bolted to the halo, facing forward | Overlays while you race. | Overlays clear, same shot |
+| 12 | 1:21.60–1:28.74 | Overlays | BIGGEST DROP. F1 car, surge from behind the wing to the halo in 1 s, then locked. All ten overlays arrive one per beat | Bolted to the halo, facing forward | Overlays while you race. | Overlays clear, same shot |
 | 13 | 1:28.74–1:32.82 | Race Engineer | Same shot, clear view, big waveform | Unbroken | Race engineer: “Caution right side, four hundred metres.” | Hard cut |
 | 14 | 1:32.82–1:36.90 | Progress | Lap times falling, cursor lands on the consistency chart | Slides along the falling line | See your pace improve. | Hard cut |
 | 15 | 1:36.90–1:40.98 | Cars | Car photo fills the frame, list beside it | Sideways | Your history with each car. | Hard cut |
@@ -48,7 +49,7 @@ A tour of what the app can do. The opener asks where the lap time went. The film
 
 ### Decided in review
 
-- The drawn detection traces are cut: insights already shows that RaceIQ finds mistakes.
+- The client kept the detection traces and all ten overlays, against the review.
 - Compare lands on the second drop and answers the opener.
 - Suspension is the second insight click. The corner link in the coach's answer leads into the optimal line.
 - The setup result shows the app's real verdict. No caption claims a gain.
