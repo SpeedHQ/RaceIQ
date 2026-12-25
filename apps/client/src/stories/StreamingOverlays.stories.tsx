@@ -6,7 +6,8 @@ import { OVERLAY_HOST_QUERY_KEY, OVERLAY_LAYOUT_QUERY_KEY, OverlayCanvas, GameOv
 import { buildLiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { gameStore } from "@raceiq/client-platform/stores/game";
 import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "@raceiq/client-platform/stores/telemetry";
-import { fakeForzaSemanticFixture, fakeSessionLaps } from "./fakeData";
+import { fakeSessionLaps } from "@raceiq/overlays/sample-telemetry";
+import { fakeForzaSemanticFixture } from "./fakeData";
 
 // Forza reports no competitor timing, session clock or flags; its timing widgets must say so.
 const FORZA_OVERLAY_FIXTURE: LiveFixture = fakeForzaSemanticFixture;

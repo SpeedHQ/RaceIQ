@@ -1,5 +1,5 @@
 import { open, rename } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, resolve, toNamespacedPath } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const WINDOWS_REPLACE_LOCK_CODES: Record<string, true> = { EPERM: true, EACCES: true, EBUSY: true };
@@ -39,15 +39,19 @@ export async function syncDirectory(directoryPath: string): Promise<void> {
   } finally { await directory.close(); }
 }
 
-/** Persist directory entries on platforms supporting directory fsync. */
-export async function syncDirectoryTree(directoryPath: string): Promise<void> {
-  // syncDirectory handles Windows' unsupported directory fsync while preserving
-  // missing-path and regular-file errors. Do not bypass those checks here.
-  let current = directoryPath;
-  while (true) {
+/**
+ * Persist the entries of `directory` and of every parent that gained one when a
+ * recursive mkdir created `firstCreated`. Directories above that already existed,
+ * and may sit on another, slower disk, so they are never synced.
+ */
+export async function syncCreatedDirectories(directory: string, firstCreated: string | undefined): Promise<void> {
+  let current = resolve(directory);
+  await syncDirectory(current);
+  if (firstCreated === undefined) return;
+  // Bun on Windows returns the created path with a \\?\ prefix.
+  const existing = dirname(toNamespacedPath(resolve(firstCreated)));
+  while (toNamespacedPath(current) !== existing && current !== dirname(current)) {
+    current = dirname(current);
     await syncDirectory(current);
-    const parent = dirname(current);
-    if (parent === current) return;
-    current = parent;
   }
 }

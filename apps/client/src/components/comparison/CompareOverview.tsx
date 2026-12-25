@@ -8,7 +8,7 @@ import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { summarizeLapOverview } from "@/lib/lap-overview";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { m } from "@raceiq/client-platform/messages";
-import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { LoadingIndicator } from "@raceiq/client-ui/loading-indicator";
 import { useRequiredGameId } from "@raceiq/client-platform/stores/game";
 import { severityRangeColor } from "@raceiq/scene-3d/colors";
 

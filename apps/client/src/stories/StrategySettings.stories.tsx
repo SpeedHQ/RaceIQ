@@ -1,93 +1,62 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/react";
-import { QueryClient, QueryClientProvider, useMutation } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { getAllGames } from "@raceiq/shared/games/registry";
-import { PitTimeFallbackControls, SettingsProvider, TireThresholdControls } from "@raceiq/settings/ui";
-import type { SettingsHost } from "@raceiq/settings/contracts";
+import { PitTimeFallbackControls, TireThresholdControls } from "@raceiq/settings/ui";
 import type { DisplaySettings } from "@raceiq/shared/platform/runtime/display-settings";
-import { Button } from "@raceiq/client-ui/button";
-import { Input } from "@raceiq/client-ui/input";
-import { Label } from "@raceiq/client-ui/label";
 import { m } from "@raceiq/client-platform/messages";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 
 type SaveMode = "succeeds" | "fails" | "pending";
 
-interface ScenarioState {
-  settings: DisplaySettings;
-  loaded: boolean;
-  saveMode: SaveMode;
-  persist(patch: Record<string, unknown>): void;
+type StoredSettings = (gameId: string) => Partial<DisplaySettings>;
+
+function storedSettings(settings?: StoredSettings): DisplaySettings {
+  return { ...DEFAULT_DISPLAY_SETTINGS, ...settings?.(getAllGames()[0]!.id) };
 }
 
-const ScenarioContext = createContext<ScenarioState | null>(null);
-
-function useScenario(): ScenarioState {
-  const scenario = useContext(ScenarioContext);
-  if (!scenario) throw new Error("Scenario required");
-  return scenario;
-}
-
-type StoryHostMembers = Pick<SettingsHost, "m" | "Button" | "Input" | "Label" | "useSettings" | "useSaveSettings">;
-
-/** The controls only reach these members; the rest of the app host pulls in RPC types storybook does not build. */
-const storyHostMembers: StoryHostMembers = {
-  m,
-  Button,
-  Input,
-  Label,
-  useSettings: () => {
-    const { settings, loaded } = useScenario();
-    return { displaySettings: settings, settingsLoaded: loaded };
-  },
-  useSaveSettings: () => {
-    const { saveMode, persist } = useScenario();
-    return useMutation({
-      mutationFn: async (patch: Record<string, unknown>) => {
-        if (saveMode === "pending") return new Promise<Record<string, unknown>>(() => undefined);
-        if (saveMode === "fails") throw new Error("Save failed");
-        persist(patch);
-        return patch;
-      },
-    });
-  },
-};
-const storyHost = storyHostMembers as SettingsHost;
-
-function Scenario({ settings, loaded = true, saveMode = "succeeds", children }: {
-  settings?: (gameId: string) => Partial<DisplaySettings>;
-  loaded?: boolean;
-  saveMode?: SaveMode;
-  children: ReactNode;
-}) {
-  const [queryClient] = useState(() => new QueryClient());
-  const firstGameId = getAllGames()[0]!.id;
-  const [current, setCurrent] = useState<DisplaySettings>(() => ({ ...DEFAULT_DISPLAY_SETTINGS, ...settings?.(firstGameId) }));
-  const scenario = useMemo<ScenarioState>(() => ({
-    settings: current,
-    loaded,
-    saveMode,
-    persist: (patch) => setCurrent((previous) => ({ ...previous, ...patch })),
-  }), [current, loaded, saveMode]);
+function Scenario({ settings, loaded = true, children }: { settings?: StoredSettings; loaded?: boolean; children: ReactNode }) {
+  const [queryClient] = useState(() => {
+    const client = new QueryClient();
+    if (loaded) client.setQueryData(queryKeys.settings, storedSettings(settings));
+    return client;
+  });
   return <QueryClientProvider client={queryClient}>
-    <ScenarioContext.Provider value={scenario}>
-      <SettingsProvider host={storyHost}>
-        <main className="h-screen overflow-y-auto bg-app-bg p-8 text-app-text">{children}</main>
-      </SettingsProvider>
-    </ScenarioContext.Provider>
+    <main className="h-screen overflow-y-auto bg-app-bg p-8 text-app-text">{children}</main>
   </QueryClientProvider>;
+}
+
+/** Answers `/api/settings` for one story and returns the function that restores the browser's fetch. */
+function serveSettings({ settings, loaded = true, saveMode = "succeeds" }: { settings?: StoredSettings; loaded?: boolean; saveMode?: SaveMode }) {
+  const browserFetch = window.fetch;
+  let current = storedSettings(settings);
+  const saveSettings = async (request: Request) => {
+    if (saveMode === "pending") return new Promise<Response>(() => undefined);
+    if (saveMode === "fails") return Response.json({ error: "Save failed" }, { status: 500 });
+    current = { ...current, ...await request.json() as Partial<DisplaySettings> };
+    return Response.json(current);
+  };
+  const fetchSettings = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    if (new URL(request.url).pathname !== "/api/settings") return browserFetch(input, init);
+    if (request.method === "GET") return loaded ? Response.json(current) : new Promise<Response>(() => undefined);
+    return saveSettings(request);
+  };
+  window.fetch = Object.assign(fetchSettings, { preconnect: browserFetch.preconnect });
+  return () => { window.fetch = browserFetch; };
 }
 
 type ControlName = "tire" | "pit";
 
-function StrategySettingsStory({ control, settings, loaded, saveMode }: {
+function StrategySettingsStory({ control, settings, loaded }: {
   control: ControlName;
-  settings?: (gameId: string) => Partial<DisplaySettings>;
+  settings?: StoredSettings;
   loaded?: boolean;
   saveMode?: SaveMode;
 }) {
-  return <Scenario settings={settings} loaded={loaded} saveMode={saveMode}>
+  return <Scenario settings={settings} loaded={loaded}>
     {control === "tire" ? <TireThresholdControls /> : <PitTimeFallbackControls />}
   </Scenario>;
 }
@@ -120,6 +89,7 @@ const meta = {
   title: "Settings/Strategy Controls",
   component: StrategySettingsStory,
   parameters: { layout: "fullscreen" },
+  beforeEach: ({ args }) => serveSettings(args),
 } satisfies Meta<typeof StrategySettingsStory>;
 
 export default meta;

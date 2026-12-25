@@ -25,18 +25,18 @@ const jobs = {
   responsive: browserTask("visual:responsive:impact"),
   storybook: browserTask("visual:storybook:impact"),
 } as const;
-// These features import what they use, so the package graph selects their specs. The rest list their inputs in `e2e:impact`.
-const graphSelectedFeatures: readonly string[] = ["session-analyse"];
+// Features import what they use, so the package graph selects their specs. A game package has no page; it lists its inputs in `e2e:impact`.
+const inputListedProjects: readonly string[] = ["game-lmu"];
 const projectTasks = new Map<string, string>([
-  ...featureProjects.map((name) => [name, `@raceiq/${name}#${graphSelectedFeatures.includes(name) ? "test:e2e" : "e2e:impact"}`] as const),
+  ["race-strategy", "@raceiq/race-strategy#test:e2e"],
+  ...featureProjects.map((name) => [name, `@raceiq/${name}#${inputListedProjects.includes(name) ? "e2e:impact" : "test:e2e"}`] as const),
   ...[
-    ...independent.map(([project, server]) => [project, `browser:${server}:impact`] as const),
+    ...independent.filter(([project]) => project !== "race-strategy").map(([project, server]) => [project, `browser:${server}:impact`] as const),
     ...[...seededAreaProjects, "seeded-routes"].map((name) => [name, `browser:${name}:impact`] as const),
     [webgpuProject, "browser:webgpu:impact"] as const,
   ].map(([project, task]) => [project, browserTask(task)] as const),
 ]);
 const benchmarkTask = "@raceiq/backend#bench:replay";
-const strategyImpact = "@raceiq/race-strategy#e2e:impact";
 const mapped = new Set([...projectTasks.values(), ...Object.values(jobs), ...Object.values(utilities).map(browserTask), benchmarkTask]);
 const taskNames = [...new Set([...mapped].map((id) => id.split("#")[1]!))];
 const ordinaryTasks = ["test:unit", "test:integration", "test:recording", "lint", "typecheck"];
@@ -248,8 +248,7 @@ function revisionInventory(cwd: string, base: string, head: string | undefined, 
       throw new Error(`unknown Turbo task: ${item?.fullName}`);
     }
     seen.add(item.fullName);
-    if (item.fullName === strategyImpact) selected.add(projectTasks.get("race-strategy")!);
-    else if (mapped.has(item.fullName)) selected.add(item.fullName);
+    if (mapped.has(item.fullName)) selected.add(item.fullName);
     else if (item.name !== "test:e2e" && taskNames.includes(item.name) && inventory.get(item.fullName)?.executable) {
       throw new Error(`unknown impact task owner: ${item.fullName}`);
     }

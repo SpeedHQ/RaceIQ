@@ -5,7 +5,8 @@ import { useEffect } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { ComboDash2 } from "../../components/dashes/ComboDash2";
 import { gameStore } from "@raceiq/client-platform/stores/game";
-import { fakeAccSemanticFixture, fakeAcEvoSemanticFixture, fakeAllDataTelemetryView, fakeF1SemanticFixture, fakeForzaSemanticFixture, generateFakeSessionLaps } from "../fakeData";
+import { fakeF1SemanticFixture, generateFakeSessionLaps } from "@raceiq/overlays/sample-telemetry";
+import { fakeAccSemanticFixture, fakeAcEvoSemanticFixture, fakeAllDataTelemetryView, fakeForzaSemanticFixture } from "../fakeData";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 
 const queryClient = new QueryClient({

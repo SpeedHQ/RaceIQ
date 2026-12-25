@@ -1,10 +1,50 @@
 {
   "$schema": "https://turbo.build/schema.json",
-  "extends": ["//"],
-  "tags": ["feature"],
+  "extends": [
+    "//"
+  ],
+  "tags": [
+    "feature"
+  ],
   "tasks": {
-    "transit": { "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!test/**"] },
-    "test:integration": { "dependsOn": ["transit", "@raceiq/backend#transit"], "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/apps/e2e/support/server/initialize-access.ts", "$TURBO_ROOT$/apps/backend/test/support/convert-lmu-fixture.ts"] },
-    "e2e:impact": { "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/client/src/features/race-strategy-host.tsx", "$TURBO_ROOT$/packages/tooling/test/check-feature-boundaries.ts"] }
+    "transit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "!test/**"
+      ]
+    },
+    "test:integration": {
+      "dependsOn": [
+        "transit",
+        "@raceiq/backend#transit"
+      ],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/apps/e2e/support/server/initialize-access.ts",
+        "$TURBO_ROOT$/apps/backend/test/support/convert-lmu-fixture.ts"
+      ]
+    },
+    "test:e2e": {
+      "dependsOn": [
+        "transit",
+        "raceiq-e2e#browser:seed:impact"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "!test/unit/**",
+        "!test/integration/**",
+        "$TURBO_ROOT$/apps/client/src/routes/{live,live.index,live.pit}.tsx",
+        "$TURBO_ROOT$/apps/client/src/routes/iracing/live.tsx",
+        "$TURBO_ROOT$/apps/client/src/routes/$gameid/strategy.tsx",
+        "$TURBO_ROOT$/apps/client/src/hooks/useWebSocket.ts",
+        "$TURBO_ROOT$/apps/client/src/components/{LiveDashboardPage,LiveTelemetry,ForzaLiveDashboard}.tsx",
+        "$TURBO_ROOT$/apps/client/src/components/{acc,f1,lmu}/**",
+        "$TURBO_ROOT$/apps/backend/test/support/lmu-live-entry.ts",
+        "$TURBO_ROOT$/apps/backend/test/support/lmu-live-source.ts",
+        "$TURBO_ROOT$/apps/backend/test/support/convert-lmu-fixture.ts"
+      ]
+    }
   }
 }

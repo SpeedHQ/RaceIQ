@@ -9,13 +9,6 @@ export const POCKET_TTS_ENGINE_RELEASE_BASE = `https://github.com/SpeedHQ/raceiq
 const MAX_UNPACKED_BYTES = 1024 * 1024 * 1024;
 const MAX_FILES = 256;
 
-export type LiveEngineerEngineStatus = {
-  state: "installed" | "missing" | "installing" | "unsupported";
-  version: string;
-  source?: "configured" | "installed" | "path";
-  error?: string;
-};
-
 export interface PocketTtsEngineAsset {
   name: string;
   sha256: string;

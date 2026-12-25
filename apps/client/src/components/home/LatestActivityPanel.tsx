@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
-import { ProcessingStatus } from "@/components/ProcessingStatus";
+import { ProcessingStatus } from "@raceiq/client-ui/ProcessingStatus";
 import { SECTOR_COLORS, sectorLabel } from "@/components/sector-status";
 import { Skeleton } from "@raceiq/client-ui/skeleton";
 import { m } from "@raceiq/client-platform/messages";

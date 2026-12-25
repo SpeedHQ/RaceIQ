@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { GameStoryScope } from "./GameStoryScope";
 import { ExperimentReviewDashboard } from "@raceiq/session-analyse/ui";
-import { fakeSessionLaps } from "./fakeData";
+import { fakeSessionLaps } from "@raceiq/overlays/sample-telemetry";
 import { fakeSectorTimes, fakeTuneIssues, generateFakeLapTelemetry } from "./setupEngineerFakeLap";
 
 const queryClient = new QueryClient({

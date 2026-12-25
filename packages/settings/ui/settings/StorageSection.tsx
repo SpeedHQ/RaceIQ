@@ -1,6 +1,20 @@
-import { Button, Input, Label, Tabs, TabsContent, TabsList, TabsTrigger, SessionCleanupDialog, SessionDownsampleDialog, useRecordingDirectoryStatus, useSessionDownsampleStatus, RecordingLayoutMigration, SessionDownsampleSkipSummary, useSaveSettings, useSettings } from "../bindings";
+import { m } from "@raceiq/client-platform/messages";
+import { formatBytes } from "@raceiq/client-platform/format/format-bytes";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
+import { client } from "@raceiq/client-platform/rpc/platform-client";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
+import { Button } from "@raceiq/client-ui/button";
+import { Input } from "@raceiq/client-ui/input";
+import { Label } from "@raceiq/client-ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
+import { SessionCleanupDialog } from "@raceiq/sessions-page/ui";
+import { SessionDownsampleDialog } from "../storage/SessionDownsampleDialog";
+import { useRecordingDirectoryStatus } from "../storage/recording-storage";
+import { useSessionDownsampleStatus } from "../storage/session-downsample";
+import { RecordingLayoutMigration } from "../storage/RecordingLayoutMigration";
+import { SessionDownsampleSkipSummary } from "../storage/SessionDownsampleSkipSummary";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import type { GameStorageStats, SessionStorageStats } from "../../contracts";
-import { useSettingsHost } from "../host";
 import type { SessionCleanupRequest, SessionCleanupResult } from "@raceiq/shared/racing/sessions/cleanup"
 import type { SessionDownsampleRequest } from "@raceiq/shared/racing/sessions/downsample"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -27,7 +41,6 @@ function StatRow({ label, value }: { label: string; value: string }) {
 
 
 function GameBreakdown({ gameId, stats }: { gameId: string; stats: GameStorageStats }) {
-  const { m, formatBytes } = useSettingsHost();
   const total = stats.binCount + stats.gzCount;
   const totalBytes = stats.binBytes + stats.gzBytes;
   return (
@@ -57,7 +70,6 @@ function GameBreakdown({ gameId, stats }: { gameId: string; stats: GameStorageSt
 }
 
 function CacheSection() {
-  const { queryKeys, m, formatBytes } = useSettingsHost();
   const { displaySettings } = useSettings();
   const saveSettings = useSaveSettings();
   const [draftMB, setDraftMB] = useState(String(displaySettings.cacheMaxMB ?? 256));
@@ -155,7 +167,6 @@ function CacheSection() {
 }
 
 function StorageFilesSection() {
-  const { client, queryKeys, authenticatedFetch, m, formatBytes } = useSettingsHost();
   const { data, isLoading, isError, refetch } = useQuery<SessionStorageStats>({
     queryFn: async () => {
       const response = await client.api.storage.sessions.$get();
@@ -290,7 +301,6 @@ function StorageFilesSection() {
 }
 
 export function StorageSection() {
-  const { m } = useSettingsHost();
   return (
     <div className="flex flex-col gap-5">
       <RecordingFrequencyControl />

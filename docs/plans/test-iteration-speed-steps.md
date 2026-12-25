@@ -2049,6 +2049,15 @@ bun run test:affected-canary --commits 20
 
 **Rollback.** Per feature.
 
+**Result.** All ten features are converted, in one pull request instead of ten. The user asked for the shortest path, and the conversions change the same shared files.
+
+- `apps/client/src/features` keeps two files: the translated labels of the shared controls, and the panels of Analyse and Compare that lap replay shows. No control, store or transport is injected (`5.3-b`).
+- The package graph selects the specs of every feature. `@raceiq/game-lmu` keeps its input list, because it has no page and its specs open the pages of other features.
+- Each `test:e2e` task also names the app pages that its specs open. The car pages (`apps/client/src/components/logbook`) are still in the app, so the car task names the packages that they use. The selection test found that gap.
+- Components that moved from the app to a feature stay visible to the app-side suites: `browser:ui-shared:impact` and the area tasks list those `ui/` folders.
+- Composition stays a prop: `SetupImport` on `SessionsPage`, and the Analyse and Compare panels listed in `docs/architecture/feature-packages.md`.
+- New dependencies: `settings` on `sessions-page` and `live-engineer`; `setups` and `race-strategy` on `assistant-ui`; `overlays` on `setups`. `settings` no longer depends on `race-strategy`. Turborepo reports no circle.
+
 **Move on when** all ten are converted, or the remaining ones are listed with a reason and keep their old inputs.
 
 ## 5.4 Delete the old selection code

@@ -1,11 +1,14 @@
 import { memo } from "react";
-import { useTracksCatalogueHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { trackRoutePath } from "@raceiq/client-platform/routes/track-routes";
+import { useGameId } from "@raceiq/client-platform/stores/game";
+import { Button } from "@raceiq/client-ui/button";
+import { useNavigate } from "@tanstack/react-router";
 import { InlineTrackMap } from "./InlineTrackMap";
 import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
 
 /** A free-roam map as a card over the track list; selecting it opens the interactive map. Free-roam drives are recordings, not laps. */
 export const FreeRoamHero = memo(function FreeRoamHero({ track, mapUrl }: { track: TrackInfo; mapUrl: string }) {
-  const { Button, m, trackRoutePath, useGameId, useNavigate } = useTracksCatalogueHost();
   const gameId = useGameId();
   const navigate = useNavigate();
   const recordings = track.lapCount ?? 0;
@@ -16,7 +19,7 @@ export const FreeRoamHero = memo(function FreeRoamHero({ track, mapUrl }: { trac
       type="button"
       data-testid="free-roam-hero"
       onClick={() => {
-        if (gameId) void navigate({ to: trackRoutePath(gameId, track.id) });
+        if (gameId) void navigate({ to: trackRoutePath(gameId, track.id) as never });
       }}
       className="group relative block aspect-[16/10] w-full overflow-hidden rounded-xl border border-app-border bg-app-surface/40 text-left transition-colors hover:border-app-border-hover"
     >

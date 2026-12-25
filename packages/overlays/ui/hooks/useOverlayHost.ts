@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { OverlayHostStatus } from "../../contracts/layout";
-import { client } from "../host";
+import { client } from "../rpc";
 
 export const OVERLAY_HOST_QUERY_KEY = ["overlays", "host"] as const;
 

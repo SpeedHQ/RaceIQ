@@ -1,10 +1,10 @@
-import { Button, useSaveSettings, useSettings } from "../bindings";
-import { useSettingsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import { useState } from "react";
 import { RECORDING_FREQUENCIES_HZ, type RecordingFrequencyHz } from "@raceiq/shared/platform/runtime/recording-frequency";
 
 export function RecordingFrequencyControl() {
-  const { m } = useSettingsHost();
   const { displaySettings, settingsLoaded } = useSettings();
   const saveSettings = useSaveSettings();
   const [saveFailed, setSaveFailed] = useState(false);

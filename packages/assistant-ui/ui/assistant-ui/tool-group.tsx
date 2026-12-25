@@ -4,9 +4,9 @@ import { useScrollLock } from "@assistant-ui/react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { ChevronDownIcon, LoaderIcon } from "lucide-react";
 import { type FC, memo, type PropsWithChildren, useCallback, useRef, useState } from "react";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../host-components";
+import { m } from "@raceiq/client-platform/messages";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@raceiq/client-ui/collapsible";
 import { cn } from "@raceiq/frontend-pure/class-names";
-import { useAssistantUiHost } from "../host";
 
 
 const ANIMATION_DURATION = 200;
@@ -77,7 +77,6 @@ function ToolGroupTrigger({
   count: number;
   active?: boolean;
 }) {
-  const { m } = useAssistantUiHost();
   const label = `${count} ${count === 1 ? m.ai_chat_tool_call() : m.ai_chat_tool_calls()}`;
 
   return (

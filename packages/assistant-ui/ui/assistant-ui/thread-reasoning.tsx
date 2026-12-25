@@ -4,7 +4,8 @@ import { useAuiState } from "@assistant-ui/react";
 import type { FC, PropsWithChildren } from "react";
 import { ReasoningContent, ReasoningRoot, ReasoningText, ReasoningTrigger } from "./reasoning";
 import type { ThreadGroupPart } from "./thread-context";
-import { useAssistantUiHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
 
 
 
@@ -14,7 +15,6 @@ function reasoningDurationMs(custom: Record<string, unknown>): number | undefine
 }
 
 export const ReasoningTimeLabel: FC = () => {
-  const { m, getLocale } = useAssistantUiHost();
   const ms = useAuiState((s) => {
     if (s.message.parts.some((part) => part.type === "reasoning" && part.text.trim())) return undefined;
     return reasoningDurationMs(s.message.metadata.custom);

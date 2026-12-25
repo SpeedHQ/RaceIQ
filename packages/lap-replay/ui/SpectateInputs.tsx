@@ -1,8 +1,9 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { getTelemetryVariable } from "@raceiq/shared/telemetry/catalog/query";
 import { controlInputPercent, balanceColor, resolveTireStatuses } from "@raceiq/scene-3d/vehicle-dynamics";
-import { useMessages, useReplayHost } from "./host"
-import { useUnits } from "./host"
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
+import { m } from "@raceiq/client-platform/messages";
+import { SteeringWheel } from "@raceiq/client-ui/steering-wheel";
 import type { SpectateController, ReplaySession, SpectateReading } from "@raceiq/lap-replay-contracts";
 import { channelValue, type SpectateChannel } from "./spectate-channels";
 import { getGame } from "@raceiq/shared/games/registry";
@@ -26,7 +27,7 @@ function number(reading: SpectateReading | null, key: string): number | null {
 function display(value: number | null, digits = 0) {
   return value === null ? "—" : value.toFixed(digits);
 }
-function Pedal({ label, keyName, a, b, single }: { label: string; keyName: string; a: SpectateReading | null; b: SpectateReading | null; single?: boolean }) { const m = useMessages(); const av = number(a, keyName),
+function Pedal({ label, keyName, a, b, single }: { label: string; keyName: string; a: SpectateReading | null; b: SpectateReading | null; single?: boolean }) { const av = number(a, keyName),
   bv = number(b, keyName);
 const percent = (value: number | null) => (value === null ? null : controlInputPercent(value));
 return (
@@ -51,7 +52,7 @@ return (
     </div>
   </div>
 ); }
-function BatteryModeRail({ a, b, single }: { a: SpectateReading | null; b: SpectateReading | null; single?: boolean }) { const m = useMessages(); const modeA = readERSDeployMode(a);
+function BatteryModeRail({ a, b, single }: { a: SpectateReading | null; b: SpectateReading | null; single?: boolean }) { const modeA = readERSDeployMode(a);
 const modeB = readERSDeployMode(b);
 return (
   <div role="group" aria-label={m.f1live_ers_label()} className="flex min-w-0 items-center justify-center gap-3 whitespace-nowrap text-app-caption" data-battery-mode-a={modeA ?? "unavailable"} data-battery-mode-b={single ? undefined : modeB ?? "unavailable"}>
@@ -74,7 +75,6 @@ function mergedSlipAngles(reading: SpectateReading | null, estimated: EstimatedS
 }
 
 function TractionRail({ reading, analysis, slipAngles, side, compare }: { reading: SpectateReading | null; analysis: Pick<ReturnType<typeof resolveAnalysisTelemetry>, "traction" | "slipAngle">; slipAngles: EstimatedSlipAngles | undefined; side: "a" | "b"; compare: boolean }) {
-  const m = useMessages();
   const statuses = reading ? resolveTireStatuses(reading, analysis, slipAngles) : [];
   return <div className="flex items-center gap-1.5">
     {compare && <strong style={{ color: `var(--comparison-lap-${side})` }}>{side.toUpperCase()}</strong>}
@@ -89,7 +89,7 @@ function TractionRail({ reading, analysis, slipAngles, side, compare }: { readin
   </div>;
 }
 
-export function SpectateInputs({ pair, controller }: { pair: ReplaySession; controller: SpectateController }) { const m = useMessages(); const { SteeringWheel } = useReplayHost(); const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+export function SpectateInputs({ pair, controller }: { pair: ReplaySession; controller: SpectateController }) { const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
 const isF1 = pair.gameId === "f1-2025";
 const units = useUnits(pair.gameId);
 const primaryColor = pair.b ? "var(--comparison-lap-a)" : "var(--app-accent)";

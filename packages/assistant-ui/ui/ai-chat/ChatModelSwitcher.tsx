@@ -1,12 +1,10 @@
 import { isAiProvider } from "@raceiq/shared/integrations/ai/providers";
-import { AiModelPicker } from "../host-components";
-import { useAiModelData } from "../host-components";
-import { useSaveSettings, useSettings } from "../host-components";
-import { useAssistantUiHost } from "../host";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
+import { AiModelPicker, modelsOrFallback, useAiModelData } from "@raceiq/settings/ui";
 
 
 export function ChatModelSwitcher() {
-  const { m, modelsOrFallback } = useAssistantUiHost();
   const { displaySettings } = useSettings();
   const saveSettings = useSaveSettings();
   const provider = displaySettings.chatProvider ?? "";

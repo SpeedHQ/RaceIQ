@@ -1,10 +1,11 @@
 import type { TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
-import { useCompareLineSpread } from "./host";
+import { useReplayHost } from "./host";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { useCompareLineSpread } from "@raceiq/client-platform/hooks/laps";
+import { useLocalStorage } from "@raceiq/client-platform/hooks/useLocalStorage";
+import { m } from "@raceiq/client-platform/messages";
 import { SpectateLineScore } from "./SpectateLineScore";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useMessages } from "./host"
-import { CompareAiPanel } from "./host"
-import { useReplayHost } from "./host"
 import { SpectateScene } from "./SpectateScene";
 import { SpectateTelemetryPanel } from "./SpectateTelemetryPanel";
 import { SpectateCarPanel } from "./SpectateCarPanel";
@@ -20,7 +21,6 @@ import { ReplaySegmentsPanel } from "./ReplaySegmentsPanel";
 import { RacingLinePanel } from "./racing-line/RacingLinePanel";
 import { RACING_LINE_GAMES } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import { SpectateInsightsPanel } from "./SpectateInsightsPanel";
-import { useLocalStorage } from "./host"
 import { SpectateWorkspace } from "./SpectateWorkspace"
 import { useSceneMode } from "./useSceneMode";
 import { CornerFocusProvider, type CornerFocusController } from "./corner-focus-react";
@@ -63,7 +63,7 @@ export function SpectateView({
   cornerFocus: CornerFocusController;
   chatKeyTerms?: string[];
 }) {
-const { formatLapTime } = useReplayHost(); const m = useMessages(); const single = pair.b === null;
+const { CompareAiPanel } = useReplayHost(); const single = pair.b === null;
 const playerLapA = pair.comparison.lapA && !("kind" in pair.comparison.lapA) ? pair.comparison.lapA : null;
 const playerLapB = pair.comparison.lapB && !("kind" in pair.comparison.lapB) ? pair.comparison.lapB : null;
 const opponentPair = pair.comparison.lapA !== null && "kind" in pair.comparison.lapA || pair.comparison.lapB !== null && "kind" in pair.comparison.lapB;

@@ -7,12 +7,13 @@ import { withDefaults } from "../form/TuneForm";
 import { TuneSettingsPanel } from "../TuneSettingsPanel";
 import type { CatalogTune } from "../../../contracts";
 import type { TuneSettings } from "@raceiq/shared/racing/tuning/types";
-import { useSetupsHost } from "../../host";
+import { useResolveNames } from "@raceiq/client-platform/hooks/catalog-queries";
+import { useCatalogTunes, useCloneCatalogTune, useCreateTune, useDeleteTune, useDuplicateTune, useRefreshCommunityTunes, useUserTunes } from "@raceiq/client-platform/hooks/tunes";
+import { m } from "@raceiq/client-platform/messages";
 
 const REQUIRED_SECTIONS = ["tires", "gearing", "alignment", "antiRollBars", "springs", "damping", "aero", "differential", "brakes"] as const;
 
 export function Fm23TuneBrowser() {
-  const { formatLapTime, m, useCatalogTunes, useCloneCatalogTune, useCreateTune, useDeleteTune, useDuplicateTune, useRefreshCommunityTunes, useResolveNames, useUserTunes } = useSetupsHost();
   const navigate = useNavigate();
   const { data: userTunes = [] } = useUserTunes();
   const { data: apiCatalog = [] } = useCatalogTunes();
@@ -57,7 +58,7 @@ export function Fm23TuneBrowser() {
   };
 
   const catalog: CatalogTune[] = apiCatalog;
-  const rows = useMemo(() => buildRows(catalog, userTunes as RawUserTune[], m, formatLapTime), [catalog, userTunes, m, formatLapTime]);
+  const rows = useMemo(() => buildRows(catalog, userTunes as RawUserTune[]), [catalog, userTunes]);
 
   const trackIds = useMemo(() => [...new Set(rows.map((r) => r.trackId).filter((id): id is string => id != null))], [rows]);
   const carIds = useMemo(() => [...new Set(rows.map((r) => r.carId))], [rows]);

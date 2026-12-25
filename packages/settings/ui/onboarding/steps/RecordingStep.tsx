@@ -1,8 +1,7 @@
-import { useSettingsHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
 import { RecordingIllustration } from "./RecordingIllustration";
 
 export function RecordingStep() {
-  const { m } = useSettingsHost();
   return (
     <div className="flex flex-col items-center justify-center py-6 text-center">
       <RecordingIllustration />

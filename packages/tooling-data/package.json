@@ -57,6 +57,7 @@
   "raceiq": {
     "testPreloads": {
       "nonUnit": [
+        "@raceiq/test-support/data/preload-recording-fixtures",
         "@raceiq/backend-core/runtime/test-preload",
         "@raceiq/race-strategy-core/test-preload"
       ]

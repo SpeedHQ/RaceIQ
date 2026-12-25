@@ -7,16 +7,13 @@ import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
 import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
-import { SteeringWheel } from "./SteeringWheel";
+import { SteeringWheel } from "@raceiq/client-ui/steering-wheel";
 import { ArcGauge, FuelGauge, PowerTorque } from "./telemetry/Gauges";
 import { GForceCircle } from "./telemetry/GForceCircle";
 import { GripHistory } from "./telemetry/GripHistory";
 import { PitEstimate } from "@raceiq/race-strategy/ui";
 import { SurfaceConditions } from "./telemetry/SurfaceConditions";
 import { TelemetryCharts } from "./telemetry/TelemetryCharts";
-
-// Re-export for backward compatibility
-export { formatLapTime } from "@raceiq/client-platform/format/format";
 
 export type DashboardMode = "driver" | "pitcrew";
 

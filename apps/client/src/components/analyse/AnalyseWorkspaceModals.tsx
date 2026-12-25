@@ -2,11 +2,10 @@ import { getGame } from "@raceiq/shared/games/registry"
 import { useNavigate } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
-import { F1SetupModal } from "./F1SetupModal";
-import { IbtImportPreviewModal } from "./IbtImportPreviewModal";
+import { F1SetupModal } from "@raceiq/setups/ui";
+import { type AnalyseImportResult, IbtImportPreviewModal, type IbtPreviewState } from "@raceiq/sessions-page/ui";
 import { ImportResultModal } from "./ImportResultModal";
 import { TuneViewModal } from "./TuneViewModal";
-import type { AnalyseImportResult, IbtPreviewState } from "./useAnalyseImports";
 
 type F1Setup = ComponentProps<typeof F1SetupModal>["setup"];
 

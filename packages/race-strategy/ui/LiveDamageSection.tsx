@@ -1,5 +1,5 @@
 import type { DamageState } from "@raceiq/shared/racing/strategy/race-time-strategy";
-import { useRaceStrategyHost } from "./host";
+import { m as rawM } from "@raceiq/client-platform/messages";
 import { damageAdviceText, liveMessages } from "./live-messages";
 
 const MEASURED_LAPS_REQUIRED = 2;
@@ -11,7 +11,6 @@ function sourceText(source: NonNullable<DamageState["repairSource"]>, m: ReturnT
 }
 
 export function LiveDamageSection({ damage }: { damage: DamageState | null }) {
-  const { m: rawM } = useRaceStrategyHost();
   const m = liveMessages(rawM);
   if (!damage || (!damage.damaged && damage.status === "none")) return null;
   const seconds = (value: number) => m.race_plan_review_seconds({ seconds: value.toFixed(1) });

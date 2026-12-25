@@ -4,14 +4,18 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UIMessage } from "ai";
 import { useState } from "react";
 import type { ThreadProps } from "../assistant-ui/thread";
-import { Button } from "../host-components";
-import { useSettings } from "../host-components";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
+import { isAiChatConfigured } from "@raceiq/client-platform/settings/is-ai-configured";
+import { uiStore } from "@raceiq/client-platform/stores/ui";
+import { Button } from "@raceiq/client-ui/button";
+import { deleteLapChatMessage } from "../rpc";
 
 import { type ChatGeneration, fetchChatGenerations, fetchChatRunStatus } from "./chat-history";
 import { ChatPanelThread } from "./chat-runtime";
 import { resolvedResumableThreadId } from "./resumable-chat";
 import { ChatModelSwitcher } from "./ChatModelSwitcher";
-import { useAssistantUiHost } from "../host";
 
 
 export interface ChatPanelProps {
@@ -34,7 +38,6 @@ export interface ChatPanelProps {
 }
 
 export function ChatPanel({ kind, api, clearChatApi, fetchHistory, historyQueryKey, remountKey, onFinish, components, emptyState, className, extraBody, compactThreadId, inputDisabled, keyTerms }: ChatPanelProps) {
-  const { m, authenticatedFetch, deleteLapChatMessage, openSettings, isAiChatConfigured } = useAssistantUiHost();
   const { displaySettings } = useSettings();
   const aiConfigured = isAiChatConfigured(displaySettings);
   const visionCapability = resolveChatVisionCapability(displaySettings.chatProvider, displaySettings.chatModel);
@@ -117,7 +120,7 @@ export function ChatPanel({ kind, api, clearChatApi, fetchHistory, historyQueryK
       emptyState ?? (
         <div className="flex flex-col gap-1.5 pt-2">
           <p className="text-app-compact text-app-text-dim">{m.ai_chat_add_provider_key()}</p>
-          <Button type="button" variant="ai-action" size="app-md" onClick={() => openSettings("ai")} className="w-full">
+          <Button type="button" variant="ai-action" size="app-md" onClick={() => uiStore.actions.openSettings("ai")} className="w-full">
             {m.ai_chat_setup_ai()}
           </Button>
         </div>

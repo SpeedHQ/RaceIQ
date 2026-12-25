@@ -1,6 +1,6 @@
-import { useLiveEngineerDevHost } from "./host";
 import { useMemo, useState } from "react";
-import { Button } from "./bindings";
+import { Button } from "@raceiq/client-ui/button";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
 import { useDevSpeechAudio, type SpeechClip } from "./DevSpeechAudio";
 import { formatLiveEngineerDeltaText } from "@raceiq/live-engineer-core/contracts/time-text";
 import fullLineCatalog from "@raceiq/live-engineer-core/contracts/full-lines.json";
@@ -69,7 +69,6 @@ const stateDefinitionFor = (state: (typeof relations)[number]) => stateDefinitio
 
 const sampleDeltaText = (deltaMs: number): string => formatLiveEngineerDeltaText(deltaMs);
 export function DevRaceEngineerSpeechPanel() {
-  const { authenticatedFetch } = useLiveEngineerDevHost();
   const [relation, setRelation] = useState<(typeof relations)[number]>("within-class-pace");
   const [voiceMode, setVoiceMode] = useState<"automatic" | "exact-response">("automatic");
   const [sampleDeltaMs, setSampleDeltaMs] = useState(300);

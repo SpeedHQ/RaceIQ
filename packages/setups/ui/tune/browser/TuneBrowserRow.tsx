@@ -3,16 +3,20 @@ import { type KeyboardEvent, type ReactNode, useState } from "react";
 import { CATEGORY_COLORS } from "../tune-constants";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import type { TuneRow } from "./types";
-import { useSetupsHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { SessionTypeBadge } from "@raceiq/client-ui/session-type-badge";
+import { TableCell as TD, TableRow as TRow } from "@raceiq/client-ui/table";
+import { fetchTuneUsage } from "../../rpc";
 
 // Resolve at render time — calling m.*() at module scope would freeze the locale.
 const SOURCE_LABEL: Record<TuneRow["source"], () => string> = {
   community: () => {
-  const { m } = useSetupsHost();
   return m.browser_community();
 },
   user: () => {
-  const { m } = useSetupsHost();
   return m.tune_source_yours();
 },
 };
@@ -38,7 +42,6 @@ export interface TuneBrowserRowProps {
 }
 
 export function TuneBrowserRow({ row, rank, showLapTime, carName, trackName, isOpen, onToggle, onClone, onEdit, onDelete, onDuplicate, isDuplicating, renderSettings, readOnly, renderStatus, renderAction }: TuneBrowserRowProps) {
-  const { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, SessionTypeBadge, TableCell: TD, TableRow: TRow, fetchTuneUsage, getLocale, m } = useSetupsHost();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);

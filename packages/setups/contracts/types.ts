@@ -1,7 +1,6 @@
 import type { ExperimentFocus, VersionKind } from "@raceiq/shared/racing/experiments/focus";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { RaceStrategy, TuneSettings } from "@raceiq/shared/racing/tuning/types";
-import type { TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
 
 export type ExperimentGameId = "acc" | "ac-evo" | "f1-2025";
 
@@ -162,15 +161,6 @@ export interface PitLine {
   points: Point[];
 }
 
-export interface TrackCorner {
-  index: number;
-  label: string;
-  distanceStart: number;
-  distanceEnd: number;
-  minSpeedKph?: number;
-  apexDistance?: number;
-}
-
 export interface TrackMapBoundaries {
   leftEdge: Point[];
   rightEdge: Point[];
@@ -180,26 +170,6 @@ export interface TrackMapBoundaries {
   coordSystem: string;
   additionalSections?: { leftEdge: Point[]; rightEdge: Point[] }[];
 }
-
-export interface TrackOverlays {
-  inputs: boolean;
-  segments: boolean;
-  sectors: boolean;
-  racingLine: boolean;
-}
-
-export type TrackOutlineData =
-  | {
-      points?: Point[];
-      projection?: TrackProjection | null;
-      ribbonEdges?: { leftEdge: Point[]; rightEdge: Point[] } | null;
-      labels?: { text: string; x: number; z: number }[];
-      recorded?: boolean;
-      source?: string;
-      pitLines?: PitLine[];
-      closed?: boolean;
-    }
-  | Point[];
 
 export type WheelValues<T> = Readonly<{ fl: T; fr: T; rl: T; rr: T }>;
 

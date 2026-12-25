@@ -1,5 +1,5 @@
 import { ChevronLeft } from "lucide-react";
-import { useSetupsHost } from "../host";
+import { Button } from "@raceiq/client-ui/button";
 
 /**
  * BackButton — one consistent back affordance for the tuning workspace (list ↔
@@ -8,7 +8,6 @@ import { useSetupsHost } from "../host";
  * are moved to paraglide.
  */
 export function BackButton({ onClick, label = "Experiments", className = "" }: { onClick: () => void; label?: string; className?: string }) {
-  const { Button } = useSetupsHost();
   return (
     <Button variant="app-ghost" size="app-sm" onClick={onClick} className={className}>
       <ChevronLeft className="size-3.5" />

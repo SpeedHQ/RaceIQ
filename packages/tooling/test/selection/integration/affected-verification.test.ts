@@ -10,7 +10,7 @@ const queryInventory = {
   tasks: [
     ...Object.keys(JSON.parse(readFileSync(resolve(root, "apps/e2e/turbo.json"), "utf8")).tasks as object)
       .map((task) => `raceiq-e2e#${task}`),
-    ...["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse", "settings", "setups", "overlays", "game-lmu"].map((owner) => `@raceiq/${owner}#${owner === "session-analyse" ? "test:e2e" : "e2e:impact"}`),
+    ...["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse", "settings", "setups", "overlays", "race-strategy", "game-lmu"].map((owner) => `@raceiq/${owner}#${owner === "game-lmu" ? "e2e:impact" : "test:e2e"}`),
     "@raceiq/backend#bench:replay",
   ].map((taskId) => ({ taskId, directory: ".", inputs: { "packages/tooling/i18n/check-message-keys.ts": "hash" }, dependencies: [] })),
 };
@@ -258,6 +258,18 @@ describe("affected verification selector", () => {
         "apps/client/src/main.tsx",
         "apps/client/src/components/home/HomePageView.tsx",
         "packages/setups/ui/tunes/ExperimentWorkspace.tsx",
+        "packages/setups/ui/tunes/AddBaseModal.tsx",
+        "packages/settings/ui/security/AccessSection.tsx",
+        "packages/sessions-page/ui/SessionCleanupDialog.tsx",
+        "packages/live-engineer/ui/audio/RadioAudio.tsx",
+        "packages/race-strategy/ui/index.ts",
+        "packages/tracks-catalogue/ui/index.ts",
+        "apps/client/src/components/lmu/LMULiveDashboard.tsx",
+        "packages/assistant-ui/ui/ai-chat/ChatPanel.tsx",
+        "packages/lap-replay/ui/index.ts",
+        "apps/client/src/components/logbook/CarsLogbook.tsx",
+        "apps/client/src/components/comparison/CompareOverview.tsx",
+        "apps/client/src/routes/$gameid/tracks.tsx",
         "packages/setups/ui/tunes/experiment/ExperimentList.tsx",
         "packages/client-ui/src/table.tsx",
         "apps/client/src/routes/index.tsx",
@@ -287,7 +299,7 @@ describe("affected verification selector", () => {
         "apps/e2e/tests/seeded/live/channels.spec.ts",
         "packages/cars-catalogue/test/e2e/lmu-cars.spec.ts",
         "apps/client/src/components/driver/DriverProfileView.tsx",
-        "apps/client/src/components/live-track/LiveTrackMap.tsx",
+        "packages/overlays/ui/live-track/LiveTrackMap.tsx",
         "apps/client/src/components/README.md",
         "apps/backend/src/routes/dev/index.ts",
         "packages/tooling/ci/e2e-project-inventory.ts",
@@ -350,9 +362,11 @@ describe("affected verification selector", () => {
       const feature = select("packages/tracks-catalogue/ui/track/TrackCard.tsx");
       assertAffected(feature);
       expect(projects(feature).has("tracks-catalogue")).toBe(true);
-      expect(projects(feature).has("setups")).toBe(false);
+      // The setup pages and the car pages show parts of the track catalogue.
+      expect(projects(feature).has("setups")).toBe(true);
+      expect(projects(feature).has("cars-catalogue")).toBe(true);
       expect(projects(feature).has("sessions-page")).toBe(false);
-      expect(projects(feature).has("cars-catalogue")).toBe(false);
+      expect(projects(feature).has("settings")).toBe(false);
       const contract = select("packages/shared/racing/tracks/track-info.ts");
       assertAffected(contract);
       expect(projects(contract).has("tracks-catalogue")).toBe(true);
@@ -532,7 +546,7 @@ describe("affected verification selector", () => {
       for (const peer of ["seeded-analyse", "seeded-live", "seeded-experiments", "tunes", "fresh-install", "tracks-catalogue", "lap-replay"]) {
         expect(driver.has(peer), peer).toBe(false);
       }
-      const live = projects(select("apps/client/src/components/live-track/LiveTrackMap.tsx"));
+      const live = projects(select("packages/overlays/ui/live-track/LiveTrackMap.tsx"));
       expect(live.has("seeded-live")).toBe(true);
       expect(live.has("seeded-home")).toBe(false);
       const dev = projects(select("apps/backend/src/routes/dev/index.ts"));
@@ -560,6 +574,28 @@ describe("affected verification selector", () => {
         const selection = select(path);
         assertAffected(selection);
         expect(projects(selection).has("session-analyse"), path).toBe(false);
+      }
+    });
+
+    scenario("a feature's own files, its app pages and the packages it shows select its specs", () => {
+      for (const [path, features] of [
+        ["packages/setups/ui/tunes/AddBaseModal.tsx", ["setups", "tunes", "seeded-experiments"]],
+        ["packages/settings/ui/security/AccessSection.tsx", ["settings"]],
+        ["packages/sessions-page/ui/SessionCleanupDialog.tsx", ["sessions-page", "settings", "seeded-home"]],
+        ["packages/live-engineer/ui/audio/RadioAudio.tsx", ["settings", "seeded-live", "fresh-install"]],
+        ["packages/race-strategy/ui/index.ts", ["race-strategy", "overlays", "seeded-live"]],
+        ["packages/tracks-catalogue/ui/index.ts", ["tracks-catalogue", "cars-catalogue", "seeded-routes"]],
+        ["packages/overlays/ui/live-track/LiveTrackMap.tsx", ["overlays", "seeded-live"]],
+        ["apps/client/src/components/lmu/LMULiveDashboard.tsx", ["race-strategy", "seeded-live"]],
+        ["packages/assistant-ui/ui/ai-chat/ChatPanel.tsx", ["race-strategy", "setups"]],
+        ["packages/lap-replay/ui/index.ts", ["lap-replay"]],
+        ["apps/client/src/components/logbook/CarsLogbook.tsx", ["cars-catalogue"]],
+        ["apps/client/src/components/comparison/CompareOverview.tsx", ["lap-replay"]],
+        ["apps/client/src/routes/$gameid/tracks.tsx", ["tracks-catalogue"]],
+      ] as const) {
+        const selection = select(path);
+        assertAffected(selection);
+        for (const feature of features) expect(projects(selection).has(feature), `${path}: ${feature}`).toBe(true);
       }
     });
 

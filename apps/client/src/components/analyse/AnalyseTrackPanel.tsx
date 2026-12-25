@@ -10,15 +10,13 @@ import { Switch } from "@raceiq/client-ui/switch";
 import { DropdownMenu } from "@raceiq/client-ui/DropdownMenu";
 import { AnalyseTrackMap } from "./AnalyseTrackMap";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
+import { DEFAULT_TRACK_OVERLAYS, type TrackOverlayKey, type TrackOverlays } from "@raceiq/client-platform/canvas/track-overlays";
 import {
-  DEFAULT_TRACK_OVERLAYS,
   type Point,
   type SectorBoundaries,
   type TrackMapBoundaries,
   type TrackMapHandle,
   type TrackMapLabel,
-  type TrackOverlayKey,
-  type TrackOverlays,
   type TrackZoomBehavior,
 } from "./track-map/types";
 import { WeatherWidget } from "./WeatherWidget";

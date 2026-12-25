@@ -3,7 +3,9 @@ import { useId, type ReactNode } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import type { LiveStrategy, MetricRate } from "@raceiq/shared/racing/live/strategy";
-import { useRaceStrategyHost } from "./host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@raceiq/client-ui/dialog";
 import type { RacePlan } from "@raceiq/shared/racing/strategy/race-plan";
 import { CompactRaceStrategy, LiveRaceStrategy } from "./LiveRaceStrategy";
 import { Disclosure } from "./Disclosure";
@@ -50,7 +52,6 @@ export function PitEstimateDialog({ gameId, sessionId, currentLap, carId, trackI
   activePlan?: RacePlan | null;
   adherence?: ReactNode;
 }) {
-  const { m, Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } = useRaceStrategyHost();
   const { strategyRateText } = useStrategyFormat();
   const titleId = useId();
   const fuelRate = liveFuelRateText(strategy, pit, fuelUnit, m, strategyRateText);

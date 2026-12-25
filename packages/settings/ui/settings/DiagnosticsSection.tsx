@@ -1,10 +1,11 @@
-import { Button, ClassificationMigrationMaintenance } from "../bindings";
-import { useSettingsHost } from "../host";
+import { client } from "@raceiq/client-platform/rpc/platform-client";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { ClassificationMigrationMaintenance } from "@raceiq/sessions-page/ui";
 import { useState } from "react";
 import { detectBrowser } from "./browser-detect";
 
 export function DiagnosticsSection() {
-  const { client, m } = useSettingsHost();
   const [status, setStatus] = useState<"idle" | "downloading" | "error">("idle");
   const [errorMsg, setErrorMsg] = useState("");
 

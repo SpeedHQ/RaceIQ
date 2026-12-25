@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { useSetupsHost } from "../../host";
+import { useUserTunes } from "@raceiq/client-platform/hooks/tunes";
+import { m } from "@raceiq/client-platform/messages";
+import { useInspectCarSetup, usePlaceSetup, usePlaceTune, useSetupFiles } from "../../queries/setup-files";
 import type { LibraryTune, PlaceSetupError, PlacedSetup, StartCar, StartGameId, StartSetupFile, StartTrackOption } from "../../../contracts/start";
 import { carFolder, filesForTrack, findCar, type TrackFile, wasRenamed } from "./matching";
 import { readSetupFile, type ReadSetupFile } from "./setup-file";
-
-type Messages = ReturnType<typeof useSetupsHost>["m"];
 
 export type BaseSource = "game" | "library" | "file" | "later";
 
@@ -25,7 +25,7 @@ function defaultChoice(exactPath: string | undefined, allowLater: boolean): Base
   return allowLater ? { source: "later" } : { source: "game", path: null };
 }
 
-function missingChoice(m: Messages, gameId: StartGameId, choice: BaseChoice, matches: { absolutePath: string }[], tune: LibraryTune | undefined): string | null {
+function missingChoice(gameId: StartGameId, choice: BaseChoice, matches: { absolutePath: string }[], tune: LibraryTune | undefined): string | null {
   if (choice.source === "game") return matches.some((file) => file.absolutePath === choice.path) ? null : m.experiment_missing_setup();
   if (choice.source === "library") return tune && hasGameSource(gameId, tune) ? null : m.experiment_missing_library();
   return choice.source === "file" && !choice.file ? m.experiment_missing_file() : null;
@@ -37,18 +37,17 @@ function keptChoice(current: BaseChoice | null, changed: "car" | "track"): BaseC
   return changed === "car" && current?.source !== "later" ? null : current;
 }
 
-async function loadSetupFile({ m, gameId, file, inspect, cars, acceptFileCar, onRead, onError }: {
-  m: Messages;
+async function loadSetupFile({ gameId, file, inspect, cars, acceptFileCar, onRead, onError }: {
   gameId: StartGameId;
   file: File;
-  inspect: Parameters<typeof readSetupFile>[3];
+  inspect: Parameters<typeof readSetupFile>[2];
   cars: StartCar[];
   acceptFileCar: (fileCar: StartCar | undefined) => string | null;
   onRead: (read: ReadSetupFile) => void;
   onError: (message: string) => void;
 }): Promise<void> {
   try {
-    const read = await readSetupFile(m, gameId, file, inspect);
+    const read = await readSetupFile(gameId, file, inspect);
     const rejection = acceptFileCar(findCar(cars, read.carKey));
     if (rejection) onError(rejection);
     else onRead(read);
@@ -85,8 +84,7 @@ export function useBaseSetup({
   /** Returns why a file naming this car is refused, or null to accept it. */
   acceptFileCar: (fileCar: StartCar | undefined) => string | null;
 }) {
-  const { m, useStartSetupFiles, useUserTunes, useInspectCarSetup, usePlaceSetup, usePlaceTune } = useSetupsHost();
-  const setupFiles = useStartSetupFiles(gameId);
+  const setupFiles = useSetupFiles(gameId);
   const userTunes = useUserTunes(gameId);
   const inspect = useInspectCarSetup();
   const placeFile = usePlaceSetup();
@@ -121,13 +119,13 @@ export function useBaseSetup({
     if (!file) return;
     clearResult();
     await loadSetupFile({
-      m, gameId, file, inspect: inspect.mutateAsync, cars: setupFiles.data?.cars ?? [], acceptFileCar,
+      gameId, file, inspect: inspect.mutateAsync, cars: setupFiles.data?.cars ?? [], acceptFileCar,
       onRead: (read) => choose({ source: "file", file: read }),
       onError: setError,
     });
   };
 
-  const missing = missingChoice(m, gameId, choice, matches, tune);
+  const missing = missingChoice(gameId, choice, matches, tune);
 
   /** Copies the chosen library or file setup into the game, or returns undefined when there is nothing to copy. */
   const place = async (car: StartCar, track: StartTrackOption, useOriginal: boolean): Promise<PlacedSetup | undefined> => {

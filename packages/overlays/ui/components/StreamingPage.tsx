@@ -8,7 +8,9 @@ import { TrackMapZoomSelect } from "./TrackMapZoomSelect";
 import { OVERLAY_WIDGET_REQUIRED_SEMANTICS } from "../lib/overlay-widget-availability";
 import { overlayWidgetAvailability, overlayWidgetCopy } from "./overlay-widget-copy";
 import { OverlayWidgetPreview } from "./OverlayWidgetPreview";
-import { Button, m, useSettings } from "../host";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
 
 const WIDGETS: readonly { widget: OverlayWidget; width: number; height: number; title: () => string; explain: () => string }[] = OVERLAY_WIDGETS.filter((widget) => widget !== "menu").map((widget) => ({
   widget,

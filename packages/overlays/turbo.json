@@ -14,16 +14,17 @@
         "!test/**"
       ]
     },
-    "e2e:impact": {
+    "test:e2e": {
       "dependsOn": [
         "transit",
         "raceiq-e2e#browser:seed:impact",
-        "raceiq-e2e#browser:ui-shared:impact",
         "raceiq-e2e#browser:area-live:impact"
       ],
       "inputs": [
-        "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/apps/client/src/features/overlays-host.tsx"
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "!test/unit/**",
+        "!test/integration/**"
       ]
     }
   }

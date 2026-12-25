@@ -1,9 +1,11 @@
 import { useState } from "react";
 import type { ExperimentVersion, SetupCandidate } from "../../../contracts";
-import { useSetupsHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { useRestoreSetup, useSaveSetupVersion } from "../../queries/experiments";
+import { useSetupCandidates } from "../../queries/setup-files";
 
 export function ChangedSetups({ experimentId, versions }: { experimentId: number; versions: ExperimentVersion[] }) {
-  const { useSetupCandidates } = useSetupsHost();
   const { data } = useSetupCandidates(experimentId);
   // Restoring moves the version to another file, so the server stops listing this one as changed.
   const [restored, setRestored] = useState<SetupCandidate[]>([]);
@@ -29,7 +31,6 @@ function restoreHasNoCopy(version: ExperimentVersion, error: Error | null): bool
 }
 
 function ChangeStatus({ pending, noCopy, restoredPath, failed }: { pending: boolean; noCopy: boolean; restoredPath: string | undefined; failed: boolean }) {
-  const { m } = useSetupsHost();
   return (
     <>
       {pending && <p className="w-full text-app-text-muted">{m.experiment_run_wait()}</p>}
@@ -45,7 +46,6 @@ function ChangeStatus({ pending, noCopy, restoredPath, failed }: { pending: bool
 }
 
 function ChangedSetup({ candidate, version, onRestore, onDone }: { candidate: SetupCandidate; version: ExperimentVersion; onRestore: () => void; onDone: () => void }) {
-  const { Button, m, useRestoreSetup, useSaveSetupVersion } = useSetupsHost();
   const save = useSaveSetupVersion();
   const restore = useRestoreSetup();
   const noCopy = restoreHasNoCopy(version, restore.error);
