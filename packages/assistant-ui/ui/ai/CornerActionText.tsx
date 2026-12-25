@@ -1,6 +1,6 @@
 import { Button } from "@raceiq/client-ui/button";
 import { splitCornerActionSpans, type CornerAction } from "@raceiq/lap-replay-contracts";
-import { useCornerFocusController } from "@raceiq/lap-replay/ui";
+import { useCornerFocusController } from "@raceiq/client-platform/stores/corner-focus";
 
 /**
  * Renders AI analysis text with schema-validated corner references inline
