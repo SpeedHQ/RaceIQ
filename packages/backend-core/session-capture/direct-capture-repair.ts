@@ -14,12 +14,44 @@ import { isSessionActive } from "../telemetry/live-pipeline";
 import { clearCaptureManifestCache, clearSessionCaptureCache, iterateSessionCaptureRecordsFromSource } from "./source-loader";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { persistCaptureManifest } from "./manifest-persistence";
+import { classificationSourceSignature } from "./classification-migration";
 import { and, eq, inArray, like, or } from "drizzle-orm";
 
 export interface DirectCaptureRepairResult { repaired: number; failed: number; deferred: boolean }
 type SessionRow = typeof sessions.$inferSelect;
 type LapRow = typeof laps.$inferSelect;
 type FrameRecord = Extract<SessionCaptureRecord, { kind: "frame" }>;
+interface SettledInspection { rows: string; files: ReadonlyMap<string, string> }
+const settledInspections = new Map<string, SettledInspection>();
+function inspectionRowsKey(owners: SessionRow[], lapRows: LapRow[]): string {
+  return JSON.stringify([
+    owners.map((row) => [row.id, row.rawFile, row.captureManifestFile, row.captureLayoutVersion, row.gameId, row.carId, row.trackId]),
+    lapRows.map((row) => [row.id, row.lapNumber, row.rawByteOffset, row.rawFrameCount, row.captureChunkId, row.sourceFrameStart, row.sourceFrameCount]),
+  ]);
+}
+async function fileIdentity(path: string): Promise<string> {
+  try { return classificationSourceSignature(await lstat(path)); }
+  catch (error) { return (error as NodeJS.ErrnoException).code ?? "unreadable"; }
+}
+async function recordFileIdentities(files: Map<string, string>, paths: string[]): Promise<void> {
+  const identities = await Promise.all(paths.map(fileIdentity));
+  paths.forEach((path, index) => files.set(path, identities[index]!));
+}
+async function isSettled(path: string, rows: string): Promise<boolean> {
+  const settled = settledInspections.get(path);
+  if (!settled || settled.rows !== rows) return false;
+  for (const [file, identity] of settled.files) {
+    if (await fileIdentity(file) !== identity) return false;
+  }
+  return true;
+}
+function isTransientFailure(error: unknown): boolean {
+  for (let current = error; current instanceof Error; current = current.cause) {
+    const code = (current as NodeJS.ErrnoException).code;
+    if (typeof code === "string" && code !== "ENOENT" && /^(E[A-Z0-9]+$|SQLITE_)/.test(code)) return true;
+  }
+  return false;
+}
 function fail(message: string): never { throw new Error(message); }
 async function safeFile(path: string, root: string): Promise<string> {
   if (isAbsolute(path) || basename(path) !== path || path === "." || path === "..") fail(`Unsafe capture member path: ${path}`);
@@ -114,7 +146,7 @@ async function validateChunk(path: string, chunk: Manifest["chunks"][number], ga
   if (trailingFrames !== declaredTrailing && !undercountedCandidateSuffix) fail(`Chunk ${chunk.id} trailing context mismatch`);
   return { nativeFrameCount, ownedNativeOrdinal, legacyTrailingFrame, trailingFrames };
 }
-async function inspect(manifestPath: string, manifest: Manifest, owner: SessionRow, lapRows: LapRow[]): Promise<{ ownedOrdinals: Map<string, number>; manifest: Manifest }> {
+async function inspect(manifestPath: string, manifest: Manifest, owner: SessionRow, lapRows: LapRow[]): Promise<{ ownedOrdinals: Map<string, number>; manifest: Manifest } | null> {
   if (manifest.version !== 3 || manifest.sourceCoordinates !== "native-wire-v1" || manifest.gameId !== owner.gameId) fail("Unsupported direct capture manifest");
   const root = await realpath(dirname(manifestPath));
   const chunkIds = new Set<string>();
@@ -126,6 +158,7 @@ async function inspect(manifestPath: string, manifest: Manifest, owner: SessionR
   let previousTail: FrameRecord | undefined;
   const correctedTrailing = new Map<string, number>();
   for (const chunk of manifest.chunks) {
+    if (isSessionActive()) return null;
     if (chunk.firstOrdinal !== ordinal || chunk.sourceStart !== ordinal || chunk.sourceEnd - chunk.sourceStart !== chunk.recordCount || chunk.sourceByteStart !== sourceByte || chunk.sourceByteEnd < sourceByte) fail(`Chunk ${chunk.id} has discontinuous coordinates`);
     if (chunkIds.has(chunk.id)) fail(`Duplicate chunk ID ${chunk.id}`);
     chunkIds.add(chunk.id);
@@ -213,7 +246,10 @@ export async function repairDirectCaptureManifests(): Promise<DirectCaptureRepai
       like(sessions.captureManifestFile, "%capture-manifest.json"),
       like(sessions.rawFile, "%capture-manifest.json"),
     )).all();
-    if (sessionRows.length === 0) return { repaired, failed, deferred: false };
+    if (sessionRows.length === 0) {
+      settledInspections.clear();
+      return { repaired, failed, deferred: false };
+    }
     const references = new Map<string, SessionRow[]>();
     const ownerIds = new Set<number>();
     for (const row of sessionRows) {
@@ -224,6 +260,9 @@ export async function repairDirectCaptureManifests(): Promise<DirectCaptureRepai
         references.set(key, owners);
         ownerIds.add(row.id);
       }
+    }
+    for (const path of settledInspections.keys()) {
+      if (!references.has(path)) settledInspections.delete(path);
     }
     const lapRowsAll = ownerIds.size > 0 ? await readDb.select().from(laps).where(inArray(laps.sessionId, [...ownerIds])).all() : [];
     const lapsBySession = new Map<number, LapRow[]>();
@@ -236,7 +275,13 @@ export async function repairDirectCaptureManifests(): Promise<DirectCaptureRepai
       if (isSessionActive()) return { repaired, failed, deferred: true };
       const owner = owners[0]!;
       const ownedLaps = lapsBySession.get(owner.id) ?? [];
+      const rows = inspectionRowsKey(owners, ownedLaps);
+      if (await isSettled(path, rows)) continue;
+      settledInspections.delete(path);
+      const files = new Map<string, string>();
+      let publishing = false;
       try {
+        await recordFileIdentities(files, [path, `${path}.recovery`]);
         let primary: PublishedManifest | null = null;
         let backupRequired = false;
         let primaryMissing = false;
@@ -269,11 +314,19 @@ export async function repairDirectCaptureManifests(): Promise<DirectCaptureRepai
         if (owners.length !== 1) fail("Manifest is referenced by multiple sessions");
         if (primary?.version === 3 && fullyPublished(owner, primary, ownedLaps, path)) continue;
         if (owner.rawFile !== path && owner.captureManifestFile !== path) fail("Manifest reference changed");
+        const evidence = candidate.chunks.map((chunk) => chunk.path);
+        if (candidate.opponentCompanion) evidence.push(candidate.opponentCompanion.file);
+        await recordFileIdentities(files, evidence.map((file) => resolve(dirname(path), file)));
         const inspected = await inspect(path, candidate, owner, ownedLaps);
+        if (!inspected) return { repaired, failed, deferred: true };
         const ownedOrdinals = inspected.ownedOrdinals;
         const manifestCorrected = inspected.manifest !== candidate;
         candidate = inspected.manifest;
-        if (!backupRequired && !manifestCorrected && fullyPublished(owner, candidate, ownedLaps, path, ownedOrdinals)) continue;
+        if (!backupRequired && !manifestCorrected && fullyPublished(owner, candidate, ownedLaps, path, ownedOrdinals)) {
+          settledInspections.set(path, { rows, files });
+          continue;
+        }
+        publishing = true;
         if (isSessionActive()) return { repaired, failed, deferred: true };
         await withDatabaseWrite(() => db.transaction(async (tx) => recheck(tx, owner, ownedLaps, path)));
         if (isSessionActive()) return { repaired, failed, deferred: true };
@@ -293,6 +346,7 @@ export async function repairDirectCaptureManifests(): Promise<DirectCaptureRepai
         repaired++;
       } catch (error) {
         failed++;
+        if (!publishing && !isTransientFailure(error)) settledInspections.set(path, { rows, files });
         console.error("[CaptureRepair] Failed manifest repair", path, error);
       }
     }

@@ -11,7 +11,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { getLiveLapCaptureSnapshot } from "./live-capture-queries";
 import { resolveLiveLapCaptureArtifact } from "../session-capture/source-loader";
 import { resolve } from "node:path";
-import { getLmuOpponentProcessing } from "../session-capture/lmu-opponent-index-runtime";
+import { getLmuOpponentProcessingBySource } from "../session-capture/lmu-opponent-index-runtime";
 import { readLmuOpponentRetention } from "../session-capture/lmu-companion";
 const inFlightSessionDecodes = new Map<string, Promise<void>>();
 
@@ -27,16 +27,13 @@ export async function withLapProcessingMetadata<T extends {
   rows: readonly T[],
   knownProcessingByLapId?: ReadonlyMap<number, ProcessingMetadata>,
 ): Promise<(T & { processing: ProcessingMetadata })[]> {
-  const paths = new Map<string, string>();
+  const sourcePaths: string[] = [];
   for (const row of rows) {
     if (row.gameId !== "lmu" || knownProcessingByLapId?.has(row.id)) continue;
     const sourcePath = row.captureManifestFile ?? row.rawFile;
-    if (sourcePath) paths.set(resolve(sourcePath), sourcePath);
+    if (sourcePath) sourcePaths.push(sourcePath);
   }
-  const indexProcessing = new Map<string, ProcessingMetadata>();
-  await Promise.all([...paths].map(async ([key, sourcePath]) => {
-    indexProcessing.set(key, await getLmuOpponentProcessing(sourcePath));
-  }));
+  const indexProcessing = await getLmuOpponentProcessingBySource(sourcePaths);
   return rows.map((row) => {
     const known = knownProcessingByLapId?.get(row.id);
     if (known) return { ...row, processing: known };

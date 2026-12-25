@@ -41,6 +41,9 @@
 - Race Engineer in iRacing now calls the final lap when you start it, uses your class position, reads a slow-down penalty correctly instead of as a black flag, and stays quiet about engine warnings in the pits.
 - Race Engineer in iRacing now tells you when the cars ahead and behind are closing or pulling away, and how their pace compares with yours.
 - iRacing laps now use the fuel limit set by the session, and AI analysis reports your real incident count.
+- RaceIQ does less background work while you race and while idle, most noticeably in Le Mans Ultimate.
+- New Assetto Corsa Competizione recordings take less disk space.
+- Starting to record no longer waits for an older recording to finish being split into laps.
 
 ### Internal
 

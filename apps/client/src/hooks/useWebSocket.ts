@@ -383,6 +383,9 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
         if (telemetry.devStateConsumers > 0 && !telemetry.devStatePaused) {
           ws.send(JSON.stringify({ type: "subscribe", channel: "dev-state" }));
         }
+        if (telemetry.lmuContextConsumers > 0) {
+          ws.send(JSON.stringify({ type: "subscribe", channel: "lmu-context" }));
+        }
       };
 
       const handleMessage = (message: string) => {
@@ -487,6 +490,16 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
         ws.send(JSON.stringify({ type: wanted ? "subscribe" : "unsubscribe", channel: "dev-state" }));
       }
     });
+    let previousLmuContextWanted = telemetry.lmuContextConsumers > 0;
+    const unsubscribeLmuContext = telemetryStore.subscribe((state) => {
+      const wanted = state.lmuContextConsumers > 0;
+      if (wanted === previousLmuContextWanted) return;
+      previousLmuContextWanted = wanted;
+      const ws = wsRef.current;
+      if (ws?.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: wanted ? "subscribe" : "unsubscribe", channel: "lmu-context" }));
+      }
+    });
 
     connect();
 
@@ -501,6 +514,7 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
       unsubscribeDev.unsubscribe();
       unsubscribeDevEvents.unsubscribe();
       unsubscribeDevState.unsubscribe();
+      unsubscribeLmuContext.unsubscribe();
       clearInterval(interval);
       clearTimeout(reconnectTimeoutRef.current);
       abortVersionRequest();
