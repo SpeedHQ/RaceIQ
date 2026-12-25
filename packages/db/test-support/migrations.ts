@@ -5,7 +5,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migrations } from "../migrations";
 import { pendingMigrations } from "../migration-plan";
+
+/** These databases are deleted after the test, so waiting for the disk or keeping a journal file adds only time. Each new connection needs this again. */
+async function skipDurability(client: Client): Promise<void> {
+  await client.execute("PRAGMA synchronous = OFF");
+  // A database in WAL mode may be open elsewhere, and leaving WAL needs an exclusive lock.
+  const { rows } = await client.execute("PRAGMA journal_mode");
+  if (rows[0]?.journal_mode === "delete") await client.execute("PRAGMA journal_mode = MEMORY");
+}
+
 export async function bootstrap(client: Client): Promise<void> {
+  await skipDurability(client);
   await client.execute("PRAGMA foreign_keys = ON");
   await client.execute(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -31,8 +41,8 @@ export async function runMigrations(
   await client.execute("PRAGMA foreign_keys = OFF");
   try {
     for (const migration of pending) {
-      // Each write transaction opens a new connection. These databases are deleted after the test, so waiting for the disk adds only time.
-      await client.execute("PRAGMA synchronous = OFF");
+      // Each write transaction opens a new connection.
+      await skipDurability(client);
       const tx = await client.transaction("write");
       try {
         for (const sql of migration.sql) {

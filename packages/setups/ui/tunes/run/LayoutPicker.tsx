@@ -1,10 +1,13 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import { useState } from "react";
 import type { Experiment } from "../../../contracts";
-import { useSetupsHost } from "../../host";
+import { useTracksForGame } from "@raceiq/client-platform/hooks/catalog-queries";
+import { m } from "@raceiq/client-platform/messages";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { Button } from "@raceiq/client-ui/button";
+import { useSetExperimentTrack } from "../../queries/experiments";
 
 export function LayoutPicker({ experiment, onChosen }: { experiment: Experiment; onChosen: () => void }) {
-  const { Button, SearchSelect, m, useSetExperimentTrack, useTracksForGame } = useSetupsHost();
   const { data: tracks = [] } = useTracksForGame(experiment.gameId as GameId);
   const save = useSetExperimentTrack();
   const [trackId, setTrackId] = useState("");

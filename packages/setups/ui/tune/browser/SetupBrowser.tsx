@@ -1,7 +1,13 @@
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { TuneBrowserRow } from "./TuneBrowserRow";
 import type { SourceTab, TuneRow } from "./types";
-import { useSetupsHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { AppInput } from "@raceiq/client-ui/AppInput";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { Button } from "@raceiq/client-ui/button";
+import { SortableTableHead } from "@raceiq/client-ui/sortable-table-head";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
+import { ToggleGroup03 } from "@raceiq/client-ui/toggle-group-03";
 
 export interface SetupBrowserProps {
   rows: TuneRow[];
@@ -57,7 +63,6 @@ function compareLapTimes(a: TuneRow, b: TuneRow, ascending: boolean): number {
 }
 
 function ImportControl({ onImportFile, importing }: { onImportFile: (file: File) => void; importing?: boolean }) {
-  const { Button, m } = useSetupsHost();
   const importInputRef = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -85,7 +90,6 @@ function ImportControl({ onImportFile, importing }: { onImportFile: (file: File)
 }
 
 function Pager({ page, totalPages, total, onPage }: { page: number; totalPages: number; total: number; onPage: (update: (page: number) => number) => void }) {
-  const { Button, m } = useSetupsHost();
   return (
     <div className="flex items-center justify-center gap-3.5 mt-3.5">
       <Button
@@ -112,7 +116,6 @@ function Pager({ page, totalPages, total, onPage }: { page: number; totalPages: 
 }
 
 export function SetupBrowser(props: SetupBrowserProps) {
-  const { AppInput, Button, SearchSelect, SortableTableHead, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup03, m } = useSetupsHost();
   const { rows, trackOptions, carOptions, sources } = props;
   const [track, setTrack] = useState("");
   const [car, setCar] = useState("");

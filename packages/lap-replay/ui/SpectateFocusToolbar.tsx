@@ -1,6 +1,7 @@
 import { FOCUS_MODES, type SpectateFocus, type SpectateFocusMode } from "./spectate-focus";
 import { AudioWaveform, Battery, BatteryCharging, CircleGauge, Gauge, Scale, SlidersHorizontal, Zap } from "lucide-react";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, useMessages } from "./host"
+import { m } from "@raceiq/client-platform/messages";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@raceiq/client-ui/tooltip";
 
 const FOCUS_ICONS = { inputs: SlidersHorizontal, ers: Zap, battery: Battery, "state-of-charge": BatteryCharging, "virtual-energy": CircleGauge, balance: Scale, speed: Gauge };
 
@@ -8,7 +9,6 @@ export function SpectateFocusToolbar({ focus, onChange, availableModes, single =
   focus: SpectateFocus; onChange: (mode: SpectateFocusMode) => void; availableModes: readonly SpectateFocusMode[]; single?: boolean;
   inputWall: boolean; onInputWallChange: (enabled: boolean) => void;
 }) {
-  const m = useMessages();
   const inputsActive = focus.mode === "inputs";
   return (
     <TooltipProvider delay={0}>

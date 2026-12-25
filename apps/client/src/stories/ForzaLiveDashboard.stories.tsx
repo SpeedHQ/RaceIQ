@@ -3,7 +3,8 @@ import { QueryClient } from "@tanstack/react-query";
 import { ForzaLiveDashboard } from "../components/ForzaLiveDashboard";
 import { gameStore } from "@raceiq/client-platform/stores/game";
 import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "@raceiq/client-platform/stores/telemetry";
-import { fakeForzaSemanticFixture, fakePit, fakeSectors, fakeSessionLaps } from "./fakeData";
+import { fakePit, fakeSectors, fakeSessionLaps } from "@raceiq/overlays/sample-telemetry";
+import { fakeForzaSemanticFixture } from "./fakeData";
 import { LiveDashboardStoryFrame } from "./LiveDashboardStoryFrame";
 
 const queryClient = new QueryClient({

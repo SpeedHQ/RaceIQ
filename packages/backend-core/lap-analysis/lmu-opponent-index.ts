@@ -1,11 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
+import type { Stats } from "node:fs";
 import { open, lstat, mkdir, readdir, realpath, rename, rm, stat } from "node:fs/promises";
 import { finished } from "node:stream/promises";
 import { constants as zlibConstants, createZstdCompress, zstdDecompressSync, type ZstdCompress } from "node:zlib";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { LmuCompetitor, LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
 import { createLmuContextDecoder, createLmuContextJsonEncoder, decodeLmuContext, encodeLmuCompetitor, encodeLmuContext, type LmuCompetitorWire, type LmuLiveContextWire } from "@raceiq/shared/telemetry/lmu-context";
+import { replaceFile, syncDirectory } from "@raceiq/capture-formats/session/durable-directory";
 import type { TelemetryTimestamp } from "@raceiq/shared/telemetry/resolver/contracts";
 import type { PublishedManifest } from "@raceiq/capture-splitting";
 import { MAX_CAPTURE_MANIFEST_BYTES } from "@raceiq/capture-splitting";
@@ -834,10 +836,12 @@ function stableDependencies(dependencies: readonly LmuOpponentIndexSourceDepende
   return [...dependencies].sort((a, b) => a.role.localeCompare(b.role) || a.path.localeCompare(b.path));
 }
 
-export async function readLmuOpponentIndex(
-  publicationPath: string,
-  expected: { sourceRevision: string; sourceDependencies: readonly LmuOpponentIndexSourceDependency[] },
-): Promise<LmuOpponentIndex> {
+interface ExpectedLmuOpponentSource {
+  sourceRevision: string;
+  sourceDependencies: readonly LmuOpponentIndexSourceDependency[];
+}
+
+async function statPublishedManifest(publicationPath: string): Promise<{ manifestPath: string; info: Stats }> {
   const manifestPath = resolve(publicationPath);
   const publicationDirectory = dirname(manifestPath);
   if (basename(manifestPath) !== INDEX_FILE_NAME || !basename(publicationDirectory).startsWith(PUBLICATION_PREFIX)) {
@@ -849,42 +853,118 @@ export async function readLmuOpponentIndex(
   }
   const info = await lstat(manifestPath).catch(() => null);
   if (!info?.isFile() || info.isSymbolicLink()) throw new LmuOpponentIndexError("INDEX_NOT_FOUND", "Opponent index manifest is unavailable");
+  return { manifestPath, info };
+}
+
+async function assertDependenciesCurrent(dependencies: readonly LmuOpponentIndexSourceDependency[]): Promise<void> {
+  for (const dependency of stableDependencies(dependencies)) {
+    if (!(await currentDependencyIdentity(dependency))) {
+      throw new LmuOpponentIndexError("SOURCE_CHANGED", `Opponent source dependency changed: ${dependency.role}`);
+    }
+  }
+}
+
+const MAX_VALIDATED_INDEXES = 2_048;
+const validatedIndexes = new Map<string, string>();
+
+function validationIdentity(info: Stats, expected: ExpectedLmuOpponentSource): string {
+  return createHash("sha256").update(JSON.stringify([
+    info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs, expected.sourceRevision, expected.sourceDependencies,
+  ])).digest("base64");
+}
+
+/** Checks a published index without returning it, so an unchanged index is parsed only once. */
+export async function validateLmuOpponentIndex(publicationPath: string, expected: ExpectedLmuOpponentSource): Promise<void> {
+  const { manifestPath, info } = await statPublishedManifest(publicationPath);
+  const identity = validationIdentity(info, expected);
+  const known = validatedIndexes.get(manifestPath) === identity;
+  validatedIndexes.delete(manifestPath);
+  if (known) await assertDependenciesCurrent(expected.sourceDependencies);
+  else await readLmuOpponentIndex(manifestPath, expected);
+  validatedIndexes.set(manifestPath, identity);
+  if (validatedIndexes.size > MAX_VALIDATED_INDEXES) validatedIndexes.delete(validatedIndexes.keys().next().value!);
+}
+
+function isSameFileVersion(current: Stats, expected: Stats): boolean {
+  return current.size === expected.size && current.ino === expected.ino && current.dev === expected.dev &&
+    current.mtimeMs === expected.mtimeMs && current.ctimeMs === expected.ctimeMs;
+}
+
+async function readStableManifestJson(manifestPath: string, info: Stats): Promise<unknown> {
   if (info.size > LMU_OPPONENT_INDEX_MAX_METADATA_BYTES) {
     throw new LmuOpponentIndexError("INDEX_CORRUPT", `Opponent index metadata exceeds ${METADATA_LIMIT_MIB} MiB limit`);
   }
-  let raw: unknown;
   try {
     const bytes = await readBoundedFile(manifestPath, LMU_OPPONENT_INDEX_MAX_METADATA_BYTES, info.size);
     const current = await lstat(manifestPath);
-    if (bytes.length !== info.size || current.isSymbolicLink() || current.size !== info.size ||
-        current.ino !== info.ino || current.dev !== info.dev || current.mtimeMs !== info.mtimeMs || current.ctimeMs !== info.ctimeMs) {
+    if (bytes.length !== info.size || current.isSymbolicLink() || !isSameFileVersion(current, info)) {
       throw new Error("Opponent index manifest changed during read");
     }
-    raw = JSON.parse(bytes.toString("utf8"));
+    return JSON.parse(bytes.toString("utf8"));
   } catch {
     throw new LmuOpponentIndexError("INDEX_CORRUPT", "Opponent index manifest is not valid stable JSON");
   }
+}
+
+function parseCompatibleManifest(raw: unknown): LmuOpponentIndexManifest {
   if (typeof raw !== "object" || raw === null) throw new LmuOpponentIndexError("INDEX_CORRUPT", "Opponent index manifest must be an object");
   const versions = raw as { schemaVersion?: unknown; algorithmVersion?: unknown };
   if (versions.schemaVersion !== LMU_OPPONENT_INDEX_SCHEMA_VERSION || versions.algorithmVersion !== LMU_OPPONENT_INDEX_ALGORITHM_VERSION) {
     throw new LmuOpponentIndexError("INDEX_INCOMPATIBLE", "Opponent index schema or algorithm version is incompatible");
   }
-  let manifest: LmuOpponentIndexManifest;
   try {
-    manifest = parseLmuOpponentIndexManifest(raw);
+    return parseLmuOpponentIndexManifest(raw);
   } catch {
     throw new LmuOpponentIndexError("INDEX_CORRUPT", "Opponent index manifest failed schema validation");
   }
+}
+
+async function loadPublishedManifest(
+  publicationPath: string,
+  expected: ExpectedLmuOpponentSource,
+): Promise<LmuOpponentIndex> {
+  const { manifestPath, info } = await statPublishedManifest(publicationPath);
+  const manifest = parseCompatibleManifest(await readStableManifestJson(manifestPath, info));
   if (manifest.sourceRevision !== expected.sourceRevision ||
       !sameDependencies(manifest.sourceDependencies, expected.sourceDependencies)) {
     throw new LmuOpponentIndexError("SOURCE_CHANGED", "Opponent index source identity does not match current source");
   }
-  for (const dependency of stableDependencies(expected.sourceDependencies)) {
-    if (!(await currentDependencyIdentity(dependency))) {
-      throw new LmuOpponentIndexError("SOURCE_CHANGED", `Opponent source dependency changed: ${dependency.role}`);
-    }
-  }
   return { publicationPath: manifestPath, manifest };
+}
+
+export async function readLmuOpponentIndex(
+  publicationPath: string,
+  expected: ExpectedLmuOpponentSource,
+): Promise<LmuOpponentIndex> {
+  const index = await loadPublishedManifest(publicationPath, expected);
+  await assertDependenciesCurrent(expected.sourceDependencies);
+  return index;
+}
+
+/** Points a published index at re-encoded source files. The caller guarantees their decoded content is unchanged. */
+export async function rebindLmuOpponentIndex(
+  publicationPath: string,
+  previous: ExpectedLmuOpponentSource,
+  sourceDependencies: readonly LmuOpponentIndexSourceDependency[],
+): Promise<void> {
+  const { publicationPath: manifestPath, manifest } = await loadPublishedManifest(publicationPath, previous);
+  const publicationDirectory = dirname(manifestPath);
+  const stagingDirectory = join(dirname(publicationDirectory), `${STAGING_PREFIX}${randomUUID()}`);
+  await mkdir(stagingDirectory);
+  try {
+    const stagedPath = join(stagingDirectory, INDEX_FILE_NAME);
+    const handle = await open(stagedPath, "wx");
+    try {
+      await writeAll(handle, jsonBytes(storedLmuOpponentIndexManifest({ ...manifest, sourceDependencies })));
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await replaceFile(stagedPath, manifestPath);
+    await syncDirectory(publicationDirectory);
+  } finally {
+    await tryRemove(stagingDirectory);
+  }
 }
 
 export function readLmuOpponentCatalogSummary(

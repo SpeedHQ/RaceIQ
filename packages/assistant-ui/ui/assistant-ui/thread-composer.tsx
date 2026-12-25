@@ -5,15 +5,14 @@ import { ArrowUpIcon, AudioLinesIcon, MicIcon, SquareIcon } from "lucide-react";
 import { type FC, useContext } from "react";
 import { ComposerAddAttachment, ComposerAttachments } from "./attachment";
 import { TooltipIconButton } from "./tooltip-icon-button";
-import { Button } from "../host-components";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
 
 import { ImageDisabledContext, ImageNoticeContext, InputDisabledContext } from "./thread-context";
-import { useAssistantUiHost } from "../host";
 import { VoiceBar } from "../ai-chat/voice/voice-bar";
 import { useVoiceControls } from "../ai-chat/voice/voice-context";
 
 export const Composer: FC = () => {
-  const { m } = useAssistantUiHost();
   const inputDisabled = useContext(InputDisabledContext);
   const imageDisabled = useContext(ImageDisabledContext);
   const imageNotice = useContext(ImageNoticeContext);
@@ -73,7 +72,6 @@ export const Composer: FC = () => {
 };
 
 const ComposerAction: FC<{ imageDisabled: boolean; sendDisabled: boolean; imageNotice?: string }> = ({ imageDisabled, sendDisabled, imageNotice }) => {
-  const { m } = useAssistantUiHost();
   const isEmpty = useAuiState((s) => s.composer.isEmpty);
   const voice = useVoiceControls();
   return (
@@ -104,7 +102,6 @@ const ComposerAction: FC<{ imageDisabled: boolean; sendDisabled: boolean; imageN
 };
 
 export const EditComposer: FC = () => {
-  const { m } = useAssistantUiHost();
   return (
     <MessagePrimitive.Root data-slot="aui_edit-composer-wrapper" className="flex flex-col px-2 [contain-intrinsic-size:auto_200px] [content-visibility:auto]">
       <ComposerPrimitive.Root className="aui-edit-composer-root border-app-border-input focus-within:border-ring ms-auto flex w-full max-w-[85%] flex-col rounded-(--composer-radius) border bg-(--composer-bg) shadow-none">

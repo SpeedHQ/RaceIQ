@@ -104,6 +104,24 @@ describe("TanStack store contracts", () => {
     }
   });
 
+  it("retains LMU context demand until the last consumer closes, including across reconnect", () => {
+    const releaseFirst = telemetryStore.actions.acquireLmuLiveContext();
+    const releaseSecond = telemetryStore.actions.acquireLmuLiveContext();
+    try {
+      telemetryStore.actions.setConnected(false);
+      telemetryStore.actions.clearTelemetry();
+      telemetryStore.actions.setConnected(true);
+      releaseFirst();
+      releaseFirst();
+      expect(telemetryStore.get().lmuContextConsumers).toBe(1);
+      releaseSecond();
+      expect(telemetryStore.get().lmuContextConsumers).toBe(0);
+    } finally {
+      releaseFirst();
+      releaseSecond();
+    }
+  });
+
   it("exposes game and telemetry instances with actions", () => {
     gameStore.actions.setGameId("acc");
     expect(gameStore.get().gameId).toBe("acc");

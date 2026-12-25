@@ -10,6 +10,8 @@ import { db } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
 import { DirectCaptureRecording } from "@raceiq/backend-core/session-capture/direct-recorder";
 import { runSessionCaptureMaintenanceNow } from "@raceiq/backend-core/session-capture/compressor";
+import { repairDirectCaptureManifests } from "@raceiq/backend-core/session-capture/direct-capture-repair";
+import * as sourceLoader from "@raceiq/backend-core/session-capture/source-loader";
 import { iterateSessionCaptureRecordsFromSource } from "@raceiq/backend-core/session-capture/source-loader";
 import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
@@ -96,6 +98,106 @@ async function verifyReplay(source: RepairRecording) {
   expect(await readFile(source.chunkPath)).toEqual(source.chunkBytes);
   expect(await db.select().from(laps).where(eq(laps.id, source.lap.id)).get()).toEqual({ ...source.lap, captureChunkId: source.manifest.chunks[0].id, sourceFrameStart: 0, sourceFrameCount: 2 });
 }
+
+async function prefixedAccRecording() {
+  const directory = join(resolveRecordingDirectory(), "acc", "own", `${timestampForFilename()}-${crypto.randomUUID()}`);
+  directories.push(directory);
+  await mkdir(directory, { recursive: true });
+  const path = join(directory, "capture-manifest.json");
+  const chunkPath = join(directory, "lap.bin");
+  const payload = Buffer.from("parser state");
+  const prefix = Buffer.concat([encodeMetaFrame(), encodeParserBootstrapFrame("acc", payload)]);
+  const frames = [1, 2, 3].map((value) => Buffer.concat([encodeFrameLength(1), Buffer.from([value])]));
+  const chunkBytes = Buffer.concat([prefix, ...frames]);
+  const ownedOffset = prefix.length + frames[0]!.length;
+  const session = await db.insert(sessions).values({
+    gameId: "acc", carId: "repair-car", trackId: "repair-track", rawFile: path, captureManifestFile: path,
+    captureLayoutVersion: 1, captureFormatVersion: 1,
+  }).returning().get();
+  sessionIds.push(session.id);
+  const lap = await db.insert(laps).values({
+    sessionId: session.id, lapNumber: 1, lapTime: 90, isValid: true, rawByteOffset: ownedOffset, rawFrameCount: 2,
+    captureChunkId: "acc-lap", sourceFrameStart: 1, sourceFrameCount: 2,
+  }).returning().get();
+  const manifest: Manifest = {
+    version: 3, gameId: "acc", sourceRevision: crypto.randomUUID(), sourceCoordinates: "native-wire-v1",
+    sourceByteLength: chunkBytes.length, sourceRecordCount: 4,
+    chunks: [{
+      id: "acc-lap", path: "lap.bin", kind: "lap", lapId: String(lap.id), lapNumber: 1, byteLength: chunkBytes.length,
+      firstOrdinal: 0, recordCount: 4, sourceStart: 0, sourceEnd: 4, sourceByteStart: META_FRAME_BYTES,
+      sourceByteEnd: chunkBytes.length, sourceRecordByteOffset: META_FRAME_BYTES, ownedFrameByteOffset: ownedOffset,
+      ownedFrameCount: 2, trailingContextFrameCount: 0, parserBootstrapHash: createHash("sha256").update(payload).digest("hex"),
+    }],
+  };
+  await writeFile(chunkPath, chunkBytes);
+  await writeFile(path, JSON.stringify(manifest));
+  return { path, chunkPath, chunkBytes, manifest, lap };
+}
+
+describe("settled direct capture inspections", () => {
+  test("inspects a published prefixed capture again only after its evidence changes", async () => {
+    const source = await prefixedAccRecording();
+    const decode = spyOn(sourceLoader, "iterateSessionCaptureRecordsFromSource");
+    const pass = async () => {
+      decode.mockClear();
+      const result = await repairDirectCaptureManifests();
+      return { ...result, inspected: decode.mock.calls.filter(([capture]) => capture.rawFile.endsWith(source.chunkPath)).length };
+    };
+    const verified = { repaired: 0, failed: 0, deferred: false, inspected: 1 };
+    const skipped = { ...verified, inspected: 0 };
+    try {
+      expect(await pass()).toEqual(verified);
+      expect(await pass()).toEqual(skipped);
+      await writeFile(source.path, JSON.stringify(source.manifest, null, 2));
+      expect(await pass()).toEqual(verified);
+      expect(await pass()).toEqual(skipped);
+      await rm(source.chunkPath);
+      await writeFile(source.chunkPath, source.chunkBytes);
+      expect(await pass()).toEqual(verified);
+      await db.update(laps).set({ sourceFrameStart: 0 }).where(eq(laps.id, source.lap.id)).run();
+      expect(await pass()).toEqual({ ...verified, repaired: 1 });
+      expect(await db.select().from(laps).where(eq(laps.id, source.lap.id)).get()).toEqual(source.lap);
+    } finally { decode.mockRestore(); }
+  });
+
+  test("reports corrupt evidence once and rechecks it after replacement", async () => {
+    const source = await prefixedAccRecording();
+    await writeFile(source.chunkPath, source.chunkBytes.subarray(0, -1));
+    expect(await repairDirectCaptureManifests()).toMatchObject({ failed: 1 });
+    expect(await repairDirectCaptureManifests()).toMatchObject({ failed: 0 });
+    await writeFile(source.chunkPath, source.chunkBytes.subarray(0, -2));
+    expect(await repairDirectCaptureManifests()).toMatchObject({ failed: 1 });
+  });
+
+  test("retries an inspection that failed with a transient I/O error", async () => {
+    await prefixedAccRecording();
+    const decode = spyOn(sourceLoader, "iterateSessionCaptureRecordsFromSource").mockImplementation(() => {
+      throw Object.assign(new Error("read failed"), { code: "EIO" });
+    });
+    try {
+      expect(await repairDirectCaptureManifests()).toMatchObject({ failed: 1 });
+      expect(await repairDirectCaptureManifests()).toMatchObject({ failed: 1 });
+    } finally { decode.mockRestore(); }
+    expect(await repairDirectCaptureManifests()).toMatchObject({ failed: 0 });
+  });
+
+  test("defers between chunks when a session becomes active", async () => {
+    const source = await prefixedAccRecording();
+    const active = spyOn(livePipeline, "isSessionActive");
+    const decode = spyOn(sourceLoader, "iterateSessionCaptureRecordsFromSource");
+    try {
+      active.mockReturnValueOnce(false).mockReturnValueOnce(false).mockReturnValueOnce(false).mockReturnValue(true);
+      expect(await repairDirectCaptureManifests()).toEqual({ repaired: 0, failed: 0, deferred: true });
+      expect(decode).not.toHaveBeenCalled();
+      active.mockReturnValue(false);
+      await repairDirectCaptureManifests();
+      expect(decode.mock.calls.filter(([capture]) => capture.rawFile.endsWith(source.chunkPath))).toHaveLength(1);
+    } finally {
+      active.mockRestore();
+      decode.mockRestore();
+    }
+  });
+});
 
 describe("direct capture repair through recording maintenance", () => {
   test("restores a lap after the recorded driving prefix in a legacy AMS2 capture", async () => {

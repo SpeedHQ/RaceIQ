@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { AlertTriangle, ChevronLeft, ChevronRight, CircleStop, Clock3, Gauge, Headphones, Map, Pause, Play, Radio, Volume2, VolumeX } from "lucide-react";
 import { KNOWN_GAME_IDS as games, type GameId } from "@raceiq/shared/games/ids";
@@ -17,9 +17,48 @@ import { cn } from "@raceiq/frontend-pure/class-names";
 import { useLiveEngineerReplayAudio } from "./replay-audio";
 import { useLiveEngineerReplayPlayback, type ReplayFrameRange } from "./replay-playback";
 import { ReplayAudioTimeline } from "./ReplayAudioTimeline";
-import type { DevTrackPoint as Point, LiveEngineerDevHost } from "../../contracts/dev-host";
-import { AccOpponentStandings, AnalyseDataContent, AnalyseTrackMap, Badge, Button, Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle, F1CarDamageSection, SearchSelect, Tabs, TabsContent, TabsList, TabsTrigger, useUnits, type BadgeProps } from "./bindings";
-import { useLiveEngineerDevHost } from "./host";
+import { Badge, type BadgeProps } from "@raceiq/client-ui/badge";
+import { Button } from "@raceiq/client-ui/button";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@raceiq/client-ui/card";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
+import { normalizeAccCompetitors, type LiveCompetitorView, type LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
+import type { OpponentSourceStatusV1 } from "@raceiq/shared/telemetry/live/contracts";
+
+interface Point {
+  x: number;
+  z: number;
+}
+
+interface DevLiveEngineerReplayProps {
+  AnalyseTrackMap: ComponentType<{
+    gameId?: GameId;
+    telemetry: SemanticAnalysisFrame[];
+    cursorIdx: number;
+    outline: Point[] | null;
+    boundaries: null;
+    sectors: null;
+    segments: null;
+    rotateWithCar: boolean;
+    showTrace?: boolean;
+  }>;
+  AnalyseDataContent: ComponentType<{
+    currentFrame: SemanticAnalysisFrame | null;
+    packetNumber: number;
+    startFuel: number | undefined;
+    gameId: GameId;
+    units: ReturnType<typeof useUnits>;
+    wearRate: null;
+  }>;
+  F1CarDamageSection: ComponentType<{ damage: LiveTelemetryView["damage"] }>;
+  AccOpponentStandings: ComponentType<{
+    competitors: readonly LiveCompetitorView[];
+    playerCarIndex?: number;
+    opponentSource: OpponentSourceStatusV1 | null | undefined;
+  }>;
+}
 
 const speeds = [0.1, 0.25, 0.5, 1, 1.5, 2, 2.5] as const;
 type ScenarioId = (typeof scenarioCatalog)[number]["id"];
@@ -66,11 +105,11 @@ async function readReplayStream(response: Response, onProgress: (progress: Repla
   throw new Error("Replay stream ended without result");
 }
 
-async function fetchWithTimeout(fetcher: LiveEngineerDevHost["authenticatedFetch"], url: string, timeoutMs = 60_000): Promise<Response> {
+async function fetchWithTimeout(url: string, timeoutMs = 60_000): Promise<Response> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetcher(url, { signal: controller.signal });
+    return await authenticatedFetch(url, { signal: controller.signal });
   } finally {
     window.clearTimeout(timeout);
   }
@@ -231,7 +270,7 @@ function OpponentDataPanel({ frame, gameId }: { frame: SemanticAnalysisFrame; ga
 
 
 
-export function DevLiveEngineerReplay() {
+export function DevLiveEngineerReplay({ AnalyseTrackMap, AnalyseDataContent, F1CarDamageSection, AccOpponentStandings }: DevLiveEngineerReplayProps) {
   const search = useSearch({ from: "/dev/speech/engineer-replay" }) as { gameId?: string; sessionId?: number; scenario?: string };
   const navigate = useNavigate({ from: "/dev/speech/engineer-replay" });
   const initialGameId = games.includes(search.gameId as (typeof games)[number]) ? search.gameId as (typeof games)[number] : games[0];
@@ -258,7 +297,6 @@ export function DevLiveEngineerReplay() {
   const [timelineHeight, setTimelineHeight] = useState(0);
   const audio = useLiveEngineerReplayAudio();
   const units = useUnits();
-  const { normalizeAccCompetitors, authenticatedFetch } = useLiveEngineerDevHost();
 
   const range = useMemo<ReplayFrameRange | null>(() => {
     if (!replay || lapFilter === "all") return null;
@@ -266,7 +304,7 @@ export function DevLiveEngineerReplay() {
     return lap?.startFrameIndex != null && lap.endFrameIndex != null ? { startFrameIndex: lap.startFrameIndex, endFrameIndex: lap.endFrameIndex } : null;
   }, [replay, lapFilter]);
   const playback = useLiveEngineerReplayPlayback(replay, range);
-  const accCompetitors = useMemo(() => playback.frame && replay?.gameId === "acc" ? normalizeAccCompetitors(playback.frame) : [], [normalizeAccCompetitors, playback.frame, replay?.gameId]);
+  const accCompetitors = useMemo(() => playback.frame && replay?.gameId === "acc" ? normalizeAccCompetitors(playback.frame) : [], [playback.frame, replay?.gameId]);
   const visibleFrames = useMemo(() => replay?.frames.slice(playback.startFrameIndex, playback.endFrameIndex + 1) ?? [], [replay, playback.startFrameIndex, playback.endFrameIndex]);
   const telemetry = useMemo<SemanticAnalysisFrame[]>(() => {
     if (visibleFrames.length <= 5_000) return visibleFrames.map((frame) => ({ values: frame.values, states: frame.states, freshness: frame.freshness }));
@@ -339,7 +377,7 @@ export function DevLiveEngineerReplay() {
     setSessionsLoading(true);
     setReplay(null);
     setError(null);
-    void fetchWithTimeout(authenticatedFetch, `/api/sessions?gameId=${encodeURIComponent(gameId)}`)
+    void fetchWithTimeout(`/api/sessions?gameId=${encodeURIComponent(gameId)}`)
       .then(async (response) => {
         const body = await readJson(response);
         if (!response.ok || !Array.isArray(body)) throw new Error((body as JsonResponse).error as string ?? `Unable to load sessions (${response.status})`);
@@ -366,7 +404,7 @@ export function DevLiveEngineerReplay() {
       const query = new URLSearchParams({ gameId: requestGameId });
       if (catalogEntry) query.set("scenario", catalogEntry.backendScenario);
       else query.set("sessionId", sessionId);
-      const response = await fetchWithTimeout(authenticatedFetch, `${catalogEntry ? "/api/dev/live-engineer/session-replay-stream" : "/api/dev/live-engineer/session-replay"}?${query.toString()}`);
+      const response = await fetchWithTimeout(`${catalogEntry ? "/api/dev/live-engineer/session-replay-stream" : "/api/dev/live-engineer/session-replay"}?${query.toString()}`);
       const nextReplay = catalogEntry
         ? await readReplayStream(response, (progress) => { if (requestRef.current === request) setReplayProgress(progress); })
         : await (async () => {

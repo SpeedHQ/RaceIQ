@@ -39,7 +39,7 @@ import { GameIdSchema } from "@raceiq/shared/games/ids";
 import type { StrategyHistoryUpdatedMessage } from "@raceiq/shared/racing/live/strategy";
 import { raceStrategyRuntime } from "../telemetry/race-strategy-ports";
 import { mergeLapProcessingMetadata } from "@raceiq/db/lap-meta";
-import { canonicalLmuOpponentSourcePath, getLmuOpponentProcessing, revokeLmuOpponentIndex } from "../session-capture/lmu-opponent-index-runtime";
+import { canonicalLmuOpponentSourcePath, getLmuOpponentProcessingBySource, revokeLmuOpponentIndex } from "../session-capture/lmu-opponent-index-runtime";
 
 export interface SessionCaptureSplitWork {
   sessionId: number;
@@ -626,7 +626,7 @@ export async function getUncompressedSessions(olderThanMs: number): Promise<{ id
     .where(
       and(
         sql`${sessions.rawFile} LIKE '%.bin'`,
-        sql`${sessions.createdAt} < ${cutoff}`,
+        sql`datetime(${sessions.createdAt}) < datetime(${cutoff})`,
         notInArray(sessions.rawFile, readDb.select({ sourcePath: sessionCaptureSplitJobs.sourcePath })
           .from(sessionCaptureSplitJobs).where(or(
             eq(sessionCaptureSplitJobs.status, "queued"), eq(sessionCaptureSplitJobs.status, "splitting"),
@@ -636,6 +636,19 @@ export async function getUncompressedSessions(olderThanMs: number): Promise<{ id
     )
     .all();
   return rows.filter((r): r is { id: number; rawFile: string } => r.rawFile !== null);
+}
+
+/** Sessions stored as a published standalone bundle: one manifest beside its per-lap files. */
+export async function getStandaloneCaptureBundles(): Promise<{ id: number; gameId: string; manifestPath: string }[]> {
+  const rows = await readDb.select({ id: sessions.id, gameId: sessions.gameId, manifestPath: sessions.captureManifestFile })
+    .from(sessions)
+    .where(and(
+      eq(sessions.captureLayoutVersion, 1),
+      eq(sessions.rawFile, sessions.captureManifestFile),
+      sql`${sessions.captureManifestFile} LIKE '%capture-manifest.json'`,
+    ))
+    .all();
+  return rows.filter((row): row is typeof row & { manifestPath: string } => row.manifestPath !== null);
 }
 /** Mark only freshly-created sparse recordings current. */
 export async function markSessionCaptureFormatCurrent(sessionId: number): Promise<void> {
@@ -888,16 +901,13 @@ async function projectSessionProcessingMetadata(
   rows: readonly SessionProcessingSource[],
   capturePhases?: ReadonlyMap<number, SessionCaptureSplitPhase>,
 ): Promise<Map<number, ProcessingMetadata>> {
-  const paths = new Map<string, string>();
+  const sourcePaths: string[] = [];
   for (const row of rows) {
     if (row.gameId !== "lmu") continue;
     const sourcePath = row.captureManifestFile ?? row.rawFile;
-    if (sourcePath) paths.set(resolve(sourcePath), sourcePath);
+    if (sourcePath) sourcePaths.push(sourcePath);
   }
-  const indexProcessing = new Map<string, ProcessingMetadata>();
-  await Promise.all([...paths].map(async ([key, sourcePath]) => {
-    indexProcessing.set(key, await getLmuOpponentProcessing(sourcePath));
-  }));
+  const indexProcessing = await getLmuOpponentProcessingBySource(sourcePaths);
   return new Map(rows.map((row) => {
     const sourcePath = row.gameId === "lmu" ? row.captureManifestFile ?? row.rawFile : null;
     const indexState = sourcePath ? indexProcessing.get(resolve(sourcePath)) : undefined;

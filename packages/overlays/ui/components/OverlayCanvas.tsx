@@ -13,7 +13,9 @@ import { MenuButton } from "./widgets/MenuWidget";
 import { overlayWidgetCopy } from "./overlay-widget-copy";
 import { StreamOverlay } from "./StreamOverlay";
 import { TrackMapZoomSelect } from "./TrackMapZoomSelect";
-import { ContextMenu, client, m } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { ContextMenu } from "@raceiq/client-ui/DropdownMenu";
+import { client } from "../rpc";
 
 /** Smallest size, in physical pixels, a resize gesture previews; the stored value is clamped on commit. */
 const MIN_PREVIEW_SIZE = 40;

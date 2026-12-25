@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@raceiq/client-platform": "workspace:*",
+    "@raceiq/client-ui": "workspace:*",
     "@hono/zod-validator": "0.9.1",
     "@raceiq/frontend-pure": "workspace:*",
     "@raceiq/live-engineer-core": "workspace:*",
@@ -29,6 +30,7 @@
     "@raceiq/shared": "workspace:*",
     "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-router": "^1.171.0",
+    "@tanstack/react-store": "0.11.4",
     "hono": "5.0.3",
     "lucide-react": "^1.92.0",
     "react": "^19.3.1",

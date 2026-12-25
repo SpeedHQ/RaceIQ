@@ -3,7 +3,10 @@ import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types"
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useMemo, useState } from "react";
 import { lapGap } from "./helpers";
-import { useSessionsPageHost } from "./host";
+import { m } from "@raceiq/client-platform/messages";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
+import { Button } from "@raceiq/client-ui/button";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { fastestSectors, OPPONENT_SECTORS, opponentClasses, opponentLapTiming, opponentStandings, type OpponentLap, type OpponentStanding, type Standing } from "./opponents";
 import { Segmented } from "./Segmented";
 import { useCountLabels } from "./useCountLabels";
@@ -26,7 +29,6 @@ type SessionOpponentTableProps = {
 };
 
 export function SessionOpponentTable({ session, laps, playerLapId, catalog, expandedOpponents, toggleOpponent, rememberPosition }: SessionOpponentTableProps) {
-  const { m, Table, TableHeader, TableHead, TableRow } = useSessionsPageHost();
   const navigate = useNavigate();
   const [className, setClassName] = useState(ALL_CLASSES);
   const classes = useMemo(() => opponentClasses(catalog), [catalog]);
@@ -82,7 +84,6 @@ export function SessionOpponentTable({ session, laps, playerLapId, catalog, expa
 }
 
 export function OpponentHeading({ count, children }: { count?: number; children?: ReactNode }) {
-  const { m } = useSessionsPageHost();
   return <div className="ses-opp-head"><h3>{m.compare_reference_opponents()}{count !== undefined && <small>{count}</small>}</h3>{children}</div>;
 }
 
@@ -99,7 +100,6 @@ type StandingRowsProps = {
 };
 
 function StandingRows({ standing, rank, leaderTime, bestSectors, columns, expanded, toggleOpponent, detailsId, actions }: StandingRowsProps) {
-  const { m, TableBody, TableRow, TableCell } = useSessionsPageHost();
   const { opponent, time, sectors } = standing;
   const timing = columns.timing && <TimingCells time={time} sectors={sectors} referenceTime={leaderTime} bestSectors={bestSectors} />;
   if (!opponent) {
@@ -133,7 +133,6 @@ function StandingRows({ standing, rank, leaderTime, bestSectors, columns, expand
 }
 
 function LapsButton({ standing: { opponent, laps }, expanded, detailsId, toggleOpponent }: { standing: OpponentStanding; expanded: boolean; detailsId: string; toggleOpponent: (id: string) => void }) {
-  const { m, Button } = useSessionsPageHost();
   const counts = useCountLabels();
   return (
     <Button
@@ -153,7 +152,6 @@ function LapsButton({ standing: { opponent, laps }, expanded, detailsId, toggleO
 }
 
 function TimingCells({ time, sectors, referenceTime, bestSectors }: { time: number | null; sectors: readonly (number | null)[]; referenceTime: number | null; bestSectors?: readonly (number | null)[] }) {
-  const { m, TableCell, formatLapTime } = useSessionsPageHost();
   const isBest = time !== null && time === referenceTime;
   const gap = isBest ? m.label_best() : lapGap(time ?? 0, referenceTime ?? 0);
   return (
@@ -169,14 +167,12 @@ function TimingCells({ time, sectors, referenceTime, bestSectors }: { time: numb
   );
 }
 
-type Messages = ReturnType<typeof useSessionsPageHost>["m"];
-
-function lapCaveat(m: Messages, lap: OpponentLap): string | null {
+function lapCaveat(lap: OpponentLap): string | null {
   if (lap.validity === "invalid") return m.sessions_opponents_invalid();
   return lap.coverage === "partial" ? m.compare_opponent_coverage_partial() : null;
 }
 
-function lapDetails(m: Messages, lap: OpponentLap): string {
+function lapDetails(lap: OpponentLap): string {
   return [
     lap.validity === "unknown" ? m.sessions_opponents_unknown() : null,
     lap.reasons.includes("restricted-channels") ? m.compare_opponent_restricted_channels() : null,
@@ -184,13 +180,12 @@ function lapDetails(m: Messages, lap: OpponentLap): string {
 }
 
 function OpponentLapRow({ lap, driverName, bestTime, columns, actions }: { lap: OpponentLap; driverName: string | null; bestTime: number | null; columns: Columns; actions: LapActions }) {
-  const { m, TableRow, TableCell } = useSessionsPageHost();
   const { time, sectors } = opponentLapTiming(lap);
-  const caveat = lapCaveat(m, lap);
+  const caveat = lapCaveat(lap);
   return (
     <TableRow data-testid="opponent-lap" data-opponent-lap-id={lap.opponentLapId} data-invalid={lap.validity === "invalid" ? "" : undefined}>
       <TableCell />
-      <TableCell title={lapDetails(m, lap) || undefined}>
+      <TableCell title={lapDetails(lap) || undefined}>
         {m.label_lap()} {lap.lapNumber ?? "–"}
         {caveat && <small>{caveat}</small>}
       </TableCell>
@@ -202,7 +197,6 @@ function OpponentLapRow({ lap, driverName, bestTime, columns, actions }: { lap: 
 }
 
 function OpponentLapActions({ lap, driverName, actions }: { lap: OpponentLap; driverName: string | null; actions: LapActions }) {
-  const { m } = useSessionsPageHost();
   const target = `${driverName ?? ""} ${lap.lapNumber ?? ""}`;
   const comparable = lap.mode !== "unavailable" && lap.comparableSemanticIds.length > 0;
   const replayable = lap.mode === "telemetry";
@@ -216,6 +210,5 @@ function OpponentLapActions({ lap, driverName, actions }: { lap: OpponentLap; dr
 }
 
 function LapActionButton({ label, target, onSelect }: { label: string; target: string; onSelect: () => void }) {
-  const { Button } = useSessionsPageHost();
   return <Button type="button" className="ses-btn" aria-label={`${label} ${target}`} onClick={(event) => { event.stopPropagation(); onSelect(); }}>{label}</Button>;
 }

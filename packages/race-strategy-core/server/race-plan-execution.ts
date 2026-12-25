@@ -10,7 +10,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { isPaceLap, type LapClassification } from "@raceiq/shared/racing/lap-classification";
 import { raceTimeLeftSeconds, raceTotalLaps } from "@raceiq/shared/racing/live/race-time-left";
 import { cleanLapAverageFromLaps } from "@raceiq/shared/racing/live/clean-lap-average";
-import { optimizeRacePlanResult, type OptimizeRacePlanInput, type OptimizeRacePlanState } from "../contracts/optimize-race-plan";
+import { optimizeRacePlanResult, type OptimizeRacePlanInput, type OptimizeRacePlanResult, type OptimizeRacePlanState } from "../contracts/optimize-race-plan";
 import {
   RacePlanInputSchema,
   RacePlanSchema,
@@ -486,8 +486,25 @@ function optimizerState(current: SnapshotCurrent, lap: number, stopsMade: number
     fittedCompounds: current.fittedCompounds,
     tyreAgeLaps: current.tyreAgeLaps,
     stopsMade,
-    damage,
+    damage: damage && { ...damage, advice: null },
   };
+}
+
+interface LiveOptimization {
+  inputs: string;
+  result: OptimizeRacePlanResult;
+}
+
+/** `inputs` holds everything the optimiser reads, so an earlier result is reused only for the same question. */
+function optimizeLivePlan(
+  input: OptimizeRacePlanInput,
+  context: Pick<Awaited<ReturnType<typeof loadOptimizeContext>>, "evidence" | "thresholds" | "forecast">,
+  state: OptimizeRacePlanState,
+  previous?: LiveOptimization,
+): LiveOptimization {
+  const inputs = JSON.stringify([input, context.evidence, getTireThresholdOverrides(), context.forecast, state]);
+  if (previous?.inputs === inputs) return previous;
+  return { inputs, result: optimizeRacePlanResult(input, context.evidence, context.thresholds, context.forecast, undefined, state) };
 }
 
 async function fallbackRates(sessionId: number, plan: RacePlan, state: SnapshotCurrent, lap: number): Promise<{ fuelPerLap: number | null; wearPerLap: number }> {
@@ -874,23 +891,21 @@ async function applyRecalculationOffer(
   evidence: PaceEvidence,
   completedLaps: number,
   damage: DamageState | null,
-): Promise<{ execution: RacePlanExecution; changed: boolean; offer: { gainSeconds: number; nextStopLap: number | null; stops: number } | null }> {
+): Promise<{ execution: RacePlanExecution; changed: boolean; offer: { gainSeconds: number; nextStopLap: number | null; stops: number } | null; optimization: LiveOptimization }> {
   const context = await loadOptimizeContext(plan, sessionInfo.id, sessionInfo.gameId, currentState);
   const input = cleanPlanInput(plan, currentState.wetness, currentState.pitWindowIdealLap ?? null);
   const rates = await fallbackRates(sessionInfo.id, plan, currentState, completedLaps);
-  const result = optimizeRacePlanResult(
+  const optimization = optimizeLivePlan(
     { ...input, baseline: context.evidence.baseline, rates: { fuelPerLap: supportsRaceRefueling(sessionInfo.gameId) ? rates.fuelPerLap : null, wearPerLap: liveWearRates(plan, evidence, rates.wearPerLap) } },
-    context.evidence,
-    context.thresholds,
-    context.forecast,
-    undefined,
+    context,
     optimizerState(currentState, completedLaps, execution.stops.length, damage),
   );
-  if (!result.ok || result.plans.length === 0) return { execution, changed: false, offer: null };
+  const { result } = optimization;
+  if (!result.ok || result.plans.length === 0) return { execution, changed: false, offer: null, optimization };
   const recommended = result.plans[0]!;
-  if (recommended.projection.raceSeconds == null) return { execution, changed: false, offer: null };
+  if (recommended.projection.raceSeconds == null) return { execution, changed: false, offer: null, optimization };
   const activeRemaining = evaluatePlanRemaining(plan, execution, currentState, completedLaps, evidence, rates);
-  if (activeRemaining == null) return { execution, changed: false, offer: null };
+  if (activeRemaining == null) return { execution, changed: false, offer: null, optimization };
   const gain = activeRemaining - recommended.projection.raceSeconds;
   const hasExisting = execution.recalculated != null && execution.active === "recalculated";
   const margin = recommended.projection.marginSeconds;
@@ -907,7 +922,7 @@ async function applyRecalculationOffer(
       stopLimitExceeded: stopLimitExceeded(plan, execution, execution.remainingStopLaps.length),
     };
     const changed = JSON.stringify(next) !== JSON.stringify(execution);
-    return { execution: next, changed, offer: { gainSeconds: gain, nextStopLap: recalcStop, stops: recommended.stints.length - 1 } };
+    return { execution: next, changed, offer: { gainSeconds: gain, nextStopLap: recalcStop, stops: recommended.stints.length - 1 }, optimization };
   }
   if (hasExisting) {
     const next: RacePlanExecution = {
@@ -916,9 +931,9 @@ async function applyRecalculationOffer(
       recalculated: null,
       boxSuggestion: null,
     };
-    return { execution: next, changed: true, offer: null };
+    return { execution: next, changed: true, offer: null, optimization };
   }
-  return { execution, changed: false, offer: null };
+  return { execution, changed: false, offer: null, optimization };
 }
 
 interface LiveTimedFinish { finishLap: number; averageLapSeconds: number }
@@ -958,9 +973,9 @@ function livePlanFor(plan: RacePlan, live: LiveTimedFinish): RacePlan {
   };
 }
 
-async function processLiveLapInternal(input: LiveLapInput, latest = true): Promise<{ changed: boolean; sessionId: number }> {
+async function processLiveLapInternal(input: LiveLapInput, latest: boolean): Promise<LiveOptimization | undefined> {
   const sessionInfo = await loadSession(input.sessionId);
-  if (!sessionInfo) return { changed: false, sessionId: input.sessionId };
+  if (!sessionInfo) return undefined;
   const stateRow = await loadStateRow(input.sessionId);
   let strategy = await getSessionRaceStrategy(input.sessionId);
   const autoCapable = supportsAutoRacePlan(sessionInfo.gameId);
@@ -1027,7 +1042,6 @@ async function processLiveLapInternal(input: LiveLapInput, latest = true): Promi
   }
   const processedVisits = new Set(stateJson.processedVisits ?? []);
   let changedExecution = false;
-  let changedSnapshot = false;
   let stopVisitThisLap: PitServiceEvidence | null = null;
   let offPlanReason: OffPlanReason | null = null;
   let reasonLap = input.lapNumber;
@@ -1039,12 +1053,12 @@ async function processLiveLapInternal(input: LiveLapInput, latest = true): Promi
     if (liveFinishLap !== execution.liveFinishLap) {
       execution.liveFinishLap = liveFinishLap;
       changedExecution = true;
-      changedSnapshot = true;
     }
   }
   let replacementResult: { execution: RacePlanExecution; plan: RacePlan | null; feasible: boolean } | null = null;
   let hadReplacement = false;
   let offerInfo: { gainSeconds: number; nextStopLap: number | null; stops: number } | null = null;
+  let optimization: LiveOptimization | undefined;
 
   for (const visit of visits) {
     const key = visit.entryLap;
@@ -1065,7 +1079,6 @@ async function processLiveLapInternal(input: LiveLapInput, latest = true): Promi
       if (!execution.pitLaneEntries.some((entry) => entry.lap === visitLap)) execution.pitLaneEntries.push(serviceEntry);
     }
     await savePitLaneEntry(input.sessionId, sessionInfo, serviceEntry, input.recordedAt);
-    changedSnapshot = true;
     if (!hasService) continue;
     const fitted = visit.compounds.some((value) => value != null) ? visit.compounds : (previousCurrent?.fittedCompounds ?? input.compounds);
     if (execution && activePlan) {
@@ -1101,11 +1114,9 @@ async function processLiveLapInternal(input: LiveLapInput, latest = true): Promi
         execution.boxSuggestion = null;
       }
       changedExecution = true;
-      changedSnapshot = true;
     } else {
       const verdict: FourWheels<TyreVerdict> = [0, 1, 2, 3].map(() => ({ change: "not-checked", compound: "not-checked" })) as FourWheels<TyreVerdict>;
       noPlanStops.push(makeStopRecord({ ordinal: noPlanStops.length + 1, lap: visitLap, planStintIndex: 0, visit, fitted, verdict, plannedLap: null }));
-      changedSnapshot = true;
     }
   }
 
@@ -1116,7 +1127,6 @@ async function processLiveLapInternal(input: LiveLapInput, latest = true): Promi
   const measuredChanged = await completeMeasurement(input.sessionId, sessionInfo, input, currentStops, entries, current);
   if (measuredChanged) {
     changedExecution = execution != null;
-    changedSnapshot = true;
   }
 
   const lapDamageInfo = lapDamage(input.packets, sessionInfo.gameId);
@@ -1164,12 +1174,12 @@ async function processLiveLapInternal(input: LiveLapInput, latest = true): Promi
     } else {
       const offer = latest
         ? await applyRecalculationOffer(sessionInfo, activePlan, execution, current, evidence, input.lapNumber, damageState)
-        : { changed: false, execution, offer: null };
+        : { changed: false, execution, offer: null, optimization: undefined };
+      optimization = offer.optimization;
       offerInfo = offer.offer;
       if (offer.changed) {
         execution = offer.execution;
         changedExecution = true;
-        changedSnapshot = true;
       }
       const futureStops = execution.remainingStopLaps.filter((lap) => lap < activePlan.totalLaps).length;
       execution.stopLimitExceeded = stopLimitExceeded(activePlan, execution, futureStops);
@@ -1191,10 +1201,7 @@ async function processLiveLapInternal(input: LiveLapInput, latest = true): Promi
     });
     damageState = { ...damageState, advice };
   }
-  if (JSON.stringify(damageState) !== JSON.stringify(stateJson.damageState ?? null)) changedSnapshot = true;
   if (execution) execution.damage = damageState;
-  if (JSON.stringify(auto.stored) !== JSON.stringify(stateJson.auto ?? null)) changedSnapshot = true;
-  if (auto.plan) changedSnapshot = true;
   const afterView = strategyChangeView({ execution, damage: damageState, wetness: current.wetness, entries });
   let planChange: PlanChange | null = null;
   if (execution && replacementResult?.plan) {
@@ -1258,15 +1265,13 @@ async function processLiveLapInternal(input: LiveLapInput, latest = true): Promi
       if (stop.measured && entry) await updateStrategyEventPayload(input.sessionId, pitStopDedupeKey(stop.lap), pitStopPayload(entry, stop), tx);
     }
   }));
-  if (autoSuperseded) return { changed: false, sessionId: input.sessionId };
+  if (autoSuperseded) return undefined;
   publishStrategyEvents(storedEvents);
   if (replacementResult?.plan) {
     publishRacePlansChanged(sessionInfo.gameId);
     wsManager.broadcastNotification({ type: "race-plans-updated", gameId: sessionInfo.gameId });
   }
-  const snapshot = await readRaceStrategySnapshot(input.sessionId);
-  notifySnapshot(input.sessionId, snapshot);
-  return { changed: changedSnapshot || changedExecution || measuredChanged || persistedRevision > stateRow.revision, sessionId: input.sessionId };
+  return optimization;
 }
 
 export interface LapTaskQueue<T> {
@@ -1274,18 +1279,29 @@ export interface LapTaskQueue<T> {
   flush(): Promise<void>;
 }
 
-/** Every lap runs in order (pit visits are per lap); `latest` is false while a newer lap waits, so optimiser work coalesces to the newest lap. */
-export function createLapTaskQueue<T>(run: (item: T, latest: boolean) => Promise<void>): LapTaskQueue<T> {
+/**
+ * Every lap runs in order (pit visits are per lap); `latest` is false while a newer lap waits, so optimiser work coalesces to the newest lap.
+ * `settle` runs after a lap only when no newer lap waits, even if that lap failed.
+ */
+export function createLapTaskQueue<T, R = void>(
+  run: (item: T, latest: boolean) => Promise<R>,
+  settle?: (item: T, result: R | undefined) => Promise<void>,
+): LapTaskQueue<T> {
   const pending: { item: T; done: () => void }[] = [];
   let draining: Promise<void> | null = null;
   const drain = async (): Promise<void> => {
     await Promise.resolve();
     while (pending.length > 0) {
       const next = pending.shift()!;
+      let result: R | undefined;
       try {
-        await run(next.item, pending.length === 0);
+        result = await run(next.item, pending.length === 0);
       } finally {
-        next.done();
+        try {
+          if (pending.length === 0) await settle?.(next.item, result);
+        } finally {
+          next.done();
+        }
       }
     }
   };
@@ -1316,9 +1332,17 @@ function liveLapQueue(sessionId: number): LapTaskQueue<LiveLapInput> {
   if (!queue) {
     queue = createLapTaskQueue(async (input, latest) => {
       try {
-        await processLiveLapInternal(input, latest);
+        return await processLiveLapInternal(input, latest);
       } catch (error) {
         console.error("[Strategy] Live race plan execution unavailable:", error);
+        return undefined;
+      }
+    }, async (input, optimization) => {
+      if (activeLiveSessionId !== input.sessionId) return;
+      try {
+        notifySnapshot(input.sessionId, await readRaceStrategySnapshot(input.sessionId, optimization));
+      } catch (error) {
+        console.error("[Strategy] Live race strategy snapshot unavailable:", error);
       }
     });
     liveLapQueues.set(sessionId, queue);
@@ -1359,7 +1383,7 @@ export async function getRaceStrategySnapshot(sessionId: number): Promise<RaceSt
   return readRaceStrategySnapshot(sessionId);
 }
 
-async function readRaceStrategySnapshot(sessionId: number): Promise<RaceStrategySnapshot> {
+async function readRaceStrategySnapshot(sessionId: number, reusable?: LiveOptimization): Promise<RaceStrategySnapshot> {
   const session = await loadSession(sessionId);
   if (!session) throw new Error("Session not found");
   const execution = await readRacePlanExecution(sessionId);
@@ -1399,13 +1423,11 @@ async function readRaceStrategySnapshot(sessionId: number): Promise<RaceStrategy
       const context = await loadOptimizeContext(plan, sessionId, session.gameId, current);
       const input = cleanPlanInput(plan, current.wetness, current.pitWindowIdealLap ?? null);
       const rates = await fallbackRates(sessionId, plan, current, stateRow.lap);
-      const result = optimizeRacePlanResult(
+      const { result } = optimizeLivePlan(
         { ...input, baseline: context.evidence.baseline, rates: { fuelPerLap: supportsRaceRefueling(session.gameId) ? rates.fuelPerLap : null, wearPerLap: liveWearRates(plan, paceEvidence, rates.wearPerLap) } },
-        context.evidence,
-        context.thresholds,
-        context.forecast,
-        undefined,
+        context,
         optimizerState(current, stateRow.lap, execution?.stops.length ?? 0, stateRow.state.damageState ?? null),
+        reusable,
       );
       if (result.ok) options = result.plans;
     } catch {

@@ -26,11 +26,15 @@ import { getIRacingTrack, getAllIRacingTracks } from "@raceiq/game-iracing-metad
 
 const lmuMapVersions = new Map<string, string>();
 
+function assetVersion(content: Uint8Array): string {
+  return Bun.hash(content).toString(36);
+}
+
 function lmuMapUrl(boundariesSvg: string): string {
   let version = lmuMapVersions.get(boundariesSvg);
   if (version === undefined) {
     const file = resolve(gameAssetsDir("lmu"), boundariesSvg);
-    version = existsSync(file) ? Bun.hash(readFileSync(file)).toString(36) : "missing";
+    version = existsSync(file) ? assetVersion(readFileSync(file)) : "missing";
     lmuMapVersions.set(boundariesSvg, version);
   }
   return `/api/lmu-assets/tracks/${encodeURIComponent(boundariesSvg.split("/").pop()!)}?v=${version}`;
@@ -53,8 +57,10 @@ export const trackCatalogInfoRoutes = new Hono()
     if (!track) return c.json({ error: "LMU track asset not found" }, 404);
     const file = resolve(gameAssetsDir("lmu"), track.boundariesSvg);
     if (!existsSync(file)) return c.json({ error: "LMU track asset not found" }, 404);
-    return new Response(readFileSync(file), {
-      headers: { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=31536000, immutable" },
+    const svg = readFileSync(file);
+    const cacheControl = c.req.query("v") === assetVersion(svg) ? "private, max-age=31536000, immutable" : "private, max-age=3600";
+    return new Response(svg, {
+      headers: { "Content-Type": "image/svg+xml", "Cache-Control": cacheControl },
     });
   })
   .get("/api/ac-evo-assets/free-roam/:asset", (c) => {
@@ -62,7 +68,7 @@ export const trackCatalogInfoRoutes = new Hono()
     const file = map && resolve(gameAssetsDir("ac-evo"), map.mapSvg);
     if (!file || !existsSync(file)) return c.json({ error: "AC Evo free-roam map not found" }, 404);
     return new Response(readFileSync(file), {
-      headers: { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=31536000, immutable" },
+      headers: { "Content-Type": "image/svg+xml", "Cache-Control": "private, max-age=3600" },
     });
   })
   .get("/api/iracing-assets/tracks/:trackId", (c): Response => {
@@ -80,7 +86,7 @@ export const trackCatalogInfoRoutes = new Hono()
     return new Response(readFileSync(file), {
       headers: {
         "Content-Type": "image/svg+xml",
-        "Cache-Control": "public, max-age=31536000, immutable",
+        "Cache-Control": "private, max-age=3600",
       },
     });
   })

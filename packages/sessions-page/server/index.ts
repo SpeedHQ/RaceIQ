@@ -1,1 +1,1 @@
-export { createSessionRoutes } from "./session-routes";
+export { createSessionRoutes, type SessionRoutes } from "./session-routes";

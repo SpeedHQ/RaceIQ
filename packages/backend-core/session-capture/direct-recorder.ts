@@ -398,7 +398,6 @@ export class DirectCaptureRecording {
     } catch (error) { this.failCompanion(error); }
   }
   writeRawCaptureBytes(bytes: Buffer): void {
-    this.current.encoder!.reset();
     if (this.gameId !== "lmu") {
       this.append(bytes);
       for (const record of iterateSessionCaptureRecords(bytes, 0, { strict: true })) {
@@ -419,6 +418,7 @@ export class DirectCaptureRecording {
       }
       return;
     }
+    this.current.encoder!.reset();
     for (const record of iterateSessionCaptureRecords(bytes, 0, { strict: true })) {
       const original = bytes.subarray(record.offset, record.endOffset);
       const start = this.sourceBytes;

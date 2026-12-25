@@ -18,7 +18,7 @@ import { m } from "@raceiq/client-platform/messages";
 import { useGameId } from "@raceiq/client-platform/stores/game";
 import type { CompareAiPanelHandle } from "./CompareAiPanel";
 import { PointerLoadingIndicator } from "@/components/PointerLoadingIndicator";
-import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { LoadingIndicator } from "@raceiq/client-ui/loading-indicator";
 import { CompareAiSidebar } from "./CompareAiSidebar";
 import { CompareTrackMap, type SegmentTiming } from "./CompareTrackMap";
 import { ComparisonCharts } from "./ComparisonCharts";

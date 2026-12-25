@@ -1,11 +1,14 @@
-import { SearchSelect, useSaveSettings, useSettings, useTelemetryStore } from "../../bindings";
-import { useSettingsHost } from "../../host";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { applyLocale } from "@raceiq/client-platform/format/locale";
+import { m } from "@raceiq/client-platform/messages";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { useState } from "react";
 import { LOCALES } from "@raceiq/shared/platform/i18n/locales";
 
 
 export function WelcomeStep({ setup = false }: { setup?: boolean } = {}) {
-  const { getLocale, applyLocale, m } = useSettingsHost();
   const [setupLanguage, setSetupLanguage] = useState<string>(getLocale);
   const versionInfo = useTelemetryStore((s) => s.versionInfo);
   const { displaySettings } = useSettings({ enabled: !setup });

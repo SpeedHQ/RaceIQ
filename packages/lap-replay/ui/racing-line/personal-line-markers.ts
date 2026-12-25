@@ -1,6 +1,6 @@
 import type { CornerTarget, LapCornerComparison } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import type { ReplayUnits } from "../../contracts/host";
-import type { ReplayMessages } from "@raceiq/lap-replay-contracts";
+import { m } from "@raceiq/client-platform/messages";
 import type { PersonalLineMarker } from "../spectate-scene-worker-protocol";
 
 type OffsetMessage = (input: { distance: string }) => string;
@@ -8,7 +8,6 @@ type OffsetMessage = (input: { distance: string }) => string;
 export function personalLineMarkers(
   corners: readonly CornerTarget[],
   laps: readonly LapCornerComparison[],
-  m: ReplayMessages,
   units: ReplayUnits,
   locale: string,
 ): PersonalLineMarker[] {

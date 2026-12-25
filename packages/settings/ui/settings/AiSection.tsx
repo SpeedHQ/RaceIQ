@@ -1,4 +1,4 @@
-import { useSettingsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
 import { AiAnalysisSection } from "./AiAnalysisSection";
 import { AiAutoTuneSection } from "./AiAutoTuneSection";
 import { AiChatSection } from "./AiChatSection";
@@ -7,7 +7,6 @@ import { ProviderSetupSection } from "./ProviderSetupSection";
 import { useAiSettings } from "./useAiSettings";
 
 export function AiSection() {
-  const { m } = useSettingsHost();
   const { settingsLoaded, providerSetup, analysis, chat, autoTune, driverProfile } = useAiSettings();
 
   if (!settingsLoaded) {

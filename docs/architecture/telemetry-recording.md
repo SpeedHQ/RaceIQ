@@ -192,7 +192,9 @@ Semantic artifact hashes cover selected capture bytes; new physical lap files us
 
 ## Compression and cleanup
 
-`packages/backend-core/session-capture/compressor.ts` gzips inactive `.bin` files older than 24 hours and updates `sessions.rawFile` to the `.bin.gz` path. Reprocess and import readers restore the same sparse capture byte stream transparently. User-triggered compression may also sweep unreferenced `.bin` files.
+`packages/backend-core/session-capture/compressor.ts` gzips inactive recordings 30 minutes after they finish. A single-file recording becomes `.bin.gz` and `sessions.rawFile` moves to that path. User-triggered compression has no age gate and may also sweep unreferenced `.bin` files. Reprocess and import readers restore the same sparse capture byte stream transparently.
+
+Live recording bundles are gzipped file by file under the same `.bin` name: temporary file, decode verification, fsync, then atomic rename. The manifest and database rows do not change. Manifest `byteLength`, `sha256`, and offsets always describe decoded bytes. Readers detect the encoding from the gzip magic, never from the name, so a bundle with mixed encodings is valid at any moment. For LMU, the opponent index's recorded file dependencies are rebound to the swapped files, which avoids a rebuild. Older app versions cannot read compressed bundle laps.
 
 Unmarked legacy canonical `.bin` and `.bin.gz` uploads are unsupported. Seed scripts convert checked-in source fixtures into new sparse captures. `sessions.capture_format_version = 1` marks converted sparse recordings; persisted checkpoint-only converted captures use that provenance consistently in streaming and buffered replay, while untrusted uploads still require sparse markers/codecs. Source-frame schema versions remain unchanged.
 

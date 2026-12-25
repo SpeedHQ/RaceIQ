@@ -1,14 +1,16 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { getCategoriesForGame } from "./SetupTuneForm";
-import { useSetupsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { AppInput } from "@raceiq/client-ui/AppInput";
+import { Button } from "@raceiq/client-ui/button";
+import { useImportTuneFile, useInspectCarSetup, useSetupFiles } from "../queries/setup-files";
 import { readSetupFile } from "../tunes/start/setup-file";
 
 /** Imports game setup files into the tune catalog, from the game folder or an uploaded AC Evo binary. */
 export function ImportSetupFile({ gameId, routePrefix, gameLabel, cars, initialFile, onClose }: { gameId: "acc" | "ac-evo"; routePrefix: string; gameLabel: string; cars: { id: string; name: string }[]; initialFile?: File; onClose?: () => void }) {
-  const { AppInput, Button, m, useImportTuneFile, useInspectCarSetup, useStartSetupFiles } = useSetupsHost();
   const navigate = useNavigate();
-  const { data, isLoading } = useStartSetupFiles(gameId);
+  const { data, isLoading } = useSetupFiles(gameId);
   const importMut = useImportTuneFile();
   const { mutateAsync: inspect } = useInspectCarSetup();
   const [upload, setUpload] = useState<{ contentBase64: string; carName: string | null } | null>(null);
@@ -20,7 +22,7 @@ export function ImportSetupFile({ gameId, routePrefix, gameLabel, cars, initialF
   const [name, setName] = useState(initialFile?.name.replace(/\.carsetup$/i, "") ?? "");
   const [author, setAuthor] = useState("Me");
   const [carFilter, setCarFilter] = useState("");
-  const categories = useMemo(() => getCategoriesForGame(m, gameId), [m, gameId]);
+  const categories = useMemo(() => getCategoriesForGame(gameId), [gameId]);
   const [category, setCategory] = useState<string>("race");
 
   useEffect(() => {
@@ -28,14 +30,14 @@ export function ImportSetupFile({ gameId, routePrefix, gameLabel, cars, initialF
     let active = true;
     void (async () => {
       try {
-        const read = await readSetupFile(m, gameId, initialFile, inspect);
+        const read = await readSetupFile(gameId, initialFile, inspect);
         if (active && read.payload.contentBase64 != null) setUpload({ contentBase64: read.payload.contentBase64, carName: read.carKey });
       } catch (error) {
         if (active) setUploadError(error instanceof Error ? error.message : String(error));
       }
     })();
     return () => { active = false; };
-  }, [initialFile, inspect, gameId, m]);
+  }, [initialFile, inspect, gameId]);
 
   useEffect(() => {
     if (!carChosen && cars.length > 0) setCarId((current) => cars.some((car) => car.id === current) ? current : cars[0].id);

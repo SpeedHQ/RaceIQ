@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { useTracksCatalogueHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { useGameId } from "@raceiq/client-platform/stores/game";
+import { fetchTrackBoundaries } from "../../rpc";
 import type { Point, TrackBoundaries, TrackSectors } from "@raceiq/shared/racing/tracks/track-info";
 import { InlineTrackMap } from "../InlineTrackMap";
 import { TrackDebugCanvas } from "./TrackDebugCanvas";
@@ -33,7 +35,6 @@ export function TrackDebugPanel({
   corners?: number;
   straights?: number;
 }) {
-  const { m, useGameId, operations } = useTracksCatalogueHost();
   const gid = useGameId() ?? undefined;
   const [boundaries, setBoundaries] = useState<TrackBoundaries | null>(null);
   const [loading, setLoading] = useState(true);
@@ -41,7 +42,7 @@ export function TrackDebugPanel({
   useEffect(() => {
     if (!gid) return;
     setLoading(true);
-    operations.boundaries(trackId, gid).catch(() => null).then((b) => {
+    fetchTrackBoundaries(trackId, gid).catch(() => null).then((b) => {
       setBoundaries(b);
       setLoading(false);
     });

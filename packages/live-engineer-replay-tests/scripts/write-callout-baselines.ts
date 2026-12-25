@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { ENGINEER_REPLAY_PRESETS, type LiveEngineerSessionReplayV1 } from "@raceiq/live-engineer-core/contracts/engineer-replay-contracts";
 import { createLiveEngineerReplayRoutes } from "@raceiq/live-engineer/server";
 import { registerRaceStrategyFeature } from "@raceiq/race-strategy-core/server";
@@ -52,10 +53,22 @@ async function replayPreset(preset: (typeof ENGINEER_REPLAY_PRESETS)[number]): P
   }
 }
 
+const UNDATED_FRAME_TIME_MS = 1_000_000;
+
+/** Kunos frames recorded without a capture time get the wall clock at decode, so a slow decode would look like race time passing. The pinned files hold no elapsed time for them. */
+function readRecording(gameId: GameId, path: string): { packets: readonly TelemetryPacket[] } {
+  const recording = readRecordedTelemetry(gameId, path);
+  if (gameId !== "acc" && gameId !== "ac-evo") return recording;
+  for (const packet of recording.packets) {
+    if (packet.extendedRaceIQ?.frameTimeMs === undefined) packet.TimestampMS = UNDATED_FRAME_TIME_MS;
+  }
+  return recording;
+}
+
 async function replayRecording(preset: (typeof ENGINEER_REPLAY_PRESETS)[number]): Promise<LiveEngineerSessionReplayV1> {
   initServerGameAdapters();
   const routes = createLiveEngineerReplayRoutes({
-    readRecording: readRecordedTelemetry,
+    readRecording,
     loadSession: () => Promise.reject(new Error("persisted sessions are not used by baselines")),
     trackCorridor: (gameId, trackId) => {
       const boundary = gameId === "ac-evo" ? resolveTrackBoundaryReference(gameId, trackId) : null;

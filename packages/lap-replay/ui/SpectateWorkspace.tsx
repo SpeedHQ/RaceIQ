@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useMessages, usePanelLayout } from "./host";
+import { usePanelLayout } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
 import type { ReplayPanelLayout } from "@raceiq/shared/platform/runtime/display-settings";
 
 const DEFAULT_WIDTH = 310;
@@ -97,7 +98,6 @@ export function SpectateWorkspace({ children, panels, panelHeaderTarget, storage
   panelHeaderTarget?: HTMLDivElement | null;
   storageKey: string;
 }) {
-  const m = useMessages();
   const root = useRef<HTMLDivElement>(null);
   const panelHeaders = useRef<HTMLDivElement>(null);
   const panelBody = useRef<HTMLElement>(null);

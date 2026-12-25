@@ -1,7 +1,7 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import { numberCorner, unnumberCorner } from "@raceiq/shared/racing/tracks/curation/join";
 import { useCallback } from "react";
-import { useTracksCatalogueHost } from "../../host";
+import { putSectorBounds, putTrackSegments } from "../../rpc";
 import type { TrackSectors, TrackSegment } from "@raceiq/shared/racing/tracks/track-info";
 
 type Bounds = { s1End: number; s2End: number };
@@ -25,7 +25,6 @@ interface SegmentEditorOptions {
 }
 
 export function useTrackSegmentEditor(options: SegmentEditorOptions) {
-  const { operations } = useTracksCatalogueHost();
   const {
     trackId,
     gameId,
@@ -110,7 +109,7 @@ export function useTrackSegmentEditor(options: SegmentEditorOptions) {
   const saveSegments = useCallback(async () => {
     setSaving(true);
     try {
-      const res = await operations.saveSegments(trackId, gameId, editSegments);
+      const res = await putTrackSegments(trackId, gameId, editSegments);
       if (res.ok) {
         setSectors({ segments: editSegments, totalDist: sectors?.totalDist ?? 0 });
         setEditing(false);
@@ -128,7 +127,7 @@ export function useTrackSegmentEditor(options: SegmentEditorOptions) {
   const saveSectorBounds = useCallback(async () => {
     setSavingSectors(true);
     try {
-      const res = await operations.saveSectorBounds(trackId, gameId, { s1End: editS1 / 100, s2End: editS2 / 100 });
+      const res = await putSectorBounds(trackId, gameId, { s1End: editS1 / 100, s2End: editS2 / 100 });
       if (res.ok) {
         setSectorBounds({ s1End: editS1 / 100, s2End: editS2 / 100 });
         setEditingSectors(false);

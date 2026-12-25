@@ -1,6 +1,6 @@
 # Faster iteration: test tiers, CI critical path and test audit
 
-Status: proposed, awaiting approval. Nothing here is implemented.
+Status: approved. Every code step that does not wait for the calendar or a decision is on `main`. [What is measured and what is open](#state-on-2026-12-25) is listed below the criteria.
 
 This document holds the evidence, the design and the criteria. The [implementation steps](test-iteration-speed-steps.md) hold the exact files, tasks, checks and rollback for each step, and their order.
 
@@ -391,6 +391,33 @@ Steps 1 and 2 bring most of the speed and move no product code. Step 6 can run a
 |AC19|A second push reuses cached unit and integration results for every package whose inputs did not change.|
 |AC20|Features import nothing from `apps/*`, and no feature receives shared controls, stores or transport by injection. Passing one whole page into another is allowed where it is documented.|
 |AC21|Every recording test file runs on `main`, or is listed with the reason why it cannot.|
+
+### State on 2026-12-25
+
+`main` is green. Run [51848717474](https://github.com/SpeedHQ/RaceIQ/actions/runs/51848717474) passed every job at the first attempt.
+
+|Measure|[51818353368](https://github.com/SpeedHQ/RaceIQ/actions/runs/51818353368)|[51826709824](https://github.com/SpeedHQ/RaceIQ/actions/runs/51826709824)|[51848717474](https://github.com/SpeedHQ/RaceIQ/actions/runs/51848717474)|Target|
+|---|---:|---:|---:|---:|
+|Run start to `CI result` (min)|66.4|59.5|35.8|25 (AC5, pull requests)|
+|Unit result (min)|8.8|5.3|4.8|8 (AC6)|
+|Static result (min)|21.3|18.1|6.6|8 (AC6)|
+|Smoke result (min)|8.6|18.8|35.5|8 (AC6)|
+|Slowest integration job (min)|13.5|12.1|5.2|7 (AC7)|
+|Median browser runner (min)|8.3|9.0|9.1|12 (AC7)|
+|All browser runners (min)|79|81|81|100 (AC15)|
+
+The third run is the first one in which each integration job runs only its own part. The first run needed a second attempt for the macOS job, because GitHub had no machine for it. Smoke needs 2 to 4 minutes itself; in the third run it waited 26 minutes for a free runner.
+
+Still open:
+
+|Criterion|Waits for|
+|---|---|
+|AC1|Five `main` runs in a row; one so far|
+|AC2|An admin who makes `CI result` a required check|
+|AC5, AC6, AC15|20 finished pull request runs. Free runners decide the smoke time, so AC6 is at risk|
+|AC7|Ten runs with real integration parts; one so far|
+|AC10 for `lap-replay`|Pull request 593, which rewrites those tests|
+|AC12, AC17|Step 5.4|
 
 AC5 to AC7 are targets estimated from measured job times, not promises. For AC5 the estimate is about 23 min: 8 min for the fast checks, 3.5 min in the queue, 11 min for the slowest runner and the result job. Queue time is the largest risk.
 

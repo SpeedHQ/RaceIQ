@@ -20,10 +20,13 @@ const schema = { type: "telemetry-schema", protocolVersion: 1, schemaId: "schema
 const frame = { type: "telemetry-frame", protocolVersion: 1, schemaId: schema.schemaId, streamId: "stream-1", sessionId: 1, sequence: 1, observedAt: { domain: "session", milliseconds: 1 }, receivedAtMs: 1, values: [], context: {} } as const satisfies NonNullable<LiveProjection["frame"]>;
 
 describe("WebSocketManager controls", () => {
-  test("publishes LMU context separately, throttles active snapshots, and sends the cache to new clients", () => {
+  test("sends LMU context only to subscribers, cached at once, then throttled updates", () => {
     const manager = new WebSocketManager();
-    const client = socket();
+    const ordinary = socket();
+    const subscriber = socket();
     const clock = spyOn(Date, "now").mockReturnValue(10_000);
+    const stringify = spyOn(JSON, "stringify");
+    const encodings = () => stringify.mock.calls.filter(([value]) => value?.type === "lmu-context").length;
     const context = {
       schemaVersion: 1 as const,
       key: { sessionKey: "session", captureSequence: "1", frameTime: { domain: "wall-clock" as const, milliseconds: 10_000 } },
@@ -31,24 +34,87 @@ describe("WebSocketManager controls", () => {
       status: "active" as const,
       supplemental: [],
     };
+    const at = (captureSequence: string) => ({ ...context, key: { ...context.key, captureSequence } });
+    const sequences = () => subscriber.sent.map((value) => JSON.parse(value)).filter(({ type }) => type === "lmu-context").map(({ lmu }) => lmu.key.captureSequence);
+    try {
+      manager.addClient(ordinary);
+      manager.addClient(subscriber);
+      manager.publishLmuContext(at("1"));
+      expect(encodings()).toBe(0);
+
+      manager.handleMessage(subscriber, JSON.stringify({ type: "subscribe", channel: "lmu-context" }));
+      expect(JSON.parse(subscriber.sent[0]!)).toEqual({ type: "subscription", channel: "lmu-context", subscribed: true });
+      expect(sequences()).toEqual(["1"]);
+
+      clock.mockReturnValue(10_499);
+      manager.publishLmuContext(at("2"));
+      expect(sequences()).toEqual(["1"]);
+      clock.mockReturnValue(10_500);
+      manager.publishLmuContext(at("3"));
+      expect(sequences()).toEqual(["1", "3"]);
+      manager.invalidateLmuTelemetry({ ...at("4"), status: "unavailable", playerVehicleId: null });
+      expect(sequences()).toEqual(["1", "3", "4"]);
+      expect(ordinary.sent).toEqual([]);
+
+      manager.handleMessage(subscriber, JSON.stringify({ type: "unsubscribe", channel: "lmu-context" }));
+      const encoded = encodings();
+      clock.mockReturnValue(20_000);
+      manager.publishLmuContext(at("5"));
+      expect(encodings()).toBe(encoded);
+      manager.handleMessage(subscriber, JSON.stringify({ type: "subscribe", channel: "lmu-context" }));
+      expect(sequences()).toEqual(["1", "3", "4", "5"]);
+      manager.removeClient(subscriber);
+      expect(manager.wantsLmuContext).toBe(false);
+    } finally {
+      stringify.mockRestore();
+      clock.mockRestore();
+      manager.removeClient(ordinary);
+      manager.removeClient(subscriber);
+    }
+  });
+
+  test("does not replay a worker's LMU context from before demand ended", () => {
+    const manager = new WebSocketManager();
+    const client = socket();
+    const context = {
+      schemaVersion: 1 as const,
+      key: { sessionKey: "session", captureSequence: "1", frameTime: { domain: "wall-clock" as const, milliseconds: 10_000 } },
+      playerVehicleId: 42,
+      status: "active" as const,
+      supplemental: [],
+    };
+    const contexts = () => client.sent.filter((value) => JSON.parse(value).type === "lmu-context").length;
     try {
       manager.addClient(client);
-      client.sent.length = 0;
-      manager.publishLmuContext(context);
-      manager.publishLmuContext({ ...context, key: { ...context.key, captureSequence: "2" } });
-      expect(client.sent.map((value) => JSON.parse(value).type)).toEqual(["lmu-context"]);
-      expect(client.sent.map((value) => JSON.parse(value).lmu.key.captureSequence)).toEqual(["1"]);
-
-      const late = socket();
-      manager.addClient(late);
-      expect(late.sent.map((value) => JSON.parse(value).type)).toEqual(["lmu-context"]);
-      manager.removeClient(late);
-
-      clock.mockReturnValue(10_100);
-      manager.publishLmuContext({ ...context, key: { ...context.key, captureSequence: "3" }, status: "unavailable", playerVehicleId: null });
-      expect(client.sent.map((value) => JSON.parse(value).type)).toEqual(["lmu-context", "lmu-context"]);
+      manager.handleMessage(client, JSON.stringify({ type: "subscribe", channel: "lmu-context" }));
+      manager.publishRemoteLmuContext(context);
+      expect(contexts()).toBe(1);
+      manager.handleMessage(client, JSON.stringify({ type: "unsubscribe", channel: "lmu-context" }));
+      manager.publishRemoteLmuContext(context);
+      manager.handleMessage(client, JSON.stringify({ type: "subscribe", channel: "lmu-context" }));
+      expect(contexts()).toBe(1);
     } finally {
-      clock.mockRestore();
+      manager.removeClient(client);
+    }
+  });
+
+  test("does not serialize frames while every client reads them from the live socket", () => {
+    const manager = new WebSocketManager();
+    const client = socket();
+    const stringify = spyOn(JSON, "stringify");
+    const frames = () => stringify.mock.calls.filter(([value]) => value?.type === "telemetry-frame").length;
+    try {
+      manager.addClient(client);
+      manager.handleMessage(client, '{"type":"live-socket","attached":true}');
+      manager.publishRemoteTelemetry({ schema, frame });
+      manager.flushLatest();
+      expect(frames()).toBe(0);
+      expect(client.sent).toEqual([]);
+      manager.handleMessage(client, '{"type":"live-socket","attached":false}');
+      expect(frames()).toBe(1);
+      expect(client.sent.map((value) => JSON.parse(value))).toEqual([schema, frame]);
+    } finally {
+      stringify.mockRestore();
       manager.removeClient(client);
     }
   });

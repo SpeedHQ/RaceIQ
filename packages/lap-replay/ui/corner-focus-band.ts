@@ -1,5 +1,4 @@
-import type { SpectateLap } from "@raceiq/lap-replay-contracts";
-import type { DistanceRange } from "./corner-focus";
+import type { DistanceRange, SpectateLap } from "@raceiq/lap-replay-contracts";
 
 export type CornerTimeBand = { start: number; end: number };
 

@@ -61,4 +61,38 @@ describe("session storage stats", () => {
       await rm(externalDir, { recursive: true, force: true });
     }
   });
+
+  test("counts live recording bundles by stored encoding and ignores opponent index blocks", async () => {
+    const root = resolveRecordingDirectory();
+    const gameId = "storage-bundle-test-game";
+    const ownership = join(root, gameId, "own");
+    const bundle = join(ownership, "2026-01-01T00-00-00-000Z-00000000-0000-4000-8000-000000000000");
+    const plain = Buffer.concat([Buffer.alloc(4, 0xff), Buffer.alloc(2_000)]);
+    const compressed = Bun.gzipSync(plain);
+    const bundleIndex = join(bundle, "capture-manifest.json.opponent-index", "blocks");
+    const flatIndex = join(ownership, "flat.bin.opponent-index");
+    try {
+      await mkdir(bundleIndex, { recursive: true });
+      await mkdir(join(flatIndex, "blocks"), { recursive: true });
+      await writeFile(join(bundle, "capture-manifest.json"), "{}");
+      await writeFile(join(bundle, "lap-1.bin"), plain);
+      await writeFile(join(bundle, "lap-2.bin"), compressed);
+      await writeFile(join(bundleIndex, "00000000.bin"), plain);
+      await writeFile(join(flatIndex, "00000000.bin"), plain);
+      await writeFile(join(flatIndex, "blocks", "00000000.bin"), plain);
+
+      const response = await miscRoutes.request("/api/storage/sessions");
+      const body = await response.json() as {
+        byGame: Record<string, { binCount: number; gzCount: number; binBytes: number; gzBytes: number }>;
+      };
+      expect(body.byGame[gameId]).toEqual({
+        binCount: 1,
+        gzCount: 1,
+        binBytes: plain.byteLength,
+        gzBytes: compressed.byteLength,
+      });
+    } finally {
+      await rm(join(root, gameId), { recursive: true, force: true });
+    }
+  });
 });

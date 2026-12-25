@@ -62,11 +62,29 @@ reference-aware cleanup remain available during migration.
 
 ## Compression
 
-Background compression selects database-referenced `.bin` files whose session
-is at least 24 hours old. User-triggered compression removes that age gate and
-also compresses unreferenced `.bin` files found on disk.
+Background compression selects database-referenced recordings 30 minutes after
+they finish. Live bundles measure age from the manifest's last publication;
+single-file recordings use the session creation time. User-triggered compression
+removes that age gate and also compresses unreferenced `.bin` files found on disk.
 
-For a referenced session, `compressSession()`:
+### Live recording bundles
+
+Each `.bin` listed in `capture-manifest.json`, including the LMU opponent
+companion, is replaced by its gzip bytes under the same name: write a temporary
+file, verify its decoded bytes, fsync, then rename atomically. The manifest and
+database rows do not change. Manifest `byteLength`, `sha256`, and offsets
+describe decoded bytes, and readers detect gzip from the leading magic bytes.
+Plain and compressed files can coexist, so an interrupted pass is harmless and
+the next pass continues.
+
+The LMU opponent index records file identities of its sources. Compression
+rebinds those dependencies after the swap; a failed rebind only causes a rebuild.
+
+Older app versions cannot read compressed bundle laps.
+
+### Single-file recordings
+
+For a referenced `.bin` recording, compression:
 
 1. writes `<path>.bin.gz`;
 2. updates `sessions.rawFile` to the gzip path while preserving
@@ -80,10 +98,10 @@ one on a later pass.
 `compressOrphanFile()` uses the same gzip format but does not update the
 database.
 
-Readers detect `.gz` and decompress the original recorder byte stream before
+Readers detect gzip and decompress the original recorder byte stream before
 parsing. Compression does not change frame layout.
 
-Published lap files and their retained sources, plus queued/active split work, are
+Split-published lap files and their retained sources, plus queued/active split work, are
 excluded from recompression. Split publication does not retire or reclaim
 the monolithic recording.
 
@@ -112,10 +130,12 @@ Unreadable or concurrently removed files are skipped.
 ## Operational boundaries
 
 - Active recordings are not compressed or deleted.
-- Background compression leaves recordings newer than 24 hours untouched.
+- Background compression leaves recordings untouched until 30 minutes after they finish.
 - User-triggered compression can process every uncompressed file immediately.
 - `packages/test-fixtures/artifacts/` is outside production session storage and is never scanned.
 - Manually placing a file under `<DATA_DIR>/sessions/` without a database row
   makes it eligible for orphan removal. Use `packages/test-fixtures/artifacts/` for fixtures.
 
 Intervals and age thresholds are code constants, not user settings.
+
+Downsampling stores both the reduced recording and its per-lap files. For an already compressed live recording this often saves nothing, so the recording is skipped as `not-smaller` and kept at full detail.

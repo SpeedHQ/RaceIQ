@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { client, db } from "@raceiq/db";
 import { sessions } from "@raceiq/db/schema";
-import { CLASSIFICATION_MIGRATION_VERSION, getClassificationMigrationStatus, listClassificationMigrationRecordings } from "@raceiq/backend-core/session-capture/classification-migration";
+import { CLASSIFICATION_MIGRATION_VERSION, getClassificationMigrationStatus, listClassificationMigrationRecordings, reconcileClassificationMigrationInventory } from "@raceiq/backend-core/session-capture/classification-migration";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -51,5 +51,22 @@ test("historical classification ignores summary work from sessions created after
     await client.execute({ sql: "DELETE FROM sessions WHERE id IN (?,?)", args: [historical!.id, newer!.id] });
     await client.execute({ sql: "UPDATE classification_migration_meta SET version=?,cutoff_session_id=? WHERE id=1", args: [originalMeta.version!, originalMeta.cutoff_session_id!] });
   }
+});
+
+test("inventory cleanup removes only recordings without an eligible session", async () => {
+  const base = { gameId: "ams2", carId: "test", trackId: "test" } as const;
+  const missing = await db.insert(sessions).values(base).returning().get();
+  await db.insert(sessions).values([{ ...base, rawFile: "/shared.bin" }, { ...base, rawFile: "/shared.bin" }]).run();
+  const motec = await db.insert(sessions).values({ ...base, rawFile: "/motec.bin", source: "motec" }).returning().get();
+  await db.insert(sessions).values({ ...base, rawFile: "/newer.bin" }).run();
+  await client.execute({ sql: "UPDATE classification_migration_meta SET version=?,cutoff_session_id=? WHERE id=1", args: [CLASSIFICATION_MIGRATION_VERSION, motec.id] });
+  await client.execute("DELETE FROM classification_migration_recordings");
+  await reconcileClassificationMigrationInventory();
+  for (const key of ["session:999999", "file:/motec.bin", "file:/newer.bin", "file:/gone.bin"]) {
+    await client.execute({ sql: "INSERT INTO classification_migration_recordings(recording_id,source_key,version,state) VALUES('test:' || ?,?,?,'completed')", args: [key, key, CLASSIFICATION_MIGRATION_VERSION] });
+  }
+  await reconcileClassificationMigrationInventory();
+  const kept = await client.execute("SELECT source_key FROM classification_migration_recordings ORDER BY source_key");
+  expect(kept.rows.map((row) => String(row.source_key))).toEqual(["file:/shared.bin", `session:${missing.id}`]);
 });
 }

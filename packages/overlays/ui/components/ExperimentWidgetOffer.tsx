@@ -3,7 +3,9 @@ import { useOverlayHost } from "../hooks/useOverlayHost";
 import { useOverlayLayoutDraft } from "../hooks/useOverlayLayout";
 import { useVisibleExperimentRun } from "../hooks/useExperimentPanel";
 import { addPlacement, canAddPlacement } from "../lib/overlay-layout-edit";
-import { Button, m, useSaveSettings, useSettings } from "../host";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
 
 function Offer() {
   const { query, save, layout, edit } = useOverlayLayoutDraft();

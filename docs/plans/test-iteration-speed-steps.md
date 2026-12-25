@@ -1,6 +1,6 @@
 # Faster iteration: implementation steps
 
-Status: approved, in progress. Steps 1.1 to 1.6 are implemented. The first `main` run after the merge ([51570689326](https://github.com/SpeedHQ/RaceIQ/actions/runs/51570689326)) meets `1.1-c` (tooling suites pass), `1.2-a` (57 client files, 342 tests, no failure) and `1.3-a` (all 40 recording files ran; one test failed, see step 1.6). Conditions `1.2-c` and `1.6-a` need a pull request with a deliberate failure, `1.6-b` a documentation-only pull request, and `1.6-c` five passing `main` runs. An admin must still require `CI result`.
+Status: approved. The code steps are on `main`, except 5.4 and the `lap-replay` part of 7.1. See the [measured state](test-iteration-speed-plan.md#state-on-2026-12-25). Steps 1.1 to 1.6 are implemented. The first `main` run after the merge ([51570689326](https://github.com/SpeedHQ/RaceIQ/actions/runs/51570689326)) meets `1.1-c` (tooling suites pass), `1.2-a` (57 client files, 342 tests, no failure) and `1.3-a` (all 40 recording files ran; one test failed, see step 1.6). Conditions `1.2-c` and `1.6-a` need a pull request with a deliberate failure, `1.6-b` a documentation-only pull request, and `1.6-c` five passing `main` runs. An admin must still require `CI result`.
 
 This document says how to carry out the [test iteration speed plan](test-iteration-speed-plan.md). The plan holds the evidence, the acceptance criteria (AC), the edge cases (E) and the validation scenarios (S). This document refers to them by ID and adds step-level criteria such as `1.1-a`.
 
@@ -1063,6 +1063,8 @@ bun run test:integration
 
 **Rollback.** Set the matrix back to one leg.
 
+**Correction.** Until 2026-12-25 the workflow set `RACEIQ_TEST_LEG` and `RACEIQ_TEST_REPORT_DIR` on the static check job instead of the suite jobs. Every leg ran the whole integration suite, and no run stored test times. In the first green `main` run ([51818353368](https://github.com/SpeedHQ/RaceIQ/actions/runs/51818353368)) the legs took 11.0, 13.5 and 13.4 minutes. The variables are now on the suite jobs, and a test checks that every leg gets its part. In the first run with it ([51827068805](https://github.com/SpeedHQ/RaceIQ/actions/runs/51827068805)) the legs took 5.5, 5.1 and 3.7 minutes and together ran 2,292 tests: the 2,291 from before and the new check. All 335 files now have a measured time from that run. Criteria `2.7-a` to `2.7-c` count from that change.
+
 **Move on when** all three criteria hold.
 
 ## 2.8 Cut fixed setup time
@@ -1978,6 +1980,8 @@ bun run test:affected-canary --commits 20
 
 **Rollback.** Not applicable; no code changes.
 
+**Decision.** The user chose to convert the other features, although the pilot was safe but not more accurate.
+
 **Move on when** the user approves the outcome.
 
 ## 5.3 Convert the other features
@@ -2047,6 +2051,15 @@ bun run test:affected-canary --commits 20
 
 **Rollback.** Per feature.
 
+**Result.** All ten features are converted, in one pull request instead of ten. The user asked for the shortest path, and the conversions change the same shared files.
+
+- `apps/client/src/features` keeps two files: the translated labels of the shared controls, and the panels of Analyse and Compare that lap replay shows. No control, store or transport is injected (`5.3-b`).
+- The package graph selects the specs of every feature. `@raceiq/game-lmu` keeps its input list, because it has no page and its specs open the pages of other features.
+- Each `test:e2e` task also names the app pages that its specs open. The car pages (`apps/client/src/components/logbook`) are still in the app, so the car task names the packages that they use. The selection test found that gap.
+- Components that moved from the app to a feature stay visible to the app-side suites: `browser:ui-shared:impact` and the area tasks list those `ui/` folders.
+- Composition stays a prop: `SetupImport` on `SessionsPage`, and the Analyse and Compare panels listed in `docs/architecture/feature-packages.md`.
+- New dependencies: `settings` on `sessions-page` and `live-engineer`; `setups` and `race-strategy` on `assistant-ui`; `overlays` on `setups`. `settings` no longer depends on `race-strategy`. Turborepo reports no circle.
+
 **Move on when** all ten are converted, or the remaining ones are listed with a reason and keep their old inputs.
 
 ## 5.4 Delete the old selection code
@@ -2108,6 +2121,15 @@ bun run test:tooling
 **Validation.** S8, S21, S22.
 
 **Rollback.** Until task 4, switch back to the old decision. Afterwards, revert the deletion.
+
+**Result so far.** Task 1 is done: the part of the import graph that finds fixtures lives in `test-support` and does not depend on the selection code. The package graph already decides in CI for all ten feature packages.
+
+What the old code still does:
+
+- It picks the browser projects whose specs still live in `apps/e2e`, and `game-lmu`, which lists its inputs.
+- It picks single test files on a developer machine. A replay of 40 `main` commits selected 226 test files per commit on average with it, and 446 without it.
+
+Deleting the second part would roughly double local test runs, which goes against the goal of this plan. **Decision needed:** keep file selection for local runs and delete only the CI parts, or delete both as planned. Tasks 2 to 4 wait for that decision and then for the calendar: two weeks of side-by-side reports, and one more week before the old code goes.
 
 **Move on when** all three criteria hold.
 
@@ -2376,6 +2398,18 @@ fallow dead-code --type-aware --symbol-impact <file>:<export>
 **Validation.** S8, S13, S18.
 
 **Rollback.** Per change.
+
+**Result.** The edges were ranked with the package graph, the recorded browser times and the last 150 `main` commits. Commits that touch at most six packages (97 of the 150) show the effect best, because broad refactors select everything anyway.
+
+|State|Mean selected E2E time, 150 commits|97 narrow commits|
+|---|---:|---:|
+|Before|1,770 s|1,315 s|
+|`assistant-ui` no longer depends on `lap-replay`|1,717 s|1,233 s (-6.2%)|
+
+- The AI panel used one hook from `lap-replay`, so every replay change also ran the 1,108 s of strategy tests. The focus context now lives in `client-platform`, next to the other shared client state.
+- The next best edge, `assistant-ui` to `settings`, saves 4.1% of the narrow commits and 1.9% of all commits. That is below the limit in task 5, so the step ends here.
+- Removing every edge to `backend-core` would save 6.1% of the narrow commits, and every edge to `telemetry-core` 2.0%. No single one of those edges comes near 5%. The simulation in the plan promised more, but step 5.3 moved the graph since then.
+- A gap was fixed on the way: a change in `assistant-ui` now selects the replay tests that use its AI panel.
 
 **Move on when** the stop rule in task 5 applies.
 

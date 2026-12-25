@@ -1,4 +1,5 @@
-import { Switch, m } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Switch } from "@raceiq/client-ui/switch";
 
 export function AudibleCountdownToggle({ checked, onChange, widgetTitle, className }: {
   checked: boolean;
