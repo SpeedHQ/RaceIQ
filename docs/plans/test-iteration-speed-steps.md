@@ -1639,6 +1639,8 @@ bun run ui:diff
 
 **Move on when** all three criteria hold.
 
+**Result.** The 33 controls live in `packages/client-ui` with one export each. Six of them already read translations, which the plan had missed. They now take their text from a `ControlLabelsProvider`; the app fills it in `apps/client/src/features/control-labels-host.tsx`, next to the feature hosts. A control without the provider throws, so a missing one cannot show English by accident. The production CSS is byte for byte the same as before. The tag is named `client-lib`, because Turborepo treats a tag called `client` as the rules of the package `client`; `apps/client` keeps only `client-app`, and every rule that denied `client` now denies both. An import of `@raceiq/setups` in a control makes `bun run lint` fail. `shadcn add progress --dry-run` writes to `packages/client-ui/src`. No control had a unit test of its own, so the package has no `test` folder yet. `Combobox02` has two hard-coded English labels, "Show options" and "Hide options", left as they were.
+
 ## 4.2 Break the contract cycles
 
 **Goal.** Shared stores and hooks can move into a package without depending on features that will depend on them.

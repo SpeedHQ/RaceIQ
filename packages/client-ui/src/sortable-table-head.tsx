@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import { cn } from "cn";
-import { TableHead } from "@/components/ui/table";
+import { TableHead } from "./table";
 
 interface SortableTableHeadProps extends Omit<ComponentProps<typeof TableHead>, "onClick" | "aria-sort"> {
   direction?: "ascending" | "descending";

@@ -3,11 +3,11 @@ import { createPortal } from "react-dom";
 import { Eye, EyeOff } from "lucide-react";
 import { client } from "@/lib/rpc";
 import { m } from "@/paraglide/messages";
-import { Button } from "@/components/ui/button";
-import { Field, FieldLabel, FieldGroup, FieldDescription } from "@/components/ui/field";
-import { InputGroup, InputGroupInput, InputGroupAddon, InputGroupButton } from "@/components/ui/input-group";
-import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
-import { ToggleGroup03 } from "@/components/shadcn-studio/toggle-group/toggle-group-03";
+import { Button } from "@raceiq/client-ui/button";
+import { Field, FieldLabel, FieldGroup, FieldDescription } from "@raceiq/client-ui/field";
+import { InputGroup, InputGroupInput, InputGroupAddon, InputGroupButton } from "@raceiq/client-ui/input-group";
+import { Alert, AlertTitle, AlertDescription } from "@raceiq/client-ui/alert";
+import { ToggleGroup03 } from "@raceiq/client-ui/toggle-group-03";
 
 export function accessErrorMessage(error: unknown) {
   const code = error instanceof Error ? error.message : "request_failed";

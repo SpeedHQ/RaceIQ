@@ -1,7 +1,7 @@
 import type { CarModelEnrichment } from "@raceiq/scene-3d/model-types";
 import * as THREE from "three";
 import { useEffect, useRef, useState } from "react";
-import { Switch } from "../ui/switch";
+import { Switch } from "@raceiq/client-ui/switch";
 import { createCarBody, type CarBodyInstance } from "@raceiq/scene-3d/wireframe/CarBody"
 import { SceneRuntime } from "@raceiq/scene-3d/wireframe/SceneRuntime"
 import { THREE_COLORS } from "@raceiq/scene-3d/wireframe-utils"

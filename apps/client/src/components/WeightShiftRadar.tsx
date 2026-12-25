@@ -7,7 +7,7 @@ import { syncCanvasSize } from "@/lib/rendering/canvas-size";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 import { m } from "@/paraglide/messages";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@raceiq/client-ui/tooltip";
 
 /** Suspension-compression display, not measured tire forces or weight transfer. */
 export function WeightShiftRadar({

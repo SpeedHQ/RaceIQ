@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { AssistantUiHostProvider } from "./assistant-ui-host";
 import { CarsCatalogueHostProvider } from "./cars-catalogue-host";
+import { ControlLabelsHost } from "./control-labels-host";
 import { LiveEngineerHostProvider } from "./live-engineer-host";
 import { LapReplayHostProvider } from "./lap-replay-host";
 import { bindOverlaysHost } from "./overlays-host";
@@ -13,9 +14,10 @@ import { TracksCatalogueHostProvider } from "./tracks-catalogue-host";
 
 bindOverlaysHost();
 
-/** Every feature package's host binding. Mounted once by the app root and by Storybook. */
+/** Text for the shared controls and every feature package's host binding. Mounted once by the app root and by Storybook. */
 export function FeatureHostsProvider({ children }: { children: ReactNode }) {
   return (
+    <ControlLabelsHost>
     <LiveEngineerHostProvider>
     <SettingsHostProvider>
       <TracksCatalogueHostProvider>
@@ -35,5 +37,6 @@ export function FeatureHostsProvider({ children }: { children: ReactNode }) {
       </TracksCatalogueHostProvider>
     </SettingsHostProvider>
     </LiveEngineerHostProvider>
+    </ControlLabelsHost>
   );
 }

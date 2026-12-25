@@ -25,12 +25,12 @@ import { ComparisonCharts } from "./ComparisonCharts";
 import { ComparisonSelectors } from "./ComparisonSelectors";
 import { SpectateSession, useReplaySceneryPreload } from "@raceiq/lap-replay/ui";
 import { CompareOverview } from "./CompareOverview";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@raceiq/client-ui/dialog";
 import { CompareOverviewPicker } from "./CompareOverviewPicker";
 
 import { OpponentQueryError, useOpponentLapCatalog, useOpponentLapComparison } from "@/hooks/opponents";
 import { exportLapsZip } from "@/lib/lap-export";
-import { Button } from "@/components/ui/button";
+import { Button } from "@raceiq/client-ui/button";
 interface TrackGroup {
   trackId: string;
   trackName: string;

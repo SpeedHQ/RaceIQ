@@ -2,7 +2,7 @@ import type { DashboardResponse } from "@raceiq/shared/racing/sessions/dashboard
 import type { SessionRecap } from "@raceiq/shared/racing/sessions/types";
 import { Link } from "@tanstack/react-router";
 import { type CSSProperties } from "react";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Skeleton } from "@raceiq/client-ui/skeleton";
 import { useSettings } from "@/hooks/settings";
 import { formatLapTime } from "@/lib/format";
 import { m } from "@/paraglide/messages";

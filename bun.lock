@@ -109,6 +109,7 @@
         "@raceiq/analysis-core": "workspace:*",
         "@raceiq/assistant-ui": "workspace:*",
         "@raceiq/cars-catalogue": "workspace:*",
+        "@raceiq/client-ui": "workspace:*",
         "@raceiq/frontend-pure": "workspace:*",
         "@raceiq/game-catalogs": "workspace:*",
         "@raceiq/game-lmu-metadata": "workspace:*",
@@ -360,6 +361,24 @@
         "@playwright/test": "1.66.0",
         "@raceiq/e2e-support": "workspace:*",
         "@types/react": "^19.3.4",
+      },
+    },
+    "packages/client-ui": {
+      "name": "@raceiq/client-ui",
+      "dependencies": {
+        "@base-ui/react": "^1.9.0",
+        "@raceiq/frontend-pure": "workspace:*",
+        "class-variance-authority": "^0.7.1",
+        "cn": "^0.5.2",
+        "lucide-react": "^1.92.0",
+      },
+      "devDependencies": {
+        "@types/react": "^19.3.4",
+        "@types/react-dom": "^19.3.0",
+      },
+      "peerDependencies": {
+        "react": "^19.3.1",
+        "react-dom": "^19.3.1",
       },
     },
     "packages/db": {
@@ -1953,6 +1972,8 @@
     "@raceiq/capture-splitting": ["@raceiq/capture-splitting@workspace:packages/capture-splitting"],
 
     "@raceiq/cars-catalogue": ["@raceiq/cars-catalogue@workspace:packages/cars-catalogue"],
+
+    "@raceiq/client-ui": ["@raceiq/client-ui@workspace:packages/client-ui"],
 
     "@raceiq/db": ["@raceiq/db@workspace:packages/db"],
 

@@ -1,7 +1,7 @@
 import type { DashboardConsistency, DashboardFavourite, DashboardResponse } from "@raceiq/shared/racing/sessions/dashboard";
 import { Link } from "@tanstack/react-router";
 import { type CSSProperties, type ReactNode, useState } from "react";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Skeleton } from "@raceiq/client-ui/skeleton";
 import { useDashboardCar } from "@/hooks/dashboard-cars";
 import { useTrackOutline } from "@/hooks/track-queries";
 import { trackRoutePath } from "@/lib/track-routes";

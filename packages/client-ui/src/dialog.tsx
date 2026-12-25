@@ -3,9 +3,9 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { XIcon } from "lucide-react";
 import type * as React from "react";
-import { Button } from "@/components/ui/button";
+import { Button } from "./button";
 import { cn } from "@raceiq/frontend-pure/class-names";
-import { m } from "@/paraglide/messages";
+import { useControlLabels } from "./control-labels";
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
@@ -46,6 +46,7 @@ function DialogContent({
   layout?: "default" | "scrollable" | "fullscreen";
   overlayClassName?: string;
 }) {
+  const labels = useControlLabels();
   const sizeClasses = {
     default: "max-w-sm",
     sm: "max-w-md max-h-[90vh] overflow-y-auto",
@@ -72,7 +73,7 @@ function DialogContent({
         {showCloseButton && (
           <DialogPrimitive.Close data-slot="dialog-close" render={<Button variant="ghost" className="absolute top-2 right-2" size="icon-sm" />}>
             <XIcon />
-            <span className="sr-only">{m.common_close()}</span>
+            <span className="sr-only">{labels.close()}</span>
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Popup>
@@ -92,10 +93,11 @@ function DialogFooter({
 }: React.ComponentProps<"div"> & {
   showCloseButton?: boolean;
 }) {
+  const labels = useControlLabels();
   return (
     <div data-slot="dialog-footer" className={cn("-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 @sm/dialog:flex-row @sm/dialog:justify-end", className)} {...props}>
       {children}
-      {showCloseButton && <DialogPrimitive.Close render={<Button variant="outline" />}>{m.common_close()}</DialogPrimitive.Close>}
+      {showCloseButton && <DialogPrimitive.Close render={<Button variant="outline" />}>{labels.close()}</DialogPrimitive.Close>}
     </div>
   );
 }

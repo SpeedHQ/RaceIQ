@@ -1,6 +1,6 @@
 import { Popover } from "@base-ui/react/popover";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { m } from "@/paraglide/messages";
+import { useControlLabels } from "./control-labels";
 import { Button } from "./button";
 import { AppInput } from "./AppInput";
 
@@ -40,6 +40,7 @@ export function SearchMultiSelect<K extends string | number>({
   menuWidthClass = "w-64",
   menuAlign = "left",
 }: Props<K>) {
+  const labels = useControlLabels();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [highlightIdx, setHighlightIdx] = useState(-1);
@@ -115,7 +116,7 @@ export function SearchMultiSelect<K extends string | number>({
             </svg>
           </Button>
           {onClear && (
-            <Button type="button" aria-label={m.label_clear()} variant="search-select-clear" size="app-md" onClick={onClear}>
+            <Button type="button" aria-label={labels.clear()} variant="search-select-clear" size="app-md" onClick={onClear}>
               <span aria-hidden="true">✕</span>
             </Button>
           )}
@@ -174,7 +175,7 @@ export function SearchMultiSelect<K extends string | number>({
                       </Button>
                     );
                   })}
-                  {filtered.length === 0 && <div className="px-3 py-2 text-sm text-app-text-muted">{m.common_no_results()}</div>}
+                  {filtered.length === 0 && <div className="px-3 py-2 text-sm text-app-text-muted">{labels.noResults()}</div>}
                 </div>
               </Popover.Popup>
             </Popover.Positioner>

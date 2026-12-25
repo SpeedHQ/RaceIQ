@@ -99,6 +99,7 @@
         "browser:runtime:impact"
       ],
       "inputs": [
+        "$TURBO_ROOT$/packages/client-ui/**",
         "$TURBO_ROOT$/apps/client/src/**",
         "!$TURBO_ROOT$/apps/client/src/paraglide/**",
         "!$TURBO_ROOT$/apps/client/src/stories/**",

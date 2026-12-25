@@ -4,9 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import { detectPlatform, PLATFORM_LABEL, PlatformIcon } from "@/components/acc/acc-links";
 import { m } from "@/paraglide/messages";
 import { client } from "../../lib/rpc";
-import { Button } from "../ui/button";
-import { Card } from "../ui/card";
-import { SearchSelect } from "../ui/SearchSelect";
+import { Button } from "@raceiq/client-ui/button";
+import { Card } from "@raceiq/client-ui/card";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 
 interface AccSetup {
   name: string;

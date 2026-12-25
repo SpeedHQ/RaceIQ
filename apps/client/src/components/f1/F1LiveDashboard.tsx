@@ -1,6 +1,6 @@
 import { Cloud, CloudLightning, CloudRain, CloudSun, Sun } from "lucide-react";
 import { useState } from "react";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
 import { severityColor } from "@raceiq/scene-3d/colors";
 import { m } from "@/paraglide/messages";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
@@ -14,7 +14,7 @@ import { RaceInfo } from "../RaceInfo";
 import { RecordedLaps } from "../RecordedLaps";
 import { PitEstimate } from "@raceiq/race-strategy/ui";
 import { useUnits } from "../../hooks/useUnits";
-import { Button } from "../ui/button";
+import { Button } from "@raceiq/client-ui/button";
 import { F1CarDamageSection } from "./F1CarDamageSection";
 import type { CarDamageLabels } from "../telemetry/CarDamageSection";
 

@@ -254,7 +254,7 @@ describe("affected verification selector", () => {
         "apps/client/src/components/home/HomePageView.tsx",
         "packages/setups/ui/tunes/ExperimentWorkspace.tsx",
         "packages/setups/ui/tunes/experiment/ExperimentList.tsx",
-        "apps/client/src/components/ui/table.tsx",
+        "packages/client-ui/src/table.tsx",
         "apps/client/src/routes/index.tsx",
         "apps/client/src/routes/fm23/index.tsx",
         "apps/client/src/routes/$gameid/experiments.$experimentId.tsx",
@@ -411,7 +411,7 @@ describe("affected verification selector", () => {
           "full",
         );
       };
-      const unrelated = fullWith("apps/client/src/components/ui/table.tsx");
+      const unrelated = fullWith("packages/client-ui/src/table.tsx");
       expect(unrelated.mode).toBe("full");
       expect(unrelated.build).toBe(true);
       expect(unrelated.desktop).toBe(false);
@@ -517,7 +517,7 @@ describe("affected verification selector", () => {
     });
 
     scenario("shared UI sources still select every UI project and the full fan-out", () => {
-      const shared = select("apps/client/src/components/ui/table.tsx");
+      const shared = select("packages/client-ui/src/table.tsx");
       assertAffected(shared);
       for (const project of selectableProjects.filter((name) => name !== "lap-replay-webgpu")) {
         expect(projects(shared).has(project), project).toBe(true);

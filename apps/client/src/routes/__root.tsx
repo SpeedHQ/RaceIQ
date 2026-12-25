@@ -20,7 +20,7 @@ import { LapReprocessProgress } from "../components/LapReprocessProgress";
 import { BackgroundProcessingNotice } from "../components/BackgroundProcessingNotice";
 import { DesktopUpdateDialog } from "../components/DesktopUpdateDialog";
 import { UpdateModal } from "../components/UpdateModal";
-import { Button } from "../components/ui/button";
+import { Button } from "@raceiq/client-ui/button";
 import { ClassificationMigrationDock } from "../components/ClassificationMigration";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { useWebSocket } from "../hooks/useWebSocket";

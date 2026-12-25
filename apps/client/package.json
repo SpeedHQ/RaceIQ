@@ -55,6 +55,7 @@
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/assistant-ui": "workspace:*",
     "@raceiq/cars-catalogue": "workspace:*",
+    "@raceiq/client-ui": "workspace:*",
     "@raceiq/frontend-pure": "workspace:*",
     "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/game-lmu-metadata": "workspace:*",

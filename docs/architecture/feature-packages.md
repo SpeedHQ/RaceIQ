@@ -77,6 +77,7 @@ A feature may use another feature's explicit public contract or service when the
 
 Shared packages are explicitly allowed when multiple features need the same function. Feature ownership does not require duplicating common behavior or making one feature depend on another merely to reuse a helper.
 
+- Import shared controls from `@raceiq/client-ui/<control>` instead of receiving them through the host.
 - Prefer an existing package with the correct responsibility, such as `@raceiq/frontend-pure` for browser-safe helpers or `@raceiq/analysis-core` for shared analysis algorithms.
 - If no existing package fits, extract a small, purpose-named workspace under `packages/`. A single genuinely shared function can justify it; do not invent additional abstractions or wait for a large module.
 - Move the authoritative implementation and its focused tests into the shared package; migrate all consumers. Do not retain copied implementations or feature-local forwarding shims.

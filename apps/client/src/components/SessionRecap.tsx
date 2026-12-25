@@ -10,7 +10,7 @@ import { NEUTRAL_SECTOR_COLOR, resolveSectorStarts, SECTOR_COLORS, sectorLabel, 
 import { drawTrack, type PitLine } from "../lib/canvas/draw-track";
 import { formatLapTime } from "../lib/format";
 import { getGameRoute, useGameId } from "../stores/game";
-import { Button } from "./ui/button";
+import { Button } from "@raceiq/client-ui/button";
 import { getLocale } from "@/paraglide/runtime";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import { buildRecapText } from "../lib/session-recap-text";

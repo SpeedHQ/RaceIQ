@@ -2,7 +2,7 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { lazy, StrictMode, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { Button } from "./components/ui/button";
+import { Button } from "@raceiq/client-ui/button";
 import { m } from "./paraglide/messages";
 import { installCrashDiagnostics } from "./lib/crash-diagnostics";
 import { syncDocumentLang } from "./lib/locale";

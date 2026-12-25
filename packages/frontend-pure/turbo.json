@@ -4,7 +4,7 @@
     "//"
   ],
   "tags": [
-    "client"
+    "client-lib"
   ],
   "tasks": {
     "test:unit": {

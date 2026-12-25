@@ -3,7 +3,9 @@
   "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.node.json" }],
   "compilerOptions": {
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@raceiq/client-ui": ["../../packages/client-ui/src"],
+      "@raceiq/client-ui/*": ["../../packages/client-ui/src/*"]
     }
   }
 }

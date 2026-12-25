@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { ReplayProvider } from "@raceiq/lap-replay/ui";
 import type { ReplayHost, ReplayDataProps } from "@raceiq/lap-replay/contracts";
-import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Button } from "@raceiq/client-ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@raceiq/client-ui/tooltip";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { TireDiagram } from "@/components/telemetry/TireDiagram";
 import { SteeringWheel } from "@/components/SteeringWheel";

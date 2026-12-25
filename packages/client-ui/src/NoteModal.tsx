@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { m } from "@/paraglide/messages";
+import { useControlLabels } from "./control-labels";
 import { Button } from "./button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "./dialog";
 
 export function NoteModal({ value, onSave, onClose }: { value?: string; onSave: (v: string) => void; onClose: () => void }) {
+  const labels = useControlLabels();
   const [draft, setDraft] = useState(value ?? "");
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -17,7 +18,7 @@ export function NoteModal({ value, onSave, onClose }: { value?: string; onSave: 
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent size="sm" showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle className="text-xs font-medium text-app-text/90 uppercase tracking-wider">{m.note_title()}</DialogTitle>
+          <DialogTitle className="text-xs font-medium text-app-text/90 uppercase tracking-wider">{labels.noteTitle()}</DialogTitle>
         </DialogHeader>
         <textarea
           ref={ref}
@@ -29,14 +30,14 @@ export function NoteModal({ value, onSave, onClose }: { value?: string; onSave: 
             if (e.key === "Escape") onClose();
             if (e.key === "Enter" && e.metaKey) commit();
           }}
-          placeholder={m.note_placeholder()}
+          placeholder={labels.notePlaceholder()}
         />
         <DialogFooter className="border-0 bg-transparent p-0 -mx-0 -mb-0">
           <Button variant="app-ghost" size="app-sm" onClick={onClose}>
-            {m.common_cancel()}
+            {labels.cancel()}
           </Button>
           <Button variant="app-outline" size="app-sm" className="bg-app-accent/15 !border-app-accent/40 text-app-accent hover:bg-app-accent/25" onClick={commit}>
-            {m.common_save()}
+            {labels.save()}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { ToggleGroup, ToggleGroupItem } from "./toggle-group";
 
 export type ToggleGroup03Option = {
   value: string;

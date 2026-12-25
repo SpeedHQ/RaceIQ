@@ -5,9 +5,9 @@ import type { AnalysisHighlight } from "@raceiq/assistant-ui/ui";
 import { m } from "../../paraglide/messages";
 import { ChevronDownIcon } from "lucide-react";
 import { Compass } from "../Compass";
-import { Button } from "../ui/button";
-import { Switch } from "../ui/switch";
-import { DropdownMenu } from "../ui/DropdownMenu";
+import { Button } from "@raceiq/client-ui/button";
+import { Switch } from "@raceiq/client-ui/switch";
+import { DropdownMenu } from "@raceiq/client-ui/DropdownMenu";
 import { AnalyseTrackMap } from "./AnalyseTrackMap";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import {

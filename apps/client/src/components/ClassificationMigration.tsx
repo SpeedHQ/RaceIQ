@@ -1,8 +1,8 @@
 import { useEffect, useMemo } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { AlertTriangle, Check, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@raceiq/client-ui/dialog";
 import { m } from "@/paraglide/messages";
 import { classificationMigrationActions, isClassificationMigrationDismissed, useClassificationMigration } from "@/stores/classification-migration";
 import { refreshClassificationMigration, retryClassificationRecording } from "@/lib/classification-migration";

@@ -5,9 +5,9 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 import { getAllGames } from "@raceiq/shared/games/registry";
 import { PitTimeFallbackControls, SettingsProvider, TireThresholdControls } from "@raceiq/settings/ui";
 import type { DisplaySettings, SettingsHost } from "@raceiq/settings/contracts";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Button } from "@raceiq/client-ui/button";
+import { Input } from "@raceiq/client-ui/input";
+import { Label } from "@raceiq/client-ui/label";
 import { m } from "@/paraglide/messages";
 import { DEFAULT_DISPLAY_SETTINGS } from "../stores/telemetry";
 

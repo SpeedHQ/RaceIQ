@@ -1,4 +1,4 @@
-import { Button } from "../ui/button";
+import { Button } from "@raceiq/client-ui/button";
 import { RawTelemetry } from "../RawTelemetry";
 import { devTelemetryStore, useDevTelemetryStore } from "../../stores/dev-telemetry";
 
