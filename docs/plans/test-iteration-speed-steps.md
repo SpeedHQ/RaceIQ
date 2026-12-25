@@ -1706,6 +1706,12 @@ bun run test:unit
 
 **Move on when** both criteria hold.
 
+**Result.** All rows are done, one commit each for the large ones. Types moved to `packages/shared`: the settings, version and replay panel layout types (`platform/runtime`), the track map and drawing types (`racing/tracks/track-info`), the tune review tab (`racing/tuning/review-tab`). `RaceStrategySnapshot` needed five schema files, now in `racing/strategy`. `drawTrack`'s option types went to `packages/shared` instead of next to the function, because the tracks feature uses them too and may not import the app; that also removed a second copy of `PitLine`. `teams` became `f1Teams` in `packages/frontend-pure`. `isReplaySceneryEnabled` reads `localStorage`, so it went to `packages/frontend-pure` and not to the contracts package.
+
+`packages/lap-replay-contracts` got the tag `algorithm`, not `contracts`: it contains decoders and uses a type from `packages/analysis-core`, which the `contracts` rule denies. `lib/game-routes.ts` also read the feature flags from `packages/runtime-config`, which has the tag `backend`; the flag store moved to `packages/shared`.
+
+Only `hooks/useWebSocket.ts` and `lib/websocket-messages.ts` still import features, as planned.
+
 ## 4.3 Extract `client-platform`
 
 **Goal.** Features import stores, hooks, request transport, sign-in, units and translations directly.

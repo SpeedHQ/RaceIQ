@@ -1,7 +1,7 @@
 import type { TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect } from "react";
-import { isReplaySceneryEnabled } from "@raceiq/lap-replay/ui";
+import { isReplaySceneryEnabled } from "@raceiq/frontend-pure/replay-scenery";
 import { resolveLMUTrack } from "@raceiq/game-lmu-metadata/catalog";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { PitLine } from "@raceiq/shared/racing/tracks/track-info";

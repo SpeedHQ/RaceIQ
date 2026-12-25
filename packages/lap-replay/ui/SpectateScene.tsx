@@ -19,7 +19,8 @@ import { useSceneMode } from "./useSceneMode";
 import { fixedIRacingBoundaries, type TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
 import { SpectateLineScore } from "./SpectateLineScore";
 import type { RaceLineSpread } from "./spectate-line-spread";
-import { replayScenerySetting, replaySceneryStyleSetting } from "./replay-scenery-source";
+import { replaySceneryStyleSetting } from "./replay-scenery-source";
+import { replayScenerySetting } from "@raceiq/frontend-pure/replay-scenery";
 import { VENUE_STYLES, type VenueStyle } from "@raceiq/scene-3d/rendering/venue-stream";
 import { cancelReplaySceneryPreload } from "./useReplaySceneryPreload";
 

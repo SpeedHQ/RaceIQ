@@ -6,7 +6,7 @@ interface F1Team {
   image: string;
 }
 
-export const teams: F1Team[] = [
+export const f1Teams: F1Team[] = [
   { id: 8, name: "McLaren", fullName: "McLaren Formula 1 Team", chassis: "MCL39", image: "/car-images/f1/mclaren.png" },
   { id: 1, name: "Ferrari", fullName: "Scuderia Ferrari HP", chassis: "SF-25", image: "/car-images/f1/ferrari.png" },
   { id: 2, name: "Red Bull Racing", fullName: "Oracle Red Bull Racing", chassis: "RB21", image: "/car-images/f1/redbullracing.png" },

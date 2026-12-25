@@ -37,7 +37,6 @@
     "@raceiq/scene-3d": "workspace:*",
     "@raceiq/session-analyse": "workspace:*",
     "@raceiq/shared": "workspace:*",
-    "@raceiq/tracks-catalogue": "workspace:*",
     "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-router": "^1.171.0",
     "ai": "7.1.5",
