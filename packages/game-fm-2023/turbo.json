@@ -6,7 +6,7 @@
     "test": {
       "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z/**", "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/fm-2023-with-pitting/**", "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json", "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z/**/*.gz", "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/fm-2023-with-pitting/**/*.gz"]
     },
-    "test:e2e:recordings": {
+    "test:recording": {
       "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z/**", "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/fm-2023-with-pitting/**", "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json", "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z/**/*.gz", "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/fm-2023-with-pitting/**/*.gz"]
     }
   }

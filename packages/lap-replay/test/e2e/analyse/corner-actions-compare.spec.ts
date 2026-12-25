@@ -88,13 +88,16 @@ async function mock(page: Page, lapAId: number, lapBId: number, fixtureBody: unk
   });
 }
 
+/** The background classification notice is a dialog too. */
+const inputsDialog = (page: Page) => page.getByRole("dialog").filter({ has: page.locator("[data-corner-action]") });
+
 async function openInputsView(page: Page): Promise<void> {
   const toggle = page.locator('[data-panel-toggle="spectate-ai-panel"]');
   if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
   const view = page.locator("#spectate-ai-panel").getByRole("button").filter({ hasText: "View" }).first();
   await expect(view).toBeVisible({ timeout: 30_000 });
   await view.click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(inputsDialog(page)).toBeVisible();
 }
 
 test("compare linked A/B focus highlights both bounds and targets each lap", async ({ page, request }) => {
@@ -110,7 +113,7 @@ test("compare linked A/B focus highlights both bounds and targets each lap", asy
     await expect(page.locator("#spectate-telemetry-panel")).toBeVisible();
 
     await openInputsView(page);
-    let dialog = page.getByRole("dialog");
+    let dialog = inputsDialog(page);
     await dialog.locator('[data-corner-action="a-verdict-A"]').click();
     await expect(page.locator("[data-corner-focus-active='true']")).toBeVisible();
     await expect(page.locator('[data-corner-focus-side="a"]').first()).toHaveAttribute("data-corner-focus-start", String(corner.startFrac));
@@ -121,24 +124,24 @@ test("compare linked A/B focus highlights both bounds and targets each lap", asy
     await expect(page.locator("[data-corner-focus-active='true']")).toHaveCount(0);
 
     await openInputsView(page);
-    dialog = page.getByRole("dialog");
+    dialog = inputsDialog(page);
+    // The bands exist only while the corner replays, so start watching before the click.
+    const bands = page.waitForFunction(() => {
+      const { cornerFocusing, cornerBandsA, cornerBandsB } = document.querySelector<HTMLElement>("#spectate-telemetry-panel [data-corner-focusing]")?.dataset ?? {};
+      return cornerFocusing === "true" && cornerBandsA && cornerBandsB ? { a: cornerBandsA, b: cornerBandsB } : null;
+    });
     await dialog.locator('[data-corner-action="a-fix-linked"]').click();
+    const { a, b } = (await (await bands).jsonValue())!;
+    expect(a).not.toBe(b);
     await expect(page.locator('[data-corner-focus-active="true"]')).toBeVisible();
     await expect(page.locator('[data-corner-focus-side="a"]')).toHaveCount(1);
     await expect(page.locator('[data-corner-focus-side="b"]')).toHaveCount(1);
-    const telemetryRoot = page.locator("#spectate-telemetry-panel [data-corner-focusing]").first();
-    await expect(telemetryRoot).toHaveAttribute("data-corner-focusing", "true");
-    await expect(telemetryRoot).toHaveAttribute("data-corner-bands-a", /.+/);
-    await expect(telemetryRoot).toHaveAttribute("data-corner-bands-b", /.+/);
-    expect(await telemetryRoot.getAttribute("data-corner-bands-a")).not.toBe(
-      await telemetryRoot.getAttribute("data-corner-bands-b"),
-    );
     await dialog.getByRole("button", { name: "Close" }).click();
     await page.keyboard.press("Escape");
     await expect(page.locator("[data-corner-focus-active='true']")).toHaveCount(0);
 
     await openInputsView(page);
-    dialog = page.getByRole("dialog");
+    dialog = inputsDialog(page);
     await dialog.locator('[data-corner-action="a-detail-B"]').focus();
     await page.keyboard.press("Enter");
     await expect(page.locator('[data-corner-focus-side="b"]').first()).toHaveAttribute("data-corner-focus-start", String(corner.startFrac));

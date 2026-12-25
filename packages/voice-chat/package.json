@@ -9,6 +9,8 @@
   "scripts": {
     "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.server.json",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/voice-chat",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/voice-chat",
     "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/voice-chat"
   },
   "dependencies": {

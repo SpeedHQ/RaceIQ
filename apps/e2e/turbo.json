@@ -419,7 +419,6 @@
       "inputs": [
         "$TURBO_ROOT$/**/*.test.ts",
         "$TURBO_ROOT$/**/*.test.tsx",
-        "$TURBO_ROOT$/**/test/*-files.txt",
         "$TURBO_ROOT$/**/package.json",
         "$TURBO_ROOT$/packages/tooling/test/check-shards.ts",
         "$TURBO_ROOT$/packages/tooling/test/owners.ts"

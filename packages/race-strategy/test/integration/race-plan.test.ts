@@ -20,6 +20,9 @@ import {
   strategySessionRoutes,
 } from "@raceiq/race-strategy-core/server";
 import { estimateRaceLaps, RacePlanInputSchema } from "@raceiq/race-strategy-core/contracts/race-plan";
+import { initStrategyTestAdapters } from "../support/init";
+
+initStrategyTestAdapters();
 
 
 const sourceEvidence = {

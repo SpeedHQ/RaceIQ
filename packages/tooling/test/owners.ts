@@ -1,13 +1,14 @@
 import { existsSync, readFileSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
 
-export const SUITES = ["unit", "tooling", "integration", "e2e"] as const;
+/** Each suite runs the tests below the folder of the same name in a workspace's test root. */
+export const SUITES = ["unit", "integration", "recording"] as const;
 export type Suite = (typeof SUITES)[number];
 
 interface TestPreloads {
   /** Preloaded for every suite, including unit. */
   all: string[];
-  /** Preloaded for tooling, integration and e2e suites only. */
+  /** Preloaded for integration and recording suites only. */
   nonUnit: string[];
 }
 
@@ -75,31 +76,20 @@ export function discoverTestOwners(root: string, options: { includeDisabled?: bo
   return [...unique.values()].sort((a, b) => a.root.localeCompare(b.root));
 }
 
+export function hasSuite(root: string, owner: TestOwner, suite: Suite): boolean {
+  return readSuiteFiles(root, owner, suite).length > 0;
+}
+
+/** Test files below a repository directory, as sorted repository paths. */
+export function testFilesUnder(root: string, directory: string): string[] {
+  if (!existsSync(resolve(root, directory))) return [];
+  return [...new Bun.Glob("**/*.test.{ts,tsx}").scanSync({ cwd: resolve(root, directory), onlyFiles: true })]
+    .map((file) => file.replaceAll("\\", "/"))
+    .filter((file) => !file.split("/").some((part) => part === "fixtures" || part === "artifacts" || part === "node_modules"))
+    .map((file) => `${directory}/${file}`)
+    .sort();
+}
+
 export function readSuiteFiles(root: string, owner: TestOwner, suite: Suite): string[] {
-  const testRoot = ownerTestRoot(owner).replaceAll("\\", "/");
-  const manifestRelative = `${testRoot}/${suite}-files.txt`;
-  const manifest = resolve(root, manifestRelative);
-  if (!existsSync(manifest)) return [];
-  const files: string[] = [];
-  const seen = new Set<string>();
-  const text = readFileSync(manifest, "utf8");
-  for (const [index, raw] of text.split(/\r?\n/).entries()) {
-    const line = raw.trim();
-    if (!line || line.startsWith("#")) continue;
-    const normalized = line.replaceAll("\\", "/");
-    const absolute = resolve(root, normalized);
-    const repoPath = relative(root, absolute).replaceAll(sep, "/");
-    const prefix = `${testRoot}/`;
-    const location = `${manifestRelative}:${index + 1}`;
-    if (repoPath !== normalized || !repoPath.startsWith(prefix) || repoPath === prefix.slice(0, -1)) {
-      throw new Error(`${location}: path must stay inside ${prefix}: ${line}`);
-    }
-    if (!/\.test\.tsx?$/.test(repoPath)) throw new Error(`${location}: invalid test path: ${line}`);
-    if (!existsSync(absolute)) throw new Error(`${location}: listed test file does not exist: ${repoPath}`);
-    if (seen.has(repoPath)) throw new Error(`${location}: duplicate path: ${line}`);
-    seen.add(repoPath);
-    files.push(repoPath);
-  }
-  if (files.length === 0) throw new Error(`${manifestRelative}: no test files`);
-  return files;
+  return testFilesUnder(root, `${ownerTestRoot(owner)}/${suite}`);
 }
