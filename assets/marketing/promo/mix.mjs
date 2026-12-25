@@ -4,7 +4,7 @@ import { END, HERE, PROJECT, R, VOCALS_OUT, VOICES, redline } from "./cut.mjs";
 
 const RATE = 48000, N = Math.floor(END * RATE);
 const LOUDNESS = -14, QUIETEST = -15, MAX_LIMITING = 3, MP3_PEAK = -1;
-const VOICE_LEVEL = -13, LINE_DUCK = 10, CAUTION_DUCK = 7.5, VOCAL_CUT = 10, MID_DIP = 4;
+const VOICE_LEVEL = -13, LINE_DUCK = 2, CAUTION_DUCK = 2, VOCAL_CUT = 10, MID_DIP = 6;
 
 const gain = db => 10 ** (db / 20), toDb = x => 20 * Math.log10(x + 1e-9);
 const ffmpeg = (args, input) => {
