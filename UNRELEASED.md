@@ -59,6 +59,7 @@
 
 ### Internal
 
+- CI builds the server for x64 and ARM once, so browser jobs no longer build it again. Browser and visual jobs start after the smoke check, which stops them early when the app does not start.
 - The test speed plan now lists measured CI times next to each target and what is still open.
 - Each of the three integration test jobs in CI now runs its own third of the tests. Before, each one ran all of them.
 - A change to lap replay no longer runs the race strategy browser tests, and a change to the AI panel now runs the replay tests that use it.

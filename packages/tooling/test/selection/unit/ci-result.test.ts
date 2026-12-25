@@ -27,6 +27,11 @@ describe("CI result", () => {
     expect(evaluateRun(needs, false).problems).toEqual(["test-fast: failure", "playwright-e2e: skipped because of test-fast"]);
   });
 
+  test("names smoke when it stopped the browser jobs", () => {
+    const needs = run({ smoke: true, "playwright-e2e": true, "visual-regression": true }, { smoke: "failure", "playwright-e2e": "skipped", "visual-regression": "skipped" });
+    expect(evaluateRun(needs, false).problems).toEqual(["smoke: failure", "playwright-e2e: skipped because of smoke", "visual-regression: skipped because of smoke"]);
+  });
+
   test("stays red when integration fails after E2E passed", () => {
     const needs = run({ "test-integration": true, "playwright-e2e": true }, { "test-integration": "failure", "playwright-e2e": "success" });
     expect(evaluateRun(needs, false).problems).toEqual(["test-integration: failure"]);
