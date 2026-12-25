@@ -108,7 +108,7 @@ describe("parsePacket", () => {
     initGameAdapters(true);
     initServerGameAdapters(true);
     resetParserState("gt7");
-    const gt7 = readFileSync(new URL("../../../../../packages/game-gt7/test/fixtures/gt7-format-c-packet.udp", import.meta.url));
+    const gt7 = readFileSync(new URL("../../../../../../packages/game-gt7/test/fixtures/gt7-format-c-packet.udp", import.meta.url));
     const forza = buildMockPacket();
     expect(parsePacket(forza)?.gameId).toBe("fm-2023");
     expect(parseLiveOnlyPacket(gt7)?.gameId).toBe("gt7");
