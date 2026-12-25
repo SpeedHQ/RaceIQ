@@ -6,6 +6,7 @@ import { GapTrendTracker } from "@raceiq/live-engineer-core/gap-trend";
 import { ProximityRadar, semanticFrameTimeMs } from "@raceiq/live-engineer-core/proximity-radar";
 import { RaceEventDetector } from "@raceiq/live-engineer-core/race-events/detector";
 import { policyFor } from "@raceiq/live-engineer-core/race-engineer/policy";
+import { runLiveEngineerSessionReplay } from "@raceiq/live-engineer-core/live-engineer-replay";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
 import { initServerGameAdapters } from "../../src/games/init";
 import { readRecordedTelemetry } from "../../src/session-capture/replay-packets";
@@ -213,6 +214,38 @@ describe("mid-lap callouts through the live pipeline", () => {
       expect(keys(events, "green-flag")).toHaveLength(green);
     });
   }
+});
+
+describe("optional fuel estimate replay delivery", () => {
+  test("iRacing replay projects the late fuel-per-lap estimate and warns during active driving", () => {
+    const replay = runLiveEngineerSessionReplay({
+      session: { id: 1, gameId: "iracing" },
+      laps: [],
+      packets: recorded("iracing", IRACING),
+      sourceProfile: {
+        gameId: "iracing", captureKind: "recording", limitations: [], sourceClockCaptured: true,
+        opponentSourceCapture: null, segmentCount: 1, skippedMalformedFrames: 0,
+        nativeSessionInfo: false, retainedPrefix: true,
+      },
+    });
+    const first = replay.frames[0]!;
+    expect(first.states["fuel.remaining-volume"]).toBe("ok");
+    expect(first.states["fuel.fuel-per-lap"]).toBe("missing");
+    const firstEstimate = replay.frames.find((frame) => frame.states["fuel.fuel-per-lap"] === "ok");
+    expect(firstEstimate).toBeDefined();
+    const perLap = firstEstimate?.values["fuel.fuel-per-lap"];
+    expect(typeof perLap).toBe("number");
+    expect(perLap).toBeGreaterThan(0);
+    const warnings = replay.annotations
+      .filter((annotation) => annotation.stage === "trigger" && annotation.family === "Fuel")
+      .map((annotation) => ({ frameIndex: annotation.frameIndex, action: annotation.action, payload: annotation.payload as Record<string, unknown> }));
+    expect(warnings.slice(0, 2).map(({ frameIndex, action }) => ({ frameIndex, action }))).toEqual([
+      { frameIndex: firstEstimate!.frameIndex, action: "fuel-low" },
+      { frameIndex: expect.any(Number), action: "fuel-critical" },
+    ]);
+    expect(warnings[0]?.payload.fuelPerLap).toBe(perLap);
+    expect(warnings.every((warning) => warning.frameIndex >= firstEstimate!.frameIndex)).toBe(true);
+  });
 });
 
 describe("F1 opponents through the live pipeline", () => {

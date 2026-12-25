@@ -33,7 +33,7 @@ const REPLAY_VALUE_IDS = new Set([
   "timing.lap-number", "timing.lap-fraction", "timing.current-lap", "timing.distance-traveled", "timing.last-lap",
   "inputs.accel", "inputs.brake", "inputs.steer", "inputs.gear", "inputs.clutch",
   "engine.current-engine-rpm", "engine.boost", "engine.power", "engine.torque",
-  "fuel.fuel", "fuel.fuel-capacity", "fuel.remaining-volume", "fuel.fuel-percent",
+  "fuel.fuel", "fuel.fuel-capacity", "fuel.remaining-volume", "fuel.fuel-percent", "fuel.fuel-per-lap",
   "brakes.brake-bias", "brakes.brake-temp",
   "tire.temperature.core", "tire.temperature.surface.representative", "tire.temperature.carcass.middle",
   "tires.tire-wear", "tires.tire-pressure", "tires.tire-slip-ratio", "tires.tire-slip-angle", "tires.normalized-tire-slip-angle", "tires.tire-combined-slip", "tires.wheel-rotation-speed", "tires.wheel-on-rumble-strip", "tires.wheel-in-puddle-depth",

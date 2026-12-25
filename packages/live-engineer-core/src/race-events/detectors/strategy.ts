@@ -47,23 +47,33 @@ const nextVolumeCall = (state: FuelState, laps: number): "fuel-critical" | "fuel
 
 const fuelVolumeHandler = (method: string, settleMs: number) => defineHandler({
   event: "fuel-warning", method,
-  requires: ["fuel.remaining-volume", "fuel.fuel-per-lap"], readiness: [], optional: [],
+  // Arm from fuel volume alone so a late per-lap estimate is evaluated rather than becoming the startup baseline.
+  // Startup and reconnect suppression still applies when both values are available on the first active frame.
+  // Known limitation: a reconnect whose per-lap estimate arrives later is indistinguishable from a late estimate
+  // and may warn once that estimate is available.
+  requires: ["fuel.remaining-volume"], readiness: [], optional: ["fuel.fuel-per-lap"],
   emits: ["fuel-low", "fuel-critical"],
   createState: createFuelState,
   run({ frame, sessionTimeMs }, state, emit) {
     const volume = frame.ok<number>("fuel.remaining-volume");
-    const perLap = frame.ok<number>("fuel.fuel-per-lap");
-    const laps = fuelLapsFromVolume(volume, perLap);
-    if (!finite(laps) || (volume as number) <= 0) {
+    if (!finite(volume) || volume <= 0) {
       state.armed = false;
       state.lowSinceMs = undefined;
       clearLatches(state);
       return;
     }
+    const perLap = frame.ok<number>("fuel.fuel-per-lap");
+    const laps = fuelLapsFromVolume(volume, perLap);
     if (!state.armed) {
       state.armed = true;
-      state.lowLatched = laps < 2;
-      state.criticalLatched = laps < 1;
+      if (finite(laps)) {
+        state.lowLatched = laps < 2;
+        state.criticalLatched = laps < 1;
+      }
+      return;
+    }
+    if (!finite(laps)) {
+      state.lowSinceMs = undefined;
       return;
     }
     if (laps >= 2) {
@@ -74,7 +84,7 @@ const fuelVolumeHandler = (method: string, settleMs: number) => defineHandler({
     state.lowSinceMs ??= sessionTimeMs;
     if (sessionTimeMs - state.lowSinceMs < settleMs) return;
     const call = nextVolumeCall(state, laps);
-    if (call) emit(call, { remainingLaps: laps, remainingVolume: volume as number, fuelPerLap: perLap as number }, volumeEvidence);
+    if (call) emit(call, { remainingLaps: laps, remainingVolume: volume, fuelPerLap: perLap as number }, volumeEvidence);
   },
 });
 

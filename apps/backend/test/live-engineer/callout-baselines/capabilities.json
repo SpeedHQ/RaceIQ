@@ -732,10 +732,9 @@
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "all",
+        "mode": "single",
         "ids": [
-          "fuel.remaining-volume",
-          "fuel.fuel-per-lap"
+          "fuel.remaining-volume"
         ]
       }
     },
@@ -1092,10 +1091,9 @@
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "all",
+        "mode": "single",
         "ids": [
-          "fuel.remaining-volume",
-          "fuel.fuel-per-lap"
+          "fuel.remaining-volume"
         ]
       }
     },
@@ -1448,10 +1446,9 @@
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "all",
+        "mode": "single",
         "ids": [
-          "fuel.remaining-volume",
-          "fuel.fuel-per-lap"
+          "fuel.remaining-volume"
         ]
       }
     },
@@ -1811,10 +1808,9 @@
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "all",
+        "mode": "single",
         "ids": [
-          "fuel.remaining-volume",
-          "fuel.fuel-per-lap"
+          "fuel.remaining-volume"
         ]
       }
     },
@@ -2122,10 +2118,9 @@
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "all",
+        "mode": "single",
         "ids": [
-          "fuel.remaining-volume",
-          "fuel.fuel-per-lap"
+          "fuel.remaining-volume"
         ]
       }
     },

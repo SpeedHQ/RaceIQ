@@ -131,6 +131,29 @@ describe("fuel warning: baseline and invalid input", () => {
     for (const laps of [3, 1.9, 0.9, 0.5]) expect(d.consume(fuelInputs("f1-2025", laps))).toEqual([]);
   });
 
+  test("ac-evo interrupted settling requires a fresh full settling period", () => {
+    const d = detector(triggerFuel, "ac-evo", {}, 1000);
+    expect(d.consume({ "fuel.remaining-volume": 15 })).toEqual([]);
+    expect(d.consume(fuelInputs("ac-evo", 1.5))).toEqual([]);
+    expect(d.consume({ "fuel.remaining-volume": 15 })).toEqual([]);
+    expect(d.consume(fuelInputs("ac-evo", 1.5))).toEqual([]);
+    expect(d.consume(fuelInputs("ac-evo", 1.5))).toEqual([]);
+    expect(d.consume(fuelInputs("ac-evo", 1.5))).toEqual([]);
+    expect(d.consume(fuelInputs("ac-evo", 1.5))).toEqual(fired("ac-evo", fuelDraft("ac-evo", "fuel-low", 1.5)));
+  });
+  test("ac-evo refuel clears latches and requires a fresh full settling period", () => {
+    const d = detector(triggerFuel, "ac-evo", {}, 1000);
+    d.consume(fuelInputs("ac-evo", 3));
+    expect(d.consume(fuelInputs("ac-evo", 1.5))).toEqual([]);
+    expect(d.consume(fuelInputs("ac-evo", 1.5))).toEqual([]);
+    expect(d.consume(fuelInputs("ac-evo", 1.5))).toEqual([]);
+    expect(d.consume(fuelInputs("ac-evo", 1.5))).toEqual(fired("ac-evo", fuelDraft("ac-evo", "fuel-low", 1.5)));
+    expect(d.consume(fuelInputs("ac-evo", 3))).toEqual([]);
+    expect(d.consume(fuelInputs("ac-evo", 1.5))).toEqual([]);
+    expect(d.consume(fuelInputs("ac-evo", 1.5))).toEqual([]);
+    expect(d.consume(fuelInputs("ac-evo", 1.5))).toEqual([]);
+    expect(d.consume(fuelInputs("ac-evo", 1.5))).toEqual(fired("ac-evo", fuelDraft("ac-evo", "fuel-low", 1.5)));
+  });
   for (const game of LAPS_ONLY.filter((game) => REFUELLING.includes(game))) {
     test(`${game} fuel baseline: first frame never fires, even at 0.5 laps; the second low frame fires critical`, () => {
       const d = fuel(game);
@@ -156,18 +179,48 @@ describe("fuel warning: baseline and invalid input", () => {
       expect(d.consume(fuelInputs(game, 0.5))).toEqual([]);
       expect(d.consume(fuelInputs(game, 0.4))).toEqual([]);
     });
-    test(`${game} fuel baseline: fuel-per-lap of 0 disarms, and the next valid frame only re-baselines`, () => {
+    test(`${game} fuel baseline: late-arriving estimate below 2 laps fires low once`, () => {
+      const d = fuel(game);
+      expect(d.consume({ "fuel.remaining-volume": 15 })).toEqual([]);
+      expect(d.consume(fuelInputs(game, 1.5))).toEqual(fired(game, fuelDraft(game, "fuel-low", 1.5)));
+      expect(d.consume(fuelInputs(game, 1.4))).toEqual([]);
+    });
+    test(`${game} fuel baseline: late-arriving estimate below 1 lap fires only critical`, () => {
+      const d = fuel(game);
+      expect(d.consume({ "fuel.remaining-volume": 5 })).toEqual([]);
+      expect(d.consume(fuelInputs(game, 0.5))).toEqual(fired(game, fuelDraft(game, "fuel-critical", 0.5)));
+      expect(d.consume(fuelInputs(game, 0.4))).toEqual([]);
+    });
+    test(`${game} fuel baseline: temporary missing estimate preserves latches through recovery`, () => {
+      const d = fuel(game);
+      d.consume(fuelInputs(game, 3));
+      expect(d.consume(fuelInputs(game, 1.5))).toEqual(fired(game, fuelDraft(game, "fuel-low", 1.5)));
+      expect(d.consume({ "fuel.remaining-volume": 15 })).toEqual([]);
+      expect(d.consume(fuelInputs(game, 1.2))).toEqual([]);
+      expect(d.consume(fuelInputs(game, 0.9))).toEqual(fired(game, fuelDraft(game, "fuel-critical", 0.9)));
+    });
+    test(`${game} fuel baseline: fuel-per-lap of 0 preserves the baseline for the next reliable estimate`, () => {
       const d = fuel(game);
       d.consume(fuelInputs(game, 3));
       expect(d.consume({ "fuel.remaining-volume": 15, "fuel.fuel-per-lap": 0 })).toEqual([]);
-      expect(d.consume(fuelInputs(game, 1.5))).toEqual([]);
+      expect(d.consume(fuelInputs(game, 1.5))).toEqual(fired(game, fuelDraft(game, "fuel-low", 1.5)));
       expect(d.consume(fuelInputs(game, 0.9))).toEqual(fired(game, fuelDraft(game, "fuel-critical", 0.9)));
     });
-    test(`${game} fuel baseline: missing fuel-per-lap or negative volume disarms and silences`, () => {
+    test(`${game} fuel baseline: missing estimate during refuel preserves latches until recovery`, () => {
+      const d = fuel(game);
+      d.consume(fuelInputs(game, 3));
+      expect(d.consume(fuelInputs(game, 0.9))).toEqual(fired(game, fuelDraft(game, "fuel-critical", 0.9)));
+      expect(d.consume({ "fuel.remaining-volume": 30 })).toEqual([]);
+      expect(d.consume(fuelInputs(game, 0.9))).toEqual([]);
+      expect(d.consume({ "fuel.remaining-volume": 30 })).toEqual([]);
+      expect(d.consume(fuelInputs(game, 3))).toEqual([]);
+      expect(d.consume(fuelInputs(game, 0.9))).toEqual(fired(game, fuelDraft(game, "fuel-critical", 0.9)));
+    });
+    test(`${game} fuel baseline: negative volume disarms and the next valid frame re-baselines`, () => {
       const d = fuel(game);
       d.consume(fuelInputs(game, 3));
       expect(d.consume({ "fuel.remaining-volume": 15 })).toEqual([]);
-      expect(d.consume(fuelInputs(game, 1.5))).toEqual([]);
+      expect(d.consume(fuelInputs(game, 1.5))).toEqual(fired(game, fuelDraft(game, "fuel-low", 1.5)));
       expect(d.consume({ "fuel.remaining-volume": -1, "fuel.fuel-per-lap": 10 })).toEqual([]);
       expect(d.consume(fuelInputs(game, 1.5))).toEqual([]);
       expect(d.consume(fuelInputs(game, 0.5))).toEqual(fired(game, fuelDraft(game, "fuel-critical", 0.5)));

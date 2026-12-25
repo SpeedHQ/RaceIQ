@@ -102,6 +102,105 @@ const evoRace = {
   });
 });
 
+describe("Fuel family activation and first-estimate baselining", () => {
+  const fuelDetector = (simulator: "acc" | "ac-evo" = "acc") => {
+    const catalog = new RaceEventDetector();
+    let sequence = 0;
+    const step = (ms: number, values: Record<string, unknown>, streamId = "fuel") => {
+      const entries = Object.entries(values);
+      const source = {
+        simulator, sessionId: 1, streamId, sequence: sequence++,
+        observedAt: { domain: "wall-clock" as const, milliseconds: ms },
+        ids: entries.map(([id]) => id),
+        values: entries.map(([id, current]) => current === undefined
+          ? { ...value(id, null), value: null, state: "missing" as const, freshness: "unknown" as const, confidence: null }
+          : value(id, current)),
+      } as LiveResolvedSemanticFrame;
+      return catalog.detect(source).events.filter((event) => event.family === "Fuel").map((event) => event.eventKey);
+    };
+    return { catalog, step };
+  };
+  const low = { "fuel.remaining-volume": 15, "fuel.fuel-per-lap": 10 };
+  const critical = { "fuel.remaining-volume": 5, "fuel.fuel-per-lap": 10 };
+  const safe = { "fuel.remaining-volume": 30, "fuel.fuel-per-lap": 10 };
+
+  test("startup and reconnect with an immediately available low estimate stay silent", () => {
+    const { step } = fuelDetector();
+    expect(step(0, low)).toEqual([]);
+    expect(step(1000, low)).toEqual([]);
+    expect(step(2000, { "fuel.remaining-volume": 12, "fuel.fuel-per-lap": 10 })).toEqual([]);
+    expect(step(3000, critical)).toEqual(["fuel-critical"]);
+    expect(step(0, low, "reconnect-immediate")).toEqual([]);
+    expect(step(1000, low, "reconnect-immediate")).toEqual([]);
+    expect(step(2000, critical, "reconnect-immediate")).toEqual(["fuel-critical"]);
+  });
+  test("startup and reconnect with an immediately available critical estimate stay silent", () => {
+    const { step } = fuelDetector();
+    expect(step(0, critical)).toEqual([]);
+    expect(step(1000, { "fuel.remaining-volume": 4, "fuel.fuel-per-lap": 10 })).toEqual([]);
+    expect(step(0, critical, "reconnect-critical")).toEqual([]);
+    expect(step(1000, critical, "reconnect-critical")).toEqual([]);
+    expect(step(2000, { "fuel.remaining-volume": 4, "fuel.fuel-per-lap": 10 }, "reconnect-critical")).toEqual([]);
+  });
+  test("late-arriving estimate below 2 laps fires fuel-low then critical", () => {
+    const { step } = fuelDetector();
+    expect(step(0, { "fuel.remaining-volume": 15, "fuel.fuel-per-lap": undefined })).toEqual([]);
+    expect(step(1000, { "fuel.remaining-volume": 15, "fuel.fuel-per-lap": undefined })).toEqual([]);
+    expect(step(2000, low)).toEqual(["fuel-low"]);
+    expect(step(3000, low)).toEqual([]);
+    expect(step(4000, critical)).toEqual(["fuel-critical"]);
+    expect(step(5000, { "fuel.remaining-volume": 8, "fuel.fuel-per-lap": 10 })).toEqual([]);
+  });
+  test("late-arriving estimate below 1 lap fires critical only", () => {
+    const { step } = fuelDetector();
+    expect(step(0, { "fuel.remaining-volume": 5, "fuel.fuel-per-lap": undefined })).toEqual([]);
+    expect(step(1000, critical)).toEqual(["fuel-critical"]);
+    expect(step(2000, { "fuel.remaining-volume": 4, "fuel.fuel-per-lap": 10 })).toEqual([]);
+  });
+  test("temporary missing estimate preserves latches and recovery re-arms", () => {
+    const { step } = fuelDetector();
+    expect(step(0, safe)).toEqual([]);
+    expect(step(1000, low)).toEqual(["fuel-low"]);
+    expect(step(2000, { "fuel.remaining-volume": 15, "fuel.fuel-per-lap": undefined })).toEqual([]);
+    expect(step(3000, { "fuel.remaining-volume": 12, "fuel.fuel-per-lap": 10 })).toEqual([]);
+    expect(step(4000, critical)).toEqual(["fuel-critical"]);
+    expect(step(5000, { "fuel.remaining-volume": 9, "fuel.fuel-per-lap": undefined })).toEqual([]);
+    expect(step(6000, safe)).toEqual([]);
+    expect(step(7000, low)).toEqual(["fuel-low"]);
+  });
+  test("delayed reconnect estimate is treated like a late estimate and may warn (approved limitation)", () => {
+    const { step } = fuelDetector();
+    expect(step(0, { "fuel.remaining-volume": 15, "fuel.fuel-per-lap": undefined }, "reconnect-delayed")).toEqual([]);
+    expect(step(1000, low, "reconnect-delayed")).toEqual(["fuel-low"]);
+  });
+  test("AC Evo late estimate waits for its settling period", () => {
+    const { step } = fuelDetector("ac-evo");
+    expect(step(0, { "fuel.remaining-volume": 15, "fuel.fuel-per-lap": undefined })).toEqual([]);
+    expect(step(1000, low)).toEqual([]);
+    expect(step(3999, low)).toEqual([]);
+    expect(step(4000, low)).toEqual(["fuel-low"]);
+  });
+  test("AC Evo interrupted settling requires another full settling period", () => {
+    const { step } = fuelDetector("ac-evo");
+    expect(step(0, { "fuel.remaining-volume": 15, "fuel.fuel-per-lap": undefined })).toEqual([]);
+    expect(step(1000, low)).toEqual([]);
+    expect(step(2500, { "fuel.remaining-volume": 15, "fuel.fuel-per-lap": undefined })).toEqual([]);
+    expect(step(3000, low)).toEqual([]);
+    expect(step(5999, low)).toEqual([]);
+    expect(step(6000, low)).toEqual(["fuel-low"]);
+  });
+  test("AC Evo refuel re-arms and restarts settling", () => {
+    const { step } = fuelDetector("ac-evo");
+    expect(step(0, safe)).toEqual([]);
+    expect(step(1000, low)).toEqual([]);
+    expect(step(4000, low)).toEqual(["fuel-low"]);
+    expect(step(5000, safe)).toEqual([]);
+    expect(step(6000, low)).toEqual([]);
+    expect(step(8999, low)).toEqual([]);
+    expect(step(9000, low)).toEqual(["fuel-low"]);
+  });
+});
+
 describe("Source-backed strategy boundaries", () => {
   test("baseline fuel deficit and invalid consumption never invent a threshold crossing", () => {
     const fuel = detector(triggerFuel, "acc", { "fuel.remaining-volume": 9, "fuel.fuel-per-lap": 10 });
@@ -110,7 +209,7 @@ describe("Source-backed strategy boundaries", () => {
     expect(fuel.consume({ "fuel.remaining-volume": 30 })).toEqual([]);
     expect(fuel.consume({ "fuel.remaining-volume": 19 }).map((event) => event.eventKey)).toEqual(["fuel-low"]);
     expect(fuel.consume({ "fuel.fuel-per-lap": 0 })).toEqual([]);
-    expect(fuel.consume()).toEqual([]);
+    expect(fuel.consume().map((event) => event.eventKey)).toEqual(["fuel-critical"]);
     expect(fuel.consume()).toEqual([]);
   });
   test("F1 fuel-lap scenario calls out low then critical once across recovery", () => {
