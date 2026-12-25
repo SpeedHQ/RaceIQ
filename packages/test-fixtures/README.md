@@ -8,8 +8,8 @@ workspace under `test/`; keep reusable code in `@raceiq/test-support`.
 
 `bunfig.toml` sets `test.root = "./test"`, so Bun recursively discovers files
 ending in `*.test.ts` and `*.test.tsx` below `test/`. Files ending in
-`*.ai-eval.ts` are not part of normal discovery. Ordinary tests are explicitly
-partitioned by manifests:
+`*.ai-eval.ts` are not part of normal discovery. The folder of an ordinary test
+decides its suite:
 
 ```sh
 bun run test:shards
@@ -22,27 +22,26 @@ bun run bench
 bun run bench:replay-io
 ```
 
-`bun run test:shards` verifies every ordinary test belongs to exactly one
-manifest and rejects duplicate, missing, stale, or invalid entries. Suite
-runners, pre-commit checks, and CI run this guard before tests can be skipped.
+`bun run test:shards` verifies that every ordinary test sits in `test/unit`,
+`test/integration` or `test/recording`. Suite runners, pre-commit checks, and CI
+run this guard before tests can be skipped.
 
-The Turbo wrapper derives suite-specific inputs from these ownership manifests.
-Keep manifests and shared test dependencies accurate: they determine affected
-selection and cache invalidation as well as execution. Use
-`bun packages/tooling/test/run-turbo.ts test:unit test:tooling test:integration --affected`
+Each suite's Turbo task leaves out the folders of the other suites, so a change
+to a unit test does not run integration tests. Files a suite reads outside its
+package belong in the task's `inputs`. Use
+`bun packages/tooling/test/run-turbo.ts test:unit test:integration --affected`
 for an affected run; omit `--affected` for full selection. Range defaults and
 fallback behavior are documented in [`packages/tooling/README.md`](../tooling/README.md).
 
-`bun run test:unit` runs `packages/tooling/test/unit-files.txt`. It has no DB preload and
-Bun may run workers in parallel. `bun run test:tooling` runs deterministic
-toolchain checks from `packages/tooling/test/tooling-files.txt` without DB preload.
-`bun run test:integration` runs only `packages/tooling/test/integration-files.txt`; by
+`bun run test:unit` runs the files under each package's `test/unit`. It has no DB
+preload and Bun may run workers in parallel.
+`bun run test:integration` runs the files under `test/integration`; by
 default it initializes shared state in its own temporary data directory,
 uses the DB preload, and limits Bun worker concurrency to 2. An owner may set
 `raceiq.integrationShards` in its `package.json` to run that many integration
 files at once from a shared queue, each file in its own process and temporary
 data directory; output lines carry a `[shard N/M]` prefix.
-`bun run test:e2e:recordings` runs only `packages/tooling/test/e2e-files.txt` with
+`bun run test:recording` runs the files under `test/recording` with
 an independently isolated database and serial execution for recording-backed
 flows. Callers may provide their own isolated `DATA_DIR` override. Bare
 `bun test` commands allocate a separate temporary database per process, so
@@ -74,12 +73,9 @@ destructive table cleanup, experiment, driver profile, discovered entity,
 migration or seed, or settings-backed behavior. Uncertain cases stay integration
 until the dependency boundary is refactored.
 
-Classify a test as **E2E** when it validates a complete recording-backed flow
-across ingestion, parsing, persistence, or generated output. Every ordinary
-`test/**/*.test.ts` and `test/**/*.test.tsx` file must appear exactly once across
-`packages/tooling/test/unit-files.txt`, `packages/tooling/test/integration-files.txt`, and
-`packages/tooling/test/e2e-files.txt`; duplicate paths are forbidden. Keep explicit AI
-evals and benchmarks outside all manifests.
+A recording-backed flow across ingestion, parsing, persistence, or generated
+output belongs in `test/recording`. Every ordinary test file must sit in one of
+the three folders. AI evals and benchmarks stay outside them.
 
 ## Top-level map
 
@@ -146,7 +142,7 @@ created with `bun run fixtures:create`, which rejects legacy `.bin` dumps and st
 outside this repository (see [Remote fixtures](#remote-fixtures)). A
 `.riqdump` keeps the raw game data, so recording tests exercise the pipeline from
 what the game actually exposed. Existing `.bin` recordings stay only for the tests
-already built on them; `apps/backend/test/tooling/recording-fixture-policy.test.ts`
+already built on them; `apps/backend/test/integration/tooling/recording-fixture-policy.test.ts`
 holds their shrink-only ledger.
 
 ## Remote fixtures

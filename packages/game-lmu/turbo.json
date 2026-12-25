@@ -9,23 +9,6 @@
     },
     "transit": {
       "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json"]
-    },
-    "test": {
-      "dependsOn": ["@raceiq/game-lmu-tests#transit"],
-      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/apps/backend/test/support/setup-app.ts", "$TURBO_ROOT$/packages/game-lmu/test/**/*.ts", "$TURBO_ROOT$/packages/game-lmu/test/**/*.tsx", "$TURBO_ROOT$/packages/game-lmu/test/**/*.json", "$TURBO_ROOT$/packages/game-lmu/test/*-files.txt", "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/lmu-2026-09-22T21-18-23-218Z/**", "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json", "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/lmu-2026-09-22T21-18-23-218Z/**/*.gz"]
-    },
-    "test:integration": {
-      "dependsOn": ["@raceiq/game-lmu-tests#transit"],
-      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/apps/backend/test/support/setup-app.ts", "$TURBO_ROOT$/packages/game-lmu/test/**/*.ts", "$TURBO_ROOT$/packages/game-lmu/test/**/*.tsx", "$TURBO_ROOT$/packages/game-lmu/test/**/*.json", "$TURBO_ROOT$/packages/game-lmu/test/*-files.txt", "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json"]
-    },
-    "test:unit": {
-      "dependsOn": ["@raceiq/game-lmu-tests#transit"],
-      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/game-lmu/test/**/*.ts", "$TURBO_ROOT$/packages/game-lmu/test/**/*.tsx", "$TURBO_ROOT$/packages/game-lmu/test/**/*.json", "$TURBO_ROOT$/packages/game-lmu/test/*-files.txt", "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json"]
-    },
-    "test:e2e:recordings": {
-      "cache": false,
-      "dependsOn": ["@raceiq/game-lmu-tests#transit"],
-      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/apps/backend/test/support/setup-app.ts", "$TURBO_ROOT$/packages/game-lmu/test/**/*.ts", "$TURBO_ROOT$/packages/game-lmu/test/**/*.tsx", "$TURBO_ROOT$/packages/game-lmu/test/**/*.json", "$TURBO_ROOT$/packages/game-lmu/test/*-files.txt", "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/lmu-2026-09-22T21-18-23-218Z/**", "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json", "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/lmu-2026-09-22T21-18-23-218Z/**/*.gz"]
     }
   }
 }

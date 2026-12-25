@@ -36,7 +36,7 @@ const benchmarkTask = "@raceiq/backend#bench:replay";
 const strategyImpact = "@raceiq/race-strategy#e2e:impact";
 const mapped = new Set([...projectTasks.values(), ...Object.values(jobs), ...Object.values(utilities).map(browserTask), benchmarkTask]);
 const taskNames = [...new Set([...mapped].map((id) => id.split("#")[1]!))];
-const ordinaryTasks = ["test:unit", "test:tooling", "test:integration", "test:e2e:recordings", "lint", "typecheck"];
+const ordinaryTasks = ["test:unit", "test:integration", "test:recording", "lint", "typecheck"];
 type Scope = "all" | "pr" | "non-pr";
 function validateProjects(cwd = root) {
   // Revisions before the e2e-support extraction keep the runtime next to the project definitions.

@@ -28,4 +28,4 @@ Capture runs independently of those voice gates. ACC source loss clears competit
 
 ## Testing
 
-Focused coverage lives in `apps/backend/test/live-strategy/sector-tracker.test.ts` and `apps/backend/test/live-strategy/pit-tracker.test.ts`. Use their test seams for deterministic tracker state, and cover boundary packets, reference interpolation, rolling histories, outlier rejection, and reset transitions when behavior changes. Live Engineer domain tests live in `packages/live-engineer/test`.
+Focused coverage lives in `apps/backend/test/unit/live-strategy/sector-tracker.test.ts` and `apps/backend/test/live-strategy/pit-tracker.test.ts`. Use their test seams for deterministic tracker state, and cover boundary packets, reference interpolation, rolling histories, outlier rejection, and reset transitions when behavior changes. Live Engineer domain tests live in `packages/live-engineer/test`.

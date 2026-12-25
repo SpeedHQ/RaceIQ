@@ -17,7 +17,7 @@ Scope: offline seed conversion and its handoff to the existing seed importer. Sh
 
 ## Acceptance and end-to-end verification
 
-Use separate disposable source/output and import directories. Exercise the real preparation executable and `bun db:seed`, not a mock splitter or mock DB. Extend coverage alongside the existing `apps/backend/test/session-capture/capture-splitting.test.ts` and `lap-index-import.test.ts` suites; add subprocess coverage for the seed entry points where those suites do not reach them.
+Use separate disposable source/output and import directories. Exercise the real preparation executable and `bun db:seed`, not a mock splitter or mock DB. Extend coverage alongside the existing `apps/backend/test/integration/session-capture/capture-splitting.test.ts` and `lap-index-import.test.ts` suites; add subprocess coverage for the seed entry points where those suites do not reach them.
 
 | ID | Setup and action | Required observation |
 | --- | --- | --- |

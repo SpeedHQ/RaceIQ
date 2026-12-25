@@ -16,7 +16,7 @@ else if (args.length !== 1) usage();
 if (!requested || ![...SUITES, "all"].includes(requested as Suite | "all")) usage();
 
 function usage(): never {
-  console.error("Usage: bun packages/tooling/test/run-suite.ts <unit|tooling|integration|e2e|all> [--package <name>]");
+  console.error("Usage: bun packages/tooling/test/run-suite.ts <unit|integration|recording|all> [--package <name>]");
   process.exit(2);
 }
 
@@ -146,9 +146,9 @@ function filesInLeg(owner: (typeof owners)[number], files: string[]): string[] {
 async function run(owner: (typeof owners)[number], suite: Suite): Promise<number> {
   const selected = selectFiles(owner, suite, readSuiteFiles(root, owner, suite));
   const inLeg = leg !== undefined && suite === "integration";
-  const paths = (inLeg ? filesInLeg(owner, selected) : selected).map((file) => resolve(root, file));
+  const paths = inLeg ? filesInLeg(owner, selected) : selected;
   if (paths.length === 0) return 0;
-  const { needed } = fixtureNeeds(paths.map((path) => relative(root, path).replaceAll("\\", "/")));
+  const { needed } = fixtureNeeds(paths);
   if (needed.size > 0) await pullRemoteFixtures([...needed], { root });
   const shardCount = suite === "integration" ? Math.min(owner.integrationShards, paths.length) : 1;
   // A leg runs one file per process, so that a killed process names its file.
@@ -175,7 +175,7 @@ function reportArgs(suite: Suite, name: string): string[] {
 
 function reportFailure(status: number, signal: string | number | null | undefined, paths: string[]): void {
   if (status === 0 || paths.length > 1) return;
-  console.error(`Test process failed (${signal ?? `exit ${status}`}) while running ${relative(root, paths[0]!).replaceAll("\\", "/")}`);
+  console.error(`Test process failed (${signal ?? `exit ${status}`}) while running ${paths[0]}`);
 }
 
 async function runFiles(owner: (typeof owners)[number], suite: Suite, paths: string[], label?: string): Promise<number> {
@@ -191,9 +191,11 @@ async function runFiles(owner: (typeof owners)[number], suite: Suite, paths: str
     writeFileSync(configPath, `[test]\nroot = "${tomlPath}"\n${preloadToml}timeout = 40000\n${unit ? "" : "maxConcurrency = 1\n"}`);
     const workers = process.env.BUN_TEST_WORKERS ?? "4";
     if (unit && (!/^\d+$/.test(workers) || Number(workers) < 1)) throw new Error("BUN_TEST_WORKERS must be a positive integer");
+    // Windows limits a command line to 32767 characters, so files are named from the repository root.
+    const files = paths.map((path) => `./${path}`);
     const bunArgs = unit
-      ? ["test", `--config=${configPath}`, "--timeout=20000", `--parallel=${workers}`, ...paths]
-      : ["test", `--config=${configPath}`, "--timeout=20000", "--max-concurrency=1", ...reportArgs(suite, basename(isolatedDir)), ...paths];
+      ? ["test", `--config=${configPath}`, "--timeout=20000", `--parallel=${workers}`, ...files]
+      : ["test", `--config=${configPath}`, "--timeout=20000", "--max-concurrency=1", ...reportArgs(suite, basename(isolatedDir)), ...files];
     const env: Record<string, string | undefined> = {
       ...process.env,
       DATA_DIR: isolatedDir,

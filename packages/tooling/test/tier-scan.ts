@@ -217,7 +217,7 @@ class TierScanner {
   private suggest(file: string, signals: Map<Signal, Set<string>>): Pick<ScanResult, "suite" | "tier" | "lane"> {
     if (/\.spec\.tsx?$/.test(file)) return { suite: "spec", tier: "integration", lane: "browser" };
     const suite = this.suites.get(file) ?? "";
-    if (suite === "e2e") return { suite, tier: "integration", lane: "recording" };
+    if (suite === "recording") return { suite, tier: "integration", lane: "recording" };
     if (signals.size === 0) return { suite, tier: "unit", lane: "" };
     return { suite, tier: "integration", lane: "core" };
   }

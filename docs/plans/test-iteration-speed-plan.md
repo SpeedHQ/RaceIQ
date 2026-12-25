@@ -35,7 +35,7 @@ The critical path is integration, then E2E. The unit suite is not the bottleneck
 
 ### Findings
 
-1. **CI gives no trustworthy signal.** None of the last 40 `main` runs passed: 30 failed and 10 were cancelled. In all 13 sampled `main` tooling jobs, the same three tests in `packages/tooling/test/selection/affected-selection.test.ts` fail. They pass on pull requests. Reproduced locally: with push-event variables set, exactly these three fail; without them, all ten tests in the file pass. The nested Turborepo inherits the `GITHUB_*` variables.
+1. **CI gives no trustworthy signal.** None of the last 40 `main` runs passed: 30 failed and 10 were cancelled. In all 13 sampled `main` tooling jobs, the same three tests in `packages/tooling/test/selection/integration/affected-selection.test.ts` fail. They pass on pull requests. Reproduced locally: with push-event variables set, exactly these three fail; without them, all ten tests in the file pass. The nested Turborepo inherits the `GITHUB_*` variables.
 2. **Red checks do not block merges.** The active ruleset has an empty `required_status_checks` list.
 3. **57 client test files never run in CI.** `apps/client/test` has no suite manifest, and none of its files appear in any sampled log. A local run on Windows gave 333 passes and 9 failures in 3.2 s.
 4. **E2E rows do not match features.** `race-strategy` runs 80 tests on one worker for 18.6 minutes, while 15 other projects are mixed across up to six `seeded-shard-N` rows. A red shard does not say which feature broke, and features in a shard share one database.

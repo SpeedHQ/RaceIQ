@@ -171,7 +171,7 @@ the two channels never see each other's assets.
 ## Verification
 
 ```sh
-bun test apps/backend/test/runtime/desktop-host.test.ts apps/backend/test/runtime/desktop-lifecycle.test.ts --timeout 60000
+bun test apps/backend/test/unit/runtime/desktop-host.test.ts apps/backend/test/integration/runtime/desktop-lifecycle.test.ts --timeout 60000
 cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
 ```
 

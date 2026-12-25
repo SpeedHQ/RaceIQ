@@ -309,7 +309,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [unit, tooling]
+        suite: [unit]
     runs-on: &suite-runner
       - mars-ubuntu-6vcpu-12gmem
       - mars-retry-3
@@ -443,7 +443,7 @@ jobs:
           key: raceiq-fixtures-tests-recordings-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
           restore-keys: raceiq-fixtures-tests-recordings-${{ runner.os }}-
       - name: Run recording tests
-        run: bun packages/tooling/test/run-turbo.ts test:e2e:recordings --log-order=stream
+        run: bun packages/tooling/test/run-turbo.ts test:recording --log-order=stream
 
   changelog:
     timeout-minutes: 30

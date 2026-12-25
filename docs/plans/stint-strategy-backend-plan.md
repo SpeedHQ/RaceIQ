@@ -94,7 +94,7 @@ bunx playwright test --config=stint-strategy.config.ts stint-strategy.spec.ts --
 The full focused regression command was:
 
 ```sh
-bun test apps/backend/test/live-strategy/stint-strategy.test.ts apps/backend/test/live-strategy/pit-tracker.test.ts apps/backend/test/live-strategy/pit-cycle.test.ts apps/backend/test/session-capture/source-loader-stream.test.ts apps/backend/test/session-capture/kunos-sparse-recorder.test.ts apps/backend/test/lap-analysis/lap-detector-ac.test.ts apps/backend/test/telemetry/pipeline-live-issues.test.ts --timeout 60000
+bun test apps/backend/test/live-strategy/stint-strategy.test.ts apps/backend/test/live-strategy/pit-tracker.test.ts apps/backend/test/live-strategy/pit-cycle.test.ts apps/backend/test/session-capture/source-loader-stream.test.ts apps/backend/test/unit/session-capture/kunos-sparse-recorder.test.ts apps/backend/test/unit/lap-analysis/lap-detector-ac.test.ts apps/backend/test/integration/telemetry/pipeline-live-issues.test.ts --timeout 60000
 ```
 
 All fault injection and process termination used runner-owned disposable data/processes. No production test endpoints, dynamic imports, checkpoint files, or commits were added.

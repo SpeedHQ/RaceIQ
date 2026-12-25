@@ -382,10 +382,10 @@ const TEST_FILE = /\.(test|spec|bench)\.tsx?$/;
 const MENTION_ONLY = new Set([
   "packages/test-support/src/data/fixture-paths.ts",
   "packages/test-support/src/data/fixture-needs.ts",
-  "apps/backend/test/tooling/remote-fixtures.test.ts",
-  "apps/backend/test/tooling/recording-fixture-policy.test.ts",
-  "apps/backend/test/tooling/seeded-capture-path.test.ts",
-  "packages/tooling/test/selection/affected-verification.test.ts",
+  "apps/backend/test/integration/tooling/remote-fixtures.test.ts",
+  "apps/backend/test/integration/tooling/recording-fixture-policy.test.ts",
+  "apps/backend/test/integration/tooling/seeded-capture-path.test.ts",
+  "packages/tooling/test/selection/integration/affected-verification.test.ts",
   // Only callers of copyAcEvoTouristCapture read the Tourist parts; they are declared below.
   "apps/backend/test/support/seed-capture.ts",
 ]);
@@ -456,21 +456,21 @@ const ENGINEER_MOMENTS = [
  * table or a directory scan. A new one must be added here.
  */
 const DECLARED: Record<string, string[]> = {
-  "apps/backend/test/tooling/dev-model-routes.test.ts": ["aston_martin_vantage_gt3", "f1_2025_mclaren_mcl39"],
-  "packages/game-ams2/test/e2e/recordings.test.ts": ["ams2-weekend-sparse-qualifying", "ams2-qualifying", "ams2-time-trial", "ams2-race-pit-stop"],
-  "apps/backend/test/session-capture/historical-reconciliation.test.ts": [
+  "apps/backend/test/integration/tooling/dev-model-routes.test.ts": ["aston_martin_vantage_gt3", "f1_2025_mclaren_mcl39"],
+  "packages/game-ams2/test/recording/recordings.test.ts": ["ams2-weekend-sparse-qualifying", "ams2-qualifying", "ams2-time-trial", "ams2-race-pit-stop"],
+  "apps/backend/test/integration/session-capture/historical-reconciliation.test.ts": [
     ...TOURIST_CAPTURE,
     "acc-2026-04-23T16-42-16-158Z",
     "session-ac-evo-mid-2026-04-21T20-24-34-810Z",
   ],
-  "apps/backend/test/session-capture/raw-binary-storage.test.ts": TOURIST_CAPTURE,
-  "packages/game-lmu/test/e2e/recordings/lmu-live-recording-fixture.test.ts": OPPONENT_COLD_LOAD,
+  "apps/backend/test/integration/session-capture/raw-binary-storage.test.ts": TOURIST_CAPTURE,
+  "packages/game-lmu/test/recording/recordings/lmu-live-recording-fixture.test.ts": OPPONENT_COLD_LOAD,
   "packages/game-lmu/test/e2e/browser/compare/lmu-opponent-cold-load.spec.ts": OPPONENT_COLD_LOAD,
   "packages/game-lmu/test/support/opponent-cold-load-server.ts": OPPONENT_COLD_LOAD,
-  "apps/backend/test/live-engineer/callout-baselines.test.ts": ENGINEER_PRESETS,
-  "apps/backend/test/live-engineer/moments.test.ts": ENGINEER_MOMENTS,
-  "apps/backend/test/live-engineer/race-events-independence.test.ts": ENGINEER_MOMENTS,
-  "apps/backend/test/routes/engineer-recording-presets.test.ts": ENGINEER_PRESETS,
+  "apps/backend/test/integration/live-engineer/callout-baselines.test.ts": ENGINEER_PRESETS,
+  "apps/backend/test/integration/live-engineer/moments.test.ts": ENGINEER_MOMENTS,
+  "apps/backend/test/integration/live-engineer/race-events-independence.test.ts": ENGINEER_MOMENTS,
+  "apps/backend/test/integration/routes/engineer-recording-presets.test.ts": ENGINEER_PRESETS,
   "apps/backend/test/benchmarks/race-engineer-trigger-catalog.bench.ts": ENGINEER_PRESETS,
 };
 

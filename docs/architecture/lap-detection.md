@@ -146,11 +146,11 @@ so a trailing partial lap is saved invalid rather than treated as complete.
 
 ## Tests
 
-- `apps/backend/test/lap-analysis/detection/lap-boundary-reset.test.ts` covers pure
+- `apps/backend/test/unit/lap-analysis/detection/lap-boundary-reset.test.ts` covers pure
   boundary decisions.
-- `packages/telemetry-core/test/processor/lifecycle-policy.test.ts` covers the default
+- `packages/telemetry-core/test/unit/processor/lifecycle-policy.test.ts` covers the default
   lifecycle rules and policy hooks.
-- `apps/backend/test/lap-analysis/lap-detector-ac.test.ts` covers ACC timing, partial starts,
+- `apps/backend/test/unit/lap-analysis/lap-detector-ac.test.ts` covers ACC timing, partial starts,
   pit laps, session restarts, and duplicate protection.
-- `packages/game-iracing/test/iracing-sdk-lap-sectors.test.ts` covers iRacing timing-gate
+- `packages/game-iracing/test/unit/iracing-sdk-lap-sectors.test.ts` covers iRacing timing-gate
   behavior.
