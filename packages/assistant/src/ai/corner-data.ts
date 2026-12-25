@@ -31,34 +31,95 @@ const BRAKE_ONSET_THRESHOLD = 13; // ~5% of normalized 0..255 pedal travel
 const BRAKE_SIGNIFICANT_THRESHOLD = 50; // retain the historical meaningful-braking threshold
 const BRAKE_ZONE_END_MS = 300; // same gap as live-strategy braking zones
 
+interface BrakeZone {
+  onset: number | null;
+  peak: number;
+  releaseMs: number | null;
+}
+
+function elapsedBetweenPackets(previous: TelemetryPacket, current: TelemetryPacket): number {
+  const delta = current.TimestampMS - previous.TimestampMS;
+  // Older recordings without an advancing clock use the nominal 60Hz rate.
+  return Number.isFinite(delta) && delta > 0 ? delta : 1000 / 60;
+}
+
+function recordSignificantOnset(zone: BrakeZone | null, onsets: number[]): void {
+  if (zone?.onset != null && zone.peak > BRAKE_SIGNIFICANT_THRESHOLD) onsets.push(zone.onset);
+}
+
+function brakeZoneEnded(zone: BrakeZone | null, elapsedMs: number): boolean {
+  return zone?.releaseMs != null && elapsedMs - zone.releaseMs >= BRAKE_ZONE_END_MS;
+}
+
+function updateBrakeZone(zone: BrakeZone | null, brake: number, elapsedMs: number, onset: number | null): BrakeZone | null {
+  if (brake <= BRAKE_ONSET_THRESHOLD) {
+    if (zone && zone.releaseMs == null) zone.releaseMs = elapsedMs;
+    return zone;
+  }
+  if (!zone) return { onset, peak: brake, releaseMs: null };
+  zone.peak = Math.max(zone.peak, brake);
+  zone.releaseMs = null;
+  return zone;
+}
+
 /** Detect actual pedal runs, merging short low-pedal gaps and rejecting small taps. */
 function significantBrakeOnsets(packets: TelemetryPacket[], distanceOrigin: number): number[] {
   const onsets: number[] = [];
   let elapsedMs = 0;
-  let zone: { onset: number | null; peak: number; releaseMs: number | null } | null = null;
+  let zone: BrakeZone | null = null;
   for (let i = 0; i < packets.length; i++) {
     const packet = packets[i]!;
-    if (i > 0) {
-      const delta = packet.TimestampMS - packets[i - 1]!.TimestampMS;
-      // Older recordings without an advancing clock use the nominal 60Hz rate.
-      elapsedMs += Number.isFinite(delta) && delta > 0 ? delta : 1000 / 60;
-    }
-    if (zone?.releaseMs != null && elapsedMs - zone.releaseMs >= BRAKE_ZONE_END_MS) {
-      if (zone.onset != null && zone.peak > BRAKE_SIGNIFICANT_THRESHOLD) onsets.push(zone.onset);
+    if (i > 0) elapsedMs += elapsedBetweenPackets(packets[i - 1]!, packet);
+    if (brakeZoneEnded(zone, elapsedMs)) {
+      recordSignificantOnset(zone, onsets);
       zone = null;
     }
-    if (packet.Brake <= BRAKE_ONSET_THRESHOLD) {
-      if (zone && zone.releaseMs == null) zone.releaseMs = elapsedMs;
-    } else if (zone) {
-      zone.peak = Math.max(zone.peak, packet.Brake);
-      zone.releaseMs = null;
-    } else {
-      // If the capture starts on the brake, there is no observed pedal onset.
-      zone = { onset: i > 0 ? packet.DistanceTraveled - distanceOrigin : null, peak: packet.Brake, releaseMs: null };
-    }
+    // If the capture starts on the brake, there is no observed pedal onset.
+    const onset = i > 0 ? packet.DistanceTraveled - distanceOrigin : null;
+    zone = updateBrakeZone(zone, packet.Brake, elapsedMs, onset);
   }
-  if (zone?.onset != null && zone.peak > BRAKE_SIGNIFICANT_THRESHOLD) onsets.push(zone.onset);
+  recordSignificantOnset(zone, onsets);
   return onsets;
+}
+
+function mostCommonGear(packets: TelemetryPacket[]): number {
+  const counts = new Map<number, number>();
+  for (const packet of packets) counts.set(packet.Gear, (counts.get(packet.Gear) ?? 0) + 1);
+  let gear = 1;
+  let maxCount = 0;
+  for (const [candidate, count] of counts) {
+    if (candidate > 0 && count > maxCount) { gear = candidate; maxCount = count; }
+  }
+  return gear;
+}
+
+function brakeOnsetOffset(brakeOnsets: readonly number[], corner: CornerDef, corners: CornerDef[]): number | null {
+  // Only consider approach after the prior corner, including when the caller
+  // asks for a single corner. A flat-out corner must not inherit earlier braking.
+  const precedingEnd = corners.reduce((end, candidate) => candidate.distanceStart < corner.distanceStart
+    ? Math.max(end, candidate.distanceEnd) : end, -Infinity);
+  const approachStart = Math.max(corner.distanceStart - 300, precedingEnd);
+  let nearest: number | null = null;
+  for (const onset of brakeOnsets) {
+    if (onset < approachStart || onset > corner.distanceEnd) continue;
+    const offset = corner.distanceStart - onset;
+    if (nearest == null || Math.abs(offset) < Math.abs(nearest)) nearest = offset;
+  }
+  return nearest;
+}
+
+function firstHardThrottleDistance(packets: TelemetryPacket[], distanceOrigin: number, corner: CornerDef): number {
+  const packet = packets.find((p) => p.Accel / 255 > 0.5);
+  return packet ? packet.DistanceTraveled - distanceOrigin - corner.distanceStart : 0;
+}
+
+function balanceVerdict(packets: TelemetryPacket[]): CornerMetrics["balance"] {
+  const avgFrontSlip = packets.reduce((s, p) =>
+    s + (Math.abs(p.TireSlipAngleFL) + Math.abs(p.TireSlipAngleFR)) / 2, 0) / packets.length;
+  const avgRearSlip = packets.reduce((s, p) =>
+    s + (Math.abs(p.TireSlipAngleRL) + Math.abs(p.TireSlipAngleRR)) / 2, 0) / packets.length;
+  if (avgRearSlip > avgFrontSlip * 1.3) return "oversteer";
+  return avgFrontSlip > avgRearSlip * 1.3 ? "understeer" : "neutral";
 }
 
 /**
@@ -95,46 +156,13 @@ export function computeCornerMetrics(
     const minSpeed = Math.min(...speeds);
     const exitSpeed = speeds[speeds.length - 1];
 
-    const gearCounts = new Map<number, number>();
-    for (const p of cornerPackets) {
-      gearCounts.set(p.Gear, (gearCounts.get(p.Gear) ?? 0) + 1);
-    }
-    let gear = 1;
-    let maxCount = 0;
-    for (const [g, c] of gearCounts) {
-      if (g > 0 && c > maxCount) { gear = g; maxCount = c; }
-    }
-
-    // Only consider approach after the prior corner, including when the caller
-    // asks for a single corner. A flat-out corner must not inherit earlier braking.
-    const precedingEnd = corners.reduce((end, candidate) => candidate.distanceStart < corner.distanceStart
-      ? Math.max(end, candidate.distanceEnd) : end, -Infinity);
-    const approachStart = Math.max(corner.distanceStart - 300, precedingEnd);
-    let brakeOnsetDistanceM: number | null = null;
-    for (const onset of brakeOnsets) {
-      if (onset < approachStart || onset > corner.distanceEnd) continue;
-      const offset = corner.distanceStart - onset;
-      if (brakeOnsetDistanceM == null || Math.abs(offset) < Math.abs(brakeOnsetDistanceM)) brakeOnsetDistanceM = offset;
-    }
-
+    const gear = mostCommonGear(cornerPackets);
+    const brakeOnsetDistanceM = brakeOnsetOffset(brakeOnsets, corner, corners);
     const timeInCorner = cornerPackets.length / 60;
     const avgThrottle = cornerPackets.reduce((s, p) => s + p.Accel / 255, 0) / cornerPackets.length * 100;
     const avgBrake = cornerPackets.reduce((s, p) => s + p.Brake / 255, 0) / cornerPackets.length * 100;
-
-    let throttleOnDist = 0;
-    for (const p of cornerPackets) {
-      if (p.Accel / 255 > 0.5) {
-        throttleOnDist = p.DistanceTraveled - distanceOrigin - corner.distanceStart;
-        break;
-      }
-    }
-
-    const avgFrontSlip = cornerPackets.reduce((s, p) =>
-      s + (Math.abs(p.TireSlipAngleFL) + Math.abs(p.TireSlipAngleFR)) / 2, 0) / cornerPackets.length;
-    const avgRearSlip = cornerPackets.reduce((s, p) =>
-      s + (Math.abs(p.TireSlipAngleRL) + Math.abs(p.TireSlipAngleRR)) / 2, 0) / cornerPackets.length;
-    const balance = avgRearSlip > avgFrontSlip * 1.3 ? "oversteer"
-      : avgFrontSlip > avgRearSlip * 1.3 ? "understeer" : "neutral";
+    const throttleOnDist = firstHardThrottleDistance(cornerPackets, distanceOrigin, corner);
+    const balance = balanceVerdict(cornerPackets);
 
     metrics.push({
       label: corner.label, entrySpeed, minSpeed, exitSpeed, gear,
