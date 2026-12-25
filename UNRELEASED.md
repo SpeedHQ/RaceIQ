@@ -59,7 +59,6 @@
 
 ### Internal
 
-- The CI build, seed and smoke jobs run on GitHub's own runners. They no longer wait behind long jobs, and most browser jobs no longer rebuild the server.
 - The test speed plan now lists measured CI times next to each target and what is still open.
 - Each of the three integration test jobs in CI now runs its own third of the tests. Before, each one ran all of them.
 - A change to lap replay no longer runs the race strategy browser tests, and a change to the AI panel now runs the replay tests that use it.
