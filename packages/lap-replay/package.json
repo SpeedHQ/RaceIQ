@@ -9,6 +9,7 @@
     "./spectate-scene-worker": "./ui/spectate-scene-worker.ts",
     "./server": "./server/index.ts",
     "./server/aligned-lap-set-job": "./server/aligned-lap-set-job.ts",
+    "./server/marker-lap-job": "./server/marker-lap-job.ts",
     "./server/racing-line-job": "./server/racing-line-job.ts",
     "./server/lap-job-tokens": "./server/lap-job-tokens.ts",
     "./server/lap-worker-jobs": "./server/lap-worker-jobs.ts",

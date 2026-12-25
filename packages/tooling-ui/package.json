@@ -12,7 +12,7 @@
     "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
     "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/tooling-ui",
-    "test:tooling": "bun ../tooling/test/run-suite.ts tooling --package @raceiq/tooling-ui"
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/tooling-ui"
   },
   "dependencies": {
     "pixelmatch": "^8.0.0",

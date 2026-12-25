@@ -27,6 +27,6 @@ Independent OMP scopes: capture runtime (AC2–4), AMS2 parser/source (AC6), upd
 
 - `bun scripts/test/run-suite.ts e2e --package @raceiq/game-ams2`: 7 passed. The production frame importer retained both qualifying and finished-race sessions across a menu and uint32 epoch wraparound. Full/index parsing, checkpoint restore, legacy checkpoint compatibility, and priming assertions passed.
 - `bun scripts/test/run-suite.ts integration --package @raceiq/game-ams2`: 32 passed, 1 skipped. The skipped native mapped-memory test requires Windows x64.
-- `bun test --preload ./apps/backend/test/support/setup-app.ts ./apps/backend/test/session-capture/live-parser-evidence.test.ts --timeout=20000`: 2 passed.
+- `bun test --preload ./apps/backend/test/support/setup-app.ts ./apps/backend/test/integration/session-capture/live-parser-evidence.test.ts --timeout=20000`: 2 passed.
 - `bun run typecheck` in `packages/game-ams2`: passed.
 - Native game capture and packaged Windows execution were not run. These results cover AC6 only, not the other acceptance criteria in this plan.

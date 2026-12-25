@@ -52,11 +52,11 @@ bun run dev:server
 bun run dev:client
 
 # Tests (bun run test executes all suites; bun test runs selected files)
-bun run test                        # full suite: unit, tooling, integration, recording E2E, Playwright E2E
+bun run test                        # full suite: unit, integration, recording, Playwright E2E
 bun run test:affected-replay --commits 50   # compare owner-level vs file-level affected test selection over recent main commits
 bun run test:affected-canary --commits 20   # corrupt each commit's changed files and confirm tests skipped by file-level selection still pass
 bun run test:e2e --affected         # Playwright E2E for projects affected since the default-branch merge base (incl. uncommitted); reuses earlier local passes, --force ignores them
-bun test --timeout 60000 apps/backend/test/games/shared/parser.test.ts   # single test file
+bun test --timeout 60000 apps/backend/test/unit/games/shared/parser.test.ts   # single test file
 
 # Database
 bun run db:seed              # populate DATA_DIR with committed real-lap demo data
@@ -423,7 +423,7 @@ bun run tracks:coverage --write
 ```
 
 Signatures live in `packages/shared/data/tracks/verified.json`; edits make signatures stale.
-`apps/backend/test/tracks/track-coverage.test.ts` fails if committed table drifts from repo.
+`apps/backend/test/integration/tracks/track-coverage.test.ts` fails if committed table drifts from repo.
 
 Full write-up: [track curation](docs/contributing/track-curation.md).
 
@@ -472,7 +472,7 @@ Classify each change before editing `UNRELEASED.md`:
 
 Keep ongoing changes in `UNRELEASED.md`, not `CHANGELOG.md`. The release finalization workflow moves those notes into a versioned `CHANGELOG.md` entry and resets `UNRELEASED.md`.
 
-Never put internal mechanics in customer-facing release notes. Run `bun test packages/tooling-release/test/changelog.test.ts --timeout 60000` when changing release notes or release tooling.
+Never put internal mechanics in customer-facing release notes. Run `bun test packages/tooling-release/test/unit/changelog.test.ts --timeout 60000` when changing release notes or release tooling.
 
 ### AI Evaluators
 
@@ -503,7 +503,7 @@ Both commands require `GEMINI_API_KEY` (or `GOOGLE_GENERATIVE_AI_API_KEY`); they
 
 ### Testing
 
-Tests live in each workspace's `test/` folder and use Bun's native test runner (`bun:test` with `describe`/`test`/`expect`). Tests that involve packet parsing must initialize game adapters first:
+Tests live in each workspace's `test/` folder and use Bun's native test runner (`bun:test` with `describe`/`test`/`expect`). Before you add or move a test, choose its tier with the rules in [Choosing a test tier](docs/contributing/testing.md). Tests that involve packet parsing must initialize game adapters first:
 
 ```typescript
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";

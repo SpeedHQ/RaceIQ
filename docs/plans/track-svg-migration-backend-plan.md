@@ -54,7 +54,7 @@ Non-goals: client code (UI plan); ACC/AC Evo/AMS2/LMU loaders beyond extracting 
 ## Verification (main session, after all writers stop)
 
 1. Parity script (BK1) before deleting JSON; discard script after.
-2. `bun test` on: `packages/game-fm-2023/test`, `packages/lap-replay/test/unit/f1-scene-geometry.test.ts`, `spectate-track-geometry.test.ts`, `apps/backend/test/tracks/`, `packages/game-lmu/test/e2e/backend/track-boundaries.test.ts`, `packages/game-ams2/test/ams2-boundaries.test.ts`, `apps/client/test/static-track-drawing.test.ts`, `apps/backend/test/tracks/track-coverage.test.ts`.
+2. `bun test` on: `packages/game-fm-2023/test`, `packages/lap-replay/test/unit/f1-scene-geometry.test.ts`, `spectate-track-geometry.test.ts`, `apps/backend/test/tracks/`, `packages/game-lmu/test/unit/e2e/backend/track-boundaries.test.ts`, `packages/game-ams2/test/unit/ams2-boundaries.test.ts`, `apps/client/test/unit/static-track-drawing.test.ts`, `apps/backend/test/integration/tracks/track-coverage.test.ts`.
 3. Shared E2E: `bun run test:e2e:seeded` covering `apps/e2e/tests/seeded/analyse/cross-game.spec.ts` (IC4, IC5) — owned by main session, run after UI plan lands.
 4. `bun run typecheck`, `bun run lint`, `fallow audit`.
 

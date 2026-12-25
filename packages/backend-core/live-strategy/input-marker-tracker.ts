@@ -276,20 +276,40 @@ export class InputMarkerTracker {
   }
 }
 
+/** Saved laps to try, fastest first. */
+export interface MarkerLapJob {
+  candidates: { id: number; lapTimeS: number }[];
+  trackLengthM: number;
+}
+
+export type MarkerLapRunner = (job: MarkerLapJob) => Promise<MarkerReferenceLap | null>;
+
+let runMarkerLapJob: MarkerLapRunner = extractSavedMarkerLap;
+
+/** Decoding a saved lap takes up to a second, so the server runs it away from the thread that handles live telemetry. */
+export function setMarkerLapRunner(runner: MarkerLapRunner): void {
+  runMarkerLapJob = runner;
+}
+
 export const loadAllTimeBestMarkerLap: AllTimeBestLoader = async (identity, trackLengthM) => {
-  const minCoverageM = trackLengthM > 0 ? trackLengthM * MIN_REFERENCE_COVERAGE : 0;
   const metas = await getLapMetaForProfileScope(identity.gameId, identity.carIdentity, identity.trackIdentity);
   const candidates = metas
     .filter((lap) => lap.isValid && isPaceLap(lap.classification) && lap.lapTime > 0)
     .sort((a, b) => a.lapTime - b.lapTime)
-    .slice(0, HISTORY_CANDIDATE_LIMIT);
-  for (const meta of candidates) {
-    const lap = await getLapById(meta.id);
+    .slice(0, HISTORY_CANDIDATE_LIMIT)
+    .map(({ id, lapTime }) => ({ id, lapTimeS: lapTime }));
+  return candidates.length > 0 ? runMarkerLapJob({ candidates, trackLengthM }) : null;
+};
+
+export async function extractSavedMarkerLap({ candidates, trackLengthM }: MarkerLapJob): Promise<MarkerReferenceLap | null> {
+  const minCoverageM = trackLengthM > 0 ? trackLengthM * MIN_REFERENCE_COVERAGE : 0;
+  for (const { id, lapTimeS } of candidates) {
+    const lap = await getLapById(id);
     const first = lap?.telemetry?.[0];
     if (!lap || !first) continue;
     const extracted = extractInputMarkers(lap.telemetry, first.DistanceTraveled, trackLengthM);
     if (extracted.coverageM < minCoverageM) continue;
-    return { lapTimeS: meta.lapTime, brakes: extracted.brakes, throttles: extracted.throttles };
+    return { lapTimeS, brakes: extracted.brakes, throttles: extracted.throttles };
   }
   return null;
-};
+}

@@ -1,5 +1,7 @@
 import type { LapSetAlignmentIndex } from "@raceiq/analysis-core/racing/laps/alignment/build";
 import type { LapReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
+import type { MarkerReferenceLap } from "@raceiq/backend-core/live-strategy/input-markers";
+import type { MarkerLapJob } from "@raceiq/backend-core/live-strategy/input-marker-tracker";
 import type { RacingLineBuildJob } from "@raceiq/backend-core/racing-line/worker";
 import type { SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
 import type { SuspensionStops } from "@raceiq/lap-replay-contracts";
@@ -43,4 +45,5 @@ export type SemanticReplayResult = { ok: true; contentType: string; body: Uint8A
 
 export const alignedLapSetToken = defineWorkerJob<AlignedLapSetInput, AlignedLapSetResult>("aligned-lap-set", "lap-replay");
 export const semanticReplayToken = defineWorkerJob<SemanticReplayInput, SemanticReplayResult>("semantic-replay", "lap-replay");
+export const markerLapToken = defineWorkerJob<MarkerLapJob, MarkerReferenceLap | null>("marker-lap", "lap-replay");
 export const racingLineToken = defineWorkerJob<RacingLineBuildJob, PersonalRacingLine>("racing-line", "racing-line");

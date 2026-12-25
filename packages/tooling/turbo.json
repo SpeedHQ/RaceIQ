@@ -4,7 +4,7 @@
   "tags": ["tooling"],
   "tasks": {
     "transit": {
-      "inputs": ["$TURBO_EXTENDS$", "!test/*-files.txt", "!test/tests/**", "!i18n/check-message-keys.ts", "!ci/check-*.ts"]
+      "inputs": ["$TURBO_EXTENDS$", "!test/unit/**", "!test/integration/**", "!i18n/check-message-keys.ts", "!ci/check-*.ts"]
     },
     "lint": {
       "inputs": [
@@ -35,9 +35,25 @@
       ]
     },
     "test:unit": {
-      "dependsOn": ["transit"]
+      "dependsOn": ["transit"],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/.oxlintrc.json",
+        "$TURBO_ROOT$/apps/client/src/**",
+        "$TURBO_ROOT$/apps/client/DESIGN.md",
+        "$TURBO_ROOT$/apps/client/.impeccable/design.json",
+        "$TURBO_ROOT$/apps/client/.storybook/preview.ts",
+        "$TURBO_ROOT$/.github/workflows/build-test.yml",
+        "$TURBO_ROOT$/.github/workflows/playwright-e2e.yml",
+        "$TURBO_ROOT$/.github/workflows/seed-database.yml",
+        "$TURBO_ROOT$/apps/client/project.inlang/settings.json",
+        "$TURBO_ROOT$/apps/backend/{scripts,src}/**/*.ts",
+        "$TURBO_ROOT$/apps/e2e/support/server/**",
+        "$TURBO_ROOT$/packages/{assistant,e2e-support,game-ac-evo,game-acc,game-ams2,game-f1-2025,game-fm-2023,game-gt7,game-iracing,game-lmu,race-strategy-core,tooling-data,tracks-catalogue}/{contracts,server,src}/**/*.ts"
+      ]
     },
-    "test:tooling": {
+    "test:integration": {
       "dependsOn": ["transit"],
       "inputs": [
         "$TURBO_EXTENDS$",
