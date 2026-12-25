@@ -34,7 +34,7 @@ export const stage = `;globalThis.__stage = (rt, C) => {
   }
   const solid = fx("solid", 1), xray = fx("xray"), edge = fx("edge"), drawn = fx("draw", 1), night = new THREE.Color("#07090b");
   for (const b of S.body) { b.m.color.copy(night).lerp(b.color, solid); b.m.opacity = drawn < 1 ? Math.max(.001, drawn > .97 ? 1 : .001) : 1 - xray; }
-  for (const l of S.edges) { l.visible = edge > .01; l.material.opacity = edge * mix(1, .42, xray); l.count = Math.max(1, Math.round(l.userData.total * drawn)); }
+  for (const l of S.edges) { l.visible = edge > .01 && l.userData.total > 0; l.material.opacity = edge * mix(1, .42, xray); l.count = Math.max(1, Math.round(l.userData.total * drawn)); }
   const bar = fx("bar"), soft = fx("soft"); for (const [t, o] of S.bar) { t.visible = bar > .01; t.material.opacity = o * bar; t.material.color.copy(CYAN).lerp(new THREE.Color("#c9f7ff"), o === 1 ? .55 : .15 * soft); }
   const grip = fx("grip"); S.grip.forEach((d, i) => { d.visible = grip > .01; d.material.opacity = .085 * grip; d.scale.setScalar(mix(.6, 1, grip)); });
   const tilt = fx("wing"), on = fx("wingOn"), c = Math.cos(tilt), s = Math.sin(tilt);

@@ -40,11 +40,14 @@ html,body{margin:0;background:#050607}
 #art-gap .rail{fill:#273139}#art-gap .bar{fill:var(--car)}
 #art-gap .metres{font-size:170px;font-weight:800;text-anchor:end}
 #art-gap .secs{font-size:72px;font-weight:700;fill:#aeb9c0;text-anchor:end}
-:is(#art-change,#art-wing){position:absolute;inset:0;width:1920px;height:1080px;overflow:hidden}
-:is(#art-change,#art-wing) svg{display:block;width:1920px;height:1080px}
-:is(#art-change,#art-wing) text{font-family:"Geist",sans-serif;fill:#f2f6f8}
-:is(#art-change,#art-wing) .name{font-size:58px;font-weight:600;letter-spacing:-.025em}
-:is(#art-change,#art-wing) .value{font-size:330px;font-weight:700;letter-spacing:-.055em;font-variant-numeric:tabular-nums;fill:#22d3ee}
+:is(#art-ask,#art-change,#art-wing){position:absolute;inset:0;width:1920px;height:1080px;overflow:hidden}
+:is(#art-ask,#art-change,#art-wing) svg{display:block;width:1920px;height:1080px}
+:is(#art-ask,#art-change,#art-wing) text{font-family:"Geist",sans-serif;fill:#f2f6f8}
+:is(#art-ask,#art-change,#art-wing) .name{font-size:58px;font-weight:600;letter-spacing:-.025em}
+#art-ask .ask{font-size:44px;font-weight:500;letter-spacing:-.015em;fill:#aeb9c0}
+#art-ask .reply{font-size:78px;font-weight:700;letter-spacing:-.035em}
+#art-ask .key{fill:#22d3ee}
+:is(#art-ask,#art-change,#art-wing) .value{font-size:330px;font-weight:700;letter-spacing:-.055em;font-variant-numeric:tabular-nums;fill:#22d3ee}
 #art-laps{position:absolute;inset:0;width:1920px;height:1080px;overflow:hidden;background:#050607}
 #art-laps svg{display:block;width:1920px;height:1080px}
 #art-laps path{fill:none}
@@ -148,6 +151,7 @@ html,body{margin:0;background:#050607}
 <section id="art-flow"><svg viewBox="0 0 1920 1080"></svg></section>
 <section id="art-trend"><svg viewBox="0 0 1920 1080"></svg></section>
 <section id="art-gap"><svg viewBox="0 0 1920 1080"></svg></section>
+<section id="art-ask"><svg viewBox="0 0 1920 1080"></svg></section>
 <section id="art-change"><svg viewBox="0 0 1920 1080"></svg></section>
 <section id="art-wing"><svg viewBox="0 0 1920 1080"></svg></section>
 <section id="art-laps"><svg viewBox="0 0 1920 1080"></svg></section>
@@ -379,6 +383,15 @@ function buildGap(tl,t0){
 }
 
 /** A setting's name with its value rolling down; the car behind it is filmed by record/setup-car.mjs. */
+function buildAsk(tl,t0){
+  const {el,set,p,clamp}=ART,svg=document.querySelector("#art-ask svg"),ask="Why does it push wide on entry?";
+  const q=el("text",{class:"ask",x:112,y:330},svg),rows=[["I\u2019d decrease the"],["Front Anti-Roll Bar",1],["from 11 to 9."]].map(([text,key],r)=>text.split(" ").reduce((o,w)=>{const e=el("tspan",{},o.t);e.textContent=w+" ";o.e.push(e);return o},{t:el("text",{class:"reply"+(key?" key":""),x:110,y:440+r*88},svg),e:[]})),words=rows.flatMap(r=>r.e);
+  ART.drive(tl,t0,5.1,t=>{
+    const n=Math.round(clamp((t-.25)/1)*ask.length);if(q.textContent.length!==n)q.textContent=ask.slice(0,n);
+    words.forEach((e,i)=>set(e,{"fill-opacity":p(t,1.7+i*.17,1.95+i*.17,"power2.out")}));
+  },svg);
+  svg.firstChild.setAttribute("fill-opacity",0);
+}
 function buildSetting(tl,t0,id,D,name,values,roll){
   const {el,set}=ART,svg=document.querySelector(`#${id} svg`);
   el("text",{class:"name",x:110,y:196},svg,name);

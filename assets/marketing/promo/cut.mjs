@@ -24,9 +24,7 @@ const shots = [
 ["d1", "drv80", 34.68, 38.76, 0.2, 1, [[34.68, 0.5, 0.6, 1.45], [38.76, 0.5, 0.6, 1.52, "sine.out"]], 0, 540],
 ["gp", "gap", 38.76, 48.96, 0.1333, 1, [[38.76, 0.5, 0.5, 1], [48.96, 0.5, 0.5, 1]], 0, 540],
 ["voice", "voice96", 48.96, 59.16, 0, 1, [[48.96, 0.84, 0.8, 2.4], [51.6, 0.84, 0.8, 2.45], [52.5, 0.84, 0.3, 2.45, "power2.inOut"], [54.5, 0.84, 0.3, 2.5], [55.4, 0.36, 0.47, 1.4, "power2.inOut"], [59.16, 0.35, 0.47, 1.46]], 0, 540],
-["xa", "apply1", 59.16, 64.26, 0.15, 1, [[59.16, 0.86, 0.42, 2.4], [64.26, 0.86, 0.5, 2.4, "sine.inOut"]], 0, 540],
-["chg", "setup-bar", 64.26, 68.34, 0, 1, [[64.26, 0.5, 0.5, 1], [68.34, 0.5, 0.5, 1]], 0, 540],
-["wng", "setup-wing", 73.44, 77.52, 0, 1, [[73.44, 0.5, 0.5, 1], [77.52, 0.5, 0.5, 1]], 0, 540],
+["set", "setup", 59.16, 77.52, 0, 1, [[59.16, 0.5, 0.5, 1], [77.52, 0.5, 0.5, 1]], 0, 540],
 ["ovl", "rl", 81.6, 88.74, 0.1, 1, [[81.6, 0.5, 0.5, 1], [88.74, 0.5, 0.5, 1]], 0, 540],
 ["ol", "ol", 88.74, 92.82, 0.2, 1, [[88.74, 0.41, 0.42, 1.22], [92.82, 0.41, 0.42, 1.22]], 0, 540],
 ["pace", "pace96", 92.82, 96.9, 0.3, 1, [[92.82, 0.2, 0.32, 2.0], [94.6, 0.3, 0.32, 2.0, "sine.inOut"], [95.6, 0.76, 0.32, 2.0, "power2.inOut"], [96.9, 0.76, 0.32, 2.05]], 0, 540],
@@ -34,14 +32,14 @@ const shots = [
 ["home", "home96", 100.98, 105.06, 0.2, 1, [[100.98, 0.3, 0.2, 2.2], [102.2, 0.55, 0.2, 2.2, "sine.inOut"], [103.6, 0.5, 0.5, 1.0, "power2.inOut"], [105.06, 0.5, 0.5, 1.0]], 0, 540],
 ["fin", "fh", 105.06, 114.24, 0.1, 1, [[105.06, 0.5, 0.5, 1], [114.24, 0.5, 0.5, 1]], 0, 540]];
 
-const cuts = [...new Set([0, ...shots.flatMap(([, , a, b]) => [a, b]), 77.52, 119.34])].sort((a, b) => a - b);
+const cuts = [...new Set([0, ...shots.flatMap(([, , a, b]) => [a, b]), 64.26, 68.34, 73.44, 76.5, 119.34])].sort((a, b) => a - b);
 /** A moment inside a shot: real seconds after its first frame, held back from the next cut if the shot got shorter. */
 const inside = t => {
   if (cuts.includes(t)) return round(beat(t));
   const i = cuts.findIndex(c => c > t);
   return round(Math.min(beat(cuts[i - 1]) + t - cuts[i - 1], beat(cuts[i]) - Math.min(0.15, cuts[i] - t)));
 };
-const REDLINE_TAKES = { fh: "fhl", "setup-bar": "setup-bar-rl", "setup-wing": "setup-wing-rl" };
+const REDLINE_TAKES = { fh: "fhl", setup: "setupl" };
 export const SHOTS = shots.map(([id, clip, a, b, skip, speed, cam, fade, anchor]) => [id, (redline && REDLINE_TAKES[clip]) || clip, round(beat(a)), round(beat(b)), skip, speed, cam.map(([t, ...c]) => [inside(t), ...c]), fade, anchor]);
 export const shotEnd = shot => {
   const next = SHOTS[SHOTS.indexOf(shot) + 1];
@@ -56,21 +54,21 @@ export const WIDGET_SIZE = {"pitwindow":[1680,1440],"segments":[2560,480],"damag
 
 // section id, start, end, fade-in, fade-out
 export const ART = [
-  ["art-open", 0, 4.08, 0, 0], ["art-sig", 14.28, 18.36, 0, 0], ["art-gap", 38.76, 48.96, 0, 0], ["art-change", 64.26, 68.34, 0, 0], ["art-loop", 68.34, 73.44, 0, 0], ["art-wing", 73.44, 77.52, 0, 0], ["art-flow", 77.52, 81.6, 0, 0], ["art-end", 114.24, 119.34, 0, 0],
+  ["art-open", 0, 4.08, 0, 0], ["art-sig", 14.28, 18.36, 0, 0], ["art-gap", 38.76, 48.96, 0, 0], ["art-ask", 59.16, 64.26, 0, 0], ["art-change", 64.26, 68.34, 0, 0.3], ["art-wing", 73.44, 76.5, 0.2, 0.3], ["art-flow", 77.52, 81.6, 0, 0], ["art-end", 114.24, 119.34, 0, 0],
 ].map(([id, a, b, fadeIn, fadeOut]) => [id, round(beat(a)), id === "art-end" ? END : round(beat(b)), fadeIn, fadeOut]);
 // How much faster than drawn an illustration plays.
 // These follow footage or a voice, so they keep real time in both versions.
 export const REAL_TIME = ["art-gap", "art-flow"];
-export const ART_PACE = { "art-sig": 1.125, "art-change": 0.75, "art-wing": 0.375, "art-loop": 0.4 };
+export const ART_PACE = { "art-sig": 1.125, "art-change": 0.75, "art-wing": 0.375 };
 export const CAPTIONS = [
   ["RaceIQ. <em>Sim racing telemetry.</em>", 4.25, 6.5, "b"], ["Your lap, reconstructed.", 6.65, 9.1, "b"], ["The numbers behind the slide.", 9.35, 11.7, "b"], ["Click a mistake. <em>See it happen.</em>", 18.5, 22.3, "b"],
   ["Watch the suspension work.", 22.6, 26.4, "b"], ["Check any moment of any session.", 26.7, 30.45, "b"], ["Know every corner of the track.", 30.75, 34.5, "b"], ["Know your driving style.", 34.85, 38.6, "t"],
   ["Compare two laps. <em>Find the time.</em>", 39, 43.7, "b"], ["0.4 seconds, <em>lost in this corner.</em>", 44, 48.8, "b"], ["Ask your AI coach out loud.", 49.1, 52, "t"], ["Your AI coach answers out loud.", 52.6, 54.6, "b"], ["Click a corner. <em>See it on track.</em>", 55, 59, "b"],
-  ["Drive the target line.", 88.95, 92.65, "b"], ["AI suggests one setup change.", 59.38, 64.1, "t"], ["Softer front bar. <em>More front grip.</em>", 64.5, 68.2, "b"], ["Repeat. <em>Get faster.</em>", 68.55, 73.28, "b"], ["Next: less wing, <em>less drag.</em>", 73.65, 77.37, "b"],
+  ["Drive the target line.", 88.95, 92.65, "b"], ["AI suggests one setup change.", 60.9, 64.1, "b"], ["Softer front bar. <em>More front grip.</em>", 64.5, 68.2, "b"], ["Change it. <em>Drive it.</em>", 68.85, 73.28, "b"], ["Next: less wing, <em>less drag.</em>", 73.65, 77.37, "b"],
   ["Overlays while you race.", 82.1, 85.5, "c"], ["See your pace improve.", 93, 96.75, "b"], ["Your history with each car.", 97.1, 100.85, "b"], ["All your racing in one place.", 101.2, 104.9, "b"], ["Throttle in <em class=\"go\">green</em>. Brakes in <em class=\"stop\">red</em>.", 105.4, 112.6, "b"],
 ].map(([text, a, b, place]) => [text, inside(a), inside(b), place]);
 export const SHADES = [
-  [4.08, 11.73, "b"], [18.36, 34.6, "b"], [34.68, 38.7, "t"], [43.9, 48.9, "b"], [48.96, 52.2, "t"], [52.5, 59.1, "b"], [59.18, 64.2, "t"], [81.9, 85.6, "b"], [88.74, 112.8, "b"],
+  [4.08, 11.73, "b"], [18.36, 34.6, "b"], [34.68, 38.7, "t"], [43.9, 48.9, "b"], [48.96, 52.2, "t"], [52.5, 59.1, "b"], [69, 73.3, "b"], [81.9, 85.6, "b"], [88.74, 112.8, "b"],
 ].map(([a, b, place]) => [inside(a), inside(b), place]);
 
 export const VOICES = [["driver", 49.627], ["answer", 52.513], ["caution", 78.97]].map(([id, at]) => [id, inside(at)]);
