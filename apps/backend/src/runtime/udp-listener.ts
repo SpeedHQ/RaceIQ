@@ -158,7 +158,11 @@ export class UdpListener {
   private updateUdpRate(counters: UdpCounters): void {
     const newPackets = Math.max(0, counters.totalPackets - this.previous.totalPackets);
     this._packetsPerSec = Math.round((newPackets * 1000) / Math.max(1, counters.readAtMs - this.previous.readAtMs));
-    this._receiving = this._packetsPerSec > 0 && this.receiving;
+    // GT7 replay/menu packets keep the socket busy without a driving seat.
+    // Paused driving-seat packets are accepted, so a pause keeps the session open.
+    this._receiving = counters.gameId === "gt7"
+      ? counters.acceptedPackets > this.previous.acceptedPackets
+      : this._packetsPerSec > 0 && this.receiving;
     this.previous = counters;
   }
 

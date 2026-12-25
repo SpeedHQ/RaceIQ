@@ -45,6 +45,29 @@ async function feed(engine: OrdinalDetectorEngine, values: Partial<TelemetryPack
   await engine.feed(telemetry(values), offset, ordinal);
 }
 
+test("GT7 pause never advances or starts a lap and a driving-seat restart starts a new session", async () => {
+  const { engine, persisted } = engineFixture();
+  const live = { gameId: "gt7" as const, IsRaceOn: 1, gt7: { sessionType: "time-trial" as const, driverAids: 0 } };
+  const paused = { ...live, IsRaceOn: 0, LapNumber: 9, gt7: { ...live.gt7, paused: true as const } };
+  expect(engine.shouldCheckpoint(telemetry(paused))).toBe(false);
+  await feed(engine, paused, 100, 1);
+  expect(engine.state.session).toBeNull();
+  await feed(engine, live, 110, 2);
+  const sessionKey = engine.state.session?.sessionKey;
+  const lapFrames = engine.state.lapBuffer.length;
+  await feed(engine, paused, 120, 3);
+  expect(engine.state.session?.sessionKey).toBe(sessionKey);
+  expect(engine.state.lapNumber).toBe(1);
+  expect(engine.state.lapBuffer).toHaveLength(lapFrames);
+  await feed(engine, live, 130, 4);
+  expect(engine.state.session?.sessionKey).toBe(sessionKey);
+  expect(persisted).toHaveLength(0);
+  await feed(engine, { ...live, gt7: { ...live.gt7, sessionRestarted: true } }, 140, 5);
+  expect(engine.state.session?.sessionKey).not.toBe(sessionKey);
+  expect(engine.state.lapBuffer).toHaveLength(1);
+  expect(persisted).toHaveLength(0);
+});
+
 
 describe("ordinal detector history baselines", () => {
   test("records initial fuel and tire baselines for first and new-session laps", async () => {

@@ -92,6 +92,53 @@ describe("GT7 packet foundation", () => {
     expect(gt7Parser.tryParse(timed, state, 1_034)?.gt7?.nativeLapStarted).toBeUndefined();
   });
 
+  it("ignores moving replay and menu frames, then starts fresh at the driving seat", () => {
+    const replay = makePacket(raw => {
+      raw.writeUInt16LE(0x38, 0x8e);
+      raw.writeUInt16LE(4, 0x74);
+      raw.writeInt32LE(52_828, 0x7c);
+      raw.writeInt32LE(1_230, 0x15c);
+      raw.writeFloatLE(50, 0x4c);
+      raw.writeUInt8(222, 0x91);
+    });
+    const state = gt7Parser.createParserState();
+    expect(gt7Parser.tryParse(replay, state, 1_000)).toBeNull();
+    expect(state).toEqual(gt7Parser.createParserState());
+    const drive = makePacket(raw => { raw.writeUInt16LE(0x19, 0x8e); raw.writeInt32LE(0, 0x15c); });
+    expect(gt7Parser.tryParse(drive, state, 1_017)?.gt7?.sessionRestarted).toBeUndefined();
+    gt7Parser.tryParse(drive, state, 1_034);
+    expect(state.distanceM).toBeGreaterThan(0);
+    for (let n = 0; n < 60; n++) expect(gt7Parser.tryParse(replay, state, 2_000 + n * 17)).toBeNull();
+    expect(state.lapNumber).toBeNull();
+    expect(state.distanceM).toBe(0);
+    expect(state.lapPositions).toHaveLength(0);
+    const restored = gt7Parser.restoreParserCheckpoint(null, gt7Parser.captureParserCheckpoint(state)!)!;
+    expect(gt7Parser.tryParse(drive, restored, 4_000)).toMatchObject({ IsRaceOn: 1, DistanceTraveled: 0, CurrentLap: 0, gt7: { sessionRestarted: true } });
+    expect(gt7Parser.tryParse(drive, state, 4_000)?.gt7?.sessionRestarted).toBe(true);
+    const timed = makePacket(raw => { raw.writeUInt16LE(0x19, 0x8e); raw.writeInt32LE(17, 0x15c); });
+    expect(gt7Parser.tryParse(timed, state, 4_017)?.gt7).toMatchObject({ nativeLapStarted: true });
+  });
+
+  it("keeps paused driving-seat identity and samples frozen, even through checkpoint", () => {
+    const state = gt7Parser.createParserState();
+    const drive = makePacket(raw => { raw.writeUInt16LE(0x19, 0x8e); raw.writeInt32LE(500, 0x15c); });
+    gt7Parser.tryParse(drive, state, 1_000);
+    gt7Parser.tryParse(drive, state, 1_017);
+    const before = structuredClone(state);
+    const paused = makePacket(raw => { raw.writeUInt16LE(0x1b, 0x8e); raw.writeUInt16LE(99, 0x74); raw.writeFloatLE(50, 0x4c); });
+    expect(gt7Parser.tryParse(paused, state, 1_034)).toMatchObject({ IsRaceOn: 0, LapNumber: before.lapNumber, gt7: { paused: true } });
+    expect(gt7Parser.tryParse(paused, state, 21_000)?.gt7?.paused).toBe(true);
+    expect(state.distanceM).toBe(before.distanceM);
+    expect(state.lapPositions).toEqual(before.lapPositions);
+    expect(state.lapTimerActive).toBe(before.lapTimerActive);
+    const restored = gt7Parser.restoreParserCheckpoint(null, gt7Parser.captureParserCheckpoint(state)!)!;
+    const resumed = gt7Parser.tryParse(drive, restored, 21_017);
+    expect(resumed).toMatchObject({ IsRaceOn: 1, LapNumber: before.lapNumber, DistanceTraveled: before.distanceM });
+    expect(resumed?.gt7?.sessionRestarted).toBeUndefined();
+    expect(resumed?.gt7?.paused).toBeUndefined();
+    expect(gt7Parser.tryParse(paused, gt7Parser.createParserState(), 1_000)).toBeNull();
+  });
+
   it("projects the quaternion's local nose onto the world heading", () => {
     const state = gt7Parser.createParserState();
     const north = makePacket(raw => {

@@ -11,6 +11,7 @@ export interface SessionSnapshot {
 
 export type SessionBoundaryReason =
   | "no-session"
+  | "source-restarted"
   | "session-uid-changed"
   | "lap-number-reset"
   | "distance-reset"
@@ -28,6 +29,7 @@ export function detectSessionBoundary(
   policy?: LapLifecyclePolicy | null,
 ): SessionBoundaryReason | null {
   if (!session) return "no-session";
+  if (packet.gameId === "gt7" && packet.gt7?.sessionRestarted) return "source-restarted";
   const endsSession = (reason: SessionBoundaryReason) => !policy?.continuesSession?.(reason, session, packet);
   if (packet.sessionUID && session.sessionUID && packet.sessionUID !== session.sessionUID) {
     if (endsSession("session-uid-changed")) return "session-uid-changed";

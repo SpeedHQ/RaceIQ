@@ -1043,6 +1043,11 @@ export class LiveTelemetryPipeline {
 
   private async _processPacket(packet: TelemetryPacket, source: PacketSourceReference | undefined, frameTimeMs?: number): Promise<void> {
     applyFrameTime(packet, frameTimeMs);
+    // Keep the live session alive through pause without feeding paused telemetry into coaching or lap ownership.
+    if (packet.gameId === "gt7" && packet.IsRaceOn === 0) {
+      if (this._lapDetectorGameId === "gt7" && packet.gt7?.paused) await this._lapDetector?.feed(packet);
+      return;
+    }
     if (this._lapDetector && this._lapDetectorGameId !== packet.gameId) {
       this._observeSourceTail();
       await this._lapDetector.finalizeCurrentSession?.();

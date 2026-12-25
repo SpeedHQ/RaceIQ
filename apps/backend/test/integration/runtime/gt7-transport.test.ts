@@ -6,6 +6,7 @@ import { resetParserState } from "@raceiq/backend-core/games/packet-dispatch";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
 import { UdpListener } from "../../../src/runtime/udp-listener";
+import { NO_UDP_COUNTERS, type UdpSource, type UdpCounters } from "../../../src/runtime/udp-receiver";
 
 function bind(socket: Socket, port: number): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -116,3 +117,39 @@ for (const mode of ["relay", "direct"] as const) {
     }
   }, 10000);
 }
+
+
+test("GT7 replay traffic disconnects the driving seat even while UDP remains busy", async () => {
+  initGameAdapters(true);
+  initServerGameAdapters(true);
+  const changes: (string | null)[] = [];
+  let counters: UdpCounters = { ...NO_UDP_COUNTERS, readAtMs: 1000 };
+  const source: UdpSource = {
+    get counters() { return counters; },
+    start: async () => 5301,
+    stop: async () => {},
+    gameChanged: gameId => { changes.push(gameId); },
+  };
+  const listener = new UdpListener();
+  listener.useSource(source);
+  try {
+    await listener.start(0, "127.0.0.1");
+    counters = { ...counters, gameId: "gt7", readAtMs: 2000, totalPackets: 60, acceptedPackets: 60 };
+    await Bun.sleep(1100);
+    expect(listener.receiving).toBe(true);
+    expect(changes).toEqual(["gt7"]);
+    // One second of paused, accepted frames does not disconnect.
+    counters = { ...counters, readAtMs: 3000, totalPackets: 120, acceptedPackets: 120 };
+    await Bun.sleep(1100);
+    expect(listener.receiving).toBe(true);
+    expect(changes).toEqual(["gt7"]);
+    // Replay still sends raw datagrams, but none are accepted for driving.
+    counters = { ...counters, readAtMs: 4000, totalPackets: 180 };
+    await Bun.sleep(1100);
+    expect(listener.packetsPerSec).toBe(60);
+    expect(listener.receiving).toBe(false);
+    expect(changes).toEqual(["gt7", null]);
+  } finally {
+    await listener.stop();
+  }
+}, 10000);

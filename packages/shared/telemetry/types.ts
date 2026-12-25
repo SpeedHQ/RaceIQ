@@ -8,6 +8,10 @@ export interface GT7ExtendedData {
   sessionType: "race" | "time-trial";
   /** First active Format C packet with a positive native lap timer. */
   nativeLapStarted?: true;
+  /** Driving seat retained while the game is paused; not a recorded driving sample. */
+  paused?: true;
+  /** First driving frame after replay/menu/loading ended the prior driving seat. */
+  sessionRestarted?: true;
   /** GT7 suggested gear; undefined when the packet has no suggestion. */
   suggestedGear?: number;
   /** GT7 car category, available in packet format C. */
