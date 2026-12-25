@@ -5,16 +5,17 @@ Everything needed to render both videos is in this folder. Output goes to the gi
 ## Render
 
 ```bash
-bash assets/marketing/promo/render.sh
+node assets/marketing/promo/render.mjs
 ```
 
-Needs `ffmpeg`, `uv` and `npx`. On Windows, run it in Git Bash. Writes `raceiq-promo.mp4` (Heart on Red) and `raceiq-promo-redline.mp4`, each with a `-1080p` and a `-3mb` copy.
+Needs `ffmpeg` and Node 22.15 or newer. Works on macOS and Windows. Writes `raceiq-promo.mp4` (Heart on Red) and `raceiq-promo-redline.mp4`, each with a `-1080p` and a `-3mb` copy.
 
 | Path | Contents |
 | --- | --- |
 | `STORYBOARD.md` | Scenes, times and captions. Change this first |
-| `build.py` | Timeline, cuts, captions and camera moves |
-| `mix.py` | Music and voice mix |
+| `cut.mjs` | Shots, times, captions and camera moves. Edit this to change the cut |
+| `build.mjs` | Encodes the shots and writes the page |
+| `mix.mjs` | Music and voice mix |
 | `clips/` | Recorded app footage |
 | `music/`, `voices/` | Songs, Redline's separated vocals, spoken lines |
 | `art/`, `static/` | Illustrations, font, animation library |
@@ -23,7 +24,7 @@ Needs `ffmpeg`, `uv` and `npx`. On Windows, run it in Git Bash. Writes `raceiq-p
 ## Film a clip again
 
 ```bash
-bash assets/marketing/promo/record/start.sh
+node assets/marketing/promo/record/start.mjs
 node assets/marketing/promo/record/replay3d.mjs full h7
 ```
 

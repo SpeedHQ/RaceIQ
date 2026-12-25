@@ -8,8 +8,6 @@ test/artifacts/sessions/*.bin.gz.part* -text
 test/artifacts/sessions/**/*.bin.gz.part* -text
 *.riqdump.gz -text
 *.riqdump.gz.part* -text
-/assets/marketing/promo/**/*.sh text eol=lf
-/assets/marketing/promo/**/*.py text eol=lf
 /assets/marketing/promo/**/*.mjs text eol=lf
 /assets/marketing/promo/**/*.html text eol=lf
 /assets/marketing/promo/**/*.js text eol=lf

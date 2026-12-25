@@ -2,7 +2,7 @@
 
 1920×1080, 30 fps, 1:48. Shots and cuts follow this file. Change the file first, then the video.
 
-> **Status: planned, not built.** `build.py`, `mix.py` and `clips/` still render the previous cut. See [Work to do](#work-to-do).
+> **Status: planned, not built.** `cut.mjs` and `clips/` still render the previous cut. See [Work to do](#work-to-do).
 
 ## Story
 
@@ -84,8 +84,8 @@ Times sit on the 0.51 s beat.
 
    Six cars cannot fill every shot once, so repeats must use a clearly different angle.
 3. **Film again:** voice chat with a replay angle unlike the insights shot, and home, tracks and pace as one run of clicks.
-4. **Move the scenes** in `build.py` to the times above and change the captions.
-5. **Move the voices** in `mix.py`: driver 36.37, answer 39.25, caution 59.59. Move the ducking windows with them.
+4. **Move the scenes** in `cut.mjs` to the times above and change the captions.
+5. **Move the voices** in `cut.mjs`: driver 36.37, answer 39.25, caution 59.59. The ducking follows them; move `VOCALS_OUT` too.
 6. **Measure the kicks again** for the compare cuts. Compare now starts at 25.50, so the old cut times are wrong in both songs.
 7. **Remove the 0.1 s of near-black** at the start of the track outlines.
 
