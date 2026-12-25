@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useMessages, usePanelLayout } from "./host";
-import type { ReplayPanelLayout } from "@raceiq/lap-replay-contracts";
+import type { ReplayPanelLayout } from "@raceiq/shared/platform/runtime/display-settings";
 
 const DEFAULT_WIDTH = 310;
 const MIN_WIDTH = 270;

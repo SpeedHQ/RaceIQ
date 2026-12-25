@@ -1007,7 +1007,6 @@
         "@raceiq/game-catalogs": "workspace:*",
         "@raceiq/game-lmu-metadata": "workspace:*",
         "@raceiq/game-sdk": "workspace:*",
-        "@raceiq/lap-replay-contracts": "workspace:*",
         "@raceiq/race-strategy": "workspace:*",
         "@raceiq/runtime-config": "workspace:*",
         "@raceiq/shared": "workspace:*",

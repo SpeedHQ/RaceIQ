@@ -9,7 +9,7 @@ import { isLiveSocketAdvertisementMessageV1, type LiveSocketAttachmentMessageV1 
 import { createLiveSocketClient, isSupersededFrame, type LiveSocketClient } from "./live-socket";
 import { handleWebSocketMessage } from "../lib/websocket-messages";
 import { isLiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
-import type { VersionInfo } from "@raceiq/settings/contracts";
+import type { VersionInfo } from "@raceiq/shared/platform/runtime/version-info";
 import type { ServerStatus } from "../stores/telemetry";
 import { telemetryStore } from "../stores/telemetry";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";

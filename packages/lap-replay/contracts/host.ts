@@ -7,7 +7,8 @@ import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import type { CarModelEnrichment } from "@raceiq/scene-3d/model-types";
 import type { TrackBoundaries, Point } from "@raceiq/tracks-catalogue/contracts";
 import type { LapRacingLineComparison, PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
-import type { OpponentLapReference, OpponentSemanticLapTelemetry, ReplayMessages, ReplayPanelLayout, SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
+import type { OpponentLapReference, OpponentSemanticLapTelemetry, ReplayMessages, SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
+import type { ReplayPanelLayout } from "@raceiq/shared/platform/runtime/display-settings";
 type OpponentReference = Extract<OpponentLapReference, { kind: "opponent" }>;
 
 export type TrackMapBoundaries = TrackBoundaries & { centerLine: Point[]; raceLine?: Point[] | null; generatedRaceLine?: Point[] | null; raceLineSource?: "game" | "generated" | null; additionalSections?: { leftEdge: Point[]; rightEdge: Point[] }[]; vertexHeightsM?: number[] | null };
