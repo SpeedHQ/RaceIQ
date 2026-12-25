@@ -11,6 +11,8 @@ import { isSessionSourceMutationActive } from "@raceiq/backend-core/session-capt
 let worker: Worker | null = null;
 let ready: Promise<void> | null = null;
 let workerExit: Promise<void> | null = null;
+/** Set while boot has yet to start the worker; HTTP requests can arrive before that. */
+let startup: PromiseWithResolvers<void> | null = null;
 let stopping = false;
 let available=false;
 let stopPromise: Promise<void> | null = null;
@@ -24,6 +26,7 @@ function rejectPending(): void {
 }
 function request<K extends WorkerMethod>(method: K, ...args: Parameters<OnlineWorkerPort[K]>): ReturnType<OnlineWorkerPort[K]> {
   const result = (async () => {
+    await startup?.promise;
     if (!worker || !ready || (stopping && method !== "stop")) throw new OnlineWorkerUnavailable();
     await ready;
     const active = worker;
@@ -73,8 +76,13 @@ const port: OnlineWorkerPort = {
 /** Returns only a typed proxy; never opens a main-thread Online store or service. */
 export function getOnlineService(): OnlineWorkerPort { return port; }
 
+/** Makes requests wait for `startOnlineWorker` instead of failing while boot is still running. */
+export function expectOnlineWorker(): void { startup ??= Promise.withResolvers<void>(); }
+function endStartup(): void { startup?.resolve(); startup = null; }
+
 /** Call only after the main application migration/recovery boundary has completed. */
 export async function startOnlineWorker(nativeBindings:NativeBindingHostControl): Promise<{ stop(): Promise<void> }> {
+  endStartup();
   const platform=resolveOnlinePlatform();
   if (worker) { await ready; if(!available)throw new OnlineWorkerUnavailable(); return { stop: stopOnlineWorker }; }
   stopping = false;
@@ -163,6 +171,7 @@ export async function startOnlineWorker(nativeBindings:NativeBindingHostControl)
   }
 }
 export function stopOnlineWorker(): Promise<void> {
+  endStartup();
   if (stopPromise) return stopPromise;
   const wasAvailable = available;
   stopping=true;available=false;

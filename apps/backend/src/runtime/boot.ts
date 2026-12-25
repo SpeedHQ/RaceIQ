@@ -38,7 +38,7 @@ import { installShutdown } from "./shutdown";
 import { handleOverlayHostMessage, startOverlayHostChannel } from "@raceiq/overlays/server";
 import { applyDesktopWindowHostMessage } from "@raceiq/runtime-config/platform/desktop-window";
 import { startStartupWorker, type StartupWorkerHandle } from "./startup-worker";
-import { getOnlineService, startOnlineWorker, wakeOnlineWorker } from "../integrations/online";
+import { expectOnlineWorker, getOnlineService, startOnlineWorker, wakeOnlineWorker } from "../integrations/online";
 import { nativeBindingCandidateHost, startMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { OnlineTestPlatformError } from "../integrations/online-test-platform";
 import { startMaintenanceJobs, startSyncAndSplitJobs } from "./startup-jobs";
@@ -181,6 +181,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   }
 
   if (!dumpMode) await startSyncAndSplitJobs();
+  expectOnlineWorker();
   const httpServer = startHttpServer({
     app,
     port: httpPort,

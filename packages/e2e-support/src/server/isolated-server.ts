@@ -88,7 +88,8 @@ export class IsolatedServer {
     if (code !== 0) throw new Error(`Access initialization failed: ${this.logs.join("")}`);
   }
   private async startBackend(): Promise<void> {
-    const env = { ...this.env(), NODE_ENV: "production", RACEIQ_APP_ROOT: this.root };
+    // The compiled build has production inlined; its Online worker accepts the loopback platform only under "test".
+    const env = { ...this.env(), ...(this.options.sourceEntry ? { NODE_ENV: "production" } : {}), RACEIQ_APP_ROOT: this.root };
     this.backendLogStart = this.logs.length;
     this.backend = this.options.sourceEntry ? this.launch([this.options.sourceEntry], this.root, env) : await this.launchBinary(env);
     // The API refuses every call until the password question is answered; the page itself loads.
