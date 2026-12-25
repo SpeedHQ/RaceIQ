@@ -46,6 +46,7 @@ const camApply = `;globalThis.__camApply = (rt, side) => {
   };
   const aims = K.map(k => pt(k, "a", "fa")), offs = K.map((k, n) => pt(k, "p", "fp").map((v, j) => v - aims[n][j])), size = offs.map(o => Math.hypot(...o));
   const aim = [0, 1, 2].map(j => curve(aims.map(a => a[j]))), way3 = [0, 1, 2].map(j => curve(offs.map((o, n) => o[j] / size[n]))), reach = Math.exp(curve(size.map(Math.log))) / Math.hypot(...way3), pos = aim.map((v, j) => v + way3[j] * reach);
+  rt.__reach = reach;
   rt.__camSaved = [rt.camera.position.clone(), rt.camera.fov];
   rt.camera.position.set(...pos); const far = Math.hypot(...pos.map((v, j) => v - aim[j])), lens = k => k.hold ? Math.max(3, Math.min(75, 2 * Math.atan(k.hold / 2 / far) * 180 / Math.PI)) : k.fov ?? 45; rt.camera.fov = curve(K.map(lens)); rt.camera.updateProjectionMatrix(); rt.camera.up.copy((K[0].fp === "b") ? up : up.clone().set(0, 1, 0)); rt.camera.lookAt(...aim); rt.camera.up.set(0, 1, 0); rt.camera.rotateZ(curve(K.map(k => k.roll ?? 0)) * Math.PI / 180);
   rt.camera.updateMatrixWorld(); rt.dirty = true;
@@ -66,8 +67,9 @@ const camApply = `;globalThis.__camApply = (rt, side) => {
   }
 };\n`;
 export const camPatch = text => {
-  const restore = /const nativeEvo = this\.evoScene\?\.roadVisible === true;/, before = /this\.camera\.updateMatrixWorld\(\);(\s*)if \(this\.dirty\)/;
-  if (!restore.test(text) || !before.test(text)) throw new Error("scene code changed: camera patch no longer fits");
+  const restore = /const nativeEvo = this\.evoScene\?\.roadVisible === true;/, lift = /(INPUT_LIFT_PER_CAMERA_METRE \* )this\.sphericalScratch\.radius/, before = /this\.camera\.updateMatrixWorld\(\);(\s*)if \(this\.dirty\)/;
+  if (!restore.test(text) || !before.test(text) || !lift.test(text)) throw new Error("scene code changed: camera patch no longer fits");
   return camApply + text.replace(restore, m => `if (this.__camSaved) { this.camera.position.copy(this.__camSaved[0]); this.camera.fov = this.__camSaved[1]; this.camera.updateProjectionMatrix(); this.__camSaved = null; } ${m}`)
+    .replace(lift, "$1(self.__cam && this.__reach || this.sphericalScratch.radius)")
     .replace(before, (_, gap) => `this.camera.updateMatrixWorld();${gap}if (self.__cam && headingPose) globalThis.__camApply(this, headingPose);${gap}if (this.dirty)`);
 };
