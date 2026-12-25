@@ -254,16 +254,11 @@ test("Race Engineer settings report the speech engine and keep the chosen callou
   await isolateSettings(page, { radioSpotterEnabled: true, radioRaceEngineerEnabled: true, pocketTtsPath: "" });
   // Callout languages are selectable only once their voice pack is installed; CI has none downloaded.
   await page.route("**/api/live-engineer/voice-packs", async (route) => {
-    try {
-      const response = await route.fetch();
-      const collection = await response.json() as { packs: Array<{ language: string; requiredVersion: string; installedVersion: string | null }> };
-      const template = collection.packs[0]!;
-      const packs = LIVE_ENGINEER_CALLOUT_LANGUAGES.map((language) => ({ ...(collection.packs.find((pack) => pack.language === language) ?? template), language, installedVersion: template.requiredVersion }));
-      await route.fulfill({ response, json: { ...collection, packs } });
-    } catch (error) {
-      // A refetch can still be in flight when the test closes the page.
-      if (!page.isClosed()) throw error;
-    }
+    const response = await route.fetch();
+    const collection = await response.json() as { packs: Array<{ language: string; requiredVersion: string; installedVersion: string | null }> };
+    const template = collection.packs[0]!;
+    const packs = LIVE_ENGINEER_CALLOUT_LANGUAGES.map((language) => ({ ...(collection.packs.find((pack) => pack.language === language) ?? template), language, installedVersion: template.requiredVersion }));
+    await route.fulfill({ response, json: { ...collection, packs } });
   });
   await page.route("**/api/live-engineer/tts", (route) => route.fulfill({ json: { state: "unavailable", reason: "executable-missing", detail: "pocket-tts not found on PATH" } }));
   const openLanguageSettings = async () => {
@@ -285,4 +280,6 @@ test("Race Engineer settings report the speech engine and keep the chosen callou
   await openLanguageSettings();
   await expect(calloutLanguage).toHaveValue("Deutsch");
   expect(browserErrors.errors).toEqual([]);
+  // A refetch can still be in flight; its handler must finish before the page closes.
+  await page.unrouteAll({ behavior: "wait" });
 });
