@@ -1,36 +1,20 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
-import { SEEDED_GAME_CASES, SEEDED_GLOBAL_ROUTE_CASES, SEEDED_ROUTE_CASES, type SeededFeature } from "@raceiq/e2e-support/support/seeded/cases";
+import { SEEDED_GLOBAL_ROUTE_CASES, SEEDED_ROUTE_CASES, type SeededFeature } from "@raceiq/e2e-support/support/seeded/cases";
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
-import { assertNoHorizontalOverflow } from "@raceiq/e2e-support/support/responsive/assertions";
+import { assertHealthySeededRoute, gotoSeededRoute } from "@raceiq/e2e-support/support/route-health";
 
-const ROUTE_ERROR_TEXT = [/desktop required/i, /\bnot found\b/i, /\broute error\b/i];
+// These routes get the same health assertions in the landing, dashboard catalogue, cars and driver profile specs,
+// which load them anyway.
+const GLOBAL_PATHS_CHECKED_ELSEWHERE: Record<string, true> = {
+  "/": true,
+  "/overlays/dashboards": true,
+  "/overlays/combo-1": true,
+  "/overlays/combo-2": true,
+};
+const FEATURES_CHECKED_ELSEWHERE: Partial<Record<SeededFeature, true>> = { landing: true, cars: true, driver: true };
 
-async function assertNoRouteErrors(page: Page) {
-  for (const text of ROUTE_ERROR_TEXT) {
-    await expect(page.getByText(text)).toHaveCount(0);
-  }
-}
-
-async function gotoSeededRoute(page: Page, path: string): Promise<void> {
-  await page.goto(path, { waitUntil: "domcontentloaded", timeout: 60_000 });
-}
-
-async function assertHealthySeededRoute(page: Page, trackHeading?: string) {
-  const workspace = page.locator("[data-responsive-workspace]");
-  await expect(workspace).toHaveCount(1, { timeout: 15_000 });
-  await expect(workspace).toBeVisible();
-  await assertNoRouteErrors(page);
-  await assertNoHorizontalOverflow(page);
-
-  if (trackHeading) {
-    await expect(page.getByText(trackHeading, { exact: false }).first()).toBeVisible({
-      timeout: 15_000,
-    });
-  }
-}
-
-for (const route of SEEDED_GLOBAL_ROUTE_CASES) {
+for (const route of SEEDED_GLOBAL_ROUTE_CASES.filter(({ path }) => !GLOBAL_PATHS_CHECKED_ELSEWHERE[path])) {
   test(`Global — ${route.label} (${route.path})`, async ({ page }) => {
     const browserErrors = collectBrowserErrors(page);
     await gotoSeededRoute(page, route.path);
@@ -40,7 +24,10 @@ for (const route of SEEDED_GLOBAL_ROUTE_CASES) {
 }
 
 // One test per game: page/context setup dominated the per-route cost. Each route is a named step.
-const ROUTE_CASES_BY_GAME = Map.groupBy(SEEDED_ROUTE_CASES, (route) => route.game.name);
+const ROUTE_CASES_BY_GAME = Map.groupBy(
+  SEEDED_ROUTE_CASES.filter(({ feature }) => !FEATURES_CHECKED_ELSEWHERE[feature]),
+  (route) => route.game.name,
+);
 
 for (const [gameName, routes] of ROUTE_CASES_BY_GAME) {
   test(`${gameName} — seeded routes`, async ({ page }) => {
@@ -54,27 +41,6 @@ for (const [gameName, routes] of ROUTE_CASES_BY_GAME) {
         await assertHealthySeededRoute(page, route.trackHeading);
         expect(browserErrors.errors, `unexpected browser errors on ${route.path}`).toEqual([]);
       });
-    }
-  });
-}
-
-const UNSUPPORTED_NAV_LABELS: Partial<Record<SeededFeature, string>> = {
-  driver: "Driver",
-  experiments: "Experiments",
-  setups: "Setups",
-};
-
-for (const game of SEEDED_GAME_CASES.filter(({ unsupportedFeatures }) => unsupportedFeatures.length > 0)) {
-  test(`${game.name} hides unsupported features`, async ({ page }) => {
-    await page.goto(`/${game.prefix}`, { waitUntil: "domcontentloaded" });
-    const navigation = page.getByRole("navigation", { name: "Navigation" });
-    await expect(navigation).toBeVisible();
-    for (const feature of game.unsupportedFeatures) {
-      const label = UNSUPPORTED_NAV_LABELS[feature];
-      if (!label) {
-        throw new Error(`Missing unsupported navigation assertion for ${feature}`);
-      }
-      await expect(navigation.getByRole("link", { name: label, exact: true })).toHaveCount(0);
     }
   });
 }

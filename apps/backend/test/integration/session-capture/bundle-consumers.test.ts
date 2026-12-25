@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { eq } from "drizzle-orm";
@@ -23,10 +23,10 @@ import { lapWorkerJobs } from "@raceiq/lap-replay/server/lap-worker-jobs";
 import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import { lapRoutes } from "../../../src/routes/laps/index";
 import { getRecordingFixture } from "@raceiq/test-support/recordings/fixtures";
-import { runSessionCaptureSplitQueueOnce } from "../../../src/session-capture/split-manager";
+import { runSessionCaptureSplitQueueOnce } from "@raceiq/backend-core/session-capture/split-manager";
 import { buildLapsZip, importLapsZip } from "../../../src/laps/archive";
 import { importSessionFrames } from "@raceiq/backend-core/session-capture/import-pipeline";
-import { SESSION_SEGMENT_BOUNDARY } from "@raceiq/capture-formats/session/framing";
+import { SESSION_SEGMENT_BOUNDARY, type SessionImportFrame } from "@raceiq/capture-formats/session/framing";
 import { queryLapTelemetryBySemanticId } from "@raceiq/backend-core/telemetry/replay";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
 initServerGameAdapters();
@@ -36,6 +36,9 @@ registerDriverProfileLapNotifier(notifyDriverProfileLap);
 const root = await mkdtemp(join(tmpdir(), "raceiq-bundle-consumers-"));
 const sessionIds: number[] = [];
 const sparseFixtureCleanups: Array<() => void> = [];
+let sparseF1Conversion: Promise<string> | undefined;
+let sparseF1Copies = 0;
+const ROLLBACK_SEGMENT_FRAMES = 5_000;
 afterAll(async () => {
   for (const id of sessionIds) await db.delete(sessions).where(eq(sessions.id, id)).run();
   await rm(root, { recursive: true, force: true });
@@ -71,12 +74,19 @@ function sourceRecordBytes(capture: Buffer, offset: number): Buffer {
 function encodeFrameRecord(frame: Buffer, frameTimeMs?: number): Buffer {
   return Buffer.concat([encodeFrameLength(frame.length, frameTimeMs), frame]);
 }
-async function makeSparseF1Fixture(): Promise<string> {
+async function convertSparseF1Fixture(): Promise<string> {
   const fixture = getRecordingFixture("f1-2025-2026-04-09T21-34-10-190Z.bin.gz");
   if (!fixture) throw new Error("Required F1 recording fixture is missing");
   const converted = await convertSeedFramesToSparse("f1-2025", iterateSessionFrames(gunzipSync(await readFile(fixture))));
   sparseFixtureCleanups.push(converted.cleanup);
   return converted.path;
+}
+
+async function makeSparseF1Fixture(): Promise<string> {
+  const converted = await (sparseF1Conversion ??= convertSparseF1Fixture());
+  const copy = join(root, `sparse-f1-${++sparseF1Copies}.bin`);
+  await copyFile(converted, copy);
+  return copy;
 }
 
 test("direct replay reads owned bundle frames and binary export returns lap artifact; legacy rows still replay", async () => {
@@ -157,17 +167,26 @@ test("failed segmented import rolls back sessions, captures, and split jobs", as
   const frames: Buffer[] = [];
   for await (const record of iterateSessionCaptureFrames({
     rawFile: sparseFixture, source: null, gameId: "f1-2025", carId: "41", trackId: "19",
-  })) frames.push(record.frame);
+  })) {
+    frames.push(record.frame);
+    if (frames.length === ROLLBACK_SEGMENT_FRAMES) break;
+  }
   const beforeSessions = new Set((await db.select({ id: sessions.id }).from(sessions).all()).map(({ id }) => id));
   const beforeJobs = new Set((await db.select({ sessionId: sessionCaptureSplitJobs.sessionId })
     .from(sessionCaptureSplitJobs).all()).map(({ sessionId }) => sessionId));
-  await expect(importSessionFrames([
-    ...frames,
-    SESSION_SEGMENT_BOUNDARY,
-    ...frames,
-    SESSION_SEGMENT_BOUNDARY,
-    { kind: "parser-bootstrap", gameId: "acc", formatVersion: PARSER_BOOTSTRAP_VERSION, payload: Buffer.alloc(0) },
-  ], "f1-2025")).rejects.toThrow("Parser bootstrap does not match imported game");
+  let sessionsAtFailure = 0;
+  async function* framesEndingInForeignBootstrap(): AsyncGenerator<SessionImportFrame> {
+    yield* frames;
+    yield SESSION_SEGMENT_BOUNDARY;
+    yield* frames;
+    yield SESSION_SEGMENT_BOUNDARY;
+    const current = await db.select({ id: sessions.id }).from(sessions).all();
+    sessionsAtFailure = current.filter(({ id }) => !beforeSessions.has(id)).length;
+    yield { kind: "parser-bootstrap", gameId: "acc", formatVersion: PARSER_BOOTSTRAP_VERSION, payload: Buffer.alloc(0) };
+  }
+  await expect(importSessionFrames(framesEndingInForeignBootstrap(), "f1-2025"))
+    .rejects.toThrow("Parser bootstrap does not match imported game");
+  expect(sessionsAtFailure).toBeGreaterThan(0);
   const afterSessions = await db.select({ id: sessions.id, rawFile: sessions.rawFile })
     .from(sessions).all();
   const added = afterSessions.filter(({ id }) => !beforeSessions.has(id));

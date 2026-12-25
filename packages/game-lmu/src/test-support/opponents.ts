@@ -41,12 +41,14 @@ interface LmuOpponentCaptureOptions {
   opponentMode?: OpponentMode;
   timingOnlyOpponent?: boolean;
   raceLineBoundaryFixture?: boolean;
+  durationSeconds?: number;
   playerEnergy?: { batteryChargeFraction: number; stateOfCharge: number; virtualEnergy: number };
 }
 
 interface ResolvedOptions {
   identity: string;
   rate: number;
+  durationSeconds: number;
   opponentCount: number;
   opponentMode: OpponentMode;
   timingOnlyOpponent: boolean;
@@ -87,6 +89,7 @@ function resolveOptions(options: LmuOpponentCaptureOptions): ResolvedOptions {
   return {
     identity: options.identity ?? "default",
     rate,
+    durationSeconds: options.durationSeconds ?? 39,
     opponentCount: resolveOpponentCount(options),
     opponentMode: options.opponentMode ?? "telemetry",
     timingOnlyOpponent: Boolean(options.timingOnlyOpponent),
@@ -234,7 +237,7 @@ function buildLmuOpponentCapture(options: LmuOpponentCaptureOptions): Buffer {
   const parts = [encodeMetaFrame(), encodeSparseCaptureFormatFrame()];
   let offset = parts.reduce((total, part) => total + part.length, 0);
   let scoringElapsed = 100;
-  for (let index = 0; index <= 39 * resolved.rate; index++) {
+  for (let index = 0; index <= resolved.durationSeconds * resolved.rate; index++) {
     if (resolved.raceLineBoundaryFixture && isDroppedFrame(index)) continue;
     const elapsed = 100 + index / resolved.rate;
     const timestamp = frameTimestamp(resolved, index);

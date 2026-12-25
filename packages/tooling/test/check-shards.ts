@@ -55,12 +55,14 @@ export function unownedTests(root: string, files: string[]): string[] {
   return files.filter((file) => /\.test\.tsx?$/.test(file) && !testRoots.some((testRoot) => file.startsWith(`${testRoot}/`)));
 }
 
-/** CI runs a suite through the package's `test:<suite>` script, so tests without it never run there. */
-export function missingSuiteScripts(root: string): string[] {
+/** CI runs a suite through the package's `test:<suite>` script: tests without it never run, and a script without tests fails. */
+export function suiteScriptErrors(root: string): string[] {
   return discoverTestOwners(root).flatMap((owner) => {
     const { scripts = {} } = JSON.parse(readFileSync(resolve(root, owner.root, "package.json"), "utf8")) as { scripts?: Record<string, string> };
-    return SUITES.filter((suite) => !scripts[`test:${suite}`] && hasSuite(root, owner, suite))
-      .map((suite) => `${owner.name}: has ${suite} tests but no "test:${suite}" script in ${owner.root}/package.json`);
+    return SUITES.filter((suite) => Boolean(scripts[`test:${suite}`]) !== hasSuite(root, owner, suite))
+      .map((suite) => scripts[`test:${suite}`]
+        ? `${owner.name}: has a "test:${suite}" script but no ${suite} tests; remove it from ${owner.root}/package.json`
+        : `${owner.name}: has ${suite} tests but no "test:${suite}" script in ${owner.root}/package.json`);
   });
 }
 
@@ -80,8 +82,8 @@ if (import.meta.main) {
     const coverage = assertEveryTestHasSuite(root);
     const unitErrors = unitRuleErrors(root);
     if (unitErrors.length > 0) throw new Error(`Unit tests that break the unit rules:\n${unitErrors.map((line) => `- ${line}`).join("\n")}`);
-    const unscripted = missingSuiteScripts(root);
-    if (unscripted.length > 0) throw new Error(`Tests that CI never runs:\n${unscripted.map((line) => `- ${line}`).join("\n")}`);
+    const scriptErrors = suiteScriptErrors(root);
+    if (scriptErrors.length > 0) throw new Error(`Suite scripts that do not match the tests:\n${scriptErrors.map((line) => `- ${line}`).join("\n")}`);
     console.log(
       `All ${coverage.testCount} ordinary tests are assigned exactly once ` +
         `(${SUITES.map((suite) => `${coverage.suiteCounts[suite]} ${suite}`).join(", ")}).`,

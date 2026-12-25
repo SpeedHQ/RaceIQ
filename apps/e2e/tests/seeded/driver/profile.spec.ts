@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { assertHealthySeededRoute } from "@raceiq/e2e-support/support/route-health";
 import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
 
 import { card, expectTraits, settledOverview } from "./helpers";
@@ -14,6 +15,7 @@ for (const game of SEEDED_GAME_CASES.filter(({ supportedFeatures }) => supported
 
     await page.goto(`/${game.prefix}/driver`, { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("heading", { name: "Driver Profile" })).toBeVisible();
+    await assertHealthySeededRoute(page);
 
     const career = page.getByRole("region", { name: "Career record" });
     const total = (label: string) => career.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) }).locator("dd");

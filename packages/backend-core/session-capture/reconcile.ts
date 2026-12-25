@@ -2,7 +2,7 @@ import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { selectStaleSessionRows } from "../db/session-queries";
 import { logger } from "../runtime/logger";
-import { SessionRawFileMissingError, reprocessSession } from "./reprocess";
+import { RecordingIncompleteError, SessionRawFileMissingError, reprocessSession } from "./reprocess";
 import type { ReprocessResult } from "./reprocess";
 import { isSessionCaptureLive } from "./reprocess-stale";
 
@@ -82,7 +82,7 @@ function recordReplayFailure(id: number, lapDetectorVersion: string | null, erro
   const message = error instanceof Error ? error.message : String(error);
   result.errors.push({ sessionId: id, message });
   // Sessions that already hold detected laps stay usable, so an unreplayable capture must not block startup.
-  if (lapDetectorVersion !== null) {
+  if (lapDetectorVersion !== null || error instanceof RecordingIncompleteError) {
     result.unavailable++;
     console.warn(`[SessionRepair] Session ${id} keeps its previous data: ${message}`);
   } else if (error instanceof SessionRawFileMissingError) {

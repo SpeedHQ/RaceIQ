@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 
 interface ApiRequestOptions {
@@ -34,4 +35,18 @@ export async function apiRequest(apiURL: string, path: string, options: ApiReque
     signal: AbortSignal.timeout(timeoutMs),
   });
   return { ok: response.ok, status: response.status, text: await response.text() };
+}
+
+export async function eventually<T>(read: () => T | Promise<T>, check: (value: T) => void, timeoutMs = 15_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = await read();
+    try {
+      check(value);
+      return;
+    } catch (error) {
+      if (Date.now() >= deadline) throw error;
+    }
+    await delay(100);
+  }
 }

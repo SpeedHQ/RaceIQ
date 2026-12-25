@@ -12,7 +12,7 @@ import { registerActiveSessionQuery } from "@raceiq/backend-core/session-capture
 import { encodeFrameLength, encodeMetaFrame, encodeSparseCaptureFormatFrame } from "@raceiq/capture-formats/session/framing";
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { initServerGameAdapters } from "../../../src/games/init";
-import { runSessionCaptureSplitQueueOnce } from "../../../src/session-capture/split-manager";
+import { runSessionCaptureSplitQueueOnce } from "@raceiq/backend-core/session-capture/split-manager";
 
 initServerGameAdapters();
 
