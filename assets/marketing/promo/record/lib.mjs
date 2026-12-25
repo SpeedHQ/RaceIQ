@@ -38,6 +38,13 @@ const camApply = `;globalThis.__camApply = (rt, side) => {
   rt.__camSaved = [rt.camera.position.clone(), rt.camera.fov];
   rt.camera.position.set(...pos); const far = Math.hypot(...pos.map((v, j) => v - aim[j])), lens = k => k.hold ? Math.max(3, Math.min(75, 2 * Math.atan(k.hold / 2 / far) * 180 / Math.PI)) : k.fov ?? 45; rt.camera.fov = mix(lens(A), lens(B)); rt.camera.updateProjectionMatrix(); rt.camera.lookAt(...aim); rt.camera.rotateZ(mix(A.roll ?? 0, B.roll ?? 0) * Math.PI / 180);
   rt.camera.updateMatrixWorld(); rt.dirty = true;
+  self.__tape = null;
+  if (C.tape && rt.groups[1].visible) {
+    const [a, b] = [0, 1].map(i => { const q = rt.groups[i].position; return [q.x, q.y - rt.carLift(i), q.z]; }), d = Math.hypot(a[0] - b[0], a[2] - b[2]), dir = [(a[0] - b[0]) / d, (a[2] - b[2]) / d];
+    const near = Math.sign((pos[0] - b[0]) * -dir[1] + (pos[2] - b[2]) * dir[0]), v = rt.camera.position.clone();
+    const at = (m, off) => { v.set(b[0] + dir[0] * m - dir[1] * near * off, b[1] + (a[1] - b[1]) * m / d + 0.03, b[2] + dir[1] * m + dir[0] * near * off).project(rt.camera); return [(v.x + 1) / 2, (1 - v.y) / 2]; };
+    self.__tape = { d, marks: [...Array(Math.floor(d) + 1).keys(), d].map(m => [...at(m, 1.35), ...at(m, m === 0 || m === d ? 2.6 : m % 5 ? 1.75 : 2.15)]) };
+  }
 };\n`;
 export const camPatch = text => {
   const restore = /const nativeEvo = this\.evoScene\?\.roadVisible === true;/, before = /this\.camera\.updateMatrixWorld\(\);(\s*)if \(this\.dirty\)/;
