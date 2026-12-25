@@ -7,7 +7,7 @@ import { racingLineBuildInputFromLaps, selectBasisLaps } from "@raceiq/backend-c
 import { solveRacingLine } from "@raceiq/backend-core/racing-line/solve";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
-import { readRecordedTelemetry } from "../../../src/session-capture/replay-packets";
+import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
 
 initGameAdapters();
 initServerGameAdapters();

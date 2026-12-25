@@ -5,7 +5,7 @@ import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors
 import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
 import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
 
-const REVIEW_GAMES = SEEDED_GAME_CASES.filter((game) => game.gameId === "acc" || game.gameId === "ac-evo");
+const REVIEW_GAMES = SEEDED_GAME_CASES.filter((game) => game.gameId === "acc");
 
 const openAnalyse = async (page: Page) => {
   await viewLink(page, "Analyse").click();
@@ -32,7 +32,7 @@ async function dragTelemetryLane(page: Page): Promise<void> {
   await page.mouse.up();
 }
 
-for (const game of REVIEW_GAMES.filter((game) => game.gameId === "acc")) {
+for (const game of REVIEW_GAMES) {
   test(`Analyse session review reuses base telemetry for ${game.gameId}`, async ({ page, request }) => {
     test.setTimeout(60_000);
     const browserErrors = collectBrowserErrors(page);
@@ -116,11 +116,7 @@ for (const game of REVIEW_GAMES) {
     const reviewResponse = await request.get(`/api/laps/review?gameId=${game.gameId}&sessionId=${targetLap.sessionId}&limit=5`);
     expect(reviewResponse.ok()).toBe(true);
     const eligibleLaps = await reviewResponse.json() as LapMeta[];
-    if (game.gameId === "ac-evo") {
-      expect(eligibleLaps, "AC Evo target session has no eligible default review laps").toEqual([]);
-    } else {
-      expect(eligibleLaps.length, "ACC target session has eligible default review laps").toBeGreaterThan(0);
-    }
+    expect(eligibleLaps.length, "ACC target session has eligible default review laps").toBeGreaterThan(0);
 
     await page.goto(`/${game.prefix}/sessions/${targetLap.sessionId}/analyse?track=${encodeURIComponent(targetLap.trackId)}&car=${encodeURIComponent(targetLap.carId)}&lap=${targetLap.id}`, { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Actions", exact: true }).click();
@@ -130,18 +126,10 @@ for (const game of REVIEW_GAMES) {
     for (const parameter of ["lap", "track", "car"]) {
       expect(sessionUrl.searchParams.has(parameter), `Analyse Session clears explicit ${parameter} selection`).toBe(false);
     }
-    if (game.gameId === "ac-evo") {
-      await expect(page.getByText("No valid laps are available for review.", { exact: true })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Back to Sessions", exact: true })).toBeVisible();
-      await expect(viewLink(page, "Analyse")).toBeHidden();
-      expect(new URL(page.url()).searchParams.has("laps")).toBe(false);
-      expect(new URL(page.url()).searchParams.has("primary")).toBe(false);
-    } else {
-      await expect(page.getByTestId("session-debrief")).toBeVisible({ timeout: 30_000 });
-      await page.waitForLoadState("networkidle");
-      expect(new URL(page.url()).searchParams.has("laps")).toBe(false);
-      expect(new URL(page.url()).searchParams.has("primary")).toBe(false);
-    }
+    await expect(page.getByTestId("session-debrief")).toBeVisible({ timeout: 30_000 });
+    await page.waitForLoadState("networkidle");
+    expect(new URL(page.url()).searchParams.has("laps")).toBe(false);
+    expect(new URL(page.url()).searchParams.has("primary")).toBe(false);
   });
 
 }
@@ -169,7 +157,9 @@ test("Analyse session review excludes invalid defaults but preserves explicit ac
   await page.goto(`/ac-evo/sessions/${sessionId}/analyse`, { waitUntil: "domcontentloaded" });
   await expect(page.getByText("No valid laps are available for review.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Back to Sessions", exact: true })).toBeVisible();
+  await expect(viewLink(page, "Analyse")).toBeHidden();
   expect(new URL(page.url()).searchParams.has("laps")).toBe(false);
+  expect(new URL(page.url()).searchParams.has("primary")).toBe(false);
   expect(heavyReads, "invalid-only default review does not load telemetry").toEqual([]);
 
   const query = new URLSearchParams({
@@ -207,12 +197,6 @@ test("Analyse session review excludes invalid defaults but preserves explicit ac
   await expect(page).toHaveURL(new RegExp(`/ac-evo/sessions/${sessionId}/replay/${primary.id}(?:\\?|$)`));
 });
  
-test("Analyse session route rejects mixed session and lap selections", async ({ page }) => {
-  await page.goto("/acc/sessions/analyse?session=1&lap=2", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "Invalid Analyse selection" })).toBeVisible();
-  await expect(page.getByRole("alert")).toHaveText("Session selection must contain only a positive session ID.");
-});
-
 test("seeded iRacing IBT debrief shows incident report and overview omits end-of-lap tires", async ({ page, request }, testInfo) => {
   // The seed imports packages/test-fixtures/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt through the production preview/commit
   // workflow (import.spec.ts covers that path), so this read-only test reuses it instead of re-importing 57 MB.
@@ -272,6 +256,12 @@ test("seeded iRacing IBT debrief shows incident report and overview omits end-of
   await expect.poll(async () => Number(await playback.getAttribute("data-time"))).toBeGreaterThan(2);
   await playback.getByRole("button", { name: "Pause replay", exact: true }).click();
   await expect(playback).toHaveAttribute("data-playing", "false");
+
+  await page.goto(`/iracing/sessions/${sessionId}/analyse/coaching`, { waitUntil: "domcontentloaded" });
+  await expect(page).toHaveURL(new RegExp(`/iracing/sessions/${sessionId}/analyse/debrief(?:\\?|$)`));
+  await openAnalyse(page);
+  await expect(page.getByTestId("track-tab-consistency")).toBeVisible({ timeout: 30_000 });
+  await expect(viewLink(page, "Coaching")).toHaveCount(0);
 });
 test("Session Analyse selection cancel, apply and reload preserve primary lap", async ({ page, request }) => {
   const response = await request.get("/api/laps?gameId=acc");
@@ -333,6 +323,9 @@ test("Session Analyse rejects malformed selections and reports missing sessions"
     await page.goto(`/acc/sessions/analyse?${search}`, { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("heading", { name: "Invalid Analyse selection" })).toBeVisible();
   }
+  await page.goto("/acc/sessions/analyse?session=1&lap=2", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("heading", { name: "Invalid Analyse selection" })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveText("Session selection must contain only a positive session ID.");
   await page.goto("/acc/sessions/999999999/analyse", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("alert")).toHaveText("Session not found.");
   await page.getByRole("button", { name: "Back to Sessions", exact: true }).click();
@@ -364,13 +357,7 @@ test("Session Analyse Coaching compares the session's best laps against the pers
   await expect(page.getByRole("button", { name: /^Laps: \d+ · Primary: Lap / })).toHaveCount(0);
 
   const trend = page.getByTestId("racing-line-trend");
-  const status = page.getByTestId("racing-line-trend-status");
-  await expect(trend.or(status)).toBeVisible({ timeout: 90_000 });
-  if (await status.isVisible()) {
-    test.info().annotations.push({ type: "racing-line", description: `seeded line not ready: ${await status.getAttribute("data-status")}` });
-    await expect(status).not.toHaveText("");
-    return;
-  }
+  await expect(trend).toBeVisible({ timeout: 90_000 });
 
   const corners = page.getByTestId("racing-line-trend-corner");
   expect(await corners.count()).toBeGreaterThan(0);
@@ -408,18 +395,6 @@ test("Session Analyse Coaching compares the session's best laps against the pers
   await expect(mapGroup).toHaveCount(0);
 });
 
-test("Session Analyse offers no Coaching view for iRacing", async ({ page, request }) => {
-  const response = await request.get("/api/laps?gameId=iracing");
-  expect(response.ok()).toBe(true);
-  const sessionId = ((await response.json()) as LapMeta[]).find((lap) => lap.source === "ibt")?.sessionId;
-  if (sessionId == null) throw new Error("Seed is missing the Navarra IBT session");
-  await page.goto(`/iracing/sessions/${sessionId}/analyse/coaching`, { waitUntil: "domcontentloaded" });
-  await expect(page).toHaveURL(new RegExp(`/iracing/sessions/${sessionId}/analyse/debrief(?:\\?|$)`));
-  await openAnalyse(page);
-  await expect(page.getByTestId("track-tab-consistency")).toBeVisible({ timeout: 30_000 });
-  await expect(viewLink(page, "Coaching")).toHaveCount(0);
-});
-
 async function findDebriefSession(request: APIRequestContext) {
   for (const { gameId, prefix } of SEEDED_GAME_CASES) {
     const lapsResponse = await request.get(`/api/laps?gameId=${gameId}`);
@@ -447,6 +422,7 @@ test("Session Debrief is the landing view and matches the recorded session", asy
   await page.route("**/api/laps/*/insights", (route) => route.fulfill({
     json: { insights: [debriefInsight("note", "info"), debriefInsight("fault", "critical"), debriefInsight("small", "warning", 0.07), debriefInsight("large", "info", 0.18), debriefInsight("fourth", "warning")] },
   }));
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`/${prefix}/sessions/${recap.sessionId}/analyse`, { waitUntil: "domcontentloaded" });
   const debrief = page.getByTestId("session-debrief");
   const minutes = Math.floor(recap.bestLapSec! / 60);
@@ -460,12 +436,25 @@ test("Session Debrief is the landing view and matches the recorded session", asy
   await expect(priorities.nth(0)).toContainText("Finding large");
   await expect(priorities.nth(1)).toContainText("Finding small");
   await expect(priorities.nth(2)).toContainText("Finding fault");
+  for (const testId of ["debrief-best-lap", "debrief-track-map", "debrief-priorities"]) {
+    await expect(debrief.getByTestId(testId)).toBeInViewport({ ratio: 1, timeout: 30_000 });
+  }
+  for (const value of [`${recap.lapsValid}/${recap.lapsTotal}`, "Theoretical best", "Consistency", "Time on track"]) {
+    await expect(debrief.getByRole("region", { name: "Best lap", exact: true }).getByText(value, { exact: true })).toBeInViewport({ ratio: 1 });
+  }
   await page.screenshot({ path: testInfo.outputPath("debrief-desktop.png"), fullPage: true });
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(priorities.first()).toBeVisible();
   expect(await debrief.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
   await page.screenshot({ path: testInfo.outputPath("debrief-mobile.png"), fullPage: true });
+  const sectors = debrief.getByRole("region", { name: "Where time went" }).getByRole("listitem");
+  for (const width of [390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(sectors).toHaveCount(recap.sectors!.length, { timeout: 30_000 });
+    await expect.poll(() => sectors.evaluateAll((items) => items.filter((item) => item.scrollWidth > item.clientWidth).length), { message: `clipped sectors at ${width}px` }).toBe(0);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), { message: `page overflow at ${width}px` }).toBeLessThanOrEqual(0);
+  }
   await page.setViewportSize({ width: 1440, height: 900 });
 
   await debrief.getByRole("link", { name: "View lap: Finding large", exact: true }).click();
@@ -533,18 +522,6 @@ test("Session Analyse tabs share one row on a phone and keep the active tab visi
   await viewLink(page, "Debrief").click();
   await expect(viewLink(page, "Debrief")).toHaveAttribute("aria-current", "page");
   await expect.poll(activeOverflow).toBeLessThanOrEqual(1);
-});
-
-test("Session Debrief sector times and page fit phone, tablet and desktop widths", async ({ page, request }) => {
-  const { prefix, recap } = await findDebriefSession(request);
-  await page.goto(`/${prefix}/sessions/${recap.sessionId}/analyse`, { waitUntil: "domcontentloaded" });
-  const sectors = page.getByTestId("session-debrief").getByRole("region", { name: "Where time went" }).getByRole("listitem");
-  for (const width of [390, 768, 1280]) {
-    await page.setViewportSize({ width, height: 900 });
-    await expect(sectors).toHaveCount(recap.sectors!.length, { timeout: 30_000 });
-    await expect.poll(() => sectors.evaluateAll((items) => items.filter((item) => item.scrollWidth > item.clientWidth).length), { message: `clipped sectors at ${width}px` }).toBe(0);
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), { message: `page overflow at ${width}px` }).toBeLessThanOrEqual(0);
-  }
 });
 
 test("Session Analyse views are deep-linkable routes and only Analyse carries a lap selection", async ({ page, request }) => {
@@ -671,20 +648,4 @@ test("Session Debrief shows tire values on map hover and switches the tire metri
   });
   await page.mouse.move(onTrack.x, onTrack.y);
   for (const corner of ["FL", "FR", "RL", "RR"]) await expect(page.getByRole("tooltip")).toContainText(corner);
-});
-
-test("Session Debrief fits the headline figures, map and priorities on one desktop screen", async ({ page, request }) => {
-  const { prefix, recap } = await findDebriefSession(request);
-  await page.route("**/api/laps/*/insights", (route) => route.fulfill({
-    json: { insights: [debriefInsight("large", "info", 0.18), debriefInsight("small", "warning", 0.07), debriefInsight("fault", "critical")] },
-  }));
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(`/${prefix}/sessions/${recap.sessionId}/analyse`, { waitUntil: "domcontentloaded" });
-  const debrief = page.getByTestId("session-debrief");
-  for (const testId of ["debrief-best-lap", "debrief-track-map", "debrief-priorities"]) {
-    await expect(debrief.getByTestId(testId)).toBeInViewport({ ratio: 1, timeout: 30_000 });
-  }
-  for (const value of [`${recap.lapsValid}/${recap.lapsTotal}`, "Theoretical best", "Consistency", "Time on track"]) {
-    await expect(debrief.getByRole("region", { name: "Best lap", exact: true }).getByText(value, { exact: true })).toBeInViewport({ ratio: 1 });
-  }
 });

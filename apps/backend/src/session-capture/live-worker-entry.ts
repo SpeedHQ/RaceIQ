@@ -4,7 +4,7 @@ import { Schema } from "effect";
 import { GameId, registerLiveSplitterWorker } from "@raceiq/capture-splitting";
 import type { LiveParserPlan, LapWindow, LiveParserReplayEvidence, StreamingMemberStage } from "@raceiq/capture-splitting";
 import { createLiveGameParserCodec, LiveParserEvidenceTracker, replayLiveParserStage } from "./live-game-codecs";
-import { LiveCanonicalSourceReader } from "./live-source-reader";
+import { LiveCanonicalSourceReader } from "@raceiq/backend-core/session-capture/live-source-reader";
 
 if (!parentPort) throw new Error("Live capture worker requires worker thread");
 const port = parentPort;

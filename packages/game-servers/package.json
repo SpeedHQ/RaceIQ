@@ -1,0 +1,28 @@
+{
+  "name": "@raceiq/game-servers",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./replay-packets": "./src/replay-packets.ts"
+  },
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "bun check --project tsconfig.json"
+  },
+  "dependencies": {
+    "@raceiq/backend-core": "workspace:*",
+    "@raceiq/capture-formats": "workspace:*",
+    "@raceiq/game-ac-evo": "workspace:*",
+    "@raceiq/game-acc": "workspace:*",
+    "@raceiq/game-acc-metadata": "workspace:*",
+    "@raceiq/game-ams2": "workspace:*",
+    "@raceiq/game-f1-2025": "workspace:*",
+    "@raceiq/game-fm-2023": "workspace:*",
+    "@raceiq/game-gt7": "workspace:*",
+    "@raceiq/game-iracing": "workspace:*",
+    "@raceiq/game-lmu": "workspace:*",
+    "@raceiq/game-sdk": "workspace:*",
+    "@raceiq/shared": "workspace:*"
+  }
+}

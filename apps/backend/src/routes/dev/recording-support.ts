@@ -7,7 +7,7 @@ import { STATIC } from "@raceiq/capture-formats/acc/structs";
 import { getAccCarByModel } from "@raceiq/game-acc-metadata/racing/cars/acc";
 import { getAccTrackByName } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc";
 import { type GameId, KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
-import { readRecordedTelemetry } from "../../session-capture/replay-packets";
+import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
 import { isRawDumpFileName, RAW_DUMP_EXTENSION } from "@raceiq/capture-formats/raw-dump";
 
 export type E2eRecordingFile = {

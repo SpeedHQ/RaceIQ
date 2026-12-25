@@ -4,7 +4,7 @@
   "tags": ["feature"],
   "tasks": {
     "transit": { "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!test/**"] },
-    "test:integration": { "dependsOn": ["transit", "@raceiq/backend#transit"], "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/apps/e2e/support/server/initialize-access.ts"] },
+    "test:integration": { "dependsOn": ["transit", "@raceiq/backend#transit"], "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/apps/e2e/support/server/initialize-access.ts", "$TURBO_ROOT$/apps/backend/test/support/convert-lmu-fixture.ts"] },
     "e2e:impact": { "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/client/src/features/race-strategy-host.tsx", "$TURBO_ROOT$/packages/tooling/test/check-feature-boundaries.ts"] }
   }
 }

@@ -7,8 +7,7 @@
     "typecheck": "bun check --project tsconfig.json",
     "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/frontend-contract-tests",
     "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/frontend-contract-tests",
-    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/frontend-contract-tests",
-    "test:recording": "bun ../tooling/test/run-suite.ts recording --package @raceiq/frontend-contract-tests"
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/frontend-contract-tests"
   },
   "dependencies": {
     "@raceiq/client-platform": "workspace:*",

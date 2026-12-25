@@ -60,6 +60,7 @@
         "@raceiq/game-lmu": "workspace:*",
         "@raceiq/game-lmu-metadata": "workspace:*",
         "@raceiq/game-sdk": "workspace:*",
+        "@raceiq/game-servers": "workspace:*",
         "@raceiq/lap-replay": "workspace:*",
         "@raceiq/lap-replay-contracts": "workspace:*",
         "@raceiq/live-engineer": "workspace:*",
@@ -416,6 +417,9 @@
         "drizzle-orm": "^0.45.4",
         "effect": "4.2.1",
       },
+      "devDependencies": {
+        "libsql": "^0.5.29",
+      },
     },
     "packages/e2e-support": {
       "name": "@raceiq/e2e-support",
@@ -428,6 +432,7 @@
         "libsql": "^0.5.29",
       },
       "devDependencies": {
+        "@raceiq/backend-core": "workspace:*",
         "@raceiq/test-fixtures": "workspace:*",
       },
     },
@@ -452,6 +457,9 @@
         "@raceiq/runtime-config": "workspace:*",
         "@raceiq/shared": "workspace:*",
         "drizzle-orm": "^0.45.4",
+      },
+      "devDependencies": {
+        "@raceiq/game-sdk": "workspace:*",
       },
     },
     "packages/frontend-contract-tests": {
@@ -506,6 +514,7 @@
       "devDependencies": {
         "@raceiq/analysis-core": "workspace:*",
         "@raceiq/backend-core": "workspace:*",
+        "@raceiq/game-iracing-metadata": "workspace:*",
         "@raceiq/race-strategy-core": "workspace:*",
         "@raceiq/runtime-config": "workspace:*",
         "@raceiq/test-fixtures": "workspace:*",
@@ -588,6 +597,9 @@
         "@raceiq/game-iracing-metadata": "workspace:*",
         "@raceiq/game-lmu-metadata": "workspace:*",
         "@raceiq/shared": "workspace:*",
+      },
+      "devDependencies": {
+        "@raceiq/analysis-core": "workspace:*",
       },
     },
     "packages/game-f1-2025": {
@@ -732,6 +744,7 @@
         "@raceiq/game-lmu": "workspace:*",
         "@raceiq/game-lmu-metadata": "workspace:*",
         "@raceiq/game-sdk": "workspace:*",
+        "@raceiq/game-servers": "workspace:*",
         "@raceiq/lap-replay": "workspace:*",
         "@raceiq/lap-replay-contracts": "workspace:*",
         "@raceiq/live-engineer-core": "workspace:*",
@@ -761,6 +774,24 @@
         "@raceiq/shared": "workspace:*",
         "@raceiq/telemetry-core": "workspace:*",
         "zod": "^4.6.7",
+      },
+    },
+    "packages/game-servers": {
+      "name": "@raceiq/game-servers",
+      "dependencies": {
+        "@raceiq/backend-core": "workspace:*",
+        "@raceiq/capture-formats": "workspace:*",
+        "@raceiq/game-ac-evo": "workspace:*",
+        "@raceiq/game-acc": "workspace:*",
+        "@raceiq/game-acc-metadata": "workspace:*",
+        "@raceiq/game-ams2": "workspace:*",
+        "@raceiq/game-f1-2025": "workspace:*",
+        "@raceiq/game-fm-2023": "workspace:*",
+        "@raceiq/game-gt7": "workspace:*",
+        "@raceiq/game-iracing": "workspace:*",
+        "@raceiq/game-lmu": "workspace:*",
+        "@raceiq/game-sdk": "workspace:*",
+        "@raceiq/shared": "workspace:*",
       },
     },
     "packages/lap-replay": {
@@ -852,6 +883,21 @@
         "@raceiq/capture-formats": "workspace:*",
       },
     },
+    "packages/live-engineer-replay-tests": {
+      "name": "@raceiq/live-engineer-replay-tests",
+      "devDependencies": {
+        "@raceiq/backend-core": "workspace:*",
+        "@raceiq/capture-formats": "workspace:*",
+        "@raceiq/game-catalogs": "workspace:*",
+        "@raceiq/game-servers": "workspace:*",
+        "@raceiq/live-engineer": "workspace:*",
+        "@raceiq/live-engineer-core": "workspace:*",
+        "@raceiq/race-strategy-core": "workspace:*",
+        "@raceiq/shared": "workspace:*",
+        "@raceiq/telemetry-core": "workspace:*",
+        "@raceiq/test-support": "workspace:*",
+      },
+    },
     "packages/overlays": {
       "name": "@raceiq/overlays",
       "dependencies": {
@@ -910,6 +956,7 @@
         "@raceiq/game-lmu": "workspace:*",
         "@raceiq/game-sdk": "workspace:*",
         "@raceiq/runtime-config": "workspace:*",
+        "@raceiq/telemetry-core": "workspace:*",
         "@raceiq/test-support": "workspace:*",
         "@types/react": "^19.3.4",
         "drizzle-orm": "^0.45.4",
@@ -1139,7 +1186,6 @@
         "@raceiq/backend-core": "workspace:*",
         "@raceiq/capture-formats": "workspace:*",
         "@raceiq/db": "workspace:*",
-        "@raceiq/experiments": "workspace:*",
         "@raceiq/game-kunos": "workspace:*",
         "@raceiq/game-sdk": "workspace:*",
         "@raceiq/runtime-config": "workspace:*",
@@ -1230,6 +1276,7 @@
         "drizzle-orm": "^0.45.4",
       },
       "devDependencies": {
+        "@raceiq/race-strategy-core": "workspace:*",
         "@raceiq/test-fixtures": "workspace:*",
       },
     },
@@ -1304,7 +1351,9 @@
       "devDependencies": {
         "@playwright/test": "1.66.0",
         "@raceiq/e2e-support": "workspace:*",
+        "@raceiq/test-support": "workspace:*",
         "@types/react": "^19.3.4",
+        "drizzle-orm": "^0.45.4",
       },
     },
     "packages/voice-chat": {
@@ -2060,6 +2109,8 @@
 
     "@raceiq/game-sdk": ["@raceiq/game-sdk@workspace:packages/game-sdk"],
 
+    "@raceiq/game-servers": ["@raceiq/game-servers@workspace:packages/game-servers"],
+
     "@raceiq/lap-replay": ["@raceiq/lap-replay@workspace:packages/lap-replay"],
 
     "@raceiq/lap-replay-contracts": ["@raceiq/lap-replay-contracts@workspace:packages/lap-replay-contracts"],
@@ -2067,6 +2118,8 @@
     "@raceiq/live-engineer": ["@raceiq/live-engineer@workspace:packages/live-engineer"],
 
     "@raceiq/live-engineer-core": ["@raceiq/live-engineer-core@workspace:packages/live-engineer-core"],
+
+    "@raceiq/live-engineer-replay-tests": ["@raceiq/live-engineer-replay-tests@workspace:packages/live-engineer-replay-tests"],
 
     "@raceiq/overlays": ["@raceiq/overlays@workspace:packages/overlays"],
 

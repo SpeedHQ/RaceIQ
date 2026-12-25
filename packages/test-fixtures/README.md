@@ -142,7 +142,7 @@ created with `bun run fixtures:create`, which rejects legacy `.bin` dumps and st
 outside this repository (see [Remote fixtures](#remote-fixtures)). A
 `.riqdump` keeps the raw game data, so recording tests exercise the pipeline from
 what the game actually exposed. Existing `.bin` recordings stay only for the tests
-already built on them; `apps/backend/test/integration/tooling/recording-fixture-policy.test.ts`
+already built on them; `packages/test-support/test/integration/tooling/recording-fixture-policy.test.ts`
 holds their shrink-only ledger.
 
 ## Remote fixtures

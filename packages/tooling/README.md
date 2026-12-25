@@ -133,7 +133,7 @@ frontend contract tasks compile client translations explicitly; game/core tasks
 
 Workspace lint scripts invoke the installed `oxlint/bin/oxlint` through Bun
 directly; relative `.bin/oxlint` shims fail under Bun's Windows script shell.
-Native database tests using `apps/backend/test/support/native-database-test.ts` run each
+Native database tests using `packages/db/test-support/native-database-test.ts` run each
 scenario in a child process. The parent owns fixture cleanup after child exit:
 libSQL can retain native statement handles after client close, so GC or fixed
 delays are not a reliable file-release barrier.

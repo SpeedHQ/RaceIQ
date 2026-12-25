@@ -47,9 +47,11 @@ function* capturedPackets(): Generator<{ packet: TelemetryPacket; memory: Buffer
   }
 }
 
+const firstFrameMemory = capturedPackets().next().value!.memory;
+
 /** Runs shared memory through the capture, normalizer, live projection, gap trend and callout stages. */
 class LiveChain {
-  readonly memory = capturedPackets().next().value!.memory;
+  readonly memory = Buffer.from(firstFrameMemory);
   private readonly identities = new LmuOpponentIdentityTracker();
   private readonly projector = new LiveTelemetryProjector();
   private readonly gaps = new GapTrendTracker();

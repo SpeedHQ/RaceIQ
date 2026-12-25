@@ -1,4 +1,4 @@
-import { readRecordedTelemetry } from "../../src/session-capture/replay-packets";
+import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
 import { getAcEvoTrackName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { initServerGameAdapters } from "../../src/games/init";
 

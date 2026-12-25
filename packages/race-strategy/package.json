@@ -14,7 +14,8 @@
     "e2e:impact": "bun ../tooling/test/check-feature-boundaries.ts race-strategy",
     "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/race-strategy",
     "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/race-strategy",
-    "test:e2e": "cd ../../apps/e2e && E2E_SERVER_MODE=compiled PW_SERVER_SET=isolated bun ../../packages/tooling/playwright-ci.ts test --config=playwright.config.ts --project=race-strategy --output=test-results/race-strategy"
+    "test:e2e": "cd ../../apps/e2e && E2E_SERVER_MODE=compiled PW_SERVER_SET=isolated bun ../../packages/tooling/playwright-ci.ts test --config=playwright.config.ts --project=race-strategy --output=test-results/race-strategy",
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/race-strategy"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -43,6 +44,7 @@
     "@raceiq/game-lmu": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
+    "@raceiq/telemetry-core": "workspace:*",
     "@raceiq/test-support": "workspace:*",
     "@types/react": "^19.3.4",
     "drizzle-orm": "^0.45.4"

@@ -8,7 +8,7 @@ import { decompressIfGzipSync, SESSION_SEGMENT_BOUNDARY } from "@raceiq/capture-
 import { db } from "@raceiq/db";
 import { experiments, laps, sessions } from "@raceiq/db/schema";
 import { materializeRawFixture } from "@raceiq/test-support/data/materialize-recording-fixtures";
-import { runSessionCaptureSplitQueueOnce } from "../../src/session-capture/split-manager";
+import { runSessionCaptureSplitQueueOnce } from "@raceiq/backend-core/session-capture/split-manager";
 import { seedCaptureFrames } from "../support/seed-capture";
 
 const FIXTURE_DIRECTORY = "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z";

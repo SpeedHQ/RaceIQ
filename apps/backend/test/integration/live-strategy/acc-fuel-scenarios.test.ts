@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
+import { parseDumpOnce } from "@raceiq/test-support/recordings/parse-dump-once";
 import { accRecordingSupport } from "@raceiq/game-acc/test-support/recordings";
 import { fmRecordingSupport } from "@raceiq/game-fm-2023/test-support/recordings";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
@@ -13,9 +14,13 @@ import type { LiveEngineerSessionReplayV1 } from "@raceiq/live-engineer-core/con
 const RECORDING = join("packages", "test-fixtures", "artifacts", "sessions", "acc-2026-04-12T21-16-07-841Z.bin.gz");
 const FM_RECORDING = join("packages", "test-fixtures", "artifacts", "sessions", "fm-2023-2026-09-21T02-02-34-009Z.bin.gz");
 
+async function readAccFuelPacket(): Promise<TelemetryPacket | undefined> {
+  const { rawPackets } = await parseDumpOnce(accRecordingSupport, RECORDING, { capturePackets: true });
+  return structuredClone(rawPackets.find((packet) => packet.acc?.fuelPerLap && packet.acc.fuelPerLap > 0));
+}
+
 test("ACC fixture lap can drive artificial fuel and pit strategy scenarios", async () => {
-  const { rawPackets } = await parseDump(accRecordingSupport, RECORDING, { capturePackets: true });
-  const source = rawPackets.find((packet) => packet.acc?.fuelPerLap && packet.acc.fuelPerLap > 0);
+  const source = await readAccFuelPacket();
   expect(source?.acc?.fuelPerLap).toBeGreaterThan(0);
   if (!source?.acc?.fuelPerLap) return;
 
@@ -74,8 +79,7 @@ const relevantTriggers = (scenario: LiveEngineerSessionReplayV1) => scenario.ann
   .filter((action) => ["fuel-low", "fuel-critical", "pit-this-lap", "pit-pit-pit", "pit-entry"].includes(action));
 
 test("ACC synthetic fuel shortage spans multiple laps through pit entry", async () => {
-  const { rawPackets } = await parseDump(accRecordingSupport, RECORDING, { capturePackets: true });
-  const source = rawPackets.find((packet) => packet.acc?.fuelPerLap && packet.acc.fuelPerLap > 0);
+  const source = await readAccFuelPacket();
   expect(source).toBeDefined();
   if (!source) return;
 
@@ -92,8 +96,7 @@ test("ACC synthetic fuel shortage spans multiple laps through pit entry", async 
 });
 
 test("ACC multi-lap scenarios isolate fuel escalation and scheduled pit sequences", async () => {
-  const { rawPackets } = await parseDump(accRecordingSupport, RECORDING, { capturePackets: true });
-  const source = rawPackets.find((packet) => packet.acc?.fuelPerLap && packet.acc.fuelPerLap > 0);
+  const source = await readAccFuelPacket();
   expect(source).toBeDefined();
   if (!source) return;
 

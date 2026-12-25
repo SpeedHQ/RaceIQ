@@ -16,7 +16,7 @@ import { queryLapTelemetryBySemanticId } from "@raceiq/backend-core/telemetry/re
 import { iterateSessionCaptureRecordsFromSource, loadCaptureManifest } from "@raceiq/backend-core/session-capture/source-loader";
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { encodeFrameLength, encodeMetaFrame } from "@raceiq/capture-formats/session/framing";
-import { readRecordedTelemetry } from "@raceiq/backend/test-support/replay-packets";
+import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
 import { decodeLMUSourceFrame, encodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { LMU_SESSION_EVENT_OFFSET } from "@raceiq/capture-formats/lmu/layout";
 
