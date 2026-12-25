@@ -32,7 +32,7 @@ Excluded: behaviour changes, new features, renaming widgets, non-overlay streami
 - AC3: Overlays feature boundary check passes (`test:boundaries`); UI entry pulls no server/DB modules.
 - AC4: Moved unit/integration tests pass from their new location.
 - AC5: Overlay E2E specs (layout, layout preview) pass from the feature package against the real compiled app.
-- AC6: AC Evo Race starter loads scaled for 1920×1080, 2560×1440 and 3840×2160 with every widget on screen (unit test in the feature).
+- AC6: each game's Race starter loads scaled for 1920×1080, 2560×1440 and 3840×2160 with every widget on screen (unit test in the feature).
 
 ## Edge cases
 
