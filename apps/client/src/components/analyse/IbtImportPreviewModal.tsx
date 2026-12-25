@@ -1,9 +1,9 @@
 import { OwnershipChoice } from "../import/OwnershipChoice";
-import { Button } from "../ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { IbtTelemetryWarning } from "./IbtTelemetryWarning";
-import { getLocale } from "@/paraglide/runtime";
-import { m } from "../../paraglide/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { m } from "@raceiq/client-platform/messages";
 import type { IbtImportPreviewModalProps } from "@raceiq/sessions-page/contracts";
 
 function formatDuration(totalSeconds: number): string {

@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { QueryClient } from "@tanstack/react-query";
 import { AccLiveDashboard } from "../components/acc/AccLiveDashboard";
-import { gameStore } from "../stores/game";
-import { telemetryStore } from "../stores/telemetry";
+import { gameStore } from "@raceiq/client-platform/stores/game";
+import { telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { fakeAcEvoSemanticFixture, fakePit, fakeSectors, fakeSessionLaps } from "./fakeData";
 import { LiveDashboardStoryFrame } from "./LiveDashboardStoryFrame";
 
@@ -57,3 +57,16 @@ export default meta;
 type Story = StoryObj<typeof AccLiveDashboard>;
 
 export const VisualContract: Story = {};
+
+/** Two invalid laps: the lap time chart plots them in the danger colour without pace reference lines. */
+export const InvalidLaps: Story = {
+  decorators: [
+    (Story) => {
+      telemetryStore.setState((prev) => ({
+        ...prev,
+        sessionLaps: fakeSessionLaps.slice(0, 2).map((lap) => ({ ...lap, isValid: false, invalidReason: "track limits" })),
+      }));
+      return <Story />;
+    },
+  ],
+};

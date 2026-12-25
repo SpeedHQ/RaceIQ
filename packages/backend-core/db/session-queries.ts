@@ -11,9 +11,11 @@ import { cacheDelete } from "./telemetry-replay-storage";
 import { eq, desc, and, or, sql, inArray, notInArray, isNull, isNotNull, lt, lte, asc, gt, notExists, exists } from "drizzle-orm";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { db, readDb } from "@raceiq/db";
-import { sessions, laps, sessionResults, pitEvents, sessionCaptureSplitJobs, liveCaptures, classificationMigrationMeta, classificationMigrationRecordings, dashboardSessionSummaries, dashboardSummaryState } from "@raceiq/db/schema";
+import type { Transaction } from "@libsql/client";
+import { executeTransactionStatement } from "@raceiq/db/transaction-statements";
+import { sessions, laps, sessionResults, pitEvents, sessionCaptureSplitJobs, liveCaptures, strategyStints, strategyHistoryRevisions, pitEstimates, classificationMigrationMeta, classificationMigrationRecordings, dashboardSessionSummaries, dashboardSummaryState } from "@raceiq/db/schema";
 import { withSessionCaptureMaintenanceLock } from "../session-capture/maintenance-lock";
-import type { SessionMeta, SessionOwnership, SessionCaptureSplitPhase, SessionCaptureSplitErrorCode, ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
+import type { SessionEventBoundary, SessionMeta, SessionOwnership, SessionRecapEvidence, SessionCaptureSplitPhase, SessionCaptureSplitErrorCode, ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
 import { invalidateClassificationMigrationSource } from "../session-capture/classification-migration";
@@ -22,6 +24,7 @@ import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/track
 import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { getTrackLengthMeters } from "@raceiq/backend-core/tracks/info";
 import type { RecapLapInput, RecapSessionInput } from "../lap-analysis/recap";
+import { recapWeather, type TrackConditions } from "../ai/track-conditions";
 import { getLMUTrack } from "@raceiq/game-lmu-metadata/catalog";
 import { deleteOrphanedRacingLines, getRacingLineKeysForSession } from "@raceiq/db/racing-line-cache-queries";
 import { removeRacingLineSvg } from "../racing-line/svg";
@@ -32,6 +35,9 @@ import type { PublishedManifest } from "@raceiq/capture-splitting";
 import { RACE_RESULT_PROCESSOR_ID } from "../race-results/processor";
 import { clearCaptureManifestCache, loadCaptureManifest } from "../session-capture/source-loader";
 import { recoverLiveCaptureStorage } from "../session-capture/live-recovery";
+import { GameIdSchema } from "@raceiq/shared/games/ids";
+import type { StrategyHistoryUpdatedMessage } from "@raceiq/shared/racing/live/strategy";
+import { raceStrategyRuntime } from "../telemetry/race-strategy-ports";
 import { mergeLapProcessingMetadata } from "@raceiq/db/lap-meta";
 import { canonicalLmuOpponentSourcePath, getLmuOpponentProcessing, revokeLmuOpponentIndex } from "../session-capture/lmu-opponent-index-runtime";
 
@@ -376,10 +382,11 @@ export async function insertSession(
   sessionType?: string,
   versionIdentity?: TelemetryVersionIdentity,
   ownership?: SessionOwnership,
+  sourceEventId?: string | null,
 ): Promise<number> {
   return withDatabaseWrite(async () => {
     const result = await db.insert(sessions)
-      .values({ carId, trackId, gameId, sessionType, ownership, ...versionIdentity })
+      .values({ carId, trackId, gameId, sessionType, ownership, sourceEventId, ...versionIdentity })
       .returning({ id: sessions.id }).get();
     return result.id;
   }, undefined, "session.insert");
@@ -396,6 +403,18 @@ export async function updateSession(
   await withDatabaseWrite(() => db.update(sessions).set(updates).where(eq(sessions.id, id)).run());
 }
 
+export async function fillSessionSourceEventId(sessionId: number, sourceEventId: string): Promise<void> {
+  await withDatabaseWrite(() => db.update(sessions).set({ sourceEventId })
+    .where(and(eq(sessions.id, sessionId), isNull(sessions.sourceEventId))).run());
+}
+
+export async function setSessionEventBoundary(id: number, eventBoundary: SessionEventBoundary | null): Promise<boolean> {
+  return withSessionCaptureMaintenanceLock(() => withDatabaseWrite(async () => {
+    const result = await db.update(sessions).set({ eventBoundary }).where(eq(sessions.id, id)).run();
+    return result.rowsAffected > 0;
+  }));
+}
+
 export async function correctProvisionalAcEvoSessionType(sessionId: number, provisionalType: string | null, sessionType: string): Promise<void> {
   const stillProvisional = provisionalType === null ? isNull(sessions.sessionType) : eq(sessions.sessionType, provisionalType);
   await withDatabaseWrite(() => db.update(sessions).set({ sessionType })
@@ -407,8 +426,20 @@ export async function updateSessionCarTrack(
   carId: string,
   trackId: string,
 ): Promise<boolean> {
-  const result = await withDatabaseWrite(() => db.update(sessions).set({ carId, trackId }).where(eq(sessions.id, sessionId)).run());
-  return result.rowsAffected > 0;
+  const result = await withDatabaseWrite(() => db.transaction(async (tx) => {
+    const scopes = await tx.selectDistinct({ gameId: sessions.gameId, driverKey: strategyStints.driverKey })
+      .from(strategyStints).innerJoin(sessions, eq(sessions.id, strategyStints.sessionId)).where(eq(sessions.id, sessionId)).all();
+    const updated = await tx.update(sessions).set({ carId, trackId }).where(eq(sessions.id, sessionId)).run();
+    const changes: StrategyHistoryUpdatedMessage[] = [];
+    for (const scope of scopes) {
+      const revision = await tx.select({ revision: strategyHistoryRevisions.revision }).from(strategyHistoryRevisions)
+        .where(and(eq(strategyHistoryRevisions.gameId, scope.gameId), eq(strategyHistoryRevisions.driverKey, scope.driverKey))).get();
+      changes.push({ type: "strategy-history-updated", gameId: GameIdSchema.parse(scope.gameId), driverKey: scope.driverKey, historyRevision: revision?.revision ?? 0 });
+    }
+    return { changed: updated.rowsAffected > 0, changes };
+  }));
+  if (result.changes.length) raceStrategyRuntime().publishHistory(result.changes);
+  return result.changed;
 }
 
 export async function setSessionFavorite(id: number, favorite: boolean): Promise<boolean> {
@@ -434,14 +465,20 @@ export async function updateSessionRawFile(
   rawFile: string,
   lapDetectorVersion: string,
   versionIdentity?: TelemetryVersionIdentity,
+  transaction?: Transaction,
 ): Promise<void> {
   const captureMetadata = rawFile.endsWith("manifest.json")
     ? { captureLayoutVersion: 1, captureManifestFile: rawFile, captureArchiveFile: null }
     : {};
   const previous = await readDb.select({ rawFile: sessions.rawFile }).from(sessions).where(eq(sessions.id, sessionId)).get();
-  await withDatabaseWrite(() => db.update(sessions)
+  const query = db.update(sessions)
     .set({ rawFile, lapDetectorVersion, ...versionIdentity, ...captureMetadata })
-    .where(eq(sessions.id, sessionId)).run());
+    .where(eq(sessions.id, sessionId));
+  if (transaction) {
+    await executeTransactionStatement(transaction, query);
+    return;
+  }
+  await withDatabaseWrite(() => query.run());
   if (previous?.rawFile && previous.rawFile !== rawFile) {
     await invalidateClassificationMigrationSource(previous.rawFile);
   }
@@ -749,10 +786,19 @@ async function deleteSessionUnlocked(sessionId: number): Promise<{ lapCount: num
       eq(sessionCaptureSplitJobs.status, "queued"),
     )).run();
     const lapRows = await tx.select({ id: laps.id }).from(laps).where(eq(laps.sessionId, sessionId)).all();
+    const scopes = await tx.selectDistinct({ gameId: sessions.gameId, driverKey: strategyStints.driverKey })
+      .from(strategyStints).innerJoin(sessions, eq(sessions.id, strategyStints.sessionId)).where(eq(sessions.id, sessionId)).all();
     await tx.delete(sessions).where(eq(sessions.id, sessionId)).run();
-    return { ...session, lapIds: lapRows.map(({ id }) => id) };
+    const changes: StrategyHistoryUpdatedMessage[] = [];
+    for (const scope of scopes) {
+      const revision = await tx.select({ revision: strategyHistoryRevisions.revision }).from(strategyHistoryRevisions)
+        .where(and(eq(strategyHistoryRevisions.gameId, scope.gameId), eq(strategyHistoryRevisions.driverKey, scope.driverKey))).get();
+      changes.push({ type: "strategy-history-updated", gameId: GameIdSchema.parse(scope.gameId), driverKey: scope.driverKey, historyRevision: revision?.revision ?? 0 });
+    }
+    return { ...session, lapIds: lapRows.map(({ id }) => id), changes };
   }), undefined, "session.delete");
   if (!deleted) return null;
+  if (deleted.changes.length) raceStrategyRuntime().publishHistory(deleted.changes);
   const deletedSourcePath = deleted.manifestFile ?? deleted.rawFile;
   const indexSourcePath = deleted.gameId === "lmu" && deletedSourcePath
     ? await canonicalLmuOpponentSourcePath(deletedSourcePath)
@@ -787,7 +833,9 @@ export async function deleteEmptySessions(options: { activeSessionId?: number; t
       .from(sessions)
       .leftJoin(laps, eq(laps.sessionId, sessions.id))
       .where(and(
-        sql`${sessions.lapDetectorVersion} IS NOT NULL`,
+        sql`${sessions.lapDetectorVersion} IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM ${strategyStints} WHERE ${strategyStints.sessionId}=${sessions.id} AND ${strategyStints.status}='active')
+          AND NOT EXISTS (SELECT 1 FROM ${pitEstimates} WHERE ${pitEstimates.sessionId}=${sessions.id})`,
         options.throughSessionId == null ? undefined : lte(sessions.id, options.throughSessionId),
       ))
       .groupBy(sessions.id)
@@ -895,6 +943,8 @@ export async function getSessions(gameId?: GameId): Promise<SessionMeta[]> {
     notes: sessions.notes,
     source: sessions.source,
     sessionType: sessions.sessionType,
+    sourceEventId: sessions.sourceEventId,
+    eventBoundary: sessions.eventBoundary,
     catalogVersion: sessions.catalogVersion,
     catalogHash: sessions.catalogHash,
     catalogSchemaVersion: sessions.catalogSchemaVersion,
@@ -949,16 +999,45 @@ export async function getSessions(gameId?: GameId): Promise<SessionMeta[]> {
       .all()
     : [];
   const elapsedBySession = new Map(elapsedRows.map(({ sessionId, elapsedSeconds }) => [sessionId, elapsedSeconds]));
-  // Get lap counts and best lap per session
+  const sessionIds = rows.map(({ id }) => id);
+  const lapSummaries = new Map<number, { count: number; best: number }>();
+  const lapRows = await readDb
+    .select({ sessionId: laps.sessionId, lapTime: laps.lapTime, isValid: laps.isValid, classification: laps.classification })
+    .from(laps)
+    .where(inArray(laps.sessionId, sessionIds))
+    .all();
+  for (const lap of lapRows) {
+    const summary = lapSummaries.get(lap.sessionId) ?? { count: 0, best: Number.POSITIVE_INFINITY };
+    summary.count++;
+    if (lap.isValid && isPaceLap(lap.classification)) summary.best = Math.min(summary.best, lap.lapTime);
+    lapSummaries.set(lap.sessionId, summary);
+  }
+  const resultRows = await readDb.select({
+    id: sessionResults.id,
+    sessionId: sessionResults.sessionId,
+    classification: sessionResults.classification,
+    finishingPosition: sessionResults.finishingPosition,
+    qualifyingPosition: sessionResults.qualifyingPosition,
+    outcomeStatus: sessionResults.outcomeStatus,
+    isPodium: sessionResults.isPodium,
+    isFastestLap: sessionResults.isFastestLap,
+    pitCount: sessionResults.pitCount,
+  })
+    .from(sessionResults)
+    .where(inArray(sessionResults.sessionId, sessionIds))
+    .orderBy(desc(sessionResults.id))
+    .all();
+  const resultBySession = new Map(resultRows.map((row) => [row.sessionId, row]));
+  const pitDurationRows = await readDb
+    .select({ resultId: pitEvents.resultId, duration: sql<number | null>`sum(${pitEvents.durationSeconds})` })
+    .from(pitEvents)
+    .where(inArray(pitEvents.resultId, resultRows.map(({ id }) => id)))
+    .groupBy(pitEvents.resultId)
+    .all();
+  const pitDurationByResult = new Map(pitDurationRows.map(({ resultId, duration }) => [resultId, duration]));
   const result: SessionMeta[] = [];
   for (const session of rows) {
-    const lapRows = await readDb
-      .select({ id: laps.id, lapTime: laps.lapTime, isValid: laps.isValid, classification: laps.classification })
-      .from(laps)
-      .where(eq(laps.sessionId, session.id))
-      .all();
-    const validLapTimes = lapRows.filter((lap) => Boolean(lap.isValid) && isPaceLap(lap.classification)).map((lap) => lap.lapTime);
-    const bestLapTime = validLapTimes.length > 0 ? Math.min(...validLapTimes) : 0;
+    const lapSummary = lapSummaries.get(session.id);
 
     const { rawFile: _rawFile, captureManifestFile: _captureManifestFile, ...sessionMetadata } = session;
     const splitJob = splitJobs.get(session.id);
@@ -984,30 +1063,12 @@ export async function getSessions(gameId?: GameId): Promise<SessionMeta[]> {
         }
         : undefined,
     };
-    const resultRow = await readDb.select({
-      id: sessionResults.id,
-      classification: sessionResults.classification,
-      finishingPosition: sessionResults.finishingPosition,
-      qualifyingPosition: sessionResults.qualifyingPosition,
-      outcomeStatus: sessionResults.outcomeStatus,
-      isPodium: sessionResults.isPodium,
-      isFastestLap: sessionResults.isFastestLap,
-      pitCount: sessionResults.pitCount,
-    })
-      .from(sessionResults)
-      .where(eq(sessionResults.sessionId, session.id))
-      .get();
-    const pitDurationRow = resultRow
-      ? await readDb.select({ duration: sql<number | null>`sum(${pitEvents.durationSeconds})` })
-        .from(pitEvents)
-        .where(eq(pitEvents.resultId, resultRow.id))
-        .get()
-      : null;
+    const resultRow = resultBySession.get(session.id);
     result.push({
       ...normalizedSession,
       elapsedSeconds: elapsedBySession.get(session.id) ?? null,
-      lapCount: lapRows.length,
-      bestLapTime,
+      lapCount: lapSummary?.count ?? 0,
+      bestLapTime: lapSummary && Number.isFinite(lapSummary.best) ? lapSummary.best : 0,
       resultClassification: resultRow?.classification ?? null,
       finishingPosition: resultRow?.finishingPosition ?? null,
       qualifyingPosition: resultRow?.qualifyingPosition ?? null,
@@ -1015,7 +1076,7 @@ export async function getSessions(gameId?: GameId): Promise<SessionMeta[]> {
       isPodium: resultRow?.isPodium ?? null,
       isFastestLap: resultRow?.isFastestLap ?? null,
       pitCount: resultRow?.pitCount ?? null,
-      pitDurationSeconds: pitDurationRow?.duration ?? null,
+      pitDurationSeconds: resultRow ? pitDurationByResult.get(resultRow.id) ?? null : null,
       notes: session.notes ?? undefined,
       source: session.source ?? undefined,
       gameId: session.gameId as GameId,
@@ -1049,7 +1110,6 @@ export async function getSessionRecapData(
   trackLengthM: number | null;
   allTimeBestSec: number | null;
   allTimeBestSectors: Array<number | null> | null;
-  sectorStarts: number[] | null;
 } | null> {
   const sessionRow = await readDb.select({
     id: sessions.id,
@@ -1083,30 +1143,7 @@ export async function getSessionRecapData(
   const trackLengthM = gameId === "lmu" && sessionRow.trackId
     ? (getLMUTrack(sessionRow.trackId)?.lengthKm ?? 0) * 1_000 || null
     : getTrackLengthMeters(gameId, sessionRow.trackId);
-  const sessionSectorCount =
-    lapRows.find(
-      (lap) =>
-        Boolean(lap.isValid) &&
-        lap.sectorTimes != null &&
-        lap.sectorTimes.length >= 2 &&
-        lap.sectorTimes.every((time) => time > 0),
-    )?.sectorTimes?.length ?? 0;
-
-  let sectorStarts: number[] | null = null;
-  const gameAdapter = tryGetGame(gameId);
-  if (gameAdapter?.nativeSectors && gameAdapter.getNativeSectorLayout && sessionSectorCount >= 2) {
-    for (const row of lapRows) {
-      if (row.sectorTimes?.length !== sessionSectorCount) continue;
-      const lap = await getLapById(row.id);
-      const layout = lap?.telemetry
-        .map((packet) => gameAdapter.getNativeSectorLayout!(packet))
-        .find((candidate) => candidate?.starts.length === sessionSectorCount);
-      if (layout) {
-        sectorStarts = [...layout.starts];
-        break;
-      }
-    }
-  }
+  const sessionSectorCount = recapSectorCount(lapRows);
   const identityFilters = [
     eq(sessions.trackId, sessionRow.trackId),
     eq(sessions.carId, sessionRow.carId),
@@ -1172,6 +1209,59 @@ export async function getSessionRecapData(
     allTimeBestSec: bestOtherRow?.lapTime ?? null,
     allTimeBestSectors:
       allTimeBestSectors.length > 0 ? allTimeBestSectors : null,
-    sectorStarts,
   };
+}
+
+/**
+ * Weather and native sector starts already derived from the session's capture.
+ * Null when they are not stored yet: the capture is waiting to be processed, or the session is not the driver's own.
+ */
+export async function getStoredSessionRecapEvidence(id: number): Promise<SessionRecapEvidence | null> {
+  const row = await readDb.select({
+    weatherConditions: dashboardSessionSummaries.weatherConditionsJson,
+    sectorStarts: dashboardSessionSummaries.sourceSectorStartsJson,
+  })
+    .from(dashboardSessionSummaries)
+    .innerJoin(dashboardSummaryState, eq(dashboardSummaryState.sessionId, dashboardSessionSummaries.sessionId))
+    .where(and(
+      eq(dashboardSessionSummaries.sessionId, id),
+      eq(dashboardSessionSummaries.evidenceVersion, DASHBOARD_PROCESSOR_VERSION),
+      eq(dashboardSummaryState.captureDirty, 0),
+      eq(dashboardSummaryState.deleted, 0),
+    ))
+    .get();
+  if (!row) return null;
+  const conditions = row.weatherConditions ? JSON.parse(row.weatherConditions) as TrackConditions : null;
+  // Rows written before the sky category was stored lack the key; null means the source reported none.
+  if (conditions && conditions.weatherKind === undefined) return null;
+  return {
+    weather: recapWeather(conditions),
+    sectorStarts: row.sectorStarts ? JSON.parse(row.sectorStarts) as number[] : null,
+  };
+}
+
+function recapSectorCount(lapRows: readonly Pick<RecapLapInput, "isValid" | "sectorTimes">[]): number {
+  return lapRows.find(
+    (lap) =>
+      Boolean(lap.isValid) &&
+      lap.sectorTimes != null &&
+      lap.sectorTimes.length >= 2 &&
+      lap.sectorTimes.every((time) => time > 0),
+  )?.sectorTimes?.length ?? 0;
+}
+
+/** Parses lap captures, which can take seconds; keep it off the recap's own request. */
+export async function getSessionNativeSectorStarts(gameId: GameId, lapRows: readonly RecapLapInput[]): Promise<number[] | null> {
+  const gameAdapter = tryGetGame(gameId);
+  const sectorCount = recapSectorCount(lapRows);
+  if (!gameAdapter?.nativeSectors || !gameAdapter.getNativeSectorLayout || sectorCount < 2) return null;
+  for (const row of lapRows) {
+    if (row.sectorTimes?.length !== sectorCount) continue;
+    const lap = await getLapById(row.id);
+    for (const packet of lap?.telemetry ?? []) {
+      const layout = gameAdapter.getNativeSectorLayout(packet);
+      if (layout?.starts.length === sectorCount) return [...layout.starts];
+    }
+  }
+  return null;
 }

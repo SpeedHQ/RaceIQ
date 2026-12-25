@@ -7,20 +7,20 @@
 - Catalog version: `v7`
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator`
-- Generator source SHA-256: `ba206a977fb3b4807a394332acff6e198563ff3d91e41ebb036310981bd41091`
-- Content SHA-256: `920a51f2077cbed33c0c3e5a4355b4e8831c444e83cafa2fd0a2c21f61483621`
+- Generator source SHA-256: `c95ce7dfe09c9b5176dbd8757eca96e857557689961b8f13d76e62b637ec9f73`
+- Content SHA-256: `58a4ec63eeb428f2c6b656a8d0aea47b8d015eea3275a5d4fa8b1ee3bdafd297`
 
 ## Coverage
 
 | Simulator | Sources | Recorded | Packet | Extension | SDK | YAML | Setup |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | fm-2023 | 96 | 96 | 95 | 1 | 0 | 0 | 0 |
-| f1-2025 | 332 | 332 | 119 | 213 | 0 | 0 | 0 |
-| acc | 237 | 204 | 125 | 79 | 0 | 0 | 33 |
-| ac-evo | 293 | 261 | 127 | 134 | 0 | 0 | 32 |
-| iracing | 980 | 730 | 116 | 41 | 328 | 495 | 0 |
-| lmu | 253 | 253 | 127 | 126 | 0 | 0 | 0 |
-| ams2 | 113 | 113 | 109 | 4 | 0 | 0 | 0 |
+| f1-2025 | 341 | 341 | 119 | 222 | 0 | 0 | 0 |
+| acc | 241 | 208 | 125 | 83 | 0 | 0 | 33 |
+| ac-evo | 305 | 273 | 127 | 146 | 0 | 0 | 32 |
+| iracing | 982 | 732 | 116 | 43 | 328 | 495 | 0 |
+| lmu | 278 | 278 | 127 | 151 | 0 | 0 | 0 |
+| ams2 | 118 | 118 | 109 | 9 | 0 | 0 | 0 |
 | gt7 | 97 | 97 | 96 | 1 | 0 | 0 | 0 |
 
 ## Semantic variables
@@ -45,6 +45,7 @@
 | `control.clutch` | Clutch input (fraction) | number | dimensionless | fraction | scalar |  |  |  |
 | `control.steering` | Steering | number | dimensionless | fraction | scalar |  |  |  |
 | `control.throttle` | Throttle | number | dimensionless | fraction | scalar |  |  |  |
+| `damage.aero-damage` | Aero Damage | number | dimensionless | % | scalar |  |  |  |
 | `damage.brake-disc-life` | Brake Disc Life | number | dimensionless | % | scalar |  |  |  |
 | `damage.brake-pad-wear` | Brake Pad Wear | number | length | mm | fixed:4 | FL, FR, RL, RR |  |  |
 | `damage.brakes-damage` | Brakes Damage | number | dimensionless | % | fixed:4 | FL, FR, RL, RR |  |  |
@@ -53,6 +54,7 @@
 | `damage.car-damage-left` | Car Damage left | number | unit:unitless | unitless | scalar |  |  |  |
 | `damage.car-damage-rear` | Car Damage rear | number | unit:unitless | unitless | scalar |  |  |  |
 | `damage.car-damage-right` | Car Damage right | number | unit:unitless | unitless | scalar |  |  |  |
+| `damage.dent-severity` | Body dent severity | number | unit:1 | 1 | variable:0-* | source-order |  |  |
 | `damage.diffuser-damage` | Diffuser Damage | number | dimensionless | % | scalar |  |  |  |
 | `damage.drs-fault` | DRS Fault | number | dimensionless | count | scalar |  |  |  |
 | `damage.engine-ce-wear` | Engine CE Wear | number | dimensionless | % | scalar |  |  |  |
@@ -68,6 +70,7 @@
 | `damage.front-right-wing-damage` | Front Right Wing Damage | number | dimensionless | % | scalar |  |  |  |
 | `damage.rear-wing-damage` | Rear Wing Damage | number | dimensionless | % | scalar |  |  |  |
 | `damage.sidepod-damage` | Sidepod Damage | number | dimensionless | % | scalar |  |  |  |
+| `damage.suspension-damage` | Suspension Damage | number | dimensionless | % | fixed:4 | FL, FR, RL, RR |  |  |
 | `damage.tyres-damage` | Tyres Damage | number | dimensionless | % | fixed:4 | FL, FR, RL, RR |  |  |
 | `diagnostics.best-sector1` | Best Sector1 | number | time | s | scalar |  |  |  |
 | `diagnostics.best-sector2` | Best Sector2 | number | time | s | scalar |  |  |  |
@@ -164,6 +167,7 @@
 | `diagnostics.vehicle-id` | Vehicle Id | number | dimensionless | count | scalar |  |  |  |
 | `diagnostics.vid-cap-active` | Vid Cap Active | boolean | dimensionless | boolean | scalar |  |  |  |
 | `diagnostics.vid-cap-enabled` | Vid Cap Enabled | boolean | dimensionless | boolean | scalar |  |  |  |
+| `diagnostics.weekend-link-identifier` | Weekend Link Identifier | number | dimensionless | count | scalar |  |  |  |
 | `electronics.abs-active` | ABS Active | boolean | dimensionless | boolean | scalar |  |  |  |
 | `electronics.abs-intervention` | ABS Intervention | number | dimensionless | count | scalar |  |  |  |
 | `electronics.abs-level` | ABS level | number | unit:level | level | scalar |  |  |  |
@@ -348,13 +352,15 @@
 | `motion.competitor.local-velocity.y` | Competitor local velocity Y | number | length × time^-1 | m/s | scalar |  |  |  |
 | `motion.competitor.local-velocity.z` | Competitor local velocity Z | number | length × time^-1 | m/s | scalar |  |  |  |
 | `motion.competitor.orientation` | Competitor orientation matrix | structured | unit:matrix | matrix | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
+| `motion.competitor.path-lateral` | Competitor path lateral position | structured | length | m | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.position-x` | Per-competitor world position X | structured | length | m | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.position-y` | Per-competitor world position Y | structured | length | m | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.position-z` | Per-competitor world position Z | structured | length | m | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.position.x` | Competitor world position X | number | length | m | scalar |  |  |  |
 | `motion.competitor.position.y` | Competitor world position Y | number | length | m | scalar |  |  |  |
 | `motion.competitor.position.z` | Competitor world position Z | number | length | m | scalar |  |  |  |
-| `motion.competitor.speed` | Competitor derived speed | number | length × time^-1 | m/s | scalar |  |  |  |
+| `motion.competitor.speed` | Competitor derived speed | structured | length × time^-1 | m/s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
+| `motion.competitor.track-edge` | Competitor track edge | structured | length | m | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.velocity-x` | Competitor velocity X | structured | length × time^-1 | m/s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.velocity-y` | Competitor velocity Y | structured | length × time^-1 | m/s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.velocity-z` | Competitor velocity Z | structured | length × time^-1 | m/s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
@@ -429,7 +435,7 @@
 | `race.competitor.estimated-lap-time` | Competitor estimated lap time | number | time | s | scalar |  |  |  |
 | `race.competitor.fast-repairs-used` | Competitor fast repairs used | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.helmet-design` | Competitor helmet design | structured | dimensionless | text | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:string |  |
-| `race.competitor.in-pits` | Competitor reported in pits | boolean | dimensionless | boolean | scalar |  |  |  |
+| `race.competitor.in-pits` | Competitor reported in pits | structured | dimensionless | boolean | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:boolean |  |
 | `race.competitor.incidents` | Competitor incidents | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.is-ai` | Competitor AI status | structured | dimensionless | boolean | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:boolean |  |
 | `race.competitor.is-pace-car` | Competitor pace-car status | structured | dimensionless | boolean | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:boolean |  |
@@ -613,6 +619,7 @@
 | `session.session-type-ordinal` | Session Type Ordinal | enum | unit:enum | enum | scalar |  | domain: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 |  |
 | `session.session-uid` | Session UID | string | dimensionless | text | scalar |  |  |  |
 | `session.sim-mode` | Sim Mode | string | dimensionless | text | scalar |  |  |  |
+| `session.sub-session-id` | Sub Session Id | number | dimensionless | count | scalar |  |  |  |
 | `session.subsession-id` | Subsession ID | number | dimensionless | id | scalar |  |  |  |
 | `session.team-racing` | Team Racing | boolean | dimensionless | boolean | scalar |  |  |  |
 | `setup.aero.brake-duct` | Brake ducts | structured | unit:level | level | variable:0-2 | source-path:source-order | indices: source-path (variable:0-2, source-order); fields: value:number |  |
@@ -749,6 +756,7 @@
 | `timing.grid-lap-valid-bit-flags` | Grid lap Valid Bit Flags | structured | dimensionless | count | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
 | `timing.grid-position` | Grid Position | number | dimensionless | count | scalar |  |  |  |
 | `timing.ideal-lap-time` | Ideal lap time | string | time | s | scalar |  |  |  |
+| `timing.is-last-lap` | Is Last Lap | boolean | dimensionless | boolean | scalar |  |  |  |
 | `timing.lap-delta-to-best-lap` | Lap Delta To Best Lap | number | time | s | scalar |  |  |  |
 | `timing.lap-delta-to-best-lap-rate` | Delta rate to best lap | number | unit:s/s | s/s | scalar |  |  |  |
 | `timing.lap-delta-to-best-lap-valid` | Delta to best lap valid | boolean | dimensionless | boolean | scalar |  |  |  |
@@ -912,6 +920,8 @@
 | `weather.minimum-path-wetness` | Minimum Path Wetness | number | dimensionless | fraction | scalar |  |  |  |
 | `weather.rain-intensity` | Rain intensity | number | dimensionless | fraction | scalar |  |  |  |
 | `weather.rain-intensity-code` | Rain Intensity Code | enum | unit:enum | enum | scalar |  | domain: 0, 1, 2, 3, 4, 5 |  |
+| `weather.rain-intensity-in10min` | Rain Intensity In10min | number | dimensionless | count | scalar |  |  |  |
+| `weather.rain-intensity-in30min` | Rain Intensity In30min | number | dimensionless | count | scalar |  |  |  |
 | `weather.rain-percent` | Rain Percent | number | dimensionless | % | scalar |  |  |  |
 | `weather.relative-humidity` | Current relative humidity | number | dimensionless | % | scalar |  |  |  |
 | `weather.skies` | Current skies | enum | unit:enum | enum | scalar |  | domain: 0, 1, 2, 3, clear, partly cloudy, mostly cloudy, overcast |  |
@@ -925,6 +935,17 @@
 | `weather.track-wetness` | Track Wetness | number | dimensionless | count | scalar |  |  |  |
 | `weather.weather` | Weather | number | dimensionless | count | scalar |  |  |  |
 | `weather.weather-declared-wet` | Weather Declared Wet | boolean | dimensionless | boolean | scalar |  |  |  |
+| `weather.weather-forecast-practice` | Weather Forecast practice | number | unit:unitless | unitless | scalar |  |  |  |
+| `weather.weather-forecast-qualify` | Weather Forecast qualify | number | unit:unitless | unitless | scalar |  |  |  |
+| `weather.weather-forecast-race` | Weather Forecast race | number | unit:unitless | unitless | scalar |  |  |  |
+| `weather.weather-forecast-samples-air-temperature` | Weather Forecast Samples air Temperature | structured | temperature | °C | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-air-temperature-change` | Weather Forecast Samples air Temperature Change | structured | temperature | °C | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-rain-percentage` | Weather Forecast Samples rain Percentage | structured | dimensionless | % | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-session-type` | Weather Forecast Samples session Type | structured | dimensionless | count | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-time-offset-minutes` | Weather Forecast Samples time Offset Minutes | structured | time | s | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-track-temperature` | Weather Forecast Samples track Temperature | structured | temperature | °C | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-track-temperature-change` | Weather Forecast Samples track Temperature Change | structured | temperature | °C | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-weather` | Weather Forecast Samples weather | structured | dimensionless | count | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
 | `weather.weather-type` | Current weather type | string | unit:enum | enum | scalar |  |  |  |
 | `weather.wind` | Wind | structured | length × time^-1 | m/s | variable:0-* | source-path:source-order | indices: source-path (variable:0-*, source-order); fields: value:number |  |
 | `weather.wind-dir` | Wind Dir | number | angle | rad | scalar |  |  |  |

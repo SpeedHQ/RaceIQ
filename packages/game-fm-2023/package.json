@@ -7,6 +7,7 @@
     "./track-geometry": "./src/track-geometry.ts",
     "./parser": "./src/parser.ts",
     "./game-parser": "./src/game-parser.ts",
+    "./lap-policy": "./src/lap-policy.ts",
     "./test-support/recordings": "./test/support/recordings.ts",
     "./assets/tracks/*": "./assets/tracks/*"
   },
@@ -14,18 +15,22 @@
     "@raceiq/shared": "workspace:*",
     "@raceiq/game-fm-2023-metadata": "workspace:*",
     "@raceiq/game-catalogs": "workspace:*",
-    "@raceiq/game-sdk": "workspace:*"
+    "@raceiq/game-sdk": "workspace:*",
+    "@raceiq/telemetry-core": "workspace:*",
+    "@raceiq/analysis-core": "workspace:*"
   },
   "scripts": {
     "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
     "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/game-fm-2023",
-    "test:e2e:recordings": "bun ../tooling/test/run-suite.ts e2e --package @raceiq/game-fm-2023"
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/game-fm-2023",
+    "test:recording": "bun ../tooling/test/run-suite.ts recording --package @raceiq/game-fm-2023"
   },
   "devDependencies": {
     "@raceiq/backend-core": "workspace:*",
     "@raceiq/test-fixtures": "workspace:*",
-    "@raceiq/test-support": "workspace:*"
+    "@raceiq/test-support": "workspace:*",
+    "@raceiq/race-strategy-core": "workspace:*"
   },
   "raceiq": {
     "testPreloads": {
@@ -33,7 +38,8 @@
         "@raceiq/test-support/data/preload-recording-fixtures"
       ],
       "nonUnit": [
-        "@raceiq/backend-core/runtime/test-preload"
+        "@raceiq/backend-core/runtime/test-preload",
+        "@raceiq/race-strategy-core/test-preload"
       ]
     }
   }

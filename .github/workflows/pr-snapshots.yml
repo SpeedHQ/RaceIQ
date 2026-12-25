@@ -87,7 +87,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - name: Prepare base comparison worktree
         env:
           BASE_REF: ${{ steps.pull-request.outputs.base-ref }}
@@ -125,7 +125,7 @@ jobs:
         run: |
           echo "base=$(bun packages/tooling-ui/src/ui/build-storybook.ts --client-root '${{ steps.base-client.outputs.root }}' --key)" >> "$GITHUB_OUTPUT"
           echo "pr=$(bun packages/tooling-ui/src/ui/build-storybook.ts --client-root apps/client --key)" >> "$GITHUB_OUTPUT"
-          echo "locale=$(bun packages/tooling/dev/paraglide-build.ts --client-root apps/client --key)" >> "$GITHUB_OUTPUT"
+          echo "locale=$(bun packages/tooling/dev/paraglide-build.ts --client-root packages/client-platform --key)" >> "$GITHUB_OUTPUT"
 
       - name: Restore base Storybook
         id: base-cache
@@ -133,7 +133,7 @@ jobs:
         with:
           path: |
             ${{ steps.base-client.outputs.root }}/storybook-static
-            ${{ steps.base-client.outputs.root }}/project.inlang/.cache/raceiq-storybook-build.json
+            ${{ steps.base-client.outputs.root }}/.cache/raceiq-storybook-build.json
           key: storybook-base-${{ steps.cache-keys.outputs.base }}
         continue-on-error: true
       - name: Restore PR Storybook
@@ -142,7 +142,7 @@ jobs:
         with:
           path: |
             apps/client/storybook-static
-            apps/client/project.inlang/.cache/raceiq-storybook-build.json
+            apps/client/.cache/raceiq-storybook-build.json
           key: storybook-pr-${{ steps.cache-keys.outputs.pr }}
         continue-on-error: true
       - name: Download upstream Paraglide
@@ -151,7 +151,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: ${{ inputs.paraglide-artifact }}
-          path: apps/client
+          path: packages/client-platform
         continue-on-error: true
       - name: Restore PR Paraglide
         id: locale-cache
@@ -159,21 +159,21 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: |
-            apps/client/src/paraglide
-            apps/client/project.inlang/.cache/raceiq-paraglide-build.json
+            packages/client-platform/src/paraglide
+            packages/client-platform/project.inlang/.cache/raceiq-paraglide-build.json
           key: paraglide-pr-${{ steps.cache-keys.outputs.locale }}
         continue-on-error: true
       - name: Build PR locales
         id: locale-build
-        run: bun packages/tooling/dev/paraglide-build.ts --client-root apps/client
+        run: bun packages/tooling/dev/paraglide-build.ts --client-root packages/client-platform
         continue-on-error: true
       - name: Save PR Paraglide
         if: steps.locale-build.outcome == 'success' && steps.locale-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: |
-            apps/client/src/paraglide
-            apps/client/project.inlang/.cache/raceiq-paraglide-build.json
+            packages/client-platform/src/paraglide
+            packages/client-platform/project.inlang/.cache/raceiq-paraglide-build.json
           key: paraglide-pr-${{ steps.cache-keys.outputs.locale }}
         continue-on-error: true
 
@@ -193,7 +193,7 @@ jobs:
         with:
           path: |
             ${{ steps.base-client.outputs.root }}/storybook-static
-            ${{ steps.base-client.outputs.root }}/project.inlang/.cache/raceiq-storybook-build.json
+            ${{ steps.base-client.outputs.root }}/.cache/raceiq-storybook-build.json
           key: storybook-base-${{ steps.cache-keys.outputs.base }}
         continue-on-error: true
       - name: Save PR Storybook
@@ -202,7 +202,7 @@ jobs:
         with:
           path: |
             apps/client/storybook-static
-            apps/client/project.inlang/.cache/raceiq-storybook-build.json
+            apps/client/.cache/raceiq-storybook-build.json
           key: storybook-pr-${{ steps.cache-keys.outputs.pr }}
         continue-on-error: true
 

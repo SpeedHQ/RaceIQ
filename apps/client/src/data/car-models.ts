@@ -3,7 +3,7 @@
  * Loaded from server (data/car-model-configs.json).
  * Falls back to default wireframe dimensions when no config exists.
  */
-import { authenticatedFetch } from "../lib/rpc";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
 import type { CarModelEnrichment } from "@raceiq/scene-3d/model-types";
 
 

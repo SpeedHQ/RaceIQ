@@ -44,8 +44,54 @@ interface BrakeZone {
   pickupRun: { timeS: number; lapDistanceM: number; speedMps: number; minSpeedMps: number } | null;
 }
 
-export function sampleFromPacket(packet: TelemetryPacket, lapDistStart: number): MarkerSample | null {
-  const lapDistanceM = packet.DistanceTraveled - lapDistStart;
+/** Distance from the end of the lap within which a first sample still belongs to the previous lap. */
+const LAP_START_WRAP_WINDOW_M = 200;
+
+export interface ReportedLapPosition {
+  positionM: number;
+  trackLengthM: number;
+}
+
+/**
+ * Position along the lap as the game reports it. Driven distance depends on the line taken and
+ * drifts tens of metres per lap, so markers anchor here whenever the game supplies a track position.
+ */
+export function reportedLapPosition(packet: TelemetryPacket, trackLengthM: number): ReportedLapPosition | null {
+  const { ams2, iracing, lmu } = packet;
+  if (ams2 && ams2.trackLengthM > 0 && Number.isFinite(ams2.lapDistanceM)) return { positionM: ams2.lapDistanceM, trackLengthM: ams2.trackLengthM };
+  if (iracing && iracing.trackLengthM > 0 && Number.isFinite(iracing.lapDistancePct)) {
+    return { positionM: iracing.lapDistancePct * iracing.trackLengthM, trackLengthM: iracing.trackLengthM };
+  }
+  if (lmu && lmu.trackLengthM > 0 && lmu.lapDistanceM !== undefined && Number.isFinite(lmu.lapDistanceM)) {
+    return { positionM: lmu.lapDistanceM, trackLengthM: lmu.trackLengthM };
+  }
+  const fraction = packet.acc?.acEvo?.normalizedCarPosition;
+  if (fraction !== undefined && Number.isFinite(fraction) && trackLengthM > 0) return { positionM: fraction * trackLengthM, trackLengthM };
+  return null;
+}
+
+/** Lap position of every packet in a recorded lap, unwrapped across the start/finish line. */
+function lapPositions(packets: readonly TelemetryPacket[], lapDistStart: number, trackLengthM: number): number[] {
+  const positions: number[] = [];
+  let offsetM = 0;
+  let previous: number | null = null;
+  for (const packet of packets) {
+    const reported = reportedLapPosition(packet, trackLengthM);
+    if (!reported) {
+      positions.push(packet.DistanceTraveled - lapDistStart);
+      continue;
+    }
+    const half = reported.trackLengthM / 2;
+    if (previous === null) offsetM = reported.positionM > reported.trackLengthM - LAP_START_WRAP_WINDOW_M ? -reported.trackLengthM : 0;
+    else if (reported.positionM - previous < -half) offsetM += reported.trackLengthM;
+    else if (reported.positionM - previous > half) offsetM -= reported.trackLengthM;
+    previous = reported.positionM;
+    positions.push(reported.positionM + offsetM);
+  }
+  return positions;
+}
+
+export function sampleFromPacket(packet: TelemetryPacket, lapDistanceM: number): MarkerSample | null {
   if (!Number.isFinite(lapDistanceM) || !Number.isFinite(packet.CurrentLap) || !Number.isFinite(packet.Speed)) return null;
   return {
     timeS: packet.CurrentLap,
@@ -158,12 +204,13 @@ export class MarkerExtractor {
   }
 }
 
-export function extractInputMarkers(packets: readonly TelemetryPacket[], lapDistStart: number): ExtractedMarkers {
+export function extractInputMarkers(packets: readonly TelemetryPacket[], lapDistStart: number, trackLengthM: number): ExtractedMarkers {
   const extractor = new MarkerExtractor();
+  const positions = lapPositions(packets, lapDistStart, trackLengthM);
   let minDistance = Infinity;
   let maxDistance = -Infinity;
-  for (const packet of packets) {
-    const sample = sampleFromPacket(packet, lapDistStart);
+  for (let index = 0; index < packets.length; index++) {
+    const sample = sampleFromPacket(packets[index]!, positions[index]!);
     if (!sample) continue;
     if (sample.lapDistanceM < minDistance) minDistance = sample.lapDistanceM;
     if (sample.lapDistanceM > maxDistance) maxDistance = sample.lapDistanceM;
@@ -218,9 +265,9 @@ export function matchLiveMarker<T extends { lapDistanceM: number }>(live: readon
 }
 
 export function brakeResult(live: BrakeMarker, reference: BrakeMarker): MarkerResult {
-  return { deltaM: live.lapDistanceM - reference.lapDistanceM, deltaSpeedMps: live.entrySpeedMps - reference.entrySpeedMps };
+  return { deltaM: live.lapDistanceM - reference.lapDistanceM };
 }
 
 export function throttleResult(live: ThrottleMarker, reference: ThrottleMarker): MarkerResult {
-  return { deltaM: live.lapDistanceM - reference.lapDistanceM, deltaSpeedMps: live.pickupSpeedMps - reference.pickupSpeedMps };
+  return { deltaM: live.lapDistanceM - reference.lapDistanceM };
 }

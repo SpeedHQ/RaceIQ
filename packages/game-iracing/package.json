@@ -23,6 +23,7 @@
     "./test-support/games/iracing-ibt": "./test/support/games/iracing-ibt.ts",
     "./test-support/games/iracing-sdk": "./test/support/games/iracing-sdk.ts",
     "./test-support/recordings": "./test/support/recordings.ts",
+    "./lap-policy": "./src/lap-policy.ts",
     "./game-parser": "./src/game-parser.ts"
   },
   "dependencies": {
@@ -39,7 +40,7 @@
     "typecheck": "bun check --project tsconfig.json",
     "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/game-iracing",
     "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/game-iracing",
-    "test:e2e:recordings": "bun ../tooling/test/run-suite.ts e2e --package @raceiq/game-iracing",
+    "test:recording": "bun ../tooling/test/run-suite.ts recording --package @raceiq/game-iracing",
     "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/game-iracing"
   },
   "devDependencies": {
@@ -47,7 +48,8 @@
     "@raceiq/db": "workspace:*",
     "@raceiq/live-engineer-core": "workspace:*",
     "@raceiq/test-fixtures": "workspace:*",
-    "@raceiq/test-support": "workspace:*"
+    "@raceiq/test-support": "workspace:*",
+    "@raceiq/race-strategy-core": "workspace:*"
   },
   "raceiq": {
     "testPreloads": {
@@ -55,7 +57,8 @@
         "@raceiq/test-support/data/preload-recording-fixtures"
       ],
       "nonUnit": [
-        "@raceiq/backend-core/runtime/test-preload"
+        "@raceiq/backend-core/runtime/test-preload",
+        "@raceiq/race-strategy-core/test-preload"
       ]
     }
   }

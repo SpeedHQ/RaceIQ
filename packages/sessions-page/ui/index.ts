@@ -1,6 +1,5 @@
 export { SessionsPage } from "./SessionsPage";
-export { SessionDesktopTable } from "./SessionDesktopTable";
-export { SessionMobileList } from "./SessionMobileList";
+export { SessionList } from "./SessionList";
 export { SessionToolbar } from "./SessionToolbar";
 export { SessionLapTable } from "./SessionLapTable";
 export { SessionImportModal } from "./SessionImportModal";

@@ -1,7 +1,9 @@
 import { segmentDisplayNames } from "@raceiq/shared/racing/tracks/segment-label";
+import type { GameId } from "@raceiq/shared/games/ids";
+import { formatTrackLengthKm } from "../format-track-length";
 import { useEffect, useRef, useState } from "react";
 import { useTracksCatalogueHost } from "../../host";
-import type { Point, TrackBoundaries, TrackSectors } from "../../../contracts/types";
+import type { Point, TrackBoundaries, TrackSectors } from "@raceiq/shared/racing/tracks/track-info";
 
 type TrackDebugCanvasProps = {
   outline: Point[] | null;
@@ -11,6 +13,7 @@ type TrackDebugCanvasProps = {
   editingSegments?: boolean;
   editingSectors?: boolean;
   trackLengthKm?: number;
+  gameId?: GameId;
   trackCreatedAt?: string;
   corners?: number;
   straights?: number;
@@ -24,6 +27,7 @@ export function TrackDebugCanvas({
   editingSegments,
   editingSectors,
   trackLengthKm,
+  gameId,
   trackCreatedAt,
   corners,
   straights,
@@ -411,7 +415,7 @@ export function TrackDebugCanvas({
       </div>
       {(trackLengthKm || corners || straights || trackCreatedAt) && (
         <div className="absolute bottom-2 left-2 flex items-center gap-2.5 text-app-caption font-mono text-app-text-dim bg-app-surface/70 backdrop-blur-sm rounded px-2 py-1 pointer-events-none">
-          {(trackLengthKm ?? 0) > 0 && <span>{trackLengthKm} km</span>}
+          {(trackLengthKm ?? 0) > 0 && <span>{formatTrackLengthKm(trackLengthKm!, gameId)} km</span>}
           {(corners ?? 0) > 0 && (
             <>
               <span className="text-app-text-dim/40">·</span>

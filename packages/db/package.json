@@ -4,7 +4,6 @@
   "type": "module",
   "description": "SQLite connection, schema, migrations and self-contained query modules.",
   "exports": {
-    "./active-experiment": "./active-experiment.ts",
     "./analysis-queries": "./analysis-queries.ts",
     "./community-tune-queries": "./community-tune-queries.ts",
     "./discovered-cars": "./discovered-cars.ts",
@@ -27,7 +26,9 @@
     "./telemetry-codec": "./telemetry-codec.ts",
     "./tune-queries": "./tune-queries.ts",
     "./worker-sql": "./worker-sql.ts",
-    "./write-coordination": "./write-coordination.ts"
+    "./write-coordination": "./write-coordination.ts",
+    "./transaction-statements": "./transaction-statements.ts",
+    "./experiment-run-queries": "./experiment-run-queries.ts"
   },
   "dependencies": {
     "@raceiq/game-sdk": "workspace:*",

@@ -98,14 +98,19 @@ test.describe
       await page.getByRole("button", { name: "Next" }).click();
 
       // Step 6: Live Engineer voice package
-      await expect(page.getByRole("heading", { name: "Optional Live Engineer voice package" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Optional Race Engineer voice package" })).toBeVisible();
       await advanceWizard(page);
 
       // Step 7: Startup (Launch on Login)
       await expect(page.getByRole("heading", { name: "Launch on Login" })).toBeVisible();
       await page.getByRole("button", { name: "Next" }).click();
 
-      // Step 7: Native chooser selection applies immediately without a dialog.
+      // Recording explains automatic telemetry capture before storage settings.
+      await expect(page.getByRole("heading", { name: "Automatic recording" })).toBeVisible();
+      await expect(page.getByText(/Turn off MoTeC recording/)).toBeVisible();
+      await page.getByRole("button", { name: "Next" }).click();
+
+      // Storage: Native chooser selection applies immediately without a dialog.
       await expect(page.getByRole("heading", { name: "Storage" })).toBeVisible();
       const frequencyGroup = page.getByRole("group", { name: "Recording frequency", exact: true });
       await expect(frequencyGroup.getByRole("button")).toHaveText(["50 Hz", "60 Hz", "70 Hz", "80 Hz", "90 Hz", "100 Hz"]);
@@ -140,7 +145,7 @@ test.describe
       }, { timeout: 60_000 }).toBe(true);
       await page.getByRole("button", { name: "Next" }).click();
 
-      // Step 8: Community — final. Button reads "Next" when not receiving telemetry; clicking it finishes.
+      // Community — final. Button reads "Next" when not receiving telemetry; clicking it finishes.
       await expect(page.getByRole("heading", { name: "You're all set!" })).toBeVisible();
       const saveSettings = page.waitForResponse((response) => {
         if (response.request().method() !== "PUT" || !response.url().endsWith("/api/settings")) return false;
@@ -178,7 +183,7 @@ test.describe
       await page.getByRole("group", { name: "Password protection", exact: true }).getByRole("button", { name: "Continue without a password" }).click();
       await expect(page.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
       await page.getByRole("button", { name: "Next", exact: true }).click();
-      for (const heading of ["What's your name?", "Choose the steering wheel displayed during live telemetry.", "Units", "Sound", "Optional Live Engineer voice package", "Launch on Login"]) {
+      for (const heading of ["What's your name?", "Choose the steering wheel displayed during live telemetry.", "Units", "Sound", "Optional Race Engineer voice package", "Launch on Login", "Automatic recording"]) {
         await expect(page.getByRole("heading", { name: heading })).toBeVisible();
         await advanceWizard(page);
       }
@@ -198,20 +203,21 @@ test.describe
     });
 
   for (const prefix of GAME_ROUTE_PREFIXES) {
-    test(`${prefix} tracks page lists tracks`, async ({ page }) => {
+    test(`${prefix} tracks and cars pages list the catalog before any driving`, async ({ page }) => {
       const { errors } = collectBrowserErrors(page, [/THREE\.GLTFLoader: Couldn't load texture/]);
       await page.goto(`/${prefix}/tracks`, { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("link", { name: "Tracks" })).toBeVisible();
 
-      // TrackViewer shows a summary "N with outlines, M without". Wait for it,
-      // then assert total tracks > 0.
-      const summary = page.getByText(/\d+ with outlines, \d+ without/);
-      await expect(summary).toBeVisible({ timeout: 10_000 });
-      const match = (await summary.textContent())?.match(/(\d+) with outlines, (\d+) without/);
-      const withOutlines = Number(match?.[1] ?? 0);
-      const withoutOutlines = Number(match?.[2] ?? 0);
-      expect(withOutlines + withoutOutlines, `${prefix} has no tracks`).toBeGreaterThan(0);
+      const noDriving = page.getByText("No driving yet. Drive a lap and it appears here.", { exact: true });
+      await expect(noDriving).toBeVisible({ timeout: 10_000 });
+      const summary = page.getByText(/^\d+ venues you have not driven yet$/);
+      await expect(summary).toBeVisible();
+      expect(Number.parseInt(await summary.innerText(), 10), `${prefix} has no tracks`).toBeGreaterThan(0);
+      await assertImagesLoaded(page);
 
+      await page.goto(`/${prefix}/cars`, { waitUntil: "domcontentloaded" });
+      await expect(noDriving).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId("logbook-shelves").getByRole("button", { expanded: false }).first()).toBeVisible();
       await assertImagesLoaded(page);
       expect(errors, `unexpected browser errors:\n${errors.join("\n")}`).toEqual([]);
     });
@@ -265,7 +271,6 @@ test.describe
 
   test("overlays button switches the sidebar to overlay pages", async ({ page }) => {
     const { errors } = collectBrowserErrors(page, [/THREE\.GLTFLoader: Couldn't load texture/]);
-    const hostStatus = page.waitForResponse((response) => response.url().endsWith("/api/overlays/host"));
     await page.goto("/", { waitUntil: "domcontentloaded" });
     const navigation = page.getByRole("navigation", { name: "Navigation" });
     await expect(navigation.getByRole("link", { name: "Streaming", exact: true })).toHaveCount(0);
@@ -276,8 +281,12 @@ test.describe
     await expect(navigation.getByRole("link", { name: "Home", exact: true })).toBeVisible();
     await expect(navigation.getByRole("link", { name: "Dashboards", exact: true })).toBeVisible();
     await expect(navigation.getByRole("link", { name: "Forza Motorsport 2023" })).toHaveCount(0);
-    expect(await (await hostStatus).json()).toMatchObject({ state: "unsupported" });
-    await expect(navigation.getByRole("link", { name: "Game overlay", exact: true })).toHaveCount(0);
+
+    await navigation.getByRole("link", { name: "Game overlay", exact: true }).click();
+    await expect(page).toHaveURL(/\/overlays\/game$/);
+    await expect(page.getByRole("heading", { name: "Install RaceIQ Desktop to use the game overlay" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open the release page" })).toHaveAttribute("href", "https://github.com/SpeedHQ/RaceIQ/releases/latest");
+    await expect(page.getByRole("heading", { name: "Overlay layout", exact: true })).toHaveCount(0);
 
     await navigation.getByRole("link", { name: "Streaming", exact: true }).click();
     await expect(page).toHaveURL(/\/overlays\/streaming$/);
@@ -494,7 +503,7 @@ test("setup wizard applies native recording-folder choices immediately and safel
   }
   await page.goto("/onboarding?welcome=true", { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Get Started", exact: true }).click();
-  for (let step = 0; step < 7; step++) await advanceWizard(page);
+  for (let step = 0; step < 8; step++) await advanceWizard(page);
   await expect(page.getByRole("heading", { name: "Storage", exact: true })).toBeVisible();
   const initialStatus = await (await page.request.get("/api/storage/recording-directory")).json() as { directory: string };
   const nestedDestination = resolve(initialStatus.directory, "raceiq");

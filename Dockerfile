@@ -1,4 +1,4 @@
-FROM oven/bun:1.4.4 AS builder
+FROM oven/bun:1.5.0 AS builder
 
 WORKDIR /app
 
@@ -8,12 +8,15 @@ ARG RELEASE_VERSION
 RUN if [ -n "$RELEASE_VERSION" ]; then bun packages/tooling/ci/update-release-version.ts "$RELEASE_VERSION"; fi
 RUN RACEIQ_DOCKER_BUILD=1 bun run build
 
-FROM oven/bun:1.4.4 AS runtime
+FROM oven/bun:1.5.0 AS runtime
 LABEL org.opencontainers.image.title="RaceIQ" \
       org.opencontainers.image.description="RaceIQ Linux container for telemetry dashboards, lap analysis, catalogue, imports, and UDP telemetry." \
       org.opencontainers.image.url="https://github.com/SpeedHQ/RaceIQ" \
       org.opencontainers.image.source="https://github.com/SpeedHQ/RaceIQ" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
+
+# Speech models are downloaded on demand as .tar.bz2 archives.
+RUN apt-get update && apt-get install -y --no-install-recommends bzip2 && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 COPY --from=builder --chown=bun:bun /app/dist/ ./

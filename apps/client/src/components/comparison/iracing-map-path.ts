@@ -1,4 +1,4 @@
-import type { IRacingTrackMapTelemetry } from "@/hooks/laps";
+import type { IRacingTrackMapTelemetry } from "@raceiq/client-platform/hooks/laps";
 import { createLapFractionProjector } from "@raceiq/shared/racing/tracks/path";
 import { geographicPosition } from "@raceiq/scene-3d/wireframe/ScenePlacement";
 import type { Point } from "../analyse/track-map/types";

@@ -1,20 +1,39 @@
 import type { ComponentProps, ReactNode } from "react";
 import { LiveEngineerDevProvider } from "@raceiq/live-engineer/ui/dev";
-import type { LiveEngineerDevHost } from "@raceiq/live-engineer/contracts";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { SearchSelect } from "@/components/ui/SearchSelect";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { DevEventStream, LiveEngineerDevHost } from "@raceiq/live-engineer/contracts";
+import { Button } from "@raceiq/client-ui/button";
+import { Badge } from "@raceiq/client-ui/badge";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@raceiq/client-ui/card";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
 import { AnalyseTrackMap } from "@/components/analyse/AnalyseTrackMap";
 import { AnalyseDataContent } from "@/components/analyse/AnalyseDataPanel";
 import { F1CarDamageSection } from "@/components/f1/F1CarDamageSection";
 import { AccOpponentStandings } from "@/components/acc/AccOpponentStandings";
-import { normalizeAccCompetitors, type LiveCompetitorView, type LiveTelemetryView } from "@/lib/live-telemetry-view";
-import { useUnits } from "@/hooks/useUnits";
-import { authenticatedFetch } from "@/lib/rpc";
+import { normalizeAccCompetitors, type LiveCompetitorView, type LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
+import { devEventsStore, useDevEventsStore } from "@/stores/dev-events";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
 
 type Units = ReturnType<typeof useUnits>;
+
+function useDevEventStream(): DevEventStream {
+  const wanted = useDevEventsStore((state) => state.subscriptionWanted);
+  const subscribed = useDevEventsStore((state) => state.subscribed);
+  const paused = useDevEventsStore((state) => state.paused);
+  const events = useDevEventsStore((state) => state.events);
+  const queue = useDevEventsStore((state) => state.queue);
+  return {
+    wanted,
+    subscribed,
+    paused,
+    events,
+    queue,
+    setWanted: devEventsStore.actions.setSubscriptionWanted,
+    togglePause: devEventsStore.actions.togglePause,
+    clear: devEventsStore.actions.clearEvents,
+  };
+}
 
 const liveEngineerDevHost: LiveEngineerDevHost = {
   Button,
@@ -38,6 +57,7 @@ const liveEngineerDevHost: LiveEngineerDevHost = {
   ),
   normalizeAccCompetitors,
   useUnits,
+  useDevEventStream,
   authenticatedFetch,
 };
 

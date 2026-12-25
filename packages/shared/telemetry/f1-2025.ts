@@ -66,9 +66,25 @@ export interface F1CarTelemetry2Data {
   drivingWrongWay: boolean;
 }
 
+export interface F1WeatherForecastSample {
+  sessionType: number;
+  timeOffsetMinutes: number;
+  /** 0 = clear, 1 = light cloud, 2 = overcast, 3 = light rain, 4 = heavy rain, 5 = storm. */
+  weather: number;
+  trackTemperature: number;
+  /** 0 = up, 1 = down, 2 = no change. */
+  trackTemperatureChange: number;
+  airTemperature: number;
+  /** 0 = up, 1 = down, 2 = no change. */
+  airTemperatureChange: number;
+  /** 0-100. */
+  rainPercentage: number;
+}
+
 export interface F1ExtendedData {
   /** Wire layout, not a season/car identity. Absent on legacy stored packets. */
   packetFormat?: 2025 | 2026;
+  weekendLinkIdentifier?: number;
   ersHarvestLimitPerLap?: number;
   carTelemetry2?: F1CarTelemetry2Data;
   drsAllowed: boolean;
@@ -92,6 +108,7 @@ export interface F1ExtendedData {
   trackTemperature: number;
   airTemperature: number;
   rainPercentage: number;
+  weatherForecastSamples?: F1WeatherForecastSample[];
   sessionType: string;
   totalLaps: number;
   currentSector: number; // 0=S1, 1=S2, 2=S3

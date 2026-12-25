@@ -1,11 +1,19 @@
+import { LIVE_ENGINEER_CALLOUT_LANGUAGES, LIVE_ENGINEER_CALLOUT_LANGUAGE_SETTINGS, resolveCalloutLanguage, type LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import { normalizeHudHostname } from "@raceiq/shared/platform/network/hud-hostname";
 import { resolveDataDir } from "./data-dir";
 import { isDesktopStartupOwned, isLaunchOnLoginEnabled } from "./platform/launch-on-login";
 import { LOCALE_CODES } from "@raceiq/shared/platform/i18n/locales";
+import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
+import { FLAG_CALLOUT_MODES, type FlagCalloutMode } from "@raceiq/shared/racing/flag-sector-scope";
+import { radioCalloutsForGame } from "@raceiq/shared/racing/radio-callouts";
+import type { TireThresholdOverrides } from "@raceiq/shared/racing/live/tire-thresholds";
 import { DEFAULT_RECORDING_FREQUENCY_HZ, isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
+import { DEFAULT_RADAR_SENSITIVITY, DEFAULT_BEEP_MAX_FREQUENCY_HZ, RADAR_SENSITIVITY_MIN, RADAR_SENSITIVITY_MAX, BEEP_MAX_FREQUENCY_HZ_MIN, BEEP_MAX_FREQUENCY_HZ_MAX } from "@raceiq/shared/telemetry/live/radar";
 import { OPENAI_REASONING_LEVELS } from "@raceiq/shared/integrations/ai/openai-reasoning";
+import { VOICE_CHAT_MODES } from "@raceiq/shared/platform/voice-chat/protocol";
+import { DEFAULT_OVERLAY_HIDE_HOTKEY, isOverlayHideHotkey } from "./overlay-hide-hotkey";
 const SETTINGS_DIR = resolveDataDir();
 const SETTINGS_PATH = `${SETTINGS_DIR}/settings.json`;
 
@@ -36,7 +44,7 @@ const AppSettingsSchema = z.object({
   temperatureUnit: z.enum(["C", "F"]).default("C"),
   // UI + AI output language (ISO code). Drives Paraglide client locale and the
   // AI "respond in <language>" instruction. Keep in sync with packages/shared/platform/i18n/locales.ts
-  // and apps/client/project.inlang/settings.json.
+  // and packages/client-platform/project.inlang/settings.json.
   language: z.enum(LOCALE_CODES as [string, ...string[]]).default("en"),
   aiProvider: AiProviderSchema.default(""),
   aiModel: z.string().default(""),
@@ -47,6 +55,7 @@ const AppSettingsSchema = z.object({
   chatThinkingBudget: z.number().int().min(0).nullable().default(null),
   chatReasoningLevel: z.enum(OPENAI_REASONING_LEVELS).default("medium"),
   chatSubscriptionReasoningLevel: z.enum(OPENAI_REASONING_LEVELS).nullable().default(null),
+  aiChatVoiceMode: z.enum(VOICE_CHAT_MODES).default("auto"),
   // Auto-tune analyst provider/model. Independent of the lap-analysis
   // provider (aiProvider) so the user can point auto-tune at a different
   // model. Reuses the same stored API keys as the analysis section.
@@ -71,8 +80,21 @@ const AppSettingsSchema = z.object({
   cacheMaxMB: z.number().int().min(16).max(2048).default(256),
   radioSpotterEnabled: z.boolean().default(false),
   radioRaceEngineerEnabled: z.boolean().default(false),
-  radioTextCalloutsEnabled: z.boolean().default(true),
+  radioStaticEnabled: z.boolean().default(true),
   radioVolume: z.number().min(0).max(1).default(0.8),
+  radioProximityBeepVolume: z.number().min(0).max(1).default(0.5),
+  radioProximityRadarSensitivity: z.number().min(RADAR_SENSITIVITY_MIN).max(RADAR_SENSITIVITY_MAX).default(DEFAULT_RADAR_SENSITIVITY),
+  radioProximityBeepMaxFrequencyHz: z.number().min(BEEP_MAX_FREQUENCY_HZ_MIN).max(BEEP_MAX_FREQUENCY_HZ_MAX).default(DEFAULT_BEEP_MAX_FREQUENCY_HZ),
+  radioStationaryCalloutsEnabled: z.boolean().default(true),
+  radioGameCallouts: z.partialRecord(GameIdSchema, z.object({
+    spotter: z.boolean().optional(),
+    raceEngineer: z.boolean().optional(),
+    stationaryCallouts: z.boolean().optional(),
+  })).default({}),
+  radioFlagCallouts: z.partialRecord(GameIdSchema, z.enum(FLAG_CALLOUT_MODES)).default({}),
+  pocketTtsPath: z.string().default(""),
+  liveEngineerVoiceIds: z.partialRecord(z.enum(LIVE_ENGINEER_CALLOUT_LANGUAGES), z.string()).default({}),
+  liveEngineerCalloutLanguage: z.enum(LIVE_ENGINEER_CALLOUT_LANGUAGE_SETTINGS).default("default"),
   // Automatic deletion of raw captures is opt-in; session/lap metadata remains.
   recordingDirectory: z.string().nullable().default(null),
   recordingFrequencyHz: z.union([z.literal(50), z.literal(60), z.literal(70), z.literal(80), z.literal(90), z.literal(100)]).default(DEFAULT_RECORDING_FREQUENCY_HZ),
@@ -82,6 +104,22 @@ const AppSettingsSchema = z.object({
   sessionDownsampleEnabled: z.boolean().default(false),
   sessionDownsampleAgeDays: z.union([z.literal(30), z.literal(90), z.literal(180), z.literal(365)]).default(30),
   sessionDownsampleFrequencyHz: z.union([z.literal(50), z.literal(60), z.literal(70), z.literal(80), z.literal(90), z.literal(100)]).default(50),
+  pitLaneLossSeconds: z.number().finite().min(0).max(100_000).default(20),
+  pitServiceBaseSeconds: z.number().finite().min(0).max(100_000).default(5),
+  pitFuelSecondsPerUnit: z.number().finite().min(0).max(100_000).default(0),
+  pitTyreChangeSeconds: z.number().finite().min(0).max(100_000).default(0),
+  pitEnergySecondsPerFraction: z.number().finite().min(0).max(100_000).default(0),
+  pitRepairSeconds: z.number().finite().min(0).max(100_000).nullable().default(null),
+  autoRacePlanEnabled: z.boolean().default(true),
+  tireThresholdOverrides: z.partialRecord(
+    GameIdSchema,
+    z.record(z.string(), z.object({
+      cliffPct: z.number().finite().min(0).max(100),
+      deadPct: z.number().finite().min(0).max(100),
+    }).refine((thresholds) => thresholds.deadPct < thresholds.cliffPct, {
+      message: "deadPct must be below cliffPct",
+    })),
+  ).default({}),
   iracingCaptureEnabled: z.boolean().default(false),
   hiddenGames: z.array(z.string()).default([]),
   launchOnLogin: z.boolean().default(false),
@@ -93,19 +131,53 @@ const AppSettingsSchema = z.object({
   // entry resets layouts instead of failing the whole settings file.
   panelLayouts: z.record(PanelLayoutKeySchema, PanelLayoutSchema).catch({}),
   // Game instrument overlays. The layout is stored raw and validated leniently on read
-  // (apps/backend/src/overlays/layout-store.ts), so an unknown value never fails the file.
+  // (packages/overlays/server/layout-store.ts), so an unknown value never fails the file.
   overlayLayout: z.unknown().default(null),
   // Named layout presets, stored raw and validated leniently on read
-  // (apps/backend/src/overlays/preset-store.ts).
+  // (packages/overlays/server/preset-store.ts).
   overlayPresets: z.unknown().default(null),
   // Whether overlay windows were running when the app last closed.
+  experimentWidgetOfferDismissed: z.boolean().default(false),
+  experimentLapCallouts: z.boolean().default(false),
   overlayHostRunning: z.boolean().default(false),
+  // Global hotkey that hides game overlays while they run. Invalid stored values reset to the default.
+  overlayHideHotkey: z.string().refine(isOverlayHideHotkey).catch(DEFAULT_OVERLAY_HIDE_HOTKEY),
 });
 
 const DEFAULTS: AppSettings = AppSettingsSchema.parse({});
 
 export type AppSettings = z.infer<typeof AppSettingsSchema>;
 
+let cachedSettings = DEFAULTS;
+
+/** In-memory settings view for live consumers; never performs filesystem I/O. */
+export function getTireThresholdOverrides(): TireThresholdOverrides {
+  return cachedSettings.tireThresholdOverrides;
+}
+
+/** In-memory proximity beep settings for the live beeper; never performs filesystem I/O. */
+export function getProximityBeepSettings(): { volume: number; sensitivity: number; maxFrequencyHz: number } {
+  return {
+    volume: cachedSettings.radioProximityBeepVolume,
+    sensitivity: cachedSettings.radioProximityRadarSensitivity,
+    maxFrequencyHz: cachedSettings.radioProximityBeepMaxFrequencyHz,
+  };
+}
+
+/** In-memory flag for keeping race engineer callouts running while the player car is stationary; never performs filesystem I/O. */
+export function getStationaryCalloutsEnabled(gameId: GameId): boolean {
+  return radioCalloutsForGame(cachedSettings, gameId).stationaryCallouts;
+}
+
+/** In-memory flag callout mode for a game; never performs filesystem I/O. */
+export function getFlagCalloutMode(gameId: GameId): FlagCalloutMode {
+  return cachedSettings.radioFlagCallouts[gameId] ?? "all";
+}
+
+/** In-memory callout language for the live engineer; never performs filesystem I/O. */
+export function getLiveEngineerCalloutLanguage(): LiveEngineerCalloutLanguage {
+  return resolveCalloutLanguage(cachedSettings.liveEngineerCalloutLanguage, cachedSettings.language);
+}
 
 function ensureSettingsDir(): void {
   if (!existsSync(SETTINGS_DIR)) {
@@ -122,6 +194,7 @@ export function loadSettings(options: { syncLaunchOnLogin?: boolean } = {}): App
   ensureSettingsDir();
   if (!existsSync(SETTINGS_PATH)) {
     saveSettings(DEFAULTS);
+    cachedSettings = { ...DEFAULTS };
     return { ...DEFAULTS };
   }
   try {
@@ -160,6 +233,13 @@ export function loadSettings(options: { syncLaunchOnLogin?: boolean } = {}): App
     if (parsed.autoTuneModel === undefined && parsed.aiModel !== undefined) {
       parsed.autoTuneModel = parsed.aiModel;
     }
+    if (typeof parsed.liveEngineerVoiceId === "string" && parsed.liveEngineerVoiceId !== "" && parsed.liveEngineerVoiceIds === undefined) {
+      parsed.liveEngineerVoiceIds = { en: parsed.liveEngineerVoiceId };
+    }
+    delete parsed.liveEngineerVoiceId;
+    if (!(LIVE_ENGINEER_CALLOUT_LANGUAGE_SETTINGS as readonly unknown[]).includes(parsed.liveEngineerCalloutLanguage)) {
+      delete parsed.liveEngineerCalloutLanguage;
+    }
     // Strip legacy color-threshold fields — now owned by game adapters
     delete parsed.tireTempCelsiusThresholds;
     delete parsed.tireTemperatureThresholds;
@@ -196,12 +276,21 @@ export function loadSettings(options: { syncLaunchOnLogin?: boolean } = {}): App
     } else if (options.syncLaunchOnLogin !== false) {
       result.launchOnLogin = isLaunchOnLoginEnabled();
     }
+    cachedSettings = result;
     return result;
   } catch (err) {
     console.error(`[Settings] Failed to load ${SETTINGS_PATH}:`, err instanceof Error ? err.message : err);
-    console.warn(`[Settings] Falling back to defaults`);
+    cachedSettings = { ...DEFAULTS };
     return { ...DEFAULTS };
   }
+}
+
+const settingsSavedListeners = new Set<() => void>();
+
+/** Other threads hold their own settings cache and must reload it after a save. */
+export function subscribeSettingsSaved(listener: () => void): () => void {
+  settingsSavedListeners.add(listener);
+  return () => { settingsSavedListeners.delete(listener); };
 }
 
 export function saveSettings(settings: AppSettings): void {
@@ -214,6 +303,8 @@ export function saveSettings(settings: AppSettings): void {
   const tmpPath = `${SETTINGS_PATH}.tmp`;
   writeFileSync(tmpPath, `${JSON.stringify(validated, null, 2)}\n`);
   renameSync(tmpPath, SETTINGS_PATH);
+  cachedSettings = validated;
+  for (const listener of settingsSavedListeners) listener();
 }
 
 /** Persisted community-tunes sync state (manifest version + last sync time). */
@@ -238,7 +329,7 @@ export function setCommunityTunesSyncState(version: string): void {
 
 /**
  * Schema for partial updates from the API. Overlay fields are omitted (and so stripped):
- * only /api/overlays/layout, /api/overlays/presets and the overlay stores may write them.
+ * only /api/overlays/layout, /api/overlays/presets, /api/overlays/host/hide-hotkey and the overlay stores may write them.
  */
-export const PartialSettingsSchema = AppSettingsSchema.omit({ overlayLayout: true, overlayPresets: true, overlayHostRunning: true }).partial().extend({ keepRunningWhenClosed: z.boolean().optional() });
+export const PartialSettingsSchema = AppSettingsSchema.omit({ overlayLayout: true, overlayPresets: true, overlayHostRunning: true, overlayHideHotkey: true }).partial().extend({ keepRunningWhenClosed: z.boolean().optional() });
 export type PartialSettings = z.infer<typeof PartialSettingsSchema>;

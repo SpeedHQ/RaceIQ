@@ -15,6 +15,7 @@ Documentation is organized by audience. Users start with the [user documentation
 - [Telemetry recordings](contributing/telemetry-recordings.md) — capture, import, and preserve development telemetry.
 - [AMS2 dump recording](development/ams2-dump-recording.md) — record raw AMS2 session transitions for fixture testing.
 - [Adding new game support](contributing/adding-new-game-support.md) — implementation locations, human capture steps, sparse recording, fixture preparation, and correctness verification.
+- [Choosing a test tier](contributing/testing.md) — unit, integration and smoke rules, with a good and a bad example per tier.
 - [Test troubleshooting](contributing/test-troubleshooting.md) — diagnose test processes that do not exit.
 - [End-to-end testing](contributing/e2e-testing.md) — audit route surfaces, seeded five-game coverage, telemetry semantics, and visual evidence.
 - [Setup range data](contributing/setup-range-data.md) — maintain game setup limits and provenance.
@@ -41,6 +42,7 @@ Documentation is organized by audience. Users start with the [user documentation
 
 - [Motion and attitude coverage](reference/motion-attitude.md) — pitch, roll, yaw, suspension and chassis-load channels by game, and Lap Replay attitude sign conventions.
 - [Game feature coverage](reference/game-feature-coverage.md) — product-surface and high-level source gaps across supported games.
+- [Race Engineer capability matrix](reference/race-engineer-coverage.html) — which Race Engineer callout families run in each game and which semantics block the rest.
 - [Static lap analysis catalog](reference/static-lap-analysis-catalog.md) — detector IDs, thresholds, capability guards, persistence, and version workflow.
 - [Telemetry reference](reference/telemetry.md) — field availability, provenance, and limitations by game.
 - [ACC adapter](reference/adapters/acc.md) — ACC shared-memory behavior.

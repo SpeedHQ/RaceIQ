@@ -1,4 +1,7 @@
-import { expect, type APIRequestContext, type APIResponse, type Page } from "@playwright/test";
+import { join } from "node:path";
+import Database from "libsql";
+import { runtime } from "../config/runtime";
+import { expect, type APIRequestContext, type APIResponse, type BrowserContext, type Page } from "@playwright/test";
 
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
@@ -76,9 +79,11 @@ async function postImportWithAdmissionRetry(request: APIRequestContext, label: s
 export async function importDisposableLaps(request: APIRequestContext, gameId: GameId, label: string, count: number, sourceLapId?: number, transformCapture?: (source: Buffer) => Buffer, options: { concurrency?: number; waitForSplits?: boolean } = {}): Promise<DisposableImport[]> {
   const { concurrency = 4, waitForSplits = true } = options;
   const [sessionsBefore, available] = await Promise.all([sessionsFor(request, gameId), lapsFor(request, gameId)]);
+  const replayable = available.filter((lap) => lap.telemetryAvailable && (lap.rawFrameCount ?? 0) > 0);
+  // The smallest capture keeps each disposable import, and its lap detection, as cheap as possible.
   const source = sourceLapId == null
-    ? available.find((lap) => lap.isValid && lap.telemetryAvailable && (lap.rawFrameCount ?? 0) > 0)
-    : available.find((lap) => lap.id === sourceLapId && lap.telemetryAvailable && (lap.rawFrameCount ?? 0) > 0);
+    ? replayable.filter((lap) => lap.isValid).sort((a, b) => a.rawFrameCount! - b.rawFrameCount! || a.id - b.id)[0]
+    : replayable.find((lap) => lap.id === sourceLapId);
   expect(source, `${gameId} needs a valid lap with an available raw capture for disposable import`).toBeDefined();
 
   const exportResponse = await request.get(`/api/laps/${source!.id}/export-bin`, { timeout: 30_000 });
@@ -163,9 +168,50 @@ export async function cleanDisposable(request: APIRequestContext, disposable: Di
   await cleanDisposables(request, [disposable], gameId);
 }
 
+export type DisposableStage = { type: string; minute: number; withoutLaps?: boolean };
+
+const EVENING = Date.UTC(2027, 0, 9, 18, 0);
+const sqlTime = (minute: number) => new Date(EVENING + minute * 60_000).toISOString().slice(0, 19).replace("T", " ");
+
+/** Forza recordings carry no session type, so give each disposable recording a stage and a start time. */
+export function stageDisposables(disposables: readonly DisposableImport[], stages: readonly DisposableStage[], note: string): number[] {
+  const database = new Database(join(runtime.seeded.dataDir, "app.db"));
+  try {
+    database.exec("PRAGMA busy_timeout = 10000");
+    return stages.map(({ type, minute, withoutLaps }, index) => {
+      const id = disposables[index]!.sessionIds[0]!;
+      database.prepare("UPDATE sessions SET session_type = ?, created_at = ?, notes = ? WHERE id = ?").run(type, sqlTime(minute), note, id);
+      database.prepare("UPDATE laps SET created_at = ? WHERE session_id = ?").run(sqlTime(minute + 2), id);
+      if (withoutLaps) database.prepare("DELETE FROM laps WHERE session_id = ?").run(id);
+      return id;
+    });
+  } finally {
+    database.close();
+  }
+}
+
+/** Seeded recordings are stamped in import order, so move them to the times a race weekend would have. */
+export function scheduleSessions(starts: readonly { sessionId: number; startedAt: Date }[]): void {
+  const database = new Database(join(runtime.seeded.dataDir, "app.db"));
+  try {
+    database.exec("PRAGMA busy_timeout = 10000");
+    for (const { sessionId, startedAt } of starts) {
+      const createdAt = startedAt.toISOString().slice(0, 19).replace("T", " ");
+      database.prepare("UPDATE sessions SET created_at = ? WHERE id = ?").run(createdAt, sessionId);
+      database.prepare("UPDATE laps SET created_at = ? WHERE session_id = ?").run(createdAt, sessionId);
+    }
+  } finally {
+    database.close();
+  }
+}
+
+/** Opens the Sessions page in its List view, one table row per recording. */
+export async function useSessionsListView(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    if (location.protocol.startsWith("http")) localStorage.setItem("raceiq:sessions-view", "list");
+  });
+}
+
 export function sessionRows(page: Page) {
-  // Ignore hidden mobile lap tables when expanded sessions render both layouts.
-  // Restrict rows to the session body, excluding header and nested lap rows.
-  return page.locator("[data-slot='table-container'] table:visible").first().locator(":scope > tbody > tr")
-    .filter({ has: page.getByRole("checkbox") });
+  return page.locator("[data-session-row]");
 }

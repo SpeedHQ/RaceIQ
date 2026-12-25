@@ -8,6 +8,7 @@
     "./racing/analysis/laps/driving-style": "./src/racing/analysis/laps/driving-style.ts",
     "./racing/analysis/laps/frame-time": "./src/racing/analysis/laps/frame-time.ts",
     "./racing/analysis/laps/insights/types": "./src/racing/analysis/laps/insights/types.ts",
+    "./racing/analysis/laps/insights/trail-brake-detail": "./src/racing/analysis/laps/insights/trail-brake-detail.ts",
     "./racing/analysis/laps/insights/analyze": "./src/racing/analysis/laps/insights/analyze.ts",
     "./racing/analysis/laps/insights/process": "./src/racing/analysis/laps/insights/process.ts",
     "./racing/analysis/laps/insights/scan": "./src/racing/analysis/laps/insights/scan.ts",

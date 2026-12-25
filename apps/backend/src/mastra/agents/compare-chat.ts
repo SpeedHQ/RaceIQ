@@ -1,8 +1,8 @@
 import { createCompareChatAgent } from "@raceiq/assistant/mastra/agents/compare-chat";
 import { resolveLapCorners } from "../../tracks/corner-resolution";
 import { generateLapAnalysis } from "../../ai/generate-lap-analysis";
-import { cornerActionsTool } from "../tools/corner-actions";
+import { getTireTempGuideTool } from "../tools/tire-temp-guide";
 
 export const compareChatAgent = createCompareChatAgent(resolveLapCorners, generateLapAnalysis, {
-  corner_actions: cornerActionsTool,
+  get_tire_temperature_guide: getTireTempGuideTool,
 });

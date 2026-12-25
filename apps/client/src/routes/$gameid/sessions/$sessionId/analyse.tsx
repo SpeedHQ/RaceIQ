@@ -1,16 +1,16 @@
-import { createFileRoute, useSearch } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
+import { LapAnalyse } from "@/components/analyse/LapAnalyse";
 import { AnalyseRoute, SessionProcessingShell } from "@raceiq/session-analyse/ui";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { validateAnalyseSearch } from "@raceiq/session-analyse/contracts";
-import { gameIdForRoutePrefix } from "../../../../lib/game-routes";
-import { useSessions } from "../../../../hooks/session-queries";
+import { gameIdForRoutePrefix } from "@raceiq/client-platform/routes/game-routes";
+import { useSessions } from "@raceiq/client-platform/hooks/session-queries";
 
 function GameSessionAnalyseRoute() {
   const { gameid, sessionId } = Route.useParams();
-  const { session: querySessionId } = useSearch({ strict: false }) as { session?: number };
   const gameId = gameIdForRoutePrefix(gameid);
   if (!gameId) throw new Error(`Unsupported Analyse route: ${gameid}`);
-  return <SessionAnalyseReadiness gameId={gameId} sessionId={querySessionId ?? Number(sessionId)} />;
+  return <SessionAnalyseReadiness gameId={gameId} sessionId={Number(sessionId)} />;
 }
 
 function SessionAnalyseReadiness({ gameId, sessionId }: { gameId: GameId; sessionId: number }) {
@@ -25,11 +25,11 @@ function SessionAnalyseReadiness({ gameId, sessionId }: { gameId: GameId; sessio
   }
   if (sessions.data === undefined) return <SessionProcessingShell loading />;
   const session = sessions.data.find((candidate) => candidate.id === sessionId);
-  if (!session) return <AnalyseRoute gameId={gameId} sessionId={sessionId} />;
+  if (!session) return <AnalyseRoute gameId={gameId} sessionId={sessionId} LapAnalyse={LapAnalyse} />;
   if (session.processing.state !== "ready") {
     return <SessionProcessingShell processing={session.processing} onRefresh={() => void sessions.refetch()} />;
   }
-  return <AnalyseRoute gameId={gameId} sessionId={sessionId} />;
+  return <AnalyseRoute gameId={gameId} sessionId={sessionId} LapAnalyse={LapAnalyse} />;
 }
 
 export const Route = createFileRoute("/$gameid/sessions/$sessionId/analyse")({

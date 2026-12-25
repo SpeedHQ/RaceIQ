@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTracksCatalogueHost } from "../../host";
-import type { Point, TrackBoundaries, TrackSectors } from "../../../contracts/types";
+import type { Point, TrackBoundaries, TrackSectors } from "@raceiq/shared/racing/tracks/track-info";
 import { InlineTrackMap } from "../InlineTrackMap";
 import { TrackDebugCanvas } from "./TrackDebugCanvas";
 
@@ -66,6 +66,7 @@ export function TrackDebugPanel({
           editingSegments={editingSegments}
           editingSectors={editingSectors}
           trackLengthKm={trackLengthKm}
+          gameId={gid}
           trackCreatedAt={trackCreatedAt}
           corners={corners}
           straights={straights}

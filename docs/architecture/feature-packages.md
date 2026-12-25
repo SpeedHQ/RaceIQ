@@ -2,11 +2,11 @@
 
 ## Status and purpose
 
-Agreed convention for new and extracted product features. `@raceiq/tracks-catalogue`, `@raceiq/cars-catalogue`, `@raceiq/lap-replay`, `@raceiq/sessions-page`, `@raceiq/session-analyse`, `@raceiq/assistant-ui`, and `@raceiq/settings`, and `@raceiq/setups` use this layout; unrelated features are not automatically migrated.
+Agreed convention for new and extracted product features. `@raceiq/tracks-catalogue`, `@raceiq/cars-catalogue`, `@raceiq/lap-replay`, `@raceiq/sessions-page`, `@raceiq/session-analyse`, `@raceiq/assistant-ui`, `@raceiq/settings`, `@raceiq/setups`, and `@raceiq/overlays` use this layout; unrelated features are not automatically migrated.
 
 A feature owns its UI, server behavior, feature-local contracts and tests in **one workspace**. The application composes features; it does not own their implementations. This boundary supports feature-level Turbo impact selection without splitting every feature into separate UI/server/test packages.
 
-Decision: [Feature-owned E2E boundaries](../adr/0015-e2e-aware-package-extraction.md). Implemented extractions include catalogues, lap replay, Sessions page, Session Analyse, Settings, and Setups (tunes, setup files and experiments; host adapter `apps/client/src/features/setups-host.tsx`, routes take app-owned file-guard, corner and comparison services as factory parameters) (Settings modal, onboarding wizard and the settings routes; its host adapter is `apps/client/src/features/settings-host.tsx`, and the routes take app-owned UDP, ChatGPT-account and access services as factory parameters). Dashboard extraction and broader selective-CI rollout remain deferred.
+Decision: [Feature-owned E2E boundaries](../adr/0015-e2e-aware-package-extraction.md). Implemented extractions include catalogues, lap replay, Sessions page, Session Analyse, Settings, and Setups (tunes, setup files and experiments; host adapter `apps/client/src/features/setups-host.tsx`, routes take app-owned file-guard, corner and comparison services as factory parameters) (Settings modal, onboarding wizard and the settings routes; its host adapter is `apps/client/src/features/settings-host.tsx`, and the routes take app-owned UDP, ChatGPT-account and access services as factory parameters). Overlays (layout, preset and desktop host-channel routes, the overlay widgets, layout editor and starter presets; the host adapter `apps/client/src/features/overlays-host.tsx` installs the app services the UI renders with, the `/overlay` and `/overlays/*` routes and the host-channel boot hook stay in the app) are extracted as `@raceiq/overlays`. Dashboard extraction and broader selective-CI rollout remain deferred.
 
 ## Layout
 
@@ -31,7 +31,7 @@ packages/tracks-catalogue/
 - `ui/`: feature components, presentation state and feature-owned query hooks.
 - `server/`: feature routes, domain/application services and feature-owned persistence queries or background processing.
 - `contracts/`: feature-owned API schemas/types, events and typed host bindings that either side can consume safely.
-- `test/`: tests owned by the feature, including browser E2Es against the real application. Keep suite manifests required by the existing test-owner runner at the feature's `test/` root when introducing Bun suites.
+- `test/`: tests owned by the feature, including browser E2Es against the real application. Bun tests go in `test/unit`, `test/integration` or `test/recording`.
 
 Do not add an intermediate `src/` directory or nested workspace manifests for `ui/`, `server/` or `contracts/`. Do not create packages per page by default. Foundation packages shared by independent features remain appropriate when they have a coherent responsibility.
 
@@ -77,6 +77,7 @@ A feature may use another feature's explicit public contract or service when the
 
 Shared packages are explicitly allowed when multiple features need the same function. Feature ownership does not require duplicating common behavior or making one feature depend on another merely to reuse a helper.
 
+- Import shared controls from `@raceiq/client-ui/<control>` instead of receiving them through the host.
 - Prefer an existing package with the correct responsibility, such as `@raceiq/frontend-pure` for browser-safe helpers or `@raceiq/analysis-core` for shared analysis algorithms.
 - If no existing package fits, extract a small, purpose-named workspace under `packages/`. A single genuinely shared function can justify it; do not invent additional abstractions or wait for a large module.
 - Move the authoritative implementation and its focused tests into the shared package; migrate all consumers. Do not retain copied implementations or feature-local forwarding shims.
@@ -106,10 +107,10 @@ Keep genuinely shared DTOs authoritative in their existing shared location. Put 
 
 Each feature owns its unit, integration and E2E suites. Browser E2Es live inside the feature and exercise the **complete real compiled application**, its real server/API and affected persistence/transport integrations—not a feature-only mock server.
 
-Both catalogue packages register `test:e2e` for execution and `e2e:impact` for boundary validation and impact selection. `test:e2e` depends on its impact task and the shared compiled-app build. The build is an execution prerequisite, not an impact dependency.
+The catalogue and race-strategy packages register `test:e2e` for execution and `e2e:impact` for boundary validation and impact selection. `test:e2e` depends on its impact task and the shared compiled-app build. The build is an execution prerequisite, not an impact dependency.
 
 - Changes to either `ui/` or `server/` intentionally select the feature's E2Es. One workspace means feature-level invalidation; subpath exports do not promise independent Turbo package graphs.
-- Impact inputs include feature code, contracts, specs, suite manifests, fixtures, setup and actual shared dependency closure.
+- Impact inputs include feature code, contracts, specs, fixtures, setup and actual shared dependency closure.
 - Full-app build/start is an execution prerequisite, not a reason to classify every feature as changed. Keep impact selection separate from execution dependencies.
 - Shared auth, root routing/composition, migrations, boot, common seed/build/harness or shared runtime changes select every actual consumer.
 - Shared package dependencies remain declared even when conservative. Never delete dependencies or omit inputs to manufacture fewer selected tests.
@@ -145,7 +146,7 @@ Cars and Tracks declare their app-owned entry routes and host adapters explicitl
 
 See Turbo's [default inputs](https://turborepo.dev/docs/crafting-your-repository/configuring-tasks#specifying-inputs), [array inheritance](https://turborepo.dev/docs/reference/package-configurations#extending-arrays-with-turbo_extends) and [affected selection](https://turborepo.dev/docs/reference/run#--affected). This pattern was verified against the installed Turbo 2.11.7.
 
-The package scripts invoke the existing Playwright CLI directly, with distinct seeded data directories, HTTP/client/UDP ports and output directories. There is no additional catalogue E2E runner. Full browser invocations and the existing CI matrix still include both projects; selective task support alone does not mean those CI jobs are skipped.
+Package scripts invoke the existing Playwright CLI directly. Catalogue suites own distinct seeded data directories and HTTP/client/UDP ports; race-strategy scenarios launch the same compiled application with per-scenario isolated data and dynamically allocated ports. There is no additional feature E2E runner. Full browser invocations include all three projects; selective task support alone does not mean those CI jobs are skipped. Use `scripts/test/run-turbo.ts` for affected E2E selection: unavailable SCM history or changed paths outside declared workspace ownership retain full coverage.
 
 
 ## Adoption and review checklist

@@ -75,6 +75,7 @@ export class ImportCaptureAdapter extends RealDbAdapter {
     sessionType?: string,
     versionIdentity?: TelemetryVersionIdentity,
     ownership?: SessionOwnership,
+    sourceEventId?: string | null,
   ): Promise<number> {
     if (gameId === "ams2") {
       // Parsing has already read the original names. Persist once per session,
@@ -97,9 +98,10 @@ export class ImportCaptureAdapter extends RealDbAdapter {
         await super.updateSessionCarTrack(sessionId, carId, trackId);
       }
       this._sessionMeta.set(sessionId, { carId, trackId, gameId });
+      if (sourceEventId) await super.fillSessionSourceEventId(sessionId, sourceEventId);
       return sessionId;
     }
-    const id = await super.insertSession(carId, trackId, gameId, sessionType, versionIdentity, ownership);
+    const id = await super.insertSession(carId, trackId, gameId, sessionType, versionIdentity, ownership, sourceEventId);
     this.sessionIds.add(id);
     this._sessionMeta.set(id, { carId, trackId, gameId });
     if (this._sessionSource) await updateSessionSource(id, this._sessionSource);
@@ -167,7 +169,7 @@ export class ImportCaptureAdapter extends RealDbAdapter {
    * stopped before this runs so no process still owns the canonical capture.
    */
   async rollback(): Promise<string[]> {
-    const indexSourcePaths = new Set<string>(this.rawFiles);
+    const indexSourcePaths = new Set<string>();
     for (const sessionId of this.sessionIds) {
       try {
         const deleted = await deleteSessionForImportRollback(sessionId);
@@ -282,7 +284,7 @@ async function importTelemetrySource<T>(
   let releaseImportOpponentSource: (() => void) | null = null;
   let releaseStorageImport: (() => void) | null = null;
   try {
-  releaseStorageImport = await beginRecordingStorageImportAfterIndexBuild();
+    releaseStorageImport = await beginRecordingStorageImportAfterIndexBuild();
   const db = new ImportCaptureAdapter({
     notifyDriverProfile: options.notifyDriverProfile,
     ownership: options.ownership,
@@ -299,6 +301,7 @@ async function importTelemetrySource<T>(
   const pipeline = new LiveTelemetryPipeline(db, new NullWsAdapter(), {
     bypassPacketRateFilter: true,
     enqueueSessionCaptureSplits: false,
+    racingLineMarkers: false,
     recorder,
   });
 
@@ -348,7 +351,13 @@ async function importTelemetrySource<T>(
   if (options.enqueueCaptureSplits !== false) {
     for (const sessionId of db.sessionIds) await enqueueSessionCaptureSplit(sessionId);
   }
-  if (finalizedOpponentSourcePath) enqueueLmuOpponentIndex(finalizedOpponentSourcePath);
+  if (finalizedOpponentSourcePath) {
+    releaseImportOpponentSource?.();
+    releaseImportOpponentSource = null;
+    releaseStorageImport?.();
+    releaseStorageImport = null;
+    enqueueLmuOpponentIndex(finalizedOpponentSourcePath);
+  }
 
   return {
     packetCount,

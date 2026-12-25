@@ -1,21 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
-import { OVERLAY_WIDGETS, OVERLAY_WIDGET_SIZES, type OverlayHostStatus, type OverlayLayoutV1, type OverlayWidget } from "@raceiq/shared/overlays/layout";
-import { overlayWidgetCopy } from "../components/streaming/OverlayLayoutEditor";
-import { OverlayCanvas } from "../components/streaming/OverlayCanvas";
-import { StreamingPage } from "../components/streaming/StreamingPage";
-import { GameOverlayPage } from "../components/streaming/GameOverlayPage";
-import { StreamOverlay } from "../components/streaming/StreamOverlay";
-import { OVERLAY_HOST_QUERY_KEY } from "../hooks/useOverlayHost";
-import { useOverlayData } from "../hooks/useOverlayData";
-import { OVERLAY_LAYOUT_QUERY_KEY } from "../hooks/useOverlayLayout";
-import { buildLiveTelemetryView } from "../lib/live-telemetry-view";
-import type { OverlayConfig } from "../lib/streaming-config";
-import { gameStore } from "../stores/game";
-import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "../stores/telemetry";
+import { OVERLAY_WIDGETS, OVERLAY_WIDGET_SIZES, type OverlayHostStatus, type OverlayLayoutV1, type OverlayWidget } from "@raceiq/overlays/contracts";
+import { OVERLAY_HOST_QUERY_KEY, OVERLAY_LAYOUT_QUERY_KEY, OverlayCanvas, GameOverlayPage, StreamOverlay, StreamingPage, getF1OverlayFixture, overlayWidgetCopy, useOverlayData, type LiveFixture, type OverlayConfig } from "@raceiq/overlays/ui";
+import { buildLiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
+import { gameStore } from "@raceiq/client-platform/stores/game";
+import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { fakeForzaSemanticFixture, fakeSessionLaps } from "./fakeData";
-import { F1_OVERLAY_FIXTURE, type LiveFixture } from "../components/streaming/overlay-sample";
 
 // Forza reports no competitor timing, session clock or flags; its timing widgets must say so.
 const FORZA_OVERLAY_FIXTURE: LiveFixture = fakeForzaSemanticFixture;
@@ -42,6 +33,7 @@ const CANVAS_LAYOUT: OverlayLayoutV1 = {
     { id: "relative-1", widget: "relative", enabled: true, monitor: null, x: 40, y: 400, width: 420, height: 260, opacity: 0.9 },
     { id: "delta-1", widget: "delta", enabled: true, monitor: null, x: 40, y: 40, width: 640, height: 80, opacity: 1 },
     { id: "fuel-1", widget: "fuel", enabled: true, monitor: null, x: 900, y: 400, width: 300, height: 200, opacity: 1 },
+    { id: "radar-1", widget: "radar", enabled: true, monitor: null, x: 1300, y: 640, width: 360, height: 360, opacity: 1 },
   ],
 };
 
@@ -124,7 +116,7 @@ function StoryShell({ host, layout, children }: { host: OverlayHostStatus; layou
   );
 }
 
-const TIMING_WIDGETS = ["relative", "delta", "session", "flags"] as const satisfies readonly OverlayWidget[];
+const TIMING_WIDGETS = ["relative", "delta", "segments", "session", "flags"] as const satisfies readonly OverlayWidget[];
 
 const meta: Meta = {
   title: "Streaming/Overlays",
@@ -138,7 +130,7 @@ type Story = StoryObj;
 export const AllWidgetsLive: Story = {
   render: () => (
     <StoryShell host={LIVE_HOST}>
-      <WidgetGallery fixture={F1_OVERLAY_FIXTURE} widgets={OVERLAY_WIDGETS} />
+      <WidgetGallery fixture={getF1OverlayFixture()} widgets={OVERLAY_WIDGETS} />
     </StoryShell>
   ),
 };
@@ -152,6 +144,20 @@ export const TimingWidgetsUnsupported: Story = {
   ),
 };
 
+function pitWaitingFixture(): LiveFixture {
+  const fixture = getF1OverlayFixture();
+  return { ...fixture, frame: { ...fixture.frame, context: { ...fixture.frame.context, pit: null } } };
+}
+
+/** Pit estimate before the first completed lap: live fuel and tire gauges, empty lap estimates. */
+export const PitEstimateWaiting: Story = {
+  render: () => (
+    <StoryShell host={LIVE_HOST}>
+      <WidgetGallery fixture={pitWaitingFixture()} widgets={["pit"]} />
+    </StoryShell>
+  ),
+};
+
 /** Overlay status when the server connection is lost. */
 export const WidgetsDisconnected: Story = {
   render: () => (
@@ -161,7 +167,7 @@ export const WidgetsDisconnected: Story = {
   ),
 };
 
-function CanvasStory({ fixture = F1_OVERLAY_FIXTURE }: { fixture?: LiveFixture | null }) {
+function CanvasStory({ fixture = getF1OverlayFixture() }: { fixture?: LiveFixture | null }) {
   useLiveStream(fixture);
   return <OverlayCanvas monitors={CANVAS_MONITORS} />;
 }
@@ -211,6 +217,15 @@ export const StreamingTab: Story = {
 export const GameOverlay: Story = {
   render: () => (
     <StoryShell host={LIVE_HOST}>
+      <GameOverlayPage />
+    </StoryShell>
+  ),
+};
+
+/** Game overlay page outside RaceIQ Desktop: install notice with the release page link. */
+export const GameOverlayDesktopRequired: Story = {
+  render: () => (
+    <StoryShell host={{ state: "unsupported", reason: "no-desktop-host", editing: false }}>
       <GameOverlayPage />
     </StoryShell>
   ),

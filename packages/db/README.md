@@ -13,7 +13,6 @@ Owns RaceIQ's SQLite persistence boundary: connection startup, schema evolution,
 - `*-queries.ts` modules group reads and mutations by stored aggregate. Lap operations are split between read, mutation, reprocessing, and experiment-link concerns.
 - `telemetry-codec.ts` serializes compressed CSV telemetry fixtures; `telemetry-replay-storage.ts` in `@raceiq/backend-core` replays indexed frames from session capture files and owns replay caches.
 - `discovered-*.ts` persists game-provided identities that are not yet in static catalogs.
-- `active-experiment.ts` holds the process-local active experiment id that newly inserted laps are stamped with.
 
 ## Boundaries and invariants
 
@@ -30,4 +29,4 @@ Owns RaceIQ's SQLite persistence boundary: connection startup, schema evolution,
 
 ## Testing
 
-Use an isolated `DATA_DIR`. Run the focused storage or query test file for changed behavior; telemetry replay changes should include `apps/backend/test/telemetry/telemetry-storage.test.ts`, while schema or migration changes require database seed and migration coverage. Verify startup through `initDb()` rather than constructing an uninitialized client.
+Use an isolated `DATA_DIR`. Run the focused storage or query test file for changed behavior; telemetry replay changes should include `apps/backend/test/unit/telemetry/telemetry-storage.test.ts`, while schema or migration changes require database seed and migration coverage. Verify startup through `initDb()` rather than constructing an uninitialized client.

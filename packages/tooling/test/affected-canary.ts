@@ -12,7 +12,7 @@ import { join, resolve } from "node:path";
 import { buildImportGraph, planTestSelection, type SelectionPlan } from "./import-graph";
 import { discoverTestOwners, readSuiteFiles, SUITES, type Suite } from "./owners";
 
-const USAGE = `usage: bun packages/tooling/test/affected-canary.ts [--commits <n>=20] [--ref <rev>=main] [--suite <${SUITES.join("|")}>] [--sample <k>] [--json]\nDefault suites: unit, integration, tooling.`;
+const USAGE = `usage: bun packages/tooling/test/affected-canary.ts [--commits <n>=20] [--ref <rev>=main] [--suite <${SUITES.join("|")}>] [--sample <k>] [--json]\nDefault suites: unit, integration.`;
 
 function fail(message: string): never {
   console.error(`${message}\n${USAGE}`);
@@ -23,7 +23,7 @@ let commits = 20;
 let ref = "main";
 let sample: number | undefined;
 let json = false;
-let suites: Suite[] = ["unit", "integration", "tooling"];
+let suites: Suite[] = ["unit", "integration"];
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
   const arg = argv[i]!;

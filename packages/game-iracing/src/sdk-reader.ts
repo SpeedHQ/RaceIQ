@@ -28,6 +28,7 @@ export const IRACING_TELEMETRY_VARIABLES = [
   "OnPitRoad",
   "PlayerTrackSurface",
   "PlayerIncidents",
+  "PlayerCarMyIncidentCount",
   "PlayerCarPosition",
   "Speed",
   "RPM",

@@ -25,6 +25,7 @@ export interface IRacingExtendedData {
   sessionTick: number;
   sessionNum: number;
   sessionType: string;
+  subSessionId?: number;
   driverCarIdx: number;
   playerCarClassId?: string;
   trackLengthM: number;
@@ -49,7 +50,8 @@ export interface IRacingExtendedData {
   pitOptRepairLeft?: number;
   carIdxPosition?: readonly number[];
   carIdxClassPosition?: readonly number[];
-  incidents: number;
+  /** Driver's session incident points; absent when not captured. */
+  incidents?: number;
   trackWetness: number;
   pitTireTemperatureAvailable?: boolean;
   pitTireWearAvailable?: boolean;
@@ -66,6 +68,7 @@ export interface IRacingExtendedData {
   competitorTrackLocationName?: readonly IRacingCompetitor["trackLocationName"][];
   competitorLapsComplete?: readonly number[];
   competitorLastLapTime?: readonly number[];
+  competitorBestLapTime?: readonly number[];
   carIdxLap?: readonly number[];
   carIdxBestLapTime?: readonly number[];
 }

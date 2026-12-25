@@ -12,7 +12,7 @@ ADR 0020 solved every personal line with one preset, "Exit weighting 0.5". That 
 **Basis laps.** A personal line is fitted on the driver's laps for the game, car and track across all sessions, narrowed in two ways:
 
 - Scope: the laps on the tune assigned to the car and track; else the laps that share the recorded game setup of the newest lap that has one; else every eligible lap. A scope is used only when at least two laps survive the pace cut. The line records the scope in `basis.scope`.
-- Pace cut: a lap slower than 107% of the reference lap of its scope is dropped. The reference is the fastest clean lap; when no lap is clean, or the fastest clean lap is itself more than 7% behind the fastest eligible lap, the fastest eligible lap is the reference. Fewer than two laps left returns `insufficient-data/too-few-laps`.
+- Pace cut: a lap slower than 107% of the reference lap of its scope is dropped. The reference is the fastest clean lap; when no lap is clean, or the fastest clean lap is itself more than 7% behind the fastest eligible lap, the fastest eligible lap is the reference. No lap left returns `insufficient-data/too-few-laps`; one surviving lap builds a line.
 
 **Speed model.** Two changes bring the model to the driver's own pace on the straights:
 

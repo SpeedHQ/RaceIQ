@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import type { DisplaySettings, SettingsHost, SettingsMessages } from "../../contracts";
+import type { SettingsHost, SettingsMessages } from "../../contracts";
+import type { DisplaySettings } from "@raceiq/shared/platform/runtime/display-settings";
 
 function unexpectedCall(): never { throw new Error("Unexpected host operation in presentation test"); }
 const nothing = () => null;
@@ -139,6 +140,7 @@ export const m: SettingsMessages = {
   label_volume: () => "label_volume",
   label_wheel: () => "label_wheel",
   ob_community_body: () => "ob_community_body",
+  ob_community_recording: () => "ob_community_recording",
   ob_community_title: () => "ob_community_title",
   ob_configure_title: () => "ob_configure_title",
   ob_discord: () => "ob_discord",
@@ -147,6 +149,8 @@ export const m: SettingsMessages = {
   ob_profile_name_label: () => "ob_profile_name_label",
   ob_profile_name_placeholder: () => "ob_profile_name_placeholder",
   ob_profile_title: () => "ob_profile_title",
+  ob_recording_motec: () => "ob_recording_motec",
+  ob_recording_title: () => "ob_recording_title",
   ob_sound_desc: () => "ob_sound_desc",
   ob_sound_preset: () => "ob_sound_preset",
   ob_sound_sector_blip: () => "ob_sound_sector_blip",
@@ -221,6 +225,7 @@ export const m: SettingsMessages = {
   settings_render_frame_cap: () => "settings_render_frame_cap",
   settings_render_frame_cap_desc: () => "settings_render_frame_cap_desc",
   settings_setup_wizard: () => "settings_setup_wizard",
+  settings_radio_proximity_beep_volume: () => "settings_radio_proximity_beep_volume",
   settings_sound_desc: () => "settings_sound_desc",
   settings_sound_play: () => "settings_sound_play",
   settings_sound_preset: () => "settings_sound_preset",
@@ -259,6 +264,7 @@ export const m: SettingsMessages = {
   setupguide_udp_telemetry_on: () => "setupguide_udp_telemetry_on",
   step_community: () => "step_community",
   step_profile: () => "step_profile",
+  step_recording: () => "step_recording",
   step_startup: () => "step_startup",
   step_welcome: () => "step_welcome",
   storage_auto_cleanup_desc: () => "storage_auto_cleanup_desc",
@@ -464,6 +470,10 @@ export const host: SettingsHost = {
   setSoundEnabled: unexpectedCall,
   getSoundVolume: unexpectedCall,
   setSoundVolume: unexpectedCall,
+  getCountdownVolume: unexpectedCall,
+  setCountdownVolume: unexpectedCall,
+  previewCountdownTone: unexpectedCall,
+  previewProximityBeep: unexpectedCall,
   SOUND_PRESETS: [],
   getSoundType: unexpectedCall,
   setSoundType: unexpectedCall,

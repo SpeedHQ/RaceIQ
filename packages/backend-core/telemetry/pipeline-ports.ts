@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
+import { Effect, Schedule } from "effect";
 import type { Worker } from "node:worker_threads";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta, SessionOwnership } from "@raceiq/shared/racing/sessions/types";
@@ -13,7 +14,7 @@ import {
   type TimeAttackRunRecord,
   type SessionRecorderAdapter,
 } from "@raceiq/game-sdk/telemetry/pipeline-ports";
-import { insertSession, updateSessionRawFile, updateSessionCarTrack, correctProvisionalAcEvoSessionType, markSessionCaptureFormatCurrent } from "../db/session-queries";
+import { insertSession, updateSessionRawFile, updateSessionCarTrack, correctProvisionalAcEvoSessionType, markSessionCaptureFormatCurrent, fillSessionSourceEventId } from "../db/session-queries";
 import { deleteLapOnly, insertLap, setLapMetrics, updateLapCarSetup as updateLapCarSetupQuery } from "../db/lap-mutation-queries";
 import { getLaps } from "../db/lap-read-queries";
 import { getLapsForExclusionScope, setLapAutoExclusion, getLapExperimentScope } from "../db/experiment-lap-queries";
@@ -27,6 +28,20 @@ import { resolveRecordingGameDirectory } from "@raceiq/runtime-config/recording-
 import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
 import { registerAcEvoCar, registerAcEvoTrack } from "../db/ac-evo-discovery";
 
+function isConstraintViolation(error: unknown): boolean {
+  for (let cause = error; cause instanceof Error; cause = cause.cause) {
+    if (/SQLITE_CONSTRAINT|constraint failed/i.test(cause.message)) return true;
+  }
+  return false;
+}
+
+// A lap is one autocommitted insert: when it fails nothing was stored, so a retry cannot duplicate it.
+function insertLapWithRetry(args: InsertLapParams): Promise<number> {
+  return Effect.runPromise(Effect.tryPromise({ try: () => insertLap(...args), catch: (error) => error }).pipe(
+    Effect.retry({ times: 3, schedule: Schedule.exponential("250 millis"), while: (error) => !isConstraintViolation(error) }),
+  ));
+}
+
 /** Delegates to the real query functions. Used in production. */
 export class RealDbAdapter implements DbAdapter {
   async resolveAcEvoIdentity(carName: string, trackName: string, configuration: string): Promise<SessionIdentity | undefined> {
@@ -36,8 +51,9 @@ export class RealDbAdapter implements DbAdapter {
 
   private readonly lapBindingListeners = new Set<(binding: PersistedLapBinding) => void>();
   private readonly pendingLapWrites = new Map<number, Set<Promise<number>>>();
+  private readonly lapWriteTails = new Map<number, Promise<unknown>>();
   private readonly lapWriteFailures = new Map<number, Error>();
-  private readonly lapWriteFailureListeners = new Set<(sessionId: number, error: Error) => void>();
+  private readonly lapWriteFailureListeners = new Set<(sessionId: number, lapNumber: number, error: Error) => void>();
   private readonly lapInvalidationListeners = new Set<(lapId: number) => void>();
 
   async drainLapWrites(sessionId: number): Promise<void> {
@@ -56,7 +72,7 @@ export class RealDbAdapter implements DbAdapter {
     return () => this.lapBindingListeners.delete(listener);
   }
 
-  subscribeLapWriteFailures(listener: (sessionId: number, error: Error) => void): () => void {
+  subscribeLapWriteFailures(listener: (sessionId: number, lapNumber: number, error: Error) => void): () => void {
     this.lapWriteFailureListeners.add(listener);
     return () => this.lapWriteFailureListeners.delete(listener);
   }
@@ -77,9 +93,9 @@ export class RealDbAdapter implements DbAdapter {
     this.options = options;
   }
 
-  async insertSession(carId: string, trackId: string, gameId: GameId, sessionType?: string, versionIdentity?: TelemetryVersionIdentity, ownership?: SessionOwnership): Promise<number> {
+  async insertSession(carId: string, trackId: string, gameId: GameId, sessionType?: string, versionIdentity?: TelemetryVersionIdentity, ownership?: SessionOwnership, sourceEventId?: string | null): Promise<number> {
     const identity = versionIdentity ?? currentTelemetryVersionIdentity(gameId);
-    const sessionId = await insertSession(carId, trackId, gameId, sessionType, identity, ownership ?? this.options.ownership);
+    const sessionId = await insertSession(carId, trackId, gameId, sessionType, identity, ownership ?? this.options.ownership, sourceEventId);
     this.sessionScopes.set(sessionId, { gameId, carId, trackId, versionIdentity: identity });
     return sessionId;
   }
@@ -91,11 +107,13 @@ export class RealDbAdapter implements DbAdapter {
       writes = new Set();
       this.pendingLapWrites.set(sessionId, writes);
     }
+    const previous = this.lapWriteTails.get(sessionId);
     const pending = (async () => {
+      await previous?.catch(() => {});
       const scope = this.sessionScopes.get(sessionId);
       const queryArgs: InsertLapParams = [...args];
       queryArgs[11] = args[11] ?? scope?.versionIdentity;
-      const lapId = await insertLap(...queryArgs);
+      const lapId = await insertLapWithRetry(queryArgs);
       if (scope && this.options.notifyDriverProfile !== false) notifyDriverProfileLap(scope.gameId);
       if (rawByteOffset !== null) {
         const binding = { sessionId, lapId, lapNumber, startByteOffset: rawByteOffset, frameCount: rawFrameCount };
@@ -104,14 +122,16 @@ export class RealDbAdapter implements DbAdapter {
       return lapId;
     })();
     writes.add(pending);
+    this.lapWriteTails.set(sessionId, pending);
     void pending.finally(() => {
       writes.delete(pending);
+      if (this.lapWriteTails.get(sessionId) === pending) this.lapWriteTails.delete(sessionId);
       if (writes.size === 0) this.pendingLapWrites.delete(sessionId);
     }).catch(() => {});
     void pending.catch((failure) => {
       const error = failure instanceof Error ? failure : new Error(String(failure));
       this.lapWriteFailures.set(sessionId, error);
-      for (const listener of this.lapWriteFailureListeners) listener(sessionId, error);
+      for (const listener of this.lapWriteFailureListeners) listener(sessionId, lapNumber, error);
     });
     return pending;
   }
@@ -132,6 +152,10 @@ export class RealDbAdapter implements DbAdapter {
     await updateSessionRawFile(sessionId, rawFile, lapDetectorVersion);
     if (sparseCapture) await markSessionCaptureFormatCurrent(sessionId);
   }
+  async fillSessionSourceEventId(sessionId: number, sourceEventId: string): Promise<void> {
+    await fillSessionSourceEventId(sessionId, sourceEventId);
+  }
+
   async correctProvisionalAcEvoSessionType(sessionId: number, provisionalType: string | null, sessionType: string): Promise<void> {
     await correctProvisionalAcEvoSessionType(sessionId, provisionalType, sessionType);
   }

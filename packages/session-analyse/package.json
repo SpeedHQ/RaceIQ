@@ -6,18 +6,20 @@
     "./tailwind.css": "./tailwind.css",
     "./ui": "./ui/index.ts",
     "./server": "./server/index.ts",
+    "./server/line-spread": "./server/line-spread.ts",
     "./contracts": "./contracts/index.ts"
   },
   "scripts": {
     "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.ui.json && bun check --project tsconfig.server.json",
     "test:boundaries": "bun ../tooling/test/check-feature-boundaries.ts session-analyse",
-    "e2e:impact": "bun ../tooling/test/check-feature-boundaries.ts session-analyse",
     "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/session-analyse",
     "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/session-analyse",
-    "test:e2e": "cd ../../apps/e2e && E2E_SERVER_MODE=compiled PW_SERVER_SET=seeded PW_SEEDED_E2E_PORT=3167 PW_SEEDED_E2E_CLIENT_PORT=4167 PW_SEEDED_E2E_UDP_PORT=15367 PW_SEEDED_E2E_DATA_DIR=./test-results/test-data-session-analyse bun ../../packages/tooling/test/seeded-database.ts bun ../../packages/tooling/playwright-ci.ts test --config=playwright.config.ts --project=session-analyse --output=test-results/session-analyse"
+    "test:e2e": "bun ../tooling/run-browser-verification.ts e2e --project=session-analyse"
   },
   "dependencies": {
+    "@raceiq/client-ui": "workspace:*",
+    "@raceiq/client-platform": "workspace:*",
     "react": "^19.3.1",
     "@base-ui/react": "^1.9.0",
     "@tanstack/react-query": "^5.108.7",
@@ -32,13 +34,20 @@
     "@raceiq/backend-core": "workspace:*",
     "@raceiq/frontend-pure": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",
-    "@raceiq/db": "workspace:*"
+    "@raceiq/db": "workspace:*",
+    "@raceiq/race-strategy": "workspace:*",
+    "@raceiq/worker-pool": "workspace:*",
+    "three": "^0.187.0",
+    "uplot": "^1.6.32",
+    "@raceiq/lap-replay-contracts": "workspace:*"
   },
   "devDependencies": {
-    "@raceiq/e2e-support": "workspace:*",
-    "@types/react": "^19.3.4",
     "@playwright/test": "1.66.0",
-    "@raceiq/telemetry-core": "workspace:*"
+    "@raceiq/e2e-support": "workspace:*",
+    "@raceiq/game-catalogs": "workspace:*",
+    "@raceiq/telemetry-core": "workspace:*",
+    "@types/react": "^19.3.4",
+    "@types/three": "^0.187.0"
   },
   "raceiq": {
     "testPreloads": {

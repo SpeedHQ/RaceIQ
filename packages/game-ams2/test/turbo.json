@@ -1,0 +1,27 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tags": ["test"],
+  "tasks": {
+    "test:integration": { "inputs": ["$TURBO_EXTENDS$", "!unit/**", "!recording/**"] },
+    "test:unit": { "inputs": ["$TURBO_EXTENDS$", "!integration/**", "!recording/**"] },
+    "test": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-race-pit-stop/**",
+        "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-fixtures.json",
+        "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-race-pit-stop/**/*.gz"
+      ]
+    },
+    "test:recording": {
+      "inputs": [
+        "$TURBO_EXTENDS$", "!unit/**", "!integration/**",
+        "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-race-pit-stop/**",
+        "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-fixtures.json",
+        "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-race-pit-stop/**/*.gz"
+      ]
+    }
+  }
+}

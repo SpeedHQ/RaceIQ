@@ -1,6 +1,6 @@
 import { parentPort, workerData, type MessagePort } from "node:worker_threads";
 import type { DashboardPublicationHooks } from "@raceiq/backend-core/db/dashboard-summary-queries";
-import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../games/init";
 import { closeDb } from "@raceiq/db";
@@ -9,6 +9,7 @@ import { startDashboardProcessor, type DashboardProcessorHandle } from "@raceiq/
 import { setDashboardPublicationNotifier } from "@raceiq/backend-core/db/dashboard-summary-queries";
 import { initMotecTargets } from "../games/motec-init";
 import { replayStaleSessions } from "@raceiq/backend-core/session-capture/reconcile";
+import { backfillLapConditions, backfillSessionStrategies, subscribeStrategyHistory } from "@raceiq/race-strategy-core/server";
 import { ALL_DETECTOR_IDS, STARTUP_QUEUE } from "./startup-jobs";
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import { countStaleSessions, deleteEmptySessions, getSessionIdHighWater } from "@raceiq/backend-core/db/session-queries";
@@ -117,10 +118,10 @@ function formatFailure(error: unknown): string {
 const startupStages = {
   "replay-stale": registerStartupStage({
     name: "Stale session replay",
-    async run() {
+    async run(signal) {
       const counts = await replayStaleSessions((reprocessed) => {
         if (!stopping) port.postMessage({ type: "lap-reprocessed", reprocessed });
-      }, sessionIdHighWater);
+      }, sessionIdHighWater, signal);
       const stale = await countStaleSessions(ALL_DETECTOR_IDS, getAllServerGames().map((adapter) => adapter.id));
       return { ...counts, stale };
     },
@@ -181,6 +182,24 @@ async function start(): Promise<void> {
         if (stopping) return;
         console.log("[StartupWorker] Starting dashboard processor");
         processor = startDashboardProcessor({ publicationHooks });
+      }
+      if (!stopping) {
+        const unsubscribeHistory = subscribeStrategyHistory((event) => {
+          if (!stopping) port.postMessage({ type: "strategy-history-updated", event });
+        });
+        const lapConditionsBackfill = backfillLapConditions(undefined, () => stopping).then(
+          (counts) => { if (!stopping) console.log("[LapConditionsBackfill] Complete:", counts); },
+          (error) => { if (!stopping) console.warn("[LapConditionsBackfill] Failed:", error); },
+        );
+        try {
+          const counts = await backfillSessionStrategies((reprocessed) => {
+            if (!stopping) port.postMessage({ type: "lap-reprocessed", reprocessed });
+          }, () => stopping);
+          console.log("[StrategyBackfill] Complete:", counts);
+        } finally {
+          unsubscribeHistory();
+          await lapConditionsBackfill;
+        }
       }
     })()];
     void backgroundTasks[0].then(

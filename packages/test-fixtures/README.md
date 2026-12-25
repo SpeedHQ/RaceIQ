@@ -8,8 +8,8 @@ workspace under `test/`; keep reusable code in `@raceiq/test-support`.
 
 `bunfig.toml` sets `test.root = "./test"`, so Bun recursively discovers files
 ending in `*.test.ts` and `*.test.tsx` below `test/`. Files ending in
-`*.ai-eval.ts` are not part of normal discovery. Ordinary tests are explicitly
-partitioned by manifests:
+`*.ai-eval.ts` are not part of normal discovery. The folder of an ordinary test
+decides its suite:
 
 ```sh
 bun run test:shards
@@ -22,27 +22,26 @@ bun run bench
 bun run bench:replay-io
 ```
 
-`bun run test:shards` verifies every ordinary test belongs to exactly one
-manifest and rejects duplicate, missing, stale, or invalid entries. Suite
-runners, pre-commit checks, and CI run this guard before tests can be skipped.
+`bun run test:shards` verifies that every ordinary test sits in `test/unit`,
+`test/integration` or `test/recording`. Suite runners, pre-commit checks, and CI
+run this guard before tests can be skipped.
 
-The Turbo wrapper derives suite-specific inputs from these ownership manifests.
-Keep manifests and shared test dependencies accurate: they determine affected
-selection and cache invalidation as well as execution. Use
-`bun packages/tooling/test/run-turbo.ts test:unit test:tooling test:integration --affected`
+Each suite's Turbo task leaves out the folders of the other suites, so a change
+to a unit test does not run integration tests. Files a suite reads outside its
+package belong in the task's `inputs`. Use
+`bun packages/tooling/test/run-turbo.ts test:unit test:integration --affected`
 for an affected run; omit `--affected` for full selection. Range defaults and
 fallback behavior are documented in [`packages/tooling/README.md`](../tooling/README.md).
 
-`bun run test:unit` runs `packages/tooling/test/unit-files.txt`. It has no DB preload and
-Bun may run workers in parallel. `bun run test:tooling` runs deterministic
-toolchain checks from `packages/tooling/test/tooling-files.txt` without DB preload.
-`bun run test:integration` runs only `packages/tooling/test/integration-files.txt`; by
+`bun run test:unit` runs the files under each package's `test/unit`. It has no DB
+preload and Bun may run workers in parallel.
+`bun run test:integration` runs the files under `test/integration`; by
 default it initializes shared state in its own temporary data directory,
 uses the DB preload, and limits Bun worker concurrency to 2. An owner may set
 `raceiq.integrationShards` in its `package.json` to run that many integration
 files at once from a shared queue, each file in its own process and temporary
 data directory; output lines carry a `[shard N/M]` prefix.
-`bun run test:e2e:recordings` runs only `packages/tooling/test/e2e-files.txt` with
+`bun run test:recording` runs the files under `test/recording` with
 an independently isolated database and serial execution for recording-backed
 flows. Callers may provide their own isolated `DATA_DIR` override. Bare
 `bun test` commands allocate a separate temporary database per process, so
@@ -74,12 +73,9 @@ destructive table cleanup, experiment, driver profile, discovered entity,
 migration or seed, or settings-backed behavior. Uncertain cases stay integration
 until the dependency boundary is refactored.
 
-Classify a test as **E2E** when it validates a complete recording-backed flow
-across ingestion, parsing, persistence, or generated output. Every ordinary
-`test/**/*.test.ts` and `test/**/*.test.tsx` file must appear exactly once across
-`packages/tooling/test/unit-files.txt`, `packages/tooling/test/integration-files.txt`, and
-`packages/tooling/test/e2e-files.txt`; duplicate paths are forbidden. Keep explicit AI
-evals and benchmarks outside all manifests.
+A recording-backed flow across ingestion, parsing, persistence, or generated
+output belongs in `test/recording`. Every ordinary test file must sit in one of
+the three folders. AI evals and benchmarks stay outside them.
 
 ## Top-level map
 
@@ -142,11 +138,50 @@ recordings. Do not move, rewrite, or describe artifacts as fixtures. Do not
 commit a generated artifact when a small deterministic fixture is sufficient.
 
 New recording fixtures must be dump-mode `.riqdump` captures (`bun run dev:dump:*`),
-committed with `bun run fixtures:create`, which rejects legacy `.bin` dumps. A
+created with `bun run fixtures:create`, which rejects legacy `.bin` dumps and stored
+outside this repository (see [Remote fixtures](#remote-fixtures)). A
 `.riqdump` keeps the raw game data, so recording tests exercise the pipeline from
 what the game actually exposed. Existing `.bin` recordings stay only for the tests
-already built on them; `apps/backend/test/tooling/recording-fixture-policy.test.ts`
+already built on them; `apps/backend/test/integration/tooling/recording-fixture-policy.test.ts`
 holds their shrink-only ledger.
+
+## Remote fixtures
+
+Recordings of any size, and other files of 5 MB or more (source car models, the
+demo render), are not in this repository. Small text inputs such as
+`fixture.json` indexes, provenance notes and golden files stay here. They live in the public
+[SpeedHQ/raceiq-fixtures](https://github.com/SpeedHQ/raceiq-fixtures) repository
+at the same repo-relative paths. The `.gitignore` block that names that
+repository lists them, and
+[`remote-fixtures.json`](remote-fixtures.json) pins the commit to download.
+
+Tests, scripts and benchmarks pull what they need automatically. To pull by hand:
+
+```sh
+bun run fixtures:pull                      # every remote fixture
+bun run fixtures:pull "assets/demo-render.*"  # exact paths or globs
+```
+
+A pattern that matches nothing is an error. Downloads are cached in
+`~/.cache/raceiq/fixtures`; pulled files are read-only hardlinks into that cache,
+so never edit or `chmod` them in place.
+
+| Variable | Effect |
+| --- | --- |
+| `RACEIQ_FIXTURES_CACHE` | Use another cache directory |
+| `RACEIQ_FIXTURES_DIR` | Copy files from a local raceiq-fixtures checkout; test results are not cached while it is set |
+
+To add or change a remote fixture:
+
+1. Open a PR against raceiq-fixtures. GitHub rejects files over 100 MB, so split
+   larger files into `.partN` pieces.
+2. Until a maintainer merges it, test with `RACEIQ_FIXTURES_DIR` pointing at your
+   raceiq-fixtures checkout.
+3. In the RaceIQ PR, update `commit` in `remote-fixtures.json` and add the path
+   to the `.gitignore` block.
+
+The old blobs remain in RaceIQ history. `git clone --filter=blob:none` skips
+downloading them.
 
 Filesystem recovery fixtures must capture device/inode identity with
 `stat`/`lstat(path, { bigint: true })`, matching production journals. Number-valued

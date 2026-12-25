@@ -375,6 +375,38 @@ export function primeIRacingFrameState(
   updateCurrentLapClock(state, sessionKey, rawLap, sessionTime, sdkCurrentLapTime);
 }
 
+function resolveFuelCapacity(frame: IRacingSourceFrame, state?: IRacingParserState | null): number | undefined {
+  if (!("sessionInfo" in frame)) return undefined;
+  if (!state) return parseIRacingFuelCapacity(frame.sessionInfo);
+  if (state.fuelCapacitySessionInfo !== frame.sessionInfo) {
+    state.fuelCapacitySessionInfo = frame.sessionInfo;
+    state.fuelCapacityL = parseIRacingFuelCapacity(frame.sessionInfo);
+  }
+  return state.fuelCapacityL;
+}
+
+function resolveSessionType(frame: IRacingSourceFrame, state?: IRacingParserState | null): string {
+  if (!("sessionInfo" in frame)) return state?.sessionType ?? "unknown";
+  const { sessionNum } = frame.session;
+  if (!state) return parseIRacingSessionType(frame.sessionInfo, sessionNum);
+  if (state.sessionTypeSessionInfo !== frame.sessionInfo || state.sessionTypeSessionNum !== sessionNum) {
+    state.sessionTypeSessionInfo = frame.sessionInfo;
+    state.sessionTypeSessionNum = sessionNum;
+    state.sessionType = parseIRacingSessionType(frame.sessionInfo, sessionNum);
+  }
+  return state.sessionType;
+}
+
+function resolveDrivers(frame: IRacingSourceFrame, state?: IRacingParserState | null): readonly IRacingDriverSnapshot[] {
+  if (!("sessionInfo" in frame)) return state?.drivers ?? [];
+  if (!state) return parseIRacingDrivers(frame.sessionInfo);
+  if (state.sessionInfo !== frame.sessionInfo) {
+    state.sessionInfo = frame.sessionInfo;
+    state.drivers = parseIRacingDrivers(frame.sessionInfo);
+  }
+  return state.drivers;
+}
+
 export function normalizeIRacingFrame(
   frame: IRacingSourceFrame,
   state?: IRacingParserState | null,
@@ -393,43 +425,9 @@ export function normalizeIRacingFrame(
   );
   const sdkLastLapTime = Math.max(0, scalar(values, "LapLastLapTime", 0));
   const sessionKey = `${session.subSessionId}:${session.sessionId}:${session.sessionNum}`;
-  let fuelCapacityL: number | undefined;
-  if ("sessionInfo" in frame) {
-    if (!state) {
-      fuelCapacityL = parseIRacingFuelCapacity(frame.sessionInfo);
-    } else {
-      if (state.fuelCapacitySessionInfo !== frame.sessionInfo) {
-        state.fuelCapacitySessionInfo = frame.sessionInfo;
-        state.fuelCapacityL = parseIRacingFuelCapacity(frame.sessionInfo);
-      }
-      fuelCapacityL = state.fuelCapacityL;
-    }
-  }
-  let sessionType = "unknown";
-  if ("sessionInfo" in frame) {
-    if (!state) {
-      sessionType = parseIRacingSessionType(frame.sessionInfo, session.sessionNum);
-    } else {
-      if (state.sessionTypeSessionInfo !== frame.sessionInfo || state.sessionTypeSessionNum !== session.sessionNum) {
-        state.sessionTypeSessionInfo = frame.sessionInfo;
-        state.sessionTypeSessionNum = session.sessionNum;
-        state.sessionType = parseIRacingSessionType(frame.sessionInfo, session.sessionNum);
-      }
-      sessionType = state.sessionType;
-    }
-  } else if (state) {
-    sessionType = state.sessionType;
-  }
-  let drivers: readonly IRacingDriverSnapshot[] = state?.drivers ?? [];
-  if ("sessionInfo" in frame && state) {
-    if (state.sessionInfo !== frame.sessionInfo) {
-      state.sessionInfo = frame.sessionInfo;
-      state.drivers = parseIRacingDrivers(frame.sessionInfo);
-    }
-    drivers = state.drivers;
-  } else if ("sessionInfo" in frame) {
-    drivers = parseIRacingDrivers(frame.sessionInfo);
-  }
+  const fuelCapacityL = resolveFuelCapacity(frame, state);
+  const sessionType = resolveSessionType(frame, state);
+  const drivers = resolveDrivers(frame, state);
   const competitors = buildCompetitors(values, drivers);
   const currentLapTime = updateCurrentLapClock(state, sessionKey, rawLap, sessionTime, sdkCurrentLapTime);
   const sectorStarts = normalizeSectorStarts(session.sectorStarts);
@@ -466,6 +464,7 @@ export function normalizeIRacingFrame(
     iracing: {
       sessionTick: Math.trunc(scalar(values, "SessionTick", 0)),
       sessionNum: session.sessionNum,
+      subSessionId: session.subSessionId,
       sessionType,
       driverCarIdx: session.driverCarIdx,
       playerCarClassId: session.carClassId >= 0 ? String(session.carClassId) : undefined,
@@ -490,14 +489,15 @@ export function normalizeIRacingFrame(
       competitorPitStatus: competitors.map((competitor) => competitor.pitStatus),
       competitorTrackLocationName: competitors.map((competitor) => competitor.trackLocationName),
       competitorLapsComplete: competitors.map((competitor) => competitor.lapsComplete),
-      competitorLastLapTime: competitors.map((competitor) => competitor.lastLapTime),
+      competitorLastLapTime: competitors.map((competitor) => (Number.isFinite(competitor.lastLapTime) ? competitor.lastLapTime : 0)),
+      competitorBestLapTime: competitors.map((competitor) => (Number.isFinite(competitor.bestLapTime) ? competitor.bestLapTime : 0)),
       sectorStarts,
       onPitRoad: bool(values, "OnPitRoad"),
       playerTrackSurface: Math.trunc(scalar(values, "PlayerTrackSurface", 0)),
       carLeftRight: Math.trunc(scalar(values, "CarLeftRight", 0)),
       carIdxLap: numberArray(values, "CarIdxLap"),
       carIdxBestLapTime: numberArray(values, "CarIdxBestLapTime"),
-      incidents: Math.trunc(scalar(values, "PlayerIncidents", 0)),
+      ...(typeof values.PlayerCarMyIncidentCount === "number" ? { incidents: values.PlayerCarMyIncidentCount } : {}),
       trackWetness: Math.trunc(wetness),
       pitTireTemperatureAvailable,
       pitTireWearAvailable,
@@ -677,14 +677,16 @@ export function projectIRacingLapIndex(frame: IRacingSourceFrame, state?: IRacin
     TireWearRL: tireWear(values, "LR"), TireWearRR: tireWear(values, "RR"),
     RacePosition: Math.max(0, Math.trunc(scalar(values, "PlayerCarPosition", 0))),
     WheelOnRumbleStripFL: 0, WheelOnRumbleStripFR: 0, WheelOnRumbleStripRL: 0, WheelOnRumbleStripRR: 0,
+    TrackTemp: scalar(values, "TrackTemp", 0), AirTemp: scalar(values, "AirTemp", 0),
+    RainPercent: Math.round(clamp(scalar(values, "Precipitation", 0), 0, 1) * 100),
     iracing: {
       sessionType: parseIRacingSessionType("sessionInfo" in frame ? frame.sessionInfo : "", session.sessionNum),
-      sessionTick: Math.trunc(scalar(values, "SessionTick", 0)), sessionNum: session.sessionNum,
+      sessionTick: Math.trunc(scalar(values, "SessionTick", 0)), sessionNum: session.sessionNum, subSessionId: session.subSessionId,
       driverCarIdx: session.driverCarIdx, trackLengthM, lapDistanceM,
       lapDistancePct: clamp(scalar(values, "LapDistPct", 0), 0, 1), sdkCurrentLapTime,
       sectorStarts: normalizeSectorStarts(session.sectorStarts), onPitRoad: bool(values, "OnPitRoad"),
       playerTrackSurface: Math.trunc(scalar(values, "PlayerTrackSurface", 0)),
-      incidents: Math.trunc(scalar(values, "PlayerIncidents", 0)),
+      ...(typeof values.PlayerCarMyIncidentCount === "number" ? { incidents: values.PlayerCarMyIncidentCount } : {}),
       trackWetness: Math.trunc(clamp(scalar(values, "TrackWetness", 0), 0, 7)),
       carName: session.carName, carClassName: session.carClassName, trackName: session.trackName,
     },

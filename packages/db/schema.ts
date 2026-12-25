@@ -1,8 +1,10 @@
 import {
+	check,
 	sqliteTable,
 	text,
 	integer,
 	real,
+	blob,
 	index,
 	unique,
 	uniqueIndex,
@@ -10,7 +12,8 @@ import {
 } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
-import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
+import type { LapRejectReason, RunEndReason, RunPauseReason, RunState, RunVerdict } from "@raceiq/shared/racing/experiments/run";
+import type { SessionEventBoundary, SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import type { RaceResultEvidence, RaceResultOutcomeStatus, RaceResultProvenance } from "@raceiq/shared/racing/results/types";
 
 export const profiles = sqliteTable("profiles", {
@@ -102,6 +105,8 @@ export const sessions = sqliteTable(
 		trackId: text("track_id").notNull(),
 		gameId: text("game_id").notNull(),
 		sessionType: text("session_type"),
+		sourceEventId: text("source_event_id"),
+		eventBoundary: text("event_boundary").$type<SessionEventBoundary>(),
 		notes: text("notes"),
 		rawFile: text("raw_file"),
 		downsampledFrequencyHz: integer("downsampled_frequency_hz"),
@@ -131,6 +136,7 @@ export const sessions = sqliteTable(
 	(table) => [
 		index("idx_sessions_game_car_id").on(table.gameId, table.carId),
 		index("idx_sessions_game_track_id").on(table.gameId, table.trackId),
+		check("sessions_event_boundary_check", sql`${table.eventBoundary} IN ('start','join')`),
 	],
 );
 export const sessionResults = sqliteTable(
@@ -230,9 +236,9 @@ export const laps = sqliteTable(
 		parserVersion: text("parser_version"),
 		resolverVersion: text("resolver_version"),
 		derivationVersion: text("derivation_version"),
-		// Explicit experiment link (migration v25). Stamped at insert from the
-		// in-memory active tuning session (packages/db/active-experiment.ts) so a tuning
-		// session can span many race sessions. The `.references()` here is
+		// Explicit experiment link (migration v25). Stamped at insert when
+		// the lap matches the open experiment run, so an experiment can span many
+		// race sessions. The `.references()` here is
 		// type-level intent only — migration v25 adds a plain nullable column with
 		// NO runtime FK (SQLite can't ALTER-ADD a column with inline REFERENCES),
 		// so there is no ON DELETE SET NULL cascade in the actual DB.
@@ -241,6 +247,8 @@ export const laps = sqliteTable(
 			{ onDelete: "set null" },
 		),
 		experimentVersionId: integer("experiment_version_id"),
+		/** Run that collected this lap. Set with a null version while the setup is unconfirmed. */
+		experimentRunId: integer("experiment_run_id"),
 		// User flag (migration v30): 1 = manually excluded from the tuning
 		// aggregate (beyond the auto-outlier rule). Nullable; null/0 = included.
 		experimentExcluded: integer("experiment_excluded"),
@@ -572,6 +580,9 @@ export const experimentVersions = sqliteTable(
 		// F1's captured base / target F1CarSetup JSON (migration v30). Null for
 		// file-based ACC/AC-Evo nodes, which keep using setupPath.
 		setupSnapshot: text("setup_snapshot"),
+		/** Exact setup file bytes when this version was created. Null when the file was already gone. */
+		setupContent: blob("setup_content", { mode: "buffer" }),
+		setupSha256: text("setup_sha256"),
 		// What this node changes (migration v37). 'setup' = a setup file under
 		// evaluation (the original and default meaning); 'drill' = a driving
 		// change under evaluation, which has no setupPath/setupSnapshot at all.
@@ -623,6 +634,35 @@ export const experimentActions = sqliteTable(
 	},
 	(table) => ({
 		sessionIdx: index("idx_experiment_actions_experiment").on(table.experimentId),
+	}),
+);
+
+/** One period of collecting laps for an experiment. At most one row is not `ended`. */
+export const experimentRuns = sqliteTable(
+	"experiment_runs",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		experimentId: integer("experiment_id")
+			.notNull()
+			.references(() => experiments.id, { onDelete: "cascade" }),
+		versionId: integer("version_id").references(() => experimentVersions.id, { onDelete: "set null" }),
+		state: text("state").$type<RunState>().notNull(),
+		pauseReason: text("pause_reason").$type<RunPauseReason>(),
+		endReason: text("end_reason").$type<RunEndReason>(),
+		targetLaps: integer("target_laps").notNull(),
+		revision: integer("revision").notNull().default(1),
+		setupConfirmedAt: text("setup_confirmed_at"),
+		allowUnknownSession: integer("allow_unknown_session", { mode: "boolean" }).notNull().default(false),
+		lastLapId: integer("last_lap_id"),
+		lastLapReason: text("last_lap_reason").$type<LapRejectReason>(),
+		verdict: text("verdict").$type<RunVerdict>(),
+		verdictDeltaSec: real("verdict_delta_sec"),
+		startedAt: text("started_at").notNull(),
+		endedAt: text("ended_at"),
+	},
+	(table) => ({
+		experimentIdx: index("idx_experiment_runs_experiment").on(table.experimentId),
+		openIdx: uniqueIndex("idx_experiment_runs_open").on(sql`(state <> 'ended')`).where(sql`state <> 'ended'`),
 	}),
 );
 
@@ -958,6 +998,110 @@ export const dashboardLapIndex = sqliteTable("dashboard_lap_index", {
 	index("dashboard_lap_session_created_idx").on(table.sessionId, table.createdAtMs, table.lapId),
 	index("dashboard_lap_created_idx").on(table.createdAtMs, table.sessionId, table.lapId),
 ]);
+export const strategyStints = sqliteTable("strategy_stints", {
+	id: text("id").primaryKey(),
+	sessionId: integer("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+	driverKey: text("driver_key").notNull(),
+	ordinal: integer("ordinal").notNull(),
+	status: text("status", { enum: ["active", "completed", "interrupted"] }).notNull(),
+	payload: text("payload").notNull(),
+	totals: text("totals").notNull().default("{}"),
+	revision: integer("revision").notNull().default(1),
+}, (table) => [uniqueIndex("strategy_stints_session_driver_ordinal_idx").on(table.sessionId, table.driverKey, table.ordinal)]);
+
+export const strategyLapMetrics = sqliteTable("strategy_lap_metrics", {
+	sessionId: integer("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+	driverKey: text("driver_key").notNull(),
+	lapId: integer("lap_id").notNull().references(() => laps.id, { onDelete: "cascade" }),
+	algorithmVersion: text("algorithm_version").notNull(),
+	stintId: text("stint_id").notNull().references(() => strategyStints.id, { onDelete: "cascade" }),
+	payload: text("payload").notNull(),
+}, (table) => [primaryKey({ columns: [table.sessionId, table.driverKey, table.lapId, table.algorithmVersion] })]);
+
+export const pitEstimates = sqliteTable("pit_estimates", {
+	id: text("id").primaryKey(),
+	sessionId: integer("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+	driverKey: text("driver_key").notNull(),
+	stintId: text("stint_id").notNull(),
+	epochOrdinal: integer("epoch_ordinal").notNull(),
+	sequence: integer("sequence").notNull(),
+	payload: text("payload").notNull(),
+}, (table) => [uniqueIndex("pit_estimates_source_idx").on(table.sessionId, table.driverKey, table.epochOrdinal, table.sequence)]);
+
+export const strategyDriverState = sqliteTable("strategy_driver_state", {
+	sessionId: integer("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+	driverKey: text("driver_key").notNull(),
+	nextEpochOrdinal: integer("next_epoch_ordinal").notNull().default(0),
+	highWaterEpoch: integer("high_water_epoch").notNull().default(0),
+	highWaterSequence: integer("high_water_sequence").notNull().default(0),
+	clearEpoch: integer("clear_epoch").notNull().default(0),
+	clearSequence: integer("clear_sequence").notNull().default(-1),
+	clearGeneration: integer("clear_generation").notNull().default(0),
+}, (table) => [primaryKey({ columns: [table.sessionId, table.driverKey] })]);
+
+export const strategyHistoryRevisions = sqliteTable("strategy_history_revisions", {
+	gameId: text("game_id").notNull(),
+	driverKey: text("driver_key").notNull(),
+	revision: integer("revision").notNull().default(0),
+}, (table) => [primaryKey({ columns: [table.gameId, table.driverKey] })]);
+
+export const strategySourceEpochs = sqliteTable("strategy_source_epochs", {
+	sessionId: integer("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+	sourceEpoch: text("source_epoch").notNull(),
+	epochOrdinal: integer("epoch_ordinal").notNull(),
+}, (table) => [
+	primaryKey({ columns: [table.sessionId, table.sourceEpoch] }),
+	uniqueIndex("strategy_source_epochs_ordinal_idx").on(table.sessionId, table.epochOrdinal),
+]);
+
+export const strategySessionState = sqliteTable("strategy_session_state", {
+	sessionId: integer("session_id").primaryKey().references(() => sessions.id, { onDelete: "cascade" }),
+	highWaterEpoch: integer("high_water_epoch").notNull().default(0),
+	highWaterSequence: integer("high_water_sequence").notNull().default(-1),
+	rebuildGeneration: text("rebuild_generation"),
+	backfillFailedVersion: text("backfill_failed_version"),
+});
+
+export const strategySourceAdmissions = sqliteTable("strategy_source_admissions", {
+	sessionId: integer("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+	sourceKey: text("source_key").notNull(),
+	epochOrdinal: integer("epoch_ordinal").notNull(),
+	sequence: integer("sequence").notNull(),
+}, (table) => [
+	primaryKey({ columns: [table.sessionId, table.sourceKey] }),
+	uniqueIndex("strategy_source_admissions_order_idx").on(table.sessionId, table.epochOrdinal, table.sequence),
+]);
+
+export const racePlans = sqliteTable("race_plans", {
+	id: text("id").primaryKey(),
+	gameId: text("game_id").notNull(),
+	carId: text("car_id").notNull(),
+	trackId: text("track_id").notNull(),
+	pi: real("pi"),
+	createdAt: text("created_at").notNull(),
+	updatedAt: text("updated_at").notNull(),
+	payload: text("payload").notNull(),
+	derivedFrom: text("derived_from"),
+}, (table) => [
+	index("race_plans_game_updated_idx").on(table.gameId, table.updatedAt, table.id),
+	index("race_plans_identity_idx").on(table.gameId, table.carId, table.trackId, table.pi),
+]);
+
+export const activeRacePlans = sqliteTable("active_race_plans", {
+	gameId: text("game_id").notNull(),
+	carId: text("car_id").notNull(),
+	trackId: text("track_id").notNull(),
+	planId: text("plan_id").notNull().references(() => racePlans.id, { onDelete: "cascade" }),
+}, (table) => [primaryKey({ columns: [table.gameId, table.carId, table.trackId] })]);
+
+export const sessionRacePlans = sqliteTable("session_race_plans", {
+	sessionId: integer("session_id").primaryKey().references(() => sessions.id, { onDelete: "cascade" }),
+	planId: text("plan_id").notNull(),
+	driverKey: text("driver_key").notNull(),
+	capturedAt: text("captured_at").notNull(),
+	payload: text("payload").notNull(),
+}, (table) => [index("session_race_plans_plan_idx").on(table.planId)]);
+
 export const classificationMigrationRecordings = sqliteTable("classification_migration_recordings", {
 	recordingId: text("recording_id").primaryKey(),
 	sourceKey: text("source_key").notNull(),
@@ -987,4 +1131,104 @@ export const timeAttackRuns = sqliteTable("time_attack_runs", {
 	splitsMs: text("splits_ms").notNull(), // JSON (number | null)[]
 }, (table) => [
 	index("time_attack_runs_route").on(table.map, table.routeId),
+]);
+
+export const lapConditions = sqliteTable("lap_conditions", {
+	lapId: integer("lap_id").primaryKey().references(() => laps.id, { onDelete: "cascade" }),
+	sessionId: integer("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+	gameId: text("game_id").notNull(),
+	carId: text("car_id").notNull(),
+	trackId: text("track_id").notNull(),
+	pi: real("pi"),
+	lapSeconds: real("lap_seconds").notNull(),
+	valid: integer("valid", { mode: "boolean" }).notNull().default(true),
+	classification: text("classification").$type<LapClassification | null>(),
+	compounds: text("compounds"),
+	wetness: text("wetness"),
+	fuelStart: real("fuel_start"),
+	fuelEnd: real("fuel_end"),
+	fuelUnit: text("fuel_unit"),
+	wearStart: text("wear_start"),
+	wearEnd: text("wear_end"),
+	recordedAt: text("recorded_at").notNull(),
+	status: text("status", { enum: ["ok", "unavailable"] }).notNull().default("ok"),
+	derivationVersion: text("derivation_version").notNull(),
+	damaged: integer("damaged", { mode: "boolean" }).notNull().default(false),
+}, (table) => [
+	index("lap_conditions_identity_wetness_idx").on(table.gameId, table.carId, table.trackId, table.wetness),
+]);
+
+export const pitStopMeasurements = sqliteTable("pit_stop_measurements", {
+	sessionId: integer("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+	lap: integer("lap").notNull(),
+	gameId: text("game_id").notNull(),
+	carId: text("car_id").notNull(),
+	trackId: text("track_id").notNull(),
+	pi: real("pi"),
+	referenceLapSeconds: real("reference_lap_seconds").notNull(),
+	referenceSource: text("reference_source").notNull(),
+	inLapSeconds: real("in_lap_seconds").notNull(),
+	outLapSeconds: real("out_lap_seconds").notNull(),
+	inLapLossSeconds: real("in_lap_loss_seconds").notNull(),
+	outLapLossSeconds: real("out_lap_loss_seconds").notNull(),
+	stationarySeconds: real("stationary_seconds").notNull(),
+	stationaryIn: text("stationary_in").notNull(),
+	totalLossSeconds: real("total_loss_seconds").notNull(),
+	fuelAdded: real("fuel_added"),
+	tyresChanged: text("tyres_changed"),
+	energyAdded: real("energy_added"),
+	recordedAt: text("recorded_at").notNull(),
+}, (table) => [
+	primaryKey({ columns: [table.sessionId, table.lap] }),
+	index("pit_stop_measurements_identity_idx").on(table.gameId, table.carId, table.trackId),
+]);
+
+export const racePlanExecutions = sqliteTable("race_plan_executions", {
+	sessionId: integer("session_id").primaryKey().references(() => sessions.id, { onDelete: "cascade" }),
+	planId: text("plan_id").notNull(),
+	originalPlanId: text("original_plan_id").notNull(),
+	planUpdatedAt: text("plan_updated_at").notNull(),
+	executionRevision: integer("execution_revision").notNull().default(1),
+	state: text("state").notNull(),
+	updatedAt: text("updated_at").notNull(),
+}, (table) => [index("race_plan_executions_plan_idx").on(table.planId)]);
+
+export const pitLaneEntries = sqliteTable("pit_lane_entries", {
+	sessionId: integer("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+	lap: integer("lap").notNull(),
+	gameId: text("game_id").notNull(),
+	carId: text("car_id").notNull(),
+	trackId: text("track_id").notNull(),
+	pi: real("pi"),
+	kind: text("kind").notNull(),
+	stationarySeconds: real("stationary_seconds").notNull().default(0),
+	lossSeconds: real("loss_seconds"),
+	stopOrdinal: integer("stop_ordinal"),
+	penaltySeconds: real("penalty_seconds"),
+	recordedAt: text("recorded_at").notNull(),
+}, (table) => [
+	primaryKey({ columns: [table.sessionId, table.lap] }),
+	index("pit_lane_entries_identity_idx").on(table.gameId, table.carId, table.trackId),
+]);
+
+export const raceStrategyStates = sqliteTable("race_strategy_states", {
+	sessionId: integer("session_id").primaryKey().references(() => sessions.id, { onDelete: "cascade" }),
+	revision: integer("revision").notNull().default(0),
+	lap: integer("lap").notNull().default(0),
+	state: text("state").notNull().default("{}"),
+	updatedAt: text("updated_at").notNull(),
+});
+
+export const events = sqliteTable("events", {
+	id: integer("id").primaryKey({ autoIncrement: true }),
+	source: text("source").notNull(),
+	type: text("type").notNull(),
+	sessionId: integer("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+	lap: integer("lap"),
+	dedupeKey: text("dedupe_key").notNull(),
+	payload: text("payload").notNull(),
+	createdAt: text("created_at").notNull(),
+}, (table) => [
+	uniqueIndex("events_dedupe_idx").on(table.sessionId, table.source, table.dedupeKey),
+	index("events_session_source_idx").on(table.sessionId, table.source, table.id),
 ]);

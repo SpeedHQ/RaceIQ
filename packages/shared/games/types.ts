@@ -1,5 +1,6 @@
 import type { GameId } from "./ids";
 import type { TelemetryPacket } from "../telemetry/types";
+import type { TireTemperatureRange } from "../racing/live/tire-thresholds";
 
 import type { SemanticMetricBinding } from "./metric-contracts";
 
@@ -54,6 +55,8 @@ export interface TelemetryChannelSpec {
 }
 
 export interface TelemetryModel {
+  /** Set when the native lap counter starts at 0; absent means the first lap is 1. */
+  lapNumberBase?: 0;
   fuel: ScalarTelemetrySpec<"fraction" | "litre">;
   tireTemperature: ScalarTelemetrySpec<"celsius" | "fahrenheit">;
   tireCarcassTemperature?: ScalarTelemetrySpec<"celsius" | "fahrenheit">;
@@ -109,6 +112,9 @@ export interface GameAdapter {
   /** Lap sectors are the telemetry-supplied layout (getNativeSectorLayout) rather than RaceIQ geometry. */
   nativeSectors: boolean;
 
+  /** Current-lap sector durations (seconds) the game itself reports; entries stay undefined until the game reports that sector complete. */
+  getNativeSectorSplits?(packet: TelemetryPacket): readonly (number | undefined)[] | undefined;
+
   /** Read the source-defined sector layout from a normalized telemetry frame. When `nativeSectors` is false, it only feeds the lap's separate native split times. */
   getNativeSectorLayout?(packet: TelemetryPacket):
     | {
@@ -161,11 +167,25 @@ export interface GameAdapter {
   /** Resolve a game-native track name to its identity, if available. */
   getTrackIdByName?(name: string): string | undefined;
 
+  /** Resolve a car name or setup folder to its identity, if it names exactly one car. */
+  getCarIdByName?(name: string): string | undefined;
+
   /** Tire health thresholds — health is 0 (dead) to 1 (fresh) */
   tireHealthThresholds: { green: number; yellow: number };
 
   /** Tire temp thresholds in °C — blue < cold < green < warm < amber < hot < red */
   tireTempThresholds: { cold: number; warm: number; hot: number };
+
+  /** Optimal working temperature per tire compound (°C) for the channel the
+   *  game actually measures. `channel` names that channel (`carcass` default, or
+   *  `surface` for games that only publish tread temps). `default` covers
+   *  unlisted compounds; games without it fall back to
+   *  `tireTempThresholds.cold`/`warm`. */
+  tireTempOptimal?: {
+    channel?: "carcass" | "surface";
+    default: TireTemperatureRange;
+    compounds?: Record<string, TireTemperatureRange>;
+  };
 
   /** Suspension travel color thresholds and millimeter rendering behavior. */
   suspensionThresholds: {

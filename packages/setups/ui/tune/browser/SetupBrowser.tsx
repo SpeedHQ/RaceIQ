@@ -27,10 +27,89 @@ export interface SetupBrowserProps {
   /** Extra header action rendered next to "+ New tune" — e.g. a link to a
    *  dedicated import-from-file page instead of the built-in file picker. */
   headerExtra?: ReactNode;
+  /** Adds Status and Action columns, e.g. whether the game can use each setup. */
+  renderStatus?: (row: TuneRow) => ReactNode;
+  renderAction?: (row: TuneRow) => ReactNode;
 }
 
 const PAGE_SIZE = 10;
 
+
+interface RowFilters {
+  track: string;
+  car: string;
+  source: SourceTab["key"];
+  author: string;
+}
+
+function matchesFilters(row: TuneRow, { track, car, source, author }: RowFilters): boolean {
+  if (track && row.trackId !== track) return false;
+  if (car && row.carId !== car) return false;
+  if (source !== "all" && row.source !== source) return false;
+  return !author || row.author.toLowerCase().includes(author);
+}
+
+function compareLapTimes(a: TuneRow, b: TuneRow, ascending: boolean): number {
+  const ta = a.lapTimeSec ?? Number.POSITIVE_INFINITY;
+  const tb = b.lapTimeSec ?? Number.POSITIVE_INFINITY;
+  if (ta === tb) return 0;
+  return ascending ? ta - tb : tb - ta;
+}
+
+function ImportControl({ onImportFile, importing }: { onImportFile: (file: File) => void; importing?: boolean }) {
+  const { Button, m } = useSetupsHost();
+  const importInputRef = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <input
+        ref={importInputRef}
+        type="file"
+        accept=".json,application/json"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) onImportFile(file);
+          e.target.value = "";
+        }}
+      />
+      <Button
+        type="button"
+        className="text-app-compact font-semibold uppercase tracking-wide border border-app-border text-app-text-secondary hover:text-app-text px-3.5 py-2 rounded disabled:opacity-50"
+        onClick={() => importInputRef.current?.click()}
+        disabled={importing}
+      >
+        {importing ? m.setup_importing() : m.setup_import_button()}
+      </Button>
+    </>
+  );
+}
+
+function Pager({ page, totalPages, total, onPage }: { page: number; totalPages: number; total: number; onPage: (update: (page: number) => number) => void }) {
+  const { Button, m } = useSetupsHost();
+  return (
+    <div className="flex items-center justify-center gap-3.5 mt-3.5">
+      <Button
+        type="button"
+        className="font-mono text-app-compact uppercase tracking-wide bg-app-surface border border-app-border rounded-md px-3.5 py-2 hover:border-app-accent hover:text-app-accent disabled:opacity-40 disabled:cursor-not-allowed"
+        onClick={() => onPage((p) => Math.max(0, p - 1))}
+        disabled={page === 0}
+      >
+        {m.setup_prev_button()}
+      </Button>
+      <span className="font-mono text-app-compact text-app-text-muted tabular-nums">
+        {page * PAGE_SIZE + 1}–{Math.min(total, (page + 1) * PAGE_SIZE)} of {total} · page {page + 1}/{totalPages}
+      </span>
+      <Button
+        type="button"
+        className="font-mono text-app-compact uppercase tracking-wide bg-app-surface border border-app-border rounded-md px-3.5 py-2 hover:border-app-accent hover:text-app-accent disabled:opacity-40 disabled:cursor-not-allowed"
+        onClick={() => onPage((p) => Math.min(totalPages - 1, p + 1))}
+        disabled={page >= totalPages - 1}
+      >
+        {m.setup_next_button()}
+      </Button>
+    </div>
+  );
+}
 
 export function SetupBrowser(props: SetupBrowserProps) {
   const { AppInput, Button, SearchSelect, SortableTableHead, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup03, m } = useSetupsHost();
@@ -42,23 +121,11 @@ export function SetupBrowser(props: SetupBrowserProps) {
   const [sortAsc, setSortAsc] = useState(true);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [page, setPage] = useState(0);
-  const importInputRef = useRef<HTMLInputElement>(null);
 
   const visible = useMemo(() => {
-    const authorQuery = author.trim().toLowerCase();
-    const filtered = rows.filter((r) => {
-      if (track && r.trackId !== track) return false;
-      if (car && r.carId !== car) return false;
-      if (source !== "all" && r.source !== source) return false;
-      if (authorQuery && !r.author.toLowerCase().includes(authorQuery)) return false;
-      return true;
-    });
-    if (track) filtered.sort((a, b) => {
-      const ta = a.lapTimeSec ?? Number.POSITIVE_INFINITY;
-      const tb = b.lapTimeSec ?? Number.POSITIVE_INFINITY;
-      if (ta === tb) return 0;
-      return sortAsc ? ta - tb : tb - ta;
-    });
+    const filters = { track, car, source, author: author.trim().toLowerCase() };
+    const filtered = rows.filter((row) => matchesFilters(row, filters));
+    if (track) filtered.sort((a, b) => compareLapTimes(a, b, sortAsc));
     return filtered;
   }, [rows, track, car, source, author, sortAsc]);
 
@@ -85,6 +152,8 @@ export function SetupBrowser(props: SetupBrowserProps) {
     setAuthor(v);
     resetView();
   };
+
+  const columnCount = (track ? 8 : 7) + (props.renderStatus ? 1 : 0) + (props.renderAction ? 1 : 0);
 
   return (
     <div className="min-w-0 p-4">
@@ -117,29 +186,7 @@ export function SetupBrowser(props: SetupBrowserProps) {
           </Button>
         )}
         {props.headerExtra}
-        {props.onImportFile && (
-          <>
-            <input
-              ref={importInputRef}
-              type="file"
-              accept=".json,application/json"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) props.onImportFile?.(file);
-                e.target.value = "";
-              }}
-            />
-            <Button
-              type="button"
-              className="text-app-compact font-semibold uppercase tracking-wide border border-app-border text-app-text-secondary hover:text-app-text px-3.5 py-2 rounded disabled:opacity-50"
-              onClick={() => importInputRef.current?.click()}
-              disabled={props.importing}
-            >
-              {props.importing ? m.setup_importing() : m.setup_import_button()}
-            </Button>
-          </>
-        )}
+        {props.onImportFile && <ImportControl onImportFile={(file) => props.onImportFile?.(file)} importing={props.importing} />}
         {props.onNewTune && (
           <Button type="button" variant="app-primary" size="app-md" onClick={props.onNewTune}>
             {m.setup_new_tune()}
@@ -165,6 +212,8 @@ export function SetupBrowser(props: SetupBrowserProps) {
                 {m.label_lap()}
               </SortableTableHead>
             )}
+            {props.renderStatus && <TableHead>{m.setup_status()}</TableHead>}
+            {props.renderAction && <TableHead>{m.setup_action()}</TableHead>}
             <TableHead className="hidden @3xl/workspace:table-cell sr-only">{m.label_actions()}</TableHead>
           </TableRow>
         </TableHeader>
@@ -186,11 +235,13 @@ export function SetupBrowser(props: SetupBrowserProps) {
               isDuplicating={props.isDuplicating}
               renderSettings={props.renderSettings}
               readOnly={props.readOnly}
+              renderStatus={props.renderStatus}
+              renderAction={props.renderAction}
             />
           ))}
           {visible.length === 0 && (
             <TableRow>
-              <TableCell className="text-center" colSpan={track ? 8 : 7}>
+              <TableCell className="text-center" colSpan={columnCount}>
                 <div className="py-10">{m.setup_no_matches()}</div>
               </TableCell>
             </TableRow>
@@ -198,29 +249,7 @@ export function SetupBrowser(props: SetupBrowserProps) {
         </TableBody>
       </Table>
 
-      {visible.length > 0 && (
-        <div className="flex items-center justify-center gap-3.5 mt-3.5">
-          <Button
-            type="button"
-            className="font-mono text-app-compact uppercase tracking-wide bg-app-surface border border-app-border rounded-md px-3.5 py-2 hover:border-app-accent hover:text-app-accent disabled:opacity-40 disabled:cursor-not-allowed"
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
-            disabled={safePage === 0}
-          >
-            {m.setup_prev_button()}
-          </Button>
-          <span className="font-mono text-app-compact text-app-text-muted tabular-nums">
-            {safePage * PAGE_SIZE + 1}–{Math.min(visible.length, (safePage + 1) * PAGE_SIZE)} of {visible.length} · page {safePage + 1}/{totalPages}
-          </span>
-          <Button
-            type="button"
-            className="font-mono text-app-compact uppercase tracking-wide bg-app-surface border border-app-border rounded-md px-3.5 py-2 hover:border-app-accent hover:text-app-accent disabled:opacity-40 disabled:cursor-not-allowed"
-            onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-            disabled={safePage >= totalPages - 1}
-          >
-            {m.setup_next_button()}
-          </Button>
-        </div>
-      )}
+      {visible.length > 0 && <Pager page={safePage} totalPages={totalPages} total={visible.length} onPage={setPage} />}
       {track && <p className="text-app-caption text-app-text-dim mt-2.5">{m.setup_sort_info()}</p>}
     </div>
   );

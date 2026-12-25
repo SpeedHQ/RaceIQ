@@ -83,7 +83,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
 
       - name: Mark workspace safe for git
         run: bun packages/tooling/ci/workflow-ops.ts safe-git
@@ -109,6 +109,16 @@ jobs:
       - name: Pin Playwright Chromium
         working-directory: apps/e2e
         run: bunx playwright install chromium
+
+      - name: Set fixture cache path
+        shell: bash
+        run: echo "RACEIQ_FIXTURES_CACHE=$RUNNER_TEMP/raceiq-fixtures" >> "$GITHUB_ENV"
+      - name: Cache remote fixtures
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/raceiq-fixtures
+          key: raceiq-fixtures-seed-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
+          restore-keys: raceiq-fixtures-seed-${{ runner.os }}-
 
       - name: Prepare shared responsive screenshot seed
         run: bun packages/tooling/ci/workflow-ops.ts responsive-seed
@@ -167,7 +177,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - uses: ./.github/actions/bun-cache
       - name: Install dependencies
         run: bun install --frozen-lockfile

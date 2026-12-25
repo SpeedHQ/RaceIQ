@@ -1,3 +1,4 @@
+import { ExperimentWidgetOffer } from "@raceiq/overlays/ui";
 import { SparseSplitMigration } from "../components/SparseSplitMigration";
 import { useCallback, useEffect, useLayoutEffect, useState, type ComponentProps } from "react";
 import { RecordingLayoutMigration } from "../components/RecordingLayoutMigration";
@@ -6,30 +7,33 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { createRootRoute, ErrorComponent, Link, Outlet, redirect, useRouter, useRouterState } from "@tanstack/react-router";
 import { Menu } from "lucide-react";
 import { OnboardingModal, Settings, type SectionId } from "@raceiq/settings/ui";
-import type { VersionInfo } from "@raceiq/settings/contracts";
+import type { VersionInfo } from "@raceiq/shared/platform/runtime/version-info";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { FeatureHostsProvider } from "../features/feature-hosts";
-import { DashboardAuthUnavailable, loadDashboardAuth, type AuthStatus } from "@/lib/dashboard-auth";
-import { useSettings } from "@/hooks/settings";
-import { applyLocale } from "@/lib/locale";
-import { m } from "@/paraglide/messages";
-import { getLocale, isLocale } from "@/paraglide/runtime";
+import { DashboardAuthUnavailable, loadDashboardAuth, navigationAuth, refreshDashboardAuth } from "@raceiq/client-platform/rpc/dashboard-auth";
+import type { AuthStatus } from "@raceiq/client-platform/rpc/platform-routes";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { applyLocale } from "@raceiq/client-platform/format/locale";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale, isLocale } from "@raceiq/client-platform/runtime";
 import { AppSidebar } from "../components/AppSidebar";
 import { ResponsiveWorkspace } from "../components/ResponsiveWorkspace";
 import { LapReprocessProgress } from "../components/LapReprocessProgress";
+import { BackgroundProcessingNotice } from "../components/BackgroundProcessingNotice";
 import { DesktopUpdateDialog } from "../components/DesktopUpdateDialog";
 import { UpdateModal } from "../components/UpdateModal";
-import { Button } from "../components/ui/button";
+import { Button } from "@raceiq/client-ui/button";
 import { ClassificationMigrationDock } from "../components/ClassificationMigration";
-import { useLocalStorage } from "../hooks/useLocalStorage";
+import { useLocalStorage } from "@raceiq/client-platform/hooks/useLocalStorage";
 import { useWebSocket } from "../hooks/useWebSocket";
-import { queryClient } from "../lib/queryClient";
-import { telemetryStore, useTelemetryStore } from "../stores/telemetry";
-import { useLiveEngineerVoicePackMutation, useLiveEngineerVoicePackStatus } from "@raceiq/live-engineer/ui";
-import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
-import { gameIdForPathname } from "../lib/game-routes";
-import { uiStore, useUiStore } from "../stores/ui";
-import { GameRouteProvider, gameStore, usesStoreGameContext, useGameStore } from "../stores/game";
+import { queryClient } from "@raceiq/client-platform/query/queryClient";
+import { telemetryStore, useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { RadioAudio, useLiveEngineerVoicePackMutation, useLiveEngineerVoicePackStatus } from "@raceiq/live-engineer/ui";
+import { isRadioEnabledForAnyGame } from "@raceiq/shared/racing/radio-callouts";
+import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
+import { gameIdForPathname } from "@raceiq/client-platform/routes/game-routes";
+import { uiStore, useUiStore } from "@raceiq/client-platform/stores/ui";
+import { GameRouteProvider, gameStore, usesStoreGameContext, useGameStore } from "@raceiq/client-platform/stores/game";
 
 function useLocaleFromSettings(settingsLoaded: boolean, settingsLanguage: string | undefined) {
   useEffect(() => {
@@ -39,7 +43,7 @@ function useLocaleFromSettings(settingsLoaded: boolean, settingsLanguage: string
 }
 
 function OverlayShell() {
-  useWebSocket();
+  useWebSocket({ latestFrameOnly: true });
   const { displaySettings, settingsLoaded } = useSettings();
   useLocaleFromSettings(settingsLoaded, displaySettings.language);
 
@@ -54,7 +58,6 @@ function OverlayShell() {
 function isOverlayPath(pathname: string) {
   return pathname === "/overlay" || pathname === "/overlay/";
 }
-
 
 let _gamePrefixes: string[] | null = null;
 function getGamePrefixes() {
@@ -177,10 +180,13 @@ function AppShell() {
   const updateAvailable = useTelemetryStore((s) => s.updateAvailable);
   const updateProgress = useTelemetryStore((s) => s.updateProgress);
   const liveSpotterEngineer = useFeatureFlag("liveSpotterEngineer");
-  const packageStatus = useLiveEngineerVoicePackStatus(liveSpotterEngineer && Boolean(displaySettings.radioSpotterEnabled || displaySettings.radioRaceEngineerEnabled));
+  // The desktop app plays radio audio itself, so its window must stay silent.
+  const desktopHost = displaySettings.launchOnLoginOwner === "desktop";
+  const radioEnabled = liveSpotterEngineer && isRadioEnabledForAnyGame(displaySettings);
+  const packageStatus = useLiveEngineerVoicePackStatus(radioEnabled);
   const [dismissedPackageRevision, setDismissedPackageRevision] = useLocalStorage<string | null>("raceiq-dismissed-live-engineer-package", null);
   const offeredRevision = packageStatus.data?.latestVersion ?? null;
-  const showPackageUpdate = liveSpotterEngineer && Boolean(displaySettings.radioSpotterEnabled || displaySettings.radioRaceEngineerEnabled) && packageStatus.data?.updateAvailable === true && offeredRevision !== null && dismissedPackageRevision !== offeredRevision;
+  const showPackageUpdate = radioEnabled && packageStatus.data?.updateAvailable === true && offeredRevision !== null && dismissedPackageRevision !== offeredRevision;
   const packageInstall = useLiveEngineerVoicePackMutation("install");
   const showSettings = useUiStore((s) => s.settingsOpen);
   const settingsSection = useUiStore((s) => s.settingsSection);
@@ -225,6 +231,7 @@ function AppShell() {
           <Outlet key={uiLocale} />
         </ResponsiveWorkspace>
         <LapReprocessProgress />
+        {settingsLoaded && !desktopHost && <RadioAudio />}
       </div>
     );
   }
@@ -245,6 +252,7 @@ function AppShell() {
               <Menu className="size-6" />
             </Button>
           </header>
+          <ExperimentWidgetOffer />
           <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
             <ResponsiveWorkspace>
               <Outlet key={uiLocale} />
@@ -272,6 +280,8 @@ function AppShell() {
       </div>
       <RecordingLayoutMigration onPrecedenceChange={setLayoutMigrationPrecedence} />
       <LapReprocessProgress />
+      <BackgroundProcessingNotice />
+      {settingsLoaded && !desktopHost && <RadioAudio />}
       <SparseSplitMigration layoutPrecedence={layoutMigrationPrecedence} onVisibilityChange={setSparseMigrationVisible} />
       <ClassificationMigrationDock suppressed={layoutMigrationPrecedence || sparseMigrationVisible} onVisibilityChange={setClassificationMigrationVisible} />
       <RecordingErrorToasts liveCaptureError={liveCaptureError} opponentRecordingError={opponentRecordingError} />
@@ -291,7 +301,7 @@ function RootLayout() {
   const storedGameId = useGameStore((state) => state.gameId);
   const gameId = routeGameId ?? (usesStoreGameContext(pathname) ? storedGameId : null);
   useEffect(() => {
-    const refresh = () => { void router.invalidate(); };
+    const refresh = () => { void refreshDashboardAuth(router); };
     window.addEventListener("raceiq-auth-required", refresh);
     const timer = window.setInterval(refresh, 60_000);
     return () => {
@@ -303,7 +313,7 @@ function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <FeatureHostsProvider>
         <GameRouteProvider value={gameId}>
-          {auth.authenticated && <DashboardConnection />}
+          {auth.authenticated && !isOverlayPath(pathname) && <DashboardConnection />}
           {isOverlayPath(pathname) ? <OverlayShell /> : pathname === "/login" || pathname === "/onboarding" ? <Outlet /> : <AppShell />}
         </GameRouteProvider>
       </FeatureHostsProvider>
@@ -332,7 +342,8 @@ function redirectForAuth(
 
 export const Route = createRootRoute({
   beforeLoad: async ({ location }) => {
-    const auth = await loadDashboardAuth();
+    const onAuthPage = location.pathname === "/login" || location.pathname === "/onboarding";
+    const auth = await (onAuthPage ? loadDashboardAuth() : navigationAuth());
     // Overlays load without signing in: OBS browser sources read public data, and the desktop
     // overlay canvas edits its layout through loopback-only routes.
     if (isOverlayPath(location.pathname)) return { auth };
@@ -345,7 +356,7 @@ export const Route = createRootRoute({
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-app-bg p-4 text-app-text">
         <p className="text-sm text-status-danger" role="alert">{m.access_unavailable()}</p>
-        <Button variant="app-outline" onClick={() => void router.invalidate()}>{m.access_retry()}</Button>
+        <Button variant="app-outline" onClick={() => void refreshDashboardAuth(router)}>{m.access_retry()}</Button>
       </div>
     );
   },

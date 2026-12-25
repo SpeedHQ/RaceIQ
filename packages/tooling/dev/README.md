@@ -4,12 +4,13 @@ Start local development services.
 
 | Command | Purpose |
 |---|---|
+| `bun packages/tooling/dev/tauri.ts [--onboarding <value>] [--dump <game-id>]` | Start Vite and the Tauri debug host; the host runs the watched backend from source and loads the dashboard from Vite with production React and no devtools, or launches the unwatched dump-only backend when `--dump <game-id>` is set. `bun run dev:tauri:dump` is the LMU dump shortcut; use `bun run dev:tauri --dump <game-id>` for other games. Data lives in the worktree's `data/` directory, shared with `bun run dev` and `bun run db:seed`; set `RACEIQ_DESKTOP_DATA_DIR` or `DATA_DIR` to use another one. |
 | `bun packages/tooling/dev/dev.ts [--onboarding <value>]` | Share portless proxy, assign backend port, and start watched server and client. Linked worktrees also receive separate UDP ports. |
 | `bun packages/tooling/dev/dump.ts <game-id>` | Start an unwatched dump-only backend and client; await cooperative recorder shutdown on Ctrl+C. Used by all `dev:dump:*` commands after proxy startup. |
 | `bun clean` | Delete the repository-local `data/` directory, including databases, settings, logs, and captures. Stop development services first. Ignores `DATA_DIR` overrides; safe to repeat when the directory is absent. |
 | `bun packages/tooling/dev/dev-proxy.ts` | Start shared HTTP portless proxy on port `1355` without stopping existing proxy. |
 | `bun mastra:studio` | Connect Studio to this checkout’s running `bun dev` backend. No Studio settings are required. For a standalone backend, set `SERVER_PORT` to its listening port. |
-| `bun run --cwd client i18n:compile` | Generate production Paraglide message modules and declarations, or reuse validated output. |
+| `bun run --cwd packages/client-platform i18n:compile` | Generate production Paraglide message modules and declarations in `packages/client-platform/src/paraglide`, or reuse validated output. Tests and builds read this output; the dev server reads its own copy in `packages/client-platform/project.inlang/.cache/dev-output`, so compiling never disturbs a running dev app. |
 
 Inputs: optional onboarding override, `SERVER_PORT` for a fixed backend port, `PORT` for Mastra Studio, and local source/dependencies. Outputs: inherited child-process logs and exit status from development process. Portless provides `http://<branch>.raceiq-<worktree-id>.localhost:1355` for linked worktrees (actual URL printed at startup) and `http://raceiq.localhost:1355` for main checkout.
 

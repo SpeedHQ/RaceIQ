@@ -1,4 +1,5 @@
 import { createClient, type Client } from "@libsql/client/sqlite3";
+import { randomUUID } from "node:crypto";
 import { copyFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -30,6 +31,8 @@ export async function runMigrations(
   await client.execute("PRAGMA foreign_keys = OFF");
   try {
     for (const migration of pending) {
+      // Each write transaction opens a new connection. These databases are deleted after the test, so waiting for the disk adds only time.
+      await client.execute("PRAGMA synchronous = OFF");
       const tx = await client.transaction("write");
       try {
         for (const sql of migration.sql) {
@@ -61,11 +64,8 @@ export async function getAppliedVersions(client: Client): Promise<number[]> {
   return rows.rows.map((r) => Number(r.version));
 }
 
-let clientSequence = 0;
-
 function nextDbPath(label: string): string {
-  clientSequence += 1;
-  return join(tmpdir(), `raceiq-migrations-${label}${process.pid}-${clientSequence}.db`);
+  return join(tmpdir(), `raceiq-migrations-${label}${randomUUID()}.db`);
 }
 
 export function newClient(): Client {

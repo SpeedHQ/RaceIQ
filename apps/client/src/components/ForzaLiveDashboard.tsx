@@ -1,16 +1,16 @@
 import { Link } from "@tanstack/react-router";
-import { m } from "@/paraglide/messages";
-import { useCarName } from "../hooks/catalog-queries";
-import { useTrackName } from "../hooks/track-queries";
+import { m } from "@raceiq/client-platform/messages";
+import { useCarName } from "@raceiq/client-platform/hooks/catalog-queries";
+import { useTrackName } from "@raceiq/client-platform/hooks/track-queries";
 import { useDemoMode } from "../hooks/useDemoMode";
-import { useGameId } from "../stores/game";
-import { useTelemetryStore } from "../stores/telemetry";
-import { LapTimeChart } from "./LapTimeChart";
+import { useGameId } from "@raceiq/client-platform/stores/game";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { LapTimeChart } from "@raceiq/client-ui/lap-time-chart";
 import { type DashboardMode, LiveTelemetry } from "./LiveTelemetry";
 import { NoDataView } from "./NoDataView";
 import { RaceInfo } from "./RaceInfo";
 import { RecordedLaps } from "./RecordedLaps";
-import { Button } from "./ui/button";
+import { Button } from "@raceiq/client-ui/button";
 
 function PageHeader({ dashMode, demo }: { dashMode: DashboardMode; demo: ReturnType<typeof useDemoMode> }) {
   const gameId = useGameId();
@@ -71,7 +71,7 @@ export function ForzaLiveDashboard({ mode = "driver" }: { mode?: DashboardMode }
   if (mode === "driver") {
     return (
       <div data-live-dashboard-layout className="grid h-auto flex-1 grid-cols-1 gap-0 @5xl/workspace:h-full @5xl/workspace:grid-cols-2">
-        {/* Left column: Tire Health + Pit Window */}
+        {/* Left column: Pit Window */}
         <div className="min-w-0 border-r border-app-border overflow-auto">
           <PageHeader dashMode={mode} demo={demo} />
           <LiveTelemetry view={view} mode={mode} />

@@ -1,4 +1,0 @@
-packages/shared/test/integrations/ai/chat-vision.test.ts
-packages/shared/test/integrations/ai/context-window.test.ts
-packages/shared/test/overlays/layout.test.ts
-packages/shared/test/racing/racing-line.test.ts

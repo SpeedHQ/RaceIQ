@@ -23,7 +23,24 @@ export function getActiveLmuOpponentSourcePaths(): string[] {
   return [...activeLmuOpponentSources.keys()];
 }
 
+/** Main owns the opponent index, so a live worker reports the sources it writes and closes. */
+export interface LmuOpponentSourceHost {
+  register(path: string, kind: "live" | "import"): () => void;
+  enqueueIndex(path: string): void;
+}
+
+let opponentSourceHost: LmuOpponentSourceHost | null = null;
+
+export function setLmuOpponentSourceHost(host: LmuOpponentSourceHost | null): void {
+  opponentSourceHost = host;
+}
+
+export function lmuOpponentSourceHost(): LmuOpponentSourceHost | null {
+  return opponentSourceHost;
+}
+
 export function registerActiveLmuOpponentSource(path: string, kind: "live" | "import" = "live"): () => void {
+  if (opponentSourceHost) return opponentSourceHost.register(path, kind);
   const key = canonicalPath(path);
   const counts = activeLmuOpponentSources.get(key) ?? { live: 0, import: 0 };
   counts[kind]++;
@@ -110,6 +127,15 @@ export async function reserveRecordingStorageOperationWhenIdle(kind: StorageOper
       await waitForStorageActivityChange(signal);
     }
   }
+}
+
+export async function reserveRecordingStorageOperationAfterOpponentIndex(kind: StorageOperation): Promise<() => void> {
+  while (reservedOperation?.kind === "opponent-index") await waitForStorageActivityChange();
+  return reserveRecordingStorageOperation(kind);
+}
+
+export async function waitForOpponentIndexStorageOperation(): Promise<void> {
+  while (reservedOperation?.kind === "opponent-index") await waitForStorageActivityChange();
 }
 
 export function beginRecordingStorageImport(): () => void {

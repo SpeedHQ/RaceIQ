@@ -1,2 +1,2 @@
 // Stamped alongside root package.json by packages/tooling/ci/update-release-version.ts.
-export const APP_VERSION = "0.27.0";
+export const APP_VERSION = "0.29.0";

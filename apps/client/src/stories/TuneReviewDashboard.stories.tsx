@@ -2,8 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { GameStoryScope } from "./GameStoryScope";
-import { SessionAnalyseHostProvider } from "@/features/session-analyse-host";
-import { SessionReviewDashboard } from "@raceiq/session-analyse/ui";
+import { ExperimentReviewDashboard } from "@raceiq/session-analyse/ui";
 import { fakeSessionLaps } from "./fakeData";
 import { fakeSectorTimes, fakeTuneIssues, generateFakeLapTelemetry } from "./setupEngineerFakeLap";
 
@@ -22,11 +21,9 @@ queryClient.setQueryData(["lap-semantic-telemetry", 10, "acc"], []);
 function StoryDecorator({ children }: { children: React.ReactNode }) {
   return (
     <GameStoryScope gameId="acc">
-      <SessionAnalyseHostProvider>
         <QueryClientProvider client={queryClient}>
           <div style={{ height: "100vh", overflow: "auto", background: "var(--app-bg)" }}>{children}</div>
         </QueryClientProvider>
-      </SessionAnalyseHostProvider>
     </GameStoryScope>
   );
 }
@@ -41,9 +38,9 @@ function withRouter(Story: React.ComponentType) {
   return <RouterProvider router={router} />;
 }
 
-const meta: Meta<typeof SessionReviewDashboard> = {
-  title: "Dashboards/Experiments/SessionReviewDashboard",
-  component: SessionReviewDashboard,
+const meta: Meta<typeof ExperimentReviewDashboard> = {
+  title: "Dashboards/Experiments/ExperimentReviewDashboard",
+  component: ExperimentReviewDashboard,
   decorators: [
     (Story) => (
       <StoryDecorator>
@@ -56,7 +53,7 @@ const meta: Meta<typeof SessionReviewDashboard> = {
 };
 
 export default meta;
-type Story = StoryObj<typeof SessionReviewDashboard>;
+type Story = StoryObj<typeof ExperimentReviewDashboard>;
 
 export const Default: Story = {
   args: { gameId: "acc", trackName: "Spa-Francorchamps", laps: fakeSessionLaps },

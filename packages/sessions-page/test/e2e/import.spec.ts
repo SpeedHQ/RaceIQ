@@ -4,7 +4,10 @@ import { resolve } from "node:path";
 import { z } from "zod";
 
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors"
-import { cleanDisposable, importDisposableLap, lapsFor, sessionsFor, sessionRows, type DisposableImport } from "@raceiq/e2e-support/support/session-fixtures";
+import { cleanDisposable, importDisposableLap, lapsFor, sessionsFor, sessionRows, type DisposableImport, useSessionsListView } from "@raceiq/e2e-support/support/session-fixtures";
+import { iracingOneLapIbt } from "@raceiq/e2e-support/support/capture-trim";
+
+test.beforeEach(({ context }) => useSessionsListView(context));
 
 // `bytes` is a number array for tiny payloads or a base64 string for large files (far cheaper to serialize into the page).
 async function dropFiles(target: Locator, files: { name: string; bytes: number[] | string }[]) {
@@ -25,9 +28,11 @@ async function dropFiles(target: Locator, files: { name: string; bytes: number[]
   }
 }
 
-test("session importer handles dropped files, sidecars and busy states through production detection", async ({ page, request }, testInfo) => {
+test("session importer handles dropped files, sidecars and busy states through import-type detection", async ({ page, request }, testInfo) => {
   test.setTimeout(60_000);
-  const source = (await lapsFor(request, "fm-2023")).find((lap) => lap.isValid && lap.telemetryAvailable);
+  const source = (await lapsFor(request, "fm-2023"))
+    .filter((lap) => lap.isValid && lap.telemetryAvailable && (lap.rawFrameCount ?? 0) > 0)
+    .sort((a, b) => a.rawFrameCount! - b.rawFrameCount! || a.id - b.id)[0];
   if (!source) throw new Error("A replayable seeded Forza lap is required");
   const exported = await request.get(`/api/laps/${source.id}/export-bin`);
   expect(exported.ok()).toBe(true);
@@ -128,8 +133,8 @@ test("session importer handles dropped files, sidecars and busy states through p
 });
 
 test("session importer previews and confirms a dropped original IBT with selected ownership", async ({ page, request }, testInfo) => {
-  test.setTimeout(80_000);
-  const original = resolve(import.meta.dirname, "../../../../packages/test-fixtures/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt");
+  test.setTimeout(60_000);
+  const original = iracingOneLapIbt();
   let importedIds: number[] = [];
   try {
     await page.goto("/iracing/sessions?tab=mine", { waitUntil: "domcontentloaded" });
@@ -176,7 +181,7 @@ test("session importer previews and confirms a dropped original IBT with selecte
     const imported = z.object({ laps: z.array(z.object({ sessionId: z.number(), lapId: z.number() })) }).parse(await response.json());
     importedIds = [...new Set(imported.laps.map((lap) => lap.sessionId))];
     const savedLaps = (await lapsFor(request, "iracing")).filter((lap) => importedIds.includes(lap.sessionId));
-    expect(savedLaps.find((lap) => lap.lapNumber === 3)).toMatchObject({ ownership: "others", source: "ibt", rawFrameCount: 7507 });
+    expect(savedLaps).toEqual([expect.objectContaining({ ownership: "others", source: "ibt", lapNumber: 1, rawFrameCount: 7836 })]);
     await expect(page.getByRole("dialog").getByRole("button", { name: "Done", exact: true })).toBeVisible();
   } finally {
     if (importedIds.length) {
@@ -191,13 +196,13 @@ test("session lap context action rechecks disposable imported lap", async ({ pag
   try {
     disposable = await importDisposableLap(request, "fm-2023", "sessions-context");
     await page.goto("/fm23/sessions?tab=mine", { waitUntil: "domcontentloaded" });
-    const search = page.getByPlaceholder("Search track, car, notes…");
+    const search = page.getByPlaceholder("Search track, car or note");
     await search.fill(disposable.note);
     const row = (await sessionRows(page)).first();
     await expect(row).toBeVisible();
     await row.click();
     const lapRow = page
-      .locator("tbody tbody tr")
+      .locator("[data-session-laps] tbody tr")
       .filter({ has: page.getByRole("button", { name: "Replay", exact: true }) })
       .first();
     await expect(lapRow).toBeVisible();
@@ -278,8 +283,8 @@ test("MoTeC import fixture creates disposable imported session when repository e
     const beforeIds = new Set(sessionsBefore.map((session) => session.id));
     importedSessionIds = sessionsAfter.filter((session) => !beforeIds.has(session.id)).map((session) => session.id);
     expect(importedSessionIds.length).toBeGreaterThan(0);
-    await page.goto("/ac-evo/sessions?tab=imported", { waitUntil: "domcontentloaded" });
-    await expect(page.getByText("MoTeC", { exact: true }).last()).toBeVisible();
+    await page.goto("/ac-evo/sessions?tab=imported&view=list", { waitUntil: "domcontentloaded" });
+    await expect(page.getByText("MoTeC import", { exact: true }).last()).toBeVisible();
     expect(browserErrors.errors).toEqual([]);
   } finally {
     const lapCleanup = await request.post("/api/laps/bulk-delete", { data: { ids: importedLapIds } });

@@ -1,5 +1,7 @@
 import { gameImagesPlugin } from "./game-images.ts";
+import { paraglideAlias } from "./paraglide-alias.ts";
 import { developmentDashboardHosts, startDashboardListeners } from "@raceiq/tooling/dev/dashboard-listeners";
+import { DEV_PARAGLIDE_DIR, PRODUCTION_PARAGLIDE_DIR } from "@raceiq/tooling/dev/paraglide-paths";
 import { spawn } from "node:child_process";
 import type { ClientRequest, IncomingMessage } from "node:http";
 import path from "node:path";
@@ -10,7 +12,7 @@ import react from "@vitejs/plugin-react";
 import { createLogger, defineConfig, type Plugin, type ProxyOptions, type ViteDevServer } from "vite";
 
 const configuredServerTarget = process.env.PROXY_TARGET;
-const serverTarget = configuredServerTarget ?? `http://localhost:${process.env.SERVER_PORT ?? "3117"}`;
+const serverTarget = configuredServerTarget ?? `http://${process.env.RACEIQ_DEV_SERVER_HOST ?? "localhost"}:${process.env.SERVER_PORT ?? "3117"}`;
 const localAiProxyToken = configuredServerTarget ? undefined : process.env.DEV_LOCAL_AI_PROXY_TOKEN;
 const portlessUrl = URL.parse(process.env.PORTLESS_URL ?? "");
 const relayedDashboardPorts = new Set<number>();
@@ -47,7 +49,8 @@ const forwardDashboardOrigin: NonNullable<ProxyOptions["configure"]> = (proxy) =
 };
 
 const paraglideBuildScript = path.resolve(import.meta.dirname, "../../packages/tooling/dev/paraglide-build.ts");
-const paraglideOutdir = path.resolve(import.meta.dirname, "src/paraglide");
+const clientPlatformRoot = path.resolve(import.meta.dirname, "../../packages/client-platform");
+const devParaglideDir = path.join(clientPlatformRoot, DEV_PARAGLIDE_DIR);
 
 function dashboardPortPlugin(): Plugin {
   let server: ViteDevServer | undefined;
@@ -93,7 +96,7 @@ function paraglideBuildPlugin(): Plugin {
     apply: "build",
     async buildStart() {
       await new Promise<void>((resolve, reject) => {
-        const child = spawn("bun", [paraglideBuildScript, "--client-root", import.meta.dirname], { stdio: "inherit" });
+        const child = spawn("bun", [paraglideBuildScript, "--client-root", clientPlatformRoot], { stdio: "inherit" });
         child.once("error", reject);
         child.once("exit", (code, signal) => {
           if (code === 0) resolve();
@@ -110,8 +113,8 @@ function paraglideFullReloadPlugin(): Plugin {
     name: "raceiq-paraglide-full-reload",
     apply: "serve",
     handleHotUpdate({ file, server }) {
-      const relativePath = path.relative(paraglideOutdir, file);
-      if (relativePath.startsWith("../..") || path.isAbsolute(relativePath)) return;
+      const relativePath = path.relative(devParaglideDir, file);
+      if (relativePath.startsWith("..") || path.isAbsolute(relativePath)) return;
       clearTimeout(reloadTimer);
       reloadTimer = setTimeout(() => {
         reloadTimer = undefined;
@@ -143,27 +146,64 @@ logger.warn = (msg, options) => {
   origWarn(msg, options);
 };
 
+const appPlugins = (isBuild: boolean, productionReactServe: boolean) => [
+  dashboardPortPlugin(),
+  paraglideFullReloadPlugin(),
+  ...(productionReactServe ? [] : [devtools()]),
+  TanStackRouterVite({ autoCodeSplitting: isBuild }),
+  react(),
+  tailwindcss(),
+  gameImagesPlugin(),
+  ...(isBuild ? [paraglideBuildPlugin()] : []),
+];
+
+const devServer = () => ({
+  open: false,
+  port: parseInt(process.env.PORT || "5173", 10),
+  host: "127.0.0.1",
+  watch: {
+    // Tests, typechecks and builds rewrite thousands of files here; watching them stalls every proxied request.
+    ignored: [`**/${PRODUCTION_PARAGLIDE_DIR}/**`, "**/project.inlang/.cache/paraglide-*/**"],
+  },
+  proxy: {
+    "/ws": { target: serverTarget, changeOrigin: true, ws: true, configure: forwardDashboardOrigin },
+    "/audio/live-engineer": {
+      target: serverTarget,
+      changeOrigin: true,
+      configure: forwardDashboardOrigin,
+    },
+    "/api": {
+      target: serverTarget,
+      changeOrigin: true,
+      ws: true,
+      configure: forwardDashboardOrigin,
+    },
+    // Dev-only Mastra Studio API (packages/backend-core/runtime/dev-studio.ts) — Studio reads it
+    // through the portless hostname, so Vite must forward it to the server.
+    "/studio-api": {
+      target: serverTarget,
+      changeOrigin: true,
+      ws: true,
+      configure: forwardDashboardOrigin,
+    },
+  },
+});
+
 export default defineConfig(({ command }) => {
   const isBuild = command === "build";
+  const productionReactServe = !isBuild && process.env.NODE_ENV === "production";
 
   return {
     envDir: path.resolve(import.meta.dirname, "../.."),
     envPrefix: ["VITE_", "RACEIQ_"],
-    plugins: [
-      dashboardPortPlugin(),
-      paraglideFullReloadPlugin(),
-      devtools(),
-      TanStackRouterVite({ autoCodeSplitting: isBuild }),
-      react(),
-      tailwindcss(),
-      gameImagesPlugin(),
-      ...(isBuild ? [paraglideBuildPlugin()] : []),
-    ],
+    plugins: appPlugins(isBuild, productionReactServe),
     customLogger: logger,
     worker: { format: "es" },
     define: {
       // Use the page origin so API and WebSocket share the same session cookie.
       __RACEIQ_DEV_WS_TARGET__: "undefined",
+      // Production React clears DEV, but the served app still needs its dev routes and dashboard port.
+      ...(productionReactServe ? { "import.meta.env.DEV": "true" } : {}),
     },
     resolve: {
       // Keep React and renderer on one module instance in Bun workspaces. Without
@@ -177,37 +217,14 @@ export default defineConfig(({ command }) => {
         "@assistant-ui/tap",
         "assistant-stream",
       ],
-      alias: {
-        "@": path.resolve(import.meta.dirname, "src"),
-      },
+      alias: [
+        ...(isBuild ? [] : [paraglideAlias(devParaglideDir)]),
+        { find: "@", replacement: path.resolve(import.meta.dirname, "src") },
+      ],
     },
     build: {
       chunkSizeWarningLimit: 2000,
     },
-    server: {
-      open: false,
-      port: parseInt(process.env.PORT || "5173", 10),
-      host: "127.0.0.1",
-      proxy: {
-        "/ws": { target: serverTarget, changeOrigin: true, ws: true, configure: forwardDashboardOrigin },
-        "/audio/live-engineer": {
-          target: serverTarget,
-          changeOrigin: true,
-          configure: forwardDashboardOrigin,
-        },
-        "/api": {
-          target: serverTarget,
-          changeOrigin: true,
-          configure: forwardDashboardOrigin,
-        },
-        // Dev-only Mastra Studio API (packages/backend-core/runtime/dev-studio.ts) — Studio reads it
-        // through the portless hostname, so Vite must forward it to the server.
-        "/studio-api": {
-          target: serverTarget,
-          changeOrigin: true,
-          configure: forwardDashboardOrigin,
-        },
-      },
-    },
+    server: devServer(),
   };
 });

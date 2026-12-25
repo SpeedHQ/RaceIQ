@@ -43,6 +43,7 @@ export function SpectateView({
   ai,
   onSceneSettled,
   cornerFocus,
+  chatKeyTerms,
 }: {
   pair: ReplaySession;
   controller: SpectateController;
@@ -60,6 +61,7 @@ export function SpectateView({
   ai?: (headerTarget: HTMLDivElement | null) => ReactNode;
   onSceneSettled?: () => void;
   cornerFocus: CornerFocusController;
+  chatKeyTerms?: string[];
 }) {
 const { formatLapTime } = useReplayHost(); const m = useMessages(); const single = pair.b === null;
 const playerLapA = pair.comparison.lapA && !("kind" in pair.comparison.lapA) ? pair.comparison.lapA : null;
@@ -124,7 +126,7 @@ return (
       content: <SpectateInsightsPanel pair={pair} controller={controller} /> }] : []),
     ...(!opponentPair ? [{ id: single ? "replay-ai-panel" : "spectate-ai-panel", label: m.label_ai_analysis(), open: aiOpen, closedWidth: 112, toggle: onAiOpenChange,
       headerControls: <div ref={setAiHeaderControls} className="shrink-0 pr-3" />,
-      content: <div className="h-full overflow-y-auto">{playerLapA && playerLapB && pair.b ? <CompareAiPanel panelOpen headerTarget={aiHeaderControls}
+      content: <div className="h-full overflow-y-auto">{playerLapA && playerLapB && pair.b ? <CompareAiPanel panelOpen keyTerms={chatKeyTerms} headerTarget={aiHeaderControls}
         lapA={{ id: playerLapA.id, label: `${m.compare_lap_label()} ${playerLapA.lapNumber} (${formatLapTime(playerLapA.lapTime)})`, lapTime: playerLapA.lapTime }}
         lapB={{ id: playerLapB.id, label: `${m.compare_lap_label()} ${playerLapB.lapNumber} (${formatLapTime(playerLapB.lapTime)})`, lapTime: playerLapB.lapTime }}
         segments={segments.map(({ name, startFrac, endFrac }) => ({ name, startFrac, endFrac }))} /> : ai?.(aiHeaderControls)}</div> }] : []),

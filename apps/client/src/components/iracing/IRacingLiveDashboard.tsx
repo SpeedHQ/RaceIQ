@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
 
-import { m } from "@/paraglide/messages";
-import { useCarName } from "../../hooks/catalog-queries";
-import { useTrackName } from "../../hooks/track-queries";
-import { formatLapTime } from "../../lib/format";
+import { m } from "@raceiq/client-platform/messages";
+import { useCarName } from "@raceiq/client-platform/hooks/catalog-queries";
+import { useTrackName } from "@raceiq/client-platform/hooks/track-queries";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { formatClock } from "@raceiq/overlays/timing-common";
 import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
-import { useUnits } from "../../hooks/useUnits";
-import { useTelemetryStore } from "../../stores/telemetry";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { selectFreshIRacingLiveView } from "./live-state";
 
+import { LapPacePanel } from "../LapPacePanel";
 import { SectorTimes } from "../SectorTimes";
 import { getGame } from "@raceiq/shared/games/registry";
 import { getFuelAmount } from "@raceiq/shared/games/telemetry";
@@ -81,6 +83,7 @@ export function IRacingLiveDashboard() {
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         <Metric label={m.label_position()} value={view.timing.racePosition !== undefined && view.timing.racePosition > 0 ? `P${view.timing.racePosition}` : "—"} />
         <Metric label={m.race_lap()} value={view.timing.lapNumber === undefined ? "—" : String(view.timing.lapNumber)} />
+        {view.timing.timeLeftS !== undefined && <Metric label={m.overlays_timing_session_time_left()} value={formatClock(view.timing.timeLeftS)} />}
         <Metric label={m.telemetry_current()} value={view.timing.currentLapS === undefined ? "—" : formatLapTime(view.timing.currentLapS)} />
         <Metric label={m.label_last()} value={view.timing.lastLapS === undefined ? "—" : formatLapTime(view.timing.lastLapS)} />
         <Metric label={m.label_best()} value={view.timing.bestLapS === undefined ? "—" : formatLapTime(view.timing.bestLapS)} />
@@ -90,6 +93,7 @@ export function IRacingLiveDashboard() {
         <div className="h-2 overflow-hidden rounded bg-app-border"><div className="h-full bg-app-accent" style={{ width: `${Math.max(0, Math.min(100, view.timing.lapFraction * 100))}%` }} /></div>
       </section>}
       {sectors && <section className="rounded-xl border border-app-border bg-app-surface p-4"><h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-app-text-muted">{m.label_race()}</h2><SectorTimes sectors={sectors} /></section>}
+      <LapPacePanel />
 
       {fuel && <section className="grid grid-cols-2 gap-3"><Metric label={m.iracing_live_fuel_remaining()} value={fuel.amount.toFixed(1)} unit={fuel.unit} /></section>}
       {(view.motion.acceleration || view.motion.attitude) && <section className="rounded-xl border border-app-border bg-app-surface p-4">

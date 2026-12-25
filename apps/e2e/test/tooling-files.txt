@@ -1,2 +1,0 @@
-apps/e2e/test/playwright-seeded-database.test.ts
-apps/e2e/test/playwright-setup-seed.test.ts

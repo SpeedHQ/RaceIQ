@@ -8,6 +8,7 @@
     "./lap-detector": "./src/lap-detector.ts",
     "./motec": "./src/motec.ts",
     "./parser": "./src/parser.ts",
+    "./lap-policy": "./src/lap-policy.ts",
     "./game-parser": "./src/game-parser.ts",
     "./replay": "./src/replay.ts",
     "./shared-memory": "./src/shared-memory.ts",
@@ -17,6 +18,8 @@
     "./test-support/recordings": "./test/support/recordings.ts"
   },
   "dependencies": {
+    "@raceiq/analysis-core": "workspace:*",
+    "@raceiq/telemetry-core": "workspace:*",
     "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@raceiq/capture-formats": "workspace:*",
@@ -28,13 +31,15 @@
     "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
     "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/game-acc",
-    "test:e2e:recordings": "bun ../tooling/test/run-suite.ts e2e --package @raceiq/game-acc",
-    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/game-acc"
+    "test:recording": "bun ../tooling/test/run-suite.ts recording --package @raceiq/game-acc",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/game-acc",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/game-acc"
   },
   "devDependencies": {
     "@raceiq/test-fixtures": "workspace:*",
     "@raceiq/test-support": "workspace:*",
-    "@raceiq/backend-core": "workspace:*"
+    "@raceiq/backend-core": "workspace:*",
+    "@raceiq/race-strategy-core": "workspace:*"
   },
   "raceiq": {
     "testPreloads": {
@@ -42,7 +47,8 @@
         "@raceiq/test-support/data/preload-recording-fixtures"
       ],
       "nonUnit": [
-        "@raceiq/backend-core/runtime/test-preload"
+        "@raceiq/backend-core/runtime/test-preload",
+        "@raceiq/race-strategy-core/test-preload"
       ]
     }
   }

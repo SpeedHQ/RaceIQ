@@ -1,5 +1,5 @@
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
-import { m } from "../../paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 interface OwnershipChoiceProps {
   value: SessionOwnership;

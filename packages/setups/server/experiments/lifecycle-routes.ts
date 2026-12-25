@@ -3,11 +3,13 @@ import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
-import { getActiveExperiment, setActiveExperiment } from "@raceiq/db/active-experiment";
+import { setExperimentIdentity } from "@raceiq/db/experiment-run-queries";
+import { getAcEvoTrackById } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { createExperiment, getExperiment, listExperimentFocusEvents, listExperiments, setExperimentFocus, setSessionHead, updateExperiment } from "@raceiq/db/experiment-queries";
 import { createExperimentVersion } from "@raceiq/db/experiment-version-queries";
 import { getLapsForExperiment } from "@raceiq/backend-core/db/experiment-lap-queries";
 import { recordAction } from "@raceiq/db/experiment-action-queries";
+import { otherAcEvoCarIn } from "../tunes/setup-folder";
 import { getTrackLengthMeters } from "@raceiq/backend-core/tracks/info";
 import { suggestLapTarget } from "@raceiq/shared/racing/experiments/stint-target";
 import { ExperimentFocusSchema } from "@raceiq/shared/racing/experiments/focus";
@@ -42,6 +44,9 @@ const UpdateExperimentSchema = z.object({
   notes: z.string().max(2000).nullable().optional(),
   baseSetupPath: z.string().max(1000).nullable().optional(),
   status: z.enum(["active", "archived"]).optional(),
+  // Only fills an older experiment that was saved without them.
+  carId: z.string().min(1).optional(),
+  trackId: z.string().min(1).optional(),
 });
 
 export const experimentLifecycleRoutes = new Hono()
@@ -59,6 +64,12 @@ export const experimentLifecycleRoutes = new Hono()
     zValidator("json", CreateExperimentSchema),
     async (c) => {
       const body = c.req.valid("json");
+      if (body.gameId === "ac-evo") {
+        if (!body.carId) return c.json({ error: "Choose a car", code: "car-required" }, 400);
+        if (!body.trackId || !getAcEvoTrackById(body.trackId)) return c.json({ error: "Choose a track layout", code: "layout-required" }, 400);
+        const otherCar = body.baseSetupPath ? otherAcEvoCarIn(body.baseSetupPath, body.carId) : null;
+        if (otherCar) return c.json({ error: `This setup belongs to ${otherCar}`, code: "wrong-car" }, 400);
+      }
       const id = await createExperiment(body);
       // Seed v1 "base" only when the session was created from a base setup —
       // an ID-seeded session has no setup file to version yet.
@@ -118,34 +129,6 @@ export const experimentLifecycleRoutes = new Hono()
       if (!session) return c.json({ error: "Experiment not found" }, 404);
       return c.json(await listExperimentFocusEvents(id));
     }
-  )
-
-  // POST /api/experiments/:id/activate — mark this session as the active
-  // tuning session. Every lap recorded from now on is stamped with its id at
-  // insert (packages/db/active-experiment.ts + db/lap-mutation-queries.ts::insertLap), so membership is
-  // an explicit link independent of race sessionId — the session gathers laps
-  // across every stint until deactivated.
-  .post("/api/experiments/:id/activate",
-    zValidator("param", IdParamSchema),
-    async (c) => {
-      const { id } = c.req.valid("param");
-      const session = await getExperiment(id);
-      if (!session) return c.json({ error: "Tuning session not found" }, 404);
-      setActiveExperiment(id);
-      return c.json({ active: getActiveExperiment() });
-    }
-  )
-
-  // POST /api/experiments/:id/deactivate — clear the active tuning session,
-  // but only if THIS id is the one currently active (so a stale unmount from an
-  // old workspace can't clobber a session the driver has since switched to).
-  .post("/api/experiments/:id/deactivate",
-    zValidator("param", IdParamSchema),
-    async (c) => {
-      const { id } = c.req.valid("param");
-      if (getActiveExperiment() === id) setActiveExperiment(null);
-      return c.json({ active: getActiveExperiment() });
-    }
   );
 
 export const experimentDetailRoutes = new Hono()
@@ -180,6 +163,11 @@ export const experimentDetailRoutes = new Hono()
 
       const updated = await updateExperiment(id, body);
       if (!updated) return c.json({ error: "Tuning session not found" }, 404);
+      const identity = {
+        ...(!before.carId && body.carId ? { carId: body.carId } : {}),
+        ...(!before.trackId && body.trackId ? { trackId: body.trackId } : {}),
+      };
+      if (identity.carId || identity.trackId) await setExperimentIdentity(id, identity);
 
       // Only record the prior value of fields this PATCH actually touched, so
       // undo restores exactly what changed rather than clobbering untouched

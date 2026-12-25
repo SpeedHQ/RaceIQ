@@ -17,8 +17,8 @@ import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { ILapDetector, LapDetectorOptions, LapOwnershipSource, LapOwnershipTransition, DetectorOwnershipState } from "./types";
-import { DEFAULT_LAP_DETECTOR_POLICY, assessLapRecording, mergePitCycleReason, type LapDetectorPolicy } from "@raceiq/telemetry-core/processor/lap-policy";
-import { forzaPitTransitionEvidence, type PitCycleReason } from "@raceiq/analysis-core/racing/laps/pit-cycle";
+import { DEFAULT_LAP_DETECTOR_POLICY, assessLapRecording, isPartialLapReason, mergePitCycleReason, type LapDetectorPolicy } from "@raceiq/telemetry-core/processor/lap-policy";
+import type { PitCycleReason } from "@raceiq/analysis-core/racing/laps/pit-cycle";
 import { persistLapMetrics } from "../lap-analysis/lap-fuel-tyre";
 import { reconcileAutoExclusionsForLap } from "../experiments/auto-exclude";
 import { computeLapSectors as computeLapSectorsHelper, computeNativeSectorTimeline } from "@raceiq/telemetry-core/processor/sectors";
@@ -30,6 +30,10 @@ import {
   type OrdinalEngineState,
 } from "@raceiq/telemetry-core/processor/ordinal-engine";
 
+function sourceEventIdOf(packet: TelemetryPacket): string | null {
+  const id = packet.f1?.weekendLinkIdentifier ?? packet.iracing?.subSessionId;
+  return id ? String(id) : null;
+}
 
 export interface SessionState {
   sessionId: number;
@@ -38,6 +42,7 @@ export interface SessionState {
   carPI: number;
   gameId: GameId;
   sessionUID?: string; // F1 session UID for reliable session boundary detection
+  sourceEventId?: string | null;
   bestLapTime: number; // best valid lap time in current session (0 = none yet)
 }
 
@@ -73,10 +78,14 @@ export interface LapSavedNotification extends LapSavedEvent {
 export const LAP_DETECTOR_ID = "lapdetector_v7";
 
 export interface LapCompleteEvent {
+  /** Authoritative detector lap identity; native packet counters can differ. */
+  lapNumber: number;
   packets: TelemetryPacket[];
   lapDistStart: number;
   lapTime: number;
   isValid: boolean;
+  /** The recording covers only part of the lap. */
+  isPartial?: boolean;
   classification: LapClassification | null;
   sectors: number[] | null;
 }
@@ -95,6 +104,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
   private _loggedFeedOnce = false;
   private pendingIncompleteLapId: number | null = null;
   private pendingIncompleteLapWrite: Promise<void> | null = null;
+  private lapPersistence: Promise<void> = Promise.resolve();
 
   private get state(): OrdinalEngineState { return this.engine.state; }
   private get currentLapNumber() { return this.state.lapNumber; }
@@ -132,11 +142,8 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
   private get _lapFrameCount() { return this.state.lapFrameCount; }
   private set _lapFrameCount(v: number) { this.state.lapFrameCount = v; }
   private get currentPitCycleReason() { return this.state.currentPitCycleReason as PitCycleReason | null; }
-  private set currentPitCycleReason(v: PitCycleReason | null) { this.state.currentPitCycleReason = v; }
   private get nextPitCycleReason() { return this.state.nextPitCycleReason as PitCycleReason | null; }
-  private set nextPitCycleReason(v: PitCycleReason | null) { this.state.nextPitCycleReason = v; }
-  private get forzaRaceOffObserved() { return this.state.forzaRaceOffObserved; }
-  private set forzaRaceOffObserved(v: boolean) { this.state.forzaRaceOffObserved = v; }
+  private get raceOffObserved() { return this.state.raceOffObserved; }
 
   private traceCapture(game: string, event: string, fields: Record<string, unknown>): void {
     this.logger?.trace({ component: "capture", event, game, ...fields }, "Lap capture trace");
@@ -152,9 +159,6 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
     this.onLapSaved = opts.callbacks?.onLapSaved;
     this.engine = new OrdinalDetectorEngine({
       now: () => Date.now(),
-      ...(this.lapPolicy.resolveLapReset ? { resolveLapReset: this.lapPolicy.resolveLapReset } : {}),
-      ...(this.lapPolicy.isRunningStart ? { isRunningStart: this.lapPolicy.isRunningStart } : {}),
-      ...(this.lapPolicy.resolveIncompleteLapTime ? { resolveIncompleteLapTime: this.lapPolicy.resolveIncompleteLapTime } : {}),
       log: (message) => console.log(message),
       createSession: async (packet) => {
         const created = await this.startNewSession(packet);
@@ -178,15 +182,6 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
         this.pendingIncompleteLapId = null;
         await this.db.deleteLap(id);
         return "retain";
-      },
-      pitTransition: (previous, next, raceOffObserved) => {
-        const evidence = forzaPitTransitionEvidence(previous, next, raceOffObserved);
-        if (evidence.detected) {
-          this.currentPitCycleReason = mergePitCycleReason(this.currentPitCycleReason, "inlap");
-          this.nextPitCycleReason = mergePitCycleReason(this.nextPitCycleReason, "outlap");
-          console.log(`[Lap] FM pit transition: raceOff=${evidence.raceOffObserved} timingGap=${evidence.timingGap} fuel=${evidence.fuelIncreased} tires=${evidence.tireWearRefreshed}`);
-        }
-        return evidence.detected;
       },
       finalizeLap: (packet) => this.onLapComplete(packet),
       finalizeIncompleteLap: (_state, lapTime) => this.finalizeLapIfNeeded(lapTime),
@@ -220,7 +215,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
         });
       },
       finalizeSession: async () => { this.currentSession = null; },
-    }, { bypassPacketRateFilter: this.bypassPacketRateFilter });
+    }, { bypassPacketRateFilter: this.bypassPacketRateFilter, policy: this.lapPolicy });
   }
   clampCurrentLapOwnership(endOrdinal: number): void { this.engine.clampCurrentLapOwnership(endOrdinal); }
 
@@ -251,7 +246,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
     try { await this.pendingIncompleteLapWrite; } finally { this.pendingIncompleteLapWrite = null; }
   }
   async finalizeCurrentSession(): Promise<void> {
-    if (!this.currentSession) return;
+    if (!this.currentSession) return this.lapPersistence;
     const sessionId = this.currentSession.sessionId;
     await this.pendingIncompleteLapWrite;
     await this.flushIncompleteLap();
@@ -266,6 +261,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
       this.engine.discardIncompleteLap();
     }
     this.pendingIncompleteLapId = null;
+    await this.lapPersistence;
   }
   async feed(packet: TelemetryPacket, rawByteOffset?: number, rawOrdinal?: number): Promise<void> {
     if (!this._loggedFeedOnce) {
@@ -279,18 +275,35 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
       if (this.engine.state.session?.gameId === "gt7") this.engine.state.session.trackId = packet.trackId;
     }
     await this.engine.feed(packet, rawByteOffset, rawOrdinal);
+    await this.fillSourceEventId(packet);
+  }
+
+  // Some games report the event ID only after the session row already exists.
+  private async fillSourceEventId(packet: TelemetryPacket): Promise<void> {
+    const session = this.currentSession;
+    if (!session || session.sourceEventId || session.gameId !== packet.gameId || session.sessionUID !== packet.sessionUID) return;
+    const sourceEventId = sourceEventIdOf(packet);
+    if (!sourceEventId) return;
+    session.sourceEventId = sourceEventId;
+    try {
+      await this.db.fillSessionSourceEventId?.(session.sessionId, sourceEventId);
+    } catch (err) {
+      console.error(`[LapDetector] Failed to store event ID:`, (err as Error).message);
+    }
   }
 
 
 
   private async startNewSession(packet: TelemetryPacket): Promise<SessionState | null> {
     const gameId = packet.gameId;
-    const sessionType = packet.f1?.sessionType ?? packet.lmu?.sessionType ?? packet.ams2?.sessionType ?? packet.gt7?.sessionType;
+    const iracingType = packet.iracing?.sessionType === "unknown" ? undefined : packet.iracing?.sessionType;
+    const sessionType = packet.f1?.sessionType ?? packet.lmu?.sessionType ?? packet.ams2?.sessionType ?? iracingType ?? packet.gt7?.sessionType;
+    const sourceEventId = sourceEventIdOf(packet);
     const carId = packet.carId;
     const trackId = packet.trackId;
     let sessionId: number;
     try {
-      sessionId = await this.db.insertSession(carId, trackId, gameId, sessionType);
+      sessionId = await this.db.insertSession(carId, trackId, gameId, sessionType, undefined, undefined, sourceEventId);
     } catch (err) {
       console.error(`[LapDetector] Failed to insert session:`, (err as Error).message);
       return null;
@@ -302,6 +315,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
       carPI: packet.CarPerformanceIndex,
       gameId,
       sessionUID: packet.sessionUID,
+      sourceEventId,
       bestLapTime: 0,
     };
     console.log(
@@ -405,17 +419,16 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
         this.currentSession!.bestLapTime = lapTime;
       }
 
-      // Notify pipeline so sector tracker can update reference lap for delta
-      if (valid) {
-        this.onLapComplete_?.({
-          packets: this.lapBuffer,
-          lapDistStart: this.lapBuffer[0].DistanceTraveled,
-          lapTime,
-          isValid: valid,
-          classification,
-          sectors,
-        });
-      }
+      this.onLapComplete_?.({
+        lapNumber: lapNum,
+        packets: this.lapBuffer,
+        lapDistStart: this.lapBuffer[0].DistanceTraveled,
+        lapTime,
+        isValid: valid,
+        isPartial: isPartialLapReason(policyReason) || isPartialLapReason(quality.reason),
+        classification,
+        sectors,
+      });
       this.traceCapture(this.currentSession.gameId, "lap-boundary-stage", {
         sessionId: this.currentSession.sessionId,
         lapNumber: this.currentLapNumber,
@@ -429,7 +442,8 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
       const savedBestLapTime = this.currentSession.bestLapTime;
       const lapPackets = this.lapBuffer;
       const insertStartedAt = performance.now();
-      this.db.insertLap(
+      const previousPersistence = this.lapPersistence;
+      this.lapPersistence = this.db.insertLap(
         savedSessionId,
         lapNum,
         lapTime,
@@ -449,6 +463,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
           lapNumber: lapNum,
           durationMs: performance.now() - insertStartedAt,
         });
+        await previousPersistence;
         // Precompute fuel/tyre metrics now (frames in memory) so /lap-metrics
         // never decodes on first open.
         await this.persistLapFollowups(lapId, lapPackets);
@@ -467,6 +482,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
         });
       }).catch((err) => {
         console.error(`[Lap] Failed to save lap ${lapNum}:`, err);
+        return previousPersistence;
       });
 
     }
@@ -522,7 +538,9 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
    * provisional snapshot or process exit owns finalization.
    */
   async flushStaleLap(): Promise<void> {
+    const session = this.currentSession;
     await this.engine.flushStaleLap();
+    if (session && !this.currentSession) await this.lapPersistence;
   }
 
 
@@ -533,7 +551,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
   ): Promise<number[] | null> {
     if (!this.currentSession) return null;
     const { trackId, gameId } = this.currentSession;
-    return computeLapSectorsHelper(trackId, gameId, packets, lapTime, { sectors: resolveTrackSectors(gameId, trackId) });
+    return computeLapSectorsHelper(trackId, packets, lapTime, { sectors: resolveTrackSectors(gameId, trackId), policy: this.lapPolicy });
   }
 
   /** Game-defined splits for games whose lap sectors are RaceIQ geometry instead. */
@@ -616,7 +634,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
       tireWearAtLapStart: this.tireWearAtLapStart,
       currentPitCycleReason: this.currentPitCycleReason,
       nextPitCycleReason: this.nextPitCycleReason,
-      forzaRaceOffObserved: this.forzaRaceOffObserved,
+      raceOffObserved: this.raceOffObserved,
       tireWearHistoryLength: this._tireWearHistory?.length ?? 0,
     };
   }

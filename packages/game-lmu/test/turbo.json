@@ -7,17 +7,17 @@
       "inputs": ["$TURBO_EXTENDS$", "!fixtures/**"]
     },
     "test": {
-      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/apps/backend/test/support/setup-app.ts", "fixtures/**/*.bin.gz", "fixtures/**/*.part*", "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/lmu-2026-09-22T21-18-23-218Z/**"]
+      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/apps/backend/test/support/setup-app.ts", "$TURBO_ROOT$/apps/backend/test/support/setup-strategy.ts", "$TURBO_ROOT$/apps/backend/test/support/race-results/fixtures.ts", "$TURBO_ROOT$/packages/telemetry-core/test/support/resolver.ts", "$TURBO_ROOT$/packages/sessions-page/test/fixtures/host.ts", "$TURBO_ROOT$/packages/lap-replay/test/support/spectate-track-geometry.ts", "$TURBO_ROOT$/apps/backend/test/benchmarks/live-lossless-{metrics,oracle,release.bench}.ts", "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/lmu-2026-09-22T21-18-23-218Z/**", "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json", "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/lmu-2026-09-22T21-18-23-218Z/**/*.gz"]
     },
     "test:unit": {
-      "inputs": ["$TURBO_EXTENDS$", "!fixtures/**", "fixtures/sessions/*.bin.gz", "!e2e/**"]
+      "inputs": ["$TURBO_EXTENDS$", "!integration/**", "!recording/**", "$TURBO_ROOT$/packages/telemetry-core/test/support/resolver.ts", "$TURBO_ROOT$/packages/sessions-page/test/fixtures/host.ts", "$TURBO_ROOT$/packages/lap-replay/test/support/spectate-track-geometry.ts", "$TURBO_ROOT$/apps/backend/test/benchmarks/live-lossless-{metrics,oracle,release.bench}.ts", "!fixtures/**", "!e2e/browser/**", "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json"]
     },
     "test:integration": {
-      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/apps/backend/test/support/setup-app.ts", "!fixtures/**", "fixtures/sessions/*.bin.gz", "!unit/**", "!e2e/browser/**", "!e2e/recordings/**"]
+      "inputs": ["$TURBO_EXTENDS$", "!unit/**", "!recording/**", "$TURBO_ROOT$/apps/backend/test/support/setup-app.ts", "$TURBO_ROOT$/apps/backend/test/support/setup-strategy.ts", "$TURBO_ROOT$/apps/backend/test/support/race-results/fixtures.ts", "$TURBO_ROOT$/packages/telemetry-core/test/support/resolver.ts", "$TURBO_ROOT$/apps/backend/test/benchmarks/live-lossless-{metrics,oracle,release.bench}.ts", "!fixtures/**", "!e2e/browser/**", "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json"]
     },
-    "test:e2e:recordings": {
+    "test:recording": {
       "cache": false,
-      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/apps/backend/test/support/setup-app.ts", "fixtures/**/*.bin.gz", "fixtures/**/*.part*", "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/lmu-2026-09-22T21-18-23-218Z/**"]
+      "inputs": ["$TURBO_EXTENDS$", "!unit/**", "!integration/**", "$TURBO_ROOT$/apps/backend/test/support/setup-app.ts", "$TURBO_ROOT$/apps/backend/test/support/setup-strategy.ts", "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/lmu-2026-09-22T21-18-23-218Z/**", "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json", "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/lmu-2026-09-22T21-18-23-218Z/**/*.gz"]
     }
   }
 }

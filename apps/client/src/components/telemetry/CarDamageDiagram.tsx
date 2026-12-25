@@ -1,14 +1,15 @@
 import { useId, type ReactNode } from "react";
 import { severityColor, severityRangeColor } from "@raceiq/scene-3d/colors";
-import type { CarDamage, ClosedWheelDamage, OpenWheelDamage } from "@/lib/car-damage";
+import type { CarDamage, ClosedWheelDamage, ClosedWheelState, OpenWheelDamage, WheelKey } from "@raceiq/frontend-pure/car-damage";
 import { cn } from "@raceiq/frontend-pure/class-names";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 type Scale = "percent" | "raw" | "fault";
 type Reading = { value: number | undefined; scale: Scale };
 interface ZonePaint { fill: string; fillOpacity?: number; stroke: string; strokeWidth: number; strokeOpacity?: number; strokeDasharray?: string; filter?: string }
 type ZoneStyle = (reading: Reading) => ZonePaint;
 type Row = { key: string; label: string; readings: readonly Reading[]; side: "left" | "right"; y: number; anchor?: readonly [number, number] };
+type Chip = { key: string; label: string; reading?: Reading; color?: string };
 
 const CENTER_X = 180;
 const MIRROR = `matrix(-1 0 0 1 ${CENTER_X * 2} 0)`;
@@ -34,6 +35,28 @@ const percent = (value: number | undefined): Reading => ({ value, scale: "percen
 const raw = (value: number | undefined): Reading => ({ value, scale: "raw" });
 const fault = (value: number | undefined): Reading => ({ value, scale: "fault" });
 
+const WHEEL_KEYS: readonly WheelKey[] = ["fl", "fr", "rl", "rr"];
+const CLOSED_WHEELS: readonly { key: WheelKey; x: number; y: number; side: "left" | "right" }[] = [
+  { key: "fl", x: 117, y: 48, side: "left" },
+  { key: "fr", x: 227, y: 48, side: "right" },
+  { key: "rl", x: 117, y: 202, side: "left" },
+  { key: "rr", x: 227, y: 202, side: "right" },
+];
+
+function wheelLabel(key: WheelKey): string {
+  if (key === "fl") return m.damage_wheel_fl();
+  if (key === "fr") return m.damage_wheel_fr();
+  if (key === "rl") return m.damage_wheel_rl();
+  return m.damage_wheel_rr();
+}
+
+function wheelStateLabel(state: ClosedWheelState | undefined): string | undefined {
+  if (state === "flat") return m.damage_wheel_flat();
+  if (state === "detached") return m.damage_wheel_detached();
+  if (state === "ok") return m.f1live_damage_ok();
+  return undefined;
+}
+
 /** Fill for one damage zone: clean parts stay calm, damaged parts light up. */
 function zoneStyle(glowId: string): ZoneStyle {
   return (reading: Reading) => {
@@ -48,6 +71,7 @@ function zoneStyle(glowId: string): ZoneStyle {
 
 const SHELL = { fill: "var(--app-surface-alt)", stroke: "var(--app-text-dim)", strokeWidth: 1.1, strokeLinejoin: "round" } as const;
 const DETAIL = { fill: "var(--app-bg)", stroke: "var(--app-border)", strokeWidth: 1 } as const;
+const WHEEL_IDLE = { fill: "var(--app-surface-alt)", stroke: "var(--app-text-dim)", strokeWidth: 1 } as const;
 
 function Mirrored({ children }: { children: ReactNode }) {
   return <>{children}<g transform={MIRROR}>{children}</g></>;
@@ -118,13 +142,37 @@ function OpenWheelCar({ damage, zone }: { damage: OpenWheelDamage; zone: ZoneSty
   );
 }
 
-function ClosedWheelCar({ damage, zone }: { damage: ClosedWheelDamage; zone: ZoneStyle }) {
+function ClosedWheel({ state, x, y, side, glowId }: { state?: ClosedWheelState; x: number; y: number; side: "left" | "right"; glowId: string }) {
+  const detached = state === "detached";
+  const flat = state === "flat";
+  const offset = detached ? (side === "left" ? -14 : 14) : 0;
+  const paint = detached
+    ? { fill: "var(--app-bg)", stroke: severityColor(3), strokeWidth: 1.4, strokeDasharray: "3 2" }
+    : flat
+      ? { fill: severityColor(2), fillOpacity: 0.78, stroke: severityColor(2), strokeWidth: 1.3, filter: `url(#${glowId})` }
+      : WHEEL_IDLE;
+  if (detached) {
+    return (
+      <g>
+        <line x1={x + 8} y1={y + 21} x2={x + 8 + offset * 0.65} y2={y + 21} stroke={severityColor(3)} strokeWidth="1" strokeDasharray="2 2" />
+        <rect x={x + offset} y={y} width="16" height="42" rx="5" {...paint} />
+        <path d={`M${x + offset + 4} ${y + 16} L${x + offset + 12} ${y + 24} M${x + offset + 12} ${y + 16} L${x + offset + 4} ${y + 24}`} fill="none" stroke={severityColor(3)} strokeWidth="1.5" strokeLinecap="round" />
+      </g>
+    );
+  }
+  return (
+    <g>
+      <rect x={x} y={y} width="16" height="42" rx="5" {...paint} />
+      {flat && <line x1={x + 4} y1={y + 21} x2={x + 12} y2={y + 21} stroke="var(--app-bg)" strokeWidth="2" strokeLinecap="round" />}
+    </g>
+  );
+}
+
+function ClosedWheelCar({ damage, zone, glowId }: { damage: ClosedWheelDamage; zone: ZoneStyle; glowId: string }) {
   const side = "M131 98 Q126 106 127 116 L127 214 Q129 222 134 224 L140 220 L140 102 Z";
   return (
     <g>
       <Mirrored>
-        <rect x="117" y="48" width="16" height="42" rx="5" {...DETAIL} />
-        <rect x="117" y="202" width="16" height="42" rx="5" {...DETAIL} />
         <path d="M180 24 Q148 24 136 36 Q128 46 128 70 L126 96 Q126 108 130 116 L130 200 Q126 210 126 228 L128 256 Q132 274 156 278 L180 278 Z" {...SHELL} strokeWidth="0" />
         <path d="M130 108 L122 104 Q118 104 119 110 L128 114" {...SHELL} />
       </Mirrored>
@@ -136,6 +184,9 @@ function ClosedWheelCar({ damage, zone }: { damage: ClosedWheelDamage; zone: Zon
       <path d="M150 104 Q180 96 210 104 L204 130 Q180 126 156 130 Z" {...DETAIL} />
       <path d="M157 134 Q180 130 203 134 L203 184 Q180 188 157 184 Z" fill="var(--app-surface-alt)" stroke="var(--app-border)" strokeWidth="1" />
       <path d="M156 190 Q180 194 204 190 L210 212 Q180 218 150 212 Z" {...DETAIL} />
+      {CLOSED_WHEELS.map(({ key, x, y, side }) => (
+        <ClosedWheel key={key} state={damage.wheels?.[key]} x={x} y={y} side={side} glowId={glowId} />
+      ))}
     </g>
   );
 }
@@ -149,16 +200,36 @@ export function CarDamageDiagram({ damage, className }: { damage: CarDamage; cla
   const glowId = useId();
   const zone = zoneStyle(glowId);
   const rows = damage.variant === "open-wheel" ? openWheelRows(damage) : closedWheelRows(damage);
-  const chips = damage.variant === "open-wheel"
+  const chips: Chip[] = damage.variant === "open-wheel"
     ? [
       { key: "engine", label: m.label_engine(), reading: percent(damage.enginePct) },
       { key: "drs", label: m.analyse_drs(), reading: fault(damage.drsFault) },
       { key: "ers", label: m.f1live_ers_label(), reading: fault(damage.ersFault) },
     ]
+    : damage.wheels
+      ? WHEEL_KEYS.flatMap((key) => {
+        const state = damage.wheels?.[key];
+        if (state !== "flat" && state !== "detached") return [];
+        return [{
+          key: `wheel-${key}`,
+          label: `${wheelLabel(key)} ${state === "flat" ? m.damage_wheel_flat() : m.damage_wheel_detached()}`,
+          color: state === "detached" ? severityColor(3) : severityColor(2),
+        }];
+      })
+      : [];
+  const wheelSummary = damage.variant === "closed-wheel" && damage.wheels
+    ? WHEEL_KEYS.flatMap((key) => {
+      const label = wheelStateLabel(damage.wheels?.[key]);
+      return label ? [`${wheelLabel(key)} ${label}`] : [];
+    })
+    : [];
+  const chipSummary = damage.variant === "open-wheel"
+    ? chips.flatMap(({ label, reading }) => reading ? [`${label} ${formatReading(reading)}`] : [])
     : [];
   const summary = [
     ...rows.map(({ label, readings }) => `${label} ${readings.map(formatReading).join(" / ")}`),
-    ...chips.map(({ label, reading }) => `${label} ${formatReading(reading)}`),
+    ...wheelSummary,
+    ...chipSummary,
   ].join(", ");
 
   return (
@@ -174,7 +245,7 @@ export function CarDamageDiagram({ damage, className }: { damage: CarDamage; cla
           </filter>
         </defs>
 
-        {damage.variant === "open-wheel" ? <OpenWheelCar damage={damage} zone={zone} /> : <ClosedWheelCar damage={damage} zone={zone} />}
+        {damage.variant === "open-wheel" ? <OpenWheelCar damage={damage} zone={zone} /> : <ClosedWheelCar damage={damage} zone={zone} glowId={glowId} />}
 
         {rows.map(({ key, label, readings, side, y, anchor }) => {
           const left = side === "left";
@@ -199,11 +270,17 @@ export function CarDamageDiagram({ damage, className }: { damage: CarDamage; cla
         })}
       </svg>
       {chips.length > 0 && (
-        <div className="flex flex-none justify-center gap-2 px-2 pb-2">
-          {chips.map(({ key, label, reading }) => (
+        <div className="flex flex-none flex-wrap justify-center gap-2 px-2 pb-2">
+          {chips.map(({ key, label, reading, color }) => (
             <span key={key} className="flex items-center gap-1.5 rounded-sm border border-app-border bg-app-surface-alt px-2 py-0.5 text-app-detail">
-              <span className="text-app-text-muted">{label}</span>
-              <span className="font-mono font-bold tabular-nums" style={{ color: readingColor(reading) }}>{formatReading(reading)}</span>
+              {reading ? (
+                <>
+                  <span className="text-app-text-muted">{label}</span>
+                  <span className="font-mono font-bold tabular-nums" style={{ color: color ?? readingColor(reading) }}>{formatReading(reading)}</span>
+                </>
+              ) : (
+                <span className="font-mono font-bold" style={{ color }}>{label}</span>
+              )}
             </span>
           ))}
         </div>

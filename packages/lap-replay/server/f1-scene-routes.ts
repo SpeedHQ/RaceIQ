@@ -5,7 +5,7 @@ import { f1CarArchive, f1DirectoryOverride, f1GameRoots, f1TracksDirectory } fro
 import { gameInstallRevision } from "./game-install-settings";
 import { f1CarGlb } from "./f1-car-glb";
 import { f1SceneResources } from "./f1-scene-resources";
-import { decodeSceneOnPool } from "./scene-engine/scene-decode-pool";
+import { decodeSceneOnPool } from "./scene-engine/scene-job-tokens";
 import { sceneError, sceneHeaders } from "./scene-engine/packet";
 import { createSceneVenues, type SceneInstall } from "./scene-engine/venues";
 

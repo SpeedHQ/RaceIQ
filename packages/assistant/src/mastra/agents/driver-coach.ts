@@ -21,12 +21,12 @@
  * carries across so nothing is lost. `consult_lap_analyst` (one-directional,
  * already proven) covers the deeper telemetry read either agent may need.
  */
-import { agentToolRegistry, type DriverCoachToolInput } from "../tools/agent-tool-registry";
+import { agentToolRegistry, type DriverCoachToolInput, type ExtraTools } from "../tools/agent-tool-registry";
 import { cornerAnswerRules, cornerCoachingStep } from "../tools/corner-coaching";
 import { Agent } from "@mastra/core/agent";
 
 import { aiLanguageInstruction } from "@raceiq/shared/integrations/ai/language";
-import { TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
+import { CHAT_TONE_PROMPT, TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
 import { getChatTurnContext } from "@raceiq/assistant/ai/chat-message-context";
 import { getChatMemory } from "@raceiq/assistant/ai/chat-agent";
 import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
@@ -78,11 +78,11 @@ LAP DATA — a focused lap review may already be provided inline in this turn's 
 
 export function buildDriverCoachInstructions(requestContext?: Parameters<typeof getChatTurnContext>[0]): string {
   const context = getChatTurnContext(requestContext);
-  return `${DRIVER_COACH_INSTRUCTIONS}${TRACK_GUIDE_PROMPT}${aiLanguageInstruction(loadSettings().language)}${context ? `\n\n${context}` : ""}`;
+  return `${DRIVER_COACH_INSTRUCTIONS}${TRACK_GUIDE_PROMPT}${CHAT_TONE_PROMPT}${aiLanguageInstruction(loadSettings().language)}${context ? `\n\n${context}` : ""}`;
 }
 
-export function createDriverCoachAgent(driverCoachTools: DriverCoachToolInput) {
-  const tools = agentToolRegistry.driverCoach(driverCoachTools);
+export function createDriverCoachAgent(driverCoachTools: DriverCoachToolInput, extraTools: ExtraTools = {}) {
+  const tools = agentToolRegistry.driverCoach(driverCoachTools, extraTools);
   const toolNames = Object.keys(tools);
   return new Agent({
     defaultOptions: ({ requestContext }) => ({ ...DEEPSEEK_AGENT_DEFAULTS, prepareStep: ({ stepNumber }) => cornerCoachingStep(requestContext, stepNumber, toolNames) ?? { toolChoice: "auto" } }),

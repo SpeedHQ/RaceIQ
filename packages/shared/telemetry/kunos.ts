@@ -101,6 +101,10 @@ export interface KunosExtendedData {
   waterTempC?: number;
   /** ACC current rain enum (0..5), absent in truncated recordings. */
   rainIntensityCode?: number;
+  /** ACC 10-minute rain forecast enum from graphics offset 1564, absent in legacy recordings. */
+  rainIntensityIn10min?: number;
+  /** ACC 30-minute rain forecast enum from graphics offset 1568, absent in legacy recordings. */
+  rainIntensityIn30min?: number;
   gapAheadMs?: number;
   gapBehindMs?: number;
 
@@ -119,6 +123,8 @@ export interface KunosExtendedData {
     right: number;
     centre: number;
   };
+  /** Native physics suspensionDamage per wheel FL/FR/RL/RR, 0-1 fraction. Populated by AC Evo only; Kunos documents it as unused in ACC. */
+  suspensionDamage?: [number, number, number, number];
 
   /**
    * AC Evo-only extras read from the v0.6 shared-memory pages. Optional so the
@@ -150,6 +156,7 @@ export interface KunosExtendedData {
   broadcastSpeed?: readonly number[];
   broadcastYaw?: readonly number[];
   broadcastLastLapTime?: readonly number[];
+  broadcastBestLapTime?: readonly number[];
   broadcastLastLapValid?: readonly boolean[];
   broadcastConnected?: readonly boolean[];
 }
@@ -188,6 +195,8 @@ export interface AcEvoExtendedData {
   sessionTimeLeftMs: number;
   sessionTotalLaps: number;
   sessionCurrentLap: number;
+  /** Native GRAPHICS_EVO.is_last_lap: the player is on the final lap of the race. */
+  isLastLap: boolean;
   lapLengthKm: number;
 
   // Electronics setting levels not already on the acc object
@@ -197,6 +206,19 @@ export interface AcEvoExtendedData {
 
   // Native KERS/ERS battery charge (GRAPHICS_EVO).
   batteryChargeFraction?: number;
+  /** World X of every active lobby car; index is the shared-memory car slot. */
+  carPositionX: readonly number[];
+  carPositionY?: readonly number[];
+  /** World Z of every active lobby car; index is the shared-memory car slot. */
+  carPositionZ: readonly number[];
+  /** Stable player car identity derived from the shared-memory car-ID table. */
+  playerCarIndex?: number;
+  /** Stable per-slot car identities derived from the shared-memory car-ID table. */
+  competitorCarIndexes?: readonly number[];
+  /** Stable compact display numbers assigned per player car ID. */
+  competitorCarNumbers?: readonly string[];
+  /** Legacy calibrated shared-memory slot; present only when per-player IDs are unavailable. */
+  playerSlot?: number;
 
   // Engine health (GRAPHICS_EVO)
   clutchPercent: number;        // 0..1

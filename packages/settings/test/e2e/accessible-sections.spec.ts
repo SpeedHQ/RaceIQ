@@ -65,13 +65,8 @@ test("settings sections expose accessible controls and state changes", async ({ 
 
     await page.getByRole("button", { name: "Wheel" }).click();
     await expect(page.getByRole("heading", { name: "Steering Wheel" })).toBeVisible();
-    const wheelOptions = page.locator("button").filter({ has: page.locator("img") });
-    if (await wheelOptions.count()) {
-      await wheelOptions.first().click();
-      await expect.poll(() => page.evaluate(() => localStorage.getItem("forza-wheel-style"))).not.toBeNull();
-    } else {
-      await expect(page.getByText("No wheel images found in apps/client/public/wheels/")).toBeVisible();
-    }
+    await page.locator("button").filter({ has: page.locator('img[src^="/wheels/"]') }).first().click();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("forza-wheel-style"))).not.toBeNull();
     const steerLock = page.getByLabel("Steering Wheel Rotation (degrees)");
     await steerLock.fill("540");
     await expect.poll(() => page.evaluate(() => localStorage.getItem("forza-steer-lock"))).toBe("540");
@@ -86,13 +81,13 @@ test("settings sections expose accessible controls and state changes", async ({ 
     await expect(sectorBlip).toHaveAttribute("aria-checked", "true");
     await expect.poll(() => page.evaluate(() => localStorage.getItem("forza-sound-enabled"))).toBe("true");
     await page.getByRole("button", { name: "Beep Short", exact: true }).click();
-    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await page.getByRole("button", { name: "Play", exact: true }).first().click();
     await page.getByRole("button", { name: "Custom URL", exact: true }).click();
     const soundUrl = page.getByLabel("Sound URL");
     await soundUrl.fill("/sounds/beep-2.mp3");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect.poll(() => page.evaluate(() => localStorage.getItem("forza-sound-url"))).toBe("/sounds/beep-2.mp3");
-    await page.getByLabel("Volume").fill("25");
+    await page.getByLabel(/^Volume/).fill("25");
     await expect.poll(() => page.evaluate(() => localStorage.getItem("forza-sound-volume"))).toBe("0.25");
 
     await page.getByRole("button", { name: "Recording" }).click();

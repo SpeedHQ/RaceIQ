@@ -1,4 +1,4 @@
-/** Paraglide messages used by the settings feature, supplied by the host. Signatures mirror `apps/client/src/paraglide/messages`. */
+/** Paraglide messages used by the settings feature, supplied by the host. Signatures mirror `packages/client-platform/src/paraglide/messages`. */
 export type ZeroArgMessageKey =
   | "about_latest_release"
   | "about_unknown"
@@ -123,6 +123,7 @@ export type ZeroArgMessageKey =
   | "label_wheel"
   | "live_engineer_package_skip"
   | "ob_community_body"
+  | "ob_community_recording"
   | "ob_community_title"
   | "ob_configure_title"
   | "ob_discord"
@@ -131,6 +132,8 @@ export type ZeroArgMessageKey =
   | "ob_profile_name_label"
   | "ob_profile_name_placeholder"
   | "ob_profile_title"
+  | "ob_recording_motec"
+  | "ob_recording_title"
   | "ob_sound_desc"
   | "ob_sound_preset"
   | "ob_sound_sector_blip"
@@ -207,7 +210,9 @@ export type ZeroArgMessageKey =
   | "settings_render_frame_cap"
   | "settings_render_frame_cap_desc"
   | "settings_setup_wizard"
+  | "settings_radio_proximity_beep_volume"
   | "settings_sound_desc"
+  | "settings_sound_countdown_volume"
   | "settings_sound_play"
   | "settings_sound_preset"
   | "settings_sound_sector_blip"
@@ -245,6 +250,7 @@ export type ZeroArgMessageKey =
   | "setupguide_udp_telemetry_on"
   | "step_community"
   | "step_profile"
+  | "step_recording"
   | "step_startup"
   | "step_welcome"
   | "storage_auto_cleanup_desc"
@@ -357,6 +363,46 @@ export type ZeroArgMessageKey =
   | "updates_reconnecting"
   | "updates_released"
   | "updates_up_to_date"
+  | "strategy_compound_default"
+  | "strategy_compound_drag"
+  | "strategy_compound_sport"
+  | "strategy_compound_stock"
+  | "strategy_compound_street"
+  | "strategy_compound_dry"
+  | "strategy_compound_hard"
+  | "strategy_compound_inter"
+  | "strategy_compound_medium"
+  | "strategy_compound_soft"
+  | "strategy_compound_wet"
+  | "strategy_unknown"
+  | "threshold_add_compound"
+  | "threshold_cliff_label"
+  | "threshold_compound_label"
+  | "threshold_custom_compound_label"
+  | "threshold_custom_compound_placeholder"
+  | "threshold_dead_label"
+  | "threshold_default_compound"
+  | "threshold_game_label"
+  | "threshold_games_title"
+  | "threshold_reset"
+  | "threshold_save_failed"
+  | "threshold_saved"
+  | "threshold_settings_title"
+  | "threshold_validation_error"
+  | "pit_fallback_title"
+  | "pit_fallback_desc"
+  | "pit_fallback_lane_loss"
+  | "pit_fallback_service_base"
+  | "pit_fallback_fuel_unit"
+  | "pit_fallback_tyre_change"
+  | "pit_fallback_energy_fraction"
+  | "pit_fallback_repair_seconds"
+  | "pit_fallback_save"
+  | "pit_fallback_saved"
+  | "auto_race_plan_label"
+  | "auto_race_plan_desc"
+  | "pit_fallback_save_failed"
+  | "pit_fallback_invalid"
   | "wheel_no_images";
 
 export type SettingsMessages = Record<ZeroArgMessageKey, () => string> & {
@@ -374,4 +420,5 @@ export type SettingsMessages = Record<ZeroArgMessageKey, () => string> & {
   storage_opponents_progress: (inputs: { done: NonNullable<unknown>; total: NonNullable<unknown> }) => string;
   storage_opponents_result: (inputs: { sessions: NonNullable<unknown>; size: NonNullable<unknown> }) => string;
   storage_recording_summary: (inputs: { files: NonNullable<unknown>; size: NonNullable<unknown> }) => string;
+  threshold_effective_values: (inputs: { cliff: NonNullable<unknown>; dead: NonNullable<unknown> }) => string;
 };

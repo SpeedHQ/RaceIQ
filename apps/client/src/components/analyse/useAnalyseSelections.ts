@@ -2,13 +2,13 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import { useCarName, useResolveNames } from "../../hooks/catalog-queries";
+import { useCarName, useResolveNames } from "@raceiq/client-platform/hooks/catalog-queries";
 import type { SpectateSegment } from "@raceiq/lap-replay-contracts"
-import { useLapSemanticTelemetry, useLaps as useLapsQuery, useSessionLaps } from "../../hooks/laps";
-import { useTrackName, useTrackOutline, useTrackSectors } from "../../hooks/track-queries";
+import { useLapSemanticTelemetry, useLaps as useLapsQuery, useSessionLaps } from "@raceiq/client-platform/hooks/laps";
+import { useTrackName, useTrackOutline, useTrackSectors } from "@raceiq/client-platform/hooks/track-queries";
 import type { AnalyseSearch } from "@raceiq/session-analyse/contracts";
 import { mergeNameCache } from "../../lib/name-cache";
-import { routePrefixForGameId } from "../../lib/game-routes";
+import { routePrefixForGameId } from "@raceiq/client-platform/routes/game-routes";
 import type { Point } from "./track-map/types";
 const emptyLaps: LapMeta[] = [];
 

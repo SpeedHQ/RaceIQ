@@ -13,10 +13,16 @@ import { RACING_LINE_ALGORITHM_VERSION } from "./version";
 
 const BASIS_LAP_CAP = 10;
 const BASIS_PACE_CUTOFF = 1.07;
-const MIN_BASIS_LAPS = 2;
+const MIN_SCOPE_LAPS = 2;
+const MIN_BUILD_LAPS = 1;
 const MIN_FRAMES = 30;
 const TRACK_LIMITS_REASON = "track limits";
 const TOO_FEW_LAPS: PersonalRacingLine = { status: "insufficient-data", reason: "too-few-laps" };
+
+/** Cache and SVG key for a car/track pair; free-roam worlds share one track id across routes, so the route joins the key. */
+export function racingLineTrackKey(trackId: string, routeId?: string | null): string {
+  return routeId ? JSON.stringify([trackId, routeId]) : trackId;
+}
 
 export interface BasisLap extends EvaluableLap {
   tuneId?: number | null;
@@ -50,9 +56,9 @@ function toBasisSelection<T extends BasisLap>(entries: readonly EvaluatedBasisLa
   return { laps: entries.slice(0, BASIS_LAP_CAP).map((entry) => entry.lap), scope };
 }
 
-export async function selectBasisLaps(gameId: GameId, trackId: string, carId: string): Promise<BasisSelection<LapMeta>> {
+export async function selectBasisLaps(gameId: GameId, trackId: string, carId: string, routeId?: string | null): Promise<BasisSelection<LapMeta>> {
   const [laps, assignment] = await Promise.all([
-    getLapMetaForProfileScope(gameId, carId, trackId),
+    getLapMetaForProfileScope(gameId, carId, trackId, routeId ?? undefined),
     getTuneAssignment(gameId, carId, trackId),
   ]);
   return chooseBasisLaps(laps, assignment?.tuneId ?? null);
@@ -73,7 +79,7 @@ export function chooseBasisLaps<T extends BasisLap>(laps: readonly T[], assigned
 
   if (assignedTuneId != null) {
     const tuneBasis = paceCut(candidates.filter((entry) => entry.lap.tuneId === assignedTuneId));
-    if (tuneBasis.length >= MIN_BASIS_LAPS) return toBasisSelection(tuneBasis, "tune");
+    if (tuneBasis.length >= MIN_SCOPE_LAPS) return toBasisSelection(tuneBasis, "tune");
   }
 
   let latestSetup: string | undefined;
@@ -86,7 +92,7 @@ export function chooseBasisLaps<T extends BasisLap>(laps: readonly T[], assigned
   }
   if (latestSetup !== undefined) {
     const setupBasis = paceCut(candidates.filter((entry) => entry.lap.carSetup === latestSetup));
-    if (setupBasis.length >= MIN_BASIS_LAPS) return toBasisSelection(setupBasis, "setup");
+    if (setupBasis.length >= MIN_SCOPE_LAPS) return toBasisSelection(setupBasis, "setup");
   }
 
   return toBasisSelection(paceCut(candidates), "car");
@@ -112,9 +118,10 @@ export async function loadRacingLineBuildInput(
   lapIds: readonly number[],
   hash: string,
   scope: RacingLineBasisScope,
+  routeId?: string | null,
 ): Promise<RacingLineBuildInput | PersonalRacingLine> {
-  if (lapIds.length < MIN_BASIS_LAPS) return TOO_FEW_LAPS;
-  return racingLineBuildInputFromLaps(gameId, trackId, await getLapsByIds([...lapIds]), hash, scope);
+  if (lapIds.length < MIN_BUILD_LAPS) return TOO_FEW_LAPS;
+  return racingLineBuildInputFromLaps(gameId, trackId, await getLapsByIds([...lapIds], { cacheTelemetry: false }), hash, scope, routeId);
 }
 
 export function racingLineBuildInputFromLaps(
@@ -123,10 +130,12 @@ export function racingLineBuildInputFromLaps(
   laps: readonly { id: number; telemetry: TelemetryPacket[] }[],
   hash: string,
   scope: RacingLineBasisScope,
+  routeId?: string | null,
 ): RacingLineBuildInput | PersonalRacingLine {
   const loaded = laps.filter((lap) => lap.telemetry.length >= MIN_FRAMES);
-  if (loaded.length < MIN_BASIS_LAPS) return TOO_FEW_LAPS;
-  const boundary = tryGetServerGame(gameId)?.trackGeometry?.boundaries(trackId);
+  if (loaded.length < MIN_BUILD_LAPS) return TOO_FEW_LAPS;
+  const geometry = tryGetServerGame(gameId)?.trackGeometry;
+  const boundary = geometry?.boundaries(trackId, routeId ? { routeId } : undefined);
   if (!boundary) return { status: "unavailable", reason: "no-track-boundaries" };
   return {
     gameId,
@@ -138,6 +147,6 @@ export function racingLineBuildInputFromLaps(
     leftEdge: boundary.leftEdge,
     rightEdge: boundary.rightEdge,
     pitLane: boundary.pitLane,
-    segments: resolveLapSegments(gameId, trackId),
+    segments: routeId ? geometry?.routeSegments?.(trackId, routeId)?.segments ?? resolveLapSegments(gameId, trackId) : resolveLapSegments(gameId, trackId),
   };
 }

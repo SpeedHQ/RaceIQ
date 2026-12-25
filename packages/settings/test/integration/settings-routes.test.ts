@@ -1,7 +1,8 @@
 import { describe, test, expect, beforeEach, afterEach, spyOn } from "bun:test";
+import { isRadioEnabledForAnyGame, radioCalloutsForGame } from "@raceiq/shared/racing/radio-callouts";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
-import { loadSettings, saveSettings, PartialSettingsSchema } from "@raceiq/runtime-config/settings";
+import { getFlagCalloutMode, getStationaryCalloutsEnabled, loadSettings, saveSettings, PartialSettingsSchema } from "@raceiq/runtime-config/settings";
 import { createSettingsRoutes } from "../../server";
 import { getRecordingFrequencyHz, setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 import { RECORDING_FREQUENCIES_HZ } from "@raceiq/shared/platform/runtime/recording-frequency";
@@ -27,6 +28,43 @@ const settingsRoutes = createSettingsRoutes({
 const SETTINGS_DIR = process.env.DATA_DIR ?? "./data";
 const SETTINGS_PATH = `${SETTINGS_DIR}/settings.json`;
 
+describe("pocketTtsPath changes", () => {
+  const untrusted = createSettingsRoutes({
+    udpListener,
+    chatGptAccounts: null,
+    isTrustedLocalRequest: () => false,
+    hasDirectLocalAiAccess: () => true,
+    checkAutomaticLiveEngineerVoicePackUpdate: async () => undefined,
+  });
+  let originalContent: string | null;
+  beforeEach(() => {
+    mkdirSync(SETTINGS_DIR, { recursive: true });
+    originalContent = existsSync(SETTINGS_PATH) ? readFileSync(SETTINGS_PATH, "utf-8") : null;
+    writeFileSync(SETTINGS_PATH, JSON.stringify({ udpPort: udpListener.port, pocketTtsPath: "pocket-tts" }));
+  });
+  afterEach(() => {
+    rmSync(`${SETTINGS_PATH}.tmp`, { force: true });
+    if (originalContent === null) rmSync(SETTINGS_PATH, { force: true });
+    else writeFileSync(SETTINGS_PATH, originalContent);
+  });
+  const put = (routes: typeof settingsRoutes, body: object) => routes.request("/api/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  test("untrusted requests cannot change the path but may resend the current value", async () => {
+    expect((await put(untrusted, { pocketTtsPath: "\\\\evil\\share\\tts.exe" })).status).toBe(403);
+    expect(loadSettings().pocketTtsPath).toBe("pocket-tts");
+    expect((await put(untrusted, { pocketTtsPath: "pocket-tts" })).status).toBe(200);
+  });
+
+  test("trusted requests can change the path", async () => {
+    expect((await put(settingsRoutes, { pocketTtsPath: "C:\\tools\\pocket-tts.exe" })).status).toBe(200);
+    expect(loadSettings().pocketTtsPath).toBe("C:\\tools\\pocket-tts.exe");
+  });
+});
+
 describe("desktop startup ownership", () => {
   let originalContent: string | null;
   let originalDesktop: string | undefined;
@@ -49,6 +87,39 @@ describe("desktop startup ownership", () => {
     rmSync(`${SETTINGS_PATH}.tmp`, { force: true });
     if (originalContent === null) rmSync(SETTINGS_PATH, { force: true });
     else writeFileSync(SETTINGS_PATH, originalContent);
+  });
+
+  test("migrates a legacy liveEngineerVoiceId to the English voice selection", () => {
+    writeFileSync(SETTINGS_PATH, JSON.stringify({ liveEngineerVoiceId: "custom-me-abc123" }));
+    const migrated = loadSettings() as unknown as Record<string, unknown>;
+    expect(migrated.liveEngineerVoiceIds).toEqual({ en: "custom-me-abc123" });
+    expect(migrated).not.toHaveProperty("liveEngineerVoiceId");
+    writeFileSync(SETTINGS_PATH, JSON.stringify({ liveEngineerVoiceId: "", liveEngineerVoiceIds: { de: "de-lena" } }));
+    expect(loadSettings().liveEngineerVoiceIds).toEqual({ de: "de-lena" });
+  });
+
+  test("keeps flag callouts per game and calls every flag by default", () => {
+    writeFileSync(SETTINGS_PATH, JSON.stringify({}));
+    loadSettings();
+    expect([getFlagCalloutMode("lmu"), getFlagCalloutMode("acc")]).toEqual(["all", "all"]);
+    writeFileSync(SETTINGS_PATH, JSON.stringify({ radioFlagCallouts: { lmu: "current", acc: "off" } }));
+    loadSettings();
+    expect([getFlagCalloutMode("lmu"), getFlagCalloutMode("acc"), getFlagCalloutMode("iracing")]).toEqual(["current", "off", "all"]);
+  });
+
+  test("keeps radio callouts per game and inherits the app-wide choice elsewhere", () => {
+    writeFileSync(SETTINGS_PATH, JSON.stringify({
+      radioSpotterEnabled: true,
+      radioRaceEngineerEnabled: false,
+      radioGameCallouts: { lmu: { spotter: false, raceEngineer: true }, "ac-evo": { stationaryCallouts: false } },
+    }));
+    const settings = loadSettings();
+    expect(radioCalloutsForGame(settings, "lmu")).toEqual({ spotter: false, raceEngineer: true, stationaryCallouts: true });
+    expect(radioCalloutsForGame(settings, "acc")).toEqual({ spotter: true, raceEngineer: false, stationaryCallouts: true });
+    expect([getStationaryCalloutsEnabled("ac-evo"), getStationaryCalloutsEnabled("lmu")]).toEqual([false, true]);
+    expect(isRadioEnabledForAnyGame({ ...settings, radioSpotterEnabled: false }, "raceEngineer")).toBe(true);
+    expect(isRadioEnabledForAnyGame({ ...settings, radioSpotterEnabled: false, radioGameCallouts: {} })).toBe(false);
+    expect(isRadioEnabledForAnyGame({ ...settings, radioSpotterEnabled: false, radioGameCallouts: { "fm-2023": { spotter: true } } })).toBe(false);
   });
 
   test("reconciles a legacy preference without consulting or changing OS startup", () => {
@@ -530,5 +601,26 @@ describe("recording frequency settings", () => {
     expect(loaded.sessionCleanupAgeDays).toBe(30);
     expect(loaded.recordingFrequencyHz).toBe(80);
     expect(loaded.driverName).toBe("Preserved");
+  });
+
+  test("proximity radar controls persist and reject out-of-range values", async () => {
+    const defaults = loadSettings();
+    expect(defaults.radioProximityRadarSensitivity).toBe(0.9);
+    expect(defaults.radioProximityBeepMaxFrequencyHz).toBe(14);
+    const response = await settingsRoutes.request("/api/settings", {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ radioProximityRadarSensitivity: 1.2, radioProximityBeepMaxFrequencyHz: 10 }),
+    });
+    expect(response.status).toBe(200);
+    expect(loadSettings()).toMatchObject({ radioProximityRadarSensitivity: 1.2, radioProximityBeepMaxFrequencyHz: 10 });
+    for (const body of [{ radioProximityRadarSensitivity: 1.6 }, { radioProximityBeepMaxFrequencyHz: 21 }]) {
+      expect(PartialSettingsSchema.safeParse(body).success).toBe(false);
+      const invalid = await settingsRoutes.request("/api/settings", {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      expect(invalid.status).toBe(400);
+    }
+    expect(loadSettings()).toMatchObject({ radioProximityRadarSensitivity: 1.2, radioProximityBeepMaxFrequencyHz: 10 });
   });
 });

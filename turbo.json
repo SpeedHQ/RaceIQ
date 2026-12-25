@@ -3,6 +3,7 @@
   "agentGuidance": false,
   "cacheDir": ".turbo/cache",
   "envMode": "strict",
+  "globalPassThroughEnv": ["RACEIQ_FIXTURES_CACHE", "RACEIQ_FIXTURES_DIR", "TMPDIR", "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH"],
   "futureFlags": {
     "affectedUsingTaskInputs": true
   },
@@ -22,7 +23,8 @@
             "game",
             "app",
             "tooling",
-            "client"
+            "client-lib",
+            "client-app"
           ]
         }
       },
@@ -32,7 +34,8 @@
             "game",
             "game-family",
             "app",
-            "client",
+            "client-lib",
+            "client-app",
             "backend",
             "tooling"
           ]
@@ -43,7 +46,8 @@
           "deny": [
             "game",
             "app",
-            "client",
+            "client-lib",
+            "client-app",
             "backend",
             "tooling"
           ]
@@ -57,7 +61,8 @@
             "game",
             "app",
             "tooling",
-            "client",
+            "client-lib",
+            "client-app",
             "backend",
             "algorithm",
             "algorithm-base"
@@ -70,7 +75,8 @@
             "game",
             "app",
             "tooling",
-            "client",
+            "client-lib",
+            "client-app",
             "backend"
           ]
         }
@@ -84,7 +90,8 @@
             "game",
             "app",
             "tooling",
-            "client",
+            "client-lib",
+            "client-app",
             "algorithm",
             "algorithm-base"
           ]
@@ -98,7 +105,8 @@
             "game",
             "app",
             "tooling",
-            "client",
+            "client-lib",
+            "client-app",
             "algorithm"
           ]
         }
@@ -109,7 +117,8 @@
             "game",
             "app",
             "tooling",
-            "client"
+            "client-lib",
+            "client-app"
           ]
         }
       },
@@ -121,7 +130,8 @@
             "game",
             "app",
             "tooling",
-            "client",
+            "client-lib",
+            "client-app",
             "algorithm"
           ]
         }
@@ -141,13 +151,19 @@
             "game",
             "app",
             "tooling",
-            "client"
+            "client-lib",
+            "client-app"
           ]
         }
       },
       "backend": {
         "dependencies": {
-          "deny": ["client", "client-app", "feature", "app", "tooling", "e2e", "test"]
+          "deny": ["client-lib", "client-app", "feature", "app", "tooling", "e2e", "test"]
+        }
+      },
+      "client-lib": {
+        "dependencies": {
+          "deny": ["feature", "app", "client-app", "backend", "tooling"]
         }
       },
       "client-app": {
@@ -166,6 +182,7 @@
     "browser:runtime:impact": {},
     "browser:seed:impact": {},
     "browser:fresh:impact": {},
+    "browser:smoke:impact": {},
     "browser:tunes:impact": {},
     "browser:tunes-unseeded:impact": {},
     "browser:ui-shared:impact": {},
@@ -182,7 +199,6 @@
     "browser:seeded-experiments:impact": {},
     "browser:seeded-home:impact": {},
     "browser:seeded-routes:impact": {},
-    "browser:seeded-imports:impact": {},
     "browser:webgpu:impact": {},
     "visual:responsive:impact": {},
     "visual:storybook:impact": {},
@@ -193,6 +209,7 @@
     "ci:check-locales": { "cache": false },
     "ci:check-db-upgrade": { "cache": false },
     "ci:check-telemetry": { "cache": false },
+    "ci:check-race-engineer": { "cache": false },
     "transit": {
       "dependsOn": [
         "^transit"
@@ -201,8 +218,7 @@
         "$TURBO_DEFAULT$",
         "!**/*.md",
         "!**/*.test.ts",
-        "!**/*.test.tsx",
-        "!test/*-files.txt"
+        "!**/*.test.tsx"
       ],
       "outputs": []
     },
@@ -220,8 +236,13 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/tooling/test/run-suite.ts",
+        "$TURBO_ROOT$/packages/tooling/test/suite-legs.ts",
+        "$TURBO_ROOT$/packages/tooling/test/unit-guard.ts",
         "$TURBO_ROOT$/packages/tooling/test/check-shards.ts",
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
+        "$TURBO_ROOT$/packages/tooling/test/list-test-files.ts",
+        "$TURBO_ROOT$/packages/test-support/src/data/fixture-needs.ts",
+        "$TURBO_ROOT$/packages/test-support/src/data/remote-fixtures.ts",
         "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/bunfig.toml",
         "$TURBO_ROOT$/.env.development",
@@ -230,6 +251,7 @@
       ],
       "env": [
         "NODE_ENV",
+        "CI",
         "RACEIQ_LIVE_STRESS_OUTPUT",
         "RACEIQ_LIVE_STRESS_RECORDS",
         "RACEIQ_LOG_LEVEL",
@@ -249,9 +271,17 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "!test/integration/**",
+        "!test/recording/**",
+        "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json",
         "$TURBO_ROOT$/packages/tooling/test/run-suite.ts",
+        "$TURBO_ROOT$/packages/tooling/test/suite-legs.ts",
+        "$TURBO_ROOT$/packages/tooling/test/unit-guard.ts",
         "$TURBO_ROOT$/packages/tooling/test/check-shards.ts",
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
+        "$TURBO_ROOT$/packages/tooling/test/list-test-files.ts",
+        "$TURBO_ROOT$/packages/test-support/src/data/fixture-needs.ts",
+        "$TURBO_ROOT$/packages/test-support/src/data/remote-fixtures.ts",
         "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/bunfig.toml",
         "$TURBO_ROOT$/.env.development",
@@ -259,6 +289,7 @@
       ],
       "env": [
         "NODE_ENV",
+        "CI",
         "RACEIQ_LIVE_STRESS_OUTPUT",
         "RACEIQ_LIVE_STRESS_RECORDS",
         "RACEIQ_LOG_LEVEL",
@@ -268,36 +299,7 @@
         "BUN_TEST_WORKERS",
         "RACEIQ_TEST_SELECTION_DIGEST"
       ],
-      "passThroughEnv": ["RACEIQ_TEST_SELECTION"],
-      "outputs": [],
-      "cache": true
-    },
-    "test:tooling": {
-      "dependsOn": [
-        "transit"
-      ],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/tooling/test/run-suite.ts",
-        "$TURBO_ROOT$/packages/tooling/test/check-shards.ts",
-        "$TURBO_ROOT$/packages/tooling/test/owners.ts",
-        "$TURBO_ROOT$/tsconfig.base.json",
-        "$TURBO_ROOT$/bunfig.toml",
-        "$TURBO_ROOT$/.env.development",
-        "$TURBO_ROOT$/bunfig.integration.toml"
-      ],
-      "env": [
-        "NODE_ENV",
-        "RACEIQ_LIVE_STRESS_OUTPUT",
-        "RACEIQ_LIVE_STRESS_RECORDS",
-        "RACEIQ_LOG_LEVEL",
-        "RACEIQ_TEST_ARCH",
-        "RACEIQ_TEST_BUN_VERSION",
-        "RACEIQ_TEST_PLATFORM",
-        "BUN_TEST_WORKERS",
-        "RACEIQ_TEST_SELECTION_DIGEST"
-      ],
-      "passThroughEnv": ["RACEIQ_TEST_SELECTION"],
+      "passThroughEnv": ["RACEIQ_TEST_SELECTION", "RACEIQ_TEST_REPORT_DIR"],
       "outputs": [],
       "cache": true
     },
@@ -307,9 +309,17 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "!test/unit/**",
+        "!test/recording/**",
+        "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json",
         "$TURBO_ROOT$/packages/tooling/test/run-suite.ts",
+        "$TURBO_ROOT$/packages/tooling/test/suite-legs.ts",
+        "$TURBO_ROOT$/packages/tooling/test/integration-timings.json",
         "$TURBO_ROOT$/packages/tooling/test/check-shards.ts",
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
+        "$TURBO_ROOT$/packages/tooling/test/list-test-files.ts",
+        "$TURBO_ROOT$/packages/test-support/src/data/fixture-needs.ts",
+        "$TURBO_ROOT$/packages/test-support/src/data/remote-fixtures.ts",
         "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/bunfig.toml",
         "$TURBO_ROOT$/.env.development",
@@ -317,28 +327,38 @@
       ],
       "env": [
         "NODE_ENV",
+        "CI",
         "RACEIQ_LIVE_STRESS_OUTPUT",
         "RACEIQ_LIVE_STRESS_RECORDS",
         "RACEIQ_LOG_LEVEL",
         "RACEIQ_TEST_ARCH",
         "RACEIQ_TEST_BUN_VERSION",
+        "RACEIQ_TEST_LEG",
+        "RACEIQ_TEST_LEG_FILES_DIGEST",
         "RACEIQ_TEST_PLATFORM",
         "BUN_TEST_WORKERS",
         "RACEIQ_TEST_SELECTION_DIGEST"
       ],
-      "passThroughEnv": ["RACEIQ_TEST_SELECTION"],
+      "passThroughEnv": ["RACEIQ_TEST_SELECTION", "RACEIQ_TEST_REPORT_DIR"],
       "outputs": [],
       "cache": true
     },
-    "test:e2e:recordings": {
+    "test:recording": {
       "dependsOn": [
         "transit"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "!test/unit/**",
+        "!test/integration/**",
+        "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json",
         "$TURBO_ROOT$/packages/tooling/test/run-suite.ts",
+        "$TURBO_ROOT$/packages/tooling/test/suite-legs.ts",
         "$TURBO_ROOT$/packages/tooling/test/check-shards.ts",
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
+        "$TURBO_ROOT$/packages/tooling/test/list-test-files.ts",
+        "$TURBO_ROOT$/packages/test-support/src/data/fixture-needs.ts",
+        "$TURBO_ROOT$/packages/test-support/src/data/remote-fixtures.ts",
         "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/bunfig.toml",
         "$TURBO_ROOT$/.env.development",
@@ -346,6 +366,7 @@
       ],
       "env": [
         "NODE_ENV",
+        "CI",
         "RACEIQ_LIVE_STRESS_OUTPUT",
         "RACEIQ_LIVE_STRESS_RECORDS",
         "RACEIQ_LOG_LEVEL",
@@ -360,7 +381,7 @@
       "cache": false
     },
     "lint": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json", "$TURBO_ROOT$/packages/tooling/quality/sqlite-lint-plugin.js"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json", "$TURBO_ROOT$/packages/tooling/quality/sqlite-lint-plugin.js", "$TURBO_ROOT$/packages/tooling/quality/overlay-lint-plugin.js"],
       "outputs": [],
       "cache": true
     },
@@ -394,7 +415,7 @@
       "outputs": []
     },
     "client#build": {
-      "dependsOn": ["transit", "i18n:compile"],
+      "dependsOn": ["transit", "@raceiq/client-platform#i18n:compile"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.env",
@@ -411,7 +432,7 @@
       "outputs": ["dist/**"]
     },
     "client#typecheck": {
-      "dependsOn": ["transit", "i18n:compile"]
+      "dependsOn": ["transit", "@raceiq/client-platform#i18n:compile"]
     },
     "dev": {
       "cache": false,
@@ -438,7 +459,8 @@
         "$TURBO_ROOT$/bun.lock",
         "$TURBO_ROOT$/packages/tooling/dev/paraglide-build.ts",
         "$TURBO_ROOT$/packages/tooling/dev/paraglide-cache.ts",
-        "$TURBO_ROOT$/packages/tooling/dev/paraglide-declarations.ts"
+        "$TURBO_ROOT$/packages/tooling/dev/paraglide-declarations.ts",
+        "$TURBO_ROOT$/packages/tooling/dev/paraglide-paths.ts"
       ],
       "outputs": [
         "src/paraglide/**",

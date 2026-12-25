@@ -1,45 +1,53 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createHash } from "node:crypto";
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
-import audioCatalog from "@raceiq/live-engineer-core/contracts/audio-catalog-version.json" with { type: "json" };
 import { opponentReplay, opponentSessions } from "./engineer-replay-opponents.fixture";
 
 declare global {
   interface Window {
-    replayAudioProbe: {
-      playbackContexts: number;
-      started: number;
-      stopped: number;
-      closed: number;
-      pending: number;
-      suspend(): void;
-      resume(): void;
-    };
+    replayAudioProbe: { played: number; paused: number };
   }
 }
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
-const audioBytes = Buffer.from([1, 2, 3]);
-const audioSha256 = createHash("sha256").update(audioBytes).digest("hex");
+const ttsWav = silentWav();
 
-// Compiled servers ship no dev Qwen assets, so the page's catalog request must be served by the spec.
-async function routeQwenAudio(page: Page) {
-  await page.route("**/api/dev/live-engineer/audio/manifest.json", (route) => route.fulfill({ json: {
-    catalogVersion: audioCatalog.catalogVersion,
-    clips: [{ segmentId: "test-segment", path: "test.wav", sha256: audioSha256, durationMs: 1_000 }],
-    fullLines: [{ lineId: "test-line", path: "test.wav", sha256: audioSha256, durationMs: 1_000 }],
+function silentWav(): Buffer {
+  const samples = 240;
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0); header.writeUInt32LE(36 + samples * 2, 4); header.write("WAVEfmt ", 8);
+  header.writeUInt32LE(16, 16); header.writeUInt16LE(1, 20); header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(24_000, 24); header.writeUInt32LE(48_000, 28); header.writeUInt16LE(2, 32); header.writeUInt16LE(16, 34);
+  header.write("data", 36); header.writeUInt32LE(samples * 2, 40);
+  return Buffer.concat([header, Buffer.alloc(samples * 2)]);
+}
+
+async function routePhraseCatalogAndTts(page: Page) {
+  await page.route("**/api/dev/live-engineer/catalog", (route) => route.fulfill({ json: {
+    catalogVersion: "test",
+    language: "en",
+    recipes: [],
+    clips: [{ segmentId: "test-segment", spokenText: "Test segment" }],
+    fullLines: [{ lineId: "test-line", spokenText: "Test line" }],
+    oracles: [],
   } }));
-  await page.route("**/api/dev/live-engineer/audio/test.wav", (route) => route.fulfill({ body: audioBytes, contentType: "audio/wav" }));
+  await page.route("**/api/live-engineer/tts", (route) => route.request().method() === "GET"
+    ? route.fulfill({ json: { state: "ready" } })
+    : route.fulfill({ body: ttsWav, contentType: "audio/wav" }));
+  await page.route("**/api/settings", async (route) => {
+    const response = await route.fetch();
+    if (route.request().method() !== "GET") return route.fulfill({ response });
+    await route.fulfill({ response, json: { ...await response.json() as Record<string, unknown>, radioStaticEnabled: false } });
+  });
 }
 
 test("ACC replay shares sorted player-focused standings, source loss, and timeline clearance", async ({ page }, testInfo) => {
   const browserErrors = collectBrowserErrors(page);
-  await routeQwenAudio(page);
+  await routePhraseCatalogAndTts(page);
   await page.route("**/api/sessions?*", (route) => route.fulfill({ json: opponentSessions }));
   await page.route("**/api/dev/live-engineer/session-replay?*", (route) => route.fulfill({ json: opponentReplay() }));
   await page.goto("/dev/speech/engineer-replay?gameId=acc&sessionId=91001");
-  const panel = page.getByRole("region", { name: "ACC standings" });
+  const panel = page.getByRole("region", { name: "Standings" });
   const table = panel.getByRole("table");
   await expect(table).toBeVisible();
   const drivers = table.locator("tbody tr").filter({ hasText: /Driver \d+/ });
@@ -102,7 +110,7 @@ for (const selection of ["session", "game"] as const) {
     if (selection === "session") {
       await page.getByRole("combobox", { name: "Session", exact: true }).click();
       await page.getByRole("option").filter({ hasText: "Car 91002" }).click();
-      await expect(page.getByRole("table", { name: "ACC standings" })).toBeVisible();
+      await expect(page.getByRole("table", { name: "Standings" })).toBeVisible();
     } else {
       await page.getByRole("combobox", { name: "Game", exact: true }).click();
       await page.getByRole("option").filter({ hasText: "F1" }).click();
@@ -113,74 +121,48 @@ for (const selection of ["session", "game"] as const) {
     await (await response).finished();
     await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await expect(page.getByText(/old-response/)).toHaveCount(0);
-    if (selection === "session") await expect(page.getByRole("table", { name: "ACC standings" })).toBeVisible();
-    else await expect(page.getByRole("region", { name: "ACC standings" })).toHaveCount(0);
+    if (selection === "session") await expect(page.getByRole("table", { name: "Standings" })).toBeVisible();
+    else await expect(page.getByRole("region", { name: "Standings" })).toHaveCount(0);
   });
 }
 
-test("replay audio reuses context, cancels suspended requests, and stops active nodes on mute and unmount", async ({ page }) => {
+test("replay audio cancels a pending render and stops playing audio on mute and unmount", async ({ page }) => {
   await page.addInitScript(() => {
-    const contexts: TestAudioContext[] = [];
-    const pending: (() => void)[] = [];
-    const probe = {
-      playbackContexts: 0, started: 0, stopped: 0, closed: 0, pending: 0,
-      resume() { for (const resolve of pending.splice(0)) resolve(); },
-      suspend() { for (const context of contexts) if (context.state !== "closed") context.state = "suspended"; },
-    };
-    class TestAudioContext {
-      state = "suspended";
-      currentTime = 0;
-      destination = {};
-      played = false;
-      constructor() { contexts.push(this); }
-      async resume() {
-        probe.pending += 1;
-        await new Promise<void>((resolve) => pending.push(resolve));
-        probe.pending -= 1;
-        this.state = "running";
-      }
-      async close() { this.state = "closed"; if (this.played) probe.closed += 1; }
-      createGain() { return { gain: { value: 1 }, connect() {} }; }
-      createBiquadFilter() { return { frequency: { value: 0 }, connect() {} }; }
-      createDynamicsCompressor() { return { threshold: { value: 0 }, knee: { value: 0 }, ratio: { value: 0 }, attack: { value: 0 }, release: { value: 0 }, connect() {} }; }
-      createWaveShaper() { return { connect() {} }; }
-      async decodeAudioData() { return { duration: 1, getChannelData: () => new Float32Array([0, 0.5, 0]) }; }
-      createBufferSource() {
-        if (!this.played) { this.played = true; probe.playbackContexts += 1; }
-        return {
-          buffer: null, onended: null as (() => void) | null, connect() {},
-          start() { probe.started += 1; },
-          stop() { probe.stopped += 1; this.onended?.(); },
-        };
-      }
+    const probe = { played: 0, paused: 0 };
+    class TestAudio extends EventTarget {
+      volume = 1;
+      async play() { probe.played += 1; }
+      pause() { probe.paused += 1; }
     }
-    Object.defineProperty(window, "AudioContext", { value: TestAudioContext });
+    Object.defineProperty(window, "Audio", { value: TestAudio });
     Object.assign(window, { replayAudioProbe: probe });
   });
-  await routeQwenAudio(page);
+  const probe = () => page.evaluate(() => window.replayAudioProbe);
+  await routePhraseCatalogAndTts(page);
   await page.route("**/api/sessions?*", (route) => route.fulfill({ json: opponentSessions }));
   await page.route("**/api/dev/live-engineer/session-replay?*", (route) => route.fulfill({ json: opponentReplay() }));
+  const renderUrl = "**/api/dev/live-engineer/radio-render";
+  const renderRequested = (text: string) => page.waitForRequest((request) => request.url().endsWith("/radio-render") && request.postDataJSON().text === text);
+  await page.route(renderUrl, () => {}); // Never answered, so each render stays pending until the page cancels it.
   await page.goto("/dev/speech/engineer-replay?gameId=acc&sessionId=91001");
   await expect(page.getByRole("button", { name: "Play segments", exact: true })).toBeVisible();
   for (const kind of ["segments", "full-line"]) {
-    await page.evaluate(() => window.replayAudioProbe.suspend());
+    const requested = renderRequested(`Test ${kind}`);
     await page.getByRole("button", { name: `Play ${kind}`, exact: true }).click();
-    await expect.poll(() => page.evaluate(() => window.replayAudioProbe.pending)).toBe(1);
+    const request = await requested;
+    const cancelled = page.waitForEvent("requestfailed", (failed) => failed === request);
     await page.getByRole("button", { name: /^(Auto audio|Audio muted)$/ }).click();
-    await page.evaluate(() => window.replayAudioProbe.resume());
-    await expect.poll(() => page.evaluate(() => window.replayAudioProbe.pending)).toBe(0);
-    expect(await page.evaluate(() => window.replayAudioProbe.started)).toBe(0);
+    await cancelled;
+    expect(await probe()).toEqual({ played: 0, paused: 0 });
   }
+  await page.unroute(renderUrl);
+  await page.route(renderUrl, (route) => route.fulfill({ body: ttsWav, contentType: "audio/wav" }));
   await page.getByRole("button", { name: "Play segments", exact: true }).click();
-  await expect.poll(() => page.evaluate(() => window.replayAudioProbe.started)).toBe(1);
+  await expect.poll(probe).toEqual({ played: 1, paused: 0 });
   await page.getByRole("button", { name: "Auto audio", exact: true }).click();
-  await expect.poll(() => page.evaluate(() => window.replayAudioProbe.stopped)).toBe(1);
+  await expect.poll(probe).toEqual({ played: 1, paused: 1 });
   await page.getByRole("button", { name: "Play full-line", exact: true }).click();
-  await expect.poll(() => page.evaluate(() => window.replayAudioProbe.started)).toBe(2);
-  expect(await page.evaluate(() => window.replayAudioProbe.playbackContexts)).toBe(1);
+  await expect.poll(probe).toEqual({ played: 2, paused: 1 });
   await page.locator('a[href="/"]:visible').first().click();
-  await expect.poll(() => page.evaluate(() => {
-    const probe = window.replayAudioProbe;
-    return { stopped: probe.stopped, closed: probe.closed };
-  })).toEqual({ stopped: 2, closed: 1 });
+  await expect.poll(probe).toEqual({ played: 2, paused: 2 });
 });

@@ -1,5 +1,7 @@
 export { SettingsProvider } from "./host";
 export { Settings } from "./settings/Settings";
+export { TireThresholdControls } from "./settings/TireThresholdControls";
+export { PitTimeFallbackControls } from "./settings/PitTimeFallbackControls";
 export { OnboardingModal } from "./onboarding/OnboardingModal";
 export { E2EViewer } from "./settings/E2EViewer";
 export { AiModelPicker } from "./settings/AiPickers";

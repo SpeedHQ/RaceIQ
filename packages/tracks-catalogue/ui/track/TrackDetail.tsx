@@ -11,7 +11,7 @@ import type { TrackLap } from "../../contracts/laps";
 import { useTrackSegmentEditor } from "./detail/useTrackSegmentEditor";
 import { TrackInfoPanel } from "./TrackInfoPanel";
 import { parseTrackOutline } from "./outline-state";
-import type { TrackInfo, TrackSectors, TrackSegment } from "../../contracts/types";
+import type { TrackInfo, TrackSectors, TrackSegment } from "@raceiq/shared/racing/tracks/track-info";
 
 /**
  * TrackDetail — Full-size track view with segment overlay and stats sidebar.
@@ -22,6 +22,8 @@ export function TrackDetail({
   onBack,
   tab,
   onTabChange,
+  layouts,
+  onLayoutChange,
 }: {
   track: TrackInfo;
   onBack: () => void;
@@ -29,8 +31,11 @@ export function TrackDetail({
   tab: string;
   /** Navigate to another tab's route. */
   onTabChange: (tab: string) => void;
+  /** Every layout of this venue, including the open one. */
+  layouts: TrackInfo[];
+  onLayoutChange: (trackId: string) => void;
 }) {
-  const { AccTrackGuide, AccTrackSetups, F125TrackGuide, F125SetupsWithGuide, Button, Tabs, TabsList, TabsTrigger, queryKeys, drawTrack, m, useGameId, operations, isDevelopment } = useTracksCatalogueHost();
+  const { AccTrackGuide, AccTrackSetups, F125TrackGuide, F125SetupsWithGuide, Button, SearchSelect, Tabs, TabsList, TabsTrigger, queryKeys, drawTrack, m, useGameId, operations, isDevelopment } = useTracksCatalogueHost();
   const gameId = useGameId();
   const gid = gameId ?? undefined;
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -171,8 +176,8 @@ export function TrackDetail({
     // While editing, every turn of a complex gets its own label so the row
     // being edited is identifiable on the map; otherwise the complex is
     // labelled once under its group name.
-    drawTrack(canvasRef.current, outline, true, { sectors: showSectors ? null : displaySectors, zoom, pan, sectorOverride, perSegmentLabels: editing, highlightedSegments: previewSegment, highlightedSector: previewSector, pitLines, racingLine });
-  }, [outline, pitLines, displaySectors, zoom, pan, editingSectors, editS1, editS2, mapDisplayMode, sectorBounds, activeTab, editing, hoveredSegments, hoveredSector, racingLine]);
+    drawTrack(canvasRef.current, outline, true, { sectors: showSectors ? null : displaySectors, zoom, pan, sectorOverride, perSegmentLabels: editing, highlightedSegments: previewSegment, highlightedSector: previewSector, pitLines, racingLine, edges: racingLine ? boundaries : null });
+  }, [outline, pitLines, displaySectors, zoom, pan, editingSectors, editS1, editS2, mapDisplayMode, sectorBounds, activeTab, editing, hoveredSegments, hoveredSector, racingLine, boundaries]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -233,6 +238,15 @@ export function TrackDetail({
             </div>
           </div>
         </div>
+        {layouts.length > 1 && (
+          <SearchSelect
+            value={track.id}
+            onChange={onLayoutChange}
+            options={layouts.map((layout) => ({ value: layout.id, label: layout.variant || layout.name }))}
+            ariaLabel={m.track_layout_label()}
+            className="w-full @3xl/workspace:w-56"
+          />
+        )}
         {/* View mode tabs */}
         <Tabs value={activeTab} onValueChange={onTabChange}>
           <TabsList>
@@ -309,6 +323,7 @@ export function TrackDetail({
                 : `flex shrink-0 flex-col gap-3 @3xl/workspace:flex-row ${isF125 ? "@3xl/workspace:h-[min(160px,35%)]" : "@3xl/workspace:h-[min(320px,45%)]"}`}>
                 <TrackCanvasPanel
                   track={track}
+                  gameId={gameId}
                   outline={outline}
                   canvasRef={canvasRef}
                   dragging={dragging}

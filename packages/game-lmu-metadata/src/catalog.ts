@@ -148,10 +148,10 @@ for (const track of lmuTrackCatalog) {
   addAlias(tracksByDisplayName, track.name, track);
 }
 
-function resolveTrackTier(
+function resolveTrackCandidates(
   index: Map<string, Set<LMUTrackCatalogEntry>>,
   trackIds: readonly string[],
-): LMUTrackCatalogEntry | null | undefined {
+): Set<LMUTrackCatalogEntry> | undefined {
   const populated = trackIds
     .map((trackId) => index.get(key(trackId)))
     .filter((matches): matches is Set<LMUTrackCatalogEntry> => matches !== undefined);
@@ -162,7 +162,27 @@ function resolveTrackTier(
       if (!matches.has(candidate)) candidates.delete(candidate);
     }
   }
+  return candidates;
+}
+
+function resolveTrackTier(
+  index: Map<string, Set<LMUTrackCatalogEntry>>,
+  trackIds: readonly string[],
+): LMUTrackCatalogEntry | null | undefined {
+  const candidates = resolveTrackCandidates(index, trackIds);
+  if (candidates === undefined) return undefined;
   return candidates.size === 1 ? candidates.values().next().value : null;
+}
+
+// Display names shared only by a circuit's equivalent layouts (Spa ELMS/WEC) resolve to the WEC layout.
+function resolveEquivalentDisplayTrack(trackIds: readonly string[]): LMUTrackCatalogEntry | undefined {
+  const candidates = resolveTrackCandidates(tracksByDisplayName, trackIds);
+  if (!candidates || candidates.size === 0) return undefined;
+  const list = [...candidates];
+  const first = list[0]!;
+  const circuit = first.commonTrackName;
+  if (circuit === undefined || !list.every((candidate) => candidate.commonTrackName === circuit)) return undefined;
+  return list.find((candidate) => /wec$/i.test(candidate.id)) ?? first;
 }
 
 export function getLMUCar(id: string): LMUCarCatalogEntry | undefined {
@@ -191,11 +211,11 @@ export function resolveLMUCar(
 export function resolveLMUTrack(
   ...trackIds: string[]
 ): LMUTrackCatalogEntry | undefined {
-  for (const index of [tracksByExactId, tracksByDisplayName]) {
-    const resolved = resolveTrackTier(index, trackIds);
-    if (resolved !== undefined) return resolved ?? undefined;
-  }
-  return undefined;
+  const exact = resolveTrackTier(tracksByExactId, trackIds);
+  if (exact !== undefined) return exact ?? undefined;
+  const display = resolveTrackTier(tracksByDisplayName, trackIds);
+  if (display) return display;
+  return resolveEquivalentDisplayTrack(trackIds);
 }
 const tracksByAssetName = new Map(
   lmuTrackCatalog.map((track) => [track.boundariesSvg.split("/").pop()!, track]),

@@ -38,6 +38,7 @@ import { createUIMessageStreamResponse } from "ai";
 import { sessionAgentForFocus } from "../ai/agents";
 import { DEFAULT_EXPERIMENT_FOCUS, type ExperimentFocus } from "@raceiq/shared/racing/experiments/focus";
 import { buildSetupEngineerSystemPrompt } from "../mastra/agents/setup-engineer";
+import { NO_SETUP_CONTEXT_KEY } from "@raceiq/assistant/mastra/agents/setup-engineer";
 import { RequestContext } from "@mastra/core/request-context";
 import { configureAiProviderEnvironment } from "@raceiq/assistant/ai/openai-compatible-provider";
 import { setupEngineerTurnWorkflow } from "../mastra/workflows/setup-engineer-turn";
@@ -57,6 +58,7 @@ const LiveAnalysisSchema = z.object({
 
 const TuneChatBodySchema = z.object({
   messages: z.array(z.any()),
+  voice: z.boolean().optional(),
   headVersionId: z.number().int().positive().nullable(),
   // Compact text summary of whatever lap review the driver currently has open
   // in the Review Laps dashboard. It is explicitly supplementary to branch
@@ -139,7 +141,7 @@ export const tuneChatRoutes = new Hono()
     zValidator("json", TuneChatBodySchema),
     async (c) => {
       const { id } = c.req.valid("param");
-      const { messages, extendedContext, headVersionId } = c.req.valid("json");
+      const { messages, extendedContext, headVersionId, voice } = c.req.valid("json");
 
       // Hard gate before branch resolution, message persistence, run admission,
       // or streaming. The stored chat model is read with no default: an
@@ -261,6 +263,7 @@ export const tuneChatRoutes = new Hono()
       reqCtx.set("sessionId", id);
       reqCtx.set(EXPERIMENT_CHAT_BRANCH_CONTEXT_KEY, branch);
       bindLapScope(reqCtx, branch.lapIds, gameId);
+      reqCtx.set(NO_SETUP_CONTEXT_KEY, !branch.setupContext.ok);
       if (focus === "driver") bindCornerCoaching(reqCtx, { branchLaps: branch.laps });
       let gatheredContext: string;
       try {
@@ -332,7 +335,7 @@ Only these IDs are current evidence. Empty/undriven branches have no attached ev
         ...chatMemoryOptions(threadId),
         requestContext: reqCtx,
         abortSignal: run.abortController.signal,
-        ...buildChatStreamOptions(chatProvider, chatModelLabel, settings),
+        ...buildChatStreamOptions(chatProvider, chatModelLabel, settings, voice),
       });
 
         startDetachedAgentTurn(run, {

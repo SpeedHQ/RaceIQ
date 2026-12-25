@@ -28,7 +28,6 @@ type HostComponentKey =
   | "TooltipTrigger"
   | "TooltipContent"
   | "DropdownMenu"
-  | "PanelSectionHeader"
   | "AiModelPicker";
 
 // Stable module-level components that render the host-supplied implementation.
@@ -66,7 +65,6 @@ export const TooltipProvider = bind("TooltipProvider");
 export const TooltipTrigger = bind("TooltipTrigger");
 export const TooltipContent = bind("TooltipContent");
 export const DropdownMenu = bind("DropdownMenu");
-export const PanelSectionHeader = bind("PanelSectionHeader");
 export const AiModelPicker = bind("AiModelPicker");
 
 export function useSettings() {
