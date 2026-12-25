@@ -42,8 +42,8 @@
 - Race Engineer in iRacing now tells you when the cars ahead and behind are closing or pulling away, and how their pace compares with yours.
 - iRacing laps now use the fuel limit set by the session, and AI analysis reports your real incident count.
 - Assetto Corsa EVO free-roam laps are now compared with the racing line for the route you drove.
-- RaceIQ uses less CPU while you race: in our tests, processing live telemetry took about a third of the CPU time or less in Le Mans Ultimate, and at least 20% less in F1 25.
-- RaceIQ uses less CPU while idle with a large session library: a repeated background check ran about 17 times faster with 4,000 sessions.
+- RaceIQ uses less CPU while you race: in our tests, processing live telemetry took about a fifth of the CPU time in Le Mans Ultimate and half in F1 25 compared with v0.29.0.
+- RaceIQ uses less CPU while idle with a large session library: a repeated background check ran more than 20 times faster with 4,000 sessions.
 - New Assetto Corsa Competizione recordings take less disk space: about 60% less in our test.
 - Starting to record no longer waits for an older recording to finish being split into laps.
 
