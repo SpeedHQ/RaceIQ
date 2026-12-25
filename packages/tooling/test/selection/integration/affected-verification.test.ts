@@ -299,6 +299,7 @@ describe("affected verification selector", () => {
         "apps/e2e/tests/tunes/fm23.spec.ts",
         "apps/e2e/ui-screenshots/responsive.spec.ts",
         "packages/tooling/i18n/check-message-keys.ts",
+        "packages/shared/racing/tracks/track-info.ts",
         "apps/desktop/src-tauri/Cargo.toml",
         "apps/client/.storybook/main.ts",
         "apps/e2e/tests/setup/seeded-startup.spec.ts",
@@ -335,13 +336,17 @@ describe("affected verification selector", () => {
 
     afterAll(() => rmSync(fixture, { recursive: true, force: true }));
 
-    scenario("feature UI change selects its owner and consumers, not peers", () => {
+    scenario("feature UI change selects its owner, and a shared contract change its consumers", () => {
       const feature = select("packages/tracks-catalogue/ui/track/TrackCard.tsx");
       assertAffected(feature);
       expect(projects(feature).has("tracks-catalogue")).toBe(true);
-      expect(projects(feature).has("setups")).toBe(true);
+      expect(projects(feature).has("setups")).toBe(false);
       expect(projects(feature).has("sessions-page")).toBe(false);
       expect(projects(feature).has("cars-catalogue")).toBe(false);
+      const contract = select("packages/shared/racing/tracks/track-info.ts");
+      assertAffected(contract);
+      expect(projects(contract).has("tracks-catalogue")).toBe(true);
+      expect(projects(contract).has("setups")).toBe(true);
     });
 
     scenario("docs and policy notes run only the test check", () => {
