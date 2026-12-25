@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSettings } from "../bindings";
-import { LiveTtsAudioPlayer } from "../audio/live-tts-player";
-import { useLiveEngineerHost } from "../host";
 import { useLiveEngineerDevHost } from "./host";
 
 export interface DevSpeechTextCatalog {
@@ -31,55 +29,65 @@ export function createDevSpeechTextResolver(catalog: DevSpeechTextCatalog | null
   };
 }
 
-/** Synthesizes text through the host Pocket TTS and plays it through the radio chain. */
+async function playWav(wav: Blob, volume: number, signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted();
+  const url = URL.createObjectURL(wav);
+  const audio = new Audio(url);
+  audio.volume = volume;
+  const ended = new Promise<void>((resolve, reject) => {
+    audio.addEventListener("ended", () => resolve());
+    audio.addEventListener("error", () => reject(new Error("Rendered audio could not be decoded")));
+    signal.addEventListener("abort", () => {
+      audio.pause();
+      reject(signal.reason);
+    });
+  });
+  try {
+    await Promise.all([audio.play(), ended]);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** Plays text as the backend renders it for the radio. */
 export function useDevLiveTtsPlayer(radioStatic: boolean) {
-  const { tts } = useLiveEngineerHost();
+  const { authenticatedFetch } = useLiveEngineerDevHost();
   const { displaySettings } = useSettings();
   const [playing, setPlaying] = useState<string | null>(null);
-  const playerRef = useRef<LiveTtsAudioPlayer | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const requestRef = useRef(0);
 
   const stop = () => {
-    requestRef.current += 1;
     abortRef.current?.abort();
     abortRef.current = null;
-    playerRef.current?.stop();
     setPlaying(null);
   };
 
   const speak = async (id: string, text: string): Promise<string | null> => {
     stop();
-    const request = requestRef.current;
-    const current = () => request === requestRef.current;
     const abort = new AbortController();
     abortRef.current = abort;
     setPlaying(id);
     try {
-      const player = playerRef.current ??= new LiveTtsAudioPlayer();
-      player.setVolume(displaySettings.radioVolume);
-      await player.unlock();
-      const buffer = await player.decode(await tts.synthesize(text, abort.signal));
-      if (!current()) return null;
-      const radio = radioStatic && displaySettings.radioStaticEnabled;
-      await player.play(buffer, { keyup: radio, release: radio });
+      const response = await authenticatedFetch("/api/dev/live-engineer/radio-render", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text, radioStatic: radioStatic && displaySettings.radioStaticEnabled }),
+        signal: abort.signal,
+      });
+      if (!response.ok) throw new Error(`Pocket TTS synthesis failed (${response.status})`);
+      await playWav(await response.blob(), displaySettings.radioVolume, abort.signal);
       return null;
     } catch (error) {
-      return current() ? (error instanceof Error ? error.message : String(error)) : null;
+      if (abort.signal.aborted) return null;
+      return error instanceof Error ? error.message : String(error);
     } finally {
-      if (current()) setPlaying(null);
+      if (abortRef.current === abort) setPlaying(null);
     }
   };
 
-  const unlock = async () => { await (playerRef.current ??= new LiveTtsAudioPlayer()).unlock(); };
+  useEffect(() => () => abortRef.current?.abort(), []);
 
-  useEffect(() => () => {
-    abortRef.current?.abort();
-    playerRef.current?.dispose();
-    playerRef.current = null;
-  }, []);
-
-  return { playing, speak, stop, unlock };
+  return { playing, speak, stop };
 }
 
 /** Loads the phrase catalog the dev pages list and speak. */

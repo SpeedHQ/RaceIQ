@@ -40,7 +40,7 @@ const voice: AssistantUiHost["voice"] = {
   synthesize: (text, signal) => client.api["live-engineer"].tts.stream.$post({ json: { text } }, { init: { signal } }),
   workletUrl: voiceWorkletUrl,
   createPlayer: () => new StreamingSpeechPlayer(),
-  useCalloutActive: () => useLiveEngineerStore((state) => state.playback === "playing" || state.testLinePlaying || !!state.voiceCurrent?.chained),
+  useCalloutActive: () => useLiveEngineerStore((state) => state.speaking),
   useRouteKey: () => useRouterState({ select: (state) => state.location.pathname }),
 };
 

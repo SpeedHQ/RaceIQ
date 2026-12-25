@@ -77,8 +77,6 @@ export type LiveEngineerTtsStatus =
 
 export interface LiveEngineerTtsApi {
   status(): Promise<LiveEngineerTtsStatus>;
-  /** Resolves with an encoded WAV; rejects on any non-200 or when `signal` aborts. */
-  synthesize(text: string, signal: AbortSignal): Promise<ArrayBuffer>;
 }
 
 export interface LiveEngineerVoice {
@@ -115,8 +113,10 @@ export interface LiveEngineerHost {
   engine: LiveEngineerEngineApi;
   tts: LiveEngineerTtsApi;
   voices: LiveEngineerVoicesApi;
-  /** Asks the server to broadcast the radio-check line to every playback surface at this volume (0..1). */
+  /** Asks the server to play the radio-check line at this volume (0..1) on the client that plays radio audio. */
   testRadioVolume(volume: number): Promise<void>;
+  /** WebSocket URL of the backend's radio audio endpoint, without a query. */
+  radioAudioUrl(): string;
   Button: ComponentType<LiveEngineerButtonProps>;
   Input: ComponentType<ComponentProps<"input">>;
   SearchSelect: ComponentType<LiveEngineerSearchSelectProps>;

@@ -34,10 +34,19 @@ export interface LiveEngineerTtsEngineOptions {
   buildCommand?: (executable: string, args: string[]) => string[];
 }
 
+/** Follows the lines the engine synthesizes before they are needed. */
+export interface PrewarmedSpeechListener {
+  ready(text: string, wav: ArrayBuffer): void;
+  /** The voice, language or engine changed, so earlier lines no longer apply. */
+  cleared(): void;
+}
+
 export interface LiveEngineerTtsEngine {
+  /** Reports the lines that are ready now, then every change. Listeners must not modify the audio. */
+  subscribePrewarmed(listener: PrewarmedSpeechListener): () => void;
   status(): LiveEngineerTtsStatus;
   warm(): LiveEngineerTtsStatus;
-  synthesize(text: string): Promise<LiveEngineerTtsSynthesis>;
+  synthesize(text: string, signal?: AbortSignal): Promise<LiveEngineerTtsSynthesis>;
   synthesizeStream(text: string, signal: AbortSignal): Promise<LiveEngineerTtsStream>;
   stop(): void;
 }
@@ -106,6 +115,7 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
   let pinnedPhrases = new Set<string>();
   const synthesized = new Map<string, ArrayBuffer>();
   const pinned = new Map<string, ArrayBuffer>();
+  const prewarmedListeners = new Set<PrewarmedSpeechListener>();
 
   async function probe(port: number, signal: AbortSignal): Promise<boolean> {
     try {
@@ -220,6 +230,7 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
       failure = null;
       synthesized.clear();
       pinned.clear();
+      for (const listener of prewarmedListeners) listener.cleared();
       pinnedPhrases = new Set(urgentPhrases(language));
     }
     return { configured, voice, language };
@@ -271,7 +282,9 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
   function remember(text: string, mode: Mode, wav: ArrayBuffer): void {
     if (lastConfigKey !== configKey(mode)) return;
     if (pinnedPhrases.has(text)) {
-      pinned.set(text, wav.slice(0));
+      const kept = wav.slice(0);
+      pinned.set(text, kept);
+      for (const listener of prewarmedListeners) listener.ready(text, kept);
       return;
     }
     synthesized.set(text, wav.slice(0));
@@ -299,6 +312,11 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
   }
 
   const engine: LiveEngineerTtsEngine = {
+    subscribePrewarmed(listener) {
+      prewarmedListeners.add(listener);
+      for (const [text, wav] of pinned) listener.ready(text, wav);
+      return () => { prewarmedListeners.delete(listener); };
+    },
     status() {
       reconcile();
       return session || starting || failure ? currentStatus() : { state: "starting" };
@@ -308,7 +326,7 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
       if (!session && !starting && (!failure || failure.reason === "executable-missing")) begin(mode.configured, mode.voice, mode.language);
       return currentStatus();
     },
-    async synthesize(text) {
+    async synthesize(text, signal) {
       const mode = reconcile();
       const pinnedHit = pinned.get(text);
       if (pinnedHit) return { ok: true, wav: pinnedHit.slice(0) };
@@ -322,7 +340,7 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
       chat?.abort();
       yieldPrewarm();
       try {
-        return await render(text, mode);
+        return await render(text, mode, signal);
       } finally {
         callouts--;
         wakeWhenIdle();

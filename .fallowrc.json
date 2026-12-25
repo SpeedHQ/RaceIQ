@@ -13,6 +13,8 @@
     "apps/backend/test/support/lmu-live-entry.ts",
     // Started by path from a compiled executable and from the live worker test.
     "apps/backend/src/live-worker/entry.ts",
+    "apps/backend/src/radio-worker/entry.ts",
+    "apps/backend/test/radio-worker/fixtures/{arrival-client,tone-pocket-tts}.ts",
     "apps/backend/test/runtime/fixtures/live-worker-{client,replay-entry}.ts",
     "apps/backend/test/support/convert-lmu-fixture.ts",
     // Run directly with `bun apps/backend/scripts/tmp-*.ts` while debugging live telemetry.

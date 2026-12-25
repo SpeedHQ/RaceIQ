@@ -22,7 +22,6 @@ apps/client/test/lap-overview.test.ts
 apps/client/test/lap-playback-timing.test.ts
 apps/client/test/lap-sector-best.test.ts
 apps/client/test/line-resources.test.ts
-apps/client/test/live-engineer-websocket-queue.test.ts
 apps/client/test/live-track-drawing.test.ts
 apps/client/test/live-track-sample.test.ts
 apps/client/test/lmu-rpc-identity.test.ts
