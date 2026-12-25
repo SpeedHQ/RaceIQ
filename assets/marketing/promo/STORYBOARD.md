@@ -33,7 +33,7 @@ A tour of what the app can do. The opener asks where the lap time went. The film
 | 6 | 0:30.60–0:34.68 | Track detail | Track map fills the frame | Slow slide across the map | Know every corner of the track. | Hard cut |
 | 7 | 0:34.68–0:38.76 | Driver profile | Style radar fills 70% of the height, scores readable | Locked, finished radar holds | Know your driving style. | Hard cut on the drop, cars at full speed |
 | 8 | 0:38.76–0:48.96 | Lap compare | DROP. Two real laps, orange and blue, through one corner. Speed and throttle tags first (5 s), then the tape along the centre line (5 s) | 10 m away and 5 m up, one move back to 28 m and 16 m. Last 2 s nearly still | Compare two laps. Find the time. / 0.4 seconds, lost in this corner. | Music empties, a voice asks about the gap |
-| 9 | 0:48.96–0:59.16 | AI coach, by voice | Driver asks aloud, big waveform. App answers aloud, two lines, large. Cursor clicks the corner link T6 | App at 2x, no car, slow push that ends on the link | Ask your AI coach out loud. / It answers. Click the corner to see it. | The click cuts to that corner |
+| 9 | 0:48.96–0:59.16 | AI coach, by voice | Driver asks aloud, big waveform. App answers aloud, two lines, large. Cursor clicks the corner link T6 | Close on the chat for question and answer. The click pulls out to the replay, which jumps to that corner from 44 m up | Ask your AI coach out loud. / Your AI coach answers out loud. / Click a corner. See it on track. | The click cuts to that corner |
 | 10 | 0:59.16–1:05.28 | Optimal line | The corner the link named. Target line on the road with braking and throttle markers | From 7 m behind and 2.5 m up, sinking to 4 m and 1 m | Drive the target line. | Hard cut |
 | 11a | 1:05.28–1:09.36 | Setup: suggestion | One AI suggestion in the app, driver applies it | App at 2x | AI suggests one setup change. | The number becomes the drawing |
 | 11b | 1:09.36–1:13.44 | Setup: first change | Drawing. Front anti-roll bar 11 to 9, front tires bite | Pushing in to the front wheel | Softer front bar. More front grip. | Hard cut |
@@ -44,7 +44,7 @@ A tour of what the app can do. The opener asks where the lap time went. The film
 | 14 | 1:32.82–1:36.90 | Progress | Lap times falling, cursor lands on the consistency chart | Slides along the falling line | See your pace improve. | Hard cut |
 | 15 | 1:36.90–1:40.98 | Cars | Car photo fills the frame, list beside it | Sideways | Your history with each car. | Hard cut |
 | 16 | 1:40.98–1:45.06 | Home and sims | Starts tight on the row of sim logos, pulls back to the whole home page | Pull back | All your racing in one place. | Hard cut to a red wall |
-| 17 | 1:45.06–1:54.24 | Pedal walls | A different circuit. Starts low beside a pedal wall and ends with the whole circuit standing in colour, seen from 45 degrees | One orbit that zooms out, aimed at the centre of the circuit throughout. Never reverses | Throttle in green. Brakes in red. | Circuit line sweeps into the logo |
+| 17 | 1:45.06–1:54.24 | Pedal walls | A different circuit. Starts behind the F1 car beside the pedal walls and ends with the whole circuit standing in colour, seen from 45 degrees | Behind the F1 car, then one pull-out that rotates one way and settles on the centre of the circuit. Never reverses | Throttle in green. Brakes in red. | Circuit line sweeps into the logo |
 | 18 | 1:54.24–1:59.34 | End | Logo, address, platform icons | Still | The complete sim racing companion. / Free. Open source. No account. / Download at getraceiq.com |  |
 
 ### Decided in review

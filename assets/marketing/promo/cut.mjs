@@ -21,7 +21,7 @@ const shots = [
 ["trk", "track96", 30.6, 34.68, 0.2, 1, [[30.6, 0.17, 0.42, 1.9], [34.68, 0.22, 0.56, 2.0, "sine.inOut"]], 0, 540],
 ["d1", "drv80", 34.68, 38.76, 0.2, 1, [[34.68, 0.5, 0.6, 1.45], [38.76, 0.5, 0.6, 1.52, "sine.out"]], 0, 540],
 ["gp", "gap", 38.76, 48.96, 0.1333, 1, [[38.76, 0.5, 0.5, 1], [48.96, 0.5, 0.5, 1]], 0, 540],
-["voice", "voice96", 48.96, 59.16, 0, 1, [[48.96, 0.84, 0.8, 2.4], [51.6, 0.84, 0.8, 2.45], [52.5, 0.84, 0.3, 2.45, "power2.inOut"], [59.16, 0.84, 0.3, 2.6]], 0, 540],
+["voice", "voice96", 48.96, 59.16, 0, 1, [[48.96, 0.84, 0.8, 2.4], [51.6, 0.84, 0.8, 2.45], [52.5, 0.84, 0.3, 2.45, "power2.inOut"], [54.5, 0.84, 0.3, 2.5], [55.4, 0.36, 0.47, 1.4, "power2.inOut"], [59.16, 0.35, 0.47, 1.46]], 0, 540],
 ["ol", "ol", 59.16, 65.28, 0.2, 1, [[59.16, 0.41, 0.42, 1.22], [65.28, 0.41, 0.42, 1.22]], 0, 540],
 ["xa", "apply1", 65.28, 69.36, 1.0, 1, [[65.28, 0.86, 0.42, 2.4], [69.36, 0.86, 0.5, 2.4, "sine.inOut"]], 0, 540],
 ["xb", "apply2", 73.44, 77.52, 0.1, 1, [[73.44, 0.35, 0.35, 1.5], [74.2, 0.35, 0.35, 1.5], [75.2, 0.29, 0.66, 1.9, "power2.inOut"], [77.52, 0.29, 0.66, 1.95]], 0, 540],
@@ -51,7 +51,7 @@ export const ART_PACE = { "art-sig": 1.125, "art-change": 0.75, "art-wing": 0.37
 export const CAPTIONS = [
   ["RaceIQ. <em>Sim racing telemetry.</em>", 4.25, 6.5, "b"], ["Your lap, reconstructed.", 6.65, 9.1, "b"], ["The numbers behind the slide.", 9.35, 11.7, "b"], ["Click a mistake. <em>See it happen.</em>", 18.5, 22.3, "b"],
   ["Watch the suspension work.", 22.6, 26.4, "b"], ["Check any moment of any session.", 26.7, 30.45, "b"], ["Know every corner of the track.", 30.75, 34.5, "b"], ["Know your driving style.", 34.85, 38.6, "t"],
-  ["Compare two laps. <em>Find the time.</em>", 39.0, 43.7, "b"], ["0.4 seconds, <em>lost in this corner.</em>", 44.0, 48.8, "b"], ["Ask your AI coach out loud.", 49.1, 52.0, "t"], ["It answers. <em>Click the corner to see it.</em>", 52.6, 59.0, "b"],
+  ["Compare two laps. <em>Find the time.</em>", 39.0, 43.7, "b"], ["0.4 seconds, <em>lost in this corner.</em>", 44.0, 48.8, "b"], ["Ask your AI coach out loud.", 49.1, 52.0, "t"], ["Your AI coach answers out loud.", 52.6, 54.6, "b"], ["Click a corner. <em>See it on track.</em>", 55.0, 59, "b"],
   ["Drive the target line.", 59.4, 65.1, "b"], ["AI suggests one setup change.", 65.5, 69.2, "t"], ["Softer front bar. <em>More front grip.</em>", 69.6, 73.3, "b"], ["Compare laps before and after.", 73.65, 77.4, "t"], ["Next: less wing, <em>less drag.</em>", 77.7, 81.45, "b"],
   ["Overlays while you race.", 82.1, 85.5, "c"], ["See your pace improve.", 93.0, 96.75, "b"], ["Your history with each car.", 97.1, 100.85, "b"], ["All your racing in one place.", 101.2, 104.9, "b"], ["Throttle in <em class=\"go\">green</em>. Brakes in <em class=\"stop\">red</em>.", 105.4, 112.6, "b"],
 ].map(([text, a, b, place]) => [text, round(a * R), round(b * R), place]);

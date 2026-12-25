@@ -441,13 +441,12 @@ function buildChange(tl,t0){
     const aim=view([mix(0,1.3,zoom),mix(0,-.62,zoom),mix(.55,.36,zoom)]),ox=mix(1270,1300,zoom)-aim[0],oy=mix(430,440,zoom)-aim[1],at=q=>{const v=view(q);return[v[0]+ox,v[1]+oy]};
     const dimmed=mix(1,.8,zoom);shapes.forEach(s=>set(s.e,{d:line(s.pts.map(at)),opacity:s.o*(s.e.getAttribute("class")==="far"?.42:.92)*dimmed}));
     const k1=p(t,B-.2,B+.02,"power3.inOut"),k2=p(t,B*2-.2,B*2+.02,"power3.inOut"),soft=(k1+k2)/2,kick=hit(t,B,.45)+hit(t,B*2,.45);
-    const twist=mix(.012,.1,soft)*Math.sin(t*Math.PI*2/(B*2)+.6),bow=mix(.004,.05,soft)*Math.cos(t*Math.PI*2/(B*2)+.6);
-    const bar=curve([[1.36,-.8,.34+twist],[1.52,-.73,.37+twist*.8],[1.68,-.6,.4+twist*.3],[1.7,-.3,.4+bow*.7],[1.7,0,.4+bow],[1.7,.3,.4+bow*.7],[1.68,.6,.4-twist*.3],[1.52,.73,.37-twist*.8],[1.36,.8,.34-twist]]),bd=line(bar.map(at));
+    const bar=curve([[1.36,-.8,.34],[1.52,-.73,.37],[1.68,-.6,.4],[1.7,-.3,.4],[1.7,0,.4],[1.7,.3,.4],[1.68,.6,.4],[1.52,.73,.37],[1.36,.8,.34]]),bd=line(bar.map(at));
     const thick=mix(1,1.45,zoom);arb.forEach((e,i)=>set(e,{d:bd,"stroke-width":[46,mix(17,11,soft),mix(5,3.5,soft)][i]*thick,opacity:[.2+.25*Math.min(1,kick),1,.95][i]}));
     joints.forEach((e,i)=>{const q=at(bar[i?bar.length-1:0]);set(e,{cx:q[0],cy:q[1],r:8*thick})});
-    const grow=p(t,B*2.6,B*4.6,"power2.out"),breathe=Math.sin(t*Math.PI*2/B);
+    const grow=p(t,B*2.6,B*4.6,"power2.out");
     patchArt.forEach(({s,fills,grips})=>{
-      const size=mix(.07,.2,grow)*(1+.04*breathe*grow),y=.82*s,o=(s<0?1:.55);
+      const size=mix(.07,.2,grow),y=.82*s,o=(s<0?1:.55);
       fills.forEach(f=>set(f.e,{d:line(Array.from({length:41},(_,i)=>{const w=i*Math.PI/20;return at([FX+Math.cos(w)*size*f.k*1.15,y+Math.sin(w)*size*f.k*.85,0])}))+"Z",opacity:f.o*o*mix(.6,1,grow)}));
       grips.forEach((e,i)=>{const w=(i+.5)*Math.PI/9,flow=(t*1.25+(i%3)/3)%1,a=size*mix(1.2,2.4,flow),b=a+size*1.05*grow,on=grow*Math.sin(flow*Math.PI);
         set(e,{d:line([a,b].map(r=>at([FX+Math.cos(w)*r*1.15,y+Math.sin(w)*r*.85,0]))),opacity:on*o})});
