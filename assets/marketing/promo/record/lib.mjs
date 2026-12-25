@@ -28,18 +28,26 @@ export async function sceneryLoaded(p, u) {
 // `hold` zooms like a TV camera so that many metres stay in view. Scripted camera, added to the scene code only while filming. A key is { t, p, a, fp, fa, fov, roll }: position and aim as
 // [right, up, forward] metres from the car. "w" pins that point to where the car was on the first frame, "c" rides along, "b" is bolted to the body and tilts with it, "m" is halfway between two cars.
 const camApply = `;globalThis.__camApply = (rt, side) => {
-  const C = self.__cam, g = rt.groups[C.side ?? 0].position, yaw = side.yaw, live = { x: g.x, y: g.y, z: g.z, yaw };
-  if (rt.__camId !== C.id) { rt.__camId = C.id; rt.__anchor = live; }
+  const C = self.__cam, g = rt.groups[C.side ?? 0].position, fresh = rt.__camId !== C.id;
+  const turn = fresh ? 0 : Math.atan2(Math.sin(side.yaw - rt.__yaw), Math.cos(side.yaw - rt.__yaw)), blend = 1 - Math.exp(-Math.max(0, C.u - (rt.__camU ?? 0)) * (C.span ?? 3) / 0.18);
+  const yaw = rt.__yaw = fresh ? side.yaw : rt.__yaw + turn * blend, live = { x: g.x, y: g.y, z: g.z, yaw }; rt.__camU = C.u;
+  if (fresh) { rt.__camId = C.id; rt.__anchor = live; }
   const up = rt.camera.up.clone().set(0, 1, 0).applyQuaternion(rt.groups[C.side ?? 0].quaternion);
   const at = (o, v, body) => { const s = Math.sin(o.yaw), c = Math.cos(o.yaw);
     if (body) { const f = up.clone().set(s, 0, c); f.addScaledVector(up, -f.dot(up)).normalize(); const r = f.clone().cross(up); return [0, 1, 2].map(i => [o.x, o.y, o.z][i] + r.getComponent(i) * v[0] + up.getComponent(i) * v[1] + f.getComponent(i) * v[2]); } return [o.x + s * v[2] - c * v[0], o.y + v[1], o.z + c * v[2] + s * v[0]]; };
-  const K = C.keys, i = Math.max(0, Math.min(K.length - 2, K.findIndex(k => k.t > C.u) - 1 < -1 ? K.length - 2 : K.findIndex(k => k.t > C.u) - 1)), A = K[i], B = K[i + 1] ?? A;
-  let f = B === A ? 0 : Math.max(0, Math.min(1, (C.u - A.t) / (B.t - A.t))); if (B.e !== "l") f = f * f * (3 - 2 * f);
-  const mix = (a, b) => a + (b - a) * f, pt = (k, q, m) => at((k[m] ?? "c") === "w" ? rt.__anchor : k[m] === "m" ? middle : live, k[q], (k[m] ?? "c") === "b");
-  const h = rt.groups[1].position, middle = { x: (g.x + h.x) / 2, y: (g.y + h.y) / 2, z: (g.z + h.z) / 2, yaw };
-  const pos = pt(A, "p", "fp").map((v, j) => mix(v, pt(B, "p", "fp")[j])), aim = pt(A, "a", "fa").map((v, j) => mix(v, pt(B, "a", "fa")[j]));
+  const K = C.keys, h = rt.groups[1].position, middle = { x: (g.x + h.x) / 2, y: (g.y + h.y) / 2, z: (g.z + h.z) / 2, yaw };
+  const pt = (k, q, m) => at((k[m] ?? "c") === "w" ? rt.__anchor : k[m] === "m" ? middle : live, k[q], (k[m] ?? "c") === "b");
+  const curve = y => {
+    if (K.length < 2) return y[0];
+    const w = K.slice(1).map((k, i) => k.t - K[i].t), d = w.map((q, i) => (y[i + 1] - y[i]) / q), m = K.map((_, i) => i === 0 ? d[0] : i === K.length - 1 ? d.at(-1) : d[i - 1] * d[i] <= 0 ? 0 : 3 * (w[i - 1] + w[i]) / ((2 * w[i] + w[i - 1]) / d[i - 1] + (w[i] + 2 * w[i - 1]) / d[i]));
+    let i = K.findIndex(k => k.t > C.u) - 1; if (i < 0) i = K.length - 2;
+    const u = Math.max(0, Math.min(1, (C.u - K[i].t) / w[i])), v = u * u, c = v * u;
+    return (2 * c - 3 * v + 1) * y[i] + (c - 2 * v + u) * w[i] * m[i] + (3 * v - 2 * c) * y[i + 1] + (c - v) * w[i] * m[i + 1];
+  };
+  const aims = K.map(k => pt(k, "a", "fa")), offs = K.map((k, n) => pt(k, "p", "fp").map((v, j) => v - aims[n][j])), size = offs.map(o => Math.hypot(...o));
+  const aim = [0, 1, 2].map(j => curve(aims.map(a => a[j]))), way3 = [0, 1, 2].map(j => curve(offs.map((o, n) => o[j] / size[n]))), reach = Math.exp(curve(size.map(Math.log))) / Math.hypot(...way3), pos = aim.map((v, j) => v + way3[j] * reach);
   rt.__camSaved = [rt.camera.position.clone(), rt.camera.fov];
-  rt.camera.position.set(...pos); const far = Math.hypot(...pos.map((v, j) => v - aim[j])), lens = k => k.hold ? Math.max(3, Math.min(75, 2 * Math.atan(k.hold / 2 / far) * 180 / Math.PI)) : k.fov ?? 45; rt.camera.fov = mix(lens(A), lens(B)); rt.camera.updateProjectionMatrix(); rt.camera.up.copy((A.fp === "b") ? up : up.clone().set(0, 1, 0)); rt.camera.lookAt(...aim); rt.camera.up.set(0, 1, 0); rt.camera.rotateZ(mix(A.roll ?? 0, B.roll ?? 0) * Math.PI / 180);
+  rt.camera.position.set(...pos); const far = Math.hypot(...pos.map((v, j) => v - aim[j])), lens = k => k.hold ? Math.max(3, Math.min(75, 2 * Math.atan(k.hold / 2 / far) * 180 / Math.PI)) : k.fov ?? 45; rt.camera.fov = curve(K.map(lens)); rt.camera.updateProjectionMatrix(); rt.camera.up.copy((K[0].fp === "b") ? up : up.clone().set(0, 1, 0)); rt.camera.lookAt(...aim); rt.camera.up.set(0, 1, 0); rt.camera.rotateZ(curve(K.map(k => k.roll ?? 0)) * Math.PI / 180);
   rt.camera.updateMatrixWorld(); rt.dirty = true;
   self.__tape = null;
   if (C.tape && rt.groups[1].visible) {

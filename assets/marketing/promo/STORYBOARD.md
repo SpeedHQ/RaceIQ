@@ -59,7 +59,7 @@ Times sit on the 0.51 s beat.
 | # | Time | Picture | Camera | Text | Into the next shot |
 |---|---|---|---|---|---|
 | 1 | 0.00–4.08 | **Text opener.** One white line races around the dark circuit. In one corner a second line pulls ahead and the gap counts up. Then every corner pulses | One unbroken move along the line, ending in a push into the outline | Felt fast. / +0.4 / Where? | The outline becomes the real circuit |
-| 2 | 4.08–6.63 | **The dive.** The wireframe circuit, then the car | High wide, falling to bumper height | Rebuild your lap in 3D. | The camera lands beside a wheel |
+| 2 | 4.08–6.63 | **The dive.** The wireframe circuit, then the car | One smooth fall from above the whole circuit to bumper height | Your lap, reconstructed. | The camera lands beside a wheel |
 | 3 | 6.63–8.67 | **Four details**, one per beat: front wheel, F1 rear tire, kerb-level pass, straight down | Macro, macro, trackside, overhead | Exactly how it was. | Kerb to suspension |
 | 4 | 8.67–10.20 | **Suspension** with live traces | Side view, close | Watch the suspension work. | Car direction carries on |
 | 5 | 10.20–11.73 | **The spin**, a real one | Long lens, standing at the track. The car slides toward us | none | Same spin, now from the car |
@@ -68,7 +68,7 @@ Times sit on the 0.51 s beat.
 | 8 | 16.32–19.38 | **The freeze.** Hawthorn, almost stopped in time | One slow arc around the car, nose to rear | This one. | The app opens on the same car |
 | 9 | 19.38–23.46 | **Insights.** Late Braking Overshoot, Aggressive Downshifts and Corner Throttle Correction clicked, replay glides each time | Replay left, list right | See the mistake. | Single car to two cars |
 | 10 | 23.46–28.05 | **Compare**, three shots: both cars pass us, chase from behind, locked to the same spot. Centre dash in all three | Trackside, low chase, front arc | One corner. Two laps. / Same spot. Different speed. | Same two cars, side on |
-| 11 | 28.05–30.60 | **The gap**, drawn on the real replay. A tape measure on the road between the two cars, with a live distance read from the recording | Alongside, centred between the cars, widening as they separate | 0.4 seconds. 17 metres. | The slower car stays in place |
+| 11 | 28.05–30.60 | **The gap**, drawn on the real replay. A tape along the track's centre line, squared off at each car. Speed and throttle above both cars, metres and seconds counting up | Raised, centred between the cars, widening as they separate | 0.4 seconds. 17 metres. | The slower car stays in place |
 | 12 | 30.60–38.25 | **Live voice chat.** Driver asks aloud, answer appears as text, T6 clicked, replay jumps | Replay to chat, back to replay | Ask how to fix it. / “How do I get that time back?” / It answers out loud. / One click to the corner. | The jump lands on the corner |
 | 13 | 38.25–40.29 | **Your optimal line** and the brake card, same corner | Behind the car | Your optimal line, on track. | Line leads into the change |
 | 14 | 40.29–43.86 | **Experiment: proposal.** AI proposes one setup change, driver says yes | Chat, then the new version | Change one thing. | The number becomes the drawing |

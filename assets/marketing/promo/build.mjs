@@ -16,7 +16,7 @@ const encode = (skip, clip, filter, seconds, crf, preset, out) => {
 };
 
 if (args.includes("clips")) {
-  const scenes3d = new Set(["dive", "fr1", "fr2", "fr3", "fr4", "sp", "fz", "po", "rl", "ca", "cb", "cc", "gap", "fk", "ft", "ff", "fh"]);
+  const scenes3d = new Set(["dive", "fr1", "fr2", "fr3", "fr4", "sp", "fz", "po", "rl", "ca", "cb", "cc", "gap", "fk", "ft", "fh"]);
   // Bright lines and tires bleed a little light into the dark around them.
   const lit = "scale=2560:1440,eq=contrast=1.1:gamma=1.22,format=gbrp,split[base][light];[light]scale=640:360,curves=all='0/0 0.5/0 1/1',gblur=sigma=9,scale=2560:1440,format=gbrp[glow];[base][glow]blend=all_mode=screen:all_opacity=0.6,vignette=PI/9";
   for (const shot of SHOTS) {
