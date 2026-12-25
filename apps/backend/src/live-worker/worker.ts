@@ -23,13 +23,14 @@ import { awaitSessionCaptureClosed } from "@raceiq/backend-core/session-capture/
 import { setParentMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
 import {
   clearStrategyHistory, failOverflowedRecording, flushSessionRecorder, flushSessionRecorderBuffer, handleLiveEngineerMessage,
-  livePipelineState, previewLivePacket, recoverDeletedSessions, setLiveIssuesEnabled, setSessionResultFinalizer, stopMaintenanceTasks,
+  livePipelineState, previewLivePacket, recoverDeletedSessions, setLiveIssuesEnabled, setRadioOutput, setSessionResultFinalizer, stopMaintenanceTasks,
 } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { subscribe as subscribePipelineEvents } from "@raceiq/event-pipeline";
 import { getActiveStrategySessionId, publishStrategyChanges, subscribeStrategyHistory } from "@raceiq/race-strategy-core/server";
 import { publishRacePlansChanged } from "@raceiq/race-strategy-core/server/race-plan-events";
 import { resolveTrackSegments } from "@raceiq/tracks-catalogue/server";
 import { initServerGameAdapters } from "../games/init";
+import { RadioProducer } from "../radio-worker/producer";
 import { answerCall, createCaller } from "./calls";
 import { createFrameQueue } from "./frame-queue";
 import type { LiveHostCalls, LiveInputs, LiveWorkerCalls, LiveWorkerData, LogLevel, MainToWorker, NativeGame, UdpAddress, WorkerToMain } from "./protocol";
@@ -106,6 +107,8 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
   registerDriverProfileLapNotifier((gameId) => send({ type: "driver-profile-lap", gameId }));
   setRacingLineBuildRunner((job) => host.call("buildRacingLine", job));
   setMarkerLapRunner((job) => host.call("loadMarkerLap", job));
+  const radio = new RadioProducer(handleLiveEngineerMessage);
+  setRadioOutput(radio);
   registerTrackSegmentsResolver(async (gameId, trackIdentity) => (await resolveTrackSegments(trackIdentity, gameId)).segments);
 
   let applyingHostEvent = false;
@@ -259,6 +262,7 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
     stopMaintenanceTasks();
     await socket?.stop();
     publishState();
+    radio.connectPort(null);
     disconnectLeases();
     closeDb();
     send({ type: "stopped" });
@@ -272,7 +276,7 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
     "settings-saved": () => applySettings(),
     "active-experiment": (message) => { setActiveExperiment(message.id); },
     "live-issues": (message) => { setLiveIssuesEnabled(message.enabled); },
-    "engineer-message": (message) => { handleLiveEngineerMessage(message.message); },
+    "radio-port": (message) => radio.connectPort(message.port),
     "strategy-history": (message) => {
       applyingHostEvent = true;
       publishStrategyChanges([message.event]);

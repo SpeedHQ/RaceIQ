@@ -34,6 +34,7 @@ graph LR
 - `apps/backend/` composes adapters, API routes, boot orchestration, imports, MoTeC targets, and AI workflows.
 - `apps/client/` owns navigation, presentation state, live telemetry rendering, and historical-data queries.
 - All live games are read, parsed, recorded and streamed on one live worker (`apps/backend/src/live-worker/`), so a busy main thread does not stall overlays. Its live socket uses a free port next to `3117`; browsers that cannot reach it stay on `/ws`. Set `RACEIQ_LIVE_WORKER=0` to run them on the main thread. See the [live worker contract](../plans/live-telemetry-worker-contract.md).
+- Race Engineer radio audio is synthesized, mixed and streamed by the backend's radio worker (`apps/backend/src/radio-worker/`). The desktop app and browsers only play the stream. See the [radio audio stream contract](../plans/radio-audio-stream-contract.md).
 - HTTP and WebSocket traffic uses port `3117` by default. Forza and F1 telemetry use UDP port `5301` by default.
 
 For new or extracted product features, follow the [feature package pattern](feature-packages.md): one workspace owns top-level `ui/`, `server/`, `contracts/` and feature tests. Tracks, cars and race strategy implement this convention; dashboard and unrelated features have not been automatically migrated. The app supplies typed host bindings to existing shared controls, hooks, routing and authenticated RPC.

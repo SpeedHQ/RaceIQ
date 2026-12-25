@@ -19,7 +19,7 @@ test.skipIf(process.platform === "win32")("watcher exits on POSIX signals, inter
     await mkdir(join(fixture, "packages/tooling/dev"), { recursive: true });
     await mkdir(join(fixture, "apps/client/messages"), { recursive: true });
     await mkdir(join(fixture, "apps/client/project.inlang"), { recursive: true });
-    for (const file of ["paraglide-dev.ts", "paraglide-cache.ts", "paraglide-declarations.ts"]) {
+    for (const file of ["paraglide-dev.ts", "paraglide-cache.ts", "paraglide-declarations.ts", "paraglide-paths.ts"]) {
       await copyFile(join(root, "packages/tooling/dev", file), join(fixture, "packages/tooling/dev", file));
     }
     await copyFile(join(root, "package.json"), join(fixture, "package.json"));

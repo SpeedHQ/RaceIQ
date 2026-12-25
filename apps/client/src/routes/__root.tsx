@@ -25,9 +25,8 @@ import { ClassificationMigrationDock } from "../components/ClassificationMigrati
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { useWebSocket } from "../hooks/useWebSocket";
 import { queryClient } from "../lib/queryClient";
-import { queryKeys } from "../hooks/query-keys";
 import { telemetryStore, useTelemetryStore } from "../stores/telemetry";
-import { RadioPlaybackController, useLiveEngineerVoicePackMutation, useLiveEngineerVoicePackStatus } from "@raceiq/live-engineer/ui";
+import { RadioAudio, useLiveEngineerVoicePackMutation, useLiveEngineerVoicePackStatus } from "@raceiq/live-engineer/ui";
 import { isRadioEnabledForAnyGame } from "@raceiq/shared/racing/radio-callouts";
 import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
 import { gameIdForPathname } from "../lib/game-routes";
@@ -57,28 +56,6 @@ function OverlayShell() {
 function isOverlayPath(pathname: string) {
   return pathname === "/overlay" || pathname === "/overlay/";
 }
-
-function isRadioPath(pathname: string) {
-  return pathname === "/radio" || pathname === "/radio/";
-}
-
-const RADIO_SETTINGS_REFRESH_MS = 5000;
-
-/** Desktop radio window: never focused, so refetch-on-focus cannot keep settings current. */
-function RadioShell() {
-  useWebSocket({ radioSink: true });
-  const { settingsLoaded } = useSettings();
-  const liveSpotterEngineer = useFeatureFlag("liveSpotterEngineer");
-  useEffect(() => {
-    const timer = window.setInterval(() => void queryClient.invalidateQueries({ queryKey: queryKeys.settings }), RADIO_SETTINGS_REFRESH_MS);
-    return () => window.clearInterval(timer);
-  }, []);
-  return <>
-    <Outlet />
-    {settingsLoaded && liveSpotterEngineer && <RadioPlaybackController />}
-  </>;
-}
-
 
 let _gamePrefixes: string[] | null = null;
 function getGamePrefixes() {
@@ -201,7 +178,7 @@ function AppShell() {
   const updateAvailable = useTelemetryStore((s) => s.updateAvailable);
   const updateProgress = useTelemetryStore((s) => s.updateProgress);
   const liveSpotterEngineer = useFeatureFlag("liveSpotterEngineer");
-  // The desktop host plays radio audio in its hidden radio window; the main window must stay silent.
+  // The desktop app plays radio audio itself, so its window must stay silent.
   const desktopHost = displaySettings.launchOnLoginOwner === "desktop";
   const radioEnabled = liveSpotterEngineer && isRadioEnabledForAnyGame(displaySettings);
   const packageStatus = useLiveEngineerVoicePackStatus(radioEnabled);
@@ -252,7 +229,7 @@ function AppShell() {
           <Outlet key={uiLocale} />
         </ResponsiveWorkspace>
         <LapReprocessProgress />
-        {liveSpotterEngineer && !desktopHost && <RadioPlaybackController />}
+        {settingsLoaded && !desktopHost && <RadioAudio />}
       </div>
     );
   }
@@ -301,23 +278,15 @@ function AppShell() {
       <RecordingLayoutMigration onPrecedenceChange={setLayoutMigrationPrecedence} />
       <LapReprocessProgress />
       <BackgroundProcessingNotice />
-      {liveSpotterEngineer && !desktopHost && <RadioPlaybackController />}
+      {settingsLoaded && !desktopHost && <RadioAudio />}
       <SparseSplitMigration layoutPrecedence={layoutMigrationPrecedence} onVisibilityChange={setSparseMigrationVisible} />
       <ClassificationMigrationDock suppressed={layoutMigrationPrecedence || sparseMigrationVisible} onVisibilityChange={setClassificationMigrationVisible} />
       <RecordingErrorToasts liveCaptureError={liveCaptureError} opponentRecordingError={opponentRecordingError} />
     </>
   );
 }
-/** Registers as a radio sink only where AppShell mounts RadioPlaybackController. */
-function DashboardConnection({ appShell }: { appShell: boolean }) {
-  const { displaySettings, settingsLoaded } = useSettings({ enabled: appShell });
-  const liveSpotterEngineer = useFeatureFlag("liveSpotterEngineer");
-  if (appShell && !settingsLoaded) return null;
-  return <OpenSocket radioSink={appShell && liveSpotterEngineer && displaySettings.launchOnLoginOwner !== "desktop"} />;
-}
-
-function OpenSocket({ radioSink }: { radioSink: boolean }) {
-  useWebSocket({ radioSink });
+function DashboardConnection() {
+  useWebSocket();
   return null;
 }
 
@@ -341,8 +310,8 @@ function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <FeatureHostsProvider>
         <GameRouteProvider value={gameId}>
-          {auth.authenticated && !isRadioPath(pathname) && !isOverlayPath(pathname) && <DashboardConnection appShell={pathname !== "/login" && pathname !== "/onboarding"} />}
-          {isOverlayPath(pathname) ? <OverlayShell /> : isRadioPath(pathname) ? <RadioShell /> : pathname === "/login" || pathname === "/onboarding" ? <Outlet /> : <AppShell />}
+          {auth.authenticated && !isOverlayPath(pathname) && <DashboardConnection />}
+          {isOverlayPath(pathname) ? <OverlayShell /> : pathname === "/login" || pathname === "/onboarding" ? <Outlet /> : <AppShell />}
         </GameRouteProvider>
       </FeatureHostsProvider>
     </QueryClientProvider>
@@ -374,7 +343,7 @@ export const Route = createRootRoute({
     const auth = await (onAuthPage ? loadDashboardAuth() : navigationAuth());
     // Overlays load without signing in: OBS browser sources read public data, and the desktop
     // overlay canvas edits its layout through loopback-only routes.
-    if (isOverlayPath(location.pathname) || isRadioPath(location.pathname)) return { auth };
+    if (isOverlayPath(location.pathname)) return { auth };
     redirectForAuth(auth, location);
     return { auth };
   },

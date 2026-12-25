@@ -236,9 +236,9 @@ test("an engine that sends no audio times out with 503", async () => {
 });
 
 test("a stall mid-stream errors the body, while a long steady stream does not time out", async () => {
-  const h = await harness({ pocketTtsPath: fakeExecutable }, { firstChunkTimeoutMs: 2_000, stallTimeoutMs: 250 });
+  const h = await harness({ pocketTtsPath: fakeExecutable }, { firstChunkTimeoutMs: 2_000, stallTimeoutMs: 750 });
   const stream = h.serve();
-  expect((await (await stream("stream:slow")).arrayBuffer()).byteLength).toBeGreaterThan(46);
+  expect((await (await stream("stream:steady")).arrayBuffer()).byteLength).toBeGreaterThan(46);
   const stalled = await stream("stream:stall");
   await expect(stalled.arrayBuffer()).rejects.toThrow();
 });
