@@ -361,7 +361,6 @@ export class WebSocketManager {
     const messages = [
       this.liveSocketPort === null ? null : JSON.stringify(this.liveSocketAdvertisement()),
       JSON.stringify(this.radioState()),
-      this.lastLmuContextJson,
       ws.data.devTelemetrySubscribed ? this.lastDevPacketJson : null,
       // Recorded laps survive a refresh.
       laps.length > 0 ? JSON.stringify({ type: "session-laps", laps }) : null,
