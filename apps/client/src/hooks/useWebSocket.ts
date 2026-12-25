@@ -1,4 +1,3 @@
-import { isLiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import { publishPipelineEvent } from "../stores/pipeline-events";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { useEffect, useRef } from "react";
@@ -8,7 +7,7 @@ import { probeMessage } from "../lib/stall-probe";
 import { isLiveSocketAdvertisementMessageV1, type LiveSocketAttachmentMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import { createLiveSocketClient, isSupersededFrame, type LiveSocketClient } from "./live-socket";
 import { handleWebSocketMessage } from "../lib/websocket-messages";
-import { isLiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
+import { isLiveEngineerRadioStateMessageV1 } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
 import type { VersionInfo } from "@raceiq/shared/platform/runtime/version-info";
 import type { ServerStatus } from "../stores/telemetry";
 import { telemetryStore } from "../stores/telemetry";
@@ -16,8 +15,7 @@ import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import { devTelemetryStore } from "../stores/dev-telemetry";
 import { devEventsStore } from "../stores/dev-events";
-import { playProximityBeep, useLiveEngineerStore } from "@raceiq/live-engineer/ui";
-import { isProximityBeepMessageV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
+import { useLiveEngineerStore } from "@raceiq/live-engineer/ui";
 import { queryKeys } from "./query-keys";
 import { buildWebSocketUrl, type DevWebSocketTarget } from "./websocket-url";
 import { invalidateDashboardQueries as invalidateDashboard } from "./dashboard";
@@ -181,15 +179,10 @@ function applyStrategyMessage(data: Record<string, unknown>): boolean {
   return true;
 }
 
-/** Returns true when the message was a live-engineer radio message. */
-function applyLiveEngineerMessage(data: Record<string, unknown>): boolean {
-  const liveStore = useLiveEngineerStore.getState();
-  if (isLiveEngineerVoiceLineMessageV3(data)) liveStore.receiveVoiceLine(data);
-  else if (data.type === "live-engineer-radio-test" && typeof data.volume === "number" && data.volume >= 0 && data.volume <= 1) {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.settings });
-    liveStore.requestTestLine(data.volume);
-  } else if (data.type === "live-engineer-radio-greeting" && isLiveEngineerCalloutLanguage(data.language)) liveStore.requestGreeting(data.language);
-  else return false;
+/** Returns true when the message was the radio state. */
+function applyRadioStateMessage(data: Record<string, unknown>): boolean {
+  if (!isLiveEngineerRadioStateMessageV1(data)) return false;
+  useLiveEngineerStore.setState({ speaking: data.speaking });
   return true;
 }
 
@@ -285,25 +278,6 @@ function applyTelemetryStatusMessage(data: Record<string, unknown>): boolean {
 }
 
 const VERSION_REQUEST_TIMEOUT_MS = 10_000;
-let flushingLiveEngineerOutbound = false;
-export function flushLiveEngineerOutbound(socket: Pick<WebSocket, "readyState" | "send">): void {
-  if (flushingLiveEngineerOutbound) return;
-  flushingLiveEngineerOutbound = true;
-  try {
-    while (socket.readyState === WebSocket.OPEN) {
-      const message = useLiveEngineerStore.getState().takeOutbound();
-      if (!message) return;
-      try {
-        socket.send(JSON.stringify(message));
-      } catch {
-        useLiveEngineerStore.getState().requeueOutbound(message);
-        return;
-      }
-    }
-  } finally {
-    flushingLiveEngineerOutbound = false;
-  }
-}
 
 function fetchVersionInfo(signal: AbortSignal) {
   return client.api.version
@@ -316,10 +290,8 @@ function fetchVersionInfo(signal: AbortSignal) {
 }
 
 
-export function useWebSocket({ latestFrameOnly = false, radioSink = false }: { latestFrameOnly?: boolean; radioSink?: boolean } = {}) {
+export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: boolean } = {}) {
   const wsRef = useRef<WebSocket | null>(null);
-  const radioSinkRef = useRef(radioSink);
-  radioSinkRef.current = radioSink;
   const packetCountRef = useRef(0);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const versionRequestControllerRef = useRef<AbortController | null>(null);
@@ -375,7 +347,7 @@ export function useWebSocket({ latestFrameOnly = false, radioSink = false }: { l
       abortVersionRequest();
       // Close any existing connection before opening a new one
       const devTarget = import.meta.env.DEV ? __RACEIQ_DEV_WS_TARGET__ : undefined;
-      const mainUrl = buildWebSocketUrl(window.location, devTarget, radioSinkRef.current);
+      const mainUrl = buildWebSocketUrl(window.location, devTarget);
       const ws = new WebSocket(mainUrl);
       wsRef.current = ws;
 
@@ -389,7 +361,6 @@ export function useWebSocket({ latestFrameOnly = false, radioSink = false }: { l
         queryClient.invalidateQueries({ queryKey: ["strategy-estimates"] });
         queryClient.invalidateQueries({ queryKey: ["strategy-baseline"] });
         startVersionRequest();
-        flushLiveEngineerOutbound(ws);
         void refreshClassificationMigration();
         queryClient.invalidateQueries({ queryKey: ["track-laps"] });
         queryClient.invalidateQueries({ queryKey: queryKeys.laps });
@@ -430,11 +401,7 @@ export function useWebSocket({ latestFrameOnly = false, radioSink = false }: { l
             }
             flushPendingFrame();
           }
-          if (isProximityBeepMessageV1(data)) {
-            playProximityBeep(data.pan, data.volume);
-            return;
-          }
-          if (applyLiveEngineerMessage(data) || applyStrategyMessage(data) || applyCaptureMessage(data) || applyLapMessage(data) || applyInvalidationMessage(data)) return;
+          if (applyRadioStateMessage(data) || applyStrategyMessage(data) || applyCaptureMessage(data) || applyLapMessage(data) || applyInvalidationMessage(data)) return;
           if (applyTelemetryStatusMessage(data)) return;
           if (data.type === "update-available") {
             telemetryStore.actions.setUpdateAvailable(data.version as string);
@@ -468,7 +435,7 @@ export function useWebSocket({ latestFrameOnly = false, radioSink = false }: { l
         telemetryStore.actions.setBackgroundProcessing(false);
         devTelemetryStore.actions.clear();
         devEventsStore.actions.reset();
-        useLiveEngineerStore.getState().resetVoice();
+        useLiveEngineerStore.setState({ speaking: false });
         // If update was in progress, transition to reconnecting stage
         // Covers both "installing" and "downloading" (race: server may exit before WS "installing" message arrives)
         const stage = s.updateProgress?.stage;
@@ -502,11 +469,6 @@ export function useWebSocket({ latestFrameOnly = false, radioSink = false }: { l
         ws.send(JSON.stringify({ type: state.subscriptionWanted ? "subscribe" : "unsubscribe", channel: "dev-events" }));
       }
     });
-    const unsubscribeLiveEngineer = useLiveEngineerStore.subscribe((state, previous) => {
-      if (state.outbound === previous.outbound) return;
-      const ws = wsRef.current;
-      if (ws) flushLiveEngineerOutbound(ws);
-    });
 
     void refreshClassificationMigration();
     const telemetry = telemetryStore.get();
@@ -532,7 +494,6 @@ export function useWebSocket({ latestFrameOnly = false, radioSink = false }: { l
       liveSocket?.close();
       dropPendingFrame();
       unsubscribeDev.unsubscribe();
-      unsubscribeLiveEngineer();
       unsubscribeDevEvents.unsubscribe();
       unsubscribeDevState.unsubscribe();
       clearInterval(interval);
@@ -540,6 +501,7 @@ export function useWebSocket({ latestFrameOnly = false, radioSink = false }: { l
       abortVersionRequest();
       devTelemetryStore.actions.clear();
       devEventsStore.actions.reset();
+      useLiveEngineerStore.setState({ speaking: false });
       if (wsRef.current) {
         wsRef.current.onclose = null;
         wsRef.current.close();

@@ -133,6 +133,6 @@ async function connectClient(port: number) {
   };
 }
 
-function blockThisThread(durationMs: number): void {
+export function blockThisThread(durationMs: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, durationMs);
 }
