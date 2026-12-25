@@ -75,6 +75,8 @@ export interface GT7ParserState {
   /** Preserve a pause, but mark absence from the driving seat as a session boundary. */
   pausedAtMs?: number;
   sessionEnded?: true;
+  /** The first lap counter beyond the scheduled race distance; emit it once. */
+  finishedRaceLap?: number;
   /** A short driving-seat lead-in may precede loading; require stable entry for recording. */
   activeSeatFrames?: number;
   lapStartTimestampMs: number | null;
@@ -131,6 +133,7 @@ function validStateTiming(state: GT7ParserState): boolean {
     (state.lapTimerActive === undefined || typeof state.lapTimerActive === "boolean") &&
     (state.pausedAtMs === undefined || (typeof state.pausedAtMs === "number" && Number.isFinite(state.pausedAtMs))) &&
     (state.sessionEnded === undefined || state.sessionEnded === true) &&
+    (state.finishedRaceLap === undefined || (Number.isInteger(state.finishedRaceLap) && state.finishedRaceLap > 0)) &&
     (state.activeSeatFrames === undefined || (Number.isInteger(state.activeSeatFrames) && state.activeSeatFrames >= 0 && state.activeSeatFrames <= CONFIRMED_DRIVING_SEAT_FRAMES));
 }
 
@@ -292,6 +295,16 @@ function createGT7ParserState(): GT7ParserState {
     trackId: null, carId: null, sessionType: null, activeSeatFrames: 0 };
 }
 
+function endDrivingSeat(state: GT7ParserState): void {
+  const ended = state.sessionEnded || (state.lapNumber !== null &&
+    (state.activeSeatFrames ?? CONFIRMED_DRIVING_SEAT_FRAMES) >= CONFIRMED_DRIVING_SEAT_FRAMES);
+  Object.assign(state, createGT7ParserState());
+  delete state.pausedAtMs;
+  delete state.finishedRaceLap;
+  if (ended) state.sessionEnded = true;
+  else delete state.sessionEnded;
+}
+
 function parseGT7(buffer: Buffer, state: GT7ParserState, timestampMs = Date.now()): TelemetryPacket | null {
   const raw = decryptGT7Datagram(buffer);
   if (!raw) return null;
@@ -301,19 +314,34 @@ function parseGT7(buffer: Buffer, state: GT7ParserState, timestampMs = Date.now(
   // Bit 0 identifies the driving seat, not merely a moving car. GT7 sends
   // replay/menu frames even at live rate, with plausible timers and controls.
   if ((flags & 1) === 0 || (flags & 4) !== 0) {
-    if (state.lapNumber !== null) {
-      const ended = state.sessionEnded || (state.activeSeatFrames ?? CONFIRMED_DRIVING_SEAT_FRAMES) >= CONFIRMED_DRIVING_SEAT_FRAMES;
-      Object.assign(state, createGT7ParserState());
-      delete state.pausedAtMs;
-      if (ended) state.sessionEnded = true;
-      else delete state.sessionEnded;
-    }
+    if (state.lapNumber !== null) endDrivingSeat(state);
+    return null;
+  }
+  const rawLap = raw.readInt16LE(0x74);
+  const totalLaps = raw.readInt16LE(0x76);
+  const nativeTimerMs = raw.length >= 368 ? raw.readInt32LE(0x15c) : 0;
+  const finished = totalLaps > 0 && rawLap > totalLaps;
+  if (state.finishedRaceLap !== undefined) {
+    // Results screens can hold the final lap counter and even change the
+    // total-laps field to zero. They are not a new time trial.
+    if (rawLap >= state.finishedRaceLap || finished) return null;
+    endDrivingSeat(state);
+  }
+  if (finished && (state.sessionType !== "race" || state.lapNumber === null || state.lapNumber > totalLaps)) return null;
+  const confirmed = (state.activeSeatFrames ?? (state.lapNumber === null ? 0 : CONFIRMED_DRIVING_SEAT_FRAMES)) >= CONFIRMED_DRIVING_SEAT_FRAMES;
+  // The post-race/track-entry menu can have CAR_ON_TRACK set for minutes
+  // with zero lap, timer, speed and throttle. Require driving evidence before
+  // opening a fresh time trial; legitimate stationary packets after entry stay valid.
+  if (!confirmed && rawLap <= 0 && totalLaps <= 0 && nativeTimerMs === 0 && speed < 0.5 && raw[0x91] === 0) {
+    if (state.lapNumber !== null) endDrivingSeat(state);
     return null;
   }
   const paused = (flags & 2) !== 0;
   if (paused && (state.lapNumber === null || state.carId === null || state.sessionType === null)) return null;
   const previousSeatFrames = state.activeSeatFrames ?? (state.lapNumber === null ? 0 : CONFIRMED_DRIVING_SEAT_FRAMES);
-  if (!paused) state.activeSeatFrames = Math.min(CONFIRMED_DRIVING_SEAT_FRAMES, previousSeatFrames + 1);
+  // A moving pre-race preview can also report zero laps and timer. Keep
+  // those lead-in samples provisional until a real lap or moving race start.
+  if (!paused && (confirmed || rawLap > 0 || (totalLaps > 0 && speed > 0.5))) state.activeSeatFrames = Math.min(CONFIRMED_DRIVING_SEAT_FRAMES, previousSeatFrames + 1);
   const provisionalDrivingSeat = (state.activeSeatFrames ?? previousSeatFrames) < CONFIRMED_DRIVING_SEAT_FRAMES;
   const sessionRestarted = !paused && !provisionalDrivingSeat && state.sessionEnded === true;
   let sample: ReturnType<typeof updateGT7State>;
@@ -330,6 +358,7 @@ function parseGT7(buffer: Buffer, state: GT7ParserState, timestampMs = Date.now(
     delete state.pausedAtMs;
     if (!provisionalDrivingSeat) delete state.sessionEnded;
     sample = updateGT7State(raw, state, timestampMs, speed, flags);
+    if (finished) state.finishedRaceLap = rawLap;
   }
   const { active, lapNumber, carId, sessionType, nativeLapStarted } = sample;
   const gearByte = raw[0x90]!;
@@ -355,6 +384,7 @@ function parseGT7(buffer: Buffer, state: GT7ParserState, timestampMs = Date.now(
       ...(provisionalDrivingSeat ? { provisionalDrivingSeat: true as const } : {}),
       ...(sessionRestarted ? { sessionRestarted: true as const } : {}),
       ...(nativeLapStarted ? { nativeLapStarted: true as const } : {}),
+      ...(finished ? { raceCompleted: true as const } : {}),
       ...(suggestedGear < 15 ? { suggestedGear: normalizeWheelGear(suggestedGear) } : {}), driverAids: aids,
       ...(carCategory ? { carCategory } : {}),
     },

@@ -70,6 +70,18 @@ test("GT7 pause never advances or starts a lap and a driving-seat restart starts
 });
 
 
+test("GT7 chequered flag completes the final scheduled lap without opening another", async () => {
+  const { engine, persisted } = engineFixture();
+  const live = { gameId: "gt7" as const, IsRaceOn: 1, gt7: { sessionType: "race" as const, driverAids: 0 } };
+  for (let i = 0; i < 60; i++) await feed(engine, { ...live, LapNumber: 5, CurrentLap: 1 + i / 2, DistanceTraveled: 100 + i * 20, TimestampMS: 1_000 + i * 500 }, 100 + i * 10, i + 1);
+  await feed(engine, { ...live, LapNumber: 6, CurrentLap: 31, LastLap: 31, DistanceTraveled: 1300, TimestampMS: 31_000, gt7: { ...live.gt7, raceCompleted: true } }, 700, 61);
+  expect(persisted).toHaveLength(1);
+  expect(engine.state.lapBuffer).toHaveLength(0);
+  expect(engine.state.lapNumber).toBe(-1);
+  await engine.flushIncompleteLap();
+  expect(persisted).toHaveLength(1);
+});
+
 describe("ordinal detector history baselines", () => {
   test("records initial fuel and tire baselines for first and new-session laps", async () => {
     const { engine } = engineFixture();

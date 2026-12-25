@@ -348,6 +348,13 @@ export class OrdinalDetectorEngine {
       }
     }
     s.lastLastLap = packet.LastLap;
+    // GT7 increments the lap number once at the chequered flag while holding
+    // the previous lap's time. The finishing frame closes that lap but must
+    // not open a fictitious running/incomplete lap beyond the race distance.
+    if (packet.gameId === "gt7" && packet.gt7?.raceCompleted) {
+      this.discardIncompleteLap();
+      return;
+    }
     if (s.lapNumber < 0) {
       s.lapNumber = packet.LapNumber; s.distanceAtLapStart = packet.DistanceTraveled;
       s.lapByteOffset = this.processingSourceOffset ?? s.currentRawByteOffset;
