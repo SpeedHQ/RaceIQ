@@ -34,6 +34,7 @@ import { liftTrackLine, recordedTrackElevation, replayElevationAtTime, replayEle
 const color = (name: string) => resolveCssColor(`var(${name})`);
 import { hasTelemetryGap } from "./telemetry-gap";
 import { buildRaceLineSpread, type RaceLineSpread } from "./spectate-line-spread";
+import { venueSky } from "@raceiq/scene-3d/rendering/venue-sky";
 import { loadReplaySceneryVenue, replaySceneryFailure, replayScenerySource, sceneApis, type ReplaySceneryFailure, type ReplaySceneryPreload } from "./replay-scenery-source";
 import type { PersonalLineMarker, PersonalLineScene, SpectateSceneFetch } from "./spectate-scene-worker-protocol";
 
@@ -260,6 +261,7 @@ export type CarModelMode = "solid" | "wire" | "hidden";
 export type EvoSceneState = "loading" | "ready" | ReplaySceneryFailure;
 type ActiveEvoScene = {
   abort: AbortController;
+  style: VenueStyle;
   stream?: VenueStream;
   roadVisible: boolean;
   baseReady: boolean;
@@ -368,6 +370,8 @@ export class SpectateSceneRuntime {
   private scene = new THREE.Scene();
   private readonly hemisphereLight = new THREE.HemisphereLight(undefined, undefined, 2);
   private readonly directionalLight = new THREE.DirectionalLight(undefined, 2);
+  private readonly skyBackdrop = new THREE.Color();
+  private readonly sky = venueSky(this.skyBackdrop);
   private readonly overlayWindow = new ClippingGroup();
   private camera = new THREE.PerspectiveCamera(SCENE_PRESENTATION.fov, 1, 0.05, 50000);
   private controls: OrbitControls;
@@ -932,6 +936,7 @@ export class SpectateSceneRuntime {
     this.hemisphereLight.color.set(color("--app-text"));
     this.hemisphereLight.groundColor.set(color("--app-surface"));
     this.directionalLight.color.copy(this.hemisphereLight.color);
+    this.skyBackdrop.set(color("--app-bg"));
   }
   private repaintMarkers() {
     this.paintPositionMarker(this.markers[0].material.map!, this.pair.b ? "A" : "", this.pair.b ? "--comparison-lap-a" : "--app-accent");
@@ -957,7 +962,7 @@ export class SpectateSceneRuntime {
     if (this.disposed || !source) return;
     this.stopEvoScene();
     const active: ActiveEvoScene = {
-      abort: new AbortController(), roadVisible: false, baseReady: false, state: "loading",
+      abort: new AbortController(), style, roadVisible: false, baseReady: false, state: "loading",
       onState: (state) => { this.flushDataset(); onState(state); },
       startedAt: performance.now(), metrics: { payloadBytes: 0, geometryMs: 0 }, sceneryMeasured: false,
     };
@@ -2141,9 +2146,11 @@ export class SpectateSceneRuntime {
       child.visible = false;
       hidden.push(child);
     }
+    scene.backgroundNode = this.evoScene?.style === "textured" ? this.sky : null;
     try {
       renderer.render(scene, camera);
     } finally {
+      scene.backgroundNode = null;
       for (const child of hidden) child.visible = true;
     }
     evoSceneRoot.visible = false;
