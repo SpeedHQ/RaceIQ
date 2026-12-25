@@ -40,20 +40,21 @@ html,body{margin:0;background:#050607}
 #art-gap .rail{fill:#273139}#art-gap .bar{fill:var(--car)}
 #art-gap .metres{font-size:170px;font-weight:800;text-anchor:end}
 #art-gap .secs{font-size:72px;font-weight:700;fill:#aeb9c0;text-anchor:end}
-#art-change{position:absolute;inset:0;width:1920px;height:1080px;overflow:hidden;background:#050607}
-#art-change svg{display:block;width:1920px;height:1080px}
-#art-change text{font-family:"Geist",sans-serif;fill:#f2f6f8}
-#art-change path{fill:none;stroke-linecap:round;stroke-linejoin:round}
-#art-change .near{stroke:#f2f6f8;stroke-width:4.6}
-#art-change .far{stroke:#aeb9c0;stroke-width:3}
-#art-change .bar{stroke:#22d3ee;stroke-width:13}
-#art-change .bar-core{stroke:#d9faff;stroke-width:4}
-#art-change .bar-glow{stroke:#22d3ee;stroke-width:46}
-#art-change .patch{fill:#22d3ee}
-#art-change .grip{stroke:#22d3ee;stroke-width:6}
-#art-change .leader{stroke:#22d3ee;stroke-width:3}
-#art-change .name{font-size:58px;font-weight:600;letter-spacing:-.025em}
-#art-change .value{font-size:330px;font-weight:700;letter-spacing:-.055em;font-variant-numeric:tabular-nums;fill:#22d3ee}
+:is(#art-change,#art-wing){position:absolute;inset:0;width:1920px;height:1080px;overflow:hidden;background:#050607}
+#art-wing .air{fill:none;stroke:#22d3ee;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}
+:is(#art-change,#art-wing) svg{display:block;width:1920px;height:1080px}
+:is(#art-change,#art-wing) text{font-family:"Geist",sans-serif;fill:#f2f6f8}
+:is(#art-change,#art-wing) path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+:is(#art-change,#art-wing) .near{stroke:#f2f6f8;stroke-width:4.6}
+:is(#art-change,#art-wing) .far{stroke:#aeb9c0;stroke-width:3}
+:is(#art-change,#art-wing) .bar{stroke:#22d3ee;stroke-width:13}
+:is(#art-change,#art-wing) .bar-core{stroke:#d9faff;stroke-width:4}
+:is(#art-change,#art-wing) .bar-glow{stroke:#22d3ee;stroke-width:46}
+:is(#art-change,#art-wing) .patch{fill:#22d3ee}
+:is(#art-change,#art-wing) .grip{stroke:#22d3ee;stroke-width:6}
+:is(#art-change,#art-wing) .leader{stroke:#22d3ee;stroke-width:3}
+:is(#art-change,#art-wing) .name{font-size:58px;font-weight:600;letter-spacing:-.025em}
+:is(#art-change,#art-wing) .value{font-size:330px;font-weight:700;letter-spacing:-.055em;font-variant-numeric:tabular-nums;fill:#22d3ee}
 #art-laps{position:absolute;inset:0;width:1920px;height:1080px;overflow:hidden;background:#050607}
 #art-laps svg{display:block;width:1920px;height:1080px}
 #art-laps path{fill:none}
@@ -158,6 +159,7 @@ html,body{margin:0;background:#050607}
 <section id="art-trend"><svg viewBox="0 0 1920 1080"></svg></section>
 <section id="art-gap"><svg viewBox="0 0 1920 1080"></svg></section>
 <section id="art-change"><svg viewBox="0 0 1920 1080"></svg></section>
+<section id="art-wing"><svg viewBox="0 0 1920 1080"></svg></section>
 <section id="art-laps"><svg viewBox="0 0 1920 1080"></svg></section>
 <section id="art-open"><svg viewBox="0 0 1920 1080"></svg></section>
 <section id="art-loop"><svg viewBox="0 0 1920 1080"></svg></section>
@@ -386,13 +388,12 @@ function buildGap(tl,t0){
   let now=0;const clock={get t(){return now},set t(v){now=v;draw(v)}};draw(0);tl.fromTo(clock,{t:0},{t:D,duration:D,ease:"none",immediateRender:false},t0);
 }
 
-function buildChange(tl,t0){
-  const {el,set,p,mix,hit,line}=ART,D=3.06,B=.51,svg=document.querySelector("#art-change svg"),FX=1.4,RX=-1.25,WR=.34;
+function wireCar(world,opt={}){
+  const {el,mix}=ART,FX=1.4,RX=-1.25,WR=.34;
   const curve=(q,n=8)=>{const o=[];for(let i=0;i<q.length-1;i++){const a=q[Math.max(0,i-1)],b=q[i],c=q[i+1],d=q[Math.min(q.length-1,i+2)];for(let k=0;k<n;k++){const u=k/n,u2=u*u,u3=u2*u;o.push(b.map((_,j)=>.5*(2*b[j]+(c[j]-a[j])*u+(2*a[j]-5*b[j]+4*c[j]-d[j])*u2+(3*b[j]-a[j]-3*c[j]+d[j])*u3)))}}o.push(q.at(-1));return o};
   const ring=(x,y,z,r,n=40,a=0,b=Math.PI*2)=>Array.from({length:n+1},(_,i)=>{const w=mix(a,b,i/n);return[x+Math.cos(w)*r,y,z+Math.sin(w)*r]});
   const arch=(x,y)=>ring(x,y,.32,.43,22,-.4,Math.PI+.4);
-  const world=el("g",{},svg),shapes=[],add=(pts,far,o=1)=>shapes.push({pts,o,e:el("path",{class:far?"far":"near"},world)});
-  const patchArt=[-1,1].map(s=>({s,fills:[3.2,2.75,2.3,1.9,1.5,1.15,.8].map((k,i)=>({k,o:[.05,.06,.08,.1,.14,.22,.95][i],e:el("path",{class:"patch"},world)})),grips:Array.from({length:18},()=>el("path",{class:"grip"},world))}));
+  const shapes=[],add=(pts,far,o=1)=>shapes.push({pts,o,e:el("path",{class:far?"far":"near"},world)});
   for(const s of [1,-1]){const far=s>0,side=q=>q.map(([x,y,z])=>[x,y*s,z]);
     add(side(curve([[2.27,0,.47],[2.2,.38,.48],[2.05,.7,.53],[1.75,.88,.67],[1.4,.95,.77],[.95,.94,.73],[.3,.92,.73],[-.5,.93,.78],[-1.25,.98,.87],[-1.85,.95,.88],[-2.22,.84,.86],[-2.27,0,.88]])),far);
     add(side([...curve([[2.32,0,.13],[2.25,.55,.13],[2.05,.88,.14],[1.84,.97,.15]]),...arch(FX,.97),...curve([[.97,.98,.14],[0,.98,.13],[-.82,.98,.14]]),...arch(RX,.98),...curve([[-1.68,.97,.2],[-2.05,.93,.27],[-2.24,.86,.4],[-2.22,.84,.86]])]),far);
@@ -408,7 +409,13 @@ function buildChange(tl,t0){
       for(let k=0;k<10;k++){const w=k*Math.PI/5+.2;add(side([[x+Math.cos(w)*.06,y-.05,WR+Math.sin(w)*.06],[x+Math.cos(w)*.24,y,WR+Math.sin(w)*.24]]),far,.65)}}}
   const across=(x,y,z,lift)=>curve([[x,-y,z],[x+lift*.6,-y*.5,z+.02],[x+lift,0,z+.03],[x+lift*.6,y*.5,z+.02],[x,y,z]]);
   add(across(.98,.68,.83,.1),false,.9);add(across(.25,.55,1.13,.06),false,.9);add(across(-.7,.54,1.13,-.03),true);add(across(-1.7,.72,.88,-.05),true);
-  add([[-1.94,-.95,1.25],[-1.94,.95,1.25]],false,.9);add([[-2.36,-.95,1.29],[-2.36,.95,1.29]],false,.9);
+  if(!opt.ownWing){add([[-1.94,-.95,1.25],[-1.94,.95,1.25]],false,.9);add([[-2.36,-.95,1.29],[-2.36,.95,1.29]],false,.9);}
+  return {curve,shapes};
+}
+function buildChange(tl,t0){
+  const {el,set,p,mix,hit,line}=ART,D=3.06,B=.51,svg=document.querySelector("#art-change svg"),FX=1.4,RX=-1.25,WR=.34;
+  const world=el("g",{},svg),{curve,shapes}=wireCar(world);
+  const patchArt=[-1,1].map(s=>({s,fills:[3.2,2.75,2.3,1.9,1.5,1.15,.8].map((k,i)=>({k,o:[.05,.06,.08,.1,.14,.22,.95][i],e:el("path",{class:"patch"},world)})),grips:Array.from({length:18},()=>el("path",{class:"grip"},world))}));
   const arb=["bar-glow","bar","bar-core"].map(c=>el("path",{class:c},world)),joints=[-1,1].map(()=>el("circle",{fill:"#d9faff"},world));
   const leader=el("path",{class:"leader"},svg),dot=el("circle",{r:9,fill:ART.cyan},svg);
   el("text",{class:"name",x:110,y:196},svg,"Front Anti-Roll Bar");
@@ -436,6 +443,33 @@ function buildChange(tl,t0){
   },svg);
 }
 
+function buildWing(tl,t0){
+  const {el,set,p,mix,hit,line}=ART,D=1.53,B=.51,svg=document.querySelector("#art-wing svg"),world=el("g",{},svg),{curve,shapes}=wireCar(world,{ownWing:true});
+  const air=[-.8,-.6,-.4,-.2,0,.2,.4,.6,.8].flatMap(y=>[0,1,2].map(n=>({y,n,e:el("path",{class:"air"},world)})));
+  const wing=["bar-glow","bar","bar-core"].map(c=>el("path",{class:c},world)),leader=el("path",{class:"leader"},svg),dot=el("circle",{r:9,fill:ART.cyan},svg);
+  el("text",{class:"name",x:110,y:196},svg,"Rear Wing");
+  el("rect",{x:0,y:238,width:700,height:258},el("clipPath",{id:"wing-slot"},el("defs",{},svg)));
+  const slot=el("g",{"clip-path":"url(#wing-slot)"},svg),values=["2","1"].map(v=>el("text",{class:"value",x:96,y:486},slot,v));
+  ART.drive(tl,t0,D,t=>{
+    const push=t/D,yaw=mix(.9,.72,push),pitch=mix(.26,.32,push),F=mix(1720,1900,push),dist=7;
+    const cy=Math.cos(yaw),sy=Math.sin(yaw),ce=Math.cos(pitch),se=Math.sin(pitch),view=([x,y,z])=>{const r=x*cy-y*sy,q=x*sy+y*cy,k=F/(dist+q*ce-z*se);return[-r*k,-(z*ce+q*se)*k]};
+    const aim=view([-1.5,0,.9]),at=q=>{const v=view(q);return[v[0]+1400-aim[0],v[1]+500-aim[1]]};
+    shapes.forEach(s=>set(s.e,{d:line(s.pts.map(at)),opacity:s.o*(s.e.getAttribute("class")==="far"?.42:.92)*.8}));
+    const flat=p(t,B-.2,B+.02,"power3.inOut"),kick=hit(t,B,.45),tilt=mix(.62,.14,flat),chord=.27,mx=-2.15,mz=1.24;
+    const edge=(k,y)=>at([mx-k*Math.cos(tilt)*chord,y,mz+k*Math.sin(tilt)*chord]),plane=line([edge(-1,-.95),edge(-1,.95),edge(1,.95),edge(1,-.95)])+"Z";
+    wing.forEach((e,i)=>set(e,{d:plane,"stroke-width":[34,9,3][i],opacity:[.2+.25*Math.min(1,kick),1,.95][i]}));
+    air.forEach(({y,n,e})=>{
+      const rough=mix(1,.08,flat),lift=mix(.95,.1,flat),path=Array.from({length:60},(_,i)=>{
+        const x=mix(2.9,-5.2,i/59),after=Math.max(0,-x-2.3),rise=p(-x,-1.5,.1,"power1.inOut"),roof=.98+.38*rise-.03*Math.max(0,-x);
+        return [x,y*(1+after*.05),roof+lift*(1-Math.exp(-after*1.5))*.8+rough*.17*Math.min(1,after)*Math.sin(after*7-t*26+y*5+n)];
+      });
+      const u=((t*mix(1.0,1.5,flat)+n/3+Math.abs(y)*.37)%1)*1.5-.25,a=Math.max(0,Math.min(1,u-.26)),b=Math.max(0,Math.min(1,u)),cut=path.slice(Math.floor(a*59),Math.ceil(b*59)+1);
+      set(e,{d:cut.length>1?line(cut.map(at)):"M0 0",opacity:cut.length>1?mix(.55,.95,flat)*(1-Math.abs(y)*.35):0});
+    });
+    values.forEach((e,i)=>set(e,{transform:`translate(0 ${((i-flat)*270).toFixed(3)})`}));
+    const target=edge(-1,-.55);set(leader,{d:line([[110,232],[560,232],target]),opacity:.8});set(dot,{cx:target[0],cy:target[1]});
+  },svg);
+}
 function buildLaps(tl,t0){
   const {el,set,p,mix,hit,noise}=ART,D=3.06,B=.51,LAPS=14,n=420,m=n-1,svg=document.querySelector("#art-laps svg");
   const xs=ART_DATA.track.map(q=>q[0]),ys=ART_DATA.track.map(q=>q[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),k=Math.min(1000/(x1-x0),660/(y1-y0)),cy=432;
@@ -588,7 +622,7 @@ function buildEnd(tl,t0){
 <script>
 window.__timelines=window.__timelines||{};
 (()=>{
-  const tl=gsap.timeline({paused:true}),seq=[["art-ring",buildRing,3.06],["art-waves",buildWaves,8.16],["art-flow",buildFlow,4.08],["art-trend",buildTrend,3.06],["art-gap",buildGap,3.06],["art-change",buildChange,3.06],["art-laps",buildLaps,3.06],["art-open",buildOpen,4.08],["art-loop",buildLoop,2.04],["art-end",buildEnd,5.54]];
+  const tl=gsap.timeline({paused:true}),seq=[["art-ring",buildRing,3.06],["art-waves",buildWaves,8.16],["art-flow",buildFlow,4.08],["art-trend",buildTrend,3.06],["art-gap",buildGap,3.06],["art-change",buildChange,3.06],["art-wing",buildWing,1.53],["art-laps",buildLaps,3.06],["art-open",buildOpen,4.08],["art-loop",buildLoop,2.04],["art-end",buildEnd,5.54]];
   let at=0;
   gsap.set(seq.slice(1).map(s=>"#"+s[0]),{autoAlpha:0});
   for(const [id,build,dur] of seq){

@@ -29,8 +29,8 @@ const shots = [
 ["voice","voice96",30.6,38.25,0,1,[[30.6,0.5,0.5,1.0],[31.04,0.5,0.5,1.0],[31.94,0.81,0.8,2.0,"power2.inOut"],[33.94,0.81,0.78,2.1],[34.74,0.81,0.38,2.1,"power2.inOut"],[36.24,0.81,0.38,2.16],[37.14,0.44,0.47,1.18,"power2.inOut"],[38.25,0.43,0.47,1.24]],0,540],
 ["e1","rc3",38.25,40.29,0.1,1.2,[[38.25,0.5,0.5,1.0],[38.5,0.5,0.5,1.0],[39.3,0.53,0.36,1.35,"power2.inOut"],[40.29,0.53,0.36,1.37]],0,540],
 ["xa","apply1",40.29,43.86,0.6,1.62,[[40.29,0.5,0.5,1.0],[40.47,0.5,0.5,1.0],[41.03,0.86,0.5,2.0,"power2.inOut"],[42.06,0.86,0.5,2.05],[42.41,0.86,0.72,2.05,"power2.inOut"],[42.69,0.86,0.72,2.05],[43.14,0.35,0.36,1.38,"power2.inOut"],[43.86,0.35,0.36,1.42]],0,540],
-["pay","po",46.92,49.98,0.1,1,[[46.92,0.5,0.5,1.0],[49.98,0.5,0.5,1.0]],0,540],
-["xb","apply2",49.98,52.02,0.3,1.7,[[49.98,0.35,0.4,1.36],[50.9,0.35,0.41,1.39],[51.4,0.86,0.36,2.0,"power2.inOut"],[52.02,0.86,0.37,2.04]],0,440],
+["pay","po",46.92,48.96,0.1,1,[[46.92,0.5,0.5,1.0],[48.96,0.5,0.5,1.0]],0,540],
+["xb","apply2",48.96,51,0.3,1.7,[[48.96,0.35,0.4,1.36],[49.88,0.35,0.41,1.39],[50.38,0.86,0.36,2.0,"power2.inOut"],[51,0.86,0.37,2.04]],0,440],
 ["ovl","rl",57.12,64.26,0,1,[[57.12,0.5,0.5,1.0],[64.26,0.5,0.5,1.0]],0,540],
 ["ses","sess97",64.26,66.81,3.6,1.7,[[64.26,0.5,0.5,1.0],[66.81,0.54,0.46,1.18,"sine.inOut"]],0,540],
 ["home","home96",66.81,67.83,0.5,1.8,[[66.81,0.5,0.5,1.0],[67.83,0.54,0.46,1.1,"sine.inOut"]],0.12,440],
@@ -57,21 +57,21 @@ export const WIDGET_SIZE = {"pitwindow":[1680,1440],"segments":[2560,480],"damag
 // section id, start, end, fade-in, fade-out
 export const ART = [
   ["art-open", 0, 4.08, 0, 0], ["art-sig", 13.26, 16.32, 0, 0], ["art-gap", 28.05, 30.6, 0, 0], ["art-change", 43.86, 46.92, 0, 0],
-  ["art-loop", 52.02, 54.06, 0.15, 0.2], ["art-flow", 54.06, 57.12, 0.2, 0], ["art-trend", 72.42, 73.95, 0, 0], ["art-end", 79.56, 84.66, 0, 0],
+  ["art-wing", 51, 52.53, 0, 0], ["art-loop", 52.53, 54.06, 0.15, 0.2], ["art-flow", 54.06, 57.12, 0.2, 0], ["art-trend", 72.42, 73.95, 0, 0], ["art-end", 79.56, 84.66, 0, 0],
 ].map(([id, a, b, fadeIn, fadeOut]) => [id, round(a * R), id === "art-end" ? END : round(b * R), fadeIn, fadeOut]);
 // How much faster than drawn an illustration plays.
-export const ART_PACE = { "art-sig": 1.5, "art-trend": 2 };
+export const ART_PACE = { "art-sig": 1.5, "art-loop": 4 / 3, "art-trend": 2 };
 export const CAPTIONS = [
   ["Your lap, reconstructed.", 4.2, 6.55, "b"], ["Exactly how it was.", 6.7, 8.6, "b"], ["Watch the suspension work.", 8.75, 10.12, "b"], ["The numbers behind the slide.", 11.8, 13.2, "b"],
   ["This one.", 16.9, 19.2, "b"], ["See the mistake.", 19.5, 21.9, "b"], ["One corner. <em>Two laps.</em>", 23.54, 26.44, "t"], ["Same spot. Different speed.", 26.58, 27.95, "t"],
   ["0.4 seconds. <em>17 metres.</em>", 28.15, 30.5, "b"],
   ["Ask how to fix it.", 30.7, 31.4, "t"], ["“How do I get that time back?”", 31.45, 33.84, "t"], ["It answers out loud.", 34.29, 36.09, "b"], ["One click to the corner.", 36.49, 38.14, "b"], ["Your optimal line, on track.", 38.35, 40.2, "b"],
-  ["Change one thing.", 40.9, 42.5, "b"], ["One change. <em>More front grip.</em>", 44.0, 46.8, "b"], ["Drive it.", 47.0, 49.6, "b"], ["Did it work? <em>Ask the data.</em>", 50.05, 51.95, "b"], ["Repeat. <em>Get faster.</em>", 52.1, 53.95, "b"],
+  ["Change one thing.", 40.9, 42.5, "b"], ["One change. <em>More front grip.</em>", 44.0, 46.8, "b"], ["Drive it.", 47.0, 48.86, "b"], ["Did it work? <em>Ask the data.</em>", 49.03, 50.93, "b"], ["Next change. <em>Less drag.</em>", 51.06, 52.47, "b"], ["Repeat. <em>Get faster.</em>", 52.6, 53.95, "b"],
   ["Now go race.", 57.5, 59.8, "c"], ["Every session, analysed.", 64.36, 66.72, "b"], ["All your racing in one place.", 66.87, 67.8, "b"], ["Every track you drive.", 67.89, 69.32, "b"], ["See yourself getting faster.", 69.44, 71.34, "b"], ["Know your driving.", 71.46, 72.4, "b"],
   ["Every track.", 72.48, 73.92, "b"], ["Every car.", 74.0, 74.94, "b"], ["Every lap, in 3D.", 75.05, 78.0, "b"],
 ].map(([text, a, b, place]) => [text, round(a * R), round(b * R), place]);
 export const SHADES = [
-  [4.08, 13.26, "b"], [16.7, 22.0, "b"], [23.46, 28.05, "t"], [30.6, 34.04, "t"], [34.04, 40.29, "b"], [40.8, 42.6, "b"], [46.92, 52.02, "b"],
+  [4.08, 13.26, "b"], [16.7, 22.0, "b"], [23.46, 28.05, "t"], [30.6, 34.04, "t"], [34.04, 40.29, "b"], [40.8, 42.6, "b"], [46.92, 51, "b"],
   [57.12, 60, "b"], [64.26, 72.42, "b"], [73.95, 78.1, "b"],
 ].map(([a, b, place]) => [round(a * R), round(b * R), place]);
 

@@ -73,13 +73,14 @@ Times sit on the 0.51 s beat.
 | 13 | 38.25–40.29 | **Your optimal line** and the brake card, same corner | Behind the car | Your optimal line, on track. | Line leads into the change |
 | 14 | 40.29–43.86 | **Experiment: proposal.** AI proposes one setup change, driver says yes | Chat, then the new version | Change one thing. | The number becomes the drawing |
 | 15 | 43.86–46.92 | **Illustration: the change.** Front anti-roll bar softens, front tires grip | Pushes toward the front wheel, holds for the drop | One change. More front grip. | Drop: front wheel to front wheel |
-| 16 | 46.92–49.98 | **The payoff.** Hawthorn again, the faster lap, at full speed | Starts exactly like scene 8, then lets the car go | Drive it. | The car leaves, the result arrives |
-| 17 | 49.98–52.02 | **The verdict** and the next suggestion | Verdict, then chat | Did it work? Ask the data. | Dissolve |
-| 18 | 52.02–54.06 | **Loop illustration:** change, drive, compare | Climbs one ring each lap | Repeat. Get faster. | Ring opens into the data stream |
+| 16 | 46.92–48.96 | **The payoff.** Hawthorn again, the faster lap, at full speed | Starts exactly like scene 8, then lets the car go | Drive it. | The car leaves, the result arrives |
+| 17 | 48.96–51.00 | **The verdict** and the next suggestion | Verdict, then chat | Did it work? Ask the data. | The suggestion becomes the drawing |
+| 18a | 51.00–52.53 | **Illustration: the second change.** Rear wing 2 to 1, as the app suggests. The wing flattens and the messy air behind it calms down | From behind the car, pushing in | Next change. Less drag. | Hard cut on the beat |
+| 18b | 52.53–54.06 | **Loop illustration:** change, drive, compare | Climbs one ring each lap | Repeat. Get faster. | Ring opens into the data stream |
 | 19 | 54.06–57.12 | **Race Engineer illustration.** Voice: “Caution right side, four hundred metres.” | Flat illustration | Race Engineer. Live in your ear. | The call puts us on track |
 | 20 | 57.12–64.26 | **The race.** Longest shot in the film. Proximity radar first, then nine more overlays around the edges | Bolted to the car just above the halo, facing forward | Now go race. | Road ahead, page opens |
 | 21 | 64.26–74.97 | **The burst.** Sessions 2.55 s, home 1.02, tracks 1.53, pace 2.04, driver 1.02, track outlines 1.53, cars 1.02 | One move per page, all in the same direction | Every session, analysed. / All your racing in one place. / Every track you drive. / See yourself getting faster. / Know your driving. / Every track. / Every car. | Dissolves, then car photo to 3D car |
-| 22 | 74.97–79.56 | **Three extremes:** kerb-level pass, straight down, then up off the car until the whole circuit shows | 1.02, 1.02, 2.55 s. The last one is the opening dive in reverse | Every lap, in 3D. | The circuit lines become the logo strokes |
+| 22 | 74.97–79.56 | **Three extremes:** kerb-level pass, straight down, then up off the car until the whole circuit shows, with the pedal input walls on | 1.02, 1.02, 2.55 s. The last one is the opening dive in reverse | Every lap, in 3D. | The circuit lines become the logo strokes |
 | 23 | 79.56–84.66 | **End card.** Tire trails form the RaceIQ logo. Windows, Apple and Linux icons | Still | The complete sim racing companion. / Free. Open source. No account. / getraceiq.com | |
 
 Dropped from the last cut: the "Every lap teaches the next." illustration, which repeated the track outlines.
@@ -89,7 +90,7 @@ Dropped from the last cut: the "Every lap teaches the next." illustration, which
 - **Real:** app screens, laps, times, speeds and 3D, except the staged data below; damage and segment times as recorded, chart hover, tool calls and their results, the T6 jump, live race footage, speech recognition.
 - **Scripted:** AI reply wording, using true lap numbers. The driver's voice is synthetic. The caution call uses the app's own phrase and voice, with the side changed to right.
 - **Slowed for filming:** wheel rotation, so the eye can follow it.
-- **Experiments:** the AI wording is scripted. The setup change (Front Anti-Roll Bar 11 to 9), saved file, versions and verdict are real app output. The laps are real but were not driven on those setups.
+- **Experiments:** the AI wording is scripted. The setup changes (Front Anti-Roll Bar 11 to 9, then the suggested Rear Wing 2 to 1), saved file, versions and verdict are real app output. The laps are real but were not driven on those setups.
 - **Staged:** Home totals, track visits, car laps and the Brands Hatch pace season are demo data shown by the real pages. The last session (best 1:28.127) is real. Pit window values and the driver names in the standings are demo data; the standings hide a gap the recording did not contain. Driver profile scores include repeated demo laps. Optimal-line dots are drawn thicker than in the app.
 - **Animated for the video:** signal ring, detector waveforms, setup change, Race Engineer flow, track outlines, logo trails.
 
