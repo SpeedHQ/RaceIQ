@@ -1,6 +1,6 @@
 import { describe, test, expect } from "bun:test";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { computeCornerMetrics, type CornerDef } from "@raceiq/assistant/ai/corner-data";
+import { buildCornerData, computeCornerMetrics, type CornerDef } from "@raceiq/assistant/ai/corner-data";
 
 /**
  * `computeCornerMetrics` is the single source of truth for per-corner telemetry
@@ -84,10 +84,100 @@ describe("computeCornerMetrics", () => {
     expect(m.gear).toBe(4);
   });
 
-  test("measures contiguous braking distance before the apex", () => {
-    // Braking at 60 and 80, apex at 100 -> 40m of braking
+  test("measures brake onset before corner entry", () => {
+    // Brake onset at 60, corner entry at 100 -> 40m before entry.
     const [m] = computeCornerMetrics(speedPackets(), [corner]);
-    expect(m.brakingDistance).toBeCloseTo(40, 5);
+    expect(m.brakeOnsetDistanceM).toBeCloseTo(40, 5);
+  });
+
+  test("captures brake onset inside corner instead of reporting zero", () => {
+    const packets = speedPackets().map((packet) => ({
+      ...packet,
+      Brake: packet.DistanceTraveled >= 120 && packet.DistanceTraveled <= 140 ? 100 : 0,
+    }));
+    const [m] = computeCornerMetrics(packets, [corner]);
+    expect(m.avgBrake).toBeGreaterThan(0);
+    expect(m.brakeOnsetDistanceM).toBe(-20);
+  });
+
+  test("uses nearest braking onset when approach contains multiple brake zones", () => {
+    const packets = [
+      ...speedPackets().filter((packet) => packet.DistanceTraveled <= 80),
+      pkt({ DistanceTraveled: 90, VelocityX: 50, Brake: 0 }),
+      pkt({ DistanceTraveled: 95, TimestampMS: 400, VelocityX: 48, Brake: 100 }),
+      ...speedPackets().filter((packet) => packet.DistanceTraveled >= 100),
+    ];
+    const [m] = computeCornerMetrics(packets, [corner]);
+    expect(m.brakeOnsetDistanceM).toBe(5);
+  });
+
+  test("ignores a 6% pedal tap after entry rather than replacing real braking", () => {
+    const packets = [
+      pkt({ DistanceTraveled: 0, TimestampMS: 0 }),
+      pkt({ DistanceTraveled: 20, TimestampMS: 100, Brake: 100 }),
+      pkt({ DistanceTraveled: 80, TimestampMS: 1_300, Brake: 80 }),
+      pkt({ DistanceTraveled: 90, TimestampMS: 1_500 }),
+      pkt({ DistanceTraveled: 100, TimestampMS: 1_700 }),
+      pkt({ DistanceTraveled: 110, TimestampMS: 1_900, Brake: 15 }),
+      pkt({ DistanceTraveled: 120, TimestampMS: 2_100 }),
+    ];
+    expect(computeCornerMetrics(packets, [corner])[0].brakeOnsetDistanceM).toBe(80);
+  });
+
+  test("joins a one-frame dip during trail braking rather than reporting a second onset", () => {
+    const packets = [
+      pkt({ DistanceTraveled: 0, TimestampMS: 0 }),
+      pkt({ DistanceTraveled: 20, TimestampMS: 100, Brake: 100 }),
+      pkt({ DistanceTraveled: 100, TimestampMS: 1_700, Brake: 100 }),
+      pkt({ DistanceTraveled: 120, TimestampMS: 2_100, Brake: 12 }),
+      pkt({ DistanceTraveled: 121, TimestampMS: 2_117, Brake: 90 }),
+      pkt({ DistanceTraveled: 122, TimestampMS: 2_134, Brake: 90 }),
+    ];
+    expect(computeCornerMetrics(packets, [corner])[0].brakeOnsetDistanceM).toBe(80);
+  });
+
+  test("does not attribute earlier corner braking to a flat-out corner, including filtered calls", () => {
+    const previous: CornerDef = { index: 1, label: "T1", distanceStart: 100, distanceEnd: 200 };
+    const next: CornerDef = { index: 2, label: "T2", distanceStart: 400, distanceEnd: 500 };
+    const packets = [
+      pkt({ DistanceTraveled: 0, TimestampMS: 0 }),
+      pkt({ DistanceTraveled: 100, TimestampMS: 2_000 }),
+      pkt({ DistanceTraveled: 150, TimestampMS: 3_000, Brake: 180 }),
+      pkt({ DistanceTraveled: 200, TimestampMS: 4_000 }),
+      pkt({ DistanceTraveled: 400, TimestampMS: 8_000 }),
+      pkt({ DistanceTraveled: 500, TimestampMS: 10_000 }),
+    ];
+    const metrics = computeCornerMetrics(packets, [previous, next]);
+    expect(metrics[0].brakeOnsetDistanceM).toBe(-50);
+    expect(metrics[1].brakeOnsetDistanceM).toBeNull();
+    const filtered = computeCornerMetrics(packets, [previous, next], "mph", (definition) => definition.index === next.index);
+    expect(filtered).toEqual([metrics[1]]);
+  });
+
+  test("does not infer an onset when recording starts under braking", () => {
+    const packets = [
+      pkt({ DistanceTraveled: 0, TimestampMS: 0, Brake: 100 }),
+      pkt({ DistanceTraveled: 100, TimestampMS: 2_000, Brake: 100 }),
+      pkt({ DistanceTraveled: 101, TimestampMS: 2_017, Brake: 0 }),
+      pkt({ DistanceTraveled: 102, TimestampMS: 2_034, Brake: 100 }),
+    ];
+    expect(computeCornerMetrics(packets, [corner])[0].brakeOnsetDistanceM).toBeNull();
+  });
+
+  test("reports missing brake onset as null, not a measured zero", () => {
+    const packets = speedPackets().map((packet) => ({ ...packet, Brake: 0 }));
+    const [m] = computeCornerMetrics(packets, [corner]);
+    expect(m.brakeOnsetDistanceM).toBeNull();
+    expect(buildCornerData(packets, [corner])).toContain("unknown");
+  });
+
+  test("reports a measured zero when braking begins at corner entry", () => {
+    const packets = speedPackets().map((packet) => ({
+      ...packet,
+      Brake: packet.DistanceTraveled >= 100 && packet.DistanceTraveled <= 120 ? 100 : 0,
+    }));
+    const [m] = computeCornerMetrics(packets, [corner]);
+    expect(m.brakeOnsetDistanceM).toBe(0);
   });
 
   test("reports throttle-on distance from the first hard-throttle packet", () => {
@@ -110,7 +200,7 @@ describe("computeCornerMetrics", () => {
     expect(shifted.entrySpeed).toBeCloseTo(50 * 2.237, 3);
     expect(shifted.minSpeed).toBeCloseTo(20 * 2.237, 3);
     expect(shifted.exitSpeed).toBeCloseTo(45 * 2.237, 3);
-    expect(shifted.brakingDistance).toBeCloseTo(40, 5);
+    expect(shifted.brakeOnsetDistanceM).toBeCloseTo(40, 5);
     expect(shifted.throttleOnDist).toBeCloseTo(60, 5);
   });
 

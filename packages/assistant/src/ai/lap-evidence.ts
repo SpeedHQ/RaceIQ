@@ -6,7 +6,7 @@ import { aiLanguageInstruction } from "@raceiq/shared/integrations/ai/language";
 import type { PromptSectors } from "./analyst-prompt";
 import type { SetupValidationContext } from "@raceiq/game-sdk/ai/schemas";
 
-export const lapEvidenceVersion = `5:${STATIC_LAP_ANALYSIS_VERSION}:${LAP_METRICS_ALGO_VERSION}`;
+export const lapEvidenceVersion = `6:${STATIC_LAP_ANALYSIS_VERSION}:${LAP_METRICS_ALGO_VERSION}`;
 
 export function isCurrentLapReport(report: Pick<AnalystOutput, "evidenceVersion">): boolean {
   return report.evidenceVersion === lapEvidenceVersion;

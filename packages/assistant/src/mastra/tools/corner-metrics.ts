@@ -3,7 +3,7 @@ import { assertLapInBoundScope } from "./lap-scope";
  * Mastra tool: getCornerMetrics
  *
  * Lets the Lap Analyst agent pull structured, per-corner telemetry metrics for
- * a lap — entry/min/exit speed, gear, braking distance, time in corner, throttle
+ * a lap — entry/min/exit speed, gear, brake-onset offset from corner entry, time in corner, throttle
  * and brake averages, throttle-on distance, and a rough balance verdict
  * (oversteer / understeer / neutral). Backed by the same pure
  * `computeCornerMetrics` used by the prompt-string `buildCornerData`, so the
@@ -58,10 +58,10 @@ export function createCornerMetricsTool(resolveLapCorners: ResolveLapCorners) {
   id: "get-corner-metrics",
   description:
     "Fetch structured, per-corner telemetry metrics for a lap: entry/min/exit speed, " +
-    "gear, braking distance, time in corner, average throttle and brake, throttle-on " +
+    "gear, nearest brake onset offset from corner entry (positive before, negative after), time in corner, average throttle and brake, throttle-on " +
     "distance, and a balance verdict (oversteer/understeer/neutral). Pass a `cornerId` " +
     "(1-based, matching the T1/T2/... labels) to narrow to a single corner. Use this to " +
-    "ground tuning suggestions in what the car actually did through each corner. If " +
+    "ground tuning suggestions in what the car actually did through each corner. Brake onset is the nearest significant pedal transition in the approach (after the previous corner) or corner, signed from corner entry (positive before, negative after); null means no onset was observed. If " +
     "`available` is false, report the returned reason. Do not invent corner metrics " +
     "or replace the requested measurements with other corners, lap-wide values, or heuristic tuning advice.",
   inputSchema: z.object({
@@ -91,7 +91,7 @@ export function createCornerMetricsTool(resolveLapCorners: ResolveLapCorners) {
         minSpeed: z.number(),
         exitSpeed: z.number(),
         gear: z.number(),
-        brakingDistance: z.number(),
+        brakeOnsetDistanceM: z.number().nullable(),
         timeInCorner: z.number(),
         avgThrottle: z.number(),
         avgBrake: z.number(),
@@ -120,21 +120,21 @@ export function createCornerMetricsTool(resolveLapCorners: ResolveLapCorners) {
       return emptyResult(lapId, "lap has no telemetry");
     }
 
-    let corners = await resolveLapCorners(trackIdentity, lap.gameId, lap.telemetry);
+    const corners = await resolveLapCorners(trackIdentity, lap.gameId, lap.telemetry);
     if (corners.length === 0) {
       return emptyResult(lapId, `no corner definitions available for track identity ${trackIdentity}`);
     }
 
     // Public cornerId is the T-label number; internal indices may be zero-based.
     if (cornerId !== undefined) {
-      corners = corners.filter((corner) => cornerMatchesId(corner, cornerId));
-      if (corners.length === 0) {
+      if (!corners.some((corner) => cornerMatchesId(corner, cornerId))) {
         return emptyResult(lapId, `corner ${cornerId} not found for this track`);
       }
     }
 
     const speedUnit: "mph" | "kmh" = loadSettings().unit === "metric" ? "kmh" : "mph";
-    const metrics = computeCornerMetrics(lap.telemetry, corners, speedUnit);
+    const metrics = computeCornerMetrics(lap.telemetry, corners, speedUnit,
+      (corner) => cornerId === undefined || cornerMatchesId(corner, cornerId));
 
     if (metrics.length === 0) {
       return emptyResult(lapId, "no telemetry packets fell within the corner distance ranges");

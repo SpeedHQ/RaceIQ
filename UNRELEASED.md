@@ -22,6 +22,7 @@
 
 ### Fixes
 
+- AI corner analysis shows whether braking began before or after corner entry, distinguishes missing data from braking exactly at entry, and ignores small taps and brief pedal releases.
 - Finishing a recording no longer waits on unrelated disks on macOS and Linux.
 - Starting a chart zoom right after closing a dialog no longer gets ignored.
 - Laps saved just before RaceIQ is closed by a crash are no longer deleted at the next start.
