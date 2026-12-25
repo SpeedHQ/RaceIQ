@@ -398,11 +398,12 @@ test("S2 active-plan request failure keeps the live plan and Retry restores the 
       { carId: 639, trackId: 0, pi: 800 }, { carId: 639, trackId: 5, pi: 0 },
     ]) {
       timestamp += 1_000;
-      await ingestNativeRun({ ...identity, timestampMs: timestamp, laps: [] }, runtime.udpPort);
+      // Below the live packet rate the backend may keep the previous session, so a single packet can leave it on the other identity.
+      await primeNativeRun({ ...identity, timestampMs: timestamp, laps: [] }, runtime.udpPort, runtime.apiURL);
       await expect(page.getByTestId("pit-estimate-live")).toBeVisible();
       await expect(selected).not.toBeAttached();
       timestamp += 1_000;
-      await ingestNativeRun({ carId: 639, trackId: 5, pi: 800, timestampMs: timestamp, laps: [] }, runtime.udpPort);
+      await primeNativeRun({ carId: 639, trackId: 5, pi: 800, timestampMs: timestamp, laps: [] }, runtime.udpPort, runtime.apiURL);
       await expectPlanInUse(page, "Forza identity strategy");
     }
   } finally {

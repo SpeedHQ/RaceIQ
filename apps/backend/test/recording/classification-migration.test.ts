@@ -92,7 +92,8 @@ function preservedLaps(database: InstanceType<typeof Database>) {
   return database.prepare("SELECT * FROM laps ORDER BY id").all().map((row) => {
     const { classification: _classification, is_valid: _valid, invalid_reason: _reason,
       capture_chunk_id: _captureChunk, source_frame_start: _sourceFrameStart, source_frame_count: _sourceFrameCount,
-      tyre_compound: _tyreCompound, native_sector_times: _nativeSectorTimes, ...preserved } = row as Record<string, unknown>;
+      tyre_compound: _tyreCompound, native_sector_times: _nativeSectorTimes, experiment_run_id: experimentRunId, ...preserved } = row as Record<string, unknown>;
+    expect(experimentRunId ?? null).toBeNull();
     return preserved;
   });
 }
@@ -136,7 +137,8 @@ test("historical MoTeC imports remain unchanged and outside classification inven
     expect(final.completed).toBeGreaterThan(0);
     const after = database.prepare("SELECT * FROM laps WHERE id=?").all(lapId)[0] as Record<string, unknown>;
     const { classification, capture_chunk_id: _chunk, source_frame_start: _start, source_frame_count: _count,
-      tyre_compound: _tyreCompound, native_sector_times: _nativeSectorTimes, ...preserved } = after;
+      tyre_compound: _tyreCompound, native_sector_times: _nativeSectorTimes, experiment_run_id: experimentRunId, ...preserved } = after;
+    expect(experimentRunId).toBeNull();
     expect(classification).toBeNull();
     expect(preserved).toEqual(before);
     expect(Bun.hash(await Bun.file(archive).bytes())).toBe(checksum);

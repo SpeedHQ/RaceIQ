@@ -2321,7 +2321,7 @@ bunx turbo boundaries
 
 **Rollback.** One pull request per group of files. The disk format does not change, so reverting is safe.
 
-**Result.** The four `split-*` files, `live-source-reader.ts` and the recovery replay (now `live-recovery-replay.ts`) are in `backend-core`, which still depends on no game implementation. The app passes the capture worker in, and the worker entry and build configuration did not change. Only `live-source-reader.test.ts` could move: the other tests start real game parsers, the worker or the app. Still open: `6.3-b`, a forced stop and recovery in the compiled app.
+**Result.** The four `split-*` files, `live-source-reader.ts` and the recovery replay (now `live-recovery-replay.ts`) are in `backend-core`, which still depends on no game implementation. The app passes the capture worker in, and the worker entry and build configuration did not change. Only `live-source-reader.test.ts` could move: the other tests start real game parsers, the worker or the app. `6.3-b` was checked with the compiled Windows app: it recorded four laps over UDP, was force-stopped, and after a restart all four laps had their full telemetry, before and after reprocessing. It then recorded two more.
 
 **Move on when** all three criteria hold.
 
