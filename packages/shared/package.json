@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./platform/runtime/feature-flags": "./platform/runtime/feature-flags.ts",
     "./racing/tuning/review-tab": "./racing/tuning/review-tab.ts",
     "./racing/tracks/track-info": "./racing/tracks/track-info.ts",
     "./platform/runtime/version-info": "./platform/runtime/version-info.ts",

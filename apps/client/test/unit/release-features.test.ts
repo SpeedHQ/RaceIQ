@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { featureFlags, setFeatureFlags } from "@raceiq/runtime-config/feature-flags";
+import { featureFlags, setFeatureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { loadClientReleaseFeatures } from "../../src/lib/release-features";
 
 const flags = {

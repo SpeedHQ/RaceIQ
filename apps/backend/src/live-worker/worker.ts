@@ -3,7 +3,7 @@ import { format } from "node:util";
 import { parentPort, workerData } from "node:worker_threads";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
-import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { closeDb } from "@raceiq/db";
 import { setActiveExperiment } from "@raceiq/db/active-experiment";

@@ -1,4 +1,4 @@
-import { setFeatureFlags } from "@raceiq/runtime-config/feature-flags";
+import { setFeatureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import type { ReleaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
 import { requestAuthStatus } from "./dashboard-auth";
 

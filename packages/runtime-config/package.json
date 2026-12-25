@@ -12,7 +12,6 @@
     "./platform/launch-on-login": "./platform/launch-on-login.ts",
     "./platform/shell": "./platform/shell.ts",
     "./recording-directory": "./recording-directory.ts",
-    "./feature-flags": "./feature-flags.ts",
     "./feature-flags-react": "./feature-flags-react.ts",
     "./overlay-hide-hotkey": "./overlay-hide-hotkey.ts",
     "./settings": "./settings.ts"
