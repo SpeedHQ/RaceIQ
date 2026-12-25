@@ -29,7 +29,7 @@ const shots = [
 ["chg", "setup-bar", 69.36, 73.44, 0, 1, [[69.36, 0.5, 0.5, 1], [73.44, 0.5, 0.5, 1]], 0, 540],
 ["xb", "apply2", 73.44, 77.52, 0.1, 1, [[73.44, 0.35, 0.35, 1.5], [74.2, 0.35, 0.35, 1.5], [75.2, 0.29, 0.66, 1.9, "power2.inOut"], [77.52, 0.29, 0.66, 1.95]], 0, 540],
 ["wng", "setup-wing", 77.52, 81.6, 0, 1, [[77.52, 0.5, 0.5, 1], [81.6, 0.5, 0.5, 1]], 0, 540],
-["ovl", "rl", 81.6, 92.82, 0.1, 1, [[81.6, 0.5, 0.5, 1], [92.82, 0.5, 0.5, 1]], 0, 540],
+["ovl", "rl", 81.6, 88.74, 0.1, 1, [[81.6, 0.5, 0.5, 1], [88.74, 0.5, 0.5, 1]], 0, 540],
 ["pace", "pace96", 92.82, 96.9, 0.3, 1, [[92.82, 0.2, 0.32, 2.0], [94.6, 0.3, 0.32, 2.0, "sine.inOut"], [95.6, 0.76, 0.32, 2.0, "power2.inOut"], [96.9, 0.76, 0.32, 2.05]], 0, 540],
 ["car", "car96", 96.9, 100.98, 0.2, 1, [[96.9, 0.26, 0.62, 1.6], [100.98, 0.48, 0.6, 1.4, "sine.inOut"]], 0, 540],
 ["home", "home96", 100.98, 105.06, 0.2, 1, [[100.98, 0.3, 0.2, 2.2], [102.2, 0.55, 0.2, 2.2, "sine.inOut"], [103.6, 0.5, 0.5, 1.0, "power2.inOut"], [105.06, 0.5, 0.5, 1.0]], 0, 540],
@@ -57,11 +57,11 @@ export const WIDGET_SIZE = {"pitwindow":[1680,1440],"segments":[2560,480],"damag
 
 // section id, start, end, fade-in, fade-out
 export const ART = [
-  ["art-open", 0, 4.08, 0, 0], ["art-sig", 14.28, 18.36, 0, 0], ["art-gap", 38.76, 48.96, 0, 0], ["art-change", 69.36, 73.44, 0, 0], ["art-wing", 77.52, 81.6, 0, 0], ["art-engineer", 88.74, 92.82, 0, 0], ["art-end", 114.24, 119.34, 0, 0],
+  ["art-open", 0, 4.08, 0, 0], ["art-sig", 14.28, 18.36, 0, 0], ["art-gap", 38.76, 48.96, 0, 0], ["art-change", 69.36, 73.44, 0, 0], ["art-wing", 77.52, 81.6, 0, 0], ["art-flow", 88.74, 92.82, 0, 0], ["art-end", 114.24, 119.34, 0, 0],
 ].map(([id, a, b, fadeIn, fadeOut]) => [id, round(beat(a)), id === "art-end" ? END : round(beat(b)), fadeIn, fadeOut]);
 // How much faster than drawn an illustration plays.
 // These follow footage or a voice, so they keep real time in both versions.
-export const REAL_TIME = ["art-gap", "art-engineer"];
+export const REAL_TIME = ["art-gap", "art-flow"];
 export const ART_PACE = { "art-sig": 1.125, "art-change": 0.75, "art-wing": 0.375 };
 export const CAPTIONS = [
   ["RaceIQ. <em>Sim racing telemetry.</em>", 4.25, 6.5, "b"], ["Your lap, reconstructed.", 6.65, 9.1, "b"], ["The numbers behind the slide.", 9.35, 11.7, "b"], ["Click a mistake. <em>See it happen.</em>", 18.5, 22.3, "b"],
@@ -74,4 +74,4 @@ export const SHADES = [
   [4.08, 11.73, "b"], [18.36, 34.6, "b"], [34.68, 38.7, "t"], [43.9, 48.9, "b"], [48.96, 52.2, "t"], [52.5, 65.2, "b"], [65.3, 69.3, "t"], [73.44, 77.5, "t"], [81.9, 85.6, "b"], [92.82, 112.8, "b"],
 ].map(([a, b, place]) => [inside(a), inside(b), place]);
 
-export const VOICES = [["driver", 49.627], ["answer", 52.513], ["caution", 89.35]].map(([id, at]) => [id, inside(at)]);
+export const VOICES = [["driver", 49.627], ["answer", 52.513], ["caution", 90.19]].map(([id, at]) => [id, inside(at)]);
