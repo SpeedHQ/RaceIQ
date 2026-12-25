@@ -1,0 +1,41 @@
+{
+  "id": "bahrain-outer",
+  "locale": "en",
+  "character": "Ultra-quick 3.543 km loop used for the 2020 Sakhir Grand Prix: Turns 1 to 3, a fast outer section, then the last three Grand Prix corners.",
+  "sources": "https://www.formula1.com/en/latest/article/watch-exclusive-hot-lap-of-bahrains-outer-track-layout-that-will-be-used-for.byye1qlDff1ChAYWbkJxm ; https://www.racingcircuits.info/assets/images/maps/Middle%20East/Bahrain/Sakhir/Bahrain-Outer-2007.png ; https://news.racecontrol.gg/tracks/le-mans-ultimate-bahrain-track-guide/",
+  "notes": "No coaching source covers Turns 4 to 8 of this layout, or its different approach to Turn 9, so they are not described.",
+  "corners": [
+    {
+      "key": "turn-1",
+      "name": "Turn 1",
+      "type": "very tight right with heavy braking",
+      "technique": "Brake in a straight line after the 150 m board and be patient on throttle",
+      "trap": "Locking up, then wheelspin on exit"
+    },
+    {
+      "key": "turn-2",
+      "name": "Turn 2",
+      "type": "flat-out left kink",
+      "technique": "Cut the inside kerb and keep the outside wheels within the white line",
+      "trap": "Track limits on exit"
+    },
+    {
+      "key": "turn-3",
+      "name": "Turn 3",
+      "type": "gentle right",
+      "technique": "Steer smoothly to avoid scrubbing speed",
+      "trap": "Track limits on exit"
+    },
+    {
+      "key": "final-corners",
+      "name": "Final double right",
+      "type": "double right onto the start straight",
+      "technique": "Brake hard in a straight line just before the 100 m board, trail in and let the car run wide between the two rights",
+      "trap": "Taking the exit kerb too early pulls the car wide"
+    }
+  ],
+  "priorityCorners": [
+    "turn-1",
+    "final-corners"
+  ]
+}
