@@ -1,3 +1,6 @@
+# Local scratch output, including promo video renders and source clips
+/tmp/
+
 node_modules/
 .venv/
 .venv-qwen/

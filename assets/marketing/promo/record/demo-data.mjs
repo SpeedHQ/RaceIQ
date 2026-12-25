@@ -1,0 +1,42 @@
+import { readFileSync } from "node:fs";
+let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647, g = () => (rnd() + rnd() + rnd()) / 1.5 - 1;
+const DAY = 864e5, r3 = v => Math.round(v * 1000) / 1000;
+function season(real) {
+  const base = real.find(l => l.sessionId === 3 && l.lapNumber === 3), out = real.filter(l => l.sessionId === 3).map(l => ({ ...l, lapId: 3000 + l.lapNumber, sessionId: 300 }));
+  const S = [["2026-10-04 19:10:00", 93.9, 9], ["2026-10-11 20:25:00", 93.1, 8], ["2026-10-18 19:40:00", 92.6, 8], ["2026-10-27 20:05:00", 91.4, 9], ["2026-11-03 21:00:00", 91.7, 8], ["2026-11-12 19:30:00", 90.6, 9], ["2026-11-19 20:15:00", 90.2, 8], ["2026-11-29 19:20:00", 89.9, 9], ["2026-12-06 20:05:00", 89.2, 9], ["2026-12-14 21:10:00", 88.7, 9]];
+  S.forEach(([at, best, n], i) => { const spread = 1.5 - i * .1, fast = 3 + (i * 5) % (n - 3); for (let k = 1; k <= n; k++) { const t = r3(k === 1 ? best + 3.1 + rnd() * 1.4 : k === fast ? best + rnd() * .09 : best + .22 + Math.abs(g()) * spread + Math.max(0, fast - k) * .14); const a = t * (.3262 + g() * .0014), b = t * (.2548 + g() * .0012); const bad = rnd() < .09 && k !== fast;
+    out.push({ ...base, lapId: 900 + i * 20 + k, lapNumber: k, lapTime: t, createdAt: at, sessionId: 200 + i, sectorTimes: [r3(a), r3(b), r3(t - r3(a) - r3(b))], isValid: !bad, invalidReason: bad ? "track_limits" : null }); } });
+  return out.sort((x, y) => x.createdAt < y.createdAt ? -1 : x.createdAt > y.createdAt ? 1 : y.lapNumber - x.lapNumber);
+}
+function dash(d) {
+  const from = Date.parse(d.request.from), to = Date.parse(d.request.to), n = d.calendar.length, f = n <= 1 ? .16 : n <= 9 ? 1 : n <= 40 ? 3.7 : 21, I = v => Math.round(v * f);
+  const C = { "fm-2023": [36, 110], "f1-2025": [54, 88.05], acc: [62, 95], "ac-evo": [22, 120], iracing: [24, 114.2], lmu: [10, 231], ams2: [6, 115], gt7: [0, 0] }; let laps = 0, sec = 0; d.cards = {};
+  for (const [k, [l, s]] of Object.entries(C)) { const L = I(l), D = r3(L * s); d.cards[k] = { laps: L, drivenSeconds: D }; laps += L; sec += D; }
+  const W = [22, 31, 18, 26, 14, 30, 38, 35], w = d.calendar.map((_, i) => n <= 9 ? W[i % 8] : 8 + ((i * 37) % 29)), ws = w.reduce((a, b) => a + b, 0); let left = laps, val = 0; const pod = { total: I(5), first: I(2), second: I(1), third: I(5) - I(2) - I(1) };
+  d.calendar = d.calendar.map((c, i) => { const p = i === n - 1 ? left : Math.min(left, Math.round(laps * w[i] / ws)); left -= p; const v = Math.round(p * (.8 + .13 * i / Math.max(1, n - 1) + .02 * Math.sin(i * 2))); val += v; return { ...c, positiveLaps: p, validLaps: v, cleanRate: p ? v / p : null, drivenSeconds: r3(sec * p / laps) }; });
+  let pl = pod.total; for (let i = n - 1; i >= 0 && pl; i -= Math.max(1, Math.floor(n / pod.total))) { d.calendar[i].podiums = 1; pl--; } if (pl) d.calendar[n - 1].podiums += pl;
+  d.totals = { ...d.totals, laps, positiveLaps: laps, validLaps: val, drivenSeconds: sec, validSeconds: r3(sec * val / laps), averageLapSeconds: r3(sec / laps), tracks: n > 9 ? 26 : 18, cars: n > 9 ? 17 : 12, sessions: I(23), distanceMeters: Math.round(sec / 3600 * 153e3), newPersonalBests: I(9) };
+  const ac = sec / 22985, T = [["acc", "2", 1615], ["f1-2025", "32", 1500], ["ac-evo", '["Brands Hatch","GP"]', 1420], ["iracing", "515", 1310], ["f1-2025", "19", 1240]].map(([a, b, s]) => ({ gameId: a, identity: b, seconds: r3(s * ac), share: s / 22985 })), ts = T.reduce((a, b) => a + b.seconds, 0);
+  d.trackDistribution = { totalSeconds: sec, topFive: T, othersSeconds: sec - ts, othersShare: 1 - ts / sec, othersCount: d.totals.tracks - 5 };
+  const fav = { gameId: "acc", seconds: T[0].seconds, laps: I(17), sessions: I(2), distanceMeters: I(17) * 3908, distanceLaps: I(17), podiums: I(1) };
+  d.favouriteTrack = { ...fav, identity: "2", nativeId: "2" }; d.favouriteCar = { ...fav, identity: "34", nativeId: "34" };
+  const dv = [1, 3, 7, 5, 2, 1, 0].map(I); d.consistency = { sessions: dv.reduce((a, b) => a + b, 0), averageStandardDeviation: .412, deviations: dv };
+  d.sessionTypes = { shares: [["practice", .31], ["qualifying", .17], ["race", .52], ["unknown", 0]].map(([kind, s]) => ({ kind, seconds: r3(sec * s), share: s })), totalSeconds: sec, unknownSeconds: 0, unknownShare: 0, sessionsWithDuration: d.totals.sessions, sessionsWithoutDuration: 0 };
+  d.podiums = { ...pod, available: true };
+  const ls = { id: 3, gameId: "acc", createdAt: "2026-12-24T20:30:00.000Z", sessionType: "race", car: { id: "34", name: "McLaren 720S GT3 Evo 2023" }, track: { id: "2", name: "Brands Hatch" }, lapCount: 5, laps: [[96.397, true], [90.382, true], [88.127, true], [89.29, true], [18.192, false]].map(([seconds, isValid]) => ({ seconds, isValid })), bestLapSeconds: 88.127, isPersonalBest: true, finishingPosition: 2 };
+  d.latestSession = ls; d.latestRecapSessionId = 3; d.recentSessions = [ls, ...d.recentSessions.filter((s, i, a) => s.id !== 3 && a.findIndex(q => q.track.id === s.track.id) === i)];
+  d.activity = d.activity.map((a, i) => ({ ...a, drivenSeconds: (i * 53) % 7 < 2 ? 0 : 900 + ((i * 977) % 5200) }));
+  return d;
+}
+const GT3T = { list: [[/^Monza/, 108.6, 0, 3], [/^Spa/, 139.4, 1, 4], [/^Silverstone/, 120.3, 2, 6], [/^Nürburgring$|^Nurburgring$/, 115.8, 0, 9], [/^Zandvoort/, 96.9, 3, 12], [/^Imola/, 102.7, 1, 15], [/Panorama|Bathurst/, 123.6, 2, 19], [/^Suzuka/, 121.4, 3, 24]], carRe: [/Ferrari 296 GT3/, /Porsche.*992/, /BMW M4 GT3/, /Lamborghini Hurac.n GT3 E/] };
+function extra(m, tracks, cars) { const out = []; GT3T.list.forEach(([re, best, c, ago], i) => { const t = tracks.find(e => re.test(e.name) && /GP|^$/.test(e.variant ?? "")) ?? tracks.find(e => re.test(e.name)), car = cars.find(e => GT3T.carRe[c].test(e.name)); if (!t || !car) { console.log("skip", String(re), !!t, !!car); return; }
+  for (let v = 0; v < 3; v++) { const n = 6 + (i + v) % 4, b = best + v * .74, fast = 3 + (i + v) % 3; out.push({ ...m, sessionId: 500 + i * 5 + v, trackId: String(t.id), carId: String(car.id), createdAt: new Date(Date.parse("2026-12-24T19:20:00Z") - (ago + v * 11) * 864e5).toISOString(), laps: Array.from({ length: n }, (_, k) => ({ id: 5000 + i * 100 + v * 20 + k, time: r3(k === 0 ? b + 4.2 : k === fast ? b : b + .25 + Math.abs(g()) * 1.3), valid: true })) }); } }); console.log("extra", out.length); return out; }
+export async function fake(p) {
+  const B = "http://127.0.0.1:3917/api"; GT3T.names = await (await fetch(B + "/tracks?gameId=acc", { headers: { "X-Game-Id": "acc" } })).json(); { const j = await (await fetch(B + "/acc/cars", { headers: { "X-Game-Id": "acc" } })).json(); GT3T.cars = Array.isArray(j) ? j : Object.values(j).find(Array.isArray); }
+  await p.route(/\/api\/dashboard\?/, async r => { const q = await r.fetch(); await r.fulfill({ response: q, json: dash(await q.json()) }); });
+  await p.route(/\/api\/dashboard\/sessions\/3\/recap/, async r => { const q = await r.fetch(); await r.fulfill({ response: q, json: { ...await q.json(), createdAt: "2026-12-24 20:30:00" } }); });
+  await p.route(/\/api\/logbook/, async r => { const q = await r.fetch(), j = await q.json(), all = await (await fetch("http://127.0.0.1:3917/api/tracks/2/all-laps?gameId=acc", { headers: { "X-Game-Id": "acc" } })).json(); sd = 7; const by = new Map(); for (const l of season(all)) { const k = by.get(l.sessionId) ?? { l, laps: [] }; k.laps.unshift({ id: l.lapId, time: l.lapTime, valid: l.isValid }); by.set(l.sessionId, k); }
+    const walk = o => { if (Array.isArray(o)) { const m = o.find(e => e?.laps && e.trackId === "2" && e.carId === "34"); if (m) { const keep = o.filter(e => !(e.trackId === "2" && e.carId === "34")), more = extra(m, GT3T.names, GT3T.cars), add = [...by.values()].map(k => ({ ...m, sessionId: k.l.sessionId, createdAt: k.l.createdAt.replace(" ", "T") + ".000Z", laps: k.laps })); o.splice(0, o.length, ...[...keep, ...add, ...more].sort((x, y) => String(y.createdAt).localeCompare(String(x.createdAt)))); console.log("logbook", add.length); } else o.forEach(walk); } else if (o && typeof o === "object") Object.values(o).forEach(walk); }; walk(j); await r.fulfill({ response: q, json: j }); });
+  await p.route(/\/api\/tracks\?/, async r => { const q = await r.fetch(), j = await q.json(); const t = j.find?.(e => e.id === "2"); if (t?.lapCount) t.lapCount = 91; await r.fulfill({ response: q, json: j }); });
+  await p.route(/\/api\/tracks\/2\/all-laps/, async r => { const q = await r.fetch(); await r.fulfill({ response: q, json: season(await q.json()) }); });
+}

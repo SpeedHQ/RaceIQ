@@ -133,6 +133,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
       }, finding!.frameIndices[0]!);
       expect(captureColors, "GPU recording capture contains the rendered scene, not a blank canvas").toBeGreaterThan(3);
     }
+    await expect(clock).toHaveAttribute("data-seeking", "false");
     const findingTime = await clock.getAttribute("data-time");
     await insightsToggle.click();
     await dataToggle.click();

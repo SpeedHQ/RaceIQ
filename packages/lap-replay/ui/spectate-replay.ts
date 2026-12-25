@@ -596,6 +596,20 @@ export function createSpectateController(a: SpectateLap, b: SpectateLap | null, 
   const start = () => {
     if (!disposed && !raf && active && (playing || transition)) raf = requestAnimationFrame(frame);
   };
+  const seekTo = (target: number, immediate: boolean, selection: SpectateFrameSelection | null = null) => {
+    const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (immediate || reduced) {
+      stop();
+      time = target;
+    } else {
+      const now = performance.now();
+      time = timeAt(now);
+      transition = { from: time, to: target, start: now };
+    }
+    selectedFrame = selection;
+    publish();
+    start();
+  };
   const visibility = () => {
     if (document.hidden) {
       time = timeAt(performance.now());
@@ -659,22 +673,10 @@ export function createSpectateController(a: SpectateLap, b: SpectateLap | null, 
     seekDistance: (distance, immediate = false) => {
 const target = arrivalAt(aProgress, distance, isOpponentReplay(a.replay), a.maximumGapSeconds);
       if (target === null || disposed) return;
-      const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
       seekGeneration++;
-      if (immediate || reduced) {
-        stop();
-        time = target;
-        publish();
-        start();
-      } else {
-        const now = performance.now();
-        time = timeAt(now);
-        transition = { from: time, to: target, start: now };
-        start();
-        publish();
-      }
+      seekTo(target, immediate);
     },
-    seekFrame: (side, frameIndex) => {
+    seekFrame: (side, frameIndex, immediate = true) => {
       const lap = side === "a" ? a : b;
       if (!lap) return;
       const frame = lap.replay.envelopes[frameIndex];
@@ -689,12 +691,11 @@ const alignedTime = Number.isFinite(sample.distance) ? arrivalAt(aProgress, samp
         if (alignedTime === null || nativeTime === null || Math.abs(nativeTime - sample.time) > 0.001) positionLock = false;
         else target = alignedTime;
       }
-      stop();
-      time = Math.max(0, Math.min(duration, target));
-      if (index < lap.samples.length) selectedFrame = { side, time: sample.time, index: frameIndex, values: sample.frame === frame ? sample.values : frameValues(frame) };
       seekGeneration++;
-      publish();
-      start();
+      const selection = index < lap.samples.length
+        ? { side, time: sample.time, index: frameIndex, values: sample.frame === frame ? sample.values : frameValues(frame) }
+        : null;
+      seekTo(Math.max(0, Math.min(duration, target)), immediate, selection);
     },
     setSpeed: (value) => {
       if (Number.isFinite(value) && value > 0) {

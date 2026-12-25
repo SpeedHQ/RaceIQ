@@ -100,7 +100,7 @@ export interface SpectateController {
   pause(): void;
   scrub(time: number): void;
   seekDistance(distance: number, immediate?: boolean): void;
-  seekFrame(side: "a" | "b", frameIndex: number): void;
+  seekFrame(side: "a" | "b", frameIndex: number, immediate?: boolean): void;
   setSpeed(speed: number): void;
   setPositionLock(locked: boolean): void;
   setActive(active: boolean): void;

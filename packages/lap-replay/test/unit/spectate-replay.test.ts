@@ -751,6 +751,55 @@ test("seek transitions ease symmetrically and retarget from displayed time", () 
   }
 });
 
+test("a non-immediate frame seek glides and lands on the exact frame", () => {
+  const originalRequest = globalThis.requestAnimationFrame,
+    originalCancel = globalThis.cancelAnimationFrame,
+    originalPerformance = Object.getOwnPropertyDescriptor(globalThis, "performance");
+  let now = 0,
+    pending: FrameRequestCallback | null = null;
+  globalThis.requestAnimationFrame = (callback) => {
+    pending = callback;
+    return 1;
+  };
+  globalThis.cancelAnimationFrame = () => {
+    pending = null;
+  };
+  Object.defineProperty(globalThis, "performance", { configurable: true, value: { now: () => now } });
+  const tick = (timestamp: number) => {
+    now = timestamp;
+    const callback = pending!;
+    pending = null;
+    callback(timestamp);
+  };
+  const a = recordedLap(10, time => time);
+  const last = a.replay.envelopes.length - 1;
+  const controller = createSpectateController(a, null, undefined, 1000);
+  try {
+    controller.setActive(true);
+    controller.seekFrame("a", last, false);
+    expect(controller.getSnapshot().time).toBe(0);
+    expect(controller.getSnapshot().seeking).toBe(true);
+    tick(600);
+    expect(controller.getSnapshot().time).toBeCloseTo(5);
+    expect(controller.getSnapshot().a?.exactFrame).toBeUndefined();
+    tick(1200);
+    expect(controller.getSnapshot().time).toBe(10);
+    expect(controller.getSnapshot().seeking).toBe(false);
+    expect(controller.getSnapshot().a?.frame).toBe(a.replay.envelopes[last]);
+    expect(controller.getSnapshot().a?.exactFrame).toBe(true);
+
+    controller.seekFrame("a", 0);
+    expect(controller.getSnapshot().time).toBe(0);
+    expect(controller.getSnapshot().seeking).toBe(false);
+  } finally {
+    controller.dispose();
+    globalThis.requestAnimationFrame = originalRequest;
+    globalThis.cancelAnimationFrame = originalCancel;
+    if (originalPerformance) Object.defineProperty(globalThis, "performance", originalPerformance);
+    else Reflect.deleteProperty(globalThis, "performance");
+  }
+});
+
 describe("Spectate native sampling", () => {
   test("F1 held motion packets do not freeze then accelerate cars or locked progress", () => {
     const times = [0, 0.02, 0.04, 0.06, 0.08];
