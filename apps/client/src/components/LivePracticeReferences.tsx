@@ -5,7 +5,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { DEFAULT_INPUT_MARKER_REFERENCE, inputMarkersSupported, isInputMarkerReference, type InputMarkerReference } from "@raceiq/shared/racing/live/input-markers";
 import type { PracticeReferenceCatalog } from "@raceiq/shared/racing/practice/reference";
 import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
-import { authenticatedFetch } from "../lib/rpc";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { getLocale } from "@raceiq/client-platform/runtime";
 import { m } from "@raceiq/client-platform/messages";
