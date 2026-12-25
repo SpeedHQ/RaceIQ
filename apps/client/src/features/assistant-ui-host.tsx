@@ -5,25 +5,26 @@ import type { VoiceChatModelStatus } from "@raceiq/shared/platform/voice-chat/pr
 import { AssistantUiProvider } from "@raceiq/assistant-ui/ui";
 import type { AssistantUiHost } from "@raceiq/assistant-ui/contracts";
 import { AiModelPicker, modelsOrFallback, reasoningLevelLabels, useAiModelData } from "@raceiq/settings/ui";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { DropdownMenu } from "@/components/ui/DropdownMenu";
-import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { useSaveSettings, useSettings } from "@/hooks/settings";
+import { Avatar, AvatarFallback, AvatarImage } from "@raceiq/client-ui/avatar";
+import { Badge } from "@raceiq/client-ui/badge";
+import { Button } from "@raceiq/client-ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@raceiq/client-ui/collapsible";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@raceiq/client-ui/dialog";
+import { DropdownMenu } from "@raceiq/client-ui/DropdownMenu";
+import { Table, TableCell, TableHead, TableRow } from "@raceiq/client-ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@raceiq/client-ui/tooltip";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import { buildWebSocketUrl, type DevWebSocketTarget } from "@/hooks/websocket-url";
-import { localizeChatGptRecovery } from "@/lib/chatgpt-recovery";
-import { isAiAnalysisConfigured, isAiChatConfigured, launchAiFeature } from "@/lib/is-ai-configured";
+import { localizeChatGptRecovery } from "@raceiq/client-platform/settings/chatgpt-recovery";
+import { isAiAnalysisConfigured, isAiChatConfigured, launchAiFeature } from "@raceiq/client-platform/settings/is-ai-configured";
 import { formatBytes } from "@/lib/format-bytes";
-import { downloadResponse } from "@/lib/lap-export";
-import { authenticatedFetch, client } from "@/lib/rpc";
-import { m } from "@/paraglide/messages";
-import { getLocale } from "@/paraglide/runtime";
-import { uiStore } from "@/stores/ui";
+import { downloadResponse } from "@raceiq/client-platform/media/lap-export";
+import { client } from "@/lib/rpc";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { uiStore } from "@raceiq/client-platform/stores/ui";
 import voiceWorkletUrl from "./voice-capture.worklet.js?url&no-inline";
 
 declare const __RACEIQ_DEV_WS_TARGET__: DevWebSocketTarget;
@@ -40,7 +41,7 @@ const voice: AssistantUiHost["voice"] = {
   synthesize: (text, signal) => client.api["live-engineer"].tts.stream.$post({ json: { text } }, { init: { signal } }),
   workletUrl: voiceWorkletUrl,
   createPlayer: () => new StreamingSpeechPlayer(),
-  useCalloutActive: () => useLiveEngineerStore((state) => state.playback === "playing" || state.testLinePlaying || !!state.voiceCurrent?.chained),
+  useCalloutActive: () => useLiveEngineerStore((state) => state.speaking),
   useRouteKey: () => useRouterState({ select: (state) => state.location.pathname }),
 };
 

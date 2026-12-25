@@ -2,7 +2,7 @@ import { isPaceLap, type LapClassification } from "@raceiq/shared/racing/lap-cla
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import { client } from "../lib/rpc";
-import { telemetryStore } from "../stores/telemetry";
+import { telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 
 type DemoLap = { id: number; gameId: string; trackId?: string; isValid?: boolean; lapTime?: number; classification?: LapClassification | null; experimentExcluded?: boolean };
 type ReplayResponse = { schema?: LiveTelemetrySchemaMessageV1; frames?: LiveTelemetryFrameMessageV1[] };

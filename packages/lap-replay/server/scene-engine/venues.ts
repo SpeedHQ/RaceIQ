@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { retireDecodeArchives } from "./decode-pool";
+import { retireWorkerArchives } from "@raceiq/worker-pool/client";
 import { sceneError, sceneHeaders, type SceneResources } from "./packet";
 
 /** Installed game content that venues are read from. */
@@ -75,7 +75,7 @@ export function createSceneVenues<Install extends SceneInstall>({ name, prefix, 
 
   function retire(source: Source<Install>): void {
     active = undefined;
-    retireDecodeArchives();
+    retireWorkerArchives();
     try { source.install.close?.(); } catch { /* Retired generations must stay inaccessible. */ }
   }
 

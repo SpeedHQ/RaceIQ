@@ -50,7 +50,7 @@ jobs:
           key: raceiq-fixtures-tests-integration-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
           restore-keys: raceiq-fixtures-tests-integration-${{ runner.os }}-
       - name: Replay committed native recording
-        run: bun packages/tooling/test/run-turbo.ts test:e2e:recordings --filter=@raceiq/game-${{ inputs.game }} --force
+        run: bun packages/tooling/test/run-turbo.ts test:recording --filter="@raceiq/game-${{ inputs.game }}*" --force
 
       - name: Record capture blocker in run summary
         if: always()

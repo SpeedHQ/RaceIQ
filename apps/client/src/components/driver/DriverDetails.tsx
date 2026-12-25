@@ -1,7 +1,7 @@
-import * as m from "@/paraglide/messages";
+import * as m from "@raceiq/client-platform/messages";
 import type { DriverFingerprint } from "@raceiq/backend/driver-profile/fingerprint";
 import type { DriverProfileRun } from "../../hooks/driver-profile";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../ui/collapsible";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@raceiq/client-ui/collapsible";
 import { formatDate, formatNumber } from "./format";
 import { ProfileCard } from "./ProfileCard";
 import { runStatusLabel } from "./run-status";

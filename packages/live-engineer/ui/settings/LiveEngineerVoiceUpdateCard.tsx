@@ -1,4 +1,4 @@
-import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
+import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { AlertTriangle, ArrowUpCircle, Loader2 } from "lucide-react";
 import { useEffect } from "react";
 import { Button, useMessages, useSettings } from "../bindings";

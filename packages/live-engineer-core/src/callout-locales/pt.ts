@@ -209,6 +209,14 @@ export const pt: CalloutLocale = {
     : [`Está ${delta} mais lento que na volta anterior.`, `Isso é ${delta} abaixo do ritmo da volta anterior.`, `Está ${delta} atrás da volta anterior.`],
   multiclassBehind: ["Tráfego multiclasse atrás.", "Tráfego atrás, de outra classe.", "Atenção, tráfego multiclasse atrás."],
   multiclassFasterBehind: ["Classe mais rápida atrás.", "Carro mais rápido chegando por trás, de outra classe.", "Atenção, classe mais rápida se aproximando por trás."],
+  incidentLimit: (remaining, one) => one
+    ? ["Um ponto de incidente até ao limite.", "Cuidado, resta-te um ponto de incidente."]
+    : [`${capitalize(remaining)} pontos de incidente até ao limite.`, `Cuidado, restam-te ${remaining} pontos de incidente.`],
+  paceLineup: {
+    single: (row) => [`Alinha na fila ${row}.`],
+    left: (row) => [`Alinha na fila ${row}, faixa da esquerda.`, `Fila ${row}, à esquerda.`],
+    right: (row) => [`Alinha na fila ${row}, faixa da direita.`, `Fila ${row}, à direita.`],
+  },
   gapRisk: {
     medium: "Risco laranja.",
     high: "Risco vermelho.",
@@ -246,6 +254,8 @@ export const pt: CalloutLocale = {
     penalty: ["Bandeira de penalização exibida.", "Bandeira de penalização."],
     black_white: ["Bandeira preta e branca. É um aviso, conduz limpo.", "Bandeira preta e branca, foste avisado. Atenção aos limites da pista.", "Bandeira de aviso, preta e branca. Limpa a tua condução."],
     red_yellow_stripes: ["Pista escorregadia à frente, bandeira vermelha e amarela.", "Bandeira vermelha e amarela, a superfície está escorregadia.", "Atenção, superfície escorregadia à frente."],
+    slow_down: ["Penalização de slow down. Devolve o tempo.", "Abranda, tens uma penalização para cumprir."],
+    debris: ["Detritos na pista.", "Bandeira de detritos, atenção à pista."],
     mechanical: ["Bandeira mecânica. Entra nas boxes esta volta para reparar."],
     none: ["Bandeiras retiradas.", "A pista está livre de bandeiras.", "Já não há bandeiras."],
   },

@@ -1,7 +1,7 @@
 import { useRef, useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { PitEstimate } from "@raceiq/race-strategy/ui";
-import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
+import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { useVisibleExperimentRun } from "../hooks/useExperimentPanel";
 import { experimentRunNeedsAction } from "../lib/experiment-run";
 import { ExperimentPanel } from "./ExperimentPanel";

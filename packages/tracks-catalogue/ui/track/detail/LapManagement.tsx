@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTracksCatalogueHost } from "../../host";
-import type { TrackInfo } from "../../../contracts/types";
+import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
 import { CommunityLeaderboard } from "../CommunityLeaderboard";
 import { formatTyreCompound } from "@raceiq/shared/racing/laps/tyre-compound";
 import { carClassColor } from "./helpers";

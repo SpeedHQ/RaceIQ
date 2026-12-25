@@ -226,8 +226,8 @@ confirmed:
 Focused tests:
 
 ```sh
-bun test ./apps/client/test/report-error.test.ts
-bun test apps/backend/test/routes/diagnostics-routes.test.ts apps/backend/test/runtime/diagnostic-log-store.test.ts apps/backend/test/ai/diagnostic-logging.test.ts
+bun test ./apps/client/test/unit/report-error.test.ts
+bun test apps/backend/test/integration/routes/diagnostics-routes.test.ts apps/backend/test/integration/runtime/diagnostic-log-store.test.ts apps/backend/test/unit/ai/diagnostic-logging.test.ts
 ```
 
 ## Source map
@@ -242,6 +242,6 @@ bun test apps/backend/test/routes/diagnostics-routes.test.ts apps/backend/test/r
 | Lap-analysis generation lifecycle | `packages/assistant/src/ai/generate-lap-analysis.ts` |
 | Agent stream diagnostics | `packages/assistant/src/ai/agent-stream.ts` |
 | Chat context collection | `packages/assistant/src/ai/chat-agent.ts` |
-| Client queue and forwarding | `apps/client/src/lib/report-error.ts` |
+| Client queue and forwarding | `packages/client-platform/src/rpc/report-error.ts` |
 | Global browser error handlers | `apps/client/src/lib/crash-diagnostics.ts` |
 | Download UI and browser metadata | `packages/settings/ui/settings/DiagnosticsSection.tsx` |

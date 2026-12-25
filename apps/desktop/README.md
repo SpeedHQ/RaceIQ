@@ -20,8 +20,9 @@ tools. It runs `bun run build` (the standalone server build) and then
 `raceiq-desktop.exe` with the compiled `raceiq.exe` server under `backend/`.
 
 On Linux x64, install the Tauri WebKitGTK prerequisites (`libwebkit2gtk-4.1-dev`,
-`libayatana-appindicator3-dev`, `librsvg2-dev`, `libxdo-dev`, `patchelf`) and run
-the same command; it bundles `tauri build --bundles appimage` under
+`libayatana-appindicator3-dev`, `librsvg2-dev`, `libxdo-dev`, `patchelf`) and the
+ALSA headers (`libasound2-dev`), and run the same command; it bundles
+`tauri build --bundles appimage` under
 `apps/desktop/src-tauri/target/release/bundle/appimage/`. linuxdeploy patches
 every ELF file in the AppDir, which corrupts the Bun-compiled server, so Tauri
 bundles the AppImage without `dist/` and the build script repacks it with the
@@ -125,6 +126,25 @@ no archive is built. The release workflow publishes it with `latest.json`
 passed to `tauri build`, for example `-- --config updater-test.json` to point a
 test build at a local endpoint.
 
+## Race Engineer audio
+
+The backend renders all radio audio: callouts, radio static, beeps and test lines.
+The Rust host plays that PCM stream on the default output device
+(`src/radio.rs`), so radio keeps playing whichever page is open and with the
+main window closed to the tray. No window or webview is involved.
+
+The host connects over loopback when the backend is ready, reconnects by itself,
+and follows changes to the default output device. After 30 seconds without audio
+it pauses the output, so an idle app does not keep the PC awake. Connection and
+device errors are written to stderr with the prefix `RaceIQ radio:`. The message
+format is in the [audio stream contract](../../docs/plans/radio-audio-stream-contract.md).
+
+On Linux, audio goes through ALSA. The AppImage does not bundle it, so the system
+needs `libasound.so.2` (`libasound2` on Debian and Ubuntu, `libasound2t64` from
+Ubuntu 24.04, `alsa-lib` on Fedora and Arch). With PipeWire or PulseAudio, the
+ALSA `default` device must route to the sound server (`pipewire-alsa` or
+`libasound2-plugins`).
+
 ## Runtime contract
 
 Rust starts only the bundled backend with `RACEIQ_DESKTOP=1`, an absolute
@@ -171,11 +191,12 @@ the two channels never see each other's assets.
 ## Verification
 
 ```sh
-bun test apps/backend/test/runtime/desktop-host.test.ts apps/backend/test/runtime/desktop-lifecycle.test.ts --timeout 60000
+bun test apps/backend/test/unit/runtime/desktop-host.test.ts apps/backend/test/integration/runtime/desktop-lifecycle.test.ts --timeout 60000
 cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
 ```
 
 The backend tests cover port allocation, port ownership, loopback confinement,
 readiness, persisted settings across restart and clean shutdown. Rust tests
-cover readiness URL validation. Neither substitutes for launching the `.app`,
+cover readiness URL validation and the radio audio player. Neither substitutes for
+launching the `.app`,
 recording live UDP in it, checking WKWebView, or testing shutdown during capture.

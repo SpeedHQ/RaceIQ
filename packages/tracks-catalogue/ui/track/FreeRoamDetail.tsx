@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTracksCatalogueHost } from "../host";
-import type { TrackInfo } from "../../contracts/types";
+import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
 import { InlineTrackMap } from "./InlineTrackMap";
 import { FREE_ROAM_MARKER_STYLE, FREE_ROAM_MARKER_TYPES, foldText, markerDescription, markerKey, type FreeRoamMarker, type FreeRoamMarkerType } from "./free-roam/markers";
 

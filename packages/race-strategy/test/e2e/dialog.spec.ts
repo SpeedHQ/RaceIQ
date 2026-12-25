@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { StrategyRuntime } from "./runtime";
+import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 import { ingestNativeRun } from "./native-source";
 
 test("strategy timeline opens from live Forza telemetry and stays within narrow screens", async ({ browser }, testInfo) => {
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-pit-estimate-dialog"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-pit-estimate-dialog"));
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();
   try {

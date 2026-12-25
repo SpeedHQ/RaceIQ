@@ -4,7 +4,7 @@ import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { onExperimentRunEvent } from "@raceiq/backend-core/experiments/run-events";
 import { getOpenRunView } from "@raceiq/backend-core/experiments/run-service";
 import type { ExperimentRunView } from "@raceiq/shared/racing/experiments/run";
-import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import {
   getOverlayHideHotkey,

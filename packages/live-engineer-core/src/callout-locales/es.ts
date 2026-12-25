@@ -210,6 +210,14 @@ export const es: CalloutLocale = {
     : [`Vas ${delta} más lento que en la vuelta anterior.`, `Eso es ${delta} por debajo del ritmo de la vuelta anterior.`, `Llevas ${delta} de desventaja respecto a la vuelta anterior.`],
   multiclassBehind: ["Tráfico multiclase detrás.", "Tráfico detrás, de otra clase.", "Atención, tráfico multiclase detrás."],
   multiclassFasterBehind: ["Clase más rápida detrás.", "Se acerca un coche más rápido por detrás, de otra clase.", "Atento, una clase más rápida se acerca por detrás."],
+  incidentLimit: (remaining, one) => one
+    ? ["Un punto de incidente para llegar al límite.", "Cuidado, te queda un punto de incidente."]
+    : [`${capitalize(remaining)} puntos de incidente para llegar al límite.`, `Cuidado, te quedan ${remaining} puntos de incidente.`],
+  paceLineup: {
+    single: (row) => [`Colócate en la fila ${row}.`],
+    left: (row) => [`Colócate en la fila ${row}, carril izquierdo.`, `Fila ${row}, a la izquierda.`],
+    right: (row) => [`Colócate en la fila ${row}, carril derecho.`, `Fila ${row}, a la derecha.`],
+  },
   gapRisk: {
     medium: "Riesgo naranja.",
     high: "Riesgo rojo.",
@@ -247,6 +255,8 @@ export const es: CalloutLocale = {
     penalty: ["Bandera de penalización mostrada.", "Bandera de penalización."],
     black_white: ["Bandera blanca y negra. Es una advertencia, conduce limpio.", "Bandera blanca y negra, estás advertido. Cuidado con los límites de pista.", "Bandera de advertencia, blanca y negra. Limpia tu conducción."],
     red_yellow_stripes: ["Pista resbaladiza por delante, bandera roja y amarilla.", "Bandera roja y amarilla, la superficie está resbaladiza.", "Atención, superficie resbaladiza por delante."],
+    slow_down: ["Penalización de slow down. Devuelve el tiempo.", "Levanta, tienes una penalización que cumplir."],
+    debris: ["Restos en pista.", "Bandera de restos, ojo con la pista."],
     mechanical: ["Bandera mecánica. Entra a boxes esta vuelta para reparar."],
     none: ["Banderas retiradas.", "Pista libre de banderas.", "Ya no hay banderas."],
   },

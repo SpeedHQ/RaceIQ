@@ -1,12 +1,17 @@
+import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
+import { z } from "zod";
 import phraseCatalog from "../assets/phrases/catalog.json";
 import fullLineCatalog from "@raceiq/live-engineer-core/contracts/full-lines.json";
 import { createLiveEngineerVoiceLine, isOpponentPaceRenderParametersV1, isLiveEngineerCalloutMessageV3, type OpponentPaceTextKeyV1, type SpotterTextKeyV1 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import { getLiveEngineerCalloutLanguage } from "@raceiq/runtime-config/settings";
 import { isSpotterStateV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
 import { renderLapTime, renderOpponentLapPace, renderOpponentPace, renderPreviewLine, renderSpotter } from "@raceiq/live-engineer-core/live-engineer-renderer";
+import { renderRadioWav } from "./radio/index";
+import type { LiveEngineerTtsEngine } from "./tts-engine";
 
 const previewLineIds: Record<string, true> = Object.fromEntries(fullLineCatalog.filter((line) => line.kind === "preview-line").map((line) => [line.lineId, true]));
+const RadioRenderBody = z.object({ text: z.string().min(1).max(500), radioStatic: z.boolean() });
 export interface LiveEngineerDevRouteOptions {
   broadcast: (message: Record<string, unknown>) => void;
 }
@@ -51,7 +56,7 @@ liveEngineerRoutes.post("/api/dev/live-engineer/preview", async (c) => {
     const message = { type: "live-engineer-callout" as const, protocolVersion: 3 as const, decisionId: `${candidateId}/spotter-v1`, candidateId, family: "spotter" as const, sessionId: "dev", timelineEpoch: 1, sourceSequence: now, priority: "normal" as const, createdSessionTimeMs: now, expiresSessionTimeMs: now + 2_000, render: { renderingVersion: "spotter-v1" as const, textKey: rendered.textKey as SpotterTextKeyV1, parameters: { state: body.state, overlapCount: Number(body.overlapCount ?? 1) } } };
     if (!isLiveEngineerCalloutMessageV3(message)) return c.json({ error: "renderer produced invalid spotter message" }, 500);
     broadcast(message as unknown as Record<string, unknown>);
-    // The dev panel plays previews locally; broadcasting the voice line too makes the radio window speak it a second time.
+    // The dev panel plays previews locally; sending the voice line to the radio too would speak it a second time.
     const line = rendered.segmentIds.length ? createLiveEngineerVoiceLine(message, rendered.segmentIds, rendered.text, { mode: "automatic" }) : null;
     return c.json({ ...message, text: rendered.text, voiceLine: line });
   }
@@ -68,4 +73,21 @@ liveEngineerRoutes.post("/api/dev/live-engineer/preview", async (c) => {
   return c.json({ ...message, text: rendered.text, voiceLine: line });
 });
 return liveEngineerRoutes;
+}
+
+export interface LiveEngineerRadioRenderRouteOptions {
+  synthesize: LiveEngineerTtsEngine["synthesize"];
+}
+
+/** Separate from the other dev routes so it can join the app's typed routes. */
+export function createLiveEngineerRadioRenderRoutes({ synthesize }: LiveEngineerRadioRenderRouteOptions) {
+  return new Hono().post("/api/dev/live-engineer/radio-render", async (c, next) => {
+    if (process.env.NODE_ENV === "production") return c.notFound();
+    await next();
+  }, zValidator("json", RadioRenderBody), async (c) => {
+    const { text, radioStatic } = c.req.valid("json");
+    const speech = await synthesize(text, c.req.raw.signal);
+    if (!speech.ok) return c.json({ error: "unavailable" as const, reason: speech.reason }, 503);
+    return new Response(renderRadioWav(speech.wav, { radioStatic }), { headers: { "content-type": "audio/wav", "cache-control": "no-store" } });
+  });
 }

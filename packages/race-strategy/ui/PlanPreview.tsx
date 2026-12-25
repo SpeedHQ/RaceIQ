@@ -3,7 +3,7 @@ import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import { EMPTY_RACE_FINISH } from "@raceiq/shared/racing/live/race-finish";
 import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
-import type { RacePlan, RacePlanBaseline, RacePlanInput, RacePlanStint, RacePlanStintInput } from "@raceiq/race-strategy-core/contracts/race-plan";
+import type { RacePlan, RacePlanBaseline, RacePlanInput, RacePlanStint, RacePlanStintInput } from "@raceiq/shared/racing/strategy/race-plan";
 import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts";
 import { useRaceStrategyHost } from "./host";
 import { useCatalogLabels } from "./catalog-labels";

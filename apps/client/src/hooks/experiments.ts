@@ -5,10 +5,10 @@ import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tansta
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { ClientResponse } from "hono/client";
 import { client } from "../lib/rpc";
-import { errorFromResponse } from "../lib/rpc-error";
-import { rpcJson } from "../lib/rpc-json";
+import { errorFromResponse } from "@raceiq/client-platform/rpc/rpc-error";
+import { rpcJson } from "@raceiq/client-platform/rpc/rpc-json";
 
-import { queryKeys } from "./query-keys";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import type { LineSpreadTrace } from "@raceiq/analysis-core/racing/laps/consistency-types";
 export interface Experiment {
   id: number;

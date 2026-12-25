@@ -1,8 +1,6 @@
 
-# inlang / paraglide (compiled output + module cache are regenerated on build)
-project.inlang/cache/
-project.inlang/.cache/
-src/paraglide/
+# Storybook build record
+.cache/
 
 # impeccable-live-ignore-start
 .impeccable/hook.cache.json

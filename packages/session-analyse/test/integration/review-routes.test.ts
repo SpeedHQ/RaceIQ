@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { createSessionAnalyseRoutes } from "@raceiq/session-analyse/server";
+import { computeReviewLineSpread } from "@raceiq/session-analyse/server/line-spread";
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { db } from "@raceiq/db";
 import { sessionCaptureSplitJobs } from "@raceiq/db/schema";
@@ -8,7 +9,7 @@ import { deleteSession, insertSession, updateSessionRawFile } from "@raceiq/back
 import { eq } from "drizzle-orm";
 import { packet } from "@raceiq/telemetry-core/test-support/telemetry/resolver";
 
-const routes = createSessionAnalyseRoutes(async () => []);
+const routes = createSessionAnalyseRoutes((input) => computeReviewLineSpread(input, async () => []));
 const sessions: number[] = [];
 const cachedLaps: number[] = [];
 afterEach(async () => {

@@ -2,7 +2,7 @@ import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from "reac
 import type { GameId } from "@raceiq/shared/games/ids";
 import { formatTrackLengthKm } from "../format-track-length";
 import { useTracksCatalogueHost } from "../../host";
-import type { Point, TrackInfo, TrackSectors } from "../../../contracts/types";
+import type { Point, TrackInfo, TrackSectors } from "@raceiq/shared/racing/tracks/track-info";
 import { InlineTrackMap } from "../InlineTrackMap";
 
 type Pan = { x: number; z: number };

@@ -369,6 +369,6 @@ If a track looks wrong in the app: fix that track's curated data.
 | Coverage stats | `packages/shared/racing/tracks/curation/coverage.ts` |
 | Verification ledger | `packages/shared/racing/tracks/curation/verified.ts` → `packages/shared/data/tracks/verified.json` |
 | CLI | `packages/tooling-data/src/tracks/track-coverage.ts` |
-| Guards | `apps/backend/test/tracks/track-coverage.test.ts`, `packages/test-support/src/tracks/known-gaps.ts` |
+| Guards | `apps/backend/test/unit/tracks/track-coverage.test.ts`, `packages/test-support/src/tracks/known-gaps.ts` |
 
-`apps/backend/test/tracks/track-coverage.test.ts` fails if the committed table drifts from the repo, so none of this can silently rot.
+`apps/backend/test/unit/tracks/track-coverage.test.ts` fails if the committed table drifts from the repo, so none of this can silently rot.

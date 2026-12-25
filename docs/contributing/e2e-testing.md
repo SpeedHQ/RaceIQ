@@ -27,7 +27,7 @@ Audit route families, not only home pages:
 
 - Global: `/`, `/overlays/dashboards`, `/overlays/streaming`, `/overlays/combo-1`, `/overlays/combo-2`, `/dev`.
 - Shared game routes: `/:gameid`, `/:gameid/analyse`, `/:gameid/cars`, `/:gameid/chats`, `/:gameid/compare`, `/:gameid/sessions`, `/:gameid/tracks`, `/:gameid/tracks/:trackOrdinal/info`, and each track detail tab.
-- Capability-gated shared routes: `/:gameid/driver` and `/:gameid/experiments`. Support is defined in `apps/client/src/lib/game-routes.ts`; see [game feature coverage](../reference/game-feature-coverage.md).
+- Capability-gated shared routes: `/:gameid/driver` and `/:gameid/experiments`. Support is defined in `packages/client-platform/src/routes/game-routes.ts`; see [game feature coverage](../reference/game-feature-coverage.md).
 - Live surfaces: `/live` for Driver dashboards and `/live/pit` for Forza Motorsport/iRacing Pit Crew; detected telemetry selects dashboard game.
 - Explicit raw/setup surfaces: `/fm23/raw`, `/fm23/setups` (catalog/new/edit/import and car ordinal); `/f125/raw`, `/f125/setups`, `/f125/tunes`; `/acc/raw`, `/acc/setups` (new/edit/import); `/ac-evo/raw`, `/ac-evo/setups` (new/edit/import); `/iracing/raw`.
 - Route reachability checks must include navigation into and back out of each family. A page that renders shell only is not functional coverage.
@@ -44,7 +44,7 @@ Audit route families, not only home pages:
 | Assetto Corsa Evo | `ac-evo` | 2 | Brands Hatch | shared routes, AC Evo setup/raw paths |
 | iRacing | `iracing` | 18 | Road America | shared routes, iRacing live/raw paths |
 
-For each case, functional tests should open game home, sessions, tracks, track detail, cars, analyse, compare, chats, raw telemetry, and applicable Driver, Experiments, Setups, and Live routes. Mark a route unsupported only when `apps/client/src/lib/game-routes.ts` or a dedicated route contract says so. Distinguish unavailable fixture data from unsupported product behavior.
+For each case, functional tests should open game home, sessions, tracks, track detail, cars, analyse, compare, chats, raw telemetry, and applicable Driver, Experiments, Setups, and Live routes. Mark a route unsupported only when `packages/client-platform/src/routes/game-routes.ts` or a dedicated route contract says so. Distinguish unavailable fixture data from unsupported product behavior.
 
 ### Functional coverage inventory
 
@@ -165,7 +165,9 @@ artifacts, and expected job results. It maps Turbo task IDs to jobs, not paths
 to jobs. Deleted inputs use the merge-base inventory. A move includes both
 the previous and current consumers, or falls back to full when either
 inventory is untrustworthy. Changes limited to unconsumed Markdown under
-`docs/` can select no build, desktop, browser, or visual jobs.
+`docs/` can select no build, desktop, browser, or visual jobs. A push to `main`
+runs everything except the desktop jobs, which run only when the push changes
+the desktop app or its build inputs.
 
 The visual comparison job combines only the selected responsive or Storybook
 artifacts and checks their PR and base commit. Neither selected means no
@@ -204,12 +206,12 @@ and must restore any note/import/delete mutation in `finally`.
 
 ### Which browser projects a change selects
 
-Every Playwright project has a Turbo impact task (`browser:<project>:impact`, or `@raceiq/<package>#e2e:impact` for feature packages). CI and `bun run test:e2e --affected` both select projects from those tasks, so a source edit runs only the projects that exercise it.
+Every Playwright project has a Turbo impact task (`browser:<project>:impact`, or `@raceiq/<package>#e2e:impact` for feature packages), except `session-analyse`. That feature imports everything it uses, so its `test:e2e` task and the package graph select it, with no hand-written inputs apart from the seeded server (`browser:seed:impact`). Its `test:e2e` task must not depend on the app build, because every app change would then select it. CI and `bun run test:e2e --affected` both select projects from those tasks, so a source edit runs only the projects that exercise it.
 
 | Impact task | Inputs | Selects |
 | --- | --- | --- |
 | `browser:runtime:impact` | Playwright config/support, build scripts, Vite config, app shell (`main.tsx`, root and game layout routes, router/styles), backend boot/runtime and every backend module not owned by an area, `packages/backend-core/`, `packages/shared/`, and the shared workspace packages | every project |
-| `browser:ui-shared:impact` | `apps/client/src/**` not owned by an area (`components/ui`, `lib`, `hooks`, `stores`, shared components, replay/session hosts), `apps/client/messages`, `sessions-page` UI/contracts | every UI project |
+| `browser:ui-shared:impact` | `apps/client/src/**` not owned by an area (shared components, replay/session hosts), `packages/client-ui`, `packages/client-platform`, `sessions-page` UI/contracts | every UI project |
 | `browser:area-{replay,home,live,setups,experiments,tracks,cars}:impact` | Routes, components and backend route modules only that area renders | projects that visit the area |
 | `browser:seed:impact` | Seeded-database fixtures and importers | every seeded project and `tunes` |
 
@@ -252,11 +254,11 @@ touch/user-agent emulation in Chromium; they are not physical-device tests.
 
 ### Release database upgrade regression
 
-`apps/backend/test/e2e/database-upgrade.test.ts` belongs to the existing recording
+`apps/backend/test/recording/database-upgrade.test.ts` belongs to the existing recording
 E2E collection. Run only this scenario with:
 
 ```sh
-bun test apps/backend/test/e2e/database-upgrade.test.ts
+bun test apps/backend/test/recording/database-upgrade.test.ts
 ```
 
 The test selects the highest locally available stable `vX.Y.Z` tag, installs
@@ -278,7 +280,7 @@ Owner runners allocate isolated test storage and ignore inherited production
 `DATA_DIR`. The same command works in POSIX shells and PowerShell:
 
 ```sh
-bun run test:e2e:recordings
+bun run test:recording
 ```
 
 CI runs this suite on every push to `main` (job `test (recordings)`), not on pull requests.
@@ -288,7 +290,7 @@ Owners run in parallel. Default concurrency is `min(4, cpus / 4)` locally and `2
 For one simulator, use its owner task without cache reuse:
 
 ```sh
-bun packages/tooling/test/run-turbo.ts test:e2e:recordings --filter=@raceiq/game-acc --force
+bun packages/tooling/test/run-turbo.ts test:recording --filter=@raceiq/game-acc --force
 ```
 
 Failures must report game, recording, selected lap segment, semantic or packet field, observed range, and required range.

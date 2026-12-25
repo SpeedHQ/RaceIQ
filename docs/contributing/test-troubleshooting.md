@@ -62,7 +62,7 @@ Remove this instrumentation after identifying the owner.
 
 ## Historical example: default memory adapter
 
-`apps/backend/test/ai/chat/chat-generations.test.ts` once omitted its fake memory argument.
+`apps/backend/test/unit/ai/chat/chat-generations.test.ts` once omitted its fake memory argument.
 fell back to the production memory store, which opened a live database
 connection. The visible hang appeared in a later test file.
 
@@ -99,6 +99,5 @@ change to it reuses the old result:
 CI=true bun packages/tooling/test/run-turbo.ts test:unit --filter=@raceiq/shared --dry=json
 ```
 
-List the file under `inputs` of the suite's task in the package's `turbo.json`. If
-the package does not configure that suite, add it to `readsOutsideOwner` in
-`packages/tooling/test/turbo-inputs.ts`.
+List the file under `inputs` of the suite's task in the package's `turbo.json`,
+after `"$TURBO_EXTENDS$"`. Add the task there if the package does not have it yet.

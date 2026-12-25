@@ -1,8 +1,8 @@
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import { type PointerEvent, type ReactNode, useMemo, useState } from "react";
 import { cornerLabelsAt, type TrackPath } from "../debrief-model";
-import { useSessionAnalyseHost } from "../host";
 import { PANEL_CLASS, PanelHeader, type Priority, SECTOR_COLORS, type Sectors, SEVERITY_COLORS, SEVERITY_RANK } from "./shared";
+import { m } from "@raceiq/client-platform/messages";
 
 /** Issues at one corner share a lap fraction, so each spot shows its worst severity. */
 function issueMarkers(issues: readonly TuneIssue[]) {
@@ -32,7 +32,6 @@ interface TrackMapPanelProps {
 }
 
 export function TrackMapPanel({ path, sectors, sectorStarts, priorities, issues, corners, activeFraction, onHover, readout, className }: TrackMapPanelProps) {
-  const { m } = useSessionAnalyseHost();
   const [hoveredSector, setHoveredSector] = useState<number | null>(null);
   const [pointer, setPointer] = useState<{ x: number; y: number; flip: boolean } | null>(null);
   const samples = useMemo(() => (path ? Array.from({ length: PATH_SAMPLES + 1 }, (_, i) => ({ fraction: i / PATH_SAMPLES, ...path.at(i / PATH_SAMPLES) })) : []), [path]);

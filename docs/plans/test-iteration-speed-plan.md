@@ -35,7 +35,7 @@ The critical path is integration, then E2E. The unit suite is not the bottleneck
 
 ### Findings
 
-1. **CI gives no trustworthy signal.** None of the last 40 `main` runs passed: 30 failed and 10 were cancelled. In all 13 sampled `main` tooling jobs, the same three tests in `packages/tooling/test/selection/affected-selection.test.ts` fail. They pass on pull requests. Reproduced locally: with push-event variables set, exactly these three fail; without them, all ten tests in the file pass. The nested Turborepo inherits the `GITHUB_*` variables.
+1. **CI gives no trustworthy signal.** None of the last 40 `main` runs passed: 30 failed and 10 were cancelled. In all 13 sampled `main` tooling jobs, the same three tests in `packages/tooling/test/selection/integration/affected-selection.test.ts` fail. They pass on pull requests. Reproduced locally: with push-event variables set, exactly these three fail; without them, all ten tests in the file pass. The nested Turborepo inherits the `GITHUB_*` variables.
 2. **Red checks do not block merges.** The active ruleset has an empty `required_status_checks` list.
 3. **57 client test files never run in CI.** `apps/client/test` has no suite manifest, and none of its files appear in any sampled log. A local run on Windows gave 333 passes and 9 failures in 3.2 s.
 4. **E2E rows do not match features.** `race-strategy` runs 80 tests on one worker for 18.6 minutes, while 15 other projects are mixed across up to six `seeded-shard-N` rows. A red shard does not say which feature broke, and features in a shard share one database.
@@ -218,20 +218,7 @@ Today's suites mix purpose with cost. `tooling` is a subject area, not a tier, a
 
 ### Tier criteria
 
-A file goes in the first tier whose rules it meets. Files that mix tiers are split.
-
-||Unit|Integration|Smoke|
-|---|---|---|---|
-|Proves|One module's logic|Real components work together|The shipped app starts and its main journeys work|
-|Runs against|Source, in process|Source, or a real server and browser|The compiled build only|
-|Allowed|Pure code, in-memory fakes, small text fixtures|SQLite, files, sockets, processes, recordings, browser|Everything integration may use|
-|Not allowed|Database, network, processes, recordings, real timers, `mock.module`|Live external services|Edge cases, fault injection, visual comparison|
-|Budget|1 s per file, 90 s in total|30 s per file; more needs the `recording` lane|60 s per scenario, 4 min in total, at most 12 scenarios|
-|Selection|Affected files|Affected files; affected features in the browser lane|Always all|
-
-Integration has three lanes, because their costs differ: `core` (Bun tests), `recording` (whole-session replays) and `browser` (Playwright). A lane decides where a test runs; it is not a fourth tier.
-
-Reading a small text fixture is allowed in unit tests. Creating temporary files is not.
+The tier table, the three integration lanes and one good and one bad example per tier are in [Choosing a test tier](../contributing/testing.md).
 
 ### Smoke set
 
@@ -473,6 +460,24 @@ The entry point here is the CI pipeline, so scenarios run through real pull requ
 |S27|With the compiled build, record live packets, force-stop the app, restart, let the recording split, and replay it; also open a recording made before the change|All data is recovered and replayed|AC11|
 
 Results are recorded here. A workstream is complete only when its scenarios have run and passed.
+
+### Pilot report for step 5.2
+
+`session-analyse` was selected with the old list and with the package graph, on the same code. Changed files of the last 40 `main` commits were mapped to their current paths; 169 of 2,263 files no longer exist and were left out. The replay checks selection only. It ran no tests, so it contains no known failing test and only the deliberate faults count as evidence of safety.
+
+|Question|Result|
+|---|---|
+|Is it safe?|All seven faults in the feature or its dependencies select it. The old list missed one of them: `SectorMap`, which the feature renders but `setups` owned|
+|Is it more accurate?|No. Both select it for 38 of 40 commits|
+|Is it simpler?|The host, its files and the `e2e:impact` task are gone. `LapAnalyse` is still injected, and `browser:seed:impact` still lists harness, seed and backend inputs|
+|What does it cost?|120 files, 456 lines added and 695 removed|
+|Did it break anything?|Not known yet. The week after merging has not started|
+
+Of the three faults chosen as unrelated, `setups` and `tracks-catalogue` pages do not select it. A `race-strategy` page does, correctly: the session debrief renders race strategy stints.
+
+Sixteen of the 40 commits ran every suite, 11 of them only because a document or tool config such as `README.md` or `.fallowrc.json` had no owner. With those files ignored, full runs drop to 8 and both versions select the feature for 33 of 40 commits.
+
+**Recommended outcome:** safe but not more accurate, so stop converting. Most commits touch `shared`, `backend-core` or the backend, which every feature depends on. Step 6.4 would have to reduce that before more conversions pay off. The user decides.
 
 ## Decisions made
 

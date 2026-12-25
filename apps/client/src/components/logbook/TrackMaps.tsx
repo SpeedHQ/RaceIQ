@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { InlineTrackMap } from "@raceiq/tracks-catalogue/ui";
-import type { TrackInfo } from "@raceiq/tracks-catalogue/contracts";
+import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import type { OutlineGeometry } from "./track-geometry";
 import { useCorners, useOutline } from "./use-logbook";
 

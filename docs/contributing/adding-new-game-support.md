@@ -144,7 +144,7 @@ Fixture tests can use `parseDump` from `@raceiq/test-support/recordings/parse-du
 - [ ] Lap/sector tests cover physical lap transitions, elapsed-time reset, delayed native timing, validity changes, pit entry/exit, incomplete laps, actual sector counts, and best-lap/delta reference behavior where supported.
 - [ ] Metadata tests verify game IDs resolve to the correct cars/tracks/layouts and common names; unknown IDs do not borrow unrelated metadata.
 - [ ] Recording tests prove exact source-byte and timestamp restoration across sparse checkpoints, identity/size changes, boundaries, raw fallback, lap-offset seeks, and independent exports. Reuse existing shared codec coverage; add game-specific cases rather than duplicating it.
-- [ ] Tests live beside workspace owners and are included in applicable suite manifests/package tasks. Tests are deterministic, isolated, and assert observable behavior—not wiring, source text, or mock echoes.
+- [ ] Tests live beside workspace owners and sit in `test/unit`, `test/integration` or `test/recording`. Tests are deterministic, isolated, and assert observable behavior—not wiring, source text, or mock echoes.
 
 ### End-to-end tests
 
@@ -156,7 +156,7 @@ Fixture tests can use `parseDump` from `@raceiq/test-support/recordings/parse-du
 - [ ] **Page reachability:** navigate to the new game's pages through application links and open their URLs directly, then reload. Cover game landing, Tracks, Cars, saved sessions, and fixture-backed lap/detail, Analyse, and Compare routes where supported. Verify the intended game/content loads—not a 404, error screen, redirect to another game, or empty shell.
 - [ ] **Export/import round trip:** use supported user-facing export controls to download a real fixture-backed lap and complete session where available, then import the downloaded files through the corresponding supported import flow in isolated state. Verify imported content appears on the new game's pages and preserves game, car/track, lap numbers, validity, sector/lap times, and available telemetry/source timestamps. Cover supported export formats; backend-only replay or a successful download without inspecting imported results is insufficient.
 - [ ] Check capability-dependent UI for supported versus unavailable channels/features and exercise relevant source disconnect/reconnect transitions. Verify real native acquisition separately from replay.
-- [ ] Run owner-scoped suites and affected browser projects using repository tasks; recording coverage uses `bun run test:e2e:recordings`. See [E2E testing](e2e-testing.md) for browser setup and project selection.
+- [ ] Run owner-scoped suites and affected browser projects using repository tasks; recording coverage uses `bun run test:recording`. See [E2E testing](e2e-testing.md) for browser setup and project selection.
 
 ### Live telemetry dashboard
 
@@ -216,7 +216,7 @@ Benchmark setup, scopes, and smoke commands: [performance benchmarks](performanc
   - **Driving telemetry and replay:** capture meaningful speed, position, throttle/brake, RPM, and gear changes; include tyre channels where supported. Test units/ranges and retained variation through production parsing and Analyse replay, not merely non-empty packets.
   - Capture expected values independently from the game's display/source contract; note unsupported channels and tolerances. Keep all coverage within the **6-lap maximum**, including partial laps.
 
-  Existing fixture examples: [LMU pit-cycle/lap/sector coverage](../../packages/game-lmu/test/e2e/recordings/lmu-multi-lap-dump.test.ts), [ACC lap numbering and duplicate-save coverage](../../packages/game-acc/test/e2e/acc-2026-04-12T21-16-07-841Z.test.ts), [iRacing delayed timing and native sectors](../../packages/game-iracing/test/e2e/iracing-recording-fixture.test.ts), [ACC delta checkpoints and estimates](../../packages/game-acc/test/e2e/acc-lap-estimation.test.ts), and [AC Evo driving channels](../../packages/game-ac-evo/test/e2e/ac-evo-recording.test.ts). Reuse behavior coverage, not fixture-specific lap counts or skip-on-missing-fixture patterns.
+  Existing fixture examples: [LMU pit-cycle/lap/sector coverage](../../packages/game-lmu/test/recording/recordings/lmu-multi-lap-dump.test.ts), [ACC lap numbering and duplicate-save coverage](../../packages/game-acc/test/recording/acc-2026-04-12T21-16-07-841Z.test.ts), [iRacing delayed timing and native sectors](../../packages/game-iracing/test/recording/iracing-recording-fixture.test.ts), [ACC delta checkpoints and estimates](../../packages/game-acc/test/recording/acc-lap-estimation.test.ts), and [AC Evo driving channels](../../packages/game-ac-evo/test/recording/ac-evo-recording.test.ts). Reuse behavior coverage, not fixture-specific lap counts or skip-on-missing-fixture patterns.
 - [ ] Game build/settings, car/track, and expected lap numbers, validity, sectors, times, and deltas supplied with capture.
 - [ ] Car/track identification, live telemetry, session saving, and affected UI verified against the running game—not replay alone.
 - [ ] Inspect the new game's **Tracks and Cars pages** against its actual catalogs; confirm displayed entries and available details are correct, and each track's facts and guides belong to the mapped circuit.

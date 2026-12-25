@@ -1,5 +1,4 @@
 import type { ILapDetector } from "@raceiq/game-sdk/lap-detection/types";
-import type { LiveEngineerDeliveryStatusV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 
 export interface RemoteLiveState {
@@ -18,7 +17,6 @@ export interface RemoteLivePipeline {
   clearStrategyHistory(sessionId: number, driverKey: string): Promise<number>;
   awaitSessionCaptureClosed(sessionId: number): Promise<boolean>;
   setLiveIssuesEnabled(enabled: boolean): void;
-  handleLiveEngineerMessage(message: LiveEngineerDeliveryStatusV3): void;
 }
 
 let remote: RemoteLivePipeline | null = null;

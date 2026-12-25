@@ -1,12 +1,12 @@
-import { queryKeys } from "@/hooks/query-keys";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { useIsMutating, useMutationState } from "@tanstack/react-query";
 import { useEffect, useId, useLayoutEffect, useState } from "react";
 import { ArrowRight, Folder, FolderInput, FolderTree, ShieldCheck } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@raceiq/client-ui/button";
+import { Input } from "@raceiq/client-ui/input";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { useRecordingLayoutMigration, useSelectRecordingDirectory, useStartRecordingLayoutMigration } from "@/hooks/recording-storage";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { previewRecordingDirectories } from "@/lib/recording-storage-paths";
 
 export function RecordingLayoutMigration({ compact = false, onSuccessDismissed, onPrecedenceChange }: { compact?: boolean; onSuccessDismissed?: () => void; onPrecedenceChange?: (active: boolean) => void }) {

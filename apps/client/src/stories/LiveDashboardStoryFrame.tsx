@@ -1,5 +1,5 @@
 import type { HistoricalBaseline, MetricRate, PitEstimateRecord, StintSummary } from "@raceiq/shared/racing/live/strategy";
-import type { RacePlan } from "@raceiq/race-strategy-core/contracts/race-plan";
+import type { RacePlan } from "@raceiq/shared/racing/strategy/race-plan";
 import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import type { AnalysisTelemetryModel } from "@raceiq/shared/games/types";
 import { type QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";

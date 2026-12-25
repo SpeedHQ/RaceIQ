@@ -1,5 +1,5 @@
 /**
- * CPU-bound decoding of a game's installed content, run on the decode worker pool.
+ * CPU-bound decoding of a game's installed content, run on the backend worker pool.
  * `Input` and `Result` cross a thread boundary: both must be structured-cloneable.
  */
 export interface SceneDecoder<Input, Result extends object> {

@@ -1,5 +1,7 @@
 import { gameImagesPlugin } from "./game-images.ts";
+import { paraglideAlias } from "./paraglide-alias.ts";
 import { developmentDashboardHosts, startDashboardListeners } from "@raceiq/tooling/dev/dashboard-listeners";
+import { DEV_PARAGLIDE_DIR, PRODUCTION_PARAGLIDE_DIR } from "@raceiq/tooling/dev/paraglide-paths";
 import { spawn } from "node:child_process";
 import type { ClientRequest, IncomingMessage } from "node:http";
 import path from "node:path";
@@ -47,7 +49,8 @@ const forwardDashboardOrigin: NonNullable<ProxyOptions["configure"]> = (proxy) =
 };
 
 const paraglideBuildScript = path.resolve(import.meta.dirname, "../../packages/tooling/dev/paraglide-build.ts");
-const paraglideOutdir = path.resolve(import.meta.dirname, "src/paraglide");
+const clientPlatformRoot = path.resolve(import.meta.dirname, "../../packages/client-platform");
+const devParaglideDir = path.join(clientPlatformRoot, DEV_PARAGLIDE_DIR);
 
 function dashboardPortPlugin(): Plugin {
   let server: ViteDevServer | undefined;
@@ -93,7 +96,7 @@ function paraglideBuildPlugin(): Plugin {
     apply: "build",
     async buildStart() {
       await new Promise<void>((resolve, reject) => {
-        const child = spawn("bun", [paraglideBuildScript, "--client-root", import.meta.dirname], { stdio: "inherit" });
+        const child = spawn("bun", [paraglideBuildScript, "--client-root", clientPlatformRoot], { stdio: "inherit" });
         child.once("error", reject);
         child.once("exit", (code, signal) => {
           if (code === 0) resolve();
@@ -110,8 +113,8 @@ function paraglideFullReloadPlugin(): Plugin {
     name: "raceiq-paraglide-full-reload",
     apply: "serve",
     handleHotUpdate({ file, server }) {
-      const relativePath = path.relative(paraglideOutdir, file);
-      if (relativePath.startsWith("../..") || path.isAbsolute(relativePath)) return;
+      const relativePath = path.relative(devParaglideDir, file);
+      if (relativePath.startsWith("..") || path.isAbsolute(relativePath)) return;
       clearTimeout(reloadTimer);
       reloadTimer = setTimeout(() => {
         reloadTimer = undefined;
@@ -158,6 +161,10 @@ const devServer = () => ({
   open: false,
   port: parseInt(process.env.PORT || "5173", 10),
   host: "127.0.0.1",
+  watch: {
+    // Tests, typechecks and builds rewrite thousands of files here; watching them stalls every proxied request.
+    ignored: [`**/${PRODUCTION_PARAGLIDE_DIR}/**`, "**/project.inlang/.cache/paraglide-*/**"],
+  },
   proxy: {
     "/ws": { target: serverTarget, changeOrigin: true, ws: true, configure: forwardDashboardOrigin },
     "/audio/live-engineer": {
@@ -210,9 +217,10 @@ export default defineConfig(({ command }) => {
         "@assistant-ui/tap",
         "assistant-stream",
       ],
-      alias: {
-        "@": path.resolve(import.meta.dirname, "src"),
-      },
+      alias: [
+        ...(isBuild ? [] : [paraglideAlias(devParaglideDir)]),
+        { find: "@", replacement: path.resolve(import.meta.dirname, "src") },
+      ],
     },
     build: {
       chunkSizeWarningLimit: 2000,

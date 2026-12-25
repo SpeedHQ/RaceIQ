@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
-import type { RacePlan } from "@raceiq/race-strategy-core/contracts/race-plan";
-import { upcomingStopLaps, type RacePlanExecution, type RaceStrategySnapshot } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import type { RacePlan } from "@raceiq/shared/racing/strategy/race-plan";
+import { upcomingStopLaps, type RacePlanExecution, type RaceStrategySnapshot } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts";
 import type { RaceStatusState } from "@raceiq/race-strategy-core/contracts/race-planner-state";
 import { PitEstimateHeader } from "./PitEstimateHeader";

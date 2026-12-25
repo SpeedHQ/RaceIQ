@@ -9,7 +9,7 @@
  * - Periodic Chromium heap samples and the latest Three.js GPU snapshot.
  */
 
-import { installClientErrorReporting, reportClientError } from "./report-error";
+import { installClientErrorReporting, reportClientError } from "@raceiq/client-platform/rpc/report-error";
 
 const CURRENT_SESSION_KEY = "raceiq.crash.current_session";
 const SESSION_RECORD_PREFIX = "raceiq.crash.session.";

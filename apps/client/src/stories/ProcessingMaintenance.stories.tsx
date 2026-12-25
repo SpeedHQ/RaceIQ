@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { useEffect } from "react";
 import { ProcessingMaintenance } from "../components/ProcessingMaintenance";
-import { telemetryStore, type TelemetryState } from "../stores/telemetry";
+import { telemetryStore, type TelemetryState } from "@raceiq/client-platform/stores/telemetry";
 
 type StoryState = {
   lapStale: number | null;

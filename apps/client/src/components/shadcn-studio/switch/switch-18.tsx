@@ -1,5 +1,5 @@
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
+import { Label } from "@raceiq/client-ui/label";
+import { Switch } from "@raceiq/client-ui/switch";
 
 interface SwitchListItem {
   id: string;

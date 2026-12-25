@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useTracksCatalogueHost } from "../../host";
 import { LapManagement } from "./LapManagement";
 import type { TrackLap, TrackLapSessionType, TrackLapSortKey } from "../../../contracts/laps";
-import type { TrackInfo } from "../../../contracts/types";
+import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
 
 interface LapTypeLabels {
   track_detail_race(): string;

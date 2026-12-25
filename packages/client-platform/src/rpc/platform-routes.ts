@@ -1,0 +1,75 @@
+import type { AlignedTelemetryRequest } from "../hooks/aligned-telemetry";
+import type { DisplaySettings, ReplayPanelLayout } from "@raceiq/shared/platform/runtime/display-settings";
+import type { ReleaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
+import type { OpponentComparisonRequest } from "@raceiq/lap-replay-contracts";
+import type { GameId } from "@raceiq/shared/games/ids";
+import type { Hono } from "hono";
+import type { StatusCode } from "hono/utils/http-status";
+import type { BlankEnv } from "hono/types";
+
+type Endpoint<Input, Output = unknown> = { input: Input; output: Output; outputFormat: "json"; status: StatusCode };
+type NoInput = Record<never, never>;
+type Id = { param: { id: string } };
+type CarId = { param: { carId: string } };
+
+export type AuthStatus = {
+  pending: boolean;
+  protected: boolean;
+  authenticated: boolean;
+  csrf: string | null;
+  upgrade: boolean;
+  overrides: string[];
+  language: string;
+  onboardingComplete: boolean;
+  features: ReleaseFeatureFlags;
+  network: { hosts: string[]; origins: string[]; originsEnabled: boolean } | null;
+  interfaces: { name: string; address: string; tailnet: boolean }[];
+  activeHosts: string[];
+  port: number;
+  allowedOriginsOverride: string | null;
+};
+
+/** The backend endpoints that shared client code calls. `apps/client` checks this against the real backend routes. */
+export type PlatformRoutes = Hono<BlankEnv, {
+  "/api/auth/status": { $get: Endpoint<NoInput, AuthStatus> };
+  "/api/client-log": { $post: Endpoint<{ json: { level: "debug" | "info" | "warn" | "error"; scope: string; source?: string; message: string; occurredAtMs: number; detail?: unknown } }> };
+  "/api/tracks": { $get: Endpoint<{ query: { gameId: GameId } }> };
+  "/api/acc/cars": { $get: Endpoint<NoInput> };
+  "/api/acc/cars/:carId/class": { $get: Endpoint<CarId> };
+  "/api/ac-evo/cars": { $get: Endpoint<NoInput> };
+  "/api/ac-evo/cars/:carId": { $get: Endpoint<CarId> };
+  "/api/cars": { $get: Endpoint<NoInput> };
+  "/api/motec/targets": { $get: Endpoint<NoInput> };
+  "/api/dashboard": { $get: Endpoint<{ query: { from: string; to: string } }> };
+  "/api/dashboard/sessions/:id/recap": { $get: Endpoint<Id> };
+  "/api/resolve-names": { $get: Endpoint<{ query: { gameId: GameId; tracks?: string; cars?: string } }> };
+  "/api/car-name/:carId": { $get: Endpoint<CarId & { query: { gameId: GameId } }> };
+  "/api/laps": { $get: Endpoint<{ query: { gameId?: GameId; sessionId?: string } }> };
+  "/api/laps/aligned-telemetry": { $post: Endpoint<{ json: { ids: number[] } & AlignedTelemetryRequest }> };
+  "/api/laps/bulk-delete": { $post: Endpoint<{ json: { ids: number[] } }> };
+  "/api/laps/compare-line-spread": { $get: Endpoint<{ query: { gameId: GameId; lapIds: string } }> };
+  "/api/laps/export-zip": { $get: Endpoint<{ query: { ids: string; sessionIds?: string; opponentLap?: string; opponentRevision?: string } }> };
+  "/api/laps/:id": { $delete: Endpoint<Id> };
+  "/api/laps/:id/experiment-excluded": { $post: Endpoint<Id & { json: { excluded: boolean } }> };
+  "/api/laps/:id/issues": { $get: Endpoint<Id> };
+  "/api/laps/:id/opponent-comparison": { $post: Endpoint<Id & { json: OpponentComparisonRequest }> };
+  "/api/laps/:id/opponent-laps": { $get: Endpoint<Id> };
+  "/api/laps/:id/opponent-laps/:opponentLapId/semantic-telemetry": { $get: Endpoint<{ param: { id: string; opponentLapId: string }; query: { sourceRevision: string } }> };
+  "/api/laps/:id/racing-line": { $get: Endpoint<Id> };
+  "/api/laps/:id/semantic-telemetry": { $get: Endpoint<Id> };
+  "/api/racing-line": { $get: Endpoint<{ query: { trackId: string; carId: string } }> };
+  "/api/sessions": { $get: Endpoint<{ query: { gameId?: GameId } }> };
+  "/api/sessions/:id/recap": { $get: Endpoint<Id & { query: { gameId: GameId } }> };
+  "/api/sessions/:id/recap/evidence": { $get: Endpoint<Id & { query: { gameId: GameId } }> };
+  "/api/sessions/:id/result": { $get: Endpoint<Id & { query: { gameId: GameId } }> };
+  "/api/iracing/sessions/:id/incidents": { $get: Endpoint<Id> };
+  "/api/settings": { $get: Endpoint<NoInput, DisplaySettings>; $put: Endpoint<{ json: Partial<DisplaySettings> }> };
+  "/api/settings/panel-layouts/:key": { $put: Endpoint<{ param: { key: string }; json: ReplayPanelLayout }> };
+  "/api/tunes": { $get: Endpoint<{ query: { gameId?: GameId } }>; $post: Endpoint<{ json: any }> };
+  "/api/tunes/community/refresh": { $post: Endpoint<NoInput> };
+  "/api/tunes/clone/:catalogId": { $post: Endpoint<{ param: { catalogId: string } }> };
+  "/api/tunes/:id": { $put: Endpoint<Id & { json: any }>; $delete: Endpoint<Id & { query: { confirmInUse?: "true" } }> };
+  "/api/tunes/:id/duplicate": { $post: Endpoint<Id> };
+  "/api/catalog/tunes": { $get: Endpoint<{ query: NoInput }> };
+  "/api/laptimes": { $get: Endpoint<NoInput> };
+}, "/">;

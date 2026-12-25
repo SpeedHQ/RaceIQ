@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 
 export default async function prepareStartupRecordings(): Promise<void> {
-  if (runtime.screenshotOnly) return;
+  if (runtime.screenshotOnly || runtime.serverSet === "smoke") return;
   execFileSync("bun", ["run", "fixtures:raw"], { cwd: resolve(import.meta.dirname, "../../../.."), stdio: "inherit" });
   const servers = [
     ...(runtime.needsTunesServer ? [runtime.tunes] : []),

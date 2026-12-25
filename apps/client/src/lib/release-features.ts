@@ -1,6 +1,6 @@
-import { setFeatureFlags } from "@raceiq/runtime-config/feature-flags";
+import { setFeatureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import type { ReleaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
-import { requestAuthStatus } from "./dashboard-auth";
+import { requestAuthStatus } from "@raceiq/client-platform/rpc/dashboard-auth";
 
 function isReleaseFeatureFlags(value: unknown): value is ReleaseFeatureFlags {
   if (!value || typeof value !== "object") return false;

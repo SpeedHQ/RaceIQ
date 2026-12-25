@@ -29,10 +29,12 @@ graph LR
 - `packages/tracks-catalogue/` and `packages/cars-catalogue/` own catalogue UI, server routes, browser-safe contracts and feature E2Es, with explicit public subpaths.
 - `packages/race-strategy-core/` owns the server engine and domain contracts for stint analysis/comparison, race planning, pit estimates/history, strategy persistence and recording-backed backfill. It carries no UI or game dependencies, so game packages can depend on it and register it in tests through `@raceiq/race-strategy-core/test-preload`. Backend-core retains source replay and exposes neutral registered strategy ports that this package implements.
 - `packages/race-strategy/` owns the race-strategy UI and its host contract, plus the unit, integration and browser tests for the whole feature.
+- `packages/client-ui/` owns the shared controls (buttons, dialogs, tables, comboboxes) that the app and feature packages render. It knows nothing about stores, translations, routes or requests; the app supplies its text through `ControlLabelsProvider`.
 - `packages/frontend-pure/` owns browser-safe presentation helpers shared across features, including the authoritative live-telemetry view and its focused tests.
 - `apps/backend/` composes adapters, API routes, boot orchestration, imports, MoTeC targets, and AI workflows.
 - `apps/client/` owns navigation, presentation state, live telemetry rendering, and historical-data queries.
 - All live games are read, parsed, recorded and streamed on one live worker (`apps/backend/src/live-worker/`), so a busy main thread does not stall overlays. Its live socket uses a free port next to `3117`; browsers that cannot reach it stay on `/ws`. Set `RACEIQ_LIVE_WORKER=0` to run them on the main thread. See the [live worker contract](../plans/live-telemetry-worker-contract.md).
+- Race Engineer radio audio is synthesized, mixed and streamed by the backend's radio worker (`apps/backend/src/radio-worker/`). The desktop app and browsers only play the stream. See the [radio audio stream contract](../plans/radio-audio-stream-contract.md).
 - HTTP and WebSocket traffic uses port `3117` by default. Forza and F1 telemetry use UDP port `5301` by default.
 
 For new or extracted product features, follow the [feature package pattern](feature-packages.md): one workspace owns top-level `ui/`, `server/`, `contracts/` and feature tests. Tracks, cars and race strategy implement this convention; dashboard and unrelated features have not been automatically migrated. The app supplies typed host bindings to existing shared controls, hooks, routing and authenticated RPC.
@@ -60,12 +62,12 @@ Track geometry (boundaries, outlines, lengths, maps) is served per game by a `Tr
 2. Adapter parsing produces typed `TelemetryPacket` values with world positions in the canonical frame.
 3. `packages/backend-core/telemetry/live-pipeline.ts` applies coordinate normalization, lap detection, sector and pit tracking, track calibration, persistence callbacks, and live broadcast.
 4. Completed sessions and laps are stored in SQLite; raw telemetry is retained through game-specific recording paths for replay and reprocessing.
-5. `packages/backend-core/runtime/websocket-manager.ts` broadcasts live telemetry to `apps/client/src/stores/telemetry.ts`.
+5. `packages/backend-core/runtime/websocket-manager.ts` broadcasts live telemetry to `packages/client-platform/src/stores/telemetry.ts`.
 6. React components render live state from the store. Historical and administrative data comes through typed Hono RPC and TanStack Query.
 
 ## Persistence and API
 
-`packages/db/schema.ts` is the typed schema reference. Runtime migrations are embedded in `packages/db/migrations.ts` and applied at startup. `apps/backend/src/routes/index.ts` composes feature route modules under `/api`; the client uses `apps/client/src/lib/rpc.ts` rather than untyped fetch calls.
+`packages/db/schema.ts` is the typed schema reference. Runtime migrations are embedded in `packages/db/migrations.ts` and applied at startup. `apps/backend/src/routes/index.ts` composes feature route modules under `/api`; the client uses typed clients from `packages/client-platform/src/rpc/client.ts` rather than untyped fetch calls.
 
 ## SQLite dashboard read model
 

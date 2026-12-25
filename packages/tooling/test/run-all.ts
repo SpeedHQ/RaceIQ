@@ -55,9 +55,8 @@ const root = resolve(import.meta.dir, "../../..");
 const suites = [
   { name: "release build", args: ["run", "build"] },
   { name: "unit", args: ["run", "test:unit"] },
-  { name: "tooling", args: ["run", "test:tooling"] },
   { name: "integration", args: ["run", "test:integration"] },
-  { name: "recording E2E", args: ["run", "test:e2e:recordings"] },
+  { name: "recording", args: ["run", "test:recording"] },
   { name: "browser verification build", args: ["run", "build:browser"] },
   { name: "Playwright E2E", args: ["packages/tooling/test/seeded-database.ts", process.execPath, "packages/tooling/test/run-turbo.ts", "test", "--filter=raceiq-e2e"], env: { E2E_SERVER_MODE: "compiled", PW_SERVER_SET: "all" } },
 ];
