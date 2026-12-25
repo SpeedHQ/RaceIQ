@@ -26,7 +26,9 @@ const shots = [
 ["voice", "voice96", 48.96, 59.16, 0, 1, [[48.96, 0.84, 0.8, 2.4], [51.6, 0.84, 0.8, 2.45], [52.5, 0.84, 0.3, 2.45, "power2.inOut"], [54.5, 0.84, 0.3, 2.5], [55.4, 0.36, 0.47, 1.4, "power2.inOut"], [59.16, 0.35, 0.47, 1.46]], 0, 540],
 ["ol", "ol", 59.16, 65.28, 0.2, 1, [[59.16, 0.41, 0.42, 1.22], [65.28, 0.41, 0.42, 1.22]], 0, 540],
 ["xa", "apply1", 65.28, 69.36, 1.0, 1, [[65.28, 0.86, 0.42, 2.4], [69.36, 0.86, 0.5, 2.4, "sine.inOut"]], 0, 540],
+["chg", "setup-bar", 69.36, 73.44, 0, 1, [[69.36, 0.5, 0.5, 1], [73.44, 0.5, 0.5, 1]], 0, 540],
 ["xb", "apply2", 73.44, 77.52, 0.1, 1, [[73.44, 0.35, 0.35, 1.5], [74.2, 0.35, 0.35, 1.5], [75.2, 0.29, 0.66, 1.9, "power2.inOut"], [77.52, 0.29, 0.66, 1.95]], 0, 540],
+["wng", "setup-wing", 77.52, 81.6, 0, 1, [[77.52, 0.5, 0.5, 1], [81.6, 0.5, 0.5, 1]], 0, 540],
 ["ovl", "rl", 81.6, 92.82, 0.1, 1, [[81.6, 0.5, 0.5, 1], [92.82, 0.5, 0.5, 1]], 0, 540],
 ["pace", "pace96", 92.82, 96.9, 0.3, 1, [[92.82, 0.2, 0.32, 2.0], [94.6, 0.3, 0.32, 2.0, "sine.inOut"], [95.6, 0.76, 0.32, 2.0, "power2.inOut"], [96.9, 0.76, 0.32, 2.05]], 0, 540],
 ["car", "car96", 96.9, 100.98, 0.2, 1, [[96.9, 0.26, 0.62, 1.6], [100.98, 0.48, 0.6, 1.4, "sine.inOut"]], 0, 540],
@@ -40,7 +42,8 @@ const inside = t => {
   const i = cuts.findIndex(c => c > t);
   return round(Math.min(beat(cuts[i - 1]) + t - cuts[i - 1], beat(cuts[i]) - Math.min(0.15, cuts[i] - t)));
 };
-export const SHOTS = shots.map(([id, clip, a, b, skip, speed, cam, fade, anchor]) => [id, redline && clip === "fh" ? "fhl" : clip, round(beat(a)), round(beat(b)), skip, speed, cam.map(([t, ...c]) => [inside(t), ...c]), fade, anchor]);
+const REDLINE_TAKES = { fh: "fhl", "setup-bar": "setup-bar-rl", "setup-wing": "setup-wing-rl" };
+export const SHOTS = shots.map(([id, clip, a, b, skip, speed, cam, fade, anchor]) => [id, (redline && REDLINE_TAKES[clip]) || clip, round(beat(a)), round(beat(b)), skip, speed, cam.map(([t, ...c]) => [inside(t), ...c]), fade, anchor]);
 export const shotEnd = shot => {
   const next = SHOTS[SHOTS.indexOf(shot) + 1];
   return round(shot[3] + (next?.[7] && Math.abs(next[2] - shot[3]) < 0.01 ? next[7] + 0.07 : 0));
