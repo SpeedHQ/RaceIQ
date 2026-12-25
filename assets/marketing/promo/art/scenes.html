@@ -289,12 +289,12 @@ function buildEngineer(tl,t0){
   // Bars follow the recorded loudness of the caution line, sixty values a second.
   const {el,set,p,mix}=ART,D=4.08,SAY=.61,M=61,svg=document.querySelector("#art-engineer svg"),V=ART_DATA.voice;
   const loud=s=>{const f=s*60;if(f<=0||f>=V.length-1)return 0;const i=Math.floor(f);return mix(V[i],V[i+1],f-i)};
-  const label=el("text",{x:960,y:745,"text-anchor":"middle",class:"who"},svg,"Race engineer"),say=el("text",{x:960,y:985,"text-anchor":"middle",class:"say"},svg,"“Caution right side, four hundred metres.”");
+  const label=el("text",{x:960,y:130,"text-anchor":"middle",class:"who"},svg,"Race engineer"),say=el("text",{x:960,y:400,"text-anchor":"middle",class:"say"},svg,"“Caution right side, four hundred metres.”");
   const bars=Array.from({length:M},()=>el("rect",{class:"bar",width:9},svg));
   ART.drive(tl,t0,D,t=>{
     const on=p(t,.05,.35,"power2.out");
     set(label,{opacity:on});set(say,{opacity:p(t,SAY-.1,SAY+.2)});
-    bars.forEach((b,i)=>{const c=Math.abs(i-(M-1)/2),shape=.25+.75*Math.pow(Math.cos(c/((M-1)/2)*1.4),1.1),grain=.55+.45*Math.abs(Math.sin(i*2.3+t*9)*.6+Math.sin(i*1.1-t*6)*.4),h=7+190*loud(t-SAY-c*.005)*shape*grain;set(b,{x:960+(i-(M-1)/2)*16-4.5,y:865-h/2,height:h,rx:4.5,opacity:on})});
+    bars.forEach((b,i)=>{const c=Math.abs(i-(M-1)/2),shape=.25+.75*Math.pow(Math.cos(c/((M-1)/2)*1.4),1.1),grain=.55+.45*Math.abs(Math.sin(i*2.3+t*9)*.6+Math.sin(i*1.1-t*6)*.4),h=7+190*loud(t-SAY-c*.005)*shape*grain;set(b,{x:960+(i-(M-1)/2)*16-4.5,y:240-h/2,height:h,rx:4.5,opacity:on})});
   },svg);
   svg.firstChild.setAttribute("fill-opacity",0);
 }
