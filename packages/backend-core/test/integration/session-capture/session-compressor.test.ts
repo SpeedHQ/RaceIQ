@@ -17,7 +17,7 @@ import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-
 import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
 
-// Insert a minimal session row. createdAt accepts an ISO string so we can
+// Insert a minimal session row. createdAt accepts a stored time so we can
 // back-date it past the 30-minute compression delay.
 async function insertSession(rawFile: string | null, createdAt: string): Promise<number> {
   const result = await db.insert(sessions).values({
@@ -35,8 +35,10 @@ async function deleteSession(id: number) {
   await db.delete(sessions).where(eq(sessions.id, id)).run();
 }
 
-const OLD_DATE = new Date(Date.now() - 31 * 60 * 1000).toISOString();
-const NEW_DATE = new Date(Date.now() - 29 * 60 * 1000).toISOString();
+/** Same format as SQLite's datetime('now'), which sets the time of recorded sessions. */
+const storedMinutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60 * 1000).toISOString().slice(0, 19).replace("T", " ");
+const OLD_DATE = storedMinutesAgo(31);
+const NEW_DATE = storedMinutesAgo(29);
 
 describe("session-compressor", () => {
   let tmpDir: string;
