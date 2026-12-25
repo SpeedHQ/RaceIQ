@@ -16,7 +16,7 @@ const compareCuts = [...cuts.map(c => 25.5 + c / R), 32.64];
 // cq clips were filmed in real time against the song, so speed R cancels the /R above.
 const compare = cuts.map((c, k) => {
   const a = compareCuts[k], b = compareCuts[k + 1];
-  return [`c${k + 1}`, compareClips[k], a, b, round(c - filmedFrom[k]), R, [[a, 0.5, 0.56, 1.12], [a + 0.25, 0.5, 0.56, 1, "power3.out"], [b, 0.5, 0.56, 1.04, "sine.inOut"]], 0, 540];
+  return [`c${k + 1}`, compareClips[k], a, b, round(c - filmedFrom[k]), R, [[a, 0.5, 0.5, 1]], 0, 540];
 });
 
 // id, clip, start, end, skip into clip, speed, camera [time, x, y, scale, ease], fade-in, anchor y
@@ -31,8 +31,7 @@ const shots = [["r1","h7",4.08,6.63,0.6,1,[[4.08,0.5,0.5,1.14],[6.63,0.5,0.5,1.0
 ["xa","apply1",45.9,49.98,0.6,1.42,[[45.9,0.5,0.5,1.0],[46.11,0.5,0.5,1.0],[46.75,0.86,0.5,2.0,"power2.inOut"],[47.92,0.86,0.5,2.05],[48.32,0.86,0.72,2.05,"power2.inOut"],[48.64,0.86,0.72,2.05],[49.15,0.35,0.36,1.38,"power2.inOut"],[49.98,0.35,0.36,1.42]],0.2,540],
 ["x1","y1",53.04,54.57,0,1,[[53.04,0.5,0.5,1.2],[54.57,0.5,0.5,1.05]],0,540],
 ["xb","apply2",54.57,56.1,0,1,[[54.57,0.35,0.4,1.36],[56.1,0.35,0.42,1.42]],0.2,440],
-["xc","apply2",56.1,58.14,3.0,1.2,[[56.1,0.86,0.55,1.8],[56.89,0.86,0.6,1.9],[58.14,0.86,0.62,2.05,"sine.inOut"]],0.2,540],
-["ovl","f1",61.2,68.34,0,1,[[61.2,0.5,0.5,1.15],[62.16,0.5,0.5,1.02,"power2.out"],[68.34,0.5,0.5,1.0,"sine.inOut"]],0,540],
+["ovl","f1",61.2,68.34,0,1,[[61.2,0.5,0.5,1]],0,540],
 ["ses","sess97",68.34,75.48,0.4,1.3,[[68.34,0.5,0.5,1.12],[70.5,0.5,0.5,1.0,"power2.inOut"],[75.48,0.52,0.48,1.08,"sine.inOut"]],0,540],
 ["home","home96",78.54,81.6,0.1,1.3,[[78.54,0.5,0.5,1.0],[81.6,0.5,0.5,1.05,"sine.inOut"]],0.2,440],
 ["tl","tlist96",81.6,83.64,0.95,1,[[81.6,0.5,0.5,1.0],[82.42,0.5,0.5,1.0],[83.64,0.55,0.45,1.3,"power2.inOut"]],0.2,440],
@@ -62,6 +61,7 @@ export const ART = [
   ["art-sig", 14.28, 20.4, 0, 0],
   ["art-gap", 32.64, 35.7, 0, 0],
   ["art-change", 49.98, 53.04, 0.2, 0],
+  ["art-loop", 56.1, 58.14, 0, 0.3],
   ["art-flow", 58.14, 61.2, 0.3, 0],
   ["art-laps", 75.48, 78.54, 0, 0],
   ["art-trend", 91.29, 94.35, 0, 0],
@@ -72,13 +72,13 @@ export const CAPTIONS = [
   ["See the mistake.", 20.6, 23.6, "b"], ["Sheene corner. <em>Two laps.</em>", 25.6, compareCuts[2] - 0.05, "t"], ["Same spot. Different speed.", compareCuts[2] + 0.05, 32.4, "t"],
   ["0.4 seconds. <em>17 metres.</em>", 32.8, 35.6, "b"],
   ["Ask how to fix it.", 35.8, 36.5, "t"], ["“How do I get that time back?”", 36.55, 38.94, "t"], ["It answers out loud.", 39.39, 41.19, "b"], ["One click to the corner.", 41.59, 43.24, "b"], ["Your optimal line, on track.", 43.54, 45.74, "b"],
-  ["Change one thing.", 46.6, 48.4, "b"], ["One change. <em>More front grip.</em>", 50.2, 52.9, "b"], ["Drive it.", 53.12, 54.45, "b"], ["Did it work? <em>Ask the data.</em>", 54.7, 57.0, "b"],
+  ["Change one thing.", 46.6, 48.4, "b"], ["One change. <em>More front grip.</em>", 50.2, 52.9, "b"], ["Drive it.", 53.12, 54.45, "b"], ["Did it work? <em>Ask the data.</em>", 54.7, 56.0, "b"], ["Repeat. <em>Get faster.</em>", 56.2, 58.0, "b"],
   ["Now go race.", 61.7, 63.8, "c"], ["Every session, analysed.", 68.5, 70.4, "b"], ["Lap after lap. Line by line.", 70.5, 72.6, "b"], ["Every lap teaches the next.", 75.65, 78.4, "b"],
   ["All your racing in one place.", 78.72, 81.42, "b"], ["Every track you drive.", 81.77, 84.5, "b"], ["Watch the gap close.", 84.81, 86.17, "b"], ["See yourself getting faster.", 86.32, 88.07, "b"], ["Know your driving.", 88.41, 91.16, "b"],
   ["Every track.", 91.47, 94.12, "b"], ["Every car.", 94.51, 96.31, "b"], ["Every lap, in 3D.", 96.6, 100.8, "b"],
 ].map(([text, a, b, place]) => [text, round(a * R), round(b * R), place]);
 export const SHADES = [
-  [4.08, 14.28, "b"], [20.4, 23.75, "b"], [25.5, 32.64, "t"], [35.7, 39.14, "t"], [39.14, 45.9, "b"], [46.5, 48.5, "b"], [53.04, 57.1, "b"],
+  [4.08, 14.28, "b"], [20.4, 23.75, "b"], [25.5, 32.64, "t"], [35.7, 39.14, "t"], [39.14, 45.9, "b"], [46.5, 48.5, "b"], [53.04, 56.1, "b"],
   [61.2, 63.9, "b"], [68.34, 72.8, "b"], [78.54, 91.29, "b"], [94.35, 100.9, "b"],
 ].map(([a, b, place]) => [round(a * R), round(b * R), place]);
 

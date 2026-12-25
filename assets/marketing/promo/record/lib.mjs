@@ -16,3 +16,11 @@ export async function prep(p) {
 export function encoder(out, fps = 30, inFps = 30) { const f = spawn("ffmpeg", ["-v", "error", "-y", "-f", "image2pipe", "-framerate", String(inFps), "-c:v", "mjpeg", "-i", "-", "-r", String(fps), "-c:v", "libx264", "-crf", "13", "-preset", "medium", "-g", "15", "-vf", "scale=in_range=pc:out_range=tv,format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709", "-movflags", "+faststart", out], { stdio: ["pipe", "inherit", "inherit"] });
   return { add: async (x) => { if (!f.stdin.write(x)) await once(f.stdin, "drain"); }, end: async () => { f.stdin.end(); await once(f, "close"); } }; }
 export const seek = (p, t) => p.locator('input[aria-label="Replay position"]').evaluate((e, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(e, v); e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))); }, String(t));
+// Only these games have track scenery, read from the installed game.
+export const scenery = u => /^\/(ac-evo|f125)\//.test(u) ? { "spectate-scenery": "true", "spectate-scenery-style": "wireframe" } : {};
+export async function sceneryLoaded(p, u) {
+  if (!Object.keys(scenery(u)).length) return;
+  await p.waitForTimeout(3000);
+  await p.waitForFunction(() => !/loading/i.test(document.querySelector("[data-evo-scene-status]")?.textContent ?? ""), null, { timeout: 240000 });
+  console.log("scenery", await p.evaluate(() => document.querySelector("[data-evo-scene-status]")?.textContent || "ready"));
+}

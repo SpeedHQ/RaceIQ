@@ -76,6 +76,11 @@ html,body{margin:0;background:#050607}
 #art-open .tip{fill:#e9fdff}
 #art-open .ping{fill:none;stroke:#22d3ee;stroke-width:4}
 #art-open .ruler{stroke:#22d3ee;stroke-width:9}
+#art-loop{position:absolute;inset:0;width:1920px;height:1080px;overflow:hidden;background:#050607}
+#art-loop svg{display:block;width:1920px;height:1080px}
+#art-loop text{font-family:"Geist",sans-serif;font-size:80px;font-weight:700;letter-spacing:-.035em}
+#art-loop path{fill:none;stroke-linecap:round}
+#art-loop .stop{stroke:#22d3ee;stroke-width:5}
 #art-end{position:absolute;inset:0;width:1920px;height:1080px;overflow:hidden;background:#050607}
 #art-end svg{display:block;width:1920px;height:1080px}
 #art-end text{font-family:"Geist",sans-serif;fill:#fff}
@@ -149,6 +154,7 @@ html,body{margin:0;background:#050607}
 <section id="art-change"><svg viewBox="0 0 1920 1080"></svg></section>
 <section id="art-laps"><svg viewBox="0 0 1920 1080"></svg></section>
 <section id="art-open"><svg viewBox="0 0 1920 1080"></svg></section>
+<section id="art-loop"><svg viewBox="0 0 1920 1080"></svg></section>
 <section id="art-end"><svg viewBox="0 0 1920 1080"></svg></section>
 </div>
 <script src="assets/gsap.min.js"></script>
@@ -518,6 +524,50 @@ function buildOpen(tl,t0){
   },svg);
 }
 
+function buildLoop(tl,t0){
+  // The comet runs on past the 2.04 s scene so the outgoing dissolve never shows a frozen frame.
+  const {el,set,p,mix,clamp,noise}=ART,D=2.04,B=.51,TOP=3,STEP=1/60,R=485,LIFT=74,F=1900,svg=document.querySelector("#art-loop svg");
+  const stops=[["Change",0],["Drive",105/360],["Compare",210/360]],light=el("g",{},svg),pool=[];
+  const height=s=>{if(s<=0)return 0;const k=Math.floor(s);return Math.min(TOP,k+p(s-k,.6,1,"power1.inOut"))};
+  const tone=v=>{const a=v<1?[5,6,7]:[34,211,238],b=v<1?[34,211,238]:[242,253,255],x=v<1?v:Math.min(1,v-1);return`rgb(${a.map((c,i)=>Math.round(mix(c,b[i],x))).join()})`};
+  const marks=stops.map(()=>el("circle",{class:"stop"},svg)),labels=stops.map(([name],i)=>el("text",{"text-anchor":["end","middle","start"][i]},svg,name));
+  ART.drive(tl,t0,D+.36,t=>{
+    const u=t/B,H=height(u),tilt=mix(.45,.36,t/D),yaw=mix(-.07,.07,t/D),ct=Math.cos(tilt),st=Math.sin(tilt),cy=mix(445,322,H/TOP)-10*t,zoom=mix(1,1.04,t/D);
+    const view=(x,y,z)=>{const k=F/(F-z*ct-y*st)*zoom;return[942+x*k,cy+(z*st-y*ct)*k,k]};
+    const orbit=(s,h,strand)=>{
+      const w=(s*360+165)*Math.PI/180+yaw,rough=Math.pow(1-h/TOP,1.2);
+      let r=R+rough*(15*Math.sin(2*w+.7)+9*Math.sin(5*w+2)),y=(h-H)*LIFT+rough*7*Math.sin(3*w+1);
+      if(strand){r+=rough*30*Math.sin(w*(2+strand)+strand*2.1+t*2);y+=rough*17*Math.cos(w*(3+strand)+strand*1.3-t*1.6)}
+      return{q:view(r*Math.cos(w),y,r*Math.sin(w)),near:(Math.sin(w)+1)/2}};
+    // All light shares one dark-to-white ramp, so painting darkest first gives a clean glow without blend modes.
+    const ink=[],stroke=(a,b,width,v,c)=>{if(v>.018)ink.push({a,b,c,width,v})};
+    const glow=(a,b,width,v,c)=>{stroke(a,b,width,v,c);for(let i=1;i<10;i++)stroke(a,b,width*(1+.55*i+.045*i*i),Math.min(1.5,v)*.5*Math.pow(1-i/10.5,2.2),c)};
+    const beam=(from,to,strand,level)=>{let a=null;for(let i=Math.ceil(from/STEP);;i++){const s=Math.min(to,i*STEP),h=level?H:height(s),b=orbit(s,h,strand);if(a){
+        const half=(a.s+s)/2,m=orbit(half,level?H:height(half),strand).q,bow=[2*m[0]-(a.q[0]+b.q[0])/2,2*m[1]-(a.q[1]+b.q[1])/2];
+        const age=u-s,near=b.near,fall=level||Math.pow(.68,H-h)*.98,tail=level?0:1.15*Math.pow(clamp(1-age/.62),1.6),v=fall*mix(.5,1,near)+tail*mix(.7,1,near),w=mix(.5,1.3,near);
+        if(strand||level)stroke(a.q,b.q,(level?4:2.4)*w,level?v:.5*v*clamp((1-age)/.4),bow);else glow(a.q,b.q,(7+4*clamp(tail))*w*mix(1,.72,clamp(H-h)),v,bow)}
+      a=b;a.s=s;if(s>=to)break}};
+    beam(u,u+1,0,.36);
+    for(const strand of [1,2,3])beam(Math.max(-1,-1+u),Math.min(u,TOP),strand);
+    beam(-1,u,0);
+    for(let k=-1;k<=Math.floor(u);k++)stops.forEach(([,f],j)=>{
+      const age=(u-k-f)*B;if(age<0||age>.5)return;
+      const h=height(k+f),w=((k+f)*360+165)*Math.PI/180+yaw,o=[R*Math.cos(w),(h-H)*LIFT,R*Math.sin(w)];
+      for(let i=0;i<38;i++){const n=q=>noise((k+2)*91+j*37+i*7.3+q),life=.22+.28*n(1);if(age>life)continue;
+        const speed=mix(350,1900,n(2)*n(2)),dir=w+Math.PI/2+[mix(-.05,.95,n(3)),mix(-.02,.4,n(3)),mix(-.45,.55,n(3))][j],up=[mix(-60,380,n(4)),mix(-60,70,n(4)),mix(-60,330,n(4))][j],at=a=>{const d=speed*(a-.9*a*a);return view(o[0]+Math.cos(dir)*d,o[1]+up*a-520*a*a,o[2]+Math.sin(dir)*d)};
+        const tip=at(age);stroke(at(Math.max(0,age-.05)),tip,mix(3,6.5,n(5))*(1-.5*age/life),1.7*Math.pow(1-age/life,.8)*clamp((812-tip[1])/70))}
+    });
+    const head=orbit(u,H).q,size=head[2]*mix(.75,1.15,orbit(u,H).near);for(let i=0;i<20;i++)stroke(head,head,mix(170,34,i/19)*size,.02+.6*Math.pow(i/19,2.6));stroke(head,head,28*size,2);
+    ink.sort((a,b)=>a.v-b.v);while(pool.length<ink.length)pool.push(el("path",{},light));
+    pool.forEach((e,i)=>{const q=ink[i];if(!q)return set(e,{d:"M0 0",stroke:"none"});set(e,{d:`M${q.a[0].toFixed(2)} ${q.a[1].toFixed(2)}${q.c?`Q${q.c[0].toFixed(2)} ${q.c[1].toFixed(2)} `:"L"}${q.b[0].toFixed(2)} ${q.b[1].toFixed(2)}`,stroke:tone(q.v),"stroke-width":q.width})});
+    stops.forEach(([,f],i)=>{
+      const q=orbit(f,H).q,since=((u-f)%1+1)%1,lit=Math.max(p(since,.985,1),1-p(since,.2,.62,"power1.inOut")),c=[[126,140,148],[242,246,248]];
+      set(marks[i],{cx:q[0],cy:q[1],r:mix(10,14,lit)*q[2],fill:lit>.5?"#f2fdff":"#050607"});
+      set(labels[i],{x:q[0]+[-58,0,58][i],y:q[1]+[27,-46,27][i],fill:`rgb(${c[0].map((v,k)=>Math.round(mix(v,c[1][k],lit))).join()})`});
+    });
+  },svg);
+}
+
 function buildEnd(tl,t0){
   const {el,set,p,mix}=ART,D=5.54,S=1.5,svg=document.querySelector("#art-end svg");
   const defs=el("defs",{},svg),clip=el("clipPath",{id:"art-end-word"},defs),wipe=el("rect",{x:150,y:380,height:230},clip);
@@ -568,7 +618,7 @@ function buildEnd(tl,t0){
 <script>
 window.__timelines=window.__timelines||{};
 (()=>{
-  const tl=gsap.timeline({paused:true}),seq=[["art-ring",buildRing,3.06],["art-waves",buildWaves,8.16],["art-flow",buildFlow,4.08],["art-trend",buildTrend,3.06],["art-gap",buildGap,3.06],["art-change",buildChange,3.06],["art-laps",buildLaps,3.06],["art-open",buildOpen,4.08],["art-end",buildEnd,5.54]];
+  const tl=gsap.timeline({paused:true}),seq=[["art-ring",buildRing,3.06],["art-waves",buildWaves,8.16],["art-flow",buildFlow,4.08],["art-trend",buildTrend,3.06],["art-gap",buildGap,3.06],["art-change",buildChange,3.06],["art-laps",buildLaps,3.06],["art-open",buildOpen,4.08],["art-loop",buildLoop,2.04],["art-end",buildEnd,5.54]];
   let at=0;
   gsap.set(seq.slice(1).map(s=>"#"+s[0]),{autoAlpha:0});
   for(const [id,build,dur] of seq){

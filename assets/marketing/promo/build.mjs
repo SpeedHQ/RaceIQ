@@ -78,7 +78,7 @@ T.forEach(([a,b],k)=>{const q="#ti"+k,f=b-a<1.1;tl.fromTo(q,{yPercent:110},{yPer
 SH.forEach(([a,b],k)=>{tl.fromTo("#sh"+k,{opacity:0},{opacity:1,duration:.3,ease:"none"},a).to("#sh"+k,{opacity:0,duration:.3,ease:"none"},b-.3);});
 for(const [n,a] of W)tl.fromTo("#w"+n,{opacity:0,scale:1.08},{opacity:1,scale:1,duration:.3,ease:"power2.out"},a);
 for(const [id,a,b,i,o] of A){if(i)tl.fromTo("#A"+id,{opacity:0},{opacity:1,duration:i,ease:"sine.inOut"},a);if(o)tl.to("#A"+id,{opacity:0,duration:o,ease:"sine.inOut"},b);}
-const TS=${R};for(const [f,t] of [[buildOpen,"art-open"],[SIGX.buildSig,"art-sig"],[buildGap,"art-gap"],[buildChange,"art-change"],[buildFlow,"art-flow"],[buildLaps,"art-laps"],[buildTrend,"art-trend"],[SIGX.buildEnd,"art-end"]]){const q=gsap.timeline();f(q,0);q.timeScale(1/TS);tl.add(q,A.find(a=>a[0]===t)[1])}
+const TS=${R};for(const [f,t] of [[buildOpen,"art-open"],[SIGX.buildSig,"art-sig"],[buildGap,"art-gap"],[buildChange,"art-change"],[buildLoop,"art-loop"],[buildFlow,"art-flow"],[buildLaps,"art-laps"],[buildTrend,"art-trend"],[SIGX.buildEnd,"art-end"]]){const q=gsap.timeline();f(q,0);q.timeScale(1/TS);tl.add(q,A.find(a=>a[0]===t)[1])}
 tl.set({}, {}, ${END});
 window.__timelines["raceiq-promo"]=tl;
 `;
