@@ -2,7 +2,7 @@
 import { chromium } from "@playwright/test"; import { prep, scenery, sceneryLoaded, seek } from "./lib.mjs"; import { spawn } from "node:child_process"; import { once } from "node:events";
 const L = (s, l, g = "acc") => `/${g}/sessions/${s}/replay/${l}?viz=3d`, CMP = "/acc/compare?track=2&carA=34&lapA=8&carB=34&lapB=9&view=spectate";
 // n, url, t0, secs, tscale(from,to), phi, theta, out, dPhi, dTheta, opts
-export const S = [["susA", L(3, 8), 61.2, 3.4, [.75, .75], 80, 60, 3, 0, 20], ["susE", L(6, 20, "ac-evo"), 98.4, 3.4, [.9, .9], 80, 60, 3, 0, 20]];
+export const S = [["susA", L(3, 8), 61.2, 3.4, [.75, .75], 80, 60, 3, 0, 20], ["susE", L(6, 20, "ac-evo"), 97.9, 5, [.8, .8], 80, 60, 3, 0, 20]];
 const [mode, names] = process.argv.slice(2), SUB = 2; const W = S.filter(s => !names || names.split(",").includes(s[0]));
 function clock() { const q = new Map(); let id = 1, now = performance.now(), live = true; const raf = window.requestAnimationFrame.bind(window), rn = performance.now.bind(performance), dn = Date.now.bind(Date); let off = 0; const d0 = dn() - rn();
   performance.now = () => live ? rn() + off : now; Date.now = () => Math.round(d0 + performance.now()); window.requestAnimationFrame = f => { const i = id++; q.set(i, f); return i; }; window.cancelAnimationFrame = i => q.delete(i);

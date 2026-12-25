@@ -1,89 +1,58 @@
 # RaceIQ promo storyboard
 
-1920×1080, 30 fps, 1:25. Shots and cuts follow this file. Change the file first, then the video.
+1920×1080, 30 fps, 1:59.34. Change this file first, then the video. Status: draft 3, after two review rounds.
 
-## Idea: one corner
+## Idea
 
-The opener asks "Where?" The film dives into the answer, freezes it, and lays every tool on top of the frozen moment. Then the car drives the same corner again, from the same angle, and gets it right. That repeat is the payoff. Everything after it is release.
+A tour of what the app can do. The opener asks where the lap time went. The film then follows a driver using RaceIQ: find the time (0:04), fix it (0:49), race (1:21), keep improving (1:32). These four steps order the scenes. They are not shown as titles.
 
-The corner is Hawthorn, turn 6 at Brands Hatch. The slower lap (lap 3) leaves it 0.4 s and 17 m behind the faster one (lap 2).
+## Rules
 
-| Act | Time | Feeling | Pace |
-|---|---|---|---|
-| 1. The question | 0–4 s | Curious | One continuous move |
-| 2. The hit | 4–16 s | Overwhelming | Fastest cutting in the film, down to 0.5 s |
-| 3. The freeze | 16–40 s | Quiet, focused | Bass drops out. Longest holds |
-| 4. The fix | 40–47 s | Tension rising | One change, building into the drop |
-| 5. The release | 47–64 s | Fast, free | Same corner done right, then the race |
-| 6. The burst | 64–80 s | Accelerating | Every app page, then four extreme 3D shots |
-| 7. The end | 80–85 s | Settled | Logo on the song's own ending |
+1. Each capability appears once. If two scenes make the same point, one goes.
+2. Every caption makes sense on its own, with the sound off, to someone who has never seen RaceIQ. No "this", "there" or "it" that needs an earlier scene.
+3. One thing to look at per shot. One caption at a time, at most 8 words, never over a moving panel.
+4. Nothing shorter than 4 s, except the opener's words.
+5. Neighbouring shots differ in picture type (3D, app screen, drawing) or clearly in framing. A grey car beside a panel appears once, in scene 4.
+6. Cuts land on the beat and carry something across. App pages cut hard, each with its own move. No whips, blur, fades through black or zooming to the music.
+7. App text is shown at 2x or larger. Song and voices only. No made-up dashboards, no counts of sims or languages.
 
-## Rules for every shot
+## Song
 
-- Something always moves. No held screenshots.
-- One idea and one headline per scene, eight words at most.
-- UI is zoomed until its key text is readable on a phone.
-- No zoom pulsing with the music. The camera travels only when the move tells the story.
-- Track scenery is on, as wireframe, in every 3D shot. Only AC EVO and F1 25 laps are used, because other installed games have none.
-- A real action drives every app shot: a click, a hover sweep, a scroll, typing. No drifting over a still page.
-- UI scenes get 3 s or more, except in the burst, where a page may last 1 s because the point is how much there is.
-- 3D is recorded while the replay plays, so wheels turn. Tire trails use the short mode that streams behind the car.
-- Two cars appear in one sequence only: the compare, plus the gap shot.
-- **Sound:** song and voices only. No added sound effects.
-- **Nothing that dates:** no count of sims, languages, detectors or channels.
-
-### Camera
-
-- Neighbouring 3D shots must differ in at least two of: distance, height, and whether the camera rides with the car or stands at the track.
-- No default view: car centred, side-on, mid height, mid distance.
-- No two 3D shots look alike, with one exception. Scene 16 repeats scene 8 on purpose.
-- Before rendering, put one frame of every 3D shot side by side and replace any pair that looks alike.
-
-### Transitions
-
-- Every cut carries something across: a direction of travel, a shape, or a position on screen. The table says what.
-- Cuts land on the beat. Dissolves are used only between app pages. No whips, blur snaps, or fades through black.
-
-## Music: "Heart on Red"
-
-One unbroken stretch, starting at 1:23.5. Its own shape sets the acts: first drop at 4.08, bass falls away at 16.32, second drop at 46.92, natural ending at 79.56. The music never audibly dips. Voices sit in the quiet stretch where they can, and only the speech band is softened under them; the overall level drops 2 dB at most.
-
-### Second version: "Redline"
-
-Same scenes in the same order, on Redline's own beat. Its quiet part is shorter than the freeze, so the song needs an edit there. Its vocals are removed under the voices. It is cut after the "Heart on Red" rough is approved. Files: `raceiq-promo.mp4` and `raceiq-promo-redline.mp4` in the gitignored `tmp/promo/`; see [README](README.md) to render them.
+"Heart on Red", one beat is 0.51 s. Film starts at 40.635 s in the song. Song 52.875 to 61.035 is taken out on the bar line, inside a repeating section. Drop 0:04.08, verse 0:14.28, second drop 0:38.76, quiet from 0:48.96, biggest drop 1:21.60, ending 1:54.24.
 
 ## Scenes
 
-Times sit on the 0.51 s beat.
+| # | Time | Capability | Picture | Camera | Words | Into the next shot |
+|---|---|---|---|---|---|---|
+| 1 | 0:00.00–0:04.08 | Hook | White line races round a dark circuit, an orange one falls behind | One unbroken move along the line | Felt fast. / 0.4s slower. / Where? | Outline becomes the real circuit |
+| 2 | 0:04.08–0:11.22 | 3D replay | Brands Hatch in wireframe with scenery, then one car, then riding beside it | One fall from 760 m to the car (3 s), then alongside at 3 m, door height | RaceIQ. Sim racing telemetry. (3 s) / Your lap, reconstructed. | Cut on the car's motion |
+| 3 | 0:11.22–0:17.34 | Live data | The real spin, whole car, no panel (3 s). Then the app's tire numbers fill the frame | Fixed trackside, close, car at least half the frame. Then a locked close-up of the panel | The numbers behind the slide. | Hard cut |
+| 4 | 0:17.34–0:25.50 | Insights and suspension | App's insights list. Click 1: a mistake, the replay glides there (4 s). Click 2: suspension, tight on the front wheel with the app's suspension graph (4 s) | App, pushed in. Second click: 2 m from the wheel, 0.4 m high | RaceIQ finds mistakes. Click to see. / Watch the suspension work. | Graph line into the next chart |
+| 5 | 0:25.50–0:29.58 | Session analysis | One lap chart and the map. Cursor drags, the dot runs along the track | Locked, 2x | Check any moment of any session. | Hard cut |
+| 6 | 0:29.58–0:33.66 | Track detail | Track map fills the frame | Slow slide across the map | Your best on every track. | Hard cut |
+| 7 | 0:33.66–0:38.76 | Driver profile | Style radar fills 70% of the height, scores readable | Locked, finished radar holds | Know your driving style. | Hard cut on the drop, cars at full speed |
+| 8 | 0:38.76–0:48.96 | Lap compare | DROP. Two real laps, orange and blue, through one corner. Speed and throttle tags first (5 s), then the tape along the centre line (5 s) | 10 m away and 5 m up, one move back to 28 m and 16 m. Last 2 s nearly still | Compare two laps. Find the time. / 0.4 seconds, lost in this corner. | Music empties, a voice asks about the gap |
+| 9 | 0:48.96–0:59.16 | AI coach, by voice | Driver asks aloud, big waveform. App answers aloud, two lines, large. Cursor clicks the corner link T6 | App at 2x, no car, slow push that ends on the link | Ask your AI coach out loud. / “How do I get that time back?” | The click cuts to that corner |
+| 10 | 0:59.16–1:05.28 | Optimal line | The corner the link named. Target line on the road with braking and throttle markers | From 7 m behind and 2.5 m up, sinking to 4 m and 1 m | Drive the target line. | Hard cut |
+| 11a | 1:05.28–1:09.36 | Setup: suggestion | One AI suggestion in the app, driver applies it | App at 2x | AI suggests one setup change. | The number becomes the drawing |
+| 11b | 1:09.36–1:13.44 | Setup: first change | Drawing. Front anti-roll bar 11 to 9, front tires bite | Pushing in to the front wheel | Softer front bar. More front grip. | Hard cut |
+| 11c | 1:13.44–1:17.52 | Setup: result | App's result page, new laps against old. The app's own verdict stays readable | App at 2x, locked | Compare laps before and after. | Hard cut |
+| 11d | 1:17.52–1:21.60 | Setup: second change | Drawing. Rear wing 2 to 1, messy air goes smooth. Music builds | From behind, rising to the wing | Next: less wing, less drag. | Drawn wing to F1 wing |
+| 12 | 1:21.60–1:28.74 | Overlays | BIGGEST DROP. F1 car, surge from behind the wing to the halo in 1 s, then locked. Overlays arrive one at a time and stay clear of the car | Bolted to the halo, facing forward | Overlays while you race. | Overlays clear, same shot |
+| 13 | 1:28.74–1:32.82 | Race Engineer | Same shot, clear view, big waveform | Unbroken | Race engineer: “Caution right side, four hundred metres.” | Hard cut |
+| 14 | 1:32.82–1:36.90 | Progress | Lap times falling, cursor lands on the consistency chart | Slides along the falling line | See your pace improve. | Hard cut |
+| 15 | 1:36.90–1:40.98 | Cars | Car photo fills the frame, list beside it | Sideways | Your history with each car. | Hard cut |
+| 16 | 1:40.98–1:45.06 | Home and sims | Starts tight on the row of sim logos, pulls back to the whole home page | Pull back | All your racing in one place. | Hard cut to a red wall |
+| 17 | 1:45.06–1:54.24 | Pedal walls | A different circuit. Low along the red and green walls (3 s), then up until the whole circuit stands in colour (6 s). Ends at 45 degrees | One rise from 2 m to 760 m | Throttle in green. Brakes in red. | Circuit line sweeps into the logo |
+| 18 | 1:54.24–1:59.34 | End | Logo, address, platform icons | Still | The complete sim racing companion. / Free. Open source. No account. / Download at getraceiq.com |  |
 
-| # | Time | Picture | Camera | Text | Into the next shot |
-|---|---|---|---|---|---|
-| 1 | 0.00–4.08 | **Text opener.** One white line races around the dark circuit. In one corner a second line pulls ahead and the gap counts up. Then every corner pulses | One unbroken move along the line, ending in a push into the outline | Felt fast. / +0.4 / Where? | The outline becomes the real circuit |
-| 2 | 4.08–6.63 | **The dive.** The wireframe circuit, then the car | One smooth fall from above the whole circuit to bumper height | Your lap, reconstructed. | The camera lands beside a wheel |
-| 3 | 6.63–8.67 | **Four details**, one per beat: front wheel, F1 rear tire, kerb-level pass, straight down | Macro, macro, trackside, overhead | Exactly how it was. | Kerb to suspension |
-| 4 | 8.67–10.20 | **Suspension** with live traces | Side view, close | Watch the suspension work. | Car direction carries on |
-| 5 | 10.20–11.73 | **The spin**, a real one | Raised, standing at the track. The car turns right around in front of us | none | Same spin, now from the car |
-| 6 | 11.73–13.26 | **The spin's data** in the open data panel | Rides with the car | The numbers behind the slide. | The wheel becomes the telemetry ring |
-| 7 | 13.26–16.32 | **Raw telemetry becomes insights**: ring, live waveforms, six named detectors | Flat illustration | You felt it. / RaceIQ found it. | Bass cuts out, everything stops |
-| 8 | 16.32–19.38 | **The freeze.** Hawthorn, almost stopped in time | One slow arc around the car, nose to rear | You lost 0.4s here. | The app opens on the same car |
-| 9 | 19.38–23.46 | **Insights.** Late Braking Overshoot, Aggressive Downshifts and Corner Throttle Correction clicked, replay glides each time | Replay left, list right | See the mistake. | Single car to two cars |
-| 10 | 23.46–28.05 | **Compare**, three shots: both cars pass us, chase from behind, locked to the same spot. Centre dash in all three | Trackside, low chase, front arc | One corner. Two laps. / Same spot. Different speed. | Same two cars, side on |
-| 11 | 28.05–30.60 | **The gap**, drawn on the real replay. A tape along the track's centre line, squared off at each car. Speed and throttle above both cars, metres and seconds counting up | Raised, centred between the cars, widening as they separate | 0.4 seconds. 17 metres. | The slower car stays in place |
-| 12 | 30.60–38.25 | **Live voice chat.** Driver asks aloud, answer appears as text, T6 clicked, replay jumps | Replay to chat, back to replay | Ask how to fix it. / “How do I get that time back?” / It answers out loud. / One click to the corner. | The jump lands on the corner |
-| 13 | 38.25–40.29 | **Your optimal line** and the brake card, same corner | Behind the car | Your optimal line, on track. | Line leads into the change |
-| 14 | 40.29–43.86 | **Experiment: proposal.** AI proposes one setup change, driver says yes | Chat, then the new version | Change one thing. | The number becomes the drawing |
-| 15 | 43.86–46.92 | **Illustration: the change.** Front anti-roll bar softens, front tires grip | Pushes toward the front wheel, holds for the drop | One change. More front grip. | Drop: front wheel to front wheel |
-| 16 | 46.92–48.96 | **The payoff.** Hawthorn again, the faster lap, at full speed | Starts exactly like scene 8, then lets the car go | Drive it. | The car leaves, the result arrives |
-| 17 | 48.96–51.00 | **The verdict** and the next suggestion | Verdict, then chat | Did it work? Ask the data. | The suggestion becomes the drawing |
-| 18a | 51.00–52.53 | **Illustration: the second change.** Rear wing 2 to 1, as the app suggests. The wing flattens and the messy air behind it calms down | From behind the car, pushing in | Next change. Less drag. | Hard cut on the beat |
-| 18b | 52.53–54.06 | **Loop illustration:** change, drive, compare | Climbs one ring each lap | Repeat. Get faster. | Ring opens into the data stream |
-| 19 | 54.06–57.12 | **Race Engineer illustration.** Voice: “Caution right side, four hundred metres.” | Flat illustration | Race Engineer. Live in your ear. | The call puts us on track |
-| 20 | 57.12–64.26 | **The race.** Longest shot in the film. Proximity radar first, then nine more overlays around the edges | Bolted to the car just above the halo, facing forward | Now go race. | Road ahead, page opens |
-| 21 | 64.26–74.97 | **The burst.** Sessions 2.55 s, home 1.02, tracks 1.53, pace 2.04, driver 1.02, track outlines 1.53, cars 1.02 | One move per page, all in the same direction | Every session, analysed. / All your racing in one place. / Every track you drive. / See yourself getting faster. / Know your driving. / Every track. / Every car. | Dissolves, then car photo to 3D car |
-| 22 | 74.97–79.56 | **Three extremes:** kerb-level pass, straight down, then up off the car until the whole circuit shows, with the pedal input walls on | 1.02, 1.02, 2.55 s. The last one is the opening dive in reverse | Every lap, in 3D. | The circuit lines become the logo strokes |
-| 23 | 79.56–84.66 | **End card.** Tire trails form the RaceIQ logo. Windows, Apple and Linux icons | Still | The complete sim racing companion. / Free. Open source. No account. / getraceiq.com | |
+### Decided in review
 
-Dropped from the last cut: the "Every lap teaches the next." illustration, which repeated the track outlines.
+- The drawn detection traces are cut: insights already shows that RaceIQ finds mistakes.
+- Compare lands on the second drop and answers the opener.
+- Suspension is the second insight click. The corner link in the coach's answer leads into the optimal line.
+- The setup result shows the app's real verdict. No caption claims a gain.
+- The AI features need the user's own API key or a local model, so no caption calls the AI free.
 
 ## Real and scripted
 
@@ -93,22 +62,3 @@ Dropped from the last cut: the "Every lap teaches the next." illustration, which
 - **Experiments:** the AI wording is scripted. The setup changes (Front Anti-Roll Bar 11 to 9, then the suggested Rear Wing 2 to 1), saved file, versions and verdict are real app output. The laps are real but were not driven on those setups.
 - **Staged:** Home totals, track visits, car laps and the Brands Hatch pace season are demo data shown by the real pages. The last session (best 1:28.127) is real. Pit window values and the driver names in the standings are demo data; the standings hide a gap the recording did not contain. Driver profile scores include repeated demo laps. Optimal-line dots are drawn thicker than in the app.
 - **Animated for the video:** signal ring, detector waveforms, setup change, Race Engineer flow, track outlines, logo trails.
-
-## Done when
-
-- Every scene above is present at its time, in order.
-- Scene 16 opens on the same framing as scene 8.
-- Wheels turn in every 3D shot, and only scenes 10 and 11 have two cars.
-- Apart from scenes 8 and 16, no two 3D shots look alike when placed side by side.
-- Every transition does what its row says, checked frame by frame.
-- The body stays on, the car visibly bounces, and the spin is readable.
-- A new setup version appears after the driver says yes.
-- No stretch longer than 2 s without clear movement, end card excepted.
-- The first two compare shots show a visible gap between the cars; the third holds both at the same spot.
-- The brake card is readable and no caption covers it.
-- All ten overlays are up before the scene ends, none overlapping.
-- Clicking T6 in the spoken answer moves the replay to Hawthorn.
-- No sound effects. All voices are clear over the music.
-- No on-screen count of sims, languages, detectors or channels.
-- No empty panel, error, model name or network address is visible.
-- The rough cut is approved before final filming.
