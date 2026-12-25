@@ -26,8 +26,8 @@ Session queries, tools, the question agent, the whole conversation including spe
 - Settings: `raceEngineerProvider`, `raceEngineerModel` and `raceEngineerTalkKey` (the voice mode reuses `aiChatVoiceMode`).
 - `raceEngineer` in `AI_FEATURES`, with `fallbackFeature` extended to allow `chat`.
 - The typed ask and cancel routes, reporting `no-live-session` for now.
-- WebSocket delivery for the conversation state, speech commands and speech statuses.
-- Callout tracking: active from sending a line to the sink until every sent line has ended, with the broadcast for AI Chat.
+- WebSocket delivery for the conversation state.
+- Radio worker messages for answers: play a sentence, stop it, how it ended, and which callout has the channel.
 
 After B1, UI and backend work run in parallel until the final end-to-end run.
 
@@ -76,7 +76,7 @@ In `packages/backend-core/live-strategy/`:
 ### B6a. Conversation service
 
 - `apps/backend/src/runtime/race-engineer-conversation.ts`: one owner for the state machine: acknowledgement, answer, sentence order, callout pausing, expiry, failure lines, cancellation, slow-model measurement and state broadcasts.
-- Synthesise with the existing Pocket TTS service and spoken-text rewriting. Serve each sentence as an audio stream under `/api/race-engineer/speech/`. Synthesise the next sentence while the current one plays.
+- Synthesise with the existing Pocket TTS service and spoken-text rewriting, and hand each sentence to the radio worker. Synthesise the next sentence while the current one plays.
 - Prepare acknowledgements and failure lines when the radio turns on.
 - Listening socket: accept a Race Engineer purpose, pass finished speech straight to the service, drop echoes and utterances under two words.
 

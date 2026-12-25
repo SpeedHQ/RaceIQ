@@ -1,5 +1,4 @@
 const START_LEAD_S = 0.02;
-const RESUME_WAIT_MS = 500;
 
 interface SpeechPlayback {
   /** Resolves once the whole response is read; rejects when the stream breaks. */
@@ -91,29 +90,19 @@ interface SpeechPlayer {
   dispose(): void;
 }
 
-/** Gapless playback of streamed speech into `output`, by default straight to the speakers. */
+/** Gapless playback of streamed speech, without the radio filter. */
 export class StreamingSpeechPlayer implements SpeechPlayer {
   private readonly playbacks = new Set<SpeechPlayback>();
   private nextStart = 0;
 
   private readonly context: AudioContext;
-  private readonly output: AudioNode;
 
-  constructor(context: AudioContext = new AudioContext(), output: AudioNode = context.destination) {
+  constructor(context: AudioContext = new AudioContext()) {
     this.context = context;
-    this.output = output;
   }
 
   async unlock(): Promise<void> {
     if (this.context.state === "suspended") await this.context.resume().catch(() => {});
-  }
-
-  /** Browsers leave a resume pending while they block audio, so the wait is bounded. */
-  async canPlay(): Promise<boolean> {
-    if (this.context.state === "suspended") {
-      await Promise.race([this.unlock(), new Promise((resolve) => setTimeout(resolve, RESUME_WAIT_MS))]);
-    }
-    return this.context.state === "running";
   }
 
   play(body: ReadableStream<Uint8Array>): SpeechPlayback {
@@ -136,7 +125,7 @@ export class StreamingSpeechPlayer implements SpeechPlayer {
       buffer.copyToChannel(samples, 0);
       const source = this.context.createBufferSource();
       source.buffer = buffer;
-      source.connect(this.output);
+      source.connect(this.context.destination);
       source.onended = () => {
         sources.delete(source);
         settle();

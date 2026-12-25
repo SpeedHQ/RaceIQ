@@ -42,6 +42,7 @@ export const RESPONSIVE_PAGES: readonly ResponsivePage[] = [
   { name: "fm23-chats", path: "/fm23/chats" },
   { name: "fm23-driver", path: "/fm23/driver" },
   { name: "f125-experiments", path: "/f125/experiments", seedReadyText: "Demo setup experiment" },
+  { name: "overlays-game", path: "/overlays/game" },
   { name: "fm23-setups", path: "/fm23/setups" },
   { name: "acc-setups", path: "/acc/setups" },
   { name: "f125-cars", path: "/f125/cars" },

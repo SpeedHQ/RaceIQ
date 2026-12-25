@@ -154,6 +154,40 @@ describe("LMU string identity routes", () => {
     expect(guide.corners.find((corner) => corner.numbers?.includes(1))?.label).toContain("La Source");
   });
 
+  test("gives each alternate layout its own guide", async () => {
+    const expected = {
+      "bahrainwec_2023/bahrainwec": "sakhir",
+      "bahrainwec_2023/bahrainwec_endce": "bahrain-endurance",
+      "bahrainwec_2023/bahrainwec_outer": "bahrain-outer",
+      "bahrainwec_2023/bahrainwec_paddock": "bahrain-paddock",
+      "cotawec_2024/cotawec_national": "austin-national",
+      "fujiwec_2023/fujiwec": "fuji",
+      "fujiwec_2023/fujiwec_cl": "fuji-classic",
+      "lemans_2023/lemanswec": "le-mans",
+      "lemans_2023/lemanswec_mulsanne": "le-mans-mulsanne",
+      "monza_2023/monzawec": "monza",
+      "monza_2023/monzawec_grande": "monza-curva-grande",
+      "paulricard_2025/paulricard1a": "paul-ricard-1a",
+      "paulricard_2025/paulricard1a-v2": "paul-ricard-1a-v2",
+      "paulricard_2025/paulricard1a-v2-short": "paul-ricard-1a-v2-short",
+      "paulricard_2025/paulricard3a": "paul-ricard-3a",
+      "paulricard_2025/paulricardelms": "paul-ricard",
+      "qatar_2024/qatarwec_short": "lusail-short",
+      "sebring_2023/sebringwec_school": "sebring-school",
+      "silverstone_2025/silverstone_international": "silverstone-international",
+      "silverstone_2025/silverstone_national": "silverstone-national",
+      "silverstone_2025/silverstonewec": "silverstone",
+      "spa_2023/spawec_endce": "spa",
+    };
+    const resolved: Record<string, string | undefined> = {};
+    for (const id of Object.keys(expected)) {
+      const response = await trackRoutes.request(`/api/track-guide/${encodeURIComponent(id)}?gameId=lmu`);
+      expect(response.status).toBe(200);
+      resolved[id] = (await response.json() as { id: string } | null)?.id;
+    }
+    expect(resolved).toEqual(expected);
+  });
+
   test("places every Barcelona no-chicane turn in a separate segment", async () => {
     const encoded = encodeURIComponent("barcelona_2025/barcelonaelms");
     const response = await trackRoutes.request(`/api/track-sectors/${encoded}?gameId=lmu`);

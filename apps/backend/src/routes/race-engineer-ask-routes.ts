@@ -17,9 +17,4 @@ export const raceEngineerAskRoutes = new Hono()
   .delete("/api/race-engineer/ask", (c) => {
     raceEngineerConversation.cancel();
     return c.body(null, 204);
-  })
-  .get("/api/race-engineer/speech/:speechId", (c) => {
-    const speech = raceEngineerConversation.openSpeech(c.req.param("speechId"));
-    if (!speech) return c.json({ error: "Speech not found" }, 404);
-    return new Response(speech, { headers: { "Content-Type": "audio/wav", "Cache-Control": "no-store" } });
   });

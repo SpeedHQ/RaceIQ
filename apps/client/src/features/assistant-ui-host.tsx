@@ -22,14 +22,13 @@ import { authenticatedFetch, client } from "@/lib/rpc";
 import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
 import { uiStore } from "@/stores/ui";
-import { isCalloutActive } from "./callout-active";
 import { voiceInputHost } from "./voice-input-host";
 
 const voice: AssistantUiHost["voice"] = {
   ...voiceInputHost,
   synthesize: (text, signal) => client.api["live-engineer"].tts.stream.$post({ json: { text } }, { init: { signal } }),
   createPlayer: () => new StreamingSpeechPlayer(),
-  useCalloutActive: () => useLiveEngineerStore(isCalloutActive),
+  useCalloutActive: () => useLiveEngineerStore((state) => state.speaking),
   useRouteKey: () => useRouterState({ select: (state) => state.location.pathname }),
 };
 

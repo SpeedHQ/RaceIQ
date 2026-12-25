@@ -60,6 +60,12 @@ apps/backend/test/runtime/dashboard-auth.test.ts
 apps/backend/test/runtime/dump-only.test.ts
 apps/backend/test/runtime/ac-evo-time-attack.test.ts
 apps/backend/test/runtime/ac-evo-free-roam.test.ts
+apps/backend/test/radio-worker/radio-stream.test.ts
+apps/backend/test/radio-worker/radio-access.test.ts
+apps/backend/test/radio-worker/radio-channel.test.ts
+apps/backend/test/radio-worker/radio-live-worker.test.ts
+apps/backend/test/radio-worker/slow-client.test.ts
+apps/backend/test/radio-worker/radio-speech.test.ts
 apps/backend/test/runtime/live-worker-socket.test.ts
 apps/backend/test/runtime/live-worker-acc.test.ts
 apps/backend/test/runtime/live-worker-ams2.test.ts
@@ -163,7 +169,6 @@ apps/backend/test/worker-pool/pool-lifecycle.test.ts
 apps/backend/test/worker-pool/corner-coaching-job.test.ts
 apps/backend/test/worker-pool/lap-analysis-jobs.test.ts
 apps/backend/test/worker-pool/recording-under-load.test.ts
-apps/backend/test/live-engineer/callout-active.test.ts
 apps/backend/test/live-engineer/race-engineer-ask-route.test.ts
 apps/backend/test/live-engineer/race-engineer-conversation.test.ts
 apps/backend/test/live-strategy/race-lap-history.test.ts

@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext } from "@playwright/test";
 import { lastUserText, startFakeModel, type Reply } from "../support/fake-model";
 import { F1Recording } from "../support/race-engineer/f1-recording";
 import { AskPanel, conversations } from "../support/race-engineer/harness";
+import { isAudible } from "../support/race-engineer/radio-audio";
 import { UdpFeed } from "../support/race-engineer/udp-feed";
 import { messageInput, openLapChat, openVoicePage, useModel, type OpenOptions } from "./support/page";
 import { startVoiceServer, type VoiceServer } from "./support/server";
@@ -60,8 +61,8 @@ test("S11 hands-free answers the driver but not the engineer's own words or a st
     console.log(`S11 heard ${JSON.stringify(heard)}`);
     // The engineer's sentence was recognised, so staying silent was a decision.
     expectSpoken(heard[1] ?? "", PHRASES.speed);
-    const played = panel.frames.filter(({ sent, message }) => sent && message.type === "race-engineer-speech-status" && message.status === "started");
-    expect(played.length).toBeGreaterThanOrEqual(4);
+    // The acknowledgement and the answer were played, for more than two seconds together.
+    expect(panel.audio.filter(isAudible).length).toBeGreaterThan(100);
     expect(model.calls).toHaveLength(1);
     expect(new Set(conversations(panel.frames).flatMap(({ question }) => question ? [question] : [])).size).toBe(1);
     expect(voice.errors).toEqual([]);

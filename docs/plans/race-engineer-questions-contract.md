@@ -17,8 +17,8 @@ During a live session the driver asks the Race Engineer anything about the curre
 | Data access | Specialised tools for common questions, general tools for everything else in the session | No question fails only because nobody wrote a tool for it |
 | Live state | The live worker answers queries; the main thread runs the model | Model calls must not touch telemetry processing |
 | Control | Bun owns the whole conversation: speech recognition, acknowledgement, model, speech synthesis, order, pausing and errors | One place decides; every window stays in step |
-| Client | Sends microphone audio or typed text, plays the stream it is given, shows the state it is given | No conversation logic in the browser |
-| Playback | Bun streams answer audio to the single radio sink that already plays callouts | Answers and callouts cannot come from different windows |
+| Client | Sends microphone audio or typed text, plays the radio stream, shows the state it is given | No conversation logic in the browser |
+| Playback | The backend radio plays answers in the same stream as callouts | Answers and callouts cannot overlap or come from different windows |
 | Voice input | AI Chat's voice chat, with the same **Hands-free** and **Push to talk** modes; the driver chooses. Typed text also works | One voice system |
 | Mode setting | Shared with AI Chat (`aiChatVoiceMode`), including its Hands-free default | A mode picked in either place applies to both |
 | Provider | Own Race Engineer provider and model, falling back to AI Chat | A driver can keep a slow, strong chat model and a fast engineer |
@@ -40,11 +40,11 @@ Types: `packages/shared/racing/live/engineer-questions.ts`.
 ## Answer audio
 
 1. Bun splits the answer into sentences and synthesises them.
-2. It sends the radio sink `play` with a speech ID and a URL. The sink plays that audio stream from Bun.
-3. The sink replies `started`, then `finished`, `failed` or `muted`. Bun then sends the next sentence.
-4. `stop` ends playback at once.
+2. It sends each finished sentence to the radio worker, which mixes it into the one audio stream described in the [radio audio contract](radio-audio-stream-contract.md).
+3. The radio worker reports `finished`, `failed` or `muted`. Bun then sends the next sentence.
+4. A new question or **Cancel** stops the sentence at once.
 
-If the sink disconnects, Bun stops speaking; the answer stays visible as text.
+If no client is left to play the radio, Bun stops speaking; the answer stays visible as text. If another page or the desktop app is open, it takes the radio over and the answer goes on there.
 
 ## Limits
 
@@ -64,12 +64,12 @@ The prompt always includes position, lap, place gaps and this track's section na
 
 ## Callouts come first
 
-1. When Bun sends a callout to the radio sink, it first sends `stop` for any answer sentence, on the same socket. The order is therefore guaranteed.
-2. When every sent callout has reported a terminal status, or 15 seconds have passed, Bun plays the cut sentence again from the start.
+1. The radio worker owns the channel. A callout or announcement cuts an answer sentence at once, and an answer sent during one is ignored.
+2. When the channel is free again, Bun plays the cut sentence again from the start.
 3. The callout queue and its rules do not change. An answer never enters it.
 4. A new question clears the acknowledgement and any unspoken sentences.
 
-Bun also broadcasts `LiveEngineerCalloutActiveV1` so that AI Chat pauses for callouts on desktop, where they play in another window.
+AI Chat pauses while the radio speaks, as the radio audio contract describes. That includes answers.
 
 ## Tools
 
@@ -286,7 +286,7 @@ interface SessionDataQuery {
 | E26 | Game lacks slip data | Uses only what the panel supports for that game, or says it is unavailable | AC19, AC20 |
 | E27 | Understeer on entry and oversteer on exit in one corner | Reported separately by phase | AC20 |
 | E28 | Kerb strike, spin or off-track moment | Reported as one event, excluded from the pattern | AC20 |
-| E29 | Radio window closes during a callout or answer | Callout counts as finished; the rest of the answer is shown as text | AC2, AC5 |
+| E29 | The page playing the radio closes during a callout or answer | Another open page takes over; with none left, the rest of the answer is shown as text | AC2, AC5 |
 | E30 | Hands-free picks up a stray word | Under two words is ignored, with no model call | AC14 |
 
 ## End-to-end scenarios
@@ -296,7 +296,7 @@ Owner: backend. They run in the existing Playwright suite against the real app, 
 | ID | Setup and action | Expected | Covers |
 |---|---|---|---|
 | S1 | Delay the model 3 s; ask for the gap | Acknowledgement plays first; answer follows | AC1, AC3 |
-| S2 | Replay with spotter and engineer lines, with and without a question; once in one window, once with the dashboard and `/radio` open; close `/radio` during a callout | Same callouts delivered; no overlap; cut sentence restarts | AC2, E29 |
+| S2 | Replay with spotter and engineer lines, with and without a question; once with two pages open, closing the one that plays the radio during an answer | Same callouts heard; no overlap; cut sentence restarts; the other page takes over | AC2, E29 |
 | S3 | Ask twice quickly; change session while pending | Only the second is answered; then cancelled | AC4 |
 | S4 | No provider; provider error; 15 s stall; worker restart; radio muted | Matching message each time; callouts continue | AC5, E11, E12 |
 | S5 | Recorded laps with a slow corner, an invalid lap, a pit lap and a corner without markers | Ranking matches the independent calculation; no cause without markers | AC6, AC9 |

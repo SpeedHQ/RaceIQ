@@ -6,7 +6,7 @@ Contract: [race-engineer-questions-contract.md](race-engineer-questions-contract
 
 ## Scope
 
-The client is deliberately thin. It captures the microphone, plays the streams Bun sends, shows the state Bun sends, and edits settings. It does not order, time, pause, retry or interpret answers.
+The client is deliberately thin. It captures the microphone, plays the radio stream, shows the state Bun sends, and edits settings. It does not order, time, pause, retry or interpret answers.
 
 Depends only on backend step B1.
 
@@ -17,12 +17,11 @@ Depends only on backend step B1.
 - Move AI Chat's capture, resampler, waveform, mode switch, talk button and speech-model prompt into a shared UI module. Do not copy them.
 - `VoiceSession` and `SpeechQueue` stay in AI Chat; the Race Engineer does not use them.
 - Add one microphone owner across features. Starting one stops the other.
-- AI Chat pauses on `live-engineer-callout-active`, which fixes it speaking over callouts on desktop. Otherwise its behaviour does not change.
+- AI Chat pauses while the radio speaks. Otherwise its behaviour does not change.
 
-### U2. Radio sink
+### U2. Radio playback
 
-- In the window that plays callouts: on `play`, stream the URL through the existing player with the radio sound and volume; on `stop`, stop. Report the speech status.
-- Nothing else. The callout store stays unchanged.
+- None of its own. Answers arrive in the radio stream that `RadioAudio` and the desktop app already play.
 
 ### U3. Ask controls
 

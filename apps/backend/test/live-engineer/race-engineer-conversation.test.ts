@@ -1,11 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
-import { WebSocketManager, type WSData } from "@raceiq/backend-core/runtime/websocket-manager";
 import { AiProviderError } from "@raceiq/assistant/ai/provider-error";
 import { CALLOUT_LOCALES } from "@raceiq/live-engineer-core/callout-locales";
-import type { EngineerBrief, EngineerConversationV1, EngineerGap, EngineerSpeechV1, EngineerToolResult } from "@raceiq/shared/racing/live/engineer-questions";
+import type { EngineerBrief, EngineerConversationV1, EngineerGap, EngineerToolResult } from "@raceiq/shared/racing/live/engineer-questions";
 import { Effect } from "effect";
 import type { EngineerAnswerEvent, EngineerAnswerRequest } from "../../src/runtime/race-engineer-answer";
 import { RaceEngineerConversation, type SynthesizedSpeech } from "../../src/runtime/race-engineer-conversation";
+
+const wavOf = (text: string): ArrayBuffer => new TextEncoder().encode(text).buffer as ArrayBuffer;
 
 const { checking, failures } = CALLOUT_LOCALES.en.engineerQuestion;
 
@@ -68,9 +69,9 @@ function setup(...scripts: Script[]) {
     modelKey: "openai/fast",
     brief: async (): Promise<EngineerBrief | null> => state.sessionKey === null ? null : briefFor(state.sessionKey),
     query: async (): Promise<unknown> => ({ status: "unavailable", reason: "Not known." }),
-    synthesize: async (text: string, _signal?: AbortSignal): Promise<SynthesizedSpeech> => ({ status: "audio", stream: new Blob([text]).stream() }),
+    synthesize: async (text: string, _signal?: AbortSignal): Promise<SynthesizedSpeech> => ({ status: "audio", wav: wavOf(text) }),
   };
-  const sent: EngineerSpeechV1[] = [];
+  const sent: ({ action: "play"; id: string; line: string } | { action: "stop"; id: string })[] = [];
   const published: EngineerConversationV1[] = [];
   const requests: EngineerAnswerRequest[] = [];
   const synthesized: string[] = [];
@@ -87,27 +88,30 @@ function setup(...scripts: Script[]) {
     language: () => "en",
     synthesizeFixed: synthesize,
     synthesizeAnswer: synthesize,
-    sink: { connected: () => state.connected, send: (message) => { sent.push(message); return state.connected; } },
+    radio: {
+      listening: () => state.connected,
+      play: (id, wav) => { sent.push({ action: "play", id, line: new TextDecoder().decode(wav) }); },
+      stop: (id) => { sent.push({ action: "stop", id }); },
+    },
     publish: (value) => published.push(value),
     now: clock.now,
     delay: clock.delay,
   });
   open.push(conversation);
   const plays = () => sent.filter((message) => message.action === "play");
-  const status = (value: "started" | "finished" | "failed" | "muted", speechId = plays().at(-1)!.speechId) =>
-    conversation.speechStatus({ type: "race-engineer-speech-status", speechId, status: value } as never);
+  const status = (value: "finished" | "failed" | "muted", id = plays().at(-1)!.id) => conversation.lineEnded(id, value);
   return {
     clock, state, sent, published, requests, synthesized, conversation, plays, status,
     last: () => published.at(-1)!,
     ask: async (text = "Gap ahead?") => { const id = conversation.ask(text, "f1-2025"); await clock.settle(); return id; },
-    speaking: () => new Response(conversation.openSpeech(plays().at(-1)!.speechId)).text(),
+    speaking: () => plays().at(-1)!.line,
     finish: async () => { status("finished"); await clock.settle(); },
     /** Plays everything that is left and returns the lines in order. */
     async drain() {
       const lines: string[] = [];
-      for (let id = ""; plays().at(-1) && plays().at(-1)!.speechId !== id;) {
-        id = plays().at(-1)!.speechId;
-        lines.push(await new Response(conversation.openSpeech(id)).text());
+      for (let id = ""; plays().at(-1) && plays().at(-1)!.id !== id;) {
+        id = plays().at(-1)!.id;
+        lines.push(plays().at(-1)!.line);
         status("finished", id);
         await clock.settle();
       }
@@ -124,7 +128,7 @@ const slow = (ms: number, ...parts: string[]): Script => async function* (_reque
 test("the acknowledgement plays before the model answers, and its wording rotates", async () => {
   const engineer = setup(slow(3_000, "Norris is 1.4 ahead. You are closing."));
   await engineer.ask();
-  expect(await engineer.speaking()).toBe(checking[0]!);
+  expect(engineer.speaking()).toBe(checking[0]!);
   expect(engineer.last()).toMatchObject({ phase: "checking", question: "Gap ahead?", answer: "" });
   await engineer.finish();
   await engineer.clock.advance(3_000);
@@ -132,29 +136,28 @@ test("the acknowledgement plays before the model answers, and its wording rotate
   expect(await engineer.drain()).toEqual(["Norris is 1.4 ahead.", "You are closing."]);
   expect(engineer.last()).toMatchObject({ phase: "idle", answer: "Norris is 1.4 ahead. You are closing.", error: null });
   await engineer.ask();
-  expect(await engineer.speaking()).toBe(checking[1]!);
+  expect(engineer.speaking()).toBe(checking[1]!);
 });
 
 test("a callout during the acknowledgement stops it at once and it starts again", async () => {
   const engineer = setup(slow(3_000, "Done."));
   await engineer.ask();
-  const { speechId } = engineer.plays()[0]!;
-  engineer.conversation.setCalloutActive(true);
-  expect(engineer.sent.at(-1)).toMatchObject({ action: "stop", speechId });
-  engineer.conversation.setCalloutActive(false);
+  const { id } = engineer.plays()[0]!;
+  engineer.conversation.calloutChanged("Box, box.");
+  expect(engineer.sent.at(-1)).toEqual({ action: "stop", id });
+  engineer.conversation.calloutChanged(null);
   await engineer.clock.settle();
   expect(engineer.plays()).toHaveLength(2);
-  expect(await engineer.speaking()).toBe(checking[0]!);
-  expect(engineer.conversation.openSpeech(speechId)).toBeNull();
+  expect(engineer.speaking()).toBe(checking[0]!);
 });
 
 test("an answer that arrives during the callout replaces the cut acknowledgement", async () => {
   const engineer = setup(slow(1_000, "One. Two."));
   await engineer.ask();
-  engineer.conversation.setCalloutActive(true);
+  engineer.conversation.calloutChanged("Box, box.");
   await engineer.clock.advance(1_000);
   expect(engineer.plays()).toHaveLength(1);
-  engineer.conversation.setCalloutActive(false);
+  engineer.conversation.calloutChanged(null);
   expect(await engineer.drain()).toEqual(["One.", "Two."]);
 });
 
@@ -162,10 +165,9 @@ test("a callout during a sentence restarts that sentence, not the answer", async
   const engineer = setup(say("One. Two. "));
   await engineer.ask();
   await engineer.finish();
-  expect(await engineer.speaking()).toBe("One.");
-  engineer.status("started");
-  engineer.conversation.setCalloutActive(true);
-  engineer.conversation.setCalloutActive(false);
+  expect(engineer.speaking()).toBe("One.");
+  engineer.conversation.calloutChanged("Box, box.");
+  engineer.conversation.calloutChanged(null);
   expect(await engineer.drain()).toEqual(["One.", "Two."]);
 });
 
@@ -178,42 +180,21 @@ test("a callout between sentences holds the next one", async () => {
   await engineer.finish();
   await engineer.finish();
   const count = engineer.sent.length;
-  engineer.conversation.setCalloutActive(true);
-  second.resolve({ status: "audio", stream: new Blob(["Two."]).stream() });
+  engineer.conversation.calloutChanged("Box, box.");
+  second.resolve({ status: "audio", wav: wavOf("Two.") });
   await engineer.clock.advance(1_000);
   expect(engineer.sent).toHaveLength(count);
-  engineer.conversation.setCalloutActive(false);
+  engineer.conversation.calloutChanged(null);
   expect(await engineer.drain()).toEqual(["Two."]);
-});
-
-test("overlapping callouts hold the answer until the last one is over", async () => {
-  const engineer = setup(say("One. Two. "));
-  const manager = new WebSocketManager();
-  manager.subscribeCalloutActive((active) => engineer.conversation.setCalloutActive(active));
-  const radio = { data: { createdAt: 0, devTelemetrySubscribed: false, radioSink: true } satisfies WSData, send() {}, close() {} };
-  manager.addClient(radio as never);
-  const report = (deliveryId: string, status: string) =>
-    manager.handleMessage(radio as never, JSON.stringify({ type: "live-engineer-delivery-status", protocolVersion: 3, deliveryId, status }));
-  await engineer.ask();
-  await engineer.finish();
-  const count = engineer.plays().length;
-  for (const deliveryId of ["a", "b"]) manager.broadcastNotification({ type: "live-engineer-voice-line", deliveryId });
-  report("a", "completed");
-  await engineer.clock.settle();
-  expect(engineer.plays()).toHaveLength(count);
-  expect(engineer.sent.filter((message) => message.action === "stop")).toHaveLength(1);
-  report("b", "completed");
-  expect(await engineer.drain()).toEqual(["One.", "Two."]);
-  manager.removeClient(radio as never);
 });
 
 test("sentences held longer than their lifetime are not spoken", async () => {
   const engineer = setup(say("One. Two. "));
   await engineer.ask();
-  engineer.conversation.setCalloutActive(true);
+  engineer.conversation.calloutChanged("Box, box.");
   await engineer.clock.advance(20_001);
   const count = engineer.plays().length;
-  engineer.conversation.setCalloutActive(false);
+  engineer.conversation.calloutChanged(null);
   await engineer.clock.settle();
   expect(engineer.plays()).toHaveLength(count);
   expect(engineer.last()).toMatchObject({ phase: "idle", answer: "One. Two." });
@@ -226,11 +207,11 @@ test("a new question replaces the pending one and ignores its late output and st
   };
   const engineer = setup(late, slow(2_000, "New answer."));
   const first = await engineer.ask("First?");
-  const old = engineer.plays()[0]!.speechId;
+  const old = engineer.plays()[0]!.id;
   const second = await engineer.ask("Second?");
   expect(second).not.toBe(first);
   expect(engineer.requests[0]!.signal.aborted).toBe(true);
-  expect(engineer.sent).toContainEqual({ type: "race-engineer-speech", action: "stop", speechId: old });
+  expect(engineer.sent).toContainEqual({ action: "stop", id: old });
   engineer.status("finished", old);
   engineer.status("failed", old);
   await engineer.clock.advance(2_000);
@@ -301,8 +282,8 @@ test("provider failures have their own message, and a missing provider is told a
     expect(engineer.last()).toMatchObject({ phase: "failed", error: code });
     expect(engineer.requests).toHaveLength(1);
     expect(await engineer.drain()).toContain(failures[code]);
-    engineer.conversation.setCalloutActive(true);
-    engineer.conversation.setCalloutActive(false);
+    engineer.conversation.calloutChanged("Box, box.");
+    engineer.conversation.calloutChanged(null);
     expect(engineer.last().error).toBe(code);
   }
 });
@@ -352,10 +333,10 @@ test("a sentence the model withdrew does not start again after a callout", async
   });
   await engineer.ask();
   await engineer.finish();
-  expect(await engineer.speaking()).toBe("The gap is two seconds.");
+  expect(engineer.speaking()).toBe("The gap is two seconds.");
   await engineer.clock.advance(1_000);
-  engineer.conversation.setCalloutActive(true);
-  engineer.conversation.setCalloutActive(false);
+  engineer.conversation.calloutChanged("Box, box.");
+  engineer.conversation.calloutChanged(null);
   await engineer.clock.advance(1_000);
   expect(await engineer.drain()).toEqual(["The gap is nine seconds."]);
 });
@@ -364,7 +345,7 @@ test("cancelling while a sentence is being made stops everything about it", asyn
   const engineer = setup(say("One. Two. "));
   let aborted = false;
   engineer.state.synthesize = async (text, signal) => {
-    if (text !== "One.") return { status: "audio", stream: new Blob([text]).stream() };
+    if (text !== "One.") return { status: "audio", wav: wavOf(text) };
     signal?.addEventListener("abort", () => { aborted = true; });
     return new Promise(() => {});
   };
@@ -431,8 +412,8 @@ test("closing the radio during an answer stops speech and keeps the text", async
   await engineer.ask();
   await engineer.finish();
   const count = engineer.plays().length;
-  engineer.conversation.sinkLost();
-  engineer.conversation.setCalloutActive(false);
+  engineer.conversation.listenerLost();
+  engineer.conversation.calloutChanged(null);
   await engineer.clock.settle();
   expect(engineer.plays()).toHaveLength(count);
   expect(engineer.last()).toMatchObject({ phase: "idle", answer: "One. Two." });
@@ -491,10 +472,9 @@ test("hands-free ignores stray words, the engineer and callouts, but hears the d
   engineer.conversation.hear({ text: "yeah", startedAgoMs: 500, mode: "auto" });
   expect(engineer.published).toEqual([]);
 
-  engineer.conversation.setCalloutActive(true);
-  engineer.conversation.calloutSpoken("Car on your left, hold your line.");
+  engineer.conversation.calloutChanged("Car on your left, hold your line.");
   engineer.conversation.hear({ text: "car on your left hold your line", startedAgoMs: 1_000, mode: "auto" });
-  engineer.conversation.setCalloutActive(false);
+  engineer.conversation.calloutChanged(null);
   expect(engineer.published).toEqual([]);
 
   engineer.conversation.hear({ text: "what is the gap ahead", startedAgoMs: 1_000, mode: "auto" });

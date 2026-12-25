@@ -1,10 +1,11 @@
 import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { getLiveEngineerCalloutLanguage, subscribeSettingsSaved } from "@raceiq/runtime-config/settings";
-import { liveEngineerTtsEngine } from "./live-engineer";
+import { hasRadioListener, liveEngineerTtsEngine, type startRadio } from "./live-engineer";
 import { answerWithModel, engineerModelKey } from "./race-engineer-answer";
 import { RaceEngineerConversation } from "./race-engineer-conversation";
 import { createEngineerQueryPort } from "./race-engineer-queries";
+import { radioWorker } from "./radio";
 
 export const raceEngineerConversation = new RaceEngineerConversation({
   port: createEngineerQueryPort(),
@@ -14,22 +15,25 @@ export const raceEngineerConversation = new RaceEngineerConversation({
   language: getLiveEngineerCalloutLanguage,
   synthesizeFixed: async (text) => {
     const speech = await liveEngineerTtsEngine.synthesize(text);
-    return speech.ok ? { status: "audio", stream: new Blob([speech.wav]).stream() } : { status: "unavailable" };
+    return speech.ok ? { status: "audio", wav: speech.wav } : { status: "unavailable" };
   },
   synthesizeAnswer: async (text, signal) => {
     const speech = await liveEngineerTtsEngine.synthesizeStream(text, signal);
-    if (speech.ok) return { status: "audio", stream: speech.stream };
-    return { status: speech.error === "preempted" ? "busy" : "unavailable" };
+    if (!speech.ok) return { status: speech.error === "preempted" ? "busy" : "unavailable" };
+    // A callout takes the voice engine from an answer by breaking its stream.
+    return new Response(speech.stream).arrayBuffer().then((wav) => ({ status: "audio", wav }), () => ({ status: "busy" }));
   },
-  sink: {
-    connected: () => wsManager.hasRadioSink,
-    send: (message) => wsManager.sendEngineerSpeech(message),
+  radio: {
+    listening: hasRadioListener,
+    play: (id, wav) => radioWorker.playAnswer(id, wav),
+    stop: (id) => radioWorker.stopAnswer(id),
   },
   publish: (conversation) => wsManager.setEngineerConversation(conversation),
 });
 
-wsManager.subscribeCalloutActive((active) => raceEngineerConversation.setCalloutActive(active));
-wsManager.subscribeVoiceLine((line) => { if (typeof line.text === "string") raceEngineerConversation.calloutSpoken(line.text); });
-wsManager.subscribeEngineerSpeechStatus((status) => raceEngineerConversation.speechStatus(status));
-wsManager.subscribeEngineerSpeechSinkLost(() => raceEngineerConversation.sinkLost());
+export const raceEngineerRadioEvents: Parameters<typeof startRadio>[0] = {
+  onCalloutChange: (text) => raceEngineerConversation.calloutChanged(text),
+  onAnswerEnd: (id, status) => raceEngineerConversation.lineEnded(id, status),
+  onListenerLost: () => raceEngineerConversation.listenerLost(),
+};
 subscribeSettingsSaved(() => raceEngineerConversation.settingsChanged());

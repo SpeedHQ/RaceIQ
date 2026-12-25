@@ -33,7 +33,6 @@ import { type ReactElement, type ReactNode, useEffect, useMemo, useRef, useState
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { m } from "@/paraglide/messages";
-import { useOverlayHost } from "@raceiq/overlays/ui";
 import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
 import { type GameRouteFeature, supportsGameFeature } from "../lib/game-routes";
 import { isGameContextPath, replaceGameRoutePrefix } from "../lib/sidebar-navigation";
@@ -165,14 +164,12 @@ const GAME_LOGO_SRC: Readonly<Partial<Record<string, string>>> = {
 };
 
 function OverlayNavLinks({ collapsed, onClose }: { collapsed: boolean; onClose?: () => void }) {
-  const overlayHostState = useOverlayHost().status?.state;
   const gameOverlaysEnabled = useFeatureFlag("gameOverlays");
-  const gameOverlaySupported = gameOverlaysEnabled && overlayHostState !== undefined && overlayHostState !== "unsupported";
   return (
     <div className="min-h-0 flex-1 overflow-y-auto py-2" aria-label={m.nav_overlays()}>
       <SidebarLink collapsed={collapsed} icon={LayoutDashboard} label={m.dash_page_title()} to="/overlays/dashboards" onClick={onClose} />
       <SidebarLink collapsed={collapsed} icon={Video} label={m.streaming_nav_label()} to="/overlays/streaming" onClick={onClose} />
-      {gameOverlaySupported && <SidebarLink collapsed={collapsed} icon={MonitorPlay} label={m.nav_game_overlay()} to="/overlays/game" onClick={onClose} />}
+      {gameOverlaysEnabled && <SidebarLink collapsed={collapsed} icon={MonitorPlay} label={m.nav_game_overlay()} to="/overlays/game" onClick={onClose} />}
     </div>
   );
 }

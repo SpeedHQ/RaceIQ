@@ -6,27 +6,21 @@ import { expect, type Page } from "@playwright/test";
 import type { EngineerConversationV1, EngineerToolArgs, EngineerToolData, EngineerToolName, EngineerToolResult } from "@raceiq/shared/racing/live/engineer-questions";
 import { lastUserText, startFakeModel, toolResults, type FakeModel, type ModelCall, type Reply, type ToolCall } from "../fake-model";
 import { startIsolatedServer, type IsolatedServer } from "../server/isolated-server";
+import { type AudioPacket, recordAudio } from "./radio-audio";
 
-/** One WebSocket message the page received or sent, in order. */
-export interface RadioFrame {
+/** One WebSocket message the page received, in order. */
+interface RadioFrame {
   at: number;
-  sent: boolean;
   message: { type: string; [key: string]: unknown };
 }
 
-const RADIO_TYPES = ["race-engineer-conversation", "race-engineer-speech", "race-engineer-speech-status", "live-engineer-voice-line", "live-engineer-delivery-status", "live-engineer-callout-active"];
-
-/** Records what the app tells this page about answers and callouts, and what the page reports back. */
-export function recordRadio(page: Page): RadioFrame[] {
+/** Records what the app tells this page about questions. */
+function recordRadio(page: Page): RadioFrame[] {
   const frames: RadioFrame[] = [];
-  const keep = (sent: boolean, payload: string | Buffer) => {
-    if (typeof payload !== "string" || !RADIO_TYPES.some((type) => payload.includes(type))) return;
-    frames.push({ at: Date.now(), sent, message: JSON.parse(payload) as RadioFrame["message"] });
-  };
-  page.on("websocket", (socket) => {
-    socket.on("framereceived", ({ payload }) => keep(false, payload));
-    socket.on("framesent", ({ payload }) => keep(true, payload));
-  });
+  page.on("websocket", (socket) => socket.on("framereceived", ({ payload }) => {
+    if (typeof payload !== "string" || !payload.includes("race-engineer-conversation")) return;
+    frames.push({ at: Date.now(), message: JSON.parse(payload) as RadioFrame["message"] });
+  }));
   return frames;
 }
 
@@ -47,11 +41,11 @@ async function freePort(): Promise<number> {
 }
 
 /** Puts the scripted speech engine where the app looks for one on the PATH. */
-function installSpeechEngine(dir: string): void {
+function installSpeechEngine(dir: string, log: string): void {
   mkdirSync(dir, { recursive: true });
   const script = resolve(import.meta.dirname, "speech-engine.ts");
-  if (process.platform === "win32") writeFileSync(join(dir, "pocket-tts.cmd"), `@bun "${script}" %*\r\n`);
-  else writeFileSync(join(dir, "pocket-tts"), `#!/bin/sh\nexec bun "${script}" "$@"\n`, { mode: 0o755 });
+  if (process.platform === "win32") writeFileSync(join(dir, "pocket-tts.cmd"), `@bun "${script}" "${log}" %*\r\n`);
+  else writeFileSync(join(dir, "pocket-tts"), `#!/bin/sh\nexec bun "${script}" "${log}" "$@"\n`, { mode: 0o755 });
 }
 
 interface ModelScript {
@@ -61,9 +55,12 @@ interface ModelScript {
 export class EngineerApp {
   readonly server: IsolatedServer;
   readonly model: FakeModel;
+  /** What the scripted voice said, and at which pitch. */
+  readonly speechLog: string;
   private readonly script: ModelScript;
 
-  private constructor(server: IsolatedServer, model: FakeModel, script: ModelScript) {
+  private constructor(server: IsolatedServer, model: FakeModel, script: ModelScript, speechLog: string) {
+    this.speechLog = speechLog;
     this.server = server;
     this.model = model;
     this.script = script;
@@ -71,7 +68,8 @@ export class EngineerApp {
 
   static async start(name: string, dir: string, env: Record<string, string> = {}): Promise<EngineerApp> {
     const bin = join(dir, "bin");
-    installSpeechEngine(bin);
+    const speechLog = join(dir, "speech.jsonl");
+    installSpeechEngine(bin, speechLog);
     const server = await startIsolatedServer({
       name, port: await freePort(), udpPort: await freePort(), dataDir: join(dir, "test-data"), logPath: join(dir, "server.log"),
       // The seeded suite reads games on the main thread; questions must go through the live worker as they do for drivers.
@@ -79,7 +77,7 @@ export class EngineerApp {
     });
     const script: ModelScript = { reply: () => ({ text: "No question was scripted." }) };
     const model = await startFakeModel((_turn, call) => script.reply(call));
-    const app = new EngineerApp(server, model, script);
+    const app = new EngineerApp(server, model, script, speechLog);
     await app.saveSettings({
       language: "en", aiProvider: "openai-compatible", aiModel: "analyst", chatProvider: "openai-compatible", chatModel: "chat", localEndpoint: model.url,
     });
@@ -106,6 +104,7 @@ export class EngineerApp {
 export class AskPanel {
   readonly page: Page;
   readonly frames: RadioFrame[];
+  readonly audio: AudioPacket[];
   private readonly app: Pick<EngineerApp, "server" | "reply">;
   private asked = 0;
 
@@ -113,6 +112,7 @@ export class AskPanel {
     this.app = app;
     this.page = page;
     this.frames = recordRadio(page);
+    this.audio = recordAudio(page);
   }
 
   get panel() { return this.page.getByRole("region", { name: "Ask the Race Engineer" }); }
@@ -162,6 +162,10 @@ export class AskPanel {
     return result as EngineerToolResult<EngineerToolData[Name]>;
   }
 }
+
+/** Lines the engineer has besides his answers, as spoken in English. */
+export const CHECKING_LINES = ["Checking.", "Let me check.", "Stand by, checking now."];
+export const TIMEOUT_LINE = "That took too long. Ask me again.";
 
 /** Waits until the app has worked through everything it was sent. */
 export async function caughtUp(panel: AskPanel, { lap, currentLapS }: { lap: number; currentLapS: number }): Promise<void> {

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { LiveEngineerProvider, type LiveEngineerHost } from "@raceiq/live-engineer/ui";
 import type { LiveEngineerVoicePackCollection, LiveEngineerVoicePackStatus } from "@raceiq/live-engineer-core/audio-package";
 import type { LiveEngineerEngineStatus } from "@raceiq/live-engineer-core/engine-package";
+import { RADIO_AUDIO_MAIN_PATH } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SearchSelect } from "@/components/ui/SearchSelect";
@@ -10,12 +11,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useSaveSettings, useSettings } from "@/hooks/settings";
 import { useOverlayHost } from "@raceiq/overlays/ui";
 import { AiModelPicker, AiProviderPicker, defaultModelForProvider, modelsOrFallback, providerKeyStatus, useAiModelData } from "@raceiq/settings/ui";
+import { buildWebSocketUrl, type DevWebSocketTarget } from "@/hooks/websocket-url";
 import { formatBytes } from "@/lib/format-bytes";
-import { authenticatedFetch, client } from "@/lib/rpc";
+import { client } from "@/lib/rpc";
 import { m } from "@/paraglide/messages";
 import { gameStore } from "@/stores/game";
 import { uiStore } from "@/stores/ui";
 import { voiceInputHost } from "./voice-input-host";
+
+declare const __RACEIQ_DEV_WS_TARGET__: DevWebSocketTarget;
 
 const voicePack: LiveEngineerHost["voicePack"] = {
   async status() {
@@ -71,11 +75,6 @@ const tts: LiveEngineerHost["tts"] = {
     if (!response.ok) throw new Error(`Pocket TTS status failed (${response.status})`);
     return await response.json() as Awaited<ReturnType<LiveEngineerHost["tts"]["status"]>>;
   },
-  async synthesize(text, signal) {
-    const response = await client.api["live-engineer"].tts.$post({ json: { text } }, { init: { signal } });
-    if (!response.ok) throw new Error(`Pocket TTS synthesis failed (${response.status})`);
-    return await response.arrayBuffer();
-  },
 };
 
 async function voiceError(response: { json(): Promise<unknown> }): Promise<Error> {
@@ -116,11 +115,6 @@ const questions: LiveEngineerHost["questions"] = {
     const response = await client.api["race-engineer"].ask.$delete();
     if (!response.ok) throw new Error(`Race Engineer cancel failed (${response.status})`);
   },
-  async openSpeech(url, signal) {
-    const response = await authenticatedFetch(url, { signal });
-    if (!response.ok || !response.body) throw new Error(`Race Engineer speech failed (${response.status})`);
-    return response.body;
-  },
 };
 
 const aiSettings: LiveEngineerHost["aiSettings"] = {
@@ -131,6 +125,10 @@ const aiSettings: LiveEngineerHost["aiSettings"] = {
 async function testRadioVolume(volume: number) {
   const response = await client.api["live-engineer"]["radio-test"].$post({ json: { volume } });
   if (!response.ok) throw new Error(`Radio test failed (${response.status})`);
+}
+
+function radioAudioUrl() {
+  return buildWebSocketUrl(window.location, import.meta.env.DEV ? __RACEIQ_DEV_WS_TARGET__ : undefined).replace(/\/ws$/, RADIO_AUDIO_MAIN_PATH);
 }
 
 const liveEngineerHost: LiveEngineerHost = {
@@ -146,6 +144,7 @@ const liveEngineerHost: LiveEngineerHost = {
   aiSettings,
   useOverlayHostStatus: () => useOverlayHost().status,
   openSettings: uiStore.actions.openSettings,
+  radioAudioUrl,
   Button, Input, SearchSelect, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
   Tabs, TabsContent, TabsList, TabsTrigger,
   useSettings, useSaveSettings,

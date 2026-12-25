@@ -35,7 +35,7 @@ import { cacheRoutes } from "./cache-routes";
 import { devRoutes } from "./dev/index";
 import { dashboardRoutes } from "./dashboard-routes";
 import { logbookRoutes } from "./logbook-routes";
-import { liveEngineerEngineRoutes, liveEngineerRadioRoutes, liveEngineerTtsRoutes, liveEngineerVoicePack, liveEngineerVoiceRoutes, liveEngineerVoicePackRoutes } from "../runtime/live-engineer";
+import { liveEngineerEngineRoutes, liveEngineerRadioRenderRoutes, liveEngineerRadioRoutes, liveEngineerTtsRoutes, liveEngineerVoicePack, liveEngineerVoiceRoutes, liveEngineerVoicePackRoutes } from "../runtime/live-engineer";
 import { voiceChatModelRoutes } from "../runtime/voice-chat";
 import { fuelCalculatorRoutes } from "./fuel-calculator-routes";
 import { overlaysHostRoutes, overlaysLayoutRoutes, overlaysPresetsRoutes } from "@raceiq/overlays/server";
@@ -73,6 +73,7 @@ const app = new Hono()
   .route("/", liveEngineerVoicePackRoutes)
   .route("/", liveEngineerEngineRoutes)
   .route("/", liveEngineerRadioRoutes)
+  .route("/", liveEngineerRadioRenderRoutes)
   .route("/", liveEngineerTtsRoutes)
   .route("/", liveEngineerVoiceRoutes)
   .route("/", voiceChatModelRoutes)

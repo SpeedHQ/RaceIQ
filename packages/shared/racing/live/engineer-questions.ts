@@ -6,7 +6,6 @@ export const ENGINEER_RETRY_CUTOFF_MS = 5_000;
 export const ENGINEER_QUERY_TIMEOUT_MS = 2_000;
 export const ENGINEER_LAP_QUERY_TIMEOUT_MS = 3_000;
 export const ENGINEER_SENTENCE_TTL_MS = 20_000;
-export const ENGINEER_CALLOUT_ACTIVE_MAX_MS = 15_000;
 export const ENGINEER_SLOW_ANSWER_MS = 6_000;
 export const ENGINEER_SLOW_ANSWER_SAMPLES = 3;
 
@@ -37,23 +36,6 @@ export interface EngineerConversationV1 {
   answer: string;
   error: EngineerAskError | null;
   modelSlow: boolean;
-}
-
-/** Sent only to the radio sink, which plays the stream at `url` or stops it. */
-export type EngineerSpeechV1 =
-  | { type: "race-engineer-speech"; action: "play"; speechId: string; url: string }
-  | { type: "race-engineer-speech"; action: "stop"; speechId: string };
-
-/** The radio sink's only reply. */
-export interface EngineerSpeechStatusV1 {
-  type: "race-engineer-speech-status";
-  speechId: string;
-  status: "started" | "finished" | "failed" | "muted";
-}
-
-export interface LiveEngineerCalloutActiveV1 {
-  type: "live-engineer-callout-active";
-  active: boolean;
 }
 
 export type EngineerToolResult<T> =

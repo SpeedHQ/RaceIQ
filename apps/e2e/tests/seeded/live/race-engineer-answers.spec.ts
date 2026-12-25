@@ -3,7 +3,8 @@ import { F1_PACKET_IDS } from "@raceiq/capture-formats/f1-2025/f1-wire";
 import { readUdpDump } from "@raceiq/test-support/recordings/udp";
 import { lastUserText, systemPrompt, toolResults } from "../../../support/fake-model";
 import { F1Recording, recordingPath, type RawFrame } from "../../../support/race-engineer/f1-recording";
-import { AskPanel, caughtUp, conversations, EngineerApp, okData } from "../../../support/race-engineer/harness";
+import { AskPanel, caughtUp, CHECKING_LINES, conversations, EngineerApp, okData, TIMEOUT_LINE } from "../../../support/race-engineer/harness";
+import { heard } from "../../../support/race-engineer/radio-audio";
 import { UdpFeed } from "../../../support/race-engineer/udp-feed";
 
 // Every expected number is read from the game's own bytes. See the scenario table in apps/e2e/README.md.
@@ -62,8 +63,7 @@ test("S4 S11 questions without a session, without a speech model, with the radio
   await panel.type("Can you hear me?");
   await expect(panel.answer).toHaveText("The radio is off.");
   await expect(panel.status).toHaveText("Answered");
-  const speech = panel.frames.filter(({ sent, message }) => sent && message.type === "race-engineer-speech-status");
-  expect(new Set(speech.map(({ message }) => message.status))).toEqual(new Set(["muted"]));
+  expect(heard(panel.audio, app.speechLog)).toEqual([]);
 
   await app.saveSettings({ radioSpotterEnabled: true, radioRaceEngineerEnabled: true, chatProvider: "" });
   await panel.open();
@@ -87,17 +87,17 @@ test("S4 S11 questions without a session, without a speech model, with the radio
 test("S1 S9 the acknowledgement plays before a slow model answers, and a long answer stops at three sentences", async () => {
   const before = app.model.calls.length;
   app.reply(() => ({ thinkingMs: 3_000, text: Array.from({ length: 10 }, (_, index) => `Sentence number ${index + 1}. `).join("") }));
+  const askedAt = Date.now();
   await panel.type("What is the gap?");
   await expect(panel.status).toHaveText("Checking");
   await expect(panel.answer).toHaveText("Sentence number 1. Sentence number 2. Sentence number 3.");
   await expect(panel.status).toHaveText("Answered", { timeout: 20_000 });
-  // The radio may still be saying the previous answer when this question is asked.
-  const spoken = (status: string) => panel.frames.slice(panel.frames.findIndex(({ message }) => message.question === "What is the gap?")).filter(({ sent, message }) => sent && message.type === "race-engineer-speech-status" && message.status === status);
-  await expect.poll(() => spoken("finished").length).toBe(4);
-  const started = spoken("started");
   const [call] = app.model.calls.slice(before);
-  expect(started[0]!.at).toBeLessThan(call!.receivedAt + 3_000);
-  expect(started[1]!.at).toBeGreaterThan(call!.receivedAt + 3_000);
+  const spoken = () => heard(panel.audio, app.speechLog).filter(({ startedAt }) => startedAt >= askedAt);
+  await expect.poll(() => spoken().length).toBe(4);
+  const [acknowledgement, first] = spoken();
+  expect(acknowledgement!.startedAt).toBeLessThan(call!.receivedAt + 3_000);
+  expect(first!.startedAt).toBeGreaterThan(call!.receivedAt + 3_000);
 });
 
 test("S3 a second question replaces the first", async () => {
@@ -250,9 +250,10 @@ test("S4 a model that stalls times out, and callouts go on", async () => {
   app.reply(() => ({ thinkingMs: 25_000, text: "Too late." }));
   await panel.type("Are you there?");
   await expect(panel.alert).toHaveText("The answer took too long. Try again, or choose a faster model.", { timeout: 20_000 });
-  panel.frames.length = 0;
+  panel.audio.length = 0;
   await feed.driveTo(race.range(race.find((data) => data.lap === 5 && data.currentLapS > 75)), 3);
-  await expect.poll(() => panel.frames.some(({ sent, message }) => sent && message.type === "live-engineer-delivery-status" && message.status === "completed")).toBe(true);
+  const engineerLines = [...CHECKING_LINES, TIMEOUT_LINE];
+  await expect.poll(() => heard(panel.audio, app.speechLog).some(({ text }) => !engineerLines.includes(text))).toBe(true);
 });
 
 test("S3 S8 a new session cancels the question; qualifying has no gaps", async () => {

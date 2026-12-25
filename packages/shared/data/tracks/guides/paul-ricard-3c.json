@@ -1,0 +1,56 @@
+{
+  "id": "paul-ricard-3c",
+  "locale": "en",
+  "character": "Medium-length Paul Ricard that skips the northern loop and splits the Mistral Straight with the Chicane Nord.",
+  "sources": "https://www.racingcircuits.info/assets/images/maps/Europe/France/Paul%20Ricard/Paul%20Ricard%20Track%20Layouts.pdf ; https://lemansultimate.wiki.gg/wiki/Track_Guide:_Paul_Ricard",
+  "notes": "No coaching source covers the Pinède link, so it is not described.",
+  "corners": [
+    {
+      "key": "chicane-nord",
+      "name": "Chicane Nord",
+      "type": "heavy-braking left-right chicane on the Mistral Straight",
+      "technique": "Brake fully straight, trail in for rotation on the left, then release to stabilise for the right",
+      "trap": "Over-driving the entry"
+    },
+    {
+      "key": "signes",
+      "name": "Courbe de Signes",
+      "type": "very fast right",
+      "technique": "Use a late turn-in and apex; many GT cars take it flat",
+      "trap": "Mistakes are costly at this speed, especially on cold tyres"
+    },
+    {
+      "key": "beausset",
+      "name": "Double Droite du Beausset",
+      "type": "long, loaded double right",
+      "technique": "Trail to the first apex, then hold a steady throttle and use the full width",
+      "trap": "Too much steering angle overworks the rear tyres"
+    },
+    {
+      "key": "bendor",
+      "name": "Virage de Bendor",
+      "type": "medium-speed left",
+      "technique": "Trail the brakes deep, take a late apex and use the full exit",
+      "trap": "An early apex limits the exit"
+    },
+    {
+      "key": "lac",
+      "name": "Virage du Lac",
+      "type": "slow left",
+      "technique": "Trail the brakes to a late apex and keep left for the last corner",
+      "trap": "Early throttle"
+    },
+    {
+      "key": "pont",
+      "name": "Virage du Pont",
+      "type": "final right onto the start straight",
+      "technique": "Brake moderately, use the inside kerb and prioritise exit speed",
+      "trap": "Fixating on entry speed; watch track limits on exit"
+    }
+  ],
+  "priorityCorners": [
+    "chicane-nord",
+    "beausset",
+    "pont"
+  ]
+}

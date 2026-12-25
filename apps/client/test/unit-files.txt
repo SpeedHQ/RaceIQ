@@ -1,6 +1,5 @@
 apps/client/test/acc-opponent-standings.test.tsx
 apps/client/test/app-sidebar-navigation.test.ts
-apps/client/test/callout-active-signal.test.ts
 apps/client/test/classification-migration-dismiss.test.ts
 apps/client/test/comparison-cursor-alignment.test.ts
 apps/client/test/comparison-fidelity.test.ts
@@ -24,7 +23,6 @@ apps/client/test/lap-overview.test.ts
 apps/client/test/lap-playback-timing.test.ts
 apps/client/test/lap-sector-best.test.ts
 apps/client/test/line-resources.test.ts
-apps/client/test/live-engineer-websocket-queue.test.ts
 apps/client/test/live-track-drawing.test.ts
 apps/client/test/live-track-sample.test.ts
 apps/client/test/lmu-rpc-identity.test.ts

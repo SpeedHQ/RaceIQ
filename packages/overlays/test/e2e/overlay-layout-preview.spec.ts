@@ -218,6 +218,7 @@ test.describe("overlay layout preview", () => {
     const editOnScreen = stopped.editor.getByRole("button", { name: "Edit on screen", exact: true });
     await expect(editOnScreen).toBeDisabled();
     await expect(stopped.editor.getByText("Start overlays to edit them on screen.")).toBeVisible();
+    await expect(page.getByText("Set your game to borderless or windowed mode.")).toBeVisible();
 
     await page.unroute("**/api/overlays/host");
     const running = await openEditor(page, "running");

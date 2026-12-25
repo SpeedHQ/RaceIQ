@@ -9,16 +9,8 @@
  *    (every 6th packet) keeps memory bounded at 600 samples per channel.
  */
 import type { ServerWebSocket } from "bun";
-import { Effect, Fiber } from "effect";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LiveSectorData, LivePitData } from "@raceiq/shared/racing/live/types";
-import {
-  ENGINEER_CALLOUT_ACTIVE_MAX_MS,
-  type EngineerConversationV1,
-  type EngineerSpeechStatusV1,
-  type EngineerSpeechV1,
-  type LiveEngineerCalloutActiveV1,
-} from "@raceiq/shared/racing/live/engineer-questions";
 import type { LiveInputMarkers } from "@raceiq/shared/racing/live/input-markers";
 import type { LapMeta, SessionCaptureSplitStatus } from "@raceiq/shared/racing/sessions/types";
 import type { DashboardUpdatedMessage } from "@raceiq/shared/racing/sessions/dashboard";
@@ -37,10 +29,8 @@ import {
   type DevTelemetryPacketMessageV1,
   type DevTelemetrySubscriptionMessageV1,
 } from "@raceiq/shared/telemetry/live/contracts";
-import {
-  isLiveEngineerDeliveryStatusV3,
-  type LiveEngineerDeliveryStatusV3,
-} from "@raceiq/live-engineer-core/contracts/engineer-contracts";
+import type { EngineerConversationV1 } from "@raceiq/shared/racing/live/engineer-questions";
+import type { LiveEngineerRadioStateMessageV1 } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
 import type { PipelineEvent } from "@raceiq/event-pipeline";
 import { encodeLmuContext, encodeLmuPacket } from "@raceiq/shared/telemetry/lmu-context";
 import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
@@ -50,8 +40,6 @@ export interface WSData {
   devTelemetrySubscribed: boolean;
   /** `/ws` is public for overlays; only signed-in clients may read what the driver asks. */
   conversationAccess?: boolean;
-  /** Client that plays radio audio; voice lines go only to these. */
-  radioSink?: boolean;
   /** Live-worker socket: carries schema, frames and idle messages only. */
   telemetryOnly?: boolean;
   /** The client reads worker telemetry from the live socket, so `/ws` must not repeat it. */
@@ -120,19 +108,6 @@ function pushFourWheelSample(
 
 const LMU_CONTEXT_PUBLISH_INTERVAL_MS = 500;
 
-const ENGINEER_SPEECH_STATUSES: readonly unknown[] = ["started", "finished", "failed", "muted"] satisfies EngineerSpeechStatusV1["status"][];
-
-function isEngineerSpeechStatusV1(value: unknown): value is EngineerSpeechStatusV1 {
-  if (value === null || typeof value !== "object") return false;
-  const { type, speechId, status } = value as Record<string, unknown>;
-  return type === "race-engineer-speech-status" && typeof speechId === "string" && ENGINEER_SPEECH_STATUSES.includes(status);
-}
-
-interface SentCallout {
-  sink: ServerWebSocket<WSData>;
-  expiry: Fiber.Fiber<void>;
-}
-
 export class WebSocketManager {
   private clients = new Set<ServerWebSocket<WSData>>();
   private devStateSubscribers = new Set<ServerWebSocket<WSData>>();
@@ -166,19 +141,6 @@ export class WebSocketManager {
   /** Background work in progress, by source; clients see one notice until all of it ends */
   private activeBackgroundWork = new Set<string>();
   private _strategySnapshotProvider: (() => Promise<Record<string, unknown> | null>) | null = null;
-  /** Voice lines sent to a radio sink that have not reported a terminal status, by delivery ID. */
-  private sentCallouts = new Map<string, SentCallout>();
-  private calloutActiveListeners = new Set<(active: boolean) => void>();
-  private engineerSpeechStatusListeners = new Set<(status: EngineerSpeechStatusV1) => void>();
-  private engineerSpeechSink: ServerWebSocket<WSData> | null = null;
-  private engineerSpeechSinkLostListeners = new Set<() => void>();
-  private voiceLineListeners = new Set<(line: Record<string, unknown>) => void>();
-  private engineerConversation: EngineerConversationV1 | null = null;
-  private readonly calloutActiveMaxMs: number;
-
-  constructor(calloutActiveMaxMs = ENGINEER_CALLOUT_ACTIVE_MAX_MS) {
-    this.calloutActiveMaxMs = calloutActiveMaxMs;
-  }
 
   setStrategySnapshotProvider(provider: (() => Promise<Record<string, unknown> | null>) | null): void {
     this._strategySnapshotProvider = provider;
@@ -186,6 +148,8 @@ export class WebSocketManager {
   private forwarder: LiveTelemetryForwarder | null = null;
   private remoteTelemetry = false;
   private liveSocketPort: number | null = null;
+  private radioSpeaking = false;
+  private engineerConversation: EngineerConversationV1 | null = null;
 
   setForwarder(forwarder: LiveTelemetryForwarder | null): void {
     this.forwarder = forwarder;
@@ -195,6 +159,27 @@ export class WebSocketManager {
     if (this.liveSocketPort === port) return;
     this.liveSocketPort = port;
     this.broadcastNotification(this.liveSocketAdvertisement());
+  }
+
+  /** Whether the radio speaks now; voice chat yields to it in every window. */
+  setRadioSpeaking(speaking: boolean): void {
+    if (this.radioSpeaking === speaking) return;
+    this.radioSpeaking = speaking;
+    this.broadcastNotification(this.radioState());
+  }
+
+  private radioState() {
+    return { type: "live-engineer-radio-state", speaking: this.radioSpeaking } satisfies LiveEngineerRadioStateMessageV1;
+  }
+
+  /** The latest question and answer; a client that connects later gets it too. */
+  setEngineerConversation(conversation: EngineerConversationV1): void {
+    this.engineerConversation = conversation;
+    const payload = JSON.stringify(conversation);
+    for (const client of this.clients) {
+      if (!client.data.conversationAccess || client.data.telemetryOnly) continue;
+      try { client.send(payload); } catch { this.dropClient(client); }
+    }
   }
 
   private liveSocketAdvertisement() {
@@ -242,77 +227,6 @@ export class WebSocketManager {
 
   setSessionLapsProvider(fn: () => readonly LapMeta[]): void {
     this._getSessionLaps = fn;
-  }
-  private _liveEngineerMessageHandler: ((message: LiveEngineerDeliveryStatusV3, ws: ServerWebSocket<WSData>) => void) | null = null;
-  setLiveEngineerMessageHandler(handler: ((message: LiveEngineerDeliveryStatusV3, ws: ServerWebSocket<WSData>) => void) | null): void {
-    this._liveEngineerMessageHandler = handler;
-  }
-
-  /** `true` arrives before the voice line is written, so speech stopped by the listener stops first on the same socket. */
-  subscribeCalloutActive(listener: (active: boolean) => void): () => void {
-    this.calloutActiveListeners.add(listener);
-    return () => { this.calloutActiveListeners.delete(listener); };
-  }
-
-  subscribeEngineerSpeechStatus(listener: (status: EngineerSpeechStatusV1) => void): () => void {
-    this.engineerSpeechStatusListeners.add(listener);
-    return () => { this.engineerSpeechStatusListeners.delete(listener); };
-  }
-
-  /** Returns false when no radio sink is connected. */
-  sendEngineerSpeech(message: EngineerSpeechV1): boolean {
-    return this.sendToRadioSink(JSON.stringify(message), (sink) => { this.engineerSpeechSink = sink; });
-  }
-
-  get hasRadioSink(): boolean {
-    for (const client of this.clients) if (client.data.radioSink) return true;
-    return false;
-  }
-
-  /** Fires when the sink that last received engineer speech disconnects, before its callouts settle. */
-  subscribeEngineerSpeechSinkLost(listener: () => void): () => void {
-    this.engineerSpeechSinkLostListeners.add(listener);
-    return () => { this.engineerSpeechSinkLostListeners.delete(listener); };
-  }
-
-  /** Voice lines as they are sent to a radio sink. */
-  subscribeVoiceLine(listener: (line: Record<string, unknown>) => void): () => void {
-    this.voiceLineListeners.add(listener);
-    return () => { this.voiceLineListeners.delete(listener); };
-  }
-
-  setEngineerConversation(conversation: EngineerConversationV1): void {
-    this.engineerConversation = conversation;
-    this.sendConversation(conversation);
-  }
-
-  private publishCalloutActive(active: boolean): void {
-    for (const listener of this.calloutActiveListeners) listener(active);
-    // A listener's own send can drop the sink and end the callout before clients hear of it.
-    if (active !== this.sentCallouts.size > 0) return;
-    this.broadcastNotification({ type: "live-engineer-callout-active", active } satisfies LiveEngineerCalloutActiveV1);
-  }
-
-  private trackCallout(deliveryId: string, sink: ServerWebSocket<WSData>): void {
-    const wasActive = this.sentCallouts.size > 0;
-    const previous = this.sentCallouts.get(deliveryId);
-    if (previous) Effect.runFork(Fiber.interrupt(previous.expiry));
-    const expiry = Effect.runFork(Effect.sleep(this.calloutActiveMaxMs).pipe(
-      Effect.andThen(Effect.sync(() => this.endCallout(deliveryId))),
-    ));
-    this.sentCallouts.set(deliveryId, { sink, expiry });
-    if (!wasActive) this.publishCalloutActive(true);
-  }
-
-  private settleCallout(deliveryId: string, sink: ServerWebSocket<WSData>): void {
-    const callout = this.sentCallouts.get(deliveryId);
-    if (callout?.sink !== sink) return;
-    Effect.runFork(Fiber.interrupt(callout.expiry));
-    this.endCallout(deliveryId);
-  }
-
-  private endCallout(deliveryId: string): void {
-    if (this.sentCallouts.delete(deliveryId) && this.sentCallouts.size === 0) this.publishCalloutActive(false);
   }
 
   setStaleSessionsNotification(payload: Record<string, unknown> | null): void {
@@ -378,32 +292,31 @@ export class WebSocketManager {
   }
 
   /** Returns true when a send failed. */
-  private sendEach(ws: ServerWebSocket<WSData>, payloads: readonly (string | null)[]): boolean {
+  private sendLatestTelemetry(ws: ServerWebSocket<WSData>): boolean {
     let sendFailed = false;
-    for (const payload of payloads) {
-      if (payload) { try { ws.send(payload); } catch { sendFailed = true; } }
-    }
+    if (this.lastSchemaJson) { try { ws.send(this.lastSchemaJson); } catch { sendFailed = true; } }
+    const frameJson = this.serializeLatestFrame();
+    if (frameJson) { try { ws.send(frameJson); } catch { sendFailed = true; } }
     return sendFailed;
   }
 
   /** Returns true when a send failed. */
-  private sendLatestTelemetry(ws: ServerWebSocket<WSData>): boolean {
-    return this.sendEach(ws, [this.lastSchemaJson, this.serializeLatestFrame()]);
-  }
-
-  /** Returns true when a send failed. */
   private sendConnectState(ws: ServerWebSocket<WSData>): boolean {
-    // Send current session laps so recorded laps survive refresh
-    const laps = this._getSessionLaps?.();
-    const stateFailed = this.sendEach(ws, [
+    const laps = this._getSessionLaps?.() ?? [];
+    const messages = [
       this.liveSocketPort === null ? null : JSON.stringify(this.liveSocketAdvertisement()),
+      JSON.stringify(this.radioState()),
       this.lastLmuContextJson,
       ws.data.devTelemetrySubscribed ? this.lastDevPacketJson : null,
-      laps && laps.length > 0 ? JSON.stringify({ type: "session-laps", laps }) : null,
-    ]);
-    const notificationsFailed = this.sendPendingNotifications(ws);
-    const engineerFailed = this.sendEngineerState(ws);
-    return stateFailed || notificationsFailed || engineerFailed;
+      // Recorded laps survive a refresh.
+      laps.length > 0 ? JSON.stringify({ type: "session-laps", laps }) : null,
+      ws.data.conversationAccess && this.engineerConversation ? JSON.stringify(this.engineerConversation) : null,
+    ];
+    let sendFailed = false;
+    for (const message of messages) {
+      if (message) { try { ws.send(message); } catch { sendFailed = true; } }
+    }
+    return this.sendPendingNotifications(ws) || sendFailed;
   }
 
   /** Returns true when a send failed. */
@@ -428,23 +341,6 @@ export class WebSocketManager {
     return sendFailed;
   }
 
-  private sendConversation(conversation: EngineerConversationV1): void {
-    const payload = JSON.stringify(conversation);
-    for (const client of this.clients) {
-      if (!client.data.conversationAccess || client.data.telemetryOnly) continue;
-      try { client.send(payload); } catch { this.dropClient(client); }
-    }
-  }
-
-  /** Returns true when a send failed. */
-  private sendEngineerState(ws: ServerWebSocket<WSData>): boolean {
-    try {
-      if (this.engineerConversation && ws.data.conversationAccess) ws.send(JSON.stringify(this.engineerConversation));
-      if (this.sentCallouts.size > 0) ws.send(JSON.stringify({ type: "live-engineer-callout-active", active: true } satisfies LiveEngineerCalloutActiveV1));
-      return false;
-    } catch { return true; }
-  }
-
   addClient(ws: ServerWebSocket<WSData>): void {
     this.expireIdleFrame();
     this.clients.add(ws);
@@ -466,7 +362,7 @@ export class WebSocketManager {
       this.dropClient(ws);
       return;
     }
-    console.log(`[WS] Client connected${ws.data.radioSink ? " (radio)" : ""}. Active: ${this.clients.size}`);
+    console.log(`[WS] Client connected. Active: ${this.clients.size}`);
     if (this.clients.size === 1) this.startBroadcastTimer(); // first client — start pushing
   }
 
@@ -480,11 +376,6 @@ export class WebSocketManager {
     this.devEventSubscribers.delete(ws);
     if (this.clients.size === 0) this.stopBroadcastTimer(); // no clients — stop pushing
     console.log(`[WS] Client disconnected. Active: ${this.clients.size}`);
-    if (this.engineerSpeechSink === ws) {
-      this.engineerSpeechSink = null;
-      for (const listener of this.engineerSpeechSinkLostListeners) listener();
-    }
-    for (const deliveryId of [...this.sentCallouts.keys()]) this.settleCallout(deliveryId, ws);
   }
 
   disconnectClients(code = 1012, reason = "Server restart simulation"): void {
@@ -542,34 +433,9 @@ export class WebSocketManager {
     this.retainLiveCaptureLifecycle(payload);
     if (this.clients.size === 0) return;
     const json = JSON.stringify(payload);
-    if (payload.type === "live-engineer-voice-line") {
-      const deliveryId = String(payload.deliveryId ?? "");
-      const sent = this.sendToRadioSink(json, (sink) => this.trackCallout(deliveryId, sink));
-      if (sent) for (const listener of this.voiceLineListeners) listener(payload);
-      else console.warn(`[WS] No radio client connected; dropped voice line ${deliveryId}`);
-      return;
-    }
-    if (payload.type === "proximity-beep") {
-      this.sendToRadioSink(json);
-      return;
-    }
-    // Dropping the radio sink broadcasts too, so it waits until every client has this message.
-    const failed: ServerWebSocket<WSData>[] = [];
     for (const client of this.clients) {
-      try { client.send(json); } catch { failed.push(client); }
+      try { client.send(json); } catch { this.dropClient(client); }
     }
-    for (const client of failed) this.dropClient(client);
-  }
-
-  /** Radio audio plays on exactly one sink so it is never heard twice. */
-  private sendToRadioSink(json: string, beforeSend?: (sink: ServerWebSocket<WSData>) => void): boolean {
-    for (const client of this.clients) {
-      if (client.data.radioSink !== true) continue;
-      beforeSend?.(client);
-      if (!this.clients.has(client)) continue;
-      try { client.send(json); return true; } catch { this.dropClient(client); }
-    }
-    return false;
   }
 
   broadcastDevEvent(event: PipelineEvent): void {
@@ -734,15 +600,6 @@ export class WebSocketManager {
   handleMessage(ws: ServerWebSocket<WSData>, message: string | Buffer): void {
     let parsed: unknown;
     try { parsed = JSON.parse(typeof message === "string" ? message : message.toString()); } catch { parsed = null; }
-    if (isLiveEngineerDeliveryStatusV3(parsed)) {
-      this._liveEngineerMessageHandler?.(parsed, ws);
-      if (parsed.status !== "started") this.settleCallout(parsed.deliveryId, ws);
-      return;
-    }
-    if (isEngineerSpeechStatusV1(parsed)) {
-      if (ws.data.radioSink) for (const listener of this.engineerSpeechStatusListeners) listener(parsed);
-      return;
-    }
     if (isLiveSocketAttachmentMessageV1(parsed)) {
       this.setLiveSocketAttached(ws, parsed.attached);
       return;
@@ -750,20 +607,23 @@ export class WebSocketManager {
     if (!isDevTelemetryControlMessageV1(parsed)) {
       ws.send(JSON.stringify({ type: "subscription", channel: "dev-telemetry", subscribed: false, error: "invalid-message" } satisfies DevTelemetrySubscriptionMessageV1)); return;
     }
-    this.handleDevControl(ws, parsed);
-  }
-
-  private handleDevControl(ws: ServerWebSocket<WSData>, { channel, type }: DevTelemetryControlMessageV1): void {
-    if (channel === "dev-state" || channel === "dev-events") {
-      const subscribers = channel === "dev-state" ? this.devStateSubscribers : this.devEventSubscribers;
-      const subscribed = type === "subscribe" && this.clients.has(ws);
-      if (subscribed) subscribers.add(ws);
-      else subscribers.delete(ws);
-      ws.send(JSON.stringify({ type: "subscription", channel, subscribed } satisfies DevTelemetrySubscriptionMessageV1));
+    const control = parsed as DevTelemetryControlMessageV1;
+    if (control.channel === "dev-state") {
+      const subscribed = control.type === "subscribe" && this.clients.has(ws);
+      if (subscribed) this.devStateSubscribers.add(ws);
+      else this.devStateSubscribers.delete(ws);
+      ws.send(JSON.stringify({ type: "subscription", channel: "dev-state", subscribed } satisfies DevTelemetrySubscriptionMessageV1));
+      return;
+    }
+    if (control.channel === "dev-events") {
+      const subscribed = control.type === "subscribe" && this.clients.has(ws);
+      if (subscribed) this.devEventSubscribers.add(ws);
+      else this.devEventSubscribers.delete(ws);
+      ws.send(JSON.stringify({ type: "subscription", channel: "dev-events", subscribed } satisfies DevTelemetrySubscriptionMessageV1));
       return;
     }
     // Raw is a user-facing page in compiled builds; stream only to subscribers.
-    ws.data.devTelemetrySubscribed = type === "subscribe";
+    ws.data.devTelemetrySubscribed = control.type === "subscribe";
     ws.send(JSON.stringify({ type: "subscription", channel: "dev-telemetry", subscribed: ws.data.devTelemetrySubscribed } satisfies DevTelemetrySubscriptionMessageV1));
     if (ws.data.devTelemetrySubscribed && this.lastDevPacketJson) ws.send(this.lastDevPacketJson);
   }

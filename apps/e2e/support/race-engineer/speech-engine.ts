@@ -1,7 +1,22 @@
 import { createServer } from "node:http";
-import { SPEECH_MS_PER_CHARACTER } from "./speech-rate";
+import { appendFileSync } from "node:fs";
+import { readSpeechLog, SPEECH_LOWEST_HZ, SPEECH_MS_PER_CHARACTER, SPEECH_PITCH_STEP_HZ } from "./speech-rate";
 
 // A stand-in for the installed speech engine: same command line and HTTP call, a quiet tone for a voice.
+// Every text gets its own pitch, written to the log, so a test can tell from the radio audio what was said.
+const [logPath] = process.argv.slice(2);
+const pitches = readSpeechLog(logPath!);
+
+function pitchOf(text: string): number {
+  let pitch = pitches.get(text);
+  if (pitch === undefined) {
+    pitch = SPEECH_LOWEST_HZ + pitches.size * SPEECH_PITCH_STEP_HZ;
+    pitches.set(text, pitch);
+    appendFileSync(logPath!, `${JSON.stringify([text, pitch])}\n`);
+  }
+  return pitch;
+}
+
 const SAMPLE_RATE = 24_000;
 
 function toneWav(text: string): Buffer {
@@ -19,7 +34,8 @@ function toneWav(text: string): Buffer {
   wav.writeUInt16LE(16, 34);
   wav.write("data", 36);
   wav.writeUInt32LE(samples * 2, 40);
-  for (let index = 0; index < samples; index++) wav.writeInt16LE(Math.round(800 * Math.sin((index * 2 * Math.PI * 220) / SAMPLE_RATE)), 44 + index * 2);
+  const pitch = pitchOf(text);
+  for (let index = 0; index < samples; index++) wav.writeInt16LE(Math.round(800 * Math.sin((index * 2 * Math.PI * pitch) / SAMPLE_RATE)), 44 + index * 2);
   return wav;
 }
 

@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Effect, Fiber } from "effect";
 import type { HeardSpeech } from "@raceiq/voice-chat/server";
+import type { RadioAnswerEnd } from "@raceiq/live-engineer/server/radio";
 import { CALLOUT_LOCALES } from "@raceiq/live-engineer-core/callout-locales";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
@@ -20,8 +21,6 @@ import {
   type EngineerConversationV1,
   type EngineerGap,
   type EngineerQueryPort,
-  type EngineerSpeechStatusV1,
-  type EngineerSpeechV1,
   type EngineerToolArgs,
   type EngineerToolData,
   type EngineerToolName,
@@ -30,7 +29,6 @@ import {
 import { engineerAnswerFailure, type EngineerAnswerEvent, type EngineerAnswerFailure, type EngineerAnswerRequest, type EngineerExchange } from "./race-engineer-answer";
 import { SpokenLog, type SpokenLine } from "./race-engineer-echo";
 import { AnswerSentences } from "./race-engineer-sentences";
-import { SpeechBuffer } from "./race-engineer-speech";
 
 const SESSION_CHECK_MS = 1_000;
 const MODEL_RETRY_DELAY_MS = 500;
@@ -42,7 +40,7 @@ const REMEMBERED_EXCHANGES = 4;
 const LAP_FILE_TOOLS: readonly EngineerToolName[] = ["get_lap_trace", "get_car_dynamics"];
 
 export type SynthesizedSpeech =
-  | { status: "audio"; stream: ReadableStream<Uint8Array> }
+  | { status: "audio"; wav: ArrayBuffer }
   | { status: "busy" }
   | { status: "unavailable" };
 
@@ -53,10 +51,11 @@ interface RaceEngineerConversationDeps {
   modelKey(): string;
   liveGameId(): GameId | null;
   language(): LiveEngineerCalloutLanguage;
-  /** Fixed lines are ready before they are needed; answers are streamed. */
+  /** Fixed lines come from the callouts' cache; an answer gives way when a callout needs the voice engine. */
   synthesizeFixed(text: string): Promise<SynthesizedSpeech>;
   synthesizeAnswer(text: string, signal: AbortSignal): Promise<SynthesizedSpeech>;
-  sink: { connected(): boolean; send(message: EngineerSpeechV1): boolean };
+  /** Plays one line at a time and never over a callout. */
+  radio: { listening(): boolean; play(id: string, wav: ArrayBuffer): void; stop(id: string): void };
   publish(conversation: EngineerConversationV1): void;
   now?: () => number;
   delay?: (ms: number) => Effect.Effect<void>;
@@ -81,7 +80,7 @@ interface Line {
   kind: "checking" | "answer" | "failure";
   text: string;
   arrivedAt: number;
-  audio: SpeechBuffer | null;
+  audio: ArrayBuffer | null;
   cut: boolean;
   failures: number;
   /** Text the model withdrew; it may finish playing but never starts again. */
@@ -126,10 +125,10 @@ export class RaceEngineerConversation {
   private checkingLines = 0;
 
   private queue: Line[] = [];
-  private playing: { line: Line; speechId: string; spoken: SpokenLine } | null = null;
+  private playing: { line: Line; id: string; spoken: SpokenLine } | null = null;
   private preparing: { line: Line; fiber: Fiber.Fiber<void> | null } | null = null;
   private calloutActive = false;
-  /** No sink, muted or no voice: the answer is only shown. */
+  /** No listener, muted or no voice: the answer is only shown. */
   private textOnly = false;
 
   private speed: { modelKey: string; firstSentenceMs: number[] } = { modelKey: "", firstSentenceMs: [] };
@@ -157,7 +156,7 @@ export class RaceEngineerConversation {
       discussedCarId: null,
     };
     this.question = question;
-    this.textOnly = !this.deps.sink.connected();
+    this.textOnly = !this.deps.radio.listening();
     this.setPhase("checking");
     if (gameId === null || this.deps.liveGameId() !== gameId) {
       this.fail(question, "no-live-session");
@@ -184,26 +183,20 @@ export class RaceEngineerConversation {
     this.setPhase("idle");
   }
 
-  /** Runs before the callout is sent, so `stop` must go out before this returns. */
-  setCalloutActive(active: boolean): void {
-    this.calloutActive = active;
-    if (!active) {
-      this.spoken.endCallouts();
-      this.playNext();
-      return;
-    }
+  /** The radio has already cut the line that was playing, so it starts again when the channel is free. */
+  calloutChanged(text: string | null): void {
+    this.calloutActive = text !== null;
+    this.spoken.endCallouts();
+    if (text === null) return this.playNext();
+    this.spoken.start(text, true);
     const line = this.stopPlaying();
     if (!line) return;
     line.cut = true;
     this.requeue(line);
   }
 
-  calloutSpoken(text: string): void {
-    this.spoken.start(text, true);
-  }
-
-  speechStatus({ speechId, status }: EngineerSpeechStatusV1): void {
-    if (this.playing?.speechId !== speechId || status === "started") return;
+  lineEnded(id: string, status: RadioAnswerEnd): void {
+    if (this.playing?.id !== id) return;
     const { line, spoken } = this.playing;
     this.playing = null;
     this.spoken.end(spoken);
@@ -213,7 +206,7 @@ export class RaceEngineerConversation {
     this.playNext();
   }
 
-  sinkLost(): void {
+  listenerLost(): void {
     if (this.playing) this.spoken.end(this.playing.spoken);
     this.playing = null;
     this.showOnly();
@@ -222,13 +215,6 @@ export class RaceEngineerConversation {
   /** The slow warning belongs to one model. */
   settingsChanged(): void {
     if (this.checkModel()) this.publish();
-  }
-
-  /** Audio of the line being played; every other ID is unknown or expired. */
-  openSpeech(speechId: string): ReadableStream<Uint8Array> | null {
-    if (this.playing?.speechId !== speechId) return null;
-    const audio: SpeechBuffer | null = this.playing.line.audio;
-    return audio && audio.stream();
   }
 
   // Question
@@ -437,36 +423,25 @@ export class RaceEngineerConversation {
     if (this.queue[0]?.kind === "checking" && this.queue[0].cut && this.queue.length > 1) this.queue.shift();
     const [line] = this.queue;
     if (!line) return this.settle();
-    if (!line.audio?.playable) return this.prepareNext();
+    if (!line.audio) return this.prepareNext();
     this.queue.shift();
-    this.play(line);
-  }
-
-  private play(line: Line): void {
-    const speechId = crypto.randomUUID();
-    const playing = { line, speechId, spoken: this.spoken.start(line.text, false) };
-    this.playing = playing;
-    const sent = this.deps.sink.send({ type: "race-engineer-speech", action: "play", speechId, url: `/api/race-engineer/speech/${speechId}` });
-    if (this.playing !== playing) {
-      if (sent) this.deps.sink.send({ type: "race-engineer-speech", action: "stop", speechId });
-      return;
-    }
-    if (!sent) return this.sinkLost();
+    const id = crypto.randomUUID();
+    this.playing = { line, id, spoken: this.spoken.start(line.text, false) };
+    this.deps.radio.play(id, line.audio);
     this.prepareNext();
   }
 
   private stopPlaying(): Line | null {
     if (!this.playing) return null;
-    const { line, speechId, spoken } = this.playing;
+    const { line, id, spoken } = this.playing;
     this.playing = null;
     this.spoken.end(spoken);
-    this.deps.sink.send({ type: "race-engineer-speech", action: "stop", speechId });
+    this.deps.radio.stop(id);
     return line;
   }
 
   private requeue(line: Line): void {
     if (line.withdrawn) return this.prepareNext();
-    if (line.audio?.failed) line.audio = null;
     this.queue.unshift(line);
     this.prepareNext();
   }
@@ -528,12 +503,8 @@ export class RaceEngineerConversation {
           return;
         }
         if (speech.status === "audio") {
-          const audio = new SpeechBuffer();
-          line.audio = audio;
-          const complete = yield* Effect.promise((signal) => audio.fill(speech.stream, signal, () => this.playNext()));
-          // The sink reports the broken stream itself when this line is playing.
-          if (complete || this.playing?.line === line) return;
-          line.audio = null;
+          line.audio = speech.wav;
+          return this.playNext();
         }
         yield* this.delay(SYNTHESIS_RETRY_MS);
         this.playNext();
