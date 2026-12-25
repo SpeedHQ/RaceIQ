@@ -17,6 +17,7 @@ if (!existsSync(data)) {
 
 const cache = process.env.XDG_CACHE_HOME ?? `${homedir()}/.cache`;
 const start = (cmd, args, cwd, env) => spawn(cmd, args, { cwd, env: { ...process.env, ...env }, stdio: "inherit" });
+execFileSync("bun", ["packages/tooling/dev/paraglide-dev.ts", "--once", "--js-only"], { cwd: REPO, stdio: "inherit" });
 const children = [
   start(process.execPath, [`${import.meta.dirname}/replies.mjs`], REPO),
   start("bun", ["--env-file=.env.development", "run", "apps/backend/src/index.ts"], REPO, { XDG_CACHE_HOME: cache, HOME: home, USERPROFILE: home, SERVER_PORT: "3917", UDP_PORT: "15917", DATA_DIR: data }),
