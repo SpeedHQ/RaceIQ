@@ -2,7 +2,7 @@ import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { describe, test, expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { buildTrackGuideContext } from "@raceiq/assistant/ai/track-guides";
+import { buildTrackGuideContext, getTrackGuide } from "@raceiq/assistant/ai/track-guides";
 
 /** Minimal CSV row parser (no embedded commas/quotes in these files) */
 function parseCsv(path: string): Record<string, string>[] {
@@ -31,6 +31,8 @@ function coverage(names: string[]): { covered: string[]; missing: string[]; rati
 const root = join(ROOT_DIR, ".");
 
 describe("track guide coverage — real-world circuits", () => {
+  test("F1 Madrid resolves its own guide", () => expect(getTrackGuide("Madrid")?.id).toBe("madrid"));
+
   test("F1 2025 calendar has full guide coverage", () => {
     const rows = parseCsv(join(root, "packages/game-f1-2025-metadata/src/tracks.csv"));
     // The catalog also contains F1 2026 identities; this assertion covers F1 25 entries only.
@@ -66,5 +68,21 @@ describe("track guide coverage — FM 2023 (real + fictional circuits)", () => {
       `FM 2023: ${covered.length}/${names.length} covered (${(ratio * 100).toFixed(0)}%). Missing: ${missing.join(", ")}`
     );
     expect(ratio).toBe(1);
+  });
+});
+
+describe("AC Evo alternate layouts", () => {
+  test("each layout gets its own guide, the matching main guide, or none", () => {
+    const rows = parseCsv(join(root, "packages/game-ac-evo-metadata/src/tracks.csv"));
+    const resolved = Object.fromEntries(rows.map((r) => [r.commonTrackName, getTrackGuide(r.name, { slug: r.commonTrackName })?.id ?? null]));
+    const borrowed = Object.fromEntries(Object.entries(resolved).filter(([slug, id]) => slug !== id));
+    expect(borrowed).toEqual({
+      "austin-club": null,
+      "nurburgring-mullenbachschleife": null,
+      "nurburgring-oldtimer": null,
+      "spielberg-national": null,
+      "paul-ricard-1c-v2": "paul-ricard",
+      "watkins-glen-inner-loop": "watkins-glen",
+    });
   });
 });

@@ -44,7 +44,7 @@ const NO_DATA: Record<"tyre" | "engine" | "penalties" | "flags" | "rain", readon
   engine: ["fm-2023", "f1-2025", "lmu", "ams2", "gt7"],
   penalties: ["fm-2023", "ac-evo", "iracing", "lmu", "ams2", "gt7"],
   flags: ["fm-2023", "ams2", "gt7"],
-  rain: ["fm-2023", "ac-evo", "iracing", "ams2", "gt7"],
+  rain: ["fm-2023", "ac-evo", "ams2", "gt7"],
 };
 const expectFires = (actual: unknown, game: Game, family: keyof typeof NO_DATA, expected: object): void => {
   if (NO_DATA[family].includes(game)) expect(actual).toBeNull();
@@ -487,6 +487,8 @@ describe("conditions monitor (rain)", () => {
     ? { id: "weather.weather-type", clear: "2", light: "3", heavy: "4", lightPayload: 3, heavyPayload: 4 }
     : game === "acc"
       ? { id: "weather.rain-intensity-code", clear: 0, light: 2, heavy: 3, lightPayload: 2, heavyPayload: 3 }
+      : game === "iracing"
+      ? { id: "weather.rain-percent", clear: 0, light: 2, heavy: 50, lightPayload: 2, heavyPayload: 50 }
       : { id: "weather.rain-intensity", clear: 0, light: 0.49, heavy: 0.5, lightPayload: 0.49, heavyPayload: 0.5 };
 
   for (const game of GAMES) {
@@ -517,7 +519,7 @@ describe("conditions monitor (rain)", () => {
       expectFires(run(triggerConditionsMonitor, s, game, at(c.heavy), 12000), game, "rain", { payload: { bucket: "heavy" } });
     });
     test(`${game} rain-changed: reads only its own rain channel`, () => {
-      const others = ["weather.weather-type", "weather.rain-intensity-code", "weather.rain-intensity"].filter((id) => id !== c.id);
+      const others = ["weather.weather-type", "weather.rain-intensity-code", "weather.rain-intensity", "weather.rain-percent"].filter((id) => id !== c.id);
       const s = createPreviousValueState();
       run(triggerConditionsMonitor, s, game, at(c.clear), 0);
       const foreign = Object.fromEntries(others.map((id) => [id, id === "weather.weather-type" ? "5" : 5]));
@@ -547,7 +549,7 @@ describe("conditions monitor (rain)", () => {
     };
     expect([0, 1, 2, 3, 4, 5, 6, -1, 1.5, "2", "x", Number.NaN].map(bucketOf)).toEqual([null, "light", "light", "heavy", "heavy", "heavy", null, null, null, "light", null, null]);
   });
-  for (const game of GAMES.filter((g) => g !== "f1-2025" && g !== "acc")) {
+  for (const game of GAMES.filter((g) => g !== "f1-2025" && g !== "acc" && g !== "iracing")) {
     test(`${game} rain intensity buckets: at or below 0 clear, 0.01 to 0.49 light, 0.5 and above heavy, non-finite skipped`, () => {
       const bucketOf = (value: unknown): string | null => {
         const s = createPreviousValueState();

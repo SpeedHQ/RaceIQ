@@ -37,7 +37,7 @@ import * as RealExperimentLapQueries from "@raceiq/backend-core/db/experiment-la
 import * as RealActionQueries from "@raceiq/db/experiment-action-queries";
 import * as RealUndo from "@raceiq/experiments/undo"
 import * as RealConsult from "../../../src/ai/consult-lap-analyst";
-import * as RealCleanLap from "../../../src/experiments/lap-evidence/aggregate";
+import * as RealCleanLap from "../../../src/experiments/lap-evidence/load";
 import * as RealComparison from "@raceiq/backend-core/lap-analysis/comparison"
 import * as RealSettings from "@raceiq/runtime-config/settings";
 import * as RealMastraModel from "@raceiq/assistant/mastra/model";
@@ -192,7 +192,7 @@ mock.module("../../../src/ai/consult-lap-analyst", () => ({
   ...RealConsult,
   consultLapAnalystForSession: gate(RealConsult.consultLapAnalystForSession, mock(async () => ({ ok: true, text: "" }))),
 }));
-mock.module("../../../src/experiments/lap-evidence/aggregate", () => ({
+mock.module("../../../src/experiments/lap-evidence/load", () => ({
   ...RealCleanLap,
   loadCleanLapAggregate: gate(RealCleanLap.loadCleanLapAggregate, mock(async () => null)),
 }));

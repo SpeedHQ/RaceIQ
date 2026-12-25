@@ -44,7 +44,8 @@ import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-pr
 import { registerTrackSegmentsResolver } from "@raceiq/backend-core/live-strategy/segment-tracker";
 import { resolveTrackSegments } from "@raceiq/tracks-catalogue/server";
 import { notifyDriverProfileLap } from "../driver-profile/runner";
-import { driverLapPool } from "../driver-profile/lap-worker-pool";
+import { createBackendWorkerPool } from "../worker-pool/create";
+import { installWorkerPool } from "@raceiq/worker-pool/client";
 import { DashboardAuth, setDashboardAuth } from "@raceiq/backend-core/runtime/dashboard-auth";
 import { configureHttpAccess, httpAccess } from "./http-access";
 import { interruptActiveStrategyStints, publishStrategyChanges, subscribeStrategyHistory } from "@raceiq/race-strategy-core/server";
@@ -89,6 +90,9 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   const upgradingAccess = !isFirstRun();
   initGameAdapters(featureFlags().gt7);
   initServerGameAdapters();
+  const workerPool = createBackendWorkerPool();
+  workerPool.onActivityChange("driver-profile", (active) => wsManager.setBackgroundProcessing("driver-profile-laps", active));
+  installWorkerPool(workerPool);
   setRacingLineBuildRunner(buildRacingLineOnPool);
   // E2E servers never attach to a real game (native sources are off too); polling
   // `tasklist` every second per server saturates CPU when many lanes run in parallel.
@@ -195,7 +199,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
     getNativeSources: () => nativeSources,
     getStartupWorker: () => startupWorker,
     stopClassificationMigrationWorker: () => classificationWorker?.stop(),
-    stopDriverLapPool: () => driverLapPool.close(),
+    stopWorkerPool: () => workerPool.close(),
     stopLiveEngineerVoicePackChecks: () => {
       stopLiveEngineerVoicePackChecks?.();
       liveEngineerTtsEngine.stop();
@@ -209,7 +213,6 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   });
   if (desktop) setStdoutClosedHandler(() => requestShutdown("SIGTERM"));
   setDashboardPublicationNotifier(() => wsManager.notifyDashboardUpdated());
-  driverLapPool.onActivityChange((active) => wsManager.setBackgroundProcessing("driver-profile-laps", active));
   if (!dumpMode) {
     // Fence startup cleanup before telemetry listeners accept live sessions.
     const startupSessionIdHighWater = await getSessionIdHighWater();

@@ -92,7 +92,7 @@ export const RACE_EVENT_DETECTORS = [
   descriptor("FlagsMonitor", familyTrigger("FlagsMonitor")),
   descriptor("ConditionsMonitor", familyTrigger("ConditionsMonitor"), "active"),
   descriptor("OvertakingAidsMonitor", familyTrigger("OvertakingAidsMonitor")),
-  unavailable("FrozenOrderMonitor", noEvents),
+  descriptor("FrozenOrderMonitor", familyTrigger("FrozenOrderMonitor")),
   unavailable("Ratings", noEvents),
   descriptor("MulticlassWarnings", familyTrigger("MulticlassWarnings")),
   descriptor("DriverSwaps", familyTrigger("DriverSwaps")),

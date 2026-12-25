@@ -215,6 +215,14 @@ export const de: CalloutLocale = {
     : [`Du bist ${delta} langsamer als in der letzten Runde.`, `Das ist ${delta} langsamer als das Tempo der letzten Runde.`, `Du liegst ${delta} hinter der letzten Runde.`],
   multiclassBehind: ["Mehrklassen-Verkehr hinter dir.", "Verkehr hinter dir, andere Klasse.", "Achtung, Mehrklassen-Verkehr hinter dir."],
   multiclassFasterBehind: ["Schnellere Klasse hinter dir.", "Von hinten kommt ein schnelleres Auto, andere Klasse.", "Achtung, schnellere Klasse nähert sich von hinten."],
+  incidentLimit: (remaining, one) => one
+    ? ["Ein Incident-Punkt noch bis zum Limit.", "Vorsicht, noch ein Incident-Punkt übrig."]
+    : [`${capitalize(remaining)} Incident-Punkte noch bis zum Limit.`, `Vorsicht, noch ${remaining} Incident-Punkte übrig.`],
+  paceLineup: {
+    single: (row) => [`Stell dich in Reihe ${row} auf.`],
+    left: (row) => [`Stell dich in Reihe ${row} auf, linke Spur.`, `Reihe ${row}, links.`],
+    right: (row) => [`Stell dich in Reihe ${row} auf, rechte Spur.`, `Reihe ${row}, rechts.`],
+  },
   gapRisk: {
     medium: "Oranges Risiko.",
     high: "Rotes Risiko.",
@@ -252,6 +260,8 @@ export const de: CalloutLocale = {
     penalty: ["Strafflagge gezeigt.", "Strafflagge."],
     black_white: ["Schwarz-weiße Flagge. Das ist eine Verwarnung, fahr sauber.", "Schwarz-weiße Flagge, du wurdest verwarnt. Achte auf die Streckenbegrenzung.", "Verwarnungsflagge, schwarz-weiß. Fahr sauberer."],
     red_yellow_stripes: ["Rutschige Strecke voraus, rot-gelbe Flagge.", "Rot-gelbe Flagge, die Oberfläche ist rutschig.", "Pass auf, rutschige Oberfläche voraus."],
+    slow_down: ["Slow-Down-Strafe. Gib die Zeit zurück.", "Mach langsam, du musst eine Strafe absitzen."],
+    debris: ["Teile auf der Strecke.", "Trümmerflagge, pass auf die Strecke auf."],
     mechanical: ["Mechanische Flagge. Box diese Runde zur Reparatur."],
     none: ["Flaggen aufgehoben.", "Die Strecke ist frei.", "Keine Flaggen mehr."],
   },

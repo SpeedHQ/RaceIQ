@@ -34,6 +34,8 @@ export type LiveEngineerEventPhraseId =
   | `risky-driver-${"ahead" | "behind"}.${"named" | "numbered"}.${"medium" | "high"}`
   | "multiclass-traffic.behind"
   | "multiclass-traffic.faster-behind"
+  | "incident-limit-near"
+  | `pace-lineup.${"single" | "left" | "right"}`
   | `flag-change.${FlagKey}`
   | `damage.${string}.${1 | 2 | 3}`
   | `damage-group.${1 | 2 | 3}`
@@ -409,6 +411,19 @@ function raceFinishedVariants(payload: EventPayload, locale: CalloutLocale): Eve
   const position = positionWords(payload.position, locale);
   return position ? speech("race-finished.with-position", locale.raceFinished.withPosition(position)) : speech("race-finished.generic", locale.raceFinished.generic);
 }
+const countWords = (value: number | undefined, locale: CalloutLocale): string | undefined =>
+  value !== undefined && Number.isInteger(value) && value >= 1 && value <= 999 ? locale.integerWords(value) : undefined;
+function incidentLimitVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech | undefined {
+  const remaining = finiteNumber(payload.remaining);
+  const words = countWords(remaining, locale);
+  return words ? speech("incident-limit-near", locale.incidentLimit(words, remaining === 1)) : undefined;
+}
+function paceLineupVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech | undefined {
+  const row = countWords(finiteNumber(payload.row), locale);
+  const { lane } = payload;
+  if (!row || (lane !== "single" && lane !== "left" && lane !== "right")) return undefined;
+  return speech(`pace-lineup.${lane}`, locale.paceLineup[lane](row));
+}
 const planVariants = (key: PlanEventKey): EventVariants => (payload, locale) => {
   const leads = locale.plan.leads[key];
   const summary = planSummary(payload, locale);
@@ -439,6 +454,8 @@ const RACE_ENGINEER_EVENT_VARIANTS: Readonly<Record<string, EventVariants>> = {
       ? speech("multiclass-traffic.faster-behind", locale.multiclassFasterBehind)
       : speech("multiclass-traffic.behind", locale.multiclassBehind);
   },
+  "incident-limit-near": incidentLimitVariants,
+  "pace-lineup": paceLineupVariants,
   "fuel-save-required": fuelSaveVariants,
   "fuel-to-finish": fuelToFinishVariants,
 };
@@ -455,6 +472,8 @@ const FLAG_CALLOUTS: Readonly<Record<string, { flag: FlagKey; segment: string }>
   black_white: { flag: "black_white", segment: "black-white-flag" },
   red_yellow_stripes: { flag: "red_yellow_stripes", segment: "red-yellow-stripes-flag" },
   orange: MECHANICAL_FLAG_CALLOUT, orange_circle: MECHANICAL_FLAG_CALLOUT, repair: MECHANICAL_FLAG_CALLOUT,
+  slow_down: { flag: "slow_down", segment: "slow-down-flag" },
+  debris: { flag: "debris", segment: "debris-flag" },
   none: { flag: "none", segment: "flags-cleared" },
 };
 const damageCalloutsByComponent = new Map(damageCallouts.map((signal) => [signal.component, signal]));
