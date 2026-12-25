@@ -5,6 +5,7 @@ import { TELEMETRY_CATALOG } from "@raceiq/shared/telemetry/catalog/data";
 import { isSemanticMappedForGame } from "@raceiq/shared/telemetry/catalog/query";
 import { lmuSourceTimestamp, lmuTelemetryTimestamp } from "@raceiq/shared/telemetry/lmu-source-time";
 import type { CompiledTelemetryResolver, ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
+import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { compileTelemetryResolver } from "@raceiq/telemetry-core/telemetry/resolver/compile";
 import { readRaceField, resolveCar } from "./gap-lap-history";
@@ -243,12 +244,12 @@ function shortenLists(values: readonly SessionValue[]): string[] {
 
 /** Any value the game reports now, found by topic, exact name or spoken words. */
 export function readSessionData(
-  { packet, nativeValues }: { packet: TelemetryPacket; nativeValues: NativeValues | undefined },
+  { packet, nativeValues, gapTrend = null }: { packet: TelemetryPacket; nativeValues: NativeValues | undefined; gapTrend?: LiveGapTrendData | null },
   { topics = [], channels = [], search = "", target }: EngineerToolArgs["get_session_data"],
   lastDiscussedCarId: string | null,
 ): EngineerToolResult<EngineerSessionData> {
   if (topics.length === 0 && channels.length === 0 && !search.trim()) return unavailable("Name a topic, a value or a search term.");
-  const field = readRaceField(packet, nativeValues);
+  const field = readRaceField(packet, nativeValues, gapTrend);
   const hasTarget = target !== undefined && target.trim() !== "";
   let carId = field.player?.id ?? null;
   if (hasTarget) {

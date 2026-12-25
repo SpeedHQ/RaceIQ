@@ -4,6 +4,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
 import type { EngineerCatchEstimate } from "@raceiq/shared/racing/live/engineer-questions";
 import type { F1ExtendedData } from "@raceiq/shared/telemetry/f1-2025";
+import type { LiveGapTrendData, LiveGapTrendNeighbour } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { LmuCompetitor } from "@raceiq/shared/telemetry/lmu";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { estimateCatch, type CatchInput } from "./catch-estimate";
@@ -53,7 +54,11 @@ export interface RaceField {
   cars: readonly RaceCar[];
   /** ACC reports time gaps only for the cars directly around the player. */
   neighbourGapS: Record<CarRelation, number | null>;
+  /** AC Evo only, because it reports where the cars are but not their order: the nearest cars on track. */
+  onTrack: OnTrackCars | null;
 }
+
+type OnTrackCars = Record<CarRelation, RaceCar | null>;
 
 export interface LapReport {
   /** Native lap counter of the lap's own packets. */
@@ -201,8 +206,42 @@ function carsOf(packet: TelemetryPacket, native: NativeValues | undefined): Race
   return packet.gameId === "acc" ? accCars(packet) : [];
 }
 
+function acEvoPlayer(packet: TelemetryPacket, trend: LiveGapTrendData | null): RaceCar | null {
+  const id = packet.acc?.acEvo?.playerCarIndex ?? packet.acc?.acEvo?.playerSlot;
+  if (id === undefined) return null;
+  return car(String(id), true, {
+    position: positive(packet.RacePosition), lastLapS: trend?.playerPace?.lastLapS ?? null, bestLapS: trend?.playerPace?.bestLapS ?? null,
+  });
+}
+
+function onTrackCar(neighbour: LiveGapTrendNeighbour | null | undefined): RaceCar | null {
+  if (!neighbour?.carId) return null;
+  return car(neighbour.carId, false, { lastLapS: neighbour.pace?.lastLapS ?? null, bestLapS: neighbour.pace?.bestLapS ?? null });
+}
+
+type FieldCars = Pick<RaceField, "cars" | "onTrack" | "neighbourGapS">;
+
+function acEvoCars(packet: TelemetryPacket, trend: LiveGapTrendData | null): FieldCars {
+  const player = acEvoPlayer(packet, trend);
+  const onTrack = { ahead: onTrackCar(trend?.ahead), behind: onTrackCar(trend?.behind) };
+  return {
+    cars: player ? [player, onTrack.ahead, onTrack.behind].filter((entry) => entry !== null) : [],
+    onTrack,
+    neighbourGapS: { ahead: trend?.ahead?.gapS ?? null, behind: trend?.behind?.gapS ?? null },
+  };
+}
+
+function reportedCars(packet: TelemetryPacket, native: NativeValues | undefined): FieldCars {
+  const neighbours = packet.gameId === "acc" ? packet.acc : undefined;
+  return {
+    cars: carsOf(packet, native),
+    onTrack: null,
+    neighbourGapS: { ahead: gapOf((neighbours?.gapAheadMs ?? 0) / 1000), behind: gapOf((neighbours?.gapBehindMs ?? 0) / 1000) },
+  };
+}
+
 function sessionTypeOf(packet: TelemetryPacket): string | null {
-  const type = packet.f1?.sessionType ?? packet.iracing?.sessionType ?? packet.lmu?.sessionType ?? packet.acc?.sessionType;
+  const type = packet.f1?.sessionType ?? packet.iracing?.sessionType ?? packet.lmu?.sessionType ?? packet.acc?.acEvo?.sessionType ?? packet.acc?.sessionType;
   return type && type !== "unknown" ? type.toLowerCase() : null;
 }
 
@@ -217,12 +256,14 @@ function cautionOf(packet: TelemetryPacket): boolean | null {
   return acc?.flagStatus === undefined ? null : isCautionStatus("race.flag-status", acc.flagStatus);
 }
 
-/** Every car the game reports in this packet, in one shape. Values the game does not provide stay null. */
-export function readRaceField(packet: TelemetryPacket, native?: NativeValues): RaceField {
-  const cars = carsOf(packet, native);
+/**
+ * Every car the game reports in this packet, in one shape. Values the game does not provide stay null.
+ * AC Evo's cars come from the gap trend that the callouts use.
+ */
+export function readRaceField(packet: TelemetryPacket, native?: NativeValues, trend: LiveGapTrendData | null = null): RaceField {
+  const { cars, onTrack, neighbourGapS } = packet.gameId === "ac-evo" ? acEvoCars(packet, trend) : reportedCars(packet, native);
   const player = cars.find(({ isPlayer }) => isPlayer) ?? null;
   const type = sessionTypeOf(packet);
-  const neighbours = packet.gameId === "acc" ? packet.acc : undefined;
   return {
     gameId: packet.gameId,
     isRace: type === null ? null : RACE_SESSION.test(type),
@@ -231,7 +272,8 @@ export function readRaceField(packet: TelemetryPacket, native?: NativeValues): R
     playerInPit: pitLaneState(packet) ?? player?.inPit ?? null,
     player,
     cars,
-    neighbourGapS: { ahead: gapOf((neighbours?.gapAheadMs ?? 0) / 1000), behind: gapOf((neighbours?.gapBehindMs ?? 0) / 1000) },
+    neighbourGapS,
+    onTrack,
   };
 }
 
@@ -252,9 +294,16 @@ function neighbourGap(field: RaceField, player: RaceCar, target: RaceCar): numbe
   return target.position === player.position! + 1 && field.neighbourGapS.behind !== null ? -field.neighbourGapS.behind : null;
 }
 
+function onTrackGap({ isRace, neighbourGapS }: RaceField, { ahead, behind }: OnTrackCars, target: RaceCar): number | null {
+  if (isRace === false) return null;
+  if (target.id === ahead?.id) return neighbourGapS.ahead;
+  return target.id === behind?.id && neighbourGapS.behind !== null ? -neighbourGapS.behind : null;
+}
+
 /** Seconds between the player and a car, positive when the car is ahead. Null when the game gives no gap for it. */
 export function signedGapS(field: RaceField, target: RaceCar): number | null {
   const { player } = field;
+  if (field.onTrack) return onTrackGap(field, field.onTrack, target);
   if (!player || field.isRace !== true || player.position === null || target.position === null || player.position === target.position) return null;
   const isAhead = target.position < player.position;
   if (field.gameId === "acc") return neighbourGap(field, player, target);
@@ -292,11 +341,6 @@ function relationTo(player: RaceCar, target: RaceCar): CarRelation {
 }
 
 const unavailable = (reason: string): CarLookup => ({ status: "unavailable", reason });
-
-function carsUnavailable(field: RaceField): string {
-  if (field.gameId === "ac-evo") return "AC Evo does not report the order of the cars or the gaps between them.";
-  return "The game does not report the other cars.";
-}
 
 /** The car directly ahead of or behind the player in class, skipping positions nobody holds. */
 function classNeighbour(classmates: readonly RaceCar[], player: RaceCar, relation: CarRelation): RaceCar | null {
@@ -338,11 +382,30 @@ function carByName(cars: readonly RaceCar[], player: RaceCar, target: string): C
   return matches.length > 1 ? { status: "ambiguous", options: matches.map(describeCar) } : unavailable("No car in the session has that name.");
 }
 
+/** Without an order or names, only the nearest cars on track can be found. */
+function carOnTrack(onTrack: OnTrackCars, wanted: string, lastDiscussedCarId: string | null): CarLookup {
+  const relationOf = (): CarRelation | null => {
+    if (wanted === "next" || (wanted === "last discussed" && lastDiscussedCarId === null)) return "ahead";
+    if (wanted === "behind") return "behind";
+    if (wanted !== "last discussed") return null;
+    return onTrack.ahead?.id === lastDiscussedCarId ? "ahead" : onTrack.behind?.id === lastDiscussedCarId ? "behind" : null;
+  };
+  const relation = relationOf();
+  if (relation === null) {
+    return unavailable(wanted === "last discussed"
+      ? "That car is no longer the nearest one ahead or behind on track."
+      : "AC Evo does not report the other cars' positions or driver names. Only the nearest cars ahead and behind on track are known.");
+  }
+  const found = onTrack[relation];
+  return found ? { status: "ok", car: found, relation } : unavailable(`No car is known to be ${relation} on track right now.`);
+}
+
 /** Finds the car a question is about: `next`, `behind`, `leader`, `last-discussed`, a position in class or a driver name. */
 export function resolveCar(field: RaceField, target: string, lastDiscussedCarId: string | null = null): CarLookup {
   const { player, cars } = field;
-  if (!player) return unavailable(carsUnavailable(field));
+  if (!player) return unavailable("The game does not report the other cars.");
   const wanted = normaliseLabel(target);
+  if (field.onTrack) return carOnTrack(field.onTrack, wanted, lastDiscussedCarId);
   if (wanted === "last discussed") {
     if (lastDiscussedCarId === null) return resolveCar(field, "next");
     const discussed = cars.find(({ id }) => id === lastDiscussedCarId);
@@ -380,7 +443,7 @@ export class GapLapHistory {
   }
 
   /** Returns the crossing when this packet starts a new lap. Between crossings the cars are only read twice a second. */
-  observe(packet: TelemetryPacket, native?: NativeValues): GapCrossing | null {
+  observe(packet: TelemetryPacket, native?: NativeValues, trend: LiveGapTrendData | null = null): GapCrossing | null {
     if (packet.IsRaceOn === 0) return null;
     const endedLap = this.lastLap;
     const lap = packet.LapNumber;
@@ -390,7 +453,7 @@ export class GapLapHistory {
     this.lastLap = lap;
     this.lastSampleMs = packet.TimestampMS;
 
-    const field = readRaceField(packet, native);
+    const field = readRaceField(packet, native, trend);
     this.sample(field);
     if (!isCrossing) return null;
 
@@ -467,8 +530,8 @@ export class GapLapHistory {
 
   /** Gap and catch estimate for a resolved car, or the best-lap difference outside races. */
   report(field: RaceField, target: RaceCar, relation: CarRelation, race: Pick<CatchInput, "totalLaps" | "plan">): GapReport {
-    if (field.isRace === null) return { gapS: null, bestLapDeltaS: null, catch: null, limitations: ["The game does not say what type of session this is."] };
-    if (!field.isRace) {
+    if (field.isRace === null && !field.onTrack) return { gapS: null, bestLapDeltaS: null, catch: null, limitations: ["The game does not say what type of session this is."] };
+    if (field.isRace === false) {
       const own = field.player?.bestLapS ?? null;
       return { gapS: null, bestLapDeltaS: own === null || target.bestLapS === null ? null : target.bestLapS - own, catch: null, limitations: [] };
     }
@@ -489,6 +552,7 @@ export class GapLapHistory {
 function gapLimitations(field: RaceField, target: RaceCar, gapS: number | null): string[] {
   const limitations: string[] = [];
   if (gapS === null) limitations.push(field.gameId === "acc" ? "ACC reports gaps only to the cars directly ahead and behind, and only cars of the same class are used." : "The game reports no gap to this car right now.");
+  if (field.onTrack) limitations.push("This is the nearest car on track. AC Evo does not report the other cars' positions, so it may be a lap ahead or behind.");
   if (field.caution === null) limitations.push("The game does not report cautions, so laps under caution may be included.");
   if (field.playerInPit === null || target.inPit === null) limitations.push("The game does not report every pit visit, so laps with a stop may be included.");
   if (target.lastLapValid === null) limitations.push("The game does not report whether this car's laps were valid.");

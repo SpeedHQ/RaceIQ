@@ -52,7 +52,7 @@ He cannot change your setup or pit strategy, or answer questions about past sess
 
 ## What each game provides
 
-He never guesses. If your game does not report something, he says so. AC Evo, Forza Motorsport, AMS2 and GT7 do not report race gaps in a form RaceIQ can use, so gap and catch questions do not work there.
+He never guesses. If your game does not report something, he says so. Forza Motorsport, AMS2 and GT7 do not report race gaps, so gap and catch questions do not work there. In AC Evo, he can only tell you about the nearest car ahead and behind on track, which may be a lap ahead or behind you.
 
 ## What stays on your computer
 

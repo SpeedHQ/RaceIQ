@@ -168,4 +168,5 @@ apps/backend/test/live-engineer/race-engineer-ask-route.test.ts
 apps/backend/test/live-engineer/race-engineer-conversation.test.ts
 apps/backend/test/live-strategy/race-lap-history.test.ts
 apps/backend/test/live-engineer/race-engineer-queries.test.ts
+apps/backend/test/live-strategy/ac-evo-gaps-pipeline.test.ts
 apps/backend/test/live-strategy/engineer-session-data-games.test.ts

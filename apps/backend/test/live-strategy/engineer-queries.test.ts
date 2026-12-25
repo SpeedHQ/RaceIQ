@@ -49,7 +49,7 @@ function liveSession({ packet, over = {}, gaps = new GapLapHistory(), race = new
   return {
     session: { sessionId: 11, gameId: packet.gameId, carId: "car", trackId: "track", carPI: 0, bestLapTime: 0 } as LiveEngineerSession["session"],
     packetReceivedAtMs: Date.now(),
-    history: { latest: { packet, nativeValues: undefined, readAllNativeValues: () => undefined }, gaps, race, sections, reference: { referenceTrace: () => null, getTrackLength: () => TRACK_LENGTH_M, getLapDistStart: () => 0 } },
+    history: { latest: { packet, nativeValues: undefined, gapTrend: null, readAllNativeValues: () => undefined }, gaps, race, sections, reference: { referenceTrace: () => null, getTrackLength: () => TRACK_LENGTH_M, getLapDistStart: () => 0 } },
     sectors: null, pit: null, laps: [], lapDistanceM: null, lapIsValid: true, recordsEvents: true, lapSnapshots: NO_LAP_SNAPSHOTS, markerLap: () => null,
     ...over,
   };

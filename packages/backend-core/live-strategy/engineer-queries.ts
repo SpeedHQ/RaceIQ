@@ -65,7 +65,7 @@ const positive = (value: number | null | undefined): number | null => value != n
 function viewOf(live: LiveEngineerSession | null): LiveView | null {
   const latest = live?.history.latest;
   if (!live || !latest || Date.now() - live.packetReceivedAtMs > MAX_FRAME_AGE_MS) return null;
-  return { live, packet: latest.packet, field: readRaceField(latest.packet, latest.nativeValues) };
+  return { live, packet: latest.packet, field: readRaceField(latest.packet, latest.nativeValues, latest.gapTrend) };
 }
 
 function sessionKeyOf({ session: { gameId, sessionId, carId, trackId } }: LiveEngineerSession): string {
@@ -332,7 +332,7 @@ const HANDLERS: { [Name in EngineerLiveTool]: (view: LiveView, args: EngineerToo
   get_pace: pace,
   get_section_time: sectionTimes,
   get_fuel_strategy: fuelStrategy,
-  get_session_data: ({ live }, args, { lastDiscussedCarId }) => readSessionData({ packet: live.history.latest!.packet, nativeValues: live.history.latest!.readAllNativeValues() }, args, lastDiscussedCarId),
+  get_session_data: ({ live }, args, { lastDiscussedCarId }) => readSessionData({ packet: live.history.latest!.packet, nativeValues: live.history.latest!.readAllNativeValues(), gapTrend: live.history.latest!.gapTrend }, args, lastDiscussedCarId),
   get_session_history: sessionHistory,
 };
 

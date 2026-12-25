@@ -39,6 +39,7 @@ import { withSessionCaptureMaintenanceLock } from "../session-capture/maintenanc
 import { publishTransient } from "@raceiq/event-pipeline";
 import { LiveEngineerVoiceEngine } from "@raceiq/live-engineer-core/live-engineer-voice-engine";
 import { GapTrendTracker } from "@raceiq/live-engineer-core/gap-trend";
+import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
 import { ProximityRadar, isProximityMuted, semanticFrameTimeMs } from "@raceiq/live-engineer-core/proximity-radar";
 import { RaceEventDetector } from "@raceiq/live-engineer-core/race-events/detector";
 import type { LiveEngineerDeliveryStatusV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
@@ -76,6 +77,7 @@ export interface LiveSessionHistory {
   readonly latest: {
     packet: TelemetryPacket;
     nativeValues: Readonly<Record<string, unknown>> | undefined;
+    gapTrend: LiveGapTrendData | null;
     readAllNativeValues(): Readonly<Record<string, unknown>> | undefined;
   } | null;
   readonly gaps: Pick<GapLapHistory, "crossings" | "changes" | "report">;
@@ -119,6 +121,7 @@ export class LiveTelemetryPipeline {
   private readonly _raceHistory = new RaceLapHistory();
   private _latestPacket: TelemetryPacket | null = null;
   private _latestPacketAtMs = 0;
+  private _latestGapTrend: LiveGapTrendData | null = null;
   private _trackerSessionId: number | null = null;
   private _trackerTrackId = "";
   private _trackerCarId = "";
@@ -226,7 +229,7 @@ export class LiveTelemetryPipeline {
   get sessionHistory(): LiveSessionHistory {
     const packet = this._latestPacket;
     return {
-      latest: packet && { packet, nativeValues: liveNativeValuesFor(packet), readAllNativeValues: () => readNativeValuesFor(packet) },
+      latest: packet && { packet, nativeValues: liveNativeValuesFor(packet), gapTrend: this._latestGapTrend, readAllNativeValues: () => readNativeValuesFor(packet) },
       gaps: this._gapHistory,
       sections: this._segmentHistory,
       race: this._raceHistory,
@@ -844,6 +847,7 @@ export class LiveTelemetryPipeline {
     this._segmentHistory.reset(this.segmentTracker.trackSegments);
     this._raceHistory.reset();
     this._latestPacket = null;
+    this._latestGapTrend = null;
   }
 
   private _reportLapToHistories({ packets, lapNumber, lapTime, isValid, isPartial, classification, sectors }: LapCompleteEvent): void {
@@ -1232,7 +1236,7 @@ export class LiveTelemetryPipeline {
       this._latestPacket = packet;
       this._latestPacketAtMs = Date.now();
       this._segmentHistory.observe(this.segmentTracker.completedLap);
-      this._raceHistory.observe(packet, this._gapHistory.observe(packet, nativeValues));
+      this._raceHistory.observe(packet, this._gapHistory.observe(packet, nativeValues, this._latestGapTrend));
     }
 
     const contextInput = { sectors, pit, liveIssues, inputMarkers, segments, runRoute };
@@ -1247,6 +1251,7 @@ export class LiveTelemetryPipeline {
     const radarResult = projection.radarFrame ? this._proximityRadar.feed(projection.radarFrame, semanticFrameTimeMs(projection.radarFrame), sensitivity, isProximityMuted(packet)) : null;
     this._gapTrend.setStationaryCallouts(getStationaryCalloutsEnabled(packet.gameId as GameId));
     const gapTrend = projection.radarFrame ? this._gapTrend.feed(projection.radarFrame, semanticFrameTimeMs(projection.radarFrame)) : null;
+    if (projection.radarFrame) this._latestGapTrend = gapTrend;
     const derived = { ...(radarResult?.radar ? { radar: radarResult.radar } : {}), ...(gapTrend ? { gapTrend } : {}) };
     if (projection.frame) projection.frame = { ...projection.frame, context: { ...projection.frame.context, ...derived } };
     this._lastLiveContext = { sessionId: detector.session?.sessionId, input: contextInput, derived };

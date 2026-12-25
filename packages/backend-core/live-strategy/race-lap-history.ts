@@ -45,7 +45,8 @@ export interface RecordingStart {
 const PLAYER_ONLY_ID = "player";
 
 function rowOf({ lap, caution, field, pittedCars, playerPitted }: GapCrossing, packet: TelemetryPacket): RaceLapRow {
-  const cars = field.cars.map(({ id, isPlayer, position, classPosition, inPit }) => ({
+  const listed = field.onTrack ? field.cars.filter(({ isPlayer }) => isPlayer) : field.cars;
+  const cars = listed.map(({ id, isPlayer, position, classPosition, inPit }) => ({
     carId: id, isPlayer, position, classPosition, inPit: isPlayer ? field.playerInPit : inPit, pitted: isPlayer ? playerPitted : pittedCars.has(id),
   }));
   if (!field.player) {

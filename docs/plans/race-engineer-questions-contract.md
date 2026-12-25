@@ -111,7 +111,8 @@ type EngineerToolResult<T> =
 | iRacing | Difference in `gap-to-leader` between class neighbours. Never `relative-gap`, which is the nearest car on track |
 | LMU | Difference in `time-behind-leader` between class neighbours |
 | ACC | The player's own neighbour gap, only when that car is in the same class |
-| AC Evo, Forza Motorsport, AMS2, GT7 | `unavailable`. AC Evo's own gap fields read zero in every recording, even with 24 cars |
+| AC Evo | Gap trend used by the callouts, timed from car positions. Only the nearest cars ahead and behind on track; they may be a lap apart, and the answer says so. A named car, a position or the leader is `unavailable` |
+| Forza Motorsport, AMS2, GT7 | `unavailable` |
 
 F1 25 is confirmed by recording. iRacing, LMU and ACC match the parsers, but no recording has usable race gaps yet.
 
