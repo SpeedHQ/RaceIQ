@@ -63,7 +63,7 @@ export const ART = [
 export const ART_PACE = { "art-sig": 1.5, "art-loop": 4 / 3, "art-trend": 2 };
 export const CAPTIONS = [
   ["Your lap, reconstructed.", 4.2, 6.55, "b"], ["Exactly how it was.", 6.7, 8.6, "b"], ["Watch the suspension work.", 8.75, 10.12, "b"], ["The numbers behind the slide.", 11.8, 13.2, "b"],
-  ["This one.", 16.9, 19.2, "b"], ["See the mistake.", 19.5, 21.9, "b"], ["One corner. <em>Two laps.</em>", 23.54, 26.44, "t"], ["Same spot. Different speed.", 26.58, 27.95, "t"],
+  ["You lost <em>0.4s</em> here.", 16.9, 19.2, "b"], ["See the mistake.", 19.5, 21.9, "b"], ["One corner. <em>Two laps.</em>", 23.54, 26.44, "t"], ["Same spot. Different speed.", 26.58, 27.95, "t"],
   ["0.4 seconds. <em>17 metres.</em>", 28.15, 30.5, "b"],
   ["Ask how to fix it.", 30.7, 31.4, "t"], ["“How do I get that time back?”", 31.45, 33.84, "t"], ["It answers out loud.", 34.29, 36.09, "b"], ["One click to the corner.", 36.49, 38.14, "b"], ["Your optimal line, on track.", 38.35, 40.2, "b"],
   ["Change one thing.", 40.9, 42.5, "b"], ["One change. <em>More front grip.</em>", 44.0, 46.8, "b"], ["Drive it.", 47.0, 48.86, "b"], ["Did it work? <em>Ask the data.</em>", 49.03, 50.93, "b"], ["Next change. <em>Less drag.</em>", 51.06, 52.47, "b"], ["Repeat. <em>Get faster.</em>", 52.6, 53.95, "b"],

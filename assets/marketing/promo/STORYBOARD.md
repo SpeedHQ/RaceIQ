@@ -65,7 +65,7 @@ Times sit on the 0.51 s beat.
 | 5 | 10.20–11.73 | **The spin**, a real one | Raised, standing at the track. The car turns right around in front of us | none | Same spin, now from the car |
 | 6 | 11.73–13.26 | **The spin's data** in the open data panel | Rides with the car | The numbers behind the slide. | The wheel becomes the telemetry ring |
 | 7 | 13.26–16.32 | **Raw telemetry becomes insights**: ring, live waveforms, six named detectors | Flat illustration | You felt it. / RaceIQ found it. | Bass cuts out, everything stops |
-| 8 | 16.32–19.38 | **The freeze.** Hawthorn, almost stopped in time | One slow arc around the car, nose to rear | This one. | The app opens on the same car |
+| 8 | 16.32–19.38 | **The freeze.** Hawthorn, almost stopped in time | One slow arc around the car, nose to rear | You lost 0.4s here. | The app opens on the same car |
 | 9 | 19.38–23.46 | **Insights.** Late Braking Overshoot, Aggressive Downshifts and Corner Throttle Correction clicked, replay glides each time | Replay left, list right | See the mistake. | Single car to two cars |
 | 10 | 23.46–28.05 | **Compare**, three shots: both cars pass us, chase from behind, locked to the same spot. Centre dash in all three | Trackside, low chase, front arc | One corner. Two laps. / Same spot. Different speed. | Same two cars, side on |
 | 11 | 28.05–30.60 | **The gap**, drawn on the real replay. A tape along the track's centre line, squared off at each car. Speed and throttle above both cars, metres and seconds counting up | Raised, centred between the cars, widening as they separate | 0.4 seconds. 17 metres. | The slower car stays in place |
