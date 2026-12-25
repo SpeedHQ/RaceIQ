@@ -11,7 +11,7 @@ import { resolveOnlinePlatform } from "../integrations/online-platform";
 import { buildLocalDriverSummary } from "@raceiq/backend-core/driver-summary/index";
 import { validateNativeDriverBinding } from "@raceiq/game-sdk/lap-detection/native-attribution";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { hydrateDiscoveredAcEvoCars, hydrateDiscoveredAcEvoTracks } from "@raceiq/backend-core/db/ac-evo-discovery";
 import { listDiscoveredCars } from "@raceiq/db/discovered-cars";
 import { listDiscoveredTracks } from "@raceiq/db/discovered-tracks";

@@ -1,4 +1,4 @@
-import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
+import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { AccessSection, Button, LiveEngineerSection } from "../bindings";
 import { useSettingsHost } from "../host";
 import { Menu, X } from "lucide-react";

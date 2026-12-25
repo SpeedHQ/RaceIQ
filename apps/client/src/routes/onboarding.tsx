@@ -1,6 +1,6 @@
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { ONBOARDING_STEP_IDS, OnboardingModal } from "@raceiq/settings/ui";
-import { dashboardReturnPath } from "@/lib/dashboard-auth";
+import { dashboardReturnPath } from "@raceiq/client-platform/rpc/dashboard-auth";
 
 export const Route = createFileRoute("/onboarding")({
   validateSearch: (search: Record<string, unknown>) => ({

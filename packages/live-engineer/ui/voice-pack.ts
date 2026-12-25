@@ -1,4 +1,4 @@
-import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
+import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import type { LiveEngineerVoicePackCollection, LiveEngineerVoicePackStatus } from "@raceiq/live-engineer-core/audio-package";

@@ -26,6 +26,7 @@ import {
   getActiveLmuOpponentSourcePaths,
   getRecordingStorageActivity,
   isActiveLmuOpponentSource,
+  lmuOpponentSourceHost,
   RecordingStorageBusyError,
   reserveRecordingStorageOperation,
   reserveRecordingStorageOperationWhenIdle,
@@ -1214,6 +1215,11 @@ export async function prioritizeLmuOpponentIndex(sourcePath: string): Promise<vo
 }
 
 export function enqueueLmuOpponentIndex(sourcePath: string): void {
+  const host = lmuOpponentSourceHost();
+  if (host) {
+    host.enqueueIndex(sourcePath);
+    return;
+  }
   const lexicalPath = resolve(sourcePath);
   const enqueue = (requestedPath: string) => {
     if (runtimeStopping) {

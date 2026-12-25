@@ -1,6 +1,7 @@
 import { client } from "@raceiq/db";
 import { dashboardCarIdentity, dashboardTrackIdentity, type DashboardRequest, type DashboardResponse, type DashboardEntityTotal, type DashboardFavourite, type DashboardSessionType } from "@raceiq/shared/racing/sessions/dashboard";
 import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
+import { getTrackLengthMeters } from "@raceiq/backend-core/tracks/info";
 
 type Row = Record<string, unknown>;
 const n = (v: unknown): number => Number(v ?? 0);
@@ -32,6 +33,91 @@ function rank(rows: Row[], kind: "car" | "track", favourite: boolean, podiums: R
 }
 function asEntity(item: DashboardFavourite & { laps: number }, total: number): DashboardEntityTotal {
   return { gameId: item.gameId, identity: item.identity, seconds: item.seconds, share: total ? item.seconds / total : 0 };
+}
+
+async function referenceTrackLengths(): Promise<(gameId: GameId, trackId: string | null) => number | null> {
+  const rows = sqlRows(await client.execute(`SELECT s.game_id,s.track_id,MAX(st.capture_dirty=0 AND st.metadata_dirty=0) measured,
+      MAX(CASE WHEN st.capture_dirty=0 AND st.metadata_dirty=0 THEN p.track_length_meters END) length_meters
+    FROM sessions s JOIN dashboard_summary_state st ON st.session_id=s.id JOIN dashboard_session_summaries p ON p.session_id=s.id
+    WHERE s.ownership='mine' GROUP BY s.game_id,s.track_id`));
+  const byTrack = new Map(rows.map((row) => [`${row.game_id}:${row.track_id}`, row]));
+  return (gameId, trackId) => {
+    if (trackId === null || entityIdentity(gameId, trackId, "track") === "") return null;
+    const row = byTrack.get(`${gameId}:${trackId}`);
+    return nullable(row?.length_meters) ?? (n(row?.measured) ? null : getTrackLengthMeters(gameId, trackId));
+  };
+}
+const PACE_LAP_SQL = "l.is_valid=1 AND l.lap_time>0 AND (l.classification IS NULL OR l.classification='pace')";
+
+async function referenceNewPersonalBests(from: number, to: number, gameId: GameId | undefined): Promise<number> {
+  const rows = sqlRows(await client.execute({ sql: `SELECT s.game_id,s.track_id,s.car_id,
+      MIN(CASE WHEN li.created_at_ms<? THEN l.lap_time END) prior,MIN(CASE WHEN li.created_at_ms>=? THEN l.lap_time END) period
+    FROM laps l JOIN dashboard_lap_index li ON li.lap_id=l.id JOIN sessions s ON s.id=l.session_id
+    WHERE s.ownership='mine' AND li.created_at_ms<? AND ${PACE_LAP_SQL}${gameId ? " AND s.game_id=?" : ""}
+    GROUP BY s.game_id,s.track_id,s.car_id`, args: [from, from, to, ...(gameId ? [gameId] : [])] }));
+  return rows.filter((row) => {
+    const game = String(row.game_id) as GameId;
+    return entityIdentity(game, String(row.track_id ?? ""), "track") && entityIdentity(game, String(row.car_id ?? ""), "car")
+      && row.period != null && (row.prior == null || n(row.period) < n(row.prior));
+  }).length;
+}
+
+async function referencePersonalBestSessions(): Promise<Set<number>> {
+  const rows = sqlRows(await client.execute(`SELECT s.id,s.game_id,s.track_id,s.car_id FROM laps l JOIN sessions s ON s.id=l.session_id
+    JOIN dashboard_session_index si ON si.session_id=s.id WHERE s.ownership='mine' AND ${PACE_LAP_SQL}
+    ORDER BY l.lap_time,si.created_at_ms,s.id`));
+  const holders = new Map<string, number>();
+  for (const row of rows) {
+    const game = String(row.game_id) as GameId;
+    const track = entityIdentity(game, String(row.track_id ?? ""), "track"), car = entityIdentity(game, String(row.car_id ?? ""), "car");
+    const key = `${game}|${track}|${car}`;
+    if (track && car && !holders.has(key)) holders.set(key, n(row.id));
+  }
+  return new Set(holders.values());
+}
+
+async function referenceActivity(to: number, gameId: GameId | undefined): Promise<DashboardResponse["activity"]> {
+  const end = Math.ceil(to / 86_400_000) * 86_400_000, start = end - 112 * 86_400_000;
+  const rows = sqlRows(await client.execute({ sql: `SELECT date(li.created_at_ms/1000,'unixepoch') day,SUM(l.lap_time) seconds
+    FROM laps l JOIN dashboard_lap_index li ON li.lap_id=l.id JOIN sessions s ON s.id=l.session_id
+    WHERE s.ownership='mine' AND l.lap_time>0 AND li.created_at_ms>=? AND li.created_at_ms<?${gameId ? " AND s.game_id=?" : ""}
+    GROUP BY day`, args: [start, end, ...(gameId ? [gameId] : [])] }));
+  const byDay = new Map(rows.map((row) => [String(row.day), n(row.seconds)]));
+  return Array.from({ length: 112 }, (_, index) => {
+    const day = new Date(start + index * 86_400_000).toISOString().slice(0, 10);
+    return { day, drivenSeconds: byDay.get(day) ?? 0 };
+  });
+}
+
+async function referencePersonalBests(gameId: GameId, lengthOf: (gameId: GameId, trackId: string | null) => number | null) {
+  const rows = sqlRows(await client.execute({ sql: `SELECT s.track_id,SUM(CASE WHEN l.lap_time>0 THEN l.lap_time ELSE 0 END) seconds,
+      MIN(CASE WHEN ${PACE_LAP_SQL} THEN l.lap_time END) best
+    FROM laps l JOIN sessions s ON s.id=l.session_id WHERE s.ownership='mine' AND s.game_id=? GROUP BY s.track_id`, args: [gameId] }));
+  const ranked = rows.filter((row) => row.best != null && entityIdentity(gameId, String(row.track_id ?? ""), "track"))
+    .sort((a, b) => n(b.seconds) - n(a.seconds) || String(a.track_id).localeCompare(String(b.track_id))).slice(0, 5);
+  return Promise.all(ranked.map(async (row) => {
+    const identity = String(row.track_id);
+    const setAt = await client.execute({ sql: `SELECT MIN(li.created_at_ms) set_at_ms
+      FROM laps l JOIN dashboard_lap_index li ON li.lap_id=l.id JOIN sessions s ON s.id=l.session_id
+      WHERE s.ownership='mine' AND s.game_id=? AND s.track_id=? AND l.lap_time=? AND ${PACE_LAP_SQL}`, args: [gameId, identity, n(row.best)] });
+    return { identity, name: null, bestLapSeconds: n(row.best), setAt: new Date(n(setAt.rows[0]?.set_at_ms)).toISOString(), lengthMeters: lengthOf(gameId, identity) };
+  }));
+}
+
+function referenceCars(rows: Row[], drivenSeconds: number, lengthOf: (gameId: GameId, trackId: string | null) => number | null) {
+  const cars = new Map<string, { identity: string; name: null; seconds: number; laps: number; distanceMeters: number | null }>();
+  for (const row of rows) {
+    const gameId = String(row.game_id) as GameId, identity = String(row.car_id ?? "");
+    if (!entityIdentity(gameId, identity, "car")) continue;
+    const car = cars.get(identity) ?? { identity, name: null, seconds: 0, laps: 0, distanceMeters: null };
+    const length = lengthOf(gameId, row.track_id == null ? null : String(row.track_id));
+    car.seconds += n(row.driven_seconds); car.laps += n(row.lap_count);
+    if (length !== null) car.distanceMeters = (car.distanceMeters ?? 0) + length * n(row.lap_count);
+    cars.set(identity, car);
+  }
+  return [...cars.values()].filter((car) => car.seconds > 0)
+    .sort((a, b) => b.seconds - a.seconds || b.laps - a.laps || a.identity.localeCompare(b.identity)).slice(0, 3)
+    .map((car) => ({ ...car, share: car.seconds / drivenSeconds }));
 }
 
 /** SQL reference reads only source sessions, laps, results, and explicit fixture evidence. */
@@ -120,18 +206,27 @@ export async function sourceDashboardReference(request: DashboardRequest): Promi
       SUM(sd>=0.5 AND sd<1) b3,SUM(sd>=1 AND sd<2) b4,SUM(sd>=2 AND sd<=5) b5,SUM(sd>5) b6 FROM deviations`, args: bind }))[0] ?? {};
   const consistency: DashboardResponse["consistency"] = { sessions: n(consistencyRow.sessions), averageStandardDeviation: nullable(consistencyRow.average_sd),
     deviations: Array.from({ length: 7 }, (_, i) => n(consistencyRow[`b${i}`])) };
-  const recent = sqlRows(await client.execute({ sql: `SELECT s.id,s.game_id,s.created_at,s.session_type,s.car_id,s.track_id,
-      COUNT(l.id) lap_count,MIN(CASE WHEN l.is_valid=1 AND l.lap_time>0 THEN l.lap_time END) best_lap_seconds
+  const readRecent = async (period: readonly number[], limit: number) => sqlRows(await client.execute({ sql: `SELECT s.id,s.game_id,s.created_at,s.session_type,s.car_id,s.track_id,
+      COUNT(l.id) lap_count,MIN(CASE WHEN l.is_valid=1 AND l.lap_time>0 THEN l.lap_time END) best_lap_seconds,
+      (SELECT r.finishing_position FROM session_results r WHERE r.session_id=s.id AND lower(trim(s.session_type)) LIKE 'race%'
+        AND r.outcome_status='confirmed' AND r.classification='finished' AND r.finishing_position>0) finishing_position
     FROM sessions s JOIN dashboard_session_index si ON si.session_id=s.id LEFT JOIN laps l ON l.session_id=s.id
-    WHERE si.ownership='mine' AND si.created_at_ms>=? AND si.created_at_ms<?${sessionScope}
-    GROUP BY s.id ORDER BY si.created_at_ms DESC,s.id DESC LIMIT 10`, args: [from, to, ...(request.gameId ? [request.gameId] : [])] }));
-  const recentSessions: DashboardResponse["recentSessions"] = recent.map((row) => ({
+    WHERE si.ownership='mine'${period.length ? " AND si.created_at_ms>=? AND si.created_at_ms<?" : ""}${sessionScope}
+    GROUP BY s.id ORDER BY si.created_at_ms DESC,s.id DESC LIMIT ${limit}`, args: [...period, ...(request.gameId ? [request.gameId] : [])] }));
+  const personalBestSessions = await referencePersonalBestSessions();
+  const toRecentSession = async (row: Row): Promise<DashboardResponse["recentSessions"][number]> => ({
     id: n(row.id), gameId: String(row.game_id) as GameId, createdAt: new Date(String(row.created_at).replace(" ", "T") + (String(row.created_at).endsWith("Z") ? "" : "Z")).toISOString(),
     sessionType: row.session_type == null ? null : String(row.session_type),
     car: { id: row.car_id == null ? null : String(row.car_id), name: null },
     track: { id: row.track_id == null ? null : String(row.track_id), name: null },
-    lapCount: n(row.lap_count), bestLapSeconds: nullable(row.best_lap_seconds),
-  }));
+    lapCount: n(row.lap_count),
+    laps: sqlRows(await client.execute({ sql: "SELECT lap_time,is_valid FROM laps WHERE session_id=? AND lap_time>0 ORDER BY lap_number,id", args: [n(row.id)] }))
+      .map((lap) => ({ seconds: n(lap.lap_time), isValid: n(lap.is_valid) === 1 })),
+    bestLapSeconds: nullable(row.best_lap_seconds), finishingPosition: nullable(row.finishing_position),
+    isPersonalBest: personalBestSessions.has(n(row.id)),
+  });
+  const recentSessions = await Promise.all((await readRecent([from, to], 10)).map(toRecentSession));
+  const latestSession = (await Promise.all((await readRecent([], 1)).map(toRecentSession)))[0] ?? null;
   const calendarRows = sqlRows(await client.execute({ sql: `SELECT date(li.created_at_ms/1000,'unixepoch') day,
       SUM(l.is_valid=1 AND l.lap_time>0) valid_laps,SUM(l.lap_time>0) positive_laps,
       SUM(CASE WHEN l.lap_time>0 THEN l.lap_time ELSE 0 END) driven_seconds
@@ -156,7 +251,7 @@ export async function sourceDashboardReference(request: DashboardRequest): Promi
   }
   const coverage = sqlRows(await client.execute({ sql: `SELECT COUNT(*) mine_sessions,MAX(st.source_revision) revision,
       SUM(CASE WHEN st.session_id IS NOT NULL AND st.metadata_dirty=0 AND st.capture_dirty=0 AND st.deleted=0
-      AND st.processor_version=5 AND p.processor_version=5 AND st.published_revision=st.source_revision AND p.source_revision=st.source_revision THEN 1 ELSE 0 END) ready_sessions
+      AND st.processor_version=6 AND p.processor_version=6 AND st.published_revision=st.source_revision AND p.source_revision=st.source_revision THEN 1 ELSE 0 END) ready_sessions
     FROM sessions s JOIN dashboard_session_index si ON si.session_id=s.id
       LEFT JOIN dashboard_summary_state st ON st.session_id=s.id LEFT JOIN dashboard_session_summaries p ON p.session_id=s.id
     WHERE si.ownership='mine' AND si.created_at_ms>=? AND si.created_at_ms<?${sessionScope}`, args: [from, to, ...(request.gameId ? [request.gameId] : [])] }))[0] ?? {};
@@ -173,15 +268,27 @@ export async function sourceDashboardReference(request: DashboardRequest): Promi
   const sessionTypes: DashboardResponse["sessionTypes"] = { shares: (["practice", "qualifying", "race", "unknown"] as DashboardSessionType[]).map((kind) => ({ kind, seconds: 0, share: 0 })),
     totalSeconds: 0, unknownSeconds: 0, unknownShare: 0, sessionsWithDuration: 0, sessionsWithoutDuration: mineSessions, durationCoverage: "unavailable" };
   const first = n(podiumRows.firsts), second = n(podiumRows.seconds), third = n(podiumRows.thirds);
+  const lengthOf = await referenceTrackLengths();
+  const distances = sourceLaps.flatMap((row) => {
+    const length = lengthOf(String(row.game_id) as GameId, row.track_id == null ? null : String(row.track_id));
+    return length === null || n(row.lap_count) === 0 ? [] : [length * n(row.lap_count)];
+  });
   const totalsOut: DashboardResponse["totals"] = { laps: n(totals.laps), positiveLaps: n(totals.positive_laps), validLaps: n(totals.valid_laps),
     drivenSeconds: n(totals.driven_seconds), validSeconds: n(totals.valid_seconds), bestLapSeconds: nullable(totals.best_lap_seconds),
     averageLapSeconds: n(totals.valid_laps) ? n(totals.valid_seconds) / n(totals.valid_laps) : null,
-    tracks: tracks.length, cars: cars.length, sessions: n(totals.sessions) };
+    tracks: tracks.length, cars: cars.length, sessions: n(totals.sessions),
+    distanceMeters: distances.length ? distances.reduce((sum, meters) => sum + meters, 0) : null,
+    newPersonalBests: await referenceNewPersonalBests(from, to, request.gameId) };
   const response: DashboardResponse = { request, revision: n(coverage.revision),
     coverage: { status: readySessions === mineSessions ? "complete" : "pending", metadataComplete: readySessions === mineSessions, mineSessions, readySessions, pendingSessions: mineSessions - readySessions },
     cards, totals: totalsOut, calendar: days, trackDistribution: trackTotal,
     favouriteTrack: favouriteTracks[0] ?? null, favouriteCar: favouriteCars[0] ?? null, consistency, sessionTypes,
     podiums: { total: first + second + third, first, second, third, available: n(podiumRows.evidence) > 0 },
-    recentSessions, latestRecapSessionId: recentSessions[0]?.id ?? null };
+    recentSessions, latestSession, latestRecapSessionId: latestSession?.id ?? null,
+    activity: await referenceActivity(to, request.gameId),
+    game: request.gameId ? {
+      personalBests: await referencePersonalBests(request.gameId, lengthOf),
+      cars: referenceCars(sourceLaps, totalsOut.drivenSeconds, lengthOf),
+    } : null };
   return response;
 }

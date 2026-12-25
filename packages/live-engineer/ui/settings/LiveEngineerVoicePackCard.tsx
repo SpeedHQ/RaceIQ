@@ -1,4 +1,4 @@
-import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
+import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { LIVE_ENGINEER_CALLOUT_LANGUAGES, type LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import type { LiveEngineerVoicePackStatus } from "@raceiq/live-engineer-core/audio-package";
 import { AlertTriangle, ArrowUpCircle, AudioLines, CheckCircle2, ChevronRight, Download, Loader2 } from "lucide-react";

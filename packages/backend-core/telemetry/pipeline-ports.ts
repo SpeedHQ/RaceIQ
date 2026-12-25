@@ -1,6 +1,7 @@
 import { tryBeginOnlineRecordingSourceMutation } from "@raceiq/db/online-recording-source-queries";
 import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
+import { Effect, Schedule } from "effect";
 import type { Worker } from "node:worker_threads";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta, SessionOwnership } from "@raceiq/shared/racing/sessions/types";
@@ -14,7 +15,7 @@ import {
   type TimeAttackRunRecord,
   type SessionRecorderAdapter,
 } from "@raceiq/game-sdk/telemetry/pipeline-ports";
-import { insertSession, updateSessionRawFile, updateSessionCarTrack, correctProvisionalAcEvoSessionType, markSessionCaptureFormatCurrent, type SessionSourceOrigin } from "../db/session-queries";
+import { insertSession, updateSessionRawFile, updateSessionCarTrack, correctProvisionalAcEvoSessionType, markSessionCaptureFormatCurrent, fillSessionSourceEventId, type SessionSourceOrigin } from "../db/session-queries";
 import { deleteLapOnly, insertLap, updateCapturedLap, setLapMetrics, updateLapCarSetup as updateLapCarSetupQuery } from "../db/lap-mutation-queries";
 import { getLaps } from "../db/lap-read-queries";
 import { getLapsForExclusionScope, setLapAutoExclusion, getLapExperimentScope } from "../db/experiment-lap-queries";
@@ -37,6 +38,20 @@ import { encodeNativeDriverBinding } from "@raceiq/game-sdk/lap-detection/native
 const AC_EVO_LOCAL_ROLE_IDENTITY = JSON.stringify({ schemaVersion: 1, actorId: "ac-evo-control:local-player", bindingScope: "installation" });
 const LMU_LOCAL_ROLE_IDENTITY = JSON.stringify({ schemaVersion: 1, actorId: "lmu-control:0", bindingScope: "installation" });
 
+function isConstraintViolation(error: unknown): boolean {
+  for (let cause = error; cause instanceof Error; cause = cause.cause) {
+    if (/SQLITE_CONSTRAINT|constraint failed/i.test(cause.message)) return true;
+  }
+  return false;
+}
+
+// A lap is one autocommitted insert: when it fails nothing was stored, so a retry cannot duplicate it.
+function insertLapWithRetry(args: InsertLapParams): Promise<number> {
+  return Effect.runPromise(Effect.tryPromise({ try: () => insertLap(...args), catch: (error) => error }).pipe(
+    Effect.retry({ times: 3, schedule: Schedule.exponential("250 millis"), while: (error) => !isConstraintViolation(error) }),
+  ));
+}
+
 /** Delegates to the real query functions. Used in production. */
 export class RealDbAdapter implements DbAdapter {
   tryBeginSourceMutation(sessionId: number): Promise<boolean> {
@@ -50,6 +65,7 @@ export class RealDbAdapter implements DbAdapter {
 
   private readonly lapBindingListeners = new Set<(binding: PersistedLapBinding) => void>();
   private readonly pendingLapWrites = new Map<number, Set<Promise<number>>>();
+  private readonly lapWriteTails = new Map<number, Promise<unknown>>();
   private readonly lapWriteFailures = new Map<number, Error>();
   private readonly lapWriteFailureListeners = new Set<(sessionId: number, lapNumber: number, error: Error) => void>();
   private readonly lapInvalidationListeners = new Set<(lapId: number) => void>();
@@ -175,9 +191,9 @@ export class RealDbAdapter implements DbAdapter {
     await finalizeNativeOriginalActivitySource(sessionId);
     this.releaseSessionSourceTracking(sessionId);
   }
-  async insertSession(carId: string, trackId: string, gameId: GameId, sessionType?: string, versionIdentity?: TelemetryVersionIdentity, ownership?: SessionOwnership): Promise<number> {
+  async insertSession(carId: string, trackId: string, gameId: GameId, sessionType?: string, versionIdentity?: TelemetryVersionIdentity, ownership?: SessionOwnership, sourceEventId?: string | null): Promise<number> {
     const identity = versionIdentity ?? currentTelemetryVersionIdentity(gameId);
-    const sessionId = await insertSession(carId, trackId, gameId, sessionType, identity, ownership ?? this.options.ownership, this.options.sourceOrigin ?? { kind: "unknown" });
+    const sessionId = await insertSession(carId, trackId, gameId, sessionType, identity, ownership ?? this.options.ownership, this.options.sourceOrigin ?? { kind: "unknown" }, sourceEventId);
     this.sessionScopes.set(sessionId, { gameId, carId, trackId, versionIdentity: identity, lapIds: new Set(), sourceRevision: null });
     return sessionId;
   }
@@ -197,12 +213,14 @@ export class RealDbAdapter implements DbAdapter {
       writes = new Set();
       this.pendingLapWrites.set(sessionId, writes);
     }
+    const previous = this.lapWriteTails.get(sessionId);
     const pending = (async () => {
+      await previous?.catch(() => {});
       const scope = this.sessionScopes.get(sessionId);
       const queryArgs: InsertLapParams = [...args];
       queryArgs[11] = args[11] ?? scope?.versionIdentity;
       const lapId = retainedLapId === null
-        ? await insertLap(...queryArgs)
+        ? await insertLapWithRetry(queryArgs)
         : await updateCapturedLap(retainedLapId, ...queryArgs);
       scope?.lapIds.add(lapId);
       if (scope && this.options.notifyDriverProfile !== false) notifyDriverProfileLap(scope.gameId);
@@ -214,8 +232,10 @@ export class RealDbAdapter implements DbAdapter {
       return lapId;
     })();
     writes.add(pending);
+    this.lapWriteTails.set(sessionId, pending);
     void pending.finally(() => {
       writes.delete(pending);
+      if (this.lapWriteTails.get(sessionId) === pending) this.lapWriteTails.delete(sessionId);
       if (writes.size === 0) this.pendingLapWrites.delete(sessionId);
     }).catch(() => {});
     void pending.catch((failure) => {
@@ -244,6 +264,10 @@ export class RealDbAdapter implements DbAdapter {
     if (sparseCapture) await markSessionCaptureFormatCurrent(sessionId);
     notifyOnlineSync();
   }
+  async fillSessionSourceEventId(sessionId: number, sourceEventId: string): Promise<void> {
+    await fillSessionSourceEventId(sessionId, sourceEventId);
+  }
+
   async correctProvisionalAcEvoSessionType(sessionId: number, provisionalType: string | null, sessionType: string): Promise<void> {
     await correctProvisionalAcEvoSessionType(sessionId, provisionalType, sessionType);
   }

@@ -3,6 +3,14 @@ import { parseAccBroadcastMessage } from "@raceiq/capture-formats/acc/broadcast-
 import { ACC_BROADCAST_CAPTURE_MAX_PENDING_BYTES, encodeAccBroadcastCaptureRecord, type AccBroadcastCaptureCursor, type AccBroadcastCaptureEvent, type AccBroadcastCaptureEventKind } from "@raceiq/capture-formats/acc/broadcast-capture";
 const EMPTY_PAYLOAD = Buffer.alloc(0);
 
+/** A record accepts no event later than its frame, which a clock set back would otherwise produce. */
+function encodeForFrame({ frameReceivedAtMs, events }: { frameReceivedAtMs: number; events: readonly AccBroadcastCaptureEvent[] }): Buffer {
+  return encodeAccBroadcastCaptureRecord({
+    frameReceivedAtMs,
+    events: events.map((event) => event.receivedAtMs > frameReceivedAtMs ? { ...event, receivedAtMs: frameReceivedAtMs } : event),
+  });
+}
+
 export class AccBroadcastCaptureBuffer {
   private events: AccBroadcastCaptureEvent[] = [];
   private pendingBytes = 0;
@@ -12,10 +20,14 @@ export class AccBroadcastCaptureBuffer {
   private readonly contextState = new AccBroadcastState({ now: () => this.contextFrameReceivedAtMs });
   recordDatagram(payload: Uint8Array, receivedAtMs: number): { overflowed: boolean } { return this.record("datagram", payload, receivedAtMs); }
   recordLifecycle(kind: Exclude<AccBroadcastCaptureEventKind, "datagram">, receivedAtMs: number): { overflowed: boolean } { return this.record(kind, EMPTY_PAYLOAD, receivedAtMs); }
-  prepare(frameReceivedAtMs: number): AccBroadcastCaptureCursor { return { sequence: this.nextSequence, frameReceivedAtMs }; }
+  /** Datagrams that arrived while the frame waited to be processed belong to the next frame. */
+  prepare(frameReceivedAtMs: number): AccBroadcastCaptureCursor {
+    const latest = this.events.findLast((event) => event.receivedAtMs <= frameReceivedAtMs);
+    return { sequence: latest ? latest.sequence + 1 : this.events[0]?.sequence ?? this.nextSequence, frameReceivedAtMs };
+  }
   encode(cursor: AccBroadcastCaptureCursor): Buffer {
     const events = this.events.filter((event) => event.sequence < cursor.sequence);
-    return encodeAccBroadcastCaptureRecord({ frameReceivedAtMs: cursor.frameReceivedAtMs, events });
+    return encodeForFrame({ frameReceivedAtMs: cursor.frameReceivedAtMs, events });
   }
   encodeSessionContext(cursor: AccBroadcastCaptureCursor): readonly Buffer[] {
     if (cursor.sequence < this.acknowledgedSequence) throw new RangeError("ACCB context cursor precedes acknowledged evidence");
@@ -28,14 +40,14 @@ export class AccBroadcastCaptureBuffer {
     for (const event of events) {
       const eventBytes = 17 + event.payload.length;
       if (batch.length && bytes + eventBytes > ACC_BROADCAST_CAPTURE_MAX_PENDING_BYTES) {
-        records.push(encodeAccBroadcastCaptureRecord({ frameReceivedAtMs: cursor.frameReceivedAtMs, events: batch }));
+        records.push(encodeForFrame({ frameReceivedAtMs: cursor.frameReceivedAtMs, events: batch }));
         batch = [];
         bytes = 20;
       }
       batch.push(event);
       bytes += eventBytes;
     }
-    if (batch.length) records.push(encodeAccBroadcastCaptureRecord({ frameReceivedAtMs: cursor.frameReceivedAtMs, events: batch }));
+    if (batch.length) records.push(encodeForFrame({ frameReceivedAtMs: cursor.frameReceivedAtMs, events: batch }));
     return records;
   }
   acknowledge(cursor: AccBroadcastCaptureCursor, playerCarIndex?: number): void {

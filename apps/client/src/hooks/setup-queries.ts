@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { client } from "../lib/rpc";
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { errorFromResponse } from "../lib/rpc-error";
-import { queryKeys } from "./query-keys";
+import { errorFromResponse } from "@raceiq/client-platform/rpc/rpc-error";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import type { SetupContentSection } from "@raceiq/shared/racing/setups/content";
 
 export function useSetupFiles(gameId: "acc" | "ac-evo" | null) {

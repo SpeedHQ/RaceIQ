@@ -21,6 +21,7 @@
     "./games/host-ports": "./src/games/host-ports.ts",
     "./games/registry": "./src/games/registry.ts",
     "./games/shared/native-capture-rate-limiter": "./src/games/shared/native-capture-rate-limiter.ts",
+    "./games/shared/ordered-dispatcher": "./src/games/shared/ordered-dispatcher.ts",
     "./games/shared/pipeline": "./src/games/shared/pipeline.ts",
     "./games/shared/win-timer-resolution": "./src/games/shared/win-timer-resolution.ts",
     "./games/types": "./src/games/types.ts",

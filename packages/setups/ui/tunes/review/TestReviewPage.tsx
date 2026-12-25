@@ -1,6 +1,6 @@
 import { getGame } from "@raceiq/shared/games/registry"
 import { DEFAULT_EXPERIMENT_FOCUS } from "@raceiq/shared/racing/experiments/focus";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { TuneSetupChat } from "../TuneSetupChat";
 import { mergeExperimentLaps } from "../experiment-laps";
@@ -18,7 +18,9 @@ import { useSetupsHost } from "../../host";
  * where the explicit list scopes the view to just the current run.
  */
 export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { gameId: ExperimentGameId; experimentId: number; lapIds?: number[]; versionId?: number }) {
-  const { Button, m, useExperiment, useExperimentVersions, useLaps, useTelemetryStore } = useSetupsHost();
+  const { Button, m, useExperiment, useExperimentVersions, useLaps, useLineSpread, useTelemetryStore } = useSetupsHost();
+  const { view, tab = "consistency" } = useSearch({ strict: false }) as { view?: string; tab?: string };
+  const lineSpread = useLineSpread(view === "track" && tab === "consistency" ? experimentId : null);
   const navigate = useNavigate();
   const { data: session, isLoading: sessionLoading, isError: sessionMissing } = useExperiment(experimentId);
   const { data: allLaps = [] } = useLaps();
@@ -97,7 +99,7 @@ export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { ga
             trackName={session?.trackName ?? undefined}
             onBack={backToWorkspace}
             test={activeTest}
-            experimentId={experimentId}
+            lineSpread={lineSpread.data}
             onOpenLapContextChange={setLapReviewContext}
           />
         </div>

@@ -57,7 +57,20 @@ export function parseIRacingFuelCapacity(
     findScalar(lines, "DriverCarFuelMaxLtr"),
     Number.NaN,
   );
-  return Number.isFinite(capacity) && capacity > 0 ? capacity : undefined;
+  if (!Number.isFinite(capacity) || capacity <= 0) return undefined;
+  return capacity * parseMaxFuelFraction(findScalar(lines, "DriverCarMaxFuelPct"));
+}
+
+// iRacing writes this limit as a 0-1 fraction even when it adds a "%" suffix.
+function parseMaxFuelFraction(value: string | undefined): number {
+  const fraction = toNumber(value?.replace(/\s*%$/, ""), 1);
+  return fraction > 0 && fraction <= 1 ? fraction : 1;
+}
+
+function parseIncidentLimit(value: string | undefined): number | undefined {
+  const match = value?.match(/^(\d+)\s*x?$/i);
+  const limit = match ? Number(match[1]) : 0;
+  return limit > 0 ? limit : undefined;
 }
 
 function parseTrackLengthM(value: string | undefined): number {
@@ -324,14 +337,14 @@ function readYamlList(lines: readonly string[], section: string, list: string): 
  * so each array is re-indexed by CarIdx to align with the `CarIdx*` telemetry
  * arrays. Unoccupied indices hold "", false, and 0.
  */
-export type IRacingLiveSessionChannels = Readonly<Record<string, string | string[] | boolean[] | number[]>>;
+export type IRacingLiveSessionChannels = Readonly<Record<string, number | string | string[] | boolean[] | number[]>>;
 
 export function parseIRacingLiveSessionChannels(
   yaml: string,
   sessionNum: number,
-): Readonly<Record<string, string | string[] | boolean[] | number[]>> {
+): Readonly<Record<string, number | string | string[] | boolean[] | number[]>> {
   const lines = yaml.split(/\r?\n/);
-  const result: Record<string, string | string[] | boolean[] | number[]> = {};
+  const result: Record<string, number | string | string[] | boolean[] | number[]> = {};
   const drivers = readYamlList(lines, "DriverInfo", "Drivers")
     .map((entry) => ({ entry, carIdx: Number(entry.fields.CarIdx) }))
     .filter(({ entry, carIdx }) => entry.fields.CarIdx !== undefined && Number.isInteger(carIdx) && carIdx >= 0 && carIdx < 64);
@@ -348,6 +361,10 @@ export function parseIRacingLiveSessionChannels(
     result["SessionInfo.DriverInfo.Drivers[].UserName"] = names;
     result["SessionInfo.DriverInfo.Drivers[].CarIsPaceCar"] = paceCar;
     result["SessionInfo.DriverInfo.Drivers[].CarClassEstLapTime"] = classLap;
+  }
+  const incidentLimit = parseIncidentLimit(findScalar(sectionLines(lines, "WeekendInfo"), "IncidentLimit"));
+  if (incidentLimit !== undefined) {
+    result["SessionInfo.WeekendInfo.WeekendOptions.IncidentLimit"] = incidentLimit;
   }
   const session = readYamlList(lines, "SessionInfo", "Sessions").find(
     (entry) => Number(entry.fields.SessionNum) === sessionNum,

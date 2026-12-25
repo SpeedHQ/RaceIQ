@@ -1,9 +1,13 @@
-import { useSessionAnalyseHost } from "./host";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { type EvaluationReason, evaluationReasonLabel, selectEvaluationLaps } from "@raceiq/analysis-core/racing/laps/review-selection";
 import { MAX_ANALYSE_LAPS } from "../contracts/search";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { m } from "@raceiq/client-platform/messages";
+import { Badge } from "@raceiq/client-ui/badge";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 
 type Selection = { lapIds: number[]; primaryLapId: number };
 type SortMode = "lapNumber" | "lapTime" | `sector:${number}`;
@@ -34,7 +38,6 @@ function fastestFirst(laps: readonly LapMeta[]) {
 }
 
 export function SessionLapSelectionDialog({ open, onOpenChange, laps, selectedLapIds, primaryLapId, confirmLabel, onApply }: SessionLapSelectionDialogProps) {
-  const { m, Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } = useSessionAnalyseHost();
   const [draftIds, setDraftIds] = useState<number[]>([]);
   const [draftPrimary, setDraftPrimary] = useState(0);
   const [query, setQuery] = useState("");
@@ -111,7 +114,6 @@ function LapTable({ query, laps, draftIds, draftPrimary, onToggle, onPrimary }: 
   onToggle: (id: number, checked: boolean) => void;
   onPrimary: (id: number) => void;
 }) {
-  const { m } = useSessionAnalyseHost();
   const [sort, setSort] = useState<{ mode: SortMode; descending: boolean }>({ mode: "lapTime", descending: false });
   const reasons = useMemo(() => selectEvaluationLaps([...laps]).reasonById, [laps]);
   const sectorCount = Math.max(0, ...laps.map((lap) => lap.sectorTimes?.length ?? 0));
@@ -172,7 +174,6 @@ function LapRow({ lap, reason, selected, primary, locked, bestLapTime, bestSecto
   onToggle: (checked: boolean) => void;
   onPrimary: () => void;
 }) {
-  const { m, Badge, formatLapTime } = useSessionAnalyseHost();
   const checkboxId = useId();
   const paceClass = (time: number | undefined, best: number, fallback: string) => (time != null && time > 0 && time === best ? "text-(--lap-pace-best)" : fallback);
   return (

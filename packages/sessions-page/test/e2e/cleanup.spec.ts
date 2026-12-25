@@ -5,7 +5,9 @@ import { join } from "node:path";
 import type { SessionCleanupPreview, SessionCleanupResult } from "@raceiq/shared/racing/sessions/cleanup";
 import { runtime } from "@raceiq/e2e-support/config/runtime"
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors"
-import { cleanDisposable, importDisposableLap, lapsFor, sessionRows, sessionsFor, type DisposableImport } from "@raceiq/e2e-support/support/session-fixtures";
+import { cleanDisposable, importDisposableLap, lapsFor, sessionRows, sessionsFor, type DisposableImport, useSessionsListView } from "@raceiq/e2e-support/support/session-fixtures";
+
+test.beforeEach(({ context }) => useSessionsListView(context));
 
 function captureFiles(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -54,13 +56,13 @@ test("confirmed cleanup removes disposable capture while preserving session and 
     expect(lapsBefore.every((lap) => lap.telemetryAvailable)).toBe(true);
 
     await page.goto("/fm23/sessions?tab=mine", { waitUntil: "domcontentloaded" });
-    await page.getByPlaceholder("Search track, car, notes…").fill(disposable.note);
+    await page.getByPlaceholder("Search track, car or note").fill(disposable.note);
     const rows = sessionRows(page);
     await expect(rows).toHaveCount(sessionIds.length);
     for (const row of await rows.all()) await row.getByRole("checkbox").check();
 
     const previewResponse = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/storage/session-cleanup/preview");
-    await page.getByRole("button", { name: "Free space", exact: true }).click();
+    await page.getByRole("button", { name: "Free up space", exact: true }).click();
     const previewHttp = await previewResponse;
     expect(previewHttp.ok()).toBe(true);
     const preview = (await previewHttp.json()) as SessionCleanupPreview;
@@ -118,12 +120,12 @@ for (const favorite of ["session"] as const) {
       expect(update.ok()).toBe(true);
 
       await page.goto("/fm23/sessions?tab=mine", { waitUntil: "domcontentloaded" });
-      await page.getByPlaceholder("Search track, car, notes…").fill(disposable.note);
+      await page.getByPlaceholder("Search track, car or note").fill(disposable.note);
       const row = sessionRows(page);
       await expect(row).toHaveCount(1);
       await row.getByRole("checkbox").check();
       const previewResponse = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/storage/session-cleanup/preview");
-      await page.getByRole("button", { name: "Free space", exact: true }).click();
+      await page.getByRole("button", { name: "Free up space", exact: true }).click();
       const previewHttp = await previewResponse;
       expect(previewHttp.ok()).toBe(true);
       const preview = (await previewHttp.json()) as SessionCleanupPreview;
@@ -186,7 +188,7 @@ test("selected-session cleanup previews protection and waits for confirmation", 
   await page.goto("/fm23/sessions", { waitUntil: "domcontentloaded" });
   const first = sessionRows(page).first();
   await first.getByRole("checkbox").check();
-  await page.getByRole("button", { name: "Free space", exact: true }).click();
+  await page.getByRole("button", { name: "Free up space", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Free space", exact: true });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText("Removes .bin recording files to free disk space. Session and lap details remain, and favorite sessions and laps are protected.", { exact: true })).toBeVisible();
@@ -237,7 +239,7 @@ test("missing capture can be cleaned when no file bytes remain", async ({ page }
 
   await page.goto("/fm23/sessions", { waitUntil: "domcontentloaded" });
   await sessionRows(page).first().getByRole("checkbox").check();
-  await page.getByRole("button", { name: "Free space", exact: true }).click();
+  await page.getByRole("button", { name: "Free up space", exact: true }).click();
   const confirm = page.getByRole("dialog", { name: "Free space", exact: true }).getByRole("button", { name: "Remove raw telemetry", exact: true });
   await expect(confirm).toBeEnabled();
   await confirm.click();

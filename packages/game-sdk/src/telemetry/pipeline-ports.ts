@@ -50,6 +50,7 @@ export interface CapturedSession {
   sessionType?: string;
   versionIdentity?: TelemetryVersionIdentity;
   ownership?: SessionOwnership;
+  sourceEventId?: string | null;
 }
 
 export interface CapturedLap {
@@ -106,7 +107,10 @@ export interface DbAdapter {
     sessionType?: string,
     versionIdentity?: TelemetryVersionIdentity,
     ownership?: SessionOwnership,
+    sourceEventId?: string | null,
   ): Promise<number>;
+  /** Stores the game's event ID once; a stored value is never replaced. */
+  fillSessionSourceEventId?(sessionId: number, sourceEventId: string): Promise<void>;
   insertLap(
     sessionId: number,
     lapNumber: number,
@@ -179,6 +183,8 @@ export interface LiveTelemetryPublication {
 }
 
 export interface WsAdapter {
+  /** Show a frame ahead of its processing; it must not count as a processed packet. */
+  publishPreview?(projection: LiveProjection): void;
   /** Legacy packet capture hook retained for callers/tests. */
   broadcast(packet: TelemetryPacket, sectors?: LiveSectorData | null, pit?: LivePitData | null, liveIssues?: TuneIssue[], inputMarkers?: LiveInputMarkers | null): void;
   readonly wantsDevTelemetry?: boolean;
@@ -211,9 +217,15 @@ export class CapturingDbAdapter implements DbAdapter {
     return Promise.resolve();
   }
 
-  insertSession(carId: string, trackId: string, gameId: GameId, sessionType?: string, versionIdentity?: TelemetryVersionIdentity, ownership?: SessionOwnership): Promise<number> {
-    this.sessions.push({ carId, trackId, gameId, sessionType, versionIdentity, ownership });
+  insertSession(carId: string, trackId: string, gameId: GameId, sessionType?: string, versionIdentity?: TelemetryVersionIdentity, ownership?: SessionOwnership, sourceEventId?: string | null): Promise<number> {
+    this.sessions.push({ carId, trackId, gameId, sessionType, versionIdentity, ownership, sourceEventId });
     return Promise.resolve(++this._sessionId);
+  }
+
+  fillSessionSourceEventId(sessionId: number, sourceEventId: string): Promise<void> {
+    const session = this.sessions[sessionId - 1];
+    if (session) session.sourceEventId ??= sourceEventId;
+    return Promise.resolve();
   }
 
   insertLap(...args: InsertLapParams): Promise<number> {

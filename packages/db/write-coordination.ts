@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Effect, Layer, ManagedRuntime } from "effect";
-import type { Client, Transaction } from "@libsql/client/sqlite3";
+import type { Client, InArgs, InStatement, Transaction, TransactionMode } from "@libsql/client/sqlite3";
 import { randomUUID } from "node:crypto";
 import { createWorkerSqlClient, createWorkerSqlHost, type WorkerSqlOperation, type WorkerSqlRequest, type WorkerSqlResponse, type WorkerSqlSender } from "./worker-sql";
 
@@ -276,12 +276,25 @@ function requestWorkerSql(transport: WriteLeaseTransport, leaseId: string, opera
   return promise;
 }
 
-/** Only admitted worker write units can obtain a parent-owned SQL executor. */
-export function createDatabaseWorkerClient(): Client {
-  return createWorkerSqlClient(() => {
+/**
+ * Only admitted worker write units can obtain a parent-owned SQL executor. Outside one,
+ * plain SELECTs and read transactions run on the worker's own read connection, so reads never wait for the parent.
+ */
+export function createDatabaseWorkerClient(reader: Client | null): Client {
+  const leased = createWorkerSqlClient(() => {
     const sender = leaseContext.getStore()?.sql;
     if (!sender) throw new Error("Worker SQL requires an active remote database write lease");
     return sender;
+  });
+  return Object.assign(Object.create(leased) as Client, {
+    transaction(mode?: TransactionMode) {
+      return (reader && mode === "read" && !leaseContext.getStore()?.sql ? reader : leased).transaction(mode);
+    },
+    execute(statement: InStatement | string, args?: InArgs) {
+      const sql = typeof statement === "string" ? statement : statement.sql;
+      const target = reader && !leaseContext.getStore()?.sql && /^\s*select\b/i.test(sql) ? reader : leased;
+      return typeof statement === "string" && args !== undefined ? target.execute(statement, args) : target.execute(statement);
+    },
   });
 }
 

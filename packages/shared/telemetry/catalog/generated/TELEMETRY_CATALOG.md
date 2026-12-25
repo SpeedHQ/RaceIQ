@@ -7,18 +7,18 @@
 - Catalog version: `v7`
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator`
-- Generator source SHA-256: `8ef2ca85763c384585b70f25bf3de36c77eb5d7793ad6a4f8e0f4b80bf9b179b`
-- Content SHA-256: `89a991d5f6fc96b17f9a15ea9ccfdf0b150a6008cb0f491b2719866589bfb85d`
+- Generator source SHA-256: `cd47b530721afb605dd40a5aa37ec80596b5bdf85e62e9cde767a16d7fa40f9e`
+- Content SHA-256: `125d4ff3e59e24f2c9ab144515aac72463800b4014270f7dc50df298faae814b`
 
 ## Coverage
 
 | Simulator | Sources | Recorded | Packet | Extension | SDK | YAML | Setup |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | fm-2023 | 96 | 96 | 95 | 1 | 0 | 0 | 0 |
-| f1-2025 | 341 | 341 | 120 | 221 | 0 | 0 | 0 |
+| f1-2025 | 342 | 342 | 120 | 222 | 0 | 0 | 0 |
 | acc | 241 | 208 | 125 | 83 | 0 | 0 | 33 |
 | ac-evo | 312 | 280 | 128 | 152 | 0 | 0 | 32 |
-| iracing | 982 | 732 | 117 | 42 | 328 | 495 | 0 |
+| iracing | 983 | 733 | 117 | 43 | 328 | 495 | 0 |
 | lmu | 281 | 281 | 128 | 153 | 0 | 0 | 0 |
 | ams2 | 118 | 118 | 109 | 9 | 0 | 0 | 0 |
 | gt7 | 97 | 97 | 96 | 1 | 0 | 0 | 0 |
@@ -169,6 +169,7 @@
 | `diagnostics.vehicle-id` | Vehicle Id | number | dimensionless | count | scalar |  |  |  |
 | `diagnostics.vid-cap-active` | Vid Cap Active | boolean | dimensionless | boolean | scalar |  |  |  |
 | `diagnostics.vid-cap-enabled` | Vid Cap Enabled | boolean | dimensionless | boolean | scalar |  |  |  |
+| `diagnostics.weekend-link-identifier` | Weekend Link Identifier | number | dimensionless | count | scalar |  |  |  |
 | `electronics.abs-active` | ABS Active | boolean | dimensionless | boolean | scalar |  |  |  |
 | `electronics.abs-intervention` | ABS Intervention | number | dimensionless | count | scalar |  |  |  |
 | `electronics.abs-level` | ABS level | number | unit:level | level | scalar |  |  |  |
@@ -625,6 +626,7 @@
 | `session.session-type-ordinal` | Session Type Ordinal | enum | unit:enum | enum | scalar |  | domain: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 |  |
 | `session.session-uid` | Session UID | string | dimensionless | text | scalar |  |  |  |
 | `session.sim-mode` | Sim Mode | string | dimensionless | text | scalar |  |  |  |
+| `session.sub-session-id` | Sub Session Id | number | dimensionless | count | scalar |  |  |  |
 | `session.subsession-id` | Subsession ID | number | dimensionless | id | scalar |  |  |  |
 | `session.team-racing` | Team Racing | boolean | dimensionless | boolean | scalar |  |  |  |
 | `setup.aero.brake-duct` | Brake ducts | structured | unit:level | level | variable:0-2 | source-path:source-order | indices: source-path (variable:0-2, source-order); fields: value:number |  |

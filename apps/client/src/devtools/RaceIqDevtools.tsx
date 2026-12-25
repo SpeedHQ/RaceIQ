@@ -6,10 +6,10 @@ import { useEffect, useState, type ComponentProps } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import { DevStateContent } from "../components/DevStateViewer";
 import { TanStackStoreDevtoolsPanel, type StoreDescriptor } from "./TanStackStoreDevtoolsPanel";
-import { devTelemetryStore, type DevTelemetryState } from "../stores/dev-telemetry";
-import { gameStore, type GameState } from "../stores/game";
-import { telemetryStore, type TelemetryState } from "../stores/telemetry";
-import { uiStore, type UiState } from "../stores/ui";
+import { devTelemetryStore, type DevTelemetryState } from "@raceiq/client-platform/stores/dev-telemetry";
+import { gameStore, type GameState } from "@raceiq/client-platform/stores/game";
+import { telemetryStore, type TelemetryState } from "@raceiq/client-platform/stores/telemetry";
+import { uiStore, type UiState } from "@raceiq/client-platform/stores/ui";
 
 export type RaceIqRuntimeSnapshot = {
   capturedAtMs: number;

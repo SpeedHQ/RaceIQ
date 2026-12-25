@@ -267,8 +267,8 @@ interface CandidateObservation {
 
 /** Main-host live native observations only. Host receipt expiry is not a native source clock. */
 export class NativeBindingCandidateCache {
-  readonly sourceRevisionBuffer = new SharedArrayBuffer(Uint32Array.BYTES_PER_ELEMENT);
-  private readonly revision = new Uint32Array(this.sourceRevisionBuffer);
+  sourceRevisionBuffer = new SharedArrayBuffer(Uint32Array.BYTES_PER_ELEMENT);
+  private revision = new Uint32Array(this.sourceRevisionBuffer);
   private readonly listeners = new Set<(sourceRevision: number) => void>();
   private readonly notBeforeReceipts = new Map<GameId, number>();
   private observation: CandidateObservation | null = null;
@@ -282,8 +282,18 @@ export class NativeBindingCandidateCache {
     this.controlNow = controlNow;
   }
 
+  /** Count revisions in another thread's buffer, so its readers see changes made here. */
+  shareRevisionBuffer(buffer: SharedArrayBuffer): void {
+    this.sourceRevisionBuffer = buffer;
+    this.revision = new Uint32Array(buffer);
+  }
+
   private changed(): void {
-    const generation = (Atomics.add(this.revision, 0, 1) + 1) >>> 0;
+    this.announce((Atomics.add(this.revision, 0, 1) + 1) >>> 0);
+  }
+
+  /** Tell listeners about a revision that is already counted. */
+  announce(generation: number): void {
     for (const listener of this.listeners) {
       try { listener(generation); }
       catch (error) { console.warn("[NativeBindingCandidate] Control notification failed", error); }

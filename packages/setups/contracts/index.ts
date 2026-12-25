@@ -14,7 +14,7 @@ import type { AlignedLapSet } from "@raceiq/analysis-core/racing/laps/alignment/
 import type { LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
 import type { LineSpreadTrace } from "@raceiq/analysis-core/racing/laps/consistency-types";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
-import type { TrackInfo } from "@raceiq/tracks-catalogue/contracts";
+import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
 import type {
   CatalogTune,
   CreateExperimentInput,

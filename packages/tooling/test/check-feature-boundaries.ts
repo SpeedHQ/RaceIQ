@@ -16,14 +16,19 @@ function literal(value: unknown): string | undefined {
   return value.type === "StringLiteral" && typeof value.value === "string" ? value.value : undefined;
 }
 
-function imports(source: string, file: string): string[] {
+interface Import { specifier: string; typeOnly: boolean }
+
+function imports(source: string, file: string): Import[] {
   let ast;
   try {
     ast = parse(source, { sourceType: "unambiguous", plugins: file.endsWith(".tsx") || file.endsWith(".jsx") ? ["typescript", "jsx"] : ["typescript"], sourceFilename: file });
   } catch (error) {
     throw new Error(`${file}: ${error instanceof Error ? error.message : String(error)}`);
   }
-  const result = new Set<string>();
+  const result = new Map<string, boolean>();
+  const add = (specifier: string, typeOnly: boolean): void => {
+    result.set(specifier, typeOnly && result.get(specifier) !== false);
+  };
   const visit = (value: unknown): void => {
     if (Array.isArray(value)) {
       for (const item of value) visit(item);
@@ -32,10 +37,10 @@ function imports(source: string, file: string): string[] {
     if (!node(value)) return;
     if (["ImportDeclaration", "ExportNamedDeclaration", "ExportAllDeclaration"].includes(value.type)) {
       const specifier = literal(value.source);
-      if (specifier) result.add(specifier);
+      if (specifier) add(specifier, value.importKind === "type" || value.exportKind === "type");
     } else if (value.type === "ImportExpression" || value.type === "TSImportType") {
       const specifier = literal(value.source ?? value.argument);
-      if (specifier) result.add(specifier);
+      if (specifier) add(specifier, value.type === "TSImportType");
     } else if (value.type === "CallExpression" && node(value.callee)) {
       const callee = value.callee;
       const requireCall = callee.type === "Identifier" && callee.name === "require";
@@ -43,7 +48,7 @@ function imports(source: string, file: string): string[] {
       if (requireCall || moduleRequire || callee.type === "Import") {
         const args = value.arguments;
         const specifier = Array.isArray(args) ? literal(args[0]) : undefined;
-        if (specifier) result.add(specifier);
+        if (specifier) add(specifier, false);
       }
     }
     for (const [key, child] of Object.entries(value)) {
@@ -51,7 +56,7 @@ function imports(source: string, file: string): string[] {
     }
   };
   visit(ast.program);
-  return [...result];
+  return [...result].map(([specifier, typeOnly]) => ({ specifier, typeOnly }));
 }
 
 function resolveSource(specifier: string, importer: string): string | undefined {
@@ -101,11 +106,13 @@ export function checkFeatureBoundaries(root: string, feature: string): string[] 
       if (visited.has(canonical) || canonical.split(sep).includes("node_modules")) return;
       visited.add(canonical);
       const browser = area !== "server";
-      for (const specifier of imports(readFileSync(canonical, "utf8"), canonical)) {
+      for (const { specifier, typeOnly } of imports(readFileSync(canonical, "utf8"), canonical)) {
         if (specifier.startsWith("@/") || specifier === "client" || specifier.startsWith("client/")) {
           errors.push(`${display(canonical)}: reverse client dependency ${specifier}`);
           continue;
         }
+        // Request types erase at build time, so a feature's API client may name its own routes and Hono's types.
+        if (typeOnly && (specifier === "hono" || (specifier === "../server" && /^packages\/[^/]+\/ui\/rpc\.ts$/.test(display(canonical))))) continue;
         if (browser && (serverModules.test(specifier) || (specifier === "hono" || specifier.startsWith("@hono/")))) {
           errors.push(`${display(canonical)}: browser ${area} imports server module ${specifier}`);
           continue;

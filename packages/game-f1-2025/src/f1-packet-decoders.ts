@@ -9,6 +9,7 @@ export interface F1MotionData extends F1MotionCarData {
   pitch: number; roll: number; allCars: F1MotionCarData[];
 }
 export interface F1SessionData {
+  weekendLinkIdentifier?: number;
   trackId: number; weather: number; trackTemp: number; airTemp: number;
   sessionType: number; totalLaps: number; rainPercentage: number;
   safetyCarStatus: number; trackLength: number; pitSpeedLimit: number;
@@ -155,7 +156,7 @@ export function decodeF1Session(data: Buffer): F1SessionData | null {
     });
   }
   const rainPercentage = available > 0 ? weatherForecastSamples[0]!.rainPercentage : 0;
-  return { weatherForecastSamples, weather: data.readUInt8(0), trackTemp: data.readInt8(1), airTemp: data.readInt8(2), totalLaps: data.readUInt8(3), trackLength: data.readUInt16LE(4), sessionType: data.readUInt8(6), trackId: data.readInt8(7), formula: data.readUInt8(8), gamePaused: data.length >= 16 ? data.readUInt8(14) : null, isSpectating: data.length >= 16 ? data.readUInt8(15) : null, sessionTimeLeft: data.length >= 11 ? data.readUInt16LE(9) : 0, pitSpeedLimit: data.length >= 14 ? data.readUInt8(13) : 0, safetyCarStatus: data.length >= 125 ? data.readUInt8(124) : 0, rainPercentage, sector2LapDistanceStart: 0, sector3LapDistanceStart: 0, pitStopWindowIdealLap: data.length >= 654 ? data.readUInt8(653) : 0, pitStopWindowLatestLap: data.length >= 655 ? data.readUInt8(654) : 0 };
+  return { weatherForecastSamples, weather: data.readUInt8(0), trackTemp: data.readInt8(1), airTemp: data.readInt8(2), totalLaps: data.readUInt8(3), trackLength: data.readUInt16LE(4), sessionType: data.readUInt8(6), weekendLinkIdentifier: data.length >= 649 ? data.readUInt32LE(645) : 0, trackId: data.readInt8(7), formula: data.readUInt8(8), gamePaused: data.length >= 16 ? data.readUInt8(14) : null, isSpectating: data.length >= 16 ? data.readUInt8(15) : null, sessionTimeLeft: data.length >= 11 ? data.readUInt16LE(9) : 0, pitSpeedLimit: data.length >= 14 ? data.readUInt8(13) : 0, safetyCarStatus: data.length >= 125 ? data.readUInt8(124) : 0, rainPercentage, sector2LapDistanceStart: 0, sector3LapDistanceStart: 0, pitStopWindowIdealLap: data.length >= 654 ? data.readUInt8(653) : 0, pitStopWindowLatestLap: data.length >= 655 ? data.readUInt8(654) : 0 };
 }
 // Offsets (bytes after the 29-byte header) from EA's official "Data Output from F1 25" UDP
 // specification (v3): https://forums.ea.com/t5/s/tghpe58374/attachments/tghpe58374/f1-games-game-info-hub-en/61/4/Data%20Output%20from%20F1%2025%20v3.pdf

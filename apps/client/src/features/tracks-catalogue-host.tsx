@@ -1,45 +1,46 @@
 import type { ComponentProps, ReactNode } from "react";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { TracksCatalogueProvider } from "@raceiq/tracks-catalogue/ui";
-import type { TracksCatalogueHost, TracksCatalogueOperations, CatalogueNavigate, TrackOutline, SectorBounds, SourcedTrackSectors, F125TrackCounts, AccSetupCounts, TrackLap, TrackBoundaries, TimeAttackRoutesResponse, TimeAttackRouteResponse, RoadChartIndex } from "@raceiq/tracks-catalogue/contracts";
+import type { TracksCatalogueHost, TracksCatalogueOperations, CatalogueNavigate, TrackOutline, SectorBounds, SourcedTrackSectors, TrackLap, TimeAttackRoutesResponse, TimeAttackRouteResponse, RoadChartIndex } from "@raceiq/tracks-catalogue/contracts";
+import type { TrackBoundaries } from "@raceiq/shared/racing/tracks/track-info";
 import type { ResolvedTrackGuide } from "@raceiq/shared/racing/tracks/guide/types";
-import { AppInput } from "@/components/ui/AppInput";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { SortableTableHead } from "@/components/ui/sortable-table-head";
-import { InfoTooltip } from "@/components/ui/InfoTooltip";
-import { ConsistencyCard } from "@/components/home/DashboardInsights";
-import { SearchSelect } from "@/components/ui/SearchSelect";
-import { SearchMultiSelect } from "@/components/ui/SearchMultiSelect";
+import { AppInput } from "@raceiq/client-ui/AppInput";
+import { Button } from "@raceiq/client-ui/button";
+import { Card } from "@raceiq/client-ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
+import { SortableTableHead } from "@raceiq/client-ui/sortable-table-head";
+import { InfoTooltip } from "@raceiq/client-ui/InfoTooltip";
+import { ConsistencyCard } from "@/components/ConsistencyCard";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { SearchMultiSelect } from "@raceiq/client-ui/SearchMultiSelect";
 import { SetupSettingsPanel } from "@raceiq/setups/ui";
 import { AccTrackGuide, AccTrackSetups } from "@/components/acc/AccTrackSetups";
 import { TyreCompoundIcon } from "@/components/TyreCompoundIcon";
-import { ToggleGroup03 } from "@/components/shadcn-studio/toggle-group/toggle-group-03";
+import { ToggleGroup03 } from "@raceiq/client-ui/toggle-group-03";
 import { F125TrackGuide } from "@/components/f1/f125/TrackGuide";
 import { F125SetupsWithGuide } from "@/components/f1/f125/TrackSetups";
 import { F125Leaderboard } from "@/components/f1/F125Leaderboard";
 import { OnlineCommunityLaps } from "@raceiq/online/ui"
 import { ProcessingStatus } from "@/components/ProcessingStatus";
-import { useTracks, useResolveNames } from "@/hooks/catalog-queries";
-import { useCatalogTunes, useUserTunes, useLaptimes } from "@/hooks/tunes";
-import { useBulkDeleteLaps } from "@/hooks/laps";
-import { useUnits } from "@/hooks/useUnits";
-import { queryKeys } from "@/hooks/query-keys";
-import { useGameId, getGameRoute } from "@/stores/game";
+import { useCatalogTunes, useUserTunes, useLaptimes } from "@raceiq/client-platform/hooks/tunes";
+import { useTracks, useResolveNames } from "@raceiq/client-platform/hooks/catalog-queries";
+import { useBulkDeleteLaps } from "@raceiq/client-platform/hooks/laps";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
+import { useGameId, getGameRoute } from "@raceiq/client-platform/stores/game";
 import { countryName } from "@/lib/country-names";
-import { trackRoutePath, tracksIndexPath } from "@/lib/track-routes";
+import { trackRoutePath, tracksIndexPath } from "@raceiq/client-platform/routes/track-routes";
 import { tuneMatchesTrack, tracksMatch } from "@/lib/track-match";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
-import { formatLapTime } from "@/lib/format";
-import { storedLapsSectorCount } from "@/lib/lap-sectors";
-import { drawTrack } from "@/lib/canvas/draw-track";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { storedLapsSectorCount } from "@raceiq/client-platform/format/lap-sectors";
+import { drawTrack } from "@raceiq/client-platform/canvas/draw-track";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 import { SECTOR_COLOR_VARS, TRACK_CORNER_COLOR_VARS, TRACK_STRAIGHT_COLOR_VARS, VISUALIZATION_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import { isDevelopment } from "@/lib/env";
-import { m } from "@/paraglide/messages";
-import { getLocale } from "@/paraglide/runtime";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
 import { client } from "@/lib/rpc";
 import { FreeRoamRouteScene as FreeRoamRouteSceneView } from "@raceiq/lap-replay/ui";
 
@@ -51,8 +52,6 @@ interface GameInstallRpc {
 }
 
 const operations: TracksCatalogueOperations = {
-  f125Tracks: () => client.api["f1-25"].tracks.$get().then((r) => r.json() as unknown as F125TrackCounts[]),
-  accSetupCounts: () => client.api.acc["setup-counts"].$get().then((r) => r.json() as Promise<AccSetupCounts>),
   outline: (id, gameId) => client.api["track-outline"][":trackId"]
     .$get({ param: { trackId: encodeURIComponent(id) }, query: { gameId: gameId ?? undefined } })
     .then((r) => r.json() as unknown as TrackOutline),

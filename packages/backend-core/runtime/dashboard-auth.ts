@@ -189,7 +189,7 @@ export class DashboardAuth {
     const row = await this.read();
     await this.refreshDiscordOwner();
     const session = await this.session(request, this.readDatabase, row);
-    const method = this.envPassword ? "password" : this.discordMode ? "discord" : row.mode === "enabled" ? "password" : row.mode === "disabled" ? "none" : null;
+    const method: "password" | "discord" | "none" | null = this.envPassword ? "password" : this.discordMode ? "discord" : row.mode === "enabled" ? "password" : row.mode === "disabled" ? "none" : null;
     const pending = row.mode === "pending" && !this.envPassword && !this.discordMode;
     const protectedAccess = !!this.envPassword || this.discordMode || row.mode === "enabled";
     return { pending, method, protected: protectedAccess, authenticated: !pending && (!protectedAccess || !!session), csrf: session?.csrf ?? null, upgrade: !!row.upgrade, overrides: this.overrides };

@@ -1,4 +1,4 @@
-import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
+import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { OnlineChoiceStep, OnlineStep, useRaceIqOnline } from "@raceiq/online/ui";
 import { useIsMutating } from "@tanstack/react-query";
 import type { ComponentType } from "react";

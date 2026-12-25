@@ -1,0 +1,63 @@
+{
+  "id": "nurburgring-s",
+  "locale": "en",
+  "character": "Short Grand Prix variant that keeps the Mercedes Arena but cuts from the Schumacher S directly to the final corner.",
+  "sources": "https://cornerlab.ca/track/nurburgringgp/sprintstrecke/ ; https://coachdaveacademy.com/tutorials/nurburgring-grand-prix-circuit-track-guide/",
+  "notes": "No coaching source covers the short link road itself, so it is not described.",
+  "corners": [
+    {
+      "key": "castrol-s",
+      "name": "Castrol-S",
+      "type": "slow downhill right-hand hairpin",
+      "technique": "Brake in a straight line, delay turn-in and take a late apex",
+      "trap": "Misjudging the descent and running wide"
+    },
+    {
+      "key": "mercedes-arena",
+      "name": "Mercedes Arena",
+      "type": "slow multi-corner complex",
+      "technique": "Take an early first apex, short-shift and focus on throttle control at the exit",
+      "trap": "Losing flow through the off-camber middle part"
+    },
+    {
+      "key": "valvoline-kurve",
+      "name": "Valvoline-Kurve",
+      "type": "downhill left sweep into a tighter right",
+      "technique": "Brake early, trail in and be on throttle by the apex",
+      "trap": "Riding the kerb unsettles the car for the right that follows"
+    },
+    {
+      "key": "ford-kurve",
+      "name": "Ford-Kurve",
+      "type": "right with a helpful compression",
+      "technique": "Get on the power early and use the compression to launch onto the exit kerb",
+      "trap": "An early apex tightens the exit and causes understeer"
+    },
+    {
+      "key": "dunlop-kehre",
+      "name": "Dunlop-Kehre",
+      "type": "downhill right-hand hairpin",
+      "technique": "Stay left, trail the brakes to the apex and add throttle progressively",
+      "trap": "There is no obvious braking reference, so it is easy to misjudge"
+    },
+    {
+      "key": "schumacher-s",
+      "name": "Michael-Schumacher-S",
+      "type": "fast uphill left-right chicane",
+      "technique": "Lift, brush the left apex and use the right kerb",
+      "trap": "Climbing the apex kerb unsettles the car"
+    },
+    {
+      "key": "coca-cola-kurve",
+      "name": "Coca-Cola-Kurve",
+      "type": "slow final right, reached from the short link",
+      "technique": "Downshift late, hold an inside line and apply throttle smoothly",
+      "trap": "Downshifting too early upsets the rear"
+    }
+  ],
+  "priorityCorners": [
+    "castrol-s",
+    "dunlop-kehre",
+    "coca-cola-kurve"
+  ]
+}

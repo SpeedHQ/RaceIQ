@@ -1,4 +1,4 @@
-/** Paraglide messages used by the settings feature, supplied by the host. Signatures mirror `apps/client/src/paraglide/messages`. */
+/** Paraglide messages used by the settings feature, supplied by the host. Signatures mirror `packages/client-platform/src/paraglide/messages`. */
 export type ZeroArgMessageKey =
   | "about_latest_release"
   | "about_unknown"

@@ -1,9 +1,9 @@
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
 import {
-  battleAheadHandler, lapPaceNeighbourHandler, gapTrendHandler, multiclassTraffic, opponentLaps, proximityNativeSide, type GateContext, type OkFrame,
+  battleAheadHandler, lapDistanceMulticlassTraffic, lapPaceNeighbourHandler, gapTrendHandler, opponentLaps, proximityNativeSide, type GateContext, type OkFrame,
 } from "../../detectors/opponents";
 import { isCautionStatus } from "../../status";
-import { notBuilt, noData, supported, type AreaCallouts } from "../../types";
+import { notBuilt, supported, type AreaCallouts } from "../../types";
 
 const GAP_EVIDENCE: readonly TelemetryVariableId[] = ["timing.competitor.relative-gap"];
 
@@ -21,6 +21,10 @@ const TIMING_IDS = {
   readiness: ["motion.speed"],
 } as const;
 
+const trafficOpen = (frame: OkFrame<"session.session-state" | "race.on-pit-road" | "race.is-race-on">, context: GateContext): boolean =>
+  !context.spectating && !context.caution && frame.ok("session.session-state") === IRACING_RACING_STATE &&
+  frame.ok("race.on-pit-road") === false && frame.ok("race.is-race-on") === true;
+
 const NO_POSITIONS = notBuilt("detector-not-implemented", "gap trends are never fed: iracing publishes no opponent positions");
 
 export const iracingOpponents: AreaCallouts<"iracing", "opponents"> = {
@@ -32,7 +36,7 @@ export const iracingOpponents: AreaCallouts<"iracing", "opponents"> = {
   "heavy-traffic-ahead": NO_POSITIONS,
   "risky-driver-near": NO_POSITIONS,
   "opponent-lap-completed": supported(opponentLaps),
-  "multiclass-traffic": noData(multiclassTraffic),
+  "multiclass-traffic": supported(lapDistanceMulticlassTraffic(trafficOpen)),
   "driver-changed": notBuilt("no-game-branch", "driver swaps are only read for ACC"),
   "proximity-spotter": supported(proximityNativeSide),
 };

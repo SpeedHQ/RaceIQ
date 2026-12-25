@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { FourWheels } from "@raceiq/shared/racing/live/strategy";
-import type { WetnessBucket } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import type { WetnessBucket } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import {
   fitPaceCells,
   fitPitTimeModel,

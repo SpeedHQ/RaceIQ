@@ -223,7 +223,11 @@
             "race.pit-service.optional-repair-time-remaining"
           ],
           "readiness": [],
-          "optional": [],
+          "optional": [
+            "engine.voltage",
+            "race.is-race-on",
+            "race.on-pit-road"
+          ],
           "variants": {
             "damage-reported": {
               "status": "supported"
@@ -471,12 +475,13 @@
         "iracing": {
           "status": "supported",
           "source": "frame",
-          "method": "white flag bit rises in a race",
+          "method": "own line crossing under the white session flag in a race",
           "requires": [],
           "readiness": [
             "session.session-state"
           ],
           "optional": [
+            "race.race-position",
             "session.session-flags",
             "session.session-type",
             "timing.lap-number"
@@ -697,9 +702,39 @@
           }
         },
         "iracing": {
-          "status": "not-built",
-          "reasonCode": "no-game-branch",
-          "why": "no timed-finish fuel projection for this game"
+          "status": "supported",
+          "source": "frame",
+          "method": "fuel volume ÷ fuel per lap against the lap limit, or the timed finish including the white-flag lap",
+          "requires": [
+            "fuel.fuel-per-lap",
+            "fuel.remaining-volume",
+            "race.is-race-on",
+            "session.session-flags",
+            "session.session-state",
+            "session.session-type",
+            "timing.lap-fraction",
+            "timing.lap-number",
+            "timing.session-time-remain"
+          ],
+          "readiness": [],
+          "optional": [
+            "identity.player-car-index",
+            "race.competitor.car-index",
+            "race.competitor.position",
+            "race.race-position",
+            "timing.competitor.lap-fraction",
+            "timing.competitor.last-lap-time",
+            "timing.last-lap",
+            "timing.total-laps"
+          ],
+          "variants": {
+            "fuel-save-required": {
+              "status": "supported"
+            },
+            "fuel-to-finish": {
+              "status": "supported"
+            }
+          }
         },
         "lmu": {
           "status": "not-built",
@@ -1514,6 +1549,67 @@
       }
     },
     {
+      "id": "incident-limit",
+      "description": "Warns when you are close to the incident limit.",
+      "family": "Penalties",
+      "group": "race-control",
+      "games": {
+        "fm-2023": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "fm-2023 has no incident-limit callout"
+        },
+        "f1-2025": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "f1-2025 has no incident-limit callout"
+        },
+        "acc": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "acc has no incident-limit callout"
+        },
+        "ac-evo": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "ac-evo has no incident-limit callout"
+        },
+        "iracing": {
+          "status": "supported",
+          "source": "frame",
+          "method": "incident count nears the session limit",
+          "requires": [
+            "race.player-incident-count",
+            "session.configuration.incident-limit"
+          ],
+          "readiness": [],
+          "optional": [
+            "race.team-incident-count"
+          ],
+          "variants": {
+            "incident-limit-near": {
+              "status": "supported"
+            }
+          }
+        },
+        "lmu": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "lmu has no incident-limit callout"
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "ams2 has no incident-limit callout"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "gt7 has no callout branches"
+        }
+      }
+    },
+    {
       "id": "lap-count",
       "description": "Calls the lap count each time a lap is completed.",
       "family": "LapCounter",
@@ -1851,7 +1947,7 @@
     },
     {
       "id": "multiclass-traffic",
-      "description": "Warns when a car from a different class closes within 25 m; in LMU, a faster class behind is called from three seconds away.",
+      "description": "Warns when a car from a different class closes within 25 m; in LMU, a faster class behind is called from three seconds away. In iRacing, the warning goes by distance around the lap.",
       "family": "MulticlassWarnings",
       "group": "opponents",
       "games": {
@@ -1909,15 +2005,30 @@
           ]
         },
         "iracing": {
-          "status": "no-data",
-          "method": "different-class car closes within 25 m",
-          "missing": [
-            "motion.competitor.position-x",
-            "motion.competitor.position-z",
-            "motion.position-x",
-            "motion.position-z",
-            "race.competitor.connected"
-          ]
+          "status": "supported",
+          "source": "frame",
+          "method": "faster-class car behind or slower-class car ahead closes within 15 seconds of class pace difference, by lap distance",
+          "requires": [
+            "identity.player-car-index",
+            "race.competitor.car-class-id",
+            "race.competitor.car-index",
+            "race.competitor.pit-status",
+            "race.competitor.track-location",
+            "race.is-race-on",
+            "race.on-pit-road",
+            "session.session-state",
+            "timing.competitor.best-lap-time",
+            "timing.competitor.lap-fraction",
+            "timing.lap-fraction",
+            "timing.track-length"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "multiclass-traffic": {
+              "status": "supported"
+            }
+          }
         },
         "lmu": {
           "status": "supported",
@@ -2052,6 +2163,70 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "GT7 has no Race Engineer trigger branch"
+        }
+      }
+    },
+    {
+      "id": "pace-lineup",
+      "description": "Tells you which row and lane to line up in behind the pace car.",
+      "family": "FrozenOrderMonitor",
+      "group": "race-control",
+      "games": {
+        "fm-2023": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "fm-2023 has no pace-lineup callout"
+        },
+        "f1-2025": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "f1-2025 has no pace-lineup callout"
+        },
+        "acc": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "acc has no pace-lineup callout"
+        },
+        "ac-evo": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "ac-evo has no pace-lineup callout"
+        },
+        "iracing": {
+          "status": "supported",
+          "source": "frame",
+          "method": "assigned pace row holds for two seconds",
+          "requires": [
+            "identity.player-car-index",
+            "race.competitor.pace-line",
+            "race.competitor.pace-row",
+            "session.session-state",
+            "session.session-type"
+          ],
+          "readiness": [],
+          "optional": [
+            "session.session-flags"
+          ],
+          "variants": {
+            "pace-lineup": {
+              "status": "supported"
+            }
+          }
+        },
+        "lmu": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "lmu has no pace-lineup callout"
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "ams2 has no pace-lineup callout"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "gt7 has no callout branches"
         }
       }
     },
@@ -2308,11 +2483,24 @@
           }
         },
         "iracing": {
-          "status": "no-data",
-          "method": "pit status transitions",
-          "missing": [
-            "race.pit-status"
-          ]
+          "status": "supported",
+          "source": "frame",
+          "method": "pit road transitions",
+          "requires": [
+            "race.on-pit-road"
+          ],
+          "readiness": [],
+          "optional": [
+            "race.is-race-on"
+          ],
+          "variants": {
+            "pit-entry": {
+              "status": "supported"
+            },
+            "pit-exit": {
+              "status": "supported"
+            }
+          }
         },
         "lmu": {
           "status": "not-built",
@@ -2418,11 +2606,9 @@
         "iracing": {
           "status": "supported",
           "source": "frame",
-          "method": "position change when every competitor shares the player's class",
+          "method": "class position change with a known previous position",
           "requires": [
-            "identity.player-car-class-id",
-            "race.competitor.car-class-id",
-            "race.race-position"
+            "race.player-class-position"
           ],
           "readiness": [],
           "optional": [
@@ -2765,9 +2951,36 @@
           }
         },
         "iracing": {
-          "status": "not-built",
-          "reasonCode": "no-game-branch",
-          "why": "no timed-finish fuel projection for this game"
+          "status": "supported",
+          "source": "frame",
+          "method": "fuel volume ÷ fuel per lap final push window, including the white-flag lap",
+          "requires": [
+            "fuel.fuel-per-lap",
+            "fuel.remaining-volume",
+            "race.is-race-on",
+            "session.session-flags",
+            "session.session-state",
+            "session.session-type",
+            "timing.lap-fraction",
+            "timing.lap-number",
+            "timing.session-time-remain"
+          ],
+          "readiness": [],
+          "optional": [
+            "identity.player-car-index",
+            "race.competitor.car-index",
+            "race.competitor.position",
+            "race.race-position",
+            "timing.competitor.lap-fraction",
+            "timing.competitor.last-lap-time",
+            "timing.last-lap",
+            "timing.total-laps"
+          ],
+          "variants": {
+            "push-now": {
+              "status": "supported"
+            }
+          }
         },
         "lmu": {
           "status": "not-built",
@@ -2855,8 +3068,9 @@
         "iracing": {
           "status": "supported",
           "source": "frame",
-          "method": "checkered session flag bit plus the player's own line crossing",
+          "method": "checkered session flag bit plus the player's own line crossing, with class position",
           "requires": [
+            "race.player-class-position",
             "race.race-position",
             "session.session-flags",
             "session.session-type",
@@ -3097,9 +3311,24 @@
           }
         },
         "iracing": {
-          "status": "not-built",
-          "reasonCode": "no-game-branch",
-          "why": "no race clock branch for iRacing"
+          "status": "supported",
+          "source": "frame",
+          "method": "session clock crosses a time milestone in a running race with a time limit and no lap limit",
+          "requires": [
+            "race.is-race-on",
+            "session.session-state",
+            "session.session-type",
+            "timing.session-time-remain"
+          ],
+          "readiness": [],
+          "optional": [
+            "timing.total-laps"
+          ],
+          "variants": {
+            "race-time-remaining": {
+              "status": "supported"
+            }
+          }
         },
         "lmu": {
           "status": "not-built",
@@ -3169,11 +3398,19 @@
           ]
         },
         "iracing": {
-          "status": "no-data",
-          "method": "rain intensity bucket",
-          "missing": [
-            "weather.rain-intensity"
-          ]
+          "status": "supported",
+          "source": "frame",
+          "method": "rain percentage bucket with separate enter and leave thresholds",
+          "requires": [
+            "weather.rain-percent"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "rain-changed": {
+              "status": "supported"
+            }
+          }
         },
         "lmu": {
           "status": "supported",

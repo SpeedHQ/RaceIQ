@@ -93,7 +93,7 @@ export const iracingServerAdapter: ServerGameAdapter = {
     return [
       `iRacing car: ${first.carName} (${first.carClassName})`,
       `Track: ${first.trackName} (${first.trackLengthM.toFixed(0)} m)`,
-      `Incidents at lap end: ${last.incidents}`,
+      `Incidents at lap end: ${last.incidents ?? "unavailable"}`,
       `Pit road at lap end: ${last.onPitRoad ? "yes" : "no"}`,
     ].join("\n");
   },

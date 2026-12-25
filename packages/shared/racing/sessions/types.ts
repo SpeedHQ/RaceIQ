@@ -8,6 +8,9 @@ import type { TelemetryVersionIdentity } from "../../telemetry/version";
 import type { DriverAttributionStint, LapDriverAttribution } from "../../driver-attribution";
 export type SessionOwnership = "mine" | "others";
 
+/** The driver's correction to automatic event grouping: begin a new event here, or join the previous one. */
+export type SessionEventBoundary = "start" | "join";
+
 export type ProcessingStage = "capture" | "opponent-index";
 
 export type OpponentIndexState =
@@ -155,6 +158,9 @@ export interface SessionMeta extends Partial<TelemetryVersionIdentity> {
   captureSplit?: SessionCaptureSplitStatus;
   /** An AC EVO free-roam visit: its laps are independent route runs, not laps of one session. */
   freeRoam?: boolean;
+  /** The game's own ID for the race weekend or server event; null when the game reports none. */
+  sourceEventId?: string | null;
+  eventBoundary?: SessionEventBoundary | null;
   gameId?: GameId;
 }
 export type SessionCaptureSplitPhase =

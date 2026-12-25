@@ -12,9 +12,16 @@
  * Only ever one session is active at a time (single user, one workspace open).
  */
 let activeExperimentId: number | null = null;
+const listeners = new Set<(id: number | null) => void>();
 
 export function setActiveExperiment(id: number | null): void {
   activeExperimentId = id;
+  for (const listener of listeners) listener(id);
+}
+
+export function subscribeActiveExperiment(listener: (id: number | null) => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
 }
 
 export function getActiveExperiment(): number | null {

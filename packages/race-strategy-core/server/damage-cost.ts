@@ -1,7 +1,7 @@
 import { isPaceLap, type LapClassification } from "@raceiq/shared/racing/lap-classification";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { DamageState } from "../contracts/race-time-strategy";
+import type { DamageState } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
 export type DamageChannels = Record<string, number>;
 

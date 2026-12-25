@@ -746,6 +746,7 @@ export class F1StateAccumulator {
       airTemperature: sess?.airTemp ?? 0,
       rainPercentage: sess?.rainPercentage ?? 0,
       sessionType: F1_SESSION_TYPES[sess?.sessionType ?? 0] ?? "unknown",
+      weekendLinkIdentifier: sess?.weekendLinkIdentifier,
       totalLaps: sess?.totalLaps ?? 0,
       currentSector: ld.sector,
       sector1Time: ld.sector1Time,

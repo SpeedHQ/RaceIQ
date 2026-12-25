@@ -7,15 +7,15 @@ import { CloudLapImportRequestFailure, DriverSummaryBuilding, RaceIqOnlineProvid
 import { client } from "@/lib/rpc";
 import { m } from "../paraglide/messages";
 import { getLocale } from "../paraglide/runtime";
-import { routePrefixForGameId } from "../lib/game-routes";
-import { uiStore } from "../stores/ui";
-import { queryKeys } from "../hooks/query-keys";
-import { dashboardQueryKeys } from "../hooks/dashboard";
-import { Avatar, AvatarFallback, AvatarImage } from "../components/ui/avatar";
-import { Button } from "../components/ui/button";
-import { Switch } from "../components/ui/switch";
-import { Input } from "../components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
+import { routePrefixForGameId } from "@raceiq/client-platform/routes/game-routes";
+import { uiStore } from "@raceiq/client-platform/stores/ui";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
+import { dashboardQueryKeys } from "@raceiq/client-platform/hooks/dashboard";
+import { Avatar, AvatarFallback, AvatarImage } from "@raceiq/client-ui/avatar";
+import { Button } from "@raceiq/client-ui/button";
+import { Switch } from "@raceiq/client-ui/switch";
+import { Input } from "@raceiq/client-ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
 
 function call<T>(request: Promise<Pick<Response, "status" | "json">>, validate: (value: unknown) => value is T, expected: readonly number[]): Promise<T> {
   return request.then((response) => receiveOnlineResponse(response, validate, expected), () => { throw new OnlineTransportFailure("backend_unreachable"); });

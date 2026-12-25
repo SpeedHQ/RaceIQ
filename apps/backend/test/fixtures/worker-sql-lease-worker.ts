@@ -11,7 +11,7 @@ const disconnect = configureDatabaseWriteWorkerTransport({
   subscribe(listener) { leaseListeners.add(listener); return () => { leaseListeners.delete(listener); }; },
 });
 const { promise: releasePromise, resolve: releaseOuterWrite } = Promise.withResolvers<void>();
-const worker = createDatabaseWorkerClient();
+const worker = createDatabaseWorkerClient(null);
 const db = drizzle(worker);
 
 parentPort.on("message", (message: WriteLeaseResponse | { type: "test-release" }) => {

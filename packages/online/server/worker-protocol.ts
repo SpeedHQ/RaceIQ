@@ -35,9 +35,9 @@ export interface NativeBindingProof {
 export interface NativeBindingCandidateSnapshot {sourceRevision:number;candidates:GameIdentityCandidate[]}
 export interface NativeBindingHostControl {
   readonly sourceRevisionBuffer:SharedArrayBuffer;
-  listCandidates():NativeBindingCandidateSnapshot;
-  resolveCandidate(candidateId:string,expectedBindingRevision:number):NativeBindingProof|null;
-  consumeCandidate(candidateId:string,sourceRevision:number):void;
+  listCandidates():Promise<NativeBindingCandidateSnapshot>;
+  resolveCandidate(candidateId:string,expectedBindingRevision:number):Promise<NativeBindingProof|null>;
+  consumeCandidate(candidateId:string,sourceRevision:number):Promise<void>;
   subscribeChanges(listener:(sourceRevision:number)=>void):()=>void;
 }
 export interface OnlineWorkerData {nativeSourceRevisionBuffer:SharedArrayBuffer}

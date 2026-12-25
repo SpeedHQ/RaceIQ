@@ -1,10 +1,8 @@
 import { useLayoutEffect } from "react";
 import { useReplayHost } from "./host";
 import type { VenueStyle } from "@raceiq/scene-3d/rendering/venue-stream";
-import {
-  loadReplaySceneryVenue, replaySceneryFailure, replayScenerySetting, replayScenerySource, storedReplaySceneryStyle,
-  type ReplaySceneryPreload, type ReplayScenerySource, type ReplaySceneryVenue,
-} from "./replay-scenery-source";
+import { loadReplaySceneryVenue, replaySceneryFailure, replayScenerySource, storedReplaySceneryStyle, type ReplaySceneryPreload, type ReplayScenerySource, type ReplaySceneryVenue } from "./replay-scenery-source";
+import { isReplaySceneryEnabled } from "@raceiq/frontend-pure/replay-scenery";
 import { createReplaySceneryWarmup, type ReplaySceneryWarmup } from "./replay-scenery-assets";
 import type { SpectateSceneFetch } from "./spectate-scene-worker-protocol";
 
@@ -12,14 +10,6 @@ type Preload = { abort: AbortController; result: Promise<ReplaySceneryPreload>; 
 type ReplaySceneryId = string | null | undefined;
 
 const preloads = new WeakMap<SpectateSceneFetch, Map<string, Preload>>();
-
-export function isReplaySceneryEnabled(): boolean {
-  try {
-    return localStorage.getItem(replayScenerySetting) === "true";
-  } catch {
-    return false;
-  }
-}
 
 async function loadBase(source: ReplayScenerySource, signal: AbortSignal, request: SpectateSceneFetch, warmup: ReplaySceneryWarmup): Promise<ReplaySceneryPreload> {
   let data: ReplaySceneryVenue;

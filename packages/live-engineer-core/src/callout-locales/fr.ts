@@ -211,6 +211,14 @@ export const fr: CalloutLocale = {
     : [`Tu es ${delta} plus lent qu'au tour précédent.`, `C'est ${delta} en dessous du rythme du tour précédent.`, `Tu perds ${delta} sur le tour précédent.`],
   multiclassBehind: ["Trafic multiclasse derrière.", "Trafic derrière, autre catégorie.", "Attention, trafic multiclasse derrière."],
   multiclassFasterBehind: ["Catégorie plus rapide derrière.", "Voiture plus rapide qui arrive derrière, autre catégorie.", "Attention, une catégorie plus rapide revient par derrière."],
+  incidentLimit: (remaining, one) => one
+    ? ["Un point d'incident restant avant la limite.", "Attention, plus qu'un point d'incident."]
+    : [`${capitalize(remaining)} points d'incident restants avant la limite.`, `Attention, plus que ${remaining} points d'incident.`],
+  paceLineup: {
+    single: (row) => [`Place-toi au rang ${row}.`],
+    left: (row) => [`Place-toi au rang ${row}, file de gauche.`, `Rang ${row}, à gauche.`],
+    right: (row) => [`Place-toi au rang ${row}, file de droite.`, `Rang ${row}, à droite.`],
+  },
   gapRisk: {
     medium: "Risque orange.",
     high: "Risque rouge.",
@@ -248,6 +256,8 @@ export const fr: CalloutLocale = {
     penalty: ["Drapeau de pénalité affiché.", "Drapeau de pénalité."],
     black_white: ["Drapeau noir et blanc. C'est un avertissement, reste propre.", "Drapeau noir et blanc, tu es averti. Attention aux limites de piste.", "Drapeau d'avertissement, noir et blanc. Nettoie ta conduite."],
     red_yellow_stripes: ["Piste glissante devant, drapeau rouge et jaune.", "Drapeau rouge et jaune, la surface est glissante.", "Attention, surface glissante devant."],
+    slow_down: ["Pénalité slow down. Rends le temps.", "Ralentis, tu as une pénalité à purger."],
+    debris: ["Débris sur la piste.", "Drapeau débris, attention à la piste."],
     mechanical: ["Drapeau mécanique. Rentre au stand ce tour pour réparer."],
     none: ["Fin des drapeaux.", "La piste est dégagée.", "Plus de drapeaux."],
   },

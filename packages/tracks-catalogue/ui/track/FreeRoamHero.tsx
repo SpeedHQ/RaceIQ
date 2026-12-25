@@ -1,7 +1,7 @@
 import { memo } from "react";
 import { useTracksCatalogueHost } from "../host";
 import { InlineTrackMap } from "./InlineTrackMap";
-import type { TrackInfo } from "../../contracts/types";
+import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
 
 /** A free-roam map as a card over the track list; selecting it opens the interactive map. Free-roam drives are recordings, not laps. */
 export const FreeRoamHero = memo(function FreeRoamHero({ track, mapUrl }: { track: TrackInfo; mapUrl: string }) {

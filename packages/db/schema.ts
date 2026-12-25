@@ -1,4 +1,5 @@
 import {
+	check,
 	sqliteTable,
 	text,
 	integer,
@@ -7,12 +8,11 @@ import {
 	unique,
 	uniqueIndex,
 	primaryKey,
-	check,
 	foreignKey,
 } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
-import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
+import type { SessionEventBoundary, SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import type { DriverAttributionStint } from "@raceiq/shared/driver-attribution";
 import type { DashboardDurationAttribution } from "@raceiq/shared/dashboard-input";
 import type { RaceResultEvidence, RaceResultOutcomeStatus, RaceResultProvenance } from "@raceiq/shared/racing/results/types";
@@ -213,6 +213,8 @@ export const sessions = sqliteTable(
 		gameId: text("game_id").notNull(),
 		sessionType: text("session_type"),
 		createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+		sourceEventId: text("source_event_id"),
+		eventBoundary: text("event_boundary").$type<SessionEventBoundary>(),
 		notes: text("notes"),
 		rawFile: text("raw_file"),
 		downsampledFrequencyHz: integer("downsampled_frequency_hz"),
@@ -268,6 +270,7 @@ export const sessions = sqliteTable(
 		index("idx_sessions_game_track_id").on(table.gameId, table.trackId),
 		index("idx_sessions_original_activity").on(table.originalActivityId),
 		index("idx_sessions_online_board_backfill").on(table.ownerUserId, table.ownership, table.gameId, table.trackId, table.carId, table.id).where(sql`${table.ownerUserId} IS NOT NULL`),
+		check("sessions_event_boundary_check", sql`${table.eventBoundary} IN ('start','join')`),
 	],
 );
 export const sessionResults = sqliteTable(

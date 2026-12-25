@@ -1,11 +1,11 @@
 import { useState } from "react";
-import type { RacePlan } from "@raceiq/race-strategy-core/contracts/race-plan";
-import { RacePlanSchema } from "@raceiq/race-strategy-core/contracts/race-plan";
-import type { RaceStrategySnapshot, TyreVerdict } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import type { RacePlan } from "@raceiq/shared/racing/strategy/race-plan";
+import { RacePlanSchema } from "@raceiq/shared/racing/strategy/race-plan";
+import type { RaceStrategySnapshot, TyreVerdict } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { useRaceStrategyHost } from "./host";
 import { compoundLabel } from "./strategy-format";
 import { liveMessages, offPlanReasonText, pitEntryKindText, tyreChangeText, verdictText } from "./live-messages";
-import { RaceStrategySnapshotSchema } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import { RaceStrategySnapshotSchema } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { RacePlanPicker } from "./RacePlanPicker";
 import { KeepRacePlanError, useKeepRacePlan } from "./race-plans";
 

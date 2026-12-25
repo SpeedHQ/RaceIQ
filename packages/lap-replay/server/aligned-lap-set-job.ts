@@ -1,6 +1,6 @@
-import { ALIGNED_LAP_SET_JOB, type AlignedLapSetInput, type AlignedLapSetResult } from "./aligned-lap-set-decoder";
-import { decodeOnPool } from "./scene-engine/decode-pool";
+import { runWorkerJob } from "@raceiq/worker-pool/client";
+import { alignedLapSetToken, type AlignedLapSetInput, type AlignedLapSetResult } from "./lap-job-tokens";
 
 export function alignLapSetOnPool(input: AlignedLapSetInput): Promise<AlignedLapSetResult> {
-  return decodeOnPool<AlignedLapSetInput, AlignedLapSetResult>(ALIGNED_LAP_SET_JOB, input);
+  return runWorkerJob(alignedLapSetToken, input);
 }

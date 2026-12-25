@@ -212,20 +212,21 @@ test.describe.serial("fresh install", () => {
     });
 
   for (const prefix of GAME_ROUTE_PREFIXES) {
-    test(`${prefix} tracks page lists tracks`, async ({ page }) => {
+    test(`${prefix} tracks and cars pages list the catalog before any driving`, async ({ page }) => {
       const { errors } = collectBrowserErrors(page, [/THREE\.GLTFLoader: Couldn't load texture/]);
       await page.goto(`/${prefix}/tracks`, { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("link", { name: "Tracks" })).toBeVisible();
 
-      // TrackViewer shows a summary "N with outlines, M without". Wait for it,
-      // then assert total tracks > 0.
-      const summary = page.getByText(/\d+ with outlines, \d+ without/);
-      await expect(summary).toBeVisible({ timeout: 10_000 });
-      const match = (await summary.textContent())?.match(/(\d+) with outlines, (\d+) without/);
-      const withOutlines = Number(match?.[1] ?? 0);
-      const withoutOutlines = Number(match?.[2] ?? 0);
-      expect(withOutlines + withoutOutlines, `${prefix} has no tracks`).toBeGreaterThan(0);
+      const noDriving = page.getByText("No driving yet. Drive a lap and it appears here.", { exact: true });
+      await expect(noDriving).toBeVisible({ timeout: 10_000 });
+      const summary = page.getByText(/^\d+ venues you have not driven yet$/);
+      await expect(summary).toBeVisible();
+      expect(Number.parseInt(await summary.innerText(), 10), `${prefix} has no tracks`).toBeGreaterThan(0);
+      await assertImagesLoaded(page);
 
+      await page.goto(`/${prefix}/cars`, { waitUntil: "domcontentloaded" });
+      await expect(noDriving).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId("logbook-shelves").getByRole("button", { expanded: false }).first()).toBeVisible();
       await assertImagesLoaded(page);
       expect(errors, `unexpected browser errors:\n${errors.join("\n")}`).toEqual([]);
     });
@@ -279,7 +280,6 @@ test.describe.serial("fresh install", () => {
 
   test("overlays button switches the sidebar to overlay pages", async ({ page }) => {
     const { errors } = collectBrowserErrors(page, [/THREE\.GLTFLoader: Couldn't load texture/]);
-    const hostStatus = page.waitForResponse((response) => response.url().endsWith("/api/overlays/host"));
     await page.goto("/", { waitUntil: "domcontentloaded" });
     const navigation = page.getByRole("navigation", { name: "Navigation" });
     await expect(navigation.getByRole("link", { name: "Streaming", exact: true })).toHaveCount(0);
@@ -290,8 +290,12 @@ test.describe.serial("fresh install", () => {
     await expect(navigation.getByRole("link", { name: "Home", exact: true })).toBeVisible();
     await expect(navigation.getByRole("link", { name: "Dashboards", exact: true })).toBeVisible();
     await expect(navigation.getByRole("link", { name: "Forza Motorsport 2023" })).toHaveCount(0);
-    expect(await (await hostStatus).json()).toMatchObject({ state: "unsupported" });
-    await expect(navigation.getByRole("link", { name: "Game overlay", exact: true })).toHaveCount(0);
+
+    await navigation.getByRole("link", { name: "Game overlay", exact: true }).click();
+    await expect(page).toHaveURL(/\/overlays\/game$/);
+    await expect(page.getByRole("heading", { name: "Install RaceIQ Desktop to use the game overlay" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open the release page" })).toHaveAttribute("href", "https://github.com/SpeedHQ/RaceIQ/releases/latest");
+    await expect(page.getByRole("heading", { name: "Overlay layout", exact: true })).toHaveCount(0);
 
     await navigation.getByRole("link", { name: "Streaming", exact: true }).click();
     await expect(page).toHaveURL(/\/overlays\/streaming$/);

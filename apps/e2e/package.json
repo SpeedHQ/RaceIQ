@@ -13,7 +13,8 @@
     "test:ui": "bunx turbo run test --filter=raceiq-e2e -- --ui",
     "screenshots": "playwright test --config=marketing-screenshots.config.ts",
     "screenshots:mobile": "bun ../../packages/tooling/run-browser-verification.ts screenshots",
-    "test:tooling": "bun ../../packages/tooling/test/run-suite.ts tooling --package raceiq-e2e"
+    "test:unit": "bun ../../packages/tooling/test/run-suite.ts unit --package raceiq-e2e",
+    "test:integration": "bun ../../packages/tooling/test/run-suite.ts integration --package raceiq-e2e"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",

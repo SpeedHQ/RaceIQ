@@ -109,10 +109,10 @@ export async function startOnlineWorker(nativeBindings:NativeBindingHostControl)
               case "setSecret":
                 if(message.args[0]!=="raceiq-online-refresh")throw new Error("invalid_keystore_key");
                 value=await keystore.setSecret(...message.args);break;
-              case "listDriverBindingCandidates":value=nativeBindings.listCandidates();break;
+              case "listDriverBindingCandidates":value=await nativeBindings.listCandidates();break;
               case "isSessionSourceMutationActive":value=isSessionSourceMutationActive(...message.args);break;
-              case "resolveDriverBindingCandidate":value=nativeBindings.resolveCandidate(...message.args);break;
-              case "consumeDriverBindingCandidate":value=nativeBindings.consumeCandidate(...message.args);break;
+              case "resolveDriverBindingCandidate":value=await nativeBindings.resolveCandidate(...message.args);break;
+              case "consumeDriverBindingCandidate":value=await nativeBindings.consumeCandidate(...message.args);break;
             }
             if (!exited && worker === active) active.postMessage({ type: "host-response", requestId: message.requestId, ok: true, value });
           } catch { if (!exited && worker === active) active.postMessage({ type: "host-response", requestId: message.requestId, ok: false }); }
@@ -155,7 +155,7 @@ export async function startOnlineWorker(nativeBindings:NativeBindingHostControl)
     if (stopping || worker !== active) throw new OnlineWorkerUnavailable();
     unsubscribe=subscribeOnlineSync(wakeOnlineWorker);
     unsubscribeNative=nativeBindings.subscribeChanges(sourceRevision=>{if(worker===active&&!stopping)active.postMessage({type:"native-bindings-changed",sourceRevision});});
-    active.postMessage({type:"native-bindings-changed",sourceRevision:nativeBindings.listCandidates().sourceRevision});
+    active.postMessage({type:"native-bindings-changed",sourceRevision:Atomics.load(new Uint32Array(nativeBindings.sourceRevisionBuffer),0)});
     return {stop:stopOnlineWorker};
   }catch{
     await stopOnlineWorker();

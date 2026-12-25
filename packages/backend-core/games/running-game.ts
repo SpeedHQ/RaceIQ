@@ -21,6 +21,8 @@ function processNamesOf(adapter: ServerGameAdapter): string[] | undefined {
  * callers never block the event loop waiting on `tasklist`.
  */
 let _processNames: Set<string> = new Set();
+let _mirroredGameId: string | null = null;
+const _mirroredExitedGames = new Set<string>();
 let _refreshing = false;
 let _processObservationFresh = false;
 let _gamePid: number | null = null;
@@ -78,6 +80,7 @@ export function startGameProcessMonitor(): void {
 
 /** Presence/absence is trusted only after a successful process-list refresh. */
 export function getGameProcessStatus(gameId: string): "running" | "absent" | "unknown" {
+  if (_mirroredExitedGames.has(gameId)) return "absent";
   if (!_processObservationFresh) return "unknown";
   const adapter = getAllServerGames().find((candidate) => candidate.id === gameId);
   const names = adapter && processNamesOf(adapter);
@@ -91,8 +94,20 @@ export function isGameRunning(gameId: string): boolean {
   return (adapter && processNamesOf(adapter)?.some((name) => _processNames.has(name))) ?? false;
 }
 
+/** Workers do not scan processes; main tells them what it detected. */
+export function setMirroredRunningGame(gameId: string | null): void {
+  _mirroredGameId = gameId;
+}
+
+/** Records in a worker that main confirmed a game's exit, or saw it start again. */
+export function setMirroredGameExited(gameId: string, exited: boolean): void {
+  if (exited) _mirroredExitedGames.add(gameId);
+  else _mirroredExitedGames.delete(gameId);
+}
+
 /** Find which registered game is currently running. Returns null if none detected. */
 export function getRunningGame(): ServerGameAdapter | null {
+  if (_mirroredGameId) return getAllServerGames().find((adapter) => adapter.id === _mirroredGameId) ?? null;
   if (_processNames.size === 0) return null;
   for (const adapter of getAllServerGames()) {
     if (processNamesOf(adapter)?.some((name) => _processNames.has(name))) return adapter;

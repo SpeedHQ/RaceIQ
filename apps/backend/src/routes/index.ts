@@ -37,7 +37,8 @@ import { createOnlineApplicationRoutes } from "@raceiq/online/server/routes";
 import { getOnlineService } from "../integrations/online";
 import { dashboardRoutes } from "./dashboard-routes";
 import { cloudLapImportRoutes } from "./cloud-lap-import-routes";
-import { liveEngineerEngineRoutes, liveEngineerRadioRoutes, liveEngineerTtsRoutes, liveEngineerVoicePack, liveEngineerVoiceRoutes, liveEngineerVoicePackRoutes } from "../runtime/live-engineer";
+import { logbookRoutes } from "./logbook-routes";
+import { liveEngineerEngineRoutes, liveEngineerRadioRenderRoutes, liveEngineerRadioRoutes, liveEngineerTtsRoutes, liveEngineerVoicePack, liveEngineerVoiceRoutes, liveEngineerVoicePackRoutes } from "../runtime/live-engineer";
 import { voiceChatModelRoutes } from "../runtime/voice-chat";
 import { fuelCalculatorRoutes } from "./fuel-calculator-routes";
 import { overlaysHostRoutes, overlaysLayoutRoutes, overlaysPresetsRoutes } from "@raceiq/overlays/server";
@@ -78,6 +79,7 @@ const app = new Hono()
   .route("/", liveEngineerVoicePackRoutes)
   .route("/", liveEngineerEngineRoutes)
   .route("/", liveEngineerRadioRoutes)
+  .route("/", liveEngineerRadioRenderRoutes)
   .route("/", liveEngineerTtsRoutes)
   .route("/", liveEngineerVoiceRoutes)
   .route("/", voiceChatModelRoutes)
@@ -90,6 +92,7 @@ const app = new Hono()
   .route("/", chatsRoutes)
   .route("/", chatRunRoutes)
   .route("/", dashboardRoutes)
+  .route("/", logbookRoutes)
   .route("/", racePlanChatRoutes)
   .route("/", racePlanRoutes)
   .route("/", eventRoutes)

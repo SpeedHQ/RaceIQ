@@ -6,7 +6,16 @@ import { SettingsProvider } from "../../ui/host";
 import { LaunchOnLoginControl } from "../../ui/settings/general/LaunchOnLoginControl";
 import { GeneralSection } from "../../ui/settings/general/GeneralSection";
 import { StartupStep } from "../../ui/onboarding/steps/StartupStep";
+import { RaceIqOnlineProvider, type OnlineUiHost } from "@raceiq/online/ui";
 import { host, m, queryKeys } from "../fixtures/host";
+
+// Server rendering never contacts Online; the section only needs labels, query keys and element types.
+const onlineHost = {
+  port: {},
+  queryKeys: { raceIqOnlineState: () => ["raceiq-online", "state"] },
+  m: new Proxy({}, { get: (_, key) => () => String(key) }),
+  Avatar: "span", AvatarFallback: "span", AvatarImage: "img", Button: "button", Input: "input", Switch: "input",
+} as unknown as OnlineUiHost;
 
 const desktopOwnedText = renderToStaticMarkup(
   createElement(Fragment, null, m.settings_launch_desktop_owned()),
@@ -27,7 +36,8 @@ describe("launch on login control", () => {
         isCompiled: true, launchOnLoginOwner: "desktop", launchOnLoginSupported: false, launchOnLogin: true,
       });
       const html = renderToStaticMarkup(
-        createElement(SettingsProvider, { host, children: createElement(QueryClientProvider, { client: queryClient, children: createElement(Component) }) }),
+        createElement(SettingsProvider, { host, children: createElement(QueryClientProvider, { client: queryClient,
+          children: createElement(RaceIqOnlineProvider, { host: onlineHost, children: createElement(Component) }) }) }),
       );
       expect(html).toContain(desktopOwnedText);
       expect(html).not.toContain('role="switch"');

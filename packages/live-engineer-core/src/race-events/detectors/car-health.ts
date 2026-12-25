@@ -213,16 +213,43 @@ const numericValue = (value: unknown): number => typeof value === "boolean" ? Nu
 const unchanged = (zone: DamageReading, level: number | null, value: number): boolean =>
   (level === zone.level || (level === null && zone.level === 0)) && ((level ?? 0) === 0 || value === zone.value);
 
-export function damageReportedFromZones<const Req extends TelemetryVariableId>(game: GameId, requires: readonly Req[]) {
+interface WarningBitGate<Opt extends TelemetryVariableId> {
+  optional: readonly Opt[];
+  /** Warning bits that say nothing about the car right now, so their zones read as unknown. */
+  hiddenBits(frame: HandlerFrame<TelemetryVariableId, never>, sessionTimeMs: number): number;
+}
+
+const ALL_WARNING_BITS = 0xffffffff;
+const IRACING_STALLED_BIT = 0x8;
+const IRACING_BITS_HIDDEN_BY_STALL = 0x1 | 0x2 | 0x4 | 0x40;
+const IRACING_ENGINE_WARMUP_MS = 60_000;
+
+export const iracingEngineWarningGate = {
+  optional: ["race.is-race-on", "race.on-pit-road", "engine.voltage"] as const,
+  hiddenBits(frame: HandlerFrame<TelemetryVariableId, never>, sessionTimeMs: number): number {
+    const voltage = frame.ok("engine.voltage");
+    const driving = frame.ok("race.is-race-on") === true && frame.ok("race.on-pit-road") === false;
+    if (!driving || sessionTimeMs <= IRACING_ENGINE_WARMUP_MS || (finite(voltage) && voltage <= 0)) return ALL_WARNING_BITS;
+    const warnings = frame.ok("engine.engine-warnings");
+    return finite(warnings) && (warnings & IRACING_STALLED_BIT) !== 0 ? IRACING_BITS_HIDDEN_BY_STALL : 0;
+  },
+};
+
+export function damageReportedFromZones<const Req extends TelemetryVariableId, const Opt extends TelemetryVariableId = never>(
+  game: GameId, requires: readonly Req[], gate?: WarningBitGate<Opt>,
+) {
   const signals = damageSignalsByGame(game);
+  const optional: readonly Opt[] = gate?.optional ?? [];
   return defineHandler({
     event: "damage-reported", method: `${game} damage zones`,
-    requires, readiness: [], optional: [], gate: "any",
+    requires, readiness: [], optional, gate: "any",
     emits: ["damage-reported"],
     createState: (): DamageState => ({ zones: {} }),
-    run({ frame }, state, emit) {
+    run({ frame, sessionTimeMs }, state, emit) {
+      const hiddenBits = gate?.hiddenBits(frame, sessionTimeMs) ?? 0;
       for (const signal of signals) {
-        const raw = zoneValue(freshOk(frame, signal.semanticId as Req), signal.index);
+        const hidden = signal.kind === "bitfield" && (signal.mask! & hiddenBits) !== 0;
+        const raw = hidden ? undefined : zoneValue(freshOk(frame, signal.semanticId as Req), signal.index);
         const level = damageLevel(signal, raw);
         const value = numericValue(raw);
         const zone = state.zones[signal.component] ??= { level: 0, value: 0 };

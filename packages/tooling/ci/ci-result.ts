@@ -1,4 +1,6 @@
 import { appendFileSync } from "node:fs";
+import { evaluateReceipts } from "./e2e-receipt";
+import type { Runner } from "./e2e-runner-plan";
 
 export interface JobNeed {
   result: string;
@@ -15,10 +17,13 @@ const PREREQUISITES: Record<string, string[]> = {
   "macos-desktop": ["plan"],
   "windows-desktop": ["plan"],
   test: ["plan"],
-  "test-suites": ["plan"],
+  "test-fast": ["plan"],
+  "test-integration": ["plan"],
   "test-recordings": ["plan"],
-  "playwright-e2e": ["build", "test", "test-suites"],
-  "visual-regression": ["build", "test", "test-suites"],
+  "seed-database": ["plan"],
+  smoke: ["plan", "build"],
+  "playwright-e2e": ["build", "test", "test-fast"],
+  "visual-regression": ["build", "test", "test-fast"],
 };
 
 function expectedJobs(verification: string | undefined): Record<string, boolean> | null {
@@ -65,7 +70,16 @@ function evaluateJobs(expected: Record<string, boolean>, needs: Record<string, J
   };
 }
 
-export function evaluateRun(needs: Record<string, JobNeed>, planningSkipped: boolean): RunResult {
+/** Names every planned feature from its receipt once the browser job has run. */
+function evaluateFeatures(needs: Record<string, JobNeed>, receipts: string): RunResult {
+  const browser = needs["playwright-e2e"]?.result;
+  if (browser === undefined || browser === "skipped") return { problems: [], summary: [] };
+  const verification = needs.plan?.outputs?.verification;
+  const runners = (JSON.parse(verification!) as { browserMatrix?: Runner[] }).browserMatrix ?? [];
+  return evaluateReceipts(runners.flatMap(({ units }) => units), receipts);
+}
+
+export function evaluateRun(needs: Record<string, JobNeed>, planningSkipped: boolean, receipts = ""): RunResult {
   if (planningSkipped) {
     return {
       problems: Object.entries(needs).filter(([, need]) => hasFailed(need)).map(([job, need]) => `${job}: ${need.result}`),
@@ -77,13 +91,16 @@ export function evaluateRun(needs: Record<string, JobNeed>, planningSkipped: boo
   if (plan?.result !== "success") return { problems: [`plan: ${plan?.result ?? "missing"}, so nothing was verified`], summary: [] };
   const expected = expectedJobs(plan.outputs?.verification);
   if (!expected) return { problems: ["plan: succeeded without a list of expected jobs"], summary: [] };
-  return evaluateJobs(expected, needs);
+  const jobs = evaluateJobs(expected, needs);
+  const features = evaluateFeatures(needs, receipts);
+  return { problems: [...jobs.problems, ...features.problems], summary: [...jobs.summary, ...features.summary] };
 }
 
 if (import.meta.main) {
   const { problems, summary } = evaluateRun(
     JSON.parse(Bun.env.NEEDS ?? "{}") as Record<string, JobNeed>,
     Bun.env.PLANNING_SKIPPED === "true",
+    Bun.env.RECEIPTS,
   );
   const report = [
     problems.length > 0 ? "## CI result: failed" : "## CI result: passed",
@@ -92,5 +109,7 @@ if (import.meta.main) {
   ].join("\n");
   console.log(report);
   if (Bun.env.GITHUB_STEP_SUMMARY) appendFileSync(Bun.env.GITHUB_STEP_SUMMARY, `${report}\n`);
+  // The `main` failure issue quotes these.
+  if (Bun.env.GITHUB_OUTPUT) appendFileSync(Bun.env.GITHUB_OUTPUT, `problems=${JSON.stringify(problems)}\n`);
   if (problems.length > 0) process.exit(1);
 }

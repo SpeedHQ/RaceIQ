@@ -84,6 +84,7 @@ export interface F1WeatherForecastSample {
 export interface F1ExtendedData {
   /** Wire layout, not a season/car identity. Absent on legacy stored packets. */
   packetFormat?: 2025 | 2026;
+  weekendLinkIdentifier?: number;
   ersHarvestLimitPerLap?: number;
   carTelemetry2?: F1CarTelemetry2Data;
   drsAllowed: boolean;

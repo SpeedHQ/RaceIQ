@@ -212,6 +212,14 @@ export const it: CalloutLocale = {
     : [`Sei ${delta} più lento del giro precedente.`, `È ${delta} sotto il ritmo del giro precedente.`, `Hai ${delta} di svantaggio rispetto al giro precedente.`],
   multiclassBehind: ["Traffico multiclasse dietro.", "Traffico dietro, classe diversa.", "Attenzione, traffico multiclasse dietro."],
   multiclassFasterBehind: ["Classe più veloce dietro.", "Auto più veloce in arrivo da dietro, classe diversa.", "Occhio, classe più veloce in avvicinamento da dietro."],
+  incidentLimit: (remaining, one) => one
+    ? ["Un punto incidente rimasto prima del limite.", "Attento, ti resta un punto incidente."]
+    : [`${capitalize(remaining)} punti incidente rimasti prima del limite.`, `Attento, ti restano ${remaining} punti incidente.`],
+  paceLineup: {
+    single: (row) => [`Schierati in fila ${row}.`],
+    left: (row) => [`Schierati in fila ${row}, corsia sinistra.`, `Fila ${row}, a sinistra.`],
+    right: (row) => [`Schierati in fila ${row}, corsia destra.`, `Fila ${row}, a destra.`],
+  },
   gapRisk: {
     medium: "Rischio arancione.",
     high: "Rischio rosso.",
@@ -249,6 +257,8 @@ export const it: CalloutLocale = {
     penalty: ["Bandiera di penalità esposta.", "Bandiera di penalità."],
     black_white: ["Bandiera bianca e nera. È un avvertimento, guida pulito.", "Bandiera bianca e nera, sei stato avvertito. Attento ai limiti della pista.", "Bandiera di avvertimento, bianca e nera. Guida più pulito."],
     red_yellow_stripes: ["Pista scivolosa davanti, bandiera a strisce rosse e gialle.", "Bandiera a strisce rosse e gialle, la superficie è scivolosa.", "Attenzione, superficie scivolosa davanti."],
+    slow_down: ["Penalità slow down. Restituisci il tempo.", "Rallenta, hai una penalità da scontare."],
+    debris: ["Detriti in pista.", "Bandiera detriti, occhio alla pista."],
     mechanical: ["Bandiera meccanica. Rientra ai box in questo giro per le riparazioni."],
     none: ["Bandiere tolte.", "Via libera, niente bandiere.", "Niente più bandiere."],
   },

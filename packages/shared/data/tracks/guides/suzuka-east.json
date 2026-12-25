@@ -1,0 +1,34 @@
+{
+  "id": "suzuka-east",
+  "locale": "en",
+  "character": "First half of Suzuka: the opening double right, the S Curves and Dunlop, then a tight right back to the pit straight.",
+  "sources": "https://www.suzukacircuit.jp/eng/course_s/ ; https://en.wikipedia.org/wiki/Suzuka_Circuit ; https://simracingsetup.com/assetto-corsa/acc-suzuka-track-guide/ ; https://www.si.com/onsi/f1/f1-japanese-grand-prix-suzuka-circuit-track-guide",
+  "notes": "No coaching source covers the tight right-hander that returns to the pit straight, so it is not described.",
+  "corners": [
+    {
+      "key": "first-second-curve",
+      "name": "First and Second Curve",
+      "type": "fast double-apex right",
+      "technique": "Slow the car through the first part of the turn, then tighten for the second apex",
+      "trap": "Carrying too much speed past the first part misses the second apex"
+    },
+    {
+      "key": "s-curves",
+      "name": "S Curves",
+      "type": "flowing uphill direction changes",
+      "technique": "Keep a rhythm and sacrifice a little early speed for the last bend",
+      "trap": "Dropping wheels over the outside kerbs into the gravel"
+    },
+    {
+      "key": "dunlop-curve",
+      "name": "Dunlop Curve",
+      "type": "quick uphill left",
+      "technique": "Cross from right to left on power, lifting only if the car drifts wide",
+      "trap": "Outside kerb and gravel on exit"
+    }
+  ],
+  "priorityCorners": [
+    "first-second-curve",
+    "s-curves"
+  ]
+}

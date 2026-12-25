@@ -27,7 +27,7 @@
     "./processor/lifecycle-policy": "./src/processor/lifecycle-policy.ts",
     "./processor/sectors": "./src/processor/sectors.ts",
     "./processor/generated-sector-ordinal-map": "./src/processor/generated-sector-ordinal-map.ts",
-    "./test-support/telemetry/resolver": "./test/support-resolver.ts"
+    "./test-support/telemetry/resolver": "./test/support/resolver.ts"
   },
   "scripts": {
     "lint": "oxlint .",

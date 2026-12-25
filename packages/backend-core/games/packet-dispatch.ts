@@ -365,6 +365,27 @@ export function parseLiveOnlyPacket(buf: Buffer, timestampMs?: number): Telemetr
   return adapter ? adapter.tryParse(buf, parserStates.get(adapter.id), timestampMs) : null;
 }
 
+/**
+ * Parse frames ahead of ordered processing on a copy of the parser state.
+ * The copy is refreshed after `resyncAfterMs` without a call.
+ */
+export function createPreviewParser(gameId: GameId, resyncAfterMs = 250): (frame: Buffer, timestampMs: number) => TelemetryPacket | null {
+  let state: unknown = null;
+  let lastTimestampMs = -Infinity;
+  return (frame, timestampMs) => {
+    ensureStates();
+    const adapter = getAllServerGames().find((candidate) => candidate.id === gameId);
+    if (!adapter?.canHandle(frame)) return null;
+    if (timestampMs - lastTimestampMs > resyncAfterMs) {
+      const checkpoint = checkpointFor(adapter);
+      const fresh = adapter.createParserState();
+      state = checkpoint && adapter.restoreParserCheckpoint ? adapter.restoreParserCheckpoint(fresh, checkpoint) : fresh;
+    }
+    lastTimestampMs = timestampMs;
+    return adapter.tryParse(frame, state, timestampMs);
+  };
+}
+
 /** Get the game currently being detected from UDP packets. Returns null if no game detected yet. */
 export function getCurrentDetectedGame(): ReturnType<typeof getRunningGame> {
   return _cachedGame;

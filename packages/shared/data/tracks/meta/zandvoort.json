@@ -24,45 +24,51 @@
     {
       "number": 4,
       "name": "Hunzerug",
-      "direction": "left"
+      "direction": "right"
     },
     {
       "number": 5,
       "name": "Slotemakerbocht",
-      "direction": "right",
-      "group": "Slotemaker/Scheivlak"
+      "direction": "left"
     },
     {
       "number": 6,
       "name": "Scheivlak",
       "direction": "right",
-      "group": "Slotemaker/Scheivlak"
+      "group": "Scheivlak"
     },
     {
       "number": 7,
+      "name": "Scheivlak",
+      "direction": "right",
+      "group": "Scheivlak"
+    },
+    {
+      "number": 8,
       "name": "Mastersbocht",
       "direction": "right"
     },
     {
-      "number": 8,
-      "covers": [
-        9
-      ],
-      "name": "",
-      "direction": "left"
-    },
-    {
-      "number": 10,
+      "number": 9,
       "name": "",
       "direction": "right"
     },
     {
-      "number": 11,
-      "covers": [
-        12
-      ],
-      "name": "Hans Ernst Bocht",
+      "number": 10,
+      "name": "",
       "direction": "left"
+    },
+    {
+      "number": 11,
+      "name": "Hans Ernst Bocht",
+      "direction": "right",
+      "group": "Hans Ernst Bocht"
+    },
+    {
+      "number": 12,
+      "name": "",
+      "direction": "left",
+      "group": "Hans Ernst Bocht"
     },
     {
       "number": 13,

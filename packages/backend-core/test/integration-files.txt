@@ -1,7 +1,0 @@
-packages/backend-core/test/integrations/raceiq-online/driver-summary-local.test.ts
-packages/backend-core/test/integrations/raceiq-online/import-source-proof.test.ts
-packages/backend-core/test/integrations/raceiq-online/legacy-conversion.test.ts
-packages/backend-core/test/integrations/raceiq-online/upload-candidates.test.ts
-packages/backend-core/test/integrations/raceiq-online/upload-status.test.ts
-packages/backend-core/test/session-capture/source-loader-stream.test.ts
-packages/backend-core/test/telemetry/pipeline-lifecycle.test.ts

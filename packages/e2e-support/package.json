@@ -5,6 +5,7 @@
   "dependencies": {
     "@playwright/test": "1.66.0",
     "@raceiq/analysis-core": "workspace:*",
+    "@raceiq/capture-formats": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@raceiq/test-support": "workspace:*",
     "libsql": "^0.5.29"
@@ -17,6 +18,8 @@
     "./compare/interaction-helpers": "./src/compare/interaction-helpers.ts",
     "./config/isolated-online": "./src/config/isolated-online.ts",
     "./config/runtime": "./src/config/runtime.ts",
+    "./server/f1-laps": "./src/server/f1-laps.ts",
+    "./server/isolated-server": "./src/server/isolated-server.ts",
     "./server/seed-screenshot-data": "./src/server/seed-screenshot-data.ts",
     "./server/seeded-database": "./src/server/seeded-database.ts",
     "./support/browser-errors": "./src/support/browser-errors.ts",

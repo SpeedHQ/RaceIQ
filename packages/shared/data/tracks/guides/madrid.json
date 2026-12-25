@@ -1,0 +1,84 @@
+{
+  "id": "madrid",
+  "locale": "en",
+  "character": "New 5.414 km, 22-turn mix of street and permanent track, with several very heavy braking zones and the banked La Monumental.",
+  "sources": "https://www.madring.com/en/circuit ; https://www.formula1.com/en/latest/article/circuit-guide-everything-you-need-to-know-about-the-madring.NF7Mh3iag3w9GUPlihwJA",
+  "notes": "Built from the official circuit description. No independent driving guide exists yet, so braking speeds are the circuit's Formula 1 figures.",
+  "corners": [
+    {
+      "key": "turn-1",
+      "name": "Turn 1",
+      "type": "heavy-braking corner after the main straight",
+      "technique": "Brake from about 320 to 100 km/h and leave the car placed for Turn 2, just over 200 m later",
+      "trap": "Defending or attacking here without a plan for Turn 2"
+    },
+    {
+      "key": "hortaleza",
+      "name": "Hortaleza (Turn 3)",
+      "type": "fast right onto the longest full-throttle run",
+      "technique": "Prioritise the exit; Turn 4 that follows is flat",
+      "trap": "A slow exit costs time all the way to Turn 5"
+    },
+    {
+      "key": "turn-5",
+      "name": "Turn 5",
+      "type": "biggest stop of the lap",
+      "technique": "Brake from about 340 to 80 km/h; a main overtaking spot",
+      "trap": "Missing the braking point at top speed"
+    },
+    {
+      "key": "carcavas",
+      "name": "Subida de las Cárcavas (Turns 6-7)",
+      "type": "8% climb to a blind crest, then a 5% drop",
+      "technique": "Place the car early, because Turn 7 is blind at the highest point of the track",
+      "trap": "The gradient flips straight after the crest"
+    },
+    {
+      "key": "la-chicane",
+      "name": "La Chicane (Turns 10-11)",
+      "type": "right-left chicane before the banking",
+      "technique": "Slow the car enough to take the banked corner that follows flat out",
+      "trap": "Too much speed here compromises La Monumental"
+    },
+    {
+      "key": "la-monumental",
+      "name": "La Monumental (Turn 12)",
+      "type": "550 m corner with 24% banking",
+      "technique": "Hold a steady flat-out line on the banking",
+      "trap": "You leave it at over 300 km/h, straight into the Turn 13 braking zone"
+    },
+    {
+      "key": "turn-13",
+      "name": "Turn 13",
+      "type": "heavy-braking corner after the banking",
+      "technique": "Brake from over 300 to 140 km/h and protect the exit",
+      "trap": "A poor exit costs time through the flat-out bends that follow"
+    },
+    {
+      "key": "turn-17",
+      "name": "Turn 17",
+      "type": "84-degree corner after three flat-out bends",
+      "technique": "Brake hard from about 280 to 100 km/h",
+      "trap": "Three flat-out bends lead straight into the braking zone"
+    },
+    {
+      "key": "turn-20",
+      "name": "Turn 20",
+      "type": "tight 117-degree right that starts the slowest section",
+      "technique": "Brake hard from about 260 km/h",
+      "trap": "Overshooting the start of the slowest section"
+    },
+    {
+      "key": "turn-21",
+      "name": "Turn 21",
+      "type": "slow right between walls",
+      "technique": "Place the car precisely and be careful with throttle",
+      "trap": "A poor exit carries through the last corner onto the main straight"
+    }
+  ],
+  "priorityCorners": [
+    "turn-5",
+    "turn-13",
+    "turn-20"
+  ]
+}

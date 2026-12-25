@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { posix, resolve } from "node:path";
-import { discoverTestOwners, ownerTestRoot, readSuiteFiles, SUITES, type Suite, type TestOwner } from "./owners";
+import { discoverTestOwners, hasSuite, ownerTestRoot, readSuiteFiles, SUITES, type Suite, type TestOwner } from "./owners";
 import { BUN_PACKAGES, buildImportGraph, createFixtureNeeds, workspaceOf, exportMap, loadWorkspaces, resolveFile, resolveWorkspaceSpecifier, SOURCE_EXTENSIONS, type ImportGraph, type Workspace } from "@raceiq/test-support/data/fixture-needs";
 
 export { buildImportGraph };
@@ -11,13 +11,13 @@ export type OwnerSelection = { mode: "all"; reason: string } | { mode: "files"; 
 
 export interface SelectionPlan {
   /** absent owner/suite => run nothing from file-level perspective is NOT allowed; absent means "all" */
-  owners: Record<string, Partial<Record<"unit" | "tooling" | "integration" | "e2e", OwnerSelection>>>;
+  owners: Record<string, Partial<Record<Suite, OwnerSelection>>>;
   /** set when file-level selection is disabled globally; consumers must run full owners */
   disabled?: string;
 }
 
 const TEST_RUNNER_INPUTS = new Set(
-  ["run-suite", "run-turbo", "owners", "check-shards", "list-test-files", "turbo-inputs", "import-graph"].map((name) => `packages/tooling/test/${name}.ts`),
+  ["run-suite", "run-turbo", "owners", "check-shards", "list-test-files", "suite-legs", "unit-guard", "unit-times", "import-graph"].map((name) => `packages/tooling/test/${name}.ts`),
 );
 const GLOBAL_INPUTS = new Set(["tsconfig.base.json", "packages/test-support/src/data/fixture-needs.ts", ...TEST_RUNNER_INPUTS]);
 
@@ -340,15 +340,6 @@ function preloadRoots(root: string, workspaces: Workspace[], owner: TestOwner, s
 
 const DIRECTORY_SCAN = /readdirSync|readdir\(|new Bun\.Glob|Glob\(/;
 const STRUCTURAL = /(^|\/)(package\.json|tsconfig[^/]*\.json|bunfig[^/]*\.toml)$/;
-
-function manifestEntries(text: string): Set<string> {
-  const entries = new Set<string>();
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (line && !line.startsWith("#")) entries.add(line.replaceAll("\\", "/"));
-  }
-  return entries;
-}
 
 type LockImpact = { disabled: string } | { workspaces: Map<string, "all" | Set<string>>; packages: Set<string> };
 
@@ -815,10 +806,6 @@ function isPackageTurbo(file: string): boolean {
   return file.endsWith("/turbo.json");
 }
 
-function isSuiteManifest(file: string): boolean {
-  return SUITES.some((suite) => file.endsWith(`/${suite}-files.txt`));
-}
-
 function isCandidateNonSource(file: string): boolean {
   return isNonSource(file) || file.endsWith(".md");
 }
@@ -835,7 +822,7 @@ function changedNonSourceFiles(
   const result: string[] = [];
   for (const file of changed) {
     if (!isCandidateNonSource(file)) continue;
-    if (importedTargets.has(file) || isSuiteManifest(file)) continue;
+    if (importedTargets.has(file)) continue;
     if (isReferencedNonSource(ctx, file)) result.push(file);
   }
   return result;
@@ -866,7 +853,7 @@ function deletedImportersOf(graph: ImportGraph, unresolvedFiles: string[], delet
 function readOwnerSuites(root: string, owner: TestOwner): Array<{ suite: Suite; tests: string[] }> {
   const suites: Array<{ suite: Suite; tests: string[] }> = [];
   for (const suite of SUITES) {
-    if (!existsSync(resolve(root, ownerTestRoot(owner), `${suite}-files.txt`))) continue;
+    if (!hasSuite(root, owner, suite)) continue;
     suites.push({ suite, tests: readSuiteFiles(root, owner, suite) });
   }
   return suites;
@@ -911,8 +898,6 @@ class OwnerPlanner {
   private readonly workspaceClosureCache = new Map<string, Set<string>>();
   private readonly affectedBySuite = new Map<Suite, string[]>();
   private readonly referenced = new Map<Suite, Set<string>>();
-  private readonly manifestAll = new Map<Suite, string>();
-  private readonly addedBySuite = new Map<Suite, string[]>();
   private ownerReason: string | undefined;
   private touchedWorkspaces: Set<string> | undefined;
   private fixtureTouched: boolean | undefined;
@@ -930,7 +915,6 @@ class OwnerPlanner {
     this.initializeAffected();
     this.applyLockImpacts();
     this.applyNonSourceChanges();
-    this.applyManifestChanges();
     const anyAffected = this.mergeAffected();
     for (const { suite, tests } of this.suites) this.finalizeSuite(suite, tests, anyAffected, suiteSelection);
   }
@@ -1136,24 +1120,10 @@ class OwnerPlanner {
     this.selectByReferrers(hits);
   }
 
-  private applyManifestChanges(): void {
-    for (const { suite, tests } of this.suites) {
-      const manifest = `${ownerTestRoot(this.owner).replaceAll("\\", "/")}/${suite}-files.txt`;
-      if (!this.inputs.changed.has(manifest)) continue;
-      const previous = this.ctx.previousText?.(manifest);
-      if (previous === undefined) {
-        this.manifestAll.set(suite, manifest);
-        continue;
-      }
-      const before = manifestEntries(previous);
-      this.addedBySuite.set(suite, tests.filter((test) => !before.has(test)));
-    }
-  }
-
   private mergeAffected(): boolean {
     let anyAffected = false;
     for (const { suite } of this.suites) {
-      const extra = [...(this.referenced.get(suite) ?? []), ...(this.addedBySuite.get(suite) ?? [])];
+      const extra = this.referenced.get(suite) ?? [];
       const merged = [...new Set([...(this.affectedBySuite.get(suite) ?? []), ...extra])];
       this.affectedBySuite.set(suite, merged);
       if (merged.length > 0) anyAffected = true;
@@ -1167,11 +1137,6 @@ class OwnerPlanner {
     anyAffected: boolean,
     suiteSelection: OwnerSelections,
   ): void {
-    const manifest = this.manifestAll.get(suite);
-    if (manifest) {
-      suiteSelection[suite] = { mode: "all", reason: `suite manifest changed: ${manifest}` };
-      return;
-    }
     if (this.ownerReason) {
       suiteSelection[suite] = { mode: "all", reason: this.ownerReason };
       return;
@@ -1216,7 +1181,7 @@ function planOwner(ctx: SelectionContext, owner: TestOwner, inputs: OwnerSharedI
   try {
     suites = readOwnerSuites(ctx.root, owner);
   } catch (error) {
-    const reason = `suite manifest unreadable: ${error instanceof Error ? error.message : String(error)}`;
+    const reason = `tests unreadable: ${error instanceof Error ? error.message : String(error)}`;
     for (const suite of SUITES) suiteSelection[suite] = { mode: "all", reason };
     return suiteSelection;
   }

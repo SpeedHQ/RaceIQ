@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ExperimentWorkspace } from "@raceiq/setups/ui";
-import { setupEngineerGameIdForRoutePrefix, validateTuneSearch } from "../../lib/game-routes";
+import { setupEngineerGameIdForRoutePrefix, validateTuneSearch } from "@raceiq/client-platform/routes/game-routes";
 
 export const Route = createFileRoute("/$gameid/experiments/$experimentId")({
   component: ExperimentWorkspaceRoute,

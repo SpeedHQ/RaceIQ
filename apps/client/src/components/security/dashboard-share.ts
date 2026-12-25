@@ -1,4 +1,4 @@
-import type { AuthStatus } from "@/lib/dashboard-auth";
+import type { AuthStatus } from "@raceiq/client-platform/rpc/platform-routes";
 import { dashboardPort } from "./dashboard-port";
 
 export interface DashboardShareTarget {

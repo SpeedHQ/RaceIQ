@@ -4,7 +4,7 @@
   "layout": "sports-car",
   "layoutName": "Sports Car",
   "name": "Daytona International Speedway",
-  "source": "IMSA road course landmarks, sequential numbering of detected corners",
+  "source": "ChampCar Endurance Series 2026 supplemental regulations, numbered 3.56-mile road course map (12 turns)",
   "corners": [
     {
       "number": 1,
@@ -14,60 +14,68 @@
     {
       "number": 2,
       "name": "",
-      "direction": "right"
-    },
-    {
-      "number": 3,
-      "name": "",
       "direction": "left"
     },
     {
-      "number": 4,
+      "number": 3,
       "name": "International Horseshoe",
       "direction": "right"
     },
     {
-      "number": 5,
+      "number": 4,
       "name": "",
       "direction": "left"
     },
     {
-      "number": 6,
+      "number": 5,
       "name": "West Horseshoe",
       "direction": "right"
     },
     {
-      "number": 7,
-      "name": "NASCAR 1-2 Banking",
+      "number": 6,
+      "name": "",
       "direction": "left"
     },
     {
-      "number": 8,
-      "name": "Bus Stop",
+      "number": 7,
+      "name": "NASCAR 1-2 Banking",
       "direction": "left",
-      "group": "Bus Stop"
+      "group": "NASCAR 1-2 Banking"
+    },
+    {
+      "number": 8,
+      "name": "NASCAR 1-2 Banking",
+      "direction": "left",
+      "group": "NASCAR 1-2 Banking"
     },
     {
       "number": 9,
-      "name": "",
-      "direction": "right",
-      "group": "Bus Stop"
+      "name": "Le Mans Chicane",
+      "direction": "left",
+      "group": "Le Mans Chicane"
     },
     {
       "number": 10,
-      "name": "",
-      "direction": "left",
-      "group": "Bus Stop"
+      "name": "Le Mans Chicane",
+      "direction": "right",
+      "group": "Le Mans Chicane"
     },
     {
       "number": 11,
       "name": "NASCAR 3-4 Banking",
-      "direction": "left"
+      "direction": "left",
+      "group": "NASCAR 3-4 Banking"
+    },
+    {
+      "number": 12,
+      "name": "NASCAR 3-4 Banking",
+      "direction": "left",
+      "group": "NASCAR 3-4 Banking"
     }
   ],
   "straights": [
     {
-      "after": 7,
+      "after": 8,
       "name": "Backstretch"
     }
   ]

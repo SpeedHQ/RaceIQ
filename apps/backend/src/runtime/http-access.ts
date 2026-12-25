@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import { networkInterfaces } from "node:os";
 import type { DashboardAuth, DashboardNetwork } from "@raceiq/backend-core/runtime/dashboard-auth";
+import { RADIO_AUDIO_MAIN_PATH } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
 
 type RequestListener = Pick<Bun.Server<unknown>, "port" | "requestIP">;
 const requestListeners = new WeakMap<Request, RequestListener | null>();
@@ -33,6 +34,15 @@ function isLocalOverlayEdit(request: Request, pathname: string): boolean {
 function isPublicOverlayAccess(request: Request, pathname: string): boolean {
   if (["GET", "HEAD"].includes(request.method) && PUBLIC_OVERLAY_READS.test(pathname)) return true;
   return isLocalOverlayEdit(request, pathname);
+}
+
+/**
+ * The desktop app's audio player runs outside the webview, so it has no sign-in. Browsers always send
+ * Origin when they open a WebSocket, so a web page cannot use this.
+ */
+function isNativeRadioClient(request: Request, pathname: string): boolean {
+  return request.method === "GET" && pathname === RADIO_AUDIO_MAIN_PATH
+    && !request.headers.has("origin") && !request.headers.has("x-raceiq-local-ai-proxy") && isTrustedLocalRequest(request);
 }
 
 const API_PATH = /^\/(?:api|studio-api|ws)(?:\/|$)/;
@@ -268,7 +278,7 @@ function createHttpAccessPolicy(env: NodeJS.ProcessEnv, auth?: DashboardAuth, ne
     // End preflight here: never forward an unauthenticated OPTIONS request
     // to static-file serving, Studio, or a WebSocket upgrade handler.
     if (origin && request.method === "OPTIONS" && request.headers.has("access-control-request-method")) return preflightResponse(request, origin);
-    if (isPublicOverlayAccess(request, url.pathname)) return;
+    if (isPublicOverlayAccess(request, url.pathname) || isNativeRadioClient(request, url.pathname)) return;
     if (auth) return sessionAuthorization(auth, request, url.pathname);
     return password ? passwordDenial(request) : undefined;
   }
