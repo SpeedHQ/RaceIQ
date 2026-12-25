@@ -50,6 +50,7 @@
     "./live-strategy/gap-lap-history": "./live-strategy/gap-lap-history.ts",
     "./live-strategy/race-lap-history": "./live-strategy/race-lap-history.ts",
     "./live-strategy/segment-lap-history": "./live-strategy/segment-lap-history.ts",
+    "./live-strategy/rival-section-history": "./live-strategy/rival-section-history.ts",
     "./live-strategy/input-marker-tracker": "./live-strategy/input-marker-tracker.ts",
     "./live-strategy/input-markers": "./live-strategy/input-markers.ts",
     "./live-strategy/racing-line-markers": "./live-strategy/racing-line-markers.ts",

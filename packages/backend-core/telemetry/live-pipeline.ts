@@ -20,6 +20,7 @@ import { SectorTracker } from "../live-strategy/sector-tracker";
 import { SegmentTracker } from "../live-strategy/segment-tracker";
 import { GapLapHistory } from "../live-strategy/gap-lap-history";
 import { RaceLapHistory } from "../live-strategy/race-lap-history";
+import { RivalSectionHistory } from "../live-strategy/rival-section-history";
 import { SegmentLapHistory } from "../live-strategy/segment-lap-history";
 import { raceStrategyRuntime, type DurableStrategyPort } from "./race-strategy-ports";
 import { InputMarkerTracker, loadAllTimeBestMarkerLap, markerLapDistanceM } from "../live-strategy/input-marker-tracker";
@@ -90,6 +91,7 @@ export interface LiveSessionHistory {
   } | null;
   readonly gaps: Pick<GapLapHistory, "crossings" | "changes" | "report">;
   readonly sections: Pick<SegmentLapHistory, "laps" | "sessionBest" | "sections" | "lookup" | "lossIn" | "rankLosses">;
+  readonly rivals: Pick<RivalSectionHistory, "lap" | "playerMinSpeed" | "locatesRivals">;
   readonly race: Pick<RaceLapHistory, "laps" | "events" | "recordingStart" | "nameOf">;
   readonly reference: Pick<SectorTracker, "referenceTrace" | "getTrackLength" | "getLapDistStart">;
 }
@@ -128,6 +130,7 @@ export class LiveTelemetryPipeline {
   private readonly _gapHistory = new GapLapHistory();
   private readonly _segmentHistory = new SegmentLapHistory();
   private readonly _raceHistory = new RaceLapHistory();
+  private readonly _rivalSections = new RivalSectionHistory();
   private _latestPacket: TelemetryPacket | null = null;
   private _latestPacketAtMs = 0;
   private _latestGapTrend: LiveGapTrendData | null = null;
@@ -246,6 +249,7 @@ export class LiveTelemetryPipeline {
       latest: packet && { packet, nativeValues: liveNativeValuesFor(packet), gapTrend: this._latestGapTrend, readAllNativeValues: () => readNativeValuesFor(packet) },
       gaps: this._gapHistory,
       sections: this._segmentHistory,
+      rivals: this._rivalSections,
       race: this._raceHistory,
       reference: this.sectorTracker,
     };
@@ -866,6 +870,7 @@ export class LiveTelemetryPipeline {
     this._gapHistory.reset();
     this._segmentHistory.reset(this.segmentTracker.trackSegments);
     this._raceHistory.reset();
+    this._rivalSections.reset(this.segmentTracker.trackSegments);
     this._latestPacket = null;
     this._latestGapTrend = null;
   }
@@ -1257,11 +1262,8 @@ export class LiveTelemetryPipeline {
 
     const inputMarkers = this._feedInputMarkers(packet, sectors);
     const segmentTrackLengthM = this.sectorTracker.getTrackLength();
-    const segments = this.segmentTracker.feed(
-      packet,
-      markerLapDistanceM(packet, sectors, segmentTrackLengthM, this.sectorTracker.getLapDistStart()),
-      segmentTrackLengthM,
-    );
+    const segmentLapDistanceM = markerLapDistanceM(packet, sectors, segmentTrackLengthM, this.sectorTracker.getLapDistStart());
+    const segments = this.segmentTracker.feed(packet, segmentLapDistanceM, segmentTrackLengthM);
 
     const nativeValues = liveNativeValuesFor(packet);
     if (currentSession) {
@@ -1269,6 +1271,8 @@ export class LiveTelemetryPipeline {
       this._latestPacketAtMs = Date.now();
       this._segmentHistory.observe(this.segmentTracker.completedLap);
       this._raceHistory.observe(packet, this._gapHistory.observe(packet, nativeValues, this._latestGapTrend));
+      const playerFraction = segmentLapDistanceM === null || segmentTrackLengthM <= 0 ? null : segmentLapDistanceM / segmentTrackLengthM;
+      this._rivalSections.observe(packet, nativeValues, this._latestGapTrend, playerFraction, segmentTrackLengthM);
     }
 
     const contextInput = { sectors, pit, liveIssues, inputMarkers, segments, runRoute };

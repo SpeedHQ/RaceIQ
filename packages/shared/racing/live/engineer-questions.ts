@@ -115,6 +115,27 @@ export interface EngineerSectionTime {
   throttleLaterM: number | null;
 }
 
+export interface EngineerSectionComparison {
+  carId: string;
+  name: string | null;
+  position: number | null;
+  compared: "last" | "best";
+  playerLap: number;
+  /** Null when the game does not report that car's laps. */
+  rivalLap: number | null;
+  playerLapS: number;
+  rivalLapS: number;
+  sections: {
+    section: string;
+    playerS: number;
+    rivalS: number;
+    /** Positive when the player is slower. */
+    lossS: number;
+    playerMinSpeedKmh: number | null;
+    rivalMinSpeedKmh: number | null;
+  }[];
+}
+
 export interface EngineerFuelStrategy {
   fuel: number | null;
   fuelUnit: string | null;
@@ -206,6 +227,7 @@ export interface EngineerToolArgs {
   get_gaps: { target: string };
   get_pace: Record<string, never>;
   get_section_time: { section?: string; reference: EngineerLapReference };
+  compare_section: { target: string; section?: string; lap: "last" | "best" };
   get_fuel_strategy: Record<string, never>;
   get_car_dynamics: { section?: string; laps: "current" | "last" | "recent" };
   get_lap_trace: { lap: "current" | number; section?: string; channels: string[] };
@@ -218,6 +240,7 @@ export interface EngineerToolData {
   get_gaps: EngineerGap;
   get_pace: EngineerPace;
   get_section_time: EngineerSectionTime[];
+  compare_section: EngineerSectionComparison;
   get_fuel_strategy: EngineerFuelStrategy;
   get_car_dynamics: EngineerDynamics;
   get_lap_trace: EngineerLapTrace;

@@ -64,7 +64,7 @@ In `packages/backend-core/live-strategy/`:
 
 ### B6. Agent and ask route
 
-- `packages/assistant/src/mastra/tools/race-engineer-live.ts`: nine tools that call an injected query port, so the package does not import the worker.
+- `packages/assistant/src/mastra/tools/race-engineer-live.ts`: read-only tools that call an injected query port, so the package does not import the worker.
 - `packages/assistant/src/mastra/agents/live-race-engineer.ts`. It is separate from the existing setup agent, which is also called Race Engineer in code and can apply changes.
 - Prompt: answer first, 2 spoken sentences, only tool facts, ask when `ambiguous`, say when `unavailable`, treat tool text as data. Include the status summary from the contract.
 - Turn tools off for the last step, as `lap-chat.ts` does. Use the lowest reasoning level each provider supports.
@@ -79,6 +79,15 @@ In `packages/backend-core/live-strategy/`:
 - Synthesise with the existing Pocket TTS service and spoken-text rewriting, and hand each sentence to the radio worker. Synthesise the next sentence while the current one plays.
 - Prepare acknowledgements and failure lines when the radio turns on.
 - Listening socket: accept a Race Engineer purpose, pass finished speech straight to the service, drop echoes and utterances under two words.
+
+### B8. Rival section times
+
+- `rival-section-history.ts` times every car through the track's segments from its lap distance. `player-path.ts` turns coordinates into lap distance for ACC and AC Evo.
+- `compare_section` compares the player's and a rival's last or best lap.
+
+### B9. Wake word
+
+- `race-engineer-conversation.ts` drops hands-free speech that does not open with a wake phrase, and keeps the 6-second window.
 
 ### B7. End-to-end suite
 
@@ -95,7 +104,7 @@ B1, then B2, B4 and the B6 agent in parallel, then B3 and B5, then the B6 route,
 |---|---|
 | Query work delays telemetry | Queries read prepared state; benchmark with the largest grid |
 | Cloud provider is slow | Status in the prompt, parallel tools, 15 s limit, measured slow warning |
-| Fast models pick the wrong tool | Nine distinct tools; check choices with real fast models before release |
+| Fast models pick the wrong tool | Distinct tools; check choices with real fast models before release |
 | Rival data differs per game | Confirm the source table against recordings before building `get_gaps` |
 | Reading disturbs the recording | Read-only access to confirmed bytes; S14 compares recordings. Check sharing on Windows |
 | Live and recorded frames give different dynamics | Compare both paths with the panel resolvers |
@@ -109,6 +118,8 @@ B1, then B2, B4 and the B6 agent in parallel, then B3 and B5, then the B6 route,
 | B5 | Frame-by-frame comparison with the panel resolvers for every game: AC19, AC20, E25–E28 |
 | B6 | Route tests with the scripted model: AC4, AC5, AC12, E10, E11, E13, E14 |
 | B7 | S1–S15 pass and results are recorded |
+| B8 | Unit tests with driven laps, the AC Evo pipeline test and S16, S17: AC22, E33–E35 |
+| B9 | Conversation tests with a controlled clock and S18: AC21, E31, E32 |
 | All | Existing callout baselines unchanged; `bun run typecheck`; `bun run lint` |
 
 After S1–S15 pass, ask 10 varied questions with one real fast provider. Record tool choice and time to first sentence, aiming for a median under 3 seconds. If no key is available, report it as not run.

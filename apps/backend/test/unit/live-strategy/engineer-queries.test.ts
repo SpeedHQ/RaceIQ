@@ -5,11 +5,13 @@ import { answerEngineerQuery, readEngineerBrief, type EngineerQueryContext } fro
 import { GapLapHistory } from "@raceiq/backend-core/live-strategy/gap-lap-history";
 import type { MarkerReferenceLap } from "@raceiq/backend-core/live-strategy/input-markers";
 import { RaceLapHistory } from "@raceiq/backend-core/live-strategy/race-lap-history";
+import { RivalSectionHistory } from "@raceiq/backend-core/live-strategy/rival-section-history";
 import { SegmentLapHistory } from "@raceiq/backend-core/live-strategy/segment-lap-history";
 import type { LiveEngineerSession } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { NO_LAP_SNAPSHOTS } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { RaceEventV1 } from "@raceiq/live-engineer-core/race-events/contracts";
+import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { initServerGameAdapters } from "../../../src/games/init";
 
@@ -43,13 +45,14 @@ interface Scene {
   gaps?: GapLapHistory;
   race?: RaceLapHistory;
   sections?: SegmentLapHistory;
+  rivals?: RivalSectionHistory;
 }
 
-function liveSession({ packet, over = {}, gaps = new GapLapHistory(), race = new RaceLapHistory(), sections = new SegmentLapHistory() }: Scene): LiveEngineerSession {
+function liveSession({ packet, over = {}, gaps = new GapLapHistory(), race = new RaceLapHistory(), sections = new SegmentLapHistory(), rivals = new RivalSectionHistory() }: Scene): LiveEngineerSession {
   return {
     session: { sessionId: 11, gameId: packet.gameId, carId: "car", trackId: "track", carPI: 0, bestLapTime: 0 } as LiveEngineerSession["session"],
     packetReceivedAtMs: Date.now(),
-    history: { latest: { packet, nativeValues: undefined, gapTrend: null, readAllNativeValues: () => undefined }, gaps, race, sections, reference: { referenceTrace: () => null, getTrackLength: () => TRACK_LENGTH_M, getLapDistStart: () => 0 } },
+    history: { latest: { packet, nativeValues: undefined, gapTrend: null, readAllNativeValues: () => undefined }, gaps, race, sections, rivals, reference: { referenceTrace: () => null, getTrackLength: () => TRACK_LENGTH_M, getLapDistStart: () => 0 } },
     sectors: null, pit: null, laps: [], lapDistanceM: null, lapIsValid: true, recordsEvents: true, lapSnapshots: NO_LAP_SNAPSHOTS, markerLap: () => null,
     ...over,
   };
@@ -259,4 +262,93 @@ test("iRacing brake bias and setup text answer without a numeric mapping", () =>
     name: "setup.tires.last-hot-pressure", unit: null, state: "ok",
     value: { "TiresAero.LeftFront.LastHotPressure": "165 kPa", "TiresAero.RightFront.LastHotPressure": "168 kPa" },
   }]);
+});
+
+const LAP_S = 40;
+const CORNERS = [
+  { type: "corner", name: "Alpha", number: 1, startFrac: 0.1, endFrac: 0.2 },
+  { type: "straight", name: "Main straight", startFrac: 0.2, endFrac: 0.6 },
+  { type: "corner", name: "Omega", number: 2, startFrac: 0.9, endFrac: 0.05 },
+] as NamedSegment[];
+
+interface RivalScript { lapS?: number; pitAt?: number; invalidLap?: number; holeAt?: number }
+
+/** The rival ahead laps in `lapS`, from half a lap up the road; the player needs 40 s. Both corner at 30 m/s. */
+function driven(laps: number, { lapS = 39, pitAt, invalidLap, holeAt }: RivalScript = {}) {
+  const rivals = new RivalSectionHistory();
+  const sections = new SegmentLapHistory();
+  rivals.reset(CORNERS);
+  sections.reset(CORNERS);
+  let packet = f1Packet(1, 3);
+  for (let elapsed = 0; elapsed < laps * LAP_S; elapsed += 0.05) {
+    const own = elapsed / LAP_S;
+    const other = 0.5 + elapsed / lapS;
+    const lap = Math.floor(other) + 1;
+    packet = f1Packet(Math.floor(own) + 1, 3);
+    packet.TimestampMS = 1_000 + elapsed * 1000;
+    packet.Speed = 30;
+    const [, rival] = packet.f1!.grid;
+    Object.assign(rival!, {
+      lapDistance: (other % 1) * TRACK_LENGTH_M, speed: other % 1 > 0.1 && other % 1 < 0.2 ? 25 : 60, currentLapNum: lap, completedLapNumber: lap - 1,
+      lastLapValid: lap - 1 !== invalidLap, pitState: pitAt !== undefined && Math.abs(other - pitAt) < 0.05 ? "pit-lane" : "out",
+    });
+    if (holeAt !== undefined && Math.abs(other - holeAt) < 0.05) continue;
+    rivals.observe(packet, undefined, null, own % 1, TRACK_LENGTH_M);
+  }
+  for (let lap = 1; lap < laps; lap++) {
+    const times = CORNERS.map(({ startFrac, endFrac }) => LAP_S * ((endFrac - startFrac + 1) % 1));
+    sections.observe({ lap, confirmed: true, segmentTimes: times });
+    sections.onLapReport({ lap, lapTimeS: LAP_S, isValid: true, classification: null, sectors: null });
+  }
+  return liveSession({ packet, rivals, sections });
+}
+
+const compare = (live: LiveEngineerSession, over: { section?: string; target?: string; lap?: "last" | "best" } = {}) => answerEngineerQuery(live, "compare_section", { target: "next", lap: "last", ...over }, CONTEXT);
+
+test("a rival is compared corner by corner, also across the line", () => {
+  const live = driven(4.5);
+  const { sections: [alpha, ...others], ...laps } = dataOf(compare(live, { section: "turn 1" }));
+  expect(others).toEqual([]);
+  expect(laps).toMatchObject({ carId: "9", name: "Bo Smith", playerLap: 4, rivalLap: 5, playerLapS: 40, rivalLapS: expect.closeTo(39, 2) });
+  expect(alpha).toMatchObject({ section: "Alpha", playerS: expect.closeTo(4, 2), rivalS: expect.closeTo(3.9, 2), lossS: expect.closeTo(0.1, 2), playerMinSpeedKmh: 108, rivalMinSpeedKmh: 90 });
+  expect(dataOf(compare(live)).sections.map(({ section, lossS }) => [section, Math.round(lossS * 100)])).toEqual([["Main straight", 40], ["Omega", 15], ["Alpha", 10]]);
+  expect(compare(live, { section: "sector 1" }).status).toBe("unavailable");
+});
+
+test("a rival's pit laps, invalid laps and laps with missing data are never compared", () => {
+  const lapOf = (script: RivalScript) => dataOf(compare(driven(4.5, script))).rivalLap;
+  expect(lapOf({})).toBe(5);
+  expect(lapOf({ pitAt: 4.5 })).toBe(4);
+  expect(lapOf({ invalidLap: 5 })).toBe(4);
+  expect(lapOf({ holeAt: 4.5 })).toBe(4);
+  expect(compare(driven(1.2))).toEqual({ status: "unavailable", reason: "No complete lap of that car has been timed yet." });
+});
+
+test("a car that left, or a game without rivals, has nothing to compare", () => {
+  const live = driven(4.5);
+  expect(compare(live, { target: "Nobody" }).status).toBe("unavailable");
+  const gone = structuredClone(live.history.latest!.packet);
+  gone.f1!.grid[1]!.connected = false;
+  const after = { ...live, history: { ...live.history, latest: { ...live.history.latest!, packet: gone } } };
+  expect(answerEngineerQuery(after, "compare_section", { target: "last-discussed", lap: "last" }, { ...CONTEXT, lastDiscussedCarId: "9" })).toMatchObject({ status: "unavailable" });
+  const forza = { gameId: "fm-2023", IsRaceOn: 1, LapNumber: 3, TimestampMS: 1, RacePosition: 6, Fuel: 1 } as unknown as TelemetryPacket;
+  expect(compare(liveSession({ packet: forza, sections: live.history.sections as SegmentLapHistory }))).toEqual({ status: "unavailable", reason: "The game does not report the other cars." });
+});
+
+test.each([1_003, 997])("a game lap of %i m on a 1000 m map keeps the times on both sides of the line", (gameLengthM) => {
+  const rivals = new RivalSectionHistory();
+  rivals.reset([{ type: "straight", name: "First", startFrac: 0, endFrac: 0.5 }, { type: "straight", name: "Final", startFrac: 0.5, endFrac: 1 }] as NamedSegment[]);
+  const speedMps = gameLengthM / 40;
+  for (let step = 0; step < 2_000; step++) {
+    const elapsed = step / 20;
+    const packet = f1Packet(Math.floor(elapsed / 40) + 1, 3);
+    packet.TimestampMS = 1_000 + elapsed * 1000;
+    packet.Speed = speedMps;
+    Object.assign(packet.f1!.grid[1]!, { lapDistance: (elapsed * speedMps) % gameLengthM, speed: speedMps, pitState: "out" });
+    rivals.observe(packet, undefined, null, ((step % 800) * gameLengthM) / 800 / TRACK_LENGTH_M, TRACK_LENGTH_M);
+  }
+  const { lapTimeS, segmentTimes } = rivals.lap("9", "last")!;
+  expect(lapTimeS).toBeCloseTo(40, 3);
+  expect([0, 1].map((section) => rivals.playerMinSpeed(2, section))).toEqual([speedMps, speedMps]);
+  expect(segmentTimes).toEqual([expect.closeTo(500 / speedMps, 3), expect.closeTo((gameLengthM - 500) / speedMps, 3)]);
 });

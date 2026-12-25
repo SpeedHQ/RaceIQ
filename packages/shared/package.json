@@ -40,6 +40,7 @@
     "./racing/radio-callouts": "./racing/radio-callouts.ts",
     "./platform/http/route-schemas": "./platform/http/route-schemas.ts",
     "./platform/voice-chat/echo": "./platform/voice-chat/echo.ts",
+    "./platform/voice-chat/wake-word": "./platform/voice-chat/wake-word.ts",
     "./platform/voice-chat/protocol": "./platform/voice-chat/protocol.ts",
     "./platform/i18n/locales": "./platform/i18n/locales.ts",
     "./platform/i18n/callout-languages": "./platform/i18n/callout-languages.ts",

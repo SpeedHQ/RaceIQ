@@ -29,6 +29,7 @@ During a live session the driver asks the Race Engineer anything about the curre
 - **Spoken:** the client streams microphone audio over AI Chat's existing listening socket, marked for the Race Engineer. When recognition finishes, Bun asks the question itself; the transcript does not return to the client first.
 - **Cancel:** `DELETE /api/race-engineer/ask`.
 - Language and voice mode come from settings, not the request.
+- **Wake word:** with `raceEngineerWakeWord` on, hands-free speech is a question only when it opens with a phrase from `packages/shared/platform/voice-chat/wake-word.ts` in the callout language. The phrase alone waits 6 seconds for the question. It is checked in the existing on-device transcript, after the check for the radio's own voice. Push to talk and AI Chat ignore the setting.
 - One question runs at a time. A newer one replaces the older. A session change ends it with `session-changed`.
 
 ## State
@@ -253,6 +254,8 @@ interface SessionDataQuery {
 | AC18 | Reading a lap while it is being written changes nothing in the recording and loses no frames. |
 | AC19 | Each listed dynamics metric gives the same value as the data panel for the same frame. |
 | AC20 | Balance answers name the corner and phase, separate a pattern from a single event, and never use a metric the game cannot support. |
+| AC21 | With the wake word on, hands-free speech without the phrase causes no question and no model call; with it, one answer. |
+| AC22 | A rival comparison matches both cars' recorded times through the same section, uses complete laps only, and says when the game cannot support it. |
 
 ## Edge cases
 
@@ -288,6 +291,11 @@ interface SessionDataQuery {
 | E28 | Kerb strike, spin or off-track moment | Reported as one event, excluded from the pattern | AC20 |
 | E29 | The page playing the radio closes during a callout or answer | Another open page takes over; with none left, the rest of the answer is shown as text | AC2, AC5 |
 | E30 | Hands-free picks up a stray word | Under two words is ignored, with no model call | AC14 |
+| E31 | The wake phrase is said alone | Waits 6 seconds for the question, then ignores speech again | AC21 |
+| E32 | He or a callout says "engineer" | The radio's own voice is dropped before the phrase is looked for | AC21 |
+| E33 | A rival's lap has a pit visit, caution, reported invalidity or missing data | Never compared; the previous complete lap is used, or `unavailable` | AC22 |
+| E34 | The game does not say whether a rival's lap was valid, or gives only coordinates | Answered with that limitation | AC22 |
+| E35 | The game does not report other cars, the rival left, or a sector is asked for | `unavailable` with the reason | AC22 |
 
 ## End-to-end scenarios
 
@@ -310,13 +318,16 @@ Owner: backend. They run in the existing Playwright suite against the real app, 
 | S13 | Ask about earlier laps, stints, positions and incidents; repeat with a recording joined mid-session | Matches recorded history; gap in history stated | AC16, E20 |
 | S14 | Ask about the current lap mid-lap, just after the start, and as it crosses the line; stop recording and ask again; compare the final recording with an identical run without questions | Values match the finished lap; decoded frames and counts are identical; clear message without a recording | AC17, AC18, E22, E23, E24 |
 | S15 | Ask about balance with entry understeer and exit oversteer, straight-line wheelspin, a single spin, and a game without slip data | Same values as the panel; correct corner and phase; no false oversteer; clear message when unavailable | AC19, AC20, E25, E26, E27, E28 |
+| S16 | Compare named corners with the car ahead after a recorded F1 lap | The time lost matches the game's own distances within 0.05 s, three frames, because the game refreshes other cars late | AC22 |
+| S17 | Compare without a section; ask in qualifying | Three biggest losses, largest first; clear message when unavailable | AC22, E33, E34, E35 |
+| S18 | Voice suite: wake word on, chatter, then a question opening with the phrase | Only the addressed question is asked | AC21, E31, E32 |
 
 Two checks need more depth than the app can show, so integration tests cover them in addition: every channel and dynamics metric for every game (AC15, AC19), and a file cut at every kind of partial frame (E21).
 
-S11 runs in the separate voice-chat suite because it needs the speech models. These need a manual check on Windows: the global talk key, microphone use while the game has focus, and reading a recording while it is written.
+S11 and S18 run in the separate voice-chat suite because they need the speech models. These need a manual check on Windows: the global talk key, microphone use while the game has focus, and reading a recording while it is written.
 
 If no recording contains a needed race situation, build a `.riqdump` with `bun run fixtures:create` and record its origin.
 
 ## Out of scope
 
-Pit or setup commands (reading the setup is in scope), questions about past sessions, corner-by-corner comparison with rivals, a wake word, and direct wheel-button input. Drivers can map a wheel button to the push-to-talk key in their wheel software.
+Pit or setup commands (reading the setup is in scope), questions about past sessions, a rival's braking and throttle points, sector comparison with rivals, and direct wheel-button input. Drivers can map a wheel button to the push-to-talk key in their wheel software.

@@ -32,6 +32,7 @@ export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   raceEngineerProvider: "",
   raceEngineerModel: "",
   raceEngineerTalkKey: "",
+  raceEngineerWakeWord: false,
   autoTuneProvider: "gemini",
   autoTuneModel: "",
   localEndpoint: "http://localhost:1234/v1",

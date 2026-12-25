@@ -5,7 +5,7 @@ import { loadSettings, type AppSettings } from "@raceiq/runtime-config/settings"
 const chat = { chatProvider: "gemini", chatModel: "chat-model", chatThinkingBudget: 256 } satisfies Partial<AppSettings>;
 
 test("race engineer settings default to empty", () => {
-  expect(loadSettings()).toMatchObject({ raceEngineerProvider: "", raceEngineerModel: "", raceEngineerTalkKey: "" });
+  expect(loadSettings()).toMatchObject({ raceEngineerProvider: "", raceEngineerModel: "", raceEngineerTalkKey: "", raceEngineerWakeWord: false });
 });
 
 test("race engineer uses the chat provider and model when its provider is empty", () => {

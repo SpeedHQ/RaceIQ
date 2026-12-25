@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { LiveEngineerModelData, LiveEngineerSettingsPatch } from "../../contracts/ui-host";
 import { Button, useMessages, useSaveSettings, useSettings } from "../bindings";
 import { useLiveEngineerHost } from "../host";
-import { EngineerVoiceMode } from "../radio/EngineerVoiceControls";
+import { EngineerVoiceMode, EngineerWakeHint } from "../radio/EngineerVoiceControls";
 import { useLiveEngineerStore } from "../store";
 import { TalkKeySetting } from "./TalkKeySetting";
 
@@ -123,6 +123,7 @@ export function EngineerQuestionSettings() {
       <div className="space-y-1">
         <EngineerVoiceMode />
         <p className="text-xs text-app-text-muted">{m.race_engineer_voice_mode_hint()}</p>
+        <EngineerWakeHint />
       </div>
       <TalkKeySetting />
     </section>

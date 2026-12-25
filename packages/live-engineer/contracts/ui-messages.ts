@@ -123,6 +123,7 @@ export type ZeroArgMessageKey =
   | "race_engineer_voice_stop"
   | "race_engineer_voice_starting"
   | "race_engineer_voice_ready"
+  | "race_engineer_voice_mode_wake"
   | "race_engineer_tab_questions"
   | "race_engineer_settings_model_title"
   | "race_engineer_settings_model_desc"
@@ -149,6 +150,8 @@ export type ZeroArgMessageKey =
   | "race_engineer_talk_key_focus_only";
 
 export type LiveEngineerMessages = Record<ZeroArgMessageKey, () => string> & {
+  race_engineer_voice_wake_ready: (inputs: { phrase: NonNullable<unknown> }) => string;
+  race_engineer_voice_wake_hint: (inputs: { phrase: NonNullable<unknown> }) => string;
   live_engineer_package_contract: (inputs: { engine: NonNullable<unknown>; language: NonNullable<unknown> }) => string;
   live_engineer_engine_error: (inputs: { error: NonNullable<unknown> }) => string;
   live_engineer_tts_status_unavailable: (inputs: { reason: NonNullable<unknown> }) => string;

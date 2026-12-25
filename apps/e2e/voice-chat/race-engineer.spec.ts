@@ -71,6 +71,33 @@ test("S11 hands-free answers the driver but not the engineer's own words or a st
   }
 });
 
+test("S18 with a wake word he ignores chatter and answers when he is addressed", async ({ request }) => {
+  const { model, voice, panel, close } = await session(request, "Your pace is good.", {
+    microphone: microphoneFile("engineer-wake-word", [[3, "gear"], [14, "wake"]], 26),
+  });
+  const mode = (name: string) => panel.panel.getByRole("button", { name, exact: true });
+  try {
+    await mode("Wake word").click();
+    await expect(mode("Wake word")).toHaveAttribute("aria-pressed", "true");
+    await panel.panel.getByRole("button", { name: "Start voice" }).click();
+    await expect(panel.panel.getByRole("status").filter({ hasText: "Say “Engineer”" })).toBeVisible({ timeout: 60_000 });
+    const heard = () => voice.frames.filter(({ type }) => type === "final").map(({ text }) => text ?? "");
+    await expect.poll(() => heard().length, { timeout: 30_000 }).toBeGreaterThan(0);
+    // The chatter was recognised, so staying silent was a decision.
+    expectSpoken(heard()[0]!, PHRASES.gear);
+    expect(model.calls).toEqual([]);
+    await expect.poll(() => model.calls.length, { timeout: 30_000 }).toBe(1);
+    expect(lastUserText(model.calls[0]!).toLowerCase()).toContain("pace");
+    expect(lastUserText(model.calls[0]!).toLowerCase()).not.toContain("engineer");
+    await expect(panel.answer).toHaveText("Your pace is good.");
+    await mode("Hands-free").click();
+    await expect(mode("Hands-free")).toHaveAttribute("aria-pressed", "true");
+    expect(voice.errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
 test("S11 push to talk follows the talk key, a mode switch drops the unfinished question, and the choice and microphone move with the driver", async ({ request }) => {
   const { model, voice, panel, close } = await session(request, "Use third gear there.", { microphone: microphoneFile("engineer-push-to-talk", Array.from({ length: 12 }, (_, index): [number, "gear"] => [3 + index * 10, "gear"]), 125) });
   const { page } = voice;

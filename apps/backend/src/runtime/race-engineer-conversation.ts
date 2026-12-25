@@ -6,6 +6,7 @@ import { CALLOUT_LOCALES } from "@raceiq/live-engineer-core/callout-locales";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import { spokenWords } from "@raceiq/shared/platform/voice-chat/echo";
+import { afterWakePhrase } from "@raceiq/shared/platform/voice-chat/wake-word";
 import {
   ENGINEER_ANSWER_TIMEOUT_MS,
   ENGINEER_LAP_QUERY_TIMEOUT_MS,
@@ -21,6 +22,7 @@ import {
   type EngineerConversationV1,
   type EngineerGap,
   type EngineerQueryPort,
+  type EngineerSectionComparison,
   type EngineerToolArgs,
   type EngineerToolData,
   type EngineerToolName,
@@ -36,6 +38,7 @@ const MODEL_ATTEMPTS = 3;
 const SYNTHESIS_RETRY_MS = 500;
 const PLAYBACK_ATTEMPTS = 2;
 const REMEMBERED_EXCHANGES = 4;
+const WAKE_WINDOW_MS = 6_000;
 /** These read lap files or saved laps, so a slow answer does not mean the live worker is gone. */
 const RECORDING_TOOLS: readonly EngineerToolName[] = ["get_lap_trace", "get_car_dynamics", "get_session_history"];
 
@@ -51,6 +54,8 @@ interface RaceEngineerConversationDeps {
   modelKey(): string;
   liveGameId(): GameId | null;
   language(): LiveEngineerCalloutLanguage;
+  /** Hands-free speech counts only after the wake phrase. */
+  needsWakePhrase(): boolean;
   /** Fixed lines come from the callouts' cache; an answer gives way when a callout needs the voice engine. */
   synthesizeFixed(text: string): Promise<SynthesizedSpeech>;
   synthesizeAnswer(text: string, signal: AbortSignal): Promise<SynthesizedSpeech>;
@@ -130,6 +135,8 @@ export class RaceEngineerConversation {
   private calloutActive = false;
   /** No listener, muted or no voice: the answer is only shown. */
   private textOnly = false;
+  /** A question may follow the wake phrase as its own sentence until then. */
+  private awakeUntil: number | null = null;
 
   private speed: { modelKey: string; firstSentenceMs: number[] } = { modelKey: "", firstSentenceMs: [] };
 
@@ -173,8 +180,18 @@ export class RaceEngineerConversation {
   hear({ text, startedAgoMs, mode }: HeardSpeech): void {
     const words = spokenWords(text);
     if (words.length === 0) return;
-    if (mode === "auto" && (words.length < 2 || this.spoken.isEcho(words, startedAgoMs))) return;
-    this.ask(text.trim().slice(0, ENGINEER_QUESTION_MAX_CHARS), this.deps.liveGameId());
+    if (mode === "auto" && this.spoken.isEcho(words, startedAgoMs)) return;
+    const question = mode === "auto" && this.deps.needsWakePhrase() ? this.addressed(text, startedAgoMs) : mode === "auto" && words.length < 2 ? null : text;
+    if (question) this.ask(question.trim().slice(0, ENGINEER_QUESTION_MAX_CHARS), this.deps.liveGameId());
+  }
+
+  /** The question in speech that is meant for him, or null. */
+  private addressed(text: string, startedAgoMs: number): string | null {
+    const isAwake = this.awakeUntil !== null && this.now() - startedAgoMs <= this.awakeUntil;
+    this.awakeUntil = null;
+    const question = afterWakePhrase(text, this.deps.language());
+    if (question === "") this.awakeUntil = this.now() + WAKE_WINDOW_MS;
+    return question ?? (isAwake ? text : null);
   }
 
   cancel(): void {
@@ -387,7 +404,7 @@ export class RaceEngineerConversation {
       const readsRecording = RECORDING_TOOLS.includes(tool);
       const result = await this.within(readsRecording ? ENGINEER_LAP_QUERY_TIMEOUT_MS : ENGINEER_QUERY_TIMEOUT_MS, () => this.deps.port.query(tool, args, context));
       if (result.status === "done") {
-        if (tool === "get_gaps" && result.value.status === "ok") question.discussedCarId = (result.value.data as EngineerGap).carId;
+        if ((tool === "get_gaps" || tool === "compare_section") && result.value.status === "ok") question.discussedCarId = (result.value.data as EngineerGap | EngineerSectionComparison).carId;
         return result.value;
       }
       if (result.status === "expired" && readsRecording) return { status: "unavailable", reason: "Reading the recording took too long." };

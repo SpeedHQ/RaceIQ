@@ -44,6 +44,8 @@ export interface DisplaySettings {
   raceEngineerProvider: AiProvider | "";
   raceEngineerModel: string;
   raceEngineerTalkKey: string;
+  /** Applies while the voice mode is hands-free. */
+  raceEngineerWakeWord: boolean;
   localEndpoint: string;
   wsRefreshRate: string;
   /** Max 3D Canvas render rate for the analyse wireframe (15–120 fps). */

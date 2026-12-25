@@ -53,6 +53,11 @@ In **Settings** → **Race Engineer**:
 - Add `user-docs/guides/ask-the-race-engineer.md`, link it from the index, and add one line under Features in `UNRELEASED.md`.
 - No new route, so no new screenshot case is needed. Update existing captures if the radio or settings pages change.
 
+### U7. Wake word
+
+- Third voice option, **Wake word**, saved as `raceEngineerWakeWord` on top of hands-free. AI Chat keeps showing hands-free.
+- The status and settings show the phrase for the callout language.
+
 ## Order
 
 U1 first. Then U2, U3 and U4 in parallel. U5 needs B1 only. U6 last.
@@ -75,9 +80,10 @@ U1 first. Then U2, U3 and U4 in parallel. U5 needs B1 only. U6 last.
 | U4 | S11, plus a manual Windows check of hold, release and key conflict |
 | U5 | S10: AC13 |
 | U6 | `bun run i18n:check-keys` |
+| U7 | S18: AC21 |
 | All | Visual check at desktop and mobile widths; keyboard-only use; `bun run typecheck`; `bun run lint` |
 
-The remaining data criteria, AC3, AC6, AC9–AC11 and AC15–AC20, are checked through this UI in S1, S5, S7, S8 and S12–S15.
+The remaining data criteria, AC3, AC6, AC9–AC11 and AC15–AC20 and AC22, are checked through this UI in S1, S5, S7, S8 and S12–S17.
 
 ## Done when
 

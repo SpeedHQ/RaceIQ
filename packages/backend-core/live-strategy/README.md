@@ -11,6 +11,7 @@ Computes live sector timing and pit-strategy estimates from normalized telemetry
 - `input-markers.ts` and `input-marker-tracker.ts` extract brake-onset and throttle-pickup markers from completed laps (last, session best, stored all-time best) and publish the next marker and last result per reference as `frame.context.inputMarkers`. The all-time best loads in the background at session start and is ignored if the session reset again before it finishes.
 - `gap-lap-history.ts` reads every car into one shape per game and keeps the gap to each at the player's last 10 start/finish crossings, with pit visits, cautions and validity. `catch-estimate.ts` turns those into laps to catch.
 - `segment-lap-history.ts` keeps section times of the last five clean laps and the session best. Times from `segment-tracker.ts` stay pending until the lap detector confirms the lap.
+- `rival-section-history.ts` times every car through the track's segments and keeps complete laps without pit visits, cautions or data gaps. `player-path.ts` finds a rival's place on the lap from coordinates, using the path the player has driven, for ACC and AC Evo.
 - `race-lap-history.ts` keeps positions and pit visits per lap, race events, and where recording began.
 - `tracker-math.ts` contains shared rolling-window, interpolation, threshold, and sector-boundary operations.
 

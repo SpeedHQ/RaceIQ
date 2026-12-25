@@ -22,9 +22,10 @@ Fast models answer sooner while you drive. RaceIQ tells you if recent answers we
 
 He says he is checking, then answers in a few sentences. You can ask a follow-up, such as "how many laps to catch him?"
 
-Voice has the same two modes as [voice chat](voice-chat.md), and shares its setting:
+Voice has three modes. **Hands-free** and **Push to talk** share their setting with [voice chat](voice-chat.md):
 
 - **Hands-free**: just speak. It can pick up other people in the room.
+- **Wake word**: he answers only when you start with "Engineer", such as "Engineer, what's the gap ahead?" You can also say "Engineer", then ask within 6 seconds. In other callout languages, the panel shows the word to use. AI voice chat stays in **Hands-free**.
 - **Push to talk**: hold **Hold to talk**, or your talk key.
 
 Voice stops when you leave the live dashboard.
@@ -41,6 +42,7 @@ The key works in your game only with the Windows desktop app. Elsewhere, RaceIQ 
 
 - **Gaps**: "What's the gap to the next car?" "How many laps to catch him?"
 - **Pace**: "How's my pace in turn 5?" "Where am I losing the most time?"
+- **Against a rival**: "Where is the car ahead faster than me?" "How does he compare in turn 5?" He compares your last or best laps of this session.
 - **Handling**: "Am I oversteering?" "Where am I locking up?"
 - **This lap**: "How was my braking into turn 3?"
 - **Strategy and car**: fuel, tyres, damage, weather, brake bias and anything else your game reports.
@@ -53,6 +55,8 @@ He cannot change your setup or pit strategy, or answer questions about past sess
 ## What each game provides
 
 He never guesses. If something is not available, he says "Sorry, that data isn't available" and, if he can, why. Forza Motorsport, AMS2 and GT7 do not report race gaps, so gap and catch questions do not work there. In AC Evo, he can only tell you about the nearest car ahead and behind on track, which may be a lap ahead or behind you.
+
+Corner comparisons with a rival need a complete lap from both of you, and do not work in Forza Motorsport, AMS2 or GT7. In ACC and AC Evo they are worked out from car positions, so differences under a tenth of a second may not be real.
 
 ## What stays on your computer
 
@@ -71,6 +75,10 @@ He gives up after 15 seconds. Choose a faster model.
 ### I see the answer but hear nothing
 
 Check that the radio is on, its volume is up and the speech engine is installed.
+
+### He ignores the wake word
+
+Check that the mode is **Wake word** and voice is on, and start your sentence with the word shown in the panel. If engine noise drowns it out, use **Push to talk**.
 
 ### The talk key does nothing
 

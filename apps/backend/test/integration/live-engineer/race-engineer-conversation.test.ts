@@ -69,6 +69,7 @@ function setup(...scripts: Script[]) {
     sessionKey: "session-1" as string | null,
     modelKey: "openai/fast",
     language: "en" as LiveEngineerCalloutLanguage,
+    wakePhrase: false,
     brief: async (): Promise<EngineerBrief | null> => state.sessionKey === null ? null : briefFor(state.sessionKey),
     query: async (): Promise<unknown> => ({ status: "unavailable", reason: "Not known." }),
     synthesize: async (text: string, _signal?: AbortSignal): Promise<SynthesizedSpeech> => ({ status: "audio", wav: wavOf(text) }),
@@ -88,6 +89,7 @@ function setup(...scripts: Script[]) {
     modelKey: () => state.modelKey,
     liveGameId: () => "f1-2025",
     language: () => state.language,
+    needsWakePhrase: () => state.wakePhrase,
     synthesizeFixed: synthesize,
     synthesizeAnswer: synthesize,
     radio: {
@@ -510,4 +512,46 @@ test("hands-free ignores stray words, the engineer and callouts, but hears the d
   engineer.conversation.hear({ text: "Norris is one point four seconds ahead", startedAgoMs: 1_000, mode: "auto" });
   await engineer.clock.settle();
   expect(engineer.requests).toHaveLength(2);
+});
+
+test("with a wake phrase he answers only speech that opens with it", async () => {
+  const engineer = setup(say("Two seconds."), say("Two seconds."), say("Zwei Sekunden."), say("Two seconds."));
+  engineer.state.wakePhrase = true;
+  const hear = async (text: string, mode: "auto" | "push-to-talk" = "auto") => {
+    engineer.conversation.hear({ text, startedAgoMs: 1_000, mode });
+    await engineer.clock.settle();
+  };
+  for (const chatter of ["what is the gap ahead", "my engineer said the gap is fine", "yeah"]) await hear(chatter);
+  engineer.conversation.calloutChanged("Engineer here, box this lap for new tyres.");
+  await hear("engineer here box this lap for new tyres");
+  engineer.conversation.calloutChanged(null);
+  expect(engineer.published).toEqual([]);
+
+  await hear("Hey, race engineer, what's the gap ahead?");
+  await hear("Engineer. Fuel?");
+  engineer.state.language = "de";
+  await hear("Ingenieur, wie viel Sprit habe ich?");
+  await hear("how is my pace", "push-to-talk");
+  expect(engineer.requests.map(({ text }) => text)).toEqual(["what's the gap ahead?", "Fuel?", "wie viel Sprit habe ich?", "how is my pace"]);
+});
+
+test("the wake phrase alone waits six seconds for the question, once", async () => {
+  const engineer = setup(say("Two seconds."), say("Two seconds."));
+  engineer.state.wakePhrase = true;
+  const hear = async (text: string, startedAgoMs: number) => {
+    engineer.conversation.hear({ text, startedAgoMs, mode: "auto" });
+    await engineer.clock.settle();
+  };
+  await engineer.clock.advance(10_000);
+  await hear("Engineer.", 500);
+  await engineer.clock.advance(6_500);
+  await hear("how is my pace", 400);
+  expect(engineer.requests).toEqual([]);
+
+  await hear("Engineer.", 500);
+  await engineer.clock.advance(7_000);
+  // Recognised late, but he started speaking in time.
+  await hear("how is my pace", 2_000);
+  await hear("the weather looks bad", 500);
+  expect(engineer.requests.map(({ text }) => text)).toEqual(["how is my pace"]);
 });

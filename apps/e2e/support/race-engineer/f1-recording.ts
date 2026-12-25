@@ -104,8 +104,8 @@ export class F1Recording implements UdpRecording {
     return gap;
   }
 
-  /** The player's frames of one lap, in order. */
-  lapFrames(uid: bigint, lap: number): RawFrame[] {
-    return this.frames.filter((frame) => frame.sessionUid === uid && this.lapData(frame).lap === lap);
+  /** One car's frames of one lap, in order; the player's unless another car is given. */
+  lapFrames(uid: bigint, lap: number, car?: number): RawFrame[] {
+    return this.frames.filter((frame) => frame.sessionUid === uid && this.lapData(frame, car).lap === lap);
   }
 }

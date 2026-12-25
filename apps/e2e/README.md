@@ -111,6 +111,8 @@ The scenarios are defined in the [questions contract](../../docs/plans/race-engi
 cd apps/e2e && bunx playwright test -c voice-chat.config.ts race-engineer
 ```
 
+S18 also runs in the voice suite, with a spoken wake word.
+
 Unless they start with `packages/`, paths in the last column are under `apps/backend/test/`. Those tests use the real live worker or its query code for situations that these recordings do not contain.
 
 | Scenario | Browser test | Also covered by |
@@ -130,6 +132,9 @@ Unless they start with `packages/`, paths in the last column are under `apps/bac
 | S13 | `answers`; joined mid-session in `callouts` | `live-strategy/race-lap-history.test.ts` |
 | S14 | `answers`: unfinished, just started and just ended lap | Unchanged recording, unreadable lap: `session-capture/live-lap-reader.test.ts` |
 | S15 | `answers`: corner, phase and measured range | Patterns, single events, missing slip data: `packages/analysis-core/test/lap-analysis/live-dynamics{,-games}.test.ts` |
+| S16 | `answers`: three corners against the car ahead | AC Evo coordinates: `live-strategy/ac-evo-gaps-pipeline.test.ts` |
+| S17 | `answers`: biggest losses, qualifying | Pit, invalid and incomplete laps, a rival who left, no rival data: `live-strategy/engineer-queries.test.ts` |
+| S18 | voice suite | Waiting for the question, his own voice, languages: `live-engineer/race-engineer-conversation.test.ts` |
 
 ## Data safety and generated output
 

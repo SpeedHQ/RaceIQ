@@ -4,7 +4,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { cleanLapAverageFromLaps } from "@raceiq/shared/racing/live/clean-lap-average";
 import {
   ENGINEER_HISTORY_MAX_ROWS,
-  type EngineerBrief, type EngineerFuelStrategy, type EngineerGap, type EngineerPace, type EngineerRaceStatus, type EngineerSectionTime,
+  type EngineerBrief, type EngineerFuelStrategy, type EngineerGap, type EngineerPace, type EngineerRaceStatus, type EngineerSectionComparison, type EngineerSectionTime,
   type EngineerSessionHistory, type EngineerToolArgs, type EngineerToolData, type EngineerToolName, type EngineerToolResult,
 } from "@raceiq/shared/racing/live/engineer-questions";
 import { raceTimeLeftSeconds, raceTotalLaps } from "@raceiq/shared/racing/live/race-time-left";
@@ -17,11 +17,14 @@ import { readSessionData } from "./engineer-session-data";
 import { readRaceField, resolveCar, type CarRelation, type RaceCar, type RaceField } from "./gap-lap-history";
 import { matchLiveMarker, type MarkerReferenceLap } from "./input-markers";
 import type { RecordingStart } from "./race-lap-history";
+import type { RivalLap } from "./rival-section-history";
 import { sectionTimesFromTrace, type LapSection, type LapSectionTimes, type SectionLoss } from "./segment-lap-history";
 
 const MAX_FRAME_AGE_MS = 5_000;
 const RECENT_LAPS = 5;
 const BIGGEST_LOSSES = 3;
+const LAP_TIME_TOLERANCE_S = 0.1;
+const KMH_PER_MPS = 3.6;
 const LMU_BLUE_FLAG = 6;
 const F1_SAFETY_CAR: Readonly<Record<number, string>> = { 1: "safety car", 2: "virtual safety car", 3: "formation lap" };
 
@@ -257,6 +260,56 @@ function sectionTimes(
   };
 }
 
+function comparisonLimits({ packet }: LiveView, car: RaceCar, rival: RivalLap, kind: "last" | "best"): string[] {
+  const limits: string[] = [];
+  if (packet.gameId === "acc" || packet.gameId === "ac-evo") limits.push("Timed from car positions, so differences under a tenth of a second may not be real.");
+  if (rival.valid === null) limits.push("The game does not say whether that car's lap was valid.");
+  if (car.inPit === null) limits.push("The game does not say whether that car was in the pits.");
+  const nativeS = kind === "best" ? car.bestLapS : car.lastLapS;
+  if (nativeS !== null && rival.lapTimeS - nativeS > LAP_TIME_TOLERANCE_S) limits.push(`That car's ${kind} lap could not be timed by section; this is an earlier or slower one.`);
+  return limits;
+}
+
+function sectionsToCompare(live: LiveEngineerSession, wanted: string | undefined): { status: "ok"; compared: readonly LapSection[] } | Exclude<EngineerToolResult<unknown>, { status: "ok" }> {
+  const { sections } = live.history;
+  const compared = sections.sections.filter(({ kind }) => kind !== "sector");
+  if (compared.length === 0) return unavailable("This track has no known corners.");
+  if (!wanted?.trim()) return { status: "ok", compared };
+  const asked = sections.lookup(wanted, lapFraction(live));
+  if (asked.status !== "ok") return asked;
+  if (asked.section.kind === "sector") return unavailable("Other cars are timed by corner and straight, not by sector.");
+  return { status: "ok", compared: [asked.section] };
+}
+
+function compareSection(view: LiveView, { target, section: wanted, lap: kind }: EngineerToolArgs["compare_section"], { lastDiscussedCarId }: EngineerQueryContext): EngineerToolResult<EngineerSectionComparison> {
+  const { live, field } = view;
+  const { sections, rivals } = live.history;
+  const found = resolveCar(field, target, lastDiscussedCarId);
+  if (found.status !== "ok") return found;
+  const { car } = found;
+  const chosen = sectionsToCompare(live, wanted);
+  if (chosen.status !== "ok") return chosen;
+  if (!rivals.locatesRivals) return unavailable("The game has not said where the other cars are on the lap.");
+  const rival = rivals.lap(car.id, kind);
+  if (!rival) return unavailable("No complete lap of that car has been timed yet.");
+  const player = kind === "best" ? sections.sessionBest : sections.laps.at(-1);
+  if (!player) return unavailable("No valid lap of the player has been timed yet.");
+  const kmh = (speedMps: number | null | undefined): number | null => speedMps == null ? null : speedMps * KMH_PER_MPS;
+  const rows = chosen.compared.flatMap(({ label, index }) => {
+    const playerS = player.segmentTimes[index] ?? null;
+    const rivalS = rival.segmentTimes[index] ?? null;
+    return playerS === null || rivalS === null ? [] : [{
+      section: label, playerS, rivalS, lossS: playerS - rivalS,
+      playerMinSpeedKmh: kmh(rivals.playerMinSpeed(player.lap, index)), rivalMinSpeedKmh: kmh(rival.minSpeeds[index]),
+    }];
+  }).sort((a, b) => b.lossS - a.lossS).slice(0, BIGGEST_LOSSES);
+  if (rows.length === 0) return unavailable("That section was not timed for both cars.");
+  return {
+    status: "ok", asOfLap: player.lap, limitations: comparisonLimits(view, car, rival, kind),
+    data: { carId: car.id, name: car.name, position: car.position, compared: kind, playerLap: player.lap, rivalLap: rival.lap, playerLapS: player.lapTimeS, rivalLapS: rival.lapTimeS, sections: rows },
+  };
+}
+
 function fuelStrategy({ live, packet }: LiveView, _args: unknown, context: EngineerQueryContext): EngineerToolResult<EngineerFuelStrategy> {
   const plan = planFor(live, context.plan);
   // Games that report a share of the tank store it as 0..1.
@@ -331,6 +384,7 @@ const HANDLERS: { [Name in EngineerLiveTool]: (view: LiveView, args: EngineerToo
   get_gaps: gaps,
   get_pace: pace,
   get_section_time: sectionTimes,
+  compare_section: compareSection,
   get_fuel_strategy: fuelStrategy,
   get_session_data: ({ live }, args, { lastDiscussedCarId }) => readSessionData({ packet: live.history.latest!.packet, nativeValues: live.history.latest!.readAllNativeValues(), gapTrend: live.history.latest!.gapTrend }, args, lastDiscussedCarId),
   get_session_history: sessionHistory,

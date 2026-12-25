@@ -68,6 +68,16 @@ export const raceEngineerLiveTools = {
     inputSchema: z.object({ section, reference: z.enum(["session-best", "all-time-best"]).default("session-best") }),
     execute: async (input, context) => queryEngineer("get_section_time", { ...input, reference: input.reference ?? "session-best" }, context?.requestContext),
   }),
+  compare_section: createTool({
+    id: "compare_section",
+    description: "Player against one rival, corner by corner: section times and lowest speeds of both. One corner, or without a section the 3 where the player loses most.",
+    inputSchema: z.object({
+      target: target.default("next").describe("Same values as get_gaps"),
+      section,
+      lap: z.enum(["last", "best"]).default("last").describe("Which lap of each car this session"),
+    }),
+    execute: async (input, context) => queryEngineer("compare_section", { ...input, target: input.target ?? "next", lap: input.lap ?? "last" }, context?.requestContext),
+  }),
   get_fuel_strategy: createTool({
     id: "get_fuel_strategy",
     description: "Fuel left, use per lap, laps of fuel left and the next planned stop.",

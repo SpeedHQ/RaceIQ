@@ -16,7 +16,7 @@ function hostWith(provider: string, model: string): LiveEngineerHost {
     m,
     Button,
     voiceInputUi: { m, Button, formatBytes: String },
-    useSettings: () => ({ displaySettings: { raceEngineerProvider: provider, raceEngineerModel: model, raceEngineerTalkKey: "", aiChatVoiceMode: "auto" } }),
+    useSettings: () => ({ displaySettings: { raceEngineerProvider: provider, raceEngineerModel: model, raceEngineerTalkKey: "", raceEngineerWakeWord: false, liveEngineerCalloutLanguage: "en", aiChatVoiceMode: "auto" } }),
     useSaveSettings: () => ({ mutate() {} }),
     useOverlayHostStatus: () => undefined,
     aiSettings: {

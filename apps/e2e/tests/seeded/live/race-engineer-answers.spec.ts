@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { F1_PACKET_IDS } from "@raceiq/capture-formats/f1-2025/f1-wire";
+import { F1_HEADER_SIZE, F1_PACKET_IDS } from "@raceiq/capture-formats/f1-2025/f1-wire";
 import { readUdpDump } from "@raceiq/test-support/recordings/udp";
 import { lastUserText, systemPrompt, toolResults } from "../../../support/fake-model";
 import { F1Recording, recordingPath, type RawFrame } from "../../../support/race-engineer/f1-recording";
@@ -81,6 +83,7 @@ test("S4 S11 questions without a session, without a speech model, with the radio
     app.reply(() => ({ text: "Back again." }));
     await panel.type("And now?");
     await expect(panel.answer).toHaveText("Back again.");
+    await expect(panel.status).toHaveText("Answered", { timeout: 20_000 });
   }
 });
 
@@ -207,6 +210,38 @@ test("S1 S7 S8 S12 S13 S14 answers match the game's own bytes", async () => {
   }
 });
 
+test("S16 S17 a corner against a rival matches both cars' own distances", async () => {
+  const { segments } = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../../../../packages/shared/data/tracks/f1-2025/mexico-city-segments.json"), "utf8")) as { segments: { key: string; startFrac: number; endFrac: number }[] };
+  const trackLengthM = race.latest(lapStart(2), F1_PACKET_IDS.SESSION).readUInt16LE(F1_HEADER_SIZE + 4);
+  const now = race.find((data) => data.lap === 5 && data.currentLapS >= 30);
+  const ahead = race.carAt(now, race.lapData(now).position - 1)!;
+  const secondsIn = (key: string, car?: number) => {
+    const { startFrac, endFrac } = segments.find((segment) => segment.key === key)!;
+    const lap = race.lapFrames(RACE_UID, 4, car).map((frame) => race.lapData(frame, car));
+    const timeAt = (distanceM: number) => {
+      const next = lap.findIndex(({ lapDistanceM }) => lapDistanceM >= distanceM);
+      const [before, after] = [lap[next - 1]!, lap[next]!];
+      return before.currentLapS + ((distanceM - before.lapDistanceM) / (after.lapDistanceM - before.lapDistanceM)) * (after.currentLapS - before.currentLapS);
+    };
+    return timeAt(endFrac * trackLengthM) - timeAt(startFrac * trackLengthM);
+  };
+  for (const [turn, key] of [["turn 1", "t1"], ["turn 4", "t4"], ["turn 12", "t12"]] as const) {
+    const { sections: [row, ...others], ...compared } = okData(await panel.askTool("compare_section", { target: "next", section: turn, lap: "last" }));
+    expect(others).toEqual([]);
+    expect(compared).toMatchObject({ carId: String(ahead.car), compared: "last", playerLap: 4, rivalLap: 4 });
+    const [playerS, rivalS] = [secondsIn(key), secondsIn(key, ahead.car)];
+    // RaceIQ's map is 5 m shorter than the game's lap, which moves a corner for both cars alike.
+    expect(Math.abs(row!.playerS - playerS), turn).toBeLessThan(0.1);
+    expect(Math.abs(row!.rivalS - rivalS), turn).toBeLessThan(0.1);
+    // The game refreshes other cars a frame or two late, so three frames is as exact as the recording gets.
+    expect(Math.abs(row!.lossS - (playerS - rivalS)), turn).toBeLessThan(0.05);
+    for (const speed of [row!.playerMinSpeedKmh, row!.rivalMinSpeedKmh]) expect(speed, turn).toBeGreaterThan(30);
+  }
+  const { sections } = okData(await panel.askTool("compare_section"));
+  expect(sections).toHaveLength(3);
+  expect(sections.map(({ lossS }) => lossS)).toEqual(sections.map(({ lossS }) => lossS).toSorted((a, b) => b - a));
+});
+
 test("S5 S6 S15 sector losses rank as the game timed them, unknown corners are asked about, and balance names corner and phase", async () => {
   const sectors = [2, 3, 4].map((lap) => {
     const last = race.lapData(race.lapFrames(RACE_UID, lap).at(-1)!);
@@ -284,6 +319,7 @@ test("S8 S12 a game without rival data says so and still reads the car", async (
   const frame = datagrams[FORZA_FRAME]!;
   await caughtUp(panel, { lap: frame.readUInt16LE(300), currentLapS: frame.readFloatLE(292) });
   expect(await panel.askTool("get_gaps", { target: "next" })).toMatchObject({ status: "unavailable", reason: expect.any(String) });
+  expect(await panel.askTool("compare_section", { target: "next" })).toMatchObject({ status: "unavailable", reason: expect.any(String) });
   expect(okData(await panel.askTool("get_race_status"))).toMatchObject({ position: frame.readUInt8(302) });
   const { values } = okData(await panel.askTool("get_session_data", { channels: ["motion.speed"] }));
   expect(values).toEqual([expect.objectContaining({ state: "ok", value: expect.closeTo(frame.readFloatLE(244), 1) })]);

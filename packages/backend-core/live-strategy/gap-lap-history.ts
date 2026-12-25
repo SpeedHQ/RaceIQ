@@ -30,6 +30,12 @@ export interface RaceCar {
   lapsComplete: number | null;
   /** Fraction of the current lap already driven, 0..1. */
   lapFraction: number | null;
+  /** Distance into the current lap, for games that do not give the fraction; negative before the line at a race start. */
+  lapDistanceM: number | null;
+  speedMps: number | null;
+  /** World position, only for games that give neither. */
+  worldX: number | null;
+  worldZ: number | null;
   currentLapTimeS: number | null;
   inPit: boolean | null;
   lastLapS: number | null;
@@ -94,6 +100,7 @@ export interface GapReport {
 }
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+const finiteOf = (value: unknown): number | null => finite(value) ? value : null;
 const positive = (value: unknown): number | null => finite(value) && value > 0 ? value : null;
 const notNegative = (value: unknown): number | null => finite(value) && value >= 0 ? value : null;
 const fractionOf = (value: unknown): number | null => finite(value) && value >= 0 && value <= 1 ? value : null;
@@ -105,7 +112,7 @@ const itemAt = (values: unknown, index: number): unknown => Array.isArray(values
 function car(id: string, isPlayer: boolean, known: Partial<RaceCar>): RaceCar {
   return {
     id, isPlayer,
-    name: null, position: null, classId: null, classPosition: null, lapsComplete: null, lapFraction: null, currentLapTimeS: null, inPit: null,
+    name: null, position: null, classId: null, classPosition: null, lapsComplete: null, lapFraction: null, lapDistanceM: null, speedMps: null, worldX: null, worldZ: null, currentLapTimeS: null, inPit: null,
     lastLapS: null, bestLapS: null, lastLapValid: null, tyreCompound: null, tyreAgeLaps: null, gapToAheadS: null, gapToLeaderS: null,
     ...known,
   };
@@ -118,6 +125,8 @@ function f1Cars(f1: F1ExtendedData): RaceCar[] {
     classId: textOf(entry.classId),
     classPosition: positive(entry.classPosition),
     lapsComplete: entry.currentLapNum === undefined ? null : notNegative(entry.currentLapNum - 1),
+    lapDistanceM: finiteOf(entry.lapDistance),
+    speedMps: notNegative(entry.speed),
     currentLapTimeS: notNegative(entry.currentLapTime),
     inPit: entry.pitState === undefined ? null : entry.pitState !== "out",
     lastLapS: positive(entry.lastLapTime),
@@ -163,6 +172,7 @@ function lmuCars(competitors: readonly LmuCompetitor[]): RaceCar[] {
       classPosition: positive(read("race.competitor.class-position")),
       lapsComplete: notNegative(read("race.competitor.total-laps")),
       lapFraction: fractionOf(read("race.competitor.lap-fraction")),
+      speedMps: notNegative(read("motion.competitor.speed")),
       inPit: flagOf(read("race.competitor.in-pits")),
       lastLapS: positive(read("race.competitor.last-lap-time")),
       bestLapS: positive(read("race.competitor.best-lap-time")),
@@ -183,6 +193,9 @@ function accCars(packet: TelemetryPacket): RaceCar[] {
       position: positive(acc.broadcastPosition?.[row]),
       classId: textOf(acc.broadcastCarClassId?.[row]),
       lapsComplete: notNegative(acc.broadcastLapsComplete?.[row]),
+      speedMps: notNegative(acc.broadcastSpeed?.[row]),
+      worldX: finiteOf(acc.broadcastPositionX?.[row]),
+      worldZ: finiteOf(acc.broadcastPositionZ?.[row]),
       inPit: pitStatus === undefined ? null : pitStatus !== "out",
       lastLapS: positive(acc.broadcastLastLapTime?.[row]),
       bestLapS: positive(acc.broadcastBestLapTime?.[row]),

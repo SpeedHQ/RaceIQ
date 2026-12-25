@@ -6,6 +6,7 @@ import { db } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
 import { answerEngineerQuery, readEngineerBrief, readEngineerLapInfo, type EngineerLapInfo, type EngineerLiveTool, type EngineerPlan, type EngineerQueryContext } from "@raceiq/backend-core/live-strategy/engineer-queries";
 import { sectionTimesFromTrace } from "@raceiq/backend-core/live-strategy/segment-lap-history";
+import { resolveLapSegments } from "@raceiq/backend-core/lap-analysis/insights";
 import { registerTrackSegmentsResolver } from "@raceiq/backend-core/live-strategy/segment-tracker";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { parsePacket, resetParserState, subscribeParserSource } from "@raceiq/backend-core/games/packet-dispatch";
@@ -25,6 +26,7 @@ import { startLiveWorkerHarness } from "../../support/runtime/live-worker-harnes
 
 registerDriverProfileLapNotifier(() => {});
 registerTrackSegmentsResolver(async (gameId, trackIdentity) => (await resolveTrackSegments(trackIdentity, gameId)).segments);
+afterAll(() => registerTrackSegmentsResolver(async (gameId, trackIdentity) => resolveLapSegments(gameId, trackIdentity)));
 
 const FIXTURE = resolve(import.meta.dir, "../../../../../packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz");
 const DISCUSSED = { lastDiscussedCarId: null };

@@ -33,6 +33,7 @@ export interface LiveEngineerDisplaySettings {
   raceEngineerProvider: AiProvider | "";
   raceEngineerModel: string;
   raceEngineerTalkKey: string;
+  raceEngineerWakeWord: boolean;
 }
 
 export type LiveEngineerSettingsPatch = Partial<LiveEngineerDisplaySettings>;

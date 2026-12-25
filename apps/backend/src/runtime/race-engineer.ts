@@ -1,6 +1,6 @@
 import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
-import { getLiveEngineerCalloutLanguage, subscribeSettingsSaved } from "@raceiq/runtime-config/settings";
+import { getLiveEngineerCalloutLanguage, loadSettings, subscribeSettingsSaved } from "@raceiq/runtime-config/settings";
 import { hasRadioListener, liveEngineerTtsEngine, type startRadio } from "./live-engineer";
 import { answerWithModel, engineerModelKey } from "./race-engineer-answer";
 import { RaceEngineerConversation } from "./race-engineer-conversation";
@@ -13,6 +13,7 @@ export const raceEngineerConversation = new RaceEngineerConversation({
   modelKey: engineerModelKey,
   liveGameId: () => lapDetector.session?.gameId ?? null,
   language: getLiveEngineerCalloutLanguage,
+  needsWakePhrase: () => loadSettings().raceEngineerWakeWord,
   synthesizeFixed: async (text) => {
     const speech = await liveEngineerTtsEngine.synthesize(text);
     return speech.ok ? { status: "audio", wav: speech.wav } : { status: "unavailable" };

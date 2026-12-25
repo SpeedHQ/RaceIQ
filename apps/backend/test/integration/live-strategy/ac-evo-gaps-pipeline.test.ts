@@ -2,15 +2,27 @@ import { afterAll, expect, test } from "bun:test";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { CapturingDbAdapter, CapturingWsAdapter, NullSessionRecorderAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { answerEngineerQuery, readEngineerBrief } from "@raceiq/backend-core/live-strategy/engineer-queries";
+import { registerTrackSegmentsResolver } from "@raceiq/backend-core/live-strategy/segment-tracker";
+import { resolveLapSegments } from "@raceiq/backend-core/lap-analysis/insights";
 import { LiveTelemetryPipeline, stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { readAcEvoPackets } from "@raceiq/game-ac-evo/test-support/recordings";
+import { readRecordedTelemetry } from "../../../src/session-capture/replay-packets";
 import { initServerGameAdapters } from "../../../src/games/init";
 
 initGameAdapters();
 initServerGameAdapters();
-afterAll(stopMaintenanceTasks);
+registerTrackSegmentsResolver(async () => [
+  { type: "corner", name: "One", number: 1, startFrac: 0.1, endFrac: 0.3 },
+  { type: "straight", name: "Main straight", startFrac: 0.3, endFrac: 0.7 },
+  { type: "corner", name: "Two", number: 2, startFrac: 0.7, endFrac: 0.9 },
+]);
+afterAll(() => {
+  registerTrackSegmentsResolver(async (gameId, trackIdentity) => resolveLapSegments(gameId, trackIdentity));
+  stopMaintenanceTasks();
+});
 
 const FIXTURE = "packages/test-fixtures/artifacts/sessions/ac-evo-2026-04-15T17-12-25-825Z.bin.gz";
+/** Recorded on a track whose sectors are known, which section times need. */
+const KNOWN_TRACK_FIXTURE = "packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz";
 const LAP_S = 40;
 const RADIUS_M = 380;
 const STEP_S = 0.1;
@@ -19,8 +31,8 @@ const CONTEXT = { lastDiscussedCarId: null, plan: null, allTimeBest: null };
 const placeAt = (laps: number) => ({ x: RADIUS_M * Math.cos(laps * 2 * Math.PI), z: RADIUS_M * Math.sin(laps * 2 * Math.PI) });
 
 /** The car ahead starts 3 s up the road and loses 0.3 s a lap; the car behind stays 5 s back. */
-async function race(laps: number, sessionType = "race") {
-  const template = readAcEvoPackets(FIXTURE).packets.find((packet) => packet.acc?.acEvo != null);
+async function race(laps: number, sessionType = "race", fixture = FIXTURE) {
+  const template = readRecordedTelemetry("ac-evo", fixture).packets.find((packet) => packet.acc?.acEvo != null);
   if (!template) throw new Error("The recording has no AC Evo packet");
   const pipeline = new LiveTelemetryPipeline(new CapturingDbAdapter(), new CapturingWsAdapter(), {
     bypassPacketRateFilter: true, skipHistorySeeding: true, skipDevState: true, recorder: new NullSessionRecorderAdapter(),
@@ -77,4 +89,14 @@ test("outside a race AC Evo compares best laps instead of a track gap", async ()
   if (result.status !== "ok") throw new Error(JSON.stringify(result));
   expect(result.data.gapS).toBeNull();
   expect(Math.abs(result.data.bestLapDeltaS! - 0.3)).toBeLessThan(0.15);
+}, 60_000);
+
+test("AC Evo compares corners with a rival from the cars' places on track", async () => {
+  const pipeline = await race(6.5, "race", KNOWN_TRACK_FIXTURE);
+  const compared = answerEngineerQuery(pipeline.engineerSession, "compare_section", { target: "next", lap: "last" }, CONTEXT);
+  if (compared.status !== "ok") throw new Error(JSON.stringify(compared));
+  expect(compared.data.rivalLapS).toBeCloseTo(LAP_S + 0.3, 1);
+  expect(compared.data.sections).toHaveLength(3);
+  for (const { lossS, playerS } of compared.data.sections) expect(lossS).toBeCloseTo(-0.3 * (playerS / LAP_S), 1);
+  expect(compared.limitations.join(" ")).toContain("Timed from car positions");
 }, 60_000);

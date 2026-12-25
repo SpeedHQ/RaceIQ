@@ -72,6 +72,7 @@ const AppSettingsSchema = z.object({
   raceEngineerProvider: AiProviderSchema.default(""),
   raceEngineerModel: z.string().default(""),
   raceEngineerTalkKey: z.string().default(""),
+  raceEngineerWakeWord: z.boolean().default(false),
   localEndpoint: z.string().default("http://localhost:1234/v1"),
   wsRefreshRate: z.enum(["60", "50", "40", "30"]).default("60"),
   // Max render rate for the 3D wireframe Canvas. Throttles gl.render
