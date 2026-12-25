@@ -8,7 +8,11 @@ import { tmpdir } from "node:os";
 import { gunzipSync } from "node:zlib";
 import { join } from "node:path";
 import { ROOT_DIR } from "@raceiq/runtime-config/paths";
-import { encodeMetaFrame, encodeFrameLength, encodeParserBootstrapFrame, iterateSessionCaptureRecords, iterateSessionFrames, META_FRAME_BYTES } from "@raceiq/capture-formats/session/framing";
+import { encodeMetaFrame, encodeFrameLength, encodeParserBootstrapFrame, iterateSessionCaptureRecords, iterateSessionFrames, META_FRAME_BYTES, readFramePrefix } from "@raceiq/capture-formats/session/framing";
+import { isKunosSparseFrame } from "@raceiq/capture-formats/session/kunos-sparse";
+import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
+import { ACC_PACKED_MAGIC, packTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
+import { encodeAccBroadcastCaptureRecord } from "@raceiq/capture-formats/acc/broadcast-capture";
 import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
 import { db } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
@@ -41,6 +45,72 @@ function fixtureFrames(count = 4): Buffer[] {
 
 function ownershipTransition(kind: DetectorOwnershipTransition["kind"], window: DetectorOwnershipWindow): DetectorOwnershipTransition {
   return { revision: window.revision, kind, window, state: { revision: window.revision, watermarkOffset: null, nextWindowStartOffset: null, windows: [] } };
+}
+
+interface AccSparseInput {
+  frames: Buffer[];
+  prefixes: Buffer[];
+  locators: (ParserReplayLocator | null)[];
+}
+
+function createAccSparseInput(): AccSparseInput {
+  const triplet = readKunosFrames(join(ROOT_DIR, "packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-55-22-777Z.bin.gz"))[100]!;
+  const frames = Array.from({ length: 9 }, (_, index) => {
+    const physics = Buffer.from(triplet.physics);
+    physics.writeInt32LE(index, 0);
+    return packTriplet(ACC_PACKED_MAGIC, 1, 1, physics, triplet.graphics, triplet.staticData);
+  });
+  const prefixes = frames.map((_, index) => encodeAccBroadcastCaptureRecord({
+    frameReceivedAtMs: 100 + index,
+    events: index % 2 ? [{ sequence: index, receivedAtMs: 100 + index, kind: "datagram", payload: Buffer.alloc(index * 7, index) }] : [],
+  }));
+  const locators: (ParserReplayLocator | null)[] = [];
+  const unsubscribe = subscribeParserSource((input) => { locators.push(input.locator); });
+  try { for (const [index, frame] of frames.entries()) parsePacket(frame, 100 + index); }
+  finally { unsubscribe(); }
+  return { frames, prefixes, locators };
+}
+
+/** Records every frame, opening a lap window at each start and a new segment before the last frame. */
+function recordAccLapWindows(capture: DirectCaptureRecording, { frames, prefixes, locators }: AccSparseInput, starts: number[]): number[] {
+  const windows: DetectorOwnershipWindow[] = [];
+  const sourceOffsets: number[] = [];
+  for (const [index, frame] of frames.entries()) {
+    if (index === 8) capture.writeSegmentBoundary();
+    const offset = capture.writePrefixedRecord(frame, 100 + index, [prefixes[index]!]);
+    sourceOffsets.push(offset);
+    if (!starts.includes(index)) continue;
+    const window: DetectorOwnershipWindow = { revision: index, lapNumber: windows.length + 1, startOffset: offset, startOrdinal: index, frameCount: 1, status: "provisional", trailingContextFrameCount: 0, bounded: true };
+    windows.push(window);
+    capture.processTransitions([ownershipTransition("window-start", window)], locators[index]!);
+  }
+  capture.processTransitions(windows.map((window) => ownershipTransition("window-abandoned", window)), null);
+  return sourceOffsets;
+}
+
+/** Checks a chunk decodes to `expected` from every record offset and returns which stored frames are sparse. */
+function expectChunkDecodes(bytes: Buffer, expected: Buffer[]): boolean[] {
+  const records = [...iterateSessionCaptureRecords(bytes, undefined, { strict: true })].filter((record) => record.kind === "frame");
+  for (const [index, { offset, frame }] of records.entries()) {
+    expect(frame.equals(expected[index]!)).toBe(true);
+    const sought = [...iterateSessionCaptureRecords(bytes, offset, { strict: true })].filter((record) => record.kind === "frame");
+    expect(sought.map((record) => record.frame.equals(expected[index + sought.indexOf(record)]!))).toEqual(records.slice(index).map(() => true));
+  }
+  return records.map(({ offset }) => isKunosSparseFrame(bytes.subarray(offset + readFramePrefix(bytes, offset)!.prefixBytes)));
+}
+
+async function expectAccReplay(manifestPath: string, { frames, prefixes }: AccSparseInput, sourceOffsets: number[]): Promise<void> {
+  const replayed: { offset: number; frame: Buffer }[] = [];
+  const replayedPrefixes: Buffer[] = [];
+  for await (const record of iterateSessionCaptureRecordsFromSource({
+    rawFile: manifestPath, source: null, gameId: "acc", carId: "test-car", trackId: "test-track",
+  }, { strict: true })) {
+    if (record.kind === "frame") replayed.push({ offset: record.offset, frame: record.frame });
+    else if (record.kind === "acc-broadcast") replayedPrefixes.push(Buffer.from(record.bytes));
+  }
+  expect(replayed.map(({ offset }) => offset)).toEqual(sourceOffsets);
+  expect(replayed.map(({ frame }, index) => frame.equals(frames[index]!))).toEqual(frames.map(() => true));
+  expect(replayedPrefixes).toEqual(prefixes);
 }
 
 describe("DirectCaptureRecording", () => {
@@ -77,6 +147,32 @@ describe("DirectCaptureRecording", () => {
     expect(recovered.map((record) => record.frame)).toEqual([primerFrame, nativeFrame]);
     expect(recovered.map((record) => record.frameTimeMs)).toEqual([100, 110]);
     expect(capture.isSealed).toBe(true);
+  });
+
+  it("encodes ACC frames sparse across broadcast prefixes and decodes from later lap starts", async () => {
+    initServerGameAdapters();
+    resetParserState("acc");
+    const directory = await mkdtemp(join(tmpdir(), "raceiq-direct-acc-sparse-"));
+    directories.push(directory);
+    const input = createAccSparseInput();
+
+    const manifestPath = join(directory, "capture-manifest.json");
+    const capture = new DirectCaptureRecording("acc", directory, manifestPath, { writerOptions: { maxBatchDelayMs: 0 } });
+    captures.push(capture);
+    await capture.ready;
+    const sourceOffsets = recordAccLapWindows(capture, input, [2, 5]);
+    await capture.stop();
+
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+    expect(manifest.chunks).toHaveLength(2);
+    const storedSparse: boolean[][] = [];
+    for (const [chunkIndex, firstFrame] of [0, 5].entries()) {
+      const bytes = await readFile(join(directory, manifest.chunks[chunkIndex].path));
+      storedSparse.push(expectChunkDecodes(bytes, input.frames.slice(firstFrame)));
+    }
+    expect(storedSparse).toEqual([[false, true, true, true, true, true], [false, true, true, false]]);
+
+    await expectAccReplay(manifestPath, input, sourceOffsets);
   });
 
   it("publishes delayed binding after close and reconstructs shared lap boundary once", async () => {

@@ -37,7 +37,7 @@ import {
   cleanupLmuOpponentIndexStaging,
   describeLmuOpponentSource,
   invalidateLmuOpponentIndex,
-  readLmuOpponentIndex,
+  validateLmuOpponentIndex,
 } from "../lap-analysis/lmu-opponent-index";
 import type {
   LmuOpponentIndexBuildResult,
@@ -486,7 +486,7 @@ async function assessSource(
       dependenciesEqual(state.sourceDependencies, description.sourceDependencies) && state.publicationPath &&
       publicationPathIsContained(indexRoot, state.publicationPath)) {
     try {
-      await readLmuOpponentIndex(state.publicationPath, {
+      await validateLmuOpponentIndex(state.publicationPath, {
         sourceRevision: description.sourceRevision,
         sourceDependencies: description.sourceDependencies,
       });
@@ -527,15 +527,22 @@ async function assessSource(
   };
 }
 
+const SOURCE_ROW_COLUMNS = {
+  id: sessions.id, gameId: sessions.gameId, source: sessions.source,
+  carId: sessions.carId, trackId: sessions.trackId,
+  rawFile: sessions.rawFile, captureManifestFile: sessions.captureManifestFile,
+  captureArchiveFile: sessions.captureArchiveFile,
+  captureLayoutVersion: sessions.captureLayoutVersion,
+  captureFormatVersion: sessions.captureFormatVersion,
+};
+
+async function loadLmuSourceRows(): Promise<SourceRow[]> {
+  return await readDb.select(SOURCE_ROW_COLUMNS).from(sessions)
+    .where(eq(sessions.gameId, "lmu")).orderBy(sessions.id).all() as SourceRow[];
+}
+
 async function discoverSourceGroups(): Promise<SourceAssessment[]> {
-  const rows = await readDb.select({
-    id: sessions.id, gameId: sessions.gameId, source: sessions.source,
-    carId: sessions.carId, trackId: sessions.trackId,
-    rawFile: sessions.rawFile, captureManifestFile: sessions.captureManifestFile,
-    captureArchiveFile: sessions.captureArchiveFile,
-    captureLayoutVersion: sessions.captureLayoutVersion,
-    captureFormatVersion: sessions.captureFormatVersion,
-  }).from(sessions).where(eq(sessions.gameId, "lmu")).all() as SourceRow[];
+  const rows = await loadLmuSourceRows();
   const liveRows = await readDb.select({ sessionId: liveCaptures.sessionId, status: liveCaptures.status }).from(liveCaptures).all();
   const liveBySession = new Map(liveRows.map((row) => [row.sessionId, row.status]));
   const pathGroups = new Map<string, { sourcePath: string; rows: SourceRow[]; statuses: string[] }>();
@@ -692,30 +699,43 @@ function reconcile(options: { awaitPreparation?: boolean }): Effect.Effect<"read
   });
 }
 
-export async function getLmuOpponentIndexStatus(source: SessionCaptureSource): Promise<{
+interface LmuOpponentIndexStatus {
   indexState: IndexState;
   retention: LmuOpponentRetention;
   publicationPath: string | null;
   sourceDependencies: readonly LmuOpponentIndexSourceDependency[];
   error: string | null;
-}> {
-  const sourcePath = await canonicalSourcePath(source.rawFile);
-  const indexRoot = indexRootFor(sourcePath);
-  const retained = await readRetention(sourcePath, indexRoot);
-  const rows = await readDb.select({
+}
+
+export async function getLmuOpponentIndexStatus(source: SessionCaptureSource): Promise<LmuOpponentIndexStatus> {
+  return resolveLmuOpponentIndexStatus(source);
+}
+
+type LmuOpponentSourceDescription = Pick<DurableState, "sourceRevision" | "sourceDependencies">;
+type ReferencingSessionRow = Pick<SourceRow, "id" | "rawFile" | "captureManifestFile">;
+
+async function findReferencingSessionRows(rawFile: string, catalog?: SessionSourceCatalog): Promise<readonly ReferencingSessionRow[]> {
+  if (catalog) return catalog.rows.byReferencedPath.get(rawFile) ?? [];
+  return readDb.select({
     id: sessions.id, rawFile: sessions.rawFile, captureManifestFile: sessions.captureManifestFile,
   }).from(sessions).where(or(
-    eq(sessions.captureManifestFile, source.rawFile),
-    eq(sessions.rawFile, source.rawFile),
-    eq(sessions.captureArchiveFile, source.rawFile),
+    eq(sessions.captureManifestFile, rawFile),
+    eq(sessions.rawFile, rawFile),
+    eq(sessions.captureArchiveFile, rawFile),
   )).all();
+}
+
+async function isSourceAwaitingFinalization(rawFile: string, sourcePath: string, catalog?: SessionSourceCatalog): Promise<boolean> {
+  const rows = await findReferencingSessionRows(rawFile, catalog);
   const sessionIds = rows.map((row) => row.id);
-  const statuses = await liveStatusBySession(sessionIds);
-  const activeByInputPath = isActiveLmuOpponentSource(source.rawFile);
+  const statuses = catalog
+    ? sessionIds.flatMap((id) => catalog.liveStatusBySession.get(id) ?? [])
+    : await liveStatusBySession(sessionIds);
+  const activeByInputPath = isActiveLmuOpponentSource(rawFile);
   const activeByCanonicalPath = isActiveLmuOpponentSource(sourcePath);
   notifyTestPort({
     type: "source-status",
-    inputPath: source.rawFile,
+    inputPath: rawFile,
     canonicalPath: sourcePath,
     sessions: rows.map((row, index) => ({
       id: row.id, rawFile: row.rawFile, captureManifestFile: row.captureManifestFile,
@@ -724,16 +744,85 @@ export async function getLmuOpponentIndexStatus(source: SessionCaptureSource): P
     activeByInputPath,
     activeByCanonicalPath,
   });
-  if (activeByInputPath || activeByCanonicalPath ||
-      statuses.some((status) => ["recording", "finalizing", "recovering"].includes(status))) {
+  return activeByInputPath || activeByCanonicalPath ||
+    statuses.some((status) => ["recording", "finalizing", "recovering"].includes(status));
+}
+
+async function retentionAllowsIndex(retained: LmuOpponentRetention, sourcePath: string): Promise<boolean> {
+  if (retained.opponentRetention !== "retained") return false;
+  if (retained.opponentAvailability === "complete") return true;
+  return retained.opponentAvailability === "incomplete" && await isUnmanifestedLegacyNativeSource(sourcePath);
+}
+
+function stateMatchesSource(state: DurableState | null | undefined, description: LmuOpponentSourceDescription): state is DurableState {
+  return state?.sourceRevision === description.sourceRevision &&
+    dependenciesEqual(state.sourceDependencies, description.sourceDependencies);
+}
+
+function currentPublicationPath(indexRoot: string, state: DurableState | null, description: LmuOpponentSourceDescription): string | null {
+  return stateMatchesSource(state, description) && state.publicationPath &&
+    publicationPathIsContained(indexRoot, state.publicationPath)
+    ? state.publicationPath : null;
+}
+
+async function isPublicationValid(publicationPath: string, description: LmuOpponentSourceDescription): Promise<boolean> {
+  try {
+    await validateLmuOpponentIndex(publicationPath, {
+      sourceRevision: description.sourceRevision,
+      sourceDependencies: description.sourceDependencies,
+    });
+    return true;
+  } catch {
+    // A stale or incompatible publication remains invisible until background reconciliation repairs it.
+    return false;
+  }
+}
+
+function hasFailedPreparation(localFailure: DurableState | undefined, state: DurableState | null, description: LmuOpponentSourceDescription): boolean {
+  return stateMatchesSource(localFailure, description) ||
+    (state?.indexState === "failed" && stateMatchesSource(state, description));
+}
+
+async function resolvePreparationStatus(
+  indexRoot: string,
+  retention: LmuOpponentRetention,
+  description: LmuOpponentSourceDescription,
+): Promise<LmuOpponentIndexStatus> {
+  const { sourceDependencies } = description;
+  const localFailure = memoryFailures.get(indexRoot);
+  const state = await readDurableState(indexRoot);
+  if (activeWorkerRoots.has(indexRoot) || runningCandidateRoots.has(indexRoot)) {
+    return {
+      indexState: "building", retention,
+      publicationPath: currentPublicationPath(indexRoot, state, description),
+      sourceDependencies, error: null,
+    };
+  }
+  if (hasFailedPreparation(localFailure, state, description)) {
+    return { indexState: "failed", retention, publicationPath: null, sourceDependencies, error: SAFE_PREPARATION_ERROR };
+  }
+  const publicationPath = state?.indexState === "ready" ? currentPublicationPath(indexRoot, state, description) : null;
+  if (publicationPath && await isPublicationValid(publicationPath, description)) {
+    memoryFailures.delete(indexRoot);
+    return { indexState: "ready", retention, publicationPath, sourceDependencies, error: null };
+  }
+  return { indexState: "queued", retention, publicationPath: null, sourceDependencies, error: null };
+}
+
+async function resolveLmuOpponentIndexStatus(
+  source: SessionCaptureSource,
+  catalog?: SessionSourceCatalog,
+): Promise<LmuOpponentIndexStatus> {
+  const sourcePath = await canonicalSourcePath(source.rawFile);
+  const indexRoot = indexRootFor(sourcePath);
+  const retained = await readRetention(sourcePath, indexRoot);
+  if (await isSourceAwaitingFinalization(source.rawFile, sourcePath, catalog)) {
     return { indexState: "waiting-finalization", retention: retained, publicationPath: null, sourceDependencies: [], error: null };
   }
-  if (retained.opponentRetention !== "retained" ||
-      (retained.opponentAvailability !== "complete" &&
-        !(retained.opponentAvailability === "incomplete" && await isUnmanifestedLegacyNativeSource(sourcePath)))) {
+  if (!await retentionAllowsIndex(retained, sourcePath)) {
     return { indexState: "not-required", retention: retained, publicationPath: null, sourceDependencies: [], error: null };
   }
-  let description: { sourceRevision: string; sourceDependencies: readonly LmuOpponentIndexSourceDependency[] };
+  let description: LmuOpponentSourceDescription;
   try {
     description = await describeLmuOpponentSource({ ...source, rawFile: sourcePath });
   } catch (error) {
@@ -744,78 +833,96 @@ export async function getLmuOpponentIndexStatus(source: SessionCaptureSource): P
       publicationPath: null, sourceDependencies: [], error: null,
     };
   }
-  const localFailure = memoryFailures.get(indexRoot);
-  const state = await readDurableState(indexRoot);
-  const failureMatches = (localFailure?.sourceRevision === description.sourceRevision &&
-      dependenciesEqual(localFailure.sourceDependencies, description.sourceDependencies)) ||
-    (state?.indexState === "failed" && state.sourceRevision === description.sourceRevision &&
-      dependenciesEqual(state.sourceDependencies, description.sourceDependencies));
-  if (activeWorkerRoots.has(indexRoot) || runningCandidateRoots.has(indexRoot)) {
-    return {
-      indexState: "building", retention: retained,
-      publicationPath: state?.sourceRevision === description.sourceRevision &&
-        dependenciesEqual(state.sourceDependencies, description.sourceDependencies) &&
-        state.publicationPath && publicationPathIsContained(indexRoot, state.publicationPath)
-        ? state.publicationPath : null,
-      sourceDependencies: description.sourceDependencies, error: null,
-    };
+  return resolvePreparationStatus(indexRoot, retained, description);
+}
+
+interface SourceRowIndex {
+  byReferencedPath: ReadonlyMap<string, readonly SourceRow[]>;
+  byCanonicalPath: () => Promise<ReadonlyMap<string, readonly SourceRow[]>>;
+}
+
+interface SessionSourceCatalog {
+  rows: SourceRowIndex;
+  liveStatusBySession: ReadonlyMap<number, string>;
+}
+
+const SOURCE_LOOKUP_CONCURRENCY = 8;
+
+function appendRow(groups: Map<string, SourceRow[]>, path: string, row: SourceRow): void {
+  const group = groups.get(path);
+  if (group) group.push(row);
+  else groups.set(path, [row]);
+}
+
+async function groupRowsByCanonicalPath(rows: readonly SourceRow[]): Promise<ReadonlyMap<string, readonly SourceRow[]>> {
+  const referencedPaths = new Set(rows.flatMap((row) => row.captureManifestFile ?? row.rawFile ?? []));
+  const canonicalPaths = new Map(await Effect.runPromise(Effect.forEach(
+    [...referencedPaths],
+    (path) => fromPromise(async () => [path, await canonicalSourcePath(path)] as const),
+    { concurrency: SOURCE_LOOKUP_CONCURRENCY },
+  )));
+  const byCanonical = new Map<string, SourceRow[]>();
+  for (const row of rows) {
+    const path = row.captureManifestFile ?? row.rawFile;
+    if (path) appendRow(byCanonical, canonicalPaths.get(path)!, row);
   }
-  if (failureMatches) {
-    return { indexState: "failed", retention: retained, publicationPath: null, sourceDependencies: description.sourceDependencies, error: SAFE_PREPARATION_ERROR };
-  }
-  if (state?.indexState === "ready" && state.sourceRevision === description.sourceRevision &&
-      dependenciesEqual(state.sourceDependencies, description.sourceDependencies) && state.publicationPath &&
-      publicationPathIsContained(indexRoot, state.publicationPath)) {
-    try {
-      await readLmuOpponentIndex(state.publicationPath, {
-        sourceRevision: description.sourceRevision,
-        sourceDependencies: description.sourceDependencies,
-      });
-      memoryFailures.delete(indexRoot);
-      return { indexState: "ready", retention: retained, publicationPath: state.publicationPath, sourceDependencies: description.sourceDependencies, error: null };
-    } catch {
-      // A stale or incompatible publication remains invisible until background reconciliation repairs it.
+  return byCanonical;
+}
+
+function indexSourceRows(rows: readonly SourceRow[]): SourceRowIndex {
+  const byReferencedPath = new Map<string, SourceRow[]>();
+  for (const row of rows) {
+    for (const path of new Set([row.captureManifestFile, row.rawFile, row.captureArchiveFile])) {
+      if (path) appendRow(byReferencedPath, path, row);
     }
   }
-  return { indexState: "queued", retention: retained, publicationPath: null, sourceDependencies: description.sourceDependencies, error: null };
+  let canonical: Promise<ReadonlyMap<string, readonly SourceRow[]>> | null = null;
+  return { byReferencedPath, byCanonicalPath: () => canonical ??= groupRowsByCanonicalPath(rows) };
 }
 
-async function findSessionRowsForSource(sourcePath: string): Promise<SourceRow[]> {
-  const exact = await readDb.select({
-    id: sessions.id, gameId: sessions.gameId, source: sessions.source,
-    carId: sessions.carId, trackId: sessions.trackId, rawFile: sessions.rawFile,
-    captureManifestFile: sessions.captureManifestFile, captureArchiveFile: sessions.captureArchiveFile,
-    captureLayoutVersion: sessions.captureLayoutVersion, captureFormatVersion: sessions.captureFormatVersion,
-  }).from(sessions).where(and(eq(sessions.gameId, "lmu"), or(
-    eq(sessions.captureManifestFile, sourcePath), eq(sessions.rawFile, sourcePath), eq(sessions.captureArchiveFile, sourcePath),
-  ))).all() as SourceRow[];
+async function loadSessionSourceCatalog(): Promise<SessionSourceCatalog> {
+  const rows = indexSourceRows(await loadLmuSourceRows());
+  const live = await readDb.select({ sessionId: liveCaptures.sessionId, status: liveCaptures.status }).from(liveCaptures).all();
+  return { rows, liveStatusBySession: new Map(live.map((row) => [row.sessionId, row.status])) };
+}
+
+async function findSessionRowsForSource(canonicalPath: string, catalog?: SessionSourceCatalog): Promise<readonly SourceRow[]> {
+  const exact = catalog
+    ? catalog.rows.byReferencedPath.get(canonicalPath) ?? []
+    : await readDb.select(SOURCE_ROW_COLUMNS).from(sessions).where(and(eq(sessions.gameId, "lmu"), or(
+      eq(sessions.captureManifestFile, canonicalPath), eq(sessions.rawFile, canonicalPath), eq(sessions.captureArchiveFile, canonicalPath),
+    ))).orderBy(sessions.id).all() as SourceRow[];
   if (exact.length > 0) return exact;
-  const all = await readDb.select({
-    id: sessions.id, gameId: sessions.gameId, source: sessions.source,
-    carId: sessions.carId, trackId: sessions.trackId, rawFile: sessions.rawFile,
-    captureManifestFile: sessions.captureManifestFile, captureArchiveFile: sessions.captureArchiveFile,
-    captureLayoutVersion: sessions.captureLayoutVersion, captureFormatVersion: sessions.captureFormatVersion,
-  }).from(sessions).where(eq(sessions.gameId, "lmu")).all() as SourceRow[];
-  const canonical = await canonicalSourcePath(sourcePath);
-  const matched: SourceRow[] = [];
-  for (const row of all) {
-    const path = row.captureManifestFile ?? row.rawFile;
-    if (path && await canonicalSourcePath(path) === canonical) matched.push(row);
-  }
-  return matched;
+  const rows = catalog?.rows ?? indexSourceRows(await loadLmuSourceRows());
+  return (await rows.byCanonicalPath()).get(canonicalPath) ?? [];
 }
 
-export async function getLmuOpponentProcessing(sourcePath: string): Promise<ProcessingMetadata> {
+/** Processing state per source, keyed by resolved path. Session rows are read once for the whole request. */
+export async function getLmuOpponentProcessingBySource(sourcePaths: readonly string[]): Promise<Map<string, ProcessingMetadata>> {
+  const paths = new Map(sourcePaths.map((path) => [resolve(path), path]));
+  if (paths.size === 0) return new Map();
+  const catalog = paths.size > 1 ? await loadSessionSourceCatalog() : undefined;
+  return new Map(await Effect.runPromise(Effect.forEach(
+    [...paths],
+    ([key, path]) => fromPromise(async () => [key, await getLmuOpponentProcessing(path, catalog)] as const),
+    { concurrency: SOURCE_LOOKUP_CONCURRENCY },
+  )));
+}
+
+async function getLmuOpponentProcessing(sourcePath: string, catalog?: SessionSourceCatalog): Promise<ProcessingMetadata> {
   const canonical = await canonicalSourcePath(sourcePath);
   const activeKind = getActiveLmuOpponentSourceKind(canonical) ?? getActiveLmuOpponentSourceKind(sourcePath);
   if (activeKind === "import") return { state: "processing", stage: "capture", error: null };
-  const rows = await findSessionRowsForSource(canonical);
+  const rows = await findSessionRowsForSource(canonical, catalog);
   const row = rows[0];
   if (!row) return { state: "ready", stage: null, error: null };
   const actualPath = row.captureManifestFile ?? row.rawFile;
   if (!actualPath) return { state: "ready", stage: null, error: null };
   const source = sourceFromRow(row, await canonicalSourcePath(actualPath));
-  const status = await getLmuOpponentIndexStatus(source);
+  return processingForIndexStatus(await resolveLmuOpponentIndexStatus(source, catalog));
+}
+
+function processingForIndexStatus(status: LmuOpponentIndexStatus): ProcessingMetadata {
   switch (status.indexState) {
     case "queued": return { state: "queued", stage: "opponent-index", error: null };
     case "building": return { state: "processing", stage: "opponent-index", error: null };
@@ -957,7 +1064,7 @@ function runWorker(candidate: SourceCandidate): Promise<{
         }
         await rename(staged.stagingDirectory, staged.publicationDirectory);
         await waitAtTestBarrier("after-publication-reference-swap", candidate.sourcePath, undefined, true);
-        await readLmuOpponentIndex(staged.publicationPath, {
+        await validateLmuOpponentIndex(staged.publicationPath, {
           sourceRevision: candidate.sourceRevision,
           sourceDependencies: candidate.sourceDependencies,
         });
@@ -1190,12 +1297,19 @@ async function runNextCandidate(): Promise<"settled" | "idle"> {
   }
 }
 
+function schedulerWaitMs(deferDiscovery: boolean): number {
+  return deferDiscovery || queuedCandidates.size > 0 || requestedSourcePaths.size > 0 ? 1_000 : DISCOVERY_INTERVAL_MS;
+}
+
 function schedulerLoop(wakeups: Queue.Queue<void>): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
     let nextDiscoveryAt = 0;
     const reportedRequestedStates = new Map<string, string>();
     while (!runtimeStopping) {
-      if (Date.now() >= nextDiscoveryAt || requestedSourcePaths.size > 0) {
+      const deferDiscovery = recordingOrDraining();
+      if (deferDiscovery) {
+        nextDiscoveryAt = 0;
+      } else if (Date.now() >= nextDiscoveryAt || requestedSourcePaths.size > 0) {
         yield* fromPromise(() => discoverQueuedCandidates(reportedRequestedStates));
         nextDiscoveryAt = Date.now() + DISCOVERY_INTERVAL_MS;
       }
@@ -1204,8 +1318,7 @@ function schedulerLoop(wakeups: Queue.Queue<void>): Effect.Effect<void, unknown>
       const ran = yield* Effect.uninterruptible(fromPromise(runNextCandidate));
       if (runtimeStopping) break;
       if (ran === "settled") continue;
-      const waitMs = queuedCandidates.size > 0 || requestedSourcePaths.size > 0 ? 1_000 : DISCOVERY_INTERVAL_MS;
-      yield* Effect.timeoutOption(Queue.take(wakeups), waitMs);
+      yield* Effect.timeoutOption(Queue.take(wakeups), schedulerWaitMs(deferDiscovery));
     }
   });
 }

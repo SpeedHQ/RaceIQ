@@ -18,6 +18,7 @@ import { decodeLmuContext } from "@raceiq/shared/telemetry/lmu-context";
 import { markerLapToken } from "@raceiq/lap-replay/server/lap-job-tokens";
 import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import type { WorkerJob } from "@raceiq/worker-pool/job";
+import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import type { LiveWorkerHost } from "../../../src/live-worker/host";
 import app from "../../../src/routes/index";
 import { createHttpAccess } from "../../../src/runtime/http-access";
@@ -93,7 +94,10 @@ async function connectContextClient(port: number) {
     if (message.type === "lmu-context") contexts.push(decodeLmuContext(message.lmu)!);
   };
   const { promise: opened, resolve, reject } = Promise.withResolvers<void>();
-  socket.onopen = () => resolve();
+  socket.onopen = () => {
+    socket.send(JSON.stringify({ type: "subscribe", channel: "lmu-context" }));
+    resolve();
+  };
   socket.onerror = () => reject(new Error("Context client could not connect"));
   await opened;
   return { contexts, close: () => socket.close() };
@@ -289,6 +293,13 @@ test("dashboards on main's socket get the worker's LMU context, and a late one g
     await harness.until(() => late.contexts.length > 0);
     expect(late.contexts).toEqual([early.contexts.at(-1)!]);
     late.close();
+
+    early.close();
+    await harness.until(() => !wsManager.wantsLmuContext);
+    const alone = await connectContextClient(server.port!);
+    await harness.until(() => alone.contexts.length > 0);
+    expect(alone.contexts).toEqual([early.contexts.at(-1)!]);
+    alone.close();
 
     const streamed = active();
     const sequences = streamed.map(sequenceOf);

@@ -125,6 +125,7 @@ export interface TelemetryState {
   devState: unknown | null;
   devStatePaused: boolean;
   devStateConsumers: number;
+  lmuContextConsumers: number;
 }
 
 const initialTelemetryState = {
@@ -158,6 +159,7 @@ const initialTelemetryState = {
   devState: null,
   devStatePaused: false,
   devStateConsumers: 0,
+  lmuContextConsumers: 0,
 } as TelemetryState;
 
 export interface TelemetryActions extends StoreActionMap {
@@ -182,6 +184,8 @@ export interface TelemetryActions extends StoreActionMap {
   setDevState: (state: unknown) => void;
   toggleDevStatePause: () => void;
   acquireDevState: () => () => void;
+  /** Keeps `lmuLiveContext` streaming until the returned release runs. */
+  acquireLmuLiveContext: () => () => void;
   setDisplayUnits: (unit: "metric" | "imperial", temperatureUnit: "C" | "F") => void;
   setOpponentRecordingError: (error: string | null) => void;
 }
@@ -211,12 +215,14 @@ export const telemetryStore = createStore(initialTelemetryState, (store): Teleme
         liveIssues: [...(telemetryFrame.context.liveIssues ?? [])],
       };
     }),
-  setLmuLiveContext: (context) =>
+  setLmuLiveContext: (context) => {
+    if (store.get().lmuContextConsumers === 0) return;
     store.setState((prev) => ({
       ...prev,
       lmuLiveContext: context,
       telemetryView: prev.telemetryView ? { ...prev.telemetryView, lmu: context } : null,
-    })),
+    }));
+  },
   setRaceStrategySnapshot: (snapshot) => store.setState((prev) => {
     const current = prev.raceStrategySnapshot;
     if (current && current.sessionId === snapshot.sessionId && snapshot.revision <= current.revision) return prev;
@@ -256,6 +262,17 @@ export const telemetryStore = createStore(initialTelemetryState, (store): Teleme
       if (released) return;
       released = true;
       store.setState((prev) => ({ ...prev, devStateConsumers: prev.devStateConsumers - 1 }));
+    };
+  },
+  acquireLmuLiveContext: () => {
+    store.setState((prev) => ({ ...prev, lmuContextConsumers: prev.lmuContextConsumers + 1 }));
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      store.setState((prev) => prev.lmuContextConsumers > 1
+        ? { ...prev, lmuContextConsumers: prev.lmuContextConsumers - 1 }
+        : { ...prev, lmuContextConsumers: 0, lmuLiveContext: null, telemetryView: prev.telemetryView ? { ...prev.telemetryView, lmu: undefined } : null });
     };
   },
   setDisplayUnits: (unit, temperatureUnit) => store.setState((prev) => ({ ...prev, unitSystem: unit, temperatureUnit })),

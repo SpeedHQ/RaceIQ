@@ -4,13 +4,21 @@ import {
   LMU_MAPPING_NAME,
   LMU_SCORING_INFO,
   LMU_SCORING_INFO_OFFSET,
+  LMU_SCORING_VEHICLE,
   LMU_SCORING_VEHICLE_SIZE,
   LMU_SCORING_VEHICLES_OFFSET,
+  LMU_SESSION_EVENT_OFFSET,
   LMU_SHARED_MEMORY_SIZE,
+  LMU_TELEMETRY,
   LMU_TELEMETRY_HEADER_OFFSET,
   LMU_TELEMETRY_INFO_OFFSET,
   LMU_TELEMETRY_INFO_SIZE,
 } from "@raceiq/capture-formats/lmu/layout";
+
+const TELEMETRY_HEADER_FIELD_BYTES = 3;
+const SCORING_INFO_PEEK_BYTES = LMU_SCORING_INFO.inRealtime + 1;
+const TELEMETRY_PEEK_BYTES = LMU_TELEMETRY.trackName + 64;
+const SCORING_VEHICLE_PEEK_BYTES = LMU_SCORING_VEHICLE.inGarageStall + 1;
 
 interface MappedHandles {
   dataHandle: number;
@@ -66,6 +74,8 @@ export class LMUSharedMemoryReader {
   private readonly verificationSnapshot = Buffer.allocUnsafe(
     LMU_SHARED_MEMORY_SIZE,
   );
+  private snapshotCoherent = false;
+  private playerScoringOffset: number | null = null;
   private retryTimer: ReturnType<typeof setInterval> | null = null;
   private running = false;
 
@@ -98,22 +108,51 @@ export class LMUSharedMemoryReader {
     // C++ sample lock. Two back-to-back copies plus equality checks over every
     // consumed region reject snapshots modified during capture without blocking
     // Bun's main thread on LMU's event or lock.
-    this.copyMappedMemory(this.snapshot, mapped.dataView);
-    this.copyMappedMemory(this.verificationSnapshot, mapped.dataView);
-    return this.consumedRegionsMatch() ? this.snapshot : null;
+    this.copyMappedMemory(this.snapshot, mapped.dataView, 0, LMU_SHARED_MEMORY_SIZE);
+    this.copyMappedMemory(this.verificationSnapshot, mapped.dataView, 0, LMU_SHARED_MEMORY_SIZE);
+    this.snapshotCoherent = lmuSnapshotsCoherent(this.snapshot, this.verificationSnapshot);
+    if (!this.snapshotCoherent) return null;
+    this.playerScoringOffset = this.findPlayerScoringOffset();
+    return this.snapshot;
   }
 
-  private copyMappedMemory(destination: Buffer, source: number): void {
+  /**
+   * Compares the clock, session, event and player-state fields with the last coherent snapshot. The copy is
+   * unverified, so it only decides whether readLatest() is worth calling, never what a frame contains.
+   */
+  unchangedSinceRead(): boolean {
+    if (!this.mapped || !this.snapshotCoherent) return false;
+    if (!this.regionUnchanged(LMU_TELEMETRY_HEADER_OFFSET, TELEMETRY_HEADER_FIELD_BYTES) ||
+        !this.regionUnchanged(LMU_SCORING_INFO_OFFSET, SCORING_INFO_PEEK_BYTES) ||
+        !this.regionUnchanged(LMU_SESSION_EVENT_OFFSET, 4)) return false;
+    if (this.playerScoringOffset !== null && !this.regionUnchanged(this.playerScoringOffset, SCORING_VEHICLE_PEEK_BYTES)) return false;
+    if (this.snapshot.readUInt8(LMU_TELEMETRY_HEADER_OFFSET + 2) === 0) return true;
+    const slot = this.snapshot.readUInt8(LMU_TELEMETRY_HEADER_OFFSET + 1);
+    return this.regionUnchanged(LMU_TELEMETRY_INFO_OFFSET + slot * LMU_TELEMETRY_INFO_SIZE, TELEMETRY_PEEK_BYTES);
+  }
+
+  private regionUnchanged(offset: number, length: number): boolean {
+    this.copyMappedMemory(this.verificationSnapshot, this.mapped!.dataView, offset, length);
+    return this.verificationSnapshot.compare(this.snapshot, offset, offset + length, offset, offset + length) === 0;
+  }
+
+  private findPlayerScoringOffset(): number | null {
+    const count = this.snapshot.readInt32LE(LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.numberOfVehicles);
+    for (let index = 0; index < count; index++) {
+      const offset = LMU_SCORING_VEHICLES_OFFSET + index * LMU_SCORING_VEHICLE_SIZE;
+      if (this.snapshot.readUInt8(offset + LMU_SCORING_VEHICLE.isPlayer) !== 0) return offset;
+    }
+    return null;
+  }
+
+  private copyMappedMemory(destination: Buffer, view: number, offset: number, length: number): void {
     this.kernel32!.symbols.RtlCopyMemory(
-      this.ffiPointer!(destination),
-      source,
-      LMU_SHARED_MEMORY_SIZE,
+      this.ffiPointer!(destination, offset),
+      view + offset,
+      length,
     );
   }
 
-  private consumedRegionsMatch(): boolean {
-    return lmuSnapshotsCoherent(this.snapshot, this.verificationSnapshot);
-  }
   private loadKernel32(): void {
     if (this.kernel32) return;
     const { dlopen, FFIType, ptr } =
@@ -189,6 +228,7 @@ export class LMUSharedMemoryReader {
   }
 
   private disconnect(): void {
+    this.snapshotCoherent = false;
     const mapped = this.mapped;
     if (!mapped || !this.kernel32) return;
     this.kernel32.symbols.UnmapViewOfFile(mapped.dataView);
