@@ -46,7 +46,93 @@ async function makePlan(source: StintSummary, raceLength: unknown = { mode: "lap
   plans.push(saved.id); return saved;
 }
 
+const recalculate = (id: string, generation: object) => racePlanRoutes.request(`/api/race-plans/${id}/recalculate`, {
+  method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ generation }),
+});
+async function proposalSourceIds(id: string, generation: object): Promise<string[]> {
+  const response = await recalculate(id, generation);
+  expect(response.status).toBe(200);
+  return (await response.json() as { sources: { id: string }[] }).sources.map((item) => item.id);
+}
+async function storePayload(id: string, payload: unknown): Promise<void> {
+  await client.execute({ sql: "UPDATE strategy_stints SET payload=? WHERE id=?", args: [JSON.stringify(payload), id] });
+}
+/** F1 reports fuel as a tank fraction, which is what makes a capacity above 1 invalid. */
+async function addF1Source(options: { newer?: boolean; fuel?: number; compound?: string; pace?: number }): Promise<StintSummary> {
+  // Low enough for the whole race to fit the initial tank: F1 does not refuel.
+  const source = await addSource({ fuel: 0.02, ...options, gameId: "f1-2025" });
+  const tankSource: StintSummary = { ...source, fuelUnit: "tankFraction", fuel: { ...source.fuel, unit: "tankFraction/lap" } };
+  await storePayload(tankSource.id, tankSource);
+  return tankSource;
+}
+const reserve = 0.01;
+const generation = { fuelCapacity: 0.6, fuelReserve: reserve, energyReserveFraction: 0 };
+const timed = { mode: "time", durationSeconds: 1200, averageLapSeconds: 60 };
+async function makeF1Plan(sources: readonly StintSummary[], totalLaps: number, endLaps: number[], raceLength: unknown) {
+  const [first] = sources;
+  const saved = await createRacePlan({ name: "F1 saved", gameId: first!.gameId, carId: first!.carId, trackId: first!.trackId, pi: first!.pi,
+    totalLaps, raceLength, fuelUnit: first!.fuelUnit, notes: "", generation: null,
+    stints: sources.map((source, index) => ({ endLap: endLaps[index]!, startFuel: 0.5, compounds: [...source.compounds], sourceSessionId: source.sessionId, sourceStintId: source.id })) });
+  plans.push(saved.id);
+  return saved;
+}
+
 describe("race plan recalculation", () => {
+  test("C1/R1-R3/S1 excludes evidence whose identity or measurement differs from the saved plan", async () => {
+    const original = await addF1Source({});
+    const saved = await makeF1Plan([original], 20, [20], timed);
+    const improved = await addF1Source({ newer: true, fuel: 0.015 });
+    expect(await proposalSourceIds(saved.id, generation)).toEqual([improved.id]);
+    for (const [path, value] of [
+      ["$.gameId", "acc"], ["$.carId", "incompatible"], ["$.trackId", "incompatible"],
+      ["$.driverKey", "other-driver"], ["$.pi", 800], ["$.fuelUnit", "L"],
+      ["$.compounds[0]", "incompatible"], ["$.compatibility.setupKey", "known-other-setup"],
+      ["$.compatibility.fuelSemanticVersion", "different-fuel"],
+      ["$.compatibility.tireSemanticVersions[0]", "different-wear"],
+    ] as const) {
+      await client.execute({ sql: "UPDATE strategy_stints SET payload=json_set(payload,?,?) WHERE id=?", args: [path, value, improved.id] });
+      expect(await proposalSourceIds(saved.id, generation), path).toEqual([original.id]);
+      await storePayload(improved.id, improved);
+    }
+  });
+  test("C1/R1-R3/S1 uses only sealed captures", async () => {
+    const original = await addF1Source({});
+    const saved = await makeF1Plan([original], 20, [20], timed);
+    const improved = await addF1Source({ newer: true, fuel: 0.015 });
+    for (const status of ["recording", "finalizing", "recovering", "failed", "sealed"]) {
+      await client.execute({ sql: "INSERT INTO live_captures(session_id,capture_epoch,attempt,source_path,archive_path,status) VALUES(?,?,?,?,?,?)",
+        args: [improved.sessionId, `capture-${status}`, "fixture", "fixture.bin", "fixture.bin.archive", status] });
+      expect(await proposalSourceIds(saved.id, generation), status).toEqual([status === "sealed" ? improved.id : original.id]);
+      await client.execute({ sql: "DELETE FROM live_captures WHERE session_id=?", args: [improved.sessionId] });
+    }
+  });
+  test("C1/R1-R3/S1 rejected recalculations change no saved or active plan", async () => {
+    const medium = await addF1Source({});
+    const soft = await addF1Source({ compound: "soft" });
+    const original = await makeF1Plan([medium], 20, [20], timed);
+    const mixed = await makeF1Plan([medium, soft], 20, [10, 20], timed);
+    const short = await makeF1Plan([medium, soft], 20, [10, 20], { mode: "time", durationSeconds: 400, averageLapSeconds: 20 });
+    const long = await makeF1Plan([medium, soft], 101, [10, 101], { mode: "laps" });
+    const improved = await addF1Source({ newer: true, fuel: 0.015, pace: 40 });
+    await addF1Source({ newer: true, fuel: 0.015, pace: 40, compound: "soft" });
+    const activated = await racePlanRoutes.request("/api/race-plans/active", { method: "PUT", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ gameId: original.gameId, carId: original.carId, trackId: original.trackId, planId: original.id }) });
+    expect(activated.status).toBe(200);
+    const stored = async () => ({
+      plans: (await client.execute("SELECT * FROM race_plans ORDER BY id")).rows,
+      active: (await client.execute("SELECT * FROM active_race_plans ORDER BY game_id, car_id, track_id")).rows,
+    });
+    const before = await stored();
+    expect(before.active).toHaveLength(1);
+    // The unconstrained proposal works, so each status below comes from its own limit.
+    expect((await recalculate(mixed.id, generation)).status).toBe(200);
+    expect((await recalculate(short.id, generation)).status).toBe(422);
+    expect((await recalculate(original.id, { ...generation, fuelCapacity: 2 })).status).toBe(400);
+    expect((await recalculate("missing", generation)).status).toBe(404);
+    expect((await recalculate(original.id, { fuelCapacity: 0.000001, fuelReserve: 0, energyReserveFraction: 0 })).status).toBe(422);
+    expect((await recalculate(long.id, { ...generation, fuelCapacity: improved.fuel.value! + reserve + 0.000001 })).status).toBe(422);
+    expect(await stored()).toEqual(before);
+  });
   test("uses newer improved evidence and returns read-only proposal", async () => {
     const old = await addSource(); const saved = await makePlan(old);
     const newer = await addSource({ newer: true, fuel: 0.05 });

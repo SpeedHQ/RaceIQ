@@ -2454,6 +2454,8 @@ bun run test:e2e --affected
 
 **Rollback.** Per file.
 
+**Result so far.** Every race strategy browser check has a verdict and a reason in `docs/plans/test-e2e-verdicts.csv`. Checks that never open a page now run as four new integration files, and the remaining specs share servers. `lap-replay` waits for pull request 593, which rewrites its specs.
+
 **Move on when** all three criteria hold.
 
 ## 7.2 Audit everything else

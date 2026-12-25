@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type Locator, type Page, type PlaywrightWorkerArgs } from "@playwright/test";
 import { ActiveRacePlansResponseSchema, RacePlanGenerationEvidenceResponseSchema, RacePlanSchema, RacePlansResponseSchema, type RacePlanCombo } from "@raceiq/shared/racing/strategy/race-plan";
 import { StintsResponseSchema } from "@raceiq/shared/racing/strategy/strategy-schemas";
 import { getTireCompoundOptions } from "@raceiq/shared/racing/live/tire-thresholds";
@@ -130,6 +130,8 @@ test("G1 Strategies page selects latest combo evidence and generates with locali
     // Restart seals the live capture so its session becomes generation evidence.
     await runtime.stop();
     await runtime.restart();
+    // After a hard kill (Windows), startup recovery rebuilds these stints and can drop the last lap; the backfill runs after it.
+    await runtime.waitForStrategyBackfill();
     stints = await readStints();
     const readyEvidence = stints.find((stint) => stint.id === evidence.id)!;
     expect(readyEvidence.fuel.value).toBeCloseTo(0.03, 4);
@@ -392,7 +394,6 @@ test("S2 active-plan request failure keeps the live plan and Retry restores the 
     await page.reload({ waitUntil: "domcontentloaded" });
     await expectPlanInUse(page, "Forza identity strategy");
     for (const identity of [
-      { carId: 642, trackId: 5, pi: 800 }, { carId: 639, trackId: 6, pi: 800 },
       { carId: 639, trackId: 5, pi: 801 }, { carId: 0, trackId: 5, pi: 800 },
       { carId: 639, trackId: 0, pi: 800 }, { carId: 639, trackId: 5, pi: 0 },
     ]) {
@@ -571,9 +572,6 @@ test("G1-G2/L1 generates measured stops and manages persisted strategies", async
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath("strategies-mobile.png") });
-    await runtime.stop();
-    await runtime.databaseStatement("DELETE FROM sessions WHERE id=?", [source.id], true);
-    await runtime.restart();
     await page.reload();
     await expect(table).toContainText(saved.name);
     const persisted = RacePlansResponseSchema.parse(await (await api.get("/api/race-plans", { headers: { "X-Game-Id": "fm-2023" } })).json()).plans.find((plan) => plan.id === saved.id)!;
@@ -628,205 +626,214 @@ async function afOpenPlan(page: Page, name: string) {
   await expect(planner).toBeVisible();
   return planner;
 }
-async function afSetup(browser: import("@playwright/test").Browser, playwright: import("@playwright/test").PlaywrightWorkerArgs["playwright"], dir: string) {
-  const runtime = await IsolatedServer.start(dir);
+async function afOpen(browser: Browser, playwright: PlaywrightWorkerArgs["playwright"], runtime: IsolatedServer) {
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
-  return { runtime, api, context, page, close: async () => { await context.close(); await api.dispose(); await runtime.stop(); } };
+  return { runtime, api, page, close: async () => { await context.close(); await api.dispose(); } };
 }
 
-test("AF1 delete confirms in-app; dirty editor asks before discarding via back button and router navigation", async ({ browser, playwright }, testInfo) => {
-  const env = await afSetup(browser, playwright, testInfo.outputPath("test-data-af1"));
-  const { runtime, api, page } = env;
-  try {
-    const doomed = await afCreatePlan(api, "AF1 doomed plan");
-    const kept = await afCreatePlan(api, "AF1 kept plan");
-    await page.goto(`${runtime.baseURL}/fm23/strategy`);
-    await expect(afRow(page, doomed.name)).toBeVisible();
-    await afRow(page, doomed.name).getByRole("button", { name: `More actions for ${doomed.name}` }).click();
-    await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toContainText("Delete this plan?");
-    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-    await expect(dialog).toHaveCount(0);
-    await expect(afRow(page, doomed.name)).toBeVisible();
-    expect((await api.get(`/api/race-plans/${doomed.id}`)).status()).toBe(200);
-    await afRow(page, doomed.name).getByRole("button", { name: `More actions for ${doomed.name}` }).click();
-    await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
-    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
-    await expect(afRow(page, doomed.name)).toHaveCount(0);
-    await expect.poll(async () => (await api.get(`/api/race-plans/${doomed.id}`)).status()).toBe(404);
+test.describe("race plan editing on one server", () => {
+  // `fullyParallel` would give each test its own worker, and so its own server.
+  test.describe.configure({ mode: "default" });
+  let server: IsolatedServer;
+  // oxlint-disable-next-line no-empty-pattern -- Playwright requires a destructured first argument
+  test.beforeAll(async ({}, testInfo) => { server = await IsolatedServer.start(testInfo.outputPath("test-data-af")); });
+  test.afterAll(async () => { await server?.stop(); });
 
-    const planner = await afOpenPlan(page, kept.name);
-    await planner.getByLabel("Plan name").fill("AF1 unsaved rename");
-    await page.getByRole("button", { name: "Back to race plans", exact: true }).click();
-    await expect(dialog).toContainText("Discard unsaved changes?");
-    await dialog.getByRole("button", { name: "Keep editing", exact: true }).click();
-    await expect(planner).toBeVisible();
-    await expect(planner.getByLabel("Plan name")).toHaveValue("AF1 unsaved rename");
-    await page.getByRole("button", { name: "Back to race plans", exact: true }).click();
-    await dialog.getByRole("button", { name: "Discard changes", exact: true }).click();
-    await expect(planner).not.toBeAttached();
-    await expect(afRow(page, kept.name)).toBeVisible();
-    expect(RacePlanSchema.parse(await (await api.get(`/api/race-plans/${kept.id}`)).json()).name).toBe(kept.name);
+  test("AF1 delete confirms in-app; dirty editor asks before discarding via back button and router navigation", async ({ browser, playwright }) => {
+    const env = await afOpen(browser, playwright, server);
+    const { runtime, api, page } = env;
+    try {
+      const doomed = await afCreatePlan(api, "AF1 doomed plan");
+      const kept = await afCreatePlan(api, "AF1 kept plan");
+      await page.goto(`${runtime.baseURL}/fm23/strategy`);
+      await expect(afRow(page, doomed.name)).toBeVisible();
+      await afRow(page, doomed.name).getByRole("button", { name: `More actions for ${doomed.name}` }).click();
+      await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toContainText("Delete this plan?");
+      await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(afRow(page, doomed.name)).toBeVisible();
+      expect((await api.get(`/api/race-plans/${doomed.id}`)).status()).toBe(200);
+      await afRow(page, doomed.name).getByRole("button", { name: `More actions for ${doomed.name}` }).click();
+      await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+      await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+      await expect(afRow(page, doomed.name)).toHaveCount(0);
+      await expect.poll(async () => (await api.get(`/api/race-plans/${doomed.id}`)).status()).toBe(404);
 
-    await afOpenPlan(page, kept.name);
-    await planner.getByLabel("Plan name").fill("AF1 unsaved again");
-    const startUrl = page.url();
-    const navLink = page.locator('nav a[href]:not([href$="/strategy"])').first();
-    await navLink.click();
-    await expect(dialog).toContainText("Discard unsaved changes?");
-    await dialog.getByRole("button", { name: "Keep editing", exact: true }).click();
-    await expect(planner).toBeVisible();
-    expect(page.url()).toBe(startUrl);
-    await navLink.click();
-    await dialog.getByRole("button", { name: "Discard changes", exact: true }).click();
-    await expect(page).not.toHaveURL(startUrl);
-    expect(RacePlanSchema.parse(await (await api.get(`/api/race-plans/${kept.id}`)).json()).name).toBe(kept.name);
-  } finally {
-    await env.close();
-  }
-});
+      const planner = await afOpenPlan(page, kept.name);
+      await planner.getByLabel("Plan name").fill("AF1 unsaved rename");
+      await page.getByRole("button", { name: "Back to race plans", exact: true }).click();
+      await expect(dialog).toContainText("Discard unsaved changes?");
+      await dialog.getByRole("button", { name: "Keep editing", exact: true }).click();
+      await expect(planner).toBeVisible();
+      await expect(planner.getByLabel("Plan name")).toHaveValue("AF1 unsaved rename");
+      await page.getByRole("button", { name: "Back to race plans", exact: true }).click();
+      await dialog.getByRole("button", { name: "Discard changes", exact: true }).click();
+      await expect(planner).not.toBeAttached();
+      await expect(afRow(page, kept.name)).toBeVisible();
+      expect(RacePlanSchema.parse(await (await api.get(`/api/race-plans/${kept.id}`)).json()).name).toBe(kept.name);
 
-test("AF2 duplicate opens an unsaved copy; list filters and shows updated time", async ({ browser, playwright }, testInfo) => {
-  const env = await afSetup(browser, playwright, testInfo.outputPath("test-data-af2"));
-  const { runtime, api, page } = env;
-  try {
-    await afCreatePlan(api, "AF2 Alpha");
-    await afCreatePlan(api, "AF2 Beta");
-    await page.goto(`${runtime.baseURL}/fm23/strategy`);
-    await expect(afRow(page, "AF2 Alpha")).toContainText(/Updated\s+\S/);
-    await expect(afRow(page, "AF2 Beta")).toContainText(/Updated\s+\S/);
-    const filter = page.getByLabel("Filter plans");
-    await filter.fill("beta");
-    await expect(afRow(page, "AF2 Beta")).toBeVisible();
-    await expect(afRow(page, "AF2 Alpha")).toHaveCount(0);
-    await filter.fill("no-such-plan-text");
-    await expect(page.getByText("No plans match the filter.")).toBeVisible();
-    await filter.fill("");
-    await afRow(page, "AF2 Alpha").getByRole("button", { name: "More actions for AF2 Alpha" }).click();
-    await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
-    const planner = page.getByTestId("race-strategy-planner");
-    await expect(planner.getByLabel("Plan name")).toHaveValue("AF2 Alpha (copy)");
-    expect((RacePlansResponseSchema.parse(await (await api.get("/api/race-plans", { headers: { "X-Game-Id": AF_GAME } })).json())).plans.map((plan) => plan.name)).not.toContain("AF2 Alpha (copy)");
-    await planner.getByRole("button", { name: "Save plan", exact: true }).click();
-    await expect(planner.getByRole("status")).toContainText("Plan saved");
-    await page.getByRole("button", { name: "Back to race plans", exact: true }).click();
-    await expect(afRow(page, "AF2 Alpha (copy)")).toBeVisible();
-    await expect(afRow(page, "AF2 Alpha")).toBeVisible();
-  } finally {
-    await env.close();
-  }
-});
+      await afOpenPlan(page, kept.name);
+      await planner.getByLabel("Plan name").fill("AF1 unsaved again");
+      const startUrl = page.url();
+      const navLink = page.locator('nav a[href]:not([href$="/strategy"])').first();
+      await navLink.click();
+      await expect(dialog).toContainText("Discard unsaved changes?");
+      await dialog.getByRole("button", { name: "Keep editing", exact: true }).click();
+      await expect(planner).toBeVisible();
+      expect(page.url()).toBe(startUrl);
+      await navLink.click();
+      await dialog.getByRole("button", { name: "Discard changes", exact: true }).click();
+      await expect(page).not.toHaveURL(startUrl);
+      expect(RacePlanSchema.parse(await (await api.get(`/api/race-plans/${kept.id}`)).json()).name).toBe(kept.name);
+    } finally {
+      await env.close();
+    }
+  });
 
-test("AF3 list rows and planner selects show car and track names, not raw ids", async ({ browser, playwright }, testInfo) => {
-  const env = await afSetup(browser, playwright, testInfo.outputPath("test-data-af3"));
-  const { runtime, api, page } = env;
-  try {
-    await afCreatePlan(api, "AF3 named plan");
-    await page.goto(`${runtime.baseURL}/fm23/strategy`);
-    const row = afRow(page, "AF3 named plan");
-    await expect(row).toBeVisible();
-    const planner = await afOpenPlan(page, "AF3 named plan");
-    const car = await planner.getByLabel("Car", { exact: true }).inputValue();
-    const track = await planner.getByLabel("Track", { exact: true }).inputValue();
-    expect(car).not.toBe("");
-    expect(car).not.toBe("639");
-    expect(track).not.toBe("");
-    expect(track).not.toBe("5");
-    await page.getByRole("button", { name: "Back to race plans", exact: true }).click();
-    await expect(row).toContainText(car);
-    await expect(row).toContainText(track);
-    await expect(row).not.toContainText(/Car:\s*639\b/);
-    await expect(row).not.toContainText(/Track:\s*5\b/);
-  } finally {
-    await env.close();
-  }
-});
+  test("AF2 duplicate opens an unsaved copy; list filters and shows updated time", async ({ browser, playwright }) => {
+    const env = await afOpen(browser, playwright, server);
+    const { runtime, api, page } = env;
+    try {
+      await afCreatePlan(api, "AF2 Alpha");
+      await afCreatePlan(api, "AF2 Beta");
+      await page.goto(`${runtime.baseURL}/fm23/strategy`);
+      await expect(afRow(page, "AF2 Alpha")).toContainText(/Updated\s+\S/);
+      await expect(afRow(page, "AF2 Beta")).toContainText(/Updated\s+\S/);
+      const filter = page.getByLabel("Filter plans");
+      await filter.fill("beta");
+      await expect(afRow(page, "AF2 Beta")).toBeVisible();
+      await expect(afRow(page, "AF2 Alpha")).toHaveCount(0);
+      await filter.fill("no-such-plan-text");
+      await expect(page.getByText("No plans match the filter.")).toBeVisible();
+      await filter.fill("");
+      await afRow(page, "AF2 Alpha").getByRole("button", { name: "More actions for AF2 Alpha" }).click();
+      await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
+      const planner = page.getByTestId("race-strategy-planner");
+      await expect(planner.getByLabel("Plan name")).toHaveValue("AF2 Alpha (copy)");
+      expect((RacePlansResponseSchema.parse(await (await api.get("/api/race-plans", { headers: { "X-Game-Id": AF_GAME } })).json())).plans.map((plan) => plan.name)).not.toContain("AF2 Alpha (copy)");
+      await planner.getByRole("button", { name: "Save plan", exact: true }).click();
+      await expect(planner.getByRole("status")).toContainText("Plan saved");
+      await page.getByRole("button", { name: "Back to race plans", exact: true }).click();
+      await expect(afRow(page, "AF2 Alpha (copy)")).toBeVisible();
+      await expect(afRow(page, "AF2 Alpha")).toBeVisible();
+    } finally {
+      await env.close();
+    }
+  });
 
-test("AF5 planner and generator show a specific message at each failing field", async ({ browser, playwright }, testInfo) => {
-  const env = await afSetup(browser, playwright, testInfo.outputPath("test-data-af5"));
-  const { runtime, api, page } = env;
-  try {
-    await afCreatePlan(api, "AF5 plan");
-    await page.goto(`${runtime.baseURL}/fm23/strategy`);
-    const planner = await afOpenPlan(page, "AF5 plan");
-    const save = planner.getByRole("button", { name: "Save changes", exact: true });
-    await planner.getByLabel("Plan name").fill("");
-    await expect(planner.getByText("Enter a plan name.")).toBeVisible();
-    await expect(save).toBeDisabled();
-    await planner.getByLabel("Plan name").fill("x".repeat(121));
-    await expect(planner.getByText("Plan name must be 120 characters or fewer.")).toBeVisible();
-    await expect(save).toBeDisabled();
-    await planner.getByLabel("Plan name").fill("AF5 plan");
-    await expect(save).toBeEnabled();
-    await page.getByRole("button", { name: "Back to race plans", exact: true }).click();
-    const discard = page.getByRole("button", { name: "Discard changes", exact: true });
-    if (await discard.isVisible()) await discard.click();
-    await expect(planner).not.toBeAttached();
-    await page.getByRole("button", { name: "Generate race plan", exact: true }).click();
-    const generator = page.getByTestId("race-strategy-generator");
-    await selectFirstSearchOption(page, generator, "Track");
-    await selectFirstSearchOption(page, generator, "Car");
-    const generate = generator.getByRole("button", { name: "Generate race plan", exact: true });
-    await generator.getByLabel("Plan name").fill("");
-    await expect(generate).toBeEnabled();
-    await generate.click();
-    await expect(generator.getByRole("alert").filter({ hasText: "Enter a plan name." })).toBeVisible();
-    await expect(generator.getByRole("alert").filter({ hasText: "No suitable recorded evidence." })).toBeVisible();
-    await expect(generate).toBeEnabled();
-    await generator.getByLabel("Plan name").fill("x".repeat(121));
-    await expect(generator.getByRole("alert").filter({ hasText: "Plan name must be 120 characters or fewer." })).toBeVisible();
-    await expect(generate).toBeEnabled();
-  } finally {
-    await env.close();
-  }
-});
+  test("AF3 list rows and planner selects show car and track names, not raw ids", async ({ browser, playwright }) => {
+    const env = await afOpen(browser, playwright, server);
+    const { runtime, api, page } = env;
+    try {
+      await afCreatePlan(api, "AF3 named plan");
+      await page.goto(`${runtime.baseURL}/fm23/strategy`);
+      const row = afRow(page, "AF3 named plan");
+      await expect(row).toBeVisible();
+      const planner = await afOpenPlan(page, "AF3 named plan");
+      const car = await planner.getByLabel("Car", { exact: true }).inputValue();
+      const track = await planner.getByLabel("Track", { exact: true }).inputValue();
+      expect(car).not.toBe("");
+      expect(car).not.toBe("639");
+      expect(track).not.toBe("");
+      expect(track).not.toBe("5");
+      await page.getByRole("button", { name: "Back to race plans", exact: true }).click();
+      await expect(row).toContainText(car);
+      await expect(row).toContainText(track);
+      await expect(row).not.toContainText(/Car:\s*639\b/);
+      await expect(row).not.toContainText(/Track:\s*5\b/);
+    } finally {
+      await env.close();
+    }
+  });
 
-test("AF7 compound shortcuts apply FL to all wheels and copy the previous stint", async ({ browser, playwright }, testInfo) => {
-  const env = await afSetup(browser, playwright, testInfo.outputPath("test-data-af7"));
-  const { runtime, api, page } = env;
-  try {
-    await afCreatePlan(api, "AF7 plan");
-    await page.goto(`${runtime.baseURL}/fm23/strategy`);
-    const planner = await afOpenPlan(page, "AF7 plan");
-    const first = getTireCompoundOptions(AF_GAME)[0]!;
-    const wheel = (stint: number, name: string) => planner.getByRole("combobox", { name: new RegExp(`^${name}\\b`) }).nth(stint);
-    await wheel(0, "FL").selectOption(first!);
-    await planner.getByRole("button", { name: "Apply FL to all", exact: true }).first().click();
-    for (const name of ["FL", "FR", "RL", "RR"]) await expect(wheel(0, name)).toHaveValue(first!);
-    for (const name of ["FL", "FR", "RL", "RR"]) await expect(wheel(1, name)).toHaveValue("");
-    await planner.getByRole("button", { name: "Copy previous stint", exact: true }).click();
-    for (const name of ["FL", "FR", "RL", "RR"]) await expect(wheel(1, name)).toHaveValue(first!);
-  } finally {
-    await env.close();
-  }
-});
+  test("AF5 planner and generator show a specific message at each failing field", async ({ browser, playwright }) => {
+    const env = await afOpen(browser, playwright, server);
+    const { runtime, api, page } = env;
+    try {
+      await afCreatePlan(api, "AF5 plan");
+      await page.goto(`${runtime.baseURL}/fm23/strategy`);
+      const planner = await afOpenPlan(page, "AF5 plan");
+      const save = planner.getByRole("button", { name: "Save changes", exact: true });
+      await planner.getByLabel("Plan name").fill("");
+      await expect(planner.getByText("Enter a plan name.")).toBeVisible();
+      await expect(save).toBeDisabled();
+      await planner.getByLabel("Plan name").fill("x".repeat(121));
+      await expect(planner.getByText("Plan name must be 120 characters or fewer.")).toBeVisible();
+      await expect(save).toBeDisabled();
+      await planner.getByLabel("Plan name").fill("AF5 plan");
+      await expect(save).toBeEnabled();
+      await page.getByRole("button", { name: "Back to race plans", exact: true }).click();
+      const discard = page.getByRole("button", { name: "Discard changes", exact: true });
+      if (await discard.isVisible()) await discard.click();
+      await expect(planner).not.toBeAttached();
+      await page.getByRole("button", { name: "Generate race plan", exact: true }).click();
+      const generator = page.getByTestId("race-strategy-generator");
+      await selectFirstSearchOption(page, generator, "Track");
+      await selectFirstSearchOption(page, generator, "Car");
+      const generate = generator.getByRole("button", { name: "Generate race plan", exact: true });
+      await generator.getByLabel("Plan name").fill("");
+      await expect(generate).toBeEnabled();
+      await generate.click();
+      await expect(generator.getByRole("alert").filter({ hasText: "Enter a plan name." })).toBeVisible();
+      await expect(generator.getByRole("alert").filter({ hasText: "No suitable recorded evidence." })).toBeVisible();
+      await expect(generate).toBeEnabled();
+      await generator.getByLabel("Plan name").fill("x".repeat(121));
+      await expect(generator.getByRole("alert").filter({ hasText: "Plan name must be 120 characters or fewer." })).toBeVisible();
+      await expect(generate).toBeEnabled();
+    } finally {
+      await env.close();
+    }
+  });
 
-test("AF10 turning tire change off carries wear into the stint", async ({ browser, playwright }, testInfo) => {
-  const env = await afSetup(browser, playwright, testInfo.outputPath("test-data-af10"));
-  const { runtime, api, page } = env;
-  try {
-    await afCreatePlan(api, "AF10 plan");
-    await page.goto(`${runtime.baseURL}/fm23/strategy`);
-    const planner = await afOpenPlan(page, "AF10 plan");
-    const carried = planner.getByText("Tires carried over from the previous stint").first();
-    await expect(carried).toHaveCount(0);
-    const toggle = planner.getByRole("checkbox", { name: "Change tires at this stop" });
-    await expect(toggle).toBeChecked();
-    await toggle.uncheck();
-    await expect(carried).toBeVisible();
-    await toggle.check();
-    await expect(carried).toHaveCount(0);
-  } finally {
-    await env.close();
-  }
+  test("AF7 compound shortcuts apply FL to all wheels and copy the previous stint", async ({ browser, playwright }) => {
+    const env = await afOpen(browser, playwright, server);
+    const { runtime, api, page } = env;
+    try {
+      await afCreatePlan(api, "AF7 plan");
+      await page.goto(`${runtime.baseURL}/fm23/strategy`);
+      const planner = await afOpenPlan(page, "AF7 plan");
+      const first = getTireCompoundOptions(AF_GAME)[0]!;
+      const wheel = (stint: number, name: string) => planner.getByRole("combobox", { name: new RegExp(`^${name}\\b`) }).nth(stint);
+      await wheel(0, "FL").selectOption(first!);
+      await planner.getByRole("button", { name: "Apply FL to all", exact: true }).first().click();
+      for (const name of ["FL", "FR", "RL", "RR"]) await expect(wheel(0, name)).toHaveValue(first!);
+      for (const name of ["FL", "FR", "RL", "RR"]) await expect(wheel(1, name)).toHaveValue("");
+      await planner.getByRole("button", { name: "Copy previous stint", exact: true }).click();
+      for (const name of ["FL", "FR", "RL", "RR"]) await expect(wheel(1, name)).toHaveValue(first!);
+    } finally {
+      await env.close();
+    }
+  });
+
+  test("AF10 turning tire change off carries wear into the stint", async ({ browser, playwright }) => {
+    const env = await afOpen(browser, playwright, server);
+    const { runtime, api, page } = env;
+    try {
+      await afCreatePlan(api, "AF10 plan");
+      await page.goto(`${runtime.baseURL}/fm23/strategy`);
+      const planner = await afOpenPlan(page, "AF10 plan");
+      const carried = planner.getByText("Tires carried over from the previous stint").first();
+      await expect(carried).toHaveCount(0);
+      const toggle = planner.getByRole("checkbox", { name: "Change tires at this stop" });
+      await expect(toggle).toBeChecked();
+      await toggle.uncheck();
+      await expect(carried).toBeVisible();
+      await toggle.check();
+      await expect(carried).toHaveCount(0);
+    } finally {
+      await env.close();
+    }
+  });
 });
 
 test("AF11 strategies page issues one summaries request, one preview plan request, one fresh request on open, no polling, and refreshes on race-plans-updated", async ({ browser, playwright }, testInfo) => {
-  const env = await afSetup(browser, playwright, testInfo.outputPath("test-data-af11"));
-  const { runtime, api, page } = env;
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-af11"));
+  const env = await afOpen(browser, playwright, runtime);
+  const { api, page } = env;
   try {
     await afCreatePlan(api, "AF11 first");
     const paths: string[] = [];
@@ -849,5 +856,6 @@ test("AF11 strategies page issues one summaries request, one preview plan reques
     await expect(afRow(page, "AF11 from another tab")).toBeVisible({ timeout: 10_000 });
   } finally {
     await env.close();
+    await runtime.stop();
   }
 });

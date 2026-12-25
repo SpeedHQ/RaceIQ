@@ -254,6 +254,7 @@
       ],
       "inputs": [
         "$TURBO_ROOT$/packages/race-strategy/test/e2e/**",
+        "$TURBO_ROOT$/packages/race-strategy/test/support/**",
         "$TURBO_ROOT$/apps/backend/test/support/lmu-live-entry.ts",
         "$TURBO_ROOT$/apps/backend/test/support/lmu-live-source.ts",
         "$TURBO_ROOT$/apps/backend/test/support/convert-lmu-fixture.ts"
