@@ -13,8 +13,12 @@ const ASK_S = 246;
 const UNTIL_S = 262;
 const ANSWER = ["The car ahead is a tenth quicker through the first sector and the stadium, but you are quicker on the straights.", "Stay close through the last corner, because that is where you can use the tow down to the first braking zone.", "The car behind is still within a second, so keep the inside covered into the first corner of the next lap."];
 
-const race = new F1Recording("f1-2025-2026-04-22T11-42-43-029Z.bin.gz");
+let race: F1Recording;
 const at = (timeS: number) => race.find((_, frame) => frame.timeS >= timeS);
+
+test.beforeAll(() => {
+  race = new F1Recording("f1-2025-2026-04-22T11-42-43-029Z.bin.gz");
+});
 
 interface Replay {
   app: EngineerApp;

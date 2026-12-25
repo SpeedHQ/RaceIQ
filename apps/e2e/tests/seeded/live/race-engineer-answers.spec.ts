@@ -17,8 +17,9 @@ const FAST = 5;
 // Datagrams of a Forza race: the green light, and a moment later in the first lap.
 const FORZA_RACE_START = 8_127;
 const FORZA_FRAME = 9_500;
-const race = new F1Recording("f1-2025-2026-04-22T11-42-43-029Z.bin.gz");
-const RACE_UID = race.frames[0]!.sessionUid;
+// Recordings are downloaded after CI lists the tests, so nothing may read them while the file loads.
+let race: F1Recording;
+let raceUid: bigint;
 const lapStart = (lap: number) => race.find((data) => data.lap === lap);
 const mean = (values: readonly number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
 
@@ -28,6 +29,8 @@ let panel: AskPanel;
 let feed: UdpFeed;
 
 test.beforeAll(async ({ browser }, info) => {
+  race = new F1Recording("f1-2025-2026-04-22T11-42-43-029Z.bin.gz");
+  raceUid = race.frames[0]!.sessionUid;
   app = await EngineerApp.start("answers", info.outputPath("answers"));
   page = await browser.newPage();
   panel = new AskPanel(app, page);
@@ -142,7 +145,7 @@ test("S6 S14 one lap is not enough to compare, and a lap that just began says so
   const started = await panel.askTool("get_lap_trace", { lap: "current", channels: ["motion.speed"] });
   expect(started).toMatchObject({ status: "ok", data: { lap: 3 }, limitations: [expect.any(String)] });
   const { channels: [speed] } = okData(await panel.askTool("get_lap_trace", { lap: 2, channels: ["motion.speed"] }));
-  const recorded = race.lapFrames(RACE_UID, 2).map((frame) => race.carBytes(frame, F1_PACKET_IDS.CAR_TELEMETRY, 60).readUInt16LE(0) / 3.6);
+  const recorded = race.lapFrames(raceUid, 2).map((frame) => race.carBytes(frame, F1_PACKET_IDS.CAR_TELEMETRY, 60).readUInt16LE(0) / 3.6);
   expect(speed!.max).toBeCloseTo(Math.max(...recorded), 1);
   expect(speed!.min).toBeCloseTo(Math.min(...recorded), 1);
   expect(speed!.mean).toBeCloseTo(mean(recorded), 1);
@@ -181,7 +184,7 @@ test("S1 S7 S8 S12 S13 S14 answers match the game's own bytes", async () => {
   const history = okData(await panel.askTool("get_session_history", { kind: "laps" }));
   expect(history.rows.slice(0, 4)).toEqual(laps.map(({ lap, data }) => expect.objectContaining({ lap, timeS: expect.closeTo(data.lastLapS, 2) })));
   expect(okData(await panel.askTool("get_session_history", { kind: "positions" })).rows).toEqual(laps.map(({ lap, start }) => {
-    const finish = race.lapFrames(RACE_UID, lap).at(-1)!;
+    const finish = race.lapFrames(raceUid, lap).at(-1)!;
     return expect.objectContaining({ lap, position: race.lapData(finish.index < start.index ? finish : start).position });
   }));
   expect(okData(await panel.askTool("get_session_history", { kind: "stints" })).rows).toEqual([expect.objectContaining({ stint: 1, firstLap: 1, laps: 4 })]);
@@ -194,7 +197,7 @@ test("S1 S7 S8 S12 S13 S14 answers match the game's own bytes", async () => {
   }
 
   const trace = okData(await panel.askTool("get_lap_trace", { lap: "current", channels: ["motion.speed"] }));
-  const current = race.lapFrames(RACE_UID, 5).filter(({ index }) => index <= frame.index);
+  const current = race.lapFrames(raceUid, 5).filter(({ index }) => index <= frame.index);
   const samples = trace.channels[0]!.samples;
   expect(trace).toMatchObject({ lap: 5 });
   expect(samples.at(-1)!.timeS).toBeGreaterThan(29);
@@ -217,7 +220,7 @@ test("S16 S17 a corner against a rival matches both cars' own distances", async 
   const ahead = race.carAt(now, race.lapData(now).position - 1)!;
   const secondsIn = (key: string, car?: number) => {
     const { startFrac, endFrac } = segments.find((segment) => segment.key === key)!;
-    const lap = race.lapFrames(RACE_UID, 4, car).map((frame) => race.lapData(frame, car));
+    const lap = race.lapFrames(raceUid, 4, car).map((frame) => race.lapData(frame, car));
     const timeAt = (distanceM: number) => {
       const next = lap.findIndex(({ lapDistanceM }) => lapDistanceM >= distanceM);
       const [before, after] = [lap[next - 1]!, lap[next]!];
@@ -244,7 +247,7 @@ test("S16 S17 a corner against a rival matches both cars' own distances", async 
 
 test("S5 S6 S15 sector losses rank as the game timed them, unknown corners are asked about, and balance names corner and phase", async () => {
   const sectors = [2, 3, 4].map((lap) => {
-    const last = race.lapData(race.lapFrames(RACE_UID, lap).at(-1)!);
+    const last = race.lapData(race.lapFrames(raceUid, lap).at(-1)!);
     const { lastLapS } = race.lapData(lapStart(lap + 1));
     return [last.sector1S, last.sector2S, lastLapS - last.sector1S - last.sector2S];
   });
@@ -272,7 +275,7 @@ test("S5 S6 S15 sector losses rank as the game timed them, unknown corners are a
   const dynamics = okData(await panel.askTool("get_car_dynamics", { laps: "last" }));
   const cornersOfTrack = systemPrompt(app.model.calls.at(-1)!);
   expect(dynamics.corners.length).toBeGreaterThan(0);
-  const lapG = race.lapFrames(RACE_UID, 4).map((frame) => race.carBytes(frame, F1_PACKET_IDS.MOTION, 60).readFloatLE(36));
+  const lapG = race.lapFrames(raceUid, 4).map((frame) => race.carBytes(frame, F1_PACKET_IDS.MOTION, 60).readFloatLE(36));
   for (const { section, phase, metrics } of dynamics.corners) {
     // A named corner comes with its number here, and without it in the list of sections.
     expect(cornersOfTrack).toContain(`"${section.replace(/ \(\d+\)$/, "")}"`);

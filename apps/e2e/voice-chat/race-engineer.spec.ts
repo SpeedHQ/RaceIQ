@@ -8,12 +8,13 @@ import { messageInput, openLapChat, openVoicePage, useModel, type OpenOptions } 
 import { startVoiceServer, type VoiceServer } from "./support/server";
 import { microphoneFile, PHRASES } from "./support/speech";
 
-const race = new F1Recording("f1-2025-2026-04-22T11-42-43-029Z.bin.gz");
+let race: F1Recording;
 let server: VoiceServer;
 let feed: UdpFeed;
 
 test.beforeAll(async () => {
   server = await startVoiceServer("race-engineer", { RACEIQ_LIVE_WORKER: "1" });
+  race = new F1Recording("f1-2025-2026-04-22T11-42-43-029Z.bin.gz");
   feed = new UdpFeed(race, server.udpPort);
   await feed.driveTo(race.range(race.find((data) => data.currentLapS > 8)), 5);
 });
