@@ -82,5 +82,7 @@ test("background indexing builds a prioritized source first, then the newest ses
     channel.port2.close();
     await stopLmuOpponentIndexRuntime();
     for (const sessionId of sessionIds) await deleteSession(sessionId).catch(() => {});
+    // A stopped runtime ignores every later index request in this process.
+    startLmuOpponentIndexRuntime();
   }
 }, 600_000);
