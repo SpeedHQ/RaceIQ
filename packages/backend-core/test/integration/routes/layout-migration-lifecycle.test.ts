@@ -1,5 +1,5 @@
 import { expect, test as bunTest } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -19,10 +19,22 @@ import {
 import { registerActiveSessionQuery } from "@raceiq/backend-core/session-capture/session-activity";
 import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
 
+/** These scenarios check ordering, not crash safety: a flush on a busy disk only makes each step wait. */
+async function skipDiskFlushes() {
+  const handle = await open(import.meta.path, "r");
+  Object.getPrototypeOf(handle).sync = async () => {};
+  await handle.close();
+}
+
 // Shutdown admission is process-wide and irreversible. Each case owns its runtime and database.
 function test(name: string, scenario: () => Promise<void>) {
   if (process.env.RACEIQ_LAYOUT_LIFECYCLE_CASE) {
-    if (process.env.RACEIQ_LAYOUT_LIFECYCLE_CASE === name) bunTest(name, scenario, 10000);
+    if (process.env.RACEIQ_LAYOUT_LIFECYCLE_CASE === name) {
+      bunTest(name, async () => {
+        await skipDiskFlushes();
+        await scenario();
+      }, 10000);
+    }
     return;
   }
   bunTest(name, async () => {
@@ -34,6 +46,7 @@ function test(name: string, scenario: () => Promise<void>) {
           DATA_DIR: directory,
           RACEIQ_TEST_DATA_DIR: directory,
           RACEIQ_TEST_MODE: "1",
+          DB_IN_MEMORY: "1",
           RACEIQ_LAYOUT_LIFECYCLE_CASE: name,
         },
         stdout: "pipe",

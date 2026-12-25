@@ -1978,6 +1978,8 @@ bun run test:affected-canary --commits 20
 
 **Rollback.** Not applicable; no code changes.
 
+**Decision.** The user chose to convert the other features, although the pilot was safe but not more accurate.
+
 **Move on when** the user approves the outcome.
 
 ## 5.3 Convert the other features
