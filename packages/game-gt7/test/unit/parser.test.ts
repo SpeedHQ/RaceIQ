@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "bun:test";
 import { gt7TrackName, identifyGT7Track } from "@raceiq/game-gt7-metadata/tracks";
+import { gt7Adapter } from "@raceiq/game-gt7-metadata/index";
 import { decryptGT7Datagram, gt7Parser } from "../../src/parser";
 import signatures from "@raceiq/game-gt7-metadata/track-signatures.json";
 
@@ -204,6 +205,20 @@ describe("GT7 packet foundation", () => {
 });
 
 describe("GT7 track matching", () => {
+  it("recognizes all five Autumn Ring layouts in both directions and resolves the new Prelude", () => {
+    const autumn = signatures.signatures.filter(signature => signature.name.startsWith("Autumn Ring"));
+    expect(autumn).toHaveLength(5);
+    for (const track of autumn) {
+      const points = track.path.map(([x, z]) => [x!, z!] as const);
+      const lap = { ...track, points };
+      expect(identifyGT7Track(lap)).toBe(track.id);
+      expect(identifyGT7Track({ ...lap, points: [...points].reverse() })).toBe(track.reverseId);
+      expect(gt7TrackName(track.id)).toBe(track.name);
+      expect(gt7TrackName(track.reverseId!)).toBe(track.reverseName);
+    }
+    expect(gt7Adapter.getCarName("3657")).toBe("HRC Prelude Gr.3");
+  });
+
   it("uses signature names when a matched layout is missing from the display catalog", () => {
     expect(gt7TrackName("c272b2")).toBe("24 Heures du Mans Racing Circuit");
   });
