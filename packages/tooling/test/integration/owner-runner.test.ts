@@ -3,6 +3,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
+// CI runs this file itself in one leg of the integration suite, and the fixture suites must not inherit that.
+const ownEnv = { ...process.env, RACEIQ_TEST_LEG: undefined, RACEIQ_TEST_REPORT_DIR: undefined, RACEIQ_TEST_SELECTION: undefined };
+
 test.each(["flat", "nested"] as const)("%s owner suites load declared preloads and isolate writable paths from inherited data", (layout) => {
   const root = mkdtempSync(resolve(tmpdir(), "raceiq-owner-runner-"));
   try {
@@ -61,7 +64,7 @@ test.each(["flat", "nested"] as const)("%s owner suites load declared preloads a
     }
     const child = Bun.spawnSync([process.execPath, "packages/tooling/test/run-suite.ts", "all", "--package", "@fixture/owner"], {
       cwd: root,
-      env: { ...process.env, DATA_DIR: inherited, RACEIQ_TEST_DATA_DIR: inherited, INHERITED_DATA_DIR: inherited, RESULT_PATH: result },
+      env: { ...ownEnv, DATA_DIR: inherited, RACEIQ_TEST_DATA_DIR: inherited, INHERITED_DATA_DIR: inherited, RESULT_PATH: result },
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -102,7 +105,7 @@ test("owner suites launch every selected file from long Windows workspace paths"
     }
     const child = Bun.spawnSync([process.execPath, "packages/tooling/test/run-suite.ts", "integration", "--package", "@fixture/owner"], {
       cwd: root,
-      env: { ...process.env, RESULT_PATH: result },
+      env: { ...ownEnv, RESULT_PATH: result },
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -140,7 +143,7 @@ test.each([true, false])("integration shards isolate data directories and propag
     }
     const child = Bun.spawnSync([process.execPath, "packages/tooling/test/run-suite.ts", "integration", "--package", "@fixture/owner"], {
       cwd: root,
-      env: { ...process.env, RESULT_PATH: result },
+      env: { ...ownEnv, RESULT_PATH: result },
       stdout: "pipe",
       stderr: "pipe",
     });
