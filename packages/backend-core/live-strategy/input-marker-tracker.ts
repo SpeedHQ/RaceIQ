@@ -13,7 +13,7 @@ import {
   type MarkerResult,
   type ThrottleMarker,
 } from "@raceiq/shared/racing/live/input-markers";
-import { getLapById, getLapMetaById, getPracticeReferenceLaps } from "../db/lap-read-queries";
+import { getLapById, getLapMetaById, getLapMetaForProfileScope, getPracticeReferenceLaps } from "../db/lap-read-queries";
 import { rankNextPracticeReferences, selectPracticeReferences, type PracticeReferenceCatalog } from "@raceiq/shared/racing/practice/reference";
 import {
   MARKER_MATCH_WINDOW_M,
@@ -410,9 +410,14 @@ function loadMarkerLap(id: number, lapTimeS: number, trackLengthM: number): Prom
 }
 
 export const loadAllTimeBestMarkerLap: AllTimeBestLoader = async (identity, trackLengthM) => {
-  const catalog = await getReferenceCatalog(identity);
-  const ownedCandidates = catalog?.candidates.filter((lap) => lap.ownership === "mine").slice(0, HISTORY_CANDIDATE_LIMIT) ?? [];
-  const candidates = ownedCandidates.map(({ id, lapTime }) => ({ id, lapTimeS: lapTime }));
+  // Preserve the pre-existing personal-best lookup for all games and legacy pace laps.
+  // Practice-specific eligibility is stricter, but must not change existing references.
+  const metas = await getLapMetaForProfileScope(identity.gameId, identity.carIdentity, identity.trackIdentity);
+  const candidates = metas
+    .filter((lap) => lap.isValid && isPaceLap(lap.classification) && lap.lapTime > 0)
+    .sort((a, b) => a.lapTime - b.lapTime)
+    .slice(0, HISTORY_CANDIDATE_LIMIT)
+    .map(({ id, lapTime }) => ({ id, lapTimeS: lapTime }));
   return candidates.length > 0 ? runMarkerLapJob({ candidates, trackLengthM }) : null;
 };
 
