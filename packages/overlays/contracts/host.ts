@@ -10,6 +10,7 @@ import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/typ
 import type { LapMeta, SessionMeta, SessionRecap } from "@raceiq/shared/racing/sessions/types";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
+import type { ActiveOverlayLayout, DisplayedOverlayLayout, OverlayLayoutSelection } from "./active-layout";
 import type { OverlayHostStatus, OverlayLayoutV1, TrackMapZoom } from "./layout";
 import type { OverlayPresetList, OverlayPresetV1 } from "./presets";
 import type { OverlaysMessages } from "./messages";
@@ -26,10 +27,11 @@ export type RpcResponse<T> =
 export interface OverlaysRpcClient {
   api: {
     overlays: {
-      layout: {
-        $get(): Promise<RpcResponse<OverlayLayoutV1>>;
-        $put(args: { json: OverlayLayoutV1 }): Promise<RpcResponse<OverlayLayoutV1>>;
+      "active-layout": {
+        $get(args: Record<string, never>, options: { headers: Record<string, string> }): Promise<RpcResponse<ActiveOverlayLayout>>;
+        $put(args: { json: { selection: OverlayLayoutSelection } }, options: { headers: Record<string, string> }): Promise<RpcResponse<ActiveOverlayLayout>>;
       };
+      "displayed-layout": { $get(): Promise<RpcResponse<DisplayedOverlayLayout>> };
       presets: {
         $get(args: Record<string, never>, options: { headers: Record<string, string> }): Promise<RpcResponse<OverlayPresetList>>;
         ":id": {
@@ -41,7 +43,7 @@ export interface OverlaysRpcClient {
         $get(): Promise<RpcResponse<OverlayHostStatus>>;
         start: { $post(): Promise<RpcResponse<OverlayHostStatus>> };
         stop: { $post(): Promise<RpcResponse<OverlayHostStatus>> };
-        editing: { $post(args: { json: { editing: boolean } }): Promise<RpcResponse<OverlayHostStatus>> };
+        editing: { $post(args: { json: { editing: boolean; gameId?: string } }): Promise<RpcResponse<OverlayHostStatus>> };
         "hide-hotkey": {
           $put(args: { json: { hotkey: string } }): Promise<RpcResponse<OverlayHostStatus>>;
           suspend: { $post(args: { json: { suspended: boolean } }): Promise<unknown> };

@@ -1,55 +1,25 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { runtime } from "@raceiq/e2e-support/config/runtime";
+
+import { HOST_STOPPED, canvasUrl, getDisplayedLayout, layoutOf, overlaySettings, placement, type StoredLayout, type StoredPlacement } from "./support/overlay-settings";
 
 /**
  * Overlay layout preview (dashboard) and on-screen canvas multi-select.
  * Real backend + real client; only the desktop host status is mocked, as in overlay-layout.spec.ts.
- * The layout lives in settings.json, which the server re-reads on every request.
  */
 
-const SETTINGS_PATH = resolve(runtime.seeded.dataDir, "settings.json");
-const HOST_BASE = { editing: false, monitors: [], hideHotkey: "Alt+1", hideHotkeyRegistered: true };
 const CANVAS = { width: 1600, height: 1000 };
+const settings = overlaySettings(runtime.seeded.dataDir);
 
-type Stored = { id: string; widget: string; x: number; y: number; width: number; height: number; [key: string]: unknown };
-type StoredLayout = { version: 1; unit: "metric" | "imperial"; placements: Stored[] };
-
-function readSettings(): Record<string, unknown> {
-  return JSON.parse(readFileSync(SETTINGS_PATH, "utf-8")) as Record<string, unknown>;
-}
-
-function setStoredLayout(layout: unknown): void {
-  const settings = readSettings();
-  if (layout === undefined) delete settings.overlayLayout;
-  else settings.overlayLayout = layout;
-  writeFileSync(SETTINGS_PATH, JSON.stringify(settings, null, 2));
-}
-
-function placement(widget: string, x: number, y: number, width = 420, height = 260): Stored {
-  return { id: `e2e-${widget}`, widget, enabled: true, monitor: null, x, y, width, height, opacity: 1 } as Stored;
-}
-
-function layoutOf(placements: Stored[]): StoredLayout {
-  return { version: 1, unit: "metric", placements };
-}
-
-async function getLayout(request: APIRequestContext): Promise<StoredLayout> {
-  const response = await request.get("/api/overlays/layout");
-  expect(response.ok(), "GET /api/overlays/layout").toBe(true);
-  return (await response.json()) as StoredLayout;
-}
-
-function stored(layout: StoredLayout, widget: string): Stored {
+function stored(layout: StoredLayout, widget: string): StoredPlacement {
   const found = layout.placements.find((entry) => entry.widget === widget);
   expect(found, `${widget} is stored`).toBeDefined();
   return found!;
 }
 
 async function openEditor(page: Page, state: "stopped" | "running" = "stopped") {
-  await page.route("**/api/overlays/host", (route) => route.fulfill({ json: { ...HOST_BASE, state } }));
+  await page.route("**/api/overlays/host", (route) => route.fulfill({ json: { ...HOST_STOPPED, state } }));
   await page.goto("/overlays/game", { waitUntil: "domcontentloaded" });
   const editor = page.locator("section").filter({ has: page.getByRole("heading", { name: "Overlay layout", exact: true }) });
   await expect(editor).toBeVisible({ timeout: 30_000 });
@@ -80,17 +50,13 @@ test.describe.configure({ mode: "serial" });
 
 test.describe("overlay layout preview", () => {
   test.setTimeout(120_000);
-  let original: unknown;
+  let original: ReturnType<typeof settings.read>;
 
-  test.beforeAll(() => {
-    original = readSettings().overlayLayout;
-  });
-  test.afterEach(() => {
-    setStoredLayout(original);
-  });
+  test.beforeAll(() => { original = settings.read(); });
+  test.afterEach(() => settings.write(original));
 
   test("seeded placements render as preview boxes; selecting one shows its inspector", async ({ page }) => {
-    setStoredLayout(layoutOf([placement("delta", 100, 100), placement("fuel", 700, 100)]));
+    settings.setActiveLayout(layoutOf([placement("delta", 100, 100), placement("fuel", 700, 100)]));
     const editor = await openEditor(page);
 
     await expect(editor.preview.getByRole("button")).toHaveCount(2);
@@ -111,10 +77,10 @@ test.describe("overlay layout preview", () => {
   });
 
   test("radar widget inspector persists sensitivity and max beep frequency and updates its ring", async ({ page, request }) => {
-    const settings = (await (await request.get("/api/settings")).json()) as Record<string, unknown>;
-    const originalSensitivity = settings.radioProximityRadarSensitivity;
-    const originalMaxFrequency = settings.radioProximityBeepMaxFrequencyHz;
-    setStoredLayout(layoutOf([placement("radar", 100, 100, 300, 300)]));
+    const displaySettings = (await (await request.get("/api/settings")).json()) as Record<string, unknown>;
+    const originalSensitivity = displaySettings.radioProximityRadarSensitivity;
+    const originalMaxFrequency = displaySettings.radioProximityBeepMaxFrequencyHz;
+    settings.setActiveLayout(layoutOf([placement("radar", 100, 100, 300, 300)]));
     try {
       const editor = await openEditor(page);
       await editor.box("Proximity radar").click();
@@ -141,7 +107,7 @@ test.describe("overlay layout preview", () => {
   });
 
   test("arrow keys nudge the selected box and Shift moves ten times further; Save persists", async ({ page, request }) => {
-    setStoredLayout(layoutOf([placement("delta", 100, 100), placement("fuel", 700, 100)]));
+    settings.setActiveLayout(layoutOf([placement("delta", 100, 100), placement("fuel", 700, 100)]));
     const editor = await openEditor(page);
 
     await editor.box("Delta").focus();
@@ -152,7 +118,7 @@ test.describe("overlay layout preview", () => {
     await expect(editor.unsaved).toBeVisible();
     await editor.save.click();
     await expect(editor.unsaved).toBeHidden();
-    const first = stored(await getLayout(request), "delta");
+    const first = stored(await getDisplayedLayout(request), "delta");
     const step = first.x - 100;
     expect(step, "one arrow press moves right").toBeGreaterThanOrEqual(1);
     expect(first.y).toBe(100);
@@ -161,46 +127,46 @@ test.describe("overlay layout preview", () => {
     await page.keyboard.press("Shift+ArrowRight");
     await editor.save.click();
     await expect(editor.unsaved).toBeHidden();
-    const second = stored(await getLayout(request), "delta");
+    const second = stored(await getDisplayedLayout(request), "delta");
     expect(second.x - first.x).toBe(step * 10);
-    expect(stored(await getLayout(request), "fuel").x).toBe(700);
+    expect(stored(await getDisplayedLayout(request), "fuel").x).toBe(700);
   });
 
   test("dragging a box moves it and its corner resizes it; Save persists", async ({ page, request }) => {
-    setStoredLayout(layoutOf([placement("delta", 100, 100), placement("fuel", 900, 500)]));
+    settings.setActiveLayout(layoutOf([placement("delta", 100, 100), placement("fuel", 900, 500)]));
     const editor = await openEditor(page);
 
     await dragBy(page, editor.box("Delta"), 80, 50);
     await expect(editor.unsaved).toBeVisible();
     await editor.save.click();
     await expect(editor.unsaved).toBeHidden();
-    const moved = stored(await getLayout(request), "delta");
+    const moved = stored(await getDisplayedLayout(request), "delta");
     expect(moved.x).toBeGreaterThan(100);
     expect(moved.y).toBeGreaterThan(100);
     expect(moved.width).toBe(420);
     expect(moved.height).toBe(260);
-    expect(stored(await getLayout(request), "fuel")).toMatchObject({ x: 900, y: 500 });
+    expect(stored(await getDisplayedLayout(request), "fuel")).toMatchObject({ x: 900, y: 500 });
 
     await expect(editor.box("Delta")).toHaveAttribute("aria-pressed", "true");
     const corner = editor.box("Delta").locator("span[aria-hidden='true']");
     await dragBy(page, corner, 40, 30);
     await editor.save.click();
     await expect(editor.unsaved).toBeHidden();
-    const resized = stored(await getLayout(request), "delta");
+    const resized = stored(await getDisplayedLayout(request), "delta");
     expect(resized.width).toBeGreaterThan(420);
     expect(resized.height).toBeGreaterThan(260);
     expect({ x: resized.x, y: resized.y }).toEqual({ x: moved.x, y: moved.y });
   });
 
   test("Remove drops the selected widget from the layout; Enabled switch keeps it disabled", async ({ page, request }) => {
-    setStoredLayout(layoutOf([placement("delta", 100, 100), placement("fuel", 700, 100)]));
+    settings.setActiveLayout(layoutOf([placement("delta", 100, 100), placement("fuel", 700, 100)]));
     const editor = await openEditor(page);
 
     await editor.box("Fuel").click();
     await editor.editor.getByRole("switch", { name: "Enabled: Fuel", exact: true }).click();
     await editor.save.click();
     await expect(editor.unsaved).toBeHidden();
-    expect(stored(await getLayout(request), "fuel").enabled).toBe(false);
+    expect(stored(await getDisplayedLayout(request), "fuel").enabled).toBe(false);
     await expect(editor.preview.getByRole("button")).toHaveCount(2);
 
     await editor.box("Delta").click();
@@ -209,11 +175,11 @@ test.describe("overlay layout preview", () => {
     await expect(editor.box("Delta")).toHaveCount(0);
     await editor.save.click();
     await expect(editor.unsaved).toBeHidden();
-    expect((await getLayout(request)).placements.map((entry) => entry.widget)).toEqual(["fuel"]);
+    expect((await getDisplayedLayout(request)).placements.map((entry) => entry.widget)).toEqual(["fuel"]);
   });
 
   test("Edit on screen is disabled with a hint while overlays are stopped and enabled when running", async ({ page }) => {
-    setStoredLayout(layoutOf([placement("delta", 100, 100)]));
+    settings.setActiveLayout(layoutOf([placement("delta", 100, 100)]));
     const stopped = await openEditor(page, "stopped");
     const editOnScreen = stopped.editor.getByRole("button", { name: "Edit on screen", exact: true });
     await expect(editOnScreen).toBeDisabled();
@@ -229,24 +195,19 @@ test.describe("overlay layout preview", () => {
 
 test.describe("overlay canvas multi-select", () => {
   test.setTimeout(120_000);
-  let original: unknown;
+  let original: ReturnType<typeof settings.read>;
 
-  test.beforeAll(() => {
-    original = readSettings().overlayLayout;
-  });
-  test.afterEach(() => {
-    setStoredLayout(original);
-  });
+  test.beforeAll(() => { original = settings.read(); });
+  test.afterEach(() => settings.write(original));
 
   test("Ctrl+click selects several widgets, dragging one moves the group, Esc clears", async ({ browser, request }) => {
     // Below the edit toolbar (top centre, up to ~580px tall) so nothing covers the widgets.
-    setStoredLayout(layoutOf([placement("delta", 40, 640, 400, 200), placement("fuel", 520, 640, 400, 200), placement("relative", 1000, 640, 400, 200)]));
+    settings.setActiveLayout(layoutOf([placement("delta", 40, 640, 400, 200), placement("fuel", 520, 640, 400, 200), placement("relative", 1000, 640, 400, 200)]));
     const context = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: CANVAS, deviceScaleFactor: 1 });
     const page = await context.newPage();
     try {
-      await page.route("**/api/overlays/host", (route) => route.fulfill({ json: { ...HOST_BASE, state: "running", editing: true } }));
-      const monitors = [{ id: "e2e-monitor", x: 0, y: 0, width: CANVAS.width, height: CANVAS.height, primary: true }];
-      await page.goto(`/overlay?monitors=${encodeURIComponent(JSON.stringify(monitors))}`, { waitUntil: "domcontentloaded" });
+      await page.route("**/api/overlays/host", (route) => route.fulfill({ json: { ...HOST_STOPPED, state: "running", editing: true } }));
+      await page.goto(canvasUrl(CANVAS.width, CANVAS.height), { waitUntil: "domcontentloaded" });
 
       const handle = (title: string) => page.getByRole("button", { name: `Move ${title}`, exact: true });
       const widgetBox = (title: string) => page.locator("div[class*='group/overlay']").filter({ has: handle(title) });
@@ -279,8 +240,8 @@ test.describe("overlay canvas multi-select", () => {
       await expect(selected).toHaveCount(2);
 
       await page.getByRole("button", { name: "Save layout", exact: true }).click();
-      await expect.poll(async () => stored(await getLayout(request), "delta").x).toBe(100);
-      const saved = await getLayout(request);
+      await expect.poll(async () => stored(await getDisplayedLayout(request), "delta").x).toBe(100);
+      const saved = await getDisplayedLayout(request);
       expect(stored(saved, "delta")).toMatchObject({ x: 100, y: 600 });
       expect(stored(saved, "fuel")).toMatchObject({ x: 580, y: 600 });
       expect(stored(saved, "relative")).toMatchObject({ x: 1000, y: 640 });

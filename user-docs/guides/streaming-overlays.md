@@ -57,30 +57,38 @@ A value the game doesn't send shows `—`. A widget the game can't support says 
 
 For an OBS browser source, pick **Reference** on the widget's card on the **Streaming** page, or add `&reference=session-best` or `&reference=all-time-best` to the URL. Without it, or with any other value, the widget uses your last lap.
 
-## Arrange a saved layout
+## Choose a layout for each game
 
-The **Overlay layout** section on the **Game overlay** page holds one layout for all games. Browser sources and on-screen overlays use it.
+Each game has its own on-screen layout. When you start a game, RaceIQ switches to that game's active layout by itself. **Race starter** is active until you pick another.
 
-The section shows a preview of each of your screens. Each widget is a box on it.
+1. Open **Overlays**, then **Game overlay**. Under **Layouts**, pick the **Game**.
+2. Pick a **Layout**: **Race starter**, **Practice starter** or one you saved. The active one is marked **Active**.
+3. Select **Use for** followed by the game's name to make it active.
 
-1. Select a widget's box, or its name under the preview, to edit it. Drag the box to move it. Drag its bottom-right corner to resize it. Arrow keys nudge a selected box by a little; hold **Shift** for bigger steps. Each screen has its own panel.
+If you used overlays before layouts were per game, your old layout is active in every game as **My layout**.
+
+### Change a layout
+
+The **Overlay layout** section shows the picked layout on a preview of each of your screens. Each widget is a box on it.
+
+1. Select a widget's box, or its name, to edit it. Drag the box to move it. Drag its bottom-right corner to resize it. Arrow keys nudge a selected box by a little; hold **Shift** for bigger steps.
 2. Set **Opacity** between 20% and 100% to make a widget see-through. Pick options such as **Reference** in the same panel.
 3. Turn **Enabled** off to hide a widget without deleting it. Select **Remove** to delete it.
 4. To add a widget, select **Edit on screen** (overlays must be running) and use **Add widget** in the editor panel. You can place up to 24, and the same widget more than once.
 5. Select **Save layout**. Select **Discard changes** to go back to the last saved layout.
 
-If you change the layout on another device while you edit, RaceIQ keeps your edits and tells you. Saving replaces the saved layout.
+The starters never change. When you save changes to one, RaceIQ creates a copy and makes it active for that game.
 
-### Save layouts as presets
+If you pick another game or layout with unsaved changes, RaceIQ asks whether to save or discard them. If you change the layout on another device while you edit, RaceIQ keeps your edits and tells you. Saving replaces the saved layout.
 
-Presets let you keep several layouts per game, for example **Race** and **Practice**. They appear under **Layout presets** on the **Game overlay** page and in the on-screen editor panel.
+### Save or delete layouts
 
-1. Pick the game under **Preset game**. It starts as the game you are playing.
-2. Pick **Race starter** or **Practice starter**, or one of your saved presets, under **Preset**. The starters only contain widgets that work for that game. Both include a menu button that opens the fuel calculator in the middle of the screen.
-3. Select **Load**. The layout appears in the editor. If you have unsaved changes, RaceIQ asks before it replaces them.
-4. Select **Save layout** (or **Save** on screen) to use the loaded layout in your overlays.
-5. To keep the current layout, select **Save as…**, type a name and select **Save preset**. Each game holds up to 16 presets, and names can't repeat within a game.
-6. With one of your presets selected, **Overwrite** replaces it with the current layout and **Delete** removes it. The starters can't be overwritten or deleted.
+- Select **Save as…**, type a name and select **Save copy** to keep the layout under a new name. Each game holds up to 16 saved layouts, and names can't repeat within a game.
+- Select **Delete** to remove a saved layout. If it was active, **Race starter** becomes active again.
+
+### What the starters contain
+
+The starters only contain widgets that work for that game. Both include a menu button that opens the fuel calculator in the middle of the screen.
 
 The **Race starter** is made for each game and replaces the game's own on-screen display, so turn that display off in the game's settings. The widgets sit along the bottom of the screen so the road stays clear, with a zoomed map of the road around your car just above them, left of centre, and the radar in the centre in games that support it. It scales to fit your main monitor and sits in the centre of an ultrawide.
 
@@ -98,12 +106,12 @@ Overlays can draw widgets directly over your game, without OBS. This needs **Rac
 
 ### Edit overlays on screen
 
-1. Turn on **Edit layout** on the **Game overlay** page, or press **Ctrl+Shift+O**. The screen dims and your overlays show even when the game isn't in front.
+1. Turn on **Edit layout** on the **Game overlay** page, or press **Ctrl+Shift+O**. The screen dims and your overlays show even when the game isn't in front. The editor panel names the game and layout you are editing. To edit another game's active layout, pick the game and select **Edit on screen**.
 2. Drag a widget to move it. Drag its corner to resize it.
 3. Hold **Ctrl** and click widgets to select several, then drag one to move them all together. Press **Esc** or click an empty spot to clear the selection.
 4. To add a widget, select **Add widget** in the editor panel and pick one from the list.
 5. Turn a widget's switch off to hide it, or select the bin icon to remove it.
-6. Select **Save** to keep your changes. Select **Discard** to go back to the last saved layout.
+6. Select **Save layout** to keep your changes. Select **Discard changes** to go back to the last saved layout.
 7. Select **Done**, or press **Ctrl+Shift+O** or **Alt+F4**, to lock the widgets. **Done** also saves unsaved changes.
 
 ### Hide overlays while you use a menu

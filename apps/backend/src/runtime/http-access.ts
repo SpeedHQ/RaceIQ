@@ -15,10 +15,17 @@ const devLocalAiProxyToken = process.env.NODE_ENV !== "production" ? process.env
 /**
  * Read-only data the stream overlay page (`/overlay`) needs. Public on purpose, so OBS browser
  * sources work without signing in: live telemetry (`/ws`, which accepts only subscription
- * messages), the overlay layout and host status, the session list and recap, and track geometry.
+ * messages), the displayed overlay layout and host status, the session list and recap, and track geometry.
  * Only GET/HEAD; other writes still need sign-in.
  */
-const PUBLIC_OVERLAY_READS = /^\/(?:ws|api\/overlays\/(?:host|layout)|api\/sessions(?:\/\d+\/recap)?|api\/track-(?:outline|boundaries|sector-boundaries)\/[^/]+)$/;
+const PUBLIC_OVERLAY_READS = /^\/(?:ws|api\/overlays\/(?:host|displayed-layout)|api\/sessions(?:\/\d+\/recap)?|api\/track-(?:outline|boundaries|sector-boundaries)\/[^/]+)$/;
+
+/** Layouts the desktop overlay canvas loads to edit. Browsers send no Origin on same-origin GETs, so none is required. */
+function isLocalOverlayLayoutRead(request: Request, pathname: string): boolean {
+  return request.method === "GET" && ["/api/overlays/active-layout", "/api/overlays/presets"].includes(pathname) && isTrustedLocalRequest(request);
+}
+
+const LOCAL_OVERLAY_LAYOUT_WRITES = /^\/api\/overlays\/(?:active-layout|presets\/[^/]+)$/;
 
 /**
  * Edits from the desktop overlay canvas (`/overlay?monitors=…`), which runs over the game without a
@@ -26,14 +33,14 @@ const PUBLIC_OVERLAY_READS = /^\/(?:ws|api\/overlays\/(?:host|layout)|api\/sessi
  * required, so other web pages cannot forge them.
  */
 function isLocalOverlayEdit(request: Request, pathname: string): boolean {
-  const edit = (request.method === "PUT" && pathname === "/api/overlays/layout")
+  const edit = (request.method === "PUT" && LOCAL_OVERLAY_LAYOUT_WRITES.test(pathname))
     || (request.method === "POST" && pathname === "/api/overlays/host/editing");
   return edit && isTrustedLocalRequest(request, true);
 }
 
 function isPublicOverlayAccess(request: Request, pathname: string): boolean {
   if (["GET", "HEAD"].includes(request.method) && PUBLIC_OVERLAY_READS.test(pathname)) return true;
-  return isLocalOverlayEdit(request, pathname);
+  return isLocalOverlayLayoutRead(request, pathname) || isLocalOverlayEdit(request, pathname);
 }
 
 /**

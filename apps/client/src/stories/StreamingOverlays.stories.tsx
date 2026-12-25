@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
-import { OVERLAY_WIDGETS, OVERLAY_WIDGET_SIZES, type OverlayHostStatus, type OverlayLayoutV1, type OverlayWidget } from "@raceiq/overlays/contracts";
-import { OVERLAY_HOST_QUERY_KEY, OVERLAY_LAYOUT_QUERY_KEY, OverlayCanvas, GameOverlayPage, StreamOverlay, StreamingPage, getF1OverlayFixture, overlayWidgetCopy, useOverlayData, type LiveFixture, type OverlayConfig } from "@raceiq/overlays/ui";
+import { DEFAULT_OVERLAY_SELECTION, OVERLAY_WIDGETS, OVERLAY_WIDGET_SIZES, type ActiveOverlayLayout, type DisplayedOverlayLayout, type OverlayHostStatus, type OverlayLayoutV1, type OverlayPresetV1, type OverlayWidget } from "@raceiq/overlays/contracts";
+import { OVERLAY_DISPLAYED_LAYOUT_QUERY_KEY, OVERLAY_HOST_QUERY_KEY, OverlayCanvas, GameOverlayPage, StreamOverlay, StreamingPage, getF1OverlayFixture, overlayActiveLayoutQueryKey, overlayPresetsQueryKey, overlayWidgetCopy, useOverlayData, type LiveFixture, type OverlayConfig } from "@raceiq/overlays/ui";
 import { buildLiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { gameStore } from "../stores/game";
 import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "../stores/telemetry";
@@ -37,10 +37,18 @@ const CANVAS_LAYOUT: OverlayLayoutV1 = {
   ],
 };
 
-function makeQueryClient(host: OverlayHostStatus, layout: OverlayLayoutV1 = SAMPLE_LAYOUT): QueryClient {
+const STORY_GAME_ID = "f1-2025";
+const SAVED_LAYOUT_ID = "story-race";
+
+function makeQueryClient(host: OverlayHostStatus, layout: OverlayLayoutV1, selection: string): QueryClient {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   queryClient.setQueryData(["settings"], DEFAULT_DISPLAY_SETTINGS);
-  queryClient.setQueryData(OVERLAY_LAYOUT_QUERY_KEY, layout);
+  const active: ActiveOverlayLayout = { gameId: STORY_GAME_ID, selection, layout };
+  queryClient.setQueryData<DisplayedOverlayLayout>(OVERLAY_DISPLAYED_LAYOUT_QUERY_KEY, active);
+  queryClient.setQueryData<ActiveOverlayLayout>(overlayActiveLayoutQueryKey(STORY_GAME_ID), active);
+  queryClient.setQueryData<OverlayPresetV1[]>(overlayPresetsQueryKey(STORY_GAME_ID), [
+    { id: SAVED_LAYOUT_ID, gameId: STORY_GAME_ID, name: "Race", layout, updatedAt: "2026-01-01T00:00:00.000Z" },
+  ]);
   queryClient.setQueryData(OVERLAY_HOST_QUERY_KEY, host);
   return queryClient;
 }
@@ -106,8 +114,8 @@ function WidgetGallery({ fixture, widgets }: { fixture: LiveFixture | null; widg
   );
 }
 
-function StoryShell({ host, layout, children }: { host: OverlayHostStatus; layout?: OverlayLayoutV1; children: ReactNode }) {
-  const [queryClient] = useState(() => makeQueryClient(host, layout));
+function StoryShell({ host, layout = SAMPLE_LAYOUT, selection = SAVED_LAYOUT_ID, children }: { host: OverlayHostStatus; layout?: OverlayLayoutV1; selection?: string; children: ReactNode }) {
+  const [queryClient] = useState(() => makeQueryClient(host, layout, selection));
   return (
     <QueryClientProvider client={queryClient}>
       {/* The app stylesheet hides body overflow, so the story scrolls its own container. */}
@@ -213,10 +221,19 @@ export const StreamingTab: Story = {
   ),
 };
 
-/** Game overlay page: desktop host controls and saved overlay layout editor. */
+/** Game overlay page: desktop host controls and the editor on the game's active saved layout. */
 export const GameOverlay: Story = {
   render: () => (
     <StoryShell host={LIVE_HOST}>
+      <GameOverlayPage />
+    </StoryShell>
+  ),
+};
+
+/** Game overlay page on a starter: read-only, so the page says that saving creates a copy. */
+export const GameOverlayStarter: Story = {
+  render: () => (
+    <StoryShell host={LIVE_HOST} selection={DEFAULT_OVERLAY_SELECTION}>
       <GameOverlayPage />
     </StoryShell>
   ),

@@ -1,10 +1,11 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
+import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { isOverlayHideHotkey } from "@raceiq/runtime-config/overlay-hide-hotkey";
 import { overlayHostChannel } from "./host-channel";
 
-const EditingBody = z.object({ editing: z.boolean() });
+const EditingBody = z.object({ editing: z.boolean(), gameId: GameIdSchema.optional() });
 const MenuBody = z.object({ open: z.boolean() });
 const HideHotkeyBody = z.object({ hotkey: z.string().refine(isOverlayHideHotkey) });
 const HideHotkeySuspendBody = z.object({ suspended: z.boolean() });
@@ -23,7 +24,8 @@ export const overlaysHostRoutes = new Hono()
       if (!result.success) return c.json({ error: "invalid-body" as const }, 400);
     }),
     (c) => {
-      const status = overlayHostChannel.setEditing(c.req.valid("json").editing);
+      const { editing, gameId } = c.req.valid("json");
+      const status = overlayHostChannel.setEditing(editing, gameId);
       if (!status) return c.json({ error: "not-running" as const }, 409);
       return c.json(status, 200);
     },

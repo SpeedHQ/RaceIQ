@@ -2,19 +2,20 @@ import { useState, type CSSProperties, type HTMLAttributes } from "react";
 import { ArrowLeft, Plus, Search, Trash2 } from "lucide-react";
 import { MAX_OVERLAY_PLACEMENTS, OVERLAY_WIDGETS, hasAudibleCountdown, hasTrackMapZoom, isInputMarkerWidget, type OverlayWidget } from "../../contracts/layout";
 import type { OverlayHost } from "../hooks/useOverlayHost";
-import type { useOverlayLayoutDraft } from "../hooks/useOverlayLayout";
+import type { OverlayLayoutDraft } from "../hooks/useOverlayLayout";
+import { layoutLabel, overlayGameName } from "../lib/overlay-layout-copy";
 import { addPlacement, canAddPlacement, removePlacement, setPlacementAudibleCountdown, setPlacementMapZoom, setPlacementMapZoomLevel, setPlacementReference, updatePlacement } from "../lib/overlay-layout-edit";
 import { AudibleCountdownToggle } from "./AudibleCountdownToggle";
 import { TrackMapZoomSelect } from "./TrackMapZoomSelect";
 import { InputMarkerReferenceSelect } from "./InputMarkerReferenceSelect";
 import { overlayWidgetAvailability, overlayWidgetCopy } from "./overlay-widget-copy";
-import { OverlayPresetControls } from "./OverlayPresetControls";
+import { OverlaySaveStatus } from "./OverlaySaveStatus";
 import { OverlayWidgetPreview } from "./OverlayWidgetPreview";
 import { Button, Input, Switch, m } from "../host";
 
-export type OverlayLayoutDraft = ReturnType<typeof useOverlayLayoutDraft>;
-
 const TOOLBAR_LIST_MAX_HEIGHT = 560;
+
+type OverlayLoadState = "loading" | "failed" | "loaded";
 
 function matchesWidgetSearch(widget: OverlayWidget, search: string): boolean {
   const needle = search.trim().toLocaleLowerCase();
@@ -83,17 +84,17 @@ function PlacementList({ placements, edit }: { placements: OverlayLayoutDraft["l
   </div>;
 }
 
-function ToolbarBody({ draft, catalogOpen, onCatalogOpenChange }: { draft: OverlayLayoutDraft; catalogOpen: boolean; onCatalogOpenChange: (open: boolean) => void }) {
-  const { query, layout, edit } = draft;
-  if (query.isPending) return <p className="text-sm text-app-text-muted">{m.overlays_streaming_editor_loading()}</p>;
-  if (query.isError && !query.data) return <p className="text-sm text-app-text-muted">{m.overlays_streaming_editor_load_error()}</p>;
+function ToolbarBody({ draft, loadState, catalogOpen, onCatalogOpenChange }: { draft: OverlayLayoutDraft; loadState: OverlayLoadState; catalogOpen: boolean; onCatalogOpenChange: (open: boolean) => void }) {
+  const { document, layout, edit } = draft;
+  if (!document && loadState === "loading") return <p className="text-sm text-app-text-muted">{m.overlays_streaming_editor_loading()}</p>;
+  if (!document && loadState === "failed") return <p className="text-sm text-app-text-muted">{m.overlays_streaming_editor_load_error()}</p>;
+  if (!document) return <p className="text-sm text-app-text-muted">{m.overlays_toolbar_no_game()}</p>;
   if (catalogOpen) {
     return <WidgetCatalog unit={layout.unit} onBack={() => onCatalogOpenChange(false)}
       onPick={(widget) => { edit((current) => addPlacement(current, widget, crypto.randomUUID())); onCatalogOpenChange(false); }} />;
   }
   const atLimit = !canAddPlacement(layout);
   return <div className="space-y-3">
-    <OverlayPresetControls draft={draft} />
     <Button type="button" size="sm" variant="app-primary" className="w-full" disabled={atLimit} onClick={() => onCatalogOpenChange(true)}><Plus className="size-3.5" />{m.overlays_toolbar_add()}</Button>
     {atLimit && <p className="text-xs text-app-text-muted">{m.overlays_streaming_editor_limit_reached({ max: MAX_OVERLAY_PLACEMENTS })}</p>}
     {layout.placements.length === 0 && <p className="text-sm text-app-text-muted">{m.overlays_streaming_editor_empty()}</p>}
@@ -106,33 +107,36 @@ function ToolbarBody({ draft, catalogOpen, onCatalogOpenChange }: { draft: Overl
  * resized by dragging them on the canvas; this panel adds widgets from the catalog, shows, hides or
  * removes them, and saves. The canvas positions the panel and wires `headerProps` to drag it.
  */
-export function OverlayEditToolbar({ draft, host, style, maxHeight, headerProps }: {
+export function OverlayEditToolbar({ draft, loadState, host, style, maxHeight, headerProps }: {
   draft: OverlayLayoutDraft;
+  loadState: OverlayLoadState;
   host: OverlayHost;
   style?: CSSProperties;
   /** Tallest the panel may grow, in CSS pixels, so it stays on screen; the body scrolls past it. */
   maxHeight: number;
   headerProps?: HTMLAttributes<HTMLElement>;
 }) {
-  const { save, dirty, hasDraft, discard, submit } = draft;
+  const { document, save, activate, dirty, hasDraft, discard, submit } = draft;
   const [catalogOpen, setCatalogOpen] = useState(false);
-  const busy = save.isPending || host.isPending;
+  const busy = save.isPending || activate.isPending || host.isPending;
 
   function done() {
     if (dirty) submit(() => host.setEditing(false));
     else host.setEditing(false);
   }
 
-  const body = <ToolbarBody draft={draft} catalogOpen={catalogOpen} onCatalogOpenChange={setCatalogOpen} />;
+  const body = <ToolbarBody draft={draft} loadState={loadState} catalogOpen={catalogOpen} onCatalogOpenChange={setCatalogOpen} />;
   return <aside style={{ ...style, maxHeight: catalogOpen ? maxHeight : Math.min(TOOLBAR_LIST_MAX_HEIGHT, maxHeight) }}
     className={`pointer-events-auto absolute z-50 flex flex-col overflow-hidden rounded-lg border border-app-border bg-app-bg text-app-text shadow-2xl ${catalogOpen ? "w-[760px] -translate-x-[190px]" : "w-[380px]"}`}>
     <header {...headerProps} className={`border-b border-app-border p-3 ${headerProps?.className ?? ""}`}>
       <h1 className="text-sm font-semibold">{m.overlays_toolbar_title()}</h1>
+      {document && <p className="mt-1 text-xs font-medium">{m.overlays_toolbar_editing({ name: layoutLabel(document.selection, document.name), game: overlayGameName(document.gameId) })}</p>}
       <p className="mt-1 text-xs text-app-text-muted">{m.overlays_toolbar_hint()}</p>
     </header>
     <div className="min-h-0 flex-1 overflow-y-auto p-3">{body}</div>
     <footer className="space-y-2 border-t border-app-border p-3">
-      {save.isError && <p role="alert" className="text-xs text-destructive">{m.overlays_streaming_editor_save_error()}</p>}
+      <OverlaySaveStatus draft={draft} />
+      {document && !document.active && <Button type="button" size="sm" variant="app-primary" disabled={busy} onClick={draft.use}>{m.overlays_presets_use_for({ game: overlayGameName(document.gameId) })}</Button>}
       {dirty && <p className="text-xs text-app-text-muted">{m.overlays_streaming_editor_unsaved()}</p>}
       <div className="flex items-center gap-2">
         <Button type="button" size="sm" variant="app-primary" disabled={!dirty || busy} onClick={() => submit()}>{save.isPending ? m.overlays_streaming_editor_saving() : m.overlays_streaming_editor_save()}</Button>

@@ -1,4 +1,4 @@
-import type { OverlayWidget } from "../../contracts/layout";
+import type { OverlayWidget } from "./layout";
 import { isSemanticMappedForGame } from "@raceiq/shared/telemetry/catalog/query";
 import { areSemanticGroupsMappedForGame, BRAKE_MARKER_SEMANTICS, THROTTLE_MARKER_SEMANTICS } from "@raceiq/shared/racing/live/input-markers";
 import {

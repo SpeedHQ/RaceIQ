@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties,
 import { DEFAULT_MENU_WINDOW_SIZE, OVERLAY_MAX_OPACITY, OVERLAY_MIN_OPACITY, hasTrackMapZoom, type OverlayPlacement, type TrackMapZoom } from "../../contracts/layout";
 import { useOverlayData } from "../hooks/useOverlayData";
 import { useOverlayHost } from "../hooks/useOverlayHost";
-import { useOverlayLayoutDraft } from "../hooks/useOverlayLayout";
+import { useDisplayedOverlayDocument, useOverlayLayoutDraft } from "../hooks/useOverlayLayout";
 import { boundsFromRect, centerRect, placementRect, rectJoins, resizeRect, snapRect, type CanvasMonitor, type CanvasRect, type RectJoins, type ResizeEdges, type SnapGuide } from "../lib/overlay-canvas";
 import { bringPlacementToFront, removePlacement, setPlacementMapZoom, setPlacementMapZoomLevel, setPlacementMenuWindow, updatePlacement, updatePlacements } from "../lib/overlay-layout-edit";
 import { OverlayEditToolbar } from "./OverlayEditToolbar";
@@ -266,9 +266,10 @@ function menuWindowRect(placement: OverlayPlacement, monitor: CanvasMonitor, mon
 
 export function OverlayCanvas({ monitors }: { monitors: CanvasMonitor[] }) {
   const host = useOverlayHost({ pollMs: 1000 });
-  const draft = useOverlayLayoutDraft();
   const dpr = useDevicePixelRatio();
   const editing = host.status?.editing === true;
+  const displayed = useDisplayedOverlayDocument(editing);
+  const draft = useOverlayLayoutDraft(displayed.document);
   const { hasDraft, discard, layout, edit } = draft;
   const [selection, setSelection] = useState<ReadonlySet<string>>(() => new Set());
   const [groupPreview, setGroupPreview] = useState<ReadonlyMap<string, CanvasRect> | null>(null);
@@ -437,7 +438,7 @@ export function OverlayCanvas({ monitors }: { monitors: CanvasMonitor[] }) {
         );
       })}
       {menuRect ? <OverlayMenu rect={menuRect} dpr={dpr} unit={layout.unit} onClose={closeMenu} /> : null}
-      {editing ? <OverlayEditToolbar draft={draft} host={host} style={{ left: toolbar.x, top: toolbar.y }} maxHeight={toolbarMaxHeight} headerProps={headerProps} /> : null}
+      {editing ? <OverlayEditToolbar draft={draft} loadState={displayed.query.isPending ? "loading" : displayed.query.isError ? "failed" : "loaded"} host={host} style={{ left: toolbar.x, top: toolbar.y }} maxHeight={toolbarMaxHeight} headerProps={headerProps} /> : null}
     </div>
   );
 }
