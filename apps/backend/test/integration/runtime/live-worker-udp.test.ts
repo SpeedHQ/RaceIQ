@@ -170,7 +170,7 @@ async function recordOnMain(datagrams: readonly Buffer[], finish: () => Promise<
 
 /** The listener reading through a live worker, as the server runs it. */
 function launchOnWorker() {
-  const host = harness.createHost("./live-worker-udp-entry.ts", null);
+  const host = harness.createHost(new URL("../../support/runtime/live-worker-udp-entry.ts", import.meta.url), null);
   const listener = new UdpListener();
   listener.useSource(host);
   setMirroredRunningGame(game.gameId);

@@ -185,7 +185,7 @@ async function listBundleFiles(): Promise<string[]> {
   const attemptName = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-[1-9][0-9]*-[0-9a-f]{64}(?:\.staging)?$/i;
   const uuid = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
   const directDirectory = new RegExp(`^\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-\\d{3}Z-${uuid}$`, "i");
-  const directPart = new RegExp(`^${uuid}\\.bin$`, "i");
+  const directPart = new RegExp(`^${uuid}\\.bin(?:\\.${uuid}\\.gz\\.tmp)?$`, "i");
   for (const game of games) {
     if (!game.isDirectory()) continue;
     const gamePath = join(root, game.name);

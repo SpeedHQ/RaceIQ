@@ -100,6 +100,16 @@ describe("CI result", () => {
     expect(result).toEqual({ problems: [], summary: ["Not verified: draft or release branch."] });
   });
 
+  test("every integration leg is told which part of the files it runs", async () => {
+    const root = resolve(import.meta.dir, "../../../../..");
+    const workflow = Bun.YAML.parse(await Bun.file(resolve(root, ".github/workflows/build-test.yml")).text()) as {
+      jobs: Record<string, { strategy?: { matrix?: { leg?: number[] } }; env?: Record<string, string> }>;
+    };
+    const split = Object.values(workflow.jobs).filter((job) => job.strategy?.matrix?.leg);
+    expect(split.length).toBeGreaterThan(0);
+    for (const job of split) expect(job.env?.RACEIQ_TEST_LEG).toContain(`{0}/${job.strategy!.matrix!.leg!.length}`);
+  });
+
   test("the workflow waits for exactly the jobs the result evaluates", async () => {
     const root = resolve(import.meta.dir, "../../../../..");
     const workflow = Bun.YAML.parse(await Bun.file(resolve(root, ".github/workflows/build-test.yml")).text()) as { jobs: Record<string, { needs?: string[] }> };

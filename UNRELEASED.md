@@ -1,3 +1,7 @@
+### Breaking
+
+- Recordings compressed by this version cannot be opened by older versions of RaceIQ.
+
 ### Features
 
 - Choose live practice lap references across games that report a supported practice or time-trial session, including a faster next-step target, fastest local lap, or pinned recording. Imported laps do not replace your personal best.
@@ -24,6 +28,7 @@
 
 ### Fixes
 
+- New recordings are no longer compressed straight away. RaceIQ now waits 30 minutes, as intended.
 - Finishing a recording no longer waits on unrelated disks on macOS and Linux.
 - Starting a chart zoom right after closing a dialog no longer gets ignored.
 - Laps saved just before RaceIQ is closed by a crash are no longer deleted at the next start.
@@ -52,9 +57,11 @@
 - RaceIQ uses less CPU while idle with a large session library: a repeated background check ran more than 20 times faster with 4,000 sessions.
 - New Assetto Corsa Competizione recordings take less disk space: about 60% less in our test.
 - Starting to record no longer waits for an older recording to finish being split into laps.
+- Live recordings are now compressed automatically 30 minutes after they finish and use less disk space.
 
 ### Internal
 
+- Each of the three integration test jobs in CI now runs its own third of the tests. Before, each one ran all of them.
 - A change to lap replay no longer runs the race strategy browser tests, and a change to the AI panel now runs the replay tests that use it.
 - Feature packages now import the controls, stores and API clients they use instead of receiving them from the app, so a change to one feature runs the browser tests of the features that use it.
 - Types and helpers that several features share (settings, track maps, race strategy, feature flags) moved out of the feature packages, so shared client code no longer depends on a feature.
