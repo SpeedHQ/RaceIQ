@@ -50,3 +50,14 @@ export async function eventually<T>(read: () => T | Promise<T>, check: (value: T
     await delay(100);
   }
 }
+
+/** Saved laps appear before their recordings are published; a crash in between loses the end of the recording. */
+export async function waitForPublishedLaps(runtime: IsolatedServer, sessionId: number, count: number): Promise<void> {
+  await eventually(
+    () => runtime.databaseStatement("SELECT COUNT(*) AS published FROM laps WHERE session_id = ? AND capture_chunk_id IS NOT NULL", [sessionId]),
+    (rows) => {
+      const [row] = rows as Array<{ published: number }>;
+      if (row?.published !== count) throw new Error(`${row?.published} of ${count} lap recordings are published`);
+    },
+  );
+}

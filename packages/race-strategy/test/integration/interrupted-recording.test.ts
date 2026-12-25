@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { StintsResponseSchema } from "@raceiq/shared/racing/strategy/strategy-schemas";
 import { ingestNativeRun, type NativeLap } from "../e2e/native-source";
-import { apiRequest, eventually, withStrategyServer } from "../support/server";
+import { apiRequest, eventually, waitForPublishedLaps, withStrategyServer } from "../support/server";
 
 const headers = { "X-Game-Id": "fm-2023" };
 const lap: NativeLap = { fuelUsed: 0.02, wear: [0.008, 0.01, 0.006, 0.004] };
@@ -72,6 +72,7 @@ async function recordElevenLaps(apiURL: string, udpPort: number): Promise<void> 
 test("a crash before the last laps are published keeps every saved lap and stint", () => withStrategyServer(async (runtime) => {
   const { apiURL, dataDir, udpPort } = runtime;
   await recordElevenLaps(apiURL, udpPort);
+  await waitForPublishedLaps(runtime, 1, 11);
   const lapsBefore = await storedLaps(dataDir);
   const stintsBefore = await stints(apiURL);
   await runtime.crash();
@@ -95,6 +96,7 @@ test("a crash before the last laps are published keeps every saved lap and stint
 test("a crash that loses the last lap files keeps saved laps and stints, and reprocessing explains why it refuses", () => withStrategyServer(async (runtime) => {
   const { apiURL, dataDir, udpPort } = runtime;
   await recordElevenLaps(apiURL, udpPort);
+  await waitForPublishedLaps(runtime, 1, 11);
   const lapsBefore = await storedLaps(dataDir);
   const stintsBefore = await stints(apiURL);
   await runtime.crash();
