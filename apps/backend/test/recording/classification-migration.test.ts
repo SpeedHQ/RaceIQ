@@ -43,6 +43,8 @@ function prepareLegacyWindows(source: SessionCaptureSource, windows: readonly De
 
 let baseline: string;
 let f1Baseline: string;
+let ambiguousBaseline: string;
+let trailingContextBaseline: string;
 let temporary: string;
 let freshClassifications: unknown[];
 let freshRawSource: string;
@@ -65,9 +67,24 @@ beforeAll(async () => {
   });
   baseline = seeded.dataDir;
   await prepareOrganizedReleaseData(baseline);
-  f1Baseline = join(temporary, "f1-data");
-  await command([process.execPath, "run", "db:seed", "--games=f1-2025", `--fixtures=${join(ROOT, "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz")}`], seeded.releaseDir, upgradeEnvironment(f1Baseline));
-  await prepareOrganizedReleaseData(f1Baseline);
+  const seedFromRelease = async (name: string, gameId: string, fixture: string) => {
+    const dataDir = join(temporary, name);
+    await command([process.execPath, "run", "db:seed", `--games=${gameId}`, `--fixtures=${fixture}`], seeded.releaseDir, upgradeEnvironment(dataDir));
+    await prepareOrganizedReleaseData(dataDir);
+    return dataDir;
+  };
+  f1Baseline = await seedFromRelease("f1-data", "f1-2025", join(ROOT, "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz"));
+  const accFixture = join(ROOT, "packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz");
+  ambiguousBaseline = await seedFromRelease("ambiguous-data", "acc", accFixture);
+  initServerGameAdapters();
+  const sparse = await convertSeedFramesToSparse("acc", iterateSessionFrames(gunzipSync(Buffer.from(await Bun.file(accFixture).arrayBuffer()))));
+  try {
+    trailingContextBaseline = await seedFromRelease("trailing-context-data", "acc", sparse.path);
+  } finally {
+    sparse.cleanup();
+  }
+  // The release checkout holds about 75,000 files and nothing reads it after seeding.
+  await rm(seeded.releaseDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   // Assign a driver explicitly; ordinary startup separately backfills legacy NULL profiles.
   for (const dataDir of [baseline, f1Baseline]) {
     const fixture = new Database(join(dataDir, "app.db"));
@@ -388,12 +405,8 @@ for (const defect of ["ambiguous_match", "corrupt_source"] as const) {
     let database: InstanceType<typeof Database> | undefined;
     try {
       if (defect === "ambiguous_match") {
-        const seeded = await seedReleaseDatabase(directory, {
-          gameId: "acc",
-          paths: [join(ROOT, "packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz")],
-        });
-        await prepareOrganizedReleaseData(seeded.dataDir);
-        database = new Database(join(seeded.dataDir, "app.db"));
+        await cloneReleaseData(ambiguousBaseline, dataDir);
+        database = new Database(join(dataDir, "app.db"));
         database.exec("UPDATE laps SET profile_id=1 WHERE profile_id IS NULL;");
         expect(database.prepare("SELECT raw_byte_offset,raw_frame_count FROM laps ORDER BY lap_number DESC LIMIT 1").get()).toMatchObject({
           raw_byte_offset: 66_133_836,
@@ -833,15 +846,11 @@ test("production migration replays selected ACC trailing context without extendi
   const directory = await mkdtemp(join(tmpdir(), "raceiq-classification-trailing-context-"));
   let server: UpgradeServer | undefined;
   let database: InstanceType<typeof Database> | undefined;
-  let sparse: { path: string; cleanup(): void } | undefined;
   try {
     initServerGameAdapters();
-    const sourcePath = join(ROOT, "packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz");
-    const sourceBytes = gunzipSync(Buffer.from(await Bun.file(sourcePath).arrayBuffer()));
-    sparse = await convertSeedFramesToSparse("acc", iterateSessionFrames(sourceBytes));
-    const seeded = await seedReleaseDatabase(directory, { gameId: "acc", paths: [sparse.path] });
-    await prepareOrganizedReleaseData(seeded.dataDir);
-    database = new Database(join(seeded.dataDir, "app.db"));
+    const dataDir = join(directory, "data");
+    await cloneReleaseData(trailingContextBaseline, dataDir);
+    database = new Database(join(dataDir, "app.db"));
     const row = database.prepare("SELECT l.id,l.session_id,l.lap_number,l.raw_byte_offset,l.raw_frame_count,s.raw_file,s.car_id,s.track_id FROM laps l JOIN sessions s ON s.id=l.session_id WHERE l.lap_number=3 AND l.raw_byte_offset IS NOT NULL AND l.raw_frame_count>1 ORDER BY l.id LIMIT 1").get() as {
       id: number; session_id: number; lap_number: number; raw_byte_offset: number; raw_frame_count: number;
       raw_file: string; car_id: string; track_id: string;
@@ -924,9 +933,9 @@ test("production migration replays selected ACC trailing context without extendi
     const original = preservedLaps(database);
     database.close();
     database = undefined;
-    const running = await openUpgrade(seeded.dataDir);
+    const running = await openUpgrade(dataDir);
     server = running.server;
-    database = new Database(join(seeded.dataDir, "app.db"));
+    database = new Database(join(dataDir, "app.db"));
     const result = await settled(running.address);
     expect(result.completed).toBeGreaterThan(0);
     expect(result.failed).toBe(0);
@@ -937,7 +946,6 @@ test("production migration replays selected ACC trailing context without extendi
   } finally {
     await server?.stop();
     database?.close();
-    sparse?.cleanup();
     temporaryDirectories.push(directory);
   }
 }, 240_000);
