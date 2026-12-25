@@ -423,7 +423,7 @@ bun run tracks:coverage --write
 ```
 
 Signatures live in `packages/shared/data/tracks/verified.json`; edits make signatures stale.
-`apps/backend/test/integration/tracks/track-coverage.test.ts` fails if committed table drifts from repo.
+`apps/backend/test/unit/tracks/track-coverage.test.ts` fails if committed table drifts from repo.
 
 Full write-up: [track curation](docs/contributing/track-curation.md).
 

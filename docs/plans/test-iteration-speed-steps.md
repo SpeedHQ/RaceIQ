@@ -1424,6 +1424,8 @@ bun packages/tooling/test/run-suite.ts integration --package <workspace>
 
 **Move on when** both criteria hold.
 
+**Result.** Done in one pull request instead of groups, because the ledger already named each target. 109 files moved, and 27 files that mixed tiers became a unit file and an integration file. The 871 files are now 528 unit, 311 integration and 32 recording, with no test lost. Seven whole-recording replays, such as `callout-baselines`, stay in `integration` although they replay recordings: the recording lane does not run on pull requests, so a move would weaken them; their ledger lane is now `core`. `pipeline-live-issues` and one iRacing projection test were unit tests that passed only because another file had opened the database, so they went to integration. `racing-line-confidence` and `racing-line-solve` moved to integration. `ac-evo-corridor-orientation` keeps every track and station but asserts once at the end instead of 217,000 times; it still fails when the side is flipped or missing.
+
 ## 3.4 Enforce the unit rules
 
 **Goal.** A unit test that opens a database, server or process fails and says why.

@@ -4,19 +4,15 @@ import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import {
   createChatGptAuthorization,
   createChatGptOAuthClient,
-  listenForChatGptAuthorization,
 } from "../../../src/runtime/chatgpt-subscription-oauth";
+import { clientId, hostId, scope, tokenFields } from "../../support/chatgpt-oauth";
 
-const clientId = "oaiapp_test";
 const issuer = "https://auth.openai.com";
 const resource = "https://api.openai.com/v1";
-const hostId = "urn:uuid:59e8ab31-52df-4a09-8a00-b60bb17daf9b";
-const scope = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
 const signal = new AbortController().signal;
 const key = await generateKeyPair("RS256");
 const jwk = { ...await exportJWK(key.publicKey), kid: "fixture", alg: "RS256" };
 const otherKey = await generateKeyPair("RS256");
-const tokenFields = { access_token: "access", refresh_token: "refresh", expires_in: 3600, token_type: "Bearer", scope };
 
 test("exchanges only a loopback callback bound to its state, client, nonce and PKCE verifier", async () => {
   const { authorizationUrl, transaction } = createChatGptAuthorization(hostId, 45678, null);
@@ -112,39 +108,4 @@ test("rotates the renewable token, maps invalid grants, and revokes only at the 
     return Response.json({ issuer, revocation_endpoint: "https://other.example/revoke" });
   });
   await expect(badMetadata.revoke(clientId, "rotated", signal)).rejects.toMatchObject({ code: "upstream_unavailable" });
-});
-
-test("the real loopback listener consumes one callback and drops a cancelled in-flight grant", async () => {
-  const started = Promise.withResolvers<AbortSignal>();
-  const upstream = Promise.withResolvers<Response>();
-  let calls = 0;
-  const oauth = createChatGptOAuthClient((_url, init) => {
-    calls++;
-    started.resolve(init?.signal as AbortSignal);
-    return upstream.promise;
-  });
-  const listener = listenForChatGptAuthorization(oauth, hostId, null);
-  try {
-    const params = new URL(listener.authorizationUrl).searchParams;
-    const callback = new URL(params.get("redirect_uri")!);
-    expect(callback.hostname).toBe("127.0.0.1");
-    callback.search = new URLSearchParams({ state: "wrong", code: "code", client_id: clientId }).toString();
-    expect((await fetch(callback)).status).toBe(400);
-    expect(calls).toBe(0);
-    callback.searchParams.set("state", params.get("state")!);
-    const inFlight = fetch(callback);
-    const exchangeSignal = await started.promise;
-    expect((await fetch(callback)).status).toBe(409);
-    listener.cancel();
-    expect(await listener.outcome).toEqual({ status: "cancelled" });
-    expect(exchangeSignal.aborted).toBe(true);
-    upstream.resolve(Response.json(tokenFields));
-    const response = await inFlight;
-    expect(response.status).toBe(400);
-    expect(response.headers.get("Cache-Control")).toBe("no-store");
-    expect(calls).toBe(1);
-  } finally {
-    listener.cancel();
-    upstream.resolve(Response.json(tokenFields));
-  }
 });

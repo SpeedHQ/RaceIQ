@@ -4,8 +4,7 @@
     "apps/backend/test/integration/live-engineer/multi-game-callouts-replay.test.ts",
     "apps/backend/test/integration/session-capture/f1-rewind-live.test.ts"
   ],
-  "seconds": {
-    "apps/backend/test/integration/ai/chat/chat-generations.test.ts": 0.99,
+  "seconds": {
     "apps/backend/test/integration/ai/chat/chat-route-context.test.ts": 1.99,
     "apps/backend/test/integration/ai/chat/race-strategist-snapshot.test.ts": 0.68,
     "apps/backend/test/integration/ai/chat/race-strategist.test.ts": 1.65,
@@ -50,9 +49,7 @@
     "apps/backend/test/integration/live-engineer/race-events-independence.test.ts": 11.11,
     "apps/backend/test/integration/live-strategy/acc-fuel-scenarios.test.ts": 8.79,
     "apps/backend/test/integration/live-strategy/acc-opponent-replay.test.ts": 1.07,
-    "apps/backend/test/integration/live-strategy/input-markers-pipeline.test.ts": 32.92,
-    "apps/backend/test/integration/live-strategy/live-engineer-phrase-catalog.test.ts": 0.56,
-    "apps/backend/test/integration/live-strategy/lmu-qualifying-radar.test.ts": 0.63,
+    "apps/backend/test/integration/live-strategy/input-markers-pipeline.test.ts": 32.92,
     "apps/backend/test/integration/live-strategy/race-time-left-pipeline.test.ts": 1.02,
     "apps/backend/test/integration/live-strategy/segment-carousel-pipeline.test.ts": 26.93,
     "apps/backend/test/integration/live-strategy/segment-identity-backfill.test.ts": 1.01,
@@ -86,11 +83,9 @@
     "apps/backend/test/integration/runtime/desktop-lifecycle.test.ts": 5.7,
     "apps/backend/test/integration/runtime/dump-only.test.ts": 2.46,
     "apps/backend/test/integration/runtime/http-server.test.ts": 0.64,
-    "apps/backend/test/integration/runtime/iracing-supervisor-capture.test.ts": 2.23,
-    "apps/backend/test/integration/runtime/release-feature-flags.test.ts": 0.59,
+    "apps/backend/test/integration/runtime/iracing-supervisor-capture.test.ts": 2.23,
     "apps/backend/test/integration/runtime/stale-session-jobs.test.ts": 0.69,
-    "apps/backend/test/integration/runtime/udp-listener-failure.test.ts": 0.98,
-    "apps/backend/test/integration/runtime/update-check.test.ts": 0.55,
+    "apps/backend/test/integration/runtime/udp-listener-failure.test.ts": 0.98,
     "apps/backend/test/integration/session-capture/automatic-cleanup.test.ts": 0.87,
     "apps/backend/test/integration/session-capture/bundle-consumers.test.ts": 31.04,
     "apps/backend/test/integration/session-capture/capture-lap-detection.test.ts": 1.21,
@@ -122,59 +117,37 @@
     "apps/backend/test/integration/session-capture/session-downsample.test.ts": 0.82,
     "apps/backend/test/integration/session-capture/session-recorder.test.ts": 0.86,
     "apps/backend/test/integration/session-capture/single-pass-replay.test.ts": 9.21,
-    "apps/backend/test/integration/setups/ac-evo/carsetup-file-io.test.ts": 0.63,
-    "apps/backend/test/integration/setups/ac-evo/place-setup-carsetup.test.ts": 0.55,
-    "apps/backend/test/integration/setups/ac-evo/setup-file-formats.test.ts": 1.0,
-    "apps/backend/test/integration/setups/catalog.test.ts": 0.56,
+    "apps/backend/test/integration/setups/ac-evo/carsetup-file-io.test.ts": 0.63,
     "apps/backend/test/integration/setups/engineer/setup-artifact-ownership.test.ts": 1.33,
     "apps/backend/test/integration/setups/engineer/setup-engineer-apply-guard.test.ts": 1.41,
     "apps/backend/test/integration/setups/tuning/community-tunes-sync.test.ts": 0.6,
     "apps/backend/test/integration/setups/tuning/tune-queries.test.ts": 0.63,
     "apps/backend/test/integration/telemetry/bin-fixture-detection.test.ts": 7.83,
     "apps/backend/test/integration/telemetry/dynamic-sector-persistence.test.ts": 0.59,
-    "apps/backend/test/integration/telemetry/line-spread-cache.test.ts": 0.58,
-    "apps/backend/test/integration/telemetry/live-pipeline-capture-prefix.test.ts": 0.62,
-    "apps/backend/test/integration/telemetry/lmu-live-chain.test.ts": 6.01,
-    "apps/backend/test/integration/telemetry/pipeline-live-issues.test.ts": 0.66,
+    "apps/backend/test/integration/telemetry/line-spread-cache.test.ts": 0.58,
+    "apps/backend/test/integration/telemetry/lmu-live-chain.test.ts": 6.01,
     "apps/backend/test/integration/telemetry/world-frame.test.ts": 2.75,
     "apps/backend/test/integration/tracks/discovered-cars.test.ts": 0.56,
-    "apps/backend/test/integration/tracks/discovered-tracks.test.ts": 0.57,
-    "apps/backend/test/integration/tracks/generated-racelines.test.ts": 2.76,
-    "apps/backend/test/integration/tracks/geometry-handedness.test.ts": 49.16,
-    "apps/backend/test/integration/tracks/geometry-rotation.test.ts": 0.93,
-    "apps/backend/test/integration/tracks/guides/track-guides-coverage.test.ts": 0.56,
+    "apps/backend/test/integration/tracks/discovered-tracks.test.ts": 0.57,
+    "apps/backend/test/integration/tracks/geometry-handedness.test.ts": 49.16,
     "apps/backend/test/integration/tracks/lap-route-game-id.test.ts": 1.29,
     "apps/backend/test/integration/tracks/model/ac-evo-free-roam-catalog.test.ts": 0.6,
-    "apps/backend/test/integration/tracks/model/iracing-track-catalog.test.ts": 0.6,
-    "apps/backend/test/integration/tracks/model/iracing-track-map.test.ts": 0.8,
-    "apps/backend/test/integration/tracks/model/track-turn-counts.test.ts": 0.71,
-    "apps/backend/test/integration/tracks/tourist-open-route.test.ts": 0.64,
-    "apps/backend/test/integration/tracks/track-coverage.test.ts": 0.57,
+    "apps/backend/test/integration/tracks/model/iracing-track-catalog.test.ts": 0.6,
+    "apps/backend/test/integration/tracks/tourist-open-route.test.ts": 0.64,
     "apps/backend/test/integration/tracks/track-lap-tyre-compound.test.ts": 0.63,
     "apps/backend/test/integration/tracks/visualization/track-segment-viz.test.ts": 0.92,
     "packages/backend-core/test/integration/session-capture/source-loader-stream.test.ts": 1.31,
     "packages/backend-core/test/integration/telemetry/pipeline-lifecycle.test.ts": 5.42,
     "packages/frontend-contract-tests/test/integration/setups/ac-evo/carsetup-import-routes.test.ts": 1.49,
     "packages/game-ac-evo/test/integration/ac-evo-batch-decode.test.ts": 4.1,
-    "packages/game-ac-evo/test/integration/ac-evo-session-lifecycle.test.ts": 0.56,
-    "packages/game-ac-evo/test/integration/setups/ac-evo-carsetup-f1.test.ts": 0.01,
-    "packages/game-ac-evo/test/integration/setups/ac-evo-carsetup-knobs.test.ts": 0.0,
-    "packages/game-ac-evo/test/integration/setups/ac-evo-carsetup-writer.test.ts": 0.01,
-    "packages/game-ac-evo/test/integration/setups/ac-evo-carsetup.test.ts": 0.02,
-    "packages/game-acc/test/integration/acc-broadcast-capture.test.ts": 0.01,
-    "packages/game-acc/test/integration/acc-broadcast-client.test.ts": 0.02,
-    "packages/game-acc/test/integration/acc-broadcast-protocol.test.ts": 0.0,
-    "packages/game-acc/test/integration/acc-broadcast-reconnect.test.ts": 0.02,
-    "packages/game-acc/test/integration/acc-broadcast-state.test.ts": 0.0,
+    "packages/game-ac-evo/test/integration/ac-evo-session-lifecycle.test.ts": 0.56,
     "packages/game-acc/test/integration/acc-parser.test.ts": 2.27,
     "packages/game-acc/test/integration/acc-recorder.test.ts": 0.54,
     "packages/game-acc/test/integration/acc-session-lifecycle.test.ts": 0.11,
     "packages/game-ams2/test/integration/dump.test.ts": 2.34,
-    "packages/game-f1-2025/test/integration/f1-indexed-replay.test.ts": 15.06,
-    "packages/game-f1-2025/test/integration/f1-opponent-laps.test.ts": 0.02,
+    "packages/game-f1-2025/test/integration/f1-indexed-replay.test.ts": 15.06,
     "packages/game-f1-2025/test/integration/f1-opponent-replay-scenarios.test.ts": 1.91,
-    "packages/game-iracing/test/integration/iracing-dump-recording.test.ts": 1.85,
-    "packages/game-iracing/test/integration/iracing-opponent-laps.test.ts": 0.02,
+    "packages/game-iracing/test/integration/iracing-dump-recording.test.ts": 1.85,
     "packages/game-iracing/test/integration/iracing-recorder.test.ts": 0.11,
     "packages/game-iracing/test/integration/iracing-sdk-source-frame.test.ts": 0.03,
     "packages/game-iracing/test/integration/iracing-sdk-source-integration.test.ts": 0.06,
@@ -190,26 +163,8 @@
     "packages/game-lmu/test/integration/e2e/backend/session-capture/opponent-removal.test.ts": 0.37,
     "packages/game-lmu/test/integration/e2e/backend/session-capture/source-loader-stream.test.ts": 0.01,
     "packages/lap-replay/test/integration/replay-api-errors.test.ts": 0.03,
-    "packages/lap-replay/test/integration/replay-routes.test.ts": 1.17,
-    "packages/live-engineer-core/test/integration/live-engineer-replay.test.ts": 0.44,
-    "packages/live-engineer-core/test/integration/race-events/car-health-conditions-triggers.test.ts": 0.0,
-    "packages/live-engineer-core/test/integration/race-events/car-health-race-control-conditions.fixtures.test.ts": 0.03,
-    "packages/live-engineer-core/test/integration/race-events/car-health-race-control-conditions.handlers.test.ts": 0.01,
-    "packages/live-engineer-core/test/integration/race-events/catalog.test.ts": 0.0,
-    "packages/live-engineer-core/test/integration/race-events/finish-start-triggers.test.ts": 0.0,
-    "packages/live-engineer-core/test/integration/race-events/game-switch.test.ts": 0.0,
-    "packages/live-engineer-core/test/integration/race-events/lmu-ams2-iracing-triggers.test.ts": 0.01,
-    "packages/live-engineer-core/test/integration/race-events/opponents.fixtures.test.ts": 0.03,
-    "packages/live-engineer-core/test/integration/race-events/opponents.handlers.test.ts": 0.07,
-    "packages/live-engineer-core/test/integration/race-events/race-control-strategy-triggers.test.ts": 0.01,
-    "packages/live-engineer-core/test/integration/race-events/session-triggers.test.ts": 0.01,
-    "packages/live-engineer-core/test/integration/race-events/session.fixtures.test.ts": 0.35,
-    "packages/live-engineer-core/test/integration/race-events/session.handlers.test.ts": 0.23,
-    "packages/live-engineer-core/test/integration/race-events/strategy.fixtures.test.ts": 0.02,
-    "packages/live-engineer-core/test/integration/race-events/strategy.handlers.test.ts": 0.01,
-    "packages/live-engineer-core/test/integration/race-events/timing-opponent-triggers.test.ts": 0.04,
-    "packages/live-engineer/test/integration/server/engine.test.ts": 0.09,
-    "packages/live-engineer/test/integration/server/radio-routes.test.ts": 0.0,
+    "packages/lap-replay/test/integration/replay-routes.test.ts": 1.17,
+    "packages/live-engineer/test/integration/server/engine.test.ts": 0.09,
     "packages/live-engineer/test/integration/server/tts-routes.test.ts": 3.46,
     "packages/live-engineer/test/integration/server/voice-pack.test.ts": 0.35,
     "packages/live-engineer/test/integration/server/voice-routes.test.ts": 2.06,
@@ -220,13 +175,10 @@
     "packages/race-strategy/test/integration/auto-race-plan.test.ts": 0.64,
     "packages/race-strategy/test/integration/durable-strategy-review.test.ts": 0.1,
     "packages/race-strategy/test/integration/event-pipeline-store.test.ts": 0.04,
-    "packages/race-strategy/test/integration/evidence-queries-review.test.ts": 0.95,
-    "packages/race-strategy/test/integration/in-lap-attribution.test.ts": 0.01,
+    "packages/race-strategy/test/integration/evidence-queries-review.test.ts": 0.95,
     "packages/race-strategy/test/integration/lap-conditions-migration.test.ts": 2.03,
     "packages/race-strategy/test/integration/lap-conditions.test.ts": 0.19,
-    "packages/race-strategy/test/integration/pace-evidence-routes.test.ts": 0.07,
-    "packages/race-strategy/test/integration/pit-cycle.test.ts": 0.72,
-    "packages/race-strategy/test/integration/pit-tracker.test.ts": 0.01,
+    "packages/race-strategy/test/integration/pace-evidence-routes.test.ts": 0.07,
     "packages/race-strategy/test/integration/race-plan-execution-live.test.ts": 0.74,
     "packages/race-strategy/test/integration/race-plan-execution-routes.test.ts": 0.04,
     "packages/race-strategy/test/integration/race-plan-recalculation.test.ts": 0.61,

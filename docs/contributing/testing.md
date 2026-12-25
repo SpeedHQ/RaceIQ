@@ -43,17 +43,17 @@ The folder decides the suite:
 
 |Tier|Good example|Bad example|
 |---|---|---|
-|Unit|`packages/shared/test/unit/racing/racing-line.test.ts` computes corner targets from a lap it generates in memory|`apps/backend/test/unit/runtime/worker-sql.test.ts` runs SQL in a real worker against a database file, so it is an integration test|
-|Integration, `core`|`packages/setups/test/integration/tune-deletion-guard.test.ts` deletes setups through the route and checks the rows in the real database|`packages/live-engineer-core/test/integration/race-events/game-switch.test.ts` sends in-memory frames through one callout catalog, so it is a unit test|
-|Integration, `recording`|`apps/backend/test/integration/live-engineer/callout-baselines.test.ts` replays recordings of six games and compares every callout|`packages/game-lmu/test/recording/recordings/lmu-dump-shutdown.test.ts` stops a dump process and replays no recording, so it belongs in `core`|
+|Unit|`packages/shared/test/unit/racing/racing-line.test.ts` computes corner targets from a lap it generates in memory|`apps/backend/test/integration/runtime/worker-sql.test.ts` runs SQL in a real worker against a database file, so it is an integration test|
+|Integration, `core`|`packages/setups/test/integration/tune-deletion-guard.test.ts` deletes setups through the route and checks the rows in the real database|`packages/live-engineer-core/test/unit/race-events/game-switch.test.ts` sends in-memory frames through one callout catalog, so it is a unit test|
+|Integration, `recording`|`apps/backend/test/integration/live-engineer/callout-baselines.test.ts` replays recordings of six games and compares every callout|`packages/game-lmu/test/integration/recordings/lmu-dump-shutdown.test.ts` stops a dump process and replays no recording, so it belongs in `core`|
 |Integration, `browser`|`packages/lap-replay/test/e2e/compare/spectate-camera.spec.ts` moves the camera with a real pointer|`apps/e2e/ui-screenshots/marketing.spec.ts` takes screenshots for the website and checks no behaviour, so it does not count as a test of any page|
 |Smoke|The first-run wizard test in `apps/e2e/tests/fresh-install/fresh-install.spec.ts`: a new user starts the shipped app and reaches the home page|`apps/e2e/tests/seeded/compare/chart-zoom.spec.ts` checks one detail of one chart, so it stays in the `browser` lane|
 
-The bad examples are real files that are, or could be, placed in the wrong tier. Update this table when they move.
+The bad examples are real files that could be placed in the wrong tier. Update this table when they move.
 
 ## Current and target tier of each file
 
-The [test tier ledger](../plans/test-tier-ledger.csv) has one row for each test file, with its current suite, target tier, lane and owner, and what the test does. A row with the verdict `split` mixes tiers. Its reason names the unit part and the integration part, and its target is the tier of the integration part.
+The [test tier ledger](../plans/test-tier-ledger.csv) has one row for each test file, with its current suite, target tier, lane and owner, and what the test does. The shard check does not read the ledger, so keep the folder and the row equal yourself. A row with the verdict `split` still mixes tiers; its reason names both parts.
 
 After you add, rename or delete a test file, update the ledger:
 

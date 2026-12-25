@@ -27,4 +27,4 @@
 
 ## Testing
 
-Focused coverage lives in `apps/backend/test/unit/runtime/runtime-options.test.ts`, `packages/settings/test/integration/settings-routes.test.ts`, `apps/backend/test/unit/runtime/source-supervisor.test.ts`, `apps/backend/test/integration/runtime/update-check.test.ts`, and `apps/backend/test/recording/udp-recording.test.ts`. Network or lifecycle changes also require exercising startup, listener restart, WebSocket connect/disconnect, platform guards, update scheduling, and signal-driven shutdown without changing their order or external contracts.
+Focused coverage lives in `apps/backend/test/unit/runtime/runtime-options.test.ts`, `packages/settings/test/integration/settings-routes.test.ts`, `apps/backend/test/unit/runtime/source-supervisor.test.ts`, `apps/backend/test/unit/runtime/update-check.test.ts`, and `apps/backend/test/recording/udp-recording.test.ts`. Network or lifecycle changes also require exercising startup, listener restart, WebSocket connect/disconnect, platform guards, update scheduling, and signal-driven shutdown without changing their order or external contracts.
