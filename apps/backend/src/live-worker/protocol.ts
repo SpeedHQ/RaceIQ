@@ -9,7 +9,7 @@ import type { RemoteLiveState } from "@raceiq/backend-core/telemetry/remote-live
 import type { MarkerLapJob } from "@raceiq/backend-core/live-strategy/input-marker-tracker";
 import type { MarkerReferenceLap } from "@raceiq/backend-core/live-strategy/input-markers";
 import type { RacingLineBuildJob } from "@raceiq/backend-core/racing-line/worker";
-import type { LiveTelemetryUpdate } from "@raceiq/backend-core/runtime/websocket-manager";
+import type { HistorySample, LiveTelemetryUpdate } from "@raceiq/backend-core/runtime/websocket-manager";
 import type { WriteLeaseRequest, WriteLeaseResponse } from "@raceiq/db/write-coordination";
 import type { IRacingSessionSnapshot } from "@raceiq/capture-formats/iracing/source-frame";
 import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
@@ -76,6 +76,7 @@ export interface RelayDemand {
   devTelemetry: boolean;
   devState: boolean;
   devEvents: boolean;
+  lmuContext: boolean;
 }
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
@@ -86,7 +87,7 @@ export type WorkerToMain =
   | CallRequest<LiveHostCalls>
   | { type: "ready"; socketPort: number | null }
   | { type: "state"; state: RemoteLiveState; strategySessionId: number | null }
-  | { type: "relay"; update: LiveTelemetryUpdate; packets: number; samples: TelemetryPacket[]; devPacket?: TelemetryPacket }
+  | { type: "relay"; update: LiveTelemetryUpdate; packets: number; samples: HistorySample[]; devPacket?: TelemetryPacket }
   | { type: "idle" }
   | { type: "notification"; payload: Record<string, unknown> }
   | { type: "dev-state"; payload: Record<string, unknown> }
@@ -112,6 +113,8 @@ export type MainToWorker =
   | CallReply
   | CallRequest<LiveWorkerCalls>
   | { type: "relay-ack"; demand: RelayDemand }
+  /** Subscriptions changed; main may not have a relay to acknowledge. */
+  | { type: "relay-demand"; demand: RelayDemand }
   | { type: "settings-saved" }
   | { type: "live-issues"; enabled: boolean }
   /** Direct channel to the radio worker; null while there is none. */

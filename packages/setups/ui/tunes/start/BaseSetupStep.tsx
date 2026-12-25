@@ -1,6 +1,8 @@
 import { setupFileFormat } from "@raceiq/shared/racing/setups/file-formats";
 import { type DragEvent, type ReactNode, useRef, useState } from "react";
-import { useSetupsHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { Button } from "@raceiq/client-ui/button";
 import type { StartCar, StartGameId, StartTrackOption } from "../../../contracts/start";
 import { setupFolderPath } from "./matching";
 import { type BaseChoice, type BaseSetup, type BaseSource, hasGameSource } from "./useBaseSetup";
@@ -21,21 +23,18 @@ function SourceOption({ source, title, note, base, onPick, children }: { source:
   );
 }
 
-type Messages = ReturnType<typeof useSetupsHost>["m"];
-
-function gameSourceNote(m: Messages, car: StartCar | undefined, track: StartTrackOption | undefined, matchCount: number, gameLabel: string): string {
+function gameSourceNote(car: StartCar | undefined, track: StartTrackOption | undefined, matchCount: number, gameLabel: string): string {
   if (!car) return m.experiment_missing_car();
   if (!track) return m.experiment_missing_track();
   return matchCount ? m.experiment_base_game_count({ count: String(matchCount) }) : m.experiment_base_game_empty({ game: gameLabel });
 }
 
-function librarySourceNote(m: Messages, car: StartCar | undefined, tuneCount: number): string {
+function librarySourceNote(car: StartCar | undefined, tuneCount: number): string {
   if (!car) return m.experiment_missing_car();
   return tuneCount ? m.experiment_base_library_hint({ count: String(tuneCount) }) : m.experiment_base_library_empty();
 }
 
 function LibrarySource({ gameId, base, note, trackOptions, onPick }: { gameId: StartGameId; base: BaseSetup; note: string; trackOptions: StartTrackOption[]; onPick: () => void }) {
-  const { SearchSelect, m } = useSetupsHost();
   const { choice } = base;
   return (
     <SourceOption source="library" title={m.experiment_base_library()} note={note} base={base} onPick={onPick}>
@@ -58,7 +57,6 @@ function LibrarySource({ gameId, base, note, trackOptions, onPick }: { gameId: S
 }
 
 function FileSource({ gameId, base, onPick }: { gameId: StartGameId; base: BaseSetup; onPick: () => void }) {
-  const { Button, m } = useSetupsHost();
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const { extension, accept } = setupFileFormat(gameId);
@@ -102,7 +100,6 @@ function FileSource({ gameId, base, onPick }: { gameId: StartGameId; base: BaseS
 }
 
 function BaseNotices({ base, submitLabel, onUseOriginal }: { base: BaseSetup; submitLabel: string; onUseOriginal: () => void }) {
-  const { Button, m } = useSetupsHost();
   return (
     <>
       {base.savedAs && (
@@ -146,13 +143,12 @@ export function BaseSetupStep({
   submitLabel: string;
   onUseOriginal: () => void;
 }) {
-  const { SearchSelect, m } = useSetupsHost();
   const { gameLabel } = setupFileFormat(gameId);
   const { choice } = base;
   const expectedDir = base.setupFiles.data?.expectedDir;
 
-  const gameNote = gameSourceNote(m, car, track, base.matches.length, gameLabel);
-  const libraryNote = librarySourceNote(m, car, base.tunes.length);
+  const gameNote = gameSourceNote(car, track, base.matches.length, gameLabel);
+  const libraryNote = librarySourceNote(car, base.tunes.length);
 
   const layoutsFor = (folder: string) => trackOptions.filter((option) => option.folder === folder).map((option) => option.name).join(", ");
 

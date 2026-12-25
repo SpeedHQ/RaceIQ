@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType } from "react";
+import { createUIMessageStream, createUIMessageStreamResponse, type UIMessage } from "ai";
+import { Hono } from "hono";
 import { useState } from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -7,12 +9,12 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
-import type { RacePlan, RacePlanBaseline, RacePlanInput, RacePlanSummary } from "@raceiq/shared/racing/strategy/race-plan";
-import type { RaceStrategyChatProps, RaceStrategyHost } from "@raceiq/race-strategy/contracts";
-import { RaceStrategiesPage, RaceStrategyProvider, useRaceStrategyHost } from "@raceiq/race-strategy/ui";
-import { RaceStrategyHostProvider } from "../features/race-strategy-host";
+import type { RacePlan, RacePlanBaseline, RacePlanGeneration, RacePlanInput, SetActiveRacePlanInput } from "@raceiq/shared/racing/strategy/race-plan";
+import { RaceStrategiesPage } from "@raceiq/race-strategy/ui";
 import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 import { GameStoryScope } from "./GameStoryScope";
+import { emptyPaceEvidence, summaryOf } from "./race-strategy-fixtures";
+import { useStoryApi } from "./story-api";
 
 const gameId: GameId = "acc";
 const carId = "porsche_992_gt3_r";
@@ -76,13 +78,6 @@ const sprintPlans = (): RacePlan[] => [
   savedPlan("plan-other-track", "Monza short race", "2026-12-02T14:05:00.000Z", [14, 26], { trackId: otherTrackId }),
 ];
 
-function summaryOf(plan: RacePlan): RacePlanSummary {
-  return {
-    id: plan.id, name: plan.name, gameId: plan.gameId, carId: plan.carId, trackId: plan.trackId, pi: plan.pi,
-    totalLaps: plan.totalLaps, stintCount: plan.stints.length, weather: plan.weather ?? "any", createdAt: plan.createdAt, updatedAt: plan.updatedAt,
-  };
-}
-
 function planFromInput(input: RacePlanInput, id: string, createdAt: string): RacePlan {
   const now = new Date().toISOString();
   return {
@@ -91,126 +86,120 @@ function planFromInput(input: RacePlanInput, id: string, createdAt: string): Rac
   };
 }
 
-/** Stateful in-memory API so saving, duplicating, deleting and pinning work inside the story. */
-function useFakeApi(initialPlans: RacePlan[], hasEvidence: boolean, saveNeverResolves = false): RaceStrategyHost["api"] {
-  const [store] = useState(() => ({ plans: new Map(initialPlans.map((plan) => [plan.id, plan])), active: new Set<string>(), next: 1 }));
-  const missing = () => Promise.reject(new Error("Race plan not found"));
-  return {
-    generationEvidence: async ({ carId: car, trackId: track }) => {
-      const ready = hasEvidence && car === carId && track === trackId;
-      return {
-        baseline: ready ? baseline : null,
-        readiness: ready
-          ? { sessionsConsidered: 1, stintsConsidered: 1, completedLaps: 12, fuelLaps: 12, tireLaps: 12, paceLaps: 10, liveStintIncluded: false, exclusions: [], missing: [] }
-          : { sessionsConsidered: 0, stintsConsidered: 0, completedLaps: 0, fuelLaps: 0, tireLaps: 0, paceLaps: 0, liveStintIncluded: false, exclusions: [], missing: ["laps", "fuel", "tires", "pace"] },
+const strategistHistory: UIMessage[] = [
+  { id: "driver-1", role: "user", parts: [{ type: "text", text: "How many stops do I need for 38 laps?" }] },
+  { id: "strategist-1", role: "assistant", parts: [
+    { type: "tool-list_stint_history", toolCallId: "call-history", state: "output-available", input: {}, output: { ok: true, stints: [] } },
+    { type: "tool-simulate_plan", toolCallId: "call-sim", state: "output-available", input: {}, output: { ok: true, label: "Two stops", stops: 2, totalLaps: 38 } },
+    { type: "text", text: "Two stops fit your fuel and tire wear. I can add a note so the pit crew sees it." },
+  ] },
+];
+
+/** One strategist turn against the open draft: an applied edit, a stale edit, a failed edit and a call that keeps running. */
+function strategistTurn(draftRevision: number) {
+  const stream = createUIMessageStream({
+    execute: async ({ writer }) => {
+      const call = (toolCallId: string, toolName: string, output: unknown) => {
+        writer.write({ type: "tool-input-available", toolCallId, toolName, input: {} });
+        writer.write({ type: "tool-output-available", toolCallId, output });
       };
+      call("call-edit", "update_plan_draft", { ok: true, editId: "edit-applied", baseRevision: draftRevision, summary: "Added a pit note", changes: [{ path: "notes", from: "", to: "Box on lap 20 and 38." }], baselines: [] });
+      call("call-stale", "update_plan_draft", { ok: true, editId: "edit-stale", baseRevision: draftRevision - 1, summary: "Switched the plan to wet weather", changes: [{ path: "weather", from: "any", to: "wet" }], baselines: [] });
+      call("call-failed", "update_plan_draft", { ok: false, message: "Stint 2 cannot start with more fuel than the tank holds." });
+      writer.write({ type: "text-start", id: "reply" });
+      writer.write({ type: "text-delta", id: "reply", delta: "That last change did not fit the tank. Want me to shorten stint 2?" });
+      writer.write({ type: "text-end", id: "reply" });
+      writer.write({ type: "tool-input-available", toolCallId: "call-running", toolName: "simulate_plan", input: {} });
+      await new Promise<never>(() => {});
     },
-    optimizeRacePlan: async () => ({ ok: true, data: { plans: [], forecastSource: "none" } }),
-    getPaceEvidence: async () => ({
-      cells: [],
-      pitTime: { inLapLossSeconds: 0, outLapLossSeconds: 0, laneLossSeconds: 20, serviceBaseSeconds: 5, fuelSecondsPerUnit: 0, tyreChangeSeconds: 0, energySecondsPerFraction: 0, serviceComposition: "sum", standardError: 0, stops: 0, source: "settings" },
-      asOf: "2026-12-01T18:30:00.000Z",
-      backfill: { pending: 0, done: true },
-    }),
-    listPlans: async () => ({ plans: [...store.plans.values()] }),
-    listPlanSummaries: async () => ({ plans: [...store.plans.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(summaryOf) }),
-    getPlan: async (id) => store.plans.get(id) ?? missing(),
-    activePlans: async () => ({ plans: [...store.active].flatMap((id) => store.plans.get(id) ?? []) }),
-    sessionStrategy: async () => ({ strategy: null }),
-      racePlanExecution: async () => null,
-      strategySnapshot: async () => { throw new Error("Storybook snapshot fixture unavailable"); },
-      adoptRecalculated: async () => ({ ok: false, status: 409, body: null }),
-      keepRacePlan: async () => ({ ok: false, status: 409, body: null }),
-    savePlan: async (input, id) => {
-      if (saveNeverResolves) await new Promise<never>(() => {});
-      const existing = id ? store.plans.get(id) : undefined;
-      const plan = planFromInput(input, id ?? `storybook-plan-${store.next++}`, existing?.createdAt ?? new Date().toISOString());
-      store.plans.set(plan.id, plan);
-      return plan;
-    },
-    deletePlan: async (id) => {
-      store.plans.delete(id);
-      store.active.delete(id);
-      return { deleted: true };
-    },
-    setActivePlan: async ({ carId: car, trackId: track, planId }) => {
-      for (const id of store.active) {
-        const plan = store.plans.get(id);
-        if (plan?.carId === car && plan.trackId === track) store.active.delete(id);
+  });
+  return createUIMessageStreamResponse({ stream });
+}
+
+interface StrategyApiOptions { plans: RacePlan[]; hasEvidence: boolean; saveNeverResolves: boolean; conversation: boolean }
+
+function generationEvidence(ready: boolean) {
+  return ready
+    ? {
+        baseline,
+        readiness: { sessionsConsidered: 1, stintsConsidered: 1, completedLaps: 12, fuelLaps: 12, tireLaps: 12, paceLaps: 10, liveStintIncluded: false, exclusions: [], missing: [] },
       }
-      if (planId) store.active.add(planId);
-      return { plan: planId ? store.plans.get(planId) ?? null : null };
-    },
-    recalculatePlan: async (id, generation) => {
-      const plan = store.plans.get(id);
-      if (!plan) return missing();
-      const { id: _id, createdAt: _created, updatedAt: _updated, ...input } = plan;
-      return { draft: { ...input, generation, stints: plan.stints.map(({ evidence: _evidence, baseline: _baseline, ...stint }) => stint) }, sources: [evidence] };
-    },
-    stints: async () => ({ stints: [evidence] }),
-    lapMetrics: async () => ({ laps: [] }),
-    estimates: async () => ({ estimates: [], nextCursor: null }),
-    baseline: async () => ({ baseline: null }),
-    clearEstimates: async () => ({ cleared: 0 }),
-    adoptChat: async () => ({ adopted: false }),
-    listPipelineEvents: async () => [],
+    : {
+        baseline: null,
+        readiness: { sessionsConsidered: 0, stintsConsidered: 0, completedLaps: 0, fuelLaps: 0, tireLaps: 0, paceLaps: 0, liveStintIncluded: false, exclusions: [], missing: ["laps", "fuel", "tires", "pace"] },
+      };
+}
+
+/** Stateful in-memory API so saving, duplicating, deleting and pinning work inside the story. */
+function createStrategyApi({ plans: initialPlans, hasEvidence, saveNeverResolves, conversation }: StrategyApiOptions) {
+  const plans = new Map(initialPlans.map((plan) => [plan.id, plan]));
+  const active = new Set<string>();
+  const missing = { error: "Race plan not found" };
+  let next = 1;
+  const createdAtOf = (id?: string) => (id ? plans.get(id)?.createdAt : undefined) ?? new Date().toISOString();
+  const store = async (input: RacePlanInput, id?: string) => {
+    if (saveNeverResolves) await new Promise<never>(() => {});
+    const plan = planFromInput(input, id ?? `storybook-plan-${next++}`, createdAtOf(id));
+    plans.set(plan.id, plan);
+    return plan;
   };
+  const unpin = (car: string, track: string) => {
+    for (const [id, plan] of plans) {
+      if (plan.carId === car && plan.trackId === track) active.delete(id);
+    }
+  };
+  return new Hono()
+    .get("/api/race-plans/generation-evidence", (c) => {
+      const ready = hasEvidence && c.req.query("carId") === carId && c.req.query("trackId") === trackId;
+      return c.json(generationEvidence(ready));
+    })
+    .post("/api/race-plans/optimize", (c) => c.json({ plans: [], forecastSource: "none" }))
+    .get("/api/race-strategy/pace-evidence", (c) => c.json(emptyPaceEvidence))
+    .get("/api/race-strategy/snapshot", (c) => c.json({ error: "Storybook snapshot fixture unavailable" }, 503))
+    .get("/api/race-plans", (c) => c.json({ plans: [...plans.values()] }))
+    .post("/api/race-plans", async (c) => c.json(await store(await c.req.json<RacePlanInput>())))
+    .get("/api/race-plans/summaries", (c) => c.json({ plans: [...plans.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(summaryOf) }))
+    .get("/api/race-plans/active", (c) => c.json({ plans: [...active].flatMap((id) => plans.get(id) ?? []) }))
+    .put("/api/race-plans/active", async (c) => {
+      const { carId: car, trackId: track, planId } = await c.req.json<SetActiveRacePlanInput>();
+      unpin(car, track);
+      if (planId) active.add(planId);
+      return c.json({ plan: planId ? plans.get(planId) ?? null : null });
+    })
+    .get("/api/race-plans/drafts/:draftId/chat", (c) => c.json({ messages: [] }))
+    .get("/api/race-plans/:id", (c) => {
+      const plan = plans.get(c.req.param("id"));
+      return plan ? c.json(plan) : c.json(missing, 503);
+    })
+    .put("/api/race-plans/:id", async (c) => c.json(await store(await c.req.json<RacePlanInput>(), c.req.param("id"))))
+    .delete("/api/race-plans/:id", (c) => {
+      plans.delete(c.req.param("id"));
+      active.delete(c.req.param("id"));
+      return c.json({ deleted: true });
+    })
+    .post("/api/race-plans/:id/adopt-recalculated", (c) => c.json(null, 409))
+    .post("/api/race-plans/:id/keep", (c) => c.json(null, 409))
+    .post("/api/race-plans/:id/recalculate", async (c) => {
+      const plan = plans.get(c.req.param("id"));
+      if (!plan) return c.json(missing, 503);
+      const { generation } = await c.req.json<{ generation: RacePlanGeneration }>();
+      const { id: _id, createdAt: _created, updatedAt: _updated, ...input } = plan;
+      return c.json({ draft: { ...input, generation, stints: plan.stints.map(({ evidence: _evidence, baseline: _baseline, ...stint }) => stint) }, sources: [evidence] });
+    })
+    .get("/api/race-plans/:id/chat", (c) => c.json({ messages: conversation ? strategistHistory : [] }))
+    .post("/api/race-plans/:id/chat", async (c) => strategistTurn((await c.req.json<{ draftRevision: number }>()).draftRevision))
+    .post("/api/race-plans/:id/chat/adopt", (c) => c.json({ adopted: false }))
+    .get("/api/sessions/:id/race-strategy", (c) => c.json({ strategy: null }))
+    .get("/api/sessions/:id/race-plan-execution", (c) => c.json(null))
+    .get("/api/sessions/:id/stints", (c) => c.json({ stints: [evidence] }))
+    .get("/api/sessions/:id/stint-lap-metrics", (c) => c.json({ laps: [] }))
+    .get("/api/sessions/:id/pit-estimates", (c) => c.json({ estimates: [], nextCursor: null }))
+    .delete("/api/sessions/:id/pit-estimates", (c) => c.json({ cleared: 0 }))
+    .get("/api/sessions/:id/strategy-baseline", (c) => c.json({ baseline: null }))
+    .get("/api/events", (c) => c.json([]));
 }
 
-type StrategistVariant = "real" | "empty" | "conversation";
-
-function EmptyStrategistChat({ emptyState, className }: RaceStrategyChatProps) {
-  return <div data-testid="fake-strategist-chat" className={className}>{emptyState}</div>;
-}
-
-function ChatBubble({ from, children }: { from: "driver" | "strategist"; children: ReactNode }) {
-  return <p className={`my-2 max-w-[85%] rounded px-3 py-2 text-app-subtext ${from === "driver" ? "ml-auto bg-app-accent/20" : "border border-app-border"}`}>{children}</p>;
-}
-
-function ConversationStrategistChat({ body, ToolCall, className }: RaceStrategyChatProps) {
-  const [baseRevision] = useState(() => Number(body().draftRevision));
-  const complete = { type: "complete" };
-  return <div data-testid="fake-strategist-chat" className={`space-y-1 overflow-y-auto p-4 ${className ?? ""}`}>
-    <ChatBubble from="driver">How many stops do I need for 38 laps?</ChatBubble>
-    <ToolCall toolName="list_stint_history" toolCallId="call-history" args={{}} result={{ ok: true, stints: [] }} status={complete} />
-    <ToolCall toolName="simulate_plan" toolCallId="call-sim" args={{}} result={{ ok: true, label: "Two stops", stops: 2, totalLaps: 38 }} status={complete} />
-    <ChatBubble from="strategist">Two stops fit your fuel and tire wear. I will add a note so the pit crew sees it.</ChatBubble>
-    <ToolCall toolName="update_plan_draft" toolCallId="call-edit" args={{}} status={complete}
-      result={{ ok: true, editId: "edit-applied", baseRevision, summary: "Added a pit note", changes: [{ path: "notes", from: "", to: "Box on lap 20 and 38." }], baselines: [] }} />
-    <ChatBubble from="driver">Make the race wet instead.</ChatBubble>
-    <ToolCall toolName="update_plan_draft" toolCallId="call-stale" args={{}} status={complete}
-      result={{ ok: true, editId: "edit-stale", baseRevision: baseRevision - 1, summary: "Switched the plan to wet weather", changes: [{ path: "weather", from: "any", to: "wet" }], baselines: [] }} />
-    <ToolCall toolName="update_plan_draft" toolCallId="call-failed" args={{}} result={{ ok: false, message: "Stint 2 cannot start with more fuel than the tank holds." }} status={complete} />
-    <ChatBubble from="strategist">That last change did not fit the tank. Want me to shorten stint 2?</ChatBubble>
-    <ToolCall toolName="simulate_plan" toolCallId="call-running" args={{}} status={{ type: "running" }} />
-  </div>;
-}
-
-const strategistChats: Record<Exclude<StrategistVariant, "real">, RaceStrategyHost["StrategistChat"]> = {
-  empty: EmptyStrategistChat,
-  conversation: ConversationStrategistChat,
-};
-
-interface StoryHostProps {
-  plans: RacePlan[];
-  hasEvidence: boolean;
-  saveNeverResolves: boolean;
-  strategist: StrategistVariant;
-  children: ReactNode;
-}
-
-function StoryHost({ plans, hasEvidence, saveNeverResolves, strategist, children }: StoryHostProps) {
-  const host = useRaceStrategyHost();
-  const api = useFakeApi(plans, hasEvidence, saveNeverResolves);
-  const [storyHost] = useState<RaceStrategyHost>(() => ({
-    ...host,
-    api,
-    ...(strategist === "real" ? {} : { StrategistChat: strategistChats[strategist] }),
-  }));
-  return <RaceStrategyProvider value={storyHost}>{children}</RaceStrategyProvider>;
-}
-
-function createStoryQueryClient() {
+function createStoryQueryClient(conversation: boolean) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   queryClient.setQueryData(["sessions", gameId], sessions);
   queryClient.setQueryData(["cars", gameId], [{ id: carId, name: "Porsche 911 GT3 R (992)" }]);
@@ -218,7 +207,9 @@ function createStoryQueryClient() {
     { id: trackId, name: "Circuit de Spa-Francorchamps" },
     { id: otherTrackId, name: "Autodromo Nazionale Monza" },
   ]);
-  queryClient.setQueryData(["settings"], DEFAULT_DISPLAY_SETTINGS);
+  queryClient.setQueryData(["settings"], conversation
+    ? { ...DEFAULT_DISPLAY_SETTINGS, chatProvider: "openai", chatModel: "gpt-5", openaiApiKeySet: true }
+    : DEFAULT_DISPLAY_SETTINGS);
   return queryClient;
 }
 
@@ -227,11 +218,12 @@ interface ScenarioArgs {
   hasEvidence: boolean;
   sessionId?: number;
   saveNeverResolves?: boolean;
-  strategist?: StrategistVariant;
+  conversation?: boolean;
 }
 
-function Scenario({ plans, hasEvidence, sessionId: openSessionId, saveNeverResolves = false, strategist = "real" }: ScenarioArgs) {
-  const [queryClient] = useState(createStoryQueryClient);
+function Scenario({ plans, hasEvidence, sessionId: openSessionId, saveNeverResolves = false, conversation = false }: ScenarioArgs) {
+  useStoryApi(() => createStrategyApi({ plans, hasEvidence, saveNeverResolves, conversation }));
+  const [queryClient] = useState(() => createStoryQueryClient(conversation));
   const [router] = useState(() => {
     const Page: ComponentType = () => <RaceStrategiesPage gameId={gameId} sessionId={openSessionId} />;
     return createRouter({
@@ -242,13 +234,9 @@ function Scenario({ plans, hasEvidence, sessionId: openSessionId, saveNeverResol
   return (
     <GameStoryScope gameId={gameId}>
       <QueryClientProvider client={queryClient}>
-        <RaceStrategyHostProvider>
-          <StoryHost plans={plans} hasEvidence={hasEvidence} saveNeverResolves={saveNeverResolves} strategist={strategist}>
-            <div className="h-screen overflow-y-auto bg-app-bg p-4 text-app-text">
-              <RouterProvider router={router} />
-            </div>
-          </StoryHost>
-        </RaceStrategyHostProvider>
+        <div className="h-screen overflow-y-auto bg-app-bg p-4 text-app-text">
+          <RouterProvider router={router} />
+        </div>
       </QueryClientProvider>
     </GameStoryScope>
   );
@@ -355,7 +343,7 @@ export const PlannerSavePending: Story = {
 
 /** Strategist sidebar before any message: shows the empty-state prompt. */
 export const StrategistEmpty: Story = {
-  args: { plans: sprintPlans(), hasEvidence: true, strategist: "empty" },
+  args: { plans: sprintPlans(), hasEvidence: true },
   play: async ({ canvasElement }) => {
     const canvas = await openPlan(canvasElement, "Spa sprint, one stop");
     await expect(await canvas.findByText(/Ask about stops, fuel or tires/)).toBeVisible();
@@ -364,11 +352,12 @@ export const StrategistEmpty: Story = {
 
 /** Strategist conversation: history check, simulation, applied edit, stale edit, failed edit and a running call. */
 export const StrategistConversation: Story = {
-  args: { plans: sprintPlans(), hasEvidence: true, strategist: "conversation" },
+  args: { plans: sprintPlans(), hasEvidence: true, conversation: true },
   play: async ({ canvasElement }) => {
     const canvas = await openPlan(canvasElement, "Spa sprint, one stop");
     await expect(await canvas.findByText("Checked your stint history.")).toBeVisible();
     await expect(await canvas.findByText("Simulated 2 stops over 38 laps.")).toBeVisible();
+    await userEvent.type(await canvas.findByRole("textbox", { name: "Message input" }), "Add a pit note, then make the race wet.{enter}");
     await expect(await canvas.findByText(/Not done: Stint 2 cannot start/)).toBeVisible();
     await expect(await canvas.findByText("Working…")).toBeVisible();
     await waitFor(async () => {
@@ -381,7 +370,7 @@ export const StrategistConversation: Story = {
 
 /** Strategist conversation with the planner on a phone-sized viewport. */
 export const StrategistConversationMobile: Story = {
-  args: { plans: sprintPlans(), hasEvidence: true, strategist: "conversation" },
+  args: { plans: sprintPlans(), hasEvidence: true, conversation: true },
   parameters: { viewport: { defaultViewport: "iphone14" } },
   play: StrategistConversation.play,
 };

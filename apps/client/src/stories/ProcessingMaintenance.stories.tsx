@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { useEffect } from "react";
-import { ProcessingMaintenance } from "../components/ProcessingMaintenance";
+import { ProcessingMaintenance } from "@raceiq/sessions-page/ui";
 import { telemetryStore, type TelemetryState } from "@raceiq/client-platform/stores/telemetry";
 
 type StoryState = {

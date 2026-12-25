@@ -90,6 +90,9 @@ test("A1/A4 backfill skips active and missing recordings while repairing another
     const measured = sessions.find(session => session.car_id === "642")!;
     const noMeasurements = sessions.find(session => session.car_id === "639")!;
     await expect.poll(async () => (await readStints(measured.id)).reduce((sum, stint) => sum + stint.completedLaps, 0)).toBe(3);
+    // Stints appear before the last lap's recording is published. A clone of an unpublished recording cannot be repaired, because its manifest names the original session's laps.
+    await expect.poll(async () => await runtime.databaseStatement("SELECT lap_number FROM laps WHERE session_id=? AND capture_chunk_id IS NOT NULL ORDER BY lap_number", [measured.id]))
+      .toEqual([{ lap_number: 1 }, { lap_number: 2 }, { lap_number: 3 }]);
     await runtime.crash();
     for (const id of [measured.id, noMeasurements.id]) {
       await runtime.databaseStatement("DELETE FROM strategy_stints WHERE session_id=?", [id], true);

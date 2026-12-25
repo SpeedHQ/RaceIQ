@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LogbookVisit } from "@raceiq/shared/racing/laps/logbook";
-import { getCarModel, loadCarModelConfigs } from "@/data/car-models";
+import { getCarModel, loadCarModelConfigs } from "@raceiq/client-platform/models/car-models";
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { getGame } from "@raceiq/shared/games/registry";

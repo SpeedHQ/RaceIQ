@@ -22,7 +22,8 @@ import { useWidgetFeed } from "../../lib/overlay-widgets/timing-feed";
 import { DASH, formatOverlayFixed, OverlayPanel, OverlayStat } from "../overlay-ui";
 import { fuelLapsColor, PIT_LIMIT_LABEL } from "./CarWidgets";
 import { TIMING_PANEL, TimingWidgetFrame } from "./TimingWidgetFrame";
-import { m, playTone } from "../../host";
+import { playCountdownTone } from "@raceiq/client-platform/media/sound";
+import { m } from "@raceiq/client-platform/messages";
 
 type OverlayUnit = "metric" | "imperial";
 
@@ -120,7 +121,7 @@ function useBrakeCountdownAudio(enabled: boolean, next: { markerLapDistanceM: nu
     const cue = cues.update(next.markerLapDistanceM, next.distanceM, speedMps);
     if (!cue) return;
     const tone = cue === "bleep" ? BLEEP : BOOP;
-    playTone(tone.frequencyHz, tone.durationS);
+    playCountdownTone(tone.frequencyHz, tone.durationS);
   }, [cues, enabled, next, speedMps]);
 }
 

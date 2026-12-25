@@ -1,4 +1,3 @@
-export { AssistantUiProvider } from "./host";
 export { AiPanel, type AiPanelHandle } from "./ai/AiPanel";
 export { AnalysisResultCard, AnalysisSummaryRow, AnalysisModalShell } from "./ai/analysis-summary";
 export { OutdatedReportNotice } from "./ai/outdated-report-notice";

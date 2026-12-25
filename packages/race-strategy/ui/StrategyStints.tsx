@@ -1,13 +1,17 @@
 import { Link } from "@tanstack/react-router";
 import { getGame } from "@raceiq/shared/games/registry";
 import type { ReactNode, RefObject } from "react";
-import { useRaceStrategyHost } from "./host";
+import { compoundLabel } from "@raceiq/client-platform/format/compound-label";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { NativeSelect } from "@raceiq/client-ui/native-select";
+import { useSupportsStrategy } from "./strategy-support";
 import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts";
 import { useEffect, useRef, useState } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { MetricRate, StrategyLapMetric, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { useStrategyLapMetrics, useStrategyStints } from "./stint-strategy";
-import { compoundLabel, formatLapSeconds, useStrategyFormat } from "./strategy-format";
+import { formatLapSeconds, useStrategyFormat } from "./strategy-format";
 import { StintCharts, hasTireLapData, knownCompoundLabel, matchesCompound, sampleLapsText, wheels, type ThermalPopulation } from "./StintRateCharts";
 import { Disclosure, checkboxClass } from "./Disclosure";
 
@@ -194,7 +198,6 @@ function PercentileToggle({ label, checked, dashed, onChange }: { label: string;
 }
 
 function ChartControls({ showPercentiles, filters, m }: { showPercentiles: boolean; filters: StintFilters; m: RaceStrategyMessages }) {
-  const { Select } = useRaceStrategyHost();
   const { compounds, hasColdLaps } = filters;
   if (!showPercentiles && !hasColdLaps && compounds.length <= 1) return null;
   return <div className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-1 border-b border-app-border px-3 py-1">
@@ -204,11 +207,11 @@ function ChartControls({ showPercentiles, filters, m }: { showPercentiles: boole
       <PercentileToggle label={m.strategy_percentile_p95()} checked={filters.showP95} dashed onChange={filters.setShowP95} />
     </>}
     {compounds.length > 1 && <label className="inline-flex min-h-8 items-center gap-2 text-app-label text-app-text-muted">{m.strategy_compounds()}
-      <Select aria-label={m.strategy_compounds()} value={filters.selectedCompound} onChange={(event) => filters.setSelectedCompound(event.target.value)} className="w-auto">
+      <NativeSelect aria-label={m.strategy_compounds()} value={filters.selectedCompound} onChange={(event) => filters.setSelectedCompound(event.target.value)} className="w-auto">
         <option value="all">{m.strategy_filter_all()}</option>
         {compounds.includes(null) && <option value="unknown">{m.strategy_unknown()}</option>}
         {compounds.filter((compound): compound is string => compound != null).sort().map((compound) => <option key={compound} value={compound}>{compoundLabel(compound, m)}</option>)}
-      </Select>
+      </NativeSelect>
     </label>}
     {hasColdLaps && <p className="min-w-0 text-app-compact text-app-text-muted @4xl/stints:ml-auto">{m.strategy_cold_help()}</p>}
   </div>;
@@ -356,7 +359,6 @@ function useComparisonFocus(selectedCount: number) {
 }
 
 function RetryError({ onRetry, m }: { onRetry(): void; m: RaceStrategyMessages }) {
-  const { Button } = useRaceStrategyHost();
   return <div role="alert" className="flex flex-wrap items-center gap-2 px-3 py-2 text-app-label text-status-danger">{m.common_error()}: {m.strategy_stints_error()} <Button variant="app-ghost" size="app-sm" onClick={onRetry}>{m.strategy_retry()}</Button></div>;
 }
 
@@ -436,7 +438,6 @@ function StintsStatus({ query, empty, m }: { query: { isLoading: boolean; isErro
 }
 
 function CompareBar({ count, onView, m }: { count: number; onView(): void; m: RaceStrategyMessages }) {
-  const { Button } = useRaceStrategyHost();
   return <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 border-t border-app-border px-3 py-1.5 text-app-label text-app-text-muted">
     <span role="status">{m.strategy_compare_selected({ count })}</span>
     {count === 2 && <>
@@ -447,7 +448,7 @@ function CompareBar({ count, onView, m }: { count: number; onView(): void; m: Ra
 }
 
 export function StrategyStints({ gameId, sessionId }: { gameId: GameId; sessionId: number }) {
-  const { m, supportsStrategy } = useRaceStrategyHost();
+  const supportsStrategy = useSupportsStrategy();
   const query = useStrategyStints(gameId, sessionId);
   const lapQuery = useStrategyLapMetrics(gameId, sessionId);
   const stints = query.data?.stints ?? [];

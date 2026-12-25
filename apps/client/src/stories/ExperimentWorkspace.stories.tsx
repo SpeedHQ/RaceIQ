@@ -3,8 +3,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { ExperimentWorkspace } from "@raceiq/setups/ui";
 import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
-import type { Experiment, ExperimentLapMetric, ExperimentVersion } from "@/hooks/experiments";
-import { fakeSessionLaps } from "./fakeData";
+import type { Experiment, ExperimentLapMetric, ExperimentVersion } from "@raceiq/setups/contracts";
+import { AnalyseTrackPanel } from "@/components/analyse/AnalyseTrackPanel";
+import { fakeSessionLaps } from "@raceiq/overlays/sample-telemetry";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, staleTime: Infinity } },
@@ -156,5 +157,5 @@ const meta: Meta<typeof ExperimentWorkspace> = {
 export default meta;
 type Story = StoryObj<typeof ExperimentWorkspace>;
 export const Default: Story = {
-  args: { gameId: "acc", experimentId: sessionId },
+  args: { TrackPanel: AnalyseTrackPanel, gameId: "acc", experimentId: sessionId },
 };

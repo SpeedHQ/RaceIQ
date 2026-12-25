@@ -9,7 +9,8 @@ import type { OpponentSemanticLapTelemetry } from "@raceiq/lap-replay-contracts"
 import { createSpectateController, placeIRacingSpectateLaps, prepareSpectateLap } from "./spectate-replay";
 import { useCornerFocus } from "./corner-focus-react";
 import { SpectateView } from "./SpectateView";
-import { useLocalStorage, useSettings } from "./host";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { useLocalStorage } from "@raceiq/client-platform/hooks/useLocalStorage";
 /** Focused controls own Space; the replay shortcut only drives empty surfaces. */
 const INTERACTIVE_SPACE_TARGETS = 'button, a[href], [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"]';
 

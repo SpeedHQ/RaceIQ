@@ -1,0 +1,25 @@
+import type { TrackOverlays } from "@raceiq/client-platform/canvas/track-overlays";
+import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
+import type { GameId } from "@raceiq/shared/games/ids";
+import type { PitLine, Point, TrackMapBoundaries } from "../../contracts";
+
+export type TrackPanelProps = {
+  gameId?: GameId;
+  telemetry: SemanticAnalysisFrame[];
+  cursorIdx: number;
+  outline: Point[] | null;
+  closed?: boolean;
+  boundaries: TrackMapBoundaries | null;
+  pitLines?: PitLine[] | null;
+  sectors: { sectorStarts: number[]; sectorCount: number } | null;
+  segments: { type: string; name: string; startFrac: number; endFrac: number }[] | null;
+  currentFrame: SemanticAnalysisFrame | null;
+  rotateWithCar: boolean;
+  trackOverlays: TrackOverlays;
+  mapZoom: number;
+  showTrace?: boolean;
+  onRotateWithCarToggle: () => void;
+  onMapZoomChange: (updater: (z: number) => number) => void;
+  hideSteeringOverlay?: boolean;
+  weatherBottomRight?: boolean;
+};

@@ -1,23 +1,23 @@
+import { m } from "@raceiq/client-platform/messages";
 import type { ExperimentRunView } from "@raceiq/shared/racing/experiments/run";
-import type { SetupsMessages } from "../../../contracts";
 
 export function isRunComplete(run: ExperimentRunView): boolean {
   return run.state === "ended" || (run.state === "recording" && run.version != null && run.cleanLaps >= run.targetLaps);
 }
 
-export function runStateLabel(m: SetupsMessages, run: ExperimentRunView): string {
+export function runStateLabel(run: ExperimentRunView): string {
   if (run.state === "ended") return run.cleanLaps >= run.targetLaps ? m.experiment_run_complete() : m.experiment_run_ended();
   if (isRunComplete(run)) return m.experiment_run_complete();
   if (run.state === "paused") return m.experiment_run_paused();
   return run.state === "waiting-setup" ? m.experiment_run_waiting() : m.experiment_run_recording();
 }
 
-export function runProgress(m: SetupsMessages, run: ExperimentRunView): string {
+export function runProgress(run: ExperimentRunView): string {
   const inputs = { done: run.cleanLaps, target: run.targetLaps };
   return run.version ? m.experiment_run_version_progress({ ...inputs, version: run.version.label }) : m.experiment_run_progress(inputs);
 }
 
-export function lastLapText(m: SetupsMessages, lap: NonNullable<ExperimentRunView["lastLap"]>, time: string): string {
+export function lastLapText(lap: NonNullable<ExperimentRunView["lastLap"]>, time: string): string {
   if (lap.counted) return m.experiment_run_lap_counted({ time });
   const reasons = {
     "track-limits": m.experiment_run_reason_track_limits,
@@ -30,7 +30,7 @@ export function lastLapText(m: SetupsMessages, lap: NonNullable<ExperimentRunVie
   return lap.reason && lap.reason !== "unknown" ? m.experiment_run_lap_rejected({ time, reason: reasons[lap.reason]() }) : m.experiment_run_lap_no_reason();
 }
 
-export function verdictText(m: SetupsMessages, run: ExperimentRunView): string {
+export function verdictText(run: ExperimentRunView): string {
   const version = run.version?.label;
   const compared = run.comparedVersion?.label;
   if (version && compared) {
@@ -42,7 +42,7 @@ export function verdictText(m: SetupsMessages, run: ExperimentRunView): string {
   return m.experiment_run_laps_recorded({ count: run.cleanLaps });
 }
 
-export function runErrorText(m: SetupsMessages, error: Error): string {
+export function runErrorText(error: Error): string {
   switch ((error as Error & { code?: string }).code) {
     case "session-type-unknown":
       return m.experiment_run_session_question();

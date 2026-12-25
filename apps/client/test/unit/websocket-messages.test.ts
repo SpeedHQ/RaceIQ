@@ -56,9 +56,17 @@ describe("websocket message router", () => {
       supplemental: [],
       competitors: [{ vehicleId: 42, incarnation: 0, isPlayer: false, channels: {} }],
     } as const;
-    expect(handleWebSocketMessage({ type: "lmu-context", lmu: context })).toBe(false);
-    expect(telemetryStore.get().lmuLiveContext?.competitors?.[0]?.vehicleId).toBe(42);
-    expect(telemetryStore.get().telemetryFrame).toBeNull();
+    const release = telemetryStore.actions.acquireLmuLiveContext();
+    try {
+      expect(handleWebSocketMessage({ type: "lmu-context", lmu: context })).toBe(false);
+      expect(telemetryStore.get().lmuLiveContext?.competitors?.[0]?.vehicleId).toBe(42);
+      expect(telemetryStore.get().telemetryFrame).toBeNull();
+    } finally {
+      release();
+    }
+    expect(telemetryStore.get().lmuLiveContext).toBeNull();
+    handleWebSocketMessage({ type: "lmu-context", lmu: context });
+    expect(telemetryStore.get().lmuLiveContext).toBeNull();
   });
   it("keeps current live view when server repeats its schema", () => {
     telemetryStore.actions.clearTelemetry();

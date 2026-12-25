@@ -391,10 +391,13 @@ export const resourceRoutes = new Hono()
   })
 
   .delete("/api/laps", async (c) => {
-    const laps = await getLaps();
     let count = 0;
-    for (const lap of laps) {
-      if (await deleteLap(lap.id)) count++;
+    for (let page = await getLaps(); page.length > 0; page = await getLaps()) {
+      const before = count;
+      for (const lap of page) {
+        if (await deleteLap(lap.id)) count++;
+      }
+      if (count === before) break;
     }
     return c.json({ deleted: count });
   });

@@ -24,6 +24,8 @@
 
 ### Fixes
 
+- Finishing a recording no longer waits on unrelated disks on macOS and Linux.
+- Starting a chart zoom right after closing a dialog no longer gets ignored.
 - Laps saved just before RaceIQ is closed by a crash are no longer deleted at the next start.
 - Le Mans Ultimate: opponent laps no longer become permanently unavailable when their page is open while RaceIQ finishes preparing them on Windows.
 - Live telemetry no longer freezes for up to a second at the start of a session on a track and car you already have laps for.
@@ -45,9 +47,16 @@
 - Race Engineer in iRacing now calls the final lap when you start it, uses your class position, reads a slow-down penalty correctly instead of as a black flag, and stays quiet about engine warnings in the pits.
 - Race Engineer in iRacing now tells you when the cars ahead and behind are closing or pulling away, and how their pace compares with yours.
 - iRacing laps now use the fuel limit set by the session, and AI analysis reports your real incident count.
+- Assetto Corsa EVO free-roam laps are now compared with the racing line for the route you drove.
+- RaceIQ uses less CPU while you race: in our tests, processing live telemetry took about a fifth of the CPU time in Le Mans Ultimate and half in F1 25 compared with v0.29.0.
+- RaceIQ uses less CPU while idle with a large session library: a repeated background check ran more than 20 times faster with 4,000 sessions.
+- New Assetto Corsa Competizione recordings take less disk space: about 60% less in our test.
+- Starting to record no longer waits for an older recording to finish being split into laps.
 
 ### Internal
 
+- A change to lap replay no longer runs the race strategy browser tests, and a change to the AI panel now runs the replay tests that use it.
+- Feature packages now import the controls, stores and API clients they use instead of receiving them from the app, so a change to one feature runs the browser tests of the features that use it.
 - Types and helpers that several features share (settings, track maps, race strategy, feature flags) moved out of the feature packages, so shared client code no longer depends on a feature.
 - Shared controls moved from `apps/client/src/components/ui` to the `@raceiq/client-ui` package, so feature packages can import them directly.
 - `bun run test:smoke` and a new `smoke` CI job check in under a minute that the compiled app starts and that its nine main journeys work, from the setup wizard to export and import.

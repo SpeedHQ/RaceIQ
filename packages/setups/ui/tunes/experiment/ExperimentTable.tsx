@@ -4,7 +4,6 @@ import type { ExperimentRunView } from "@raceiq/shared/racing/experiments/run";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 
 function FocusBadge({ focus }: { focus: ExperimentFocus }) {
-  const { Badge, m } = useSetupsHost();
   return (
     <Badge
       variant="neutral"
@@ -17,7 +16,11 @@ function FocusBadge({ focus }: { focus: ExperimentFocus }) {
 }
 
 import type { Experiment, ExperimentGameId } from "../../../contracts";
-import { useSetupsHost } from "../../host";
+import { useAccCarName } from "@raceiq/client-platform/hooks/catalog-queries";
+import { m } from "@raceiq/client-platform/messages";
+import { Badge } from "@raceiq/client-ui/badge";
+import { SortableTableHead } from "@raceiq/client-ui/sortable-table-head";
+import { Table, TableBody as TBody, TableCell as TD, TableHead as TH, TableHeader as THead, TableRow as TRow } from "@raceiq/client-ui/table";
 
 type ExperimentSortKey = "seq" | "name" | "focus" | "car" | "track" | "baseSetup" | "updatedAt";
 type SortDirection = "ascending" | "descending";
@@ -41,7 +44,6 @@ export function ExperimentTable({
   isError: boolean;
   gameId: ExperimentGameId;
 }) {
-  const { SortableTableHead, TableBody: TBody, TableCell: TD, TableHead: TH, TableHeader: THead, TableRow: TRow, Table, m, useAccCarName } = useSetupsHost();
   const accCarName = useAccCarName();
   const carName = (n: string | null | undefined) => (gameId === "acc" ? accCarName(n) : n) ?? "—";
   const [sortKey, setSortKey] = useState<ExperimentSortKey>("updatedAt");

@@ -7,8 +7,9 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { METRICS, buildGeometry, buildSectorRanges, semanticSamples, tuneMetricsFor } from "@raceiq/session-analyse/ui";
 import { CurrentLapTireStrip, LiveTestDashboard } from "@raceiq/setups/ui";
 import type { SemanticReplayFrame } from "@raceiq/lap-replay-contracts"
-import { fakeAccSemanticFixture, fakeF1SemanticFixture } from "../../src/stories/fakeData";
-import { SetupsHostProvider } from "../../src/features/setups-host";
+import { AnalyseTrackPanel } from "../../src/components/analyse/AnalyseTrackPanel";
+import { fakeF1SemanticFixture } from "@raceiq/overlays/sample-telemetry";
+import { fakeAccSemanticFixture } from "../../src/stories/fakeData";
 import { telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 
 initGameAdapters();
@@ -103,9 +104,9 @@ describe("canonical tuning telemetry consumers", () => {
       Array.from({ length: 6 }, (_, index) => replayFrame("f1-2025", index, entries("f1-2025", index, 0.8 - index * 0.02))),
     );
     const queryClient = new QueryClient();
-    const accMarkup = renderToStaticMarkup(createElement(QueryClientProvider, { client: queryClient }, createElement(SetupsHostProvider, null, createElement(CurrentLapTireStrip, { telemetry: acc }))));
-    const acEvoMarkup = renderToStaticMarkup(createElement(QueryClientProvider, { client: queryClient }, createElement(SetupsHostProvider, null, createElement(CurrentLapTireStrip, { telemetry: acEvo }))));
-    const f1Markup = renderToStaticMarkup(createElement(QueryClientProvider, { client: queryClient }, createElement(SetupsHostProvider, null, createElement(CurrentLapTireStrip, { telemetry: f1 }))));
+    const accMarkup = renderToStaticMarkup(createElement(QueryClientProvider, { client: queryClient }, createElement(CurrentLapTireStrip, { telemetry: acc })));
+    const acEvoMarkup = renderToStaticMarkup(createElement(QueryClientProvider, { client: queryClient }, createElement(CurrentLapTireStrip, { telemetry: acEvo })));
+    const f1Markup = renderToStaticMarkup(createElement(QueryClientProvider, { client: queryClient }, createElement(CurrentLapTireStrip, { telemetry: f1 })));
     expect(accMarkup).toContain("Core temp");
     expect(acEvoMarkup).toContain("Surface temp");
     expect(accMarkup).toContain(">L<");
@@ -140,7 +141,7 @@ describe("canonical tuning telemetry consumers", () => {
       timing: { ...fakeAccSemanticFixture.view.timing, lapNumber: 4, currentLapS: 92.146 },
     };
     const markup = renderToStaticMarkup(
-      createElement(QueryClientProvider, { client: new QueryClient() }, createElement(SetupsHostProvider, null, createElement(LiveTestDashboard, { gameId: "acc", trackOrdinal: null, initialViews: [view] }))),
+      createElement(QueryClientProvider, { client: new QueryClient() }, createElement(LiveTestDashboard, { TrackPanel: AnalyseTrackPanel, gameId: "acc", trackOrdinal: null, initialViews: [view] })),
     );
     const text = markup.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
     expect(text).toContain("Lap 4");
@@ -185,7 +186,7 @@ describe("canonical tuning telemetry consumers", () => {
     };
     telemetryStore.setState((state) => ({ ...state, ...mismatchedState }));
     const markup = renderToStaticMarkup(
-      createElement(QueryClientProvider, { client: new QueryClient() }, createElement(SetupsHostProvider, null, createElement(LiveTestDashboard, { gameId: "acc", trackOrdinal: null, initialViews: [accView] }))),
+      createElement(QueryClientProvider, { client: new QueryClient() }, createElement(LiveTestDashboard, { TrackPanel: AnalyseTrackPanel, gameId: "acc", trackOrdinal: null, initialViews: [accView] })),
     );
     const text = markup.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
     expect(text).toContain("Lap 4");

@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Button, Input, Label, useSaveSettings, useSettings } from "../bindings";
-import { useSettingsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { Input } from "@raceiq/client-ui/input";
+import { Label } from "@raceiq/client-ui/label";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 
 type PitFallbackKey = "pitLaneLossSeconds" | "pitServiceBaseSeconds" | "pitFuelSecondsPerUnit" | "pitTyreChangeSeconds" | "pitEnergySecondsPerFraction" | "pitRepairSeconds";
 type PitFallbackValues = Record<PitFallbackKey, string>;
@@ -27,7 +30,6 @@ function parsedFallbacks(values: PitFallbackValues): Partial<Record<PitFallbackK
 }
 
 export function PitTimeFallbackControls() {
-  const { m } = useSettingsHost();
   const { displaySettings, settingsLoaded } = useSettings();
   const saveSettings = useSaveSettings();
   const [draft, setDraft] = useState<PitFallbackValues>({
@@ -46,7 +48,7 @@ export function PitTimeFallbackControls() {
             : key === "pitTyreChangeSeconds" ? m.pit_fallback_tyre_change()
               : key === "pitEnergySecondsPerFraction" ? m.pit_fallback_energy_fraction() : m.pit_fallback_repair_seconds(),
     }));
-  }, [m]);
+  }, []);
 
   useEffect(() => {
     if (!settingsLoaded || dirty) return;

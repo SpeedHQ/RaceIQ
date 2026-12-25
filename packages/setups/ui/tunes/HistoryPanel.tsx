@@ -1,7 +1,11 @@
 import { FocusTimeline } from "./FocusTimeline";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
-import type { ExperimentActionRow, SetupsMessages } from "../../contracts";
-import { useSetupsHost } from "../host";
+import type { ExperimentActionRow } from "../../contracts";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { useExperimentHistory, useUndo } from "../queries/experiment-history";
+import { useExperimentVersions } from "../queries/experiments";
 /**
  * History panel (design Phase 9) — session-scoped, newest-first action log
  * with a single top-level Undo button that reverses exactly the newest
@@ -10,7 +14,6 @@ import { useSetupsHost } from "../host";
  * full audit trail rather than disappearing entries.
  */
 export function HistoryPanel({ sessionId, onClose }: { sessionId: number; onClose: () => void }) {
-  const { Button, Dialog, DialogContent, DialogHeader, DialogTitle, m, useExperimentHistory, useExperimentVersions, useUndo } = useSetupsHost();
   const { data: actions = [], isLoading } = useExperimentHistory(sessionId);
   // Version labels so the timeline can say WHERE a focus era began.
   const { data: versions = [] } = useExperimentVersions(sessionId);
@@ -25,7 +28,7 @@ export function HistoryPanel({ sessionId, onClose }: { sessionId: number; onClos
         </DialogHeader>
 
         <div className="flex items-center justify-between gap-2">
-          <p className="text-xs text-app-text-dim">{nextPending ? m.tunes_undo_reverses({ action: describeAction(m, nextPending) }) : m.tunes_nothing_to_undo()}</p>
+          <p className="text-xs text-app-text-dim">{nextPending ? m.tunes_undo_reverses({ action: describeAction(nextPending) }) : m.tunes_nothing_to_undo()}</p>
           <Button variant="app-primary" size="app-sm" onClick={() => undo.mutate({ sessionId })} disabled={!nextPending || undo.isPending} className="shrink-0">
             {undo.isPending ? m.tunes_undoing() : m.tunes_undo_last()}
           </Button>
@@ -48,7 +51,7 @@ export function HistoryPanel({ sessionId, onClose }: { sessionId: number; onClos
             <ul className="divide-y divide-app-border">
               {actions.map((a) => (
                 <li key={a.id} className={`px-3 py-2 text-xs flex items-center justify-between gap-2 ${a.undone ? "opacity-40 line-through" : ""}`}>
-                  <span className="text-app-text">{describeAction(m, a)}</span>
+                  <span className="text-app-text">{describeAction(a)}</span>
                   <span className="text-app-text-muted font-mono shrink-0">{parseUtcTimestamp(a.createdAt).toLocaleTimeString()}</span>
                 </li>
               ))}
@@ -60,7 +63,7 @@ export function HistoryPanel({ sessionId, onClose }: { sessionId: number; onClos
   );
 }
 
-function describeAction(m: SetupsMessages, a: ExperimentActionRow): string {
+function describeAction(a: ExperimentActionRow): string {
   const labels: Record<string, string> = {
     "apply-changes": m.tunes_action_applied_changes(),
     branch: m.tunes_action_branched_version(),

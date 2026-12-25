@@ -8,11 +8,14 @@ import { chatGptReasoningLevels, openAiReasoningEffort } from "@raceiq/shared/in
 import { useQuery } from "@tanstack/react-query";
 
 
-import { Button } from "../host-components";
-import { useSettings } from "../host-components";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { Button } from "@raceiq/client-ui/button";
+import { reasoningLevelLabels } from "@raceiq/settings/ui";
+import { fetchAiChatPricing } from "../rpc";
 import type { ChatGeneration } from "./chat-history";
 import { formatTokens, meterLevel } from "./token-usage-format";
-import { useAssistantUiHost } from "../host";
 
 const RATE_PER_MTOK: Record<string, { in: number; out: number }> = {
   gemini: { in: 0.1, out: 0.4 },
@@ -31,7 +34,6 @@ export function TokenUsageFooter({
   activeGen: number;
   onViewGen: (gen: number) => void;
 }) {
-  const { m, getLocale, fetchAiChatPricing, reasoningLevelLabels } = useAssistantUiHost();
   const usage = useThreadTokenUsage();
   const { displaySettings } = useSettings();
   const isRunning = useAuiState((s) => s.thread.isRunning);

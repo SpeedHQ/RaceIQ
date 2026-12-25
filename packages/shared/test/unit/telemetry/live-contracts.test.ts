@@ -38,6 +38,10 @@ describe("live telemetry contracts", () => {
     expect(isDevTelemetryControlMessageV1(roundTrip({ type: "unsubscribe", channel: "dev-telemetry" }))).toBe(true);
     expect(isDevTelemetrySubscriptionMessageV1(roundTrip({ type: "subscription", channel: "dev-telemetry", subscribed: true }))).toBe(true);
   });
+  test("accepts lmu-context subscriptions", () => {
+    expect(isDevTelemetryControlMessageV1(roundTrip({ type: "subscribe", channel: "lmu-context" }))).toBe(true);
+    expect(isDevTelemetrySubscriptionMessageV1(roundTrip({ type: "subscription", channel: "lmu-context", subscribed: true }))).toBe(true);
+  });
   test("accepts dev-state subscriptions without accepting unknown channels", () => {
     expect(isDevTelemetryControlMessageV1({ type: "subscribe", channel: "dev-state" })).toBe(true);
     expect(isDevTelemetryControlMessageV1({ type: "unsubscribe", channel: "dev-state" })).toBe(true);

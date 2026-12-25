@@ -1,6 +1,9 @@
 import { EXPERIMENT_FOCUSES, type ExperimentFocus } from "@raceiq/shared/racing/experiments/focus";
 import { useEffect, useRef, useState } from "react";
-import { useSetupsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { AppInput } from "@raceiq/client-ui/AppInput";
+import { Button } from "@raceiq/client-ui/button";
+import { useSetExperimentFocus } from "../queries/experiments";
 
 /**
  * Switch what an experiment is working on, mid-session.
@@ -16,7 +19,6 @@ import { useSetupsHost } from "../host";
  * switch is recorded honestly as unexplained rather than blocked or invented.
  */
 export function FocusSwitcher({ experimentId, focus }: { experimentId: number; focus: ExperimentFocus }) {
-  const { AppInput, Button, m, useSetExperimentFocus } = useSetupsHost();
   const setFocus = useSetExperimentFocus();
   const [pending, setPending] = useState<ExperimentFocus | null>(null);
   const [note, setNote] = useState("");

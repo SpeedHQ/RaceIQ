@@ -7,7 +7,7 @@ import {
 } from "@raceiq/shared/racing/live/input-markers";
 import type { LiveTelemetryFrameMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import { isFiniteNumber } from "./timing-common";
-import { m } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
 
 export type MarkerKind = "brake" | "throttle";
 export type MarkerTone = "good" | "bad" | "neutral";

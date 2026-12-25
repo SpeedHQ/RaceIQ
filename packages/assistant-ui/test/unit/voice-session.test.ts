@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { AssistantRuntime } from "@assistant-ui/react";
-import type { AssistantUiVoiceHost } from "../../contracts";
+import type { VoiceIo } from "../../ui/ai-chat/voice/voice-io";
 import { VoiceSession } from "../../ui/ai-chat/voice/voice-session";
 
 const SAMPLE_RATE = 48_000;
@@ -75,13 +75,13 @@ function chat(cancelServerRun: () => Promise<void> = async () => {}) {
   const spoken: string[] = [];
   const playedOut = Promise.withResolvers<void>();
   const engine = { status: 200, started: Promise.resolve() };
-  const host = {
+  const io = {
     workletUrl: "",
     listenUrl: () => "",
     createPlayer: () => ({ unlock: async () => {}, stop() {}, dispose() {}, play: () => ({ received: Promise.resolve(), started: engine.started, ended: playedOut.promise, cancel() {} }) }),
     synthesize: async (text: string) => { spoken.push(text); return engine.status === 200 ? new Response("wav") : Response.json({ reason: "executable-missing" }, { status: engine.status }); },
-  } as unknown as AssistantUiVoiceHost;
-  const session = new VoiceSession(host, thread as unknown as AssistantRuntime["thread"], () => [], cancelServerRun);
+  } as unknown as VoiceIo;
+  const session = new VoiceSession(io, thread as unknown as AssistantRuntime["thread"], () => [], cancelServerRun);
   return { session, thread, spoken, playedOut, engine };
 }
 

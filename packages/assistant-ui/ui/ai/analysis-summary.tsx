@@ -1,15 +1,15 @@
 import { Eye, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
 import type { ReactNode } from "react";
-import { Badge } from "../host-components";
-import { Button } from "../host-components";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../host-components";
+import { m } from "@raceiq/client-platform/messages";
+import { localizeChatGptRecovery } from "@raceiq/client-platform/settings/chatgpt-recovery";
+import { Badge } from "@raceiq/client-ui/badge";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { Tabs, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
 
-import { Tabs, TabsList, TabsTrigger } from "../host-components";
-import { useAssistantUiHost } from "../host";
 
 /** Shared completed-analysis summary row. */
 export function AnalysisSummaryRow({ title, detail, onView }: { title?: string; detail: string; onView: () => void }) {
-  const { m } = useAssistantUiHost();
   return (
     <Button variant="analysis-summary" size="app-sm" onClick={onView} className="min-w-0 flex-1">
       <Sparkles className="size-3 shrink-0 text-status-success" />
@@ -58,7 +58,6 @@ export function AnalysisResultCard({
   deleteLabel: string;
   children?: ReactNode;
 }) {
-  const { m, localizeChatGptRecovery } = useAssistantUiHost();
   return (
     <div className="flex min-h-7 items-center gap-2 text-app-label">
       {!hasResult && !error && (
@@ -129,7 +128,6 @@ export function AnalysisModalShell({
   onTabChange?: (key: string) => void;
   children: ReactNode;
 }) {
-  const { m } = useAssistantUiHost();
   const modalTabs: AnalysisModalTab[] = tabs?.length ? tabs : [{ key: "__title", label: m.label_ai_analysis() }];
   const interactive = (tabs?.length ?? 0) > 1;
   const selectedTab = activeTab ?? modalTabs[0]?.key;

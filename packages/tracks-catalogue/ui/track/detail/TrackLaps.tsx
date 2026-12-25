@@ -1,14 +1,12 @@
 import { useCallback, useMemo, useState } from "react";
-import { useTracksCatalogueHost } from "../../host";
+import { storedLapsSectorCount } from "@raceiq/client-platform/format/lap-sectors";
+import { useBulkDeleteLaps } from "@raceiq/client-platform/hooks/laps";
+import { m } from "@raceiq/client-platform/messages";
+import { useGameId } from "@raceiq/client-platform/stores/game";
+import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import { LapManagement } from "./LapManagement";
 import type { TrackLap, TrackLapSessionType, TrackLapSortKey } from "../../../contracts/laps";
 import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
-
-interface LapTypeLabels {
-  track_detail_race(): string;
-  track_detail_quali(): string;
-}
-type ParseUtcTimestamp = (value: string) => Date;
 
 export interface LapFilters {
   selectedCars: Set<string>;
@@ -76,7 +74,7 @@ function compareBySector(a: TrackLap, b: TrackLap, sector: number, nativeSplitsS
   return sortAsc ? aTime - bTime : bTime - aTime;
 }
 
-function compareByColumn(a: TrackLap, b: TrackLap, column: Exclude<TrackLapSortKey, number>, sessionLapCounts: Map<number, number>, m: LapTypeLabels, parseUtcTimestamp: ParseUtcTimestamp): number {
+function compareByColumn(a: TrackLap, b: TrackLap, column: Exclude<TrackLapSortKey, number>, sessionLapCounts: Map<number, number>): number {
   const typeLabel = (lap: TrackLap) => (isRaceLap(lap, sessionLapCounts) ? m.track_detail_race() : m.track_detail_quali());
   const time = (lap: TrackLap) => (lap.createdAt ? parseUtcTimestamp(lap.createdAt).getTime() : 0);
   switch (column) {
@@ -90,9 +88,9 @@ function compareByColumn(a: TrackLap, b: TrackLap, column: Exclude<TrackLapSortK
   }
 }
 
-function compareLaps(a: TrackLap, b: TrackLap, sortBy: TrackLapSortKey, sortAsc: boolean, nativeSplitsShown: boolean, sessionLapCounts: Map<number, number>, m: LapTypeLabels, parseUtcTimestamp: ParseUtcTimestamp): number {
+function compareLaps(a: TrackLap, b: TrackLap, sortBy: TrackLapSortKey, sortAsc: boolean, nativeSplitsShown: boolean, sessionLapCounts: Map<number, number>): number {
   if (typeof sortBy === "number") return compareBySector(a, b, sortBy, nativeSplitsShown, sortAsc);
-  const cmp = compareByColumn(a, b, sortBy, sessionLapCounts, m, parseUtcTimestamp);
+  const cmp = compareByColumn(a, b, sortBy, sessionLapCounts);
   return sortAsc ? cmp : -cmp;
 }
 
@@ -127,10 +125,9 @@ function selectionAfterToggleAll(selectedCount: number, filteredLaps: TrackLap[]
 }
 
 function useFilteredLaps(laps: TrackLap[], filters: LapFilters, sortBy: TrackLapSortKey, sortAsc: boolean, nativeSplitsShown: boolean, sessionLapCounts: Map<number, number>) {
-  const { m, parseUtcTimestamp } = useTracksCatalogueHost();
   const { selectedCars, selectedDivision, selectedClass, selectedTyre, sessionType } = filters;
   return useMemo(
-    () => laps.filter((l) => lapMatchesFilters(l, filters, sessionLapCounts)).sort((a, b) => compareLaps(a, b, sortBy, sortAsc, nativeSplitsShown, sessionLapCounts, m, parseUtcTimestamp)),
+    () => laps.filter((l) => lapMatchesFilters(l, filters, sessionLapCounts)).sort((a, b) => compareLaps(a, b, sortBy, sortAsc, nativeSplitsShown, sessionLapCounts)),
     [laps, selectedCars, selectedDivision, selectedClass, selectedTyre, sessionType, sortBy, sortAsc, sessionLapCounts, nativeSplitsShown],
   );
 }
@@ -155,7 +152,6 @@ function useLapSort() {
 }
 
 function useBulkDeleteSelection(selectedLaps: Set<number>, setSelectedLaps: (laps: Set<number>) => void, onRefresh: () => void) {
-  const { useBulkDeleteLaps } = useTracksCatalogueHost();
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const bulkDelete = useBulkDeleteLaps();
@@ -201,7 +197,6 @@ function useLapFilters(clearSelection: () => void) {
  * sortable lap table with compare and delete. Callers own fetching the laps.
  */
 export function TrackLaps({ track, laps, onRefresh, title, showCommunity, freeRoamRuns = false }: { track: TrackInfo; laps: TrackLap[]; onRefresh: () => void; title: string; showCommunity: boolean; freeRoamRuns?: boolean }) {
-  const { storedLapsSectorCount, useGameId } = useTracksCatalogueHost();
   const gameId = useGameId();
   const [selectedLaps, setSelectedLaps] = useState<Set<number>>(new Set());
   const clearSelection = useCallback(() => setSelectedLaps(new Set()), []);

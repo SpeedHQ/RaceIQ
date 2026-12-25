@@ -218,3 +218,5 @@ export const createSessionRoutes = (
     }
     return c.json({ deleted: lapCount, sessions: ids.length });
   });
+
+export type SessionRoutes = ReturnType<typeof createSessionRoutes>;

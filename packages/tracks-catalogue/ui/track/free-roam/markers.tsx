@@ -1,5 +1,5 @@
 import { BedDouble, Flag, Fuel, Landmark, PersonStanding, SquareParking, Timer, Utensils, Warehouse, type LucideIcon } from "lucide-react";
-import type { TracksCatalogueSimpleMessage } from "../../../contracts/host";
+import { m } from "@raceiq/client-platform/messages";
 
 /** Marker categories the AC EVO free-roam map draws, in list order. */
 export const FREE_ROAM_MARKER_TYPES = [
@@ -25,16 +25,16 @@ export interface FreeRoamMarker {
   descriptions: Record<string, string>;
 }
 
-export const FREE_ROAM_MARKER_STYLE: Record<FreeRoamMarkerType, { icon: LucideIcon; color: string; label: TracksCatalogueSimpleMessage }> = {
-  "time-attack": { icon: Timer, color: "var(--status-danger)", label: "track_map_marker_time_attack" },
-  "sprint-race": { icon: Flag, color: "var(--visualization-series-1)", label: "track_map_marker_sprint_race" },
-  parking: { icon: SquareParking, color: "var(--visualization-series-2)", label: "track_map_marker_parking" },
-  "gas-station": { icon: Fuel, color: "var(--visualization-series-3)", label: "track_map_marker_gas_station" },
-  garage: { icon: Warehouse, color: "var(--visualization-series-4)", label: "track_map_marker_garage" },
-  landmark: { icon: Landmark, color: "var(--visualization-series-5)", label: "track_map_marker_landmark" },
-  restaurant: { icon: Utensils, color: "var(--visualization-series-6)", label: "track_map_marker_restaurant" },
-  hotel: { icon: BedDouble, color: "var(--visualization-series-7)", label: "track_map_marker_hotel" },
-  statue: { icon: PersonStanding, color: "var(--visualization-series-8)", label: "track_map_marker_statue" },
+export const FREE_ROAM_MARKER_STYLE: Record<FreeRoamMarkerType, { icon: LucideIcon; color: string; label: () => string }> = {
+  "time-attack": { icon: Timer, color: "var(--status-danger)", label: m.track_map_marker_time_attack },
+  "sprint-race": { icon: Flag, color: "var(--visualization-series-1)", label: m.track_map_marker_sprint_race },
+  parking: { icon: SquareParking, color: "var(--visualization-series-2)", label: m.track_map_marker_parking },
+  "gas-station": { icon: Fuel, color: "var(--visualization-series-3)", label: m.track_map_marker_gas_station },
+  garage: { icon: Warehouse, color: "var(--visualization-series-4)", label: m.track_map_marker_garage },
+  landmark: { icon: Landmark, color: "var(--visualization-series-5)", label: m.track_map_marker_landmark },
+  restaurant: { icon: Utensils, color: "var(--visualization-series-6)", label: m.track_map_marker_restaurant },
+  hotel: { icon: BedDouble, color: "var(--visualization-series-7)", label: m.track_map_marker_hotel },
+  statue: { icon: PersonStanding, color: "var(--visualization-series-8)", label: m.track_map_marker_statue },
 };
 
 const isMarkerType = (value: string | null): value is FreeRoamMarkerType => (FREE_ROAM_MARKER_TYPES as readonly (string | null)[]).includes(value);

@@ -1,4 +1,3 @@
-export { LiveEngineerProvider } from "./host";
 export { RadioDock } from "./radio/RadioDock";
 export { RadioAudio } from "./audio/RadioAudio";
 export { LiveEngineerSection } from "./settings/LiveEngineerSection";
@@ -7,4 +6,5 @@ export { LiveEngineerPackageStep } from "./settings/LiveEngineerPackageStep";
 export { useLiveEngineerStore } from "./store";
 export { StreamingSpeechPlayer } from "./audio/streaming-speech-player";
 export { useLiveEngineerVoicePackMutation, useLiveEngineerVoicePackOnboarding, useLiveEngineerVoicePackStatus } from "./voice-pack";
-export type { LiveEngineerHost } from "../contracts/ui-host";
+export { devEventsStore } from "./dev/events-store";
+export { previewProximityBeep } from "./rpc";

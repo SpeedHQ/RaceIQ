@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { useReplayHost } from "./host";
+import { loadCarModelConfigs } from "@raceiq/client-platform/models/car-models";
+import { resolveCarModelSelection } from "@raceiq/client-platform/models/resolve-car-model";
 import { estimateWheelSlipAngles, resolveWheelSlipGeometry, type WheelSlipGeometry } from "./spectate-replay";
 import type { ReplaySession } from "@raceiq/lap-replay-contracts";
 
@@ -16,16 +17,15 @@ export function useEstimatedSlipAngles(
   carId: string | undefined,
   sampleTime: number | undefined,
 ): { slipAngles: EstimatedSlipAngles | undefined; geometry: WheelSlipGeometry | undefined } {
-  const { models } = useReplayHost();
   const [ready, setReady] = useState(false);
   useEffect(() => {
     if (pair.gameId !== "ams2") return;
     let active = true;
     setReady(false);
-    void models.loadCarModelConfigs().then(() => { if (active) setReady(true); });
+    void loadCarModelConfigs().then(() => { if (active) setReady(true); });
     return () => { active = false; };
-  }, [models, pair.gameId]);
-  const selection = pair.gameId === "ams2" && ready ? models.resolveCarModelSelection(pair.gameId, carId) : undefined;
+  }, [pair.gameId]);
+  const selection = pair.gameId === "ams2" && ready ? resolveCarModelSelection(pair.gameId, carId) : undefined;
   const geometry = resolveWheelSlipGeometry(pair.gameId, carId, selection?.label === "exact" && selection.model.hasModel ? selection.model : undefined);
   const slipAngles = sampleTime !== undefined && geometry ? estimateWheelSlipAngles(lap, sampleTime, geometry.model) : undefined;
   return { slipAngles, geometry };

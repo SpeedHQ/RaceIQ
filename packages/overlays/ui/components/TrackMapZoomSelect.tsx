@@ -1,7 +1,7 @@
 import {
   DEFAULT_TRACK_MAP_ZOOM_LEVEL, TRACK_MAP_ZOOMS, TRACK_MAP_ZOOM_LEVEL_MAX, TRACK_MAP_ZOOM_LEVEL_MIN, TRACK_MAP_ZOOM_LEVEL_STEP, isTrackMapZoom, type TrackMapZoom,
 } from "../../contracts/layout";
-import { m } from "../host";
+import { m } from "@raceiq/client-platform/messages";
 
 function zoomLabel(zoom: TrackMapZoom): string {
   switch (zoom) {

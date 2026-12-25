@@ -3,7 +3,11 @@ import { REVIEW_LAP_CAP, selectEvaluationLaps } from "@raceiq/analysis-core/raci
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { useMemo, useState } from "react";
 import type { ExperimentLapMetric } from "../../../contracts";
-import { useSetupsHost } from "../../host";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { useSetLapExcluded } from "@raceiq/client-platform/hooks/laps";
+import { Button } from "@raceiq/client-ui/button";
+import { SortableTableHead } from "@raceiq/client-ui/sortable-table-head";
+import { Table, TableBody as TBody, TableCell as TD, TableHead as TH, TableHeader as THead, TableRow as TRow } from "@raceiq/client-ui/table";
 
 const INVALID_REASON_LABELS: Record<string, string> = {
   "too few telemetry packets": "No telemetry",
@@ -54,7 +58,6 @@ function sortValue(key: SortKey, l: LapMeta, metricsById: Map<number, Experiment
 }
 
 export function LapBreakdown({ laps, bestT, metricsById, experimentId }: { laps: LapMeta[]; bestT: number | null; metricsById: Map<number, ExperimentLapMetric>; experimentId?: number | null }) {
-  const { Button, SortableTableHead, TableBody: TBody, TableCell: TD, TableHead: TH, TableHeader: THead, TableRow: TRow, Table, formatLapTime, useSetLapExcluded } = useSetupsHost();
   const setExcluded = useSetLapExcluded();
   const selection = useMemo(() => selectEvaluationLaps(laps), [laps]);
   const showSession = useMemo(() => new Set(laps.map((l) => l.sessionId)).size > 1, [laps]);

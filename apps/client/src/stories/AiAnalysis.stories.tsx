@@ -1,9 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { useState } from "react";
 import { AnalysisDisplay, CornerActionMarkdown, AnalysisModalShell, AnalysisSummaryRow, SetupList, type AnalysisData, type Segment } from "@raceiq/assistant-ui/ui";
-import { CornerFocusProvider, type CornerFocusController } from "@raceiq/lap-replay/ui";
+import { CornerFocusProvider, type CornerFocusController } from "@raceiq/client-platform/stores/corner-focus";
 import { cornerReferences, type CornerAction, type TurnIdentity } from "@raceiq/lap-replay-contracts";
-import { AssistantUiHostProvider } from "../features/assistant-ui-host";
 
 // Fixed, deterministic analysis for a Forza lap at Spa. Covers every section
 // AnalysisDisplay renders (pace, handling, problem corners, braking, throttle,
@@ -73,11 +72,9 @@ const meta: Meta = {
   parameters: { layout: "centered" },
   decorators: [
     (Story) => (
-      <AssistantUiHostProvider>
-        <div style={{ padding: "2rem", background: "var(--app-bg)", minHeight: "100vh" }}>
-          <Story />
-        </div>
-      </AssistantUiHostProvider>
+      <div style={{ padding: "2rem", background: "var(--app-bg)", minHeight: "100vh" }}>
+        <Story />
+      </div>
     ),
   ],
 };

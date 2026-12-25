@@ -220,9 +220,9 @@ export async function reconcileClassificationMigrationInventory(options: { reset
 
   await withDatabaseTransaction(client, async (cleanup) => {
     const removed = await cleanup.execute({
-      sql: `DELETE FROM classification_migration_recordings WHERE NOT EXISTS (
-        SELECT 1 FROM sessions s WHERE s.id<=? AND coalesce(s.source,'')!='motec' AND
-          (CASE WHEN s.raw_file IS NULL THEN 'session:' || s.id ELSE 'file:' || s.raw_file END)=classification_migration_recordings.source_key
+      sql: `DELETE FROM classification_migration_recordings WHERE source_key NOT IN (
+        SELECT CASE WHEN s.raw_file IS NULL THEN 'session:' || s.id ELSE 'file:' || s.raw_file END
+        FROM sessions s WHERE s.id<=? AND coalesce(s.source,'')!='motec'
       )`,
       args: [cutoff],
     });

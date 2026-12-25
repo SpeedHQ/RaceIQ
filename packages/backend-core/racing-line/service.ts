@@ -5,7 +5,7 @@ import {
   type LapRacingLineComparison,
   type PersonalRacingLine,
 } from "@raceiq/shared/racing/tracks/racing-line-contract";
-import { getLapById, type LapWithTelemetry } from "../db/lap-read-queries";
+import { getLapById, getLapMetaById } from "../db/lap-read-queries";
 import { lapSetHash, racingLineTrackKey, selectBasisLaps } from "./build";
 import { compareLapToLine, type ReadyRacingLine } from "./compare";
 import { readRacingLineSvg } from "./svg";
@@ -48,22 +48,24 @@ export async function getPersonalRacingLine(gameId: GameId, trackId: string, car
   return { status: "computing", retryAfterMs: RETRY_AFTER_MS };
 }
 
-async function loadLapForComparison(lapId: number, gameId: GameId) {
-  const lap = await getLapById(lapId);
+async function loadLapMetaForComparison(lapId: number, gameId: GameId) {
+  const lap = await getLapMetaById(lapId);
   if (!lap) throw new RacingLineRequestError(404, "Lap not found");
   if (lap.gameId !== gameId) throw new RacingLineRequestError(409, "Lap belongs to a different game");
   return lap;
 }
 
-function compareLap(lap: LapWithTelemetry, gameId: GameId, line: PersonalRacingLine): LapRacingLineComparison {
+async function compareLap(lapId: number, gameId: GameId, line: PersonalRacingLine): Promise<LapRacingLineComparison> {
   if (line.status !== "ready") return line;
+  const lap = await getLapById(lapId);
+  if (!lap) throw new RacingLineRequestError(404, "Lap not found");
   const comparison = compareLapToLine(line, { gameId, trackId: String(lap.trackId), telemetry: lap.telemetry });
   return { status: "ready", basisLapSetHash: line.basis.lapSetHash, ...comparison };
 }
 
 export async function compareLapToRacingLine(lapId: number, gameId: GameId): Promise<LapRacingLineComparison> {
-  const lap = await loadLapForComparison(lapId, gameId);
-  return compareLap(lap, gameId, await getPersonalRacingLine(gameId, String(lap.trackId), String(lap.carId), lap.freeRoamRun?.routeId));
+  const lap = await loadLapMetaForComparison(lapId, gameId);
+  return compareLap(lapId, gameId, await getPersonalRacingLine(gameId, String(lap.trackId), String(lap.carId), lap.freeRoamRun?.routeId));
 }
 
 /** The cached line of any status, or null when none is cached; never enqueues a build. */
@@ -80,8 +82,8 @@ export async function loadCachedReadyRacingLine(gameId: GameId, trackId: string,
 
 /** Compares against the cached line only; never enqueues a build. */
 export async function compareLapToCachedRacingLine(lapId: number, gameId: GameId): Promise<LapRacingLineComparison> {
-  const lap = await loadLapForComparison(lapId, gameId);
+  const lap = await loadLapMetaForComparison(lapId, gameId);
   if (!supportsRacingLine(gameId)) return { status: "unavailable", reason: "unsupported-game" };
   const line = await loadCachedRacingLine(gameId, String(lap.trackId), String(lap.carId), lap.freeRoamRun?.routeId);
-  return line ? compareLap(lap, gameId, line) : { status: "computing", retryAfterMs: RETRY_AFTER_MS };
+  return line ? compareLap(lapId, gameId, line) : { status: "computing", retryAfterMs: RETRY_AFTER_MS };
 }

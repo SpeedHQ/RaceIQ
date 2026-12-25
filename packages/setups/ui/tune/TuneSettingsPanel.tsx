@@ -1,6 +1,6 @@
 import { GearRatioChart } from "./GearRatioChart";
 import type { TuneSettings } from "@raceiq/shared/racing/tuning/types";
-import { useSetupsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
 
 function storedHeightUnit(settings: TuneSettings): "cm" | "in" {
   return settings.springs?.unit === "lb/in" ? "in" : "cm";
@@ -18,7 +18,6 @@ function rows(...items: (Row | null)[]): Row[] {
 }
 
 export function TuneSettingsPanel({ settings }: { settings: TuneSettings }) {
-  const { m } = useSetupsHost();
   const ratios = settings.gearing?.ratios ?? [];
   const heightUnit = storedHeightUnit(settings);
   const springUnit = settings.springs?.unit ?? "kgf/mm";

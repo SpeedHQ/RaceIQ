@@ -1,5 +1,5 @@
-import { Switch } from "../../bindings";
-import { useSettingsHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Switch } from "@raceiq/client-ui/switch";
 
 interface LaunchOnLoginControlProps {
   desktopOwned: boolean;
@@ -11,7 +11,6 @@ interface LaunchOnLoginControlProps {
 
 /** The native desktop app owns startup separately from the backend setting. */
 export function LaunchOnLoginControl({ desktopOwned, supported, checked, onChange, id }: LaunchOnLoginControlProps) {
-  const { m } = useSettingsHost();
   if (desktopOwned) {
     return <p className="text-sm text-app-text-muted">{m.settings_launch_desktop_owned()}</p>;
   }

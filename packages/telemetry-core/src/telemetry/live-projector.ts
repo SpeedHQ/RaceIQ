@@ -87,7 +87,7 @@ export class LiveTelemetryProjector {
     const observation = { timestamp: observedAt, updateSequence: BigInt(this.sequence + 1) };
     const native = input.nativeValues ? ({ packet: input.packet, nativeValues: input.nativeValues } as unknown as TelemetryPacket) : input.packet;
     this.view = resolver.createFrameView(native, observation, this.view, sourceTimestampReader(gameId));
-    const engineerEnabled = (this.options.allowUnsupportedGame || isEngineerSupportedGameId(gameId)) && (this.options.engineerSemanticIds !== undefined || (typeof this.options.engineerEnabled === "function" ? this.options.engineerEnabled(gameId) : this.options.engineerEnabled ?? true));
+    const engineerEnabled = this.engineerSupported(gameId) && (this.options.engineerSemanticIds !== undefined || (typeof this.options.engineerEnabled === "function" ? this.options.engineerEnabled(gameId) : this.options.engineerEnabled ?? true));
     const engineerResolved = engineerEnabled ? this.view.resolveMany(this.engineerSlots, this.engineerValues) : [];
     const radarResolved = this.radarIds.length ? this.view.resolveMany(this.radarSlots, this.radarValues) : undefined;
     const publicResolved = this.view.resolveMany(this.publicSlots, this.publicValues);
@@ -103,20 +103,21 @@ export class LiveTelemetryProjector {
     return {
       ...(sequence === 0 ? { schema: this.schema } : {}),
       frame,
-      semanticFrame: { simulator: gameId, sessionId: this.sessionId, streamId: this.streamId, sequence, observedAt, ids: this.engineerIds, values: engineerResolved, ...(opponentSource ? { opponentSource } : {}) },
+      semanticFrame: { simulator: gameId, sessionId: this.sessionId, streamId: this.streamId, sequence, observedAt, ids: engineerEnabled ? this.engineerIds : [], values: engineerResolved, ...(opponentSource ? { opponentSource } : {}) },
       ...(radarResolved ? { radarFrame: { simulator: gameId, sessionId: this.sessionId, streamId: this.streamId, sequence, observedAt, ids: this.radarIds, values: radarResolved, ...(opponentSource ? { opponentSource } : {}) } } : {}),
     };
+  }
+
+  private engineerSupported(gameId: GameId): boolean {
+    return this.options.allowUnsupportedGame || isEngineerSupportedGameId(gameId);
   }
 
   private startStream(gameId: GameId, sessionId: number | null): void {
     this.gameId = gameId; this.sessionId = sessionId; this.sequence = -1; this.view = undefined;
     this.publicIds = liveSemanticIds(gameId);
-    const engineerSupported = this.options.allowUnsupportedGame || isEngineerSupportedGameId(gameId);
-    this.engineerIds = engineerSupported
+    this.engineerIds = this.engineerSupported(gameId)
       ? (this.options.engineerSemanticIds ? [...this.options.engineerSemanticIds] : [...new Set([...liveEngineerRequiredSemanticIds(gameId), ...RACE_ENGINEER_CALLOUT_SEMANTIC_IDS])])
       : [];
-    const enabled = engineerSupported && (this.options.engineerSemanticIds !== undefined || (typeof this.options.engineerEnabled === "function" ? this.options.engineerEnabled(gameId) : this.options.engineerEnabled ?? true));
-    if (!enabled) this.engineerIds = [];
     this.radarIds = liveRadarSemanticIds(gameId);
     const compiledIds = [...new Set([...this.publicIds, ...this.engineerIds, ...this.radarIds])];
     this.resolver = compileTelemetryResolver({ simulator: gameId, requested: compiledIds.map((semanticId) => ({ semanticId })) });

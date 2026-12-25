@@ -1,6 +1,6 @@
 import { DEFAULT_MARKER_REFERENCES, INPUT_MARKER_REFERENCES, type InputMarkerReference } from "@raceiq/shared/racing/live/input-markers";
 import { inputMarkerReferenceLabel, parseInputMarkerReference } from "../lib/overlay-widgets/input-markers";
-import { m } from "../host";
+import { m } from "@raceiq/client-platform/messages";
 
 export function InputMarkerReferenceSelect({ value, onChange, widgetTitle, className, practice = false }: {
   value: InputMarkerReference | undefined;
