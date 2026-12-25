@@ -3,8 +3,8 @@ import { f1TrackGeometry } from "./track-geometry";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { getF1ErsDeployModeName } from "@raceiq/shared/telemetry/f1-2025";
 import { f1Adapter } from "@raceiq/game-f1-2025-metadata/index";
-import { getF1CarName } from "@raceiq/game-f1-2025-metadata/racing/cars/f1";
-import { getF1TrackName, getF1TrackInfo } from "@raceiq/game-f1-2025-metadata/racing/tracks/catalogs/f1";
+import { getAllF1Cars, getF1CarName } from "@raceiq/game-f1-2025-metadata/racing/cars/f1";
+import { getF1TrackName, getF1TrackInfo, getF1Tracks } from "@raceiq/game-f1-2025-metadata/racing/tracks/catalogs/f1";
 import { LapDetector } from "@raceiq/game-sdk/lap-detection/detector";
 import { renderAnalystSchemaForPrompt } from "@raceiq/game-sdk/ai/schemas";
 import { formatTireTempGuide } from "@raceiq/game-sdk/ai/tire-temp-guide";
@@ -82,6 +82,15 @@ export const f1ServerAdapter = {
 
   getTrackName(trackId: string) {
     return getF1TrackName(Number(trackId));
+  },
+
+  getCarIdByName(name: string) {
+    return getAllF1Cars().find((car) => car.name.toLowerCase() === name.trim().toLowerCase())?.id;
+  },
+
+  getTrackIdByName(name: string) {
+    const matches = [...getF1Tracks()].filter(([, track]) => track.name.toLowerCase() === name.trim().toLowerCase());
+    return matches.length === 1 ? String(matches[0][0]) : undefined;
   },
 
   getSharedTrackName(trackId: string) {

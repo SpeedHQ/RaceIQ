@@ -196,7 +196,9 @@ function resolveBoundaryEdges(boundaries: TrackBoundaryData | null): BoundaryEdg
   return leftEdge && leftEdge.length > 2 && rightEdge && rightEdge.length > 2 ? { leftEdge, rightEdge } : null;
 }
 
-function drawBoundaryEdges(ctx: CanvasRenderingContext2D, edges: BoundaryEdges, toCanvas: ToCanvas): void {
+function drawBoundaryEdges(ctx: CanvasRenderingContext2D, edges: BoundaryEdges, toCanvas: ToCanvas, zoom: TrackMapZoom): void {
+  // The zoomed map has no panel behind it, so its road must stand out against the game picture.
+  const zoomed = zoom === "proximity";
   ctx.beginPath();
   const [lx0, ly0] = toCanvas(edges.leftEdge[0].x, edges.leftEdge[0].z);
   ctx.moveTo(lx0, ly0);
@@ -209,11 +211,11 @@ function drawBoundaryEdges(ctx: CanvasRenderingContext2D, edges: BoundaryEdges, 
     ctx.lineTo(rx, ry);
   }
   ctx.closePath();
-  ctx.fillStyle = "color-mix(in srgb, var(--track-surface) 25%, transparent)";
+  ctx.fillStyle = `color-mix(in srgb, var(--track-surface) ${zoomed ? 85 : 25}%, transparent)`;
   ctx.fill();
 
-  ctx.strokeStyle = "color-mix(in srgb, var(--track-edge) 35%, transparent)";
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = zoomed ? "var(--app-text)" : "color-mix(in srgb, var(--track-edge) 35%, transparent)";
+  ctx.lineWidth = zoomed ? 2 : 1;
   strokeBoundaryEdge(ctx, edges.leftEdge, lx0, ly0, toCanvas);
   const [rx0, ry0] = toCanvas(edges.rightEdge[0].x, edges.rightEdge[0].z);
   strokeBoundaryEdge(ctx, edges.rightEdge, rx0, ry0, toCanvas);
@@ -450,7 +452,7 @@ export function drawLiveTrack({
   const { worldDists, jumpThreshold } = measureOutlineDistances(displayOutline);
   const isJump: JumpCheck = (index) => isJumpSegment(index, worldDists, jumpThreshold);
   const edges = resolveBoundaryEdges(boundaries);
-  if (edges) drawBoundaryEdges(ctx, edges, toCanvas);
+  if (edges) drawBoundaryEdges(ctx, edges, toCanvas, zoom);
 
   const [sx, sy] = toCanvas(displayOutline[0].x, displayOutline[0].z);
   drawTrackOutline(ctx, displayOutline, toCanvas, isJump, sx, sy, isLiveTrace, closed, zoom, edges !== null);

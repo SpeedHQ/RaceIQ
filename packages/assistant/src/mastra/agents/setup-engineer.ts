@@ -94,6 +94,9 @@ HOW TO ANSWER
 LAP DATA — a focused lap review may already be provided inline in this turn's context. For any other laps, comparisons, or detected issues beyond what's inline, call \`list_laps\` to see the full lap pool, \`get_lap_detail\` for one lap's sectors/tyres/corners, \`get_setup_issues\` for detected symptom issues (one lap or a session-wide scan), and \`compare_laps\` for a head-to-head delta between two laps.`;
 
 
+/** Request-context flag: the experiment has no readable setup to change. */
+export const NO_SETUP_CONTEXT_KEY = "setup-engineer-no-setup";
+
 export function createSetupEngineerAgent(setupEngineerTools: SetupEngineerToolInput, extraTools: ExtraTools = {}) {
   return new Agent({
     defaultOptions: DEEPSEEK_AGENT_DEFAULTS,
@@ -104,7 +107,12 @@ export function createSetupEngineerAgent(setupEngineerTools: SetupEngineerToolIn
   // All setup tools stay callable. Read tools provide a direct fallback when
   // deterministic prerequisite context is absent or stale; mutation tools
   // retain their own confirmation guards.
-  tools: agentToolRegistry.setupEngineer(setupEngineerTools, extraTools),
+  tools: ({ requestContext }) => {
+    const tools = agentToolRegistry.setupEngineer(setupEngineerTools, extraTools);
+    if (!requestContext.get(NO_SETUP_CONTEXT_KEY)) return tools;
+    const { apply_changes: _apply, ...advisoryTools } = tools;
+    return advisoryTools;
+  },
   memory: () => getChatMemory(),
   });
 }

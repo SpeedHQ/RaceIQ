@@ -30,6 +30,7 @@ import { detectLiveIssues } from "../ai/tune-issues";
 import { reconcileSessionResult } from "../race-results/reconcile";
 import { encodeFrameLength, encodeParserBootstrapFrame, encodeSegmentContextEndFrame, encodeSegmentContextFrame } from "@raceiq/capture-formats/session/framing";
 import { applyFrameTime } from "../session-capture/frame-time";
+import { liveGameLost, observeLiveSession } from "../experiments/run-service";
 import { wsManager } from "../runtime/websocket-manager";
 import { withSessionCaptureMaintenanceLock } from "../session-capture/maintenance-lock";
 import { publishTransient } from "@raceiq/event-pipeline";
@@ -79,6 +80,7 @@ interface LiveContext {
 const CURRENT_SESSION_LAP_SNAPSHOT_LIMIT = 500;
 // ~4.5 s of F1 25 traffic (~420 packets/s); covers multi-second disk stalls at lap and session boundaries.
 export const LIVE_INGRESS_QUEUE_BYTES = 32 * 1024 * 1024;
+const GAME_LOST_AFTER_MS = 10_000;
 export const LIVE_INGRESS_PACKET_OVERHEAD_BYTES = 16 * 1024;
 
 function inputMarkerTrackerFor(skipHistorySeeding: boolean, racingLineMarkers: boolean): InputMarkerTracker {
@@ -143,7 +145,9 @@ export class LiveTelemetryPipeline {
   private _pendingSessionContextFrames: Buffer[] = [];
   private _expectCompleteLapStart = false;
   private _enqueueSessionCaptureSplits = true;
-
+  private readonly _experimentRuns: boolean;
+  /** `performance.now()` of the last live packet, 0 once the game counts as lost. */
+  private _lastRunPacketAt = 0;
   private _finalizedResultSessions = new Set<number>();
   private _onSessionFinalized?: (sessionId: number, gameId: GameId) => Promise<void>;
   private _resultFinalizations = new Map<number, Promise<void>>();
@@ -368,6 +372,8 @@ export class LiveTelemetryPipeline {
       enqueueSessionCaptureSplits?: boolean;
       nativeBindingCandidates?: NativeBindingCandidateCache;
       onSessionFinalized?: (sessionId: number, gameId: GameId) => Promise<void>;
+      /** Only the pipeline fed by the running game may end, resume or add laps to an experiment run. */
+      experimentRuns?: boolean;
       onTimelineReset?: () => void;
     },
   ) {
@@ -387,6 +393,7 @@ export class LiveTelemetryPipeline {
     this._skipDevState = options?.skipDevState ?? false;
     this._enqueueSessionCaptureSplits = options?.enqueueSessionCaptureSplits ?? true;
     this._onSessionFinalized = options?.onSessionFinalized;
+    this._experimentRuns = options?.experimentRuns ?? false;
     this._onTimelineReset = options?.onTimelineReset;
     this._voiceEngine = new LiveEngineerVoiceEngine({
       emit: (message) => this.ws.broadcastNotification(message.type === "live-engineer-voice-line" ? { ...message, gameId: this._lapDetectorGameId ?? undefined, sentAtUnixMs: Date.now() } : { ...message }),
@@ -1102,6 +1109,10 @@ export class LiveTelemetryPipeline {
         await this.strategy?.finish();
         await this._finishRecordedSession(session);
       }
+      if (this._lastRunPacketAt && performance.now() - this._lastRunPacketAt >= GAME_LOST_AFTER_MS) {
+        this._lastRunPacketAt = 0;
+        await liveGameLost();
+      }
     });
   }
   /** Seed in-memory session laps from DB (called once on session start). */
@@ -1346,6 +1357,14 @@ export class LiveTelemetryPipeline {
     if (detector.session && packet.LapNumber !== this._lastAttributionLap) {
       await this.db.setSessionDriverAttribution(detector.session.sessionId, this._attributionTracker.stints);
       this._lastAttributionLap = packet.LapNumber;
+    }
+    if (this._experimentRuns) {
+      this._lastRunPacketAt = performance.now();
+      const session = detector.session;
+      if (session) {
+        const observing = observeLiveSession(session);
+        if (observing) await observing;
+      }
     }
     if (this._sourceOverflow && this._recordingSession?.directCapture) {
       this._recordingSession.directCapture.fail(this._sourceOverflow);
@@ -1688,6 +1707,7 @@ function defaultPipeline(): LiveTelemetryPipeline {
   return _default ??= new LiveTelemetryPipeline(_defaultDb, _defaultWs, {
     nativeBindingCandidates: _nativeBindingCandidateCache,
     engineerEnabled: (gameId: GameId) => isLiveEngineerEnabled(featureFlags(), gameId),
+    experimentRuns: true,
     onTimelineReset: () => radioOutput?.reset(),
     onSessionFinalized: async (sessionId, gameId) => {
       try {

@@ -1,4 +1,5 @@
 import type { LiveEngineerDeliveryStatusV3, LiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
+import type { RadioExperimentRun } from "./line-queue";
 import type { RadioCalloutSettings } from "@raceiq/shared/racing/radio-callouts";
 
 export interface RadioStationSettings extends RadioCalloutSettings {
@@ -22,6 +23,8 @@ export interface RadioStationOptions {
 /** Queues, renders, mixes and paces all radio audio. It owns its own wake-up timer. */
 export interface RadioStation {
   receiveLine(line: LiveEngineerVoiceLineMessageV3): void;
+  /** Drops waiting lines about an earlier state of the run. */
+  experimentRunChanged(run: RadioExperimentRun): void;
   playAnnouncement(text: string, volume: number): void;
   playBeep(pan: number, volume: number): void;
   applySettings(settings: RadioStationSettings): void;

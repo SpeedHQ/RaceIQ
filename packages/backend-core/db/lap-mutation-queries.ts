@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { cacheDelete } from "./telemetry-replay-storage";
+import { linkLapToRun } from "../experiments/run-service";
 import { and, eq, or, sql } from "drizzle-orm";
 import { db } from "@raceiq/db";
 import { sessions, laps, lapGuidReconciliation, originalActivitySourceLaps, lapMetrics, lapAnalyses, compareAnalyses } from "@raceiq/db/schema";
@@ -14,8 +15,6 @@ import type { LapClassification } from "@raceiq/shared/racing/lap-classification
 import type { DriverAttributionStint, LapDriverAttribution } from "@raceiq/shared/driver-attribution";
 import { isWholeLapSelf } from "@raceiq/shared/driver-attribution";
 import { getRecordingInstallationId } from "@raceiq/db/recording-origin";
-import { getActiveExperiment } from "@raceiq/db/active-experiment";
-import { resolveActiveTestId } from "@raceiq/db/experiment-version-queries";
 import { fastestLapUpsert } from "@raceiq/db/online-fastest-lap-queries";
 
 export async function updateLapNotes(id: number, notes: string | null): Promise<void> {
@@ -58,7 +57,11 @@ export function insertLap(
   nativeSectors: number[] | null = null,
   driverAttribution?: { stints: readonly DriverAttributionStint[]; attribution: LapDriverAttribution; source: { domain: string; startMs: number; endMs: number } },
 ): Promise<number> {
-  return withDatabaseWrite(() => doInsertLap(sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors, driverAttribution), undefined, "lap.insert");
+  return withDatabaseWrite(() => doInsertLap(sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors, driverAttribution), undefined, "lap.insert")
+    .then(async ({ lapId, publishRun }) => {
+      await publishRun?.();
+      return lapId;
+    });
 }
 
 async function doInsertLap(
@@ -76,16 +79,9 @@ async function doInsertLap(
   versionIdentity?: TelemetryVersionIdentity,
   nativeSectors: number[] | null = null,
   driverAttribution?: { stints: readonly DriverAttributionStint[]; attribution: LapDriverAttribution; source: { domain: string; startMs: number; endMs: number } },
-): Promise<number> {
-  // Stamp the lap with the active tuning session (if any). This is the single
-  // choke point every live lap-detector funnels through (via the DbAdapter), so
-  // reading the in-memory active id here links laps to a tuning session
-  // independent of race sessionId — a tuning session can span many race
-  // sessions. Cheap, unconditional on game; null when no session is active.
-  const activeExperimentId = getActiveExperiment();
-  const activeExperimentVersionId =
-    activeExperimentId != null ? await resolveActiveTestId(activeExperimentId) : null;
-  return db.transaction(async (tx) => {
+): Promise<{ lapId: number; publishRun: (() => Promise<void>) | undefined }> {
+  const runLink = await linkLapToRun(sessionId, { lapTime, isValid, invalidReason, classification });
+  const lapId = await db.transaction(async (tx) => {
     const session = await tx.select({
       nativeCaptureOrigin: sessions.nativeCaptureOrigin, originalSourceRevision: sessions.originalSourceRevision,
       originalActivityId: sessions.originalActivityId, ownerUserId: sessions.ownerUserId,
@@ -110,8 +106,7 @@ async function doInsertLap(
         tuneId,
         invalidReason,
         lapGuid,
-        experimentId: activeExperimentId,
-        experimentVersionId: activeExperimentVersionId,
+        ...runLink?.fields,
         onlineEvaluatedAt: invalidReason === "incomplete" ? null : new Date().toISOString(),
         ...(driverAttribution ? {
           driverAttributionStints: [...driverAttribution.stints],
@@ -143,6 +138,7 @@ async function doInsertLap(
     }
     return result.id;
   });
+  return { lapId, publishRun: await runLink?.record(lapId) };
 }
 
 /** Complete the exact retained provisional row; never delete, remint, or infer a GUID. */
@@ -156,58 +152,65 @@ export async function updateCapturedLap(
   driverAttribution?: { stints: readonly DriverAttributionStint[]; attribution: LapDriverAttribution; source: { domain: string; startMs: number; endMs: number } },
 ): Promise<number> {
   let updatedLap = false;
-  await withDatabaseWrite(() => db.transaction(async (tx) => {
-    const previous = await tx.select({
-      sessionId: laps.sessionId, lapNumber: laps.lapNumber, rawByteOffset: laps.rawByteOffset,
-      rawFrameCount: laps.rawFrameCount, isValid: laps.isValid, onlineEvaluatedAt: laps.onlineEvaluatedAt,
-      lapTime: laps.lapTime, invalidReason: laps.invalidReason, driverAttribution: laps.driverAttribution,
-      driverAttributionStints: laps.driverAttributionStints, sourceClockDomain: laps.sourceClockDomain,
-      sourceLapStartMs: laps.sourceLapStartMs, sourceLapEndMs: laps.sourceLapEndMs,
-    }).from(laps).where(eq(laps.id, lapId)).get();
-    const session = await tx.select({
-      gameId: sessions.gameId, trackId: sessions.trackId, carId: sessions.carId,
-      recordingOrigin: sessions.recordingOrigin, recordingInstallationId: sessions.recordingInstallationId,
-    }).from(sessions).where(eq(sessions.id, sessionId)).get();
-    if (!session) throw new Error(`Session ${sessionId} does not exist`);
-    if (!previous || previous.sessionId !== sessionId || previous.lapNumber !== lapNumber ||
-        previous.rawByteOffset !== rawByteOffset || rawFrameCount < (previous.rawFrameCount ?? 0)) throw new Error("Provisional lap source window changed");
-    if (previous.onlineEvaluatedAt !== null) {
-      if (previous.rawFrameCount !== rawFrameCount || previous.lapTime !== lapTime ||
-          previous.invalidReason !== invalidReason || previous.isValid !== isValid ||
-          previous.driverAttribution !== (driverAttribution?.attribution ?? "Unknown") ||
-          !isDeepStrictEqual(previous.driverAttributionStints, driverAttribution ? [...driverAttribution.stints] : null) ||
-          previous.sourceClockDomain !== (driverAttribution?.source.domain ?? null) ||
-          previous.sourceLapStartMs !== (driverAttribution?.source.startMs ?? null) ||
-          previous.sourceLapEndMs !== (driverAttribution?.source.endMs ?? null)) throw new Error("Finalized lap source window changed");
-      return;
-    }
-    updatedLap = true;
-    const updated = await tx.update(laps).set({
-      lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectorTimes: sectors, nativeSectorTimes: nativeSectors, classification,
-      fuelPerLap: null, tyreWear: null, tyreCompound: null, captureChunkId: null, sourceFrameStart: null, sourceFrameCount: null,
-      onlineEvaluatedAt: previous.onlineEvaluatedAt ?? new Date().toISOString(),
-      driverAttribution: driverAttribution?.attribution ?? "Unknown",
-      driverAttributionStints: driverAttribution ? [...driverAttribution.stints] : null,
-      sourceClockDomain: driverAttribution?.source.domain ?? null,
-      sourceLapStartMs: driverAttribution?.source.startMs ?? null,
-      sourceLapEndMs: driverAttribution?.source.endMs ?? null,
-      ...versionIdentity,
-    }).where(and(eq(laps.id, lapId), eq(laps.sessionId, sessionId), eq(laps.lapNumber, lapNumber),
-      sql`${laps.rawByteOffset} IS ${rawByteOffset}`, eq(laps.isValid, false))).returning({ id: laps.id }).get();
-    if (!updated) throw new Error("Provisional lap source window changed");
-    const lapTimeMs = Math.round(lapTime * 1000);
-    if (previous.onlineEvaluatedAt === null && isValid && Number.isSafeInteger(lapTimeMs) && lapTimeMs > 0 &&
-        session.recordingOrigin === "native_capture" && session.recordingInstallationId === getRecordingInstallationId() &&
-        session.gameId !== "" && session.trackId !== "" && session.trackId !== "-1" && session.carId !== "" && session.carId !== "-1" &&
-        driverAttribution?.attribution === "Self" &&
-        isWholeLapSelf(driverAttribution.stints, driverAttribution.source.startMs, driverAttribution.source.endMs, driverAttribution.source.domain)) {
-      await tx.run(fastestLapUpsert(session.gameId, session.trackId, session.carId, lapId, lapTimeMs));
-    }
-    await tx.delete(lapMetrics).where(eq(lapMetrics.lapId, lapId));
-    await tx.delete(lapAnalyses).where(eq(lapAnalyses.lapId, lapId));
-    await tx.delete(compareAnalyses).where(or(eq(compareAnalyses.lapAId, lapId), eq(compareAnalyses.lapBId, lapId)));
-  }));
+  const publishRun = await withDatabaseWrite(async () => {
+    // A completed lap joins the experiment run open now, as if its provisional row had been replaced.
+    const runLink = await linkLapToRun(sessionId, { lapTime, isValid, invalidReason, classification });
+    await db.transaction(async (tx) => {
+      const previous = await tx.select({
+        sessionId: laps.sessionId, lapNumber: laps.lapNumber, rawByteOffset: laps.rawByteOffset,
+        rawFrameCount: laps.rawFrameCount, isValid: laps.isValid, onlineEvaluatedAt: laps.onlineEvaluatedAt,
+        lapTime: laps.lapTime, invalidReason: laps.invalidReason, driverAttribution: laps.driverAttribution,
+        driverAttributionStints: laps.driverAttributionStints, sourceClockDomain: laps.sourceClockDomain,
+        sourceLapStartMs: laps.sourceLapStartMs, sourceLapEndMs: laps.sourceLapEndMs,
+      }).from(laps).where(eq(laps.id, lapId)).get();
+      const session = await tx.select({
+        gameId: sessions.gameId, trackId: sessions.trackId, carId: sessions.carId,
+        recordingOrigin: sessions.recordingOrigin, recordingInstallationId: sessions.recordingInstallationId,
+      }).from(sessions).where(eq(sessions.id, sessionId)).get();
+      if (!session) throw new Error(`Session ${sessionId} does not exist`);
+      if (!previous || previous.sessionId !== sessionId || previous.lapNumber !== lapNumber ||
+          previous.rawByteOffset !== rawByteOffset || rawFrameCount < (previous.rawFrameCount ?? 0)) throw new Error("Provisional lap source window changed");
+      if (previous.onlineEvaluatedAt !== null) {
+        if (previous.rawFrameCount !== rawFrameCount || previous.lapTime !== lapTime ||
+            previous.invalidReason !== invalidReason || previous.isValid !== isValid ||
+            previous.driverAttribution !== (driverAttribution?.attribution ?? "Unknown") ||
+            !isDeepStrictEqual(previous.driverAttributionStints, driverAttribution ? [...driverAttribution.stints] : null) ||
+            previous.sourceClockDomain !== (driverAttribution?.source.domain ?? null) ||
+            previous.sourceLapStartMs !== (driverAttribution?.source.startMs ?? null) ||
+            previous.sourceLapEndMs !== (driverAttribution?.source.endMs ?? null)) throw new Error("Finalized lap source window changed");
+        return;
+      }
+      updatedLap = true;
+      const updated = await tx.update(laps).set({
+        lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectorTimes: sectors, nativeSectorTimes: nativeSectors, classification,
+        fuelPerLap: null, tyreWear: null, tyreCompound: null, captureChunkId: null, sourceFrameStart: null, sourceFrameCount: null,
+        onlineEvaluatedAt: previous.onlineEvaluatedAt ?? new Date().toISOString(),
+        driverAttribution: driverAttribution?.attribution ?? "Unknown",
+        driverAttributionStints: driverAttribution ? [...driverAttribution.stints] : null,
+        sourceClockDomain: driverAttribution?.source.domain ?? null,
+        sourceLapStartMs: driverAttribution?.source.startMs ?? null,
+        sourceLapEndMs: driverAttribution?.source.endMs ?? null,
+        experimentId: null, experimentVersionId: null, experimentRunId: null, ...runLink?.fields,
+        ...versionIdentity,
+      }).where(and(eq(laps.id, lapId), eq(laps.sessionId, sessionId), eq(laps.lapNumber, lapNumber),
+        sql`${laps.rawByteOffset} IS ${rawByteOffset}`, eq(laps.isValid, false))).returning({ id: laps.id }).get();
+      if (!updated) throw new Error("Provisional lap source window changed");
+      const lapTimeMs = Math.round(lapTime * 1000);
+      if (previous.onlineEvaluatedAt === null && isValid && Number.isSafeInteger(lapTimeMs) && lapTimeMs > 0 &&
+          session.recordingOrigin === "native_capture" && session.recordingInstallationId === getRecordingInstallationId() &&
+          session.gameId !== "" && session.trackId !== "" && session.trackId !== "-1" && session.carId !== "" && session.carId !== "-1" &&
+          driverAttribution?.attribution === "Self" &&
+          isWholeLapSelf(driverAttribution.stints, driverAttribution.source.startMs, driverAttribution.source.endMs, driverAttribution.source.domain)) {
+        await tx.run(fastestLapUpsert(session.gameId, session.trackId, session.carId, lapId, lapTimeMs));
+      }
+      await tx.delete(lapMetrics).where(eq(lapMetrics.lapId, lapId));
+      await tx.delete(lapAnalyses).where(eq(lapAnalyses.lapId, lapId));
+      await tx.delete(compareAnalyses).where(or(eq(compareAnalyses.lapAId, lapId), eq(compareAnalyses.lapBId, lapId)));
+    });
+    return updatedLap ? runLink?.record(lapId) : undefined;
+  });
   if (updatedLap) cacheDelete(lapId);
+  await publishRun?.();
   return lapId;
 }
 export async function updateLapCarSetup(lapId: number, carSetup: object | null): Promise<void> {

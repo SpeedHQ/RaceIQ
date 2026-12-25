@@ -22,6 +22,7 @@ import type { LiveWorkerHost } from "../../../src/live-worker/host";
 import app from "../../../src/routes/index";
 import { createHttpAccess } from "../../../src/runtime/http-access";
 import { startHttpServer } from "../../../src/runtime/http-server";
+import { attributeSessionToSelf } from "../../support/self-attribution";
 import { latestSessionId, startLiveWorkerHarness } from "../../support/runtime/live-worker-harness";
 import { readLmuRecording, ReplayedLmuMemoryReader, type LmuReplayPlan } from "../../support/runtime/live-worker-lmu-replay";
 
@@ -160,6 +161,8 @@ test("a full LMU queue fails the recording and tells the driver", async () => {
 }, 60_000);
 
 test("the fastest saved lap for the input markers is read by the main thread's pool", async () => {
+  await recordedOnMain();
+  for (const { id } of await db.select({ id: sessions.id }).from(sessions).all()) await attributeSessionToSelf(id);
   const requested: MarkerLapJob[] = [];
   const markerLapJob: WorkerJob<MarkerLapJob, MarkerReferenceLap | null> = {
     token: markerLapToken,

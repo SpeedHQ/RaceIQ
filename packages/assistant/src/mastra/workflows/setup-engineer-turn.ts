@@ -116,7 +116,10 @@ const gatherPrereqs = createStep({
             : ""),
       );
     } else {
-      sections.push(`--- CURRENT SETUP ---\n(unavailable: ${ctx.error})`);
+      sections.push(
+        `--- CURRENT SETUP ---\nNo setup yet (${ctx.error}) You may discuss symptoms. ` +
+          "Do not offer or claim to apply changes; apply_changes is unavailable until the driver adds a setup.",
+      );
     }
 
     // Clean-lap evidence bundle: confidence, per-lap breakdown, per-corner

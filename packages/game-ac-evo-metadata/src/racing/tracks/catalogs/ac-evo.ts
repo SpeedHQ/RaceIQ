@@ -135,6 +135,24 @@ export function getAcEvoSetupFolderAliases(key: string): string[] {
   return Array.from(aliases).sort();
 }
 
+const setupFolderKey = (folder: string): string => normalizeKunosCatalogName(curatedTrackName(folder));
+
+/** The Setups folder the game saves into for a layout; layouts of one circuit share it. */
+export function getAcEvoSetupFolder(trackId: string, existingFolders: readonly string[] = []): string | undefined {
+  const track = getAcEvoTrackById(trackId);
+  if (!track) return undefined;
+  const find = (name: string) => existingFolders.find((folder) => setupFolderKey(folder) === setupFolderKey(name));
+  return find(track.name) ?? (track.setupFolder ? find(track.setupFolder) : undefined) ?? track.name.trim();
+}
+
+export function matchAcEvoSetupFolder(folder: string, trackId: string): "exact" | "shared-folder" | "other-track" {
+  const key = setupFolderKey(folder);
+  const layouts = [...getAcEvoTracks().values()].filter((track) =>
+    setupFolderKey(track.name) === key || (!!track.setupFolder && setupFolderKey(track.setupFolder) === key));
+  if (!layouts.some((track) => track.id === trackId)) return "other-track";
+  return new Set(layouts.map((track) => track.variant.trim())).size > 1 ? "shared-folder" : "exact";
+}
+
 export function getAcEvoTrackByName(trackName: string, config = ""): AcEvoTrack | undefined {
   const key = acEvoTrackId(trackName, config);
   const discovered = discoveredTracksBySource.get(key);

@@ -6,11 +6,11 @@ import { setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recordi
 import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { closeDb } from "@raceiq/db";
-import { setActiveExperiment } from "@raceiq/db/active-experiment";
 import { initDb } from "@raceiq/db/init";
 import { configureDatabaseWriteWorkerTransport, type WriteLeaseResponse } from "@raceiq/db/write-coordination";
 import { hydrateDiscoveredAcEvoCars, hydrateDiscoveredAcEvoTracks } from "@raceiq/backend-core/db/ac-evo-discovery";
 import { setDashboardPublicationNotifier } from "@raceiq/backend-core/db/dashboard-summary-queries";
+import { setExperimentRunForwarder } from "@raceiq/backend-core/experiments/run-service";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { getCurrentDetectedGame } from "@raceiq/backend-core/games/packet-dispatch";
@@ -39,6 +39,7 @@ import type { LiveHostCalls, LiveInputs, LiveWorkerCalls, LiveWorkerData, LogLev
 import { createTelemetryRelay } from "./relay";
 import { startLiveSocket, type LiveSocket } from "./socket";
 import { createGameSource, type GameSource, type SourceReaders } from "./sources";
+import { registerExperimentRunComparator } from "../runtime/experiment-runs";
 import { UdpReceiver } from "../runtime/udp-receiver";
 import { isForzaRaceOffPacket } from "@raceiq/game-fm-2023/parser";
 import { setLmuOpponentSourceHost } from "@raceiq/backend-core/session-capture/storage-activity";
@@ -82,7 +83,11 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
   const host = createCaller<LiveHostCalls>(send);
   const relay = createTelemetryRelay(send);
   wsManager.setForwarder(relay);
-  setActiveExperiment(data.activeExperimentId);
+  registerExperimentRunComparator();
+  setExperimentRunForwarder({
+    publish: (runId, kind) => send({ type: "experiment-run", runId, kind }),
+    liveSessionChanged: (session) => send({ type: "experiment-live-session", session }),
+  });
 
   let publishedState = "";
   const publishState = (): void => {
@@ -291,7 +296,6 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
     call: (message) => { void started.then(() => answerCall<LiveWorkerCalls>(calls, message, send)); },
     "relay-ack": (message) => { relay.acknowledge(message.demand); },
     "settings-saved": () => applySettings(),
-    "active-experiment": (message) => { setActiveExperiment(message.id); },
     "live-issues": (message) => { setLiveIssuesEnabled(message.enabled); },
     "radio-port": (message) => radio.connectPort(message.port),
     "strategy-history": (message) => {

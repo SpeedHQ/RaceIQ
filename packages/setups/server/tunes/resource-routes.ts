@@ -1,4 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
+import { readFileSync } from "node:fs";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -13,6 +14,8 @@ import {
   parseTuneRow,
   validateSettingsForGame,
 } from "../tune-shared";
+import type { SetupsServerServices } from "../services";
+import { exportTuneSetup, listSetupFiles, sha256 } from "./setup-folder";
 
 const CreateTuneSchema = z.object({
   gameId: GameIdSchema, name: z.string().min(1), author: z.string().min(1),
@@ -52,7 +55,7 @@ async function createTune(body: z.infer<typeof CreateTuneSchema>) {
   return parseTuneRow(await getTuneById(id));
 }
 
-export const tuneResourceRoutes = new Hono()
+export const createTuneResourceRoutes = ({ getSetupsBaseDir }: Pick<SetupsServerServices, "getSetupsBaseDir">) => new Hono()
   // GET /api/tunes — list tunes, optional game/car identity filters
   .get(
     "/api/tunes",
@@ -60,7 +63,26 @@ export const tuneResourceRoutes = new Hono()
     async (c) => {
       const { gameId, carId } = c.req.valid("query");
       const rows = await getTunes({ gameId, carId });
-      return c.json(rows.map(parseTuneRow));
+      const gameFiles = new Map<string, Set<string>>();
+      const gameFileStatus = async (row: (typeof rows)[number]) => {
+        if (row.gameId !== "acc" && row.gameId !== "ac-evo") return {};
+        const exported = exportTuneSetup(row);
+        if (!exported.ok) return { gameFile: "not-exportable" as const };
+        let hashes = gameFiles.get(row.gameId);
+        if (!hashes) {
+          hashes = new Set();
+          const baseDir = await getSetupsBaseDir(row.gameId);
+          for (const file of baseDir ? listSetupFiles(baseDir) : []) {
+            try { hashes.add(sha256(readFileSync(file.absolutePath))); }
+            catch { continue; }
+          }
+          gameFiles.set(row.gameId, hashes);
+        }
+        return { gameFile: hashes.has(sha256(exported.bytes)) ? "present" as const : "library-only" as const };
+      };
+      const listed = [];
+      for (const row of rows) listed.push({ ...parseTuneRow(row), ...await gameFileStatus(row) });
+      return c.json(listed);
     },
   )
 

@@ -80,7 +80,6 @@
     "@raceiq/race-strategy-core": "workspace:*",
     "@raceiq/voice-chat": "workspace:*",
     "@raceiq/worker-pool": "workspace:*",
-    "@raceiq/event-pipeline": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/session-analyse": "workspace:*",
     "@raceiq/sessions-page": "workspace:*",

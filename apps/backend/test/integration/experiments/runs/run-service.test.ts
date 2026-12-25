@@ -1,0 +1,227 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { eq, inArray } from "drizzle-orm";
+import { insertLap, updateCapturedLap } from "@raceiq/backend-core/db/lap-mutation-queries";
+import { insertSession } from "@raceiq/backend-core/db/session-queries";
+import { onExperimentRunEvent, type ExperimentRunEvent } from "@raceiq/backend-core/experiments/run-events";
+import {
+  assignRunLaps,
+  confirmRunSetup,
+  endRun,
+  getOpenRunView,
+  liveGameLost,
+  observeLiveSession,
+  pauseOpenRunOnStartup,
+  startRun,
+  syncOpenRun,
+} from "@raceiq/backend-core/experiments/run-service";
+import { db } from "@raceiq/db";
+import { createExperiment, getExperiment, setSessionHead } from "@raceiq/db/experiment-queries";
+import { createExperimentVersion } from "@raceiq/db/experiment-version-queries";
+import { experiments, laps, sessions } from "@raceiq/db/schema";
+import { getAllF1Cars } from "@raceiq/game-f1-2025-metadata/racing/cars/f1";
+import { getF1Tracks } from "@raceiq/game-f1-2025-metadata/racing/tracks/catalogs/f1";
+import { initServerGameAdapters } from "../../../../src/games/init";
+import { registerExperimentRunComparator } from "../../../../src/runtime/experiment-runs";
+
+initServerGameAdapters();
+
+const CAR = "Test GT3";
+const GP = "test-gp";
+const INDY = "test-indy";
+
+describe("experiment runs", () => {
+  const sessionIds: number[] = [];
+  const experimentIds: number[] = [];
+  const events: ExperimentRunEvent[] = [];
+  let unsubscribe: () => void;
+
+  async function liveSession(trackId = GP, sessionType = "practice") {
+    const sessionId = await insertSession(CAR, trackId, "ac-evo", sessionType);
+    sessionIds.push(sessionId);
+    await observeLiveSession({ sessionId, gameId: "ac-evo", carId: CAR, trackId });
+    return sessionId;
+  }
+
+  async function experiment() {
+    const id = await createExperiment({ gameId: "ac-evo", name: "Run test", carId: CAR, trackId: GP });
+    experimentIds.push(id);
+    return id;
+  }
+
+  async function version(experimentId: number, number: number, parentVersionId: number | null = null) {
+    const id = await createExperimentVersion({ experimentId, version: number, label: `v${number}`, setupPath: `/setups/v${number}.carsetup`, parentVersionId, kind: "setup" });
+    await setSessionHead(experimentId, id);
+    return id;
+  }
+
+  function lap(sessionId: number, lapTime = 90, invalidReason: string | null = null) {
+    return insertLap(sessionId, 1, lapTime, invalidReason === null, null, 0, null, null, invalidReason, null, null);
+  }
+
+  const storedLap = (id: number) => db.select().from(laps).where(eq(laps.id, id)).get();
+
+  beforeEach(async () => {
+    registerExperimentRunComparator();
+    const open = await getOpenRunView();
+    if (open) await endRun(open.id);
+    await pauseOpenRunOnStartup();
+    events.length = 0;
+    unsubscribe = onExperimentRunEvent((event) => events.push(event));
+  });
+
+  afterEach(async () => {
+    unsubscribe();
+    const open = await getOpenRunView();
+    if (open) await endRun(open.id);
+    if (sessionIds.length) {
+      await db.delete(laps).where(inArray(laps.sessionId, sessionIds)).run();
+      await db.delete(sessions).where(inArray(sessions.id, sessionIds)).run();
+    }
+    if (experimentIds.length) await db.delete(experiments).where(inArray(experiments.id, experimentIds)).run();
+    sessionIds.length = 0;
+    experimentIds.length = 0;
+  });
+
+  test("an experiment saved with names only starts for that car and track, and never for the live one", async () => {
+    const [car, otherCar] = getAllF1Cars();
+    const [[trackId, track], [otherTrackId]] = [...getF1Tracks()];
+    const named = async (carName: string | null) => {
+      const id = await createExperiment({ gameId: "f1-2025", name: "Names", carName, trackName: track.name });
+      experimentIds.push(id);
+      return id;
+    };
+    const known = await named(car.name);
+    const sessionId = await insertSession(otherCar.id, String(otherTrackId), "f1-2025", "practice");
+    sessionIds.push(sessionId);
+    await expect(startRun(await named("My team car"), {})).rejects.toMatchObject({ code: "car-required" });
+    const run = await startRun(known, {});
+    expect(await getExperiment(known)).toMatchObject({ carId: car.id, trackId: String(trackId) });
+    await endRun(run.id);
+
+    const fresh = await named(car.name);
+    await observeLiveSession({ sessionId, gameId: "f1-2025", carId: otherCar.id, trackId: String(trackId) });
+    await expect(startRun(fresh, {})).rejects.toMatchObject({ code: "identity-mismatch" });
+    expect((await getExperiment(fresh))?.carId).toBeNull();
+  });
+
+  test("concurrent starts open one run", async () => {
+    const id = await experiment();
+    await liveSession();
+    const results = await Promise.allSettled([startRun(id, {}), startRun(id, {})]);
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    const rejected = results.find((result) => result.status === "rejected") as PromiseRejectedResult;
+    expect(rejected.reason).toMatchObject({ code: "run-open", run: { experimentId: id } });
+  });
+
+  test("laps before confirmation stay unassigned until added", async () => {
+    const id = await experiment();
+    const v1 = await version(id, 1);
+    const sessionId = await liveSession();
+    const run = await startRun(id, { targetLaps: 3 });
+    expect(run.state).toBe("waiting-setup");
+
+    const early = await lap(sessionId);
+    await confirmRunSetup(run.id, v1);
+    const counted = await lap(sessionId);
+
+    expect(await storedLap(early)).toMatchObject({ experimentRunId: run.id, experimentVersionId: null });
+    expect(await storedLap(counted)).toMatchObject({ experimentRunId: run.id, experimentVersionId: v1 });
+    expect(await getOpenRunView()).toMatchObject({ cleanLaps: 1, unassignedLapIds: [early] });
+    expect(await assignRunLaps(run.id, v1, [early])).toMatchObject({ cleanLaps: 2, unassignedLapIds: [] });
+    await expect(assignRunLaps(run.id, v1, [early])).rejects.toMatchObject({ code: "lap-not-unassigned" });
+  });
+
+  test("a provisional lap completed in place joins the run open at completion", async () => {
+    const id = await experiment();
+    const sessionId = await liveSession();
+    const provisional = await insertLap(sessionId, 1, 40, false, 0, 10, null, null, "incomplete", null, null);
+    expect((await storedLap(provisional))!.experimentRunId).toBeNull();
+    const run = await startRun(id, {});
+
+    await updateCapturedLap(provisional, sessionId, 1, 90, true, 0, 20, null, null, null, null, null);
+    expect(await storedLap(provisional)).toMatchObject({ lapTime: 90, experimentId: id, experimentRunId: run.id });
+  });
+
+  test("another layout ends the run and its lap never joins", async () => {
+    const id = await experiment();
+    await liveSession();
+    const run = await startRun(id, {});
+
+    const indy = await liveSession(INDY);
+    const lapId = await lap(indy);
+
+    expect(await storedLap(lapId)).toMatchObject({ experimentId: null, experimentRunId: null });
+    expect(await getOpenRunView()).toBeNull();
+    expect((await endRun(run.id)).endReason).toBe("identity-changed");
+    expect(events.filter((event) => event.kind !== "setup-found" && event.run.state === "ended")).toHaveLength(1);
+  });
+
+  test("race laps and laps of recordings that were not live are left out", async () => {
+    const id = await experiment();
+    const sessionId = await liveSession(GP, "race");
+    await startRun(id, {});
+
+    const raceLap = await lap(sessionId);
+    const imported = await insertSession(CAR, GP, "ac-evo", "practice");
+    sessionIds.push(imported);
+    const importedLap = await lap(imported);
+
+    expect(await storedLap(raceLap)).toMatchObject({ experimentRunId: null });
+    expect(await storedLap(importedLap)).toMatchObject({ experimentRunId: null });
+    expect(await getOpenRunView()).toMatchObject({ cleanLaps: 0, lastLap: { id: raceLap, counted: false, reason: "session-type" } });
+  });
+
+  test("a lost game pauses the run and the same car and track resumes it", async () => {
+    const id = await experiment();
+    const sessionId = await liveSession();
+    const run = await startRun(id, {});
+
+    await liveGameLost();
+    expect(await getOpenRunView()).toMatchObject({ state: "paused", pauseReason: "game-disconnected" });
+    expect(await storedLap(await lap(sessionId))).toMatchObject({ experimentRunId: null });
+
+    await liveSession();
+    const resumed = await getOpenRunView();
+    expect(resumed).toMatchObject({ id: run.id, state: "recording", pauseReason: null });
+    expect(resumed!.revision).toBeGreaterThan(run.revision);
+  });
+
+  test("moving HEAD restarts the count and rejects the old confirmation", async () => {
+    const id = await experiment();
+    const v1 = await version(id, 1);
+    const sessionId = await liveSession();
+    const run = await startRun(id, {});
+    await confirmRunSetup(run.id, v1);
+    await lap(sessionId);
+
+    const v2 = await version(id, 2, v1);
+    await syncOpenRun();
+
+    expect(events.at(-1)).toMatchObject({ run: { state: "waiting-setup", version: { id: v2 }, comparedVersion: { id: v1 }, cleanLaps: 0 } });
+    await expect(confirmRunSetup(run.id, v1)).rejects.toMatchObject({ code: "version-changed" });
+  });
+
+  test("a verdict needs three clean laps on both versions", async () => {
+    const id = await experiment();
+    const v1 = await version(id, 1);
+    const sessionId = await liveSession();
+    const first = await startRun(id, { targetLaps: 3 });
+    await confirmRunSetup(first.id, v1);
+    for (const time of [91, 91.1, 91.2]) await lap(sessionId, time);
+    await endRun(first.id);
+
+    const v2 = await version(id, 2, v1);
+    const second = await startRun(id, { targetLaps: 3 });
+    await confirmRunSetup(second.id, v2);
+    await lap(sessionId, 89);
+    await lap(sessionId, 89.1);
+    await lap(sessionId, 95, "track limits");
+    expect(await getOpenRunView()).toMatchObject({ cleanLaps: 2, verdict: null, lastLap: { reason: "track-limits" } });
+
+    await lap(sessionId, 89.2);
+    const reached = await getOpenRunView();
+    expect(reached).toMatchObject({ cleanLaps: 3, verdict: "faster" });
+    expect(reached!.verdictDeltaSec).toBeCloseTo(-2, 1);
+    expect(events.at(-1)?.kind).toBe("target-reached");
+  });
+});

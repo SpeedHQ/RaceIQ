@@ -20,6 +20,9 @@ const minutes = (count: number): string => count === 1 ? "eine Minute" : `${word
 const seconds = (count: number): string => count === 1 ? "eine Sekunde" : `${words(count)} Sekunden`;
 const lapWords = { words, minutes, digits: DIGITS, point: "Komma", flat: "genau" };
 
+const COUNT_WORDS = ["null", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf", "dreizehn", "vierzehn", "fünfzehn", "sechzehn", "siebzehn", "achtzehn", "neunzehn", "zwanzig"];
+const word = (count: number): string => COUNT_WORDS[count] ?? String(count);
+
 export const de: CalloutLocale = {
   integerWords: words,
   digitWords: DIGITS,
@@ -339,5 +342,24 @@ export const de: CalloutLocale = {
       "rear-right-tyre-flat": ["Reifen hinten rechts ist platt.", "Platten hinten rechts."],
       "rear-right-wheel-detached": ["Rad hinten rechts ist abgefallen.", "Rad hinten rechts ist weg."],
     },
+  },
+  experiment: {
+    version: (label) => {
+      const number = /^v(\d+)$/i.exec(label)?.[1];
+      return number === undefined ? `${label}.` : `Version ${number}.`;
+    },
+    cleanLaps: (count) => `${capitalize(word(count))} saubere Runden.`,
+    rejected: {
+      "track-limits": "Die zählt nicht. Track Limits.",
+      "car-reset": "Die zählt nicht. Das Auto wurde zurückgesetzt.",
+      "incomplete": "Die zählt nicht. Runde nicht vollständig.",
+      "game-invalid": "Die zählt nicht. Das Spiel wertet sie als ungültig.",
+      "pit-lap": "Die zählt nicht. Boxenrunde.",
+      "session-type": "Die zählt nicht. Falscher Sessiontyp.",
+      "unknown": "Die Runde zählt nicht.",
+    },
+    targetReached: (count) => `Das waren ${word(count)}. Komm rein, wenn du so weit bist.`,
+    setupFound: "Setup gefunden.",
+    lapCounted: (count, target) => `Runde zählt. ${capitalize(word(count))} von ${word(target)}.`,
   },
 };

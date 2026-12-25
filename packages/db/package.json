@@ -4,7 +4,6 @@
   "type": "module",
   "description": "SQLite connection, schema, migrations and self-contained query modules.",
   "exports": {
-    "./active-experiment": "./active-experiment.ts",
     "./analysis-queries": "./analysis-queries.ts",
     "./community-tune-queries": "./community-tune-queries.ts",
     "./discovered-cars": "./discovered-cars.ts",
@@ -37,7 +36,8 @@
     "./online-upload-legacy-conversion": "./online-upload-legacy-conversion.ts",
     "./online-upload-queries": "./online-upload-queries.ts",
     "./original-activity-queries": "./original-activity-queries.ts",
-    "./recording-origin": "./recording-origin.ts"
+    "./recording-origin": "./recording-origin.ts",
+    "./experiment-run-queries": "./experiment-run-queries.ts"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",

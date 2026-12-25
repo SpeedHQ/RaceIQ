@@ -25,6 +25,9 @@ const seconds = (count: number): string => count === 1 ? "une seconde" : `${word
 const lapWords = { words, minutes, digits: DIGITS, point: "virgule", flat: "pile" };
 const rhythm = (scope: "class" | "overall"): string => `rythme ${scope === "class" ? "de la classe" : "général"}`;
 
+const COUNT_WORDS = ["zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze", "treize", "quatorze", "quinze", "seize", "dix-sept", "dix-huit", "dix-neuf", "vingt"];
+const word = (count: number): string => COUNT_WORDS[count] ?? String(count);
+
 export const fr: CalloutLocale = {
   integerWords: words,
   digitWords: DIGITS,
@@ -335,5 +338,24 @@ export const fr: CalloutLocale = {
       "rear-right-tyre-flat": ["Le pneu arrière droit est crevé.", "Crevaison arrière droite."],
       "rear-right-wheel-detached": ["La roue arrière droite s'est détachée.", "Roue arrière droite perdue."],
     },
+  },
+  experiment: {
+    version: (label) => {
+      const number = /^v(\d+)$/i.exec(label)?.[1];
+      return number === undefined ? `${label}.` : `Version ${number}.`;
+    },
+    cleanLaps: (count) => `${capitalize(word(count))} tours propres.`,
+    rejected: {
+      "track-limits": "Celui-là ne compte pas. Limites de piste.",
+      "car-reset": "Celui-là ne compte pas. La voiture a été replacée.",
+      "incomplete": "Celui-là ne compte pas. Tour incomplet.",
+      "game-invalid": "Celui-là ne compte pas. Le jeu l'a invalidé.",
+      "pit-lap": "Celui-là ne compte pas. Tour des stands.",
+      "session-type": "Celui-là ne compte pas. Mauvais type de session.",
+      "unknown": "Ce tour ne compte pas.",
+    },
+    targetReached: (count) => `Ça fait ${word(count)}. Rentre quand tu veux.`,
+    setupFound: "Réglage trouvé.",
+    lapCounted: (count, target) => `Tour validé. ${capitalize(word(count))} sur ${word(target)}.`,
   },
 };

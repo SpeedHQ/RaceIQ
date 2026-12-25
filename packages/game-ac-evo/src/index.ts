@@ -3,7 +3,7 @@ import { acEvoTrackGeometry } from "./track-geometry";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { acEvoAdapter } from "@raceiq/game-ac-evo-metadata/index";
-import { getAcEvoCarName } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
+import { getAcEvoCarByDisplayName, getAcEvoCarByModel, getAcEvoCarName } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
 import { getAcEvoTrackName, getAcEvoSharedTrackName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { LapDetectorAcEvo } from "./lap-detector";
 import { acEvoSetupRanges } from "./setup-ranges";
@@ -66,6 +66,7 @@ export const acEvoServerAdapter: ServerGameAdapter = {
     return [resolve(home, "Saved Games", "ACE", "Car Setups")];
   },
   getCarName(identity: string): string { return getAcEvoCarName(identity); },
+  getCarIdByName(name: string): string | undefined { return (getAcEvoCarByModel(name) ?? getAcEvoCarByDisplayName(name))?.name.trim(); },
   getTrackName(identity: string): string { return getAcEvoTrackName(identity); },
   getSharedTrackName(identity: string): string | undefined { return getAcEvoSharedTrackName(identity); },
   canHandle: acEvoParser.canHandle,

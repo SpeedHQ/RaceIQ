@@ -11,7 +11,7 @@ import { migrations, migrationHistoryRelocations } from "@raceiq/db/migrations";
 
 describe("migration regressions", () => {
   const publishedOnlineVersions = new Map([
-    [103, 83], [104, 84], [105, 85], [106, 86], [107, 87], [108, 88], [109, 89], [110, 90], [111, 91], [112, 93], [113, 94], [114, 104], [115, 105],
+    [104, 83], [105, 84], [106, 85], [107, 86], [108, 87], [109, 88], [110, 89], [111, 90], [112, 91], [113, 93], [114, 94], [115, 104], [116, 105],
   ]);
   const publishedOnlineMigrations = migrations.flatMap((migration) => {
     const version = migration.version <= 82 ? migration.version : publishedOnlineVersions.get(migration.version);
@@ -19,17 +19,17 @@ describe("migration regressions", () => {
   });
   const oldOnlineMigrations = publishedOnlineMigrations.filter(({ version }) => version !== 82 && version <= 94)
     .map((migration) => ({ ...migration, version: migration.version > 82 ? migration.version - 1 : migration.version }));
-  // Online development builds before main claimed version 102.
-  const previousOnlineMigrations = migrations.flatMap((migration) => migration.version === 102 ? []
-    : [{ ...migration, version: migration.version > 102 ? migration.version - 1 : migration.version }]);
-  for (const lineage of ["fresh", "main82", "main101", "main102", "online105", "online114", ...Array.from({ length: 12 }, (_, index) => index + 82)] as const) {
+  // Online development builds before main claimed versions 102 and 103.
+  const previousOnlineMigrations = migrations.flatMap((migration) => migration.version === 102 || migration.version === 103 ? []
+    : [{ ...migration, version: migration.version > 103 ? migration.version - 2 : migration.version }]);
+  for (const lineage of ["fresh", "main82", "main101", "main103", "online105", "online114", ...Array.from({ length: 12 }, (_, index) => index + 82)] as const) {
     test(`preserves ${lineage} history while installing classification and Online ownership`, async () => {
       const client = newClient();
       try {
         await bootstrap(client);
         if (lineage === "main82") await runMigrations(client, 82);
         else if (lineage === "main101") await runMigrations(client, 101);
-        else if (lineage === "main102") await runMigrations(client, 102);
+        else if (lineage === "main103") await runMigrations(client, 103);
         else if (lineage === "online114") await runMigrations(client, 114, previousOnlineMigrations);
         else if (lineage === "online105") await runMigrations(client, 105, publishedOnlineMigrations);
         else if (typeof lineage === "number") await runMigrations(client, lineage, oldOnlineMigrations);
@@ -52,7 +52,7 @@ describe("migration regressions", () => {
         for (const entry of prior) expect(after.find((row) => row.name === entry.name)).toEqual(entry);
         expect((await client.execute("SELECT name FROM schema_migrations WHERE version=82")).rows[0]?.name)
           .toBe("classify historical non-pace laps");
-        expect((await client.execute("SELECT name FROM schema_migrations WHERE version=113")).rows[0]?.name)
+        expect((await client.execute("SELECT name FROM schema_migrations WHERE version=114")).rows[0]?.name)
           .toBe("invalidate personal dashboard projections when native attribution changes");
         if (typeof lineage === "number") {
           expect((await client.execute("SELECT classification FROM laps WHERE id=1")).rows[0]?.classification).toBe("out_lap");
@@ -94,12 +94,12 @@ describe("migration regressions", () => {
       }
     });
   }
-  test("v109 marks historical sessions non-native and freezes established original activity identity", async () => {
+  test("v110 marks historical sessions non-native and freezes established original activity identity", async () => {
 
     const client = newClient();
     try {
       await bootstrap(client);
-      await runMigrations(client, 108);
+      await runMigrations(client, 109);
       await client.execute(`INSERT INTO sessions (car_id,track_id,game_id,original_activity_id)
         VALUES ('car-1','track-1','iracing','original-1')`);
       await runMigrations(client);

@@ -1,5 +1,6 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { CloudLapImportActivation, RaceIqOnlineProvider } from "@raceiq/online/ui";
+import { ExperimentWidgetOffer } from "@raceiq/overlays/ui";
 import { SparseSplitMigration } from "../components/SparseSplitMigration";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type RefObject } from "react";
 import { RecordingLayoutMigration } from "../components/RecordingLayoutMigration";
@@ -299,6 +300,7 @@ function AppShell() {
               <Menu className="size-6" />
             </Button>
           </header>
+          <ExperimentWidgetOffer />
           <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
             <ResponsiveWorkspace>
               <Outlet key={uiLocale} />

@@ -3,9 +3,9 @@ import { Effect, Fiber } from "effect";
 import { IS_COMPILED } from "@raceiq/runtime-config/paths";
 import { subscribeSettingsSaved } from "@raceiq/runtime-config/settings";
 import { client } from "@raceiq/db";
-import { getActiveExperiment, subscribeActiveExperiment } from "@raceiq/db/active-experiment";
 import { createDatabaseWriteLeaseAuthority, type WriteLeaseRequest } from "@raceiq/db/write-coordination";
 import { hydrateDiscoveredAcEvoCars, hydrateDiscoveredAcEvoTracks } from "@raceiq/backend-core/db/ac-evo-discovery";
+import { liveSourceStopped, mirrorLiveSession, publishExperimentRun } from "@raceiq/backend-core/experiments/run-service";
 import { reconcileSessionResult } from "@raceiq/backend-core/race-results/reconcile";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { beginSessionSourceMutation } from "@raceiq/backend-core/session-capture/source-mutation-activity";
@@ -77,7 +77,6 @@ class LiveWorkerRun implements WorkerRun {
     this.authority = createDatabaseWriteLeaseAuthority((message) => this.post(message), client);
     this.unsubscribes = [
       subscribeSettingsSaved(() => this.post({ type: "settings-saved" })),
-      subscribeActiveExperiment((id) => this.post({ type: "active-experiment", id })),
       subscribeRacePlans((gameId) => this.post({ type: "race-plans", gameId })),
       subscribeStrategyHistory((event) => {
         if (!this.applyingWorkerEvent) this.post({ type: "strategy-history", event });
@@ -169,6 +168,8 @@ class LiveWorkerRun implements WorkerRun {
       });
     },
     "maintenance-lock-release": (message) => this.releaseLock(message.lockId),
+    "experiment-run": (message) => { void publishExperimentRun(message.runId, message.kind); },
+    "experiment-live-session": (message) => mirrorLiveSession(message.session),
     log: (message) => console[message.level](message.text),
     stopped: () => this.terminate(),
     idle: () => { wsManager.clearRemoteTelemetry(); },
@@ -258,6 +259,7 @@ class LiveWorkerRun implements WorkerRun {
     try {
       await this.authority.workerExited();
       await this.authority.stop();
+      await liveSourceStopped();
       if (crashed && !isSessionActive()) await interruptActiveStrategyStints();
     } catch (error) {
       console.error("[LiveWorker] Cleanup after worker exit failed:", error);
@@ -372,7 +374,6 @@ export class LiveWorkerHost implements UdpSource {
     const run = new LiveWorkerRun(createWorker({
       mainHttpPort: this.options.mainHttpPort ?? getHttpAccess().port,
       authenticated: getHttpAccess().usesSessions,
-      activeExperimentId: getActiveExperiment(),
       liveIssuesEnabled: liveIssuesEnabled(),
       inputs: this.inputs,
       nativeSourceRevisionBuffer: nativeBindingCandidateHost.sourceRevisionBuffer,
