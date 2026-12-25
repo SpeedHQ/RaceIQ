@@ -271,7 +271,6 @@ test.describe
 
   test("overlays button switches the sidebar to overlay pages", async ({ page }) => {
     const { errors } = collectBrowserErrors(page, [/THREE\.GLTFLoader: Couldn't load texture/]);
-    const hostStatus = page.waitForResponse((response) => response.url().endsWith("/api/overlays/host"));
     await page.goto("/", { waitUntil: "domcontentloaded" });
     const navigation = page.getByRole("navigation", { name: "Navigation" });
     await expect(navigation.getByRole("link", { name: "Streaming", exact: true })).toHaveCount(0);
@@ -282,8 +281,12 @@ test.describe
     await expect(navigation.getByRole("link", { name: "Home", exact: true })).toBeVisible();
     await expect(navigation.getByRole("link", { name: "Dashboards", exact: true })).toBeVisible();
     await expect(navigation.getByRole("link", { name: "Forza Motorsport 2023" })).toHaveCount(0);
-    expect(await (await hostStatus).json()).toMatchObject({ state: "unsupported" });
-    await expect(navigation.getByRole("link", { name: "Game overlay", exact: true })).toHaveCount(0);
+
+    await navigation.getByRole("link", { name: "Game overlay", exact: true }).click();
+    await expect(page).toHaveURL(/\/overlays\/game$/);
+    await expect(page.getByRole("heading", { name: "Install RaceIQ Desktop to use the game overlay" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open the release page" })).toHaveAttribute("href", "https://github.com/SpeedHQ/RaceIQ/releases/latest");
+    await expect(page.getByRole("heading", { name: "Overlay layout", exact: true })).toHaveCount(0);
 
     await navigation.getByRole("link", { name: "Streaming", exact: true }).click();
     await expect(page).toHaveURL(/\/overlays\/streaming$/);

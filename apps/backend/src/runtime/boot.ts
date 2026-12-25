@@ -59,7 +59,8 @@ import { setRacingLineBuildRunner } from "@raceiq/backend-core/racing-line/worke
 import { buildRacingLineOnPool } from "@raceiq/lap-replay/server/racing-line-job";
 
 import { subscribe as subscribePipelineEvents } from "@raceiq/event-pipeline";
-import { liveEngineerTtsEngine, liveEngineerVoicePack } from "./live-engineer";
+import { liveEngineerTtsEngine, liveEngineerVoicePack, startRadio } from "./live-engineer";
+import { radioWorker } from "./radio";
 export interface BootOptions {
   httpPort?: number;
   udpPort?: number;
@@ -202,6 +203,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
     stopLiveEngineerVoicePackChecks: () => {
       stopLiveEngineerVoicePackChecks?.();
       liveEngineerTtsEngine.stop();
+      void radioWorker.shutDown();
     },
     stopEventLoopMonitor,
     clearDashboardPublicationNotifications: () => {
@@ -227,8 +229,9 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
 
   const udpPort = options.udpPort ?? (Number(process.env.RACEIQ_DEV_UDP_PORT) || settings.udpPort || Number(process.env.UDP_PORT) || 5301);
   setDumpOnlyTelemetryRouting(dumpMode);
+  startRadio();
   if (usesLiveWorker(recordingGameId, dumpMode)) {
-    liveWorker = new LiveWorkerHost();
+    liveWorker = new LiveWorkerHost({ radio: radioWorker });
     setLiveWorker(liveWorker);
     udpListener.useSource(liveWorker);
     liveWorker.launch();

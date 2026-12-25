@@ -1,6 +1,8 @@
 import { execSync } from "node:child_process";
 import { resolve, sep } from "node:path";
 import { wsManager, type WSData } from "@raceiq/backend-core/runtime/websocket-manager";
+import { isRadioAudioClient, RADIO_AUDIO_MAIN_PATH, type RadioAudioClient } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
+import { radioWorker } from "./radio";
 import { voiceChatListen } from "./voice-chat";
 import { MAX_IBT_BYTES } from "../imports/iracing-ibt";
 import { IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
@@ -49,6 +51,7 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
   allowsOrigin: (origin, request) => httpAccess.allowsOrigin(origin, request),
 } }: HttpServerOptions): Bun.Server<WSData> {
   const listenSockets = new WeakSet<WSData>();
+  const radioSockets = new WeakMap<WSData, RadioAudioClient>();
   const server = Bun.serve<WSData>({
     port,
     hostname: access.hostname,
@@ -63,14 +66,23 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
       const url = new URL(req.url);
       if (url.pathname === "/ws") {
         // `/ws` is a public overlay read (PUBLIC_OVERLAY_READS), so open sockets need no session recheck.
-        const upgraded = server.upgrade(req, { data: { createdAt: Date.now(), devTelemetrySubscribed: false, radioSink: url.searchParams.get("radio") === "1" } });
+        const upgraded = server.upgrade(req, { data: { createdAt: Date.now(), devTelemetrySubscribed: false } });
         if (upgraded) return undefined as unknown as Response;
       }
 
       if (url.pathname === "/api/voice-chat/listen") {
-        const data: WSData = { createdAt: Date.now(), devTelemetrySubscribed: false, radioSink: false };
+        const data: WSData = { createdAt: Date.now(), devTelemetrySubscribed: false };
         listenSockets.add(data);
         if (server.upgrade(req, { data })) return undefined as unknown as Response;
+      }
+
+      if (url.pathname === RADIO_AUDIO_MAIN_PATH) {
+        const client = url.searchParams.get("client");
+        if (!isRadioAudioClient(client)) return new Response("Unknown client", { status: 400 });
+        const data: WSData = { createdAt: Date.now(), devTelemetrySubscribed: false };
+        radioSockets.set(data, client);
+        if (server.upgrade(req, { data })) return undefined as unknown as Response;
+        return new Response("Upgrade Required", { status: 426 });
       }
 
       if (url.pathname.startsWith("/api") || url.pathname.startsWith("/studio-api")) {
@@ -138,14 +150,18 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
     },
     websocket: {
       open(ws) {
-        if (listenSockets.has(ws.data)) voiceChatListen.open(ws);
+        const radioClient = radioSockets.get(ws.data);
+        if (radioClient) radioWorker.relay.open(ws, radioClient);
+        else if (listenSockets.has(ws.data)) voiceChatListen.open(ws);
         else wsManager.addClient(ws);
       },
       close(ws) {
-        if (listenSockets.has(ws.data)) voiceChatListen.close(ws);
+        if (radioSockets.has(ws.data)) radioWorker.relay.close(ws);
+        else if (listenSockets.has(ws.data)) voiceChatListen.close(ws);
         else wsManager.removeClient(ws);
       },
       message(ws, msg) {
+        if (radioSockets.has(ws.data)) return radioWorker.relay.message(ws, msg);
         if (listenSockets.has(ws.data)) return voiceChatListen.message(ws, msg);
         wsManager.handleMessage(ws, typeof msg === "string" ? msg : Buffer.from(msg));
       },

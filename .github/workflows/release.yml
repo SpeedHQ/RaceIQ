@@ -237,7 +237,7 @@ jobs:
       # RaceIQ Desktop wraps the same server build; its build regenerates dist/, so it runs after the standalone AppImage is uploaded.
       - uses: dtolnay/rust-toolchain@stable
       - name: Install desktop build dependencies
-        run: sudo apt-get install --no-install-recommends -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf
+        run: sudo apt-get install --no-install-recommends -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libasound2-dev patchelf
       - name: Build Linux desktop app
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}

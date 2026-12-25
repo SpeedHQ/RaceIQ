@@ -14,7 +14,7 @@ interface PlayedAudio {
 interface AudioLog {
   /** Speech heard on the fake microphone, in epoch milliseconds. */
   heard: { start: number; end: number }[];
-  /** Scheduled audio; `speech` is the chat voice, everything else is the radio. */
+  /** Scheduled audio; `speech` is the chat voice, everything else is the radio, one entry per uninterrupted sound. */
   played: PlayedAudio[];
   tracks: { live: number; ended: number };
 }
@@ -50,8 +50,20 @@ function observeAudio(): void {
   const start = AudioBufferSourceNode.prototype.start;
   const stop = AudioBufferSourceNode.prototype.stop;
   const entries = new WeakMap<AudioBufferSourceNode, (typeof log.played)[number]>();
+  // The radio arrives as 20 ms packets at 48 kHz; packets scheduled back to back are one sound.
+  let radio: { entry: PlayedAudio; endsAt: number } | null = null;
+  const logRadioPacket = (when: number, currentTime: number, duration: number) => {
+    if (radio && Math.abs(when - radio.endsAt) < 0.001) radio.entry.end += duration * 1000;
+    else {
+      const at = now() + Math.max(0, when - currentTime) * 1000;
+      radio = { entry: { speech: false, text: "", start: at, end: at + duration * 1000, stoppedAt: null }, endsAt: when };
+      log.played.push(radio.entry);
+    }
+    radio.endsAt = when + duration;
+  };
   AudioBufferSourceNode.prototype.start = function (when = 0, offset?: number, duration?: number) {
-    if (this.buffer && this.buffer.duration > 0.05) {
+    if (this.buffer?.sampleRate === 48000) logRadioPacket(when, this.context.currentTime, this.buffer.duration);
+    else if (this.buffer && this.buffer.duration > 0.05) {
       const at = now() + Math.max(0, when - this.context.currentTime) * 1000;
       const entry = { speech: this.buffer.sampleRate === 24000, text: sentence, start: at, end: at + this.buffer.duration * 1000, stoppedAt: null };
       entries.set(this, entry);

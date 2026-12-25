@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { LiveEngineerReplayAnnotationV1 } from "@raceiq/live-engineer-core/contracts/engineer-replay-contracts";
-import { AUDIO_START_LEAD_MS } from "../audio/live-tts-player";
+import { RADIO_AUDIO_CLIENT_TARGET_MS } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
 import { replayTimeAt, type ReplayClockAnchor } from "./replay-playback";
 import { cn } from "@raceiq/frontend-pure/class-names";
 
@@ -36,7 +36,7 @@ function estimateSpeechMs(text: string | null): number {
 
 export function audioEventSlices(event: LiveEngineerReplayAnnotationV1): AudioTimelineSlice[] {
   return [
-    { id: "playback-lead", kind: "lead", durationMs: AUDIO_START_LEAD_MS },
+    { id: "playback-lead", kind: "lead", durationMs: RADIO_AUDIO_CLIENT_TARGET_MS },
     { id: event.audioLineId ?? event.id, kind: "speech", durationMs: estimateSpeechMs(event.renderedText) },
   ];
 }

@@ -125,7 +125,7 @@ Things to know:
 - Overlays don't appear in OBS **Game Capture**. To stream them, use **Display Capture**, or add the widgets as browser sources instead.
 - If you open the RaceIQ dashboard on another device, the overlay controls still act on the PC that runs RaceIQ, not on that device.
 - If the overlays fail to open, you see **Overlay windows failed to open**. Select **Retry**.
-- The **Game overlay** page appears only in RaceIQ Desktop on Windows. In a normal browser or the standalone server, the sidebar shows only **Dashboards** and **Streaming** under **Overlays**.
+- The **Game overlay** page works only in RaceIQ Desktop on Windows. Anywhere else it asks you to install RaceIQ Desktop and links to the release page.
 
 ## Streaming from a second PC
 
