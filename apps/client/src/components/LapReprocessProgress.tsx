@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { CheckCircle2, RefreshCw, TriangleAlert } from "lucide-react";
 import { m } from "@raceiq/client-platform/messages";
-import { telemetryStore, useTelemetryStore, type TelemetryState } from "@/stores/telemetry";
+import { telemetryStore, useTelemetryStore, type TelemetryState } from "@raceiq/client-platform/stores/telemetry";
 import { ProcessingNoticeCard } from "./ProcessingNoticeCard";
 
 const COMPLETE_DISMISS_MS = 5000;

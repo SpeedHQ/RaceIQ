@@ -1,6 +1,6 @@
 import { calibratedProjection, type TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { useIRacingTrackMapTelemetry } from "@/hooks/laps";
+import { useIRacingTrackMapTelemetry } from "@raceiq/client-platform/hooks/laps";
 import type { AlignedTrace } from "@raceiq/shared/racing/comparison/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Switch } from "@raceiq/client-ui/switch";

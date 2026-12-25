@@ -2,8 +2,8 @@ import { getGame } from "@raceiq/shared/games/registry"
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities"
 import { resolveWheelMetric } from "@raceiq/analysis-core/racing/analysis/metric-values";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { useTirePressureOptimal } from "../../hooks/catalog-queries";
-import type { useUnits } from "../../hooks/useUnits";
+import { useTirePressureOptimal } from "@raceiq/client-platform/hooks/catalog-queries";
+import type { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { brakeTempColor, tireHealthColor, tirePressureColor, tireTempColor, wearRateColor } from "@raceiq/scene-3d/vehicle-dynamics";
 import { m } from "@raceiq/client-platform/messages";
 import { WheelTable } from "./WheelTable";

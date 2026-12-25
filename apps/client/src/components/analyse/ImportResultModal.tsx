@@ -1,4 +1,4 @@
-import { formatLapTime } from "../../lib/format";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";

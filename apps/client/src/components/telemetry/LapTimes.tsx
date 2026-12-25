@@ -1,4 +1,4 @@
-import { formatLapTime } from "@/lib/format";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { m } from "@raceiq/client-platform/messages";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";

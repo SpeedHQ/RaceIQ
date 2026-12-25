@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { m } from "@raceiq/client-platform/messages";
 import { SetupTuneForm, useAcEvoCars } from "@raceiq/setups/ui";
-import { useCreateTune } from "../../../hooks/tunes";
+import { useCreateTune } from "@raceiq/client-platform/hooks/tunes";
 
 function NewAcEvoTunePage() {
   const navigate = useNavigate();

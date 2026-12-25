@@ -6,9 +6,9 @@ import { ExperimentList, ExperimentWorkspace, TestReviewPage } from "@raceiq/set
 import { SessionAnalyseHostProvider } from "@/features/session-analyse-host";
 import type { Experiment, ExperimentArmComparison, ExperimentLapMetric, ExperimentVersion } from "@/hooks/experiments";
 import type { SemanticLapTelemetry } from "@raceiq/lap-replay-contracts"
-import { DEFAULT_DISPLAY_SETTINGS } from "../stores/telemetry";
+import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 import { GameStoryScope } from "./GameStoryScope";
-import { validateTuneReviewSearch } from "@/lib/game-routes";
+import { validateTuneReviewSearch } from "@raceiq/client-platform/routes/game-routes";
 
 /**
  * The experiment flow end to end — list → workspace → review — in both

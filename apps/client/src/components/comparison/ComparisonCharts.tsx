@@ -6,9 +6,9 @@ import { TimeDelta } from "@/components/TimeDelta";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { COLOR_A, COLOR_B } from "@/lib/comparison-utils";
 import { prepareSpectateLap, sampleLap } from "@raceiq/lap-replay/ui"
-import { useLapSemanticTelemetry } from "@/hooks/laps";
-import type { useUnits } from "@/hooks/useUnits";
-import { useGameId } from "@/stores/game";
+import { useLapSemanticTelemetry } from "@raceiq/client-platform/hooks/laps";
+import type { useUnits } from "@raceiq/client-platform/hooks/useUnits";
+import { useGameId } from "@raceiq/client-platform/stores/game";
 import { buildSpectateChannels, channelValue } from "@raceiq/lap-replay/ui"
 import { CATEGORY_LABELS, classify, type Category } from "@raceiq/lap-replay/ui"
 import { m } from "@raceiq/client-platform/messages";

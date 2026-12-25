@@ -1807,7 +1807,14 @@ bun run test:e2e --affected
 
 **Move on when** all five criteria hold.
 
-**Result so far.** The translations task is done; the shared client code follows in its own pull request. Messages, the inlang project and the compile task now live in `packages/client-platform`, and every consumer imports `@raceiq/client-platform/messages` and `/runtime`. All locales pass the key check and validation, the production CSS is byte-identical, and the smoke journey passes 9 of 9. The Storybook build key covered only files under `apps/`, so a package change could reuse an old Storybook build; it now covers the whole repository.
+**Result.** Built in two pull requests: translations, then shared code. Messages, the inlang project and the compile task now live in `packages/client-platform`, and every consumer imports `@raceiq/client-platform/messages` and `/runtime`. All locales pass the key check and validation, the production CSS is byte-identical, and the smoke journey passes 9 of 9. The Storybook build key covered only files under `apps/`, so a package change could reuse an old Storybook build; it now covers the whole repository.
+
+The shared code differs from the table above in these ways:
+
+- Each module has its own export (`./stores/game`, `./hooks/laps`) instead of one per folder, so importing one hook does not load all of them. `useFeatureFlag` moved here from `runtime-config`.
+- Shared hooks need a few backend routes. Importing `AppType` would break `4.3-e`, so `rpc/platform-routes.ts` lists only those routes, and a type test in `apps/client` fails and names the route when the list and the backend differ.
+- `dev-events.ts` stays in the app: only the app uses it, and its message type leads to `packages/db`. `turbo boundaries` found this.
+- Tests that cover only moved code moved with it. `shared-client-platform.test.ts` checks that the app and every package load one copy of the stores and the request session.
 
 ---
 

@@ -11,7 +11,7 @@ import { SETUP_GROUPS } from "@/components/f1/f125-setup-groups";
 import { Button } from "@raceiq/client-ui/button";
 import { client } from "@/lib/rpc";
 import { m } from "@raceiq/client-platform/messages";
-import { useUiStore } from "@/stores/ui";
+import { useUiStore } from "@raceiq/client-platform/stores/ui";
 
 function SetupVideo({ url }: { url: string }) {
   const vid = getYouTubeVideoId(url);

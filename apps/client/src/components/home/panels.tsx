@@ -2,16 +2,17 @@ import type { DashboardConsistency, DashboardFavourite, DashboardResponse } from
 import { Link } from "@tanstack/react-router";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { Skeleton } from "@raceiq/client-ui/skeleton";
-import { useDashboardCar } from "@/hooks/dashboard-cars";
-import { useTrackOutline } from "@/hooks/track-queries";
-import { trackRoutePath } from "@/lib/track-routes";
+import { useDashboardCar } from "@raceiq/client-platform/hooks/dashboard-cars";
+import { useTrackOutline } from "@raceiq/client-platform/hooks/track-queries";
+import { trackRoutePath } from "@raceiq/client-platform/routes/track-routes";
 import { m } from "@raceiq/client-platform/messages";
 import { getLocale } from "@raceiq/client-platform/runtime";
 import { CarArt } from "./CarArt";
 import { cleanLapTrend } from "./dashboard-insights";
 import { formatCount, formatDistance, formatDriven, formatPercent, lapsLabel, NO_VALUE, sessionsLabel, tracksLabel } from "./dashboard-format";
 import { trackPath, trackShape } from "./dashboard-track";
-import type { DashboardState, HomeDashboardProps, PeriodKey } from "./types";
+import type { DashboardState, HomeDashboardProps } from "./types";
+import type { PeriodKey } from "@raceiq/client-platform/hooks/dashboard";
 import "./home-dashboard.css";
 
 type Span = 3 | 4 | 5 | 6 | 7 | 8 | 12;

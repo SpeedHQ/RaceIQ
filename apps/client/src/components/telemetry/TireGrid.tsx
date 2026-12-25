@@ -1,4 +1,4 @@
-import { useUnits } from "@/hooks/useUnits";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { type BrakeTempThresholds, brakeTempColor, tireHealthColor, tirePressureColor, tireTempColor } from "@raceiq/scene-3d/vehicle-dynamics";
 import { m } from "@raceiq/client-platform/messages";
 

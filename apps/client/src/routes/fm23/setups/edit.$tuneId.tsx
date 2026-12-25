@@ -2,7 +2,7 @@ import type { TuneSettings } from "@raceiq/shared/racing/tuning/types";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { TuneForm, type TuneFormData } from "@raceiq/setups/ui";
-import { useUpdateTune } from "@/hooks/tunes";
+import { useUpdateTune } from "@raceiq/client-platform/hooks/tunes";
 import { client } from "@/lib/rpc";
 import { m } from "@raceiq/client-platform/messages";
 

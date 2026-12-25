@@ -8,7 +8,7 @@ import { CurrentLapTireStrip, LiveTestDashboard, METRICS, buildGeometry, buildSe
 import type { SemanticReplayFrame } from "@raceiq/lap-replay-contracts"
 import { fakeAccSemanticFixture, fakeF1SemanticFixture } from "../../src/stories/fakeData";
 import { SetupsHostProvider } from "../../src/features/setups-host";
-import { telemetryStore } from "../../src/stores/telemetry";
+import { telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 
 initGameAdapters();
 

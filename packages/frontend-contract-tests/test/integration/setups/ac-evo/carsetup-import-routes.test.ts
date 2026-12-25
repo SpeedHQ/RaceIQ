@@ -2,7 +2,7 @@ import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { errorFromResponse } from "client/src/lib/rpc-error";
+import { errorFromResponse } from "@raceiq/client-platform/rpc/rpc-error";
 import { createSetupsRoutes } from "@raceiq/setups/server";
 import { getSetupsBaseDir, resolveGuardedSetupFile } from "@raceiq/backend/setups/file-guard";
 

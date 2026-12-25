@@ -1,5 +1,5 @@
 import { Droplet } from "lucide-react";
-import { useUnits } from "../../hooks/useUnits";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { m } from "@raceiq/client-platform/messages";
 
 const WEATHER_ICONS: Record<number, string> = {

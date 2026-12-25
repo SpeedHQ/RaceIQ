@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AnalyseRoute } from "@raceiq/session-analyse/ui";
 import { validateAnalyseSearch } from "@raceiq/session-analyse/contracts";
-import { gameIdForRoutePrefix } from "../../lib/game-routes";
+import { gameIdForRoutePrefix } from "@raceiq/client-platform/routes/game-routes";
 
 function GameAnalyseRoute() {
   const { gameid } = Route.useParams();

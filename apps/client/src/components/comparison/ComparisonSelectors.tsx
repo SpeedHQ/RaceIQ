@@ -7,9 +7,9 @@ import { ComparisonLapSelect } from "./ComparisonLapSelect";
 import { m } from "@raceiq/client-platform/messages";
 import { getLocale } from "@raceiq/client-platform/runtime";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
-import { formatLapTime } from "@/lib/format";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { Button } from "@raceiq/client-ui/button";
-import { useResolveNames } from "@/hooks/catalog-queries";
+import { useResolveNames } from "@raceiq/client-platform/hooks/catalog-queries";
 
 type TrackGroup = { trackId: string; trackName: string; laps: LapMeta[] };
 

@@ -27,7 +27,7 @@ Audit route families, not only home pages:
 
 - Global: `/`, `/overlays/dashboards`, `/overlays/streaming`, `/overlays/combo-1`, `/overlays/combo-2`, `/dev`.
 - Shared game routes: `/:gameid`, `/:gameid/analyse`, `/:gameid/cars`, `/:gameid/chats`, `/:gameid/compare`, `/:gameid/sessions`, `/:gameid/tracks`, `/:gameid/tracks/:trackOrdinal/info`, and each track detail tab.
-- Capability-gated shared routes: `/:gameid/driver` and `/:gameid/experiments`. Support is defined in `apps/client/src/lib/game-routes.ts`; see [game feature coverage](../reference/game-feature-coverage.md).
+- Capability-gated shared routes: `/:gameid/driver` and `/:gameid/experiments`. Support is defined in `packages/client-platform/src/routes/game-routes.ts`; see [game feature coverage](../reference/game-feature-coverage.md).
 - Live surfaces: `/live` for Driver dashboards and `/live/pit` for Forza Motorsport/iRacing Pit Crew; detected telemetry selects dashboard game.
 - Explicit raw/setup surfaces: `/fm23/raw`, `/fm23/setups` (catalog/new/edit/import and car ordinal); `/f125/raw`, `/f125/setups`, `/f125/tunes`; `/acc/raw`, `/acc/setups` (new/edit/import); `/ac-evo/raw`, `/ac-evo/setups` (new/edit/import); `/iracing/raw`.
 - Route reachability checks must include navigation into and back out of each family. A page that renders shell only is not functional coverage.
@@ -44,7 +44,7 @@ Audit route families, not only home pages:
 | Assetto Corsa Evo | `ac-evo` | 2 | Brands Hatch | shared routes, AC Evo setup/raw paths |
 | iRacing | `iracing` | 18 | Road America | shared routes, iRacing live/raw paths |
 
-For each case, functional tests should open game home, sessions, tracks, track detail, cars, analyse, compare, chats, raw telemetry, and applicable Driver, Experiments, Setups, and Live routes. Mark a route unsupported only when `apps/client/src/lib/game-routes.ts` or a dedicated route contract says so. Distinguish unavailable fixture data from unsupported product behavior.
+For each case, functional tests should open game home, sessions, tracks, track detail, cars, analyse, compare, chats, raw telemetry, and applicable Driver, Experiments, Setups, and Live routes. Mark a route unsupported only when `packages/client-platform/src/routes/game-routes.ts` or a dedicated route contract says so. Distinguish unavailable fixture data from unsupported product behavior.
 
 ### Functional coverage inventory
 
@@ -211,7 +211,7 @@ Every Playwright project has a Turbo impact task (`browser:<project>:impact`, or
 | Impact task | Inputs | Selects |
 | --- | --- | --- |
 | `browser:runtime:impact` | Playwright config/support, build scripts, Vite config, app shell (`main.tsx`, root and game layout routes, router/styles), backend boot/runtime and every backend module not owned by an area, `packages/backend-core/`, `packages/shared/`, and the shared workspace packages | every project |
-| `browser:ui-shared:impact` | `apps/client/src/**` not owned by an area (`lib`, `hooks`, `stores`, shared components, replay/session hosts), `packages/client-ui`, `packages/client-platform/messages`, `sessions-page` UI/contracts | every UI project |
+| `browser:ui-shared:impact` | `apps/client/src/**` not owned by an area (shared components, replay/session hosts), `packages/client-ui`, `packages/client-platform`, `sessions-page` UI/contracts | every UI project |
 | `browser:area-{replay,home,live,setups,experiments,tracks,cars}:impact` | Routes, components and backend route modules only that area renders | projects that visit the area |
 | `browser:seed:impact` | Seeded-database fixtures and importers | every seeded project and `tunes` |
 

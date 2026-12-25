@@ -5,7 +5,7 @@ import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { client } from "@/lib/rpc";
 import { m } from "@raceiq/client-platform/messages";
-import { telemetryStore, useTelemetryStore } from "@/stores/telemetry";
+import { telemetryStore, useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { getLocale } from "@raceiq/client-platform/runtime";
 
 const STEPS = ["downloading", "installing", "reconnecting", "complete"] as const;

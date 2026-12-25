@@ -4,7 +4,7 @@ import { detectPlatform, PLATFORM_LABEL, PlatformIcon } from "@/components/acc/a
 import { SetupBrowser, type SourceTab, type TuneRow } from "@raceiq/setups/ui";
 import { client } from "@/lib/rpc";
 import { m } from "@raceiq/client-platform/messages";
-import { useUiStore } from "@/stores/ui";
+import { useUiStore } from "@raceiq/client-platform/stores/ui";
 import { Button } from "@raceiq/client-ui/button";
 
 interface AccSetup {

@@ -7,8 +7,8 @@ import { encodeLmuPacket } from "@raceiq/shared/telemetry/lmu-context";
 import { TanStackStoreDevtoolsPanel } from "../../src/devtools/TanStackStoreDevtoolsPanel";
 import { DevStateContent } from "../../src/components/DevStateViewer";
 import { handleWebSocketMessage } from "../../src/lib/websocket-messages";
-import { devTelemetryStore, useDevTelemetryStore } from "../../src/stores/dev-telemetry";
-import { telemetryStore, useTelemetryStore } from "../../src/stores/telemetry";
+import { devTelemetryStore, useDevTelemetryStore } from "@raceiq/client-platform/stores/dev-telemetry";
+import { telemetryStore, useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 
 const schema = {
   type: "telemetry-schema",

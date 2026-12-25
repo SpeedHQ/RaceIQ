@@ -2,8 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { AnalyseRoute, SessionProcessingShell } from "@raceiq/session-analyse/ui";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { validateAnalyseSearch } from "@raceiq/session-analyse/contracts";
-import { gameIdForRoutePrefix } from "../../../../lib/game-routes";
-import { useSessions } from "../../../../hooks/session-queries";
+import { gameIdForRoutePrefix } from "@raceiq/client-platform/routes/game-routes";
+import { useSessions } from "@raceiq/client-platform/hooks/session-queries";
 
 function GameSessionAnalyseRoute() {
   const { gameid, sessionId } = Route.useParams();

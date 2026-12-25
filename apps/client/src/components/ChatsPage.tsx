@@ -1,4 +1,4 @@
-import { getGameRoute, useGameId } from "../stores/game";
+import { getGameRoute, useGameId } from "@raceiq/client-platform/stores/game";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, MessageSquare, Sparkles, Trash2 } from "lucide-react";
@@ -6,13 +6,13 @@ import { useCallback, useEffect, useState } from "react";
 import { m } from "@raceiq/client-platform/messages";
 import { getLocale } from "@raceiq/client-platform/runtime";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
-import { usePendingMetadataRefetchInterval } from "@/hooks/session-queries";
+import { usePendingMetadataRefetchInterval } from "@raceiq/client-platform/hooks/session-queries";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
 import { Button } from "@raceiq/client-ui/button";
 import { ProcessingStatus } from "./ProcessingStatus";
 
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
-import { authenticatedFetch } from "@/lib/rpc";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
 interface LapSummary {
   id: number;
   sessionId: number;

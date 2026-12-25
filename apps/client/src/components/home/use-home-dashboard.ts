@@ -5,18 +5,19 @@ import { getLMUCar } from "@raceiq/game-lmu-metadata/catalog";
 import { useQueries } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useMemo, useState } from "react";
-import { indexProcessingById, useSessions } from "@/hooks/session-queries";
-import { useDashboard, useDashboardRecap } from "@/hooks/dashboard";
-import { useDashboardCar } from "@/hooks/dashboard-cars";
-import { useSettings } from "@/hooks/settings";
-import { useTrackOutline, useTrackSectorBoundaries } from "@/hooks/track-queries";
+import { indexProcessingById, useSessions } from "@raceiq/client-platform/hooks/session-queries";
+import { useDashboard, useDashboardRecap } from "@raceiq/client-platform/hooks/dashboard";
+import { useDashboardCar } from "@raceiq/client-platform/hooks/dashboard-cars";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { useTrackOutline, useTrackSectorBoundaries } from "@raceiq/client-platform/hooks/track-queries";
 import { client } from "@/lib/rpc";
-import { rpcJson } from "@/lib/rpc-json";
+import { rpcJson } from "@raceiq/client-platform/rpc/rpc-json";
 import { resolveSectorStarts } from "@/components/sector-status";
-import { resolveTrackDisplayName } from "@/lib/track-display-name";
+import { resolveTrackDisplayName } from "@raceiq/client-platform/format/track-display-name";
 import { m } from "@raceiq/client-platform/messages";
-import { getGameRoute, useGameId } from "@/stores/game";
-import type { DashboardState, HomeDashboardProps, LatestActivity, PeriodKey } from "./types";
+import { getGameRoute, useGameId } from "@raceiq/client-platform/stores/game";
+import type { DashboardState, HomeDashboardProps, LatestActivity } from "./types";
+import type { PeriodKey } from "@raceiq/client-platform/hooks/dashboard";
 
 /** Everything both home pages show, for the active game or, without one, for all games. */
 export function useHomeDashboard(): HomeDashboardProps {

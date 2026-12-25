@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { client } from "@/lib/rpc";
-import { queryClient } from "@/lib/queryClient";
+import { queryClient } from "@raceiq/client-platform/query/queryClient";
 import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { Field, FieldGroup, FieldLabel, FieldDescription, FieldSet, FieldLegend } from "@raceiq/client-ui/field";
@@ -9,7 +9,7 @@ import { Textarea } from "@raceiq/client-ui/textarea";
 import { Alert, AlertTitle, AlertDescription } from "@raceiq/client-ui/alert";
 import { Separator } from "@raceiq/client-ui/separator";
 import { AccessSetupForm, accessErrorMessage } from "./AccessSetupForm";
-import { useDashboardAuth } from "@/lib/dashboard-auth";
+import { useDashboardAuth } from "@raceiq/client-platform/rpc/dashboard-auth";
 import { DashboardShareLinks } from "./DashboardShareLinks";
 import { dashboardPort } from "./dashboard-port";
 

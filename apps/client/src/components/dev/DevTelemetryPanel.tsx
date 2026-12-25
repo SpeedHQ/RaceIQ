@@ -1,6 +1,6 @@
 import { Button } from "@raceiq/client-ui/button";
 import { RawTelemetry } from "../RawTelemetry";
-import { devTelemetryStore, useDevTelemetryStore } from "../../stores/dev-telemetry";
+import { devTelemetryStore, useDevTelemetryStore } from "@raceiq/client-platform/stores/dev-telemetry";
 
 export function DevTelemetryPanel() {
   const wanted = useDevTelemetryStore((s) => s.subscriptionWanted);

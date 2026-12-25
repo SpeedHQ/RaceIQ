@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
-import { formatLapTime } from "@/lib/format";
-import { getSoundEnabled } from "@/lib/settings-storage";
-import { playBlip } from "@/lib/sound";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { getSoundEnabled } from "@raceiq/client-platform/settings/settings-storage";
+import { playBlip } from "@raceiq/client-platform/media/sound";
 import { m } from "@raceiq/client-platform/messages";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 

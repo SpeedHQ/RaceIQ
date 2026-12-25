@@ -1,4 +1,4 @@
-import { queryKeys } from "@/hooks/query-keys";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { useIsMutating, useMutationState } from "@tanstack/react-query";
 import { useEffect, useId, useLayoutEffect, useState } from "react";
 import { ArrowRight, Folder, FolderInput, FolderTree, ShieldCheck } from "lucide-react";

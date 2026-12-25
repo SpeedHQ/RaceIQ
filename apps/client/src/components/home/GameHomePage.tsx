@@ -3,9 +3,9 @@ import type { DashboardCarTotal, DashboardTrackBest } from "@raceiq/shared/racin
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import type { TrackOutlineData } from "@/components/SessionRecap";
-import { useDashboardCar } from "@/hooks/dashboard-cars";
-import { useTrackOutline } from "@/hooks/track-queries";
-import { trackRoutePath } from "@/lib/track-routes";
+import { useDashboardCar } from "@raceiq/client-platform/hooks/dashboard-cars";
+import { useTrackOutline } from "@raceiq/client-platform/hooks/track-queries";
+import { trackRoutePath } from "@raceiq/client-platform/routes/track-routes";
 import { m } from "@raceiq/client-platform/messages";
 import { formatBestLap, formatCount, formatDay, formatDistance, formatDriven, formatLaps } from "./dashboard-format";
 import { trackPath, trackShape } from "./dashboard-track";

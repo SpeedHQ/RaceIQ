@@ -5,7 +5,7 @@ import { Info } from "lucide-react";
 import type { ReactNode } from "react";
 import type { AnalysisTelemetryMetric } from "@raceiq/shared/games/types";
 import type { GameId } from "@raceiq/shared/games/ids";
-import type { useUnits } from "../../hooks/useUnits";
+import type { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { severityRangeColor, signedBalanceColor } from "@raceiq/scene-3d/colors";
 import { frictionUtilColor, resolveTireStatuses, slipRatioColor, tireTempLabel } from "@raceiq/scene-3d/vehicle-dynamics";
 import { m } from "@raceiq/client-platform/messages";

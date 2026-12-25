@@ -9,7 +9,7 @@ import { buildSegmentData } from "@raceiq/lap-replay/test-support/segment-list";
 import { pathForwardOffsets, projectPointOntoPath, resolveFrameDirection } from "../../src/components/analyse/track-map/path";
 import { sectorIndexForTelemetryIndex } from "@raceiq/setups/ui";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
-import type { useUnits } from "../../src/hooks/useUnits";
+import type { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 
 initGameAdapters();
 

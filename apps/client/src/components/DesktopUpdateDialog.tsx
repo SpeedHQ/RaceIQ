@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client
 import { client } from "@/lib/rpc";
 import { m } from "@raceiq/client-platform/messages";
 import { getLocale } from "@raceiq/client-platform/runtime";
-import { telemetryStore, useTelemetryStore } from "@/stores/telemetry";
+import { telemetryStore, useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 
 const STEPS = ["downloading", "finishing", "restarting"] as const;
 type Step = (typeof STEPS)[number];

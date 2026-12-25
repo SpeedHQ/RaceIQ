@@ -6,8 +6,8 @@ import { TELEMETRY_PARSER_VERSIONS, TELEMETRY_RESOLVER_VERSION } from "@raceiq/s
 import { TELEMETRY_DERIVATION_VERSION } from "@raceiq/telemetry-core/telemetry/derivations/builtins";
 import { QueryClient } from "@tanstack/react-query";
 import { F1LiveDashboard } from "../components/f1/F1LiveDashboard";
-import { gameStore } from "../stores/game";
-import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "../stores/telemetry";
+import { gameStore } from "@raceiq/client-platform/stores/game";
+import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { fakeF1SemanticFixture, fakePit, fakeSectors, fakeSessionLaps } from "./fakeData";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { LiveDashboardStoryFrame } from "./LiveDashboardStoryFrame";

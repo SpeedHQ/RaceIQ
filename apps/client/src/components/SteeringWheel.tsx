@@ -1,4 +1,4 @@
-import { getSteeringLock, getWheelStyle } from "@/lib/settings-storage";
+import { getSteeringLock, getWheelStyle } from "@raceiq/client-platform/settings/settings-storage";
 import { m } from "@raceiq/client-platform/messages";
 
 interface Props {

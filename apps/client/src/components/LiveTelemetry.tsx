@@ -2,11 +2,11 @@ import { getGame, tryGetGame } from "@raceiq/shared/games/registry"
 import { WATTS_PER_HORSEPOWER } from "@raceiq/shared/games/telemetry"
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities"
 import { m } from "@raceiq/client-platform/messages";
-import { useCarName } from "../hooks/catalog-queries";
-import { useUnits } from "../hooks/useUnits";
+import { useCarName } from "@raceiq/client-platform/hooks/catalog-queries";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
-import { useTelemetryStore } from "../stores/telemetry";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { SteeringWheel } from "./SteeringWheel";
 import { ArcGauge, FuelGauge, PowerTorque } from "./telemetry/Gauges";
 import { GForceCircle } from "./telemetry/GForceCircle";
@@ -16,7 +16,7 @@ import { SurfaceConditions } from "./telemetry/SurfaceConditions";
 import { TelemetryCharts } from "./telemetry/TelemetryCharts";
 
 // Re-export for backward compatibility
-export { formatLapTime } from "../lib/format";
+export { formatLapTime } from "@raceiq/client-platform/format/format";
 
 export type DashboardMode = "driver" | "pitcrew";
 

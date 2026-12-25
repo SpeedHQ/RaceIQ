@@ -8,7 +8,7 @@ import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@raceiq/client-ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
 import { RADIO_AUDIO_MAIN_PATH } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
-import { useSaveSettings, useSettings } from "@/hooks/settings";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import { buildWebSocketUrl, type DevWebSocketTarget } from "@/hooks/websocket-url";
 import { client } from "@/lib/rpc";
 import { m } from "@raceiq/client-platform/messages";

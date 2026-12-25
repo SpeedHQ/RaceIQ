@@ -2,7 +2,7 @@ import { getGame } from "@raceiq/shared/games/registry"
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities"
 import { resolveGripDemand, resolveWheelMetric } from "@raceiq/analysis-core/racing/analysis/metric-values";
 import { useEffect, useRef, useState } from "react";
-import { useUnits } from "@/hooks/useUnits";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
 import type { SemanticMetricFrame } from "@raceiq/analysis-core/racing/analysis/metric-values";

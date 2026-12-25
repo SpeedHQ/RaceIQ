@@ -11,7 +11,7 @@ import { formatBytes } from "@/lib/format-bytes";
 import { m } from "@raceiq/client-platform/messages";
 import { getLocale } from "@raceiq/client-platform/runtime";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
-import { authenticatedFetch } from "@/lib/rpc";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
 type Props = {
   request: SessionCleanupRequest | null;
   onClose: () => void;

@@ -1,5 +1,5 @@
 import type { IRacingEvidenceStatus, IRacingIncidentEvent } from "@raceiq/shared/racing/sessions/iracing-incidents";
-import { formatLapTime } from "@/lib/format";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { m } from "@raceiq/client-platform/messages";
 
 /** Simulator zero is a real time, not the lap formatter's missing-time sentinel. */

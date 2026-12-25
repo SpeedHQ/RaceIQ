@@ -11,18 +11,18 @@ import { AppInput } from "@raceiq/client-ui/AppInput";
 import { NativeSelect } from "@raceiq/client-ui/native-select";
 import { Textarea } from "@raceiq/client-ui/textarea";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
-import { useSessions } from "../hooks/session-queries";
-import { useSettings } from "../hooks/settings";
-import { useGameStore } from "../stores/game";
+import { useSessions } from "@raceiq/client-platform/hooks/session-queries";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { useGameStore } from "@raceiq/client-platform/stores/game";
 import { subscribePipelineEvents } from "../stores/pipeline-events";
-import { telemetryStore, useTelemetryStore } from "../stores/telemetry";
-import { uiStore } from "../stores/ui";
+import { telemetryStore, useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { uiStore } from "@raceiq/client-platform/stores/ui";
 import { client } from "../lib/rpc";
-import { rpcJson } from "../lib/rpc-json";
-import { routePrefixForGameId, supportsGameFeature } from "../lib/game-routes";
+import { rpcJson } from "@raceiq/client-platform/rpc/rpc-json";
+import { routePrefixForGameId, supportsGameFeature } from "@raceiq/client-platform/routes/game-routes";
 import { m } from "@raceiq/client-platform/messages";
 
-import { useCarsForGame, useTracksForGame } from "../hooks/catalog-queries";
+import { useCarsForGame, useTracksForGame } from "@raceiq/client-platform/hooks/catalog-queries";
 const sessionApi = client.api.sessions[":id"];
 const racePlanChat = client.api["race-plans"];
 

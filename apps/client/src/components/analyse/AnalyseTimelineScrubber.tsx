@@ -1,6 +1,6 @@
 import { memo, type RefObject, useEffect, useMemo, useRef } from "react";
 import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
-import { formatLapTime } from "@/lib/format";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { Button } from "@raceiq/client-ui/button";
 import { type SemanticAnalysisFrame, semanticNumber } from "@raceiq/scene-3d/semantic-frame";
 import { hasTelemetryGap, telemetryGapThreshold } from "./AnalyseTelemetryChart";

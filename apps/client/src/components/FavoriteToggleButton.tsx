@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Star } from "lucide-react";
 import { m } from "@raceiq/client-platform/messages";
-import { queryKeys } from "@/hooks/query-keys";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { client } from "@/lib/rpc";
 import { Button } from "@raceiq/client-ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@raceiq/client-ui/tooltip";

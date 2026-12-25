@@ -1,13 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
-import { queryKeys } from "../hooks/query-keys";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { ProcessingStatus } from "./ProcessingStatus";
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import { useNavigate } from "@tanstack/react-router";
 import { m } from "@raceiq/client-platform/messages";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import { storedLapsSectorCount } from "../lib/lap-sectors";
-import { useGameRoute } from "../stores/game";
+import { storedLapsSectorCount } from "@raceiq/client-platform/format/lap-sectors";
+import { useGameRoute } from "@raceiq/client-platform/stores/game";
 import { Button } from "@raceiq/client-ui/button";
 
 function isEligiblePaceLap(lap: LapMeta): boolean {

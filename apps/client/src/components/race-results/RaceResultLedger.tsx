@@ -3,7 +3,7 @@ import type { RaceResult } from "@raceiq/shared/racing/results/types";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { isPracticeSession } from "@raceiq/shared/racing/sessions/session-type";
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { useSessionResult } from "@/hooks/session-queries";
+import { useSessionResult } from "@raceiq/client-platform/hooks/session-queries";
 import { cn } from "@raceiq/frontend-pure/class-names";
 import { m } from "@raceiq/client-platform/messages";
 

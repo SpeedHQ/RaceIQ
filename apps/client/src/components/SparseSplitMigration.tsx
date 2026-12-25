@@ -3,7 +3,7 @@ import { useIsMutating } from "@tanstack/react-query";
 import { Check, Scissors } from "lucide-react";
 import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
-import { queryKeys } from "@/hooks/query-keys";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { useSplitMigration, useStartSplitMigration } from "@/hooks/split-migration";
 import { m } from "@raceiq/client-platform/messages";
 

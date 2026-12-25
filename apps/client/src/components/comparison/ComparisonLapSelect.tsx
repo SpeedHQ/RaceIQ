@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { ToggleGroup03 } from "@raceiq/client-ui/toggle-group-03";
-import { formatLapTime } from "@/lib/format";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { m } from "@raceiq/client-platform/messages";
 
 function lapLabel(lap: LapMeta) {

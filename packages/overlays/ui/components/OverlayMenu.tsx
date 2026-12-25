@@ -1,7 +1,7 @@
 import { useRef, useEffect } from "react";
 import { X } from "lucide-react";
 import { PitEstimate } from "@raceiq/race-strategy/ui";
-import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
+import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { useOverlayData } from "../hooks/useOverlayData";
 import type { CanvasRect } from "../lib/overlay-canvas";
 import type { OverlayConfig } from "../lib/streaming-config";

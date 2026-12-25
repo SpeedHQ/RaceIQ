@@ -1,5 +1,5 @@
 import type { SessionRecap } from "@raceiq/shared/racing/sessions/types";
-import { formatLapTime } from "@/lib/format";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { m } from "@raceiq/client-platform/messages";
 
 function formatRecapDelta(seconds: number): string {
