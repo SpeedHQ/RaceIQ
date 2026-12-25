@@ -1,0 +1,63 @@
+{
+  "id": "paul-ricard-1a-v2-short",
+  "locale": "en",
+  "character": "Full-length Paul Ricard with an unbroken Mistral Straight, using the Petit Beausset cut in place of the long double right.",
+  "sources": "https://www.racingcircuits.info/assets/images/maps/Europe/France/Paul%20Ricard/Paul%20Ricard%20Track%20Layouts.pdf ; https://www.gdecarli.it/php2/circuit.php?var1=301&var2=2 ; https://lemansultimate.wiki.gg/wiki/Track_Guide:_Paul_Ricard",
+  "notes": "No coaching source covers the alternative S de la Verrerie or the Petit Beausset, so neither is described.",
+  "corners": [
+    {
+      "key": "hotel",
+      "name": "Virage de l’Hôtel",
+      "type": "downhill right into a slow left",
+      "technique": "Trail the brakes to a late apex, then keep a tight line through the left",
+      "trap": "Chasing entry speed and losing balance for the next right"
+    },
+    {
+      "key": "camp",
+      "name": "Virage du Camp",
+      "type": "slow right",
+      "technique": "Steer smoothly and use a very late apex",
+      "trap": "An early apex spoils the exit"
+    },
+    {
+      "key": "sainte-baume",
+      "name": "Virage de la Sainte-Baume",
+      "type": "right leading onto the Mistral Straight",
+      "technique": "Lift to rotate the car, then get on throttle early",
+      "trap": "Ignoring exit speed, which carries down the whole straight"
+    },
+    {
+      "key": "signes",
+      "name": "Courbe de Signes",
+      "type": "very fast right",
+      "technique": "Use a late turn-in and apex; many GT cars take it flat",
+      "trap": "Mistakes are costly at this speed, especially on cold tyres"
+    },
+    {
+      "key": "bendor",
+      "name": "Virage de Bendor",
+      "type": "medium-speed left",
+      "technique": "Trail the brakes deep, take a late apex and use the full exit",
+      "trap": "An early apex limits the exit"
+    },
+    {
+      "key": "lac",
+      "name": "Virage du Lac",
+      "type": "slow left",
+      "technique": "Trail the brakes to a late apex and keep left for the last corner",
+      "trap": "Early throttle"
+    },
+    {
+      "key": "pont",
+      "name": "Virage du Pont",
+      "type": "final right onto the start straight",
+      "technique": "Brake moderately, use the inside kerb and prioritise exit speed",
+      "trap": "Fixating on entry speed; watch track limits on exit"
+    }
+  ],
+  "priorityCorners": [
+    "sainte-baume",
+    "signes",
+    "pont"
+  ]
+}
