@@ -6,7 +6,7 @@ import type { DatagramRange, UdpRecording } from "./udp-feed";
 export const recordingPath = (name: string) => resolve(import.meta.dirname, "../../../../packages/test-fixtures/artifacts/sessions", name);
 
 /** One car's lap data, read straight from the game's bytes so results can be checked without the app's own parser. */
-export interface RawLapData {
+interface RawLapData {
   lastLapS: number;
   currentLapS: number;
   sector1S: number;

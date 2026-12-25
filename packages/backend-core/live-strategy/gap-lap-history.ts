@@ -310,39 +310,45 @@ function classNeighbour(classmates: readonly RaceCar[], player: RaceCar, relatio
   return nearest;
 }
 
+const foundCar = (player: RaceCar, car: RaceCar): CarLookup => ({ status: "ok", car, relation: relationTo(player, car) });
+
+function carInPlace(classmates: readonly RaceCar[], player: RaceCar, place: number): CarLookup {
+  if (place === player.classPosition) return unavailable(place === 1 ? "The player is leading the class." : "That is the player's own position.");
+  const found = classmates.find(({ classPosition }) => classPosition === place);
+  return found ? foundCar(player, found) : unavailable(`No car is in position ${place} in class.`);
+}
+
+/** Null when the words name no place in class. */
+function carByPlace(cars: readonly RaceCar[], player: RaceCar, wanted: string): CarLookup | null {
+  const position = /^(?:p|position) ?(\d+)$|^(\d+)$/.exec(wanted);
+  if (!position && wanted !== "next" && wanted !== "behind" && wanted !== "leader") return null;
+  if (player.classPosition === null) return unavailable("The player's position in class is not known.");
+  const classmates = cars.filter(({ classId }) => classId === player.classId);
+  if (position) return carInPlace(classmates, player, Number(position[1] ?? position[2]));
+  if (wanted === "leader") return carInPlace(classmates, player, 1);
+  const neighbour = classNeighbour(classmates, player, wanted === "next" ? "ahead" : "behind");
+  if (neighbour) return foundCar(player, neighbour);
+  return unavailable(wanted === "next" ? "The player is leading the class." : "No car is behind the player in class.");
+}
+
+function carByName(cars: readonly RaceCar[], player: RaceCar, target: string): CarLookup {
+  const rivals = cars.filter(({ isPlayer }) => !isPlayer);
+  const matches = matchLabels(target, rivals, (entry) => entry.name === null ? [] : [entry.name, describeCar(entry)]);
+  if (matches.length === 1) return foundCar(player, matches[0]!);
+  return matches.length > 1 ? { status: "ambiguous", options: matches.map(describeCar) } : unavailable("No car in the session has that name.");
+}
+
 /** Finds the car a question is about: `next`, `behind`, `leader`, `last-discussed`, a position in class or a driver name. */
 export function resolveCar(field: RaceField, target: string, lastDiscussedCarId: string | null = null): CarLookup {
   const { player, cars } = field;
   if (!player) return unavailable(carsUnavailable(field));
-  const ok = (found: RaceCar): CarLookup => ({ status: "ok", car: found, relation: relationTo(player, found) });
   const wanted = normaliseLabel(target);
-
   if (wanted === "last discussed") {
     if (lastDiscussedCarId === null) return resolveCar(field, "next");
     const discussed = cars.find(({ id }) => id === lastDiscussedCarId);
-    return discussed ? ok(discussed) : unavailable("That car is no longer in the session.");
+    return discussed ? foundCar(player, discussed) : unavailable("That car is no longer in the session.");
   }
-
-  const position = /^(?:p|position) ?(\d+)$|^(\d+)$/.exec(wanted);
-  const isRelative = wanted === "next" || wanted === "behind" || wanted === "leader";
-  if (position || isRelative) {
-    if (player.classPosition === null) return unavailable("The player's position in class is not known.");
-    const classmates = cars.filter(({ classId }) => classId === player.classId);
-    if (wanted === "next" || wanted === "behind") {
-      const neighbour = classNeighbour(classmates, player, wanted === "next" ? "ahead" : "behind");
-      if (neighbour) return ok(neighbour);
-      return unavailable(wanted === "next" ? "The player is leading the class." : "No car is behind the player in class.");
-    }
-    const place = position ? Number(position[1] ?? position[2]) : 1;
-    if (place === player.classPosition) return unavailable(place === 1 ? "The player is leading the class." : "That is the player's own position.");
-    const found = classmates.find(({ classPosition }) => classPosition === place);
-    return found ? ok(found) : unavailable(`No car is in position ${place} in class.`);
-  }
-
-  const rivals = cars.filter(({ isPlayer }) => !isPlayer);
-  const matches = matchLabels(target, rivals, (entry) => entry.name === null ? [] : [entry.name, describeCar(entry)]);
-  if (matches.length === 1) return ok(matches[0]!);
-  return matches.length > 1 ? { status: "ambiguous", options: matches.map(describeCar) } : unavailable("No car in the session has that name.");
+  return carByPlace(cars, player, wanted) ?? carByName(cars, player, target);
 }
 
 interface LapInterval {

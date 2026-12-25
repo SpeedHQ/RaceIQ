@@ -112,5 +112,5 @@ export {
   compareChatAgent,
   driverProfilerAgent,
   raceStrategistAgent as raceStrategistRuntimeAgent,
-  liveRaceEngineerAgent,
+  liveRaceEngineerAgent as liveRaceEngineerRuntimeAgent,
 };

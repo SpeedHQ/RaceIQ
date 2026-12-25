@@ -122,11 +122,11 @@ Unless they start with `packages/`, paths in the last column are under `apps/bac
 | S5 | `answers`: sector losses and order | Invalid and pit laps, causes: `live-strategy/{segment-lap-history,engineer-queries}.test.ts` |
 | S6 | `answers`: unknown corner, duplicate name, one lap | Track without corners: `live-strategy/segment-lap-history.test.ts` |
 | S7 | `answers`: dropping back | Other catch states, overtakes: `live-strategy/{catch-estimate,gap-lap-history}.test.ts` |
-| S8 | `answers`: qualifying, no rival data | Leading, classes, pitting target: `live-strategy/gap-lap-history.test.ts` |
+| S8 | `answers`: qualifying, no rival data | Leading, classes, pitting target, best laps outside a race: `live-strategy/gap-lap-history.test.ts` |
 | S9 | `answers`: long and empty answers | Other providers: `live-engineer/race-engineer-conversation.test.ts`. Hostile name: `packages/assistant/test/live-race-engineer.test.ts`. A scripted model cannot prove a refusal |
 | S10 | `answers` | `live-engineer/race-engineer-conversation.test.ts` |
 | S11 | `voice`; the missing speech model is in `answers` | Callout echo: `live-engineer/race-engineer-conversation.test.ts` |
-| S12 | `answers`: F1 and Forza, limits | iRacing, ACC: `live-strategy/engineer-queries.test.ts`. AC Evo, LMU and AMS2 have no question test |
+| S12 | `answers`: F1 and Forza, limits | Every game: `live-strategy/engineer-session-data-games.test.ts` |
 | S13 | `answers`; joined mid-session in `callouts` | `live-strategy/race-lap-history.test.ts` |
 | S14 | `answers`: unfinished, just started and just ended lap | Unchanged recording, unreadable lap: `session-capture/live-lap-reader.test.ts` |
 | S15 | `answers`: corner, phase and measured range | Patterns, single events, missing slip data: `packages/analysis-core/test/lap-analysis/live-dynamics{,-games}.test.ts` |

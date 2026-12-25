@@ -77,24 +77,31 @@ function sessionTypeOf({ f1, iracing, lmu, acc, ams2 }: TelemetryPacket): string
   return type && type !== "unknown" ? type : null;
 }
 
+type GameData<Key extends keyof TelemetryPacket> = NonNullable<TelemetryPacket[Key]>;
+
+function f1Flags({ flagStatus, safetyCarStatus }: GameData<"f1">): string[] | null {
+  if (flagStatus === undefined && safetyCarStatus === undefined) return null;
+  const safetyCar = F1_SAFETY_CAR[safetyCarStatus ?? 0];
+  const flag = flagStatus && flagStatus !== "none" && flagStatus !== "invalid" ? [flagStatus] : [];
+  return safetyCar ? [...flag, safetyCar] : flag;
+}
+
+function iracingFlags({ sessionFlags }: GameData<"iracing">): string[] | null {
+  if (sessionFlags === undefined) return null;
+  return Object.entries(IRSDK_FLAGS).filter(([, bit]) => (sessionFlags & bit) !== 0).map(([name]) => name.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`));
+}
+
+function lmuFlags({ yellowFlagState, underYellow, primaryFlag }: GameData<"lmu">): string[] | null {
+  if (yellowFlagState === undefined && underYellow === undefined && primaryFlag === undefined) return null;
+  const flags = isCautionStatus("race.yellow-flag-state", yellowFlagState) ? ["full course yellow"] : underYellow ? ["yellow"] : [];
+  return primaryFlag === LMU_BLUE_FLAG ? [...flags, "blue"] : flags;
+}
+
 /** Null when the game does not report flags. */
 function flagsOf({ f1, iracing, lmu, acc }: TelemetryPacket): string[] | null {
-  if (f1) {
-    if (f1.flagStatus === undefined && f1.safetyCarStatus === undefined) return null;
-    const safetyCar = F1_SAFETY_CAR[f1.safetyCarStatus ?? 0];
-    const flag = f1.flagStatus && f1.flagStatus !== "none" && f1.flagStatus !== "invalid" ? [f1.flagStatus] : [];
-    return safetyCar ? [...flag, safetyCar] : flag;
-  }
-  if (iracing) {
-    const { sessionFlags } = iracing;
-    if (sessionFlags === undefined) return null;
-    return Object.entries(IRSDK_FLAGS).filter(([, bit]) => (sessionFlags & bit) !== 0).map(([name]) => name.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`));
-  }
-  if (lmu) {
-    if (lmu.yellowFlagState === undefined && lmu.underYellow === undefined && lmu.primaryFlag === undefined) return null;
-    const flags = isCautionStatus("race.yellow-flag-state", lmu.yellowFlagState) ? ["full course yellow"] : lmu.underYellow ? ["yellow"] : [];
-    return lmu.primaryFlag === LMU_BLUE_FLAG ? [...flags, "blue"] : flags;
-  }
+  if (f1) return f1Flags(f1);
+  if (iracing) return iracingFlags(iracing);
+  if (lmu) return lmuFlags(lmu);
   if (acc?.flagStatus === undefined) return null;
   return acc.flagStatus === "none" || acc.flagStatus === "unknown" ? [] : [acc.flagStatus];
 }
@@ -199,26 +206,38 @@ function markerDeltas(live: LiveEngineerSession, { segment }: LapSection, refere
   };
 }
 
+function referenceLap(
+  live: LiveEngineerSession,
+  kind: EngineerToolArgs["get_section_time"]["reference"],
+  allTimeBest: EngineerQueryContext["allTimeBest"],
+): { status: "ok"; reference: ReferenceLap | null } | { status: "unavailable"; reason: string } {
+  if (kind !== "all-time-best") return { status: "ok", reference: sessionBestReference(live) };
+  if (allTimeBest?.sessionKey !== sessionKeyOf(live)) return unavailable("The all-time best lap is still loading.");
+  if (!allTimeBest.lap) return unavailable("No all-time best lap is stored for this car and track.");
+  return { status: "ok", reference: allTimeReference(live, allTimeBest.lap) };
+}
+
+function lapFraction({ lapDistanceM, history }: LiveEngineerSession): number | null {
+  const trackLengthM = history.reference.getTrackLength();
+  return lapDistanceM === null || trackLengthM <= 0 ? null : lapDistanceM / trackLengthM;
+}
+
 function sectionTimes(
   { live, packet }: LiveView,
   { section: wanted, reference: kind }: EngineerToolArgs["get_section_time"],
   { allTimeBest }: EngineerQueryContext,
 ): EngineerToolResult<EngineerSectionTime[]> {
-  const { sections, reference: track } = live.history;
+  const { sections } = live.history;
   let losses: SectionLoss[] | null = null;
   let section: LapSection | null = null;
   if (wanted?.trim()) {
-    const trackLengthM = track.getTrackLength();
-    const found = sections.lookup(wanted, live.lapDistanceM === null || trackLengthM <= 0 ? null : live.lapDistanceM / trackLengthM);
+    const found = sections.lookup(wanted, lapFraction(live));
     if (found.status !== "ok") return found;
     section = found.section;
   }
-  let reference = sessionBestReference(live);
-  if (kind === "all-time-best") {
-    if (allTimeBest?.sessionKey !== sessionKeyOf(live)) return unavailable("The all-time best lap is still loading.");
-    if (!allTimeBest.lap) return unavailable("No all-time best lap is stored for this car and track.");
-    reference = allTimeReference(live, allTimeBest.lap);
-  }
+  const compared = referenceLap(live, kind, allTimeBest);
+  if (compared.status !== "ok") return compared;
+  const { reference } = compared;
   if (sections.laps.length < 2 || !reference) return unavailable("Fewer than two valid laps have section times.");
   if (section) {
     const loss = sections.lossIn(section, reference.times);

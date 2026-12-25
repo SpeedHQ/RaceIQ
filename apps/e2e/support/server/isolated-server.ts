@@ -14,7 +14,7 @@ export interface IsolatedServer {
   stop: () => Promise<void>;
 }
 
-export interface IsolatedServerOptions {
+interface IsolatedServerOptions {
   name: string;
   port: number;
   udpPort: number;

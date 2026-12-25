@@ -83,39 +83,44 @@ interface LapPositions {
   driven: boolean;
 }
 
-function lapPositions(lap: EngineerLap): LapPositions {
-  const { packets, gameId, trackId } = lap;
-  const mappedLengthM = trackId ? getTrackLengthMeters(gameId, trackId, getSharedTrackName(trackId, gameId)) : null;
+/** Lap fraction from driven distance; every frame is null when the distance cannot be tied to the start line. */
+function drivenFractions(packets: readonly TelemetryPacket[], lapLengthM: number | null): (number | null)[] {
   const first = packets[0]!;
-  const driven = gameId === "fm-2023" || gameId === "acc" || gameId === "gt7";
-  const joinedLate = driven && first.CurrentLap > LAP_START_MAX_CLOCK_S;
-  let trackLengthM = mappedLengthM;
+  if (!lapLengthM || first.CurrentLap > LAP_START_MAX_CLOCK_S) return packets.map(() => null);
   let drivenM = 0;
   let previousDistanceM = first.DistanceTraveled;
-  const fractions = packets.map((packet) => {
-    let fraction: number;
-    if (driven) {
-      if (joinedLate || !mappedLengthM) return null;
-      const stepM = packet.DistanceTraveled - previousDistanceM;
-      previousDistanceM = packet.DistanceTraveled;
-      if (Math.abs(stepM) <= MAX_FRAME_DISTANCE_M) drivenM += stepM;
-      fraction = drivenM / mappedLengthM;
-    } else if (gameId === "f1-2025") {
-      const lengthM = packet.f1?.trackLength;
-      if (!lengthM) return null;
-      trackLengthM = lengthM;
-      fraction = packet.DistanceTraveled / lengthM;
-    } else {
-      const reported = reportedLapPosition(packet, mappedLengthM ?? 0);
-      if (!reported) return null;
-      trackLengthM = reported.trackLengthM;
-      fraction = reported.positionM / reported.trackLengthM;
-    }
-    if (!Number.isFinite(fraction)) return null;
-    if (driven) return Math.min(1, Math.max(0, fraction));
-    return fraction < 0 ? fraction + 1 : fraction > 1 ? fraction - 1 : fraction;
+  return packets.map(({ DistanceTraveled }) => {
+    const stepM = DistanceTraveled - previousDistanceM;
+    previousDistanceM = DistanceTraveled;
+    if (Math.abs(stepM) <= MAX_FRAME_DISTANCE_M) drivenM += stepM;
+    const fraction = drivenM / lapLengthM;
+    return Number.isFinite(fraction) ? Math.min(1, Math.max(0, fraction)) : null;
   });
-  return { fractions, trackLengthM, driven };
+}
+
+function f1LapPosition({ f1, DistanceTraveled }: TelemetryPacket): { positionM: number; trackLengthM: number } | null {
+  return f1?.trackLength ? { positionM: DistanceTraveled, trackLengthM: f1.trackLength } : null;
+}
+
+function wrapFraction(fraction: number): number {
+  if (fraction < 0) return fraction + 1;
+  return fraction > 1 ? fraction - 1 : fraction;
+}
+
+function lapPositions({ packets, gameId, trackId }: EngineerLap): LapPositions {
+  const mappedLengthM = trackId ? getTrackLengthMeters(gameId, trackId, getSharedTrackName(trackId, gameId)) : null;
+  if (gameId === "fm-2023" || gameId === "acc" || gameId === "gt7") {
+    return { fractions: drivenFractions(packets, mappedLengthM), trackLengthM: mappedLengthM, driven: true };
+  }
+  let trackLengthM = mappedLengthM;
+  const fractions = packets.map((packet) => {
+    const reported = gameId === "f1-2025" ? f1LapPosition(packet) : reportedLapPosition(packet, mappedLengthM ?? 0);
+    if (!reported) return null;
+    trackLengthM = reported.trackLengthM;
+    const fraction = reported.positionM / reported.trackLengthM;
+    return Number.isFinite(fraction) ? wrapFraction(fraction) : null;
+  });
+  return { fractions, trackLengthM, driven: false };
 }
 
 function lapCoverage(fractions: readonly (number | null)[]): number | null {
@@ -140,47 +145,72 @@ interface FractionRange { start: number; end: number }
 const inRange = ({ start, end }: FractionRange, fraction: number) =>
   start <= end ? fraction >= start && (fraction < end || (end >= 1 && fraction <= 1)) : fraction >= start || fraction < end;
 
-function selectSection(lap: EngineerLap, section: string, segments: readonly NamedSegment[], fractions: readonly (number | null)[]):
-  { ranges: FractionRange[] } | { options: string[] } | Unavailable {
-  const query = normalise(section);
-  const sector = /^(?:sector|s) ?([123])$/.exec(query);
-  if (sector) {
-    const slug = lap.trackId ? getSharedTrackName(lap.trackId, lap.gameId) : undefined;
-    const sectors = slug ? loadTrackSectorsFor(slug, lap.gameId) : undefined;
-    if (!sectors) return unavailable("Sector positions are not available for this track");
-    const bounds = [0, sectors.s1End, sectors.s2End, 1];
-    const index = Number(sector[1]);
-    return { ranges: [{ start: bounds[index - 1]!, end: bounds[index]! }] };
-  }
+type SectionSelection = { ranges: FractionRange[] } | { options: string[] } | Unavailable;
+
+function selectSector({ trackId, gameId }: EngineerLap, sector: number): SectionSelection {
+  const slug = trackId ? getSharedTrackName(trackId, gameId) : undefined;
+  const sectors = slug ? loadTrackSectorsFor(slug, gameId) : undefined;
+  if (!sectors) return unavailable("Sector positions are not available for this track");
+  const bounds = [0, sectors.s1End, sectors.s2End, 1];
+  return { ranges: [{ start: bounds[sector - 1]!, end: bounds[sector]! }] };
+}
+
+interface SectionEntry {
+  segment: NamedSegment;
+  /** Turn numbers; empty for a straight. */
+  numbers: number[];
+  label: string;
+  names: string[];
+}
+
+const isCornerEntry = ({ segment }: SectionEntry) => segment.type === "corner";
+const rangeOf = ({ segment }: SectionEntry): FractionRange => ({ start: segment.startFrac, end: segment.endFrac });
+
+function sectionEntries(segments: readonly NamedSegment[]): SectionEntry[] {
   const numbered = segments.some((segment) => segment.number !== undefined);
   let corner = 0;
-  const entries = segments.map((segment) => {
-    const isCorner = segment.type === "corner";
-    if (isCorner) corner++;
-    const numbers = isCorner ? numbered ? turnNumbers(segment) : [corner] : [];
-    const named = /^(?:T\??|)$/.test(segment.name.trim()) ? "" : segment.name;
-    const label = isCorner ? cornerPromptLabel(named, numbers) : segment.name;
-    return { segment, numbers, label, names: [normalise(segment.name), normalise(label), normalise(segment.group ?? "")].filter(Boolean) };
+  const entryOf = (segment: NamedSegment, numbers: number[], label: string): SectionEntry => ({
+    segment, numbers, label, names: [normalise(segment.name), normalise(label), normalise(segment.group ?? "")].filter(Boolean),
   });
-  if (entries.length === 0) return unavailable("No section positions are available for this track");
-  if (query === "last corner") {
-    const current = fractions.findLast((fraction) => fraction !== null);
-    const corners = entries.filter(({ segment }) => segment.type === "corner");
-    if (current == null || corners.length === 0) return unavailable("The last corner is not known");
-    const since = ({ segment }: (typeof entries)[number]) =>
-      inRange({ start: segment.startFrac, end: segment.endFrac }, current) ? 0 : (current - segment.endFrac + 1) % 1;
-    const last = corners.reduce((best, entry) => since(entry) < since(best) ? entry : best);
-    return { ranges: [{ start: last.segment.startFrac, end: last.segment.endFrac }] };
-  }
+  return segments.map((segment) => {
+    if (segment.type !== "corner") return entryOf(segment, [], segment.name);
+    corner++;
+    const numbers = numbered ? turnNumbers(segment) : [corner];
+    const named = /^(?:T\??|)$/.test(segment.name.trim()) ? "" : segment.name;
+    return entryOf(segment, numbers, cornerPromptLabel(named, numbers));
+  });
+}
+
+function selectLastCorner(entries: readonly SectionEntry[], fractions: readonly (number | null)[]): SectionSelection {
+  const current = fractions.findLast((fraction) => fraction !== null);
+  const corners = entries.filter(isCornerEntry);
+  if (current == null || corners.length === 0) return unavailable("The last corner is not known");
+  const since = (entry: SectionEntry) => inRange(rangeOf(entry), current) ? 0 : (current - entry.segment.endFrac + 1) % 1;
+  return { ranges: [rangeOf(corners.reduce((best, entry) => since(entry) < since(best) ? entry : best))] };
+}
+
+/** Exact names first, then a turn number, or part of a name when no turn number was asked for. */
+function matchEntries(entries: readonly SectionEntry[], query: string): SectionEntry[] {
+  const exact = entries.filter(({ names }) => names.includes(query));
+  if (exact.length > 0) return exact;
   const turn = /^(?:turn |corner |t ?)?(\d+)$/.exec(query);
-  let matches = entries.filter(({ names }) => names.includes(query));
-  if (matches.length === 0 && turn) matches = entries.filter(({ numbers }) => numbers.includes(Number(turn[1])));
-  if (matches.length === 0 && !turn && query.length >= 3) matches = entries.filter(({ names }) => names.some((name) => name.includes(query)));
+  if (turn) return entries.filter(({ numbers }) => numbers.includes(Number(turn[1])));
+  return query.length >= 3 ? entries.filter(({ names }) => names.some((name) => name.includes(query))) : [];
+}
+
+function selectSection(lap: EngineerLap, section: string, segments: readonly NamedSegment[], fractions: readonly (number | null)[]): SectionSelection {
+  const query = normalise(section);
+  const sector = /^(?:sector|s) ?([123])$/.exec(query);
+  if (sector) return selectSector(lap, Number(sector[1]));
+  const entries = sectionEntries(segments);
+  if (entries.length === 0) return unavailable("No section positions are available for this track");
+  if (query === "last corner") return selectLastCorner(entries, fractions);
+  const matches = matchEntries(entries, query);
   const group = matches[0]?.segment.group;
   if (matches.length === 1 || (group !== undefined && matches.every(({ segment }) => segment.group === group))) {
-    return { ranges: matches.map(({ segment }) => ({ start: segment.startFrac, end: segment.endFrac })) };
+    return { ranges: matches.map(rangeOf) };
   }
-  const labels = (matches.length > 0 ? matches : entries.filter(({ segment }) => segment.type === "corner")).map(({ label }) => label);
+  const labels = (matches.length > 0 ? matches : entries.filter(isCornerEntry)).map(({ label }) => label);
   return { options: [...new Set(labels)].slice(0, MAX_OPTIONS) };
 }
 
@@ -267,46 +297,60 @@ function traceChannel(
   };
 }
 
+type Ambiguous = { status: "ambiguous"; options: string[] };
+
+function matchChannels(names: readonly string[], gameId: GameId): { variables: TelemetryVariableDefinition[]; missing: string[] } | Ambiguous {
+  const variables = new Map<string, TelemetryVariableDefinition>();
+  const missing: string[] = [];
+  for (const name of names) {
+    const match = matchChannel(name, gameId);
+    if ("options" in match) return { status: "ambiguous", options: match.options };
+    if ("missing" in match) missing.push(match.missing);
+    else variables.set(match.variable.id, match.variable);
+  }
+  return { variables: [...variables.values()], missing };
+}
+
+/** Indexes of the frames in the section, or of the whole lap when none is asked for. */
+async function selectFrames(lap: EngineerLap, section: string | undefined, fractions: readonly (number | null)[]): Promise<{ frames: number[] } | Ambiguous | Unavailable> {
+  const all = lap.packets.map((_, index) => index);
+  if (!section?.trim()) return { frames: all };
+  const selected = selectSection(lap, section, await resolveLapSegments(lap.trackId, lap.gameId), fractions);
+  if ("status" in selected) return selected;
+  if ("options" in selected) return { status: "ambiguous", options: selected.options };
+  if (fractions.every((fraction) => fraction === null)) return unavailable("Track position is not available for this lap");
+  const frames = all.filter((frame) => {
+    const fraction = fractions[frame];
+    return fraction != null && selected.ranges.some((range) => inRange(range, fraction));
+  });
+  return frames.length > 0 ? { frames } : unavailable(`Lap ${lap.lap} has no recording of that section yet`);
+}
+
+const elementsOf = ({ shape, ordering }: TelemetryVariableDefinition): (number | null)[] =>
+  shape === "scalar" ? [null] : ordering!.map((_, index) => index);
+
 async function traceLap(query: EngineerTraceQuery): Promise<EngineerToolResult<EngineerLapTrace>> {
   if (query.channels.length === 0 || query.channels.length > ENGINEER_TRACE_MAX_CHANNELS) {
     return unavailable(`Ask for 1 to ${ENGINEER_TRACE_MAX_CHANNELS} channels`);
   }
   const lap = await loadLap(query.source);
   if ("status" in lap) return lap;
-  const limitations: string[] = [];
-  const variables = new Map<string, TelemetryVariableDefinition>();
-  for (const name of query.channels) {
-    const match = matchChannel(name, lap.gameId);
-    if ("options" in match) return { status: "ambiguous", options: match.options };
-    if ("missing" in match) limitations.push(match.missing);
-    else variables.set(match.variable.id, match.variable);
-  }
-  if (variables.size === 0) return unavailable(limitations.join(". "));
+  const matched = matchChannels(query.channels, lap.gameId);
+  if ("status" in matched) return matched;
+  const { variables, missing: limitations } = matched;
+  if (variables.length === 0) return unavailable(limitations.join(". "));
 
   const { fractions, trackLengthM, driven } = lapPositions(lap);
-  let frames = lap.packets.map((_, index) => index);
-  if (query.section?.trim()) {
-    const selected = selectSection(lap, query.section, await resolveLapSegments(lap.trackId, lap.gameId), fractions);
-    if ("status" in selected) return selected;
-    if ("options" in selected) return { status: "ambiguous", options: selected.options };
-    if (fractions.every((fraction) => fraction === null)) return unavailable("Track position is not available for this lap");
-    frames = frames.filter((frame) => {
-      const fraction = fractions[frame];
-      return fraction != null && selected.ranges.some((range) => inRange(range, fraction));
-    });
-    if (frames.length === 0) return unavailable(`Lap ${lap.lap} has no recording of that section yet`);
-  }
+  const selected = await selectFrames(lap, query.section, fractions);
+  if ("status" in selected) return selected;
 
-  const semanticIds = [...variables.keys()];
-  const replay = await lap.resolve(semanticIds);
+  const replay = await lap.resolve(variables.map(({ id }) => id));
   if (!replay) return unavailable("The lap recording cannot be read");
   const clock = lapClockSeconds(lap.packets);
   const distanceAt = (frame: number) => fractions[frame] == null || trackLengthM === null ? null : fractions[frame]! * trackLengthM;
   const channels: EngineerTraceChannel[] = [];
-  for (const [slot, id] of semanticIds.entries()) {
-    const variable = variables.get(id)!;
-    const elements = variable.shape === "scalar" ? [null] : variable.ordering!.map((_, index) => index);
-    const traced = elements.map((element) => traceChannel(variable, element, slot, replay, frames, clock, distanceAt)).filter((channel) => channel !== null);
+  for (const [slot, variable] of variables.entries()) {
+    const traced = elementsOf(variable).map((element) => traceChannel(variable, element, slot, replay, selected.frames, clock, distanceAt)).filter((channel) => channel !== null);
     if (traced.length === 0) limitations.push(`${variable.label} was not recorded in this lap`);
     channels.push(...traced);
   }

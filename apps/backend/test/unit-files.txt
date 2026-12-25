@@ -26,6 +26,7 @@ apps/backend/test/ai/providers/anthropic-provider.test.ts
 apps/backend/test/ai/providers/chatgpt-chat-pricing.test.ts
 apps/backend/test/ai/providers/chatgpt-subscription-adapter.test.ts
 apps/backend/test/ai/providers/deepseek-provider.test.ts
+apps/backend/test/ai/providers/engineer-request-signal.test.ts
 apps/backend/test/ai/providers/google-provider-options.test.ts
 apps/backend/test/ai/providers/lm-studio-context.test.ts
 apps/backend/test/ai/providers/lm-studio-e2e.test.ts

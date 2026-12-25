@@ -1,7 +1,8 @@
 import { open } from "node:fs/promises";
 import { Data, Effect } from "effect";
-import { iterateSessionCaptureRecords, PARSER_BOOTSTRAP_VERSION } from "@raceiq/capture-formats/session/framing";
+import { iterateSessionCaptureRecords, PARSER_BOOTSTRAP_VERSION, type SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
+import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LiveLapSnapshot } from "../telemetry/pipeline-ports";
 import { parseReplayFrame, trimRunningStartPackets } from "../db/telemetry-replay-storage";
@@ -41,47 +42,72 @@ const readBytes = (path: string, length: number) => Effect.acquireUseRelease(
   (file) => Effect.promise(() => file.close().catch(() => {})),
 );
 
-function decode(snapshot: LiveLapSnapshot, capture: Buffer): { packets: TelemetryPacket[]; frameCount: number } {
-  const game = getServerGame(snapshot.gameId);
-  const limit = snapshot.ownedFrameCount ?? Number.POSITIVE_INFINITY;
+type ServerGame = ReturnType<typeof getServerGame>;
+type FrameRecord = Extract<SessionCaptureRecord, { kind: "frame" }>;
+type BootstrapRecord = Extract<SessionCaptureRecord, { kind: "parser-bootstrap" }>;
+
+interface SegmentParser {
+  state: unknown;
+  initialized: boolean;
+  inContext: boolean;
+}
+
+const startSegment = (game: ServerGame): SegmentParser => ({
+  state: game.createParserState?.() ?? null,
+  initialized: game.parserStateIsFrameLocal === true,
+  inContext: false,
+});
+
+function restoreCheckpoint(game: ServerGame, gameId: GameId, state: unknown, { gameId: recordedGameId, formatVersion, payload }: BootstrapRecord): SegmentParser {
+  if (recordedGameId !== gameId || formatVersion !== PARSER_BOOTSTRAP_VERSION || !game.restoreParserCheckpoint) {
+    throw new Error(`Parser checkpoint restore unavailable for ${gameId}`);
+  }
+  const restored = game.restoreParserCheckpoint(state, payload);
+  if (restored === null && !game.parserStateIsFrameLocal) throw new Error(`Invalid parser checkpoint for ${gameId}`);
+  return { state: restored, initialized: true, inContext: false };
+}
+
+function parserAfter(record: Exclude<SessionCaptureRecord, FrameRecord>, parser: SegmentParser, game: ServerGame, gameId: GameId): SegmentParser {
+  switch (record.kind) {
+    case "segment-boundary": return startSegment(game);
+    case "parser-bootstrap": return restoreCheckpoint(game, gameId, parser.state, record);
+    case "segment-context": return { ...parser, inContext: true };
+    case "segment-context-end": return { ...parser, inContext: false };
+    default: return parser;
+  }
+}
+
+/** Feeds a frame recorded before the lap to the parser, which only keeps the state it leaves behind. */
+function primeParser({ frame, frameTimeMs }: FrameRecord, { state, inContext }: SegmentParser, game: ServerGame): void {
+  if (state === null) return;
+  if (inContext) {
+    parseReplayFrame(frame, game, state, frameTimeMs);
+    return;
+  }
+  try { game.primeParserState(frame, state); } catch { /* A malformed frame must not hide the lap. */ }
+}
+
+function decode({ gameId, ownedByteOffset, ownedFrameCount }: LiveLapSnapshot, capture: Buffer): { packets: TelemetryPacket[]; frameCount: number } {
+  const game = getServerGame(gameId);
+  const limit = ownedFrameCount ?? Number.POSITIVE_INFINITY;
   const packets: TelemetryPacket[] = [];
-  let state: unknown = game.createParserState?.() ?? null;
-  let initialized = game.parserStateIsFrameLocal === true;
-  let inContext = false;
+  let parser = startSegment(game);
   let frameCount = 0;
   for (const record of iterateSessionCaptureRecords(capture, undefined, { strict: false })) {
-    if (record.kind === "segment-boundary") {
-      state = game.createParserState?.() ?? null;
-      initialized = game.parserStateIsFrameLocal === true;
-      inContext = false;
-    } else if (record.kind === "parser-bootstrap") {
-      if (record.gameId !== snapshot.gameId || record.formatVersion !== PARSER_BOOTSTRAP_VERSION || !game.restoreParserCheckpoint) {
-        throw new Error(`Parser checkpoint restore unavailable for ${snapshot.gameId}`);
-      }
-      state = game.restoreParserCheckpoint(state, record.payload);
-      if (state === null && !game.parserStateIsFrameLocal) throw new Error(`Invalid parser checkpoint for ${snapshot.gameId}`);
-      initialized = true;
-      inContext = false;
-    } else if (record.kind === "segment-context") {
-      inContext = true;
-    } else if (record.kind === "segment-context-end") {
-      inContext = false;
-    } else if (record.kind === "frame") {
-      if (record.offset < snapshot.ownedByteOffset) {
-        if (state === null) continue;
-        if (inContext) parseReplayFrame(record.frame, game, state, record.frameTimeMs);
-        else {
-          try { game.primeParserState(record.frame, state); } catch { /* A malformed frame must not hide the lap. */ }
-        }
-        continue;
-      }
-      // Without the state the live parser had here, values such as names and session data would be wrong.
-      if (!initialized) throw new LiveLapUnavailable({ reason: "This lap recording has no parser starting state" });
-      if (frameCount >= limit) break;
-      const packet = parseReplayFrame(record.frame, game, state, record.frameTimeMs);
-      frameCount++;
-      if (packet) packets.push(packet);
+    if (record.kind !== "frame") {
+      parser = parserAfter(record, parser, game, gameId);
+      continue;
     }
+    if (record.offset < ownedByteOffset) {
+      primeParser(record, parser, game);
+      continue;
+    }
+    // Without the state the live parser had here, values such as names and session data would be wrong.
+    if (!parser.initialized) throw new LiveLapUnavailable({ reason: "This lap recording has no parser starting state" });
+    if (frameCount >= limit) break;
+    const packet = parseReplayFrame(record.frame, game, parser.state, record.frameTimeMs);
+    frameCount++;
+    if (packet) packets.push(packet);
   }
   trimRunningStartPackets(packets, game);
   return { packets, frameCount };

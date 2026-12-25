@@ -46,7 +46,7 @@ export type SynthesizedSpeech =
   | { status: "busy" }
   | { status: "unavailable" };
 
-export interface RaceEngineerConversationDeps {
+interface RaceEngineerConversationDeps {
   port: EngineerQueryPort;
   answer(request: EngineerAnswerRequest): AsyncIterable<EngineerAnswerEvent>;
   /** Provider and model that would answer now. */
@@ -226,7 +226,9 @@ export class RaceEngineerConversation {
 
   /** Audio of the line being played; every other ID is unknown or expired. */
   openSpeech(speechId: string): ReadableStream<Uint8Array> | null {
-    return this.playing?.speechId === speechId ? this.playing.line.audio?.stream() ?? null : null;
+    if (this.playing?.speechId !== speechId) return null;
+    const audio: SpeechBuffer | null = this.playing.line.audio;
+    return audio && audio.stream();
   }
 
   // Question
@@ -254,6 +256,10 @@ export class RaceEngineerConversation {
 
   private async streamAnswer(question: Question, brief: EngineerBrief, signal: AbortSignal): Promise<EngineerAnswerFailure | null> {
     const enough = new AbortController();
+    // Not AbortSignal.any(): Bun can collect a derived signal before it fires.
+    const stop = () => enough.abort(signal.reason);
+    signal.addEventListener("abort", stop, { once: true });
+    if (signal.aborted) stop();
     let sentences = new AnswerSentences();
     try {
       const events = this.deps.answer({
@@ -264,7 +270,7 @@ export class RaceEngineerConversation {
         exchanges: this.memory.exchanges,
         lastDiscussedCarId: this.memory.lastDiscussedCarId,
         language: this.answerLocale(),
-        signal: AbortSignal.any([signal, enough.signal]),
+        signal: enough.signal,
       });
       for await (const event of events) {
         if (signal.aborted || !this.isOpen(question)) return null;
@@ -286,6 +292,8 @@ export class RaceEngineerConversation {
     } catch (error) {
       if (signal.aborted || !this.isOpen(question)) return null;
       return engineerAnswerFailure(error);
+    } finally {
+      signal.removeEventListener("abort", stop);
     }
   }
 

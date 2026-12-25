@@ -8,7 +8,7 @@ import { liveRaceEngineerPrepareStep } from "@raceiq/assistant/mastra/agents/liv
 import { ENGINEER_TURN_KEY, type EngineerTurn } from "@raceiq/assistant/mastra/tools/race-engineer-live";
 import { loadSettings, type AppSettings } from "@raceiq/runtime-config/settings";
 import type { EngineerAskError } from "@raceiq/shared/racing/live/engineer-questions";
-import { liveRaceEngineerAgent } from "../ai/agents";
+import { liveRaceEngineerRuntimeAgent } from "../ai/agents";
 
 export interface EngineerExchange {
   question: string;
@@ -53,7 +53,7 @@ export async function* answerWithModel(request: EngineerAnswerRequest, settings:
   });
   signal.throwIfAborted();
   const requestContext = new RequestContext();
-  createModelContext(ai, requestContext);
+  createModelContext(ai, requestContext, signal);
   requestContext.set(ENGINEER_TURN_KEY, turn satisfies EngineerTurn);
   const { reasons, modelSettings, providerOptions } = buildEngineerStreamOptions(ai.provider, ai.model);
   const messages = [
@@ -63,7 +63,7 @@ export async function* answerWithModel(request: EngineerAnswerRequest, settings:
     ]),
     { role: "user" as const, content: text },
   ];
-  const output = await liveRaceEngineerAgent.stream(messages, {
+  const output = await liveRaceEngineerRuntimeAgent.stream(messages, {
     requestContext,
     abortSignal: signal,
     modelSettings,

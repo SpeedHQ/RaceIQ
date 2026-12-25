@@ -108,7 +108,7 @@ test("lap history lists the saved laps and the unfinished one", async () => {
   expect(result.data.rows.map(({ lap, lapId, timeS }) => [lap, lapId, timeS])).toEqual([
     ...saved.map(({ lapNumber, id, lapTime }) => [lapNumber, id, lapTime]), [packet.LapNumber, null, packet.CurrentLap],
   ]);
-  expect(result.data.rows.at(-1)!.finished).toBe(false);
+  expect(result.data.rows.at(-1)!.stillDriving).toBe(true);
   expect((await port.query("get_session_history", { kind: "laps", target: "leader" }, DISCUSSED)).status).toBe("unavailable");
 });
 

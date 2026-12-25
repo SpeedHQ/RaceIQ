@@ -106,6 +106,7 @@ test("S3 a second question replaces the first", async () => {
   await panel.type("First question");
   await expect.poll(() => app.model.calls.length).toBe(before + 1);
   await panel.type("Second question");
+  await expect.poll(() => app.model.calls[before]!.cancelledAt).not.toBeNull();
   await expect(panel.answer).toHaveText("Second answer.");
   await expect(panel.status).toHaveText("Answered");
   expect(conversations(panel.frames).some(({ answer }) => answer.includes("First answer"))).toBe(false);

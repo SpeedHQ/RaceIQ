@@ -20,36 +20,17 @@ function isRadioFamilyEnabled(
   return line.gameId ? radioCalloutsForGame(settings, line.gameId)[callout] : isRadioEnabledForAnyGame(settings, callout);
 }
 
-export function RadioPlaybackController() {
+function useEngineerAnswers(): void {
   const { displaySettings } = useSettings();
-  const { tts, questions } = useLiveEngineerHost();
-  const sessionRef = useRef<LiveTtsPlaybackSession | null>(null);
-  const line = useLiveEngineerStore((state) => state.voiceCurrent);
-  const queuedNext = useLiveEngineerStore((state) => state.voiceQueue.length > 0);
-  const testLineRequest = useLiveEngineerStore((state) => state.testLineRequest);
-  const greetingRequest = useLiveEngineerStore((state) => state.greetingRequest);
-  const enabled = isRadioFamilyEnabled(line, displaySettings);
+  const { questions } = useLiveEngineerHost();
   const answersEnabled = isRadioEnabledForAnyGame(displaySettings, "raceEngineer");
   const [answers] = useState(() => new EngineerSpeechSink({
     openStream: questions.openSpeech,
     createPlayer: () => new RadioSpeechPlayer(),
     report: (status) => useLiveEngineerStore.getState().enqueueControl(status),
   }));
-  const sessionFor = () => sessionRef.current ?? (sessionRef.current = new LiveTtsPlaybackSession(
-    new LiveTtsAudioPlayer(),
-    {
-      enqueueControl: useLiveEngineerStore.getState().enqueueControl,
-      finishVoiceLine: useLiveEngineerStore.getState().finishVoiceLine,
-      setPlayback: useLiveEngineerStore.getState().setPlayback,
-      setTestLine: useLiveEngineerStore.getState().setTestLine,
-    },
-    (text, signal) => tts.synthesize(text, signal),
-  ));
 
-  useEffect(() => {
-    sessionRef.current?.setVolume(displaySettings.radioVolume);
-    answers.setVolume(displaySettings.radioVolume);
-  }, [answers, displaySettings.radioVolume]);
+  useEffect(() => answers.setVolume(displaySettings.radioVolume), [answers, displaySettings.radioVolume]);
 
   useEffect(() => answers.setEnabled(answersEnabled), [answers, answersEnabled]);
 
@@ -63,6 +44,33 @@ export function RadioPlaybackController() {
       answers.dispose();
     };
   }, [answers]);
+}
+
+export function RadioPlaybackController() {
+  const { displaySettings } = useSettings();
+  const { tts } = useLiveEngineerHost();
+  const sessionRef = useRef<LiveTtsPlaybackSession | null>(null);
+  const line = useLiveEngineerStore((state) => state.voiceCurrent);
+  const queuedNext = useLiveEngineerStore((state) => state.voiceQueue.length > 0);
+  const testLineRequest = useLiveEngineerStore((state) => state.testLineRequest);
+  const greetingRequest = useLiveEngineerStore((state) => state.greetingRequest);
+  const enabled = isRadioFamilyEnabled(line, displaySettings);
+  const sessionFor = () => sessionRef.current ?? (sessionRef.current = new LiveTtsPlaybackSession(
+    new LiveTtsAudioPlayer(),
+    {
+      enqueueControl: useLiveEngineerStore.getState().enqueueControl,
+      finishVoiceLine: useLiveEngineerStore.getState().finishVoiceLine,
+      setPlayback: useLiveEngineerStore.getState().setPlayback,
+      setTestLine: useLiveEngineerStore.getState().setTestLine,
+    },
+    (text, signal) => tts.synthesize(text, signal),
+  ));
+
+  useEffect(() => {
+    sessionRef.current?.setVolume(displaySettings.radioVolume);
+  }, [displaySettings.radioVolume]);
+
+  useEngineerAnswers();
 
   useEffect(() => {
     if (!line) return;

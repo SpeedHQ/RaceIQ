@@ -7,7 +7,7 @@ import { isReservedTalkKey, talkKeyFromEvent } from "../radio/talk-key";
 const MODIFIER_KEYS = new Set(["Control", "Alt", "Shift", "Meta"]);
 const CHIP = "rounded border border-app-border bg-app-surface-alt px-1.5 py-0.5 font-mono text-xs text-app-text";
 
-export type TalkKeyAttempt = { key: string } | { problem: ZeroArgMessageKey } | null;
+type TalkKeyAttempt = { key: string } | { problem: ZeroArgMessageKey } | null;
 
 /** Null while only a modifier is down. */
 export function readTalkKey(event: Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey">, hideHotkey: string | undefined): TalkKeyAttempt {

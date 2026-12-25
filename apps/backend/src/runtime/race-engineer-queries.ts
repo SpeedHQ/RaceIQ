@@ -107,11 +107,11 @@ async function carDynamics(info: EngineerLapInfo, { laps: wanted, section }: Eng
 async function lapRows(info: EngineerLapInfo, args: EngineerToolArgs["get_session_history"]): Promise<EngineerSessionHistory["rows"]> {
   const { lap, timeS, valid } = info.currentLap;
   const rows: EngineerSessionHistory["rows"] = (await savedLaps(info)).filter(({ lapNumber }) => isLapAsked(lapNumber, args)).map((saved) => ({
-    lap: saved.lapNumber, lapId: saved.id, finished: !isPartialLapReason(saved.invalidReason), timeS: saved.lapTime, valid: saved.isValid,
+    lap: saved.lapNumber, lapId: saved.id, recordedInFull: !isPartialLapReason(saved.invalidReason), timeS: saved.lapTime, valid: saved.isValid,
     classification: saved.classification, invalidReason: saved.invalidReason ?? null, tyreCompound: saved.tyreCompound ?? null,
     ...Object.fromEntries((saved.sectorTimes ?? []).map((time, index) => [`sector${index + 1}S`, time > 0 ? time : null])),
   }));
-  if (isLapAsked(lap, args)) rows.push({ lap, lapId: null, finished: false, timeS, valid });
+  if (isLapAsked(lap, args)) rows.push({ lap, lapId: null, stillDriving: true, timeS, valid });
   return rows;
 }
 
@@ -130,6 +130,15 @@ async function savedHistory(info: EngineerLapInfo, args: EngineerToolArgs["get_s
   const rows = await (args.kind === "laps" ? lapRows(info, args) : stintRows(info, args));
   if (rows.length === 0) return unavailable(`No ${args.kind} are recorded for that.`);
   return historyResult(args.kind, rows, info.currentLap.lap, joinedLateNote(info.recordingStart));
+}
+
+/** Reads the tools answered from recorded laps; null when the live session answers. */
+function recordedReader(tool: EngineerToolName, args: EngineerToolArgs[EngineerToolName]): ((info: EngineerLapInfo) => Promise<EngineerToolResult<unknown>>) | null {
+  if (tool === "get_lap_trace") return (info) => lapTrace(info, args as EngineerToolArgs["get_lap_trace"]);
+  if (tool === "get_car_dynamics") return (info) => carDynamics(info, args as EngineerToolArgs["get_car_dynamics"]);
+  if (tool !== "get_session_history") return null;
+  const history = args as EngineerToolArgs["get_session_history"];
+  return history.kind === "laps" || history.kind === "stints" ? (info) => savedHistory(info, history) : null;
 }
 
 /** Loads the stored best lap of the live car and track once per session, without making a question wait. */
@@ -157,13 +166,10 @@ export function createEngineerQueryPort(calls: () => LiveCalls = liveCalls): Eng
 
   async function answer(tool: EngineerToolName, args: EngineerToolArgs[EngineerToolName], lastDiscussedCarId: string | null): Promise<EngineerToolResult<unknown>> {
     const live = calls();
-    const isSaved = tool === "get_session_history" && ["laps", "stints"].includes((args as EngineerToolArgs["get_session_history"]).kind);
-    if (tool === "get_lap_trace" || tool === "get_car_dynamics" || isSaved) {
+    const readRecorded = recordedReader(tool, args);
+    if (readRecorded) {
       const info = await live.engineerLapInfo();
-      if (!info) return NO_SESSION;
-      if (tool === "get_lap_trace") return lapTrace(info, args as EngineerToolArgs["get_lap_trace"]);
-      if (tool === "get_car_dynamics") return carDynamics(info, args as EngineerToolArgs["get_car_dynamics"]);
-      return savedHistory(info, args as EngineerToolArgs["get_session_history"]);
+      return info ? readRecorded(info) : NO_SESSION;
     }
     const isAllTime = tool === "get_section_time" && (args as EngineerToolArgs["get_section_time"]).reference === "all-time-best";
     if (isAllTime) {

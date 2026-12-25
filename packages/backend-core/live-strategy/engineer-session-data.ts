@@ -74,7 +74,9 @@ function wordScore({ idWords, labelWords }: CatalogEntry, word: string): number 
   return best;
 }
 
-function rankByWords(entries: readonly CatalogEntry[], search: string, hasTarget: boolean): CatalogEntry[] {
+interface WordMatches { entries: CatalogEntry[]; matchedWords: number }
+
+function rankByWords(entries: readonly CatalogEntry[], search: string, hasTarget: boolean): WordMatches {
   const all = wordsOf(search);
   const meaningful = all.filter((word) => !FILLER.has(word));
   const words = meaningful.length > 0 ? meaningful : all;
@@ -89,8 +91,8 @@ function rankByWords(entries: readonly CatalogEntry[], search: string, hasTarget
     };
   });
   const most = ranked.reduce((count, { matched }) => Math.max(count, matched), 0);
-  if (most === 0 || most < words.length / 2) return [];
-  return ranked.filter(({ matched }) => matched === most).sort((a, b) => b.score - a.score).map(({ entry }) => entry);
+  if (most === 0 || most < words.length / 2) return { entries: [], matchedWords: 0 };
+  return { entries: ranked.filter(({ matched }) => matched === most).sort((a, b) => b.score - a.score).map(({ entry }) => entry), matchedWords: most };
 }
 
 /** Compiling plans every mapping, so repeated questions reuse the newest few. */
@@ -131,6 +133,8 @@ function unitOf({ canonicalUnit, games }: TelemetryVariableDefinition, gameId: G
   return link.kind === "unavailable" ? null : link.nativeUnit || null;
 }
 
+/** The catalog lists these as %, but both games send 0 to 1. */
+const FRACTIONAL_BRAKE_BIAS: ReadonlySet<GameId> = new Set<GameId>(["acc", "ac-evo"]);
 const SETUP_TEXT = "SessionInfo.CarSetup.";
 
 /** iRacing writes setup values as text with the driver's own units, such as "54.5%", which numeric mappings reject. */
@@ -147,23 +151,95 @@ function setupTextFor(variable: TelemetryVariableDefinition, gameId: GameId, nat
   return found.length === 1 ? found[0]![1] : Object.fromEntries(found);
 }
 
+type RawValue = { value: unknown; state: string; unit: string | null };
+
+function carValue(name: string, resolved: ResolvedValue<unknown>, packet: TelemetryPacket, carId: string | null): RawValue {
+  const own = packet.lmuContext?.competitors?.find(({ vehicleId, incarnation }) => `${vehicleId}/${incarnation}` === carId)?.channels[name];
+  if (own) return own;
+  const { value, state, unit, provenance } = resolved;
+  const isListed = carId !== null && Array.isArray(value);
+  return { value: isListed ? value[carRow(packet, provenance.sourceChannel ?? "", carId)] : null, state, unit };
+}
+
+const labelled = (value: unknown, ordering: TelemetryVariableDefinition["ordering"]): unknown =>
+  Array.isArray(value) && ordering?.length === value.length ? Object.fromEntries(value.map((item, index) => [ordering[index]!, item])) : value;
+
 function valueFor({ variable, perCar }: CatalogEntry, resolved: ResolvedValue<unknown>, packet: TelemetryPacket, nativeValues: NativeValues | undefined, carId: string | null): SessionValue {
   const { id: name, ordering } = variable;
   const setupText = setupTextFor(variable, packet.gameId, nativeValues);
   if (setupText !== null) return { name, unit: null, state: "ok", value: setupText };
-  let { value, state, unit }: { value: unknown; state: string; unit: string | null } = resolved;
-  if (perCar) {
-    const own = packet.lmuContext?.competitors?.find(({ vehicleId, incarnation }) => `${vehicleId}/${incarnation}` === carId)?.channels[name];
-    if (own) ({ value, state, unit } = own);
-    else value = carId !== null && Array.isArray(value) ? value[carRow(packet, resolved.provenance.sourceChannel ?? "", carId)] : null;
-  } else if (Array.isArray(value) && ordering?.length === value.length) {
-    value = Object.fromEntries(value.map((item, index) => [ordering[index]!, item]));
-  }
-  value ??= null;
+  const { value: raw, state, unit } = perCar ? carValue(name, resolved, packet, carId) : resolved;
+  let value = (perCar ? raw : labelled(raw, ordering)) ?? null;
+  if (name === "brakes.brake-bias" && FRACTIONAL_BRAKE_BIAS.has(packet.gameId) && typeof value === "number") value *= 100;
   return { name, unit: unitOf(variable, packet.gameId, unit), state: value === null && state === "ok" ? "missing" : state, value };
 }
 
 const unavailable = (reason: string): EngineerToolResult<never> => ({ status: "unavailable", reason });
+
+interface Scope { gameId: GameId; hasTarget: boolean }
+interface Selection { entries: readonly CatalogEntry[]; limitations: string[] }
+
+const isProvided = ({ variable }: CatalogEntry, { gameId }: Scope): boolean => isSemanticMappedForGame(variable.id, gameId);
+const isForCar = ({ perCar }: CatalogEntry, { hasTarget }: Scope): boolean => perCar || !hasTarget;
+const notReported = ({ variable }: CatalogEntry): string => `This game does not report ${variable.label}.`;
+const onlyOwnCar = ({ variable }: CatalogEntry): string => `${variable.label} is only known for the player's own car.`;
+
+function entriesByName(names: readonly string[], scope: Scope): Selection {
+  const entries: CatalogEntry[] = [];
+  const limitations: string[] = [];
+  for (const name of names) {
+    const entry = ENTRIES.find(({ variable }) => variable.id === name.trim().toLowerCase());
+    if (!entry) limitations.push(`No value is called "${name}".`);
+    else if (!isProvided(entry, scope)) limitations.push(notReported(entry));
+    else if (!isForCar(entry, scope)) limitations.push(onlyOwnCar(entry));
+    else entries.push(entry);
+  }
+  return { entries, limitations };
+}
+
+function matchTopics(names: readonly string[]): { wanted: ReadonlySet<string>; limitations: string[] } {
+  const wanted = new Set<string>();
+  const limitations: string[] = [];
+  for (const name of names) {
+    const meanings = wordsOf(name).flatMap(meaningsOf);
+    const topic = TOPICS.find((known) => meanings.includes(known));
+    if (topic) wanted.add(topic);
+    else limitations.push(`No topic is called "${name}". Topics: ${TOPICS.join(", ")}.`);
+  }
+  return { wanted, limitations };
+}
+
+function entriesBySearch(inTopic: readonly CatalogEntry[], usable: readonly CatalogEntry[], search: string, scope: Scope): Selection {
+  const matches = rankByWords(usable, search, scope.hasTarget);
+  const anywhere = rankByWords(inTopic, search, scope.hasTarget);
+  // A partial match, such as tyre temperature for "water temp", must not stand in for a value the game lacks.
+  if (matches.matchedWords > 0 && matches.matchedWords === anywhere.matchedWords) return { entries: matches.entries, limitations: [] };
+  const [elsewhere] = anywhere.entries;
+  if (!elsewhere) return { entries: [], limitations: [`No value matches "${search}".`] };
+  return { entries: [], limitations: [isProvided(elsewhere, scope) ? onlyOwnCar(elsewhere) : notReported(elsewhere)] };
+}
+
+function entriesByTopic(names: readonly string[], search: string, scope: Scope): Selection {
+  const { wanted, limitations } = matchTopics(names);
+  const inTopic = ENTRIES.filter(({ topic }) => wanted.size === 0 || wanted.has(topic));
+  const usable = inTopic.filter((entry) => isProvided(entry, scope) && isForCar(entry, scope));
+  if (search.trim()) {
+    const found = entriesBySearch(inTopic, usable, search, scope);
+    return { entries: found.entries, limitations: [...limitations, ...found.limitations] };
+  }
+  return { entries: wanted.size > 0 ? usable.toSorted((a, b) => Number(a.perCar) - Number(b.perCar)) : [], limitations };
+}
+
+/** Shortens long lists in place and says which ones. */
+function shortenLists(values: readonly SessionValue[]): string[] {
+  const limitations: string[] = [];
+  for (const entry of values) {
+    if (!Array.isArray(entry.value) || entry.value.length <= MAX_ARRAY_ITEMS) continue;
+    limitations.push(`${entry.name} shows ${MAX_ARRAY_ITEMS} of ${entry.value.length} items.`);
+    entry.value = entry.value.slice(0, MAX_ARRAY_ITEMS);
+  }
+  return limitations;
+}
 
 /** Any value the game reports now, found by topic, exact name or spoken words. */
 export function readSessionData(
@@ -181,38 +257,11 @@ export function readSessionData(
     carId = found.car.id;
   }
 
-  const limitations: string[] = [];
-  const isProvided = ({ variable }: CatalogEntry): boolean => isSemanticMappedForGame(variable.id, packet.gameId);
-  const isForCar = ({ perCar }: CatalogEntry): boolean => perCar || !hasTarget;
-  const selected = new Set<CatalogEntry>();
-  for (const name of channels.slice(0, ENGINEER_DATA_MAX_VALUES)) {
-    const entry = ENTRIES.find(({ variable }) => variable.id === name.trim().toLowerCase());
-    if (!entry) limitations.push(`No value is called "${name}".`);
-    else if (!isProvided(entry)) limitations.push(`This game does not report ${entry.variable.label}.`);
-    else if (!isForCar(entry)) limitations.push(`${entry.variable.label} is only known for the player's own car.`);
-    else selected.add(entry);
-  }
-
-  const wantedTopics = new Set<string>();
-  for (const name of topics.slice(0, MAX_TOPICS)) {
-    const meanings = wordsOf(name).flatMap(meaningsOf);
-    const topic = TOPICS.find((known) => meanings.includes(known));
-    if (topic) wantedTopics.add(topic);
-    else limitations.push(`No topic is called "${name}". Topics: ${TOPICS.join(", ")}.`);
-  }
-  const inTopic = ENTRIES.filter(({ topic }) => wantedTopics.size === 0 || wantedTopics.has(topic));
-  const usable = inTopic.filter((entry) => isProvided(entry) && isForCar(entry));
-  if (search.trim()) {
-    const matches = rankByWords(usable, search, hasTarget);
-    for (const entry of matches) selected.add(entry);
-    if (matches.length === 0) {
-      const [elsewhere] = rankByWords(inTopic, search, hasTarget);
-      if (!elsewhere) limitations.push(`No value matches "${search}".`);
-      else limitations.push(isProvided(elsewhere) ? `${elsewhere.variable.label} is only known for the player's own car.` : `This game does not report ${elsewhere.variable.label}.`);
-    }
-  } else if (wantedTopics.size > 0) {
-    for (const entry of usable.toSorted((a, b) => Number(a.perCar) - Number(b.perCar))) selected.add(entry);
-  }
+  const scope: Scope = { gameId: packet.gameId, hasTarget };
+  const named = entriesByName(channels.slice(0, ENGINEER_DATA_MAX_VALUES), scope);
+  const related = entriesByTopic(topics.slice(0, MAX_TOPICS), search, scope);
+  const selected = new Set([...named.entries, ...related.entries]);
+  const limitations = [...named.limitations, ...related.limitations];
   if (selected.size === 0) return unavailable(limitations.join(" ") || "This game reports nothing for that.");
 
   const candidates = [...selected].slice(0, MAX_CANDIDATES);
@@ -222,11 +271,7 @@ export function readSessionData(
   const shown = ranked.slice(0, ENGINEER_DATA_MAX_VALUES);
   if (selected.size > MAX_CANDIDATES) limitations.push(`${selected.size - MAX_CANDIDATES} more values match and are not listed.`);
   if (shown.some(({ name, value }) => value === null && name.startsWith("setup."))) limitations.push("The game does not report every setup value while driving.");
-  for (const entry of shown) {
-    if (!Array.isArray(entry.value) || entry.value.length <= MAX_ARRAY_ITEMS) continue;
-    limitations.push(`${entry.name} shows ${MAX_ARRAY_ITEMS} of ${entry.value.length} items.`);
-    entry.value = entry.value.slice(0, MAX_ARRAY_ITEMS);
-  }
+  limitations.push(...shortenLists(shown));
   return {
     status: "ok", asOfLap: packet.LapNumber, limitations,
     data: { values: shown, otherNames: ranked.slice(ENGINEER_DATA_MAX_VALUES).map(({ name }) => name) },

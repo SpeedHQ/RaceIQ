@@ -378,28 +378,32 @@ export class WebSocketManager {
   }
 
   /** Returns true when a send failed. */
-  private sendLatestTelemetry(ws: ServerWebSocket<WSData>): boolean {
+  private sendEach(ws: ServerWebSocket<WSData>, payloads: readonly (string | null)[]): boolean {
     let sendFailed = false;
-    if (this.lastSchemaJson) { try { ws.send(this.lastSchemaJson); } catch { sendFailed = true; } }
-    const frameJson = this.serializeLatestFrame();
-    if (frameJson) { try { ws.send(frameJson); } catch { sendFailed = true; } }
+    for (const payload of payloads) {
+      if (payload) { try { ws.send(payload); } catch { sendFailed = true; } }
+    }
     return sendFailed;
   }
 
   /** Returns true when a send failed. */
+  private sendLatestTelemetry(ws: ServerWebSocket<WSData>): boolean {
+    return this.sendEach(ws, [this.lastSchemaJson, this.serializeLatestFrame()]);
+  }
+
+  /** Returns true when a send failed. */
   private sendConnectState(ws: ServerWebSocket<WSData>): boolean {
-    let sendFailed = false;
-    if (this.liveSocketPort !== null) { try { ws.send(JSON.stringify(this.liveSocketAdvertisement())); } catch { sendFailed = true; } }
-    if (this.lastLmuContextJson) { try { ws.send(this.lastLmuContextJson); } catch { sendFailed = true; } }
-    if (this.lastDevPacketJson && ws.data.devTelemetrySubscribed) { try { ws.send(this.lastDevPacketJson); } catch { sendFailed = true; } }
     // Send current session laps so recorded laps survive refresh
     const laps = this._getSessionLaps?.();
-    if (laps && laps.length > 0) {
-      try { ws.send(JSON.stringify({ type: "session-laps", laps })); } catch { sendFailed = true; }
-    }
-    if (this.sendPendingNotifications(ws)) sendFailed = true;
-    if (this.sendEngineerState(ws)) sendFailed = true;
-    return sendFailed;
+    const stateFailed = this.sendEach(ws, [
+      this.liveSocketPort === null ? null : JSON.stringify(this.liveSocketAdvertisement()),
+      this.lastLmuContextJson,
+      ws.data.devTelemetrySubscribed ? this.lastDevPacketJson : null,
+      laps && laps.length > 0 ? JSON.stringify({ type: "session-laps", laps }) : null,
+    ]);
+    const notificationsFailed = this.sendPendingNotifications(ws);
+    const engineerFailed = this.sendEngineerState(ws);
+    return stateFailed || notificationsFailed || engineerFailed;
   }
 
   /** Returns true when a send failed. */
@@ -746,23 +750,20 @@ export class WebSocketManager {
     if (!isDevTelemetryControlMessageV1(parsed)) {
       ws.send(JSON.stringify({ type: "subscription", channel: "dev-telemetry", subscribed: false, error: "invalid-message" } satisfies DevTelemetrySubscriptionMessageV1)); return;
     }
-    const control = parsed as DevTelemetryControlMessageV1;
-    if (control.channel === "dev-state") {
-      const subscribed = control.type === "subscribe" && this.clients.has(ws);
-      if (subscribed) this.devStateSubscribers.add(ws);
-      else this.devStateSubscribers.delete(ws);
-      ws.send(JSON.stringify({ type: "subscription", channel: "dev-state", subscribed } satisfies DevTelemetrySubscriptionMessageV1));
-      return;
-    }
-    if (control.channel === "dev-events") {
-      const subscribed = control.type === "subscribe" && this.clients.has(ws);
-      if (subscribed) this.devEventSubscribers.add(ws);
-      else this.devEventSubscribers.delete(ws);
-      ws.send(JSON.stringify({ type: "subscription", channel: "dev-events", subscribed } satisfies DevTelemetrySubscriptionMessageV1));
+    this.handleDevControl(ws, parsed);
+  }
+
+  private handleDevControl(ws: ServerWebSocket<WSData>, { channel, type }: DevTelemetryControlMessageV1): void {
+    if (channel === "dev-state" || channel === "dev-events") {
+      const subscribers = channel === "dev-state" ? this.devStateSubscribers : this.devEventSubscribers;
+      const subscribed = type === "subscribe" && this.clients.has(ws);
+      if (subscribed) subscribers.add(ws);
+      else subscribers.delete(ws);
+      ws.send(JSON.stringify({ type: "subscription", channel, subscribed } satisfies DevTelemetrySubscriptionMessageV1));
       return;
     }
     // Raw is a user-facing page in compiled builds; stream only to subscribers.
-    ws.data.devTelemetrySubscribed = control.type === "subscribe";
+    ws.data.devTelemetrySubscribed = type === "subscribe";
     ws.send(JSON.stringify({ type: "subscription", channel: "dev-telemetry", subscribed: ws.data.devTelemetrySubscribed } satisfies DevTelemetrySubscriptionMessageV1));
     if (ws.data.devTelemetrySubscribed && this.lastDevPacketJson) ws.send(this.lastDevPacketJson);
   }
