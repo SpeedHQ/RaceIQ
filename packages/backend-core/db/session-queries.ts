@@ -626,7 +626,7 @@ export async function getUncompressedSessions(olderThanMs: number): Promise<{ id
     .where(
       and(
         sql`${sessions.rawFile} LIKE '%.bin'`,
-        sql`${sessions.createdAt} < ${cutoff}`,
+        sql`datetime(${sessions.createdAt}) < datetime(${cutoff})`,
         notInArray(sessions.rawFile, readDb.select({ sourcePath: sessionCaptureSplitJobs.sourcePath })
           .from(sessionCaptureSplitJobs).where(or(
             eq(sessionCaptureSplitJobs.status, "queued"), eq(sessionCaptureSplitJobs.status, "splitting"),
