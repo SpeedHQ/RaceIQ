@@ -8,7 +8,7 @@ Everything needed to render both videos is in this folder. Output goes to the gi
 node assets/marketing/promo/render.mjs
 ```
 
-Needs `ffmpeg` and Node 22.15 or newer. Works on macOS and Windows. Writes `raceiq-promo.mp4` (Heart on Red) and `raceiq-promo-redline.mp4`, each with a `-1080p` and a `-3mb` copy.
+Needs `ffmpeg` and Node 22.15 or newer. Works on macOS and Windows. Writes `raceiq-promo.mp4` (Heart on Red) and `raceiq-promo-redline.mp4`, each with a `-1080p`, a `-3mb` and a `-discord` (AV1, under 10 MB) copy.
 
 | Path | Contents |
 | --- | --- |
