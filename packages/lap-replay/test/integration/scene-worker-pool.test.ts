@@ -58,7 +58,7 @@ async function venue(): Promise<{ resourceBase: string; meshCount: number }> {
 
 const bytes = async (response: Response) => new Uint8Array(await response.arrayBuffer());
 
-beforeAll(() => {
+beforeAll(async () => {
   process.env.AC_EVO_KSPKG = file;
   installWorkerPool({
     async run(token, input, options) {
@@ -67,6 +67,9 @@ beforeAll(() => {
     },
     retireArchives: () => pool.retireArchives(),
   });
+  // A scene worker keeps the environment it started with, and another test file may have started it.
+  await sceneRequest(venuePath);
+  await sceneWorker().terminate();
 });
 
 afterAll(async () => {
