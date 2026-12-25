@@ -3,12 +3,13 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import { useEstimatedSlipAngles } from "./use-estimated-slip-angles";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import { cursorSample, envelopeFrame } from "./spectate-data-frame";
-import { AnalyseDataContent } from "./host"
+import { useReplayHost } from "./host";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
+import { m } from "@raceiq/client-platform/messages";
 import { SpectateLapTabs } from "./SpectateLapTabs";
-import { useMessages } from "./host"
 import type { SpectateController, ReplaySession } from "@raceiq/lap-replay-contracts";
 
-export function SpectateDataPanel({ pair, controller }: { pair: ReplaySession; controller: SpectateController }) { const m = useMessages(); const [side, setSide] = useState<"a" | "b">("a");
+export function SpectateDataPanel({ pair, controller }: { pair: ReplaySession; controller: SpectateController }) { const { DataContent } = useReplayHost(); const units = useUnits(pair.gameId); const [side, setSide] = useState<"a" | "b">("a");
 const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
 const lap = side === "b" && pair.b ? pair.b : pair.a;
 const reading = side === "b" && pair.b ? snapshot.b : snapshot.a;
@@ -32,7 +33,7 @@ const { slipAngles: estimatedSlipAngles, geometry } = useEstimatedSlipAngles(pai
 const angleDisclosure = geometry?.estimated ? AMS2_POLO_GEOMETRY_DISCLOSURE : undefined;
 const content = <>
   {!currentFrame && <p role="status" className="p-3 text-app-detail text-app-text-muted">{m.spectate_replay_unavailable()}</p>}
-  <AnalyseDataContent key={side} currentFrame={currentFrame} packetNumber={pair.b ? envelope?.sequence ?? 0 : envelopeIndex + 1} startFuel={typeof fuel === "number" ? fuel : undefined} gameId={pair.gameId} wearRate={currentFrame ? wearRate : null} estimatedSlipAngles={estimatedSlipAngles} angleDisclosure={angleDisclosure} />
+  <DataContent key={side} units={units} currentFrame={currentFrame} packetNumber={pair.b ? envelope?.sequence ?? 0 : envelopeIndex + 1} startFuel={typeof fuel === "number" ? fuel : undefined} gameId={pair.gameId} wearRate={currentFrame ? wearRate : null} estimatedSlipAngles={estimatedSlipAngles} angleDisclosure={angleDisclosure} />
   </>;
 return <div data-spectate-data-side={pair.b ? side : "a"} data-packet-number={envelopeIndex + 1} data-packet-count={lap.replay.envelopes.length}>
   {pair.b ? <SpectateLapTabs side={side} onSideChange={setSide}>{content}</SpectateLapTabs> : content}

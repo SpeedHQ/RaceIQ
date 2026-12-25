@@ -1,8 +1,8 @@
 import { PAGE_SIZE } from "./helpers";
-import { useSessionsPageHost } from "./host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
 
 export function SessionsPager({ itemCount, totalPages, visiblePage, setPage }: { itemCount: number; totalPages: number; visiblePage: number; setPage: (page: number) => void }) {
-  const { m, Button } = useSessionsPageHost();
   if (totalPages <= 1) return null;
   return (
     <div className="ses-pager">

@@ -2,7 +2,10 @@ import type { ResolvedTrackGuide } from "@raceiq/shared/racing/tracks/guide/type
 import { lapWrappedSegmentGroup, segmentDisplayNames, turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { useTracksCatalogueHost } from "../host";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
+import { m } from "@raceiq/client-platform/messages";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
+import { fetchTrackGuide } from "../rpc";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { formatTrackLengthKm } from "./format-track-length";
 import type { TrackInfo as TrackInfoType, TrackSectors } from "@raceiq/shared/racing/tracks/track-info";
@@ -28,7 +31,6 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 
 /** Curated vs auto-detected. Worth stating plainly — they aren't equivalent. */
 function SourceBadge({ source }: { source: string }) {
-  const { m } = useTracksCatalogueHost();
   const curated = source === "shared";
   return (
     <span
@@ -58,12 +60,11 @@ export function TrackInfoPanel({
   onSegmentHover?: (indices: readonly number[] | null) => void;
   onSectorHover?: (index: number | null) => void;
 }) {
-  const { useUnits, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, m, operations } = useTracksCatalogueHost();
   // The expert guide the AI analyst is given for this track, if we have one.
   const trackKey = track.id;
   const { data: guide } = useQuery<ResolvedTrackGuide | null>({
     queryKey: ["track-guide", trackKey, gameId ?? null],
-    queryFn: () => operations.guide(trackKey, gameId ?? undefined),
+    queryFn: () => fetchTrackGuide(trackKey, gameId ?? undefined),
     enabled: !!gameId,
     staleTime: 5 * 60 * 1000,
   });

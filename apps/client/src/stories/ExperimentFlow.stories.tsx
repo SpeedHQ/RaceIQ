@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
 import { fireEvent, userEvent, within } from "storybook/test";
 import { ExperimentList, ExperimentWorkspace, TestReviewPage } from "@raceiq/setups/ui";
-import type { Experiment, ExperimentArmComparison, ExperimentLapMetric, ExperimentVersion } from "@/hooks/experiments";
+import type { Experiment, ExperimentArmComparison, ExperimentLapMetric, ExperimentVersion } from "@raceiq/setups/contracts";
+import { AnalyseTrackPanel } from "@/components/analyse/AnalyseTrackPanel";
 import type { SemanticLapTelemetry } from "@raceiq/lap-replay-contracts"
 import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 import { GameStoryScope } from "./GameStoryScope";
@@ -470,7 +471,7 @@ export const NewExperimentDroppedSetup: StoryObj = {
 
 /** Car focus: two setup arms, the applied knob change on v2, driver comment. */
 export const WorkspaceCarFocus: StoryObj = {
-  render: () => <ExperimentWorkspace gameId="acc" experimentId={CAR_ID} />,
+  render: () => <ExperimentWorkspace TrackPanel={AnalyseTrackPanel} gameId="acc" experimentId={CAR_ID} />,
   decorators: [(Story) => withProviders(Story)],
 };
 
@@ -486,7 +487,7 @@ export const WorkspaceCarFocus: StoryObj = {
  * `AppliedChangesList` the car-focus variant uses.
  */
 export const WorkspaceDriverFocus: StoryObj = {
-  render: () => <ExperimentWorkspace gameId="acc" experimentId={DRIVER_ID} />,
+  render: () => <ExperimentWorkspace TrackPanel={AnalyseTrackPanel} gameId="acc" experimentId={DRIVER_ID} />,
   decorators: [(Story) => withProviders(Story)],
 };
 
@@ -530,7 +531,7 @@ export const ReturnedToBaseReview: StoryObj = {
     const workspaceRoute = createRoute({
       getParentRoute: () => rootRoute,
       path: "/acc/experiments/$experimentId",
-      component: () => <ExperimentWorkspace gameId="acc" experimentId={CAR_ID} />,
+      component: () => <ExperimentWorkspace TrackPanel={AnalyseTrackPanel} gameId="acc" experimentId={CAR_ID} />,
     });
     const reviewRoute = createRoute({
       getParentRoute: () => rootRoute,

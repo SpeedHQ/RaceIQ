@@ -1,4 +1,5 @@
-import { Label, Button } from "../bindings";
+import { Label } from "@raceiq/client-ui/label";
+import { Button } from "@raceiq/client-ui/button";
 import { useEffect, useState } from "react";
 
 interface E2EFile {

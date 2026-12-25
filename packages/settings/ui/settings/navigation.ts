@@ -1,4 +1,5 @@
-import type { SettingsMessages } from "../../contracts";
+import { m } from "@raceiq/client-platform/messages";
+
 export const NAV_ITEMS = [
   { id: "general", label: "General" },
   { id: "games", label: "Games" },
@@ -17,7 +18,7 @@ export const NAV_ITEMS = [
 
 export type SectionId = (typeof NAV_ITEMS)[number]["id"];
 
-export function navLabels(m: SettingsMessages): Record<SectionId, () => string> {
+export function navLabels(): Record<SectionId, () => string> {
   return {
     general: m.label_general,
     games: m.label_games,

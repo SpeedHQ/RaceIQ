@@ -4,7 +4,9 @@ import { RacePlanBaselineSchema, type RacePlanBaseline } from "@raceiq/shared/ra
 import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts";
 import type { RaceStrategyToolCall } from "../contracts";
 import type { DraftChange } from "@raceiq/race-strategy-core/contracts/draft-ops";
-import { useRaceStrategyHost } from "./host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { StrategistChat } from "./StrategistChat";
 
 const EditResultSchema = z.object({
   ok: z.literal(true),
@@ -52,7 +54,6 @@ function changeLabel(path: string, m: RaceStrategyMessages) {
 }
 
 function EditCard({ edit }: { edit: StrategistEdit }) {
-  const { m, Button } = useRaceStrategyHost();
   const { bridge, statuses, setStatus } = useStrategist();
   const status = statuses.get(edit.editId);
   useEffect(() => {
@@ -85,7 +86,6 @@ function Notice({ text, warning = false }: { text: string; warning?: boolean }) 
 }
 
 function StrategistToolCall({ toolName, result, status }: RaceStrategyToolCall) {
-  const { m } = useRaceStrategyHost();
   if (status.type === "running" || result === undefined) return <Notice text={m.race_strategist_working()} />;
   const failure = FailureSchema.safeParse(result);
   if (failure.success) return <Notice warning text={m.race_strategist_tool_failed({ message: failure.data.message })} />;
@@ -104,7 +104,6 @@ function StrategistToolCall({ toolName, result, status }: RaceStrategyToolCall) 
 }
 
 export function StrategistPanel({ planId, draftId, bridge, body, keyTerms }: { planId?: string; draftId: string; bridge: StrategistBridge; body: () => Record<string, unknown>; keyTerms: string[] }) {
-  const { m, StrategistChat } = useRaceStrategyHost();
   const [statuses, setStatuses] = useState(() => new Map<string, EditStatus>());
   const value: StrategistContextValue = {
     bridge,

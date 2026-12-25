@@ -1,5 +1,6 @@
-import { useSaveSettings, useSettings } from "../bindings";
-import { useSettingsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AiAnalysisState, AiAutoTuneState, AiChatState, AiDriverProfileState, ProviderSetupState } from "./ai-state";
@@ -34,7 +35,6 @@ function supportsGeminiThinkingBudget(modelId: string): boolean {
 }
 
 export function useAiSettings(): AiSettingsState {
-  const { m, authenticatedFetch } = useSettingsHost();
   const { displaySettings, settingsLoaded } = useSettings();
   const saveSettings = useSaveSettings();
   const qc = useQueryClient();

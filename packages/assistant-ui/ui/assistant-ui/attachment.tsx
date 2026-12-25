@@ -4,12 +4,12 @@ import { AttachmentPrimitive, ComposerPrimitive, MessagePrimitive, useAui, useAu
 import { AlertCircleIcon, FileText, Loader2Icon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { type FC, isValidElement, type PropsWithChildren, useContext, useEffect, useState } from "react";
 import { TooltipIconButton } from "./tooltip-icon-button";
-import { Avatar, AvatarFallback, AvatarImage } from "../host-components";
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "../host-components";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../host-components";
+import { m } from "@raceiq/client-platform/messages";
+import { Avatar, AvatarFallback, AvatarImage } from "@raceiq/client-ui/avatar";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@raceiq/client-ui/dialog";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@raceiq/client-ui/tooltip";
 import { RemoveFailedTurnContext } from "./thread-context";
 import { cn } from "@raceiq/frontend-pure/class-names";
-import { useAssistantUiHost } from "../host";
 
 
 const useFileSrc = (file: File | undefined) => {
@@ -46,7 +46,6 @@ type AttachmentPreviewProps = {
 };
 
 const AttachmentPreview: FC<AttachmentPreviewProps> = ({ src }) => {
-  const { m } = useAssistantUiHost();
   const [isLoaded, setIsLoaded] = useState(false);
   return (
     <img
@@ -59,7 +58,6 @@ const AttachmentPreview: FC<AttachmentPreviewProps> = ({ src }) => {
 };
 
 const AttachmentPreviewDialog: FC<PropsWithChildren> = ({ children }) => {
-  const { m } = useAssistantUiHost();
   const src = useAttachmentSrc();
 
   if (!src) return children;
@@ -82,7 +80,6 @@ const AttachmentPreviewDialog: FC<PropsWithChildren> = ({ children }) => {
 };
 
 const AttachmentThumb: FC = () => {
-  const { m } = useAssistantUiHost();
   const src = useAttachmentSrc();
 
   return (
@@ -96,7 +93,6 @@ const AttachmentThumb: FC = () => {
 };
 
 const AttachmentUI: FC = () => {
-  const { m } = useAssistantUiHost();
   const aui = useAui();
   const isComposer = aui.attachment.source !== "message";
 
@@ -166,7 +162,6 @@ const AttachmentUI: FC = () => {
 };
 
 const AttachmentRemove: FC = () => {
-  const { m } = useAssistantUiHost();
   return (
     <AttachmentPrimitive.Remove
       render={
@@ -182,7 +177,6 @@ const AttachmentRemove: FC = () => {
   );
 };
 const FailedImageTurnRemove: FC = () => {
-  const { m } = useAssistantUiHost();
   const onRemoveFailedTurn = useContext(RemoveFailedTurnContext);
   const messageId = useAuiState((s) => s.message.id);
   const [removing, setRemoving] = useState(false);
@@ -225,7 +219,6 @@ export const ComposerAttachments: FC = () => {
 };
 
 export const ComposerAddAttachment: FC = () => {
-  const { m } = useAssistantUiHost();
   return (
     <ComposerPrimitive.AddAttachment
       render={

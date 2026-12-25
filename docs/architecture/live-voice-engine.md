@@ -228,4 +228,4 @@ Do not add a line by reading raw game packets in the renderer or by making a cli
 - `apps/backend/src/radio-worker/` — worker that runs the station, its audio sockets, client election and the channels from the live worker and main
 - `packages/live-engineer-core/contracts/radio-audio-contracts.ts` — audio stream messages and packet format
 - `packages/live-engineer/ui/store.ts` — callouts shown in the browser
-- `packages/live-engineer/ui/` — radio dock, settings section and onboarding step, rendered through a client-supplied host (`contracts/ui-host.ts`); `ui/dev/` holds the development speech and Engineer Replay tools (`contracts/dev-host.ts`)
+- `packages/live-engineer/ui/` — radio dock, settings section and onboarding step; `ui/dev/` holds the development speech and Engineer Replay tools

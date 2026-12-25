@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { StrategyEventSchema, toStrategyEvent, type StrategyEvent } from "@raceiq/shared/racing/strategy/race-time-strategy";
-import { useRaceStrategyHost } from "./host";
+import { subscribePipelineEvents } from "@raceiq/client-platform/stores/pipeline-events";
+import { raceStrategyApi } from "./rpc";
 
 function parseStrategyPipelineEvent(value: unknown, sessionId: number): StrategyEvent | null {
   if (typeof value !== "object" || value === null) return null;
@@ -20,7 +21,6 @@ function merge(current: readonly StrategyEvent[], incoming: readonly StrategyEve
 }
 
 export function useStrategyEvents(sessionId: number | null): readonly StrategyEvent[] {
-  const host = useRaceStrategyHost();
   const [state, setState] = useState<{ sessionId: number | null; events: StrategyEvent[] }>({ sessionId: null, events: [] });
   useEffect(() => {
     if (sessionId == null) return;
@@ -29,15 +29,15 @@ export function useStrategyEvents(sessionId: number | null): readonly StrategyEv
       sessionId,
       events: merge(previous.sessionId === sessionId ? previous.events : [], incoming),
     }));
-    const unsubscribe = host.subscribePipelineEvents((raw) => {
+    const unsubscribe = subscribePipelineEvents((raw) => {
       const event = parseStrategyPipelineEvent(raw, sessionId);
       if (event) append([event]);
     });
-    host.api.listPipelineEvents(sessionId, "race-strategy", controller.signal).then((rows) => {
+    raceStrategyApi.listPipelineEvents(sessionId, "race-strategy", controller.signal).then((rows) => {
       if (!Array.isArray(rows)) return;
       append(rows.flatMap((row) => parseStrategyPipelineEvent(row, sessionId) ?? []));
     }, () => {});
     return () => { controller.abort(); unsubscribe(); };
-  }, [host, sessionId]);
+  }, [sessionId]);
   return sessionId != null && state.sessionId === sessionId ? state.events : [];
 }

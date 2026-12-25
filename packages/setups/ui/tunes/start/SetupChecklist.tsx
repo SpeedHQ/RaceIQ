@@ -1,6 +1,10 @@
 import { setupFileFormat } from "@raceiq/shared/racing/setups/file-formats";
 import { type ReactNode, useState } from "react";
-import { useSetupsHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { Button } from "@raceiq/client-ui/button";
+import { useAddBase, useExperimentRun } from "../../queries/experiments";
+import { useCopySetup, useSetupCandidates, useSetupFiles } from "../../queries/setup-files";
 import type { Experiment } from "../../../contracts";
 import type { SetupCandidate, StartCar, StartTrackOption } from "../../../contracts/start";
 import { AddBaseModal } from "../AddBaseModal";
@@ -20,8 +24,7 @@ function Step({ number, done, title, children }: { number: number; done: boolean
   );
 }
 
-type Host = ReturnType<typeof useSetupsHost>;
-type StartData = NonNullable<ReturnType<Host["useStartSetupFiles"]>["data"]>;
+type StartData = NonNullable<ReturnType<typeof useSetupFiles>["data"]>;
 type GameId = "acc" | "ac-evo";
 
 function findTrack(trackOptions: StartTrackOption[], experiment: Experiment): StartTrackOption | undefined {
@@ -30,7 +33,6 @@ function findTrack(trackOptions: StartTrackOption[], experiment: Experiment): St
 }
 
 function useCandidateActions({ experiment, gameId, car, track, onAdded }: { experiment: Experiment; gameId: GameId; car: StartCar | undefined; track: StartTrackOption | undefined; onAdded: (versionId: number) => void }) {
-  const { m, useAddBase, useCopySetup } = useSetupsHost();
   const addBase = useAddBase();
   const copy = useCopySetup();
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +59,6 @@ function useCandidateActions({ experiment, gameId, car, track, onAdded }: { expe
 }
 
 function SaveStepBody({ data, car, gameId, foundCount }: { data: StartData | undefined; car: StartCar | undefined; gameId: GameId; foundCount: number }) {
-  const { m } = useSetupsHost();
   if (!data) return null;
   return (
     <>
@@ -68,7 +69,6 @@ function SaveStepBody({ data, car, gameId, foundCount }: { data: StartData | und
 }
 
 function CandidateRow({ candidate, trackOptions, disabled, onAct }: { candidate: SetupCandidate; trackOptions: StartTrackOption[]; disabled: boolean; onAct: () => void }) {
-  const { Button, m, getLocale } = useSetupsHost();
   const detail = () => {
     const saved = m.experiment_saved_at({ time: new Date(candidate.modifiedAt).toLocaleString(getLocale()) });
     if (candidate.match === "exact") return saved;
@@ -106,7 +106,6 @@ interface FoundSetupsProps {
 }
 
 function FoundSetups({ experiment, gameId, car, track, failed, found, hasData, trackOptions, onAdded }: FoundSetupsProps) {
-  const { m } = useSetupsHost();
   const { act, busy, error, savedAs } = useCandidateActions({ experiment, gameId, car, track, onAdded });
   return (
     <>
@@ -144,9 +143,8 @@ export function SetupChecklist({
   onAdded: (versionId: number) => void;
   onDriveWithoutBase: () => void;
 }) {
-  const { Button, m, useExperimentRun, useSetupCandidates, useStartSetupFiles } = useSetupsHost();
   const gameId = experiment.gameId === "acc" ? "acc" : "ac-evo";
-  const { data } = useStartSetupFiles(gameId);
+  const { data } = useSetupFiles(gameId);
   const candidates = useSetupCandidates(experiment.id);
   const { data: run } = useExperimentRun();
   const runOpen = run?.experimentId === experiment.id && run.state !== "ended";

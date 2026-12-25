@@ -1,5 +1,6 @@
-import { Label, SearchSelect } from "../bindings";
-import { useSettingsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Label } from "@raceiq/client-ui/label";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { OPENAI_REASONING_LEVELS, type OpenAiReasoningLevel as ReasoningLevel } from "@raceiq/shared/integrations/ai/openai-reasoning";
 
 export const labels: Record<ReasoningLevel, string> = {
@@ -24,7 +25,6 @@ type Props = {
 });
 
 export function OpenAiReasoningLevel(props: Props) {
-  const { m } = useSettingsHost();
   const { id, value, levels } = props;
   const defaultOption = "model-default";
   const visibleOptions = levels === undefined ? options : [

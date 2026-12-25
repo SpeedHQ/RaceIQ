@@ -1,7 +1,9 @@
 import type { ExperimentRunView } from "@raceiq/shared/racing/experiments/run";
 import { useExperimentActions } from "../hooks/useExperimentPanel";
 import { REJECT_REASON_KEYS, enoughLapsToCompare, experimentRunComplete } from "../lib/experiment-run";
-import { Button, formatLapTime, m } from "../host";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
 
 type Tone = "warning" | "success" | "info";
 

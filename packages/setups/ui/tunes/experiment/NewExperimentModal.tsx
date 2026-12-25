@@ -1,7 +1,13 @@
 import { DEFAULT_EXPERIMENT_FOCUS, type ExperimentFocus } from "@raceiq/shared/racing/experiments/focus";
 import { useState } from "react";
 import { FocusPicker } from "../FocusPicker";
-import { useSetupsHost } from "../../host";
+import { useLaps } from "@raceiq/client-platform/hooks/laps";
+import { m } from "@raceiq/client-platform/messages";
+import { AppInput } from "@raceiq/client-ui/AppInput";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { useCreateExperiment } from "../../queries/experiments";
+import { useSetupFiles } from "../../queries/setup-files";
 import type { InitialSetup, StartCar, StartTrackOption } from "../../../contracts/start";
 import { BaseSetupStep } from "../start/BaseSetupStep";
 import { CarTrackFields } from "../start/CarTrackFields";
@@ -21,9 +27,8 @@ export function NewExperimentModal({
   onClose: () => void;
   onCreated: (id: number) => void;
 }) {
-  const { AppInput, Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, m, useCreateExperiment, useLaps, useStartSetupFiles } = useSetupsHost();
   const create = useCreateExperiment();
-  const { data } = useStartSetupFiles(gameId);
+  const { data } = useSetupFiles(gameId);
   const { data: laps = [] } = useLaps();
   const [focus, setFocus] = useState<ExperimentFocus>(DEFAULT_EXPERIMENT_FOCUS);
   const [carKey, setCarKey] = useState(initialSetup?.carId ?? "");

@@ -1,10 +1,11 @@
-import { useMessages } from "./host"
+import { m } from "@raceiq/client-platform/messages";
 import { useMemo, useSyncExternalStore } from "react";
 import type { SpectateController, ReplaySession, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import { focusRuns, type SpectateFocus } from "./spectate-focus";
 import type { CornerFocusController } from "./corner-focus-react";
 import { spectateSamplePosition } from "./spectate-replay";
 import { segmentDisplayNames } from "@raceiq/shared/racing/tracks/segment-label";
+import { pointBounds } from "@raceiq/shared/racing/tracks/projection";
 
 type TrackPoint = { distance: number; run: number; x: number; y: number; z: number };
 function trackRuns(pair: ReplaySession): TrackPoint[][] {
@@ -120,7 +121,7 @@ function splitText(delta: number | null, unavailable: string) {
   return delta === null ? unavailable : `${delta > 0 ? "+" : ""}${delta.toFixed(3)} s`;
 }
 
-export function SpectateOverview({ pair, controller, segments, focus, cornerFocus }: { pair: ReplaySession; controller: SpectateController; segments: readonly SpectateSegment[]; focus: SpectateFocus ; cornerFocus: CornerFocusController }) { const m = useMessages(); const coloredRuns = useMemo(() => [focusRuns(pair.a.samples, focus, "opponentLapId" in pair.a.replay ? 0.3 : pair.a.maximumGapSeconds), ...(pair.b ? [focusRuns(pair.b.samples, focus, "opponentLapId" in pair.b.replay ? 0.3 : pair.b.maximumGapSeconds)] : [])], [pair, focus]);
+export function SpectateOverview({ pair, controller, segments, focus, cornerFocus }: { pair: ReplaySession; controller: SpectateController; segments: readonly SpectateSegment[]; focus: SpectateFocus ; cornerFocus: CornerFocusController }) { const coloredRuns = useMemo(() => [focusRuns(pair.a.samples, focus, "opponentLapId" in pair.a.replay ? 0.3 : pair.a.maximumGapSeconds), ...(pair.b ? [focusRuns(pair.b.samples, focus, "opponentLapId" in pair.b.replay ? 0.3 : pair.b.maximumGapSeconds)] : [])], [pair, focus]);
 const splitAt = useMemo(() => splitLookup(pair), [pair]);
 const rows = useMemo(() => {
   const valid = segments.filter((segment) => Number.isFinite(segment.startFrac) && Number.isFinite(segment.endFrac) && segment.startFrac >= 0 && segment.startFrac <= 1 && segment.endFrac >= 0 && segment.endFrac <= 1);
@@ -141,22 +142,11 @@ const distanceOrigin = useMemo(() => {
   return sample ? Number(sample.values["timing.distance-traveled"]) - sample.distance : 0;
 }, [pair.a]);
 const geometry = useMemo(() => {
-  let minX = Infinity,
-    maxX = -Infinity,
-    minZ = Infinity,
-    maxZ = -Infinity;
-  let pointCount = 0;
-  for (const run of runs)
-    for (const point of run) {
-      minX = Math.min(minX, point.x);
-      maxX = Math.max(maxX, point.x);
-      minZ = Math.min(minZ, point.z);
-      maxZ = Math.max(maxZ, point.z);
-      pointCount++;
-    }
+  const points = runs.flat();
   // Reversing after a spin makes distance non-monotonic; runs split there, so the map still draws.
-  if (pointCount < 2 || !(maximum > 0)) return null;
-  const bounds = { minX, maxX, minZ, maxZ };
+  if (points.length < 2 || !(maximum > 0)) return null;
+  const bounds = pointBounds(points);
+  if (!bounds) return null;
   // Leave room for numbered markers outside the track stroke.
   const scale = Math.min(152 / (bounds.maxX - bounds.minX || 1), 60 / (bounds.maxZ - bounds.minZ || 1));
   const project = (point: { x: number; z: number }) => ({
@@ -316,7 +306,6 @@ function OverviewCars({ pair, controller, project }: {
   controller: SpectateController;
   project: (pose: { x: number; z: number }) => { x: number; y: number };
 }) {
-  const m = useMessages();
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const poseA = snapshot.a?.pose && project(snapshot.a.pose);
   const poseB = snapshot.b?.pose && project(snapshot.b.pose);

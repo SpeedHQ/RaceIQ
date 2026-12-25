@@ -1,11 +1,11 @@
-import { Tabs, TabsContent, TabsList, TabsTrigger, useMessages } from "../bindings";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
+import { m } from "@raceiq/client-platform/messages";
 import { LiveEngineerVoiceSettings } from "./LiveEngineerVoiceSettings";
 import { LiveEngineerVoicePackCard } from "./LiveEngineerVoicePackCard";
 import { RadioModal } from "../radio/RadioModal";
 import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 
 export function LiveEngineerSection() {
-  const m = useMessages();
   const enabled = useFeatureFlag("liveSpotterEngineer");
   if (!enabled) return null;
   return <section className="space-y-5">

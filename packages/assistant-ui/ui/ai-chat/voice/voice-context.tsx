@@ -1,10 +1,13 @@
 import type { AssistantRuntime } from "@assistant-ui/react";
+import { useLiveEngineerStore } from "@raceiq/live-engineer/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouterState } from "@tanstack/react-router";
 import type { VoiceChatMode, VoiceChatModelStatus } from "@raceiq/shared/platform/voice-chat/protocol";
 import { createContext, type ReactNode, type RefObject, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useAssistantUiHost } from "../../host";
-import { useSaveSettings, useSettings } from "../../host-components";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
+import { fetchVoiceModelStatus, installVoiceModel } from "../../rpc";
 import { microphoneSupported } from "./capture";
+import { voiceIo } from "./voice-io";
 import { VoiceSession, type VoiceSnapshot } from "./voice-session";
 
 const STATUS_KEY = ["voice-chat-model"];
@@ -40,7 +43,6 @@ function useSessionGuards(session: VoiceSession, calloutActive: boolean, disable
 }
 
 function useVoiceSetup(session: VoiceSession, api: string, routeKey: unknown): Pick<VoiceControls, "setup" | "toggle" | "begin" | "setMode" | "install" | "close"> {
-  const { voice } = useAssistantUiHost();
   const queryClient = useQueryClient();
   const { displaySettings } = useSettings();
   const saveSettings = useSaveSettings();
@@ -55,14 +57,14 @@ function useVoiceSetup(session: VoiceSession, api: string, routeKey: unknown): P
 
   const status = useQuery({
     queryKey: STATUS_KEY,
-    queryFn: voice.modelStatus,
+    queryFn: fetchVoiceModelStatus,
     enabled: open,
     staleTime: 0,
     retry: false,
     refetchInterval: (query) => (query.state.data?.state === "installing" ? 1000 : false),
   });
   const install = useMutation({
-    mutationFn: voice.installModel,
+    mutationFn: installVoiceModel,
     onSuccess: (data) => queryClient.setQueryData(STATUS_KEY, data),
   });
 
@@ -88,7 +90,7 @@ function useVoiceSetup(session: VoiceSession, api: string, routeKey: unknown): P
     if (!microphoneSupported()) return session.start(lastMode);
     install.reset();
     setOpen(true);
-    void queryClient.fetchQuery({ queryKey: STATUS_KEY, queryFn: voice.modelStatus, staleTime: 0, retry: false }).then((data) => {
+    void queryClient.fetchQuery({ queryKey: STATUS_KEY, queryFn: fetchVoiceModelStatus, staleTime: 0, retry: false }).then((data) => {
       if (attempt === attemptRef.current && data.state === "installed") begin();
     }, () => {});
   };
@@ -118,15 +120,14 @@ export function VoiceProvider({ runtime, api, keyTerms, disabled, activeRef, can
   cancelServerRun: () => Promise<void>;
   children: ReactNode;
 }) {
-  const { voice } = useAssistantUiHost();
   const keyTermsRef = useRef(keyTerms);
   keyTermsRef.current = keyTerms;
   const cancelServerRunRef = useRef(cancelServerRun);
   cancelServerRunRef.current = cancelServerRun;
-  const [session] = useState(() => new VoiceSession(voice, runtime.thread, () => keyTermsRef.current, () => cancelServerRunRef.current()));
+  const [session] = useState(() => new VoiceSession(voiceIo, runtime.thread, () => keyTermsRef.current, () => cancelServerRunRef.current()));
   const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot);
-  const calloutActive = voice.useCalloutActive();
-  const routeKey = voice.useRouteKey();
+  const calloutActive = useLiveEngineerStore((state) => state.speaking);
+  const routeKey = useRouterState({ select: (state) => state.location.pathname });
   activeRef.current = () => session.active;
 
   useSessionGuards(session, calloutActive, disabled);

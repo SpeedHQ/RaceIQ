@@ -1,7 +1,12 @@
 import { RUN_MAX_TARGET_LAPS, RUN_MIN_CLEAN_LAPS, suggestedTargetLaps } from "@raceiq/shared/racing/experiments/run";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import type { Experiment, ExperimentVersion, StartExperimentRunInput } from "../../../contracts";
-import { useSetupsHost } from "../../host";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { m } from "@raceiq/client-platform/messages";
+import { AppInput } from "@raceiq/client-ui/AppInput";
+import { Badge } from "@raceiq/client-ui/badge";
+import { Button } from "@raceiq/client-ui/button";
+import { useAssignExperimentRunLaps, useConfirmExperimentRunSetup, useEndExperimentRun, useExperimentRun, useResumeExperimentRun } from "../../queries/experiments";
 import { LayoutPicker } from "./LayoutPicker";
 import { isRunComplete, lastLapText, runErrorText, runProgress, runStateLabel, verdictText } from "./run-text";
 
@@ -17,26 +22,24 @@ interface RunPanelProps {
   onOpenExperiment: (gameId: string, experimentId: number) => void;
 }
 
-type Messages = ReturnType<typeof useSetupsHost>["m"];
-type Run = NonNullable<ReturnType<ReturnType<typeof useSetupsHost>["useExperimentRun"]>["data"]>;
+type Run = NonNullable<ReturnType<typeof useExperimentRun>["data"]>;
 type RunVersion = NonNullable<Run["version"]>;
 
-function runHeading(m: Messages, run: Run, version: RunVersion | null, complete: boolean): string {
-  if (complete) return verdictText(m, run);
-  if (run.state !== "waiting-setup" || !version) return runProgress(m, run);
+function runHeading(run: Run, version: RunVersion | null, complete: boolean): string {
+  if (complete) return verdictText(run);
+  if (run.state !== "waiting-setup" || !version) return runProgress(run);
   return version.setupFileName ? m.experiment_run_load({ version: version.label, file: version.setupFileName }) : m.experiment_run_load_no_file({ version: version.label });
 }
 
-function pauseText(m: Messages, run: Run): string {
+function pauseText(run: Run): string {
   if (run.pauseReason === "restarted") return m.experiment_run_paused_restarted();
   return run.pauseReason === "identity-unknown" ? m.experiment_run_paused_unknown() : m.experiment_run_paused_disconnected();
 }
 
 function RunResult({ run }: { run: Run }) {
-  const { m } = useSetupsHost();
   return (
     <>
-      <p className="text-app-compact text-app-text-dim">{runProgress(m, run)}</p>
+      <p className="text-app-compact text-app-text-dim">{runProgress(run)}</p>
       {run.comparedVersion && run.cleanLaps >= RUN_MIN_CLEAN_LAPS && (run.verdict === "faster" || run.verdict === "slower") && run.verdictDeltaSec != null && (
         <p className="text-app-compact text-app-text-dim">
           {(run.verdict === "faster" ? m.experiment_run_average_faster : m.experiment_run_average_slower)({ delta: Math.abs(run.verdictDeltaSec).toFixed(3) })}
@@ -48,17 +51,15 @@ function RunResult({ run }: { run: Run }) {
 }
 
 function RunProgressDetail({ run }: { run: Run }) {
-  const { formatLapTime, m } = useSetupsHost();
   return (
     <>
-      {run.lastLap && <p className="text-app-compact text-app-text-dim">{lastLapText(m, run.lastLap, formatLapTime(run.lastLap.lapTimeSec))}</p>}
-      <progress className="h-1.5 w-full appearance-none overflow-hidden rounded-full bg-app-border [&::-webkit-progress-bar]:bg-app-border [&::-webkit-progress-value]:bg-status-success [&::-moz-progress-bar]:bg-status-success" value={run.cleanLaps} max={run.targetLaps} aria-label={runProgress(m, run)} />
+      {run.lastLap && <p className="text-app-compact text-app-text-dim">{lastLapText(run.lastLap, formatLapTime(run.lastLap.lapTimeSec))}</p>}
+      <progress className="h-1.5 w-full appearance-none overflow-hidden rounded-full bg-app-border [&::-webkit-progress-bar]:bg-app-border [&::-webkit-progress-value]:bg-status-success [&::-moz-progress-bar]:bg-status-success" value={run.cleanLaps} max={run.targetLaps} aria-label={runProgress(run)} />
     </>
   );
 }
 
 function WaitingChanges({ run }: { run: Run }) {
-  const { m } = useSetupsHost();
   if (run.state !== "waiting-setup") return null;
   return run.changes.map((change) => (
           <p key={change.label} className="text-app-compact text-app-text-dim">
@@ -68,7 +69,6 @@ function WaitingChanges({ run }: { run: Run }) {
 }
 
 function RunWarnings({ run }: { run: Run }) {
-  const { m } = useSetupsHost();
   return (
     <>
       {!run.version && run.state !== "ended" && <p className="text-app-compact text-app-text-dim">{m.experiment_run_no_setup()}</p>}
@@ -78,17 +78,16 @@ function RunWarnings({ run }: { run: Run }) {
 }
 
 function RunSummary({ run, complete }: { run: Run; complete: boolean }) {
-  const { Badge, m } = useSetupsHost();
   const version = run.version ?? null;
   return (
     <div className="min-w-0 flex-1 space-y-1">
       <Badge variant={run.state === "recording" ? "success" : "neutral"} className={run.state === "waiting-setup" || run.state === "paused" ? "text-status-warning" : undefined}>
-        {runStateLabel(m, run)}
+        {runStateLabel(run)}
       </Badge>
-      <h2 className="break-words text-sm font-semibold text-app-text">{runHeading(m, run, version, complete)}</h2>
+      <h2 className="break-words text-sm font-semibold text-app-text">{runHeading(run, version, complete)}</h2>
       {complete && <RunResult run={run} />}
       <WaitingChanges run={run} />
-      {run.state === "paused" && <p className="text-app-compact text-app-text-dim">{pauseText(m, run)}</p>}
+      {run.state === "paused" && <p className="text-app-compact text-app-text-dim">{pauseText(run)}</p>}
       {run.state === "recording" && !complete && <RunProgressDetail run={run} />}
       <RunWarnings run={run} />
     </div>
@@ -104,17 +103,16 @@ interface RunActionsProps {
   pending: boolean;
   act: Act;
   buttonsRef: RefObject<HTMLDivElement | null>;
-  confirm: ReturnType<ReturnType<typeof useSetupsHost>["useConfirmExperimentRunSetup"]>;
-  resume: ReturnType<ReturnType<typeof useSetupsHost>["useResumeExperimentRun"]>;
-  end: ReturnType<ReturnType<typeof useSetupsHost>["useEndExperimentRun"]>;
-  assign: ReturnType<ReturnType<typeof useSetupsHost>["useAssignExperimentRunLaps"]>;
+  confirm: ReturnType<typeof useConfirmExperimentRunSetup>;
+  resume: ReturnType<typeof useResumeExperimentRun>;
+  end: ReturnType<typeof useEndExperimentRun>;
+  assign: ReturnType<typeof useAssignExperimentRunLaps>;
   onReview: (versionId: number) => void;
   onNextChange: () => void;
   onRestart: (runId: number) => void;
 }
 
 function PrimaryRunActions({ run, complete, showStart, pending, act, confirm, resume, onReview, onNextChange, onRestart }: RunActionsProps) {
-  const { Button, m } = useSetupsHost();
   const { version } = run;
   return (
     <>
@@ -148,7 +146,6 @@ function PrimaryRunActions({ run, complete, showStart, pending, act, confirm, re
 }
 
 function SecondaryRunActions({ run, pending, act, end, assign }: RunActionsProps) {
-  const { Button, m } = useSetupsHost();
   const { version } = run;
   const unassigned = version && (run.state === "recording" || run.state === "ended") ? run.unassignedLapIds : [];
   return (
@@ -177,12 +174,11 @@ function RunActions(props: RunActionsProps) {
 }
 
 function StartForm({ head, value, valid, pending, buttonRef, onChange, onStart }: { head: ExperimentVersion | null; value: string; valid: boolean; pending: boolean; buttonRef: RefObject<HTMLDivElement | null> | undefined; onChange: (value: string) => void; onStart: () => void }) {
-  const { AppInput, Button, m } = useSetupsHost();
   return (
     <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg border border-app-border p-3">
       <div className="min-w-0 flex-1 space-y-1">
         <h2 className="text-sm font-semibold text-app-text">{m.experiment_run_start_title()}</h2>
-        <p className="break-words text-app-compact text-app-text-dim">{headText(m, head)}</p>
+        <p className="break-words text-app-compact text-app-text-dim">{headText(head)}</p>
       </div>
       <label className="text-app-compact text-app-text-muted">
         <span className="block">{m.experiment_run_target()}</span>
@@ -198,16 +194,15 @@ function StartForm({ head, value, valid, pending, buttonRef, onChange, onStart }
   );
 }
 
-function headText(m: Messages, head: ExperimentVersion | null): string {
+function headText(head: ExperimentVersion | null): string {
   if (head?.setupPath) return m.experiment_run_tests_version({ version: head.label, file: head.setupPath.split(/[\\/]/).pop() ?? "" });
   return head ? head.label : m.experiment_run_no_setup();
 }
 
 function RunError({ experiment, start, error, errorCode }: { experiment: Experiment; start: RunPanelProps["start"]; error: Error; errorCode: string | undefined }) {
-  const { Button, m } = useSetupsHost();
   return (
     <div role="alert" className="flex flex-wrap items-center gap-2 text-app-compact text-status-warning">
-      <p>{runErrorText(m, error)}</p>
+      <p>{runErrorText(error)}</p>
       {errorCode === "layout-required" && start.variables && <LayoutPicker experiment={experiment} onChosen={() => start.mutate(start.variables!)} />}
       {errorCode === "session-type-unknown" && start.variables && (
         <>
@@ -224,7 +219,6 @@ function RunError({ experiment, start, error, errorCode }: { experiment: Experim
 }
 
 function useRunControls(start: RunPanelProps["start"]) {
-  const { useAssignExperimentRunLaps, useConfirmExperimentRunSetup, useEndExperimentRun, useResumeExperimentRun } = useSetupsHost();
   const confirm = useConfirmExperimentRunSetup();
   const resume = useResumeExperimentRun();
   const end = useEndExperimentRun();
@@ -277,7 +271,6 @@ interface RunNoticeProps {
 }
 
 function RunNotice({ experiment, start, otherRun, showStart, error, onOpenExperiment }: RunNoticeProps) {
-  const { Button, m } = useSetupsHost();
   const errorCode = (error as (Error & { code?: string }) | null)?.code;
   if (otherRun && (errorCode === "run-open" || showStart)) {
     return (
@@ -300,10 +293,9 @@ function splitLatestRun(latest: Run | null | undefined, experimentId: number): {
 }
 
 function RunAnnouncement({ run }: { run: Run | null }) {
-  const { m } = useSetupsHost();
   return (
     <p role="status" aria-live="polite" className="sr-only">
-      {run ? [runStateLabel(m, run), run.version?.label].filter(Boolean).join(" · ") : ""}
+      {run ? [runStateLabel(run), run.version?.label].filter(Boolean).join(" · ") : ""}
     </p>
   );
 }
@@ -324,13 +316,11 @@ function isStartOffered(run: Run | null, restarting: number | null, awaitingBase
 }
 
 function PendingNotice({ pending, starting }: { pending: boolean; starting: boolean }) {
-  const { m } = useSetupsHost();
   if (!pending) return null;
   return <p className="text-app-compact text-app-text-muted">{starting ? m.experiment_run_starting() : m.experiment_run_wait()}</p>;
 }
 
 export function RunPanel({ experiment, head, estimatedLapSec, awaitingBase, hasBase, start, onReview, onNextChange, onOpenExperiment }: RunPanelProps) {
-  const { useExperimentRun } = useSetupsHost();
   const { data: latest } = useExperimentRun();
   const { confirm, resume, end, assign, pending, error, act } = useRunControls(start);
   const { setTarget, targetValue, targetLaps, targetValid } = useTargetLaps(estimatedLapSec);

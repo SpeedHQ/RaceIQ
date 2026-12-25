@@ -1,10 +1,11 @@
-import { Input, Label } from "../../bindings";
-import { useSettingsHost } from "../../host";
+import { STEER_LOCK_KEY, WHEEL_STYLE_KEY, getSteeringLock, getWheelStyle } from "@raceiq/client-platform/settings/settings-storage";
+import { m } from "@raceiq/client-platform/messages";
+import { Input } from "@raceiq/client-ui/input";
+import { Label } from "@raceiq/client-ui/label";
 import { useState } from "react";
 import { WheelPicker } from "../WheelPicker";
 
 export function WheelSection() {
-  const { getSteeringLock, getWheelStyle, m, WHEEL_STYLE_KEY, STEER_LOCK_KEY } = useSettingsHost();
   const [steerLock, setSteerLock] = useState(() => String(getSteeringLock()));
   const [wheelStyle, setWheelStyle] = useState(() => getWheelStyle());
   return (

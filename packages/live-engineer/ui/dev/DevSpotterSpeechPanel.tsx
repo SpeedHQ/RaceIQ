@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button } from "./bindings";
+import { Button } from "@raceiq/client-ui/button";
 import { useDevSpeechAudio } from "./DevSpeechAudio";
 
 const states = ["clear", "car-left", "still-there", "three-wide-left", "clear-left", "car-right", "three-wide-right", "clear-right"] as const;

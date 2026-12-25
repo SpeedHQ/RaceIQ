@@ -6,7 +6,11 @@ import { useOverlayHost } from "../hooks/useOverlayHost";
 import { useOverlayPresets } from "../hooks/useOverlayPresets";
 import { OVERLAY_STARTER_KINDS, starterPresetLayout, type OverlayScreenSize, type OverlayStarterKind } from "../lib/overlay-starter-presets";
 import type { OverlayLayoutDraft } from "./OverlayEditToolbar";
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, m, useGameStore } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { useGameStore } from "@raceiq/client-platform/stores/game";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { Input } from "@raceiq/client-ui/input";
 
 const STARTER_PREFIX = "starter:";
 const SELECT_CLASS = "mt-1 block w-full rounded-md border border-app-border bg-app-surface px-2 py-1.5 text-sm";

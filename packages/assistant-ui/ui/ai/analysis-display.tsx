@@ -1,6 +1,8 @@
 import { AlertTriangle, CircleDot, Download, Gauge, Lightbulb, RefreshCw, Sliders, Trash2, Zap } from "lucide-react";
 import { useMemo, useRef } from "react";
-import { Button } from "../host-components";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { Button } from "@raceiq/client-ui/button";
 import { cornerReferences, parseCornerActions, type CornerAction } from "@raceiq/lap-replay-contracts";
 import { useCornerFocusController } from "@raceiq/lap-replay/ui";
 import { CornerActionText } from "./CornerActionText";
@@ -8,7 +10,6 @@ import { CornerActionText } from "./CornerActionText";
 import { MetricCard, SectionHeader, TrackCard } from "./analysis-primitives";
 import type { AnalysisData, AnalysisHighlight, AnalysisUsage, Segment } from "./analysis-types";
 import { ASSESSMENT_BG, ASSESSMENT_COLORS, findSegment, SEVERITY_COLORS } from "./analysis-utils";
-import { useAssistantUiHost } from "../host";
 
 
 export function AnalysisDisplay({
@@ -41,7 +42,6 @@ export function AnalysisDisplay({
   /** Loaded replay lap; a stale analysis must never seek it. */
   lapId?: number | null;
 }) {
-  const { m, getLocale } = useAssistantUiHost();
   const internalRef = useRef<HTMLDivElement>(null);
   const ref = containerRef ?? internalRef;
   const lookupSegs = cornerFracs && cornerFracs.length > 0 ? cornerFracs : (segments ?? null);

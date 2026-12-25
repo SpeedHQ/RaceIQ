@@ -2,7 +2,11 @@ import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { LiveRaceStatus } from "@raceiq/race-strategy/ui";
 import { useWidgetFeed } from "../../lib/overlay-widgets/timing-feed";
 import { TIMING_PANEL, TimingWidgetFrame } from "./TimingWidgetFrame";
-import { RaceInfo, m, useCarName, useTelemetryStore, useTrackName } from "../../host";
+import { useCarName } from "@raceiq/client-platform/hooks/catalog-queries";
+import { useTrackName } from "@raceiq/client-platform/hooks/track-queries";
+import { m } from "@raceiq/client-platform/messages";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { RaceInfo } from "../../race-info/RaceInfo";
 
 type OverlayUnit = "metric" | "imperial";
 

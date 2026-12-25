@@ -4,10 +4,10 @@ import { type ToolCallMessagePartStatus, useScrollLock, useToolCallElapsed } fro
 import { AlertCircleIcon, CheckIcon, ChevronDownIcon, LoaderIcon, XCircleIcon } from "lucide-react";
 import type { ComponentType } from "react";
 import * as React from "react";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../host-components";
+import { m } from "@raceiq/client-platform/messages";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@raceiq/client-ui/collapsible";
 
 import { cn } from "@raceiq/frontend-pure/class-names";
-import { useAssistantUiHost } from "../host";
 
 const ANIMATION_DURATION = 200;
 export type ToolFallbackRootProps = Omit<React.ComponentProps<typeof Collapsible>, "open" | "onOpenChange"> & { open?: boolean; onOpenChange?: (open: boolean) => void; defaultOpen?: boolean };
@@ -52,7 +52,6 @@ const formatToolDuration = (ms: number) => {
 };
 
 export function ToolFallbackTrigger({ toolName, status, className, ...props }: React.ComponentProps<typeof CollapsibleTrigger> & { toolName: string; status?: ToolCallMessagePartStatus }) {
-  const { m } = useAssistantUiHost();
   const statusType = status?.type ?? "complete";
   const isRunning = statusType === "running";
   const isCancelled = status?.type === "incomplete" && status.reason === "cancelled";
@@ -150,7 +149,6 @@ export function ToolFallbackArgs({ argsText, className, ...props }: React.Compon
 }
 
 export function ToolFallbackResult({ result, className, ...props }: React.ComponentProps<"div"> & { result?: unknown }) {
-  const { m } = useAssistantUiHost();
   if (result === undefined) return null;
   return (
     <div data-slot="tool-fallback-result" className={cn("aui-tool-fallback-result", className)} {...props}>
@@ -163,7 +161,6 @@ export function ToolFallbackResult({ result, className, ...props }: React.Compon
 }
 
 export function ToolFallbackError({ status, className, ...props }: React.ComponentProps<"div"> & { status?: ToolCallMessagePartStatus }) {
-  const { m } = useAssistantUiHost();
   if (status?.type !== "incomplete") return null;
   const error = status.error;
   const errorText = error ? (typeof error === "string" ? error : JSON.stringify(error)) : null;

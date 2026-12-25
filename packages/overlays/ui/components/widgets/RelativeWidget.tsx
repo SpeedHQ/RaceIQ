@@ -5,7 +5,7 @@ import type { WidgetStatus } from "../../lib/overlay-widgets/timing-common";
 import { useWidgetFeed } from "../../lib/overlay-widgets/timing-feed";
 import { TIMING_PANEL, TimingWidgetFrame } from "./TimingWidgetFrame";
 import { relativeGapText } from "./widget-format";
-import { m } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
 
 function rowLabel(row: RelativeRow): string {
   if (row.name) return row.name;

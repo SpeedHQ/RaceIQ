@@ -1,4 +1,3 @@
-export { SettingsProvider } from "./host";
 export { Settings } from "./settings/Settings";
 export { TireThresholdControls } from "./settings/TireThresholdControls";
 export { PitTimeFallbackControls } from "./settings/PitTimeFallbackControls";
@@ -9,3 +8,6 @@ export { useAiModelData } from "./settings/useAiModelData";
 export { modelsOrFallback } from "./settings/recommended-model";
 export { labels as reasoningLevelLabels } from "./settings/OpenAiReasoningLevel";
 export type { SectionId } from "./settings/navigation";
+export { ReleaseNotes } from "./ReleaseNotes";
+export { accessErrorMessage, PasswordField } from "./security/AccessSetupForm";
+export { RecordingLayoutMigration } from "./storage/RecordingLayoutMigration";

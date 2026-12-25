@@ -1,6 +1,6 @@
 import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import { sessionStageKind } from "./events";
-import { useSessionsPageHost } from "./host";
+import { m } from "@raceiq/client-platform/messages";
 
 /** A position is only a result for qualifying and races. */
 export function resultPosition(session: SessionMeta | undefined): number | null {
@@ -10,7 +10,6 @@ export function resultPosition(session: SessionMeta | undefined): number | null 
 
 /** Why a confirmed result is not a finish, or null. */
 export function useRetirementLabel(): (session: SessionMeta | undefined) => string | null {
-  const { m } = useSessionsPageHost();
   return (session) => {
     if (session?.resultOutcomeStatus !== "confirmed") return null;
     switch (session.resultClassification) {
@@ -24,7 +23,6 @@ export function useRetirementLabel(): (session: SessionMeta | undefined) => stri
 }
 
 function PositionChange({ session, position }: { session: SessionMeta; position: number }) {
-  const { m } = useSessionsPageHost();
   const retirement = useRetirementLabel()(session);
   if (retirement) return <small>{retirement}</small>;
   const grid = session.qualifyingPosition;

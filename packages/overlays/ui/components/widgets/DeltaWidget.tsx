@@ -3,7 +3,7 @@ import { projectDelta, type DeltaProjection } from "../../lib/overlay-widgets/de
 import { formatLapTime, formatSignedSeconds, type WidgetStatus } from "../../lib/overlay-widgets/timing-common";
 import { useWidgetFeed } from "../../lib/overlay-widgets/timing-feed";
 import { TIMING_PANEL, TimingWidgetFrame } from "./TimingWidgetFrame";
-import { m } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
 
 const TONE_TEXT = { ahead: "text-status-success", behind: "text-status-danger", even: "text-app-text", none: "text-app-text-muted" } as const;
 const TONE_BAR = { ahead: "bg-status-success", behind: "bg-status-danger", even: "bg-app-text-muted", none: "bg-transparent" } as const;

@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import type { SemanticTuneSample } from "@raceiq/analysis-core/racing/laps/semantic-tune";
 import { buildLiveRanges, CornerBars, tuneMetricsFor } from "@raceiq/session-analyse/ui";
-import { useSetupsHost } from "../host";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
+import { m } from "@raceiq/client-platform/messages";
 
 /**
  * CurrentLapTireStrip — compact horizontal row of per-corner range bars,
@@ -10,7 +11,6 @@ import { useSetupsHost } from "../host";
  * rather than what car is doing right now.
  */
 export function CurrentLapTireStrip({ telemetry }: { telemetry: SemanticTuneSample[] }) {
-  const { m, useUnits } = useSetupsHost();
   const units = useUnits();
   const models = useMemo(
     () => tuneMetricsFor(telemetry).map((metric) => ({ metric, model: buildLiveRanges(telemetry, metric) })),
