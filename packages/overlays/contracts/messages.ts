@@ -90,8 +90,8 @@ export type OverlaysMessageKey =
   | "overlays_pit_tire_laps"
   | "overlays_pit_waiting_hint"
   | "overlays_presets_cancel"
+  | "overlays_presets_carried_over"
   | "overlays_presets_confirm_delete_title"
-  | "overlays_presets_confirm_load_title"
   | "overlays_presets_delete"
   | "overlays_presets_delete_error"
   | "overlays_presets_error_duplicate"
@@ -99,12 +99,10 @@ export type OverlaysMessageKey =
   | "overlays_presets_game"
   | "overlays_presets_group_saved"
   | "overlays_presets_group_starters"
-  | "overlays_presets_load"
   | "overlays_presets_load_error"
   | "overlays_presets_loading"
   | "overlays_presets_name_label"
   | "overlays_presets_name_placeholder"
-  | "overlays_presets_overwrite"
   | "overlays_presets_preset"
   | "overlays_presets_save"
   | "overlays_presets_save_as"
@@ -112,6 +110,8 @@ export type OverlaysMessageKey =
   | "overlays_presets_starter_practice"
   | "overlays_presets_starter_race"
   | "overlays_presets_title"
+  | "overlays_presets_unsaved_stay"
+  | "overlays_presets_unsaved_title"
   | "overlays_radar_car_left"
   | "overlays_radar_car_right"
   | "overlays_relative_risk_clean"
@@ -216,6 +216,7 @@ export type OverlaysMessageKey =
   | "overlays_toolbar_catalog_title"
   | "overlays_toolbar_done"
   | "overlays_toolbar_hint"
+  | "overlays_toolbar_no_game"
   | "overlays_toolbar_search_empty"
   | "overlays_toolbar_search_widgets"
   | "overlays_toolbar_title"
@@ -362,17 +363,24 @@ export type OverlaysMessages = Record<OverlaysMessageKey, () => string> & {
   overlays_markers_later: (inputs: { distance: NonNullable<unknown>; }) => string;
   overlays_markers_next_brake: (inputs: { distance: NonNullable<unknown>; }) => string;
   overlays_markers_next_throttle: (inputs: { distance: NonNullable<unknown>; }) => string;
+  overlays_presets_activate_error: (inputs: { name: NonNullable<unknown>; game: NonNullable<unknown>; }) => string;
+  overlays_presets_active_option: (inputs: { name: NonNullable<unknown>; }) => string;
   overlays_presets_confirm_delete_body: (inputs: { name: NonNullable<unknown>; }) => string;
-  overlays_presets_confirm_load_body: (inputs: { name: NonNullable<unknown>; }) => string;
   overlays_presets_error_limit: (inputs: { max: NonNullable<unknown>; }) => string;
+  overlays_presets_saved_not_active: (inputs: { name: NonNullable<unknown>; game: NonNullable<unknown>; }) => string;
+  overlays_presets_starter_hint: (inputs: { name: NonNullable<unknown>; game: NonNullable<unknown>; }) => string;
+  overlays_presets_unsaved_body: (inputs: { name: NonNullable<unknown>; }) => string;
+  overlays_presets_use_for: (inputs: { game: NonNullable<unknown>; }) => string;
   overlays_relative_trend_per_lap: (inputs: { value: NonNullable<unknown>; }) => string;
   overlays_segments_fallback_label: (inputs: { index: NonNullable<unknown>; }) => string;
   overlays_segments_turn_label: (inputs: { number: NonNullable<unknown>; }) => string;
   overlays_shell_hide_hotkey_reserved: (inputs: { hotkey: NonNullable<unknown>; }) => string;
   overlays_streaming_available_for: (inputs: { games: NonNullable<unknown>; }) => string;
+  overlays_streaming_editor_edit_on_screen_active: (inputs: { name: NonNullable<unknown>; }) => string;
   overlays_streaming_editor_limit_reached: (inputs: { max: NonNullable<unknown>; }) => string;
   overlays_streaming_editor_monitor_caption: (inputs: { n: NonNullable<unknown>; width: NonNullable<unknown>; height: NonNullable<unknown>; }) => string;
   overlays_streaming_editor_screen_tab: (inputs: { n: NonNullable<unknown>; }) => string;
+  overlays_toolbar_editing: (inputs: { name: NonNullable<unknown>; game: NonNullable<unknown>; }) => string;
   streaming_recommended_size: (inputs: { width: NonNullable<unknown>; height: NonNullable<unknown>; }) => string;
   streaming_sector: (inputs: { index: NonNullable<unknown>; }) => string;
 };

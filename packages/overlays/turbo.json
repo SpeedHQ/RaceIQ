@@ -23,7 +23,8 @@
       ],
       "inputs": [
         "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/apps/client/src/features/overlays-host.tsx"
+        "$TURBO_ROOT$/apps/client/src/features/overlays-host.tsx",
+        "$TURBO_ROOT$/apps/backend/test/support/running-game-entry.ts"
       ]
     }
   }

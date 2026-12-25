@@ -1,11 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import { EMPTY_OVERLAY_LAYOUT, type OverlayHostStatus, type OverlayLayoutV1 } from "../../contracts/layout";
+import type { GameId } from "@raceiq/shared/games/ids";
 import { createOverlayHostChannel, type OverlayHostChannelDeps } from "../../server/host-channel";
 
-function harness(overrides: Partial<Pick<OverlayHostChannelDeps, "platform" | "env" | "featureEnabled">> & { remembered?: boolean; layout?: OverlayLayoutV1 } = {}) {
+function harness(overrides: Partial<Pick<OverlayHostChannelDeps, "platform" | "env" | "featureEnabled">> & { remembered?: boolean; layout?: OverlayLayoutV1; running?: GameId | null; lastSeen?: GameId | null } = {}) {
   const lines: Record<string, unknown>[] = [];
   const broadcasts: OverlayHostStatus[] = [];
-  const listeners = new Set<(l: OverlayLayoutV1) => void>();
+  const listeners = new Set<() => void>();
+  const gameListeners = new Set<(gameId: GameId | null) => void>();
+  const layouts = new Map<GameId, OverlayLayoutV1>();
+  let layoutUpdates = 0;
+  let running: GameId | null = overrides.running ?? null;
+  let lastSeen: GameId | null = overrides.lastSeen === undefined ? "f1-2025" : overrides.lastSeen;
   let remembered = overrides.remembered ?? false;
   let hideHotkey = "Alt+1";
   let layout = overrides.layout ?? EMPTY_OVERLAY_LAYOUT;
@@ -16,13 +22,24 @@ function harness(overrides: Partial<Pick<OverlayHostChannelDeps, "platform" | "e
     env: overrides.env ?? { RACEIQ_DESKTOP_OVERLAYS: "1" },
     featureEnabled: overrides.featureEnabled ?? true,
     write: (line) => { expect(line.endsWith("\n")).toBe(true); lines.push(JSON.parse(line)); },
-    broadcast: (m) => broadcasts.push(m.status),
+    broadcast: (m) => {
+      if (m.type === "overlay-host-status") broadcasts.push(m.status);
+      else layoutUpdates++;
+    },
     setTimer: (fn) => { timer = fn; timerCancelled = false; return () => { timerCancelled = true; timer = null; }; },
     applyTimeoutMs: 10_000,
     gameProcesses: () => ["f1_25"],
-    layoutStore: {
-      getLayout: () => layout,
+    games: {
+      running: () => running,
+      onRunningChanged: (l) => { gameListeners.add(l); return () => gameListeners.delete(l); },
+      lastSeen: () => lastSeen,
+      remember: (gameId) => { lastSeen = gameId; },
+    },
+    layouts: {
+      getActive: (gameId) => layouts.get(gameId) ?? layout,
       onChanged: (l) => { listeners.add(l); return () => listeners.delete(l); },
+    },
+    hostStore: {
       getRemembered: () => remembered,
       setRemembered: (r) => { remembered = r; },
       getHideHotkey: () => hideHotkey,
@@ -31,7 +48,11 @@ function harness(overrides: Partial<Pick<OverlayHostChannelDeps, "platform" | "e
   });
   return {
     channel, lines, broadcasts, listeners,
-    setLayout: (l: OverlayLayoutV1) => { layout = l; for (const fn of listeners) fn(l); },
+    setLayout: (l: OverlayLayoutV1) => { layout = l; for (const fn of listeners) fn(); },
+    setGameLayout: (gameId: GameId, l: OverlayLayoutV1) => { layouts.set(gameId, l); },
+    setRunning: (gameId: GameId | null) => { running = gameId; for (const fn of gameListeners) fn(gameId); },
+    lastSeen: () => lastSeen,
+    layoutUpdates: () => layoutUpdates,
     remembered: () => remembered,
     fireTimer: () => timer?.(),
     timerArmed: () => timer !== null && !timerCancelled,
@@ -69,9 +90,12 @@ describe("overlay host status", () => {
     h.channel.handleMessage({ type: "overlay-applied", monitors: [{ id: "m1", width: 1920, height: 1080, primary: true }] });
     expect(h.channel.getStatus()).toEqual({ state: "running", editing: false, ...HK, monitors: [{ id: "m1", width: 1920, height: 1080, primary: true }] });
     expect(h.channel.getMonitors()).toEqual([{ id: "m1", width: 1920, height: 1080, primary: true }]);
+    // The reported screen can rescale the layout, so it is applied again once.
+    expect(h.lines).toHaveLength(2);
+    h.channel.handleMessage({ type: "overlay-applied", monitors: [{ id: "m1", width: 1920, height: 1080, primary: true }] });
     expect(h.timerArmed()).toBe(false);
     h.channel.start();
-    expect(h.lines).toHaveLength(1);
+    expect(h.lines).toHaveLength(2);
     expect(h.broadcasts.map((s) => s.state)).toEqual(["starting", "running"]);
   });
 
@@ -136,10 +160,10 @@ describe("overlay host status", () => {
   test("layout changes re-apply only while active", () => {
     const h = harness();
     h.channel.init();
-    for (const l of h.listeners) l(EMPTY_OVERLAY_LAYOUT);
+    for (const l of h.listeners) l();
     expect(h.lines).toHaveLength(0);
     h.channel.start();
-    for (const l of h.listeners) l(EMPTY_OVERLAY_LAYOUT);
+    for (const l of h.listeners) l();
     expect(h.lines).toHaveLength(2);
   });
 
@@ -286,5 +310,107 @@ describe("overlay menu open flag", () => {
     const n = editing.lines.length;
     editing.channel.setMenuOpen(true);
     expect(editing.lines).toHaveLength(n);
+  });
+});
+
+describe("displayed game", () => {
+  const layoutNamed = (id: string): OverlayLayoutV1 => ({ ...MENU_LAYOUT, placements: [{ ...MENU_LAYOUT.placements[0]!, id }] });
+  const appliedLayout = (h: ReturnType<typeof harness>) => (h.lines.at(-1)!.layout as OverlayLayoutV1).placements[0]?.id;
+  const started = (overrides: Parameters<typeof harness>[0] = {}) => {
+    const h = harness(overrides);
+    h.setGameLayout("acc", layoutNamed("acc"));
+    h.setGameLayout("f1-2025", layoutNamed("f1"));
+    h.channel.init();
+    h.channel.start();
+    h.channel.handleMessage({ type: "overlay-applied", monitors: [] });
+    return h;
+  };
+
+  test("AL3: another running game applies its layout and notifies clients", () => {
+    const h = started({ running: "acc" });
+    expect(appliedLayout(h)).toBe("acc");
+    h.setRunning("f1-2025");
+    expect(appliedLayout(h)).toBe("f1");
+    expect(h.channel.getDisplayedGameId()).toBe("f1-2025");
+    expect(h.layoutUpdates()).toBe(1);
+  });
+
+  test("AL3: clients follow the running game where overlay windows are unsupported", () => {
+    const h = harness({ platform: "darwin", lastSeen: null });
+    h.channel.init();
+    h.setRunning("acc");
+    expect(h.channel.getDisplayedGameId()).toBe("acc");
+    expect(h.layoutUpdates()).toBe(1);
+    expect(h.lines).toHaveLength(0);
+  });
+
+  test("AL6: a game that exits stays displayed without a new apply", () => {
+    const h = started({ running: "acc" });
+    const before = h.lines.length;
+    h.setRunning(null);
+    expect(h.channel.getDisplayedGameId()).toBe("acc");
+    expect(h.lines).toHaveLength(before);
+    expect(h.layoutUpdates()).toBe(0);
+  });
+
+  test("AL6: with no game ever seen the applied layout is empty", () => {
+    const h = started({ lastSeen: null });
+    expect(h.channel.getDisplayedGameId()).toBeNull();
+    expect(h.lines.at(-1)?.layout).toEqual(EMPTY_OVERLAY_LAYOUT);
+  });
+
+  test("AL7: a game change waits until editing by hotkey ends", () => {
+    const h = started({ running: "acc" });
+    h.channel.handleMessage({ type: "overlay-editing", editing: true });
+    h.setRunning("f1-2025");
+    expect(h.channel.getDisplayedGameId()).toBe("acc");
+    expect(appliedLayout(h)).toBe("acc");
+    expect(h.layoutUpdates()).toBe(0);
+    h.channel.handleMessage({ type: "overlay-editing", editing: false });
+    expect(h.channel.getDisplayedGameId()).toBe("f1-2025");
+    expect(appliedLayout(h)).toBe("f1");
+    expect(h.layoutUpdates()).toBe(1);
+  });
+
+  test("AL7: a requested game is displayed while it is edited", () => {
+    const h = started({ running: "acc" });
+    h.channel.setEditing(true, "f1-2025");
+    expect(appliedLayout(h)).toBe("f1");
+    h.channel.setEditing(true, "acc");
+    expect(h.channel.getDisplayedGameId()).toBe("f1-2025");
+    h.channel.setEditing(false);
+    expect(appliedLayout(h)).toBe("acc");
+    expect(h.layoutUpdates()).toBe(2);
+  });
+
+  test("AL7: editing that began without a game does not pick one up midway", () => {
+    const h = started({ lastSeen: null });
+    h.channel.setEditing(true);
+    h.setRunning("acc");
+    expect(h.channel.getDisplayedGameId()).toBeNull();
+    h.channel.setEditing(false);
+    expect(appliedLayout(h)).toBe("acc");
+  });
+
+  test.each([
+    ["stopping", (h: ReturnType<typeof harness>) => { h.channel.stop(); }],
+    ["a window failure", (h: ReturnType<typeof harness>) => { h.channel.handleMessage({ type: "overlay-error" }); }],
+  ])("AL7: %s releases the edited game", (_name, end) => {
+    const h = started({ running: "acc" });
+    h.channel.setEditing(true);
+    h.setRunning("f1-2025");
+    end(h);
+    expect(h.channel.getDisplayedGameId()).toBe("f1-2025");
+    expect(h.layoutUpdates()).toBe(1);
+  });
+
+  test("a changed monitor report re-applies and notifies once", () => {
+    const h = started();
+    const before = h.lines.length;
+    const monitors = [{ id: "m1", width: 2560, height: 1440, primary: true }];
+    h.channel.handleMessage({ type: "overlay-applied", monitors });
+    h.channel.handleMessage({ type: "overlay-applied", monitors });
+    expect(h.lines).toHaveLength(before + 1);
+    expect(h.layoutUpdates()).toBe(1);
   });
 });

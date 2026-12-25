@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
-import { getOverlayHideHotkey } from "../../server/layout-store";
+import { getOverlayHideHotkey } from "../../server/host-store";
 import { overlaysHostRoutes } from "../../server/host-routes";
 
 function putHotkey(body: unknown) {

@@ -1,7 +1,7 @@
 import type { OverlayWidget } from "../../contracts/layout";
 import { getAllGames } from "@raceiq/shared/games/registry";
 import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
-import { availableGameIdsForWidget } from "../lib/overlay-widget-availability";
+import { availableGameIdsForWidget } from "../../contracts/overlay-widget-availability";
 import { m } from "../host";
 
 const WIDGET_COPY: Record<OverlayWidget, { title: () => string; explain: () => string }> = {

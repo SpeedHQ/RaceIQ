@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { availableGameIdsForWidget, isWidgetAvailableForGame } from "../../ui/lib/overlay-widget-availability";
+import { availableGameIdsForWidget, isWidgetAvailableForGame } from "../../contracts/overlay-widget-availability";
 
 describe("overlay widget availability", () => {
   test("FM 2023 reports no competitor timing, session timing or flags", () => {

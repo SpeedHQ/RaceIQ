@@ -16,8 +16,11 @@ import { AudibleCountdownToggle } from "./AudibleCountdownToggle";
 import { TrackMapZoomSelect } from "./TrackMapZoomSelect";
 import { InputMarkerReferenceSelect } from "./InputMarkerReferenceSelect";
 import { OverlayPresetControls } from "./OverlayPresetControls";
-import { useOverlayLayoutDraft } from "../hooks/useOverlayLayout";
+import { OverlaySaveStatus } from "./OverlaySaveStatus";
+import { useOverlayLayoutDraft, type OverlayLayoutDraft } from "../hooks/useOverlayLayout";
+import { useOverlayPageDocument, type OverlayPageDocument } from "../hooks/useOverlayPageDocument";
 import type { OverlayHost } from "../hooks/useOverlayHost";
+import { documentName, layoutLabel } from "../lib/overlay-layout-copy";
 import { previewMonitors } from "../lib/overlay-layout-preview";
 import { OverlayLayoutPreview, type PreviewBoundsPatch } from "./OverlayLayoutPreview";
 import { overlayWidgetAvailability, overlayWidgetCopy } from "./overlay-widget-copy";
@@ -92,14 +95,11 @@ function PlacementInspector({ placement, edit }: { placement: OverlayPlacement; 
   </div>;
 }
 
-export function OverlayLayoutEditor({ host }: { host: OverlayHost }) {
-  const draft = useOverlayLayoutDraft();
-  const { query, save, unavailable, layout, dirty, hasDraft, remoteChanged, edit, discard, submit } = draft;
+function LayoutEditorSection({ host, page, draft }: { host: OverlayHost; page: OverlayPageDocument; draft: OverlayLayoutDraft }) {
+  const { document, save, layout, dirty, hasDraft, remoteChanged, edit, discard, submit } = draft;
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  if (unavailable) return null;
-  if (query.isPending) return <section className="rounded-lg border border-app-border bg-app-surface p-4 text-sm text-app-text-muted">{m.overlays_streaming_editor_loading()}</section>;
-  if (query.isError && !query.data) return <section className="rounded-lg border border-app-border bg-app-surface p-4 text-sm text-app-text-muted">{m.overlays_streaming_editor_load_error()}</section>;
+  if (!document) return <section className="rounded-lg border border-app-border bg-app-surface p-4 text-sm text-app-text-muted">{page.loadFailed ? m.overlays_streaming_editor_load_error() : m.overlays_streaming_editor_loading()}</section>;
 
   const monitors = previewMonitors(host.status?.monitors);
   const selected = layout.placements.find((placement) => placement.id === selectedId) ?? null;
@@ -110,11 +110,7 @@ export function OverlayLayoutEditor({ host }: { host: OverlayHost }) {
     edit((current) => updatePlacement(current, id, bounds));
   }
 
-  return <>
-  <div className="rounded-lg border border-app-border bg-app-surface p-4">
-    <OverlayPresetControls draft={draft} />
-  </div>
-  <section className="space-y-3 rounded-lg border border-app-border bg-app-surface p-4">
+  return <section className="space-y-3 rounded-lg border border-app-border bg-app-surface p-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h2 className="text-sm font-semibold">{m.overlays_streaming_editor_title()}</h2><p className="mt-1 max-w-3xl text-xs text-app-text-muted">{m.overlays_streaming_editor_intro()}</p></div>
       <label className="flex items-center gap-2 text-xs font-medium">{m.overlays_streaming_editor_unit()}
@@ -124,16 +120,17 @@ export function OverlayLayoutEditor({ host }: { host: OverlayHost }) {
       </label>
     </div>
     <div className="flex flex-wrap items-center gap-2">
-      <Button type="button" size="sm" variant="app-outline" disabled={!running || host.isPending || editing} onClick={() => host.setEditing(true)}>{m.overlays_streaming_editor_edit_on_screen()}</Button>
+      <Button type="button" size="sm" variant="app-outline" disabled={!running || host.isPending || editing} onClick={() => host.setEditing(true, document.gameId)}>{m.overlays_streaming_editor_edit_on_screen()}</Button>
       {!running && <p className="text-xs text-app-text-muted">{m.overlays_streaming_editor_edit_on_screen_hint()}</p>}
+      {running && !document.active && page.activeSelection !== null && <p className="text-xs text-app-text-muted">{m.overlays_streaming_editor_edit_on_screen_active({ name: layoutLabel(page.activeSelection, documentName(page.activeSelection, page.presets.data ?? [])) })}</p>}
       <div className="ml-auto flex items-center gap-2">
         {dirty && <span className="text-xs text-app-text-muted">{m.overlays_streaming_editor_unsaved()}</span>}
         <Button type="button" size="sm" variant="app-outline" disabled={!hasDraft || save.isPending} onClick={discard}>{m.overlays_streaming_editor_discard()}</Button>
-        <Button type="button" size="sm" disabled={!dirty || save.isPending} onClick={() => submit()}>{save.isPending ? m.overlays_streaming_editor_saving() : m.overlays_streaming_editor_save()}</Button>
+        <Button type="button" size="sm" disabled={!dirty || save.isPending || draft.activate.isPending} onClick={() => submit()}>{save.isPending ? m.overlays_streaming_editor_saving() : m.overlays_streaming_editor_save()}</Button>
       </div>
     </div>
     {remoteChanged && <p role="status" className="text-xs text-app-text-muted">{m.overlays_streaming_editor_remote_changed()}</p>}
-    {save.isError && <p role="alert" className="text-sm text-destructive">{m.overlays_streaming_editor_save_error()}</p>}
+    <OverlaySaveStatus draft={draft} />
     {layout.placements.length === 0 && <p className="text-sm text-app-text-muted">{m.overlays_streaming_editor_empty()}</p>}
     {layout.placements.length > 0 && <ul className="flex flex-wrap gap-1.5">{layout.placements.map((placement) => {
       const title = overlayWidgetCopy(placement.widget).title;
@@ -145,6 +142,24 @@ export function OverlayLayoutEditor({ host }: { host: OverlayHost }) {
       <OverlayLayoutPreview placements={layout.placements} monitors={monitors} unit={layout.unit} selectedId={selectedId} onSelect={setSelectedId} onCommit={commitBounds} />
       {selected ? <PlacementInspector placement={selected} edit={edit} /> : <p className="rounded-md border border-dashed border-app-border p-3 text-xs text-app-text-muted">{m.overlays_streaming_editor_select_hint()}</p>}
     </div>
-  </section>
+  </section>;
+}
+
+export function OverlayLayoutEditor({ host }: { host: OverlayHost }) {
+  const page = useOverlayPageDocument(host.status?.monitors ?? []);
+  const layoutDraft = useOverlayLayoutDraft(page.document, (stored) => page.pick(stored.gameId, stored.selection));
+  const draft: OverlayLayoutDraft = {
+    ...layoutDraft,
+    edit: (change) => {
+      if (layoutDraft.document) page.pick(layoutDraft.document.gameId, layoutDraft.document.selection);
+      layoutDraft.edit(change);
+    },
+  };
+
+  return <>
+    {page.gameId !== null && <div className="rounded-lg border border-app-border bg-app-surface p-4">
+      <OverlayPresetControls page={page} gameId={page.gameId} draft={draft} />
+    </div>}
+    <LayoutEditorSection key={page.gameId} host={host} page={page} draft={draft} />
   </>;
 }

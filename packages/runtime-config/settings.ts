@@ -130,12 +130,17 @@ const AppSettingsSchema = z.object({
   // Keyed by workspace (`replay-panel-width`, `spectate-panel-width`). A malformed
   // entry resets layouts instead of failing the whole settings file.
   panelLayouts: z.record(PanelLayoutKeySchema, PanelLayoutSchema).catch({}),
-  // Game instrument overlays. The layout is stored raw and validated leniently on read
-  // (packages/overlays/server/layout-store.ts), so an unknown value never fails the file.
+  // The single overlay layout from before layouts were per game. Never written; kept as a backup
+  // after its carry-over (packages/overlays/server/overlay-settings.ts).
   overlayLayout: z.unknown().default(null),
   // Named layout presets, stored raw and validated leniently on read
   // (packages/overlays/server/preset-store.ts).
   overlayPresets: z.unknown().default(null),
+  // Active layout per game, stored raw and validated leniently on read
+  // (packages/overlays/server/layout-store.ts). Null until the carry-over has run.
+  overlayActiveLayouts: z.unknown().default(null),
+  // Last game seen running; its overlay layout stays displayed after the game exits.
+  overlayLastGameId: GameIdSchema.nullable().default(null).catch(null),
   // Whether overlay windows were running when the app last closed.
   overlayHostRunning: z.boolean().default(false),
   // Global hotkey that hides game overlays while they run. Invalid stored values reset to the default.
@@ -147,6 +152,12 @@ const DEFAULTS: AppSettings = AppSettingsSchema.parse({});
 export type AppSettings = z.infer<typeof AppSettingsSchema>;
 
 let cachedSettings = DEFAULTS;
+let loadFailed = false;
+
+/** True when the last load fell back to defaults because the file was unreadable; saving then would overwrite it. */
+export function didSettingsLoadFail(): boolean {
+  return loadFailed;
+}
 
 /** In-memory settings view for live consumers; never performs filesystem I/O. */
 export function getTireThresholdOverrides(): TireThresholdOverrides {
@@ -275,10 +286,12 @@ export function loadSettings(options: { syncLaunchOnLogin?: boolean } = {}): App
       result.launchOnLogin = isLaunchOnLoginEnabled();
     }
     cachedSettings = result;
+    loadFailed = false;
     return result;
   } catch (err) {
     console.error(`[Settings] Failed to load ${SETTINGS_PATH}:`, err instanceof Error ? err.message : err);
     cachedSettings = { ...DEFAULTS };
+    loadFailed = true;
     return { ...DEFAULTS };
   }
 }
@@ -302,6 +315,7 @@ export function saveSettings(settings: AppSettings): void {
   writeFileSync(tmpPath, `${JSON.stringify(validated, null, 2)}\n`);
   renameSync(tmpPath, SETTINGS_PATH);
   cachedSettings = validated;
+  loadFailed = false;
   for (const listener of settingsSavedListeners) listener();
 }
 
@@ -327,7 +341,7 @@ export function setCommunityTunesSyncState(version: string): void {
 
 /**
  * Schema for partial updates from the API. Overlay fields are omitted (and so stripped):
- * only /api/overlays/layout, /api/overlays/presets, /api/overlays/host/hide-hotkey and the overlay stores may write them.
+ * only /api/overlays/active-layout, /api/overlays/presets, /api/overlays/host/hide-hotkey and the overlay stores may write them.
  */
-export const PartialSettingsSchema = AppSettingsSchema.omit({ overlayLayout: true, overlayPresets: true, overlayHostRunning: true, overlayHideHotkey: true }).partial().extend({ keepRunningWhenClosed: z.boolean().optional() });
+export const PartialSettingsSchema = AppSettingsSchema.omit({ overlayLayout: true, overlayPresets: true, overlayActiveLayouts: true, overlayLastGameId: true, overlayHostRunning: true, overlayHideHotkey: true }).partial().extend({ keepRunningWhenClosed: z.boolean().optional() });
 export type PartialSettings = z.infer<typeof PartialSettingsSchema>;

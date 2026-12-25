@@ -1,98 +1,50 @@
 import { useState } from "react";
 import { getAllGames } from "@raceiq/shared/games/registry";
-import type { OverlayHostMonitor } from "../../contracts/layout";
-import { MAX_OVERLAY_PRESETS_PER_GAME, OVERLAY_PRESET_NAME_MAX_LENGTH, type OverlayPresetV1 } from "../../contracts/presets";
-import { useOverlayHost } from "../hooks/useOverlayHost";
-import { useOverlayPresets } from "../hooks/useOverlayPresets";
-import { OVERLAY_STARTER_KINDS, starterPresetLayout, type OverlayScreenSize, type OverlayStarterKind } from "../lib/overlay-starter-presets";
-import type { OverlayLayoutDraft } from "./OverlayEditToolbar";
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, m, useGameStore } from "../host";
+import { starterSelection, type OverlayLayoutSelection } from "../../contracts/active-layout";
+import { OVERLAY_STARTER_KINDS } from "../../contracts/overlay-starter-presets";
+import { OVERLAY_PRESET_NAME_MAX_LENGTH, type OverlayPresetV1 } from "../../contracts/presets";
+import type { OverlayLayoutDraft } from "../hooks/useOverlayLayout";
+import type { OverlayPageDocument } from "../hooks/useOverlayPageDocument";
+import { useOverlayPresetMutations } from "../hooks/useOverlayPresets";
+import { layoutFailureMessage, layoutLabel, overlayGameName, starterLabel } from "../lib/overlay-layout-copy";
+import type { OverlayLayoutDocument } from "../lib/overlay-layout-document";
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, m } from "../host";
 
-const STARTER_PREFIX = "starter:";
 const SELECT_CLASS = "mt-1 block w-full rounded-md border border-app-border bg-app-surface px-2 py-1.5 text-sm";
 
-function starterLabel(kind: OverlayStarterKind): string {
-  return kind === "race" ? m.overlays_presets_starter_race() : m.overlays_presets_starter_practice();
-}
-
-function failureMessage(error: unknown, fallback: string): string {
-  const code = error instanceof Error ? error.message : "";
-  if (code === "duplicate-name") return m.overlays_presets_error_duplicate();
-  if (code === "preset-limit") return m.overlays_presets_error_limit({ max: MAX_OVERLAY_PRESETS_PER_GAME });
-  return fallback;
-}
-
-interface PresetSelection {
-  userPreset: OverlayPresetV1 | null;
-  starterKind: OverlayStarterKind;
-  value: string;
-  label: string;
-}
-
-function resolveSelection(selection: string, presets: readonly OverlayPresetV1[]): PresetSelection {
-  const userPreset = presets.find((preset) => preset.id === selection) ?? null;
-  const starterKind = selection.startsWith(STARTER_PREFIX) ? (selection.slice(STARTER_PREFIX.length) as OverlayStarterKind) : "race";
-  return {
-    userPreset,
-    starterKind,
-    value: userPreset ? userPreset.id : `${STARTER_PREFIX}${starterKind}`,
-    label: userPreset ? userPreset.name : starterLabel(starterKind),
-  };
-}
-
-function PresetSelectors({ games, gameId, selectedValue, presets, onGameChange, onPresetChange }: {
-  games: readonly { id: string; displayName: string }[];
+function LayoutSelectors({ gameId, document, activeSelection, presets, busy, onGameChange, onLayoutChange }: {
   gameId: string;
-  selectedValue: string;
+  document: OverlayLayoutDocument | null;
+  activeSelection: OverlayLayoutSelection | null;
   presets: readonly OverlayPresetV1[];
+  busy: boolean;
   onGameChange: (gameId: string) => void;
-  onPresetChange: (selection: string) => void;
+  onLayoutChange: (selection: OverlayLayoutSelection) => void;
 }) {
+  const option = (selection: OverlayLayoutSelection, name: string | null) => {
+    const label = layoutLabel(selection, name);
+    return <option key={selection} value={selection}>{selection === activeSelection ? m.overlays_presets_active_option({ name: label }) : label}</option>;
+  };
+  const starters = OVERLAY_STARTER_KINDS.map(starterSelection);
+  const unlisted = document && !starters.some((selection) => selection === document.selection) && !presets.some((preset) => preset.id === document.selection) ? document : null;
   return <div className="grid grid-cols-2 gap-2">
     <label className="block text-xs font-medium">{m.overlays_presets_game()}
-      <select aria-label={m.overlays_presets_game()} className={SELECT_CLASS} value={gameId} onChange={(event) => onGameChange(event.target.value)}>
-        {games.map((game) => <option key={game.id} value={game.id}>{game.displayName}</option>)}
+      <select aria-label={m.overlays_presets_game()} className={SELECT_CLASS} disabled={busy} value={gameId} onChange={(event) => onGameChange(event.target.value)}>
+        {getAllGames().map((game) => <option key={game.id} value={game.id}>{game.displayName}</option>)}
       </select>
     </label>
     <label className="block text-xs font-medium">{m.overlays_presets_preset()}
-      <select aria-label={m.overlays_presets_preset()} className={SELECT_CLASS} value={selectedValue} onChange={(event) => onPresetChange(event.target.value)}>
+      <select aria-label={m.overlays_presets_preset()} className={SELECT_CLASS} disabled={busy || !document} value={document?.selection ?? ""} onChange={(event) => onLayoutChange(event.target.value)}>
         <optgroup label={m.overlays_presets_group_starters()}>
-          {OVERLAY_STARTER_KINDS.map((kind) => <option key={kind} value={`${STARTER_PREFIX}${kind}`}>{starterLabel(kind)}</option>)}
+          {OVERLAY_STARTER_KINDS.map((kind) => option(starterSelection(kind), starterLabel(kind)))}
         </optgroup>
-        {presets.length > 0 && <optgroup label={m.overlays_presets_group_saved()}>
-          {presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
+        {(presets.length > 0 || unlisted) && <optgroup label={m.overlays_presets_group_saved()}>
+          {unlisted && option(unlisted.selection, unlisted.name)}
+          {presets.map((preset) => option(preset.id, preset.name))}
         </optgroup>}
       </select>
     </label>
   </div>;
-}
-
-function PresetActions({ busy, naming, hasUserPreset, onLoad, onSaveAs, onOverwrite, onDelete }: {
-  busy: boolean;
-  naming: boolean;
-  hasUserPreset: boolean;
-  onLoad: () => void;
-  onSaveAs: () => void;
-  onOverwrite: () => void;
-  onDelete: () => void;
-}) {
-  return <div className="flex flex-wrap items-center gap-2">
-    <Button type="button" size="sm" variant="app-primary" disabled={busy} onClick={onLoad}>{m.overlays_presets_load()}</Button>
-    <Button type="button" size="sm" variant="app-outline" disabled={busy || naming} onClick={onSaveAs}>{m.overlays_presets_save_as()}</Button>
-    {hasUserPreset && <>
-      <Button type="button" size="sm" variant="app-outline" disabled={busy} onClick={onOverwrite}>{m.overlays_presets_overwrite()}</Button>
-      <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={onDelete}>{m.overlays_presets_delete()}</Button>
-    </>}
-  </div>;
-}
-
-function PresetStatus({ loading, loadFailed, saveError, deleteFailed }: { loading: boolean; loadFailed: boolean; saveError: unknown; deleteFailed: boolean }) {
-  return <>
-    {loading && <p className="text-xs text-app-text-muted">{m.overlays_presets_loading()}</p>}
-    {loadFailed && <p role="alert" className="text-xs text-destructive">{m.overlays_presets_load_error()}</p>}
-    {saveError != null && <p role="alert" className="text-xs text-destructive">{failureMessage(saveError, m.overlays_presets_error_generic())}</p>}
-    {deleteFailed && <p role="alert" className="text-xs text-destructive">{m.overlays_presets_delete_error()}</p>}
-  </>;
 }
 
 function SaveAsForm({ name, busy, saving, onNameChange, onSubmit, onCancel }: {
@@ -114,101 +66,112 @@ function SaveAsForm({ name, busy, saving, onNameChange, onSubmit, onCancel }: {
   </form>;
 }
 
-function PresetConfirmDialog({ confirm, label, onClose, onDelete, onLoad }: {
-  confirm: "load" | "delete" | null;
-  label: string;
-  onClose: () => void;
-  onDelete: () => void;
-  onLoad: () => void;
-}) {
-  const deleting = confirm === "delete";
-  return <Dialog open={confirm !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
+function DeleteDialog({ open, label, onClose, onDelete }: { open: boolean; label: string; onClose: () => void; onDelete: () => void }) {
+  return <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
     <DialogContent>
       <DialogHeader>
-        <DialogTitle>{deleting ? m.overlays_presets_confirm_delete_title() : m.overlays_presets_confirm_load_title()}</DialogTitle>
-        <DialogDescription>{deleting ? m.overlays_presets_confirm_delete_body({ name: label }) : m.overlays_presets_confirm_load_body({ name: label })}</DialogDescription>
+        <DialogTitle>{m.overlays_presets_confirm_delete_title()}</DialogTitle>
+        <DialogDescription>{m.overlays_presets_confirm_delete_body({ name: label })}</DialogDescription>
       </DialogHeader>
       <DialogFooter>
         <Button type="button" variant="app-outline" onClick={onClose}>{m.overlays_presets_cancel()}</Button>
-        {deleting
-          ? <Button type="button" variant="destructive" onClick={onDelete}>{m.overlays_presets_delete()}</Button>
-          : <Button type="button" variant="app-primary" onClick={onLoad}>{m.overlays_presets_load()}</Button>}
+        <Button type="button" variant="destructive" onClick={onDelete}>{m.overlays_presets_delete()}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>;
 }
 
-function primaryScreenSize(monitors: readonly OverlayHostMonitor[]): OverlayScreenSize {
-  const primary = monitors.find((monitor) => monitor.primary) ?? monitors[0];
-  if (primary) return { width: primary.width, height: primary.height };
-  const ratio = window.devicePixelRatio || 1;
-  return { width: Math.round(window.screen.width * ratio), height: Math.round(window.screen.height * ratio) };
+function UnsavedDialog({ open, label, starterGame, onStay, onDiscard, onSave }: {
+  open: boolean;
+  label: string;
+  /** Game that will use the copy when the edited layout is a starter. */
+  starterGame: string | null;
+  onStay: () => void;
+  onDiscard: () => void;
+  onSave: () => void;
+}) {
+  return <Dialog open={open} onOpenChange={(next) => { if (!next) onStay(); }}>
+    <DialogContent>
+      <DialogHeader>
+        <DialogTitle>{m.overlays_presets_unsaved_title()}</DialogTitle>
+        <DialogDescription>
+          {m.overlays_presets_unsaved_body({ name: label })}
+          {starterGame !== null && ` ${m.overlays_presets_starter_hint({ name: label, game: starterGame })}`}
+        </DialogDescription>
+      </DialogHeader>
+      <DialogFooter>
+        <Button type="button" variant="app-outline" onClick={onStay}>{m.overlays_presets_unsaved_stay()}</Button>
+        <Button type="button" variant="destructive" onClick={onDiscard}>{m.overlays_streaming_editor_discard()}</Button>
+        <Button type="button" variant="app-primary" onClick={onSave}>{m.overlays_streaming_editor_save()}</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>;
 }
 
-export function OverlayPresetControls({ draft }: { draft: OverlayLayoutDraft }) {
-  const games = getAllGames();
-  const activeGameId = useGameStore((state) => state.gameId);
-  const [chosenGameId, setChosenGameId] = useState<string | null>(null);
-  const [selection, setSelection] = useState(`${STARTER_PREFIX}race`);
+export function OverlayPresetControls({ page, gameId, draft }: { page: OverlayPageDocument; gameId: string; draft: OverlayLayoutDraft }) {
+  const { document, dirty } = draft;
+  const presets = page.presets.data ?? [];
+  const { save: saveCopy, remove } = useOverlayPresetMutations(gameId);
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
-  const [confirm, setConfirm] = useState<"load" | "delete" | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [leavingFor, setLeavingFor] = useState<{ gameId: string; selection: OverlayLayoutSelection | null } | null>(null);
 
-  const gameId = chosenGameId ?? activeGameId ?? games[0]?.id ?? null;
-  const { query, save, remove } = useOverlayPresets(gameId ?? "");
-  const monitors = useOverlayHost().status?.monitors ?? [];
-  if (gameId === null) return null;
+  const busy = draft.save.isPending || draft.activate.isPending || saveCopy.isPending || remove.isPending;
+  const label = document ? layoutLabel(document.selection, document.name) : "";
+  const gameName = overlayGameName(gameId);
+  const deletable = document !== null && presets.some((preset) => preset.id === document.selection);
 
-  const presets = query.data ?? [];
-  const { userPreset, starterKind, value: selectedValue, label: selectedLabel } = resolveSelection(selection, presets);
-  const busy = save.isPending || remove.isPending;
-
-  function resetResults() {
-    save.reset();
+  function closeNaming() {
+    setNaming(false);
+    setName("");
+    saveCopy.reset();
+  }
+  function show(nextGameId: string, selection: OverlayLayoutSelection | null) {
+    closeNaming();
     remove.reset();
+    page.pick(nextGameId, selection);
   }
-  function load() {
-    const layout = userPreset ? userPreset.layout : starterPresetLayout(starterKind, gameId!, draft.layout.unit, primaryScreenSize(monitors));
-    draft.edit(() => layout);
+  function discardAndShow(nextGameId: string, selection: OverlayLayoutSelection | null) {
+    draft.discard();
+    show(nextGameId, selection);
   }
-  function requestLoad() {
-    if (draft.dirty) setConfirm("load");
-    else load();
+  function requestShow(nextGameId: string, selection: OverlayLayoutSelection | null) {
+    if (dirty) setLeavingFor({ gameId: nextGameId, selection });
+    else discardAndShow(nextGameId, selection);
   }
   function saveAs() {
     const id = crypto.randomUUID();
-    save.mutate({ id, name: name.trim(), layout: draft.layout }, {
-      onSuccess: () => { setSelection(id); setNaming(false); setName(""); },
-    });
+    saveCopy.mutate({ id, name: name.trim(), layout: draft.layout }, { onSuccess: () => discardAndShow(gameId, id) });
   }
-  function overwrite() {
-    if (userPreset) save.mutate({ id: userPreset.id, name: userPreset.name, layout: draft.layout });
+  /** Stops the page from following the running game, so a dialog keeps acting on the layout it was opened for. */
+  function holdShown() {
+    if (document) page.pick(document.gameId, document.selection);
   }
-  function deleteSelected() {
-    if (!userPreset) return;
-    remove.mutate(userPreset.id, { onSuccess: () => setSelection(`${STARTER_PREFIX}race`) });
-    setConfirm(null);
-  }
-  function changeGame(nextGameId: string) {
-    setChosenGameId(nextGameId);
-    setSelection(`${STARTER_PREFIX}race`);
-    setNaming(false);
-    resetResults();
+  function deleteShown() {
+    setConfirmDelete(false);
+    if (document) remove.mutate(document.selection, { onSuccess: () => discardAndShow(gameId, null) });
   }
 
   return <section aria-label={m.overlays_presets_title()} className="space-y-2">
     <h2 className="text-sm font-semibold">{m.overlays_presets_title()}</h2>
-    <PresetSelectors games={games} gameId={gameId} selectedValue={selectedValue} presets={presets} onGameChange={changeGame}
-      onPresetChange={(next) => { setSelection(next); resetResults(); }} />
-    <PresetActions busy={busy} naming={naming} hasUserPreset={userPreset !== null} onLoad={requestLoad}
-      onSaveAs={() => { resetResults(); setNaming(true); }}
-      onOverwrite={() => { resetResults(); overwrite(); }}
-      onDelete={() => { resetResults(); setConfirm("delete"); }} />
-    {naming && <SaveAsForm name={name} busy={busy} saving={save.isPending} onSubmit={saveAs}
-      onNameChange={(next) => { setName(next); save.reset(); }}
-      onCancel={() => { setNaming(false); setName(""); save.reset(); }} />}
-    <PresetStatus loading={query.isPending} loadFailed={query.isError} saveError={save.isError ? save.error : null} deleteFailed={remove.isError} />
-    <PresetConfirmDialog confirm={confirm} label={selectedLabel} onClose={() => setConfirm(null)} onDelete={deleteSelected}
-      onLoad={() => { setConfirm(null); load(); }} />
+    <LayoutSelectors gameId={gameId} document={document} activeSelection={page.activeSelection} presets={presets} busy={busy}
+      onGameChange={(next) => requestShow(next, null)} onLayoutChange={(next) => requestShow(gameId, next)} />
+    <div className="flex flex-wrap items-center gap-2">
+      {document && !document.active && <Button type="button" size="sm" variant="app-primary" disabled={busy} onClick={draft.use}>{m.overlays_presets_use_for({ game: gameName })}</Button>}
+      <Button type="button" size="sm" variant="app-outline" disabled={busy || naming || !document} onClick={() => { holdShown(); setNaming(true); }}>{m.overlays_presets_save_as()}</Button>
+      {deletable && <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => { holdShown(); remove.reset(); setConfirmDelete(true); }}>{m.overlays_presets_delete()}</Button>}
+    </div>
+    {naming && <SaveAsForm name={name} busy={busy} saving={saveCopy.isPending} onSubmit={saveAs}
+      onNameChange={(next) => { setName(next); saveCopy.reset(); }} onCancel={closeNaming} />}
+    {page.presets.isPending && <p className="text-xs text-app-text-muted">{m.overlays_presets_loading()}</p>}
+    {page.presets.isError && <p role="alert" className="text-xs text-destructive">{m.overlays_presets_load_error()}</p>}
+    {draft.activate.isError && <p role="alert" className="text-xs text-destructive">{m.overlays_presets_activate_error({ name: label, game: gameName })}</p>}
+    {saveCopy.isError && <p role="alert" className="text-xs text-destructive">{layoutFailureMessage(saveCopy.error, m.overlays_presets_error_generic())}</p>}
+    {remove.isError && <p role="alert" className="text-xs text-destructive">{m.overlays_presets_delete_error()}</p>}
+    <DeleteDialog open={confirmDelete} label={label} onClose={() => setConfirmDelete(false)} onDelete={deleteShown} />
+    <UnsavedDialog open={leavingFor !== null} label={label} starterGame={draft.isStarter ? gameName : null} onStay={() => setLeavingFor(null)}
+      onDiscard={() => { if (leavingFor) discardAndShow(leavingFor.gameId, leavingFor.selection); setLeavingFor(null); }}
+      onSave={() => { if (leavingFor) draft.submit(() => show(leavingFor.gameId, leavingFor.selection)); setLeavingFor(null); }} />
   </section>;
 }

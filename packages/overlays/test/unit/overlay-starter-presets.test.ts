@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { OVERLAY_MIN_HEIGHT, OVERLAY_MIN_WIDTH, parseOverlayLayoutStrict } from "../../contracts/layout";
-import { RACE_LAYOUTS } from "../../ui/lib/overlay-race-layouts";
-import { OVERLAY_STARTER_KINDS, starterPresetLayout } from "../../ui/lib/overlay-starter-presets";
-import { isWidgetAvailableForGame } from "../../ui/lib/overlay-widget-availability";
+import { RACE_LAYOUTS } from "../../contracts/overlay-race-layouts";
+import { OVERLAY_STARTER_KINDS, starterPresetLayout } from "../../contracts/overlay-starter-presets";
+import { isWidgetAvailableForGame } from "../../contracts/overlay-widget-availability";
 
 const SCREENS = [
   { width: 1920, height: 1080 },
