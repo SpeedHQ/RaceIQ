@@ -1,7 +1,6 @@
 import { createSocket } from "node:dgram";
-import { readFile, writeFile } from "node:fs/promises";
+import { glob, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import { expect, type APIRequestContext } from "@playwright/test";
 import { F1_HEADER_SIZE, F1_PACKET_IDS } from "@raceiq/capture-formats/f1-2025/f1-wire";
 import type { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
@@ -9,7 +8,11 @@ import type { SeededLapMeta } from "@raceiq/e2e-support/compare/helpers";
 
 const TICK_SECONDS = 0.05;
 const TRACK_LENGTH_M = 750;
-const TICKS_PER_BURST = 10;
+const TICKS_PER_BURST = 5;
+/** The recorder stops when about 90 packets or four finished lap files are waiting, which laps sent this fast can cause. */
+const MAX_TICKS_AHEAD = 30;
+const MAX_UNSAVED_FILES = 2;
+const POLLING = { timeout: 60_000, intervals: [5, 10, 25] };
 
 /** Every lap is a circle with its own radius and lap time, so a drawn car identifies its lap and its place on it. */
 export function fieldLapShape(lapNumber: number): { radius: number; seconds: number } {
@@ -21,7 +24,23 @@ export function fieldLapPosition(lapNumber: number, progress: number): { x: numb
   return { x: Math.sin(angle) * radius, z: Math.cos(angle) * radius };
 }
 
-async function sendLaps(port: number, laps: number): Promise<void> {
+async function savedLapFiles(dataDir: string): Promise<number> {
+  let saved = 0;
+  for await (const path of glob("sessions/f1-2025/own/*/capture-manifest.json", { cwd: dataDir })) {
+    const manifest = JSON.parse(await readFile(join(dataDir, path), "utf8")) as { chunks: { kind: string }[] };
+    saved += manifest.chunks.filter(({ kind }) => kind === "lap").length;
+  }
+  return saved;
+}
+
+async function sendLaps({ apiURL, udpPort, dataDir }: IsolatedServer, laps: number): Promise<void> {
+  let processedMs = 0;
+  const live = new WebSocket(`${apiURL.replace("http:", "ws:")}/ws`);
+  live.addEventListener("message", ({ data }) => {
+    const timestamp = typeof data === "string" ? /"domain":"session","milliseconds":(\d+)/.exec(data)?.[1] : undefined;
+    if (timestamp) processedMs = Math.max(processedMs, Number(timestamp));
+  });
+  await expect.poll(() => live.readyState, POLLING).toBe(WebSocket.OPEN);
   const socket = createSocket("udp4");
   let frame = 0;
   const send = (packetId: number, body: Buffer, time: number): Promise<void> => {
@@ -38,7 +57,7 @@ async function sendLaps(port: number, laps: number): Promise<void> {
     packet.writeUInt8(255, 28);
     body.copy(packet, F1_HEADER_SIZE);
     const { promise, resolve, reject } = Promise.withResolvers<void>();
-    socket.send(packet, port, "127.0.0.1", (error) => error ? reject(error) : resolve());
+    socket.send(packet, udpPort, "127.0.0.1", (error) => error ? reject(error) : resolve());
     return promise;
   };
   try {
@@ -60,6 +79,7 @@ async function sendLaps(port: number, laps: number): Promise<void> {
     telemetry.writeUInt16LE(10_000, 16);
     let lapStart = 0;
     for (let lap = 1; lap <= laps + 1; lap++) {
+      await expect.poll(() => savedLapFiles(dataDir), POLLING).toBeGreaterThanOrEqual(lap - 1 - MAX_UNSAVED_FILES);
       const { seconds } = fieldLapShape(lap);
       const ticks = Math.floor(seconds / TICK_SECONDS);
       for (let tick = 0; tick < (lap <= laps ? ticks : 1); tick++) {
@@ -86,13 +106,15 @@ async function sendLaps(port: number, laps: number): Promise<void> {
         lapData.writeUInt8(1, 44);
         lapData.writeUInt8(2, 45);
         await send(F1_PACKET_IDS.LAP_DATA, lapData, time);
-        // The server's UDP socket buffers about 64 KB; a longer burst would drop packets.
-        if (++frame % TICKS_PER_BURST === 0) await delay(5);
+        if (++frame % TICKS_PER_BURST === 0) {
+          await expect.poll(() => processedMs, POLLING).toBeGreaterThanOrEqual((time - MAX_TICKS_AHEAD * TICK_SECONDS) * 1_000);
+        }
       }
       lapStart += seconds;
     }
   } finally {
     socket.close();
+    live.close();
   }
 }
 
@@ -105,7 +127,7 @@ async function readLaps(request: APIRequestContext): Promise<SeededLapMeta[]> {
 /** Records laps through the real UDP pipeline, then slices them with the real compressor. Returns at least `count` valid laps. */
 export async function recordFieldLaps(server: IsolatedServer, request: APIRequestContext, count: number): Promise<SeededLapMeta[]> {
   // Spare laps: the first and last one of a session may be classified as partial.
-  await sendLaps(server.udpPort, count + 4);
+  await sendLaps(server, count + 4);
   await expect.poll(async () => (await readLaps(request)).filter((lap) => lap.isValid).length, { timeout: 120_000 }).toBeGreaterThanOrEqual(count);
   // Shutdown closes the session; the compressor leaves an open one alone.
   await server.restart();
