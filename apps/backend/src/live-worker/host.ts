@@ -21,6 +21,7 @@ import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { enqueueLmuOpponentIndex } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
 import { registerActiveLmuOpponentSource } from "@raceiq/backend-core/session-capture/storage-activity";
 import { registerLiveIRacingIdentity } from "@raceiq/game-iracing/identity";
+import { loadMarkerLapOnPool } from "@raceiq/lap-replay/server/marker-lap-job";
 import { buildRacingLineOnPool } from "@raceiq/lap-replay/server/racing-line-job";
 import { answerCall, createCaller } from "./calls";
 import type { LiveHostCalls, LiveWorkerCalls, LiveInputs, LiveWorkerData, MainToWorker, NativeGame, SharedMemoryBuffers, WorkerToMain } from "./protocol";
@@ -131,6 +132,7 @@ class LiveWorkerRun {
     },
     finalizeSessionResult: async (sessionId, gameId) => { await reconcileSessionResult(sessionId, gameId); },
     buildRacingLine: buildRacingLineOnPool,
+    loadMarkerLap: loadMarkerLapOnPool,
   };
 
   private readonly handlers: PipelineMessageHandlers = {

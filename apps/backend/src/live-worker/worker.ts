@@ -16,6 +16,7 @@ import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { getCurrentDetectedGame } from "@raceiq/backend-core/games/packet-dispatch";
 import { getRunningGame, setMirroredRunningGame } from "@raceiq/backend-core/games/running-game";
 import { registerTrackSegmentsResolver } from "@raceiq/backend-core/live-strategy/segment-tracker";
+import { setMarkerLapRunner } from "@raceiq/backend-core/live-strategy/input-marker-tracker";
 import { setRacingLineBuildRunner } from "@raceiq/backend-core/racing-line/worker";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { awaitSessionCaptureClosed } from "@raceiq/backend-core/session-capture/direct-recorder";
@@ -104,6 +105,7 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
   setDashboardPublicationNotifier(() => send({ type: "dashboard-updated" }));
   registerDriverProfileLapNotifier((gameId) => send({ type: "driver-profile-lap", gameId }));
   setRacingLineBuildRunner((job) => host.call("buildRacingLine", job));
+  setMarkerLapRunner((job) => host.call("loadMarkerLap", job));
   registerTrackSegmentsResolver(async (gameId, trackIdentity) => (await resolveTrackSegments(trackIdentity, gameId)).segments);
 
   let applyingHostEvent = false;
