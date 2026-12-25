@@ -38,6 +38,7 @@
 
 ### Internal
 
+- Pull requests that only change documents, such as a README, no longer run every test suite.
 - The backend now mixes all Race Engineer radio audio and streams it to the browser or the desktop app, which replaces the desktop app's hidden radio window.
 - The Game overlay page now shows outside RaceIQ Desktop, with a notice to install it and a link to the release page; inside RaceIQ Desktop it tells you to run your game in borderless or windowed mode. It stays behind the `gameOverlays` flag.
 - Storybook checks pass again: the Sessions stories now have an offline track outline.
