@@ -3,7 +3,8 @@
  *
  * Runs every 5 minutes. While no session is actively recording, gzips captures
  * older than 30 minutes. A single-file .bin becomes .bin.gz with its DB path
- * updated; files of a capture-manifest.json bundle keep their .bin names.
+ * updated; files of a capture-manifest.json bundle keep their .bin names, and
+ * their lap files are written in slices that can be read on their own.
  * Skips if a session is active to avoid competing with live writes.
  */
 import { unlinkSync, existsSync } from "node:fs";
@@ -42,11 +43,16 @@ import { isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime
 import { RecordingStorageBusyError, reserveRecordingStorageOperation } from "./storage-activity";
 import { BUNDLE_TEMP_NAME, fileIdentity, gzipCaptureFileInPlace, withVerifiedGzip } from "./gzip-swap";
 import { loadCaptureManifest } from "./source-loader";
+import { findLapsToSlice, sliceLapFile, type LapSlicingOutcome, type LapToSlice } from "./lap-slicer";
 import { preserveLmuOpponentIndex, startLmuOpponentIndexRuntime, stopLmuOpponentIndexRuntime } from "./lmu-opponent-index-runtime";
 
 const COMPRESSION_DELAY_MS = 30 * 60 * 1000;
 /** Manifest identity of bundles with nothing left to compress, so idle passes do not reopen their files. */
 const settledBundles = new Map<string, string>();
+/** Manifest identity of bundles whose files are all compressed but may still need slicing. */
+const compressedBundles = new Map<string, string>();
+/** Time one pass may spend slicing files that are already compressed, because it holds the maintenance lock. */
+const RESLICE_BUDGET_MS = 60_000;
 type MaintenanceError = RecordingMaintenanceBusyError | RecordingMaintenanceIOError | RecordingMaintenanceValidationError;
 
 function maintenanceIOError(operation: string, cause: unknown): RecordingMaintenanceIOError {
@@ -143,19 +149,65 @@ async function findPlainBundleFiles(directory: string, manifest: Manifest): Prom
   return files;
 }
 
-async function compressBundleFiles(files: BundleFile[]): Promise<{ replaced: string[]; settled: boolean }> {
-  const replaced: string[] = [];
-  let settled = true;
-  for (const file of files) {
-    if (isSessionActive()) return { replaced, settled: false };
+interface BundleProgress {
+  replaced: string[];
+  /** Every file is compressed. */
+  compressed: boolean;
+  /** Every lap file is also sliced, or known not to be sliceable. */
+  sliced: boolean;
+}
+
+function sliceBundleLap(lap: LapToSlice, progress: BundleProgress): Promise<LapSlicingOutcome> {
+  return sliceLapFile(lap, () => progress.replaced.push(lap.path));
+}
+
+/** Slices the file when it is given as a lap, and compresses it whole when that did not work. */
+async function compressBundleFile(file: BundleFile, lap: LapToSlice | undefined, progress: BundleProgress): Promise<LapSlicingOutcome | null> {
+  let outcome: LapSlicingOutcome | null = null;
+  try {
+    if (lap) outcome = await sliceBundleLap(lap, progress);
+    if (outcome === "done" || outcome === "recording") return outcome;
+    if (await gzipCaptureFileInPlace(file.path, file.byteLength)) progress.replaced.push(file.path);
+  } catch (err) {
+    progress.compressed = false;
+    console.error(`[Compressor] Failed to compress capture file ${file.path}:`, err);
+  }
+  return outcome;
+}
+
+async function sliceCompressedLaps(laps: Iterable<LapToSlice>, deadline: number, progress: BundleProgress): Promise<void> {
+  for (const lap of laps) {
+    if (isSessionActive() || Date.now() >= deadline) {
+      progress.sliced = false;
+      return;
+    }
     try {
-      if (await gzipCaptureFileInPlace(file.path, file.byteLength)) replaced.push(file.path);
+      const outcome = await sliceBundleLap(lap, progress);
+      if (outcome === "recording" || outcome === "unavailable") {
+        progress.sliced = false;
+        return;
+      }
     } catch (err) {
-      settled = false;
-      console.error(`[Compressor] Failed to compress capture file ${file.path}:`, err);
+      progress.sliced = false;
+      console.error(`[Compressor] Failed to slice capture file ${lap.path}:`, err);
     }
   }
-  return { replaced, settled };
+}
+
+async function compressBundleFiles(files: BundleFile[], lapsToSlice: readonly LapToSlice[], resliceDeadline: number): Promise<BundleProgress> {
+  const progress: BundleProgress = { replaced: [], compressed: true, sliced: true };
+  const pendingLaps = new Map(lapsToSlice.map((lap) => [lap.path, lap]));
+  let canSlice = true;
+  for (const file of files) {
+    if (isSessionActive()) return { ...progress, compressed: false };
+    const lap = pendingLaps.get(file.path);
+    pendingLaps.delete(file.path);
+    const outcome = await compressBundleFile(file, canSlice ? lap : undefined, progress);
+    if (outcome === "recording") return { ...progress, compressed: false };
+    if (outcome === "unavailable") canSlice = progress.sliced = false;
+  }
+  if (canSlice) await sliceCompressedLaps(pendingLaps.values(), resliceDeadline, progress);
+  return progress;
 }
 
 async function isBundleIdle(manifestPath: string, sessionIds: number[], ageMs: number): Promise<boolean> {
@@ -164,27 +216,34 @@ async function isBundleIdle(manifestPath: string, sessionIds: number[], ageMs: n
   return !await hasActiveCaptureWork(manifestPath, sessionIds);
 }
 
-async function compressBundle(manifestPath: string, gameId: string, sessionIds: number[], ageMs: number): Promise<void> {
+async function compressBundle(manifestPath: string, gameId: string, sessionIds: number[], ageMs: number, resliceDeadline: number): Promise<void> {
   if (!existsSync(manifestPath)) return;
   const identity = await fileIdentity(manifestPath);
   if (settledBundles.get(manifestPath) === identity) return;
+  if (compressedBundles.get(manifestPath) === identity && Date.now() >= resliceDeadline) return;
   if (!await isBundleIdle(manifestPath, sessionIds, ageMs)) return;
   const manifest = await loadCaptureManifest(manifestPath);
   if (manifest.version !== 3) return;
   const directory = await realpath(dirname(manifestPath));
   await removeLeftoverBundleTemps(directory);
   const files = await findPlainBundleFiles(directory, manifest);
-  let settled = true;
+  const lapsToSlice = await findLapsToSlice(directory, manifest);
+  let progress: BundleProgress = { replaced: [], compressed: true, sliced: true };
   const compressFiles = async (): Promise<string[]> => {
-    const result = await compressBundleFiles(files);
-    settled &&= result.settled;
-    return result.replaced;
+    progress = await compressBundleFiles(files, lapsToSlice, resliceDeadline);
+    return progress.replaced;
   };
-  if (files.length > 0) {
+  if (files.length > 0 || lapsToSlice.length > 0) {
     if (gameId !== "lmu") await compressFiles();
     else if (!await preserveLmuOpponentIndex(manifestPath, compressFiles)) return;
   }
-  if (settled) settledBundles.set(manifestPath, identity);
+  if (!progress.compressed) return;
+  if (progress.sliced) {
+    settledBundles.set(manifestPath, identity);
+    compressedBundles.delete(manifestPath);
+  } else {
+    compressedBundles.set(manifestPath, identity);
+  }
 }
 
 async function compressBundles(ageMs: number): Promise<void> {
@@ -194,13 +253,16 @@ async function compressBundles(ageMs: number): Promise<void> {
     if (bundle) bundle.sessionIds.push(id);
     else bundles.set(manifestPath, { gameId, sessionIds: [id] });
   }
-  for (const manifestPath of settledBundles.keys()) {
-    if (!bundles.has(manifestPath)) settledBundles.delete(manifestPath);
+  for (const known of [settledBundles, compressedBundles]) {
+    for (const manifestPath of known.keys()) {
+      if (!bundles.has(manifestPath)) known.delete(manifestPath);
+    }
   }
+  const resliceDeadline = Date.now() + RESLICE_BUDGET_MS;
   for (const [manifestPath, { gameId, sessionIds }] of bundles) {
     if (isSessionActive()) return;
     try {
-      await compressBundle(manifestPath, gameId, sessionIds, ageMs);
+      await compressBundle(manifestPath, gameId, sessionIds, ageMs, resliceDeadline);
     } catch (err) {
       console.error(`[Compressor] Failed to compress capture bundle ${manifestPath}:`, err);
     }

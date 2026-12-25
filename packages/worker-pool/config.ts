@@ -1,6 +1,6 @@
 import { availableParallelism } from "node:os";
 
-export type WorkerJobType = "scene-asset" | "lap-replay" | "line-spread" | "ai-coaching" | "lap-evidence" | "racing-line" | "driver-profile";
+export type WorkerJobType = "scene-asset" | "lap-replay" | "replay-window" | "line-spread" | "ai-coaching" | "lap-evidence" | "lap-range" | "racing-line" | "driver-profile" | "lap-slicing";
 
 export interface WorkerJobTypeConfig {
   /** Lower numbers start first. */
@@ -12,11 +12,14 @@ export interface WorkerJobTypeConfig {
 export const WORKER_JOB_TYPES: Readonly<Record<WorkerJobType, WorkerJobTypeConfig>> = {
   "scene-asset": { priority: 0, max: 4, whileRecording: "run" },
   "lap-replay": { priority: 0, max: 3, whileRecording: "run" },
+  "replay-window": { priority: 0, max: 3, whileRecording: "run" },
   "line-spread": { priority: 0, max: 3, whileRecording: "run" },
   "ai-coaching": { priority: 1, max: 2, whileRecording: "run" },
   "lap-evidence": { priority: 1, max: 2, whileRecording: "run" },
+  "lap-range": { priority: 1, max: 3, whileRecording: "run" },
   "racing-line": { priority: 2, max: 1, whileRecording: "run" },
   "driver-profile": { priority: 2, max: 3, whileRecording: "reject" },
+  "lap-slicing": { priority: 2, max: 1, whileRecording: "reject" },
 };
 
 export const BACKGROUND_PRIORITY = 2;

@@ -148,7 +148,7 @@ describe("lap telemetry cache (byte-budget LRU)", () => {
   });
   test("retains reusable lap-set alignment and its byte budget when caching the base response", () => {
     const ids = [3, 1];
-    const index = { referenceLapId: 3, nominalSpanMeters: 2, distancesByLapId: new Map([[3, [0, 1, 2]], [1, [0, 2]]]) };
+    const index = { referenceLapId: 3, nominalSpanMeters: 2, distancesByLapId: new Map([[3, [0, 1, 2]], [1, [0, 2]]]), factsByLapId: new Map() };
     lapSetAlignmentIndexCacheSet(ids, index);
     alignedTelemetryCacheSet(ids, "payload");
     expect(lapSetAlignmentIndexCacheGet(ids)).toBe(index);
