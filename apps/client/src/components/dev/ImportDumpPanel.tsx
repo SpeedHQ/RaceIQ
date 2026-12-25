@@ -3,11 +3,11 @@ import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import { OwnershipChoice } from "../import/OwnershipChoice";
-import { formatLapTime } from "@/lib/format";
-import { m } from "@/paraglide/messages";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
-import { queryKeys } from "@/hooks/query-keys";
-import { authenticatedFetch } from "@/lib/rpc";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
 interface ImportedLap {
   lapId: number;
   sessionId: number;

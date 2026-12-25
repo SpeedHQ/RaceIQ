@@ -1,5 +1,5 @@
 import type { SessionDownsampleSkip } from "@raceiq/shared/racing/sessions/downsample";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 type Reason = SessionDownsampleSkip["reason"];
 

@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { CompareAiPanel, type CompareAiPanelHandle } from "./CompareAiPanel";
 
 interface CompareAiSidebarProps {

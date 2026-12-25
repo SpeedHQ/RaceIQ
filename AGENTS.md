@@ -258,9 +258,9 @@ ran v39 before the `car`/`driver` rename.
 - `apps/client/src/main.tsx` — App entry point
 - `apps/client/src/routes/__root.tsx` — Root layout with TanStack Router
 - `apps/client/src/routeTree.gen.ts` — Auto-generated route tree (do not edit manually)
-- `apps/client/src/stores/telemetry.ts` — Zustand store for WebSocket connection state, current packet, packets/sec, live history arrays
-- `apps/client/src/stores/game.ts` — Zustand store for active game context (gameId → route mapping)
-- `apps/client/src/stores/ui.ts` — Zustand store for UI state (settings modal, onboarding)
+- `packages/client-platform/src/stores/telemetry.ts` — Zustand store for WebSocket connection state, current packet, packets/sec, live history arrays
+- `packages/client-platform/src/stores/game.ts` — Zustand store for active game context (gameId → route mapping)
+- `packages/client-platform/src/stores/ui.ts` — Zustand store for UI state (settings modal, onboarding)
 - Key components:
   - `LiveTelemetry.tsx` — Real-time telemetry dashboard
   - `LapAnalyse.tsx` — Lap analysis with corner data
@@ -292,7 +292,7 @@ ran v39 before the `car`/`driver` rename.
 - Workspace imports use package names (`@raceiq/shared/...`); `@/*` → `./src/*` is the only path alias (apps/client only)
 - Client proxies `/api` and `/ws` requests to `localhost:3117` via Vite dev server config
 - **In-app navigation must use TanStack Router.** Use `Link` for navigational links and `useNavigate`/`router.navigate` for programmatic navigation. Never use native `<a href>` elements or `window.location.href`/`assign`/`replace` for navigation between app routes; they bypass SPA routing and can reload the entire page. Preserve route params, search params, and fragment targets through router APIs. Native anchors remain appropriate for external URLs, downloads, and intentional new-tab previews; full reloads are reserved for explicit application lifecycle operations such as completing an update.
-- **API calls use Hono RPC**: import `client` from `@/lib/rpc.ts` (typed against `AppType` from `apps/backend/src/routes/index.ts`) — do not use raw `fetch` for API routes
+- **API calls use Hono RPC**: in `apps/client` import `client` from `@/lib/rpc.ts` (typed against `AppType`). In a package, call `createRpcClient<YourRoutes>()` from `@raceiq/client-platform/rpc/client` with the type of that feature's own routes. Do not use raw `fetch` for API routes
 - **gameId travels via `X-Game-Id` header** — not query params or effect-populated stores
 - **Telemetry semantics preserve native channels one-to-one.** Never alias, average, merge, or relabel game output into a different physical concept; use `unavailable` when source lacks a semantic. Consumer projections stay explicit. Follow [telemetry semantic rules](docs/reference/semantics.md).
 - Database file: `<DATA_DIR>/app.db` (SQLite)
@@ -300,7 +300,7 @@ ran v39 before the `car`/`driver` rename.
 - UI components use shadcn (in `packages/client-ui/src/`, imported as `@raceiq/client-ui/<control>`) with Tailwind CSS v4. `shadcn add` in `apps/client` writes there; add the new control to the package's `exports`. Controls read their own text from `ControlLabelsProvider`, never from translations
 - Prioritise reusing existing components in `apps/client/src/components/`, and the shared controls in `packages/client-ui/`, before creating new components or custom markup.
 - **Every new page needs UI diff setup.** When adding a page or routed view under `apps/client/src/routes/`, add it to `RESPONSIVE_PAGES` in `packages/e2e-support/src/support/responsive/cases.ts` in the same change, so PR CI captures it for the "App UI changes" comment. Pages needing seeded IDs or async data also need a path and readiness check in `apps/e2e/ui-screenshots/responsive.spec.ts`. Checks for UI missing on the base revision must go through `expectBranchFeature`, or the base capture fails. Verify with `bun run screenshots --grep <case-name>` and look at the PNG. Redirect-only and layout-only routes are exempt.
-- **Translations:** all user-facing client copy must use Paraglide messages from `apps/client/messages/`; add or update every supported locale before using new text.
+- **Translations:** all user-facing client copy must use Paraglide messages from `packages/client-platform/messages/`; add or update every supported locale before using new text.
 - Client uses TanStack React Query for server state management
 - 3D visualizations use React Three Fiber (Three.js wrapper for React)
 - **Never fall back to "fm-2023"** when gameId is missing — make gameId required

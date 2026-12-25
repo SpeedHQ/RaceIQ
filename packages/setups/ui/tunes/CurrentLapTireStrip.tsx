@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { SemanticTuneSample } from "@raceiq/analysis-core/racing/laps/semantic-tune";
-import { buildLiveRanges, CornerBars, tuneMetricsFor } from "./SectorRangeBreakdown";
+import { buildLiveRanges, CornerBars, tuneMetricsFor } from "@raceiq/session-analyse/ui";
 import { useSetupsHost } from "../host";
 
 /**

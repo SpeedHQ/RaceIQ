@@ -242,6 +242,6 @@ bun test apps/backend/test/integration/routes/diagnostics-routes.test.ts apps/ba
 | Lap-analysis generation lifecycle | `packages/assistant/src/ai/generate-lap-analysis.ts` |
 | Agent stream diagnostics | `packages/assistant/src/ai/agent-stream.ts` |
 | Chat context collection | `packages/assistant/src/ai/chat-agent.ts` |
-| Client queue and forwarding | `apps/client/src/lib/report-error.ts` |
+| Client queue and forwarding | `packages/client-platform/src/rpc/report-error.ts` |
 | Global browser error handlers | `apps/client/src/lib/crash-diagnostics.ts` |
 | Download UI and browser metadata | `packages/settings/ui/settings/DiagnosticsSection.tsx` |

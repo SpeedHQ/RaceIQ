@@ -1,8 +1,8 @@
 import { SceneBuilder } from "./scene";
-import { drawPitLines } from "@/lib/canvas/draw-track";
+import { drawPitLines } from "@raceiq/client-platform/canvas/draw-track";
 import type { PitLine } from "@raceiq/shared/racing/tracks/track-info";
 import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
-import { syncCanvasSize } from "@/lib/rendering/canvas-size";
+import { syncCanvasSize } from "@raceiq/client-platform/canvas/canvas-size";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 import { projectPointOntoPath } from "./path";
 import type { GameId } from "@raceiq/shared/games/ids";

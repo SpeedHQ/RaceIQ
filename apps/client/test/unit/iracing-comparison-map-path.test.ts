@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { IRacingTrackMapTelemetry } from "../../src/hooks/laps";
+import type { IRacingTrackMapTelemetry } from "@raceiq/client-platform/hooks/laps";
 import { buildIRacingMeasuredMapPaths, projectIRacingDistanceToOutline } from "../../src/components/comparison/iracing-map-path";
 
 function replay(latitudeOffset: number): IRacingTrackMapTelemetry {

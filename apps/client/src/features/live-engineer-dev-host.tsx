@@ -11,9 +11,9 @@ import { AnalyseDataContent } from "@/components/analyse/AnalyseDataPanel";
 import { F1CarDamageSection } from "@/components/f1/F1CarDamageSection";
 import { AccOpponentStandings } from "@/components/acc/AccOpponentStandings";
 import { normalizeAccCompetitors, type LiveCompetitorView, type LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
-import { useUnits } from "@/hooks/useUnits";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { devEventsStore, useDevEventsStore } from "@/stores/dev-events";
-import { authenticatedFetch } from "@/lib/rpc";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
 
 type Units = ReturnType<typeof useUnits>;
 

@@ -125,8 +125,8 @@ jobs:
         with:
           name: raceiq-paraglide
           path: |
-            apps/client/src/paraglide
-            apps/client/project.inlang/.cache/raceiq-paraglide-build.json
+            packages/client-platform/src/paraglide
+            packages/client-platform/project.inlang/.cache/raceiq-paraglide-build.json
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1

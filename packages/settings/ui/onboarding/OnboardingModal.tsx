@@ -1,4 +1,4 @@
-import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
+import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { RecordingLayoutMigration, useRecordingDirectoryStatus, useRecordingLayoutMigration, Button, useSaveSettings, useTelemetryStore, AccessSetupForm, useDashboardAuth, LiveEngineerPackageStep, useLiveEngineerVoicePackOnboarding } from "../bindings";
 import type { ComponentType } from "react";
 import type { ZeroArgMessageKey } from "../../contracts";

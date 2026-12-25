@@ -41,6 +41,7 @@
 - Types and helpers that several features share (settings, track maps, race strategy, feature flags) moved out of the feature packages, so shared client code no longer depends on a feature.
 - Shared controls moved from `apps/client/src/components/ui` to the `@raceiq/client-ui` package, so feature packages can import them directly.
 - `bun run test:smoke` and a new `smoke` CI job check in under a minute that the compiled app starts and that its nine main journeys work, from the setup wizard to export and import.
+- Pull requests that only change documents, such as a README, no longer run every test suite.
 - The backend now mixes all Race Engineer radio audio and streams it to the browser or the desktop app, which replaces the desktop app's hidden radio window.
 - The Game overlay page now shows outside RaceIQ Desktop, with a notice to install it and a link to the release page; inside RaceIQ Desktop it tells you to run your game in borderless or windowed mode. It stays behind the `gameOverlays` flag.
 - Storybook checks pass again: the Sessions stories now have an offline track outline.
@@ -74,3 +75,5 @@
 - The slowest race strategy browser test now drives one lap per session instead of thirty, cutting it from about 100 seconds to under 20 with the same checks.
 - The settings browser tests and the Storybook snapshot check work again with the redesigned home and session pages.
 - Live telemetry worker tests no longer fail when the test machine has a slow disk or briefly stands still.
+- Session review browser tests now run when code the feature uses changes, found from its imports instead of a hand-written list.
+- Shared client code (stores, data hooks, request handling, formatting and translations) now lives in its own package, so features can use it without depending on the app. Storybook is rebuilt when a shared package changes instead of reusing an old build.

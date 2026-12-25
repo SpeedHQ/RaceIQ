@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ControlLabelsProvider, type ControlLabels } from "@raceiq/client-ui/control-labels";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 const controlLabels: ControlLabels = {
   cancel: m.common_cancel,

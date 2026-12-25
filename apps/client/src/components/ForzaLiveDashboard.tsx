@@ -1,11 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { m } from "@/paraglide/messages";
-import { useCarName } from "../hooks/catalog-queries";
-import { useTrackName } from "../hooks/track-queries";
+import { m } from "@raceiq/client-platform/messages";
+import { useCarName } from "@raceiq/client-platform/hooks/catalog-queries";
+import { useTrackName } from "@raceiq/client-platform/hooks/track-queries";
 import { useDemoMode } from "../hooks/useDemoMode";
-import { useGameId } from "../stores/game";
-import { useTelemetryStore } from "../stores/telemetry";
-import { LapTimeChart } from "./LapTimeChart";
+import { useGameId } from "@raceiq/client-platform/stores/game";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { LapTimeChart } from "@raceiq/client-ui/lap-time-chart";
 import { type DashboardMode, LiveTelemetry } from "./LiveTelemetry";
 import { NoDataView } from "./NoDataView";
 import { RaceInfo } from "./RaceInfo";

@@ -1,4 +1,4 @@
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 
 /**

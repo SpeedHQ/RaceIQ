@@ -1,4 +1,4 @@
-import { m } from "../../paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { semanticNumber, type SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import { getF1ErsDeployModeName } from "@raceiq/shared/telemetry/f1-2025";
 

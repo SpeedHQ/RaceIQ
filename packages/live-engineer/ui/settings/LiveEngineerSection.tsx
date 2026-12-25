@@ -2,7 +2,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger, useMessages } from "../bindin
 import { LiveEngineerVoiceSettings } from "./LiveEngineerVoiceSettings";
 import { LiveEngineerVoicePackCard } from "./LiveEngineerVoicePackCard";
 import { RadioModal } from "../radio/RadioModal";
-import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
+import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 
 export function LiveEngineerSection() {
   const m = useMessages();

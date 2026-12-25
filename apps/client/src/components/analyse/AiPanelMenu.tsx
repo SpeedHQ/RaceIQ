@@ -1,5 +1,5 @@
 import { Settings2 } from "lucide-react";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { DropdownMenu } from "@raceiq/client-ui/DropdownMenu";
 

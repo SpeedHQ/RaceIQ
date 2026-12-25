@@ -1,8 +1,8 @@
 import { Badge } from "@raceiq/client-ui/badge";
-import { formatLapTime } from "@/lib/format";
-import { m } from "@/paraglide/messages";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { m } from "@raceiq/client-platform/messages";
 import type { LiveFastestLap, LiveLapPace } from "@raceiq/shared/telemetry/live/gap-trend";
-import { useTelemetryStore } from "../stores/telemetry";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 
 const EM_DASH = "—";
 

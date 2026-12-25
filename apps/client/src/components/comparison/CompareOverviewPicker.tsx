@@ -1,7 +1,7 @@
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { ComparisonLapSelect } from "./ComparisonLapSelect";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 export function CompareOverviewPicker({ side, cars, carNames, carId, lapId, laps, onCarChange, onLapChange }: {
   side: "a" | "b";

@@ -1,15 +1,15 @@
 import { semanticTuneSamplesFromAlignedTrace } from "@raceiq/analysis-core/racing/laps/semantic-tune";
 import { useMemo, useState } from "react";
-import type { MetricKey } from "../contracts/ui";
-import { useSessionAnalyseHost } from "./host";
+import type { MetricKey } from "./review/SectorRangeBreakdown";
 import { tireSnapshotFromAlignedTrace } from "./tire-snapshot";
 import type { LapReview } from "./useLapReview";
+import { METRICS, buildSectorRanges, tuneMetricsFor } from "./review/SectorRangeBreakdown";
+import { useLapIssues } from "@raceiq/client-platform/hooks/tunes";
 
 export type FocusLapDetail = ReturnType<typeof useFocusLapDetail>;
 
 /** Everything the overview and issue views derive from the focused lap's telemetry. */
 export function useFocusLapDetail({ gameId, focusLap, aligned }: LapReview) {
-  const { METRICS, buildSectorRanges, tuneMetricsFor, useLapIssues } = useSessionAnalyseHost();
   const selectedTrace = aligned.data?.laps.find((trace) => trace.lapId === focusLap?.id);
   const telemetry = useMemo(
     () => (selectedTrace ? semanticTuneSamplesFromAlignedTrace(selectedTrace, gameId, focusLap?.trackId, aligned.data?.nominalSpanMeters ?? 0) : []),

@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PointerLoadingIndicator } from "../../src/components/PointerLoadingIndicator";
 import { ComparisonLoadStatus } from "../../src/components/comparison/LapComparison";
-import { m } from "../../src/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 describe("comparison loading state", () => {
   test("does not show loading status over an already loaded comparison", () => {

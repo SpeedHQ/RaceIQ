@@ -2,7 +2,7 @@ import type { TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement"
 import type { SceneRuntime, SceneSource } from "@raceiq/scene-3d/wireframe/SceneRuntime";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { memo, type RefObject, useEffect, useMemo, useRef, useState } from "react";
-import type { useUnits } from "../../hooks/useUnits";
+import type { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { BodyAttitude } from "../BodyAttitude";
 import { CarWireframe } from "../CarWireframe";
 import { GForceCircle } from "../telemetry/GForceCircle";

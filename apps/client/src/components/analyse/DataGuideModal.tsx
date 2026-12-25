@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import { operatingColor, severityColor } from "@raceiq/scene-3d/colors";
-import { m } from "../../paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 interface SectionProps {
