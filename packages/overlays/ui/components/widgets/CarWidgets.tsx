@@ -1,64 +1,89 @@
 import { cn } from "@raceiq/frontend-pure/class-names";
 import { convertTemp } from "@raceiq/frontend-pure/temperature";
 import { severityColor, severityRangeColor } from "@raceiq/scene-3d/colors";
+import { brakeTempColor, tireTempColor } from "@raceiq/scene-3d/vehicle-dynamics";
 import { formatFuelCapacity, formatPressure, fuelForDisplay, temperatureReadings, type DisplayFuel } from "./widget-format";
 import type { OverlayConfig } from "../../lib/streaming-config";
 import type { OverlayCorner, OverlayData } from "../../lib/streaming-data";
 import { isUndamaged } from "@raceiq/frontend-pure/car-damage";
-import { DASH, formatOverlayFixed, OverlayMeter, OverlayNotice, OverlayPanel, OverlayStat } from "../overlay-ui";
-import { CarDamageDiagram, WheelCard, m } from "../../host";
+import { DASH, formatOverlayFixed, OverlayLabel, OverlayMeter, OverlayNotice, OverlayPanel, OverlayStat } from "../overlay-ui";
+import { CarDamageDiagram, m } from "../../host";
 
 const AXLES: readonly (readonly [OverlayCorner, OverlayCorner])[] = [["fl", "fr"], ["rl", "rr"]];
-const IDLE_WHEEL = { state: "idle" as const, slipRatio: 0 };
 const FALLBACK_THRESHOLDS_C = { cold: 75, warm: 115, hot: 150 };
-const NO_CARCASS_BANDS = [null, null, null] as const;
+
+type OverlayTiresData = NonNullable<OverlayData["tires"]>;
+type OverlayWheelData = OverlayTiresData["wheels"][OverlayCorner];
+type TireThresholds = NonNullable<OverlayTiresData["thresholdsC"]>;
+
+const TIRE_READING_LABEL = { surface: m.label_surface, core: m.label_core, carcass: m.label_carcass } as const;
+
+function TireRow({ label, value, color }: { label: string; value: string; color?: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-2 text-app-label leading-tight">
+      <span className="truncate text-app-text-muted">{label}</span>
+      <span className="font-mono font-semibold tabular-nums whitespace-nowrap" style={color ? { color } : undefined}>{value}</span>
+    </div>
+  );
+}
+
+/** Surface fills the tread, carcass sits inside it and core in the middle; the outermost reported band fills the tire. */
+function TireShape({ wheel, thresholds }: { wheel: OverlayWheelData; thresholds: TireThresholds }) {
+  const carcass = wheel.carcassBandsC ?? (wheel.carcassTempC === undefined ? undefined : [wheel.carcassTempC]);
+  const color = (celsius: number) => tireTempColor(celsius, thresholds);
+  return (
+    <div aria-hidden="true" className="relative w-13 shrink-0 overflow-hidden border border-app-border bg-app-surface-alt" style={wheel.tempC === undefined ? undefined : { backgroundColor: color(wheel.tempC) }}>
+      {carcass && (
+        <div className={cn("absolute inset-x-0 flex gap-px", wheel.tempC === undefined ? "inset-y-0" : "inset-y-[12%]")}>
+          {carcass.map((celsius, index) => <span key={index} className="flex-1" style={{ backgroundColor: color(celsius) }} />)}
+        </div>
+      )}
+      {wheel.coreTempC !== undefined && (
+        <div className={cn("absolute", wheel.tempC === undefined && !carcass ? "inset-0" : "inset-x-[22%] inset-y-[28%] border border-app-bg")} style={{ backgroundColor: color(wheel.coreTempC) }} />
+      )}
+    </div>
+  );
+}
+
+function TireGauge({ corner, wheel, thresholds, outerSide, unit }: { corner: OverlayCorner; wheel: OverlayWheelData; thresholds: TireThresholds; outerSide: "left" | "right"; unit: OverlayConfig["unit"] }) {
+  const degrees = (celsius: number) => convertTemp(celsius, unit === "imperial" ? "F" : "C", "C").toFixed(0);
+  const [primary, ...others] = temperatureReadings(wheel);
+  const hasOtherBands = others.length > 0 || wheel.carcassBandsC !== undefined;
+  const primaryLabel = hasOtherBands ? TIRE_READING_LABEL[primary?.kind as keyof typeof TIRE_READING_LABEL] : m.analyse_wheels_temp;
+  return (
+    <div role="group" aria-label={corner.toUpperCase()} className={cn("flex min-h-0 min-w-0 gap-2.5", outerSide === "right" && "flex-row-reverse")}>
+      <TireShape wheel={wheel} thresholds={thresholds} />
+      <div className="flex min-w-0 flex-1 flex-col justify-center gap-px">
+        {primary && (
+          <div className={cn("mb-0.5", outerSide === "right" && "text-right")}>
+            <OverlayLabel>{primaryLabel()}</OverlayLabel>
+            <div className="font-mono text-app-visualization-emphasis font-semibold leading-none tabular-nums" style={primary.value === null ? undefined : { color: tireTempColor(primary.value, thresholds) }}>
+              {primary.value === null ? DASH : `${degrees(primary.value)}°`}
+            </div>
+          </div>
+        )}
+        {others.map(({ kind, value }) => value === null ? null : (
+          <TireRow key={kind} label={TIRE_READING_LABEL[kind as keyof typeof TIRE_READING_LABEL]()} value={`${degrees(value)}°`} color={tireTempColor(value, thresholds)} />
+        ))}
+        {wheel.carcassBandsC && <TireRow label={m.label_carcass()} value={wheel.carcassBandsC.map(degrees).join(" ")} />}
+        {wheel.brakeTempC !== undefined && <TireRow label={m.streaming_brake()} value={`${degrees(wheel.brakeTempC)}°`} color={brakeTempColor(wheel.brakeTempC, corner.startsWith("r"))} />}
+        {wheel.pressure && <TireRow label={m.analyse_wheels_pressure()} value={formatPressure(wheel.pressure)} />}
+        {wheel.healthPct !== undefined && <TireRow label={m.streaming_health()} value={`${Math.round(wheel.healthPct)}%`} />}
+      </div>
+    </div>
+  );
+}
 
 export function TiresWidget({ data, unit }: { data: OverlayData; unit: OverlayConfig["unit"] }) {
   const tires = data.tires;
-  const tempUnit = unit === "imperial" ? "F" : "C";
-  const tempFn = (celsius: number) => convertTemp(celsius, tempUnit, "C");
-  const healthAvailable = !!tires && Object.values(tires.wheels).some((wheel) => wheel.healthPct !== undefined);
-  const wheel = (corner: OverlayCorner, outerSide: "left" | "right") => {
-    const state = tires!.wheels[corner];
-    return (
-      <WheelCard
-        label={corner.toUpperCase()}
-        readable
-        temperatureReadings={temperatureReadings(state)}
-        carcassBands={state.carcassBandsC ?? NO_CARCASS_BANDS}
-        wear={state.healthPct === undefined ? 0 : 1 - state.healthPct / 100}
-        tireStatus={null}
-        outerSide={outerSide}
-        wheelState={IDLE_WHEEL}
-        steerAngle={0}
-        thresholds={tires!.thresholdsC ?? FALLBACK_THRESHOLDS_C}
-        tempFn={tempFn}
-        tempUnit={tempUnit}
-        onRumble={false}
-        puddleDepth={0}
-        brakeTemp={state.brakeTempC}
-        showWheelState={false}
-        tempCaption={m.analyse_wheels_temp()}
-        healthCaption={m.streaming_health()}
-        healthAvailable={healthAvailable}
-      />
-    );
-  };
-  const pressure = (corner: OverlayCorner) => (
-    <span className="self-center font-mono text-app-label tabular-nums text-app-text-muted">{formatPressure(tires!.wheels[corner].pressure)}</span>
-  );
+  const thresholds = tires?.thresholdsC ?? FALLBACK_THRESHOLDS_C;
   return (
     <OverlayPanel title={m.streaming_tires_title()} meta={tires?.compound}>
       {data.tiresDataStatus === "unsupported" ? <OverlayNotice>{m.streaming_unavailable_game()}</OverlayNotice>
         : !tires ? <OverlayNotice>{m.streaming_tires_waiting()}</OverlayNotice> : (
-        <div className="grid h-full grid-rows-2 px-2">
-          {AXLES.map(([left, right]) => (
-            <div key={left} className="flex items-start justify-between gap-2">
-              {wheel(left, "left")}
-              {pressure(left)}
-              {pressure(right)}
-              {wheel(right, "right")}
-            </div>
+        <div className="grid h-full grid-cols-2 grid-rows-2 gap-x-5 gap-y-2.5 p-3">
+          {AXLES.flat().map((corner) => (
+            <TireGauge key={corner} corner={corner} wheel={tires.wheels[corner]} thresholds={thresholds} outerSide={corner.endsWith("l") ? "left" : "right"} unit={unit} />
           ))}
         </div>
       )}

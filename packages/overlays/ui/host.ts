@@ -58,7 +58,6 @@ export const DialogTitle = hostComponent((host) => host.DialogTitle);
 export const ContextMenu = hostComponent((host) => host.ContextMenu);
 export const RaceInfo = hostComponent((host) => host.RaceInfo);
 export const CarDamageDiagram = hostComponent((host) => host.CarDamageDiagram);
-export const WheelCard = hostComponent((host) => host.WheelCard);
 export const LiveTrackMap = hostComponent((host) => host.LiveTrackMap);
 export const LapTimeChart = hostComponent((host) => host.LapTimeChart);
 export const WeatherIcon = hostComponent((host) => host.WeatherIcon);

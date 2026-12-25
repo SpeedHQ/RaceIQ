@@ -16,6 +16,7 @@ export function RaceInfo({
   sessionType,
   showTrackMap = true,
   showSectors = true,
+  compactSectors = false,
 }: {
   view: LiveTelemetryView;
   sectors: LiveSectorData | null;
@@ -25,6 +26,7 @@ export function RaceInfo({
   sessionType?: string;
   showTrackMap?: boolean;
   showSectors?: boolean;
+  compactSectors?: boolean;
 }) {
   return (
     <div className="border-b border-app-border">
@@ -62,7 +64,7 @@ export function RaceInfo({
             </div>
             <LapTimes view={view} sectors={sectors} />
             <div className="mt-3" />
-            {showSectors && <SectorTimes sectors={sectors} />}
+            {showSectors && <SectorTimes sectors={sectors} compact={compactSectors} />}
           </div>
           <LapPacePanel />
         </div>

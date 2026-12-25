@@ -29,7 +29,7 @@ export function RaceWidget({ unit }: { unit: OverlayUnit }) {
     <TimingWidgetFrame status={feed.status}>
       <FillPanel>
         {view && (
-          <RaceInfo view={view} sectors={feed.frame?.context.sectors ?? null} trackName={trackName} carName={carName} sessionType={typeof view.session.type === "string" ? view.session.type : undefined} showTrackMap={false} showSectors />
+          <RaceInfo view={view} sectors={feed.frame?.context.sectors ?? null} trackName={trackName} carName={carName} sessionType={typeof view.session.type === "string" ? view.session.type : undefined} showTrackMap={false} showSectors compactSectors />
         )}
       </FillPanel>
     </TimingWidgetFrame>

@@ -97,10 +97,13 @@ const SCALE_AXIS: Partial<Record<OverlayWidget, ScaleAxis>> = {
   segments: "height",
 };
 
-function fitLayout(viewport: { width: number; height: number }, size: { width: number; height: number }, fill: boolean, axis: ScaleAxis) {
+// Widgets whose content still fits when narrower than their recommended size, so a short panel keeps readable text.
+const MIN_LAYOUT_WIDTH: Partial<Record<OverlayWidget, number>> = { driving: 520 };
+
+function fitLayout(viewport: { width: number; height: number }, size: { width: number; height: number }, fill: boolean, axis: ScaleAxis, minWidth = size.width) {
   const scale = fill && axis === "width" ? viewport.width / size.width
     : fill && axis === "height" ? viewport.height / size.height
-    : Math.min(viewport.width / size.width, viewport.height / size.height);
+    : Math.min(viewport.width / (fill ? minWidth : size.width), viewport.height / size.height);
   const stretch = fill && scale > 0;
   return { scale, layoutWidth: stretch ? viewport.width / scale : size.width, layoutHeight: stretch ? viewport.height / scale : size.height };
 }
@@ -173,7 +176,7 @@ function WidgetFrame({ config, data: liveData, recapSample, sample = false, edit
   const { ref: canvasRef, viewport } = useElementViewport<HTMLDivElement>(size);
   // Scale by the tighter axis so text keeps its proportions, then widen the layout along the other axis
   // so the widget fills the whole browser source or overlay window instead of leaving empty space.
-  const { scale, layoutWidth, layoutHeight } = fitLayout(viewport, size, fill, SCALE_AXIS[config.widget] ?? "fit");
+  const { scale, layoutWidth, layoutHeight } = fitLayout(viewport, size, fill, SCALE_AXIS[config.widget] ?? "fit", MIN_LAYOUT_WIDTH[config.widget]);
   const showStatus = needsStatusPanel(config.widget, sample, data.status);
   return (
     <div ref={canvasRef} className={frameClassName(config.widget, mapZoom)} style={{ opacity: config.opacity }}>

@@ -87,7 +87,7 @@ test.describe("game overlay widgets", () => {
         expect(body(pages.relative)).toContainText(/Relative\s+\d+\s+Player\s+[+-]\d+\.\d{3}s/i, live),
         expect(body(pages.session)).toContainText(/Session\s+race\s+Time left\s+\d+:\d{2}:\d{2}\s+Lap\s+\d+ \/ 5/i, live),
         expect(body(pages.fuel)).toContainText(/\d+\.\d\s+%[\s\S]*Capacity\s+110\.0 L/i, live),
-        expect(pages.tires.getByRole("img", { name: /^FL surface: \d+°C, core: \d+°C/ })).toBeVisible(live),
+        expect(pages.tires.getByRole("group", { name: "FL", exact: true })).toContainText(/Surface\s*\d+°\s*Core\s*\d+°/i, live),
         expect(body(pages.tires)).toContainText(/\d+ kPa/, live),
         expect(body(pages.flags)).toContainText("No flag", live),
         expect(pages.trackmap.locator("canvas")).toBeVisible(live),

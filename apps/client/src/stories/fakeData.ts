@@ -99,9 +99,9 @@ const basePacket = {
   CarPerformanceIndex: 900,
   DrivetrainType: 1,
   NumCylinders: 4,
-  PositionX: 120.5,
+  PositionX: -135.6,
   PositionY: 0.0,
-  PositionZ: 340.2,
+  PositionZ: -815.1,
   Speed: 72.3, // m/s ≈ 260 km/h
   Power: 550000,
   Torque: 380,
@@ -763,7 +763,7 @@ export const fakeAllDataTelemetryView: LiveTelemetryView = {
   motion: {
     speedMps: 66.7,
     acceleration: { x: 0.12, z: 0.05 },
-    position: { x: 120.5, z: 340.2 },
+    position: { x: basePacket.PositionX, z: basePacket.PositionZ },
     attitude: { roll: 0.01, pitch: -0.02, yaw: 0.15 },
     distanceM: 3240,
   },
