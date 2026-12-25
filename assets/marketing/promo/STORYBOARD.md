@@ -1,6 +1,6 @@
 # RaceIQ promo storyboard
 
-1920×1080, 30 fps, 1:59.34. Change this file first, then the video. Status: draft 3, after two review rounds.
+1920×1080, 30 fps, 1:59.34. Change this file first, then the video. Status: draft 3, after two review rounds. Rough cut made.
 
 ## Idea
 
@@ -29,10 +29,10 @@ A tour of what the app can do. The opener asks where the lap time went. The film
 | 3 | 0:11.22–0:17.34 | Live data | The real spin, whole car, no panel (3 s). Then the app's tire numbers fill the frame | Fixed trackside, close, car at least half the frame. Then a locked close-up of the panel | The numbers behind the slide. | Hard cut |
 | 4 | 0:17.34–0:25.50 | Insights and suspension | App's insights list. Click 1: a mistake, the replay glides there (4 s). Click 2: suspension, tight on the front wheel with the app's suspension graph (4 s) | App, pushed in. Second click: 2 m from the wheel, 0.4 m high | RaceIQ finds mistakes. Click to see. / Watch the suspension work. | Graph line into the next chart |
 | 5 | 0:25.50–0:29.58 | Session analysis | One lap chart and the map. Cursor drags, the dot runs along the track | Locked, 2x | Check any moment of any session. | Hard cut |
-| 6 | 0:29.58–0:33.66 | Track detail | Track map fills the frame | Slow slide across the map | Your best on every track. | Hard cut |
+| 6 | 0:29.58–0:33.66 | Track detail | Track map fills the frame | Slow slide across the map | Know every corner of the track. | Hard cut |
 | 7 | 0:33.66–0:38.76 | Driver profile | Style radar fills 70% of the height, scores readable | Locked, finished radar holds | Know your driving style. | Hard cut on the drop, cars at full speed |
 | 8 | 0:38.76–0:48.96 | Lap compare | DROP. Two real laps, orange and blue, through one corner. Speed and throttle tags first (5 s), then the tape along the centre line (5 s) | 10 m away and 5 m up, one move back to 28 m and 16 m. Last 2 s nearly still | Compare two laps. Find the time. / 0.4 seconds, lost in this corner. | Music empties, a voice asks about the gap |
-| 9 | 0:48.96–0:59.16 | AI coach, by voice | Driver asks aloud, big waveform. App answers aloud, two lines, large. Cursor clicks the corner link T6 | App at 2x, no car, slow push that ends on the link | Ask your AI coach out loud. / “How do I get that time back?” | The click cuts to that corner |
+| 9 | 0:48.96–0:59.16 | AI coach, by voice | Driver asks aloud, big waveform. App answers aloud, two lines, large. Cursor clicks the corner link T6 | App at 2x, no car, slow push that ends on the link | Ask your AI coach out loud. / It answers. Click the corner to see it. | The click cuts to that corner |
 | 10 | 0:59.16–1:05.28 | Optimal line | The corner the link named. Target line on the road with braking and throttle markers | From 7 m behind and 2.5 m up, sinking to 4 m and 1 m | Drive the target line. | Hard cut |
 | 11a | 1:05.28–1:09.36 | Setup: suggestion | One AI suggestion in the app, driver applies it | App at 2x | AI suggests one setup change. | The number becomes the drawing |
 | 11b | 1:09.36–1:13.44 | Setup: first change | Drawing. Front anti-roll bar 11 to 9, front tires bite | Pushing in to the front wheel | Softer front bar. More front grip. | Hard cut |

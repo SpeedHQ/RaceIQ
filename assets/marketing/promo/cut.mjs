@@ -18,7 +18,7 @@ const shots = [
 ["ins", "ins97", 17.34, 21.42, 0.3, 1, [[17.34, 0.86, 0.5, 1.9], [18.7, 0.86, 0.5, 1.95], [19.5, 0.42, 0.48, 1.25, "power2.inOut"], [21.42, 0.42, 0.48, 1.3]], 0, 540],
 ["sus", "susE", 21.42, 25.5, 0.5, 1, [[21.42, 0.6, 0.42, 1.12], [25.5, 0.6, 0.42, 1.16]], 0, 540],
 ["ses", "sess97", 25.5, 29.58, 3.3, 1.35, [[25.5, 0.5, 0.42, 1.5], [29.58, 0.62, 0.46, 1.6, "sine.inOut"]], 0, 540],
-["trk", "track96", 29.58, 33.66, 0.2, 0.5, [[29.58, 0.17, 0.42, 1.9], [33.66, 0.22, 0.56, 2.0, "sine.inOut"]], 0, 540],
+["trk", "track96", 29.58, 33.66, 0.05, 0.34, [[29.58, 0.17, 0.42, 1.9], [33.66, 0.22, 0.56, 2.0, "sine.inOut"]], 0, 540],
 ["d1", "drv80", 33.66, 38.76, 0.2, 0.36, [[33.66, 0.5, 0.6, 1.45], [38.76, 0.5, 0.6, 1.52, "sine.out"]], 0, 540],
 ["gp", "gap", 38.76, 48.96, 0.1333, 1, [[38.76, 0.5, 0.5, 1], [48.96, 0.5, 0.5, 1]], 0, 540],
 ["voice", "voice96", 48.96, 59.16, 0, 1, [[48.96, 0.84, 0.8, 2.4], [51.6, 0.84, 0.8, 2.45], [52.5, 0.84, 0.3, 2.45, "power2.inOut"], [59.16, 0.84, 0.3, 2.6]], 0, 540],
@@ -50,7 +50,7 @@ export const ART = [
 export const ART_PACE = { "art-change": 0.75, "art-wing": 0.375 };
 export const CAPTIONS = [
   ["RaceIQ. <em>Sim racing telemetry.</em>", 4.3, 7.1, "b"], ["Your lap, reconstructed.", 7.3, 11.1, "b"], ["The numbers behind the slide.", 11.7, 14.2, "b"], ["RaceIQ finds mistakes. <em>Click to see.</em>", 17.5, 21.3, "b"],
-  ["Watch the suspension work.", 21.6, 25.4, "b"], ["Check any moment of any session.", 25.7, 29.45, "b"], ["Your best on every track.", 29.75, 33.5, "b"], ["Know your driving style.", 33.85, 38.6, "t"],
+  ["Watch the suspension work.", 21.6, 25.4, "b"], ["Check any moment of any session.", 25.7, 29.45, "b"], ["Know every corner of the track.", 29.75, 33.5, "b"], ["Know your driving style.", 33.85, 38.6, "t"],
   ["Compare two laps. <em>Find the time.</em>", 39.0, 43.7, "b"], ["0.4 seconds, <em>lost in this corner.</em>", 44.0, 48.8, "b"], ["Ask your AI coach out loud.", 49.1, 52.0, "t"], ["It answers. <em>Click the corner to see it.</em>", 52.6, 59.0, "b"],
   ["Drive the target line.", 59.4, 65.1, "b"], ["AI suggests one setup change.", 65.5, 69.2, "t"], ["Softer front bar. <em>More front grip.</em>", 69.6, 73.3, "b"], ["Compare laps before and after.", 73.65, 77.4, "t"], ["Next: less wing, <em>less drag.</em>", 77.7, 81.45, "b"],
   ["Overlays while you race.", 82.1, 88.5, "c"], ["See your pace improve.", 93.0, 96.75, "b"], ["Your history with each car.", 97.1, 100.85, "b"], ["All your racing in one place.", 101.2, 104.9, "b"], ["Throttle in <em class=\"go\">green</em>. Brakes in <em class=\"stop\">red</em>.", 105.4, 112.6, "b"],
