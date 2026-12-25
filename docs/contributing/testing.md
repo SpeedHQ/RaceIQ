@@ -28,6 +28,26 @@ These details decide most doubtful cases:
 - A fake socket in memory is fine in unit tests. A real socket is not, even on `127.0.0.1`.
 - Calling a Hono route with `app.request()` opens no socket. The route decides the tier: with injected fakes it is a unit test, with the real database it is an integration test.
 
+### The unit guard
+
+Unit runs load `packages/tooling/test/unit-guard.ts` before anything else. It blocks real servers, sockets, processes, workers, network requests, databases and file writes, also when product code makes the call. The test then fails with a message such as:
+
+```text
+apps/backend/test/unit/example.test.ts: Bun.spawn is not allowed in unit tests. Move this file to test/integration.
+```
+
+It fails even if the code under test catches the error. You have three options:
+
+- Move the file to `test/integration` if it needs the real thing.
+- Split the file if only some of its tests need it.
+- Inject a fake, or use `spyOn`, if the call has nothing to do with what the test checks. Restore the original afterwards.
+
+A module may create a database client on import, because the guard's driver opens nothing; the first use of it fails.
+
+The only allowed writes are the product log and its folder, because the logger starts on import. Settings come from an empty `settings.json`, so every unit test sees the defaults. `bun run test:shards` also rejects `mock.module` and direct imports of a database driver in unit files.
+
+The unit job in CI lists files that take more than 1 second and reports when all files together take more than 90 seconds. It does not fail on time.
+
 ## Folders
 
 The folder decides the suite:

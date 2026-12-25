@@ -17,6 +17,8 @@ test.each(["flat", "nested"] as const)("%s owner suites load declared preloads a
     for (const file of ["run-suite.ts", "suite-legs.ts", "check-shards.ts", "list-test-files.ts", "owners.ts"]) {
       writeFileSync(resolve(root, "packages/tooling/test", file), readFileSync(resolve(import.meta.dir, "..", file)));
     }
+    // The real guard needs the database package; unit-guard.test.ts covers it.
+    writeFileSync(resolve(root, "packages/tooling/test/unit-guard.ts"), "");
     mkdirSync(resolve(root, "packages/tooling/node_modules/@raceiq"), { recursive: true });
     symlinkSync(resolve(import.meta.dir, "../../../test-support"), resolve(root, "packages/tooling/node_modules/@raceiq/test-support"), "junction");
     writeFileSync(resolve(root, "package.json"), JSON.stringify({

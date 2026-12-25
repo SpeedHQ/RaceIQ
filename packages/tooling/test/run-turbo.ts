@@ -5,6 +5,7 @@ import { assertEveryTestHasSuite } from "./check-shards";
 import { buildImportGraph, planTestSelection } from "./import-graph";
 import { discoverTestOwners } from "./owners";
 import { integrationFilesDigest } from "./suite-legs";
+import { unitTimeReport } from "./unit-times";
 
 const root = resolve(import.meta.dir, "../../..");
 let args = process.argv.slice(2).filter((arg) => arg !== "--");
@@ -155,6 +156,8 @@ function finishCiRun(path: string, passed: boolean): void {
   try {
     const summary = readLatestRunSummary();
     reportReuse(summary, path);
+    const reports = process.env.RACEIQ_TEST_REPORT_DIR;
+    if (reports && tasks.includes("test:unit")) appendFileSync(path, unitTimeReport(resolve(root, reports)));
     // After a failure Turbo stops early, so the unused entries may belong to packages it never reached.
     if (passed) dropUnusedCacheEntries(summary);
   } catch (error) {

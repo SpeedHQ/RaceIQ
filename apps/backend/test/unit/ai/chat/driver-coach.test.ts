@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, spyOn, test } from "bun:test";
+import * as keystore from "@raceiq/backend-core/runtime/platform/keystore";
 import { RequestContext } from "@mastra/core/request-context";
 import { buildDriverCoachInstructions, driverCoachAgent } from "../../../../src/mastra/agents/driver-coach";
 import { setupEngineerAgent } from "../../../../src/mastra/agents/setup-engineer";
@@ -8,6 +9,10 @@ import { createModelContext } from "@raceiq/assistant/ai/model-provider";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { CHAT_TURN_CONTEXT_KEY } from "@raceiq/assistant/ai/chat-message-context";
+
+// The real store starts a system process to read the driver's own keys.
+const getSecret = spyOn(keystore, "getSecret").mockResolvedValue("");
+afterAll(() => getSecret.mockRestore());
 /**
  * Two specialists, one session, no coordinator.
  *

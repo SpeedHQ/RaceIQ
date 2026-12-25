@@ -41,6 +41,7 @@
 - `bun run dev:tauri` now uses the worktree's `data/` directory instead of the installed app's, so worktrees no longer break each other's database.
 - The 342 client unit tests now run in CI; nine that had gone out of date are fixed.
 - A test's folder now decides its suite: `test/unit`, `test/integration` or `test/recording`. The `*-files.txt` lists and the `tooling` suite are gone, and `test:e2e:recordings` is now `test:recording`. Every misfiled test moved to the suite that matches what it does.
+- A unit test that opens a database, server, process or file for writing now fails and names the folder it belongs in.
 - The Le Mans Ultimate and Automobilista 2 tests no longer run twice in CI.
 - The recording test files now run on every push to `main`; four faulty tests are fixed.
 - `bun run test:shards` rejects test files and browser specs that no CI job would run.

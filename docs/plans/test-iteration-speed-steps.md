@@ -1483,6 +1483,8 @@ bun test ./packages/tooling/test/unit/unit-guard.test.ts
 
 **Move on when** both criteria hold.
 
+**Result.** Done. `unit-guard.ts` runs first in every unit process and replaces the forbidden calls. A violation also fails the test when product code catches the error. The report-only run found 11 files. Two went to integration in step 3.3. Two were split, `f1-scene-geometry` for its worker and `generate-lap-analysis` for its diagnostics archive, and `live-pipeline-capture-prefix` moved. Three read the driver's own API keys from the Windows credential store and now use a fake. The rest only wrote default settings, so the runner now provides an empty `settings.json`. The product log is the one named exception. `packages/db` announces a call on the turned-off database through a diagnostics channel, so the guard sees calls that only log their error. DuckDB opened by product code is not blocked at run time; the shard check rejects its driver in unit files. `mock.module` is rejected by the shard check, and the time report is part of the unit job summary.
+
 ## 3.5 Add the smoke suite
 
 **Goal.** In at most four minutes, CI shows that the compiled app starts and that its main journeys work.
