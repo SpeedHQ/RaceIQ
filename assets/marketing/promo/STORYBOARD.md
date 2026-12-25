@@ -2,8 +2,6 @@
 
 1920×1080, 30 fps, 1:48. Shots and cuts follow this file. Change the file first, then the video.
 
-> **Status: planned, not built.** `cut.mjs` and `clips/` still render the previous cut. See [Work to do](#work-to-do).
-
 ## Story
 
 One driver loses 0.427 s at Sheene Curve. The video follows that one problem: see it, find it, fix it, race with it, keep improving. Every scene answers the question the last one raised.
@@ -46,20 +44,20 @@ Times sit on the 0.51 s beat.
 
 | # | Time | Picture | Text |
 |---|---|---|---|
-| 1 | 0.00–3.06 | **Hook.** Three hard cuts: three different cars, three extreme angles | Drive. / Decode. / Repeat. |
-| 2 | 3.06–8.67 | **3D reconstruction.** Kerb bounce at 0.25x, matched dissolve at 5.61 into a real recorded spin. The only orbit shot in the video | Your lap, rebuilt in 3D. / Every bump. Every slide. |
-| 3 | 8.67–14.28 | **Suspension and data.** A car not seen yet beside live suspension traces, then a spin beside the Data panel. Whole view held | Watch the suspension work. / The numbers behind the slide. |
-| 4 | 14.28–20.40 | **Raw telemetry to insights.** Starts exactly on the chorus. Signal ring unfolds into six triggers | Raw telemetry in. / Insights out. |
+| 1 | 0.00–4.08 | **Text opener.** Four full-screen cards on the beat: light streaks, the time counting up, one corner lighting up, the whole track pulsing. Ends zooming into the track | You lost / 0.4 seconds. / In one corner. / Which one? |
+| 2 | 4.08–9.18 | **3D reconstruction.** Kerb bounce at 0.25x, matched dissolve at 6.63 into a real recorded spin. The only orbit shot in the video | Your lap, rebuilt in 3D. / Every bump. Every slide. |
+| 3 | 9.18–14.28 | **Suspension and data.** Hard kerb strike with moving suspension traces, then the spin with the data panel open | Watch the suspension work. / The numbers behind the slide. |
+| 4 | 14.28–20.40 | **Raw telemetry becomes insights** on the chorus: tire ring, live waveforms, six named detectors | Insights out. |
 | 5 | 20.40–25.50 | **Insights.** Replay left, list right. Late Braking Overshoot, Aggressive Downshifts and Corner Throttle Correction clicked, replay glides each time | See the mistake. |
-| 6 | 25.50–32.64 | **Compare.** Six shots cut on kicks. Cars apart in the first three, locked to the same spot in the last three. Centre dash in every shot | Half a second lost. See where. / See what it cost. |
+| 6 | 25.50–32.64 | **Compare.** Five shots cut on strong kicks. Cars apart in the first two, locked to the same spot in the last three. Centre dash in every shot | Sheene corner. Two laps. / Same spot. Different speed. |
 | 7 | 32.64–35.70 | **New illustration: the gap.** The two cars' gap stretches out on track and measures itself | 0.4 seconds. 17 metres. |
 | 8 | 35.70–45.90 | **Live voice chat.** Driver asks aloud, answer appears as text, T9 clicked, replay jumps. From 43.35 the same corner with Your optimal line and the brake card | Ask how to fix it. / “How do I get that time back?” / It answers out loud. / One click to the corner. / Your optimal line, on track. |
 | 9 | 45.90–49.98 | **Experiment: proposal.** AI proposes one setup change, driver says yes. Chat shown once only | Change one thing. |
 | 10 | 49.98–53.04 | **New illustration: the change.** Car turns see-through, front anti-roll bar softens, front tires grip | One change. More front grip. |
-| 11 | 53.04–58.14 | **Experiment: result.** One 3D run to 55.08, then the verdict, then the version list grows to show it repeating | Drive it. / Prove it worked. |
+| 11 | 53.04–58.14 | **Experiment: result.** One 3D run to 54.57, then the verdict to 56.10, then the next suggestion | Drive it. / Did it work? Ask the data. |
 | 12 | 58.14–61.20 | **Race Engineer illustration.** Voice: “Caution right side, four hundred metres.” | Race Engineer. Live in your ear. |
-| 13 | 61.20–69.36 | **Overlays, answering the call.** Centred proximity radar first, then nine more around the edges, all up by 66.30 so there is time to read them | Now go race. |
-| 14 | 69.36–75.48 | **Sessions.** Debrief, lap picker, three laps overlaid. Cursor scrubs the charts and moves the map while the page scrolls | Every session, analysed. / Lap after lap. Line by line. |
+| 13 | 61.20–68.34 | **Overlays, answering the call.** Centred proximity radar first, then nine more around the edges, all up by 66.30 so there is time to read them | Now go race. |
+| 14 | 68.34–75.48 | **Sessions.** Debrief, lap picker, three laps overlaid. Cursor scrubs the charts and moves the map while the page scrolls | Every session, analysed. / Lap after lap. Line by line. |
 | 15 | 75.48–78.54 | **New illustration: the laps.** Lap lines stack up, the messy ones pull together into one clean line | Every lap teaches the next. |
 | 16 | 78.54–81.60 | **Home.** Whole page, click This month, totals change. Ends clicking into tracks | All your racing in one place. |
 | 17 | 81.60–84.66 | **Tracks.** Track list, click Brands Hatch, its page opens | Every track you drive. |
@@ -68,28 +66,6 @@ Times sit on the 0.51 s beat.
 | 20 | 91.29–94.35 | **Track outlines.** Brands Hatch draws itself and morphs through Monza, Spa and Silverstone | Every track. |
 | 21 | 94.35–102.51 | **Finale.** Car list to 96.39, then four 3D shots of 1.53 s each: cars and angles not used before. Last one drives into the lens | Every car. / Every lap, in 3D. |
 | 22 | 102.51–108.03 | **End card.** Tire trails form the RaceIQ logo. Windows, Apple and Linux icons | The complete sim racing companion. / Free. Open source. No account. / getraceiq.com |
-
-## Work to do
-
-1. **Draw three illustrations** in `art/scenes.html`: the gap (7), the change (10), the laps (15). Match the existing style.
-2. **Film new 3D shots** with `record/replay3d.mjs`: three for the hook, one for suspension, one experiment run, four for the finale. Demo data has these recordings:
-
-   | Session, lap | Game | Car |
-   |---|---|---|
-   | 2, 2 | F1 25 | Formula 1 car |
-   | 3, 6–9 | ACC | McLaren 720S GT3 Evo, the story car |
-   | 5, 17 | AC Evo | Porsche 992 GT3 R |
-   | 6, 20 | AC Evo | Mercedes-AMG GT2 |
-   | 8, 26 and 9, 32 | iRacing | Two more cars |
-
-   Six cars cannot fill every shot once, so repeats must use a clearly different angle.
-3. **Film again:** voice chat with a replay angle unlike the insights shot, and home, tracks and pace as one run of clicks.
-4. **Move the scenes** in `cut.mjs` to the times above and change the captions.
-5. **Move the voices** in `cut.mjs`: driver 36.37, answer 39.25, caution 59.59. The ducking follows them; move `VOCALS_OUT` too.
-6. **Measure the kicks again** for the compare cuts. Compare now starts at 25.50, so the old cut times are wrong in both songs.
-7. **Remove the 0.1 s of near-black** at the start of the track outlines.
-
-The 17 metres is 0.427 s at about 142 km/h, the middle of the two apex speeds at Sheene Curve (150 and 134 km/h).
 
 ## Real and scripted
 

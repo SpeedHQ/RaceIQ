@@ -40,7 +40,7 @@ const parts = file => {
 };
 const scenes = parts("scenes"), signals = parts("signals");
 const artCss = `${scenes.css.split("\n").filter(l => !/#art-(ring|waves|end)/.test(l)).join("\n")}\n${signals.css}`;
-const artSections = [...scenes.sections.filter(([id]) => id === "art-flow" || id === "art-trend"), ...signals.sections];
+const artSections = [...scenes.sections.filter(([id]) => ART.some(a => a[0] === id && id !== "art-end")), ...signals.sections];
 
 const span = (a, b) => `data-start="${round(a)}" data-duration="${round(b - a)}"`;
 const widgetHtml = end => WIDGETS.map(([id, a, x, y, w], j) => `<div id="w${id}" class="wid" style="left:${x}px;top:${y}px;width:${w}px;height:${Math.round(w * WIDGET_SIZE[id][1] / WIDGET_SIZE[id][0])}px"><div class="${id === "radar" ? "see" : "full"}"><video id="vw${id}" class="clip" src="assets/w-${id}.mp4" ${span(a, end)} data-track-index="${10 + j}" muted playsinline></video></div></div>`).join("");
@@ -78,7 +78,7 @@ T.forEach(([a,b],k)=>{const q="#ti"+k,f=b-a<1.1;tl.fromTo(q,{yPercent:110},{yPer
 SH.forEach(([a,b],k)=>{tl.fromTo("#sh"+k,{opacity:0},{opacity:1,duration:.3,ease:"none"},a).to("#sh"+k,{opacity:0,duration:.3,ease:"none"},b-.3);});
 for(const [n,a] of W)tl.fromTo("#w"+n,{opacity:0,scale:1.08},{opacity:1,scale:1,duration:.3,ease:"power2.out"},a);
 for(const [id,a,b,i,o] of A){if(i)tl.fromTo("#A"+id,{opacity:0},{opacity:1,duration:i,ease:"sine.inOut"},a);if(o)tl.to("#A"+id,{opacity:0,duration:o,ease:"sine.inOut"},b);}
-const TS=${R};for(const [f,t] of [[SIGX.buildSig,14.28],[buildFlow,65.28],[buildTrend,87.72],[SIGX.buildEnd,102]]){const q=gsap.timeline();f(q,0);q.timeScale(1/TS);tl.add(q,t*TS)}
+const TS=${R};for(const [f,t] of [[buildOpen,"art-open"],[SIGX.buildSig,"art-sig"],[buildGap,"art-gap"],[buildChange,"art-change"],[buildFlow,"art-flow"],[buildLaps,"art-laps"],[buildTrend,"art-trend"],[SIGX.buildEnd,"art-end"]]){const q=gsap.timeline();f(q,0);q.timeScale(1/TS);tl.add(q,A.find(a=>a[0]===t)[1])}
 tl.set({}, {}, ${END});
 window.__timelines["raceiq-promo"]=tl;
 `;

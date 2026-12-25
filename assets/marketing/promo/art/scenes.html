@@ -493,7 +493,7 @@ function buildOpen(tl,t0){
   const k=1.06,whole=smooth(metres,5).map(q=>[960+(q[0]+8)*k,540+(q[1]-22)*k]),m=whole.length,map=cards[3].back;
   el("path",{class:"glow",opacity:.07,style:"stroke-width:44px",d:line(whole)+"Z"},map);el("path",{class:"outline",d:line(whole)+"Z"},map);
   const jumps=[[117,-118],[401,230],[-281,-185],[-37,320]].map(([x,y],i)=>{const at=near(whole,960+(x+8)*k,540+(y-22)*k);return{at,a:CARD*3+i*B/2,q:whole[at],glow:el("path",{class:"glow",style:"stroke-width:36px"},map),arc:el("path",{class:"trace"},map),ping:el("circle",{class:"ping"},map),dot:el("circle",{class:"tip"},map)}});
-  const which=word(3,"which","Which one?",950,650,320,"middle");which.setAttribute("style","font-size:320px;paint-order:stroke;stroke:#050607;stroke-width:26px;stroke-linejoin:round");
+  const which=word(3,"which","Which one?",950,650,320,"middle");which.setAttribute("style","font-size:320px;paint-order:stroke;stroke:#050607;stroke-width:60px;stroke-linejoin:round");
 
   ART.drive(tl,t0,D,t=>{
     const now=Math.min(3,Math.floor(t/CARD+1e-4));cards.forEach((q,i)=>set(q.g,{display:i===now?"inline":"none"}));
