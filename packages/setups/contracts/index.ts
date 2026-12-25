@@ -14,7 +14,7 @@ import type { AlignedLapSet } from "@raceiq/analysis-core/racing/laps/alignment/
 import type { LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
 import type { LineSpreadTrace } from "@raceiq/analysis-core/racing/laps/consistency-types";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
-import type { TrackInfo } from "@raceiq/tracks-catalogue/contracts";
+import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
 import type {
   CatalogTune,
   CreateExperimentInput,
@@ -27,6 +27,7 @@ import type {
   ExperimentVersion,
   GameCarOption,
   LiveTelemetryView,
+  StartExperimentRunInput,
   PitLine,
   Point,
   TrackCorner,
@@ -37,8 +38,11 @@ import type {
   TuneUsage,
 } from "./types";
 import type { SetupsMessages } from "./messages";
+import type { StartHost } from "./start";
+import type { ExperimentRunView } from "@raceiq/shared/racing/experiments/run";
 export type { SetupsMessages, SetupsMessageKey } from "./messages";
 export type * from "./types";
+export type * from "./start";
 
 export type ImportableLap = LapMeta & { setupFingerprint?: string | null; setupSummary?: string | null };
 export type AlignedTelemetryRequest = { step: 1 } | { step: 0.1; start: number; end: number };
@@ -136,7 +140,7 @@ type Mutation<TData, TVars> = UseMutationResult<TData, Error, TVars>;
 
 type ButtonVariant = "app-outline" | "app-primary" | "app-ghost" | "app-danger" | "selected-toggle" | "focus-option-selected" | "focus-option" | "focus-toggle-driver" | "focus-toggle-setup" | "focus-toggle" | "form-section-toggle";
 
-export interface SetupsHost {
+export interface SetupsHost extends StartHost {
   m: SetupsMessages;
   Button: ComponentType<BaseButton.Props & { variant?: ButtonVariant; size?: "app-sm" | "app-md" | "icon-xs" | "icon-sm" }>;
   Badge: ComponentType<ComponentProps<"span"> & { variant?: "neutral" | "success" | "form-section-empty"; size?: "compact" | "default" }>;
@@ -195,8 +199,15 @@ export interface SetupsHost {
   fetchAccCars: () => Promise<{ id: number; name: string; class?: string }[]>;
   fetchAcEvoCars: () => Promise<GameCarOption[]>;
   fetchTuneUsage: (id: number) => Promise<TuneUsage>;
-  activateExperiment: (experimentId: number) => Promise<{ active: number | null }>;
-  deactivateExperiment: (experimentId: number) => Promise<unknown>;
+  useExperimentRun: () => Query<ExperimentRunView | null>;
+  useStartExperimentRun: () => Mutation<ExperimentRunView, StartExperimentRunInput>;
+  useConfirmExperimentRunSetup: () => Mutation<ExperimentRunView, { runId: number; versionId: number }>;
+  useResumeExperimentRun: () => Mutation<ExperimentRunView, number>;
+  useEndExperimentRun: () => Mutation<ExperimentRunView, number>;
+  useAssignExperimentRunLaps: () => Mutation<ExperimentRunView, { runId: number; versionId: number; lapIds: number[] }>;
+  useRestoreSetup: () => Mutation<{ path: string }, { experimentId: number; versionId: number }>;
+  useSetExperimentTrack: () => Mutation<void, { experimentId: number; trackId: string }>;
+  useSaveSetupVersion: () => Mutation<ExperimentVersion, { experimentId: number; setupPath: string; parentVersionId: number }>;
 
   useLaps: () => Query<LapMeta[]>;
   useSetLapExcluded: () => Mutation<unknown, { lapId: number; excluded: boolean; experimentId?: number | null }>;

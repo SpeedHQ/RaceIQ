@@ -12,7 +12,8 @@
     "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
     "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/telemetry-processor",
-    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/telemetry-processor"
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/telemetry-processor",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/telemetry-processor"
   },
   "dependencies": {
     "@raceiq/shared": "workspace:*",

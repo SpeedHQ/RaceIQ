@@ -1,6 +1,6 @@
 # Faster iteration: implementation steps
 
-Status: approved, in progress. Steps 1.1 to 1.6 are implemented. Conditions `1.1-c`, `1.2-a`, `1.2-c`, `1.3-a` and `1.6-a` to `1.6-c` need CI runs. An admin must still require `CI result`.
+Status: approved, in progress. Steps 1.1 to 1.6 are implemented. The first `main` run after the merge ([51570689326](https://github.com/SpeedHQ/RaceIQ/actions/runs/51570689326)) meets `1.1-c` (tooling suites pass), `1.2-a` (57 client files, 342 tests, no failure) and `1.3-a` (all 40 recording files ran; one test failed, see step 1.6). Conditions `1.2-c` and `1.6-a` need a pull request with a deliberate failure, `1.6-b` a documentation-only pull request, and `1.6-c` five passing `main` runs. An admin must still require `CI result`.
 
 This document says how to carry out the [test iteration speed plan](test-iteration-speed-plan.md). The plan holds the evidence, the acceptance criteria (AC), the edge cases (E) and the validation scenarios (S). This document refers to them by ID and adds step-level criteria such as `1.1-a`.
 
@@ -81,7 +81,7 @@ Steps 6.1 and 6.3 can run alongside steps 4 and 5. Step 7.1 can start as soon as
 
 **Goal.** The tooling suite passes on push events, so `main` can be green.
 
-**Cause, reproduced locally.** `packages/tooling/test/selection/affected-selection.test.ts` passes 10 of 10 in a clean environment. With simulated push-event variables (`GITHUB_ACTIONS`, `GITHUB_EVENT_NAME=push`, `GITHUB_EVENT_PATH` and others) it fails the same three tests as CI:
+**Cause, reproduced locally.** `packages/tooling/test/selection/integration/affected-selection.test.ts` passes 10 of 10 in a clean environment. With simulated push-event variables (`GITHUB_ACTIONS`, `GITHUB_EVENT_NAME=push`, `GITHUB_EVENT_PATH` and others) it fails the same three tests as CI:
 
 - `native defaults select committed leaf tests` (line 148)
 - `another suite's owned test and manifest do not select unit` (line 185)
@@ -96,7 +96,7 @@ Steps 6.1 and 6.3 can run alongside steps 4 and 5. Step 7.1 can start as soon as
 |File|Change|
 |---|---|
 |`packages/tooling/test/fixtures/nested-turbo.ts`, `runNestedTurbo`|Also remove `GITHUB_*` variables from the child environment|
-|`packages/tooling/test/selection/affected-selection.test.ts`|Add one test that runs selection with push-event variables set|
+|`packages/tooling/test/selection/integration/affected-selection.test.ts`|Add one test that runs selection with push-event variables set|
 |`packages/tooling/test/affected-canary.ts`, `packages/tooling/test/affected-replay.ts`|Check whether they start Turborepo in a copied repository with the same variables; fix them the same way if so|
 
 **Tasks**
@@ -123,7 +123,7 @@ Steps 6.1 and 6.3 can run alongside steps 4 and 5. Step 7.1 can start as soon as
 **Commands**
 
 ```bash
-bun test --timeout 120000 ./packages/tooling/test/selection/affected-selection.test.ts
+bun test --timeout 120000 ./packages/tooling/test/selection/integration/affected-selection.test.ts
 bun run test:tooling
 ```
 
@@ -156,7 +156,7 @@ bun run test:tooling
 |`apps/client/test/unit-files.txt` **(new)**, `integration-files.txt` **(new, if needed)**|List each file once. Step 3.2 deletes these again|
 |`turbo.json` or `apps/client/turbo.json`|`client#test:unit` depends on `i18n:compile`, as `client#typecheck` already does|
 |`packages/tooling/test/turbo-inputs.ts`, `generateTurboInputs`|Remove the special handling of `clientRoot` that owners now cover|
-|`packages/tooling/test/tests/owner-runner.test.ts`|Update expectations that say the client is not an owner|
+|`packages/tooling/test/integration/owner-runner.test.ts`|Update expectations that say the client is not an owner|
 |The three failing client test files below|Fix the product or the expectation|
 
 **The nine known failures** (local run on Windows: 333 passed, 9 failed)
@@ -455,10 +455,10 @@ bun run test:tooling
 |File|Change|
 |---|---|
 |`packages/tooling/ci/ci-result.ts` **(new)**, `evaluateRun` **(new)**|Pure function: takes the plan and job results, returns a list of problems and a summary|
-|`packages/tooling/test/selection/ci-result.test.ts` **(new)**|Tests for `evaluateRun`|
+|`packages/tooling/test/selection/unit/ci-result.test.ts` **(new)**|Tests for `evaluateRun`|
 |`.github/workflows/build-test.yml`|Job `ci-result` **(new)** named `CI result`, with `if: ${{ always() }}`|
 |`packages/tooling/ci/affected-verification.ts`, `plan`|Add `windows-desktop`, `test-suites` and `fallow` to `expected`; today they are missing|
-|`packages/tooling/test/selection/affected-verification.test.ts`|Update expectations for the new entries|
+|`packages/tooling/test/selection/integration/affected-verification.test.ts`|Update expectations for the new entries|
 |GitHub ruleset|An admin adds `CI result` as a required check|
 
 **Rules for `evaluateRun`**
@@ -500,7 +500,7 @@ bun run test:tooling
 **Commands**
 
 ```bash
-bun test ./packages/tooling/test/selection/ci-result.test.ts
+bun test ./packages/tooling/test/selection/unit/ci-result.test.ts
 bun packages/tooling/ci/affected-verification.ts --mode full --scope pr
 ```
 
@@ -514,7 +514,7 @@ bun packages/tooling/ci/affected-verification.ts --mode full --scope pr
 
 First run on `main` after the merge: [51570689326](https://github.com/SpeedHQ/RaceIQ/actions/runs/51570689326), commit `08d13c338`, 30 minutes including queue time. Unit, tooling, integration (12 min 46 s), build and both desktop jobs passed. `test (recordings)` failed after 13 min 31 s, and `CI result` failed with it. That shows `1.3-b` on a real run. The cause was a test that made a file unreadable with `chmod 0`, which has no effect for root, the user on the CI runner. The test now uses a directory in place of the file.
 
-State of the gate: `1.6-c` stands at 0 of 5 passing runs in a row. `1.6-a` and `1.6-b` need pull requests and a required check; the ruleset requires no status check yet.
+State of the gate: `1.6-c` stands at 0 of 5 passing runs in a row. On the Unraid runner the in-memory test folder is not available: its Docker container may not mount one and has only 64 MB in `/dev/shm`, so integration tests use the disk there. Starting that runner with `--shm-size=4g` is enough; `ci/memory-temp-dir.ts` then picks `/dev/shm`. The slow disk exposed two faults in the live worker tests of #695, both fixed: six crash tests waited a fixed time instead of waiting until the lap's recording was published, and seven latency checks counted time in which the machine gave the worker thread no CPU as worker delay. The LMU latency check also caught a product fault: at session start the live worker decoded the fastest saved lap on its own thread for the input markers, which froze live telemetry for 0.5 to 1 s. The shared worker pool now decodes it. `1.6-a` and `1.6-b` need pull requests and a required check; the ruleset requires no status check yet.
 
 **Validation.** S1, S2, S11.
 
@@ -545,7 +545,7 @@ No product code moves in this step.
 |`packages/tooling/test/run-turbo.ts`, `selectsFiles`|False when `CI` is set, so CI runs whole packages. Local runs keep file selection and the digest|
 |`.github/workflows/build-test.yml`, job `test-suites`|Save the cache after the tests; use a separate key per suite|
 |`.github/actions/turbo-cache/action.yml`|Accept a `scope` input **(new)** so suites do not share a key; keep today's key when it is empty|
-|`packages/tooling/test/selection/run-turbo.test.ts`|Cover the CI and local behavior|
+|`packages/tooling/test/selection/integration/run-turbo.test.ts`|Cover the CI and local behavior|
 
 **Tasks**
 
@@ -577,7 +577,7 @@ No product code moves in this step.
 
 ```bash
 CI=true bun packages/tooling/test/run-turbo.ts test:unit --affected --dry=json
-bun test ./packages/tooling/test/selection/run-turbo.test.ts
+bun test ./packages/tooling/test/selection/integration/run-turbo.test.ts
 ```
 
 **Acceptance criteria**
@@ -640,13 +640,13 @@ bun test ./packages/tooling/test/selection/run-turbo.test.ts
 **Commands**
 
 ```bash
-bun test ./packages/tooling/test/selection/affected-verification.test.ts
-bun test ./packages/tooling/test/selection/ci-result.test.ts
+bun test ./packages/tooling/test/selection/integration/affected-verification.test.ts
+bun test ./packages/tooling/test/selection/unit/ci-result.test.ts
 ```
 
 **Acceptance criteria**
 
-- `2.2-a`: the first E2E job starts before integration finishes.
+- `2.2-a`: the first E2E job starts before integration finishes. Met in [51596296189](https://github.com/SpeedHQ/RaceIQ/actions/runs/51596296189): nine E2E jobs started at 16:17, and the last integration leg finished at 16:26.
 - `2.2-b`: a pull request with only a broken integration test ends red.
 - `2.2-c`: the median time from run start to the first E2E job, over ten runs, is recorded next to today's 22 minutes.
 
@@ -752,7 +752,7 @@ The planner computes these from the timings file. They are not listed by hand. `
 |`packages/tooling/ci/affected-verification.ts`, type `Row`|Add `files`|
 |`.github/workflows/playwright-e2e.yml` and `playwright.yml`|Pass the file list as input `spec-files` **(new)**|
 |`packages/tooling/playwright-ci.ts`|Append the files to the Playwright command|
-|`packages/tooling/test/selection/affected-verification.test.ts`|Update row expectations|
+|`packages/tooling/test/selection/integration/affected-verification.test.ts`|Update row expectations|
 
 **Tasks**
 
@@ -830,7 +830,7 @@ Real jobs use about 15% more time than this model, so expect the slowest runner 
 |`apps/e2e/turbo.json`|`browser:seeded-imports:impact` is replaced by inputs on the new owners|
 |`.github/workflows/playwright.yml`, `playwright-e2e.yml`|One job per runner; run `run-feature-e2e.ts`; upload one receipt per feature or part|
 |`packages/tooling/ci/ci-result.ts`|Read receipts and print one line per feature|
-|`packages/tooling/run-browser-verification.ts`, `packages/tooling/test/selection/affected-verification.test.ts`, `packages/tooling/package.json`|Follow the inventory and planner changes|
+|`packages/tooling/run-browser-verification.ts`, `packages/tooling/test/selection/integration/affected-verification.test.ts`, `packages/tooling/package.json`|Follow the inventory and planner changes|
 |`apps/e2e/README.md`, `docs/contributing/e2e-testing.md`, `docs/adr/0016-task-level-affected-verification.md`|Describe the new layout|
 
 **Where the `seeded-imports` specs go**
@@ -980,8 +980,8 @@ bun packages/tooling/ci/affected-verification.ts --mode full --scope pr
 **Commands**
 
 ```bash
-CI=true bun test --timeout 1200000 ./apps/backend/test/live-engineer/callout-baselines.test.ts
-bun test --timeout 600000 ./apps/backend/test/routes/engineer-recording-presets.test.ts
+CI=true bun test --timeout 1200000 ./apps/backend/test/integration/live-engineer/callout-baselines.test.ts
+bun test --timeout 600000 ./apps/backend/test/integration/routes/engineer-recording-presets.test.ts
 bun packages/tooling/test/run-suite.ts integration --package @raceiq/race-strategy
 ```
 
@@ -1183,7 +1183,7 @@ bunx lefthook run pre-push
 |File|Change|
 |---|---|
 |`packages/tooling/ci/affected-verification.ts`, `Scope` and `scopedJobs`|The `non-pr` scope gets the browser runners and the seed, but no visual comparison, benchmark or native WebGPU|
-|`packages/tooling/test/selection/affected-verification.test.ts`|Update the `non-pr` expectations|
+|`packages/tooling/test/selection/integration/affected-verification.test.ts`|Update the `non-pr` expectations|
 |`.github/workflows/build-test.yml`|Check the concurrency group for `main`|
 
 **Tasks**
@@ -1278,6 +1278,8 @@ bun packages/tooling/test/tier-scan.ts --write docs/plans/test-tier-ledger.csv
 - `3.1-a`: each tracked test file has exactly one ledger row.
 - `3.1-b`: no row has an empty `target_tier`, `target_owner` or `reason`.
 
+**Result.** The tier rules live in `docs/contributing/testing.md`, and the plan links to them. The ledger covers all 952 test files: 500 have target unit, 287 integration `core`, 39 `recording` and 126 `browser`. 29 files mix tiers and are marked `split`. No existing file moves to smoke as a whole. Lanes of replay files without a measured time stay provisional until step 3.3.
+
 **Validation.** Compare the ledger with the file list from step 1.5.
 
 **Rollback.** Documentation only; revert.
@@ -1356,6 +1358,15 @@ bun packages/tooling/test/run-turbo.ts test:unit --dry=json
 - `3.2-c`: a new test file in a tier folder runs in CI without any other change.
 - `3.2-d`: changing a unit test does not rerun the integration task of the same package.
 
+**Result.** Done. Every workspace keeps its tests in tier folders, the manifests and `turbo-inputs.ts` are gone, and the suites are `unit`, `integration` and `recording`. The move happened in three parts: eight small workspaces, seventeen more, and the last sixteen (`apps/backend`, `apps/client`, `frontend-contract-tests`, `tooling`, the games, live engineer and telemetry packages) in one change, without waiting for open pull requests. A pull request that still has a test in the old place gets the target folders from the shard check when it merges `main`.
+
+- `3.2-a`: the repository had 844 test files before the last part and has 844 after it. Every file kept its suite; the 41 `tooling` files went to their ledger tier (27 integration, 14 unit).
+- `3.2-b`: no manifest and no generated `turbo.json` remain. The task inputs are static. An integration leg also hashes the list of all integration files, because the split between runners depends on it.
+- `3.2-c`: `file-selection.test.ts` and `test-shards.test.ts` add a file to a folder and expect it to be selected and counted.
+- `3.2-d`: a Turborepo dry run after a change to a unit test of `lap-replay` changes only `@raceiq/lap-replay#test:unit`, and a new integration test leaves the unit hash alone.
+
+The dry run also showed that CI ran the tests of `game-lmu` and `game-ams2` twice: once for the nested test package and once for a wrapper task in the package around it. The wrapper tasks are gone; the nested packages still run every test.
+
 **Validation.** S10, S15, first part of S21.
 
 **Rollback.** One workspace at a time, because the lookup accepts both forms until task 7. After task 7, revert that pull request first.
@@ -1413,6 +1424,8 @@ bun packages/tooling/test/run-suite.ts integration --package <workspace>
 
 **Move on when** both criteria hold.
 
+**Result.** Done in one pull request instead of groups, because the ledger already named each target. 109 files moved, and 27 files that mixed tiers became a unit file and an integration file. The 871 files are now 528 unit, 311 integration and 32 recording, with no test lost. Seven whole-recording replays, such as `callout-baselines`, stay in `integration` although they replay recordings: the recording lane does not run on pull requests, so a move would weaken them; their ledger lane is now `core`. `pipeline-live-issues` and one iRacing projection test were unit tests that passed only because another file had opened the database, so they went to integration. `racing-line-confidence` and `racing-line-solve` moved to integration. `ac-evo-corridor-orientation` keeps every track and station but asserts once at the end instead of 217,000 times; it still fails when the side is flipped or missing.
+
 ## 3.4 Enforce the unit rules
 
 **Goal.** A unit test that opens a database, server or process fails and says why.
@@ -1469,6 +1482,8 @@ bun test ./packages/tooling/test/unit/unit-guard.test.ts
 **Rollback.** Remove the preload from `runFiles`.
 
 **Move on when** both criteria hold.
+
+**Result.** Done. `unit-guard.ts` runs first in every unit process and replaces the forbidden calls. A violation also fails the test when product code catches the error. The report-only run found 11 files. Two went to integration in step 3.3. Two were split, `f1-scene-geometry` for its worker and `generate-lap-analysis` for its diagnostics archive, and `live-pipeline-capture-prefix` moved. Three read the driver's own API keys from the Windows credential store and now use a fake. The rest only wrote default settings, so the runner now provides an empty `settings.json`. The product log is the one named exception. `packages/db` announces a call on the turned-off database through a diagnostics channel, so the guard sees calls that only log their error. DuckDB opened by product code is not blocked at run time; the shard check rejects its driver in unit files. `mock.module` is rejected by the shard check, and the time report is part of the unit job summary.
 
 ## 3.5 Add the smoke suite
 
@@ -1542,6 +1557,8 @@ bun run test:smoke
 **Rollback.** Remove the job from the `needs` lists, then the job.
 
 **Move on when** `3.5-a` and `3.5-b` hold.
+
+**Result.** Nine scenarios in three files run against the compiled app in 24 s on Windows after the build, with no seeded database, recording or external service. `upgrade.spec.ts` opens a database built by the migrations up to version 66. `journey.spec.ts` sends three synthetic F1 laps over UDP instead of importing a recording, so scenarios 4 to 8 use data that went through the real capture path. The server helper of the race strategy specs moved to `packages/e2e-support` as `IsolatedServer`; both suites use it. The project has no retries, 60 s per test and four minutes in total. Smoke fails when the binary exits at start, when a game home page does not exist and when a request on it returns 500. The `smoke` job is expected whenever CI builds the app. E2E and visual jobs do not wait for it yet: that needs 30 runs in a row on CI, as does `3.5-c`. The detailed wizard and route tests stay in their own projects.
 
 ---
 
@@ -1622,6 +1639,8 @@ bun run ui:diff
 
 **Move on when** all three criteria hold.
 
+**Result.** The 33 controls live in `packages/client-ui` with one export each. Six of them already read translations, which the plan had missed. They now take their text from a `ControlLabelsProvider`; the app fills it in `apps/client/src/features/control-labels-host.tsx`, next to the feature hosts. A control without the provider throws, so a missing one cannot show English by accident. The production CSS is byte for byte the same as before. The tag is named `client-lib`, because Turborepo treats a tag called `client` as the rules of the package `client`; `apps/client` keeps only `client-app`, and every rule that denied `client` now denies both. An import of `@raceiq/setups` in a control makes `bun run lint` fail. `shadcn add progress --dry-run` writes to `packages/client-ui/src`. No control had a unit test of its own, so the package has no `test` folder yet. `Combobox02` has two hard-coded English labels, "Show options" and "Hide options", left as they were.
+
 ## 4.2 Break the contract cycles
 
 **Goal.** Shared stores and hooks can move into a package without depending on features that will depend on them.
@@ -1686,6 +1705,12 @@ bun run test:unit
 **Rollback.** Per commit.
 
 **Move on when** both criteria hold.
+
+**Result.** All rows are done, one commit each for the large ones. Types moved to `packages/shared`: the settings, version and replay panel layout types (`platform/runtime`), the track map and drawing types (`racing/tracks/track-info`), the tune review tab (`racing/tuning/review-tab`). `RaceStrategySnapshot` needed five schema files, now in `racing/strategy`. `drawTrack`'s option types went to `packages/shared` instead of next to the function, because the tracks feature uses them too and may not import the app; that also removed a second copy of `PitLine`. `teams` became `f1Teams` in `packages/frontend-pure`. `isReplaySceneryEnabled` reads `localStorage`, so it went to `packages/frontend-pure` and not to the contracts package.
+
+`packages/lap-replay-contracts` got the tag `algorithm`, not `contracts`: it contains decoders and uses a type from `packages/analysis-core`, which the `contracts` rule denies. `lib/game-routes.ts` also read the feature flags from `packages/runtime-config`, which has the tag `backend`; the flag store moved to `packages/shared`.
+
+Only `hooks/useWebSocket.ts` and `lib/websocket-messages.ts` still import features, as planned.
 
 ## 4.3 Extract `client-platform`
 
@@ -1782,6 +1807,15 @@ bun run test:e2e --affected
 
 **Move on when** all five criteria hold.
 
+**Result.** Built in two pull requests: translations, then shared code. Messages, the inlang project and the compile task now live in `packages/client-platform`, and every consumer imports `@raceiq/client-platform/messages` and `/runtime`. All locales pass the key check and validation, the production CSS is byte-identical, and the smoke journey passes 9 of 9. The Storybook build key covered only files under `apps/`, so a package change could reuse an old Storybook build; it now covers the whole repository.
+
+The shared code differs from the table above in these ways:
+
+- Each module has its own export (`./stores/game`, `./hooks/laps`) instead of one per folder, so importing one hook does not load all of them. `useFeatureFlag` moved here from `runtime-config`.
+- Shared hooks need a few backend routes. Importing `AppType` would break `4.3-e`, so `rpc/platform-routes.ts` lists only those routes, and a type test in `apps/client` fails and names the route when the list and the backend differ.
+- `dev-events.ts` stays in the app: only the app uses it, and its message type leads to `packages/db`. `turbo boundaries` found this.
+- Tests that cover only moved code moved with it. `shared-client-platform.test.ts` checks that the app and every package load one copy of the stores and the request session.
+
 ---
 
 # Step 5: let Turborepo select features
@@ -1875,6 +1909,13 @@ bun run test:affected-replay --commits 40
 **Rollback.** Revert the pull request. The old inputs return with it.
 
 **Move on when** the pilot report for step 5.2 is complete.
+
+**Result.** `session-analyse` imports its controls, hooks and review views directly. `useSessionAnalyseHost`, its host files and the `e2e:impact` task are gone, and `LapAnalyse` is the only injected component. The production CSS is byte-identical, and the smoke journey passes 10 of 10. Differences from the plan:
+
+- `TireGrid` was injected but never used, so the injection was dropped. `LapTimeChart` and `SetupRangeBar` only take props and moved to `client-ui`.
+- `ui/rpc.ts` types the feature's requests from its own server routes. The boundary check allows type-only imports of `../server` and `hono` there and nowhere else.
+- The journey is a step in the existing smoke journey instead of a new `journeys/` project. It opens a lap inside its session and returns to the review, on the server that already runs.
+- `test:e2e` still depends on `browser:seed:impact`. This covers the test harness, the seeded database and the backend that serves every feature.
 
 ## 5.2 Decide whether to continue
 
@@ -2168,7 +2209,7 @@ bunx turbo boundaries
 |`apps/backend/scripts/live-engineer/*.ts`|Move to `packages/live-engineer-core/scripts`, or to a test package if they need game servers|
 |`apps/backend/test/live-engineer/**`|Move to a nested test package, for example `packages/live-engineer-replay-tests` **(new)**, because `live-engineer-core` may not depend on every game|
 |`lefthook.yml`, catalog generation|Path `apps/backend/test/live-engineer/callout-baselines/**` changes|
-|`apps/backend/test/routes/engineer-recording-presets.test.ts`|Stays, because it tests backend routes|
+|`apps/backend/test/integration/routes/engineer-recording-presets.test.ts`|Stays, because it tests backend routes|
 
 **Tasks**
 

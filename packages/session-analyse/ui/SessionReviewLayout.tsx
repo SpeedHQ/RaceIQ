@@ -3,10 +3,14 @@ import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { Link, Outlet, useLocation, useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { supportsCoaching } from "./CoachingView";
-import { useSessionAnalyseHost } from "./host";
 import { ReviewOverviewSkeleton } from "./OverviewSkeleton";
 import { SessionLapSelectionDialog } from "./SessionLapSelectionDialog";
 import { type LapReview, useLapReview } from "./useLapReview";
+import { IRacingIncidentReport } from "./IRacingIncidentReport";
+import { useSessionRecapWithEvidence } from "@raceiq/client-platform/hooks/session-queries";
+import { m } from "@raceiq/client-platform/messages";
+import { getGameRoute } from "@raceiq/client-platform/stores/game";
+import { Button } from "@raceiq/client-ui/button";
 
 interface SessionReview {
   sessionId: number;
@@ -40,8 +44,7 @@ interface SessionReviewLayoutProps {
 
 /** Shared chrome for the session analyse routes: lap selection, view links and the selected laps' telemetry. */
 export function SessionReviewLayout({ gameId, sessionId, sessionLabel, trackName, laps, onBack, onDrillIntoLap }: SessionReviewLayoutProps) {
-  const { m, IRacingIncidentReport, getGameRoute, useSessionRecap } = useSessionAnalyseHost();
-  const carName = useSessionRecap(sessionId, gameId).data?.carName;
+  const carName = useSessionRecapWithEvidence(sessionId, gameId).data?.carName;
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { laps?: string };
   const pathname = useLocation({ select: (location) => location.pathname.replace(/\/$/, "") });
@@ -110,7 +113,6 @@ function useDefaultLapSelection(enabled: boolean, selectedLaps: string | undefin
 }
 
 function SelectionAlerts({ loadFailed, selectionInvalid }: { loadFailed: boolean; selectionInvalid: boolean }) {
-  const { m } = useSessionAnalyseHost();
   return (
     <>
       {loadFailed && !selectionInvalid && <p role="alert" className="border-b border-app-border px-4 py-2 text-sm text-status-danger">{m.review_load_selected_laps_error()}</p>}
@@ -131,7 +133,6 @@ function SessionReviewToolbar({ trackName, carName, displayedLapCount, focusLap,
   onSelectLaps: () => void;
   onDrillIntoLap: (lap: LapMeta) => void;
 }) {
-  const { m, Button } = useSessionAnalyseHost();
   const navRef = useRef<HTMLElement>(null);
   // scrollIntoView would also scroll the page vertically.
   useEffect(() => {

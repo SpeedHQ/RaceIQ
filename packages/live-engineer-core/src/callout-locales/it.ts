@@ -26,6 +26,9 @@ const seconds = (count: number): string => count === 1 ? "un secondo" : `${words
 const lapWords = { words, minutes, digits: DIGITS, point: "virgola", flat: "precisi" };
 const rhythm = (scope: "class" | "overall"): string => `ritmo ${scope === "class" ? "della classe" : "assoluto"}`;
 
+const COUNT_WORDS = ["zero", "uno", "due", "tre", "quattro", "cinque", "sei", "sette", "otto", "nove", "dieci", "undici", "dodici", "tredici", "quattordici", "quindici", "sedici", "diciassette", "diciotto", "diciannove", "venti"];
+const word = (count: number): string => COUNT_WORDS[count] ?? String(count);
+
 export const it: CalloutLocale = {
   integerWords: words,
   digitWords: DIGITS,
@@ -212,6 +215,14 @@ export const it: CalloutLocale = {
     : [`Sei ${delta} più lento del giro precedente.`, `È ${delta} sotto il ritmo del giro precedente.`, `Hai ${delta} di svantaggio rispetto al giro precedente.`],
   multiclassBehind: ["Traffico multiclasse dietro.", "Traffico dietro, classe diversa.", "Attenzione, traffico multiclasse dietro."],
   multiclassFasterBehind: ["Classe più veloce dietro.", "Auto più veloce in arrivo da dietro, classe diversa.", "Occhio, classe più veloce in avvicinamento da dietro."],
+  incidentLimit: (remaining, one) => one
+    ? ["Un punto incidente rimasto prima del limite.", "Attento, ti resta un punto incidente."]
+    : [`${capitalize(remaining)} punti incidente rimasti prima del limite.`, `Attento, ti restano ${remaining} punti incidente.`],
+  paceLineup: {
+    single: (row) => [`Schierati in fila ${row}.`],
+    left: (row) => [`Schierati in fila ${row}, corsia sinistra.`, `Fila ${row}, a sinistra.`],
+    right: (row) => [`Schierati in fila ${row}, corsia destra.`, `Fila ${row}, a destra.`],
+  },
   gapRisk: {
     medium: "Rischio arancione.",
     high: "Rischio rosso.",
@@ -249,6 +260,8 @@ export const it: CalloutLocale = {
     penalty: ["Bandiera di penalità esposta.", "Bandiera di penalità."],
     black_white: ["Bandiera bianca e nera. È un avvertimento, guida pulito.", "Bandiera bianca e nera, sei stato avvertito. Attento ai limiti della pista.", "Bandiera di avvertimento, bianca e nera. Guida più pulito."],
     red_yellow_stripes: ["Pista scivolosa davanti, bandiera a strisce rosse e gialle.", "Bandiera a strisce rosse e gialle, la superficie è scivolosa.", "Attenzione, superficie scivolosa davanti."],
+    slow_down: ["Penalità slow down. Restituisci il tempo.", "Rallenta, hai una penalità da scontare."],
+    debris: ["Detriti in pista.", "Bandiera detriti, occhio alla pista."],
     mechanical: ["Bandiera meccanica. Rientra ai box in questo giro per le riparazioni."],
     none: ["Bandiere tolte.", "Via libera, niente bandiere.", "Niente più bandiere."],
   },
@@ -326,5 +339,24 @@ export const it: CalloutLocale = {
       "rear-right-tyre-flat": ["La gomma posteriore destra è a terra.", "Foratura posteriore destra."],
       "rear-right-wheel-detached": ["La ruota posteriore destra si è staccata.", "Ruota posteriore destra persa."],
     },
+  },
+  experiment: {
+    version: (label) => {
+      const number = /^v(\d+)$/i.exec(label)?.[1];
+      return number === undefined ? `${label}.` : `Versione ${number}.`;
+    },
+    cleanLaps: (count) => `${capitalize(word(count))} giri puliti.`,
+    rejected: {
+      "track-limits": "Quello non conta. Limiti della pista.",
+      "car-reset": "Quello non conta. L'auto è stata riposizionata.",
+      "incomplete": "Quello non conta. Giro incompleto.",
+      "game-invalid": "Quello non conta. Il gioco l'ha annullato.",
+      "pit-lap": "Quello non conta. Giro dei box.",
+      "session-type": "Quello non conta. Tipo di sessione sbagliato.",
+      "unknown": "Questo giro non conta.",
+    },
+    targetReached: (count) => `Sono ${word(count)}. Rientra quando vuoi.`,
+    setupFound: "Assetto trovato.",
+    lapCounted: (count, target) => `Giro valido. ${capitalize(word(count))} di ${word(target)}.`,
   },
 };

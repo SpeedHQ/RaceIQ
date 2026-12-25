@@ -6,7 +6,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { raceSessionKind, raceTimeLeftSeconds, raceTotalLaps } from "@raceiq/shared/racing/live/race-time-left";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { AUTO_PLAN_LOCK_LAPS, QUICK_PLAN_DEFAULTS, type AutoRacePlanStatus } from "../contracts/auto-race-plan";
+import { AUTO_PLAN_LOCK_LAPS, QUICK_PLAN_DEFAULTS, type AutoRacePlanStatus } from "@raceiq/shared/racing/strategy/auto-race-plan";
 import { generateRacePlanStints } from "../contracts/generate-race-plan";
 import { optimizeRacePlanResult, type OptimizeRacePlanInput } from "../contracts/optimize-race-plan";
 import {
@@ -17,9 +17,9 @@ import {
   type RacePlanGenerationReadiness,
   type RacePlanInput,
   type RacePlanWeather,
-} from "../contracts/race-plan";
+} from "@raceiq/shared/racing/strategy/race-plan";
 import { defaultMinPitStops } from "../contracts/race-rules";
-import type { WetnessBucket } from "../contracts/race-time-strategy";
+import type { WetnessBucket } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { getPaceEvidence } from "./pace-evidence";
 import { enrichPlanSources } from "./plan-sources";
 import { getRacePlanGenerationReport } from "./race-plan-queries";

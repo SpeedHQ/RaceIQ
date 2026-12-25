@@ -43,6 +43,13 @@ export async function getCorners(
   }));
 }
 
+let cornersRevision = 0;
+
+/** Changes whenever this thread saves corners, so results derived from them can be recognised as out of date. */
+export function trackCornersRevision(): number {
+  return cornersRevision;
+}
+
 /**
  * Save/update corner definitions for a track.
  * Replaces all existing corners for that track.
@@ -74,4 +81,5 @@ export async function saveCorners(
       )
       .run());
   }
+  cornersRevision++;
 }

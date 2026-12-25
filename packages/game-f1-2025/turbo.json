@@ -3,13 +3,14 @@
   "extends": ["//"],
   "tags": ["game"],
   "tasks": {
+    "test:unit": { "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/telemetry-core/test/support/resolver.ts"] },
     "test": {
       "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z/**", "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json", "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z/**/*.gz"]
     },
     "test:integration": {
       "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z/**", "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json", "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z/**/*.gz"]
     },
-    "test:e2e:recordings": {
+    "test:recording": {
       "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json"]
     }
   }

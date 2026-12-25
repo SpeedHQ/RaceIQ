@@ -2566,6 +2566,50 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
       `ALTER TABLE sessions ADD COLUMN event_boundary TEXT CHECK (event_boundary IN ('start','join'))`,
     ],
   },
+  {
+    version: 103,
+    name: "experiment runs and setup copies",
+    sql: [
+      `CREATE TABLE experiment_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        experiment_id INTEGER NOT NULL REFERENCES experiments(id) ON DELETE CASCADE,
+        version_id INTEGER REFERENCES experiment_versions(id) ON DELETE SET NULL,
+        state TEXT NOT NULL CHECK (state IN ('waiting-setup', 'recording', 'paused', 'ended')),
+        pause_reason TEXT,
+        end_reason TEXT,
+        target_laps INTEGER NOT NULL,
+        revision INTEGER NOT NULL DEFAULT 1,
+        setup_confirmed_at TEXT,
+        allow_unknown_session INTEGER NOT NULL DEFAULT 0,
+        last_lap_id INTEGER,
+        last_lap_reason TEXT,
+        verdict TEXT,
+        verdict_delta_sec REAL,
+        started_at TEXT NOT NULL,
+        ended_at TEXT
+      )`,
+      `CREATE INDEX idx_experiment_runs_experiment ON experiment_runs(experiment_id)`,
+      `CREATE UNIQUE INDEX idx_experiment_runs_open ON experiment_runs((state <> 'ended')) WHERE state <> 'ended'`,
+      `ALTER TABLE laps ADD COLUMN experiment_run_id INTEGER`,
+      `CREATE INDEX idx_laps_experiment_run ON laps(experiment_run_id) WHERE experiment_run_id IS NOT NULL`,
+      `ALTER TABLE experiment_versions ADD COLUMN setup_content BLOB`,
+      `ALTER TABLE experiment_versions ADD COLUMN setup_sha256 TEXT`,
+      `CREATE TRIGGER experiment_run_follows_head AFTER UPDATE OF head_version_id ON experiments
+        WHEN OLD.head_version_id IS NOT NEW.head_version_id BEGIN
+        UPDATE experiment_runs SET
+          version_id = NEW.head_version_id,
+          setup_confirmed_at = NULL,
+          verdict = NULL,
+          verdict_delta_sec = NULL,
+          state = CASE
+            WHEN state = 'paused' THEN 'paused'
+            WHEN EXISTS (SELECT 1 FROM experiment_versions v WHERE v.id = NEW.head_version_id AND v.kind = 'setup' AND v.setup_path IS NOT NULL) THEN 'waiting-setup'
+            ELSE 'recording' END,
+          revision = revision + 1
+        WHERE experiment_id = NEW.id AND state <> 'ended';
+      END`,
+    ],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);

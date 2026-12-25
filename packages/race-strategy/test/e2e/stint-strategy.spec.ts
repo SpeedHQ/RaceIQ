@@ -5,12 +5,12 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { HistoricalBaseline, PitEstimatePage, StintSummary } from "@raceiq/shared/racing/live/strategy";
-import { RacePlanSchema } from "@raceiq/race-strategy-core/contracts/race-plan";
+import { RacePlanSchema } from "@raceiq/shared/racing/strategy/race-plan";
 import { z } from "zod";
-import { BaselineResponseSchema, PitEstimatePageSchema, StintsResponseSchema, StrategyLapMetricsResponseSchema } from "@raceiq/race-strategy-core/contracts/strategy-schemas";
+import { BaselineResponseSchema, PitEstimatePageSchema, StintsResponseSchema, StrategyLapMetricsResponseSchema } from "@raceiq/shared/racing/strategy/strategy-schemas";
 import { ingestNativeRun, primeNativeRun, type NativeLap, type NativeRun } from "./native-source";
-import { ingestF1Laps } from "./f1-source";
-import { StrategyRuntime } from "./runtime";
+import { ingestF1Laps } from "@raceiq/e2e-support/server/f1-laps";
+import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 import { openProjectionSection } from "./ui";
 
 const headers = { "X-Game-Id": "fm-2023" };
@@ -45,7 +45,7 @@ async function sessionFor(api: APIRequestContext, carId: string): Promise<Strate
 }
 
 test("session Debrief shows stint trends and preserves optional comparison", async ({ browser, playwright }, testInfo) => {
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-session-stints"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-session-stints"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();
@@ -119,7 +119,7 @@ test("session Debrief shows stint trends and preserves optional comparison", asy
 });
 
 test("stint trends state that fuel was not recorded instead of showing zero rates", async ({ browser, playwright }, testInfo) => {
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-stint-zero-fuel"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-stint-zero-fuel"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();
@@ -159,7 +159,7 @@ test("stint trends state that fuel was not recorded instead of showing zero rate
 });
 
 test("full-stint p50/p95 fuel and wear render and survive reload with per-metric lap evidence", async ({ browser, playwright }, testInfo) => {
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-stint-statistics"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-stint-statistics"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();
@@ -284,7 +284,7 @@ test("full-stint p50/p95 fuel and wear render and survive reload with per-metric
 
 test("E2/E5 persisted per-lap thermal population, percentile overlays, focus and responsive view", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(240_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-stint-cold"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-stint-cold"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: "dark" });
   const page = await context.newPage();
@@ -513,7 +513,7 @@ test("E2/E5 persisted per-lap thermal population, percentile overlays, focus and
 });
 
 test("E4 plots valid zero and partial per-lap metrics; filters tire compounds without filtering fuel", async ({ browser, playwright }, testInfo) => {
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-stint-boundaries"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-stint-boundaries"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();
@@ -626,7 +626,7 @@ test("E4 plots valid zero and partial per-lap metrics; filters tire compounds wi
 
 test("E6 real lap-metrics request loading and retry preserve page states", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(90_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-stint-loading"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-stint-loading"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
@@ -684,7 +684,7 @@ function measurements({ id, fuel, tires, rateStatistics, completedLaps, measured
 
 test("E1/E2/E6/E7/E8/E9 native ingestion persists independent stint metrics and ordered history across clear and restart", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(240_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-strategy"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-strategy"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: "dark" });
   const page = await context.newPage();
@@ -796,7 +796,7 @@ test("E1/E2/E6/E7/E8/E9 native ingestion persists independent stint metrics and 
 
 test("E3/E4/E7 persisted prior-session evidence seeds matching identities and refreshes when its source is deleted", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(180_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-strategy-history"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-strategy-history"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();
@@ -882,7 +882,7 @@ test("E3/E4/E7 persisted prior-session evidence seeds matching identities and re
 
 const ESTIMATE_PAGE_SIZE = 25;
 
-async function copyNewestEstimate(runtime: StrategyRuntime, sessionId: number, copies: number): Promise<void> {
+async function copyNewestEstimate(runtime: IsolatedServer, sessionId: number, copies: number): Promise<void> {
   await runtime.databaseStatement(`WITH RECURSIVE copy(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM copy WHERE n < ?),
     newest AS (SELECT * FROM pit_estimates WHERE session_id = ? ORDER BY epoch_ordinal DESC, sequence DESC, id DESC LIMIT 1)
     INSERT INTO pit_estimates(id, session_id, driver_key, stint_id, epoch_ordinal, sequence, payload)
@@ -892,7 +892,7 @@ async function copyNewestEstimate(runtime: StrategyRuntime, sessionId: number, c
 
 test("A5 recovers selected history after another client deletes its session", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(180_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-strategy-selection"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-strategy-selection"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const otherClient = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
@@ -950,7 +950,7 @@ const rawCopyPatterns = [/\b[a-z]+_[a-z0-9_]+\b/, /\b(?:current-stint|consider-c
 
 test("AF6 estimate history and stint review show localized copy, m:ss.sss lap times and clock pit times", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(180_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-af6-copy"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-af6-copy"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();
@@ -997,9 +997,9 @@ test.describe("AF9 live fuel band", () => {
       "--define", 'process.env.NODE_ENV="production"', "--define", 'process.env.RACEIQ_FEATURE_F1_EXPERIMENTS="true"',
       "--define", 'process.env.RACEIQ_FEATURE_IRACING_ADAPTER="true"',
       "apps/backend/test/support/lmu-live-entry.ts", "packages/experiments/lap-issues-worker.ts",
-      "apps/backend/src/runtime/startup-worker-entry.ts", "apps/backend/src/live-worker/entry.ts", "packages/capture-splitting/src/worker.ts",
+      "apps/backend/src/runtime/startup-worker-entry.ts", "apps/backend/src/live-worker/entry.ts", "apps/backend/src/radio-worker/entry.ts", "packages/capture-splitting/src/worker.ts",
       "packages/capture-formats/src/session/source-writer-worker.ts", "packages/lap-replay/server/scene-worker.ts",
-      "packages/lap-replay/server/scene-engine/decode-worker.ts", "apps/backend/src/session-capture/live-worker-entry.ts",
+      "apps/backend/src/worker-pool/entry.ts", "apps/backend/src/session-capture/live-worker-entry.ts",
       "packages/backend-core/session-capture/lmu-opponent-index-worker.ts", "--outfile", lmuBinary],
     { cwd: fileURLToPath(new URL("../../../../", import.meta.url)) });
   });
@@ -1007,7 +1007,7 @@ test.describe("AF9 live fuel band", () => {
 
   test("a live fuel rate 2% above plan reads within plan and a rate clearly above the band reads over", async ({ browser, playwright }, testInfo) => {
     test.setTimeout(300_000);
-    const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-af9-band"), lmuBinary);
+    const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-af9-band"), { binaryPath: lmuBinary });
     const api = await playwright.request.newContext({ baseURL: runtime.apiURL, extraHTTPHeaders: { "X-Game-Id": "lmu" } });
     const context = await browser.newContext({ viewport: { width: 1365, height: 1000 } });
     const page = await context.newPage();
@@ -1068,7 +1068,7 @@ test.describe("AF9 live fuel band", () => {
 
 test("AF12 F1 25 without refueling stores fuel evidence and never a refuel suggestion or fuel pit limiter", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(180_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-af12-f1"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-af12-f1"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   try {
@@ -1108,7 +1108,7 @@ test("AF12 F1 25 without refueling stores fuel evidence and never a refuel sugge
 });
 
 test("C10 Forza's zero-based lap counter shows the first lap as plan lap 1", async ({ browser, playwright }, testInfo) => {
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-c10-forza-lap"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-c10-forza-lap"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();

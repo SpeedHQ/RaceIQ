@@ -82,9 +82,13 @@ export function* nativeRunFrames(run: NativeRun): Generator<Buffer> {
   }
 }
 
+/** Older Forza packets end before the track ordinal. */
+export const NATIVE_BYTES_WITHOUT_TRACK = 324;
+
 /** Settle the detector's rate admission using stationary native telemetry, not a measured warm-up lap. */
-export async function primeNativeRun(run: NativeRun, port: number, apiURL: string): Promise<void> {
-  const first = nativeRunFrames(run).next().value!;
+export async function primeNativeRun(run: NativeRun, port: number, apiURL: string, packetBytes?: number): Promise<void> {
+  const first = nativeRunFrames(run).next().value!.subarray(0, packetBytes);
+  const reportsTrack = packetBytes === undefined || packetBytes > NATIVE_BYTES_WITHOUT_TRACK;
   const statusSchema = z.object({
     type: z.literal("status"), udpPps: z.number(), isRaceOn: z.boolean(),
     currentSession: z.object({ carId: z.string(), trackId: z.string() }).nullable(),
@@ -100,7 +104,7 @@ export async function primeNativeRun(run: NativeRun, port: number, apiURL: strin
     if (!result.success) return;
     const value = result.data;
     stableWindows = value.isRaceOn && value.udpPps >= 30 && value.currentSession?.carId === String(run.carId) &&
-      value.currentSession.trackId === String(run.trackId ?? 5) ? stableWindows + 1 : 0;
+      (!reportsTrack || value.currentSession.trackId === String(run.trackId ?? 5)) ? stableWindows + 1 : 0;
   });
   try {
     const deadline = Date.now() + 20_000;

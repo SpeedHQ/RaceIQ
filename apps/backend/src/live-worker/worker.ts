@@ -3,39 +3,41 @@ import { format } from "node:util";
 import { parentPort, workerData } from "node:worker_threads";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
-import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { closeDb } from "@raceiq/db";
-import { setActiveExperiment } from "@raceiq/db/active-experiment";
 import { initDb } from "@raceiq/db/init";
 import { configureDatabaseWriteWorkerTransport, type WriteLeaseResponse } from "@raceiq/db/write-coordination";
 import { hydrateDiscoveredAcEvoCars, hydrateDiscoveredAcEvoTracks } from "@raceiq/backend-core/db/ac-evo-discovery";
 import { setDashboardPublicationNotifier } from "@raceiq/backend-core/db/dashboard-summary-queries";
+import { setExperimentRunForwarder } from "@raceiq/backend-core/experiments/run-service";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { getCurrentDetectedGame } from "@raceiq/backend-core/games/packet-dispatch";
 import { getRunningGame, setMirroredRunningGame } from "@raceiq/backend-core/games/running-game";
 import { registerTrackSegmentsResolver } from "@raceiq/backend-core/live-strategy/segment-tracker";
+import { setMarkerLapRunner } from "@raceiq/backend-core/live-strategy/input-marker-tracker";
 import { setRacingLineBuildRunner } from "@raceiq/backend-core/racing-line/worker";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { awaitSessionCaptureClosed } from "@raceiq/backend-core/session-capture/direct-recorder";
 import { setParentMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
 import {
   clearStrategyHistory, failOverflowedRecording, flushSessionRecorder, flushSessionRecorderBuffer, handleLiveEngineerMessage,
-  livePipelineState, previewLivePacket, recoverDeletedSessions, setLiveIssuesEnabled, setSessionResultFinalizer, stopMaintenanceTasks,
+  livePipelineState, previewLivePacket, recoverDeletedSessions, setLiveIssuesEnabled, setRadioOutput, setSessionResultFinalizer, stopMaintenanceTasks,
 } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { subscribe as subscribePipelineEvents } from "@raceiq/event-pipeline";
-import { buildRacingLineOnPool } from "@raceiq/lap-replay/server/racing-line-job";
 import { getActiveStrategySessionId, publishStrategyChanges, subscribeStrategyHistory } from "@raceiq/race-strategy-core/server";
 import { publishRacePlansChanged } from "@raceiq/race-strategy-core/server/race-plan-events";
 import { resolveTrackSegments } from "@raceiq/tracks-catalogue/server";
 import { initServerGameAdapters } from "../games/init";
+import { RadioProducer } from "../radio-worker/producer";
 import { answerCall, createCaller } from "./calls";
 import { createFrameQueue } from "./frame-queue";
 import type { LiveHostCalls, LiveInputs, LiveWorkerCalls, LiveWorkerData, LogLevel, MainToWorker, NativeGame, UdpAddress, WorkerToMain } from "./protocol";
 import { createTelemetryRelay } from "./relay";
 import { startLiveSocket, type LiveSocket } from "./socket";
 import { createGameSource, type GameSource, type SourceReaders } from "./sources";
+import { registerExperimentRunComparator } from "../runtime/experiment-runs";
 import { UdpReceiver } from "../runtime/udp-receiver";
 import { isForzaRaceOffPacket } from "@raceiq/game-fm-2023/parser";
 import { setLmuOpponentSourceHost } from "@raceiq/backend-core/session-capture/storage-activity";
@@ -79,7 +81,11 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
   const host = createCaller<LiveHostCalls>(send);
   const relay = createTelemetryRelay(send);
   wsManager.setForwarder(relay);
-  setActiveExperiment(data.activeExperimentId);
+  registerExperimentRunComparator();
+  setExperimentRunForwarder({
+    publish: (runId, kind) => send({ type: "experiment-run", runId, kind }),
+    liveSessionChanged: (session) => send({ type: "experiment-live-session", session }),
+  });
 
   let publishedState = "";
   const publishState = (): void => {
@@ -104,7 +110,10 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
   setSessionResultFinalizer((sessionId, gameId) => host.call("finalizeSessionResult", sessionId, gameId));
   setDashboardPublicationNotifier(() => send({ type: "dashboard-updated" }));
   registerDriverProfileLapNotifier((gameId) => send({ type: "driver-profile-lap", gameId }));
-  setRacingLineBuildRunner(buildRacingLineOnPool);
+  setRacingLineBuildRunner((job) => host.call("buildRacingLine", job));
+  setMarkerLapRunner((job) => host.call("loadMarkerLap", job));
+  const radio = new RadioProducer(handleLiveEngineerMessage);
+  setRadioOutput(radio);
   registerTrackSegmentsResolver(async (gameId, trackIdentity) => (await resolveTrackSegments(trackIdentity, gameId)).segments);
 
   let applyingHostEvent = false;
@@ -258,6 +267,7 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
     stopMaintenanceTasks();
     await socket?.stop();
     publishState();
+    radio.connectPort(null);
     disconnectLeases();
     closeDb();
     send({ type: "stopped" });
@@ -269,9 +279,8 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
     call: (message) => { void started.then(() => answerCall<LiveWorkerCalls>(calls, message, send)); },
     "relay-ack": (message) => { relay.acknowledge(message.demand); },
     "settings-saved": () => applySettings(),
-    "active-experiment": (message) => { setActiveExperiment(message.id); },
     "live-issues": (message) => { setLiveIssuesEnabled(message.enabled); },
-    "engineer-message": (message) => { handleLiveEngineerMessage(message.message); },
+    "radio-port": (message) => radio.connectPort(message.port),
     "strategy-history": (message) => {
       applyingHostEvent = true;
       publishStrategyChanges([message.event]);

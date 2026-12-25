@@ -1,7 +1,10 @@
 import type { OverlayHostMonitor, OverlayHostReason, OverlayHostStatus, OverlayLayoutV1 } from "../contracts/layout";
 import { writeStdout } from "@raceiq/backend-core/runtime/stdout";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
-import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { onExperimentRunEvent } from "@raceiq/backend-core/experiments/run-events";
+import { getOpenRunView } from "@raceiq/backend-core/experiments/run-service";
+import type { ExperimentRunView } from "@raceiq/shared/racing/experiments/run";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import {
   getOverlayHideHotkey,
@@ -23,6 +26,12 @@ export interface OverlayHostChannelDeps {
   broadcast(message: { type: "overlay-host-status"; status: OverlayHostStatus }): void;
   setTimer(fn: () => void, ms: number): () => void;
   applyTimeoutMs: number;
+  /** Whether the experiment widget currently has buttons to click. */
+  experimentClicks: {
+    enabled: boolean;
+    load(): Promise<ExperimentRunView | null>;
+    onRunChanged(listener: (run: ExperimentRunView) => void): () => void;
+  };
   /** Lower-case executable names without `.exe`; overlays show only while one of them is in front. */
   gameProcesses(): string[];
   layoutStore: {
@@ -86,6 +95,8 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
   let monitors: OverlayHostMonitor[] = [];
   let cancelTimer: (() => void) | null = null;
   let unsubscribe: (() => void) | null = null;
+  let unsubscribeRun: (() => void) | null = null;
+  let experimentOpen = false;
 
   const status = (): OverlayHostStatus => {
     const hideHotkey = deps.layoutStore.getHideHotkey();
@@ -114,7 +125,7 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
     const layout = deps.layoutStore.getLayout();
     if (!running || editing || !layout.placements.some((p) => p.widget === "menu" && p.enabled)) menuOpen = false;
     try {
-      deps.write(`${JSON.stringify({ type: "raceiq-overlay", protocolVersion: 1, command: "apply", running, editing, menuOpen, gameProcesses: deps.gameProcesses(), hideHotkey: hideHotkeySuspended ? undefined : deps.layoutStore.getHideHotkey(), layout })}\n`);
+      deps.write(`${JSON.stringify({ type: "raceiq-overlay", protocolVersion: 1, command: "apply", running, editing, menuOpen, experimentActions: experimentOpen, gameProcesses: deps.gameProcesses(), hideHotkey: hideHotkeySuspended ? undefined : deps.layoutStore.getHideHotkey(), layout })}\n`);
     } catch (error) {
       console.error("[Overlays] Could not reach desktop host:", error);
       if (running) fail();
@@ -127,6 +138,27 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
   };
 
   const active = () => state === "starting" || state === "running";
+
+  const trackExperimentRun = (run: ExperimentRunView | null) => {
+    const open = run !== null && run.gameId === "ac-evo" && run.state !== "ended";
+    if (open === experimentOpen) return;
+    experimentOpen = open;
+    if (active()) emitApply(true);
+  };
+
+  const watchExperimentRun = () => {
+    if (!deps.experimentClicks.enabled) return;
+    let changed = false;
+    unsubscribeRun?.();
+    unsubscribeRun = deps.experimentClicks.onRunChanged((run) => {
+      changed = true;
+      trackExperimentRun(run);
+    });
+    deps.experimentClicks.load().then(
+      (run) => { if (!changed) trackExperimentRun(run); },
+      (error: unknown) => console.error("[Overlays] Could not read the open experiment run:", error),
+    );
+  };
 
   const start = (): OverlayHostStatus => {
     if (state === "unsupported" || active()) return status();
@@ -196,6 +228,7 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
       unsubscribe?.();
       unsubscribe = deps.layoutStore.onChanged(() => { if (active()) emitApply(true); });
       if (deps.layoutStore.getRemembered()) start();
+      watchExperimentRun();
     },
     start,
     stop,
@@ -246,6 +279,11 @@ export const overlayHostChannel = createOverlayHostChannel({
     return () => clearTimeout(handle);
   },
   applyTimeoutMs: OVERLAY_APPLY_TIMEOUT_MS,
+  experimentClicks: {
+    enabled: featureFlags().experimentOverlayActions,
+    load: getOpenRunView,
+    onRunChanged: (listener) => onExperimentRunEvent((event) => { if (event.kind !== "setup-found") listener(event.run); }),
+  },
   gameProcesses: () => [...new Set(getAllServerGames().flatMap((game) => game.processNames ?? []).map((name) => name.replace(/\.exe$/i, "").toLowerCase()))],
   layoutStore: {
     getLayout: getOverlayLayout,

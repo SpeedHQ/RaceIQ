@@ -30,6 +30,9 @@ function damageLinesFor(component: DamageLineComponent): readonly string[] {
 const damageLines = Object.fromEntries(DAMAGE_LINE_COMPONENTS.map((component) => [component, damageLinesFor(component)] as const)) as Record<DamageLineComponent, readonly string[]>;
 const damageParts = Object.fromEntries(DAMAGE_PARTS.map((part) => [part, part])) as Record<DamagePart, string>;
 
+const COUNT_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"];
+const word = (count: number): string => COUNT_WORDS[count] ?? String(count);
+
 export const en: CalloutLocale = {
   integerWords,
   digitWords: DIGITS,
@@ -221,6 +224,15 @@ export const en: CalloutLocale = {
     : [`You're ${delta} slower than last lap.`, `That's ${delta} off last lap pace.`, `You're ${delta} down on last lap.`],
   multiclassBehind: ["Multiclass traffic behind.", "Traffic behind, different class.", "Heads up, multiclass traffic behind."],
   multiclassFasterBehind: ["Faster class behind.", "Faster car coming up behind, different class.", "Heads up, faster class closing from behind."],
+  incidentLimit: (remaining, one) => {
+    const points = one ? "point" : "points";
+    return [`${capitalize(remaining)} incident ${points} left before the limit.`, `Careful, ${remaining} incident ${points} left.`];
+  },
+  paceLineup: {
+    single: (row) => [`Line up in row ${row}.`],
+    left: (row) => [`Line up in row ${row}, left lane.`, `Row ${row}, on the left.`],
+    right: (row) => [`Line up in row ${row}, right lane.`, `Row ${row}, on the right.`],
+  },
   gapRisk: {
     medium: "Orange risk.",
     high: "Red risk.",
@@ -255,6 +267,8 @@ export const en: CalloutLocale = {
     black_white: ["Black and white flag. That's a warning, keep it clean.", "Black and white flag, you've been warned. Watch the track limits.", "Warning flag, black and white. Clean it up."],
     red_yellow_stripes: ["Slippery track ahead, red and yellow flag.", "Red and yellow flag, surface is slippery.", "Watch it, slippery surface ahead."],
     mechanical: ["Mechanical flag. Box this lap for repairs."],
+    slow_down: ["Slow down penalty. Give the time back.", "Slow down, you have a penalty to serve."],
+    debris: ["Debris on track.", "Debris flag, watch the track."],
     none: ["Clear flag."],
   },
   flagSectorLine: (line, sectors) => sectors.length === 1
@@ -317,5 +331,24 @@ export const en: CalloutLocale = {
       ]),
     },
     lines: damageLines,
+  },
+  experiment: {
+    version: (label) => {
+      const number = /^v(\d+)$/i.exec(label)?.[1];
+      return number === undefined ? `${label}.` : `Version ${number}.`;
+    },
+    cleanLaps: (count) => `${capitalize(word(count))} clean laps.`,
+    rejected: {
+      "track-limits": "That one doesn't count. Track limits.",
+      "car-reset": "That one doesn't count. The car was reset.",
+      "incomplete": "That one doesn't count. The lap wasn't complete.",
+      "game-invalid": "That one doesn't count. The game marked it invalid.",
+      "pit-lap": "That one doesn't count. Pit lap.",
+      "session-type": "That one doesn't count. Wrong session type.",
+      "unknown": "That lap doesn't count.",
+    },
+    targetReached: (count) => `That's ${word(count)}. Box when you're ready.`,
+    setupFound: "Setup found.",
+    lapCounted: (count, target) => `Lap counted. ${capitalize(word(count))} of ${word(target)}.`,
   },
 };

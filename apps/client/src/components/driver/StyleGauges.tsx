@@ -1,4 +1,4 @@
-import * as m from "@/paraglide/messages";
+import * as m from "@raceiq/client-platform/messages";
 import type { StyleAxes } from "@raceiq/backend-core/driver-profile/detectors";
 
 interface CompactGaugeProps {

@@ -49,6 +49,9 @@ export const seededProjects = [
   ...featureProjects,
 ] as const;
 
+/** Journeys through the compiled app that run in their own CI job, before the feature projects. */
+export const smokeProject = "smoke";
+
 /** Every project that selects work, excluding setup projects and record-demo. */
 export const selectableProjects = [
   ...independentProjects.map(({ project }) => project),
@@ -58,7 +61,7 @@ export const selectableProjects = [
 
 /** Every project Playwright defines. */
 export const knownProjects = [
-  ...selectableProjects, ...(Object.keys(lastSpecs) as SeededAreaProject[]).map(lastProject), "tunes-setup", "seeded-setup", "record-demo",
+  ...selectableProjects, smokeProject, ...(Object.keys(lastSpecs) as SeededAreaProject[]).map(lastProject), "tunes-setup", "seeded-setup", "record-demo",
 ] as const;
 
 /** Projects run by `test:e2e:seeded`: area projects and feature packages, not routes or `game-lmu`. */

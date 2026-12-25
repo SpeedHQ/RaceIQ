@@ -5,11 +5,11 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { z } from "zod";
-import { RacePlanGenerationEvidenceResponseSchema, RacePlanSchema, RacePlansResponseSchema } from "@raceiq/race-strategy-core/contracts/race-plan";
+import { RacePlanGenerationEvidenceResponseSchema, RacePlanSchema, RacePlansResponseSchema } from "@raceiq/shared/racing/strategy/race-plan";
 import { generateRacePlanStints } from "@raceiq/race-strategy-core/contracts";
-import { StintsResponseSchema } from "@raceiq/race-strategy-core/contracts/strategy-schemas";
+import { StintsResponseSchema } from "@raceiq/shared/racing/strategy/strategy-schemas";
 
-import { StrategyRuntime } from "./runtime";
+import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 const binary = resolve(root, "dist", `lmu-live-e2e-${process.pid}${process.platform === "win32" ? ".exe" : ""}`);
@@ -20,16 +20,16 @@ test.beforeAll(async () => {
     "--define", 'process.env.NODE_ENV="production"', "--define", 'process.env.RACEIQ_FEATURE_F1_EXPERIMENTS="true"',
     "--define", 'process.env.RACEIQ_FEATURE_IRACING_ADAPTER="true"',
     "apps/backend/test/support/lmu-live-entry.ts", "packages/experiments/lap-issues-worker.ts",
-    "apps/backend/src/runtime/startup-worker-entry.ts", "apps/backend/src/live-worker/entry.ts", "packages/capture-splitting/src/worker.ts",
+    "apps/backend/src/runtime/startup-worker-entry.ts", "apps/backend/src/live-worker/entry.ts", "apps/backend/src/radio-worker/entry.ts", "packages/capture-splitting/src/worker.ts",
     "packages/capture-formats/src/session/source-writer-worker.ts", "packages/lap-replay/server/scene-worker.ts",
-    "packages/lap-replay/server/scene-engine/decode-worker.ts", "apps/backend/src/session-capture/live-worker-entry.ts",
+    "apps/backend/src/worker-pool/entry.ts", "apps/backend/src/session-capture/live-worker-entry.ts",
     "packages/backend-core/session-capture/lmu-opponent-index-worker.ts", "--outfile", binary], { cwd: root });
 });
 test.afterAll(async () => { await rm(binary, { force: true }); });
 
 test("LMU-L1-L4 native live energy independently limits windows and actual service never restores unrelated resources", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(300_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-native-lmu-live"), binary);
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-native-lmu-live"), { binaryPath: binary });
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL, extraHTTPHeaders: headers });
   const context = await browser.newContext({ viewport: { width: 1365, height: 1000 } });
   const page = await context.newPage();

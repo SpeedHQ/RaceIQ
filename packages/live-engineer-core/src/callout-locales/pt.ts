@@ -20,6 +20,9 @@ const seconds = (count: number): string => count === 1 ? "um segundo" : `${words
 const lapWords = { words, minutes, digits: DIGITS, point: "vírgula", flat: "certos" };
 const rhythm = (scope: "class" | "overall"): string => `ritmo ${scope === "class" ? "da classe" : "geral"}`;
 
+const COUNT_WORDS = ["zero", "uma", "duas", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "onze", "doze", "treze", "catorze", "quinze", "dezasseis", "dezassete", "dezoito", "dezanove", "vinte"];
+const word = (count: number): string => COUNT_WORDS[count] ?? String(count);
+
 export const pt: CalloutLocale = {
   integerWords: words,
   digitWords: DIGITS,
@@ -206,6 +209,14 @@ export const pt: CalloutLocale = {
     : [`Está ${delta} mais lento que na volta anterior.`, `Isso é ${delta} abaixo do ritmo da volta anterior.`, `Está ${delta} atrás da volta anterior.`],
   multiclassBehind: ["Tráfego multiclasse atrás.", "Tráfego atrás, de outra classe.", "Atenção, tráfego multiclasse atrás."],
   multiclassFasterBehind: ["Classe mais rápida atrás.", "Carro mais rápido chegando por trás, de outra classe.", "Atenção, classe mais rápida se aproximando por trás."],
+  incidentLimit: (remaining, one) => one
+    ? ["Um ponto de incidente até ao limite.", "Cuidado, resta-te um ponto de incidente."]
+    : [`${capitalize(remaining)} pontos de incidente até ao limite.`, `Cuidado, restam-te ${remaining} pontos de incidente.`],
+  paceLineup: {
+    single: (row) => [`Alinha na fila ${row}.`],
+    left: (row) => [`Alinha na fila ${row}, faixa da esquerda.`, `Fila ${row}, à esquerda.`],
+    right: (row) => [`Alinha na fila ${row}, faixa da direita.`, `Fila ${row}, à direita.`],
+  },
   gapRisk: {
     medium: "Risco laranja.",
     high: "Risco vermelho.",
@@ -243,6 +254,8 @@ export const pt: CalloutLocale = {
     penalty: ["Bandeira de penalização exibida.", "Bandeira de penalização."],
     black_white: ["Bandeira preta e branca. É um aviso, conduz limpo.", "Bandeira preta e branca, foste avisado. Atenção aos limites da pista.", "Bandeira de aviso, preta e branca. Limpa a tua condução."],
     red_yellow_stripes: ["Pista escorregadia à frente, bandeira vermelha e amarela.", "Bandeira vermelha e amarela, a superfície está escorregadia.", "Atenção, superfície escorregadia à frente."],
+    slow_down: ["Penalização de slow down. Devolve o tempo.", "Abranda, tens uma penalização para cumprir."],
+    debris: ["Detritos na pista.", "Bandeira de detritos, atenção à pista."],
     mechanical: ["Bandeira mecânica. Entra nas boxes esta volta para reparar."],
     none: ["Bandeiras retiradas.", "A pista está livre de bandeiras.", "Já não há bandeiras."],
   },
@@ -320,5 +333,24 @@ export const pt: CalloutLocale = {
       "rear-right-tyre-flat": ["O pneu traseiro direito está furado.", "Furo traseiro direito."],
       "rear-right-wheel-detached": ["A roda traseira direita soltou-se.", "Roda traseira direita perdida."],
     },
+  },
+  experiment: {
+    version: (label) => {
+      const number = /^v(\d+)$/i.exec(label)?.[1];
+      return number === undefined ? `${label}.` : `Versão ${number}.`;
+    },
+    cleanLaps: (count) => `${capitalize(word(count))} voltas limpas.`,
+    rejected: {
+      "track-limits": "Essa não conta. Limites de pista.",
+      "car-reset": "Essa não conta. O carro foi reposto.",
+      "incomplete": "Essa não conta. Volta incompleta.",
+      "game-invalid": "Essa não conta. O jogo invalidou-a.",
+      "pit-lap": "Essa não conta. Volta das boxes.",
+      "session-type": "Essa não conta. Tipo de sessão errado.",
+      "unknown": "Essa volta não conta.",
+    },
+    targetReached: (count) => `Já vão ${word(count)}. Vem às boxes quando quiseres.`,
+    setupFound: "Setup encontrado.",
+    lapCounted: (count, target) => `Volta válida. ${capitalize(word(count))} de ${word(target)}.`,
   },
 };

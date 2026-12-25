@@ -1,8 +1,8 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { z } from "zod";
-import { BaselineResponseSchema, PitEstimatePageSchema, StintsResponseSchema } from "@raceiq/race-strategy-core/contracts/strategy-schemas";
-import { ingestNativeRun, nativeRunFrames, primeNativeRun, type NativeLap, type NativeRun } from "./native-source";
-import { StrategyRuntime } from "./runtime";
+import { BaselineResponseSchema, PitEstimatePageSchema, StintsResponseSchema } from "@raceiq/shared/racing/strategy/strategy-schemas";
+import { ingestNativeRun, NATIVE_BYTES_WITHOUT_TRACK, nativeRunFrames, primeNativeRun, type NativeLap, type NativeRun } from "./native-source";
+import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 import { createSocket } from "node:dgram";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -29,7 +29,7 @@ async function sourceSession(api: APIRequestContext, carId: string) {
 }
 
 /** Continue the native stream while asynchronous storage results reach the next telemetry frame. */
-async function advanceTelemetry(runtime: StrategyRuntime, run: NativeRun) {
+async function advanceTelemetry(runtime: IsolatedServer, run: NativeRun) {
   for (let pulse = 0; pulse < 12; pulse++) {
     await ingestNativeRun({ ...run, timestampMs: (run.timestampMs ?? 1_000) + pulse * 250 }, runtime.udpPort);
   }
@@ -37,7 +37,7 @@ async function advanceTelemetry(runtime: StrategyRuntime, run: NativeRun) {
 
 
 test("invalid native lap contributes completion and fuel rate but not pace, live and after rebuild", async ({ playwright }, testInfo) => {
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-invalid-lap-contribution"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-invalid-lap-contribution"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const ingestWithInvalidSecondLap = async () => {
     const socket = createSocket("udp4");
@@ -89,7 +89,7 @@ test("invalid native lap contributes completion and fuel rate but not pace, live
   }
 });
 test("shared contract: native ingestion → SQLite → HTTP/WebSocket, restart, rebuild, clear and storage recovery", async ({ playwright }, testInfo) => {
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-shared-contract"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-shared-contract"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const socket = new WebSocket(`${runtime.apiURL.replace("http:", "ws:")}/ws`);
   let frames = 0;
@@ -196,16 +196,21 @@ test("shared contract: native ingestion → SQLite → HTTP/WebSocket, restart, 
 });
 
 test("A1/E10 unresolved native track identities never reuse historical baselines", async ({ playwright }, testInfo) => {
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-unresolved-history"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-unresolved-history"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const ingestUnknownTrack = async (run: NativeRun) => {
+    await primeNativeRun(run, runtime.udpPort, runtime.apiURL, NATIVE_BYTES_WITHOUT_TRACK);
     const socket = createSocket("udp4");
     try {
       for (const packet of nativeRunFrames(run)) {
-        await new Promise<void>((accept, reject) => socket.send(packet.subarray(0, 324), runtime.udpPort, "127.0.0.1", (error) => error ? reject(error) : accept()));
+        await new Promise<void>((accept, reject) => socket.send(packet.subarray(0, NATIVE_BYTES_WITHOUT_TRACK), runtime.udpPort, "127.0.0.1", (error) => error ? reject(error) : accept()));
         await delay(6);
       }
     } finally { socket.close(); }
+  };
+  const ingestKnownTrack = async (run: NativeRun) => {
+    await primeNativeRun(run, runtime.udpPort, runtime.apiURL);
+    await ingestNativeRun(run, runtime.udpPort);
   };
   const baseline = async (sessionId: number) => {
     const stint = (await summaries(api, sessionId)).find((item) => item.status === "active")!;
@@ -219,19 +224,19 @@ test("A1/E10 unresolved native track identities never reuse historical baselines
     const source = await sourceSession(api, "642");
     await expect.poll(async () => (await summaries(api, source.id)).reduce((sum, item) => sum + item.completedLaps, 0)).toBe(3);
     await ingestUnknownTrack({ carId: 639, timestampMs: 200_000, laps: [lap] });
-    await ingestUnknownTrack({ carId: 642, timestampMs: 300_000, laps: [] });
+    await primeNativeRun({ carId: 642, timestampMs: 300_000, laps: [] }, runtime.udpPort, runtime.apiURL, NATIVE_BYTES_WITHOUT_TRACK);
     await expect.poll(async () => (await sourceSession(api, "642")).id).not.toBe(source.id);
     const unknownTarget = await sourceSession(api, "642");
     const unknown = await baseline(unknownTarget.id);
     expect(unknown.fuel.value).toBeNull();
     expect(unknown.evidence).toEqual([]);
 
-    await ingestNativeRun({ carId: 642, timestampMs: 400_000, laps: [lap, lap, lap] }, runtime.udpPort);
+    await ingestKnownTrack({ carId: 642, timestampMs: 400_000, laps: [lap, lap, lap] });
     await expect.poll(async () => (await sourceSession(api, "642")).id).not.toBe(unknownTarget.id);
     const resolvedSource = await sourceSession(api, "642");
     await expect.poll(async () => (await summaries(api, resolvedSource.id)).reduce((sum, item) => sum + item.completedLaps, 0)).toBe(3);
-    await ingestNativeRun({ carId: 639, timestampMs: 600_000, laps: [lap] }, runtime.udpPort);
-    await ingestNativeRun({ carId: 642, timestampMs: 700_000, laps: [] }, runtime.udpPort);
+    await ingestKnownTrack({ carId: 639, timestampMs: 600_000, laps: [lap] });
+    await primeNativeRun({ carId: 642, timestampMs: 700_000, laps: [] }, runtime.udpPort, runtime.apiURL);
     await expect.poll(async () => (await sourceSession(api, "642")).id).not.toBe(resolvedSource.id);
     const resolvedTarget = await sourceSession(api, "642");
     const resolved = await baseline(resolvedTarget.id);
@@ -245,7 +250,7 @@ test("A1/E10 unresolved native track identities never reuse historical baselines
 });
 
 test("A2/E11 failed HTTP reprocessing rolls back lap replacement, identity, versions and strategy evidence", async ({ playwright }, testInfo) => {
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-atomic-rebuild"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-atomic-rebuild"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const snapshot = async (sessionId: number) => ({
     session: await runtime.databaseStatement("SELECT car_id,track_id,raw_file,lap_detector_version,catalog_version,catalog_hash,catalog_schema_version,parser_version,resolver_version,derivation_version,capture_layout_version,capture_manifest_file,capture_archive_file FROM sessions WHERE id=?", [sessionId]),

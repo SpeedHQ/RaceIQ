@@ -10,16 +10,22 @@ import { issueKey, type Priority, SectionStatus } from "./debrief/shared";
 import { TiresPanel } from "./debrief/TiresPanel";
 import { TrackMapPanel } from "./debrief/TrackMapPanel";
 import { buildTrackPath, cornerLabelsAt, insightFrames, lapFractionOfFrame, selectPriorities } from "./debrief-model";
-import { useSessionAnalyseHost } from "./host";
 import { useSessionReview } from "./SessionReviewLayout";
 import { useFocusLapDetail } from "./useFocusLapDetail";
 import type { LapReview } from "./useLapReview";
+import { IRacingIncidentReport } from "./IRacingIncidentReport";
+import { CORNERS, sectorIndexForTelemetryIndex, tuneMetricValue } from "./review/SectorRangeBreakdown";
+import { useAlignedTelemetry } from "@raceiq/client-platform/hooks/aligned-telemetry";
+import { useLapInsights } from "@raceiq/client-platform/hooks/laps";
+import { useSessionRecapWithEvidence } from "@raceiq/client-platform/hooks/session-queries";
+import { useTrackCorners, useTrackOutline, useTrackSectorBoundaries } from "@raceiq/client-platform/hooks/track-queries";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
+import { m } from "@raceiq/client-platform/messages";
 
 export function SessionDebriefRoute() {
   const { sessionId, review, focusLap } = useSessionReview();
   const { gameId, laps, displayedLaps, aligned } = review;
-  const { IRacingIncidentReport, useSessionRecap, useLapInsights, useUnits, CORNERS } = useSessionAnalyseHost();
-  const recapQuery = useSessionRecap(sessionId, gameId);
+  const recapQuery = useSessionRecapWithEvidence(sessionId, gameId);
   const recap = recapQuery.data;
   const bestLapId = recap?.bestLapId ?? null;
   const insightsQuery = useLapInsights(bestLapId);
@@ -87,18 +93,15 @@ export function SessionDebriefRoute() {
   );
 }
 
-type Host = ReturnType<typeof useSessionAnalyseHost>;
-
 function WorkOnNext({ recap, recapQuery, insightsQuery, priorities, activeFraction, onHover }: {
   recap: SessionRecap | undefined;
-  recapQuery: ReturnType<Host["useSessionRecap"]>;
-  insightsQuery: ReturnType<Host["useLapInsights"]>;
+  recapQuery: ReturnType<typeof useSessionRecapWithEvidence>;
+  insightsQuery: ReturnType<typeof useLapInsights>;
   priorities: Priority[];
   activeFraction: number | null;
   onHover: (fraction: number | null) => void;
 }) {
   const { sessionId, review, basePath } = useSessionReview();
-  const { m } = useSessionAnalyseHost();
   if (!recap) return <p role="status" className="py-2 text-app-subtext text-app-text-muted">{recapQuery.isError ? m.review_debrief_load_error() : m.review_loading()}</p>;
   if (recap.bestLapId == null) return <p className="py-2 text-app-subtext text-app-text-muted">{m.review_no_valid_laps()}</p>;
   if (!insightsQuery.data) return <div className="py-2"><SectionStatus isError={insightsQuery.isError} onRetry={() => void insightsQuery.refetch()} /></div>;
@@ -114,8 +117,7 @@ function useIssueFocus(issues: ReturnType<typeof useFocusLapDetail>["issues"]) {
   return { activeFraction, pinnedIssue, setHoverFraction, togglePin };
 }
 
-function useDebriefCursor(detail: ReturnType<typeof useFocusLapDetail>, activeFraction: number | null, units: ReturnType<Host["useUnits"]>) {
-  const { CORNERS, tuneMetricValue, sectorIndexForTelemetryIndex } = useSessionAnalyseHost();
+function useDebriefCursor(detail: ReturnType<typeof useFocusLapDetail>, activeFraction: number | null, units: ReturnType<typeof useUnits>) {
   const { telemetry, sectorTimes, sectorCount, metric } = detail;
   const cursorIndex = activeFraction == null || telemetry.length === 0 ? undefined : Math.round(activeFraction * (telemetry.length - 1));
   const cursor = cursorIndex === undefined ? undefined : Object.fromEntries(CORNERS.flatMap((corner, index) => {
@@ -128,7 +130,6 @@ function useDebriefCursor(detail: ReturnType<typeof useFocusLapDetail>, activeFr
 }
 
 function useDebriefTrackData(recap: SessionRecap | undefined, gameId: GameId, alignedSet: LapReview["aligned"]["data"], insights: LapInsight[] | undefined) {
-  const { useTrackOutline, useTrackCorners, useAlignedTelemetry } = useSessionAnalyseHost();
   const bestLapId = recap?.bestLapId ?? null;
   // Priorities describe the best lap, which the driver may have left out of the lap selection.
   const missingBestLap = alignedSet != null && bestLapId != null && !alignedSet.laps.some((lap) => lap.lapId === bestLapId);
@@ -144,7 +145,6 @@ function useDebriefTrackData(recap: SessionRecap | undefined, gameId: GameId, al
 }
 
 function useSectorStarts(recap: SessionRecap | undefined, gameId: GameId) {
-  const { useTrackSectorBoundaries } = useSessionAnalyseHost();
   const bounds = useTrackSectorBoundaries(recap?.trackId, gameId).data;
   return recap?.sectorStarts ?? (recap?.sectors?.length === 3 && bounds ? [0, bounds.s1End, bounds.s2End] : null);
 }

@@ -1,12 +1,11 @@
+import type { LineSpreadTrace } from "@raceiq/analysis-core/racing/laps/consistency-types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { type ComponentProps, useEffect, useMemo } from "react";
-import type { SessionAnalyseMessages } from "../contracts/messages";
 import type { ReviewExperiment } from "../contracts/ui";
 import { CoachingView, supportsCoaching } from "./CoachingView";
-import { useSessionAnalyseHost } from "./host";
 import { IssuesView } from "./IssuesView";
 import { groupIssuesBySector } from "./issue-groups";
 import { buildOpenLapContext } from "./open-lap-context";
@@ -15,6 +14,13 @@ import { OverviewView } from "./OverviewView";
 import { TrackView } from "./TrackView";
 import { type FocusLapDetail, useFocusLapDetail } from "./useFocusLapDetail";
 import { type LapReview, useLapReview } from "./useLapReview";
+import { SectorDetailView } from "./review/SectorDetailView";
+import { CORNERS } from "./review/SectorRangeBreakdown";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
+import { m } from "@raceiq/client-platform/messages";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { Button } from "@raceiq/client-ui/button";
 
 interface ExperimentReviewDashboardProps {
   gameId: GameId;
@@ -22,15 +28,15 @@ interface ExperimentReviewDashboardProps {
   laps: LapMeta[];
   onBack?: () => void;
   test?: ReviewExperiment;
-  experimentId?: number | null;
+  /** Shown on the consistency tab. The experiment owner loads it. */
+  lineSpread?: LineSpreadTrace | null;
   onOpenLapContextChange?: (text: string | null) => void;
 }
 
 type ReviewView = "overview" | "issues" | "track" | "coaching" | `s${number}`;
 
 /** Post-test review of one experiment version, with the view held in the `view` search param beside the persistent engineer chat. */
-export function ExperimentReviewDashboard({ gameId, trackName, laps, onBack, test, experimentId, onOpenLapContextChange }: ExperimentReviewDashboardProps) {
-  const { m, useUnits } = useSessionAnalyseHost();
+export function ExperimentReviewDashboard({ gameId, trackName, laps, onBack, test, lineSpread, onOpenLapContextChange }: ExperimentReviewDashboardProps) {
   const navigate = useNavigate();
   const units = useUnits(gameId);
   const review = useLapReview({ gameId, laps, mode: "experiment" });
@@ -61,7 +67,7 @@ export function ExperimentReviewDashboard({ gameId, trackName, laps, onBack, tes
       />
       {aligned.isError && <p role="alert" className="border-b border-app-border px-4 py-2 text-sm text-status-danger">{m.review_load_selected_laps_error()}</p>}
       {test && <ArmHeadline kind={test.kind} laps={validLaps} />}
-      <ReviewBody view={view} sectorIndex={sectorIndex} review={review} detail={detail} focusLap={focusLap} gameId={gameId} experimentId={experimentId} test={test} />
+      <ReviewBody view={view} sectorIndex={sectorIndex} review={review} detail={detail} focusLap={focusLap} gameId={gameId} lineSpread={lineSpread} test={test} />
     </div>
   );
 }
@@ -73,7 +79,7 @@ function resolveReviewView(requestedView: ReviewView, gameId: GameId, sectorCoun
   return { view, sectorIndex };
 }
 
-function reviewViewLabel(m: SessionAnalyseMessages, view: ReviewView) {
+function reviewViewLabel(view: ReviewView) {
   switch (view) {
     case "overview": return m.review_overview();
     case "issues": return m.review_issues();
@@ -107,7 +113,6 @@ function useReportOpenLapContext({ review, detail, laps, test, temperatureUnit, 
   temperatureUnit: Parameters<typeof buildOpenLapContext>[0]["temperatureUnit"];
   onOpenLapContextChange: ExperimentReviewDashboardProps["onOpenLapContextChange"];
 }) {
-  const { CORNERS } = useSessionAnalyseHost();
   const { focusLap } = review;
   const { sectorTimes, corners, issues, ranges, metric } = detail;
   const openLapContext = useMemo(
@@ -143,7 +148,6 @@ function ReviewToolbar({ gameId, view, sectorCount, focusLap, evaluationLaps, be
   onSelectLap: (lapId: number) => void;
   onSelectView: (view: ReviewView) => void;
 }) {
-  const { m, Button, SearchSelect, formatLapTime } = useSessionAnalyseHost();
   const lapOptions = [
     ...(view === "track" ? [{ value: "all", label: m.review_primary_lap_label({ lap: bestLapNumber ?? "—" }) }] : []),
     ...evaluationLaps.map((lap) => ({ value: String(lap.id), label: m.review_lap_time_label({ lap: lap.lapNumber, time: formatLapTime(lap.lapTime) }) })),
@@ -163,7 +167,7 @@ function ReviewToolbar({ gameId, view, sectorCount, focusLap, evaluationLaps, be
       <div className="ml-auto flex flex-wrap gap-1">
         {views.map((candidate) => (
           <Button key={candidate} variant="app-ghost" size="app-sm" onClick={() => onSelectView(candidate)} className={`!border text-xs ${view === candidate ? "border-app-accent text-app-accent bg-app-accent/10" : "border-app-border text-app-text-muted hover:text-app-text"}`}>
-            {reviewViewLabel(m, candidate)}
+            {reviewViewLabel(candidate)}
           </Button>
         ))}
       </div>
@@ -171,37 +175,35 @@ function ReviewToolbar({ gameId, view, sectorCount, focusLap, evaluationLaps, be
   );
 }
 
-function ReviewBody({ test, experimentId, ...props }: Omit<ComponentProps<typeof ReviewDetailView>, "experimentId"> & { test: ReviewExperiment | undefined; experimentId: number | null | undefined }) {
+function ReviewBody({ test, ...props }: ComponentProps<typeof ReviewDetailView> & { test: ReviewExperiment | undefined }) {
   const notes = <ReviewNotes test={test} />;
   if (props.view === "overview") return <div className="p-3 @3xl/workspace:p-4"><OverviewView review={props.review} detail={props.detail}>{notes}</OverviewView></div>;
   return (
     <>
       {notes}
-      <ReviewDetailView {...props} experimentId={experimentId ?? test?.experimentId ?? null} />
+      <ReviewDetailView {...props} />
     </>
   );
 }
 
-function ReviewDetailView({ view, sectorIndex, review, detail, focusLap, gameId, experimentId }: {
+function ReviewDetailView({ view, sectorIndex, review, detail, focusLap, gameId, lineSpread }: {
   view: ReviewView;
   sectorIndex: number | null;
   review: LapReview;
   detail: FocusLapDetail;
   focusLap: LapMeta;
   gameId: GameId;
-  experimentId: number | null;
+  lineSpread?: LineSpreadTrace | null;
 }) {
-  const { SectorDetailView } = useSessionAnalyseHost();
   const { telemetry, sectorTimes, issues } = detail;
   if (view === "coaching") return <CoachingView review={review} focusLap={focusLap} />;
-  if (view === "track") return <TrackView review={review} experimentId={experimentId} />;
+  if (view === "track") return <TrackView review={review} lineSpread={lineSpread} />;
   if (view === "issues") return <IssuesView detail={detail} />;
   if (sectorIndex == null) return null;
   return <SectorDetailView gameId={gameId} telemetry={telemetry} sectorTimes={sectorTimes} sectorIndex={sectorIndex} trackId={focusLap.trackId} issues={groupIssuesBySector(issues, sectorTimes, telemetry.length).bySector[sectorIndex] ?? []} />;
 }
 
 function ReviewNotes({ test }: { test: ReviewExperiment | undefined }) {
-  const { m } = useSessionAnalyseHost();
   if (!test?.driverComment && !test?.notes) return null;
   return (
     <div className="border-b border-app-border px-4 py-2.5 space-y-2">

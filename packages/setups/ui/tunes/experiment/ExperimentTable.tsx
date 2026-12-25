@@ -1,5 +1,6 @@
 import type { ExperimentFocus } from "@raceiq/shared/racing/experiments/focus";
 import { useMemo, useState } from "react";
+import type { ExperimentRunView } from "@raceiq/shared/racing/experiments/run";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 
 function FocusBadge({ focus }: { focus: ExperimentFocus }) {
@@ -27,18 +28,20 @@ function compareText(left: string | null | undefined, right: string | null | und
 
 export function ExperimentTable({
   sessions,
+  run,
   onOpen,
   isLoading,
   isError,
   gameId,
 }: {
   sessions: Experiment[];
+  run: ExperimentRunView | null;
   onOpen: (id: number) => void;
   isLoading: boolean;
   isError: boolean;
   gameId: ExperimentGameId;
 }) {
-  const { SortableTableHead, TableBody: TBody, TableCell: TD, TableHeader: THead, TableRow: TRow, Table, m, useAccCarName } = useSetupsHost();
+  const { SortableTableHead, TableBody: TBody, TableCell: TD, TableHead: TH, TableHeader: THead, TableRow: TRow, Table, m, useAccCarName } = useSetupsHost();
   const accCarName = useAccCarName();
   const carName = (n: string | null | undefined) => (gameId === "acc" ? accCarName(n) : n) ?? "—";
   const [sortKey, setSortKey] = useState<ExperimentSortKey>("updatedAt");
@@ -75,6 +78,15 @@ export function ExperimentTable({
     return sorted;
   }, [carName, sessions, sortDirection, sortKey]);
 
+  const openRun = run && run.state !== "ended" ? run : null;
+  const nextStep = (s: Experiment) => {
+    if (openRun?.experimentId === s.id) {
+      const left = openRun.targetLaps - openRun.cleanLaps;
+      return left > 0 ? m.experiment_next_finish({ count: left }) : m.experiment_next_open_run();
+    }
+    return gameId !== "f1-2025" && s.focus === "car" && s.headVersionId == null && !s.baseSetupPath ? m.experiment_next_add_setup() : m.experiment_next_start();
+  };
+
   const toggleSort = (key: ExperimentSortKey) => {
     if (sortKey === key) {
       setSortDirection((current) => (current === "ascending" ? "descending" : "ascending"));
@@ -93,51 +105,54 @@ export function ExperimentTable({
             #
           </SortableTableHead>
           <SortableTableHead className="px-2 py-1.5 text-left" direction={direction("name")} onSort={() => toggleSort("name")}>
-            Session
+            {m.experiment_col_name()}
           </SortableTableHead>
           <SortableTableHead className="hidden @3xl/workspace:table-cell px-2 py-1.5 text-left" direction={direction("focus")} onSort={() => toggleSort("focus")}>
-            Focus
+            {m.experiment_col_focus()}
           </SortableTableHead>
           <SortableTableHead className="hidden @3xl/workspace:table-cell px-2 py-1.5 text-left" direction={direction("car")} onSort={() => toggleSort("car")}>
-            Car
+            {m.experiment_col_car()}
           </SortableTableHead>
           <SortableTableHead className="hidden @5xl/workspace:table-cell px-2 py-1.5 text-left" direction={direction("track")} onSort={() => toggleSort("track")}>
-            Track
+            {m.experiment_col_track()}
           </SortableTableHead>
           <SortableTableHead className="hidden @5xl/workspace:table-cell px-2 py-1.5 text-left" direction={direction("baseSetup")} onSort={() => toggleSort("baseSetup")}>
-            Base setup
+            {m.experiment_col_base()}
           </SortableTableHead>
+          <TH className="px-2 py-1.5 text-left">{m.experiment_col_next()}</TH>
           <SortableTableHead className="hidden @7xl/workspace:table-cell px-2 py-1.5 text-left" direction={direction("updatedAt")} onSort={() => toggleSort("updatedAt")}>
-            Last active
+            {m.experiment_col_last_active()}
           </SortableTableHead>
           </TRow>
         </THead>
         <TBody>
           {isError && (
             <TRow className="text-app-label text-app-text-dim">
-              <TD className="px-2 py-1.5 text-center" colSpan={7}>
+              <TD className="px-2 py-1.5 text-center" colSpan={8}>
                 <div role="alert" className="py-4 text-status-danger">
-                  Could not load experiments. Try again.
+                  {m.experiment_list_error()}
                 </div>
               </TD>
             </TRow>
           )}
           {!isError && sessions.length === 0 && (
             <TRow className="text-app-label text-app-text-dim">
-              <TD className="px-2 py-1.5 text-center" colSpan={7}>
-                <div className="py-4">{isLoading ? "Loading experiments…" : "No experiments yet. Create one above to get started."}</div>
+              <TD className="px-2 py-1.5 text-center" colSpan={8}>
+                <div className="py-4">{isLoading ? m.experiment_list_loading() : m.experiment_list_no_match()}</div>
               </TD>
             </TRow>
           )}
           {sortedSessions.map((s) => {
-            const base = s.baseSetupPath?.split(/[\\/]/).pop() ?? "—";
+            const base = s.baseSetupPath?.split(/[\\/]/).pop() ?? (s.focus === "driver" ? m.experiment_base_optional() : s.headVersionId == null ? m.experiment_base_none() : "—");
             return (
               <TRow key={s.id} onClick={() => onOpen(s.id)} className="group/row relative cursor-pointer transition-colors hover:bg-app-surface-hover/50">
                 <TD className="hidden @sm/workspace:table-cell px-2 py-1.5 text-left font-mono tabular-nums text-app-text-dim">
                   {s.seq}
                 </TD>
                 <TD className="max-w-[200px] truncate px-2 py-1.5 font-semibold text-app-text">
-                  {s.name}
+                  <button type="button" className="max-w-full truncate text-left" onClick={(event) => { event.stopPropagation(); onOpen(s.id); }}>
+                    {s.name}
+                  </button>
                 </TD>
                 <TD className="hidden @3xl/workspace:table-cell px-2 py-1.5 text-app-text-secondary">
                   <FocusBadge focus={s.focus} />
@@ -150,6 +165,9 @@ export function ExperimentTable({
                 </TD>
                 <TD className="hidden @5xl/workspace:table-cell max-w-[200px] truncate px-2 py-1.5 font-mono tabular-nums text-app-text-dim" title={s.baseSetupPath ?? undefined}>
                   {base}
+                </TD>
+                <TD className="px-2 py-1.5 text-app-text-secondary">
+                  {nextStep(s)}
                 </TD>
                 <TD className="hidden @7xl/workspace:table-cell whitespace-nowrap px-2 py-1.5 text-app-text-dim">
                   {parseUtcTimestamp(s.updatedAt).toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}

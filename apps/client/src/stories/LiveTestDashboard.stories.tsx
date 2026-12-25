@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { LiveTestDashboard } from "@raceiq/setups/ui";
-import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "../stores/telemetry";
+import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { fakeAccPacket, fakeSectors, fakeSessionLaps, makeSemanticFixture } from "./fakeData";
 import { fakeSectorTimes, generateFakeLapTelemetry } from "./setupEngineerFakeLap";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";

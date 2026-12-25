@@ -1,10 +1,10 @@
 import type { OverlayHostStatus } from "@raceiq/overlays/contracts";
-import { queryClient } from "./queryClient";
+import { queryClient } from "@raceiq/client-platform/query/queryClient";
 import type { DevPipelineEventMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import { isDevTelemetryPacketMessageV1, isDevTelemetrySubscriptionMessageV1, isLiveTelemetryFrameMessageV1, isLiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
-import { devTelemetryStore } from "../stores/dev-telemetry";
-import { devEventsStore } from "../stores/dev-events";
-import { telemetryStore } from "../stores/telemetry";
+import { devTelemetryStore } from "@raceiq/client-platform/stores/dev-telemetry";
+import { devEventsStore } from "@/stores/dev-events";
+import { telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { decodeLmuPacket, isLmuLiveContextWire } from "@raceiq/shared/telemetry/lmu-context";
 type TypedMessage = { type: string } & Record<string, unknown>;
 

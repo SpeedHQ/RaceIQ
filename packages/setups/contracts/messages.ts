@@ -1,4 +1,122 @@
 export type SetupsMessageKey =
+  | "setup_file_invalid"
+  | "experiment_section_focus"
+  | "experiment_section_car_track"
+  | "experiment_section_base"
+  | "experiment_recent"
+  | "experiment_track_layout"
+  | "experiment_base_game"
+  | "experiment_base_library"
+  | "experiment_base_library_empty"
+  | "experiment_base_file"
+  | "experiment_browse"
+  | "experiment_base_later"
+  | "experiment_base_later_hint"
+  | "experiment_choose"
+  | "experiment_create_button"
+  | "experiment_ready"
+  | "experiment_ready_setup"
+  | "experiment_missing_car_track"
+  | "experiment_missing_car"
+  | "experiment_missing_track"
+  | "experiment_missing_setup"
+  | "experiment_missing_library"
+  | "experiment_missing_file"
+  | "experiment_file_car_unknown_ask"
+  | "experiment_use_original"
+  | "experiment_no_game_file"
+  | "experiment_copy_failed"
+  | "experiment_checklist_title"
+  | "experiment_checklist_note"
+  | "experiment_checklist_waiting"
+  | "experiment_checklist_found"
+  | "experiment_checklist_start"
+  | "experiment_checklist_start_note"
+  | "experiment_use_as_base"
+  | "experiment_copy_to_track"
+  | "experiment_candidates_error"
+  | "experiment_layout_needed"
+  | "experiment_browse_files"
+  | "experiment_drive_without_base"
+  | "setup_status"
+  | "setup_action"
+  | "setup_in_game_folder"
+  | "setup_library_only"
+  | "setup_will_copy"
+  | "setup_cant_copy"
+  | "setup_edited_note"
+  | "setup_start_experiment"
+  | "setup_copy_and_start"
+  | "experiment_run_layout_label"
+  | "experiment_run_waiting"
+  | "experiment_run_recording"
+  | "experiment_run_paused"
+  | "experiment_run_complete"
+  | "experiment_run_ended"
+  | "experiment_run_start_title"
+  | "experiment_run_start"
+  | "experiment_run_start_another"
+  | "experiment_run_starting"
+  | "experiment_run_no_setup"
+  | "experiment_run_target"
+  | "experiment_run_target_hint"
+  | "experiment_run_loaded"
+  | "experiment_run_end"
+  | "experiment_run_resume"
+  | "experiment_run_wait"
+  | "experiment_run_lap_no_reason"
+  | "experiment_run_reason_track_limits"
+  | "experiment_run_reason_car_reset"
+  | "experiment_run_reason_incomplete"
+  | "experiment_run_reason_game_invalid"
+  | "experiment_run_reason_pit_lap"
+  | "experiment_run_reason_session_type"
+  | "experiment_run_paused_disconnected"
+  | "experiment_run_paused_restarted"
+  | "experiment_run_paused_unknown"
+  | "experiment_run_identity_ended"
+  | "experiment_run_not_enough"
+  | "experiment_run_review"
+  | "experiment_run_next_change"
+  | "experiment_run_session_question"
+  | "experiment_run_session_yes"
+  | "experiment_run_session_no"
+  | "experiment_run_car_required"
+  | "experiment_run_layout_required"
+  | "experiment_run_identity_mismatch"
+  | "experiment_run_version_changed"
+  | "experiment_run_already_ended"
+  | "experiment_run_laps_taken"
+  | "experiment_run_action_error"
+  | "experiment_setup_save_new"
+  | "experiment_setup_restore"
+  | "experiment_setup_no_copy"
+  | "experiment_engineer_no_base"
+  | "experiment_engineer_add_setup"
+  | "experiment_col_name"
+  | "experiment_col_focus"
+  | "experiment_col_car"
+  | "experiment_col_track"
+  | "experiment_col_base"
+  | "experiment_col_next"
+  | "experiment_col_last_active"
+  | "experiment_next_open_run"
+  | "experiment_next_add_setup"
+  | "experiment_next_start"
+  | "experiment_base_none"
+  | "experiment_base_optional"
+  | "experiment_list_loading"
+  | "experiment_list_error"
+  | "experiment_list_no_match"
+  | "experiment_empty_title"
+  | "experiment_empty_step_pick"
+  | "experiment_empty_step_pick_note"
+  | "experiment_empty_step_drive"
+  | "experiment_empty_step_drive_note"
+  | "experiment_empty_step_compare"
+  | "experiment_empty_step_compare_note"
+  | "experiment_empty_create"
+  | "experiment_run_open"
   | "analyse_search_cars"
   | "analyse_search_tracks"
   | "browser_all"
@@ -371,6 +489,42 @@ export type SetupsMessageKey =
   | "tunes_weather_storm";
 
 export type SetupsMessages = Record<SetupsMessageKey, () => string> & {
+  experiment_base_library_hint: (inputs: { count: NonNullable<unknown>; }) => string;
+  experiment_edits_blocked: (inputs: { fields: NonNullable<unknown>; }) => string;
+  experiment_file_other_car: (inputs: { car: NonNullable<unknown>; }) => string;
+  experiment_checklist_save: (inputs: { game: NonNullable<unknown>; }) => string;
+  experiment_no_setups_yet: (inputs: { car: NonNullable<unknown>; }) => string;
+  experiment_copied_as: (inputs: { file: NonNullable<unknown>; }) => string;
+  experiment_base_game_count: (inputs: { count: NonNullable<unknown>; }) => string;
+  experiment_base_file_drop: (inputs: { extension: NonNullable<unknown>; }) => string;
+  experiment_saved_at: (inputs: { time: NonNullable<unknown>; }) => string;
+  experiment_other_track: (inputs: { folder: NonNullable<unknown>; }) => string;
+  experiment_shared_folder_label: (inputs: { folder: NonNullable<unknown>; layouts: NonNullable<unknown>; }) => string;
+  experiment_game_folder_missing: (inputs: { path: NonNullable<unknown>; }) => string;
+  experiment_saved_as: (inputs: { file: NonNullable<unknown>; action: NonNullable<unknown>; }) => string;
+  experiment_base_game_empty: (inputs: { game: NonNullable<unknown>; }) => string;
+  experiment_run_tests_version: (inputs: { version: NonNullable<unknown>; file: NonNullable<unknown>; }) => string;
+  experiment_run_load: (inputs: { version: NonNullable<unknown>; file: NonNullable<unknown>; }) => string;
+  experiment_run_load_no_file: (inputs: { version: NonNullable<unknown>; }) => string;
+  experiment_run_change: (inputs: { label: NonNullable<unknown>; from: NonNullable<unknown>; to: NonNullable<unknown>; }) => string;
+  experiment_run_change_new: (inputs: { label: NonNullable<unknown>; to: NonNullable<unknown>; }) => string;
+  experiment_run_unassigned: (inputs: { count: NonNullable<unknown>; }) => string;
+  experiment_run_progress: (inputs: { done: NonNullable<unknown>; target: NonNullable<unknown>; }) => string;
+  experiment_run_version_progress: (inputs: { version: NonNullable<unknown>; done: NonNullable<unknown>; target: NonNullable<unknown>; }) => string;
+  experiment_run_lap_counted: (inputs: { time: NonNullable<unknown>; }) => string;
+  experiment_run_lap_rejected: (inputs: { time: NonNullable<unknown>; reason: NonNullable<unknown>; }) => string;
+  experiment_run_add_laps: (inputs: { count: NonNullable<unknown>; version: NonNullable<unknown>; }) => string;
+  experiment_run_faster: (inputs: { version: NonNullable<unknown>; compared: NonNullable<unknown>; }) => string;
+  experiment_run_slower: (inputs: { version: NonNullable<unknown>; compared: NonNullable<unknown>; }) => string;
+  experiment_run_no_difference: (inputs: { version: NonNullable<unknown>; compared: NonNullable<unknown>; }) => string;
+  experiment_run_laps_recorded: (inputs: { count: NonNullable<unknown>; }) => string;
+  experiment_run_average_faster: (inputs: { delta: NonNullable<unknown>; }) => string;
+  experiment_run_average_slower: (inputs: { delta: NonNullable<unknown>; }) => string;
+  experiment_run_open_elsewhere: (inputs: { name: NonNullable<unknown>; }) => string;
+  experiment_run_open_link: (inputs: { name: NonNullable<unknown>; }) => string;
+  experiment_setup_changed: (inputs: { file: NonNullable<unknown>; version: NonNullable<unknown>; }) => string;
+  experiment_setup_restored: (inputs: { path: NonNullable<unknown>; }) => string;
+  experiment_next_finish: (inputs: { count: NonNullable<unknown>; }) => string;
   experiment_drop_replace: (inputs: { extension: NonNullable<unknown>; }) => string;
   experiment_drop_setup: (inputs: { extension: NonNullable<unknown>; }) => string;
   experiment_dropped_car_unknown: (inputs: { car: NonNullable<unknown>; }) => string;

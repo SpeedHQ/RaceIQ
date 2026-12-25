@@ -1,13 +1,13 @@
 import { RECORDING_FREQUENCIES_HZ, type RecordingFrequencyHz } from "@raceiq/shared/platform/runtime/recording-frequency";
 import type { SessionDownsamplePreview, SessionDownsampleRequest } from "@raceiq/shared/racing/sessions/downsample";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { Field, FieldGroup, FieldLabel } from "@raceiq/client-ui/field";
+import { ToggleGroup, ToggleGroupItem } from "@raceiq/client-ui/toggle-group";
 import { SessionDownsampleSkipSummary } from "@/components/SessionDownsampleSkipSummary";
 import { formatBytes } from "@/lib/format-bytes";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { previewSessionDownsample, useStartSessionDownsample } from "@/hooks/session-downsample";
 
 const ages = [30, 90, 180, 365] as const;

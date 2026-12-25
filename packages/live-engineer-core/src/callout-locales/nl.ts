@@ -24,6 +24,9 @@ const seconds = (count: number): string => count === 1 ? "één seconde" : `${wo
 const lapWords = { words, minutes, digits: DIGITS, point: "komma", flat: "precies" };
 const pace = (scope: "class" | "overall"): string => scope === "class" ? "klassetempo" : "algemene tempo";
 
+const COUNT_WORDS = ["nul", "één", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht", "negen", "tien", "elf", "twaalf", "dertien", "veertien", "vijftien", "zestien", "zeventien", "achttien", "negentien", "twintig"];
+const word = (count: number): string => COUNT_WORDS[count] ?? String(count);
+
 export const nl: CalloutLocale = {
   integerWords: words,
   digitWords: DIGITS,
@@ -210,6 +213,14 @@ export const nl: CalloutLocale = {
     : [`Je bent ${delta} langzamer dan de vorige ronde.`, `Dat is ${delta} onder het tempo van de vorige ronde.`, `Je staat ${delta} achter op de vorige ronde.`],
   multiclassBehind: ["Multiclass-verkeer achter je.", "Verkeer achter je, andere klasse.", "Let op, multiclass-verkeer achter je."],
   multiclassFasterBehind: ["Snellere klasse achter je.", "Snellere auto komt van achteren, andere klasse.", "Let op, snellere klasse nadert van achteren."],
+  incidentLimit: (remaining, one) => one
+    ? ["Één incidentpunt over tot de limiet.", "Voorzichtig, nog één incidentpunt over."]
+    : [`${capitalize(remaining)} incidentpunten over tot de limiet.`, `Voorzichtig, nog ${remaining} incidentpunten over.`],
+  paceLineup: {
+    single: (row) => [`Sluit aan op rij ${row}.`],
+    left: (row) => [`Sluit aan op rij ${row}, linkerbaan.`, `Rij ${row}, links.`],
+    right: (row) => [`Sluit aan op rij ${row}, rechterbaan.`, `Rij ${row}, rechts.`],
+  },
   gapRisk: {
     medium: "Oranje risico.",
     high: "Rood risico.",
@@ -247,6 +258,8 @@ export const nl: CalloutLocale = {
     penalty: ["Strafvlag getoond.", "Strafvlag."],
     black_white: ["Zwart-witte vlag. Dat is een waarschuwing, rij schoon.", "Zwart-witte vlag, je bent gewaarschuwd. Let op de baanlimieten.", "Waarschuwingsvlag, zwart en wit. Rij schoner."],
     red_yellow_stripes: ["Gladde baan voor je, rood-gele vlag.", "Rood-gele vlag, het wegdek is glad.", "Pas op, glad wegdek voor je."],
+    slow_down: ["Slow-down-straf. Geef de tijd terug.", "Doe rustig aan, je moet een straf inlossen."],
+    debris: ["Brokstukken op de baan.", "Brokstukkenvlag, let op de baan."],
     mechanical: ["Mechanische vlag. Kom deze ronde binnen voor reparatie."],
     none: ["Vlaggen weg.", "De baan is vrij van vlaggen.", "Geen vlaggen meer."],
   },
@@ -324,5 +337,24 @@ export const nl: CalloutLocale = {
       "rear-right-tyre-flat": ["De band rechtsachter is lek.", "Lekke band rechtsachter."],
       "rear-right-wheel-detached": ["Het wiel rechtsachter is eraf.", "Wiel rechtsachter kwijt."],
     },
+  },
+  experiment: {
+    version: (label) => {
+      const number = /^v(\d+)$/i.exec(label)?.[1];
+      return number === undefined ? `${label}.` : `Versie ${number}.`;
+    },
+    cleanLaps: (count) => `${capitalize(word(count))} schone rondes.`,
+    rejected: {
+      "track-limits": "Die telt niet. Track limits.",
+      "car-reset": "Die telt niet. De auto is teruggezet.",
+      "incomplete": "Die telt niet. Ronde niet compleet.",
+      "game-invalid": "Die telt niet. Het spel keurt hem af.",
+      "pit-lap": "Die telt niet. Pitronde.",
+      "session-type": "Die telt niet. Verkeerd type sessie.",
+      "unknown": "Die ronde telt niet.",
+    },
+    targetReached: (count) => `Dat zijn er ${word(count)}. Kom binnen wanneer je wilt.`,
+    setupFound: "Setup gevonden.",
+    lapCounted: (count, target) => `Ronde telt. ${capitalize(word(count))} van ${word(target)}.`,
   },
 };

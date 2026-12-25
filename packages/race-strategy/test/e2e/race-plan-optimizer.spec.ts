@@ -10,10 +10,10 @@ import { promisify } from "node:util";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { z } from "zod";
 import { F1_HEADER_SIZE, F1_PACKET_IDS } from "@raceiq/capture-formats/f1-2025/f1-wire";
-import { RacePlanGenerationEvidenceResponseSchema, RacePlanSchema } from "@raceiq/race-strategy-core/contracts/race-plan";
-import { StintsResponseSchema } from "@raceiq/race-strategy-core/contracts/strategy-schemas";
+import { RacePlanGenerationEvidenceResponseSchema, RacePlanSchema } from "@raceiq/shared/racing/strategy/race-plan";
+import { StintsResponseSchema } from "@raceiq/shared/racing/strategy/strategy-schemas";
 import { ingestAccLaps } from "./acc-source";
-import { StrategyRuntime } from "./runtime";
+import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 
@@ -164,7 +164,7 @@ async function ingestF1WithForecast(port: number, laps: number, samples: readonl
   }
 }
 
-async function prepareTwoCompoundAccEvidence(runtime: StrategyRuntime, api: APIRequestContext, laps: number) {
+async function prepareTwoCompoundAccEvidence(runtime: IsolatedServer, api: APIRequestContext, laps: number) {
   await ingestAccLaps(runtime.udpPort, laps);
   const sessionId = await latestSessionId(api, "acc");
   await expect.poll(async () => {
@@ -220,7 +220,7 @@ async function prepareTwoCompoundAccEvidence(runtime: StrategyRuntime, api: APIR
 
 test("E2 fresh DATA_DIR Generate shows a low-confidence fewest-stops plan with default conditions", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(120_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-optimizer-cold-start"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-optimizer-cold-start"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
@@ -251,7 +251,7 @@ test("E2 fresh DATA_DIR Generate shows a low-confidence fewest-stops plan with d
 
 test("E21 planner refuses minimum above maximum and blocks Generate and save", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(120_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-optimizer-pit-limits"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-optimizer-pit-limits"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
@@ -274,7 +274,7 @@ test("E21 planner refuses minimum above maximum and blocks Generate and save", a
 
 test("E1 ACC measured evidence lists both compounds and loads a chosen ranked option", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(240_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-optimizer-acc-evidence"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-optimizer-acc-evidence"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1360, height: 900 } });
   const page = await context.newPage();
@@ -320,7 +320,7 @@ test("E1 ACC measured evidence lists both compounds and loads a chosen ranked op
 
 test("E3 F1 forecast plan uses two dry compounds and marks forecast conditions", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(240_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-optimizer-f1-forecast"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-optimizer-f1-forecast"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
@@ -418,12 +418,13 @@ test("E3 LMU wet REST forecast switches stints to wets and keeps a driver-set st
     "--define", 'process.env.NODE_ENV="production"', "--define", 'process.env.RACEIQ_FEATURE_F1_EXPERIMENTS="true"',
     "--define", 'process.env.RACEIQ_FEATURE_IRACING_ADAPTER="true"',
     "apps/backend/test/support/lmu-live-entry.ts", "packages/experiments/lap-issues-worker.ts",
-    "apps/backend/src/runtime/startup-worker-entry.ts", "apps/backend/src/live-worker/entry.ts", "packages/capture-splitting/src/worker.ts",
+    "apps/backend/src/runtime/startup-worker-entry.ts", "apps/backend/src/live-worker/entry.ts", "apps/backend/src/radio-worker/entry.ts", "packages/capture-splitting/src/worker.ts",
     "packages/capture-formats/src/session/source-writer-worker.ts", "packages/lap-replay/server/scene-worker.ts",
-    "packages/lap-replay/server/scene-engine/decode-worker.ts", "apps/backend/src/session-capture/live-worker-entry.ts",
+    "apps/backend/src/worker-pool/entry.ts", "apps/backend/src/session-capture/live-worker-entry.ts",
     "packages/backend-core/session-capture/lmu-opponent-index-worker.ts", "--outfile", binary], { cwd: root });
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-optimizer-lmu-forecast"), binary, {
-    LMU_REST_BASE_URL: `http://127.0.0.1:${restPort}`,
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-optimizer-lmu-forecast"), {
+    binaryPath: binary,
+    env: { LMU_REST_BASE_URL: `http://127.0.0.1:${restPort}` },
   });
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });

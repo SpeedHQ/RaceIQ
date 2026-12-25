@@ -3,10 +3,10 @@ import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { client } from "@/lib/rpc";
-import { useTelemetryStore } from "@/stores/telemetry";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { advanceLiveTrackPosition, type LiveTrackSample, liveTrackSampleFromView } from "./live-track-sample";
 import { drawLiveTrack, type Point, type TrackBoundaryData } from "./draw-live-track";
-import type { PitLine } from "@/lib/canvas/draw-track";
+import type { PitLine } from "@raceiq/shared/racing/tracks/track-info";
 import type { TrackMapZoom } from "@raceiq/overlays/contracts";
 import { createHeadingState, type HeadingState } from "@raceiq/overlays/track-map";
 

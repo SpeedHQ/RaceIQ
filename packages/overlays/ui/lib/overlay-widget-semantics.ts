@@ -9,6 +9,7 @@ export const TIRES_WIDGET_SEMANTICS = [
   "tire.temperature.carcass.right",
   "brakes.brake-temp",
 ] as const;
+export const RACE_ORDER_WIDGET_SEMANTICS = ["race.competitor.position"] as const;
 export const ELECTRONICS_WIDGET_SEMANTICS = [
   "electronics.traction-control-level",
   "electronics.tc-cut",

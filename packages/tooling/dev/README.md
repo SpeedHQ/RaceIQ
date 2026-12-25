@@ -10,7 +10,7 @@ Start local development services.
 | `bun clean` | Delete the repository-local `data/` directory, including databases, settings, logs, and captures. Stop development services first. Ignores `DATA_DIR` overrides; safe to repeat when the directory is absent. |
 | `bun packages/tooling/dev/dev-proxy.ts` | Start shared HTTP portless proxy on port `1355` without stopping existing proxy. |
 | `bun mastra:studio` | Connect Studio to this checkout’s running `bun dev` backend. No Studio settings are required. For a standalone backend, set `SERVER_PORT` to its listening port. |
-| `bun run --cwd client i18n:compile` | Generate production Paraglide message modules and declarations, or reuse validated output. |
+| `bun run --cwd packages/client-platform i18n:compile` | Generate production Paraglide message modules and declarations in `packages/client-platform/src/paraglide`, or reuse validated output. Tests and builds read this output; the dev server reads its own copy in `packages/client-platform/project.inlang/.cache/dev-output`, so compiling never disturbs a running dev app. |
 
 Inputs: optional onboarding override, `SERVER_PORT` for a fixed backend port, `PORT` for Mastra Studio, and local source/dependencies. Outputs: inherited child-process logs and exit status from development process. Portless provides `http://<branch>.raceiq-<worktree-id>.localhost:1355` for linked worktrees (actual URL printed at startup) and `http://raceiq.localhost:1355` for main checkout.
 

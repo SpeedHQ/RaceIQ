@@ -1,6 +1,6 @@
 import type { PlaywrightTestConfig } from "@playwright/test";
 import { resolve } from "node:path";
-import { featureProjects, lastProject, lastSpecs, nativeGpuSpecs, seededAreaDirectories, seededAreaProjects, webgpuProject } from "@raceiq/tooling/ci/e2e-project-inventory";
+import { featureProjects, lastProject, lastSpecs, nativeGpuSpecs, seededAreaDirectories, seededAreaProjects, smokeProject, webgpuProject } from "@raceiq/tooling/ci/e2e-project-inventory";
 import type { E2ERuntime } from "@raceiq/e2e-support/config/runtime";
 
 // Playwright discovers feature-package specs by directory; those packages are not dependencies of this workspace.
@@ -30,6 +30,14 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
       testMatch: "fresh-install/**/*.spec.ts",
       workers: 1,
       use: { baseURL: freshBaseURL, viewport: { width: 1280, height: 900 } },
+    },
+    {
+      name: smokeProject,
+      testMatch: "smoke/**/*.spec.ts",
+      timeout: 60_000,
+      // A retry would hide a flaky journey; the feature projects behind this one would then start on luck.
+      retries: 0,
+      use: { viewport: { width: 1440, height: 900 } },
     },
     {
       name: "tunes-setup",

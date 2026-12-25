@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, relative, resolve } from "node:path";
@@ -6,7 +6,7 @@ import { createFixtureNeeds } from "@raceiq/test-support/data/fixture-needs";
 import { pullRemoteFixtures } from "@raceiq/test-support/data/remote-fixtures";
 import { checkTestShards } from "./check-shards";
 import type { OwnerSelection, SelectionPlan } from "./import-graph";
-import { discoverTestOwners, ownerTestRoot, readSuiteFiles, SUITES, type Suite } from "./owners";
+import { discoverTestOwners, hasSuite, readSuiteFiles, SUITES, type Suite } from "./owners";
 import { integrationLeg } from "./suite-legs";
 const args = process.argv.slice(2);
 const requested = args[0];
@@ -16,11 +16,12 @@ else if (args.length !== 1) usage();
 if (!requested || ![...SUITES, "all"].includes(requested as Suite | "all")) usage();
 
 function usage(): never {
-  console.error("Usage: bun packages/tooling/test/run-suite.ts <unit|tooling|integration|e2e|all> [--package <name>]");
+  console.error("Usage: bun packages/tooling/test/run-suite.ts <unit|integration|recording|all> [--package <name>]");
   process.exit(2);
 }
 
 const root = resolve(import.meta.dir, "../../..");
+const UNIT_GUARD = resolve(import.meta.dir, "unit-guard.ts");
 const owners = discoverTestOwners(root);
 const selectedOwners = packageName ? owners.filter((owner) => owner.name === packageName) : owners;
 if (packageName && selectedOwners.length === 0) {
@@ -34,9 +35,8 @@ const requestedSuites = requested === "all" ? SUITES : [requested as Suite];
 const ownersWithSuites = new Set<string>();
 for (const suite of requestedSuites) {
   for (const owner of selectedOwners) {
-    const manifest = resolve(root, ownerTestRoot(owner), `${suite}-files.txt`);
-    if (!existsSync(manifest)) {
-      if (requested !== "all" && packageName) throw new Error(`${manifest}: suite manifest is required`);
+    if (!hasSuite(root, owner, suite)) {
+      if (requested !== "all" && packageName) throw new Error(`${owner.name}: no ${suite} tests`);
       continue;
     }
     readSuiteFiles(root, owner, suite);
@@ -147,9 +147,9 @@ function filesInLeg(owner: (typeof owners)[number], files: string[]): string[] {
 async function run(owner: (typeof owners)[number], suite: Suite): Promise<number> {
   const selected = selectFiles(owner, suite, readSuiteFiles(root, owner, suite));
   const inLeg = leg !== undefined && suite === "integration";
-  const paths = (inLeg ? filesInLeg(owner, selected) : selected).map((file) => resolve(root, file));
+  const paths = inLeg ? filesInLeg(owner, selected) : selected;
   if (paths.length === 0) return 0;
-  const { needed } = fixtureNeeds(paths.map((path) => relative(root, path).replaceAll("\\", "/")));
+  const { needed } = fixtureNeeds(paths);
   if (needed.size > 0) await pullRemoteFixtures([...needed], { root });
   const shardCount = suite === "integration" ? Math.min(owner.integrationShards, paths.length) : 1;
   // A leg runs one file per process, so that a killed process names its file.
@@ -169,14 +169,14 @@ async function run(owner: (typeof owners)[number], suite: Suite): Promise<number
 
 function reportArgs(suite: Suite, name: string): string[] {
   const directory = process.env.RACEIQ_TEST_REPORT_DIR;
-  if (!directory || suite !== "integration") return [];
+  if (!directory || suite === "recording") return [];
   mkdirSync(resolve(root, directory), { recursive: true });
   return ["--reporter=junit", `--reporter-outfile=${resolve(root, directory, `${name}.xml`)}`];
 }
 
 function reportFailure(status: number, signal: string | number | null | undefined, paths: string[]): void {
   if (status === 0 || paths.length > 1) return;
-  console.error(`Test process failed (${signal ?? `exit ${status}`}) while running ${relative(root, paths[0]!).replaceAll("\\", "/")}`);
+  console.error(`Test process failed (${signal ?? `exit ${status}`}) while running ${paths[0]}`);
 }
 
 async function runFiles(owner: (typeof owners)[number], suite: Suite, paths: string[], label?: string): Promise<number> {
@@ -185,22 +185,28 @@ async function runFiles(owner: (typeof owners)[number], suite: Suite, paths: str
   try {
     const configPath = resolve(isolatedDir, "bunfig.toml");
     const tomlPath = isolatedDir.replaceAll("\\", "/");
-    const preloads = [...owner.preloads.all, ...(unit ? [] : owner.preloads.nonUnit)].map((specifier) => resolvePreload(owner, specifier));
+    const ownPreloads = [...owner.preloads.all, ...(unit ? [] : owner.preloads.nonUnit)].map((specifier) => resolvePreload(owner, specifier));
+    // The guard comes first, so the package's own preloads and fakes run on top of it.
+    const preloads = unit ? [UNIT_GUARD, ...ownPreloads] : ownPreloads;
     const preloadToml = preloads.length
       ? `preload = [${preloads.map((path) => `"${path.replaceAll("\\", "/")}"`).join(", ")}]\n`
       : "";
     writeFileSync(configPath, `[test]\nroot = "${tomlPath}"\n${preloadToml}timeout = 40000\n${unit ? "" : "maxConcurrency = 1\n"}`);
     const workers = process.env.BUN_TEST_WORKERS ?? "4";
     if (unit && (!/^\d+$/.test(workers) || Number(workers) < 1)) throw new Error("BUN_TEST_WORKERS must be a positive integer");
+    // Windows limits a command line to 32767 characters, so files are named from the repository root.
+    const files = paths.map((path) => `./${path}`);
     const bunArgs = unit
-      ? ["test", `--config=${configPath}`, "--timeout=20000", `--parallel=${workers}`, ...paths]
-      : ["test", `--config=${configPath}`, "--timeout=20000", "--max-concurrency=1", ...reportArgs(suite, basename(isolatedDir)), ...paths];
+      ? ["test", `--config=${configPath}`, "--timeout=20000", `--parallel=${workers}`, ...reportArgs(suite, basename(isolatedDir)), ...files]
+      : ["test", `--config=${configPath}`, "--timeout=20000", "--max-concurrency=1", ...reportArgs(suite, basename(isolatedDir)), ...files];
     const env: Record<string, string | undefined> = {
       ...process.env,
       DATA_DIR: isolatedDir,
       RACEIQ_TEST_DATA_DIR: isolatedDir,
     };
-    if (unit) env.RACEIQ_UNIT_TESTS = "1";
+    // Without this file the first settings read writes one, which the unit guard forbids.
+    if (unit) writeFileSync(resolve(isolatedDir, "settings.json"), "{}\n");
+    if (unit) Object.assign(env, { RACEIQ_UNIT_TESTS: "1", RACEIQ_DISABLE_DATABASE: "1" });
     else delete env.RACEIQ_UNIT_TESTS;
     const output = label ? "pipe" : "inherit";
     const proc = Bun.spawn([process.execPath, ...bunArgs], { cwd: root, env, stdout: output, stderr: output });

@@ -1,7 +1,7 @@
 import { Switch, useSaveSettings, useSettings } from "../bindings";
 import { useSettingsHost } from "../host";
 import { getAllGames } from "@raceiq/shared/games/registry";
-import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { gameAdapters } from "@raceiq/game-catalogs/games/init";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { GameInstallLocation } from "./GameInstallLocations";

@@ -1,0 +1,55 @@
+{
+  "id": "watkins-glen-s-inner-loop",
+  "locale": "en",
+  "character": "Short NASCAR-style course with the Inner Loop chicane before the Outer Loop, skipping the Boot.",
+  "sources": "https://www.theglen.com/about/ ; https://cornerlab.ca/track/glen/cup/ ; https://racetrackdriving.com/track-guide/watkins-glen/ ; https://www.nascar.com/news-media/2018/08/01/analyzing-each-turn-at-watkins-glen-international/",
+  "corners": [
+    {
+      "key": "the-90",
+      "name": "The 90",
+      "type": "banked 90-degree right",
+      "technique": "Trail the brakes to the apex kerb and trust the banking",
+      "trap": "Easy to overbrake; exit is wide but dropping wheels costs time"
+    },
+    {
+      "key": "the-esses",
+      "name": "The Esses",
+      "type": "fast uphill sweepers",
+      "technique": "Take a late apex into the first right and be on power early up the hill",
+      "trap": "A blind crest with barriers close to the track"
+    },
+    {
+      "key": "inner-loop",
+      "name": "Inner Loop",
+      "type": "chicane at the end of the back straight",
+      "technique": "Brake for the right apex, then power through; it is faster than it looks",
+      "trap": "The steep left kerb upsets the car"
+    },
+    {
+      "key": "outer-loop",
+      "name": "Outer Loop",
+      "type": "blind right that falls away on exit",
+      "technique": "Slow the car to a late apex, then pick up the throttle",
+      "trap": "There is no run-off on exit"
+    },
+    {
+      "key": "turn-6",
+      "name": "Turn 6 (short course)",
+      "type": "left with a heavy braking zone",
+      "technique": "Brake in good time and use the exit to set up the final right",
+      "trap": "Over-driving the entry compromises the final corner"
+    },
+    {
+      "key": "turn-7",
+      "name": "Turn 7 (short course)",
+      "type": "final right onto the front straight",
+      "technique": "Prioritise the exit; it feeds the run to the line",
+      "trap": "A poor exit costs speed along the whole front straight"
+    }
+  ],
+  "priorityCorners": [
+    "the-90",
+    "inner-loop",
+    "outer-loop"
+  ]
+}

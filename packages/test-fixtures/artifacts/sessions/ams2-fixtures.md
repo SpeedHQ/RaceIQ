@@ -40,7 +40,7 @@ This rewrites the four generated fixture files and manifest, never source dumps.
 Run through the isolated E2E recording runner:
 
 ```powershell
-bun run --filter '@raceiq/game-ams2' test:e2e:recordings
+bun run --filter '@raceiq/game-ams2' test:recording
 ```
 
 Tests replay the real snapshots through the AMS2 source and lap detector with

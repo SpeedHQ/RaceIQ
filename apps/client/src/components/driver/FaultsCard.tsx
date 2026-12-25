@@ -1,4 +1,4 @@
-import * as m from "@/paraglide/messages";
+import * as m from "@raceiq/client-platform/messages";
 import type { DriverProfileOverview } from "@raceiq/shared/racing/driver-profile/overview";
 import type { DriverStoredSummary } from "./AiSummaryCard";
 import { detectorLabel } from "./detector-labels";

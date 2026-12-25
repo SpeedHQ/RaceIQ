@@ -1,11 +1,13 @@
-import { useSessionAnalyseHost } from "./host";
+import type { ComponentType } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { Navigate, useNavigate, useSearch } from "@tanstack/react-router";
 import { MAX_ANALYSE_LAPS, parseAnalyseLapIds, type AnalyseSearch } from "../contracts/search";
 import { SessionAnalysePage } from "./SessionAnalysePage";
+import { m } from "@raceiq/client-platform/messages";
+import { getGameRoute } from "@raceiq/client-platform/stores/game";
+import { Button } from "@raceiq/client-ui/button";
 
 function InvalidAnalyseSelection({ message, gameId }: { message: string; gameId: GameId }) {
-  const { m, Button, getGameRoute } = useSessionAnalyseHost();
   const navigate = useNavigate();
   return (
     <div className="flex min-h-[18rem] items-center justify-center p-8 text-center">
@@ -22,8 +24,7 @@ function InvalidAnalyseSelection({ message, gameId }: { message: string; gameId:
   );
 }
 
-export function AnalyseRoute({ gameId, sessionId }: { gameId: GameId; sessionId?: number }) {
-  const { m, LapAnalyse, getGameRoute } = useSessionAnalyseHost();
+export function AnalyseRoute({ gameId, sessionId, LapAnalyse }: { gameId: GameId; sessionId?: number; LapAnalyse: ComponentType<{ sessionId?: number }> }) {
   const search = useSearch({ strict: false }) as AnalyseSearch;
   const hasTrack = search.track != null;
   const hasCar = search.car != null;

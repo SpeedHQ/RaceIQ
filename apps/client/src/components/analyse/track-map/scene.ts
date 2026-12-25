@@ -1,4 +1,4 @@
-import { DEFAULT_CANVAS_PIXEL_AREA, syncCanvasSize } from "@/lib/rendering/canvas-size";
+import { DEFAULT_CANVAS_PIXEL_AREA, syncCanvasSize } from "@raceiq/client-platform/canvas/canvas-size";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 interface Bounds {
   minX: number;

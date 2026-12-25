@@ -3,6 +3,16 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./platform/runtime/feature-flags": "./platform/runtime/feature-flags.ts",
+    "./racing/tuning/review-tab": "./racing/tuning/review-tab.ts",
+    "./racing/tracks/track-info": "./racing/tracks/track-info.ts",
+    "./platform/runtime/version-info": "./platform/runtime/version-info.ts",
+    "./platform/runtime/display-settings": "./platform/runtime/display-settings.ts",
+    "./racing/strategy/race-time-strategy": "./racing/strategy/race-time-strategy.ts",
+    "./racing/strategy/strategy-schemas": "./racing/strategy/strategy-schemas.ts",
+    "./racing/strategy/race-strategy-primitives": "./racing/strategy/race-strategy-primitives.ts",
+    "./racing/strategy/race-plan": "./racing/strategy/race-plan.ts",
+    "./racing/strategy/auto-race-plan": "./racing/strategy/auto-race-plan.ts",
     "./platform/network/hud-hostname": "./platform/network/hud-hostname.ts",
     "./racing/sessions/dashboard": "./racing/sessions/dashboard.ts",
     "./racing/sessions/iracing-incidents": "./racing/sessions/iracing-incidents.ts",
@@ -133,7 +143,8 @@
     "./integrations/ai/chat-vision": "./integrations/ai/chat-vision.ts",
     "./racing/tracks/racing-line": "./racing/tracks/racing-line.ts",
     "./racing/tracks/racing-line-contract": "./racing/tracks/racing-line-contract.ts",
-    "./racing/tracks/racing-line-overlay": "./racing/tracks/racing-line-overlay.ts"
+    "./racing/tracks/racing-line-overlay": "./racing/tracks/racing-line-overlay.ts",
+    "./racing/experiments/run": "./racing/experiments/run.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"
