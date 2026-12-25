@@ -416,6 +416,9 @@
         "drizzle-orm": "^0.45.4",
         "effect": "4.2.1",
       },
+      "devDependencies": {
+        "libsql": "^0.5.29",
+      },
     },
     "packages/e2e-support": {
       "name": "@raceiq/e2e-support",
@@ -428,6 +431,7 @@
         "libsql": "^0.5.29",
       },
       "devDependencies": {
+        "@raceiq/backend-core": "workspace:*",
         "@raceiq/test-fixtures": "workspace:*",
       },
     },
@@ -452,6 +456,9 @@
         "@raceiq/runtime-config": "workspace:*",
         "@raceiq/shared": "workspace:*",
         "drizzle-orm": "^0.45.4",
+      },
+      "devDependencies": {
+        "@raceiq/game-sdk": "workspace:*",
       },
     },
     "packages/frontend-contract-tests": {
@@ -506,6 +513,7 @@
       "devDependencies": {
         "@raceiq/analysis-core": "workspace:*",
         "@raceiq/backend-core": "workspace:*",
+        "@raceiq/game-iracing-metadata": "workspace:*",
         "@raceiq/race-strategy-core": "workspace:*",
         "@raceiq/runtime-config": "workspace:*",
         "@raceiq/test-fixtures": "workspace:*",
@@ -588,6 +596,9 @@
         "@raceiq/game-iracing-metadata": "workspace:*",
         "@raceiq/game-lmu-metadata": "workspace:*",
         "@raceiq/shared": "workspace:*",
+      },
+      "devDependencies": {
+        "@raceiq/analysis-core": "workspace:*",
       },
     },
     "packages/game-f1-2025": {
@@ -908,6 +919,7 @@
         "@raceiq/game-lmu": "workspace:*",
         "@raceiq/game-sdk": "workspace:*",
         "@raceiq/runtime-config": "workspace:*",
+        "@raceiq/telemetry-core": "workspace:*",
         "@raceiq/test-support": "workspace:*",
         "@types/react": "^19.3.4",
         "drizzle-orm": "^0.45.4",
@@ -1137,7 +1149,6 @@
         "@raceiq/backend-core": "workspace:*",
         "@raceiq/capture-formats": "workspace:*",
         "@raceiq/db": "workspace:*",
-        "@raceiq/experiments": "workspace:*",
         "@raceiq/game-kunos": "workspace:*",
         "@raceiq/game-sdk": "workspace:*",
         "@raceiq/runtime-config": "workspace:*",
@@ -1228,6 +1239,7 @@
         "drizzle-orm": "^0.45.4",
       },
       "devDependencies": {
+        "@raceiq/race-strategy-core": "workspace:*",
         "@raceiq/test-fixtures": "workspace:*",
       },
     },
@@ -1302,7 +1314,9 @@
       "devDependencies": {
         "@playwright/test": "1.66.0",
         "@raceiq/e2e-support": "workspace:*",
+        "@raceiq/test-support": "workspace:*",
         "@types/react": "^19.3.4",
+        "drizzle-orm": "^0.45.4",
       },
     },
     "packages/voice-chat": {

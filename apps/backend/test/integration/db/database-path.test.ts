@@ -13,7 +13,7 @@ const DATABASE_MODULE_URL = pathToFileURL(join(REPO_ROOT, "packages/db/index.ts"
 const DATABASE_INIT_MODULE_URL = pathToFileURL(join(REPO_ROOT, "packages/db/init.ts")).href;
 // Fixture subprocesses run from the repo root, which does not depend on @libsql/client; hand them the resolved module.
 const LIBSQL_CLIENT_MODULE_URL = pathToFileURL(Bun.resolveSync("@libsql/client/sqlite3", import.meta.dir)).href;
-const MIGRATIONS_MODULE_URL = pathToFileURL(join(REPO_ROOT, "packages/test-support/src/db/migrations.ts")).href;
+const MIGRATIONS_MODULE_URL = pathToFileURL(join(REPO_ROOT, "packages/db/test-support/migrations.ts")).href;
 const tempDirs: string[] = [];
 
 function makeDataDir(): string {

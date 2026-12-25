@@ -2183,6 +2183,11 @@ bunx turbo boundaries
 
 **Rollback.** Per destination.
 
+**Result.** 176 test files moved from `apps/backend/test` to the packages they test, which leaves 207 of 383 there. A change only in `apps/backend` now selects the suites of the backend, the client, the browser harness, `game-lmu-tests` and `frontend-contract-tests`, and of no package that received tests. Differences from the plan:
+
+- Tests below `test-support` in the package graph cannot use it, so five helpers moved next to their owner instead: the migration runner and the native database loader to `packages/db/test-support`, the dashboard reducer to `packages/shared/test-support`, and two AI provider helpers to `packages/assistant/test/support`.
+- 14 files that do not import the backend stay, each with a reason in the ledger. Most start the backend as a process; `acc-fuel-scenarios`, `lap-detector-ac` and `track-sectors` need several games and can move once `game-servers` exists.
+
 **Move on when** all three criteria hold.
 
 ## 6.2 Move live engineer tests

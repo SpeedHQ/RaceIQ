@@ -143,7 +143,8 @@
     "./integrations/ai/chat-vision": "./integrations/ai/chat-vision.ts",
     "./racing/tracks/racing-line": "./racing/tracks/racing-line.ts",
     "./racing/tracks/racing-line-contract": "./racing/tracks/racing-line-contract.ts",
-    "./racing/tracks/racing-line-overlay": "./racing/tracks/racing-line-overlay.ts"
+    "./racing/tracks/racing-line-overlay": "./racing/tracks/racing-line-overlay.ts",
+    "./test-support/dashboard-reducer": "./test-support/dashboard-reducer.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"
@@ -151,6 +152,7 @@
   "scripts": {
     "lint": "oxlint .",
     "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/shared",
-    "typecheck": "bun check --project tsconfig.json"
+    "typecheck": "bun check --project tsconfig.json",
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/shared"
   }
 }

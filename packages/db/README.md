@@ -30,4 +30,4 @@ Owns RaceIQ's SQLite persistence boundary: connection startup, schema evolution,
 
 ## Testing
 
-Use an isolated `DATA_DIR`. Run the focused storage or query test file for changed behavior; telemetry replay changes should include `apps/backend/test/unit/telemetry/telemetry-storage.test.ts`, while schema or migration changes require database seed and migration coverage. Verify startup through `initDb()` rather than constructing an uninitialized client.
+Use an isolated `DATA_DIR`. Run the focused storage or query test file for changed behavior; telemetry replay changes should include `packages/db/test/unit/telemetry/telemetry-storage.test.ts`, while schema or migration changes require database seed and migration coverage. Verify startup through `initDb()` rather than constructing an uninitialized client.

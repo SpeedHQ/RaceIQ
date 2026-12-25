@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Client } from "@libsql/client/sqlite3";
 import { migrations } from "@raceiq/db/migrations";
-import { bootstrap, getAppliedVersions, newClient, newMigratedClient, runMigrations } from "@raceiq/test-support/db/migrations";
+import { bootstrap, getAppliedVersions, newClient, newMigratedClient, runMigrations } from "@raceiq/db/test-support/migrations";
 
 const latestVersion = Math.max(...migrations.map((migration) => migration.version));
 const migrationsAfter = (version: number) => migrations.filter((migration) => migration.version > version).length;

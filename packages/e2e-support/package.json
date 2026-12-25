@@ -11,7 +11,8 @@
     "libsql": "^0.5.29"
   },
   "devDependencies": {
-    "@raceiq/test-fixtures": "workspace:*"
+    "@raceiq/test-fixtures": "workspace:*",
+    "@raceiq/backend-core": "workspace:*"
   },
   "exports": {
     "./compare/helpers": "./src/compare/helpers.ts",
@@ -35,6 +36,15 @@
   },
   "scripts": {
     "lint": "oxlint .",
-    "typecheck": "bun check --project tsconfig.json"
+    "typecheck": "bun check --project tsconfig.json",
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/e2e-support",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/e2e-support"
+  },
+  "raceiq": {
+    "testPreloads": {
+      "nonUnit": [
+        "@raceiq/backend-core/runtime/test-preload"
+      ]
+    }
   }
 }

@@ -6,7 +6,7 @@ import { initServerGameAdapters } from "../../src/games/init";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { createClient } from "@libsql/client/sqlite3";
-import { bootstrap, runMigrations } from "@raceiq/test-support/db/migrations";
+import { bootstrap, runMigrations } from "@raceiq/db/test-support/migrations";
 import Database from "libsql";
 import { cp, mkdir, mkdtemp, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

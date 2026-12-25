@@ -16,7 +16,10 @@
   },
   "scripts": {
     "lint": "oxlint .",
-    "typecheck": "bun check --project tsconfig.json"
+    "typecheck": "bun check --project tsconfig.json",
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/tooling-data",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/tooling-data",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/tooling-data"
   },
   "dependencies": {
     "@raceiq/assistant": "workspace:*",
@@ -48,6 +51,15 @@
     "@raceiq/e2e-support": "workspace:*"
   },
   "devDependencies": {
+    "@raceiq/race-strategy-core": "workspace:*",
     "@raceiq/test-fixtures": "workspace:*"
+  },
+  "raceiq": {
+    "testPreloads": {
+      "nonUnit": [
+        "@raceiq/backend-core/runtime/test-preload",
+        "@raceiq/race-strategy-core/test-preload"
+      ]
+    }
   }
 }

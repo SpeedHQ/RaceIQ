@@ -7,7 +7,7 @@
  * anything real to be wrong against. Synthetic circles prove the integrator
  * runs; they do not prove it produces the *right* track, and in particular they
  * cannot catch a mirrored map — the failure mode the track-segment
- * visualisations exist to catch (see `apps/backend/test/integration/tracks/visualization/track-segment-viz.test.ts`).
+ * visualisations exist to catch (see `packages/tracks-catalogue/test/integration/tracks/visualization/track-segment-viz.test.ts`).
  *
  * So we go the other way: take a committed centerline, differentiate it into the
  * speed and yaw-rate channels a logger would have recorded while driving it, and

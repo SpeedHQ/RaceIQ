@@ -382,9 +382,9 @@ const TEST_FILE = /\.(test|spec|bench)\.tsx?$/;
 const MENTION_ONLY = new Set([
   "packages/test-support/src/data/fixture-paths.ts",
   "packages/test-support/src/data/fixture-needs.ts",
-  "apps/backend/test/integration/tooling/remote-fixtures.test.ts",
-  "apps/backend/test/integration/tooling/recording-fixture-policy.test.ts",
-  "apps/backend/test/integration/tooling/seeded-capture-path.test.ts",
+  "packages/test-support/test/integration/tooling/remote-fixtures.test.ts",
+  "packages/test-support/test/integration/tooling/recording-fixture-policy.test.ts",
+  "packages/e2e-support/test/integration/tooling/seeded-capture-path.test.ts",
   "packages/tooling/test/selection/integration/affected-verification.test.ts",
   // Only callers of copyAcEvoTouristCapture read the Tourist parts; they are declared below.
   "apps/backend/test/support/seed-capture.ts",
