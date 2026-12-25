@@ -1,9 +1,9 @@
 import { useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ReplayPanelLayout } from "@raceiq/lap-replay-contracts";
+import type { ReplayPanelLayout } from "@raceiq/shared/platform/runtime/display-settings";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { client } from "../lib/rpc";
-import type { DisplaySettings } from "@raceiq/settings/contracts";
+import type { DisplaySettings } from "@raceiq/shared/platform/runtime/display-settings";
 import { DEFAULT_DISPLAY_SETTINGS } from "../stores/telemetry";
 import { localizeChatGptRecovery } from "../lib/chatgpt-recovery";
 import { queryKeys } from "./query-keys";

@@ -1,7 +1,7 @@
 import type { OverlayHostMonitor, OverlayHostReason, OverlayHostStatus, OverlayLayoutV1 } from "../contracts/layout";
 import { writeStdout } from "@raceiq/backend-core/runtime/stdout";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
-import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { OVERLAY_EDIT_HOTKEY } from "@raceiq/runtime-config/overlay-hide-hotkey";
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import {

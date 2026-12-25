@@ -20,6 +20,7 @@ const utilities = {
 const browserTask = (name: string) => `raceiq-e2e#${name}`;
 const jobs = {
   build: browserTask("verify:build:impact"),
+  smoke: browserTask("browser:smoke:impact"),
   desktop: browserTask("verify:desktop:impact"),
   responsive: browserTask("visual:responsive:impact"),
   storybook: browserTask("visual:storybook:impact"),
@@ -36,7 +37,7 @@ const benchmarkTask = "@raceiq/backend#bench:replay";
 const strategyImpact = "@raceiq/race-strategy#e2e:impact";
 const mapped = new Set([...projectTasks.values(), ...Object.values(jobs), ...Object.values(utilities).map(browserTask), benchmarkTask]);
 const taskNames = [...new Set([...mapped].map((id) => id.split("#")[1]!))];
-const ordinaryTasks = ["test:unit", "test:tooling", "test:integration", "test:e2e:recordings", "lint", "typecheck"];
+const ordinaryTasks = ["test:unit", "test:integration", "test:recording", "lint", "typecheck"];
 type Scope = "all" | "pr" | "non-pr";
 function validateProjects(cwd = root) {
   // Revisions before the e2e-support extraction keep the runtime next to the project definitions.
@@ -104,8 +105,8 @@ function scopedJobs(selected: Set<string>, scope: Scope) {
 function plan(mode: "full" | "affected", reason: string, selected: Set<string>, scope: Scope, head: string, base = "", desktop = selected.has(jobs.desktop)) {
   const { browserMatrix, nativeWebgpu, responsive, storybook, benchmark, checks } = scopedJobs(selected, scope);
   const seedDatabase = nativeWebgpu || browserMatrix.some((runner) => runner.seed);
-  // CI builds dist once in the build job; browser runners download it, so any selected runner needs that job.
-  const build = selected.has(jobs.build) || browserMatrix.length > 0 || nativeWebgpu;
+  // CI builds dist once in the build job; smoke and browser runners download it, so any selected one needs that job.
+  const build = selected.has(jobs.build) || selected.has(jobs.smoke) || browserMatrix.length > 0 || nativeWebgpu;
   const expected = {
     build,
     "macos-desktop": desktop,
@@ -117,6 +118,8 @@ function plan(mode: "full" | "affected", reason: string, selected: Set<string>, 
     "seed-database": seedDatabase,
     changelog: scope === "pr",
     fallow: scope === "pr",
+    // Whatever changes the app or its tests also has to keep the app starting.
+    smoke: build,
     "playwright-e2e": browserMatrix.length > 0 || nativeWebgpu,
     "visual-regression": responsive || storybook,
   };
@@ -300,6 +303,18 @@ function desktopPackagingChanged(paths: string[], base: string, head: string) {
     return JSON.stringify(Object.entries(scripts).filter(([name]) => !/^(?:test|typecheck)(?::|$)/.test(name)));
   };
   return paths.some(path => /(?:^|\/)package\.json$/.test(path) && packagingScripts(base, path) !== packagingScripts(head, path));
+}
+
+// Without a usable base there is nothing to compare, so a full run keeps the desktop jobs.
+function desktopInFullRun(base: string | undefined, head: string) {
+  if (!base || /^0+$/.test(base)) return true;
+  try {
+    const paths = command(["git", "diff", "--name-only", "--no-renames", "-z", base, head]).split("\0").filter(Boolean);
+    return desktopPackagingChanged(paths, base, head);
+  } catch (error) {
+    console.error(`Desktop selection: ${error instanceof Error ? error.message : String(error)}; keeping desktop jobs`);
+    return true;
+  }
 }
 
 type LockPackage = [string, string?, Record<string, Record<string, string> | undefined>?, string?];
@@ -516,7 +531,7 @@ try {
     console.log(JSON.stringify(localSelection(options.get("--base"))));
     process.exit(0);
   }
-  const result = mode === "full" ? plan("full", "full mode requested", mapped, scope, checkout) :
+  const result = mode === "full" ? plan("full", "full mode requested", mapped, scope, checkout, "", desktopInFullRun(options.get("--base"), checkout)) :
     select(options.get("--base"), options.get("--head"), checkout, scope);
   const output = process.env.GITHUB_OUTPUT;
   if (output) writeFileSync(output, `plan=${JSON.stringify(result)}\n`, { flag: "a" });

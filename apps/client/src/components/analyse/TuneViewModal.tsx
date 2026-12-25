@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { m } from "@/paraglide/messages";
 import { client } from "../../lib/rpc";
-import { Button } from "../ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 
 export function TuneViewModal({ tuneId, onClose }: { tuneId: number; onClose: () => void }) {
   const { data: tune, isLoading } = useQuery({

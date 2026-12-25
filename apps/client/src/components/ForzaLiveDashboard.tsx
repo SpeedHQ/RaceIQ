@@ -10,7 +10,7 @@ import { type DashboardMode, LiveTelemetry } from "./LiveTelemetry";
 import { NoDataView } from "./NoDataView";
 import { RaceInfo } from "./RaceInfo";
 import { RecordedLaps } from "./RecordedLaps";
-import { Button } from "./ui/button";
+import { Button } from "@raceiq/client-ui/button";
 
 function PageHeader({ dashMode, demo }: { dashMode: DashboardMode; demo: ReturnType<typeof useDemoMode> }) {
   const gameId = useGameId();

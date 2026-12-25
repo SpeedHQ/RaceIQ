@@ -1,8 +1,8 @@
 import { X } from "lucide-react";
 import { useState } from "react";
 import { ReleaseNotes } from "@/components/ReleaseNotes";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { client } from "@/lib/rpc";
 import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";

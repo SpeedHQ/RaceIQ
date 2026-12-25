@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useIRacingIncidentReport } from "@/hooks/session-queries";
 import { m } from "@/paraglide/messages";
-import { Button } from "@/components/ui/button";
+import { Button } from "@raceiq/client-ui/button";
 import { formatIncidentTime, incidentEventLabel, incidentEvidenceLabel } from "./incident-format";
 
 export function IRacingIncidentReport({ sessionId }: { sessionId: number }) {

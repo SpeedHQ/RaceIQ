@@ -1,7 +1,0 @@
-packages/assistant/test/provider-adapters-anthropic.test.ts
-packages/assistant/test/provider-capabilities.test.ts
-packages/assistant/test/provider-endpoints.test.ts
-packages/assistant/test/providers-deepseek.test.ts
-packages/assistant/test/strategy-grounding.test.ts
-packages/assistant/test/race-engineer-feature.test.ts
-packages/assistant/test/live-race-engineer.test.ts

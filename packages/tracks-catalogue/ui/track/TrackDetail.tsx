@@ -11,7 +11,7 @@ import type { TrackLap } from "../../contracts/laps";
 import { useTrackSegmentEditor } from "./detail/useTrackSegmentEditor";
 import { TrackInfoPanel } from "./TrackInfoPanel";
 import { parseTrackOutline } from "./outline-state";
-import type { TrackInfo, TrackSectors, TrackSegment } from "../../contracts/types";
+import type { TrackInfo, TrackSectors, TrackSegment } from "@raceiq/shared/racing/tracks/track-info";
 
 /**
  * TrackDetail — Full-size track view with segment overlay and stats sidebar.

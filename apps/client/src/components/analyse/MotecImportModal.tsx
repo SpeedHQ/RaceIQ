@@ -10,9 +10,9 @@ import { useMotecTargets, useCarsFromEndpoint, useCarsForGame, useTracksForGame 
 import type { MotecTargetInfo } from "../../hooks/catalog-queries";
 import { authenticatedFetch } from "@/lib/rpc";
 import { useUserTunes } from "../../hooks/tunes";
-import { Button } from "../ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
-import { SearchSelect } from "../ui/SearchSelect";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { formatMotecLapTime, hasCompleteMotecSource } from "./motec-import-utils";
 import { m } from "../../paraglide/messages";
 export interface MotecImportedLap {

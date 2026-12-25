@@ -1,21 +1,13 @@
-import { type LiveEngineerCalloutLanguage, type LiveEngineerCalloutLanguageSetting } from "@raceiq/shared/platform/i18n/callout-languages";
-import type { GameId } from "@raceiq/shared/games/ids";
-import type { FlagCalloutMode } from "@raceiq/shared/racing/flag-sector-scope";
-import type { RadioGameCallouts } from "@raceiq/shared/racing/radio-callouts";
+import type { DisplaySettings } from "@raceiq/shared/platform/runtime/display-settings";
+import type { VersionInfo } from "@raceiq/shared/platform/runtime/version-info";
 import type { ComponentProps, ComponentType, ReactNode } from "react";
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 import type { Button as BaseButton } from "@base-ui/react/button";
 import type { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import type { Switch as BaseSwitch } from "@base-ui/react/switch";
 import type { Tabs as BaseTabs } from "@base-ui/react/tabs";
-import type { ReplayPanelLayout } from "@raceiq/lap-replay-contracts";
-import type { AiProvider } from "@raceiq/shared/integrations/ai/providers";
-import type { OpenAiReasoningLevel } from "@raceiq/shared/integrations/ai/openai-reasoning";
 import type { ChatGptConnectResult, ChatGptSignOutResult, ChatGptSubscriptionState } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import type { IRacingCaptureStatus } from "@raceiq/shared/integrations/iracing-capture";
-import type { RecordingFrequencyHz } from "@raceiq/shared/platform/runtime/recording-frequency";
-import type { VoiceChatMode } from "@raceiq/shared/platform/voice-chat/protocol";
-import type { TireThresholdOverrides } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { OpponentRemovalPreview, OpponentRemovalRequest, OpponentRemovalStatus } from "@raceiq/shared/racing/sessions/opponent-removal";
 import type { SessionCleanupRequest, SessionCleanupResult } from "@raceiq/shared/racing/sessions/cleanup";
 import type { SessionDownsampleRequest, SessionDownsampleSkip, SessionDownsampleStatus } from "@raceiq/shared/racing/sessions/downsample";
@@ -23,131 +15,6 @@ import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import type { SettingsMessages } from "./messages";
 
 export type { SettingsMessages, ZeroArgMessageKey } from "./messages";
-
-/** Persisted user settings as returned by `GET /api/settings`. */
-export interface DisplaySettings {
-  recordingDirectory: string | null;
-  recordingFrequencyHz: RecordingFrequencyHz;
-  recordLmuOpponents: boolean;
-  unit: "metric" | "imperial";
-  temperatureUnit: "C" | "F";
-  aiProvider: AiProvider | "";
-  aiModel: string;
-  aiThinkingBudget: number | null;
-  aiReasoningLevel: OpenAiReasoningLevel;
-  chatProvider: AiProvider | "";
-  chatModel: string;
-  chatThinkingBudget: number | null;
-  chatReasoningLevel: OpenAiReasoningLevel;
-  chatSubscriptionReasoningLevel: OpenAiReasoningLevel | null;
-  /** Voice mode of the in-app AI chats: the last one the user chose. Not for Race Engineer radio. */
-  aiChatVoiceMode: VoiceChatMode;
-  autoTuneProvider: AiProvider | "";
-  autoTuneModel: string;
-  /** Empty uses the AI Chat provider and model. */
-  raceEngineerProvider: AiProvider | "";
-  raceEngineerModel: string;
-  raceEngineerTalkKey: string;
-  localEndpoint: string;
-  wsRefreshRate: string;
-  /** Max 3D Canvas render rate for the analyse wireframe (15–120 fps). */
-  renderFpsCap: number;
-  /** Max in-memory parsed-lap cache, in megabytes. */
-  cacheMaxMB: number;
-  radioSpotterEnabled: boolean;
-  radioRaceEngineerEnabled: boolean;
-  radioStaticEnabled: boolean;
-  radioVolume: number;
-  radioProximityBeepVolume: number;
-  radioProximityRadarSensitivity: number;
-  radioProximityBeepMaxFrequencyHz: number;
-  /** Keep race engineer callouts running while the player car is stationary. */
-  radioStationaryCalloutsEnabled: boolean;
-  /** Per-game choices; a missing value uses the matching app-wide setting. */
-  radioGameCallouts: Partial<Record<GameId, RadioGameCallouts>>;
-  /** Which flags are called, per game; a missing entry means all of them. */
-  radioFlagCallouts: Partial<Record<GameId, FlagCalloutMode>>;
-  /** Pocket TTS executable; empty resolves `pocket-tts` on PATH. */
-  pocketTtsPath: string;
-  /** Selected radio voice per callout language; a missing entry picks the voice pack default for that language. */
-  liveEngineerVoiceIds: Partial<Record<LiveEngineerCalloutLanguage, string>>;
-  /** Language of spoken and written engineer callouts; independent of the app UI language. */
-  liveEngineerCalloutLanguage: LiveEngineerCalloutLanguageSetting;
-  /** Opt-in background removal of old raw session captures. */
-  sessionCleanupEnabled: boolean;
-  sessionCleanupAgeDays: 30 | 90 | 180 | 365;
-  sessionDownsampleEnabled: boolean;
-  sessionDownsampleAgeDays: 30 | 90 | 180 | 365;
-  sessionDownsampleFrequencyHz: RecordingFrequencyHz;
-  /** Server-injected canonical active recording directory. */
-  resolvedRecordingDirectory?: string;
-  udpPort?: number;
-  hudHostname?: string;
-  /** Server-injected: whether a Gemini API key is stored */
-  geminiApiKeySet?: boolean;
-  /** Server-injected: whether a DeepSeek API key is stored */
-  deepseekApiKeySet?: boolean;
-  /** Server-injected: whether an OpenAI API key is stored */
-  openaiApiKeySet?: boolean;
-  /** Server-injected: whether an OpenAI-compatible API key is stored */
-  openaiCompatibleApiKeySet?: boolean;
-  /** Server-injected: whether an Anthropic API key is stored */
-  anthropicApiKeySet?: boolean;
-  /** Driver display name */
-  driverName?: string;
-  /** Whether the user has completed onboarding */
-  onboardingComplete?: boolean;
-  /** Game IDs excluded from nav and home page */
-  hiddenGames?: string[];
-  /** Per-game, per-compound remaining-health thresholds. */
-  tireThresholdOverrides?: TireThresholdOverrides;
-  /** Whether to launch RaceIQ automatically on Windows login */
-  launchOnLogin?: boolean;
-  /** UI + AI output language (ISO code, e.g. "en", "de"). */
-  language?: string;
-  /** True when running as compiled exe, false in dev (bun run dev) */
-  isCompiled?: boolean;
-  /** Whether the backend can manage launch on login on this host. */
-  launchOnLoginSupported?: boolean;
-  /** Which process owns launch on login. */
-  launchOnLoginOwner?: string;
-  /** Server-injected, desktop host only: keep running in the tray when the window closes. */
-  keepRunningWhenClosed?: boolean;
-  /** Desktop Replay/Spectate right-panel layouts by workspace key. */
-  panelLayouts?: Record<string, ReplayPanelLayout>;
-  pitLaneLossSeconds?: number;
-  pitServiceBaseSeconds?: number;
-  pitFuelSecondsPerUnit?: number;
-  pitTyreChangeSeconds?: number;
-  pitEnergySecondsPerFraction?: number;
-  pitRepairSeconds?: number | null;
-  /** Create a race plan automatically during races when none is selected. */
-  autoRacePlanEnabled?: boolean;
-}
-
-export interface ReleaseInfo {
-  version: string;
-  notes: string;
-  date: string;
-}
-
-export interface VersionInfo {
-  current: string;
-  latest: string | null;
-  updateAvailable: boolean;
-  updatesDisabled: boolean;
-  externalUpdateUrl: string | null;
-  newReleases: ReleaseInfo[];
-  fullReleaseNotes: string | null;
-  currentReleaseNotes: string | null;
-  currentReleaseDate: string | null;
-  lastChecked: string | null;
-  checked: boolean;
-  /** The native desktop app installs updates; show the desktop update dialog. */
-  desktop: boolean;
-  /** Notes for the version the desktop app can install. */
-  desktopRelease: { notes: string | null; date: string | null } | null;
-}
 
 export interface SearchSelectOption {
   value: string;

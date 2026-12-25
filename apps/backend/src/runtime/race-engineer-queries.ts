@@ -7,7 +7,7 @@ import {
 } from "@raceiq/backend-core/live-strategy/engineer-queries";
 import { lapDetector, liveEngineerSession } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { getRemoteLivePipeline } from "@raceiq/backend-core/telemetry/remote-live-pipeline";
-import { upcomingStopLaps } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import { upcomingStopLaps } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { getRacePlanExecution, getStrategyStints } from "@raceiq/race-strategy-core/server";
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";

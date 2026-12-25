@@ -1,5 +1,5 @@
 import * as m from "@/paraglide/messages";
-import { Button } from "../ui/button";
+import { Button } from "@raceiq/client-ui/button";
 
 export function SectionError({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (

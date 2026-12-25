@@ -7,6 +7,8 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { PipelineEvent } from "@raceiq/event-pipeline";
 import type { EngineerLapInfo, EngineerLiveTool, EngineerPlan, EngineerQueryContext } from "@raceiq/backend-core/live-strategy/engineer-queries";
 import type { RemoteLiveState } from "@raceiq/backend-core/telemetry/remote-live-pipeline";
+import type { MarkerLapJob } from "@raceiq/backend-core/live-strategy/input-marker-tracker";
+import type { MarkerReferenceLap } from "@raceiq/backend-core/live-strategy/input-markers";
 import type { RacingLineBuildJob } from "@raceiq/backend-core/racing-line/worker";
 import type { LiveTelemetryUpdate } from "@raceiq/backend-core/runtime/websocket-manager";
 import type { WriteLeaseRequest, WriteLeaseResponse } from "@raceiq/db/write-coordination";
@@ -65,6 +67,7 @@ export interface LiveHostCalls {
   finalizeSessionResult(sessionId: number, gameId: GameId): Promise<void>;
   /** The analysis worker pool belongs to the main thread. */
   buildRacingLine(job: RacingLineBuildJob): Promise<PersonalRacingLine>;
+  loadMarkerLap(job: MarkerLapJob): Promise<MarkerReferenceLap | null>;
 }
 
 export type CallRequest<Calls> = {

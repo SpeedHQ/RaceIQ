@@ -21,7 +21,8 @@ if (!nodeExecutable) {
   process.exit(2);
 }
 
-if (command === "test" && !commandArgs.includes("--list")) await pullSpecFixtures();
+// Smoke makes its own data, so it needs no recordings.
+if (command === "test" && !commandArgs.includes("--list") && Bun.env.PW_SERVER_SET !== "smoke") await pullSpecFixtures();
 
 const child = Bun.spawn([nodeExecutable, playwrightCli, ...playwrightArgs], {
   cwd: process.cwd(),

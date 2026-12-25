@@ -1,4 +1,4 @@
-import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { getLiveEngineerCalloutLanguage, loadSettings, subscribeSettingsSaved } from "@raceiq/runtime-config/settings";
 import { getSessionLaps } from "@raceiq/backend-core/db/lap-read-queries";
 import { getSessions } from "@raceiq/backend-core/db/session-queries";

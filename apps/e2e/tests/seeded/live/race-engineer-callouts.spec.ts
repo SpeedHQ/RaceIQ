@@ -46,8 +46,9 @@ const engineerLines = [...CHECKING_LINES, ...ANSWER];
 const isAnswer = ({ text }: Heard): boolean => engineerLines.includes(text);
 const callouts = (lines: readonly Heard[]): Heard[] => lines.filter((line) => !isAnswer(line));
 
-/** How a callout ends, because the wording before it varies with the session. */
-const subject = ({ text }: Heard): string => text.split(" ").slice(-3).join(" ");
+/** The wording of a callout varies with the session, but not what it is about. */
+const SUBJECTS = ["faster that lap", "one twenty flat", "closing"];
+const subject = ({ text }: Heard): string => SUBJECTS.find((about) => text.includes(about)) ?? text;
 
 test("S2 S13 a question changes no callout, never talks over one, and the page playing the radio can close at any time", async ({ browser }, info) => {
   test.setTimeout(180_000);

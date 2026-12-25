@@ -1,6 +1,6 @@
 import { OwnershipChoice } from "../import/OwnershipChoice";
-import { Button } from "../ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { IbtTelemetryWarning } from "./IbtTelemetryWarning";
 import { getLocale } from "@/paraglide/runtime";
 import { m } from "../../paraglide/messages";

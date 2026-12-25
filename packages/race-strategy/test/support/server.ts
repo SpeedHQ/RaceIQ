@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { StrategyRuntime } from "../e2e/runtime";
+import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 
 interface ApiRequestOptions {
   method?: string;
@@ -11,10 +11,10 @@ interface ApiRequestOptions {
 }
 
 /** Runs a real backend process with its own data directory and ports, and removes both afterwards. */
-export async function withStrategyServer(run: (runtime: StrategyRuntime) => Promise<void>): Promise<void> {
+export async function withStrategyServer(run: (runtime: IsolatedServer) => Promise<void>): Promise<void> {
   const dataDir = await mkdtemp(join(tmpdir(), "raceiq-test-data-strategy-"));
   try {
-    const runtime = await StrategyRuntime.startFromSource(dataDir);
+    const runtime = await IsolatedServer.startFromSource(dataDir);
     try {
       await run(runtime);
     } finally {

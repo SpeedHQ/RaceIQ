@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { RacePlanSchema, type RacePlan } from "@raceiq/race-strategy-core/contracts/race-plan";
-import { PitLaneEntrySchema, type PitLaneEntry, type PitStopRecord, type RacePlanExecution } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import { RacePlanSchema, type RacePlan } from "@raceiq/shared/racing/strategy/race-plan";
+import { PitLaneEntrySchema, type PitLaneEntry, type PitStopRecord, type RacePlanExecution } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import {
   boxSuggestionFor,
   createLapTaskQueue,

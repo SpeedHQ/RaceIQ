@@ -226,8 +226,8 @@ confirmed:
 Focused tests:
 
 ```sh
-bun test ./apps/client/test/report-error.test.ts
-bun test apps/backend/test/routes/diagnostics-routes.test.ts apps/backend/test/runtime/diagnostic-log-store.test.ts apps/backend/test/ai/diagnostic-logging.test.ts
+bun test ./apps/client/test/unit/report-error.test.ts
+bun test apps/backend/test/integration/routes/diagnostics-routes.test.ts apps/backend/test/integration/runtime/diagnostic-log-store.test.ts apps/backend/test/unit/ai/diagnostic-logging.test.ts
 ```
 
 ## Source map

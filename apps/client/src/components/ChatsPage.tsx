@@ -7,8 +7,8 @@ import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import { usePendingMetadataRefetchInterval } from "@/hooks/session-queries";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
-import { Button } from "./ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
+import { Button } from "@raceiq/client-ui/button";
 import { ProcessingStatus } from "./ProcessingStatus";
 
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";

@@ -1,12 +1,8 @@
 import { segmentDisplayNames, segmentGroupLabels } from "@raceiq/shared/racing/tracks/segment-label";
-import type { DrawTrackOptions, Point } from "@raceiq/tracks-catalogue/contracts";
+import type { DrawTrackOptions, PitLine, Point } from "@raceiq/shared/racing/tracks/track-info";
 import { SECTOR_COLOR_VARS, TRACK_CORNER_COLOR_VARS, TRACK_STRAIGHT_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 
-export interface PitLine {
-  kind: "pit-road" | "merge-line";
-  points: Point[];
-}
 export function isPitLine(value: unknown): value is PitLine {
   if (!value || typeof value !== "object" || !("kind" in value) || !("points" in value)) return false;
   if (value.kind !== "pit-road" && value.kind !== "merge-line") return false;

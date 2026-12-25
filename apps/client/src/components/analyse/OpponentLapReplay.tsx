@@ -11,7 +11,7 @@ import { useTrackOutline, useTrackSectors } from "@/hooks/track-queries";
 import { useGameId } from "@/stores/game";
 import { OpponentLapSelector } from "@/components/comparison/ComparisonSelectors";
 import { m } from "@/paraglide/messages";
-import { Button } from "@/components/ui/button";
+import { Button } from "@raceiq/client-ui/button";
 export function OpponentLapReplay({ anchor, opponentLapId, sourceRevision }: { anchor: LapMeta | undefined; opponentLapId: string; sourceRevision: string }) {
   const navigate = useNavigate();
   const gameId = useGameId();

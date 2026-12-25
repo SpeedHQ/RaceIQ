@@ -13,9 +13,11 @@
     "apps/backend/test/support/lmu-live-entry.ts",
     // Started by path from a compiled executable and from the live worker test.
     "apps/backend/src/live-worker/entry.ts",
+    // Tests start these as separate processes or workers.
+    "apps/backend/test/support/runtime/*.ts",
     "apps/backend/src/radio-worker/entry.ts",
-    "apps/backend/test/radio-worker/fixtures/{arrival-client,tone-pocket-tts}.ts",
-    "apps/backend/test/runtime/fixtures/live-worker-{client,replay-entry}.ts",
+    "apps/backend/test/support/radio-worker/{arrival-client,tone-pocket-tts}.ts",
+    "packages/live-engineer/test/support/fake-pocket-tts.ts",
     "apps/backend/test/support/convert-lmu-fixture.ts",
     // Run directly with `bun apps/backend/scripts/tmp-*.ts` while debugging live telemetry.
     "apps/backend/scripts/tmp-*.ts",
@@ -23,6 +25,8 @@
     "apps/backend/scripts/live-engineer/capture-moment.ts",
     // Run as `bun packages/tooling-build/src/build/<script>.ts` from package scripts.
     "packages/tooling-build/src/build/*.ts",
+    // run-suite.ts passes this to Bun as a test preload by path.
+    "packages/tooling/test/unit-guard.ts",
     // Compile-time assertions checked by tsc only; nothing imports or runs them.
     "**/*.type-test.ts"
   ],

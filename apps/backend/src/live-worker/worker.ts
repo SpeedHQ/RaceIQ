@@ -3,7 +3,7 @@ import { format } from "node:util";
 import { parentPort, workerData } from "node:worker_threads";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
-import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { closeDb } from "@raceiq/db";
 import { setActiveExperiment } from "@raceiq/db/active-experiment";
@@ -17,6 +17,7 @@ import { getCurrentDetectedGame } from "@raceiq/backend-core/games/packet-dispat
 import { getRunningGame, setMirroredRunningGame } from "@raceiq/backend-core/games/running-game";
 import { answerEngineerQuery, readEngineerBrief, readEngineerLapInfo } from "@raceiq/backend-core/live-strategy/engineer-queries";
 import { registerTrackSegmentsResolver } from "@raceiq/backend-core/live-strategy/segment-tracker";
+import { setMarkerLapRunner } from "@raceiq/backend-core/live-strategy/input-marker-tracker";
 import { setRacingLineBuildRunner } from "@raceiq/backend-core/racing-line/worker";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { awaitSessionCaptureClosed } from "@raceiq/backend-core/session-capture/direct-recorder";
@@ -106,6 +107,7 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
   setDashboardPublicationNotifier(() => send({ type: "dashboard-updated" }));
   registerDriverProfileLapNotifier((gameId) => send({ type: "driver-profile-lap", gameId }));
   setRacingLineBuildRunner((job) => host.call("buildRacingLine", job));
+  setMarkerLapRunner((job) => host.call("loadMarkerLap", job));
   const radio = new RadioProducer(handleLiveEngineerMessage);
   setRadioOutput(radio);
   registerTrackSegmentsResolver(async (gameId, trackIdentity) => (await resolveTrackSegments(trackIdentity, gameId)).segments);

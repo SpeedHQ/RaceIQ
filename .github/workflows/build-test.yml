@@ -54,7 +54,8 @@ jobs:
         env:
           MODE: ${{ (github.event_name == 'pull_request' || inputs.verification_mode == 'affected') && 'affected' || 'full' }}
           SCOPE: ${{ github.event_name == 'pull_request' && 'pr' || 'non-pr' }}
-          BASE: ${{ github.event.pull_request.base.sha || inputs.base_ref }}
+          # A push to main compares with the previous main commit, only to decide on the desktop jobs.
+          BASE: ${{ github.event.pull_request.base.sha || inputs.base_ref || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || inputs.head_ref }}
         run: bun packages/tooling/ci/affected-verification.ts --mode "$MODE" --scope "$SCOPE" --base "$BASE" --head "$HEAD"
 
@@ -215,9 +216,9 @@ jobs:
       - mars-retry-3
     env:
       BUN_TEST_WORKERS: "1"
-      # Only the integration matrix has legs; elsewhere both stay empty.
+      # Only the integration matrix has legs.
       RACEIQ_TEST_LEG: ${{ matrix.leg && format('{0}/3', matrix.leg) || '' }}
-      RACEIQ_TEST_REPORT_DIR: ${{ matrix.leg && 'test-reports' || '' }}
+      RACEIQ_TEST_REPORT_DIR: test-reports
       TURBO_SCM_BASE: ${{ github.event_name == 'push' && (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || 'origin/main') || fromJSON(needs.plan.outputs.verification).base }}
       TURBO_SCM_HEAD: ${{ fromJSON(needs.plan.outputs.verification).head }}
     steps:
@@ -308,7 +309,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [unit, tooling]
+        suite: [unit]
     runs-on: &suite-runner
       - mars-ubuntu-6vcpu-12gmem
       - mars-retry-3
@@ -349,6 +350,10 @@ jobs:
           path: ${{ runner.temp }}/raceiq-fixtures
           key: raceiq-fixtures-tests-${{ matrix.suite }}${{ matrix.leg }}-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
           restore-keys: raceiq-fixtures-tests-${{ matrix.suite }}${{ matrix.leg }}-${{ runner.os }}-
+      # Recording tests flush every file to disk, and a busy runner disk took up to 12 seconds per flush.
+      - name: Keep integration test files in memory
+        if: ${{ matrix.leg }}
+        run: bun packages/tooling/ci/memory-temp-dir.ts
       - name: Run ${{ matrix.suite }} tests
         run: |
           args=("test:$SUITE" --log-order=stream --concurrency=100%)
@@ -438,7 +443,7 @@ jobs:
           key: raceiq-fixtures-tests-recordings-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
           restore-keys: raceiq-fixtures-tests-recordings-${{ runner.os }}-
       - name: Run recording tests
-        run: bun packages/tooling/test/run-turbo.ts test:e2e:recordings --log-order=stream
+        run: bun packages/tooling/test/run-turbo.ts test:recording --log-order=stream
 
   changelog:
     timeout-minutes: 30
@@ -494,6 +499,21 @@ jobs:
         with:
           command: audit
           comment: true
+  # Fast proof that the compiled app starts and its main journeys work. Feature E2E does not wait for it
+  # until it has passed 30 runs in a row.
+  smoke:
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && fromJSON(needs.plan.outputs.verification).expected.smoke }}
+    needs: [plan, build]
+    uses: ./.github/workflows/playwright.yml
+    with:
+      projects: --project=smoke
+      server-set: smoke
+      artifact-name: playwright-smoke
+      diagnostic-artifact-name: server-diagnostics-smoke
+      target-ref: ${{ fromJSON(needs.plan.outputs.verification).head }}
+      dist-artifact-prefix: raceiq-dist
+      dist-platforms: ${{ needs.build.outputs.linux }}
+
   # A failed seed does not stop this job: rows that need no seed still run, and CI result names the seed.
   # Each E2E row downloads the dist built for its own runner OS and architecture. A row on a
   # platform the build job did not cover builds locally.
@@ -528,7 +548,7 @@ jobs:
   ci-result:
     name: CI result
     if: ${{ always() }}
-    needs: [plan, build, macos-desktop, windows-desktop, test, test-fast, test-integration, test-recordings, seed-database, changelog, fallow, playwright-e2e, visual-regression]
+    needs: [plan, build, macos-desktop, windows-desktop, test, test-fast, test-integration, test-recordings, seed-database, changelog, fallow, smoke, playwright-e2e, visual-regression]
     runs-on: ubuntu-slim
     timeout-minutes: 5
     outputs:

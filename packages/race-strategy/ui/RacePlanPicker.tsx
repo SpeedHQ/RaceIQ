@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { getGame } from "@raceiq/shared/games/registry";
-import type { RacePlanSummary } from "@raceiq/race-strategy-core/contracts/race-plan";
+import type { RacePlanSummary } from "@raceiq/shared/racing/strategy/race-plan";
 import { useRaceStrategyHost } from "./host";
 import { useActiveRacePlans, useRacePlanSummaries, useSetActiveRacePlan } from "./race-plans";
 import { liveMessages } from "./live-messages";

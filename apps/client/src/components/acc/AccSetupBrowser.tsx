@@ -5,7 +5,7 @@ import { SetupBrowser, type SourceTab, type TuneRow } from "@raceiq/setups/ui";
 import { client } from "@/lib/rpc";
 import { m } from "@/paraglide/messages";
 import { useUiStore } from "@/stores/ui";
-import { Button } from "../ui/button";
+import { Button } from "@raceiq/client-ui/button";
 
 interface AccSetup {
   name: string;

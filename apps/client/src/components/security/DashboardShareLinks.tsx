@@ -2,8 +2,8 @@ import { useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Copy } from "lucide-react";
 import { m } from "@/paraglide/messages";
-import { Button } from "@/components/ui/button";
-import { FieldSet, FieldLegend, FieldDescription } from "@/components/ui/field";
+import { Button } from "@raceiq/client-ui/button";
+import { FieldSet, FieldLegend, FieldDescription } from "@raceiq/client-ui/field";
 import type { AuthStatus } from "@/lib/dashboard-auth";
 import { dashboardShareTargets } from "./dashboard-share";
 

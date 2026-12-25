@@ -4,10 +4,10 @@ import type { SessionAnalyseHost, SessionCarImage } from "@raceiq/session-analys
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { LineSpreadTrace } from "@raceiq/analysis-core/racing/laps/consistency-types";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { SearchSelect } from "@/components/ui/SearchSelect";
+import { Button } from "@raceiq/client-ui/button";
+import { Badge } from "@raceiq/client-ui/badge";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { LapAnalyse } from "@/components/analyse/LapAnalyse";
 import { TireGrid } from "@/components/telemetry/TireGrid";
 import { CORNERS, CoachingTrackMap, CoachingTraceChart, CornerBars, IssuePill, METRICS, SectorDetailView, SectorMap, TrackFocusView, bandColor, buildSectorRanges, metricDisplayValue, sectorIndexForTelemetryIndex, tuneMetricValue, tuneMetricsFor } from "@raceiq/setups/ui";

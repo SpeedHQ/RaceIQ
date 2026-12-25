@@ -1,5 +1,5 @@
 import { sortIRacingCars } from "@raceiq/frontend-pure/iracing-car-sort";
-import { teams } from "@raceiq/cars-catalogue/ui";
+import { f1Teams } from "@raceiq/frontend-pure/f1-teams";
 import type { AccCatalogueCar, AcEvoCatalogueCar, Car, CarsCatalogueHost, F1CatalogueCar, IRacingCatalogueCar, LMUCatalogueCar } from "@raceiq/cars-catalogue/contracts";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { m } from "@/paraglide/messages";
@@ -173,7 +173,7 @@ function lmuCar(car: LMUCatalogueCar): LogbookCar {
 }
 
 function f1Car({ id, name }: F1CatalogueCar): LogbookCar {
-  const team = teams.find((candidate) => String(candidate.id) === id);
+  const team = f1Teams.find((candidate) => String(candidate.id) === id);
   return {
     id,
     name,

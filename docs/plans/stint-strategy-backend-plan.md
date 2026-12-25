@@ -81,7 +81,7 @@ B1–B9 are implemented. Migration v82 preserves existing sessions/laps without 
 | Authentication | All four strategy operations returned 401 without a session after protection was enabled in an isolated runtime. | [Auth smoke](../../playwright/test-results/strategy-auth.json) |
 | Raw-independent history | Removed the prior source's physical capture, restarted, and retained its fuel baseline and evidence through the production API. | [Raw-removal smoke](../../playwright/test-results/strategy-no-raw-baseline.json) |
 | Abrupt crash | SIGKILL retained two committed laps and immutable history, excluded the partial tail, marked the active stint interrupted, and did not invent a session. | [Crash smoke](../../playwright/test-results/strategy-crash-recovery.json) |
-| Release notes | Changelog validation passed 11 tests. | `bun test packages/tooling-release/test/changelog.test.ts --timeout 60000` |
+| Release notes | Changelog validation passed 11 tests. | `bun test packages/tooling-release/test/unit/changelog.test.ts --timeout 60000` |
 
 The corrected integration rerun was:
 
@@ -94,7 +94,7 @@ bunx playwright test --config=stint-strategy.config.ts stint-strategy.spec.ts --
 The full focused regression command was:
 
 ```sh
-bun test apps/backend/test/live-strategy/stint-strategy.test.ts apps/backend/test/live-strategy/pit-tracker.test.ts apps/backend/test/live-strategy/pit-cycle.test.ts apps/backend/test/session-capture/source-loader-stream.test.ts apps/backend/test/session-capture/kunos-sparse-recorder.test.ts apps/backend/test/lap-analysis/lap-detector-ac.test.ts apps/backend/test/telemetry/pipeline-live-issues.test.ts --timeout 60000
+bun test apps/backend/test/live-strategy/stint-strategy.test.ts apps/backend/test/live-strategy/pit-tracker.test.ts apps/backend/test/live-strategy/pit-cycle.test.ts apps/backend/test/session-capture/source-loader-stream.test.ts apps/backend/test/integration/session-capture/kunos-sparse-recorder.test.ts apps/backend/test/unit/lap-analysis/lap-detector-ac.test.ts apps/backend/test/unit/telemetry/pipeline-live-issues.test.ts --timeout 60000
 ```
 
 All fault injection and process termination used runner-owned disposable data/processes. No production test endpoints, dynamic imports, checkpoint files, or commits were added.

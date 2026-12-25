@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@raceiq/client-ui/button";
 import { m } from "@/paraglide/messages";
 import { RawTelemetry } from "../../components/RawTelemetry";
 import { gameIdForRoutePrefix } from "../../lib/game-routes";

@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { useGameStore } from "../stores/game";
 import { useTelemetryStore, telemetryStore } from "../stores/telemetry";
 import { useUiStore } from "../stores/ui";
-import { Switch } from "./ui/switch";
+import { Switch } from "@raceiq/client-ui/switch";
 
 export type DevStateContentProps = {
   server: unknown | null;

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useCarsCatalogueHost } from "@raceiq/cars-catalogue/ui";
-import type { Point, TrackInfo, TrackSegment } from "@raceiq/tracks-catalogue/contracts";
+import type { Point, TrackInfo, TrackSegment } from "@raceiq/shared/racing/tracks/track-info";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LogbookResponse, LogbookVisit } from "@raceiq/shared/racing/laps/logbook";
 import { useResolveNames, useTracks } from "@/hooks/catalog-queries";

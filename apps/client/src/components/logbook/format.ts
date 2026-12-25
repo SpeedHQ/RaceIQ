@@ -1,4 +1,4 @@
-import type { TrackInfo } from "@raceiq/tracks-catalogue/contracts";
+import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
 import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
 import { daysAgo } from "./derive";

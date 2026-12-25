@@ -12,6 +12,8 @@
   "scripts": {
     "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.ui.json && bun check --project tsconfig.server.json",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/settings",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/settings",
     "test:boundaries": "bun ../tooling/test/check-feature-boundaries.ts settings",
     "e2e:impact": "bun ../tooling/test/check-feature-boundaries.ts settings",
     "test:e2e": "cd ../../apps/e2e && E2E_SERVER_MODE=compiled PW_SERVER_SET=seeded PW_SEEDED_E2E_PORT=3170 PW_SEEDED_E2E_CLIENT_PORT=4170 PW_SEEDED_E2E_UDP_PORT=15370 PW_SEEDED_E2E_DATA_DIR=./test-results/test-data-settings bun ../../packages/tooling/test/seeded-database.ts bun ../../packages/tooling/playwright-ci.ts test --config=playwright.config.ts --project=settings --output=test-results/settings"
@@ -28,7 +30,6 @@
     "@raceiq/shared": "workspace:*",
     "@raceiq/backend-core": "workspace:*",
     "@raceiq/frontend-pure": "workspace:*",
-    "@raceiq/lap-replay-contracts": "workspace:*",
     "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",

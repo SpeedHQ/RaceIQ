@@ -1,6 +1,6 @@
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import type { DashboardRecentSession, DashboardSessionLap } from "@raceiq/shared/racing/sessions/dashboard";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Skeleton } from "@raceiq/client-ui/skeleton";
 import { useTrackOutline } from "@/hooks/track-queries";
 import { m } from "@/paraglide/messages";
 import { formatBestLap, formatDay, formatLaps, formatTimeOfDay, inSentence, NO_VALUE, sessionResultLabel } from "./dashboard-format";

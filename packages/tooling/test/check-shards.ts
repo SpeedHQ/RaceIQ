@@ -1,93 +1,87 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { listTestFiles } from "./list-test-files";
-import { discoverTestOwners, ownerTestRoot, readSuiteFiles, SUITES, type Suite } from "./owners";
-
-interface Assignment {
-  location: string;
-  suite: Suite;
-  owner: string;
-}
+import { discoverTestOwners, hasSuite, ownerTestRoot, readSuiteFiles, SUITES, testFilesUnder, type Suite } from "./owners";
 
 export interface ShardCoverage {
   suiteCounts: Record<Suite, number>;
   testCount: number;
 }
 
-function ordinaryTests(root: string, directory: string): string[] {
-  const files = new Set<string>();
-  if (!existsSync(resolve(root, directory))) return [];
-  for (const pattern of ["**/*.test.ts", "**/*.test.tsx"]) {
-    for (const file of new Bun.Glob(pattern).scanSync({ cwd: resolve(root, directory), onlyFiles: true })) {
-      const normalized = file.replaceAll("\\", "/");
-      if (normalized.split("/").some((part) => part === "fixtures" || part === "artifacts" || part === "node_modules")) continue;
-      files.add(`${directory}/${normalized}`);
-    }
-  }
-  return [...files].sort();
-}
-
 export function checkTestShards(root = resolve(import.meta.dir, "../../..")): ShardCoverage {
-  const assignments = new Map<string, Assignment>();
-  const errors: string[] = [];
   const suiteCounts = Object.fromEntries(SUITES.map((suite) => [suite, 0])) as Record<Suite, number>;
-  const owners = discoverTestOwners(root);
-  const ownerTests = new Set<string>();
-
-  for (const owner of owners) {
+  const errors: string[] = [];
+  const assigned = new Set<string>();
+  const ownerTests = new Map<string, string>();
+  for (const owner of discoverTestOwners(root)) {
     const testRoot = ownerTestRoot(owner);
-    const discovered = ordinaryTests(root, testRoot);
-    for (const file of discovered) ownerTests.add(file);
+    // Owners are sorted by path, so a nested test package claims its files from the package around it.
+    for (const file of testFilesUnder(root, testRoot)) ownerTests.set(file, testRoot);
     for (const suite of SUITES) {
-      const manifestRelativePath = `${testRoot}/${suite}-files.txt`;
-      try {
-        const files = readSuiteFiles(root, owner, suite);
-        for (const file of files) {
-          const previous = assignments.get(file);
-          const location = `${manifestRelativePath}`;
-          if (previous) {
-            errors.push(`${file}: listed more than once (${previous.location}, ${location})`);
-            continue;
-          }
-          assignments.set(file, { location, suite, owner: owner.name });
-          suiteCounts[suite] += 1;
-        }
-      } catch (error) {
-        if (!existsSync(resolve(root, manifestRelativePath))) continue;
-        errors.push(error instanceof Error ? error.message : String(error));
-      }
+      const files = readSuiteFiles(root, owner, suite);
+      suiteCounts[suite] += files.length;
+      for (const file of files) assigned.add(file);
     }
   }
-
-  const discovered = [...ownerTests].sort();
-  for (const file of discovered) if (!assignments.has(file)) errors.push(`${file}: not assigned to a test suite`);
-  for (const [file, assignment] of assignments) {
-    if (!ownerTests.has(file)) errors.push(`${assignment.location}: listed path is not an ordinary test file: ${file}`);
+  for (const [file, testRoot] of [...ownerTests].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    if (!assigned.has(file)) errors.push(`${file}: not in a tier folder; move it into ${SUITES.map((suite) => `${testRoot}/${suite}/`).join(", ")}`);
   }
-  for (const file of ordinaryTests(root, "test")) {
+  for (const file of testFilesUnder(root, "test")) {
     if (!ownerTests.has(file)) errors.push(`${file}: ordinary test is outside an owner test root`);
   }
-
   if (errors.length > 0) {
     throw new Error(`Test shard coverage failed:\n${errors.map((error) => `- ${error}`).join("\n")}`);
   }
-  return { suiteCounts, testCount: discovered.length };
+  return { suiteCounts, testCount: ownerTests.size };
 }
 
-/** Test files outside every owner's test root, which no suite manifest can list. */
+const DATABASE_DRIVER = /\bfrom\s+["'](bun:sqlite|libsql|@libsql\/client[^"']*|@duckdb\/node-api)["']/;
+
+/** Unit rules that the source shows, so they fail before any test runs. */
+export function unitRuleErrors(root: string): string[] {
+  return discoverTestOwners(root).flatMap((owner) => readSuiteFiles(root, owner, "unit").flatMap((file) => {
+    const source = readFileSync(resolve(root, file), "utf8").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
+    const errors: string[] = [];
+    if (/\bmock\.module\(/.test(source)) errors.push(`${file}: mock.module changes the module for later test files too; inject the dependency or use spyOn`);
+    const driver = source.split("\n").find((line) => !/^\s*import\s+type\b/.test(line) && DATABASE_DRIVER.test(line));
+    if (driver) errors.push(`${file}: imports a database driver; move it to test/integration`);
+    return errors;
+  }));
+}
+
+/** Test files outside every owner's test root, which no suite can run. */
 export function unownedTests(root: string, files: string[]): string[] {
   const testRoots = discoverTestOwners(root).map(ownerTestRoot);
   return files.filter((file) => /\.test\.tsx?$/.test(file) && !testRoots.some((testRoot) => file.startsWith(`${testRoot}/`)));
 }
 
+/** CI runs a suite through the package's `test:<suite>` script, so tests without it never run there. */
+export function missingSuiteScripts(root: string): string[] {
+  return discoverTestOwners(root).flatMap((owner) => {
+    const { scripts = {} } = JSON.parse(readFileSync(resolve(root, owner.root, "package.json"), "utf8")) as { scripts?: Record<string, string> };
+    return SUITES.filter((suite) => !scripts[`test:${suite}`] && hasSuite(root, owner, suite))
+      .map((suite) => `${owner.name}: has ${suite} tests but no "test:${suite}" script in ${owner.root}/package.json`);
+  });
+}
+
+/** Fails when a suite would silently leave out a test file. */
+export function assertEveryTestHasSuite(root: string): ShardCoverage {
+  const coverage = checkTestShards(root);
+  const unowned = unownedTests(root, listTestFiles(root).filter((file) => existsSync(resolve(root, file))));
+  if (unowned.length > 0) {
+    throw new Error(`Tests that no suite runs:\n${unowned.map((file) => `- ${file}: move it into a workspace's test/unit, test/integration or test/recording`).join("\n")}`);
+  }
+  return coverage;
+}
+
 if (import.meta.main) {
   try {
-    const coverage = checkTestShards();
     const root = resolve(import.meta.dir, "../../..");
-    const unowned = unownedTests(root, listTestFiles(root).filter((file) => existsSync(resolve(root, file))));
-    if (unowned.length > 0) {
-      throw new Error(`Tests that no suite runs:\n${unowned.map((file) => `- ${file}: move it into a workspace's test directory and list it in a suite manifest`).join("\n")}`);
-    }
+    const coverage = assertEveryTestHasSuite(root);
+    const unitErrors = unitRuleErrors(root);
+    if (unitErrors.length > 0) throw new Error(`Unit tests that break the unit rules:\n${unitErrors.map((line) => `- ${line}`).join("\n")}`);
+    const unscripted = missingSuiteScripts(root);
+    if (unscripted.length > 0) throw new Error(`Tests that CI never runs:\n${unscripted.map((line) => `- ${line}`).join("\n")}`);
     console.log(
       `All ${coverage.testCount} ordinary tests are assigned exactly once ` +
         `(${SUITES.map((suite) => `${coverage.suiteCounts[suite]} ${suite}`).join(", ")}).`,

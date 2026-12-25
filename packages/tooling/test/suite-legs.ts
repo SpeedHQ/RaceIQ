@@ -52,11 +52,20 @@ export function assignLegs(files: string[], timings: IntegrationTimings, count: 
   return { legs: legs.map((leg) => leg.files), untimed };
 }
 
+function integrationFiles(root: string): string[] {
+  return discoverTestOwners(root).flatMap((owner) => readSuiteFiles(root, owner, "integration"));
+}
+
+/** The split depends on which files exist in every package, so a saved result of a leg is valid only for this list. */
+export function integrationFilesDigest(root: string): string {
+  return new Bun.CryptoHasher("sha256").update(integrationFiles(root).sort().join("\n")).digest("hex");
+}
+
 /** The integration files of leg `2/3` across all packages, so that every job computes the same split. */
 export function integrationLeg(root: string, leg: string): { files: Set<string>; untimed: Set<string> } {
   const [, index, count] = /^([1-9]\d*)\/([1-9]\d*)$/.exec(leg) ?? [];
   if (!index || Number(index) > Number(count)) throw new Error(`RACEIQ_TEST_LEG must look like 2/3, got ${leg}`);
-  const files = discoverTestOwners(root).flatMap((owner) => readSuiteFiles(root, owner, "integration"));
+  const files = integrationFiles(root);
   const timings = JSON.parse(readFileSync(resolve(root, "packages/tooling/test/integration-timings.json"), "utf8")) as IntegrationTimings;
   const { legs, untimed } = assignLegs(files, timings, Number(count));
   return { files: new Set(legs[Number(index) - 1]), untimed: new Set(untimed) };
