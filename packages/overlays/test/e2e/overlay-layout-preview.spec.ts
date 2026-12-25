@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { runtime } from "@raceiq/e2e-support/config/runtime";
 
-import { HOST_STOPPED, canvasUrl, getDisplayedLayout, layoutOf, overlaySettings, placement, type StoredLayout, type StoredPlacement } from "./support/overlay-settings";
+import { DISPLAYED_GAME, HOST_STOPPED, canvasUrl, getDisplayedLayout, layoutOf, overlaySettings, placement, type StoredLayout, type StoredPlacement } from "./support/overlay-settings";
 
 /**
  * Overlay layout preview (dashboard) and on-screen canvas multi-select.
@@ -190,6 +190,9 @@ test.describe("overlay layout preview", () => {
     const running = await openEditor(page, "running");
     await expect(running.editor.getByRole("button", { name: "Edit on screen", exact: true })).toBeEnabled();
     await expect(running.editor.getByText("Start overlays to edit them on screen.")).toHaveCount(0);
+    const editing = page.waitForRequest((request) => request.url().endsWith("/api/overlays/host/editing"));
+    await running.editor.getByRole("button", { name: "Edit on screen", exact: true }).click();
+    expect((await editing).postDataJSON()).toEqual({ editing: true, gameId: DISPLAYED_GAME });
   });
 });
 

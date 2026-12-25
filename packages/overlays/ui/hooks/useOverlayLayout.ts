@@ -93,7 +93,8 @@ export function useOverlayLayoutDraft(shown: OverlayLayoutDocument | null, onSto
     activate.reset();
   }
   function edit(change: (current: OverlayLayoutV1) => OverlayLayoutV1) {
-    if (!document) return;
+    // Resetting a save in flight would drop its result and leave the draft on the starter it copied.
+    if (!document || save.isPending) return;
     setDraft({ ...document, layout: change(layout), base: draft?.base ?? stored });
     resetResults();
   }

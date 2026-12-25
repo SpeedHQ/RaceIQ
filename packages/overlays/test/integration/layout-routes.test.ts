@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { setMirroredRunningGame } from "@raceiq/backend-core/games/running-game";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
@@ -224,6 +224,22 @@ describe("carry-over of the single layout", () => {
     expect(await presets(GAME_A)).toHaveLength(1);
   });
 
+  test("AL4: a carry-over that cannot be written still answers, and is saved by a later read", async () => {
+    store({ overlayLayout: layout() });
+    const blockedWrite = `${SETTINGS_PATH}.tmp`;
+    const logged = spyOn(console, "error").mockImplementation(() => {});
+    mkdirSync(blockedWrite);
+    try {
+      expect((await active(GAME_A)).selection).toBe(carriedOverLayoutId(GAME_A));
+      expect(disk().overlayActiveLayouts).toBeNull();
+    } finally {
+      rmdirSync(blockedWrite);
+      logged.mockRestore();
+    }
+    await active(GAME_A);
+    expect(disk().overlayActiveLayouts).toMatchObject({ [GAME_A]: carriedOverLayoutId(GAME_A) });
+  });
+
   test("AL4: without a layout nothing is created and it does not run later", async () => {
     await active(GAME_A);
     expect(disk()).toMatchObject({ overlayActiveLayouts: {}, overlayPresets: null });
@@ -290,6 +306,6 @@ test("PUT /api/settings cannot change overlay layouts, selections, the last game
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ overlayLayout: layout(), overlayActiveLayouts: null, overlayLastGameId: GAME_B, overlayHostRunning: true }),
   });
-  expect(response.status).toBeLessThan(500);
+  expect(response.status).toBe(200);
   for (const key of ["overlayLayout", "overlayActiveLayouts", "overlayLastGameId", "overlayHostRunning"]) expect(disk()[key]).toEqual(stored[key]);
 });

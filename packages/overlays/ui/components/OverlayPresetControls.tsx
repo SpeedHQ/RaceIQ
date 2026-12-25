@@ -144,6 +144,10 @@ export function OverlayPresetControls({ page, gameId, draft }: { page: OverlayPa
     const id = crypto.randomUUID();
     saveCopy.mutate({ id, name: name.trim(), layout: draft.layout }, { onSuccess: () => discardAndShow(gameId, id) });
   }
+  /** Stops the page from following the running game, so a dialog keeps acting on the layout it was opened for. */
+  function holdShown() {
+    if (document) page.pick(document.gameId, document.selection);
+  }
   function deleteShown() {
     setConfirmDelete(false);
     if (document) remove.mutate(document.selection, { onSuccess: () => discardAndShow(gameId, null) });
@@ -155,8 +159,8 @@ export function OverlayPresetControls({ page, gameId, draft }: { page: OverlayPa
       onGameChange={(next) => requestShow(next, null)} onLayoutChange={(next) => requestShow(gameId, next)} />
     <div className="flex flex-wrap items-center gap-2">
       {document && !document.active && <Button type="button" size="sm" variant="app-primary" disabled={busy} onClick={draft.use}>{m.overlays_presets_use_for({ game: gameName })}</Button>}
-      <Button type="button" size="sm" variant="app-outline" disabled={busy || naming || !document} onClick={() => setNaming(true)}>{m.overlays_presets_save_as()}</Button>
-      {deletable && <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => { remove.reset(); setConfirmDelete(true); }}>{m.overlays_presets_delete()}</Button>}
+      <Button type="button" size="sm" variant="app-outline" disabled={busy || naming || !document} onClick={() => { holdShown(); setNaming(true); }}>{m.overlays_presets_save_as()}</Button>
+      {deletable && <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => { holdShown(); remove.reset(); setConfirmDelete(true); }}>{m.overlays_presets_delete()}</Button>}
     </div>
     {naming && <SaveAsForm name={name} busy={busy} saving={saveCopy.isPending} onSubmit={saveAs}
       onNameChange={(next) => { setName(next); saveCopy.reset(); }} onCancel={closeNaming} />}

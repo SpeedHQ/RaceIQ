@@ -228,6 +228,33 @@ test.describe("active overlay layout while games run", () => {
     }
   });
 
+  test("deleting a layout deletes the one the dialog opened for after another game starts", async ({ browser }, testInfo) => {
+    const layout = layoutOf([placement("delta", 100, 100)]);
+    const live = await LiveGameRuntime.start(testInfo.outputPath("test-data-overlay-delete"), {
+      overlayPresets: [storedPreset("layout-a", GAME_A, "Same name", layout), storedPreset("layout-b", GAME_B, "Same name", layout)],
+      overlayActiveLayouts: { [GAME_A]: "layout-a", [GAME_B]: "layout-b" },
+    });
+    const context = await browser.newContext({ baseURL: live.baseURL });
+    try {
+      const page = await context.newPage();
+      await live.setRunningGame(GAME_A);
+      const gameOverlay = await openGameOverlay(page);
+      await expect(gameOverlay.shownLayout).toHaveText("Same name · Active");
+      await page.getByRole("button", { name: "Delete", exact: true }).click();
+      const refreshed = page.waitForResponse(async (response) => response.url().endsWith("/api/overlays/displayed-layout")
+        && ((await response.json()) as { gameId: string }).gameId === GAME_B);
+      await live.setRunningGame(GAME_B);
+      await refreshed;
+      await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+      await expect(gameOverlay.gameSelect).toHaveValue(GAME_A);
+      await expect(gameOverlay.shownLayout).toHaveText("Race starter · Active");
+      expect((await getActiveLayout(context.request, GAME_B)).selection).toBe("layout-b");
+    } finally {
+      await context.close();
+      await live.stop();
+    }
+  });
+
   test("E6 edits begun on screen for one game are saved to it after another game starts", async ({ browser }, testInfo) => {
     const layoutA = layoutOf([placement("delta", 100, 700)]);
     const layoutB = layoutOf([placement("fuel", 100, 700)]);

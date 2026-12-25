@@ -357,6 +357,7 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
         captureSnapshots.clear();
         telemetryStore.actions.setConnected(true);
 
+        queryClient.invalidateQueries({ queryKey: ["overlays"] });
         queryClient.invalidateQueries({ queryKey: ["strategy-stints"] });
         queryClient.invalidateQueries({ queryKey: ["strategy-estimates"] });
         queryClient.invalidateQueries({ queryKey: ["strategy-baseline"] });

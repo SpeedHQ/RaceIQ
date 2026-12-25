@@ -38,6 +38,11 @@ export function loadOverlaySettings(): AppSettings {
   // Saving after a failed load would replace the driver's settings file with defaults.
   if (settings.overlayActiveLayouts !== null || didSettingsLoadFail()) return settings;
   const carriedOver = carryOver(settings);
-  saveSettings(carriedOver);
+  try {
+    saveSettings(carriedOver);
+  } catch (error) {
+    // Carried-over ids are fixed per game, so the next read can safely try again.
+    console.error("[Overlays] Could not save the carried-over layout:", error);
+  }
   return carriedOver;
 }
