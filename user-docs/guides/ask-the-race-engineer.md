@@ -10,8 +10,8 @@ Ask about your race while you drive and hear a short answer on the radio. Callou
 
 ## Choose a fast model
 
-1. Open **Settings** → **Race Engineer** → **Questions**, or open **Settings** → **AI**.
-2. Under **Answers** (**Race Engineer** on the AI page), choose a provider and model, or keep **Use AI Chat settings**.
+1. Open **Settings** → **Race Engineer** → **Questions**, or open **Settings** → **AI Analysis**.
+2. Under **Answers** (**Race Engineer** on the AI Analysis page), choose a provider and model, or keep **Use AI Chat settings**.
 
 Fast models answer sooner while you drive. RaceIQ tells you if recent answers were slow.
 
