@@ -834,6 +834,7 @@ packages/race-strategy/test/integration/durable-strategy-review.test.ts,integrat
 packages/race-strategy/test/integration/event-pipeline-store.test.ts,integration,integration,core,@raceiq/race-strategy,,Stores and lists durable events in the real database,,,
 packages/race-strategy/test/integration/evidence-queries-review.test.ts,integration,integration,core,@raceiq/race-strategy,,Reads evidence and recalculates it with real database rows,,,
 packages/race-strategy/test/integration/generation-evidence.test.ts,integration,integration,core,@raceiq/race-strategy,,Seeds stints and calls the evidence API of a real server,,,
+packages/race-strategy/test/integration/interrupted-recording.test.ts,integration,integration,core,@raceiq/race-strategy,,Crashes a real server with an unfinished recording and restarts it,,,
 packages/race-strategy/test/integration/lap-conditions-migration.test.ts,integration,integration,core,@raceiq/race-strategy,,Runs the lap conditions migration on temporary database files,,,
 packages/race-strategy/test/integration/lap-conditions.test.ts,integration,integration,core,@raceiq/race-strategy,,Stores lap conditions and backfills them from saved captures,,,
 packages/race-strategy/test/integration/pace-evidence-routes.test.ts,integration,integration,core,@raceiq/race-strategy,,Reads pace evidence through routes from the real database,,,

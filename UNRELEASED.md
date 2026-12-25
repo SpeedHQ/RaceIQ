@@ -22,6 +22,7 @@
 
 ### Fixes
 
+- Laps saved just before RaceIQ is closed by a crash are no longer deleted at the next start.
 - Le Mans Ultimate: opponent laps no longer become permanently unavailable when their page is open while RaceIQ finishes preparing them on Windows.
 - Live telemetry no longer freezes for up to a second at the start of a session on a track and car you already have laps for.
 - RaceIQ no longer freezes for seconds while it works out line spread, setup evidence or corner coaching, and asking for the same result again is almost instant.
