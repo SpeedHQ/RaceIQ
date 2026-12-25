@@ -1,5 +1,6 @@
 import { chromium } from "@playwright/test"; import { spawn } from "node:child_process"; import { once } from "node:events";
 import { mkdirSync } from "node:fs"; import { resolve } from "node:path";
+import { stage } from "./stage.mjs";
 export const REPO = resolve(import.meta.dirname, "../../../.."), WORK = process.env.PROMO_WORK ?? `${REPO}/tmp/promo/work`;
 for (const d of ["clips80", "scout", "pv"]) mkdirSync(`${WORK}/${d}`, { recursive: true });
 process.chdir(WORK);
@@ -50,6 +51,7 @@ const camApply = `;globalThis.__camApply = (rt, side) => {
   rt.__camSaved = [rt.camera.position.clone(), rt.camera.fov];
   rt.camera.position.set(...pos); const far = Math.hypot(...pos.map((v, j) => v - aim[j])), lens = k => k.hold ? Math.max(3, Math.min(75, 2 * Math.atan(k.hold / 2 / far) * 180 / Math.PI)) : k.fov ?? 45; rt.camera.fov = curve(K.map(lens)); rt.camera.updateProjectionMatrix(); rt.camera.up.copy((K[0].fp === "b") ? up : up.clone().set(0, 1, 0)); rt.camera.lookAt(...aim); rt.camera.up.set(0, 1, 0); rt.camera.rotateZ(curve(K.map(k => k.roll ?? 0)) * Math.PI / 180);
   rt.camera.updateMatrixWorld(); rt.dirty = true;
+  if (C.fx) globalThis.__stage(rt, C);
   if (K.some(k => k.scenery !== undefined)) {
     // Building outlines are the fainter of the two line materials; track and kerb edges stay.
     const left = curve(K.map(k => k.scenery ?? 1));
@@ -76,7 +78,7 @@ const camApply = `;globalThis.__camApply = (rt, side) => {
 export const camPatch = text => {
   const restore = /const nativeEvo = this\.evoScene\?\.roadVisible === true;/, lift = /(INPUT_LIFT_PER_CAMERA_METRE \* )this\.sphericalScratch\.radius/, before = /this\.camera\.updateMatrixWorld\(\);(\s*)if \(this\.dirty\)/;
   if (!restore.test(text) || !before.test(text) || !lift.test(text)) throw new Error("scene code changed: camera patch no longer fits");
-  return camApply + text.replace(restore, m => `if (this.__camSaved) { this.camera.position.copy(this.__camSaved[0]); this.camera.fov = this.__camSaved[1]; this.camera.updateProjectionMatrix(); this.__camSaved = null; } ${m}`)
+  return stage + camApply + text.replace(restore, m => `if (this.__camSaved) { this.camera.position.copy(this.__camSaved[0]); this.camera.fov = this.__camSaved[1]; this.camera.updateProjectionMatrix(); this.__camSaved = null; } ${m}`)
     .replace(lift, "$1(self.__cam && this.__reach || this.sphericalScratch.radius)")
     .replace(before, (_, gap) => `this.camera.updateMatrixWorld();${gap}if (self.__cam && headingPose) globalThis.__camApply(this, headingPose);${gap}if (this.dirty)`);
 };
