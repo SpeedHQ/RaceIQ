@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { DashboardInterface, DashboardNetwork } from "@raceiq/backend-core/runtime/dashboard-auth";
 
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { assertHealthySeededRoute } from "@raceiq/e2e-support/support/route-health";
 
 test.describe.configure({ mode: "serial" });
 
@@ -82,31 +83,30 @@ test("dashboard catalogue links select each combination and survive reload", asy
   const browserErrors = collectBrowserErrors(page);
   await page.goto("/overlays/dashboards", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { name: "Dashboards" })).toBeVisible();
+  await assertHealthySeededRoute(page);
   await expect(page.getByRole("link", { name: "Race HUD" })).toHaveAttribute("href", "/overlays/combo-1");
   await expect(page.getByRole("link", { name: /Lap Times & Pace/ })).toHaveAttribute("href", "/overlays/combo-2");
 
   await page.getByRole("link", { name: "Race HUD" }).click();
   await expect(page).toHaveURL(/\/overlays\/combo-1$/);
-  await expect(page.getByRole("heading", { name: /"?Dashboards"?/ }))
-    .not.toBeVisible({ timeout: 1_000 })
-    .catch(() => void 0);
+  await expect(page.getByRole("heading", { name: "Dashboards" })).toHaveCount(0);
   await expect(page.getByText(/KM\/H|MPH/)).toBeVisible({ timeout: 20_000 });
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page).toHaveURL(/\/overlays\/combo-1$/);
   await expect(page.getByText("Waiting for lap data…", { exact: true })).toBeVisible();
   await expect(page.getByText("Waiting for tire data…", { exact: true })).toBeVisible();
+  await assertHealthySeededRoute(page);
 
   await page.goto("/overlays/dashboards");
   await page.getByRole("link", { name: /Lap Times & Pace/ }).click();
   await expect(page).toHaveURL(/\/overlays\/combo-2$/);
-  await expect(page.getByRole("heading", { name: /"?Dashboards"?/ }))
-    .not.toBeVisible({ timeout: 1_000 })
-    .catch(() => void 0);
+  await expect(page.getByRole("heading", { name: "Dashboards" })).toHaveCount(0);
   await expect(page.getByText("Complete a lap to see lap times", { exact: true })).toBeVisible();
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page).toHaveURL(/\/overlays\/combo-2$/);
   await expect(page.getByText("Complete a lap to see lap times", { exact: true })).toBeVisible();
   await expect(page.getByText("Waiting for track…", { exact: true })).toBeVisible();
+  await assertHealthySeededRoute(page);
   await page.goto("/overlays/dashboards");
   await expect(page.getByRole("heading", { name: "Dashboards" })).toBeVisible();
 

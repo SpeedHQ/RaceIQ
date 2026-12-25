@@ -7,7 +7,7 @@ import { setDataDirShutdownHandler } from "./data-dir-lock";
 import { udpListener } from "./udp-listener";
 import type { NativeSourceSupervisor } from "./native-sources";
 import type { StartupWorkerHandle } from "./startup-worker";
-import { stopSessionCaptureSplitManager } from "../session-capture/split-manager";
+import { stopSessionCaptureSplitManager } from "@raceiq/backend-core/session-capture/split-manager";
 import { drainLayoutMigration, stopLayoutMigrationAdmission } from "@raceiq/backend-core/session-capture/layout-migration";
 
 interface ShutdownOptions {

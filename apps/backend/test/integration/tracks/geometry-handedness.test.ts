@@ -187,6 +187,8 @@ const MIN_SPEED_MS = 5;
 const MIN_SAMPLE_SPACING_M = 5;
 const MIN_TRACE_SAMPLES = 100;
 const MIN_DEAD_RECKONED_LAP_PACKETS = 1_000;
+const MAX_DRIVEN_STEP_M = 100;
+const TRACE_COVERAGE_LAPS = 1.2;
 
 interface IRacingLapPath {
   x: number[];
@@ -203,56 +205,77 @@ interface RecordedTrace {
   laps: Map<number, IRacingLapPath>;
   packetCount: number;
   sessionCount: number;
+  traceDistanceM: number;
 }
 
 function emptyTrace(trackId = "", trackName: string | null = null, sessionCount = 0): RecordedTrace {
-  return { trackId, trackLabels: trackName ? [trackName] : [], trace: [], laps: new Map(), packetCount: 0, sessionCount };
+  return { trackId, trackLabels: trackName ? [trackName] : [], trace: [], laps: new Map(), packetCount: 0, sessionCount, traceDistanceM: 0 };
 }
 
-function addPacket(recorded: RecordedTrace, game: GameId, packet: TelemetryPacket): void {
-  recorded.packetCount++;
+function recordTrackIdentity(recorded: RecordedTrace, packet: TelemetryPacket): void {
   if (!recorded.trackId && packet.trackId) recorded.trackId = packet.trackId;
   for (const label of [packet.ams2?.trackName, packet.lmu?.trackName]) {
     if (label && !recorded.trackLabels.includes(label)) recorded.trackLabels.push(label);
   }
-  if (game === GAME_WITHOUT_WORLD_POSITION) {
-    if (!(packet.Speed > MIN_SPEED_MS)) return;
-    const lap = recorded.laps.get(packet.LapNumber);
-    if (!lap) {
-      recorded.laps.set(packet.LapNumber, { x: [0], z: [0], lastTimestampMS: packet.TimestampMS, lastYaw: packet.Yaw });
-      return;
-    }
-    const dt = (packet.TimestampMS - lap.lastTimestampMS) / 1000;
-    const lastX = lap.x[lap.x.length - 1]!;
-    const lastZ = lap.z[lap.z.length - 1]!;
-    const next = dt <= 0 || dt > 1
-      ? { x: lastX, z: lastZ }
-      : deadReckonIRacingPosition(
-        { TimestampMS: lap.lastTimestampMS, Yaw: lap.lastYaw },
-        { TimestampMS: packet.TimestampMS, Yaw: packet.Yaw, Speed: packet.Speed },
-        { x: lastX, z: lastZ },
-      );
-    lap.x.push(next.x);
-    lap.z.push(next.z);
-    lap.lastTimestampMS = packet.TimestampMS;
-    lap.lastYaw = packet.Yaw;
+}
+
+function addDeadReckonedSample(laps: RecordedTrace["laps"], packet: TelemetryPacket): void {
+  if (!(packet.Speed > MIN_SPEED_MS)) return;
+  const lap = laps.get(packet.LapNumber);
+  if (!lap) {
+    laps.set(packet.LapNumber, { x: [0], z: [0], lastTimestampMS: packet.TimestampMS, lastYaw: packet.Yaw });
     return;
   }
-  const { PositionX: x, PositionZ: z, Speed: speed } = packet;
-  if (!Number.isFinite(x) || !Number.isFinite(z) || (x === 0 && z === 0) || !(speed > MIN_SPEED_MS)) return;
+  const dt = (packet.TimestampMS - lap.lastTimestampMS) / 1000;
+  const last = { x: lap.x[lap.x.length - 1]!, z: lap.z[lap.z.length - 1]! };
+  const next = dt <= 0 || dt > 1
+    ? last
+    : deadReckonIRacingPosition(
+      { TimestampMS: lap.lastTimestampMS, Yaw: lap.lastYaw },
+      { TimestampMS: packet.TimestampMS, Yaw: packet.Yaw, Speed: packet.Speed },
+      last,
+    );
+  lap.x.push(next.x);
+  lap.z.push(next.z);
+  lap.lastTimestampMS = packet.TimestampMS;
+  lap.lastYaw = packet.Yaw;
+}
+
+function hasMovingWorldPosition({ PositionX: x, PositionZ: z, Speed: speed }: TelemetryPacket): boolean {
+  return Number.isFinite(x) && Number.isFinite(z) && !(x === 0 && z === 0) && speed > MIN_SPEED_MS;
+}
+
+function addWorldSample(recorded: RecordedTrace, packet: TelemetryPacket): void {
+  if (!hasMovingWorldPosition(packet)) return;
+  const { PositionX: x, PositionZ: z } = packet;
   const last = recorded.trace[recorded.trace.length - 1];
-  if (last && Math.hypot(x - last.x, z - last.z) < MIN_SAMPLE_SPACING_M) return;
+  if (last) {
+    const step = Math.hypot(x - last.x, z - last.z);
+    if (step < MIN_SAMPLE_SPACING_M) return;
+    // Teleports (pit returns, restarts) cover no track, so they must not end the read early.
+    if (step <= MAX_DRIVEN_STEP_M) recorded.traceDistanceM += step;
+  }
   recorded.trace.push({ x, z });
 }
 
-async function readTrace(game: GameId, path: string): Promise<RecordedTrace> {
+function addPacket(recorded: RecordedTrace, game: GameId, packet: TelemetryPacket): void {
+  recorded.packetCount++;
+  recordTrackIdentity(recorded, packet);
+  if (game === GAME_WITHOUT_WORLD_POSITION) addDeadReckonedSample(recorded.laps, packet);
+  else addWorldSample(recorded, packet);
+}
+
+type TraceComplete = (recorded: RecordedTrace) => boolean;
+
+async function readTrace(game: GameId, path: string, isComplete: TraceComplete): Promise<RecordedTrace> {
   if (game === "gt7") throw new Error("No GT7 lap recording fixture is available");
   const recorded = emptyTrace();
   for await (const frame of RECORDING_SUPPORT[game].readPackets(path, {})) {
     if (frame.trackName && !recorded.trackLabels.includes(frame.trackName)) recorded.trackLabels.push(frame.trackName);
     addPacket(recorded, game, frame.packet);
+    if (isComplete(recorded)) break;
   }
-  if (recorded.packetCount === 0) return readStreamedTrace(game, path);
+  if (recorded.packetCount === 0) return readStreamedTrace(game, path, isComplete);
   return recorded;
 }
 
@@ -263,7 +286,11 @@ async function* concatenated(paths: readonly string[]): AsyncGenerator<Uint8Arra
 async function* streamedRecords(source: StreamedSource | string): AsyncGenerator<SessionCaptureRecord | { kind: "frame"; frame: Buffer }> {
   if (typeof source === "string") {
     const file = createReadStream(resolve(REPO_ROOT, source));
-    yield* iterateSessionCaptureRecordsAsync(source.endsWith(".gz") ? file.pipe(createGunzip()) : file, { strict: false });
+    try {
+      yield* iterateSessionCaptureRecordsAsync(source.endsWith(".gz") ? file.pipe(createGunzip()) : file, { strict: false });
+    } finally {
+      file.destroy();
+    }
     return;
   }
   if ("streamIndex" in source) {
@@ -273,29 +300,53 @@ async function* streamedRecords(source: StreamedSource | string): AsyncGenerator
     }
     return;
   }
-  const decoded = Readable.from(concatenated(source.streamParts.map((part) => resolve(REPO_ROOT, part)))).pipe(createGunzip());
-  yield* iterateSessionCaptureRecordsAsync(decoded, { strict: false });
+  const parts = Readable.from(concatenated(source.streamParts.map((part) => resolve(REPO_ROOT, part))));
+  try {
+    yield* iterateSessionCaptureRecordsAsync(parts.pipe(createGunzip()), { strict: false });
+  } finally {
+    parts.destroy();
+  }
+}
+
+type ServerAdapter = ReturnType<typeof getServerGame>;
+
+interface ReplayState {
+  parserState: unknown;
+  inContext: boolean;
+}
+
+function freshReplayState(adapter: ServerAdapter): ReplayState {
+  return { parserState: adapter.createParserState?.() ?? null, inContext: false };
+}
+
+function replayStateAfter(adapter: ServerAdapter, state: ReplayState, record: SessionCaptureRecord): ReplayState {
+  switch (record.kind) {
+    case "segment-boundary":
+      return freshReplayState(adapter);
+    case "segment-context":
+      return { ...state, inContext: true };
+    case "segment-context-end":
+      return { ...state, inContext: false };
+    case "parser-bootstrap":
+      return { parserState: adapter.restoreParserCheckpoint!(state.parserState, record.payload), inContext: false };
+    default:
+      return state;
+  }
 }
 
 /** Replays capture records the way production replay does: segments reset the parser, context frames are not telemetry. */
-async function readStreamedTrace(game: GameId, source: StreamedSource | string): Promise<RecordedTrace> {
+async function readStreamedTrace(game: GameId, source: StreamedSource | string, isComplete: TraceComplete): Promise<RecordedTrace> {
   const adapter = getServerGame(game);
-  let parserState: unknown = adapter.createParserState?.() ?? null;
-  let inContext = false;
+  let state = freshReplayState(adapter);
   const recorded = emptyTrace();
   for await (const record of streamedRecords(source)) {
-    if (record.kind === "segment-boundary") {
-      parserState = adapter.createParserState?.() ?? null;
-      inContext = false;
-    } else if (record.kind === "segment-context" || record.kind === "segment-context-end") {
-      inContext = record.kind === "segment-context";
-    } else if (record.kind === "parser-bootstrap") {
-      parserState = adapter.restoreParserCheckpoint!(parserState, record.payload);
-      inContext = false;
-    } else if (record.kind === "frame") {
-      const packet = adapter.tryParse(record.frame, parserState);
-      if (packet && !inContext) addPacket(recorded, game, packet);
+    if (record.kind !== "frame") {
+      state = replayStateAfter(adapter, state, record);
+      continue;
     }
+    const packet = adapter.tryParse(record.frame, state.parserState);
+    if (packet && !state.inContext) addPacket(recorded, game, packet);
+    if (isComplete(recorded)) break;
   }
   return recorded;
 }
@@ -341,6 +392,33 @@ function referenceGeometry(slug: string): Geometry | null {
   return centerLine && centerLine.length >= 10 ? { line: centerLine, source: "boundary-centerline" } : null;
 }
 
+function lineLengthM(line: Point[]): number {
+  return line.reduce((sum, point, index) => {
+    const next = line[(index + 1) % line.length]!;
+    return sum + Math.hypot(next.x - point.x, next.z - point.z);
+  }, 0);
+}
+
+function specGeometry(spec: FixtureSpec, trackId: string): Geometry | null {
+  return spec.referenceBoundary ? referenceGeometry(spec.referenceBoundary) : loadGeometry(spec.game, trackId, spec.routeId);
+}
+
+/** True once the trace covers enough of the reference line to judge it; other recordings are read in full. */
+function traceCompletion(spec: FixtureSpec): TraceComplete {
+  // A route drive may approach over unrelated road first, and `unmeasurable` claims the whole recording.
+  if (spec.unmeasurable || spec.routeId || spec.game === GAME_WITHOUT_WORLD_POSITION) return () => false;
+  let targetM: number | undefined;
+  return (recorded) => {
+    const trackId = spec.trackId ?? recorded.trackId;
+    if (!trackId) return false;
+    if (targetM === undefined) {
+      const geometry = specGeometry(spec, trackId);
+      targetM = geometry ? lineLengthM(geometry.line) * TRACE_COVERAGE_LAPS : Number.POSITIVE_INFINITY;
+    }
+    return recorded.traceDistanceM >= targetM;
+  };
+}
+
 function compact(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
@@ -379,7 +457,7 @@ async function measure(spec: FixtureSpec): Promise<Measurement> {
   let recorded: RecordedTrace;
   if ("streamIndex" in spec.source || "streamParts" in spec.source) {
     if (!streamedSourcePresent(spec.source)) return skipped(spec, "fixture file not present in this checkout", "", false);
-    recorded = await readStreamedTrace(spec.game, spec.source);
+    recorded = await readStreamedTrace(spec.game, spec.source, traceCompletion(spec));
   } else if ("ibt" in spec.source) {
     const path = resolve(REPO_ROOT, spec.source.ibt);
     if (!existsSync(path)) return skipped(spec, "fixture file not present in this checkout", "", false);
@@ -387,13 +465,13 @@ async function measure(spec: FixtureSpec): Promise<Measurement> {
   } else {
     const path = await fixturePath(spec.source);
     if (!path) return skipped(spec, "fixture file not present in this checkout", "", false);
-    recorded = await readTrace(spec.game, path);
+    recorded = await readTrace(spec.game, path, traceCompletion(spec));
   }
   if (spec.trackId) recorded.trackId = spec.trackId;
   if (!recorded.trackId) return skipped(spec, `recording produced no track id (${recorded.packetCount} packets, ${recorded.sessionCount} sessions, labels ${recorded.trackLabels.join("|")})`);
   const found = lookupRealDirection(spec.game, recorded);
   const trackName = found?.name ?? `${resolveTrackName(recorded.trackId, spec.game)} (id ${recorded.trackId})`;
-  const geometry = spec.referenceBoundary ? referenceGeometry(spec.referenceBoundary) : loadGeometry(spec.game, recorded.trackId, spec.routeId);
+  const geometry = specGeometry(spec, recorded.trackId);
   if (!geometry) return skipped(spec, `no geometry bundled for ${trackName}`, trackName);
 
   const hasTrace = spec.game !== GAME_WITHOUT_WORLD_POSITION;

@@ -9,6 +9,8 @@ export function isReferencePracticeSession(type: string | null | undefined): boo
   const normalized = type?.trim().toLowerCase().replaceAll("_", "-");
   return isPracticeSession(normalized)
     || normalized === "short-practice"
+    || normalized === "offline-testing"
+    || normalized === "test"
     || normalized === "time-trial"
     || normalized === "time-attack"
     || normalized === "hotlap"

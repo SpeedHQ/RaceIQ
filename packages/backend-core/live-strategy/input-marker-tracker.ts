@@ -14,7 +14,7 @@ import {
   type ThrottleMarker,
 } from "@raceiq/shared/racing/live/input-markers";
 import { getLapById, getLapMetaById, getPracticeReferenceLaps } from "../db/lap-read-queries";
-import { selectNextPracticeReference, selectPracticeReferences } from "@raceiq/shared/racing/practice/reference";
+import { rankNextPracticeReferences, selectPracticeReferences, type PracticeReferenceCatalog } from "@raceiq/shared/racing/practice/reference";
 import {
   MARKER_MATCH_WINDOW_M,
   MIN_REFERENCE_COVERAGE,
@@ -419,14 +419,28 @@ export const loadAllTimeBestMarkerLap: AllTimeBestLoader = async (identity, trac
 export const loadPracticeMarkerLaps: PracticeMarkerLoader = async (identity, trackLengthM, liveBest) => {
   const catalog = await getReferenceCatalog(identity);
   if (!catalog) return { "next-step": null, "fastest-local": null };
+  return loadPracticeMarkerCandidates(catalog, trackLengthM, liveBest, runMarkerLapJob);
+};
+
+export async function loadPracticeMarkerCandidates(
+  catalog: PracticeReferenceCatalog,
+  trackLengthM: number,
+  liveBest: number | undefined,
+  runner: MarkerLapRunner,
+) {
   const best = Math.min(catalog.personalBest?.lapTime ?? Infinity, liveBest ?? Infinity);
-  const step = Number.isFinite(best) ? selectNextPracticeReference(catalog.candidates, best, catalog.tolerancePercent) : null;
-  const fastest = catalog.fastest;
-  const nextMarker = step ? loadMarkerLap(step.id, step.lapTime, trackLengthM) : null;
-  const fastestMarker = fastest?.id === step?.id ? nextMarker : fastest ? loadMarkerLap(fastest.id, fastest.lapTime, trackLengthM) : null;
+  const rankedSteps = Number.isFinite(best) ? rankNextPracticeReferences(catalog.candidates, best, catalog.tolerancePercent) : [];
+  const candidatesFor = (laps: PracticeReferenceCatalog["candidates"]) => laps.slice(0, HISTORY_CANDIDATE_LIMIT)
+    .map(({ id, lapTime }) => ({ id, lapTimeS: lapTime }));
+  const steps = candidatesFor(rankedSteps);
+  const fastest = candidatesFor(catalog.candidates);
+  const nextMarker = steps.length ? runner({ candidates: steps, trackLengthM }) : null;
+  // Reuse the worker only when both ordered fallback lists are identical.
+  const sameCandidates = fastest.length === steps.length && fastest.every((lap, i) => lap.id === steps[i]?.id);
+  const fastestMarker = sameCandidates ? nextMarker : fastest.length ? runner({ candidates: fastest, trackLengthM }) : null;
   const [next, fast] = await Promise.all([nextMarker, fastestMarker]);
   return { "next-step": next, "fastest-local": fast };
-};
+}
 
 export const loadPinnedMarkerLap: PinnedMarkerLoader = async (identity, trackLengthM, lapId) => {
   const meta = await getLapMetaById(lapId);

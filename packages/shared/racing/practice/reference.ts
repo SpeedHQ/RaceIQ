@@ -21,12 +21,16 @@ function isEligiblePaceLap(lap: LapMeta): boolean {
 }
 
 /** Candidates are real laps already qualified for the requested scope. */
-export function selectNextPracticeReference(candidates: readonly LapMeta[], bestTime: number, tolerancePercent: number): LapMeta | null {
+export function rankNextPracticeReferences(candidates: readonly LapMeta[], bestTime: number, tolerancePercent: number): LapMeta[] {
   const target = bestTime * 0.996;
   const tolerance = bestTime * tolerancePercent / 100 + 1e-9;
   return candidates
     .filter((lap) => lap.lapTime < bestTime && Math.abs(lap.lapTime - target) <= tolerance)
-    .sort((a, b) => Math.abs(a.lapTime - target) - Math.abs(b.lapTime - target) || a.lapTime - b.lapTime || b.id - a.id)[0] ?? null;
+    .sort((a, b) => Math.abs(a.lapTime - target) - Math.abs(b.lapTime - target) || a.lapTime - b.lapTime || b.id - a.id);
+}
+
+export function selectNextPracticeReference(candidates: readonly LapMeta[], bestTime: number, tolerancePercent: number): LapMeta | null {
+  return rankNextPracticeReferences(candidates, bestTime, tolerancePercent)[0] ?? null;
 }
 
 /** Select only real, independently replayable laps for a strictly matched car and layout. */

@@ -99,7 +99,8 @@
     "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
     "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/assistant",
-    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/assistant"
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/assistant",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/assistant"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.120",
@@ -127,5 +128,12 @@
   },
   "devDependencies": {
     "@raceiq/test-fixtures": "workspace:*"
+  },
+  "raceiq": {
+    "testPreloads": {
+      "nonUnit": [
+        "@raceiq/backend-core/runtime/test-preload"
+      ]
+    }
   }
 }

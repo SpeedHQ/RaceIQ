@@ -5,7 +5,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { DEFAULT_INPUT_MARKER_REFERENCE, inputMarkersSupported, isInputMarkerReference, type InputMarkerReference } from "@raceiq/shared/racing/live/input-markers";
 import type { PracticeReferenceCatalog } from "@raceiq/shared/racing/practice/reference";
 import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
-import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
+import { client } from "../lib/rpc";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { getLocale } from "@raceiq/client-platform/runtime";
 import { m } from "@raceiq/client-platform/messages";
@@ -25,19 +25,17 @@ function readPreference(key: string): Preference {
 }
 
 async function fetchCatalog({ gameId, carId, trackId }: Scope, signal: AbortSignal): Promise<PracticeReferenceCatalog> {
-  const query = new URLSearchParams({ carId, trackId });
-  const res = await authenticatedFetch(`/api/practice/references?${query}`, { headers: { "X-Game-Id": gameId }, signal });
+  const res = await client.api.practice.references.$get({ query: { carId, trackId } }, { headers: { "X-Game-Id": gameId }, init: { signal } });
   if (!res.ok) throw new Error("practice_reference_catalog");
-  return await res.json() as PracticeReferenceCatalog;
+  return res.json();
 }
 
 async function pinReference({ gameId, carId, trackId }: Scope, lapId: number, signal: AbortSignal): Promise<boolean> {
-  const res = await authenticatedFetch("/api/practice/references/pin", {
-    method: "POST", headers: { "Content-Type": "application/json", "X-Game-Id": gameId },
-    body: JSON.stringify({ carId, trackId, lapId }), signal,
+  const res = await client.api.practice.references.pin.$post({ json: { carId, trackId, lapId } }, {
+    headers: { "X-Game-Id": gameId }, init: { signal },
   });
   if (!res.ok) return false;
-  return (await res.json() as { ready: boolean }).ready;
+  return (await res.json()).ready;
 }
 
 function localizedLapDate(createdAt: string): string {

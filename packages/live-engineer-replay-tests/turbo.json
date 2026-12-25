@@ -1,0 +1,25 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": [
+    "//"
+  ],
+  "tags": [
+    "test"
+  ],
+  "tasks": {
+    "test": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/apps/backend/test/live-engineer/moments/*/moment.json",
+        "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json"
+      ]
+    },
+    "test:integration": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/apps/backend/test/live-engineer/moments/*/moment.json",
+        "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json"
+      ]
+    }
+  }
+}

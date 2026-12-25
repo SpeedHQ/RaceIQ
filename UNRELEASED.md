@@ -24,6 +24,8 @@
 
 ### Fixes
 
+- Laps saved just before RaceIQ is closed by a crash are no longer deleted at the next start.
+- Le Mans Ultimate: opponent laps no longer become permanently unavailable when their page is open while RaceIQ finishes preparing them on Windows.
 - Live telemetry no longer freezes for up to a second at the start of a session on a track and car you already have laps for.
 - RaceIQ no longer freezes for seconds while it works out line spread, setup evidence or corner coaching, and asking for the same result again is almost instant.
 - RaceIQ on Windows now waits for a previous session that is still closing and then opens, or says what is using the data folder.
@@ -58,6 +60,8 @@
 - Running tests or a typecheck beside `bun run dev` no longer stalls the app's requests or reloads the page.
 - `bun run dev:tauri` now uses the worktree's `data/` directory instead of the installed app's, so worktrees no longer break each other's database.
 - The 342 client unit tests now run in CI; nine that had gone out of date are fixed.
+- Race strategy browser tests start fewer servers, and strategy checks that never open a page now run as integration tests.
+- About 180 tests moved from the backend app to the packages they test, including the Race Engineer replays, so changing only the backend app no longer reruns them. Slow integration and browser tests also share imports and replays, with the same checks.
 - A test's folder now decides its suite: `test/unit`, `test/integration` or `test/recording`. The `*-files.txt` lists and the `tooling` suite are gone, and `test:e2e:recordings` is now `test:recording`. Every misfiled test moved to the suite that matches what it does.
 - A unit test that opens a database, server, process or file for writing now fails and names the folder it belongs in.
 - The Le Mans Ultimate and Automobilista 2 tests no longer run twice in CI.

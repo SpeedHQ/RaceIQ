@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { loadPracticeMarkerCandidates } from "@raceiq/backend-core/live-strategy/input-marker-tracker";
+import { parseIRacingSessionType } from "@raceiq/capture-formats/iracing/session-info";
 import { selectPracticeReferences } from "@raceiq/shared/racing/practice/reference";
 import { isReferencePracticeSession } from "@raceiq/shared/racing/sessions/session-type";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
@@ -49,3 +51,32 @@ test.each(["Practice 1", "test-day", "short-practice", "time-trial", "time_attac
 test.each(["race", "qualifying", "hotlap-superpole", null])(
   "%s does not allow reference practice", (type) => expect(isReferencePracticeSession(type)).toBe(false),
 );
+
+test("iRacing Offline Testing and AMS2 test enable practice references", () => {
+  const type = parseIRacingSessionType("SessionInfo:\n  Sessions:\n  - SessionNum: 0\n    SessionType: Offline Testing\n", 0);
+  expect(type).toBe("offline_testing");
+  expect(isReferencePracticeSession(type)).toBe(true);
+  expect(isReferencePracticeSession("test")).toBe(true);
+});
+
+test("the worker receives ranked fallback recordings for fastest and next step", async () => {
+  const catalog = selectPracticeReferences([
+    lap(1, 90),
+    lap(2, 89.64, { ownership: "others" }),
+    lap(3, 89.70, { ownership: "others" }),
+    lap(4, 80, { ownership: "others" }),
+    lap(5, 81, { ownership: "others" }),
+  ], "f1-2025", "mexico", "mercedes");
+  const calls: number[][] = [];
+  const result = await loadPracticeMarkerCandidates(catalog, 4000, undefined, async ({ candidates, trackLengthM }) => {
+    expect(trackLengthM).toBe(4000);
+    calls.push(candidates.map((candidate) => candidate.id));
+    // The fastest and closest recordings are unreadable. The worker
+    // selects the first usable candidate instead of returning waiting.
+    const readable = candidates.find((candidate) => ![2, 4].includes(candidate.id));
+    return readable ? { lapTimeS: readable.lapTimeS, brakes: [], throttles: [] } : null;
+  });
+  expect(calls).toEqual([[2, 3], [4, 5, 2, 3, 1]]);
+  expect(result["next-step"]?.lapTimeS).toBe(89.70);
+  expect(result["fastest-local"]?.lapTimeS).toBe(81);
+});

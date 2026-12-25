@@ -6,7 +6,7 @@ import { LiveEngineerVoiceEngine } from "@raceiq/live-engineer-core/live-enginee
 import type { RaceEventBatchV1 } from "@raceiq/live-engineer-core/race-events/contracts";
 import { RaceEventDetector } from "@raceiq/live-engineer-core/race-events/detector";
 import { createLiveEngineerReplayRoutes } from "@raceiq/live-engineer/server";
-import { readRecordedTelemetry } from "../../src/session-capture/replay-packets";
+import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
 import { initServerGameAdapters } from "../../src/games/init";
 import { pullFixturesFor } from "@raceiq/test-support/data/pull-fixtures-for";
 
