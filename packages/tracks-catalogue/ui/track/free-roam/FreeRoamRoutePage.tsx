@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { FreeRoamRouteKind, TimeAttackRouteResponse } from "../../../contracts/time-attack";
-import type { TrackInfo } from "../../../contracts/types";
+import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
 import { useTracksCatalogueHost } from "../../host";
 import { TrackLaps } from "../detail/TrackLaps";
 import { TimeAttackRouteInfo } from "./TimeAttackRouteInfo";

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { RawTelemetry } from "@/components/RawTelemetry";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 

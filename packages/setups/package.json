@@ -32,12 +32,10 @@
     "@raceiq/game-acc-metadata": "workspace:*",
     "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
-    "@raceiq/lap-replay-contracts": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",
     "@raceiq/session-analyse": "workspace:*",
     "@raceiq/shared": "workspace:*",
-    "@raceiq/tracks-catalogue": "workspace:*",
     "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-router": "^1.171.0",
     "ai": "7.1.5",
@@ -45,15 +43,12 @@
     "hono": "5.0.3",
     "lucide-react": "^1.92.0",
     "react": "^19.3.1",
-    "three": "^0.187.0",
-    "uplot": "^1.6.32",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
     "@raceiq/e2e-support": "workspace:*",
-    "@types/react": "^19.3.4",
-    "@types/three": "^0.187.0"
+    "@types/react": "^19.3.4"
   },
   "raceiq": {
     "testPreloads": {

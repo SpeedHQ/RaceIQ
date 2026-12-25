@@ -1,4 +1,4 @@
-import * as m from "@/paraglide/messages";
+import * as m from "@raceiq/client-platform/messages";
 import type { DriverPaceTrend } from "@raceiq/shared/racing/driver-profile/overview";
 import { formatDate, formatNumber } from "./format";
 import { ProfileCard } from "./ProfileCard";

@@ -1,4 +1,4 @@
-import { getLocale } from "@/paraglide/runtime";
+import { getLocale } from "@raceiq/client-platform/runtime";
 
 const REGION_CODES: Record<string, string> = {
   ARE: "AE", AUS: "AU", AUT: "AT", AZE: "AZ", BEL: "BE", BHR: "BH", BRA: "BR", CAN: "CA", CHN: "CN",

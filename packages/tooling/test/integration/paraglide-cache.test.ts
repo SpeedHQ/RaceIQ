@@ -67,9 +67,9 @@ test("Paraglide CLI publishes with a live watcher, rolls back a failed install, 
     await copyFile(join(root, "package.json"), join(fixture, "package.json"));
     await copyFile(join(root, "bun.lock"), join(fixture, "bun.lock"));
     await symlink(join(root, "node_modules"), join(fixture, "node_modules"), "junction");
-    await symlink(join(root, "apps/client/node_modules"), join(client, "node_modules"), "junction");
+    await symlink(join(root, "packages/client-platform/node_modules"), join(client, "node_modules"), "junction");
     await writeFile(join(client, "package.json"), '{"type":"module"}');
-    await copyFile(join(root, "apps/client/project.inlang/settings.json"), join(client, "project.inlang/settings.json"));
+    await copyFile(join(root, "packages/client-platform/project.inlang/settings.json"), join(client, "project.inlang/settings.json"));
     await writeFile(join(client, "messages/en.json"), '{"greeting":"Hello"}');
     await writeFile(messages, "previous output");
     await writeFile(obsolete, "previous obsolete output");

@@ -8,10 +8,10 @@ import { setupId } from "@/components/f1/f125/setup-utils";
 import type { F125TrackData, F125TrackSummary } from "@/components/f1/f125/types";
 import { getYouTubeVideoId } from "@/components/f1/f125/video-url";
 import { SETUP_GROUPS } from "@/components/f1/f125-setup-groups";
-import { Button } from "@/components/ui/button";
+import { Button } from "@raceiq/client-ui/button";
 import { client } from "@/lib/rpc";
-import { m } from "@/paraglide/messages";
-import { useUiStore } from "@/stores/ui";
+import { m } from "@raceiq/client-platform/messages";
+import { useUiStore } from "@raceiq/client-platform/stores/ui";
 
 function SetupVideo({ url }: { url: string }) {
   const vid = getYouTubeVideoId(url);

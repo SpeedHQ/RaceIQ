@@ -18,7 +18,7 @@
   "scripts": {
     "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
-    "test": "bun run test:unit",
-    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/event-pipeline"
+    "test": "bun run test:integration",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/event-pipeline"
   }
 }

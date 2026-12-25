@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { featureFlags, setFeatureFlags } from "@raceiq/runtime-config/feature-flags";
+import { featureFlags, setFeatureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import {
   gameIdForRoutePrefix,
   liveDashboardForGame,
@@ -10,7 +10,7 @@ import {
   validateCompareSearch,
   validateTuneReviewSearch,
   validateTuneSearch,
-} from "client/src/lib/game-routes";
+} from "@raceiq/client-platform/routes/game-routes";
 import { parseOptionalIdentityKey } from "@raceiq/frontend-pure/route-search";
 import { validateAnalyseSearch } from "@raceiq/session-analyse/contracts";
 import { validateSessionsSearch } from "@raceiq/sessions-page/contracts";

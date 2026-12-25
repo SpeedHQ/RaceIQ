@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, spyOn, test } from "bun:test";
+import * as keystore from "@raceiq/backend-core/runtime/platform/keystore";
 import { Agent } from "@mastra/core/agent";
 import { z } from "zod";
 import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
@@ -10,6 +11,10 @@ import {
   buildEvalCompareEngineerAgent,
   buildEvalLapAnalystAgent,
 } from "@raceiq/assistant/mastra/evals/eval-agents";
+
+// The real store starts a system process to read the driver's own keys.
+const getSecret = spyOn(keystore, "getSecret").mockResolvedValue("");
+afterAll(() => getSecret.mockRestore());
 
 const environment = {
   DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY,

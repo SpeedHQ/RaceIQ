@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { F125TrackData, F125TrackSummary } from "@/components/f1/f125/types";
-import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableRow } from "@raceiq/client-ui/table";
+import { Button } from "@raceiq/client-ui/button";
 import { client } from "@/lib/rpc";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 function sourceDisplayName(url: string): string {
   try {

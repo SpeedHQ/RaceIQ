@@ -2,16 +2,16 @@ import type { ReactNode } from "react";
 import { LiveEngineerProvider, type LiveEngineerHost } from "@raceiq/live-engineer/ui";
 import type { LiveEngineerVoicePackCollection, LiveEngineerVoicePackStatus } from "@raceiq/live-engineer-core/audio-package";
 import type { LiveEngineerEngineStatus } from "@raceiq/live-engineer-core/engine-package";
+import { Button } from "@raceiq/client-ui/button";
+import { Input } from "@raceiq/client-ui/input";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@raceiq/client-ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
 import { RADIO_AUDIO_MAIN_PATH } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { SearchSelect } from "@/components/ui/SearchSelect";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useSaveSettings, useSettings } from "@/hooks/settings";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import { buildWebSocketUrl, type DevWebSocketTarget } from "@/hooks/websocket-url";
 import { client } from "@/lib/rpc";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 declare const __RACEIQ_DEV_WS_TARGET__: DevWebSocketTarget;
 

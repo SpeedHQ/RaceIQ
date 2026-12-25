@@ -2,13 +2,18 @@ import { type SemanticTuneSample } from "@raceiq/analysis-core/racing/laps/seman
 import { stintStats } from "@raceiq/analysis-core/racing/laps/stint-stats";
 import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
-import type { CornerKey, SessionAnalyseHost } from "../contracts/ui";
-import { useSessionAnalyseHost } from "./host";
+import type { CornerKey } from "./review/SectorRangeBreakdown";
 import { ReviewTrackStats } from "./OverviewSkeleton";
 import type { FocusLapDetail } from "./useFocusLapDetail";
 import type { LapReview } from "./useLapReview";
+import { SectorMap } from "./review/SectorMap";
+import { CORNERS, CornerBars, bandColor, metricDisplayValue, sectorIndexForTelemetryIndex, tuneMetricValue } from "./review/SectorRangeBreakdown";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
 
-type Units = ReturnType<SessionAnalyseHost["useUnits"]>;
+type Units = ReturnType<typeof useUnits>;
 
 interface OverviewViewProps {
   review: LapReview;
@@ -19,7 +24,6 @@ interface OverviewViewProps {
 }
 
 export function OverviewView({ review, detail, sessionLabel, children }: OverviewViewProps) {
-  const { m, Button, SectorMap, sectorIndexForTelemetryIndex, metricDisplayValue, useUnits } = useSessionAnalyseHost();
   const { gameId, displayedLaps, focusLap, aligned } = review;
   const { telemetry, sectorTimes, sectorCount, metrics, metric, metricKey, setMetricKey, ranges, issues } = detail;
   const units = useUnits(gameId);
@@ -124,7 +128,6 @@ function useIssueMarkers(issues: FocusLapDetail["issues"]) {
 }
 
 function useCornerCursor(hoverIndex: number | undefined, { telemetry, metric }: FocusLapDetail) {
-  const { CORNERS, tuneMetricValue } = useSessionAnalyseHost();
   return useMemo(() => {
     if (hoverIndex === undefined) return undefined;
     const f = telemetry[hoverIndex];
@@ -135,7 +138,6 @@ function useCornerCursor(hoverIndex: number | undefined, { telemetry, metric }: 
 
 /** Hover readout for the map: the selected metric's four corner values at the cursor's point on the lap. */
 function useMetricReadout(metric: FocusLapDetail["metric"], units: Units) {
-  const { CORNERS, bandColor, tuneMetricValue } = useSessionAnalyseHost();
   return useCallback(
     (frame: SemanticTuneSample) => {
       return CORNERS.map((corner, index) => {
@@ -160,7 +162,6 @@ function SectorBreakdown({ detail, units, hoveredSector, cursor }: {
   hoveredSector: number | undefined;
   cursor: Partial<Record<CornerKey, number>> | undefined;
 }) {
-  const { m, CornerBars, formatLapTime } = useSessionAnalyseHost();
   const { sectorTimes, sectorCount, ranges, metric } = detail;
   return (
     <div className="min-w-0 divide-y divide-app-border">

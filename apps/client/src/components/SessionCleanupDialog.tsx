@@ -2,16 +2,16 @@ import type { CleanupAgeDays, SessionCleanupGameSummary, SessionCleanupPreview, 
 import { CalendarClock } from "lucide-react";
 import { useEffect, useState } from "react";
 import { formatLapTime } from "@/components/LiveTelemetry";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { Label } from "@raceiq/client-ui/label";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
 import { formatBytes } from "@/lib/format-bytes";
-import { m } from "@/paraglide/messages";
-import { getLocale } from "@/paraglide/runtime";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
-import { authenticatedFetch } from "@/lib/rpc";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
 type Props = {
   request: SessionCleanupRequest | null;
   onClose: () => void;

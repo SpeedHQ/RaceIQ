@@ -1,6 +1,6 @@
 import { publish, recordEvents, updateEventPayload, type DurableEventInput, type EventExecutor, type PipelineEvent } from "@raceiq/event-pipeline";
-import type { StrategyEventPayload } from "../contracts/race-time-strategy";
-import type { DamageState, OffPlanReason, PitLaneEntry, PitStopRecord, RacePlanExecution, StrategyEvent, WetnessBucket } from "../contracts/race-time-strategy";
+import type { StrategyEventPayload } from "@raceiq/shared/racing/strategy/race-time-strategy";
+import type { DamageState, OffPlanReason, PitLaneEntry, PitStopRecord, RacePlanExecution, StrategyEvent, WetnessBucket } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
 export interface StrategyChangeView {
   planId: string | null;

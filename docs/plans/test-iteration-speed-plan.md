@@ -461,6 +461,24 @@ The entry point here is the CI pipeline, so scenarios run through real pull requ
 
 Results are recorded here. A workstream is complete only when its scenarios have run and passed.
 
+### Pilot report for step 5.2
+
+`session-analyse` was selected with the old list and with the package graph, on the same code. Changed files of the last 40 `main` commits were mapped to their current paths; 169 of 2,263 files no longer exist and were left out. The replay checks selection only. It ran no tests, so it contains no known failing test and only the deliberate faults count as evidence of safety.
+
+|Question|Result|
+|---|---|
+|Is it safe?|All seven faults in the feature or its dependencies select it. The old list missed one of them: `SectorMap`, which the feature renders but `setups` owned|
+|Is it more accurate?|No. Both select it for 38 of 40 commits|
+|Is it simpler?|The host, its files and the `e2e:impact` task are gone. `LapAnalyse` is still injected, and `browser:seed:impact` still lists harness, seed and backend inputs|
+|What does it cost?|120 files, 456 lines added and 695 removed|
+|Did it break anything?|Not known yet. The week after merging has not started|
+
+Of the three faults chosen as unrelated, `setups` and `tracks-catalogue` pages do not select it. A `race-strategy` page does, correctly: the session debrief renders race strategy stints.
+
+Sixteen of the 40 commits ran every suite, 11 of them only because a document or tool config such as `README.md` or `.fallowrc.json` had no owner. With those files ignored, full runs drop to 8 and both versions select the feature for 33 of 40 commits.
+
+**Recommended outcome:** safe but not more accurate, so stop converting. Most commits touch `shared`, `backend-core` or the backend, which every feature depends on. Step 6.4 would have to reduce that before more conversions pay off. The user decides.
+
 ## Decisions made
 
 Approving the plan approves these. W5 moves product code, so each feature conversion is its own pull request, and the pilot's results decide whether the rest go ahead.

@@ -1,4 +1,4 @@
-import { Button } from "../ui/button";
+import { Button } from "@raceiq/client-ui/button";
 
 export function ToggleButton({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
   return (

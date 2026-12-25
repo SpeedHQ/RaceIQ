@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import type { DisplaySettings, SettingsHost, SettingsMessages } from "../../contracts";
+import type { SettingsHost, SettingsMessages } from "../../contracts";
+import type { DisplaySettings } from "@raceiq/shared/platform/runtime/display-settings";
 
 function unexpectedCall(): never { throw new Error("Unexpected host operation in presentation test"); }
 const nothing = () => null;

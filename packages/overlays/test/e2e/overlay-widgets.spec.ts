@@ -5,7 +5,7 @@ import { RECORDING_BY_GAME } from "@raceiq/e2e-support/support/seeded/recordings
 /**
  * Game overlays S1-S2 (docs/plans/game-overlays-ui-plan.md, "End-to-end scenarios").
  * Real backend replaying committed recordings; each widget is its own `/overlay?widget=<id>` page.
- * Widgets expose no test ids, so assertions use the rendered copy (apps/client/messages/en.json,
+ * Widgets expose no test ids, so assertions use the rendered copy (packages/client-platform/messages/en.json,
  * `overlays_*` / `streaming_*`) and the `region`/`img` roles the widgets already set.
  */
 

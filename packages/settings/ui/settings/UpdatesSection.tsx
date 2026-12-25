@@ -1,5 +1,5 @@
 import { ReleaseNotes, Button, useTelemetryStore, ProcessingMaintenance, LiveEngineerVoiceUpdateCard } from "../bindings";
-import type { VersionInfo } from "../../contracts";
+import type { VersionInfo } from "@raceiq/shared/platform/runtime/version-info";
 import { useSettingsHost } from "../host";
 import { useState } from "react";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";

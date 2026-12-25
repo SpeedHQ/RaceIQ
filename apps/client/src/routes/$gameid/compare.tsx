@@ -1,6 +1,6 @@
 import { createFileRoute, useSearch } from "@tanstack/react-router";
 import { LapComparison } from "../../components/comparison/LapComparison";
-import { validateCompareSearch } from "../../lib/game-routes";
+import { validateCompareSearch } from "@raceiq/client-platform/routes/game-routes";
 
 export const Route = createFileRoute("/$gameid/compare")({
   component: ComparePage,

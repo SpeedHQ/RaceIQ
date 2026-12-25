@@ -1,7 +1,7 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { FourWheels, StintSummary, StrategyFuelUnit } from "@raceiq/shared/racing/live/strategy";
 import type { TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
-import type { RacePlanBaseline, RacePlanInput, RacePlanStintInput } from "./race-plan";
+import type { RacePlanBaseline, RacePlanInput, RacePlanStintInput } from "@raceiq/shared/racing/strategy/race-plan";
 import { generateRacePlanStints } from "./generate-race-plan";
 import { planningRate } from "./planning-rate";
 import {
@@ -19,7 +19,7 @@ import type {
   PlanProjection,
   RankedPlan,
   WetnessBucket,
-} from "./race-time-strategy";
+} from "@raceiq/shared/racing/strategy/race-time-strategy";
 
 const EPS = 1e-9;
 const TIME_EPS = 1e-7;
