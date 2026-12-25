@@ -50,6 +50,8 @@
     "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
     "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/capture-formats",
-    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/capture-formats"
-  }
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/capture-formats",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/capture-formats"
+  },
+  "devDependencies": {}
 }

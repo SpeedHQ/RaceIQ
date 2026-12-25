@@ -13,7 +13,7 @@ import { forzaServerAdapter } from "@raceiq/game-fm-2023";
  */
 import { describe, test, expect, afterAll } from "bun:test";
 import { readFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
+import { constants, gunzipSync } from "node:zlib";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
@@ -36,19 +36,19 @@ afterAll(() => stopMaintenanceTasks());
 
 const DIR = "packages/test-fixtures/artifacts/sessions";
 
-function gunzip(path: string): Buffer {
-  return Buffer.from(gunzipSync(readFileSync(path)));
-}
+const GZIP_PREFIX_BYTES = 4096;
 
-function hasMetaFrame(buf: Buffer): boolean {
-  return buf.length >= 4 && buf.readUInt32LE(0) === META_FRAME_MAGIC;
+function hasMetaFrame(path: string): boolean {
+  const prefix = readFileSync(path).subarray(0, GZIP_PREFIX_BYTES);
+  // Z_SYNC_FLUSH lets zlib return what it decoded instead of rejecting the cut-off stream.
+  return gunzipSync(prefix, { finishFlush: constants.Z_SYNC_FLUSH }).readUInt32LE(0) === META_FRAME_MAGIC;
 }
 
 describe("legacy session fixtures remain parser-readable but are not upload formats", () => {
   test("acc-2026-04-23T16-42-16-158Z.bin.gz — session-capture, ACC — CORROBORATED (test/acc-parser.test.ts)", () => {
     const file = `${DIR}/acc-2026-04-23T16-42-16-158Z.bin.gz`;
     expect(detectGameIdFromBuffer(readFileSync(file))).toBeNull();
-    expect(hasMetaFrame(gunzip(file))).toBe(true);
+    expect(hasMetaFrame(file)).toBe(true);
 
     const packets = readSessionPackets(file, accServerAdapter);
     expect(packets.length).toBeGreaterThan(0);
@@ -60,7 +60,7 @@ describe("legacy session fixtures remain parser-readable but are not upload form
   test("f1-2025-2026-04-22T11-42-43-029Z.bin.gz — session-capture, F1 2025 — REGRESSION-BASELINE ONLY", () => {
     const file = `${DIR}/f1-2025-2026-04-22T11-42-43-029Z.bin.gz`;
     expect(detectGameIdFromBuffer(readFileSync(file))).toBeNull();
-    expect(hasMetaFrame(gunzip(file))).toBe(true);
+    expect(hasMetaFrame(file)).toBe(true);
 
     const packets = readSessionPackets(file, f1ServerAdapter);
     expect(packets.length).toBeGreaterThan(0);
@@ -74,7 +74,7 @@ describe("legacy session fixtures remain parser-readable but are not upload form
     const file = `${DIR}/session-ac-evo-menu-exit-2026-04-23T18-11-48-959Z.bin.gz`;
     // The parser still reads this legacy fixture; user imports reject it.
     expect(detectGameIdFromBuffer(readFileSync(file))).toBeNull();
-    expect(hasMetaFrame(gunzip(file))).toBe(true);
+    expect(hasMetaFrame(file)).toBe(true);
 
     const packets = readSessionPackets(file, acEvoServerAdapter);
     expect(packets.length).toBeGreaterThan(0);
@@ -86,7 +86,7 @@ describe("legacy session fixtures remain parser-readable but are not upload form
   test("session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz — session-capture, AC Evo — REGRESSION-BASELINE ONLY", () => {
     const file = `${DIR}/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz`;
     expect(detectGameIdFromBuffer(readFileSync(file))).toBeNull();
-    expect(hasMetaFrame(gunzip(file))).toBe(true);
+    expect(hasMetaFrame(file)).toBe(true);
 
     const packets = readSessionPackets(file, acEvoServerAdapter);
     expect(packets.length).toBeGreaterThan(0);
@@ -101,7 +101,7 @@ describe("legacy session fixtures remain parser-readable but are not upload form
   test("ac-evo-unknown-track-session17.bin.gz — missing source identity stays unresolved", () => {
     const file = `${DIR}/ac-evo-unknown-track-session17.bin.gz`;
     expect(detectGameIdFromBuffer(readFileSync(file))).toBeNull();
-    expect(hasMetaFrame(gunzip(file))).toBe(true);
+    expect(hasMetaFrame(file)).toBe(true);
 
     const packets = readSessionPackets(file, acEvoServerAdapter);
     expect(packets.length).toBeGreaterThan(0);
@@ -120,7 +120,7 @@ describe("legacy session fixtures remain parser-readable but are not upload form
   test("f1-2025-2026-04-09T21-34-10-190Z.bin.gz — raw UDP dump, F1 2025 — REGRESSION-BASELINE ONLY", () => {
     const file = `${DIR}/f1-2025-2026-04-09T21-34-10-190Z.bin.gz`;
     expect(detectGameIdFromBuffer(readFileSync(file))).toBeNull();
-    expect(hasMetaFrame(gunzip(file))).toBe(false);
+    expect(hasMetaFrame(file)).toBe(false);
 
     const packets = readUdpPackets(file, f1ServerAdapter).packets;
     expect(packets.length).toBeGreaterThan(0);
@@ -133,7 +133,7 @@ describe("legacy session fixtures remain parser-readable but are not upload form
   test("fm-2023-2026-04-09T21-53-00-102Z.bin.gz — raw UDP dump, FM 2023 — REGRESSION-BASELINE ONLY", () => {
     const file = `${DIR}/fm-2023-2026-04-09T21-53-00-102Z.bin.gz`;
     expect(detectGameIdFromBuffer(readFileSync(file))).toBeNull();
-    expect(hasMetaFrame(gunzip(file))).toBe(false);
+    expect(hasMetaFrame(file)).toBe(false);
 
     const packets = readUdpPackets(file, forzaServerAdapter).packets;
     expect(packets.length).toBeGreaterThan(0);
@@ -147,7 +147,7 @@ describe("legacy session fixtures remain parser-readable but are not upload form
     const file = `${DIR}/ac-evo-2026-04-15T17-12-25-825Z.bin.gz`;
     // Dump-mode fixtures are parser-only; import detection rejects legacy sources.
     expect(detectGameIdFromBuffer(readFileSync(file))).toBeNull();
-    expect(hasMetaFrame(gunzip(file))).toBe(false);
+    expect(hasMetaFrame(file)).toBe(false);
 
     const { packets } = readAcEvoPackets(file);
     expect(packets.length).toBeGreaterThan(0);
@@ -165,7 +165,7 @@ describe("legacy session fixtures remain parser-readable but are not upload form
     const file = `${DIR}/iracing-road-america-gt3.bin.gz`;
     // The parser decodes this dump, but sparse-only import detection rejects it.
     expect(detectGameIdFromBuffer(readFileSync(file))).toBeNull();
-    expect(hasMetaFrame(gunzip(file))).toBe(false);
+    expect(hasMetaFrame(file)).toBe(false);
 
     const frames = readIRacingFrames(file);
     expect(frames).toHaveLength(138);
@@ -186,7 +186,7 @@ describe("legacy session fixtures remain parser-readable but are not upload form
   test("acc-2026-04-10T02-55-22-777Z.bin.gz — dump-mode, ACC — REGRESSION-BASELINE ONLY", () => {
     const file = `${DIR}/acc-2026-04-10T02-55-22-777Z.bin.gz`;
     expect(detectGameIdFromBuffer(readFileSync(file))).toBeNull();
-    expect(hasMetaFrame(gunzip(file))).toBe(false);
+    expect(hasMetaFrame(file)).toBe(false);
 
     const { packets } = readAccPackets(file);
     expect(packets.length).toBeGreaterThan(0);
@@ -198,7 +198,7 @@ describe("legacy session fixtures remain parser-readable but are not upload form
   test("acc-2026-04-10T02-59-28-972Z.bin.gz — dump-mode, ACC — CORROBORATED (packages/game-acc/test/recording/acc-2026-04-10T02-59-28-972Z.test.ts sector timing)", () => {
     const file = `${DIR}/acc-2026-04-10T02-59-28-972Z.bin.gz`;
     expect(detectGameIdFromBuffer(readFileSync(file))).toBeNull();
-    expect(hasMetaFrame(gunzip(file))).toBe(false);
+    expect(hasMetaFrame(file)).toBe(false);
 
     const { packets } = readAccPackets(file);
     expect(packets.length).toBeGreaterThan(0);
@@ -210,7 +210,7 @@ describe("legacy session fixtures remain parser-readable but are not upload form
   test("acc-2026-04-12T21-16-07-841Z.bin.gz — dump-mode, ACC — REGRESSION-BASELINE ONLY (existing e2e test covers lap detection, not sectors)", () => {
     const file = `${DIR}/acc-2026-04-12T21-16-07-841Z.bin.gz`;
     expect(detectGameIdFromBuffer(readFileSync(file))).toBeNull();
-    expect(hasMetaFrame(gunzip(file))).toBe(false);
+    expect(hasMetaFrame(file)).toBe(false);
 
     const { packets } = readAccPackets(file);
     expect(packets.length).toBeGreaterThan(0);
@@ -222,7 +222,7 @@ describe("legacy session fixtures remain parser-readable but are not upload form
   test("acc-2026-04-12T21-44-38-899Z.bin.gz — dump-mode, ACC — CORROBORATED (packages/game-acc/test/recording/acc-2026-04-12T21-44-38-899Z.test.ts sector timing)", () => {
     const file = `${DIR}/acc-2026-04-12T21-44-38-899Z.bin.gz`;
     expect(detectGameIdFromBuffer(readFileSync(file))).toBeNull();
-    expect(hasMetaFrame(gunzip(file))).toBe(false);
+    expect(hasMetaFrame(file)).toBe(false);
 
     const { packets } = readAccPackets(file);
     expect(packets.length).toBeGreaterThan(0);

@@ -1,4 +1,4 @@
-import { afterAll, expect, spyOn, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { db } from "@raceiq/db";
 import { laps, sessions, timeAttackRuns } from "@raceiq/db/schema";
 import { and, eq, gt } from "drizzle-orm";
@@ -12,6 +12,7 @@ import { createAcEvoParserCache, parseAcEvoBuffers } from "@raceiq/game-ac-evo/p
 import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
 import { ReplayedKunosMemoryReader } from "@raceiq/test-support/recordings/replayed-kunos-memory-reader";
 import { materializeRawFixture } from "@raceiq/test-support/data/materialize-recording-fixtures";
+import { installScaledReplayClock } from "@raceiq/test-support/recordings/scaled-replay-clock";
 import { initServerGameAdapters } from "../../../src/games/init";
 
 /** Same real Eifel capture as `ac-evo-time-attack.test.ts`: an attempt ended by Restart Activity, then one finished run. */
@@ -56,8 +57,6 @@ async function replayVisitWithGap(): Promise<void> {
   expect(firstAttemptEnd).toBeGreaterThan(0);
 
   let skewMs = 0;
-  const realNow = Date.now.bind(Date);
-  const clock = spyOn(Date, "now").mockImplementation(() => realNow() + skewMs);
   let staleCheck: Promise<void> = Promise.resolve();
   const memoryReader = new HookedReplayReader(frames, (index) => {
     if (index === firstAttemptEnd + 1) {
@@ -66,16 +65,17 @@ async function replayVisitWithGap(): Promise<void> {
     }
   });
   const source = new AcEvoSharedMemoryReader({ ports: backendGameHostPorts, memoryReader, enableMetrics: false });
+  const restoreClock = installScaledReplayClock(() => skewMs);
   try {
     source.start();
     await memoryReader.exhausted;
     await source.stop();
     await staleCheck;
-    await drainSessionRecorderWrites();
   } finally {
-    clock.mockRestore();
+    restoreClock();
     await source.stop();
   }
+  await drainSessionRecorderWrites();
 }
 
 async function recordVisit() {

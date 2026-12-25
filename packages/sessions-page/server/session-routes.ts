@@ -4,7 +4,7 @@ import { z } from "zod";
 import { GameIdQuerySchema, IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { getSessions, deleteSession, updateSession, updateSessionCarTrack, countStaleSessions, getSessionNativeSectorStarts, getStoredSessionRecapEvidence, getSessionProcessingById, getSessionRecapData, setSessionFavorite, setSessionEventBoundary, SessionCaptureActiveError } from "@raceiq/backend-core/db/session-queries";
-import { reprocessSession, SessionNotFoundError, SessionRawFileMissingError, SessionRecordingActiveError } from "@raceiq/backend-core/session-capture/reprocess";
+import { RecordingIncompleteError, reprocessSession, SessionNotFoundError, SessionRawFileMissingError, SessionRecordingActiveError } from "@raceiq/backend-core/session-capture/reprocess";
 import { reprocessStaleSessionsAfterStartup } from "@raceiq/backend-core/session-capture/reprocess-stale";
 import {
   getClassificationMigrationStatus,
@@ -190,7 +190,7 @@ export const createSessionRoutes = (
       if (error instanceof SessionNotFoundError) {
         return c.json({ error: error.message }, 404);
       }
-      if (error instanceof SessionRecordingActiveError) {
+      if (error instanceof SessionRecordingActiveError || error instanceof RecordingIncompleteError) {
         return c.json({ error: error.message }, 409);
       }
       throw error;

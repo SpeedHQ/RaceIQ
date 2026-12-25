@@ -1,4 +1,4 @@
-import { readAcEvoPackets } from "../support/recordings";
+import { readAcEvoPackets, readKunosFramesOnce } from "../support/recordings";
 import { registerGame } from "@raceiq/shared/games/registry";
 import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { acEvoServerAdapter } from "../../src/index";
@@ -20,7 +20,6 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { CapturedLap } from "@raceiq/game-sdk/telemetry/pipeline-ports"
 import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { parseDumpOnce } from "@raceiq/test-support/recordings/parse-dump-once";
-import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
 import { parseAcEvoLapIndex } from "../../src/lap-index";
 import { createAcEvoParserCache } from "../../src/parser";
 import { LapDetectorAcEvo } from "../../src/lap-detector";
@@ -179,7 +178,7 @@ describe("AC Evo v0.6 recording", () => {
 		const cache = createAcEvoParserCache();
 		const db = new CapturingDbAdapter();
 		const detector = new LapDetectorAcEvo({ db });
-		for (const frame of readKunosFrames(recording)) {
+		for (const frame of readKunosFramesOnce(recording)) {
 			const packet = parseAcEvoLapIndex(frame.physics, frame.graphics, frame.staticData, cache);
 			// Compact projection supplies fields consumed by lap detection, not full live telemetry.
 			if (packet) await detector.feed(packet as unknown as TelemetryPacket);

@@ -2,14 +2,22 @@ import { expect, test } from "@playwright/test";
 import type { DashboardResponse } from "@raceiq/shared/racing/sessions/dashboard";
 import type { SessionRecap } from "@raceiq/shared/racing/sessions/types";
 
-import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
+import { SEEDED_GAME_CASES, type SeededFeature } from "@raceiq/e2e-support/support/seeded/cases";
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { assertHealthySeededRoute } from "@raceiq/e2e-support/support/route-health";
+
+const UNSUPPORTED_NAV_LABELS: Partial<Record<SeededFeature, string>> = {
+  driver: "Driver",
+  experiments: "Experiments",
+  setups: "Setups",
+};
 
 test("global landing cards, period filters, and recent sessions navigate", async ({ page }) => {
   const browserErrors = collectBrowserErrors(page);
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { name: "Latest activity" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Recent activity" })).toBeVisible();
+  await assertHealthySeededRoute(page);
 
   for (const game of SEEDED_GAME_CASES) {
     await expect(page.locator(`a[data-game-brand="${game.gameId}"]`)).toHaveAttribute("href", `/${game.prefix}`);
@@ -56,13 +64,17 @@ test("global landing cards, period filters, and recent sessions navigate", async
 });
 
 for (const game of SEEDED_GAME_CASES) {
-  test(`${game.name} dashboard recap navigates to session laps`, async ({ page, request }) => {
+  test(`${game.name} dashboard is healthy, hides unsupported features and its recap navigates to session laps`, async ({ page, request }) => {
     const browserErrors = collectBrowserErrors(page);
     await page.goto(`/${game.prefix}`, { waitUntil: "domcontentloaded" });
-    await page.goto(`/${game.prefix}/cars`, { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("heading", { name: "Your cars", exact: true })).toBeVisible();
-    await expect(page.getByTestId("logbook-detail")).toContainText(/last driven/);
-    await page.goto(`/${game.prefix}`, { waitUntil: "domcontentloaded" });
+    await assertHealthySeededRoute(page);
+    const navigation = page.getByRole("navigation", { name: "Navigation" });
+    await expect(navigation).toBeVisible();
+    for (const feature of game.unsupportedFeatures) {
+      const label = UNSUPPORTED_NAV_LABELS[feature];
+      if (!label) throw new Error(`Missing unsupported navigation assertion for ${feature}`);
+      await expect(navigation.getByRole("link", { name: label, exact: true })).toHaveCount(0);
+    }
     const yearResponsePromise = page.waitForResponse((response) => response.url().includes("/api/dashboard?") && response.request().headers()["x-game-id"] === game.gameId);
     await page.getByRole("button", { name: "This year", exact: true }).click();
     const dashboardResponse = await yearResponsePromise;

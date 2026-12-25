@@ -382,9 +382,9 @@ const TEST_FILE = /\.(test|spec|bench)\.tsx?$/;
 const MENTION_ONLY = new Set([
   "packages/test-support/src/data/fixture-paths.ts",
   "packages/test-support/src/data/fixture-needs.ts",
-  "apps/backend/test/integration/tooling/remote-fixtures.test.ts",
-  "apps/backend/test/integration/tooling/recording-fixture-policy.test.ts",
-  "apps/backend/test/integration/tooling/seeded-capture-path.test.ts",
+  "packages/test-support/test/integration/tooling/remote-fixtures.test.ts",
+  "packages/test-support/test/integration/tooling/recording-fixture-policy.test.ts",
+  "packages/e2e-support/test/integration/tooling/seeded-capture-path.test.ts",
   "packages/tooling/test/selection/integration/affected-verification.test.ts",
   // Only callers of copyAcEvoTouristCapture read the Tourist parts; they are declared below.
   "apps/backend/test/support/seed-capture.ts",
@@ -467,9 +467,9 @@ const DECLARED: Record<string, string[]> = {
   "packages/game-lmu/test/recording/recordings/lmu-live-recording-fixture.test.ts": OPPONENT_COLD_LOAD,
   "packages/game-lmu/test/e2e/browser/compare/lmu-opponent-cold-load.spec.ts": OPPONENT_COLD_LOAD,
   "packages/game-lmu/test/support/opponent-cold-load-server.ts": OPPONENT_COLD_LOAD,
-  "apps/backend/test/integration/live-engineer/callout-baselines.test.ts": ENGINEER_PRESETS,
-  "apps/backend/test/integration/live-engineer/moments.test.ts": ENGINEER_MOMENTS,
-  "apps/backend/test/integration/live-engineer/race-events-independence.test.ts": ENGINEER_MOMENTS,
+  "packages/live-engineer-replay-tests/test/integration/callout-baselines.test.ts": ENGINEER_PRESETS,
+  "packages/live-engineer-replay-tests/test/integration/moments.test.ts": ENGINEER_MOMENTS,
+  "packages/live-engineer-replay-tests/test/integration/race-events-independence.test.ts": ENGINEER_MOMENTS,
   "apps/backend/test/integration/routes/engineer-recording-presets.test.ts": ENGINEER_PRESETS,
   "apps/backend/test/benchmarks/race-engineer-trigger-catalog.bench.ts": ENGINEER_PRESETS,
 };

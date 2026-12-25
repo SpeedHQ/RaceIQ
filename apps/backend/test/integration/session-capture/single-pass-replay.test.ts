@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { eq, inArray } from "drizzle-orm";
 import { db } from "@raceiq/db";
 import { classificationMigrationMeta, laps, liveCaptures, sessionResults, sessions } from "@raceiq/db/schema";
@@ -47,11 +47,31 @@ afterEach(async () => {
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
 });
 
-async function captureCopy(gameId: GameId, fixture: string): Promise<string> {
+const convertedCaptures = new Map<string, Promise<Buffer>>();
+
+async function convertFixture(gameId: GameId, fixture: string): Promise<Buffer> {
   const bytes = decompressIfGzipSync(Buffer.from(readFileSync(fixture)));
   const converted = await convertSeedFramesToSparse(gameId, seedCaptureFrames(bytes));
-  directories.push(dirname(converted.path));
-  return converted.path;
+  try {
+    return readFileSync(converted.path);
+  } finally {
+    converted.cleanup();
+  }
+}
+
+async function captureCopy(gameId: GameId, fixture: string): Promise<string> {
+  const key = `${gameId}:${fixture}`;
+  let converted = convertedCaptures.get(key);
+  if (!converted) {
+    converted = convertFixture(gameId, fixture);
+    convertedCaptures.set(key, converted);
+  }
+  const bytes = await converted;
+  const directory = mkdtempSync(join(tmpdir(), "raceiq-single-pass-"));
+  directories.push(directory);
+  const path = join(directory, "capture.bin");
+  writeFileSync(path, bytes);
+  return path;
 }
 
 async function createSession(gameId: GameId, rawFile: string | null, carId = "stale car", trackId = '["Nurburgring","GP"]') {

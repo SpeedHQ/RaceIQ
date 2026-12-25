@@ -16,7 +16,8 @@
     "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/tracks-catalogue",
     "test:boundaries": "bun ../tooling/test/check-feature-boundaries.ts tracks-catalogue",
     "e2e:impact": "bun ../tooling/test/check-feature-boundaries.ts tracks-catalogue",
-    "test:e2e": "cd ../../apps/e2e && E2E_SERVER_MODE=compiled PW_SERVER_SET=seeded PW_SEEDED_E2E_PORT=3124 PW_SEEDED_E2E_CLIENT_PORT=4124 PW_SEEDED_E2E_UDP_PORT=15324 PW_SEEDED_E2E_DATA_DIR=./test-results/test-data-tracks-catalogue bun ../../packages/tooling/test/seeded-database.ts bun ../../packages/tooling/playwright-ci.ts test --config=playwright.config.ts --project=tracks-catalogue --output=test-results/tracks-catalogue"
+    "test:e2e": "cd ../../apps/e2e && E2E_SERVER_MODE=compiled PW_SERVER_SET=seeded PW_SEEDED_E2E_PORT=3124 PW_SEEDED_E2E_CLIENT_PORT=4124 PW_SEEDED_E2E_UDP_PORT=15324 PW_SEEDED_E2E_DATA_DIR=./test-results/test-data-tracks-catalogue bun ../../packages/tooling/test/seeded-database.ts bun ../../packages/tooling/playwright-ci.ts test --config=playwright.config.ts --project=tracks-catalogue --output=test-results/tracks-catalogue",
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/tracks-catalogue"
   },
   "dependencies": {
     "react": "^19.3.1",
@@ -44,8 +45,17 @@
     "@raceiq/runtime-config": "workspace:*"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.0",
     "@raceiq/e2e-support": "workspace:*",
+    "@raceiq/test-support": "workspace:*",
     "@types/react": "^19.3.4",
-    "@playwright/test": "1.66.0"
+    "drizzle-orm": "^0.45.4"
+  },
+  "raceiq": {
+    "testPreloads": {
+      "nonUnit": [
+        "@raceiq/backend-core/runtime/test-preload"
+      ]
+    }
   }
 }

@@ -35,7 +35,7 @@ In Linux source checkouts the development keystore is process-local and in memor
 With LM Studio running:
 
 ```sh
-LM_STUDIO_E2E=1 bun test apps/backend/test/integration/ai/providers/lm-studio-e2e.test.ts
+LM_STUDIO_E2E=1 bun test packages/assistant/test/integration/ai/providers/lm-studio-e2e.test.ts
 ```
 
 Optional variables: `LM_STUDIO_BASE_URL`, `LM_STUDIO_MODEL`. If authentication is required, save the OpenAI-compatible API key in Settings. The test skips when `CI` is set.

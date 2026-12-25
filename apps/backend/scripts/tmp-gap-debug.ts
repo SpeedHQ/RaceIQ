@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../src/games/init";
-import { readRecordedTelemetry } from "../src/session-capture/replay-packets";
+import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
 import { GapTrendTracker } from "@raceiq/live-engineer-core/gap-trend";
 import { semanticFrameTimeMs } from "@raceiq/live-engineer-core/proximity-radar";

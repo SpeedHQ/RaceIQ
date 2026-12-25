@@ -1,0 +1,34 @@
+{
+  "name": "@raceiq/live-engineer-replay-tests",
+  "private": true,
+  "type": "module",
+  "raceiq": {
+    "testPreloads": {
+      "all": [
+        "@raceiq/test-support/data/preload-recording-fixtures"
+      ],
+      "nonUnit": [
+        "@raceiq/backend-core/runtime/test-preload",
+        "@raceiq/race-strategy-core/test-preload"
+      ]
+    }
+  },
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "bun check --project tsconfig.json",
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/live-engineer-replay-tests",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/live-engineer-replay-tests"
+  },
+  "devDependencies": {
+    "@raceiq/backend-core": "workspace:*",
+    "@raceiq/capture-formats": "workspace:*",
+    "@raceiq/game-catalogs": "workspace:*",
+    "@raceiq/game-servers": "workspace:*",
+    "@raceiq/live-engineer": "workspace:*",
+    "@raceiq/live-engineer-core": "workspace:*",
+    "@raceiq/race-strategy-core": "workspace:*",
+    "@raceiq/shared": "workspace:*",
+    "@raceiq/telemetry-core": "workspace:*",
+    "@raceiq/test-support": "workspace:*"
+  }
+}
