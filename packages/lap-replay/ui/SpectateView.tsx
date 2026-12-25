@@ -23,7 +23,7 @@ import { RACING_LINE_GAMES } from "@raceiq/shared/racing/tracks/racing-line-cont
 import { SpectateInsightsPanel } from "./SpectateInsightsPanel";
 import { SpectateWorkspace } from "./SpectateWorkspace"
 import { useSceneMode } from "./useSceneMode";
-import { CornerFocusProvider, type CornerFocusController } from "./corner-focus-react";
+import { CornerFocusProvider, type CornerFocusController } from "@raceiq/client-platform/stores/corner-focus";
 
 const SAVED_FOCUS_MODES = FOCUS_MODES.map(({ mode }) => mode);
 export function SpectateView({

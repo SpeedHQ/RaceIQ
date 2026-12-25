@@ -267,7 +267,6 @@
         "@raceiq/client-platform": "workspace:*",
         "@raceiq/client-ui": "workspace:*",
         "@raceiq/frontend-pure": "workspace:*",
-        "@raceiq/lap-replay": "workspace:*",
         "@raceiq/lap-replay-contracts": "workspace:*",
         "@raceiq/live-engineer": "workspace:*",
         "@raceiq/scene-3d": "workspace:*",

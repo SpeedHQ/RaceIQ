@@ -51,6 +51,7 @@
     "./settings/chatgpt-recovery": "./src/settings/chatgpt-recovery.ts",
     "./settings/is-ai-configured": "./src/settings/is-ai-configured.ts",
     "./settings/settings-storage": "./src/settings/settings-storage.ts",
+    "./stores/corner-focus": "./src/stores/corner-focus.tsx",
     "./stores/dev-telemetry": "./src/stores/dev-telemetry.ts",
     "./stores/game": "./src/stores/game.ts",
     "./stores/pipeline-events": "./src/stores/pipeline-events.ts",

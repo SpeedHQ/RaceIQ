@@ -1063,6 +1063,8 @@ bun run test:integration
 
 **Rollback.** Set the matrix back to one leg.
 
+**Correction.** Until 2026-12-25 the workflow set `RACEIQ_TEST_LEG` and `RACEIQ_TEST_REPORT_DIR` on the static check job instead of the suite jobs. Every leg ran the whole integration suite, and no run stored test times. In the first green `main` run ([51818353368](https://github.com/SpeedHQ/RaceIQ/actions/runs/51818353368)) the legs took 11.0, 13.5 and 13.4 minutes. The variables are now on the suite jobs, and a test checks that every leg gets its part. In the first run with it ([51827068805](https://github.com/SpeedHQ/RaceIQ/actions/runs/51827068805)) the legs took 5.5, 5.1 and 3.7 minutes and together ran 2,292 tests: the 2,291 from before and the new check. All 335 files now have a measured time from that run. Criteria `2.7-a` to `2.7-c` count from that change.
+
 **Move on when** all three criteria hold.
 
 ## 2.8 Cut fixed setup time
@@ -2120,6 +2122,8 @@ bun run test:tooling
 
 **Rollback.** Until task 4, switch back to the old decision. Afterwards, revert the deletion.
 
+**Result so far.** Task 1 is done: the part of the import graph that finds fixtures lives in `test-support` and does not depend on the selection code. Tasks 2 to 4 wait for the calendar: two weeks of side-by-side reports, then one more week before the old code goes.
+
 **Move on when** all three criteria hold.
 
 ---
@@ -2387,6 +2391,18 @@ fallow dead-code --type-aware --symbol-impact <file>:<export>
 **Validation.** S8, S13, S18.
 
 **Rollback.** Per change.
+
+**Result.** The edges were ranked with the package graph, the recorded browser times and the last 150 `main` commits. Commits that touch at most six packages (97 of the 150) show the effect best, because broad refactors select everything anyway.
+
+|State|Mean selected E2E time, 150 commits|97 narrow commits|
+|---|---:|---:|
+|Before|1,770 s|1,315 s|
+|`assistant-ui` no longer depends on `lap-replay`|1,717 s|1,233 s (-6.2%)|
+
+- The AI panel used one hook from `lap-replay`, so every replay change also ran the 1,108 s of strategy tests. The focus context now lives in `client-platform`, next to the other shared client state.
+- The next best edge, `assistant-ui` to `settings`, saves 4.1% of the narrow commits and 1.9% of all commits. That is below the limit in task 5, so the step ends here.
+- Removing every edge to `backend-core` would save 6.1% of the narrow commits, and every edge to `telemetry-core` 2.0%. No single one of those edges comes near 5%. The simulation in the plan promised more, but step 5.3 moved the graph since then.
+- A gap was fixed on the way: a change in `assistant-ui` now selects the replay tests that use its AI panel.
 
 **Move on when** the stop rule in task 5 applies.
 

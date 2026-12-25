@@ -1,4 +1,3 @@
-import { createReadStream } from "node:fs";
 import { lstat, readdir, readFile, realpath, stat } from "node:fs/promises";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { createHash, randomUUID } from "node:crypto";
@@ -6,6 +5,7 @@ import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path
 import { Schema } from "effect";
 import { getLMUPartitionSourceLength } from "@raceiq/capture-formats/lmu/partition";
 import { encodeFrameLength, META_FRAME_BYTES, type SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
+import { readStoredFile, storedFileHasDecodedLength } from "@raceiq/capture-formats/session/stored-file";
 import { MAX_CANDIDATE_SUFFIX_FRAMES, MAX_CAPTURE_MANIFEST_BYTES, ManifestSchema, PublishedManifestSchema, TRAILING_CONTEXT_GAME_IDS, type Manifest, type PublishedManifest } from "@raceiq/capture-splitting";
 import { db, readDb } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
@@ -80,7 +80,7 @@ function mayUseRecovery(error: unknown): boolean {
   return error instanceof SyntaxError || (error instanceof Error && error.name === "SchemaError");
 }
 async function validateChunk(path: string, chunk: Manifest["chunks"][number], gameId: GameId, lap: LapRow | undefined, nativeFrameStart: number, previousTail?: FrameRecord): Promise<{ nativeFrameCount: number; ownedNativeOrdinal?: number; legacyTrailingFrame?: FrameRecord; trailingFrame?: FrameRecord; trailingFrames: number }> {
-  if ((await stat(path)).size !== chunk.byteLength) fail(`Chunk ${chunk.id} byte length mismatch`);
+  if (!await storedFileHasDecodedLength(path, chunk.byteLength)) fail(`Chunk ${chunk.id} byte length mismatch`);
   const source = { rawFile: path, source: null, gameId, carId: "", trackId: "", captureFormatVersion: 1 };
   let nativeOffset = chunk.sourceByteStart;
   let recordCount = 0;
@@ -286,10 +286,9 @@ async function inspect(manifestPath: string, manifest: Manifest, owner: SessionR
   if (manifest.opponentCompanion && manifest.opponentRetention !== "removed" && manifest.opponentRetention !== "not-recorded") {
     const companion = manifest.opponentCompanion;
     const path = await safeFile(companion.file, root);
-    const info = await stat(path);
-    if (companion.committedPrefix.byteLength !== companion.byteLength || info.size !== companion.byteLength) fail("Companion committed evidence length mismatch");
+    if (companion.committedPrefix.byteLength !== companion.byteLength || !await storedFileHasDecodedLength(path, companion.byteLength)) fail("Companion committed evidence length mismatch");
     const hash = createHash("sha256");
-    for await (const bytes of createReadStream(path)) hash.update(bytes);
+    for await (const bytes of readStoredFile(path)) hash.update(bytes);
     if (hash.digest("hex") !== companion.sha256) fail("Companion digest mismatch");
     let companionRecords = 0;
     for await (const record of iterateSessionCaptureRecordsFromSource(

@@ -11,7 +11,7 @@ import { DELTA_COLOR_VARS, deltaColor, WHEEL_COLOR_VARS } from "@raceiq/scene-3d
 
 import type { SpectateController, ReplaySession, SpectateReading, SpectateSnapshot } from "@raceiq/lap-replay-contracts";
 import { ERS_DEPLOY_MODES, readERSDeployMode, buildERSModeRuns } from "./spectate-ers-mode";
-import type { CornerFocusController } from "./corner-focus-react";
+import type { CornerFocusController } from "@raceiq/client-platform/stores/corner-focus";
 import { distanceRangeToTimeRange, type CornerTimeBand } from "./corner-focus-band";
 import { buildSpectateChannels, channelValue, type SpectateChannel } from "./spectate-channels";
 import { WINDOW_STORAGE_KEY, readWindowSeconds } from "./spectate-preferences";

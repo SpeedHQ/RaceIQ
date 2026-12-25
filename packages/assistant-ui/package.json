@@ -28,7 +28,6 @@
     "@raceiq/voice-chat": "workspace:*",
     "@raceiq/frontend-pure": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",
-    "@raceiq/lap-replay": "workspace:*",
     "@raceiq/lap-replay-contracts": "workspace:*",
     "@assistant-ui/react": "0.15.40",
     "@assistant-ui/react-ai-sdk": "1.4.26",

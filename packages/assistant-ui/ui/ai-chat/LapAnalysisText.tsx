@@ -1,6 +1,6 @@
 import { type TextMessagePartComponent, useMessagePartText } from "@assistant-ui/react";
 import { cornerReferences } from "@raceiq/lap-replay-contracts";
-import { useCornerFocusController } from "@raceiq/lap-replay/ui";
+import { useCornerFocusController } from "@raceiq/client-platform/stores/corner-focus";
 import { useMemo } from "react";
 import { AnalysisDisplay } from "../ai/analysis-display";
 import { parseLapAnalysisForDisplay } from "../ai/analysis-display-data";
