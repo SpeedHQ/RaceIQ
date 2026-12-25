@@ -72,7 +72,7 @@ export const CAPTIONS = [
   ["See the mistake.", 18.56, 21.56, "b"], ["One corner. <em>Two laps.</em>", 23.56, compareCuts[2] - 0.05, "t"], ["Same spot. Different speed.", compareCuts[2] + 0.05, 30.36, "t"],
   ["0.4 seconds. <em>17 metres.</em>", 30.76, 33.56, "b"],
   ["Ask how to fix it.", 33.76, 34.46, "t"], ["“How do I get that time back?”", 34.51, 36.9, "t"], ["It answers out loud.", 37.35, 39.15, "b"], ["One click to the corner.", 39.55, 41.2, "b"], ["Your optimal line, on track.", 41.5, 43.7, "b"],
-  ["Change one thing.", 44.56, 46.36, "b"], ["One change. <em>More front grip.</em>", 48.16, 50.86, "b"], ["Drive it.", 51.08, 52.41, "b"], ["Did it work? <em>Ask the data.</em>", 52.66, 53.96, "b"], ["Repeat. <em>Get faster.</em>", 56.2, 58.0, "b"],
+  ["Change one thing.", 44.56, 46.36, "b"], ["One change. <em>More front grip.</em>", 48.16, 50.86, "b"], ["Drive it.", 51.08, 52.41, "b"], ["Did it work? <em>Ask the data.</em>", 52.66, 55.95, "b"], ["Repeat. <em>Get faster.</em>", 56.2, 58.0, "b"],
   ["Now go race.", 61.7, 63.8, "c"], ["Every session, analysed.", 68.5, 70.4, "b"], ["Lap after lap. Line by line.", 70.5, 72.6, "b"], ["Every lap teaches the next.", 75.65, 78.4, "b"],
   ["All your racing in one place.", 78.72, 81.42, "b"], ["Every track you drive.", 81.77, 84.5, "b"], ["Watch the gap close.", 84.81, 86.17, "b"], ["See yourself getting faster.", 86.32, 88.07, "b"], ["Know your driving.", 88.41, 91.16, "b"],
   ["Every track.", 91.47, 94.12, "b"], ["Every car.", 94.51, 96.31, "b"], ["Every lap, in 3D.", 96.6, 100.8, "b"],
