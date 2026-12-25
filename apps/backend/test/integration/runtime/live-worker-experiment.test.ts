@@ -17,7 +17,7 @@ afterEach(() => harness.stopHosts());
 afterAll(() => harness.close());
 
 async function recordOnWorker(): Promise<void> {
-  const host = harness.createHost("./live-worker-acc-entry.ts", TWO_LAPS);
+  const host = harness.createHost(new URL("../../support/runtime/live-worker-acc-entry.ts", import.meta.url), TWO_LAPS);
   host.setGames(["acc"]);
   const ended = harness.replayEnds();
   host.launch();
