@@ -2,11 +2,11 @@ import { getGame } from "@raceiq/shared/games/registry"
 import type { GameId } from "@raceiq/shared/games/ids";
 import { Check, Copy, Info } from "lucide-react";
 import { useCallback, useState } from "react";
-import type { useUnits } from "../../hooks/useUnits";
+import type { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
-import { m } from "../../paraglide/messages";
-import { Button } from "../ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { AnalyseDynamicsPanel } from "./AnalyseDynamicsPanel";
 import { AnalyseF1ErsPanel } from "./AnalyseF1ErsPanel";
 import { MetricsPanel } from "./AnalyseMetricsPanel";

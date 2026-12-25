@@ -46,6 +46,7 @@ test("Compare restores bookmarked cursor on cached SPA navigation and resets it 
   // Leave and return through the router; React Query cache survives component remount.
   await page.getByRole("link", { name: "Home", exact: true }).first().click();
   await expect.poll(() => new URL(page.url()).pathname).toBe("/");
+  await expect(page.getByTestId("lap-compare-workspace")).toHaveCount(0);
   await page.goBack({ waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("lap-compare-workspace")).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => page.evaluate(() => {

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { z } from "zod";
-import { RacePlanBaselineSchema, type RacePlanBaseline } from "@raceiq/race-strategy-core/contracts/race-plan";
+import { RacePlanBaselineSchema, type RacePlanBaseline } from "@raceiq/shared/racing/strategy/race-plan";
 import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts";
 import type { RaceStrategyToolCall } from "../contracts";
 import type { DraftChange } from "@raceiq/race-strategy-core/contracts/draft-ops";
@@ -103,7 +103,7 @@ function StrategistToolCall({ toolName, result, status }: RaceStrategyToolCall) 
   return null;
 }
 
-export function StrategistPanel({ planId, draftId, bridge, body }: { planId?: string; draftId: string; bridge: StrategistBridge; body: () => Record<string, unknown> }) {
+export function StrategistPanel({ planId, draftId, bridge, body, keyTerms }: { planId?: string; draftId: string; bridge: StrategistBridge; body: () => Record<string, unknown>; keyTerms: string[] }) {
   const { m, StrategistChat } = useRaceStrategyHost();
   const [statuses, setStatuses] = useState(() => new Map<string, EditStatus>());
   const value: StrategistContextValue = {
@@ -118,6 +118,7 @@ export function StrategistPanel({ planId, draftId, bridge, body }: { planId?: st
         planId={planId}
         draftId={draftId}
         body={body}
+        keyTerms={keyTerms}
         ToolCall={StrategistToolCall}
         className="min-h-0 flex-1"
         emptyState={<p className="p-4 text-app-subtext text-app-text-muted">{m.race_strategist_empty()}</p>}

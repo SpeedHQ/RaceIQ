@@ -1,9 +1,10 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { queryKeys } from "../../hooks/query-keys";
-import { invalidateDashboardQueries } from "../../hooks/dashboard";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
+import { invalidateDashboardQueries } from "@raceiq/client-platform/hooks/dashboard";
 import { useCallback, useState } from "react";
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
-import { authenticatedFetch, client } from "../../lib/rpc";
+import { client } from "../../lib/rpc";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
 import type { IbtImportPreview } from "@raceiq/sessions-page/contracts";
 
 export interface ImportedLap {

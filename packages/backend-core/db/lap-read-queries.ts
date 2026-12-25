@@ -640,9 +640,12 @@ export async function getLapsByIds(
   options: {
     readonly parallelSessionDecodes?: boolean;
     readonly processingByLapId?: ReadonlyMap<number, ProcessingMetadata>;
+    /** Bulk one-pass readers set false so their laps are collectable as soon as they are dropped. */
+    readonly cacheTelemetry?: boolean;
   } = {},
 ): Promise<LapWithTelemetry[]> {
   if (ids.length === 0) return [];
+  const cacheTelemetry = options.cacheTelemetry ?? true;
 
   const queryRows = await readDb
     .select({
@@ -710,7 +713,7 @@ export async function getLapsByIds(
               { rawFile: resolved.path, artifact: resolved.artifact, source: null, gameId: decodeGameId(row.gameId), carId: row.carId, trackId: row.trackId },
               resolved.chunk.ownedFrameByteOffset!, resolved.chunk.ownedFrameCount!,
             );
-            if (!cached) cacheSet(row.id, telemetry, resolved.publicationIdentity);
+            if (!cached && cacheTelemetry) cacheSet(row.id, telemetry, resolved.publicationIdentity);
             decoded.set(row.id, telemetry);
           }
         } catch (err) { console.error(`[DB] Live bundle decode failed for lap ${row.id}:`, err); }
@@ -733,7 +736,7 @@ export async function getLapsByIds(
             { rawFile: path, artifact, source: null, gameId: decodeGameId(row.gameId), carId: row.carId, trackId: row.trackId },
             chunk.ownedFrameByteOffset!, chunk.ownedFrameCount!,
           );
-          cacheSet(row.id, telemetry, publicationIdentity);
+          if (cacheTelemetry) cacheSet(row.id, telemetry, publicationIdentity);
           decoded.set(row.id, telemetry);
         }
       } catch (err) {
@@ -760,7 +763,19 @@ export async function getLapsByIds(
     }
   }
 
+  const parseGroup = (rawFile: string, group: BatchGroup) => parseSessionLapsBatched(
+    { rawFile, source: group.source, gameId: group.gameId, carId: group.carId, trackId: group.trackId, captureFormatVersion: group.captureFormatVersion },
+    group.metas,
+  );
   const decodeSession = async (rawFile: string, group: BatchGroup) => {
+    if (!cacheTelemetry) {
+      try {
+        for (const [lapId, telemetry] of await parseGroup(rawFile, group)) decoded.set(lapId, telemetry);
+      } catch (err) {
+        console.error(`[DB] Batch decode failed for ${rawFile}, falling back per-lap:`, err);
+      }
+      return;
+    }
     const key = `${rawFile}:${group.metas.map((meta) => meta.id).sort((a, b) => a - b).join(",")}`;
     const existing = inFlightSessionDecodes.get(key);
     if (existing) {
@@ -773,10 +788,7 @@ export async function getLapsByIds(
     }
     const decode = (async () => {
       try {
-        const batch = await parseSessionLapsBatched(
-          { rawFile, source: group.source, gameId: group.gameId, carId: group.carId, trackId: group.trackId, captureFormatVersion: group.captureFormatVersion },
-          group.metas,
-        );
+        const batch = await parseGroup(rawFile, group);
         for (const [lapId, telemetry] of batch) cacheSet(lapId, telemetry);
       } catch (err) {
         console.error(`[DB] Batch decode failed for ${rawFile}, falling back per-lap:`, err);

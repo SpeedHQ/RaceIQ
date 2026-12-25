@@ -28,26 +28,26 @@ Repeat for each widget you want. When you aren't driving, the previews in RaceIQ
 | Laps | Current, predicted, last and best lap times | 420 × 200 | All |
 | Pace | Recent lap times with optimum and rolling-average pace lines | 420 × 260 | All |
 | Sectors | Sector splits for the current lap, with current, last and best lap times. Supports up to 8 sectors | 640 × 150 | All |
-| Standings | Race order with gaps to the leader | 420 × 900 | F1 25 |
-| Nearby in race order | You plus up to two cars ahead and behind in race order | 420 × 260 | F1 25 |
+| Standings | Race order. F1 25 adds gaps to the leader | 420 × 900 | F1 25, ACC, iRacing, Le Mans Ultimate |
+| Nearby in race order | You plus up to two cars ahead and behind in race order | 420 × 260 | F1 25, ACC, iRacing, Le Mans Ultimate |
 | Tires | Per-wheel temperature, pressure, wear and brake temperature. Core and carcass temperatures show when the game reports them, and pressure follows your **Speed units** (kPa or psi) | 420 × 320 | All, but each game shows only what it reports |
 | Fuel | Fuel level, tank capacity, use per lap and laps remaining. Litres show as gallons with imperial units | 420 × 200 | All |
 | Car damage | Damage per part of the car, when the game provides it | 420 × 360 | Games that report damage |
-| ERS | Battery charge, deploy mode, energy used and recovered, and DRS state | 420 × 200 | F1 25 |
-| Track map | Track outline with your position. iRacing places your car by lap fraction | 420 × 420 | All |
+| ERS | Battery charge. F1 25 adds deploy mode, energy used and recovered, and DRS state; Le Mans Ultimate adds virtual energy and regenerative power | 420 × 200 | F1 25, Le Mans Ultimate |
+| Track map | Track outline with your position. Set **Map zoom** to **Proximity** to follow your car, and use the slider to zoom in or out. iRacing places your car by lap fraction | 420 × 420 | All |
 | G-force | Friction circle for cornering and braking load | 300 × 340 | All |
 | Weather | Air and track temperature with rain chance | 420 × 160 | All |
 | Distance driven | Distance covered while the widget is open | 420 × 160 | All |
 | Recap | Full-screen breakdown of your latest finished session | 1920 × 1080 | All |
-| Relative | Nearest cars on track with the gap in seconds | 420 × 260 | F1 25, AC Evo, iRacing |
+| Relative | Nearest cars on track with the gap in seconds | 420 × 260 | F1 25, AC Evo, iRacing, Le Mans Ultimate |
 | Delta | Live delta bar against your best lap | 640 × 80 | All |
 | Session | Session type with time or laps remaining | 420 × 120 | F1 25, ACC, AC Evo, iRacing |
-| Flags | The flag the game is showing | 420 × 120 | F1 25, ACC, AC Evo, iRacing |
+| Flags | The flag the game is showing. In Le Mans Ultimate, local yellows show only in the sector you are in | 420 × 120 | F1 25, ACC, AC Evo, iRacing, Le Mans Ultimate |
 | Brake points | Countdown to the next braking point of a reference lap, its entry speed and peak brake, then how much earlier or later and faster or slower you braked | 420 × 160 | F1 25, AC Evo, iRacing |
 | Throttle pickup | Countdown to where a reference lap gets back on the throttle, then how much earlier or later and faster or slower you did | 420 × 160 | F1 25, AC Evo, iRacing |
 | Pit estimate | Laps until your pit stop, the lap it falls on, and whether fuel or tires limit the stint | 420 × 200 | All |
 
-"All" means Forza Motorsport 2023, F1 25, Assetto Corsa Competizione (ACC), Assetto Corsa Evo (AC Evo) and iRacing. Forza Motorsport 2023 does not report other cars' timing, session time or flags, so Relative, Session and Flags are not available there. ACC does not report other cars' timing, so Relative is not available there either. Each widget card on the **Streaming** page lists the games it works for.
+"All" means Forza Motorsport 2023, F1 25, Assetto Corsa Competizione (ACC), Assetto Corsa Evo (AC Evo) and iRacing. Forza Motorsport 2023 does not report other cars' timing, session time or flags, so Standings, Nearby in race order, Relative, Session and Flags are not available there. AC Evo does not report the race order, so Standings and Nearby in race order are not available there. ACC does not report gaps to other cars, so Relative is not available there. Each widget card on the **Streaming** page lists the games it works for.
 
 A value the game doesn't send shows `—`. A widget the game can't support says it is unavailable.
 
@@ -76,11 +76,15 @@ If you change the layout on another device while you edit, RaceIQ keeps your edi
 Presets let you keep several layouts per game, for example **Race** and **Practice**. They appear under **Layout presets** on the **Game overlay** page and in the on-screen editor panel.
 
 1. Pick the game under **Preset game**. It starts as the game you are playing.
-2. Pick **Race starter** or **Practice starter**, or one of your saved presets, under **Preset**. The starters only contain widgets that work for that game.
+2. Pick **Race starter** or **Practice starter**, or one of your saved presets, under **Preset**. The starters only contain widgets that work for that game. Both include a menu button that opens the fuel calculator in the middle of the screen.
 3. Select **Load**. The layout appears in the editor. If you have unsaved changes, RaceIQ asks before it replaces them.
 4. Select **Save layout** (or **Save** on screen) to use the loaded layout in your overlays.
 5. To keep the current layout, select **Save as…**, type a name and select **Save preset**. Each game holds up to 16 presets, and names can't repeat within a game.
 6. With one of your presets selected, **Overwrite** replaces it with the current layout and **Delete** removes it. The starters can't be overwritten or deleted.
+
+The **Race starter** is made for each game and replaces the game's own on-screen display, so turn that display off in the game's settings. The widgets sit along the bottom of the screen so the road stays clear, with a zoomed map of the road around your car just above them, left of centre, and the radar in the centre in games that support it. It scales to fit your main monitor and sits in the centre of an ultrawide.
+
+In Forza Motorsport, AC Evo, Automobilista 2 and Gran Turismo 7, RaceIQ can't show the full standings, so leave the game's own leaderboard on. The layout keeps its spot free: bottom left in AC Evo, top left in the others.
 
 ## Overlays on top of your game
 
@@ -121,7 +125,7 @@ Things to know:
 - Overlays don't appear in OBS **Game Capture**. To stream them, use **Display Capture**, or add the widgets as browser sources instead.
 - If you open the RaceIQ dashboard on another device, the overlay controls still act on the PC that runs RaceIQ, not on that device.
 - If the overlays fail to open, you see **Overlay windows failed to open**. Select **Retry**.
-- The **Game overlay** page appears only in RaceIQ Desktop on Windows. In a normal browser or the standalone server, the sidebar shows only **Dashboards** and **Streaming** under **Overlays**.
+- The **Game overlay** page works only in RaceIQ Desktop on Windows. Anywhere else it asks you to install RaceIQ Desktop and links to the release page.
 
 ## Streaming from a second PC
 

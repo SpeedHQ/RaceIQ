@@ -57,6 +57,12 @@ through production parsing and lap detection. Check the game, packet count,
 car, track, and saved laps against capture notes. Reassemble split recordings
 before passing the file to the reader.
 
+### Recording tests that cannot run
+
+|Test file|Reason|
+|---|---|
+|`packages/game-acc/test/recording/acc-2026-04-12T20-41-21-436Z.test.ts`|Its recording was removed in `c1911535e` and is not in the fixtures repository, so the test skips itself. Capture a replacement ACC session with a pit lap to use it again.|
+
 Recorders use different binary formats:
 
 - FM and F1: length-prefixed raw UDP datagrams with original receipt timestamps. Diagnostic dumps bypass sparse encoding; normal saved-session recording keeps its existing encoding.
@@ -247,13 +253,13 @@ Run real-game conservation, independent offline detector, semantic replay, early
 
 ```sh
 bun apps/backend/test/benchmarks/live-lossless-release.bench.ts --trials=1 --rate-scale=1 --output=.omp/evidence/live-lossless/behavioral.json
-bun test apps/backend/test/session-capture/live-worker-catchup.test.ts apps/backend/test/session-capture/live-recovery.test.ts apps/backend/test/session-capture/live-source-reader.test.ts
+bun test apps/backend/test/integration/session-capture/live-worker-catchup.test.ts apps/backend/test/integration/session-capture/live-recovery.test.ts apps/backend/test/integration/session-capture/live-source-reader.test.ts
 ```
 
 Prepared handover has separate deterministic file-backed coverage:
 
 ```sh
-bun test packages/capture-splitting/test/prepared-host.test.ts packages/capture-splitting/test/prepared-handover.test.ts packages/capture-splitting/test/live-scenarios.test.ts --timeout 60000
+bun test packages/capture-splitting/test/integration/prepared-host.test.ts packages/capture-splitting/test/integration/prepared-handover.test.ts packages/capture-splitting/test/integration/live-scenarios.test.ts --timeout 60000
 ```
 
 The host tests exercise pre-opened spare files/journals and terminal cleanup. Handover tests hold finalization behind explicit gates: the next member must accept records before the previous gate is released, another boundary must respect the one-finalizer capacity, and close/failure must settle outstanding work without publishing an unverified member. These are ordering and losslessness assertions, not wall-clock speed thresholds; the production parser/detector smoke above remains the integration check.
@@ -261,7 +267,7 @@ The host tests exercise pre-opened spare files/journals and terminal cleanup. Ha
 The catch-up regression uses a real shared source/derivation worker, delayed authoritative controls, and concurrent bounded input after a canonical-cache miss. It covers both an original candidate and a selected, trimmed preparation window. Its optional long-input probe retains only a small native fixture and bounded RSS observations; `RACEIQ_LIVE_STRESS_OUTPUT` writes separate `-trim-0.json` and `-trim-1.json` reports rather than overwriting either scenario:
 
 ```sh
-RACEIQ_LIVE_STRESS_RECORDS=100000 RACEIQ_LIVE_STRESS_OUTPUT=.omp/evidence/live-lossless/long-source-catchup.json bun test apps/backend/test/session-capture/live-worker-catchup.test.ts
+RACEIQ_LIVE_STRESS_RECORDS=100000 RACEIQ_LIVE_STRESS_OUTPUT=.omp/evidence/live-lossless/long-source-catchup.json bun test apps/backend/test/integration/session-capture/live-worker-catchup.test.ts
 bun apps/backend/test/benchmarks/live-lossless-performance.bench.ts --trials=3 --rate-scale=1 --output=.omp/evidence/live-lossless/matched-release.json
 ```
 
@@ -362,7 +368,7 @@ the expected lap or parser behavior in the test that consumes it.
 
 Use normal `bun run dev` with ACC running; do not use `dev:dump:acc` for canonical Broadcast acceptance, since that separate ACCTEST recorder captures shared-memory pages only. Configure ACC's protocol-v4 Broadcast endpoint at `127.0.0.1:9000`, or set matching `ACC_BROADCAST_HOST` and `ACC_BROADCAST_PORT`. Set `ACC_BROADCAST_PASSWORD` and `ACC_BROADCAST_COMMAND_PASSWORD` when required by game configuration.
 
-Broadcast capture starts whenever ACC starts, independently of voice enablement. To exercise live callouts, run a development build, where `@raceiq/runtime-config/feature-flags` enables Live Spotter and Race Engineer for `acc`.
+Broadcast capture starts whenever ACC starts, independently of voice enablement. To exercise live callouts, run a development build, where `@raceiq/shared/platform/runtime/feature-flags` enables Live Spotter and Race Engineer for `acc`.
 
 Drive a multiplayer session with multiple opponents, completed laps, pit entry/exit, position changes, disconnect/reconnect, source dropout/recovery, and a session restart. Stop cleanly and retain the canonical session `.bin` or `.bin.gz`. ACCB records and recording-start raw context stay inside that one file; ACCP player frames remain unchanged. Lap export/import and reprocess preserve source evidence, and unavailable/malformed opponent data does not discard player telemetry.
 

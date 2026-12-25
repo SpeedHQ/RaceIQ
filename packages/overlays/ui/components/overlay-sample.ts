@@ -107,6 +107,9 @@ const SAMPLE_RISKY_CARS: readonly LiveRiskyCar[] = [
   { carId: "3", level: "low", incidentCount: 0, trackCutCount: 1, driverName: "D. Pace", carNumber: "21" },
 ];
 
+// F1 25 reports fuel as a fraction of the tank.
+const SAMPLE_PIT_FUEL = { fuelPerLap: 0.022, currentLapFuelUsed: 0.011, fuelToFinish: 0.308 };
+
 let f1OverlayFixture: LiveFixture | undefined;
 
 /** Built on first use: the dashboard fixtures it extends come from the host. */
@@ -126,7 +129,7 @@ export function getF1OverlayFixture(): LiveFixture {
     { id: "diagnostics.vehicle-fia-flags", unit: null, value: 3 },
     { id: "race.safety-car-status", unit: null, value: 2 },
   ],
-  { sectors: fakeSectors, pit: fakePit, inputMarkers: SAMPLE_INPUT_MARKERS, segments: SAMPLE_SEGMENTS, radar: SAMPLE_RADAR, gapTrend: { ...fakeGapTrend, riskTracked: true, riskyCars: SAMPLE_RISKY_CARS } },
+  { sectors: fakeSectors, pit: { ...fakePit, ...SAMPLE_PIT_FUEL }, inputMarkers: SAMPLE_INPUT_MARKERS, segments: SAMPLE_SEGMENTS, radar: SAMPLE_RADAR, gapTrend: { ...fakeGapTrend, riskTracked: true, riskyCars: SAMPLE_RISKY_CARS } },
 );
   return f1OverlayFixture;
 }

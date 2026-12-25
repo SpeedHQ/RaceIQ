@@ -1,4 +1,5 @@
 import { readFileSync, statSync } from "node:fs";
+import { isRadioEnabledForAnyGame } from "@raceiq/shared/racing/radio-callouts";
 import { readFile, rm, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
@@ -20,7 +21,7 @@ import {
 import { INSTALLED_VOICE_PACK_ROOT, installPack } from "@raceiq/live-engineer-core/audio-installation";
 import { voicePackFetchSignal, withVerifiedVoicePackArchive, type VoicePackFetch } from "./voice-pack-download";
 import { getLiveEngineerCalloutLanguage, loadSettings } from "@raceiq/runtime-config/settings";
-import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { LIVE_ENGINEER_CALLOUT_LANGUAGES, type LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import type { PackVoice } from "./voice-library";
 
@@ -66,8 +67,7 @@ function defaultFeatureEnabled(): boolean {
   return featureFlags().liveSpotterEngineer;
 }
 function defaultAutomaticEnabled(): boolean {
-  const settings = loadSettings();
-  return settings.radioSpotterEnabled || settings.radioRaceEngineerEnabled;
+  return isRadioEnabledForAnyGame(loadSettings());
 }
 function parseLatestTag(location: string | null, locale: LiveEngineerCalloutLanguage): Candidate | null {
   const tag = location?.split("/").pop() ?? "";

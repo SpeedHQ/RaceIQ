@@ -40,18 +40,18 @@ flowchart TD
   spotterEvent --> render["Renderer"]
   selected --> render
   render --> messages["Callout + voice-line contracts"]
-  messages --> ws["WebSocket broadcast"]
-
-  ws --> store["Browser live-engineer store"]
-  store --> playback["RadioPlaybackController"]
-  playback --> gate{"Radio enabled?"}
+  messages -->|callout text| ws["WebSocket broadcast"]
+  messages -->|voice line| station["Radio station (radio worker)"]
+  station --> gate{"Radio enabled?"}
   gate -->|muted| muted["Report muted"]
   gate -->|enabled| audio["Synthesize line text with Pocket TTS"]
-  audio --> status["Report started / completed / failed"]
-  spotterEvent -. high-priority preemption .-> playback
+  audio --> mix["Radio effect · beeps · mix · pacing"]
+  mix --> client["One audio client plays the PCM packets"]
+  mix --> status["Report started / completed / failed"]
+  spotterEvent -. high-priority preemption .-> station
 ```
 
-The server decides **whether a line exists and what it says**. The browser decides **whether audio is enabled and when the synthesized line plays**.
+The server decides **whether a line exists and what it says**. The radio station in the backend decides **whether the line is enabled and when it plays**. Audio clients, the desktop app or a browser, only play the packets they receive.
 
 ## Voice-line families and triggers
 
@@ -116,7 +116,7 @@ Source-specific spotter paths:
 - **ACC**: consumes competitor positions, yaw, speed, and pit/location from the ACC Broadcasting Network Protocol UDP snapshot; shared memory supplies player position, yaw, and speed.
 - **iRacing**: consumes native `identity.car-left-right`; values map to left, right, both sides, and three-wide occupancy before the same hysteresis state machine runs.
 
-Spotter lines are high priority and expire after 2 seconds. They bypass the opponent-pace runtime queue, are emitted directly, and therefore can preempt an in-progress lower-priority pace line in the browser.
+Spotter lines are high priority and expire after 2 seconds. They bypass the opponent-pace runtime queue, are emitted directly, and therefore can preempt an in-progress lower-priority pace line in the radio station.
 
 ## Per-game availability
 
@@ -130,7 +130,7 @@ Current production contract:
 - **AC Evo and FM 2023**: opponent pace and spotter unavailable because complete source-backed competitor evidence is absent.
 - **LMU**: damage/fault announcements only. Other Race Engineer families, opponent pace, and spotter remain unavailable.
 
-The release gate requires `featureFlags().liveSpotterEngineer` (on everywhere except release binaries built by `compile-release.ts`) from `@raceiq/runtime-config/feature-flags`, plus subsystem support for the game. “Production-supported” does not mean every frame has valid evidence; missing, stale, invalid, or misaligned opponent facts fail closed.
+The release gate requires `featureFlags().liveSpotterEngineer` (on everywhere except release binaries built by `compile-release.ts`) from `@raceiq/shared/platform/runtime/feature-flags`, plus subsystem support for the game. “Production-supported” does not mean every frame has valid evidence; missing, stale, invalid, or misaligned opponent facts fail closed.
 
 ACC uses two concurrent sources:
 
@@ -143,19 +143,25 @@ Unavailable means silent by design. The engine does not fabricate opponent facts
 
 Engineer Replay reconstructs ACC through a replay-local instance of the same state machine and retains resolver state/freshness plus per-frame source status. Source profile evidence comes from actual records, not diagnostic strings. Old ACCP/ACCTEST recordings remain opponent-unavailable. Capture/reconstruction and deterministic fixtures are implemented; accepted native persisted-replay support remains blocked pending the real-game and human audio checks in the capability ADR. Existing voice release gates are unchanged.
 
-## Browser delivery triggers
+## Radio delivery
 
-Every voice line carries its spoken `text`; the browser posts it to `POST /api/live-engineer/tts`, where a managed Pocket TTS server synthesizes a WAV in the cloned voice. Phrase text lives in `packages/live-engineer/assets/phrases/catalog.json`; `segmentIds` remain phrase identities for dev tools and replay, not audio files. The optional voice pack is a voice-clone sample pack (`manifest.json` plus `<voiceId>.safetensors`, source in `packages/live-engineer/assets/voices/`); `packages/live-engineer-core/audio-package.json` pins engine compatibility, pack revision and language. When the pack is installed, Pocket TTS uses its default voice; otherwise the embedded `aussie-short.safetensors`. Synthesis failure reports `failed` with `tts-unavailable`; text callouts remain usable. See [pack tooling](../../packages/tooling-build/src/build/README.md#live-engineer-voice-pack) and the [live TTS contract](../plans/remove-qwen-clips-contract.md).
+Every voice line carries its spoken `text`; the radio station asks the engine on the main thread for it, where a managed Pocket TTS server synthesizes a WAV in the cloned voice. Phrase text lives in `packages/live-engineer/assets/phrases/catalog.json`; `segmentIds` remain phrase identities for dev tools and replay, not audio files. The optional voice pack is a voice-clone sample pack (`manifest.json` plus `<voiceId>.safetensors`, source in `packages/live-engineer/assets/voices/`); `packages/live-engineer-core/audio-package.json` pins engine compatibility, pack revision and language. When the pack is installed, Pocket TTS uses its default voice; otherwise the embedded `aussie-short.safetensors`. Synthesis failure reports `failed` with `tts-unavailable`; text callouts remain usable. See [pack tooling](../../packages/tooling-build/src/build/README.md#live-engineer-voice-pack) and the [live TTS contract](../plans/remove-qwen-clips-contract.md).
 
-A server voice line does not guarantee audible output. The browser applies these gates:
+The radio station runs in the radio worker (`apps/backend/src/radio-worker/`). The live worker sends voice lines and proximity beeps to it directly, and statuses return to the voice engine that produced the line, so a busy main thread does not delay the radio. Audio clients connect to `/api/live-engineer/audio`, learn the worker's direct port there and move to it; clients that cannot reach the port get the same packets on the first socket. One ready client gets the audio: the desktop app first, else the browser connected longest. See the [radio audio stream contract](../plans/radio-audio-stream-contract.md).
 
-1. `RadioPlaybackController` selects the current voice line.
+A voice line does not guarantee audible output. The station applies these gates:
+
+1. The line queue selects the current voice line.
 2. Spotter and race-engineer settings independently gate playback.
 3. Disabled lines report `muted` with `radio-disabled` and advance the queue.
 4. Enabled lines are synthesized from `text`, report `started` when audio begins, then report `completed`.
-5. Blocked audio, synthesis failure or undecodable output report `failed` with a typed reason.
+5. Blocked audio (no client is ready), synthesis failure or undecodable output report `failed` with a typed reason.
 6. A new spotter line preempts a current opponent-pace line and removes queued pace lines behind the active spotter.
-7. Playback volume is controlled client-side; the server never owns browser audio state.
+7. A slow-car, stopped-car or incident line cuts off any line except a spotter or another of these warnings. Their wording is a small fixed set per language that the server synthesizes ahead of time with the spotter lines, so they start without synthesis delay.
+8. The saved radio volume is applied while mixing. Clients have no volume of their own.
+9. The station stops and forgets its lines when the session changes, its timeline restarts or the radio worker restarts.
+
+Proximity beeps mix with speech and do not depend on the radio settings or the release gate for spoken lines.
 
 ## Race Engineer trigger inventory
 
@@ -197,9 +203,9 @@ New voice families should follow the same boundary:
 3. create a versioned callout contract with session, timeline, sequence, priority, and expiry;
 4. render deterministic text and catalog segment IDs;
 5. let the runtime or explicit high-priority path select delivery;
-6. let the browser report playback status.
+6. let the radio station report playback status.
 
-Do not add a line by reading raw game packets in the renderer or by making the browser infer racing state.
+Do not add a line by reading raw game packets in the renderer or by making a client infer racing state.
 
 ## Source map
 
@@ -218,6 +224,8 @@ Do not add a line by reading raw game packets in the renderer or by making the b
 - `packages/game-acc/src/broadcast-client.ts` — ACC UDP registration and receive lifecycle
 - `packages/capture-formats/src/acc/broadcast-state.ts` — ACC entry-list/realtime join and semantic snapshot
 - `packages/live-engineer/server/` — voice-pack service and routes, Pocket TTS engine and `/api/live-engineer/tts`, dev preview and Engineer Replay routes; the backend injects WebSocket broadcast and session storage
-- `packages/live-engineer/ui/store.ts` — browser callout and voice queues
-- `packages/live-engineer/ui/audio/live-tts-session.ts` — synthesis and playback status transitions
+- `packages/live-engineer/server/radio/` — radio station: line queue, WAV decoding, radio effect, beeps, mixing and packet pacing
+- `apps/backend/src/radio-worker/` — worker that runs the station, its audio sockets, client election and the channels from the live worker and main
+- `packages/live-engineer-core/contracts/radio-audio-contracts.ts` — audio stream messages and packet format
+- `packages/live-engineer/ui/store.ts` — callouts shown in the browser
 - `packages/live-engineer/ui/` — radio dock, settings section and onboarding step, rendered through a client-supplied host (`contracts/ui-host.ts`); `ui/dev/` holds the development speech and Engineer Replay tools (`contracts/dev-host.ts`)

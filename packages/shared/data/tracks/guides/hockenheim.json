@@ -13,11 +13,12 @@
       "trap": "Running wide compromises the run to the following section"
     },
     {
-      "key": "turn-6",
-      "name": "Turn 6",
-      "type": "fast right-hander leading onto the back straight",
-      "technique": "Commit with smooth steering, carry speed onto the straight",
-      "trap": "Lifting unnecessarily costs speed down the entire straight"
+      "key": "turn-2",
+      "name": "Turn 2",
+      "numbers": [2],
+      "type": "right-hander onto the Parabolika straight",
+      "technique": "Brake firmly, late apex, get to full throttle early",
+      "trap": "A slow exit costs speed down the entire straight"
     },
     {
       "key": "spitzkehre",
@@ -31,9 +32,9 @@
       "key": "sachskurve",
       "name": "Sachskurve",
       "numbers": [12],
-      "type": "fast corner leading into the Motodrom stadium section",
-      "technique": "Commit through the corner, smooth transition into the technical stadium sequence",
-      "trap": "Over-driving the entry and compromising the stadium section that follows"
+      "type": "slow, banked left in the Motodrom",
+      "technique": "Brake hard, use the banking, late apex for the run to the Südkurve",
+      "trap": "Carrying too much speed and running wide, off the banking"
     },
     {
       "key": "motodrom",

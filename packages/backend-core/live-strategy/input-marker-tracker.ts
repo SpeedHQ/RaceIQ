@@ -383,6 +383,21 @@ export class InputMarkerTracker {
   }
 }
 
+/** Saved laps to try, fastest first. */
+export interface MarkerLapJob {
+  candidates: { id: number; lapTimeS: number }[];
+  trackLengthM: number;
+}
+
+export type MarkerLapRunner = (job: MarkerLapJob) => Promise<MarkerReferenceLap | null>;
+
+let runMarkerLapJob: MarkerLapRunner = extractSavedMarkerLap;
+
+/** Decoding a saved lap takes up to a second, so the server runs it away from the thread that handles live telemetry. */
+export function setMarkerLapRunner(runner: MarkerLapRunner): void {
+  runMarkerLapJob = runner;
+}
+
 async function getReferenceCatalog(identity: MarkerSessionIdentity) {
   const { gameId, carIdentity: carId, trackIdentity: trackId } = identity;
   if (!carId || !trackId || carId === "-1" || trackId === "-1") return null;
@@ -390,23 +405,15 @@ async function getReferenceCatalog(identity: MarkerSessionIdentity) {
   return selectPracticeReferences(metas, gameId, trackId, carId);
 }
 
-async function loadMarkerLap(id: number, lapTimeS: number, trackLengthM: number): Promise<MarkerReferenceLap | null> {
-  const lap = await getLapById(id);
-  const first = lap?.telemetry?.[0];
-  if (!lap || !first) return null;
-  const extracted = extractInputMarkers(lap.telemetry, first.DistanceTraveled, trackLengthM);
-  if (extracted.coverageM < trackLengthM * MIN_REFERENCE_COVERAGE) return null;
-  return { lapTimeS, brakes: extracted.brakes, throttles: extracted.throttles };
+function loadMarkerLap(id: number, lapTimeS: number, trackLengthM: number): Promise<MarkerReferenceLap | null> {
+  return runMarkerLapJob({ candidates: [{ id, lapTimeS }], trackLengthM });
 }
 
 export const loadAllTimeBestMarkerLap: AllTimeBestLoader = async (identity, trackLengthM) => {
   const catalog = await getReferenceCatalog(identity);
   const ownedCandidates = catalog?.candidates.filter((lap) => lap.ownership === "mine").slice(0, HISTORY_CANDIDATE_LIMIT) ?? [];
-  for (const meta of ownedCandidates) {
-    const lap = await loadMarkerLap(meta.id, meta.lapTime, trackLengthM);
-    if (lap) return lap;
-  }
-  return null;
+  const candidates = ownedCandidates.map(({ id, lapTime }) => ({ id, lapTimeS: lapTime }));
+  return candidates.length > 0 ? runMarkerLapJob({ candidates, trackLengthM }) : null;
 };
 
 export const loadPracticeMarkerLaps: PracticeMarkerLoader = async (identity, trackLengthM, liveBest) => {
@@ -428,3 +435,16 @@ export const loadPinnedMarkerLap: PinnedMarkerLoader = async (identity, trackLen
   const catalog = selectPracticeReferences([meta], gameId, trackIdentity, carIdentity);
   return catalog.fastest ? loadMarkerLap(meta.id, meta.lapTime, trackLengthM) : null;
 };
+
+export async function extractSavedMarkerLap({ candidates, trackLengthM }: MarkerLapJob): Promise<MarkerReferenceLap | null> {
+  const minCoverageM = trackLengthM > 0 ? trackLengthM * MIN_REFERENCE_COVERAGE : 0;
+  for (const { id, lapTimeS } of candidates) {
+    const lap = await getLapById(id);
+    const first = lap?.telemetry?.[0];
+    if (!lap || !first) continue;
+    const extracted = extractInputMarkers(lap.telemetry, first.DistanceTraveled, trackLengthM);
+    if (extracted.coverageM < minCoverageM) continue;
+    return { lapTimeS, brakes: extracted.brakes, throttles: extracted.throttles };
+  }
+  return null;
+}

@@ -1,14 +1,21 @@
-import { getLiveEngineerCalloutLanguage } from "@raceiq/runtime-config/settings";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
+import { getLiveEngineerCalloutLanguage, loadSettings, subscribeSettingsSaved } from "@raceiq/runtime-config/settings";
+import { onExperimentRunEvent } from "@raceiq/backend-core/experiments/run-events";
+import { createExperimentCallouts } from "@raceiq/live-engineer-core/experiment-callouts";
+import { isLiveEngineerSubsystemEnabled } from "@raceiq/shared/platform/runtime/release-feature-flags";
 import { getSessionLaps } from "@raceiq/backend-core/db/lap-read-queries";
 import { getSessions } from "@raceiq/backend-core/db/session-queries";
 import { getSessionRawFile, getSessionTelemetryReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { resolveTrackBoundaryReference } from "@raceiq/backend-core/lap-analysis/insights";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
+import { handleLiveEngineerMessage, setRadioOutput } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { renderGreeting, renderRadioCheck } from "@raceiq/live-engineer-core/live-engineer-renderer";
 import {
   LiveEngineerReplaySourceError,
   createLiveEngineerDevRoutes,
   createLiveEngineerEngineRoutes,
   createLiveEngineerEngineService,
+  createLiveEngineerRadioRenderRoutes,
   createLiveEngineerRadioRoutes,
   createLiveEngineerReplayRoutes,
   createLiveEngineerTtsEngine,
@@ -19,7 +26,24 @@ import {
   createLiveEngineerVoicePackService,
 } from "@raceiq/live-engineer/server";
 import type { GameId } from "@raceiq/shared/games/ids";
+import { isRadioEnabledForAnyGame, radioCalloutsForGame } from "@raceiq/shared/racing/radio-callouts";
 import { readRecordedTelemetry } from "../session-capture/replay-packets";
+import { radioWorker } from "./radio";
+
+onExperimentRunEvent((event) => {
+  if (event.kind !== "setup-found") radioWorker.producer.experimentRun({ id: event.run.id, revision: event.run.revision, ended: event.run.state === "ended" });
+});
+onExperimentRunEvent(createExperimentCallouts({
+  emit: (line) => radioWorker.producer.line(line),
+  settings: () => {
+    const settings = loadSettings({ syncLaunchOnLogin: false });
+    return {
+      raceEngineer: isLiveEngineerSubsystemEnabled(featureFlags(), "ac-evo", "race-engineer") && radioCalloutsForGame(settings, "ac-evo").raceEngineer,
+      lapCounted: settings.experimentLapCallouts,
+    };
+  },
+  language: getLiveEngineerCalloutLanguage,
+}));
 
 async function loadSession(gameId: GameId, sessionId: number) {
   const session = (await getSessions(gameId)).find((candidate) => candidate.id === sessionId);
@@ -38,28 +62,82 @@ async function loadSession(gameId: GameId, sessionId: number) {
 }
 
 export const liveEngineerVoicePack = createLiveEngineerVoicePackService({
-  broadcast: (event) => wsManager.broadcastNotification(event),
+  broadcast(event) {
+    wsManager.broadcastNotification(event);
+    queueMicrotask(refreshSpeechEngine);
+  },
 });
 export const liveEngineerEngine = createLiveEngineerEngineService();
 export const liveEngineerEngineRoutes = createLiveEngineerEngineRoutes(liveEngineerEngine);
 export const liveEngineerVoicePackRoutes = createLiveEngineerVoicePackRoutes(liveEngineerVoicePack);
 export const liveEngineerRadioRoutes = createLiveEngineerRadioRoutes({
-  broadcast: (message) => wsManager.broadcastNotification(message),
+  playRadioCheck: (volume) => radioWorker.announce(renderRadioCheck({ language: getLiveEngineerCalloutLanguage() }), volume),
+  playBeep: (volume) => radioWorker.producer.beep(0, volume),
 });
 export const liveEngineerVoiceLibrary = createLiveEngineerVoiceLibrary({
   packVoices: (language) => liveEngineerVoicePack.packVoices(language),
   resolveInstalledEngine: () => liveEngineerEngine.installedExecutable(),
-  onVoiceSelected: () => wsManager.broadcastNotification({ type: "live-engineer-radio-greeting", language: getLiveEngineerCalloutLanguage() }),
+  onVoiceSelected() {
+    refreshSpeechEngine();
+    playGreeting();
+  },
 });
 export const liveEngineerVoiceRoutes = createLiveEngineerVoiceRoutes(liveEngineerVoiceLibrary);
 export const liveEngineerTtsEngine = createLiveEngineerTtsEngine({
   resolveInstalledVoice: (language) => liveEngineerVoiceLibrary.selectedVoicePath(language),
   resolveInstalledEngine: () => liveEngineerEngine.installedExecutable(),
 });
+export const liveEngineerRadioRenderRoutes = createLiveEngineerRadioRenderRoutes(liveEngineerTtsEngine);
 export const liveEngineerTtsRoutes = createLiveEngineerTtsRoutes(liveEngineerTtsEngine);
 export const liveEngineerDevRoutes = createLiveEngineerDevRoutes({
   broadcast: (message) => wsManager.broadcastNotification(message),
 });
+
+let greetingCount = 0;
+function playGreeting(): void {
+  if (!featureFlags().liveSpotterEngineer) return;
+  const settings = loadSettings();
+  greetingCount++;
+  radioWorker.announce(renderGreeting({ language: getLiveEngineerCalloutLanguage(), seed: String(greetingCount) }), settings.radioVolume);
+}
+
+let radioHasListener = false;
+/** Drops speech of an earlier voice, language or engine, and has the first line's speech ready before it is needed. */
+function refreshSpeechEngine(): void {
+  if (radioHasListener && featureFlags().liveSpotterEngineer && isRadioEnabledForAnyGame(loadSettings())) liveEngineerTtsEngine.warm();
+  else liveEngineerTtsEngine.status();
+}
+
+/** Keeps the speech engine on the saved settings and greets in a newly chosen callout language. */
+export function followRadioSettings(): () => void {
+  let language = getLiveEngineerCalloutLanguage();
+  return subscribeSettingsSaved(() => {
+    refreshSpeechEngine();
+    const next = getLiveEngineerCalloutLanguage();
+    if (next === language) return;
+    language = next;
+    if (isRadioEnabledForAnyGame(loadSettings(), "raceEngineer")) playGreeting();
+  });
+}
+
+export function startRadio(): void {
+  setRadioOutput(radioWorker.producer);
+  followRadioSettings();
+  radioWorker.launch({
+    async synthesize(text, signal) {
+      const speech = await liveEngineerTtsEngine.synthesize(text, signal);
+      if (!speech.ok) throw new Error(speech.reason);
+      return speech.wav;
+    },
+    subscribePrewarmed: (listener) => liveEngineerTtsEngine.subscribePrewarmed(listener),
+    onStatus: handleLiveEngineerMessage,
+    onListeningChange(listening) {
+      radioHasListener = listening;
+      refreshSpeechEngine();
+    },
+  });
+}
+
 const replayTrackCorridor = (gameId: GameId, trackId: string | undefined) => {
   const boundary = gameId === "ac-evo" ? resolveTrackBoundaryReference(gameId, trackId) : null;
   return boundary?.source === "track-data" ? boundary.corridor : null;

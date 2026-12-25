@@ -1,4 +1,4 @@
-import * as m from "@/paraglide/messages";
+import * as m from "@raceiq/client-platform/messages";
 import type { StyleAxes } from "@raceiq/backend-core/driver-profile/detectors";
 
 interface CompactGaugeProps {
@@ -23,7 +23,7 @@ function CompactGauge({ label, value, display, width, tone = "accent" }: Compact
   );
 }
 
-export function StyleGauges({ style }: { style: StyleAxes; recentNormalizedCount?: number }) {
+export function StyleGauges({ style }: { style: StyleAxes }) {
   const grip = style.gripUtilMedian;
   const balance = style.balanceMedianDeg;
   const control = style.controlLossFraction;

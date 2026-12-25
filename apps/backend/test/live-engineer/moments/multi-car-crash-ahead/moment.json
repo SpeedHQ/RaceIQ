@@ -1,0 +1,14 @@
+{
+  "game": "ac-evo",
+  "session": "2026-12-22T16-07-04-646Z-e1e3570e-445e-427e-a998-19c538a8912f",
+  "startMs": 1797955623667,
+  "slices": [
+    {
+      "file": "multi-car-crash-ahead-868-892.capture.gz",
+      "sha256": "4ceb694de8998b128ba923ece4c8aab2e7a952b28cf292cdf5f9d910893dd28d",
+      "source": "673baf5a-b742-493e-8fe1-8dcf52fa2ded.bin",
+      "byteStart": 5522243,
+      "byteEnd": 9909635
+    }
+  ]
+}

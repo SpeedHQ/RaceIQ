@@ -27,9 +27,12 @@ pre-commit:
     - name: test shards
       glob: *code_inputs
       run: bun run test:shards
-    - name: unit tests
-      glob: *code_inputs
-      run: bun run test:unit
 
     - name: lint
       run: bun run lint
+
+pre-push:
+  jobs:
+    - name: unit tests
+      glob: *code_inputs
+      run: bun run test:unit

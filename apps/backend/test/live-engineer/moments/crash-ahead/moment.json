@@ -1,0 +1,14 @@
+{
+  "game": "ac-evo",
+  "session": "2026-12-22T16-07-04-646Z-e1e3570e-445e-427e-a998-19c538a8912f",
+  "startMs": 1797955623667,
+  "slices": [
+    {
+      "file": "crash-ahead-478-492.capture.gz",
+      "sha256": "b534d53d6740c659fd4f7579622b1be8038f493a6f1a567573374b1632dfa302",
+      "source": "a9656ea1-a063-4e0f-8162-3f9ab53ff2bb.bin",
+      "byteStart": 68739886,
+      "byteEnd": 71268822
+    }
+  ]
+}

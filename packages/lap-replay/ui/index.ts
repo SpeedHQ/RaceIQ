@@ -12,7 +12,7 @@ export { buildSpectateChannels, channelValue, type SpectateChannel } from "./spe
 export { CATEGORY_LABELS, classify, type Category } from "./SpectateTelemetryPanel";
 export { SpectateInputs } from "./SpectateInputs";
 export { SingleReplaySession } from "./SingleReplaySession";
-export { isReplaySceneryEnabled, useReplaySceneryPreload } from "./useReplaySceneryPreload";
+export { useReplaySceneryPreload } from "./useReplaySceneryPreload";
 export { CornerTargetsPanel } from "./racing-line/CornerTargetsPanel";
 export { GripEnvelopePanel } from "./racing-line/GripEnvelopePanel";
 export { CornerFocusProvider, useCornerFocusController, type CornerFocusController, type CornerFocusActive } from "./corner-focus-react";

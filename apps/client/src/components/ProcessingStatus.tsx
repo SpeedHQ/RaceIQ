@@ -1,7 +1,7 @@
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import { LoaderCircle } from "lucide-react";
-import { m } from "@/paraglide/messages";
-import { Button } from "./ui/button";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
 
 export function ProcessingStatus({ processing, loading = false, onRefresh, className = "" }: {
   processing: ProcessingMetadata | undefined;

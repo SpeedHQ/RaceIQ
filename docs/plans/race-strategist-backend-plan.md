@@ -32,7 +32,7 @@ Excludes: planner UI, translations, live in-race AI, any persistence of plan row
 4. BT4 Tools: `simulate_plan` (returns `sim-N` ids, stints, rates), `list_stint_history`, `update_plan_draft` (returns `editId`, `baseRevision`, `before`, `draft`, `changes`, `baselines`; increments the turn revision after each successful edit).
 5. BT5 Agent + per-turn context block (draft, revision, evidence baseline, `supportsRaceRefueling`, fuel unit, current issues).
 6. BT6 Routes: history/stream/clear for plan and draft threads; adopt with `CHAT_THREAD_EXISTS` (`{adopted:false}` when no draft thread exists); reuse `reserveChatRun`, `resolveActiveThread`, `chatMemoryOptions`.
-7. BT7 Integration test `apps/backend/test/ai/chat/race-strategist.test.ts`: fetch-spy fake OpenAI-compatible SSE model driving the real route and tools.
+7. BT7 Integration test `apps/backend/test/integration/ai/chat/race-strategist.test.ts`: fetch-spy fake OpenAI-compatible SSE model driving the real route and tools.
 8. BT8 Delete threads (`race-plan-<id>`) on plan delete. BT9 scorer + two fixtures.
 
 ## Acceptance

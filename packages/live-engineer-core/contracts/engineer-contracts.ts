@@ -1,3 +1,4 @@
+import type { GameId } from "@raceiq/shared/games/ids";
 import { isSpotterRenderParametersV1, type SpotterRenderParametersV1 } from "./spotter-contracts";
 import { RACE_ENGINEER_AUTOMATIC_EVENTS, type RaceEngineerEventFamily, type RaceEngineerSourceRef } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
 export const LIVE_ENGINEER_PROTOCOL_VERSION = 3 as const;
@@ -51,11 +52,16 @@ export interface RaceEngineerCalloutMessageV3 extends LiveEngineerCalloutCommonV
   }};
 }
 export type LiveEngineerVoiceLineOptions = { mode: "automatic" } | { mode: "exact-response"; requestId: string };
-export interface LiveEngineerVoiceLineMessageV3 { type: "live-engineer-voice-line"; protocolVersion: 3; deliveryId: string; decisionId: string; requestId?: string; family: "opponent-pace" | "spotter" | "race-engineer"; mode: "automatic" | "exact-response"; priority: LiveEngineerPriorityV1; sourceSequence: number; sessionId: string; timelineEpoch: number; createdSessionTimeMs: number; expiresSessionTimeMs: number; issuedSessionTimeMs?: number; sentAtUnixMs?: number; segmentIds: readonly string[]; text: string; }
+export interface LiveEngineerVoiceLineMessageV3 { type: "live-engineer-voice-line"; protocolVersion: 3; gameId?: GameId; deliveryId: string; decisionId: string; requestId?: string; family: "opponent-pace" | "spotter" | "race-engineer"; mode: "automatic" | "exact-response"; priority: LiveEngineerPriorityV1; sourceSequence: number; sessionId: string; timelineEpoch: number; createdSessionTimeMs: number; expiresSessionTimeMs: number; issuedSessionTimeMs?: number; sentAtUnixMs?: number; segmentIds: readonly string[]; text: string; }
 export const RACE_ENGINEER_FLAGS_CLEARED_SEGMENT = "race-engineer.flags-cleared";
 export const isRaceEngineerFlagSegment = (id: string): boolean => id.endsWith("-flag") || id === RACE_ENGINEER_FLAGS_CLEARED_SEGMENT;
+export const RACE_ENGINEER_EXPERIMENT_SEGMENT_PREFIX = "race-engineer.experiment-";
+export const isRaceEngineerExperimentSegment = (id: string): boolean => id.startsWith(RACE_ENGINEER_EXPERIMENT_SEGMENT_PREFIX);
+/** Experiment lines carry the run as `sessionId` and its revision as `timelineEpoch`, so a queued line can be recognised as stale. */
+export const experimentVoiceSessionId = (runId: number | null): string => `experiment-run:${runId ?? "none"}`;
 export const LAP_TIME_LEAD_SEGMENT = "lap.lead.your-lap-was";
 export const isRaceEngineerDamageSegment = (id: string): boolean => id.startsWith("race-engineer.damage-");
+export const isRaceEngineerHazardSegment = (id: string): boolean => id.startsWith("race-engineer.hazard-") || id.startsWith("race-engineer.incident-");
 export interface LiveEngineerDeliveryStatusV3 { type: "live-engineer-delivery-status"; protocolVersion: 3; deliveryId: string; status: "started" | "completed" | "failed" | "muted" | "preempted" | "unsupported"; reason?: "radio-disabled" | "audio-blocked" | "asset-missing" | "decode-failed" | "catalog-mismatch" | "superseded" | "expired" | "tts-unavailable"; }
 const record = (v: unknown): Record<string, unknown> | undefined => v !== null && typeof v === "object" ? v as Record<string, unknown> : undefined;
 const nonNegative = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;

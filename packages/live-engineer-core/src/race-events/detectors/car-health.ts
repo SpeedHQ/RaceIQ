@@ -15,15 +15,20 @@ const createTyreState = (): TyreState => ({ armed: false });
 const fourCornerAverage = (raw: unknown): number | undefined =>
   Array.isArray(raw) && raw.length === 4 && raw.every(finite) ? raw.reduce((a, b) => a + b, 0) / 4 : undefined;
 
-type CoreTyreFrame = HandlerFrame<"timing.lap-number" | "timing.sector.current-index" | "tire.temperature.core", never>;
+type CoreTyreFrame = HandlerFrame<"timing.lap-number" | "tire.temperature.core", never>;
 type SurfaceTyreFrame = HandlerFrame<"timing.lap-number" | "tire.temperature.surface.representative", never>;
 type CoreTyreEmit = Emit<"tyre-temperature", "tyres-cold" | "tyres-hot" | "tyres-cooking">;
 type SurfaceTyreEmit = Emit<"tyre-temperature", "tyres-cold" | "tyres-hot" | "tyres-cooking" | "tyres-normal">;
 
-const CORE_TYRE_EVIDENCE: TelemetryVariableId[] = ["timing.lap-number", "timing.sector.current-index", "tire.temperature.core"];
+const SECTOR_TYRE_EVIDENCE: TelemetryVariableId[] = ["timing.lap-number", "timing.sector.current-index", "tire.temperature.core"];
+const MID_LAP_TYRE_EVIDENCE: TelemetryVariableId[] = ["timing.lap-number", "timing.lap-fraction", "tire.temperature.core"];
 const SURFACE_TYRE_EVIDENCE: TelemetryVariableId[] = ["timing.lap-number", "tire.temperature.surface.representative"];
 const MIN_LAPS_BETWEEN_CORE_CALLS = 2;
 const CORE_MEASUREMENT_SECTOR = 2;
+
+interface CoreMeasurement { sector?: number; coldFromFirstLap?: boolean; evidence: TelemetryVariableId[] }
+const SECTOR_MEASUREMENT: CoreMeasurement = { sector: CORE_MEASUREMENT_SECTOR, evidence: SECTOR_TYRE_EVIDENCE };
+const MID_LAP_MEASUREMENT: CoreMeasurement = { coldFromFirstLap: true, evidence: MID_LAP_TYRE_EVIDENCE };
 
 const freshOk = <Id extends TelemetryVariableId>(frame: HandlerFrame<Id, never>, id: Id): unknown =>
   frame.hasFresh(id) ? frame.ok(id) : undefined;
@@ -41,22 +46,31 @@ const coreCallDue = (previous: TyreState["previous"], bucket: TyreBucket, lap: n
 function stepCoreTyres(
   { frame, context }: { frame: CoreTyreFrame; context: { pit: boolean } },
   state: TyreState,
+  measurement: CoreMeasurement | undefined,
   emit: CoreTyreEmit,
 ): void {
   const lap = freshOk(frame, "timing.lap-number");
-  const sector = freshOk(frame, "timing.sector.current-index");
   const temps = fourCornerAverage(freshOk(frame, "tire.temperature.core"));
   const previous = state.previous;
-  if (armTyres(state, lap, temps)) return;
-  if (!finite(lap) || sector !== CORE_MEASUREMENT_SECTOR || context.pit || !finite(temps)) return;
-  observeCoreTyres(state, previous, lap, temps, emit);
+  if (armTyres(state, lap, undefined)) return;
+  if (!finite(lap) || !measurement || context.pit || !finite(temps)) return;
+  observeCoreTyres(state, previous, lap, temps, measurement, emit);
 }
 
-function observeCoreTyres(state: TyreState, previous: TyreState["previous"], lap: number, temps: number, emit: CoreTyreEmit): void {
+function observeCoreTyres(
+  state: TyreState,
+  previous: TyreState["previous"],
+  lap: number,
+  temps: number,
+  { sector, coldFromFirstLap, evidence }: CoreMeasurement,
+  emit: CoreTyreEmit,
+): void {
   const bucket = tyreBucket(temps);
+  const firstCold = coldFromFirstLap === true && bucket === "cold" && previous?.bucket === undefined;
+  if (!firstCold && !coreCallDue(previous, bucket, lap)) return;
   state.previous = { startLap: previous?.startLap, bucket };
-  if (bucket === "normal" || !coreCallDue(previous, bucket, lap)) return;
-  emit(`tyres-${bucket}`, { lap, temperature: temps, sector: CORE_MEASUREMENT_SECTOR }, CORE_TYRE_EVIDENCE);
+  if (bucket === "normal") return;
+  emit(`tyres-${bucket}`, sector === undefined ? { lap, temperature: temps } : { lap, temperature: temps, sector }, evidence);
 }
 
 
@@ -83,7 +97,25 @@ export const tyreTemperatureFromCore = defineHandler({
   optional: [],
   emits: ["tyres-cold", "tyres-hot", "tyres-cooking"],
   createState: createTyreState,
-  run: (input, state, emit) => stepCoreTyres(input, state, emit),
+  run: (input, state, emit) => {
+    const inSector = freshOk(input.frame, "timing.sector.current-index") === CORE_MEASUREMENT_SECTOR;
+    stepCoreTyres(input, state, inSector ? SECTOR_MEASUREMENT : undefined, emit);
+  },
+});
+
+const inMiddleThird = (fraction: unknown): boolean => finite(fraction) && fraction >= 1 / 3 && fraction < 2 / 3;
+
+export const tyreTemperatureFromCoreAtMidLap = defineHandler({
+  event: "tyre-temperature", method: "core temperature bucket at mid-lap",
+  requires: ["timing.lap-number", "timing.lap-fraction", "tire.temperature.core"],
+  readiness: ["race.pit-status"],
+  optional: [],
+  emits: ["tyres-cold", "tyres-hot", "tyres-cooking"],
+  createState: createTyreState,
+  run: (input, state, emit) => {
+    const midLap = inMiddleThird(freshOk(input.frame, "timing.lap-fraction"));
+    stepCoreTyres(input, state, midLap ? MID_LAP_MEASUREMENT : undefined, emit);
+  },
 });
 
 export const tyreTemperatureFromSurface = defineHandler({
@@ -181,16 +213,43 @@ const numericValue = (value: unknown): number => typeof value === "boolean" ? Nu
 const unchanged = (zone: DamageReading, level: number | null, value: number): boolean =>
   (level === zone.level || (level === null && zone.level === 0)) && ((level ?? 0) === 0 || value === zone.value);
 
-export function damageReportedFromZones<const Req extends TelemetryVariableId>(game: GameId, requires: readonly Req[]) {
+interface WarningBitGate<Opt extends TelemetryVariableId> {
+  optional: readonly Opt[];
+  /** Warning bits that say nothing about the car right now, so their zones read as unknown. */
+  hiddenBits(frame: HandlerFrame<TelemetryVariableId, never>, sessionTimeMs: number): number;
+}
+
+const ALL_WARNING_BITS = 0xffffffff;
+const IRACING_STALLED_BIT = 0x8;
+const IRACING_BITS_HIDDEN_BY_STALL = 0x1 | 0x2 | 0x4 | 0x40;
+const IRACING_ENGINE_WARMUP_MS = 60_000;
+
+export const iracingEngineWarningGate = {
+  optional: ["race.is-race-on", "race.on-pit-road", "engine.voltage"] as const,
+  hiddenBits(frame: HandlerFrame<TelemetryVariableId, never>, sessionTimeMs: number): number {
+    const voltage = frame.ok("engine.voltage");
+    const driving = frame.ok("race.is-race-on") === true && frame.ok("race.on-pit-road") === false;
+    if (!driving || sessionTimeMs <= IRACING_ENGINE_WARMUP_MS || (finite(voltage) && voltage <= 0)) return ALL_WARNING_BITS;
+    const warnings = frame.ok("engine.engine-warnings");
+    return finite(warnings) && (warnings & IRACING_STALLED_BIT) !== 0 ? IRACING_BITS_HIDDEN_BY_STALL : 0;
+  },
+};
+
+export function damageReportedFromZones<const Req extends TelemetryVariableId, const Opt extends TelemetryVariableId = never>(
+  game: GameId, requires: readonly Req[], gate?: WarningBitGate<Opt>,
+) {
   const signals = damageSignalsByGame(game);
+  const optional: readonly Opt[] = gate?.optional ?? [];
   return defineHandler({
     event: "damage-reported", method: `${game} damage zones`,
-    requires, readiness: [], optional: [], gate: "any",
+    requires, readiness: [], optional, gate: "any",
     emits: ["damage-reported"],
     createState: (): DamageState => ({ zones: {} }),
-    run({ frame }, state, emit) {
+    run({ frame, sessionTimeMs }, state, emit) {
+      const hiddenBits = gate?.hiddenBits(frame, sessionTimeMs) ?? 0;
       for (const signal of signals) {
-        const raw = zoneValue(freshOk(frame, signal.semanticId as Req), signal.index);
+        const hidden = signal.kind === "bitfield" && (signal.mask! & hiddenBits) !== 0;
+        const raw = hidden ? undefined : zoneValue(freshOk(frame, signal.semanticId as Req), signal.index);
         const level = damageLevel(signal, raw);
         const value = numericValue(raw);
         const zone = state.zones[signal.component] ??= { level: 0, value: 0 };

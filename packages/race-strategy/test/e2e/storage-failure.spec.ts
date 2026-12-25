@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { z } from "zod";
-import { PitEstimatePageSchema, StintsResponseSchema } from "@raceiq/race-strategy-core/contracts/strategy-schemas";
+import { PitEstimatePageSchema, StintsResponseSchema } from "@raceiq/shared/racing/strategy/strategy-schemas";
 import { ingestNativeRun } from "./native-source";
 import { ingestAccLaps } from "./acc-source";
-import { StrategyRuntime } from "./runtime";
+import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 import { openProjectionSection } from "./ui";
 
 const sessionsSchema = z.array(z.object({ id: z.number().int(), carId: z.string() }));
@@ -13,7 +13,7 @@ const headers = { "X-Game-Id": "fm-2023" };
 for (const failureTable of ["strategy_lap_metrics", "strategy_source_admissions"] as const) {
 test(`E8 a failed ${failureTable} write keeps live frames flowing, reports persistence failure and recovers without duplicate laps`, async ({ browser, playwright }, testInfo) => {
   test.setTimeout(180_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-strategy-failure"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-strategy-failure"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -76,7 +76,7 @@ test(`E8 a failed ${failureTable} write keeps live frames flowing, reports persi
 
 test("E8 a terminal lap-save failure does not block the next native session", async ({ playwright }, testInfo) => {
   test.setTimeout(120_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-strategy-lap-failure"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-strategy-lap-failure"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const lap = { fuelUsed: 0.02, wear: [0.008, 0.01, 0.006, 0.004] as [number, number, number, number] };
   const sessions = async () => sessionsSchema.parse(await (await api.get("/api/sessions?gameId=fm-2023")).json());
@@ -106,7 +106,7 @@ test("E8 a terminal lap-save failure does not block the next native session", as
 
 test("E6/E7 distinct same-timestamp native observations survive clear without replay resurrection", async ({ playwright }, testInfo) => {
   test.setTimeout(120_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-strategy-same-time"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-strategy-same-time"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const lap = { fuelUsed: 0.02, wear: [0.008, 0.01, 0.006, 0.004] as [number, number, number, number] };
   try {
@@ -143,7 +143,7 @@ test("E6/E7 distinct same-timestamp native observations survive clear without re
 
 test("E7/E8 deleting a source with failed admission cannot poison a later native session", async ({ playwright }, testInfo) => {
   test.setTimeout(120_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-strategy-admission-delete"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-strategy-admission-delete"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const lap = { fuelUsed: 0.02, wear: [0.008, 0.01, 0.006, 0.004] as [number, number, number, number] };
   const sessions = async () => sessionsSchema.parse(await (await api.get("/api/sessions?gameId=fm-2023")).json());
@@ -175,7 +175,7 @@ test("E7/E8 deleting a source with failed admission cannot poison a later native
 
 test("E8 Kunos lap-write failure reports degraded strategy even before a completion callback", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(120_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-strategy-kunos-failure"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-strategy-kunos-failure"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext();
   const page = await context.newPage();

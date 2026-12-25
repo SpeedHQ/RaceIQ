@@ -1,4 +1,4 @@
-/** Paraglide messages used by the settings feature, supplied by the host. Signatures mirror `apps/client/src/paraglide/messages`. */
+/** Paraglide messages used by the settings feature, supplied by the host. Signatures mirror `packages/client-platform/src/paraglide/messages`. */
 export type ZeroArgMessageKey =
   | "about_latest_release"
   | "about_unknown"
@@ -123,6 +123,7 @@ export type ZeroArgMessageKey =
   | "label_wheel"
   | "live_engineer_package_skip"
   | "ob_community_body"
+  | "ob_community_recording"
   | "ob_community_title"
   | "ob_configure_title"
   | "ob_discord"
@@ -131,6 +132,8 @@ export type ZeroArgMessageKey =
   | "ob_profile_name_label"
   | "ob_profile_name_placeholder"
   | "ob_profile_title"
+  | "ob_recording_motec"
+  | "ob_recording_title"
   | "ob_sound_desc"
   | "ob_sound_preset"
   | "ob_sound_sector_blip"
@@ -247,6 +250,7 @@ export type ZeroArgMessageKey =
   | "setupguide_udp_telemetry_on"
   | "step_community"
   | "step_profile"
+  | "step_recording"
   | "step_startup"
   | "step_welcome"
   | "storage_auto_cleanup_desc"

@@ -1,9 +1,9 @@
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
 import { outOfPits } from "../../status";
 import {
-  INCIDENT_CRASH_AND_PILEUP, battleAheadHandler, lapPaceNeighbourHandler, driverSwaps, gapTrendHandler, hazardHandler, heavyTrafficHandler, riskyDriverHandler, incidentHandler, multiclassTraffic, opponentLaps, proximityPositions, type GateContext, type OkFrame,
+  battleAheadHandler, lapPaceNeighbourHandler, driverSwaps, gapTrendHandler, heavyTrafficHandler, multiclassTraffic, opponentLaps, proximityPositions, type GateContext, type OkFrame,
 } from "../../detectors/opponents";
-import { supported, type AreaCallouts } from "../../types";
+import { notBuilt, supported, type AreaCallouts } from "../../types";
 
 const GAP_EVIDENCE: readonly TelemetryVariableId[] = ["timing.gap-ahead-ms", "timing.gap-behind-ms"];
 
@@ -25,17 +25,16 @@ const TRAFFIC_IDS = {
   readiness: ["session.session-type", "session.session-state", ...COMPETITOR_READINESS],
 } as const;
 
+const unfedTraffic = notBuilt("no-game-branch", "no incident or hazard source feeds this game");
+
 export const accOpponents: AreaCallouts<"acc", "opponents"> = {
   "gap-trend": supported(gapTrendHandler(TIMING_IDS, timing)),
   "battle-ahead": supported(battleAheadHandler(TIMING_IDS, timing)),
   "lap-pace-neighbour": supported(lapPaceNeighbourHandler(TIMING_IDS, timing)),
-  incident: supported(incidentHandler({
-    requires: ["race.pit-status"],
-    readiness: ["motion.speed", "session.session-type", "session.session-state", ...COMPETITOR_READINESS],
-  }, trafficOpen, INCIDENT_CRASH_AND_PILEUP)),
-  hazard: supported(hazardHandler(TRAFFIC_IDS, trafficOpen)),
+  incident: unfedTraffic,
+  hazard: unfedTraffic,
   "heavy-traffic-ahead": supported(heavyTrafficHandler(TRAFFIC_IDS, trafficOpen)),
-  "risky-driver-near": supported(riskyDriverHandler(TRAFFIC_IDS, trafficOpen)),
+  "risky-driver-near": unfedTraffic,
   "opponent-lap-completed": supported(opponentLaps),
   "multiclass-traffic": supported(multiclassTraffic),
   "driver-changed": supported(driverSwaps),

@@ -4,10 +4,10 @@ import { ProviderBadge } from "@/components/f1/f125/ProviderBadge";
 import { setupId } from "@/components/f1/f125/setup-utils";
 import type { F125TrackData, F125TrackSummary } from "@/components/f1/f125/types";
 import { SETUP_GROUPS } from "@/components/f1/f125-setup-groups";
-import { SetupRangeBar } from "@/components/SetupRangeBar";
-import { Button } from "@/components/ui/button";
+import { SetupRangeBar } from "@raceiq/client-ui/setup-range-bar";
+import { Button } from "@raceiq/client-ui/button";
 import { client } from "@/lib/rpc";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 /* ── Compare tab: setup list + aggregated range bars ── */
 

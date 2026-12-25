@@ -1,7 +1,5 @@
 import { capitalize, fillPart, gapLine, joinWords, present, sectorClearLine, spokenLapTime } from "./shared";
-import type { CalloutLocale, TrackSide } from "./types";
-
-const sideWhere = (side: TrackSide): string => side === "left" ? "links" : side === "right" ? "rechts" : "in der Mitte";
+import type { CalloutLocale } from "./types";
 
 const ONES = ["null", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf", "dreizehn", "vierzehn", "fünfzehn", "sechzehn", "siebzehn", "achtzehn", "neunzehn"] as const;
 const TENS = ["", "", "zwanzig", "dreißig", "vierzig", "fünfzig", "sechzig", "siebzig", "achtzig", "neunzig"] as const;
@@ -21,6 +19,9 @@ function words(value: number): string {
 const minutes = (count: number): string => count === 1 ? "eine Minute" : `${words(count)} Minuten`;
 const seconds = (count: number): string => count === 1 ? "eine Sekunde" : `${words(count)} Sekunden`;
 const lapWords = { words, minutes, digits: DIGITS, point: "Komma", flat: "genau" };
+
+const COUNT_WORDS = ["null", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf", "dreizehn", "vierzehn", "fünfzehn", "sechzehn", "siebzehn", "achtzehn", "neunzehn", "zwanzig"];
+const word = (count: number): string => COUNT_WORDS[count] ?? String(count);
 
 export const de: CalloutLocale = {
   integerWords: words,
@@ -95,6 +96,7 @@ export const de: CalloutLocale = {
     "green-flag": ["Grüne Flagge.", "Wir sind grün.", "Grün, grün, grün."],
     "lap-completed": ["Runde abgeschlossen.", "Runde geschafft.", "Das war die Runde."],
     "lap-invalidated": ["Runde ungültig.", "Diese Runde zählt nicht.", "Runde gestrichen."],
+    "track-cut": ["Track Limits. Bleib sauber.", "Da hast du abgekürzt. Halt die Runden sauber.", "Das war neben der Strecke. Bleib innerhalb der Linien."],
     "opponent-lap-completed": ["Gegner hat eine Runde beendet.", "Gegner ist gerade über die Linie."],
     "multiclass-traffic": ["Mehrklassen-Verkehr voraus.", "Verkehr voraus, andere Klasse.", "Achtung, Mehrklassen-Verkehr voraus."],
     "heavy-traffic-ahead": ["Starker Verkehr voraus.", "Stau bildet sich voraus.", "Achtung, starker Verkehr voraus."],
@@ -178,8 +180,8 @@ export const de: CalloutLocale = {
     withPosition: (position) => [`Zielflagge. Du kommst als ${position} ins Ziel.`, `Das ist die Flagge, ${position}.`, `Rennen vorbei, du bist ${position}. Gute Leistung.`, `${position} im Ziel. Beim nächsten Mal wieder.`, `Zielflagge, ${position}. Bring es nach Hause.`],
   },
   gapRate: {
-    gaining: (delta) => `Abstand schrumpft um ${delta}.`,
-    losing: (delta) => `Abstand zum Vordermann wächst um ${delta}.`,
+    gaining: (rate, gap) => gap ? `Du holst ${rate} auf den Vordermann auf, Abstand ${gap}.` : `Du holst ${rate} auf den Vordermann auf.`,
+    losing: (rate, gap) => gap ? `Du verlierst ${rate} auf den Vordermann, Abstand ${gap}.` : `Du verlierst ${rate} auf den Vordermann.`,
   },
   gapRepeat: (gap) => `Jetzt ${gap} Abstand.`,
   gaps: {
@@ -204,6 +206,7 @@ export const de: CalloutLocale = {
     "gap-behind-reversed-closing": gapLine("Er kommt wieder auf dich zu, {gap} Abstand.", "Er kommt wieder auf dich zu.", "Er holt wieder auf."),
     "gap-behind-reversed-closing-explicit": gapLine("Das Auto hinter dir kommt wieder auf dich zu, {gap} Abstand.", "Das Auto hinter dir kommt wieder auf dich zu.", "Das Auto hinter dir kommt wieder auf dich zu."),
   },
+  nextCarGap: (gap) => `Abstand zum nächsten Auto: ${gap}.`,
   battleAhead: (threeCars, gap) => {
     const lead = threeCars ? "Die drei Autos vor dir kämpfen miteinander" : "Die zwei Autos vor dir duellieren sich";
     return present(gap ? `${lead}, ${gap} vor dir. Hol sie dir.` : undefined, `${lead}. Hol sie dir.`);
@@ -213,6 +216,16 @@ export const de: CalloutLocale = {
   paceUpdate: (faster, delta) => faster
     ? [`Du bist ${delta} schneller als in der letzten Runde.`, `Das ist ${delta} schneller als letzte Runde.`, `Du liegst ${delta} vor der letzten Runde.`]
     : [`Du bist ${delta} langsamer als in der letzten Runde.`, `Das ist ${delta} langsamer als das Tempo der letzten Runde.`, `Du liegst ${delta} hinter der letzten Runde.`],
+  multiclassBehind: ["Mehrklassen-Verkehr hinter dir.", "Verkehr hinter dir, andere Klasse.", "Achtung, Mehrklassen-Verkehr hinter dir."],
+  multiclassFasterBehind: ["Schnellere Klasse hinter dir.", "Von hinten kommt ein schnelleres Auto, andere Klasse.", "Achtung, schnellere Klasse nähert sich von hinten."],
+  incidentLimit: (remaining, one) => one
+    ? ["Ein Incident-Punkt noch bis zum Limit.", "Vorsicht, noch ein Incident-Punkt übrig."]
+    : [`${capitalize(remaining)} Incident-Punkte noch bis zum Limit.`, `Vorsicht, noch ${remaining} Incident-Punkte übrig.`],
+  paceLineup: {
+    single: (row) => [`Stell dich in Reihe ${row} auf.`],
+    left: (row) => [`Stell dich in Reihe ${row} auf, linke Spur.`, `Reihe ${row}, links.`],
+    right: (row) => [`Stell dich in Reihe ${row} auf, rechte Spur.`, `Reihe ${row}, rechts.`],
+  },
   gapRisk: {
     medium: "Oranges Risiko.",
     high: "Rotes Risiko.",
@@ -226,33 +239,18 @@ export const de: CalloutLocale = {
       : [`Oranges Risiko, Auto ${number} ${ahead ? "voraus" : "hinter dir"}.`],
   },
   hazards: {
-    located: {
-      stoppedSide: (side, blocking, distance) => {
-        if (side === "centre") return [distance ? `Auto steht mitten auf der Strecke, ${distance} Meter voraus. Seite wählen.` : "Auto steht mitten auf der Strecke voraus. Seite wählen."];
-        if (!blocking) return [distance ? `Auto steht neben der Strecke ${sideWhere(side)}, ${distance} Meter voraus.` : `Auto steht neben der Strecke ${sideWhere(side)} voraus.`];
-        if (side === "left") return [distance ? `Auto steht links, ${distance} Meter voraus. Rechts vorbei.` : "Auto steht links voraus. Rechts vorbei."];
-        return [distance ? `Auto steht rechts, ${distance} Meter voraus. Links vorbei.` : "Auto steht rechts voraus. Links vorbei."];
-      },
-      stoppedAcross: (clear, distance) => [distance ? `Auto steht quer auf der Strecke, ${distance} Meter voraus. Lücke ${sideWhere(clear)}.` : `Auto steht quer auf der Strecke voraus. Lücke ${sideWhere(clear)}.`],
-      stoppedBlocked: (distance) => [distance ? `Strecke blockiert, ${distance} Meter voraus. Sofort runter vom Gas.` : "Strecke voraus blockiert. Sofort runter vom Gas."],
-      manySide: (side) => [`Mehrere Autos stehen voraus, das nächste ${sideWhere(side)}. Achtung.`],
-      manyGap: (clear) => [`Mehrere Autos stehen voraus, Lücke ${sideWhere(clear)}. Achtung.`],
-      manyBlocked: ["Mehrere Autos stehen voraus, Strecke blockiert. Sofort runter vom Gas."],
-    },
-    stoppedMany: ["Autos stehen auf der Strecke voraus, möglicher Unfall. Vorsicht."],
-    stopped: (distance) => present(distance ? `Auto steht ${distance} Meter voraus auf der Strecke, könnte ein Unfall sein. Vorsicht.` : undefined, "Auto steht voraus auf der Strecke, könnte ein Unfall sein. Vorsicht."),
-    slow: (distance) => present(distance ? `Langsames Auto voraus, ${distance} Meter.` : undefined, "Langsames Auto voraus."),
+    caution: { ahead: "Vorsicht voraus", left: "Vorsicht links", centre: "Vorsicht Mitte", right: "Vorsicht rechts" },
+    metres: { 50: "fünfzig Meter", 100: "hundert Meter", 200: "zweihundert Meter", 300: "dreihundert Meter", 400: "vierhundert Meter", 500: "fünfhundert Meter" },
+    blocked: "Strecke voraus blockiert. Langsam.",
+    gap: { left: "Stehendes Auto voraus. Lücke links.", centre: "Stehendes Auto voraus. Lücke in der Mitte.", right: "Stehendes Auto voraus. Lücke rechts." },
+    manyGap: { left: "Stehende Autos voraus. Lücke links.", centre: "Stehende Autos voraus. Lücke in der Mitte.", right: "Stehende Autos voraus. Lücke rechts." },
   },
   incident: {
-    track: {
-      blocked: "Strecke blockiert.",
-      gap: (clear) => `Lücke ${sideWhere(clear)}.`,
-      offTrack: "Autos neben der Strecke.",
-    },
-    crash: (ahead, corner, after) => [`Vorfall ${ahead ? "voraus " : ""}${after ? "nach" : "bei"} ${corner}.`],
-    pileup: (ahead, corner, after, involved) => [`${involved ? `Unfall mit ${involved} Autos` : "Mehrfahrzeugvorfall"} ${ahead ? "voraus " : ""}${after ? "nach" : "bei"} ${corner}${ahead ? ". Achtung." : "."}`],
-    crashUnlocated: () => ["Vorfall auf der Strecke. Achtung."],
-    pileupUnlocated: (involved) => [`${involved ? `Unfall mit ${involved} Autos` : "Mehrfahrzeugvorfall"} auf der Strecke. Achtung.`],
+    crash: "Vorfall voraus.",
+    pileup: "Mehrfahrzeugvorfall voraus.",
+    trackBlocked: "Strecke blockiert.",
+    offTrack: "Autos neben der Strecke.",
+    gap: { left: "Lücke links.", centre: "Lücke in der Mitte.", right: "Lücke rechts." },
   },
   flags: {
     black: ["Schwarze Flagge. Schwarze Flagge."],
@@ -265,6 +263,8 @@ export const de: CalloutLocale = {
     penalty: ["Strafflagge gezeigt.", "Strafflagge."],
     black_white: ["Schwarz-weiße Flagge. Das ist eine Verwarnung, fahr sauber.", "Schwarz-weiße Flagge, du wurdest verwarnt. Achte auf die Streckenbegrenzung.", "Verwarnungsflagge, schwarz-weiß. Fahr sauberer."],
     red_yellow_stripes: ["Rutschige Strecke voraus, rot-gelbe Flagge.", "Rot-gelbe Flagge, die Oberfläche ist rutschig.", "Pass auf, rutschige Oberfläche voraus."],
+    slow_down: ["Slow-Down-Strafe. Gib die Zeit zurück.", "Mach langsam, du musst eine Strafe absitzen."],
+    debris: ["Teile auf der Strecke.", "Trümmerflagge, pass auf die Strecke auf."],
     mechanical: ["Mechanische Flagge. Box diese Runde zur Reparatur."],
     none: ["Flaggen aufgehoben.", "Die Strecke ist frei.", "Keine Flaggen mehr."],
   },
@@ -272,6 +272,8 @@ export const de: CalloutLocale = {
     ? `${line} in Sektor ${sectors[0]}.`
     : `${line} in Sektoren ${joinWords(sectors, "und")}.`,
   flagSectorClearLine: (cleared, remaining) => sectorClearLine({
+    one: "Sektor {cleared} frei.",
+    many: "Sektoren {cleared} frei.",
     oneOne: "Sektor {cleared} frei, Sektor {remaining} noch gelb.",
     oneMany: "Sektor {cleared} frei, Sektoren {remaining} noch gelb.",
     manyOne: "Sektoren {cleared} frei, Sektor {remaining} noch gelb.",
@@ -279,6 +281,13 @@ export const de: CalloutLocale = {
   }, cleared, remaining, "und"),
   flagFollowUp: (line) => `Jetzt ${line}`,
   damage: {
+    bodyworkParts: { "front-bodywork": "die Front", "rear-bodywork": "das Heck", "left-bodywork": "die linke Seite", "right-bodywork": "die rechte Seite", bodywork: "die Karosserie" },
+    grouped: {
+      1: (parts) => `Leichte Schäden: ${joinWords(parts, "und")}. Fahr weiter.`,
+      2: (parts) => `Schwere Schäden: ${joinWords(parts, "und")}.`,
+      3: (parts) => `Kritische Schäden: ${joinWords(parts, "und")}. Box zur Reparatur.`,
+    },
+    allOver: { 1: "Leichte Schäden rundum am Auto. Fahr weiter.", 2: "Schwere Schäden rundum am Auto.", 3: "Kritische Schäden rundum am Auto. Box zur Reparatur." },
     parts: {
       "left side of the front wing": "die linke Seite des Frontflügels",
       "right side of the front wing": "die rechte Seite des Frontflügels",
@@ -333,5 +342,24 @@ export const de: CalloutLocale = {
       "rear-right-tyre-flat": ["Reifen hinten rechts ist platt.", "Platten hinten rechts."],
       "rear-right-wheel-detached": ["Rad hinten rechts ist abgefallen.", "Rad hinten rechts ist weg."],
     },
+  },
+  experiment: {
+    version: (label) => {
+      const number = /^v(\d+)$/i.exec(label)?.[1];
+      return number === undefined ? `${label}.` : `Version ${number}.`;
+    },
+    cleanLaps: (count) => `${capitalize(word(count))} saubere Runden.`,
+    rejected: {
+      "track-limits": "Die zählt nicht. Track Limits.",
+      "car-reset": "Die zählt nicht. Das Auto wurde zurückgesetzt.",
+      "incomplete": "Die zählt nicht. Runde nicht vollständig.",
+      "game-invalid": "Die zählt nicht. Das Spiel wertet sie als ungültig.",
+      "pit-lap": "Die zählt nicht. Boxenrunde.",
+      "session-type": "Die zählt nicht. Falscher Sessiontyp.",
+      "unknown": "Die Runde zählt nicht.",
+    },
+    targetReached: (count) => `Das waren ${word(count)}. Komm rein, wenn du so weit bist.`,
+    setupFound: "Setup gefunden.",
+    lapCounted: (count, target) => `Runde zählt. ${capitalize(word(count))} von ${word(target)}.`,
   },
 };

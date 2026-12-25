@@ -4,8 +4,8 @@ import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
-import type { RacePlanGeneration, RacePlanInput, RacePlanWeather, SetActiveRacePlanInput } from "@raceiq/race-strategy-core/contracts/race-plan";
-import type { RaceStrategySnapshot } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import type { RacePlanGeneration, RacePlanInput, RacePlanWeather, SetActiveRacePlanInput } from "@raceiq/shared/racing/strategy/race-plan";
+import type { RaceStrategySnapshot } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import type { TireThresholdOverrides } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import type { AnalysisTelemetryModel } from "@raceiq/shared/games/types";
@@ -71,6 +71,8 @@ export interface RaceStrategyChatProps {
   /** Saved plans chat on their id; unsaved plans on a client draft id. */
   planId?: string;
   draftId: string;
+  /** Track and car names for speech recognition. */
+  keyTerms?: string[];
   /** Read at send time so each turn carries the current unsaved draft. */
   body: () => Record<string, unknown>;
   ToolCall: ComponentType<RaceStrategyToolCall>;

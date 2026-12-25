@@ -382,11 +382,10 @@ const TEST_FILE = /\.(test|spec|bench)\.tsx?$/;
 const MENTION_ONLY = new Set([
   "packages/test-support/src/data/fixture-paths.ts",
   "packages/test-support/src/data/fixture-needs.ts",
-  "apps/backend/test/tooling/remote-fixtures.test.ts",
-  "apps/backend/test/tooling/recording-fixture-policy.test.ts",
-  "apps/backend/test/tooling/seeded-capture-path.test.ts",
-  "apps/backend/test/routes/recording-support.test.ts",
-  "packages/tooling/test/selection/affected-verification.test.ts",
+  "apps/backend/test/integration/tooling/remote-fixtures.test.ts",
+  "apps/backend/test/integration/tooling/recording-fixture-policy.test.ts",
+  "apps/backend/test/integration/tooling/seeded-capture-path.test.ts",
+  "packages/tooling/test/selection/integration/affected-verification.test.ts",
   // Only callers of copyAcEvoTouristCapture read the Tourist parts; they are declared below.
   "apps/backend/test/support/seed-capture.ts",
 ]);
@@ -402,31 +401,81 @@ const ENGINEER_PRESETS = [
   "session-ac-evo-mid-2026-04-21T20-24-34-810Z",
   "lmu-2026-09-19T20-09-44-686Z",
 ];
+const ENGINEER_MOMENTS = [
+  "car-ahead-braking-earlier-196-201",
+  "car-ahead-braking-earlier-334-341",
+  "car-alongside-416-426",
+  "cars-battling-ahead-300-350",
+  "closing-on-car-ahead-424-458",
+  "crash-ahead-478-492",
+  "front-damage-272-278",
+  "fuel-to-finish-1300-1306",
+  "fuel-to-finish-1434-1440",
+  "heavy-traffic-314-318",
+  "practice-lap-position-401-407",
+  "practice-lap-position-411-414",
+  "practice-lap-position-415-421",
+  "lap-one-overtake-228-229.9",
+  "lap-one-overtake-232-233",
+  "lap-one-overtake-284-296",
+  "multi-car-crash-ahead-868-892",
+  "normal-pace-first-pass-47-53",
+  "pace-on-invalid-laps-202-205",
+  "pace-on-invalid-laps-292-293.6",
+  "pace-on-invalid-laps-296-297",
+  "pace-on-invalid-laps-364-368",
+  "pace-on-invalid-laps-434-435.5",
+  "pace-on-invalid-laps-438-439",
+  "pace-on-invalid-laps-504-508",
+  "pass-for-third-1230-1240",
+  "paused-position-updates-181-187",
+  "places-gained-in-garage-48-58",
+  "race-finish-1347-1351",
+  "race-finish-1399-1402.5",
+  "race-finish-1402.7-1405",
+  "race-finish-1538.5-1544.871",
+  "risky-car-ahead-431-435",
+  "risky-car-ahead-576-580",
+  "risky-car-ahead-714-722",
+  "risky-car-behind-1204-1211",
+  "risky-car-behind-909-914",
+  "risky-car-behind-952-957",
+  "spun-car-ahead-157-163",
+  "stopped-car-ahead-579-585",
+  "time-up-one-more-lap-178-183",
+  "time-up-one-more-lap-210-215",
+  "time-up-one-more-lap-285-288.7",
+  "time-up-one-more-lap-288.95-291",
+  "time-up-one-more-lap-384-387",
+  "time-up-one-more-lap-396-399.931",
+  "track-cut-282-288",
+];
 
 /**
  * Consumers that read fixtures they never name: through a shared list, a preset
  * table or a directory scan. A new one must be added here.
  */
 const DECLARED: Record<string, string[]> = {
-  "apps/backend/test/tooling/dev-model-routes.test.ts": ["aston_martin_vantage_gt3", "f1_2025_mclaren_mcl39"],
-  "packages/game-ams2/test/e2e/recordings.test.ts": ["ams2-weekend-sparse-qualifying", "ams2-qualifying", "ams2-time-trial", "ams2-race-pit-stop"],
-  "apps/backend/test/session-capture/historical-reconciliation.test.ts": [
+  "apps/backend/test/integration/tooling/dev-model-routes.test.ts": ["aston_martin_vantage_gt3", "f1_2025_mclaren_mcl39"],
+  "packages/game-ams2/test/recording/recordings.test.ts": ["ams2-weekend-sparse-qualifying", "ams2-qualifying", "ams2-time-trial", "ams2-race-pit-stop"],
+  "apps/backend/test/integration/session-capture/historical-reconciliation.test.ts": [
     ...TOURIST_CAPTURE,
     "acc-2026-04-23T16-42-16-158Z",
     "session-ac-evo-mid-2026-04-21T20-24-34-810Z",
   ],
-  "apps/backend/test/session-capture/raw-binary-storage.test.ts": TOURIST_CAPTURE,
-  "packages/game-lmu/test/e2e/recordings/lmu-live-recording-fixture.test.ts": OPPONENT_COLD_LOAD,
+  "apps/backend/test/integration/session-capture/raw-binary-storage.test.ts": TOURIST_CAPTURE,
+  "packages/game-lmu/test/recording/recordings/lmu-live-recording-fixture.test.ts": OPPONENT_COLD_LOAD,
   "packages/game-lmu/test/e2e/browser/compare/lmu-opponent-cold-load.spec.ts": OPPONENT_COLD_LOAD,
   "packages/game-lmu/test/support/opponent-cold-load-server.ts": OPPONENT_COLD_LOAD,
-  "apps/backend/test/live-engineer/callout-baselines.test.ts": ENGINEER_PRESETS,
-  "apps/backend/test/live-engineer/race-events-independence.test.ts": ENGINEER_PRESETS,
-  "apps/backend/test/routes/engineer-recording-presets.test.ts": ENGINEER_PRESETS,
+  "apps/backend/test/integration/live-engineer/callout-baselines.test.ts": ENGINEER_PRESETS,
+  "apps/backend/test/integration/live-engineer/moments.test.ts": ENGINEER_MOMENTS,
+  "apps/backend/test/integration/live-engineer/race-events-independence.test.ts": ENGINEER_MOMENTS,
+  "apps/backend/test/integration/routes/engineer-recording-presets.test.ts": ENGINEER_PRESETS,
   "apps/backend/test/benchmarks/race-engineer-trigger-catalog.bench.ts": ENGINEER_PRESETS,
 };
 
 const fixtureStem = (path: string): string =>
-  posix.basename(path).replace(/\.(bin\.gz|riqdump\.gz|ibt|zip|glb|mp4|webm)(\.part\d+)?$/, "");
+  posix.basename(path).replace(/\.(bin\.gz|capture\.gz|riqdump\.gz|ibt|zip|glb|mp4|webm)(\.part\d+)?$/, "");
 
 export interface FixtureNeeds {
   /** Remote fixtures the files read. */

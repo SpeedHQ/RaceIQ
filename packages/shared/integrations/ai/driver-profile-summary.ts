@@ -3,31 +3,40 @@ import { z } from "zod";
 // ─── Driver profile trend summary ──────────────────────────────────────────
 
 /**
- * Summary-only output for the Driver Profiler agent.
+ * Output of the Driver Profiler agent.
  *
- * The trend and advice are deterministic. The model may only explain their
- * credibility in a short, general summary; it must not add a plan or claims
- * about specific telemetry.
+ * Scores, ranking and faults are deterministic. The model explains the supplied
+ * overview and may suggest an action for faults listed in it.
  */
 export const DriverProfileSummarySchema = z
   .object({
     headline: z.string().min(1).max(80),
     summary: z.string().min(1).max(600),
+    advice: z
+      .array(z.object({ faultId: z.string().min(1), action: z.string().min(1).max(240) }).strict())
+      .max(3),
   })
   .strict();
 
+const UngroundedDriverProfileSummarySchema = DriverProfileSummarySchema.omit({ advice: true });
+
 export type DriverProfileSummary = z.infer<typeof DriverProfileSummarySchema>;
 export type DriverProfileSummaryParseResult = z.ZodSafeParseResult<DriverProfileSummary>;
+/** `grounded` is false for runs stored before advice existed. */
+export type StoredDriverProfileSummaryParseResult =
+  | { success: true; data: DriverProfileSummary; grounded: boolean }
+  | { success: false; error: z.ZodError };
 
 export function getDriverProfileSummaryJsonSchema(): Record<string, unknown> {
   return z.toJSONSchema(DriverProfileSummarySchema) as Record<string, unknown>;
 }
 
-/** JSON skeleton for embedding in the summary-only profiler prompt. */
+/** JSON skeleton for embedding in the profiler prompt. */
 export function renderDriverProfileSummarySchemaForPrompt(): string {
   return `{
-  "headline": "short trend headline (1-80 characters)",
-  "summary": "2-3 sentences explaining the credibility of this driver's global trend from the supplied counts and normalized pace only (1-600 characters)"
+  "headline": "short headline about the last 90 days (1-80 characters)",
+  "summary": "2-3 sentences explaining the supplied evidence (1-600 characters)",
+  "advice": [{ "faultId": "id copied from the supplied faults", "action": "one thing to try (1-240 characters)" }]
 }`;
 }
 
@@ -49,4 +58,19 @@ export function parseDriverProfileSummary(raw: unknown): DriverProfileSummaryPar
   } catch {
     return DriverProfileSummarySchema.safeParse(raw);
   }
+}
+
+export function parseStoredDriverProfileSummary(text: string): StoredDriverProfileSummaryParseResult {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    raw = text;
+  }
+  if (typeof raw === "object" && raw !== null && !("advice" in raw)) {
+    const legacy = UngroundedDriverProfileSummarySchema.safeParse(raw);
+    return legacy.success ? { success: true, data: { ...legacy.data, advice: [] }, grounded: false } : { success: false, error: legacy.error };
+  }
+  const parsed = DriverProfileSummarySchema.safeParse(raw);
+  return parsed.success ? { success: true, data: parsed.data, grounded: true } : { success: false, error: parsed.error };
 }

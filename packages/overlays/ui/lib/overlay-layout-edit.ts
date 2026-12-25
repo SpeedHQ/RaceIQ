@@ -124,6 +124,13 @@ export function setPlacementMapZoom(layout: OverlayLayoutV1, id: string, mapZoom
   };
 }
 
+export function setPlacementMapZoomLevel(layout: OverlayLayoutV1, id: string, mapZoomLevel: number): OverlayLayoutV1 {
+  return {
+    ...layout,
+    placements: layout.placements.map((placement) => placement.id === id && hasTrackMapZoom(placement.widget) ? { ...placement, mapZoomLevel } : placement),
+  };
+}
+
 export function setPlacementMenuWindow(layout: OverlayLayoutV1, id: string, menuWindow: OverlayMenuWindow): OverlayLayoutV1 {
   const next = { x: Math.round(menuWindow.x), y: Math.round(menuWindow.y), ...clampMenuWindowSize(Math.round(menuWindow.width), Math.round(menuWindow.height)) };
   return {
@@ -136,7 +143,13 @@ export function setLayoutUnit(layout: OverlayLayoutV1, unit: OverlayUnit): Overl
   return { ...layout, unit };
 }
 
-const COMPARED_PLACEMENT_FIELDS = ["id", "widget", "enabled", "monitor", "x", "y", "width", "height", "opacity", "reference"] as const;
+type ComparedPlacementField = Exclude<keyof OverlayPlacement, "menuWindow">;
+/** A record so a new placement field fails to compile here instead of leaving Save disabled. */
+const COMPARED_PLACEMENT_FIELD_SET: Record<ComparedPlacementField, true> = {
+  id: true, widget: true, enabled: true, monitor: true, x: true, y: true, width: true, height: true, opacity: true,
+  reference: true, audibleCountdown: true, mapZoom: true, mapZoomLevel: true,
+};
+const COMPARED_PLACEMENT_FIELDS = Object.keys(COMPARED_PLACEMENT_FIELD_SET) as ComparedPlacementField[];
 
 export function layoutsEqual(a: OverlayLayoutV1, b: OverlayLayoutV1): boolean {
   if (a === b) return true;

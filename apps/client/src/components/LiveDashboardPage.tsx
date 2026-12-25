@@ -1,23 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
-import { useTelemetryStore } from "../stores/telemetry";
-import { gameStore } from "../stores/game";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { gameStore } from "@raceiq/client-platform/stores/game";
 import { tryGetGame } from "@raceiq/shared/games/registry"
 import { LivePracticeReferences } from "./LivePracticeReferences";
 import { NoDataView } from "./NoDataView";
-import { liveDashboardForGame } from "../lib/game-routes";
+import { liveDashboardForGame } from "@raceiq/client-platform/routes/game-routes";
 import { ForzaLiveDashboard } from "./ForzaLiveDashboard";
 import { F1LiveDashboard } from "./f1/F1LiveDashboard";
 import { AccLiveDashboard } from "./acc/AccLiveDashboard";
 import { LMULiveDashboard } from "./lmu/LMULiveDashboard";
 import { RadioDock } from "@raceiq/live-engineer/ui";
-import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
+import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { IRacingLiveDashboard } from "./iracing/IRacingLiveDashboard";
 import type { DashboardMode } from "./LiveTelemetry";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
-import { useSessions } from "../hooks/session-queries";
+import { useSessions } from "@raceiq/client-platform/hooks/session-queries";
 import { StrategyHistory } from "@raceiq/race-strategy/ui";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 function SavedStrategyHistory({ preferredGameId, currentSessionId }: { preferredGameId: GameId | null; currentSessionId: number | null }) {
   const query = useSessions({ allGames: true });

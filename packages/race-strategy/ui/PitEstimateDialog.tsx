@@ -4,7 +4,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import type { LiveStrategy, MetricRate } from "@raceiq/shared/racing/live/strategy";
 import { useRaceStrategyHost } from "./host";
-import type { RacePlan } from "@raceiq/race-strategy-core/contracts/race-plan";
+import type { RacePlan } from "@raceiq/shared/racing/strategy/race-plan";
 import { CompactRaceStrategy, LiveRaceStrategy } from "./LiveRaceStrategy";
 import { Disclosure } from "./Disclosure";
 import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts";

@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { SetupTuneForm, useAcEvoCars } from "@raceiq/setups/ui";
-import { useUpdateTune } from "../../../hooks/tunes";
+import { useUpdateTune } from "@raceiq/client-platform/hooks/tunes";
 import { client } from "../../../lib/rpc";
 
 interface TuneRow {

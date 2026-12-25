@@ -6,27 +6,28 @@
   "corners": [
     {
       "key": "turn-1-2",
-      "name": "Turn 1-2",
+      "name": "Senna S",
       "numbers": [1, 2],
-      "type": "fast right-left chicane",
-      "technique": "Firm braking, smooth direction change, prioritise a clean exit for the run to the hairpin",
-      "trap": "Over-driving the entry and running wide on the T2 exit"
+      "type": "left into a long right hairpin",
+      "technique": "Brake in a straight line for Turn 1, stay tight, then wait for a late apex at Turn 2",
+      "trap": "Too much speed into Turn 1 leaves the car wide for Turn 2"
     },
     {
-      "key": "senna-esses",
-      "name": "Senna Esses",
-      "numbers": [1, 2],
-      "type": "flowing left-right-left sequence",
-      "technique": "Rhythm and smooth inputs through the direction changes, carry momentum",
-      "trap": "Fighting the car with big corrections instead of flowing through"
+      "key": "lepingle",
+      "name": "L'Épingle",
+      "numbers": [10],
+      "type": "tight right hairpin",
+      "technique": "Brake hard in a straight line, late apex, patient throttle — the exit feeds the longest straight on the lap",
+      "trap": "Early throttle spins the rear wheels and costs the whole run to the final chicane"
     },
     {
       "key": "wall-of-champions",
       "name": "Wall of Champions",
+      "numbers": [13, 14],
       "type": "final chicane before the pit straight",
       "technique": "Precise, late braking, keep the car tight through the chicane with the wall right on exit",
       "trap": "The exit wall has ended many races — any excess speed or wide line risks contact"
     }
   ],
-  "priorityCorners": ["senna-esses","wall-of-champions"]
+  "priorityCorners": ["lepingle","wall-of-champions"]
 }

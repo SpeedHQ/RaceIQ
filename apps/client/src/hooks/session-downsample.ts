@@ -2,7 +2,7 @@ import type { SessionDownsampleRequest, SessionDownsampleStatus } from "@raceiq/
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { client } from "@/lib/rpc";
-import { queryKeys } from "./query-keys";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 
 async function readStatus(): Promise<SessionDownsampleStatus> {
   const response = await client.api.storage["session-downsample"].$get();

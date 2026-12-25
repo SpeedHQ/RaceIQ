@@ -4,25 +4,25 @@ import type { ToolCallMessagePartProps } from "@assistant-ui/react";
 import { ChatPanel } from "@raceiq/assistant-ui/ui";
 import { RaceStrategyProvider } from "@raceiq/race-strategy/ui";
 import type { RaceStrategyApi, RaceStrategyChatProps, RaceStrategyHost } from "@raceiq/race-strategy/contracts";
-import { Button } from "../components/ui/button";
-import { DropdownMenu } from "../components/ui/DropdownMenu";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "../components/ui/dialog";
-import { AppInput } from "../components/ui/AppInput";
-import { NativeSelect } from "../components/ui/native-select";
-import { Textarea } from "../components/ui/textarea";
-import { SearchSelect } from "../components/ui/SearchSelect";
-import { useSessions } from "../hooks/session-queries";
-import { useSettings } from "../hooks/settings";
-import { useGameStore } from "../stores/game";
+import { Button } from "@raceiq/client-ui/button";
+import { DropdownMenu } from "@raceiq/client-ui/DropdownMenu";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@raceiq/client-ui/dialog";
+import { AppInput } from "@raceiq/client-ui/AppInput";
+import { NativeSelect } from "@raceiq/client-ui/native-select";
+import { Textarea } from "@raceiq/client-ui/textarea";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { useSessions } from "@raceiq/client-platform/hooks/session-queries";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { useGameStore } from "@raceiq/client-platform/stores/game";
 import { subscribePipelineEvents } from "../stores/pipeline-events";
-import { telemetryStore, useTelemetryStore } from "../stores/telemetry";
-import { uiStore } from "../stores/ui";
+import { telemetryStore, useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { uiStore } from "@raceiq/client-platform/stores/ui";
 import { client } from "../lib/rpc";
-import { rpcJson } from "../lib/rpc-json";
-import { routePrefixForGameId, supportsGameFeature } from "../lib/game-routes";
-import { m } from "../paraglide/messages";
+import { rpcJson } from "@raceiq/client-platform/rpc/rpc-json";
+import { routePrefixForGameId, supportsGameFeature } from "@raceiq/client-platform/routes/game-routes";
+import { m } from "@raceiq/client-platform/messages";
 
-import { useCarsForGame, useTracksForGame } from "../hooks/catalog-queries";
+import { useCarsForGame, useTracksForGame } from "@raceiq/client-platform/hooks/catalog-queries";
 const sessionApi = client.api.sessions[":id"];
 const racePlanChat = client.api["race-plans"];
 
@@ -55,7 +55,7 @@ async function strategistHistory(planId: string | undefined, draftId: string): P
   return messages.filter((message) => message.role === "user" || message.role === "assistant");
 }
 
-function StrategistChat({ planId, draftId, body, ToolCall, emptyState, className }: RaceStrategyChatProps) {
+function StrategistChat({ planId, draftId, body, ToolCall, emptyState, className, keyTerms }: RaceStrategyChatProps) {
   const api = planId ? `/api/race-plans/${encodeURIComponent(planId)}/chat` : `/api/race-plans/drafts/${draftId}/chat`;
   const threadKey = planId ?? draftId;
   const components = useMemo(() => ({
@@ -66,12 +66,14 @@ function StrategistChat({ planId, draftId, body, ToolCall, emptyState, className
   }), [ToolCall]);
   return (
     <ChatPanel
+      kind="race-plan"
       api={api}
       clearChatApi={api}
       fetchHistory={() => strategistHistory(planId, draftId)}
       historyQueryKey={["race-strategist-chat", threadKey]}
       remountKey={threadKey}
       extraBody={body}
+      keyTerms={keyTerms}
       components={components}
       emptyState={emptyState}
       className={className}

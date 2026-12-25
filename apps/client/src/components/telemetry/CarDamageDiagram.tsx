@@ -2,7 +2,7 @@ import { useId, type ReactNode } from "react";
 import { severityColor, severityRangeColor } from "@raceiq/scene-3d/colors";
 import type { CarDamage, ClosedWheelDamage, ClosedWheelState, OpenWheelDamage, WheelKey } from "@raceiq/frontend-pure/car-damage";
 import { cn } from "@raceiq/frontend-pure/class-names";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 type Scale = "percent" | "raw" | "fault";
 type Reading = { value: number | undefined; scale: Scale };

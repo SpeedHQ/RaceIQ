@@ -70,7 +70,7 @@ test("iRacing Spectate projects measured geography without native world position
   const pair = await getDistinctPair(request, "iracing");
   await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
   // Only lap A's measured GPS is needed to check the scene; "position-x/z stay unavailable" is covered by
-  // apps/backend/test/routes/iracing-semantic-telemetry.test.ts.
+  // apps/backend/test/integration/routes/iracing-semantic-telemetry.test.ts.
   // Read through the browser, retaining only GPS channels across the protocol.
   // Full native replay bodies can exceed Chromium's inspector response cache.
   const replay = await page.evaluate(async (lapId) => {

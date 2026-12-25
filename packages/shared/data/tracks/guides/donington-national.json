@@ -1,0 +1,62 @@
+{
+  "id": "donington-national",
+  "locale": "en",
+  "character": "Fast and flowing through the Craner Curves, then a technical final sector that ends at the Roberts chicane instead of the Grand Prix loop.",
+  "sources": "https://www.donington-park.co.uk/about/circuit-map ; https://oversteer48.com/donington-park-corners/",
+  "corners": [
+    {
+      "key": "redgate",
+      "name": "Redgate",
+      "type": "slow uphill right",
+      "technique": "Brake in a straight line and wait for an apex later than it looks",
+      "trap": "Turning in too early costs the exit"
+    },
+    {
+      "key": "hollywood",
+      "name": "Hollywood",
+      "type": "fast right-hand kink",
+      "technique": "Stay right to set up the Craner Curves with small steering inputs",
+      "trap": "Lift-off oversteer in the wet"
+    },
+    {
+      "key": "craner-curves",
+      "name": "Craner Curves",
+      "type": "fast downhill left",
+      "technique": "Transfer weight smoothly and commit once the car has rotated; build up to it",
+      "trap": "Lifting mid-corner can cause oversteer"
+    },
+    {
+      "key": "old-hairpin",
+      "name": "Old Hairpin",
+      "type": "medium-speed right at the bottom of the hill",
+      "technique": "Get the car positioned to the left after Craner, take a late apex and use the exit",
+      "trap": "Poor entry position runs the car wide on exit"
+    },
+    {
+      "key": "mcleans",
+      "name": "McLeans",
+      "type": "slow, off-camber right",
+      "technique": "Be patient for a late apex and use the painted exit kerb",
+      "trap": "Arriving too fast causes a wide exit"
+    },
+    {
+      "key": "coppice",
+      "name": "Coppice",
+      "type": "double-apex right over a blind crest",
+      "technique": "Hit the first apex, let the car run to the second and pick up throttle early",
+      "trap": "The second apex tightens beyond the crest"
+    },
+    {
+      "key": "roberts",
+      "name": "Roberts",
+      "type": "final chicane, unique to the National layout",
+      "technique": "Brake in a straight line, use both kerbs and maximise the exit",
+      "trap": "The downhill approach makes the braking point hard to judge"
+    }
+  ],
+  "priorityCorners": [
+    "craner-curves",
+    "coppice",
+    "roberts"
+  ]
+}

@@ -2,6 +2,7 @@
  * Driver profiling routes.
  *
  * `GET /api/drivers/profile` — deterministic fingerprint, no model call.
+ * `GET /api/drivers/profile/overview` — career, traits, faults and pace from cached data.
  * `GET /api/drivers/profile/runs` — run history and provider status.
  * `POST /api/drivers/profile/runs` — explicit run or retry.
  *
@@ -13,7 +14,9 @@ import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
+import { WorkerJobError } from "@raceiq/worker-pool/job";
 import { loadDriverProfile } from "../driver-profile/load";
+import { loadDriverProfileOverview } from "../driver-profile/load-overview";
 import {
   getDriverProfileRunStatus,
   resolveDriverProfileScopeNames,
@@ -37,9 +40,19 @@ export const driverRoutes = new Hono()
     if (!parsedGame.success) return c.json({ error: "Missing or unknown X-Game-Id header" }, 400);
 
     const scope: Scope = { gameId: parsedGame.data };
-    const fingerprint = await loadDriverProfile({ ...scope, computeMissingInsights: true });
+    const fingerprint = await loadDriverProfile({ ...scope, computeMissingInsights: true }).catch((error: unknown) => {
+      if (error instanceof WorkerJobError && error.reason === "recording") return null;
+      throw error;
+    });
+    if (!fingerprint) return c.json({ error: "Laps cannot be analyzed while a session is being recorded." }, 409);
     const { gameName } = resolveDriverProfileScopeNames(scope);
     return c.json({ fingerprint, gameName });
+  })
+  .get("/api/drivers/profile/overview", async (c) => {
+    const parsedGame = GameIdSchema.safeParse(c.req.header("x-game-id"));
+    if (!parsedGame.success) return c.json({ error: "Missing or unknown X-Game-Id header" }, 400);
+
+    return c.json(await loadDriverProfileOverview({ gameId: parsedGame.data }));
   })
   .get("/api/drivers/profile/runs", zValidator("query", RunsQuerySchema), async (c) => {
     const gameId = c.req.header("x-game-id");

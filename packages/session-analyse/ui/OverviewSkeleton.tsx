@@ -1,7 +1,10 @@
-import { useSessionAnalyseHost } from "./host";
 import { headlineMetricForVersionKind, type VersionKind } from "@raceiq/shared/racing/experiments/focus";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { m } from "@raceiq/client-platform/messages";
+import { Badge } from "@raceiq/client-ui/badge";
+import { Button } from "@raceiq/client-ui/button";
 
 /** Overview skeleton shown when the session has no recorded lap yet — mirrors
  *  the real overview (toolbar + sector spine) with placeholder times/maps so the
@@ -16,7 +19,6 @@ import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
  * changes, so nothing is hidden from a driver who wants the other read.
  */
 export function ArmHeadline({ kind, laps }: { kind: VersionKind; laps: LapMeta[] }) {
-  const { m, Badge, formatLapTime } = useSessionAnalyseHost();
   const times = laps.map((l) => l.lapTime).filter((t) => t > 0);
   const best = times.length ? Math.min(...times) : null;
   // Spread, not standard deviation: with the 3–8 laps a stint actually
@@ -66,7 +68,6 @@ export function ReviewTrackStats({
   };
   issueCount: number;
 }) {
-  const { m, formatLapTime } = useSessionAnalyseHost();
   const cells = [
     { label: m.review_consistency(), value: stats.consistency != null ? stats.consistency.toFixed(0) : "—", unit: stats.consistency != null ? "%" : undefined },
     {
@@ -86,13 +87,13 @@ export function ReviewTrackStats({
   ];
 
   return (
-    <div className="grid flex-none grid-cols-2 gap-2 px-4 @3xl/workspace:grid-cols-3 @5xl/workspace:grid-cols-6">
+    <div className="grid flex-none grid-cols-2 gap-3 @3xl/workspace:grid-cols-3 @5xl/workspace:grid-cols-6">
       {cells.map((cell) => (
-        <div key={cell.label} className="rounded bg-app-surface border border-t-0 border-app-border px-3 py-2" title={cell.title}>
+        <div key={cell.label} className="min-w-0 rounded-lg border border-app-border bg-app-bg px-3 py-2.5" title={cell.title}>
           <div className="text-app-caption uppercase tracking-wider text-app-text-dim">{cell.label}</div>
-          <div className="text-base font-mono tabular-nums text-app-text">
+          <div className="mt-1 text-base font-mono tabular-nums text-app-text">
             {cell.value}
-            {cell.unit && <span className="text-app-caption text-app-text-dim ml-1">{cell.unit}</span>}
+            {cell.unit && <span className="ml-1 text-app-caption text-app-text-dim">{cell.unit}</span>}
           </div>
         </div>
       ))}
@@ -101,7 +102,6 @@ export function ReviewTrackStats({
 }
 
 export function ReviewOverviewSkeleton({ trackName, onBack }: { trackName?: string; onBack?: () => void }) {
-  const { m, Button } = useSessionAnalyseHost();
   return (
     <div>
       {/* Toolbar — mirrors the real one; controls disabled with no lap loaded. */}
@@ -116,7 +116,7 @@ export function ReviewOverviewSkeleton({ trackName, onBack }: { trackName?: stri
         <div className="flex gap-1">
           {(["overview", "s1", "s2", "s3", "track"] as const).map((v) => (
             <span key={v} className={`px-2.5 py-1 text-xs rounded border ${v === "overview" ? "border-app-accent text-app-accent bg-app-accent/10" : "border-app-border text-app-text-dim"}`}>
-              {v === "overview" ? m.review_overview() : v === "track" ? m.review_track() : m.review_sector({ sector: v.slice(1) })}
+              {v === "overview" ? m.review_overview() : v === "track" ? m.label_analyse() : m.review_sector({ sector: v.slice(1) })}
             </span>
           ))}
         </div>

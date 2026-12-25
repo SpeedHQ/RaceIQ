@@ -476,6 +476,20 @@ function addFuelProjections
     },
   });
 
+  const fuelCapacity = variables.get("fuel.fuel-capacity");
+  if (fuelCapacity) {
+    fuelCapacity.games.iracing = normalizedLink(
+      "L",
+      [
+        "iRacing.SessionInfo.DriverInfo.DriverCarFuelMaxLtr",
+        "iRacing.SessionInfo.DriverInfo.DriverCarMaxFuelPct",
+      ],
+      "DriverCarFuelMaxLtr * DriverCarMaxFuelPct (0-1 fraction); full tank when the fraction is missing or invalid",
+      "iRacing usable tank capacity after the session's maximum fill limit.",
+      "session-update",
+    );
+  }
+
   const fuelPercent = variables.get("fuel.fuel-percent");
   if (fuelPercent) {
     fuelPercent.games["fm-2023"] = normalizedLink(

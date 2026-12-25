@@ -33,9 +33,11 @@ export interface TuneBrowserRowProps {
   renderSettings: (row: TuneRow) => ReactNode;
   /** Read-only mode hides the per-row owner/clone actions. */
   readOnly?: boolean;
+  renderStatus?: (row: TuneRow) => ReactNode;
+  renderAction?: (row: TuneRow) => ReactNode;
 }
 
-export function TuneBrowserRow({ row, rank, showLapTime, carName, trackName, isOpen, onToggle, onClone, onEdit, onDelete, onDuplicate, isDuplicating, renderSettings, readOnly }: TuneBrowserRowProps) {
+export function TuneBrowserRow({ row, rank, showLapTime, carName, trackName, isOpen, onToggle, onClone, onEdit, onDelete, onDuplicate, isDuplicating, renderSettings, readOnly, renderStatus, renderAction }: TuneBrowserRowProps) {
   const { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, SessionTypeBadge, TableCell: TD, TableRow: TRow, fetchTuneUsage, getLocale, m } = useSetupsHost();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -52,7 +54,7 @@ export function TuneBrowserRow({ row, rank, showLapTime, carName, trackName, isO
   const catLabel =
     row.category === "circuit" ? m.tune_category_circuit() : row.category === "wet" ? m.tune_category_wet() : row.category === "low-drag" ? m.tune_category_low_drag() : row.category === "stable" ? m.tune_category_stable() : row.category === "track-specific" ? m.tune_category_track_specific() : row.category;
   const handleKeyDown = (event: KeyboardEvent<HTMLTableRowElement>) => {
-    if (event.key !== "Enter" && event.key !== " ") return;
+    if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
     event.preventDefault();
     onToggle();
   };
@@ -95,13 +97,19 @@ export function TuneBrowserRow({ row, rank, showLapTime, carName, trackName, isO
             </span>
           </TD>
         )}
+        {renderStatus && <TD className="px-3 py-2">{renderStatus(row)}</TD>}
+        {renderAction && (
+          <TD className="px-3 py-2" onClick={(event) => event.stopPropagation()}>
+            {renderAction(row)}
+          </TD>
+        )}
         <TD className={`hidden @3xl/workspace:table-cell px-3 py-2 text-center ${isOpen ? "text-app-accent" : "text-app-text-dim"}`}>
           <span className={`inline-block transition-transform ${isOpen ? "rotate-90" : ""}`}>›</span>
         </TD>
       </TRow>
       {isOpen && (
         <TRow className="relative transition-colors">
-          <TD colSpan={showLapTime ? 8 : 7} className="px-3 py-2 text-app-text">
+          <TD colSpan={(showLapTime ? 8 : 7) + (renderStatus ? 1 : 0) + (renderAction ? 1 : 0)} className="px-3 py-2 text-app-text">
             <div className="px-1 pb-2 pt-1 @3xl/workspace:px-8">
               {(row.sessionType || row.description) && (
                 <div className="mb-3.5 flex flex-wrap items-center gap-2">

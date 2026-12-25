@@ -1,7 +1,13 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { TrackCircuits } from "@raceiq/tracks-catalogue/ui";
+import { TracksLogbook } from "@/components/logbook/TracksLogbook";
+import { useRequiredGameId } from "@raceiq/client-platform/stores/game";
 
 type TracksSearch = { track?: number; tab?: string };
+
+function TracksRoute() {
+  const gameId = useRequiredGameId();
+  return <TracksLogbook key={gameId} gameId={gameId} />;
+}
 
 export const Route = createFileRoute("/$gameid/tracks/_list/")({
   validateSearch: (search: Record<string, unknown>): TracksSearch => ({
@@ -13,5 +19,5 @@ export const Route = createFileRoute("/$gameid/tracks/_list/")({
     const base = `/${params.gameid}/tracks/${search.track}`;
     throw redirect({ to: search.tab && search.tab !== "info" ? `${base}/${search.tab}` : base, replace: true });
   },
-  component: TrackCircuits,
+  component: TracksRoute,
 });
