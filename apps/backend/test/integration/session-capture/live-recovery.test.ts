@@ -45,7 +45,7 @@ async function sourcePrefix(count = 16) {
 test("restart preserves interrupted GT7 captures while disabled and replays them after opt-in", async () => {
   const sourcePath = join(root, `gt7-source-${randomUUID()}.bin`);
   const archivePath = join(root, `gt7-archive-${randomUUID()}.bin.gz`);
-  const frame = await readFile(resolve(import.meta.dir, "../../../../packages/game-gt7/test/fixtures/gt7-format-c-packet.udp"));
+  const frame = await readFile(resolve(import.meta.dir, "../../../../../packages/game-gt7/test/fixtures/gt7-format-c-packet.udp"));
   const recorder = new SparseSessionRecorder("gt7");
   recorder.start(sourcePath);
   recorder.writeMetaFrame();
@@ -70,7 +70,7 @@ test("restart preserves interrupted GT7 captures while disabled and replays them
     .from(liveCaptures).where(eq(liveCaptures.captureEpoch, identity.captureEpoch)).get();
   const flags = featureFlags();
   try {
-    registerLiveCaptureRecoveryReplay(replayLiveCaptureTail);
+    registerLiveCaptureRecoveryReplay(captureEpoch => replayLiveCaptureTail(captureEpoch, createLiveCaptureWorker));
     setFeatureFlags({ ...flags, gt7: false });
     await recoverLiveCaptureStorage();
     expect(await state()).toEqual({ status: "recording", generation: 0 });
