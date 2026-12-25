@@ -258,6 +258,18 @@ describe("affected verification selector", () => {
         "apps/client/src/main.tsx",
         "apps/client/src/components/home/HomePageView.tsx",
         "packages/setups/ui/tunes/ExperimentWorkspace.tsx",
+        "packages/setups/ui/tunes/AddBaseModal.tsx",
+        "packages/settings/ui/security/AccessSection.tsx",
+        "packages/sessions-page/ui/SessionCleanupDialog.tsx",
+        "packages/live-engineer/ui/audio/RadioAudio.tsx",
+        "packages/race-strategy/ui/index.ts",
+        "packages/tracks-catalogue/ui/index.ts",
+        "apps/client/src/components/lmu/LMULiveDashboard.tsx",
+        "packages/assistant-ui/ui/ai-chat/ChatPanel.tsx",
+        "packages/lap-replay/ui/index.ts",
+        "apps/client/src/components/logbook/CarsLogbook.tsx",
+        "apps/client/src/components/comparison/CompareOverview.tsx",
+        "apps/client/src/routes/$gameid/tracks.tsx",
         "packages/setups/ui/tunes/experiment/ExperimentList.tsx",
         "packages/client-ui/src/table.tsx",
         "apps/client/src/routes/index.tsx",
@@ -350,9 +362,11 @@ describe("affected verification selector", () => {
       const feature = select("packages/tracks-catalogue/ui/track/TrackCard.tsx");
       assertAffected(feature);
       expect(projects(feature).has("tracks-catalogue")).toBe(true);
-      expect(projects(feature).has("setups")).toBe(false);
+      // The setup pages and the car pages show parts of the track catalogue.
+      expect(projects(feature).has("setups")).toBe(true);
+      expect(projects(feature).has("cars-catalogue")).toBe(true);
       expect(projects(feature).has("sessions-page")).toBe(false);
-      expect(projects(feature).has("cars-catalogue")).toBe(false);
+      expect(projects(feature).has("settings")).toBe(false);
       const contract = select("packages/shared/racing/tracks/track-info.ts");
       assertAffected(contract);
       expect(projects(contract).has("tracks-catalogue")).toBe(true);

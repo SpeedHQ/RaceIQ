@@ -169,6 +169,7 @@
     "browser:area-setups:impact": {
       "inputs": [
         "$TURBO_ROOT$/packages/setups/{ui,contracts}/**",
+        "$TURBO_ROOT$/packages/tracks-catalogue/{ui,contracts}/**",
         "$TURBO_ROOT$/apps/client/src/routes/{acc,ac-evo,ams2,fm23,f125}/{setups,tunes}.tsx",
         "$TURBO_ROOT$/apps/client/src/routes/{acc,ac-evo,ams2,fm23,f125}/{setups,tunes}/**",
         "$TURBO_ROOT$/apps/client/src/components/{acc,f1,tune}/**",
