@@ -75,6 +75,8 @@ export interface GT7ParserState {
   /** Preserve a pause, but mark absence from the driving seat as a session boundary. */
   pausedAtMs?: number;
   sessionEnded?: true;
+  /** A short driving-seat lead-in may precede loading; require stable entry for recording. */
+  activeSeatFrames?: number;
   lapStartTimestampMs: number | null;
   lapNumber: number | null;
   /** True after GT7's native current-lap timer starts for the current lap. */
@@ -90,6 +92,7 @@ export interface GT7ParserState {
 }
 const CHECKPOINT_MAGIC = 0x37544752;
 const MAX_LAP_POSITION_SAMPLES = 1100;
+const CONFIRMED_DRIVING_SEAT_FRAMES = 3;
 const LAP_POSITION_SAMPLE_METERS = 20;
 
 function captureParserCheckpoint(state: unknown): Uint8Array | null {
@@ -127,7 +130,8 @@ function validStateTiming(state: GT7ParserState): boolean {
     (state.lapNumber === null || (Number.isInteger(state.lapNumber) && state.lapNumber >= 0)) &&
     (state.lapTimerActive === undefined || typeof state.lapTimerActive === "boolean") &&
     (state.pausedAtMs === undefined || (typeof state.pausedAtMs === "number" && Number.isFinite(state.pausedAtMs))) &&
-    (state.sessionEnded === undefined || state.sessionEnded === true);
+    (state.sessionEnded === undefined || state.sessionEnded === true) &&
+    (state.activeSeatFrames === undefined || (Number.isInteger(state.activeSeatFrames) && state.activeSeatFrames >= 0 && state.activeSeatFrames <= CONFIRMED_DRIVING_SEAT_FRAMES));
 }
 
 function validStateGeometry(state: GT7ParserState): boolean {
@@ -285,7 +289,7 @@ function readCurrentLapSeconds(raw: Buffer, active: boolean, state: GT7ParserSta
 function createGT7ParserState(): GT7ParserState {
   return { previousTimestampMs: null, lapStartTimestampMs: null, lapNumber: null, lapTimerActive: false, distanceM: 0,
     lapDistanceM: 0, lastLapSampleDistanceM: 0, lapBounds: null, lapPositions: [],
-    trackId: null, carId: null, sessionType: null };
+    trackId: null, carId: null, sessionType: null, activeSeatFrames: 0 };
 }
 
 function parseGT7(buffer: Buffer, state: GT7ParserState, timestampMs = Date.now()): TelemetryPacket | null {
@@ -298,15 +302,20 @@ function parseGT7(buffer: Buffer, state: GT7ParserState, timestampMs = Date.now(
   // replay/menu frames even at live rate, with plausible timers and controls.
   if ((flags & 1) === 0 || (flags & 4) !== 0) {
     if (state.lapNumber !== null) {
+      const ended = state.sessionEnded || (state.activeSeatFrames ?? CONFIRMED_DRIVING_SEAT_FRAMES) >= CONFIRMED_DRIVING_SEAT_FRAMES;
       Object.assign(state, createGT7ParserState());
       delete state.pausedAtMs;
-      state.sessionEnded = true;
+      if (ended) state.sessionEnded = true;
+      else delete state.sessionEnded;
     }
     return null;
   }
   const paused = (flags & 2) !== 0;
   if (paused && (state.lapNumber === null || state.carId === null || state.sessionType === null)) return null;
-  const sessionRestarted = !paused && state.sessionEnded === true;
+  const previousSeatFrames = state.activeSeatFrames ?? (state.lapNumber === null ? 0 : CONFIRMED_DRIVING_SEAT_FRAMES);
+  if (!paused) state.activeSeatFrames = Math.min(CONFIRMED_DRIVING_SEAT_FRAMES, previousSeatFrames + 1);
+  const provisionalDrivingSeat = (state.activeSeatFrames ?? previousSeatFrames) < CONFIRMED_DRIVING_SEAT_FRAMES;
+  const sessionRestarted = !paused && !provisionalDrivingSeat && state.sessionEnded === true;
   let sample: ReturnType<typeof updateGT7State>;
   if (paused) {
     state.pausedAtMs ??= timestampMs;
@@ -319,7 +328,7 @@ function parseGT7(buffer: Buffer, state: GT7ParserState, timestampMs = Date.now(
       state.lapStartTimestampMs += Math.max(0, timestampMs - state.pausedAtMs);
     }
     delete state.pausedAtMs;
-    delete state.sessionEnded;
+    if (!provisionalDrivingSeat) delete state.sessionEnded;
     sample = updateGT7State(raw, state, timestampMs, speed, flags);
   }
   const { active, lapNumber, carId, sessionType, nativeLapStarted } = sample;
@@ -343,6 +352,7 @@ function parseGT7(buffer: Buffer, state: GT7ParserState, timestampMs = Date.now(
     gameId: "gt7", carId, trackId: state.trackId ?? "unknown", gt7: {
       sessionType,
       ...(paused ? { paused: true as const } : {}),
+      ...(provisionalDrivingSeat ? { provisionalDrivingSeat: true as const } : {}),
       ...(sessionRestarted ? { sessionRestarted: true as const } : {}),
       ...(nativeLapStarted ? { nativeLapStarted: true as const } : {}),
       ...(suggestedGear < 15 ? { suggestedGear: normalizeWheelGear(suggestedGear) } : {}), driverAids: aids,

@@ -53,7 +53,7 @@ export interface TelemetryBatchOptions {
 
 /** As in live capture, discovering GT7's track on the finish line doesn't start a session. */
 function backfillGT7Track(packet: TelemetryPacket, session: OrdinalSession | null, saved: TelemetryBatchSession | undefined): void {
-  if (packet.gameId !== "gt7" || packet.IsRaceOn === 0 || packet.gt7?.sessionRestarted || packet.trackId === "unknown" || session?.trackId !== "unknown" || packet.carId !== session.carId) return;
+  if (packet.gameId !== "gt7" || packet.IsRaceOn === 0 || packet.gt7?.provisionalDrivingSeat || packet.gt7?.sessionRestarted || packet.trackId === "unknown" || session?.trackId !== "unknown" || packet.carId !== session.carId) return;
   session.trackId = packet.trackId;
   if (saved) saved.trackId = packet.trackId;
 }

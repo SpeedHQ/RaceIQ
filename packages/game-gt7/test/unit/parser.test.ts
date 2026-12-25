@@ -107,16 +107,35 @@ describe("GT7 packet foundation", () => {
     const drive = makePacket(raw => { raw.writeUInt16LE(0x19, 0x8e); raw.writeInt32LE(0, 0x15c); });
     expect(gt7Parser.tryParse(drive, state, 1_017)?.gt7?.sessionRestarted).toBeUndefined();
     gt7Parser.tryParse(drive, state, 1_034);
+    gt7Parser.tryParse(drive, state, 1_051);
     expect(state.distanceM).toBeGreaterThan(0);
     for (let n = 0; n < 60; n++) expect(gt7Parser.tryParse(replay, state, 2_000 + n * 17)).toBeNull();
     expect(state.lapNumber).toBeNull();
     expect(state.distanceM).toBe(0);
     expect(state.lapPositions).toHaveLength(0);
     const restored = gt7Parser.restoreParserCheckpoint(null, gt7Parser.captureParserCheckpoint(state)!)!;
-    expect(gt7Parser.tryParse(drive, restored, 4_000)).toMatchObject({ IsRaceOn: 1, DistanceTraveled: 0, CurrentLap: 0, gt7: { sessionRestarted: true } });
-    expect(gt7Parser.tryParse(drive, state, 4_000)?.gt7?.sessionRestarted).toBe(true);
+    expect(gt7Parser.tryParse(drive, restored, 4_000)).toMatchObject({ IsRaceOn: 1, DistanceTraveled: 0, CurrentLap: 0, gt7: { provisionalDrivingSeat: true } });
+    for (const target of [restored, state]) {
+      if (target === state) gt7Parser.tryParse(drive, target, 4_000);
+      expect(gt7Parser.tryParse(drive, target, 4_017)?.gt7?.provisionalDrivingSeat).toBe(true);
+      expect(gt7Parser.tryParse(drive, target, 4_034)?.gt7?.sessionRestarted).toBe(true);
+    }
     const timed = makePacket(raw => { raw.writeUInt16LE(0x19, 0x8e); raw.writeInt32LE(17, 0x15c); });
-    expect(gt7Parser.tryParse(timed, state, 4_017)?.gt7).toMatchObject({ nativeLapStarted: true });
+    expect(gt7Parser.tryParse(timed, state, 4_051)?.gt7).toMatchObject({ nativeLapStarted: true });
+  });
+
+  it("does not confirm a two-frame driving-seat lead-in interrupted by loading", () => {
+    const state = gt7Parser.createParserState();
+    const drive = makePacket(raw => { raw.writeUInt16LE(0x09, 0x8e); raw.writeInt32LE(0, 0x15c); });
+    const loading = makePacket(raw => raw.writeUInt16LE(0x0d, 0x8e));
+    expect(gt7Parser.tryParse(drive, state, 1_000)?.gt7?.provisionalDrivingSeat).toBe(true);
+    expect(gt7Parser.tryParse(drive, state, 1_017)?.gt7?.provisionalDrivingSeat).toBe(true);
+    expect(gt7Parser.tryParse(loading, state, 1_034)).toBeNull();
+    expect(gt7Parser.tryParse(drive, state, 1_100)?.gt7?.provisionalDrivingSeat).toBe(true);
+    expect(gt7Parser.tryParse(drive, state, 1_117)?.gt7?.provisionalDrivingSeat).toBe(true);
+    const confirmed = gt7Parser.tryParse(drive, state, 1_134);
+    expect(confirmed?.gt7?.provisionalDrivingSeat).toBeUndefined();
+    expect(confirmed?.gt7?.sessionRestarted).toBeUndefined();
   });
 
   it("keeps paused driving-seat identity and samples frozen, even through checkpoint", () => {

@@ -10,6 +10,8 @@ export interface GT7ExtendedData {
   nativeLapStarted?: true;
   /** Driving seat retained while the game is paused; not a recorded driving sample. */
   paused?: true;
+  /** Entry lead-in before the driving seat is confirmed; never starts a session. */
+  provisionalDrivingSeat?: true;
   /** First driving frame after replay/menu/loading ended the prior driving seat. */
   sessionRestarted?: true;
   /** GT7 suggested gear; undefined when the packet has no suggestion. */

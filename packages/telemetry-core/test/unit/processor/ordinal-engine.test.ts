@@ -51,6 +51,7 @@ test("GT7 pause never advances or starts a lap and a driving-seat restart starts
   const paused = { ...live, IsRaceOn: 0, LapNumber: 9, gt7: { ...live.gt7, paused: true as const } };
   expect(engine.shouldCheckpoint(telemetry(paused))).toBe(false);
   await feed(engine, paused, 100, 1);
+  await feed(engine, { ...live, gt7: { ...live.gt7, provisionalDrivingSeat: true } }, 105, 2);
   expect(engine.state.session).toBeNull();
   await feed(engine, live, 110, 2);
   const sessionKey = engine.state.session?.sessionKey;

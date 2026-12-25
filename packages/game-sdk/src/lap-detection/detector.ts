@@ -268,7 +268,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
       console.log("[Lap Detector] Started receiving packets from pipeline");
       this._loggedFeedOnce = true;
     }
-    if (packet.gameId === "gt7" && packet.IsRaceOn === 0) {
+    if (packet.gameId === "gt7" && (packet.IsRaceOn === 0 || packet.gt7?.provisionalDrivingSeat)) {
       await this.engine.feed(packet, rawByteOffset, rawOrdinal);
       return;
     }
