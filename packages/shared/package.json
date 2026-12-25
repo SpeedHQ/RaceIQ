@@ -3,6 +3,11 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./racing/strategy/race-time-strategy": "./racing/strategy/race-time-strategy.ts",
+    "./racing/strategy/strategy-schemas": "./racing/strategy/strategy-schemas.ts",
+    "./racing/strategy/race-strategy-primitives": "./racing/strategy/race-strategy-primitives.ts",
+    "./racing/strategy/race-plan": "./racing/strategy/race-plan.ts",
+    "./racing/strategy/auto-race-plan": "./racing/strategy/auto-race-plan.ts",
     "./platform/network/hud-hostname": "./platform/network/hud-hostname.ts",
     "./racing/sessions/dashboard": "./racing/sessions/dashboard.ts",
     "./racing/sessions/iracing-incidents": "./racing/sessions/iracing-incidents.ts",

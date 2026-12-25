@@ -27,7 +27,7 @@ import { refreshClassificationMigration, acceptClassificationMigrationSnapshot }
 import type { ClassificationMigrationStatus } from "@raceiq/shared/racing/laps/classification-migration";
 import { isLapReprocessProgressNotification } from "@raceiq/shared/racing/laps/lap-reprocess";
 import { isBackgroundProcessingNotification } from "@raceiq/shared/platform/runtime/background-processing";
-import { RaceStrategySnapshotSchema } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import { RaceStrategySnapshotSchema } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
 declare const __RACEIQ_DEV_WS_TARGET__: DevWebSocketTarget;
 

@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
+import { GameIdSchema, type GameId } from "../../games/ids";
 import { CompatibilityContextSchema, MetricRateSchema, StintSummarySchema } from "./strategy-schemas";
-import type { StintSummary, StrategyFuelUnit } from "@raceiq/shared/racing/live/strategy";
+import type { StintSummary, StrategyFuelUnit } from "../live/strategy";
 import { OffPlanReasonSchema, PlanProjectionSchema, WetnessBucketSchema, type OffPlanReason, type PlanProjection, type WetnessBucket } from "./race-strategy-primitives";
 
 const finite = z.number();

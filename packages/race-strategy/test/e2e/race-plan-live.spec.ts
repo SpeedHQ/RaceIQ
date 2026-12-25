@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { z } from "zod";
-import { RacePlanSchema } from "@raceiq/race-strategy-core/contracts/race-plan";
-import { RaceStrategySnapshotSchema } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import { RacePlanSchema } from "@raceiq/shared/racing/strategy/race-plan";
+import { RaceStrategySnapshotSchema } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { createSocket } from "node:dgram";
 import { setTimeout as delay } from "node:timers/promises";
 import { getTireCompoundOptions } from "@raceiq/shared/racing/live/tire-thresholds";

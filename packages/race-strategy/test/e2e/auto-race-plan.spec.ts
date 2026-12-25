@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { z } from "zod";
-import { RacePlanSchema, RacePlansResponseSchema } from "@raceiq/race-strategy-core/contracts/race-plan";
-import { RaceStrategySnapshotSchema } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import { RacePlanSchema, RacePlansResponseSchema } from "@raceiq/shared/racing/strategy/race-plan";
+import { RaceStrategySnapshotSchema } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { ingestAcEvoRace, type AcEvoRaceOptions } from "./ac-evo-source";
 import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 

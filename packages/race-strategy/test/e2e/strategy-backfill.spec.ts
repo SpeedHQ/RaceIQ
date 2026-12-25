@@ -4,7 +4,7 @@ import { copyFile, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import { promisify } from "node:util";
 import { RACE_RESULT_PROCESSOR_ID } from "@raceiq/backend-core/race-results/processor";
-import { StintsResponseSchema } from "@raceiq/race-strategy-core/contracts/strategy-schemas";
+import { StintsResponseSchema } from "@raceiq/shared/racing/strategy/strategy-schemas";
 import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 import { ingestNativeRun } from "./native-source";
 

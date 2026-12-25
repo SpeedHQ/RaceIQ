@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
-import { BaselineResponseSchema, PitEstimatePageSchema, StintsResponseSchema } from "@raceiq/race-strategy-core/contracts/strategy-schemas";
+import { BaselineResponseSchema, PitEstimatePageSchema, StintsResponseSchema } from "@raceiq/shared/racing/strategy/strategy-schemas";
 import { ingestNativeRun, type NativeLap, type NativeRun } from "../e2e/native-source";
 import type { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 import { apiRequest, withStrategyServer } from "../support/server";

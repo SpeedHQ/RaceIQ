@@ -10,8 +10,8 @@ import { promisify } from "node:util";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { z } from "zod";
 import { F1_HEADER_SIZE, F1_PACKET_IDS } from "@raceiq/capture-formats/f1-2025/f1-wire";
-import { RacePlanGenerationEvidenceResponseSchema, RacePlanSchema } from "@raceiq/race-strategy-core/contracts/race-plan";
-import { StintsResponseSchema } from "@raceiq/race-strategy-core/contracts/strategy-schemas";
+import { RacePlanGenerationEvidenceResponseSchema, RacePlanSchema } from "@raceiq/shared/racing/strategy/race-plan";
+import { StintsResponseSchema } from "@raceiq/shared/racing/strategy/strategy-schemas";
 import { ingestAccLaps } from "./acc-source";
 import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 

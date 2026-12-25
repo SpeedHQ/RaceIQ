@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { initStrategyTestAdapters } from "../support/init";
 import type { PitEstimateRecord, StintSummary } from "@raceiq/shared/racing/live/strategy";
-import { StintSummarySchema } from "@raceiq/race-strategy-core/contracts/strategy-schemas";
+import { StintSummarySchema } from "@raceiq/shared/racing/strategy/strategy-schemas";
 import { aggregateLapMetrics, STRATEGY_ALGORITHM_VERSION } from "@raceiq/race-strategy-core/server";
 import { DurableStrategyTracker } from "@raceiq/race-strategy-core/server";
 import { PitTracker } from "@raceiq/race-strategy-core/server";

@@ -5,9 +5,9 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { z } from "zod";
-import { RacePlanGenerationEvidenceResponseSchema, RacePlanSchema, RacePlansResponseSchema } from "@raceiq/race-strategy-core/contracts/race-plan";
+import { RacePlanGenerationEvidenceResponseSchema, RacePlanSchema, RacePlansResponseSchema } from "@raceiq/shared/racing/strategy/race-plan";
 import { generateRacePlanStints } from "@raceiq/race-strategy-core/contracts";
-import { StintsResponseSchema } from "@raceiq/race-strategy-core/contracts/strategy-schemas";
+import { StintsResponseSchema } from "@raceiq/shared/racing/strategy/strategy-schemas";
 
 import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 

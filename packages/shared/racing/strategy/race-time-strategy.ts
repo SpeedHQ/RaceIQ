@@ -1,7 +1,7 @@
 import { z } from "zod";
-import type { GameId } from "@raceiq/shared/games/ids";
-import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
-import type { FourWheels, StrategyFuelUnit } from "@raceiq/shared/racing/live/strategy";
+import type { GameId } from "../../games/ids";
+import type { LapClassification } from "../lap-classification";
+import type { FourWheels, StrategyFuelUnit } from "../live/strategy";
 import { RacePlanSchema, RacePlanStintInputSchema, type RacePlan, type RacePlanStintInput } from "./race-plan";
 import { AutoRacePlanStatusSchema, type AutoRacePlanStatus } from "./auto-race-plan";
 

@@ -6,12 +6,12 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
-import type { RacePlan, RacePlanStintInput } from "@raceiq/race-strategy-core/contracts/race-plan";
-import type { DamageState, PitStopRecord, RacePlanExecution, RaceStrategySnapshot, RankedPlan, StrategyEvent } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import type { RacePlan, RacePlanStintInput } from "@raceiq/shared/racing/strategy/race-plan";
+import type { DamageState, PitStopRecord, RacePlanExecution, RaceStrategySnapshot, RankedPlan, StrategyEvent } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { RacePlanOptions, plannerMessages } from "@raceiq/race-strategy/ui";
 import type { HistoricalBaseline, MetricRate, PitEstimateRecord, StintSummary, StrategyLapMetric } from "@raceiq/shared/racing/live/strategy";
 import type { RaceStrategyHost } from "@raceiq/race-strategy/contracts";
-import type { AutoRacePlanStatus } from "@raceiq/race-strategy-core/contracts";
+import type { AutoRacePlanStatus } from "@raceiq/shared/racing/strategy/auto-race-plan";
 import type { AdherenceResource, StrategyAdherenceModel } from "@raceiq/race-strategy-core/contracts/strategy-adherence";
 import { AutoPlanStatusText, PitEstimate, CompactRaceStrategy, LiveDamageSection, LiveRacePlanPanel, LiveRaceStrategy, PitWindow, RacePlanExecutionReview, RaceStatusPanel, RaceStrategyProvider, SessionRaceStrategy, StrategyEventList, StrategyHistory, StrategyStints, deriveRacePlannerState, useRaceStrategyHost, type RaceStatusPanelProps } from "@raceiq/race-strategy/ui";
 import { RaceStrategyHostProvider } from "../features/race-strategy-host";

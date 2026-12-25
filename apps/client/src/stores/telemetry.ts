@@ -10,7 +10,7 @@ import { DEFAULT_RECORDING_FREQUENCY_HZ } from "@raceiq/shared/platform/runtime/
 import { DEFAULT_BEEP_MAX_FREQUENCY_HZ, DEFAULT_RADAR_SENSITIVITY } from "@raceiq/shared/telemetry/live/radar";
 import type { LmuLiveContextWire } from "@raceiq/shared/telemetry/lmu-context";
 import type { DisplaySettings, VersionInfo } from "@raceiq/settings/contracts";
-import type { RaceStrategySnapshot } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import type { RaceStrategySnapshot } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
 export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   recordingDirectory: null,
