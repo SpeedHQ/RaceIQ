@@ -21,6 +21,9 @@ const seconds = (count: number): string => count === 1 ? "un segundo" : `${words
 const lapWords = { words, minutes, digits: DIGITS, point: "coma", flat: "justos" };
 const rhythm = (scope: "class" | "overall"): string => `ritmo ${scope === "class" ? "de la clase" : "general"}`;
 
+const COUNT_WORDS = ["cero", "una", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce", "trece", "catorce", "quince", "dieciséis", "diecisiete", "dieciocho", "diecinueve", "veinte"];
+const word = (count: number): string => COUNT_WORDS[count] ?? String(count);
+
 export const es: CalloutLocale = {
   integerWords: words,
   digitWords: DIGITS,
@@ -342,5 +345,24 @@ export const es: CalloutLocale = {
       "rear-right-tyre-flat": ["El neumático trasero derecho está pinchado.", "Pinchazo trasero derecho."],
       "rear-right-wheel-detached": ["Se ha soltado la rueda trasera derecha.", "Rueda trasera derecha perdida."],
     },
+  },
+  experiment: {
+    version: (label) => {
+      const number = /^v(\d+)$/i.exec(label)?.[1];
+      return number === undefined ? `${label}.` : `Versión ${number}.`;
+    },
+    cleanLaps: (count) => `${capitalize(word(count))} vueltas limpias.`,
+    rejected: {
+      "track-limits": "Esa no cuenta. Límites de pista.",
+      "car-reset": "Esa no cuenta. Se reinició el coche.",
+      "incomplete": "Esa no cuenta. Vuelta incompleta.",
+      "game-invalid": "Esa no cuenta. El juego la marca como inválida.",
+      "pit-lap": "Esa no cuenta. Vuelta de boxes.",
+      "session-type": "Esa no cuenta. Tipo de sesión incorrecto.",
+      "unknown": "Esa vuelta no cuenta.",
+    },
+    targetReached: (count) => `Van ${word(count)}. Entra a boxes cuando quieras.`,
+    setupFound: "Setup encontrado.",
+    lapCounted: (count, target) => `Vuelta válida. ${capitalize(word(count))} de ${word(target)}.`,
   },
 };

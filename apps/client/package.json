@@ -3,7 +3,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./test-support/messages/de": "./messages/de.json",
     "./src/components/home/dashboard-insights": "./src/components/home/dashboard-insights.ts",
     "./src/components/analyse/chart-data": "./src/components/analyse/chart-data.ts",
     "./src/components/analyse/track-map/types": "./src/components/analyse/track-map/types.ts",
@@ -25,10 +24,9 @@
   },
   "scripts": {
     "dev": "vite",
-    "test": "bun run i18n:compile && bun test ./test",
+    "test": "bun run --cwd ../../packages/client-platform i18n:compile && bun test ./test",
     "test:unit": "bun ../../packages/tooling/test/run-suite.ts unit --package client",
     "test:integration": "bun ../../packages/tooling/test/run-suite.ts integration --package client",
-    "i18n:compile": "bun ../../packages/tooling/dev/paraglide-build.ts --client-root .",
     "build": "vite build",
     "typecheck": "bun check --build tsconfig.json && bun check --project tsconfig.stories.json",
     "lint": "oxlint .",
@@ -51,10 +49,10 @@
     "@assistant-ui/tap": "0.9.28",
     "@base-ui/react": "^1.9.0",
     "@fontsource-variable/geist": "^5.3.1",
-    "@inlang/paraglide-js": "^3.5.1",
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/assistant-ui": "workspace:*",
     "@raceiq/cars-catalogue": "workspace:*",
+    "@raceiq/client-platform": "workspace:*",
     "@raceiq/client-ui": "workspace:*",
     "@raceiq/frontend-pure": "workspace:*",
     "@raceiq/game-catalogs": "workspace:*",
@@ -101,8 +99,6 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
-    "@inlang/plugin-m-function-matcher": "2.4.6",
-    "@inlang/plugin-message-format": "4.6.4",
     "@playwright/test": "1.66.0",
     "@raceiq/backend": "workspace:*",
     "@raceiq/backend-core": "workspace:*",

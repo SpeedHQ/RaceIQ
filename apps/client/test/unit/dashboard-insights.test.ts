@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { cleanLapTrend, sectorGaps, sessionCleanDrivingScore } from "../../src/components/home/dashboard-insights";
-import { dashboardPeriodStart } from "../../src/hooks/dashboard";
+import { dashboardPeriodStart } from "@raceiq/client-platform/hooks/dashboard";
 
 test("dashboard periods use UTC boundaries independent of DST dates", () => {
   const now = new Date("2026-11-01T07:30:00.000Z");

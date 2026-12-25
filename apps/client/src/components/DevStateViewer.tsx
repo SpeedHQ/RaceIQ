@@ -1,8 +1,8 @@
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { useEffect } from "react";
-import { useGameStore } from "../stores/game";
-import { useTelemetryStore, telemetryStore } from "../stores/telemetry";
-import { useUiStore } from "../stores/ui";
+import { useGameStore } from "@raceiq/client-platform/stores/game";
+import { useTelemetryStore, telemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { useUiStore } from "@raceiq/client-platform/stores/ui";
 import { Switch } from "@raceiq/client-ui/switch";
 
 export type DevStateContentProps = {

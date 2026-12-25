@@ -27,7 +27,7 @@ const CURSOR_POLL: Duration = Duration::from_millis(30);
 
 /// Widgets that take clicks while the overlay is locked. Mirrors `INTERACTIVE_OVERLAY_WIDGETS` in
 /// packages/overlays/contracts/layout.ts.
-const INTERACTIVE_WIDGETS: &[&str] = &["menu"];
+const INTERACTIVE_WIDGETS: &[&str] = &["menu", "experiment"];
 
 #[derive(Default)]
 pub struct Overlay {
@@ -106,6 +106,9 @@ pub struct OverlayRecord {
     editing: bool,
     #[serde(default)]
     menu_open: bool,
+    /// The experiment widget has buttons: the release flag is on and a run is open.
+    #[serde(default)]
+    experiment_actions: bool,
     #[serde(default)]
     game_processes: Vec<String>,
     #[serde(default)]
@@ -135,11 +138,15 @@ struct Placement {
 /// Screen-coordinate rectangles of enabled interactive placements. Placement coordinates are
 /// physical pixels relative to the origin of their monitor (primary when `null` or unknown).
 #[cfg_attr(not(windows), allow(dead_code))]
-fn interactive_rects(placements: &[Placement], monitors: &[MonitorInfo]) -> Vec<Rect> {
+fn interactive_rects(placements: &[Placement], monitors: &[MonitorInfo], experiment_actions: bool) -> Vec<Rect> {
     let primary = monitors.iter().find(|monitor| monitor.primary).or_else(|| monitors.first());
     placements
         .iter()
-        .filter(|placement| placement.enabled && INTERACTIVE_WIDGETS.contains(&placement.widget.as_str()))
+        .filter(|placement| {
+            placement.enabled
+                && INTERACTIVE_WIDGETS.contains(&placement.widget.as_str())
+                && (experiment_actions || placement.widget != "experiment")
+        })
         .filter_map(|placement| {
             let monitor = placement
                 .monitor
@@ -725,7 +732,7 @@ fn reconcile(app: &AppHandle, record: &OverlayRecord) -> Result<Vec<MonitorInfo>
         inner.has_widgets = record.layout.placements.iter().any(|placement| placement.enabled);
         #[cfg(windows)]
         {
-            inner.interactive_rects = interactive_rects(&record.layout.placements, &monitors);
+            inner.interactive_rects = interactive_rects(&record.layout.placements, &monitors, record.experiment_actions);
             inner.click_through = canvas_passive(record.editing, record.menu_open);
         }
         inner.game_processes = record.game_processes.clone();
@@ -994,14 +1001,28 @@ mod tests {
             placement("menu", true, Some("gone"), 5, 6, 7, 8),
         ];
         assert_eq!(
-            interactive_rects(&placements, &monitors),
+            interactive_rects(&placements, &monitors, false),
             vec![
                 Rect { x: -1820, y: 50, width: 300, height: 200 },
                 Rect { x: 10, y: 20, width: 30, height: 40 },
                 Rect { x: 5, y: 6, width: 7, height: 8 },
             ]
         );
-        assert!(interactive_rects(&[placement("menu", true, None, 0, 0, 1, 1)], &[]).is_empty());
+        assert!(interactive_rects(&[placement("menu", true, None, 0, 0, 1, 1)], &[], false).is_empty());
+    }
+
+    #[test]
+    fn experiment_widget_takes_clicks_only_while_it_has_actions() {
+        let monitors = [monitor("P", true, 0, 0, 2560, 1440)];
+        let placements = [placement("experiment", true, None, 10, 20, 420, 210)];
+        assert!(interactive_rects(&placements, &monitors, false).is_empty());
+        assert_eq!(
+            interactive_rects(&placements, &monitors, true),
+            vec![Rect { x: 10, y: 20, width: 420, height: 210 }]
+        );
+        assert!(!parse_record(APPLY).unwrap().experiment_actions);
+        let on = APPLY.replace("\"editing\":false", "\"editing\":false,\"experimentActions\":true");
+        assert!(parse_record(&on).unwrap().experiment_actions);
     }
 
     #[test]

@@ -37,7 +37,13 @@ function useProviderModels(provider: AiProvider | "") {
   };
 }
 
-function EngineerModelSetting() {
+/** Shown with the other AI features, where drivers look for it. */
+export function EngineerAiSection() {
+  const m = useMessages();
+  return <div className="mt-8"><EngineerModelSetting title={m.settings_radio_race_engineer()} titleClassName="mb-4 text-sm font-semibold text-app-text" /></div>;
+}
+
+function EngineerModelSetting({ title, titleClassName }: { title: string; titleClassName: string }) {
   const m = useMessages();
   const { aiSettings: { AiProviderPicker, defaultModelForProvider } } = useLiveEngineerHost();
   const { displaySettings } = useSettings();
@@ -59,7 +65,7 @@ function EngineerModelSetting() {
 
   return <section aria-labelledby="race-engineer-model-title" className="space-y-4">
     <div className="space-y-1">
-      <h3 id="race-engineer-model-title" className="font-medium">{m.race_engineer_settings_model_title()}</h3>
+      <h3 id="race-engineer-model-title" className={titleClassName}>{title}</h3>
       <p className="text-sm text-app-text-muted">{m.race_engineer_settings_model_desc()}</p>
     </div>
     <div className="max-w-xs">
@@ -111,7 +117,7 @@ function SlowModelWarning() {
 export function EngineerQuestionSettings() {
   const m = useMessages();
   return <div className="space-y-6">
-    <EngineerModelSetting />
+    <EngineerModelSetting title={m.race_engineer_settings_model_title()} titleClassName="font-medium" />
     <section aria-labelledby="race-engineer-voice-title" className="space-y-4">
       <h3 id="race-engineer-voice-title" className="font-medium">{m.race_engineer_settings_voice_title()}</h3>
       <div className="space-y-1">

@@ -1,6 +1,10 @@
 ### Features
 
 - Race Engineer: ask about your live race by voice or text, including gaps, laps to catch, corner pace and car handling, and hear a short answer between callouts.
+- Experiments: start without a setup in Assetto Corsa EVO; RaceIQ shows where to save one and picks it up when you do, or takes one from your library or a file.
+- Experiments: select **Start run** to record laps for a version; the run counts your clean laps toward a target, keeps going when you leave the page, and says why a lap did not count.
+- Experiments: in Assetto Corsa EVO, saving over a tested setup in the game no longer loses the original; restore it or keep the change as a new version.
+- Experiments: follow an Assetto Corsa EVO test run from the new Experiment overlay widget and spoken Race Engineer updates.
 - The Sessions page now groups practice, qualifying and race into one event, with lap pace at a glance. Switch to **List** to see every recording on its own, and click its track to open the track page.
 - Le Mans Ultimate sessions now rank recorded opponents by best lap alongside yours, with gaps, sectors and a class filter.
 - Tracks and Cars pages: see everything you have driven, latest first, with your best lap, progress, every lap on a chart and new tracks to try. The pages no longer show setup counts, Forza spec tables, car comparison, F1 team profiles or tyre temperature guides.
@@ -10,6 +14,8 @@
 - AI chats: larger, clearer text, a roomier message box, a one-line lap analysis bar that leaves more space for the conversation, starter questions in an empty chat, and time gained or lost per corner shown as a table in Replay and Compare.
 - The home page and each game's home are redesigned: they open on your latest session, show how far each sector was from your best, and add distance, new personal bests, 16 weeks of activity and, per game, your best laps and most-driven cars.
 - Overlays: Standings and Nearby in race order now also work in Assetto Corsa Competizione, iRacing and Le Mans Ultimate.
+- Overlays: the Race starter preset is now a ready-made layout for each game that replaces the game's own on-screen display and fits your monitor, including ultrawides.
+- Overlays: the Tires widget is larger and easier to read, and Speed and gear, Race, Weather and the zoomed track map stay clear in small sizes.
 - Replay and Compare: the game's own track scene now has a daytime sky with clouds instead of a black background.
 - Add a macOS installation guide to the user documentation.
 - Track guides now cover Madrid in F1 25 and 26 alternate layouts, mostly in Assetto Corsa Evo and Le Mans Ultimate, instead of showing the main circuit's corners or nothing.
@@ -42,6 +48,7 @@
 - Types and helpers that several features share (settings, track maps, race strategy, feature flags) moved out of the feature packages, so shared client code no longer depends on a feature.
 - Shared controls moved from `apps/client/src/components/ui` to the `@raceiq/client-ui` package, so feature packages can import them directly.
 - `bun run test:smoke` and a new `smoke` CI job check in under a minute that the compiled app starts and that its nine main journeys work, from the setup wizard to export and import.
+- Pull requests that only change documents, such as a README, no longer run every test suite.
 - The backend now mixes all Race Engineer radio audio and streams it to the browser or the desktop app, which replaces the desktop app's hidden radio window.
 - The Game overlay page now shows outside RaceIQ Desktop, with a notice to install it and a link to the release page; inside RaceIQ Desktop it tells you to run your game in borderless or windowed mode. It stays behind the `gameOverlays` flag.
 - Storybook checks pass again: the Sessions stories now have an offline track outline.
@@ -75,3 +82,5 @@
 - The slowest race strategy browser test now drives one lap per session instead of thirty, cutting it from about 100 seconds to under 20 with the same checks.
 - The settings browser tests and the Storybook snapshot check work again with the redesigned home and session pages.
 - Live telemetry worker tests no longer fail when the test machine has a slow disk or briefly stands still.
+- Session review browser tests now run when code the feature uses changes, found from its imports instead of a hand-written list.
+- Shared client code (stores, data hooks, request handling, formatting and translations) now lives in its own package, so features can use it without depending on the app. Storybook is rebuilt when a shared package changes instead of reusing an old build.

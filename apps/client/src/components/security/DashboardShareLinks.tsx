@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Copy } from "lucide-react";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { FieldSet, FieldLegend, FieldDescription } from "@raceiq/client-ui/field";
-import type { AuthStatus } from "@/lib/dashboard-auth";
+import type { AuthStatus } from "@raceiq/client-platform/rpc/platform-routes";
 import { dashboardShareTargets } from "./dashboard-share";
 
 async function copyLink(url: string) {

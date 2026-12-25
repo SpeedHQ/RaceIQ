@@ -1,7 +1,6 @@
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification"
 import { getGame } from "@raceiq/shared/games/registry"
 import { isPitCycleLap } from "@raceiq/analysis-core/racing/laps/pit-cycle"
-import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { groupExperimentLaps, mergeExperimentLaps } from "./experiment-laps";
@@ -15,6 +14,9 @@ import { ImportLapsModal } from "./ImportLapsModal";
 import { LiveTestDashboard } from "./LiveTestDashboard";
 import { TuneSetupChat } from "./TuneSetupChat";
 import { ExperimentGuideModal } from "./ExperimentGuideModal";
+import { ChangedSetups } from "./run/ChangedSetups";
+import { RunPanel } from "./run/RunPanel";
+import { SetupChecklist } from "./start/SetupChecklist";
 import type { ExperimentGameId, ExperimentLapMetric, ExperimentVersion } from "../../contracts";
 import { useSetupsHost } from "../host";
 
@@ -34,8 +36,8 @@ import { useSetupsHost } from "../host";
  * symptoms itself via tools and calls apply_changes when the driver confirms,
  * so this component no longer drives a separate generate-from-chat mutation.
  */
-export function ExperimentWorkspace({ gameId, experimentId, manageActivation = true }: { gameId: ExperimentGameId; experimentId: number; manageActivation?: boolean }) {
-  const { Button, PanelSectionHeader, activateExperiment, deactivateExperiment, formatLapTime, m, useAccCarName, useAddBase, useCaptureSetup, useExperiment, useExperimentLapMetrics, useExperimentVersions, useLaps, useResolveNames, useTelemetryStore } = useSetupsHost();
+export function ExperimentWorkspace({ gameId, experimentId }: { gameId: ExperimentGameId; experimentId: number }) {
+  const { Button, PanelSectionHeader, formatLapTime, m, useAccCarName, useAddBase, useCaptureSetup, useExperiment, useExperimentLapMetrics, useExperimentVersions, useLaps, useResolveNames, useStartExperimentRun, useTelemetryStore } = useSetupsHost();
   const navigate = useNavigate();
   const [showAddBase, setShowAddBase] = useState(false);
   const [showImportLaps, setShowImportLaps] = useState(false);
@@ -44,6 +46,8 @@ export function ExperimentWorkspace({ gameId, experimentId, manageActivation = t
   const { data: tests = [], isError: versionsError, isLoading: loadingVersions } = useExperimentVersions(experimentId);
   const addBase = useAddBase();
   const captureSetup = useCaptureSetup();
+  const startRun = useStartExperimentRun();
+  const chatRef = useRef<HTMLDivElement>(null);
   const baseSeededForSession = useRef<number | null>(null);
   /** Setup file the session is currently on: the head test's version, falling
    *  back to the session's base setup (before any test exists). */
@@ -53,34 +57,6 @@ export function ExperimentWorkspace({ gameId, experimentId, manageActivation = t
   const liveSessionLaps = useTelemetryStore((s) => s.sessionLaps);
   const livePit = useTelemetryStore((s) => s.pit);
 
-  // Mark this session active while the workspace is open so every lap the
-  // driver records is stamped with this experiment_id at insert (server
-  // side). The active id lives in server memory (packages/db/active-experiment.ts), so a
-  // dev-server hot reload or restart silently drops it and every lap after that
-  // lands unstamped — modelled as a TanStack query with a refetchInterval so
-  // activation is re-asserted on a heartbeat (plus on window focus/reconnect)
-  // and survives server restarts.
-  useQuery({
-    queryKey: ["experiment-activate", experimentId],
-    queryFn: async () => {
-      return activateExperiment(experimentId);
-    },
-    enabled: manageActivation,
-    refetchInterval: 5000,
-    refetchIntervalInBackground: true,
-    staleTime: 0,
-    gcTime: 0,
-  });
-
-  // Deactivate on unmount — queries have no unmount side effect, so this stays
-  // an effect. The call is id-guarded server-side so a stale unmount can't
-  // clobber a session the driver has since switched to.
-  useEffect(() => {
-    if (!manageActivation) return;
-    return () => {
-      deactivateExperiment(experimentId).catch(() => {});
-    };
-  }, [experimentId, manageActivation]);
   // A setup-backed session must always expose its selected file as v1. Older
   // sessions and interrupted creates can leave the session row ahead of its
   // version row; repair that invariant before rendering an empty graph.
@@ -159,6 +135,12 @@ export function ExperimentWorkspace({ gameId, experimentId, manageActivation = t
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     navigate({ to: `/${routePrefix}/experiments` } as any);
 
+  const openReview = (versionId: number) => {
+    setTestPhase("idle");
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    navigate({ to: `/${routePrefix}/experiments/${experimentId}/review`, search: { versionId } } as any);
+  };
+
   if (loadingSession || sessionError || !session) {
     return (
       <div className="flex-1 p-3">
@@ -177,9 +159,12 @@ export function ExperimentWorkspace({ gameId, experimentId, manageActivation = t
   // slug-looking values into a friendly title-cased label.
   const trackLabel = rawTrackLabel && /^[a-z0-9_-]+$/.test(rawTrackLabel) ? rawTrackLabel.replace(/[_-]+/g, " ").replace(/\b[a-z]/g, (c) => c.toUpperCase()) : rawTrackLabel;
   const subtitle = [carLabel, trackLabel].filter(Boolean).join(" · ");
+  const hasBase = session.baseSetupPath != null || tests.some((t) => t.kind === "setup" && t.setupPath != null);
+  const needsBase = gameId !== "f1-2025" && !loadingVersions && !hasBase;
+  const showChecklist = needsBase && session.focus === "car";
 
   return (
-    <div className="h-full flex flex-col overflow-hidden p-3 gap-3">
+    <div className="h-full flex flex-col overflow-y-auto @5xl/workspace:overflow-hidden p-3 gap-3">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-app-title font-semibold text-app-text">
@@ -196,18 +181,49 @@ export function ExperimentWorkspace({ gameId, experimentId, manageActivation = t
       {subtitle && <div className="mt-0.5 text-app-subtext text-app-text-muted">{subtitle}</div>}
       {guideOpen && <ExperimentGuideModal onClose={() => setGuideOpen(false)} />}
 
+      {!loadingVersions && (
+        <RunPanel
+          key={session.id}
+          experiment={session}
+          head={tests.find((t) => t.id === session.headVersionId) ?? null}
+          estimatedLapSec={bestLap}
+          awaitingBase={showChecklist}
+          hasBase={hasBase}
+          start={startRun}
+          onReview={openReview}
+          onNextChange={() => {
+            setTestPhase("idle");
+            requestAnimationFrame(() => chatRef.current?.querySelector<HTMLElement>("textarea, input")?.focus());
+          }}
+          onOpenExperiment={(runGameId, id) =>
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            navigate({ to: `/${getGame(runGameId as ExperimentGameId).routePrefix}/experiments/${id}` } as any)
+          }
+        />
+      )}
+      {gameId !== "f1-2025" && <ChangedSetups experimentId={session.id} versions={tests} />}
+
       {/* Main row fills the remaining height. Left column scrolls; the right
           panel (Recommend + chat) is permanent and full-height. */}
       {/* Chat column is hidden during a live test — the live dashboard gets the
           full width; chat returns on the review page / idle workspace. */}
-      <div className={`flex-1 min-h-0 grid grid-cols-1 gap-3 ${testPhase === "live" ? "" : "@5xl/workspace:grid-cols-[1fr_360px]"}`}>
+      <div className={`min-h-[36rem] flex-none @5xl/workspace:min-h-0 @5xl/workspace:flex-1 grid grid-cols-1 gap-3 ${testPhase === "live" ? "" : "@5xl/workspace:grid-cols-[1fr_360px]"}`}>
         {/* Left: tune-tests table normally; the live dashboard takes over the
             panel while a test is running. Review moved to its own route
             (…/review) — no tab switcher. */}
-        <div className="min-h-0 flex flex-col border border-app-border rounded-lg overflow-hidden">
-          <div className="flex-1 min-h-0 overflow-y-auto">
+        <div className="flex flex-col border border-app-border rounded-lg overflow-hidden @5xl/workspace:min-h-0">
+          <div className="flex-1 @5xl/workspace:min-h-0 @5xl/workspace:overflow-y-auto">
             {testPhase === "idle" ? (
               <>
+                {showChecklist && (
+                  <SetupChecklist
+                    experiment={session}
+                    onAdded={() => setTestPhase("idle")}
+                    onDriveWithoutBase={() => startRun.mutate({ experimentId: session.id })}
+                  />
+                )}
+                {!showChecklist && (
+                  <>
                 {/* Session overview — always rendered as placeholders ("—") so
                     the row layout doesn't jump once laps start landing. */}
                 <div className="grid grid-cols-2 @3xl/workspace:grid-cols-3 @5xl/workspace:grid-cols-6 gap-2 p-2 border-b border-app-border">
@@ -224,6 +240,8 @@ export function ExperimentWorkspace({ gameId, experimentId, manageActivation = t
                     </div>
                   )}
                 </div>
+                  </>
+                )}
                 <div className="flex items-center justify-between px-2 pt-2 flex-wrap gap-1">
                   <span className="text-app-caption uppercase tracking-wider text-app-text-muted">{m.tunes_version_tree()}</span>
                   <div className="flex items-center gap-2">
@@ -251,17 +269,7 @@ export function ExperimentWorkspace({ gameId, experimentId, manageActivation = t
                   headVersionId={session?.headVersionId ?? null}
                   lapsByTest={lapsByTest}
                   metricsById={metricsById}
-                  onOpenReview={(t) => {
-                    setTestPhase("idle");
-                    // Laps are derived from versionId in the review page (they're
-                    // stamped with experiment_version_id), so the id alone is enough —
-                    // no need to enumerate lap ids in the URL.
-                    navigate({
-                      to: `/${routePrefix}/experiments/${experimentId}/review`,
-                      search: { versionId: t.id },
-                      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    } as any);
-                  }}
+                  onOpenReview={(t) => openReview(t.id)}
                 />
                 {captureSetup.isError && (
                   <div role="alert" className="mx-2 mt-2 rounded border border-status-danger/40 bg-status-danger/10 px-2 py-1 text-app-compact text-status-danger">
@@ -335,7 +343,15 @@ export function ExperimentWorkspace({ gameId, experimentId, manageActivation = t
                 </Button>
               </PanelSectionHeader>
             </div>
-            <div className="flex-1 min-h-0 flex flex-col overflow-hidden p-2">
+            {needsBase && (
+              <div className="shrink-0 space-y-2 border-b border-app-border p-2">
+                <p className="text-app-compact text-app-text-dim">{m.experiment_engineer_no_base()}</p>
+                <Button variant="app-outline" size="app-sm" onClick={() => setShowAddBase(true)}>
+                  {m.experiment_engineer_add_setup()}
+                </Button>
+              </div>
+            )}
+            <div ref={chatRef} className="flex-1 min-h-0 flex flex-col overflow-hidden p-2">
               <TuneSetupChat keyTerms={[trackLabel, carLabel]} sessionId={session.id} headVersionId={session?.headVersionId ?? null} />
             </div>
           </div>

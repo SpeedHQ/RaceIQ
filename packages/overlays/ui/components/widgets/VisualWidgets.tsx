@@ -161,13 +161,13 @@ export function WeatherConditionsWidget({ data, unit }: { data: OverlayData; uni
   const temp = (celsius: number | undefined) => celsius === undefined ? DASH : convertTemp(celsius, tempUnit, "C").toFixed(1);
   const condition = weather.f1Kind === undefined ? undefined : (F1_WEATHER_LABELS[weather.f1Kind] ?? m.f1live_weather_unknown)();
   return (
-    <OverlayPanel title={m.streaming_weather_title()} meta={condition && <><WeatherIcon weather={weather.f1Kind} />{condition}</>} bodyClassName="flex flex-col justify-between gap-3 p-3">
+    <OverlayPanel title={m.streaming_weather_title()} meta={condition && <><WeatherIcon weather={weather.f1Kind} />{condition}</>} bodyClassName="flex flex-col justify-between gap-2 px-3 py-2">
       <div className="grid grid-cols-2 gap-4">
         <OverlayStat label={m.streaming_air_temp()} value={temp(weather.airTempC)} unit={`°${tempUnit}`} color="var(--metric-air-temperature)" valueClassName="text-app-visualization-emphasis" />
         <OverlayStat label={m.streaming_track_temp()} value={temp(weather.trackTempC)} unit={`°${tempUnit}`} color="var(--metric-track-temperature)" valueClassName="text-app-visualization-emphasis" />
       </div>
-      <div className="border-t border-app-border pt-3">
-        <div className="mb-1.5 flex items-baseline justify-between">
+      <div className="border-t border-app-border pt-2">
+        <div className="mb-1 flex items-baseline justify-between">
           <OverlayLabel>{m.streaming_rain()}</OverlayLabel>
           <span className="font-mono text-app-detail font-bold tabular-nums" style={{ color: "var(--metric-rain)" }}>{weather.rainPct === undefined ? DASH : `${Math.round(weather.rainPct)}%`}</span>
         </div>

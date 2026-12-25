@@ -2,12 +2,13 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { getCategoriesForGame } from "./SetupTuneForm";
 import { useSetupsHost } from "../host";
+import { readSetupFile } from "../tunes/start/setup-file";
 
 /** Imports game setup files into the tune catalog, from the game folder or an uploaded AC Evo binary. */
 export function ImportSetupFile({ gameId, routePrefix, gameLabel, cars, initialFile, onClose }: { gameId: "acc" | "ac-evo"; routePrefix: string; gameLabel: string; cars: { id: string; name: string }[]; initialFile?: File; onClose?: () => void }) {
-  const { AppInput, Button, m, useImportTuneFile, useInspectCarSetup, useSetupFiles } = useSetupsHost();
+  const { AppInput, Button, m, useImportTuneFile, useInspectCarSetup, useStartSetupFiles } = useSetupsHost();
   const navigate = useNavigate();
-  const { data, isLoading } = useSetupFiles(gameId);
+  const { data, isLoading } = useStartSetupFiles(gameId);
   const importMut = useImportTuneFile();
   const { mutateAsync: inspect } = useInspectCarSetup();
   const [upload, setUpload] = useState<{ contentBase64: string; carName: string | null } | null>(null);
@@ -27,18 +28,14 @@ export function ImportSetupFile({ gameId, routePrefix, gameLabel, cars, initialF
     let active = true;
     void (async () => {
       try {
-        const bytes = new Uint8Array(await initialFile.arrayBuffer());
-        let binary = "";
-        for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-        const contentBase64 = btoa(binary);
-        const info = await inspect(contentBase64);
-        if (active) setUpload({ contentBase64, carName: info.carName });
+        const read = await readSetupFile(m, gameId, initialFile, inspect);
+        if (active && read.payload.contentBase64 != null) setUpload({ contentBase64: read.payload.contentBase64, carName: read.carKey });
       } catch (error) {
         if (active) setUploadError(error instanceof Error ? error.message : String(error));
       }
     })();
     return () => { active = false; };
-  }, [initialFile, inspect]);
+  }, [initialFile, inspect, gameId, m]);
 
   useEffect(() => {
     if (!carChosen && cars.length > 0) setCarId((current) => cars.some((car) => car.id === current) ? current : cars[0].id);
@@ -111,7 +108,7 @@ export function ImportSetupFile({ gameId, routePrefix, gameLabel, cars, initialF
             {m.import_folder_not_found_prefix()} {gameLabel} {m.import_folder_not_found_suffix()}
           </p>
           <p className="mt-2 text-app-compact">
-            {m.import_expected_path()} <code className="font-mono">Documents/{gameId === "acc" ? "Assetto Corsa Competizione" : "Assetto Corsa EVO"}/Setups</code>.{m.import_launch_game()}
+            {m.import_expected_path()} <code className="break-all font-mono">{data?.expectedDir}</code>.{m.import_launch_game()}
           </p>
         </div>
       ) : !initialFile && filteredCarEntries.length === 0 ? (

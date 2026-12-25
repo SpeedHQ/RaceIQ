@@ -7,7 +7,7 @@ import { Field, FieldGroup, FieldLabel } from "@raceiq/client-ui/field";
 import { ToggleGroup, ToggleGroupItem } from "@raceiq/client-ui/toggle-group";
 import { SessionDownsampleSkipSummary } from "@/components/SessionDownsampleSkipSummary";
 import { formatBytes } from "@/lib/format-bytes";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { previewSessionDownsample, useStartSessionDownsample } from "@/hooks/session-downsample";
 
 const ages = [30, 90, 180, 365] as const;

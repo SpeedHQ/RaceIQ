@@ -3,10 +3,12 @@ import type { TuneIssue, TuneIssueKind } from "@raceiq/shared/racing/tuning/issu
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { cornerLabelsAt } from "../debrief-model";
-import { useSessionAnalyseHost } from "../host";
 import { groupIssuesBySector } from "../issue-groups";
 import type { FocusLapDetail } from "../useFocusLapDetail";
 import { issueKey, PANEL_CLASS, PanelHeader, type Priority, SECTOR_COLORS, SectionStatus, SEVERITY_COLORS, SEVERITY_RANK } from "./shared";
+import { m } from "@raceiq/client-platform/messages";
+import { getGameRoute } from "@raceiq/client-platform/stores/game";
+import { Button } from "@raceiq/client-ui/button";
 
 function groupBy<K, T>(items: readonly T[], keyOf: (item: T) => K): Map<K, T[]> {
   const groups = new Map<K, T[]>();
@@ -37,7 +39,6 @@ interface FindingsPanelProps extends Linking {
 }
 
 export function FindingsPanel({ workOnNext, detail, corners, issuesLap, activeFraction, pinnedIssue, onHover, onTogglePin, className }: FindingsPanelProps) {
-  const { m } = useSessionAnalyseHost();
   const { issues, issuesQuery } = detail;
   return (
     <div className={`${PANEL_CLASS} ${className}`}>
@@ -71,7 +72,6 @@ export function FindingsPanel({ workOnNext, detail, corners, issuesLap, activeFr
 }
 
 function IssueGroups({ detail: { issues, sectorTimes, telemetry }, corners, activeFraction, pinnedIssue, onHover, onTogglePin }: Linking & Pick<FindingsPanelProps, "detail" | "corners" | "pinnedIssue" | "onTogglePin">) {
-  const { m, Button } = useSessionAnalyseHost();
   const kindLabels: Record<TuneIssueKind, () => string> = {
     understeer: m.dynamics_state_understeer,
     oversteer: m.dynamics_state_oversteer,
@@ -119,7 +119,6 @@ function IssueGroups({ detail: { issues, sectorTimes, telemetry }, corners, acti
 }
 
 export function PriorityList({ gameId, sessionId, lapId, priorities, analysePath, activeFraction, onHover }: Linking & { gameId: GameId; sessionId: number; lapId: number; priorities: Priority[]; analysePath: string }) {
-  const { m, getGameRoute } = useSessionAnalyseHost();
   if (priorities.length === 0) {
     return (
       <div className="flex flex-wrap items-center gap-3 py-2 text-app-subtext text-app-text-muted">

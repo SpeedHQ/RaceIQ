@@ -3,12 +3,12 @@ import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { lazy, StrictMode, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Button } from "@raceiq/client-ui/button";
-import { m } from "./paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { installCrashDiagnostics } from "./lib/crash-diagnostics";
-import { syncDocumentLang } from "./lib/locale";
+import { syncDocumentLang } from "@raceiq/client-platform/format/locale";
 import { installTranslationDomGuard } from "./lib/translation-dom-guard";
 import { loadClientReleaseFeatures } from "./lib/release-features";
-import { queryClient } from "./lib/queryClient";
+import { queryClient } from "@raceiq/client-platform/query/queryClient";
 import { routeTree } from "./routeTree.gen";
 import "./index.css";
 

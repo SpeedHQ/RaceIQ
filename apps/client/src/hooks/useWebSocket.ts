@@ -1,7 +1,7 @@
 import { publishPipelineEvent } from "../stores/pipeline-events";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { useEffect, useRef } from "react";
-import { queryClient } from "../lib/queryClient";
+import { queryClient } from "@raceiq/client-platform/query/queryClient";
 import { client } from "../lib/rpc";
 import { probeMessage } from "../lib/stall-probe";
 import { isLiveSocketAdvertisementMessageV1, type LiveSocketAttachmentMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
@@ -9,16 +9,18 @@ import { createLiveSocketClient, isSupersededFrame, type LiveSocketClient } from
 import { handleWebSocketMessage } from "../lib/websocket-messages";
 import { isLiveEngineerRadioStateMessageV1 } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
 import type { VersionInfo } from "@raceiq/shared/platform/runtime/version-info";
-import type { ServerStatus } from "../stores/telemetry";
-import { telemetryStore } from "../stores/telemetry";
+import type { ServerStatus } from "@raceiq/client-platform/stores/telemetry";
+import { telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
-import { devTelemetryStore } from "../stores/dev-telemetry";
-import { devEventsStore } from "../stores/dev-events";
+import { devTelemetryStore } from "@raceiq/client-platform/stores/dev-telemetry";
+import { devEventsStore } from "@/stores/dev-events";
 import { isEngineerConversationV1, useLiveEngineerStore } from "@raceiq/live-engineer/ui";
-import { queryKeys } from "./query-keys";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
+import { applyExperimentRun, experimentRunKey } from "./experiments";
+import { EXPERIMENT_RUN_UPDATED, type ExperimentRunView } from "@raceiq/shared/racing/experiments/run";
 import { buildWebSocketUrl, type DevWebSocketTarget } from "./websocket-url";
-import { invalidateDashboardQueries as invalidateDashboard } from "./dashboard";
+import { invalidateDashboardQueries as invalidateDashboard } from "@raceiq/client-platform/hooks/dashboard";
 import { noteStrategyHistoryRevision } from "@raceiq/race-strategy/ui";
 import type { StrategyEstimatesClearedMessage, StrategyHistoryUpdatedMessage } from "@raceiq/shared/racing/live/strategy";
 import { refreshClassificationMigration, acceptClassificationMigrationSnapshot } from "@/lib/classification-migration";
@@ -242,7 +244,7 @@ function applyLapMessage(data: Record<string, unknown>): boolean {
   return true;
 }
 
-/** Returns true when the message only marks cached queries as outdated. */
+/** Returns true when the message changed cached queries. */
 function applyInvalidationMessage(data: Record<string, unknown>): boolean {
   if (data.type === "live-engineer-package-update") {
     queryClient.invalidateQueries({ queryKey: ["live-engineer-voice-pack"] });
@@ -255,6 +257,8 @@ function applyInvalidationMessage(data: Record<string, unknown>): boolean {
     const sid = data.sessionId as number;
     queryClient.invalidateQueries({ queryKey: ["experiment-tests", sid] });
     queryClient.invalidateQueries({ queryKey: ["experiment", sid] });
+  } else if (data.type === EXPERIMENT_RUN_UPDATED) {
+    applyExperimentRun(queryClient, data.run as ExperimentRunView);
   } else return false;
   return true;
 }
@@ -361,6 +365,7 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
         queryClient.invalidateQueries({ queryKey: ["strategy-stints"] });
         queryClient.invalidateQueries({ queryKey: ["strategy-estimates"] });
         queryClient.invalidateQueries({ queryKey: ["strategy-baseline"] });
+        queryClient.invalidateQueries({ queryKey: experimentRunKey });
         startVersionRequest();
         void refreshClassificationMigration();
         queryClient.invalidateQueries({ queryKey: ["track-laps"] });

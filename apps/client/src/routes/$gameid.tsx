@@ -1,5 +1,5 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
-import { gameIdForRoutePrefix } from "../lib/game-routes";
+import { gameIdForRoutePrefix } from "@raceiq/client-platform/routes/game-routes";
 
 
 export const Route = createFileRoute("/$gameid")({

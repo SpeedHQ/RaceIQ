@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { client } from "../../lib/rpc";
 import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";

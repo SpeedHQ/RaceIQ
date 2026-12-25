@@ -1,18 +1,18 @@
 import { memo, useMemo, useRef, useState, type Ref } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { getLocale } from "@/paraglide/runtime";
+import { getLocale } from "@raceiq/client-platform/runtime";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import { ChevronDown, Download, FileDown, NotebookPen, Sparkles, Trash2 } from "lucide-react";
 import type { LapMeta, ProcessingMetadata, SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { formatLapTime } from "../../lib/format";
-import { useMotecTargets, type MotecTargetInfo } from "../../hooks/catalog-queries";
-import { m } from "../../paraglide/messages";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { useMotecTargets, type MotecTargetInfo } from "@raceiq/client-platform/hooks/catalog-queries";
+import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { FavoriteToggleButton } from "../FavoriteToggleButton";
 import { ProcessingStatus } from "../ProcessingStatus";
-import { queryKeys } from "../../hooks/query-keys";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 
 function buildAnalyseLapOption(lap: LapMeta, locale?: "en" | "de") {
   return {

@@ -1,7 +1,7 @@
 import { LapTimes } from "@/components/telemetry/LapTimes";
 import { SessionTypeBadge } from "@/components/SessionTypeBadge";
 import { LiveTrackMap } from "@/components/live-track/LiveTrackMap";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { formatClock } from "@raceiq/overlays/timing-common";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
@@ -16,6 +16,7 @@ export function RaceInfo({
   sessionType,
   showTrackMap = true,
   showSectors = true,
+  compactSectors = false,
 }: {
   view: LiveTelemetryView;
   sectors: LiveSectorData | null;
@@ -25,6 +26,7 @@ export function RaceInfo({
   sessionType?: string;
   showTrackMap?: boolean;
   showSectors?: boolean;
+  compactSectors?: boolean;
 }) {
   return (
     <div className="border-b border-app-border">
@@ -62,7 +64,7 @@ export function RaceInfo({
             </div>
             <LapTimes view={view} sectors={sectors} />
             <div className="mt-3" />
-            {showSectors && <SectorTimes sectors={sectors} />}
+            {showSectors && <SectorTimes sectors={sectors} compact={compactSectors} />}
           </div>
           <LapPacePanel />
         </div>

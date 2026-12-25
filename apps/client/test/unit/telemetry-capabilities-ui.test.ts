@@ -37,14 +37,14 @@ import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-vie
 import { fakeAccPacket, fakeAccSemanticFixture, fakeF1Packet, fakeF1SemanticFixture, fakeForzaSemanticFixture, fakePit } from "../../src/stories/fakeData";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
 import { buildLiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
-import { DEFAULT_DISPLAY_SETTINGS } from "../../src/stores/telemetry";
+import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 import { RaceStrategyHostProvider } from "../../src/features/race-strategy-host";
 
 function renderToStaticMarkup(element: ReactNode): string {
   return renderMarkup(createElement(QueryClientProvider, { client: new QueryClient() },
     createElement(RaceStrategyHostProvider, { children: element })));
 }
-import { m } from "../../src/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 const semanticFrame = (values: Record<string, unknown>): SemanticAnalysisFrame => ({ values, states: {}, freshness: {} });
 

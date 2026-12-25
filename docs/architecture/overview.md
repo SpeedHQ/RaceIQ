@@ -62,12 +62,12 @@ Track geometry (boundaries, outlines, lengths, maps) is served per game by a `Tr
 2. Adapter parsing produces typed `TelemetryPacket` values with world positions in the canonical frame.
 3. `packages/backend-core/telemetry/live-pipeline.ts` applies coordinate normalization, lap detection, sector and pit tracking, track calibration, persistence callbacks, and live broadcast.
 4. Completed sessions and laps are stored in SQLite; raw telemetry is retained through game-specific recording paths for replay and reprocessing.
-5. `packages/backend-core/runtime/websocket-manager.ts` broadcasts live telemetry to `apps/client/src/stores/telemetry.ts`.
+5. `packages/backend-core/runtime/websocket-manager.ts` broadcasts live telemetry to `packages/client-platform/src/stores/telemetry.ts`.
 6. React components render live state from the store. Historical and administrative data comes through typed Hono RPC and TanStack Query.
 
 ## Persistence and API
 
-`packages/db/schema.ts` is the typed schema reference. Runtime migrations are embedded in `packages/db/migrations.ts` and applied at startup. `apps/backend/src/routes/index.ts` composes feature route modules under `/api`; the client uses `apps/client/src/lib/rpc.ts` rather than untyped fetch calls.
+`packages/db/schema.ts` is the typed schema reference. Runtime migrations are embedded in `packages/db/migrations.ts` and applied at startup. `apps/backend/src/routes/index.ts` composes feature route modules under `/api`; the client uses typed clients from `packages/client-platform/src/rpc/client.ts` rather than untyped fetch calls.
 
 ## SQLite dashboard read model
 

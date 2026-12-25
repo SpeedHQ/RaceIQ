@@ -1,6 +1,7 @@
 export { LiveEngineerProvider } from "./host";
 export { RadioDock } from "./radio/RadioDock";
 export { RadioAudio } from "./audio/RadioAudio";
+export { EngineerAiSection } from "./settings/EngineerQuestionSettings";
 export { LiveEngineerSection } from "./settings/LiveEngineerSection";
 export { LiveEngineerVoiceUpdateCard } from "./settings/LiveEngineerVoiceUpdateCard";
 export { LiveEngineerPackageStep } from "./settings/LiveEngineerPackageStep";

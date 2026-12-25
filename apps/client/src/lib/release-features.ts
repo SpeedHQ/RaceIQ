@@ -1,11 +1,12 @@
 import { setFeatureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import type { ReleaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
-import { requestAuthStatus } from "./dashboard-auth";
+import { requestAuthStatus } from "@raceiq/client-platform/rpc/dashboard-auth";
 
 function isReleaseFeatureFlags(value: unknown): value is ReleaseFeatureFlags {
   if (!value || typeof value !== "object") return false;
   const flags = value as Record<string, unknown>;
   return (
+    typeof flags.experimentOverlayActions === "boolean" &&
     typeof flags.f1Experiments === "boolean" &&
     typeof flags.gameOverlays === "boolean" &&
     typeof flags.gt7 === "boolean" &&
@@ -23,6 +24,7 @@ export async function loadClientReleaseFeatures(
   const value = status && typeof status === "object" ? (status as Record<string, unknown>).features : undefined;
   if (!isReleaseFeatureFlags(value)) throw new Error("Runtime feature flags response has invalid shape");
   const flags: ReleaseFeatureFlags = {
+    experimentOverlayActions: value.experimentOverlayActions,
     f1Experiments: value.f1Experiments,
     gameOverlays: value.gameOverlays,
     gt7: value.gt7,

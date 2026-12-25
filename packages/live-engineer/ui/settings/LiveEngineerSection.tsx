@@ -5,7 +5,7 @@ import { RadioModal } from "../radio/RadioModal";
 import { useState } from "react";
 import { useLiveEngineerStore } from "../store";
 import { EngineerQuestionSettings } from "./EngineerQuestionSettings";
-import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
+import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 
 export function LiveEngineerSection() {
   const m = useMessages();

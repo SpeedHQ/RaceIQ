@@ -32,9 +32,9 @@ import {
 import { type ReactElement, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@raceiq/client-ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@raceiq/client-ui/tooltip";
-import { m } from "@/paraglide/messages";
-import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
-import { type GameRouteFeature, supportsGameFeature } from "../lib/game-routes";
+import { m } from "@raceiq/client-platform/messages";
+import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
+import { type GameRouteFeature, supportsGameFeature } from "@raceiq/client-platform/routes/game-routes";
 import { isGameContextPath, replaceGameRoutePrefix } from "../lib/sidebar-navigation";
 import { ConnectionStatus } from "./ConnectionStatus";
 

@@ -52,6 +52,17 @@ test("a saved lap opens in Analyse", async () => {
   await expect(page.getByRole("slider", { name: "Replay position", exact: true })).toBeVisible({ timeout: 30_000 });
 });
 
+test("a lap in its session opens in Analyse and returns to the session review", async () => {
+  const lap = laps[1]!;
+  const search = new URLSearchParams({ track: lap.trackId!, car: lap.carId!, lap: String(lap.id) });
+  await page.goto(`/f125/sessions/${lap.sessionId}/analyse?${search}`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("slider", { name: "Replay position", exact: true })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Analyse Session", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/f125/sessions/${lap.sessionId}/analyse/debrief`));
+  await expect(page.getByTestId("session-debrief")).toBeVisible();
+});
+
 test("two saved laps open in Compare", async () => {
   const [lapA, lapB] = [laps[0]!, laps[1]!];
   const query = new URLSearchParams({ track: lapA.trackId, carA: lapA.carId, carB: lapB.carId, lapA: String(lapA.id), lapB: String(lapB.id) });

@@ -7,7 +7,7 @@ import { ProviderSetupSection } from "./ProviderSetupSection";
 import { useAiSettings } from "./useAiSettings";
 
 export function AiSection() {
-  const { m } = useSettingsHost();
+  const { m, EngineerAiSection } = useSettingsHost();
   const { settingsLoaded, providerSetup, analysis, chat, autoTune, driverProfile } = useAiSettings();
 
   if (!settingsLoaded) {
@@ -25,6 +25,7 @@ export function AiSection() {
         <AiAnalysisSection state={analysis} />
         <AiChatSection state={chat} />
         <AiAutoTuneSection state={autoTune} />
+        <EngineerAiSection />
         <AiDriverProfileSection state={driverProfile} />
       </div>
     </section>

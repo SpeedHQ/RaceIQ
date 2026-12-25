@@ -4,9 +4,9 @@ import { ReleaseNotes } from "@/components/ReleaseNotes";
 import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { client } from "@/lib/rpc";
-import { m } from "@/paraglide/messages";
-import { getLocale } from "@/paraglide/runtime";
-import { telemetryStore, useTelemetryStore } from "@/stores/telemetry";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { telemetryStore, useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 
 const STEPS = ["downloading", "finishing", "restarting"] as const;
 type Step = (typeof STEPS)[number];

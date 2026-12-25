@@ -1,5 +1,5 @@
 import { CompactTrackOutline } from "@/components/SessionRecap";
-import { useTrackOutline } from "@/hooks/track-queries";
+import { useTrackOutline } from "@raceiq/client-platform/hooks/track-queries";
 
 export function SessionTrackOutline({ trackId, routeId, className }: { trackId: string; routeId?: string; className?: string }) {
   const { data } = useTrackOutline(trackId, undefined, routeId);

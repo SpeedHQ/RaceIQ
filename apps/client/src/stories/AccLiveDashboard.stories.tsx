@@ -5,8 +5,8 @@ import type { HistoricalBaseline, LiveStrategy, MetricRate, PitEstimateRecord, S
 import type { ComponentType } from "react";
 import { QueryClient } from "@tanstack/react-query";
 import { AccLiveDashboard } from "../components/acc/AccLiveDashboard";
-import { gameStore } from "../stores/game";
-import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "../stores/telemetry";
+import { gameStore } from "@raceiq/client-platform/stores/game";
+import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { DEFAULT_ANALYSIS_TELEMETRY } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { AnalysisTelemetryModel } from "@raceiq/shared/games/types";

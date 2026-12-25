@@ -1,7 +1,7 @@
 import type { MessagePort } from "node:worker_threads";
 import type { LiveEngineerDeliveryStatusV3, LiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import type { RadioAudioClient } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
-import type { RadioAnswerEnd, RadioStationSettings } from "@raceiq/live-engineer/server/radio";
+import type { RadioAnswerEnd, RadioExperimentRun, RadioStationSettings } from "@raceiq/live-engineer/server/radio";
 import type { LogLevel } from "../live-worker/protocol";
 
 export interface RadioWorkerData {
@@ -14,6 +14,7 @@ export interface RadioWorkerData {
 /** What a thread that runs a live pipeline sends to the radio. */
 export type RadioProducerMessage =
   | { type: "line"; line: LiveEngineerVoiceLineMessageV3 }
+  | { type: "experiment-run"; run: RadioExperimentRun }
   | { type: "beep"; pan: number; volume: number }
   | { type: "reset" };
 

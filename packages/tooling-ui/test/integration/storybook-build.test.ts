@@ -69,6 +69,16 @@ test("build key changes for tracked edits and new untracked source files", async
   expect(await getStorybookBuildKey(clientRoot)).not.toBe(edited);
 });
 
+test("build key changes when a package outside the app changes", async () => {
+  const { root, clientRoot } = await fixture();
+  const source = path.join(root, "packages", "feature", "Page.tsx");
+  await mkdir(path.dirname(source), { recursive: true });
+  await writeFile(source, "export const page = 1;\n");
+  const initial = await getStorybookBuildKey(clientRoot);
+  await writeFile(source, "export const page = 2;\n");
+  expect(await getStorybookBuildKey(clientRoot)).not.toBe(initial);
+});
+
 test("build key handles directory symlinks and tracks their targets", async () => {
   const { root, clientRoot } = await fixture();
   const first = path.join(root, "first");
@@ -109,7 +119,7 @@ test("verify accepts Playwright's CI environment but rejects changed or missing 
     digest: createHash("sha256").update(contents).digest("hex"),
   }));
   for (const [file, contents] of Object.entries(assets)) await writeFile(path.join(outputRoot, file), contents);
-  const metadataPath = path.join(clientRoot, "project.inlang/.cache/raceiq-storybook-build.json");
+  const metadataPath = path.join(clientRoot, ".cache/raceiq-storybook-build.json");
   await mkdir(path.dirname(metadataPath), { recursive: true });
   const previousCI = process.env.CI;
   try {

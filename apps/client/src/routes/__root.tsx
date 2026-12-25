@@ -1,3 +1,4 @@
+import { ExperimentWidgetOffer } from "@raceiq/overlays/ui";
 import { SparseSplitMigration } from "../components/SparseSplitMigration";
 import { useCallback, useEffect, useLayoutEffect, useState, type ComponentProps } from "react";
 import { RecordingLayoutMigration } from "../components/RecordingLayoutMigration";
@@ -9,11 +10,12 @@ import { OnboardingModal, Settings, type SectionId } from "@raceiq/settings/ui";
 import type { VersionInfo } from "@raceiq/shared/platform/runtime/version-info";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { FeatureHostsProvider } from "../features/feature-hosts";
-import { DashboardAuthUnavailable, loadDashboardAuth, navigationAuth, refreshDashboardAuth, type AuthStatus } from "@/lib/dashboard-auth";
-import { useSettings } from "@/hooks/settings";
-import { applyLocale } from "@/lib/locale";
-import { m } from "@/paraglide/messages";
-import { getLocale, isLocale } from "@/paraglide/runtime";
+import { DashboardAuthUnavailable, loadDashboardAuth, navigationAuth, refreshDashboardAuth } from "@raceiq/client-platform/rpc/dashboard-auth";
+import type { AuthStatus } from "@raceiq/client-platform/rpc/platform-routes";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { applyLocale } from "@raceiq/client-platform/format/locale";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale, isLocale } from "@raceiq/client-platform/runtime";
 import { AppSidebar } from "../components/AppSidebar";
 import { ResponsiveWorkspace } from "../components/ResponsiveWorkspace";
 import { LapReprocessProgress } from "../components/LapReprocessProgress";
@@ -22,16 +24,16 @@ import { DesktopUpdateDialog } from "../components/DesktopUpdateDialog";
 import { UpdateModal } from "../components/UpdateModal";
 import { Button } from "@raceiq/client-ui/button";
 import { ClassificationMigrationDock } from "../components/ClassificationMigration";
-import { useLocalStorage } from "../hooks/useLocalStorage";
+import { useLocalStorage } from "@raceiq/client-platform/hooks/useLocalStorage";
 import { useWebSocket } from "../hooks/useWebSocket";
-import { queryClient } from "../lib/queryClient";
-import { telemetryStore, useTelemetryStore } from "../stores/telemetry";
+import { queryClient } from "@raceiq/client-platform/query/queryClient";
+import { telemetryStore, useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { RadioAudio, useLiveEngineerVoicePackMutation, useLiveEngineerVoicePackStatus } from "@raceiq/live-engineer/ui";
 import { isRadioEnabledForAnyGame } from "@raceiq/shared/racing/radio-callouts";
-import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
-import { gameIdForPathname } from "../lib/game-routes";
-import { uiStore, useUiStore } from "../stores/ui";
-import { GameRouteProvider, gameStore, usesStoreGameContext, useGameStore } from "../stores/game";
+import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
+import { gameIdForPathname } from "@raceiq/client-platform/routes/game-routes";
+import { uiStore, useUiStore } from "@raceiq/client-platform/stores/ui";
+import { GameRouteProvider, gameStore, usesStoreGameContext, useGameStore } from "@raceiq/client-platform/stores/game";
 
 function useLocaleFromSettings(settingsLoaded: boolean, settingsLanguage: string | undefined) {
   useEffect(() => {
@@ -250,6 +252,7 @@ function AppShell() {
               <Menu className="size-6" />
             </Button>
           </header>
+          <ExperimentWidgetOffer />
           <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
             <ResponsiveWorkspace>
               <Outlet key={uiLocale} />

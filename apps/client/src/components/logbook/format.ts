@@ -1,6 +1,6 @@
 import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
-import { m } from "@/paraglide/messages";
-import { getLocale } from "@/paraglide/runtime";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
 import { daysAgo } from "./derive";
 
 /** The distance half of `useUnits()`; `distance` takes metres. */

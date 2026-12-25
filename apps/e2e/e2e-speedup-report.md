@@ -69,8 +69,8 @@ wall). Flip `CI_E2E_WORKERS_PER_SHARD` to 2 on runners with 4+ vCPU; shard count
 - Local default `trace: off` (`PW_TRACE` overrides; CI stays `retain-on-failure`). Lap-replay summed time 573s → 423s.
 
 ### Test content
-- Polling assertions moved to unit tests: `opponentCatalogRefetchInterval` (`apps/client/src/hooks/opponents.ts`) and
-  `pendingMetadataRefetchInterval` (`apps/client/src/hooks/session-queries.ts`), covered by
+- Polling assertions moved to unit tests: `opponentCatalogRefetchInterval` (`packages/client-platform/src/hooks/opponents.ts`) and
+  `pendingMetadataRefetchInterval` (`packages/client-platform/src/hooks/session-queries.ts`), covered by
   `apps/client/test/unit/polling-intervals.test.ts` (12 cases). E7 (`lmu-opponents.spec.ts:773`) and E9
   (`navigation.spec.ts:155`) keep the state transitions and the "Refresh status" refetch, and drop the
   `waitForTimeout(2_300)` no-request checks, interval timing, hidden/visible toggles and route-exit checks.

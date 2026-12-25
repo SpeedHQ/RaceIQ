@@ -4,7 +4,7 @@ import { Button } from "@raceiq/client-ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@raceiq/client-ui/card";
 import type { LiveCompetitorView } from "@raceiq/frontend-pure/live-telemetry-view";
 import type { OpponentSourceStatusV1 } from "@raceiq/shared/telemetry/live/contracts";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 interface AccOpponentStandingsProps {
   competitors: readonly LiveCompetitorView[];

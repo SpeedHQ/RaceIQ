@@ -14,13 +14,13 @@ import { ToggleGroup03 } from "@raceiq/client-ui/toggle-group-03";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { PanelSectionHeader } from "@raceiq/client-ui/panel-section-header";
 import { SessionTypeBadge } from "@/components/SessionTypeBadge";
-import { SetupRangeBar } from "@/components/SetupRangeBar";
+import { SetupRangeBar } from "@raceiq/client-ui/setup-range-bar";
 import { SectorTimes } from "@/components/SectorTimes";
 import { F1SetupModal } from "@/components/analyse/F1SetupModal";
 import { AnalyseTrackPanel } from "@/components/analyse/AnalyseTrackPanel";
 import { DEFAULT_TRACK_OVERLAYS } from "@/components/analyse/track-map/types";
-import { useAlignedTelemetry } from "@/hooks/aligned-telemetry";
-import { useAccCarName, useResolveNames, useTracks, useTracksForGame } from "@/hooks/catalog-queries";
+import { useAlignedTelemetry } from "@raceiq/client-platform/hooks/aligned-telemetry";
+import { useAccCarName, useResolveNames, useTracks, useTracksForGame } from "@raceiq/client-platform/hooks/catalog-queries";
 import {
   useAddBase,
   useCaptureSetup,
@@ -34,31 +34,44 @@ import {
   useImportableLaps,
   useImportLaps,
   useLineSpread,
+  useAssignExperimentRunLaps,
+  useConfirmExperimentRunSetup,
+  useEndExperimentRun,
+  useExperimentRun,
+  useRestoreSetup,
+  useResumeExperimentRun,
+  useSaveSetupVersion,
+  useSetExperimentTrack,
+  useStartExperimentRun,
   useSetExperimentFocus,
   useSetHead,
   useSetTestNote,
 } from "@/hooks/experiments";
 import { useDeletedExperimentVersions, useExperimentHistory, useDeleteVersion, useRestoreVersion, useUndo } from "@/hooks/experiment-history";
-import { useLapInsights, useLaps, useSetLapExcluded } from "@/hooks/laps";
-import { useSettings } from "@/hooks/settings";
+import { useLapInsights, useLaps, useSetLapExcluded } from "@raceiq/client-platform/hooks/laps";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { useImportTuneFile, useInspectCarSetup, usePlaceSetup, useSetupFileContent, useSetupFiles } from "@/hooks/setup-queries";
-import { useTrackBoundaries, useTrackCorners, useTrackOutline, useTrackSectorBoundaries } from "@/hooks/track-queries";
-import { useCatalogTunes, useCloneCatalogTune, useCreateTune, useDeleteTune, useDuplicateTune, useLapIssues, useRefreshCommunityTunes, useUserTunes } from "@/hooks/tunes";
-import { useLocalStorage } from "@/hooks/useLocalStorage";
-import { useUnits } from "@/hooks/useUnits";
-import { isPitLine } from "@/lib/canvas/draw-track";
-import { formatLapTime } from "@/lib/format";
-import { syncCanvasSize } from "@/lib/rendering/canvas-size";
+import { useTrackBoundaries, useTrackCorners, useTrackOutline, useTrackSectorBoundaries } from "@raceiq/client-platform/hooks/track-queries";
+import { useCatalogTunes, useCloneCatalogTune, useCreateTune, useDeleteTune, useDuplicateTune, useLapIssues, useRefreshCommunityTunes, useUserTunes } from "@raceiq/client-platform/hooks/tunes";
+import { useLocalStorage } from "@raceiq/client-platform/hooks/useLocalStorage";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
+import { isPitLine } from "@raceiq/client-platform/canvas/draw-track";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { syncCanvasSize } from "@raceiq/client-platform/canvas/canvas-size";
 import { client } from "@/lib/rpc";
-import { rpcJson } from "@/lib/rpc-json";
-import { errorFromResponse } from "@/lib/rpc-error";
-import { m } from "@/paraglide/messages";
-import { getLocale } from "@/paraglide/runtime";
-import { useRequiredGameId } from "@/stores/game";
-import { useTelemetryStore } from "@/stores/telemetry";
-import { useUiStore } from "@/stores/ui";
+import { rpcJson } from "@raceiq/client-platform/rpc/rpc-json";
+import { errorFromResponse } from "@raceiq/client-platform/rpc/rpc-error";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { useRequiredGameId } from "@raceiq/client-platform/stores/game";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { useUiStore } from "@raceiq/client-platform/stores/ui";
+import { startHost } from "./setups-start-host";
 
 const setupsHost: SetupsHost = {
+  ...startHost,
+  useExperimentRun, useStartExperimentRun, useConfirmExperimentRunSetup, useResumeExperimentRun, useEndExperimentRun, useAssignExperimentRunLaps,
+  useRestoreSetup, useSaveSetupVersion, useSetExperimentTrack,
   m, Button, Badge, Card, CardContent, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
   SortableTableHead, Tabs, TabsContent, TabsList, TabsTrigger, AppInput, SearchSelect, ToggleGroup03,
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -73,11 +86,6 @@ const setupsHost: SetupsHost = {
   fetchAccCars: async () => (await client.api.acc.cars.$get()).json() as Promise<{ id: number; name: string; class?: string }[]>,
   fetchAcEvoCars: async () => (await client.api["ac-evo"].cars.$get()).json() as Promise<GameCarOption[]>,
   fetchTuneUsage: async (id) => rpcJson<TuneUsage>(await client.api.tunes[":id"].usage.$get({ param: { id: String(id) } })),
-  activateExperiment: async (experimentId) => {
-    const res = await client.api.experiments[":id"].activate.$post({ param: { id: String(experimentId) } });
-    return res.json() as Promise<{ active: number | null }>;
-  },
-  deactivateExperiment: (experimentId) => client.api.experiments[":id"].deactivate.$post({ param: { id: String(experimentId) } }),
   useLaps: () => useLaps(), useSetLapExcluded, useLapIssues, useLapInsights, useAlignedTelemetry, useResolveNames, useAccCarName,
   useTracks, useTracksForGame, useTrackOutline,
   // trackBoundariesOptions types its data as unknown; the endpoint returns TrackMapBoundaries | null.

@@ -15,7 +15,7 @@ import type { AutoRacePlanStatus } from "@raceiq/shared/racing/strategy/auto-rac
 import type { AdherenceResource, StrategyAdherenceModel } from "@raceiq/race-strategy-core/contracts/strategy-adherence";
 import { AutoPlanStatusText, PitEstimate, CompactRaceStrategy, LiveDamageSection, LiveRacePlanPanel, LiveRaceStrategy, PitWindow, RacePlanExecutionReview, RaceStatusPanel, RaceStrategyProvider, SessionRaceStrategy, StrategyEventList, StrategyHistory, StrategyStints, deriveRacePlannerState, useRaceStrategyHost, type RaceStatusPanelProps } from "@raceiq/race-strategy/ui";
 import { RaceStrategyHostProvider } from "../features/race-strategy-host";
-import { DEFAULT_DISPLAY_SETTINGS } from "../stores/telemetry";
+import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 import { userEvent, within, expect } from "storybook/test";
 import type { LiveStrategy } from "@raceiq/shared/racing/live/strategy";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";

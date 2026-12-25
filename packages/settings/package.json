@@ -19,6 +19,7 @@
     "test:e2e": "cd ../../apps/e2e && E2E_SERVER_MODE=compiled PW_SERVER_SET=seeded PW_SEEDED_E2E_PORT=3170 PW_SEEDED_E2E_CLIENT_PORT=4170 PW_SEEDED_E2E_UDP_PORT=15370 PW_SEEDED_E2E_DATA_DIR=./test-results/test-data-settings bun ../../packages/tooling/test/seeded-database.ts bun ../../packages/tooling/playwright-ci.ts test --config=playwright.config.ts --project=settings --output=test-results/settings"
   },
   "dependencies": {
+    "@raceiq/client-platform": "workspace:*",
     "react": "^19.3.1",
     "@base-ui/react": "^1.9.0",
     "@tanstack/react-query": "^5.108.7",

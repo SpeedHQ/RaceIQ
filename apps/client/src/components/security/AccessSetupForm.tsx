@@ -2,7 +2,7 @@ import { useId, useState, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
 import { Eye, EyeOff } from "lucide-react";
 import { client } from "@/lib/rpc";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { Field, FieldLabel, FieldGroup, FieldDescription } from "@raceiq/client-ui/field";
 import { InputGroup, InputGroupInput, InputGroupAddon, InputGroupButton } from "@raceiq/client-ui/input-group";

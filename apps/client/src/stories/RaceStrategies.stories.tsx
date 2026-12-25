@@ -11,7 +11,7 @@ import type { RacePlan, RacePlanBaseline, RacePlanInput, RacePlanSummary } from 
 import type { RaceStrategyChatProps, RaceStrategyHost } from "@raceiq/race-strategy/contracts";
 import { RaceStrategiesPage, RaceStrategyProvider, useRaceStrategyHost } from "@raceiq/race-strategy/ui";
 import { RaceStrategyHostProvider } from "../features/race-strategy-host";
-import { DEFAULT_DISPLAY_SETTINGS } from "../stores/telemetry";
+import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 import { GameStoryScope } from "./GameStoryScope";
 
 const gameId: GameId = "acc";

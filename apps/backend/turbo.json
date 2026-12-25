@@ -14,7 +14,7 @@
     "test": {
       "dependsOn": [
         "transit",
-        "client#i18n:compile"
+        "@raceiq/client-platform#i18n:compile"
       ],
       "inputs": [
         "$TURBO_EXTENDS$",
@@ -43,7 +43,7 @@
     "test:unit": {
       "dependsOn": [
         "transit",
-        "client#i18n:compile"
+        "@raceiq/client-platform#i18n:compile"
       ],
       "inputs": [
         "$TURBO_EXTENDS$",
@@ -56,7 +56,7 @@
     "test:integration": {
       "dependsOn": [
         "transit",
-        "client#i18n:compile"
+        "@raceiq/client-platform#i18n:compile"
       ],
       "inputs": [
         "$TURBO_EXTENDS$",
@@ -120,7 +120,7 @@
     "test:recording": {
       "dependsOn": [
         "transit",
-        "client#i18n:compile"
+        "@raceiq/client-platform#i18n:compile"
       ],
       "cache": false,
       "outputs": [],

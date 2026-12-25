@@ -5,7 +5,7 @@ import { RECORDING_BY_GAME } from "@raceiq/e2e-support/support/seeded/recordings
 /**
  * Game overlays S1-S2 (docs/plans/game-overlays-ui-plan.md, "End-to-end scenarios").
  * Real backend replaying committed recordings; each widget is its own `/overlay?widget=<id>` page.
- * Widgets expose no test ids, so assertions use the rendered copy (apps/client/messages/en.json,
+ * Widgets expose no test ids, so assertions use the rendered copy (packages/client-platform/messages/en.json,
  * `overlays_*` / `streaming_*`) and the `region`/`img` roles the widgets already set.
  */
 
@@ -87,7 +87,7 @@ test.describe("game overlay widgets", () => {
         expect(body(pages.relative)).toContainText(/Relative\s+\d+\s+Player\s+[+-]\d+\.\d{3}s/i, live),
         expect(body(pages.session)).toContainText(/Session\s+race\s+Time left\s+\d+:\d{2}:\d{2}\s+Lap\s+\d+ \/ 5/i, live),
         expect(body(pages.fuel)).toContainText(/\d+\.\d\s+%[\s\S]*Capacity\s+110\.0 L/i, live),
-        expect(pages.tires.getByRole("img", { name: /^FL surface: \d+°C, core: \d+°C/ })).toBeVisible(live),
+        expect(pages.tires.getByRole("group", { name: "FL", exact: true })).toContainText(/Surface\s*\d+°\s*Core\s*\d+°/i, live),
         expect(body(pages.tires)).toContainText(/\d+ kPa/, live),
         expect(body(pages.flags)).toContainText("No flag", live),
         expect(pages.trackmap.locator("canvas")).toBeVisible(live),

@@ -2,10 +2,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@raceiq/client-ui/button";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { RawTelemetry } from "../../components/RawTelemetry";
-import { gameIdForRoutePrefix } from "../../lib/game-routes";
-import { devTelemetryStore, useDevTelemetryStore } from "../../stores/dev-telemetry";
+import { gameIdForRoutePrefix } from "@raceiq/client-platform/routes/game-routes";
+import { devTelemetryStore, useDevTelemetryStore } from "@raceiq/client-platform/stores/dev-telemetry";
 
 type PageKey = "physics" | "graphics" | "staticData";
 

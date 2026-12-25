@@ -1,5 +1,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type PointerEvent } from "react";
+import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { DEFAULT_MENU_WINDOW_SIZE, OVERLAY_MAX_OPACITY, OVERLAY_MIN_OPACITY, hasTrackMapZoom, type OverlayPlacement, type TrackMapZoom } from "../../contracts/layout";
+import { useVisibleExperimentRun } from "../hooks/useExperimentPanel";
 import { useOverlayData } from "../hooks/useOverlayData";
 import { useOverlayHost } from "../hooks/useOverlayHost";
 import { useOverlayLayoutDraft } from "../hooks/useOverlayLayout";
@@ -98,7 +100,10 @@ function PlacementBox({ placement, unit, base, snapTargets, joins, dpr, editing,
   const config = { widget: placement.widget, unit, opacity: placement.opacity };
   const data = useOverlayData(config);
   const title = windowTitle ?? overlayWidgetCopy(placement.widget).title;
-  const sample = editing && data.status !== "live";
+  const experimentActions = useFeatureFlag("experimentOverlayActions");
+  const experiment = useVisibleExperimentRun();
+  const isExperiment = placement.widget === "experiment";
+  const sample = editing && (isExperiment ? !experiment : data.status !== "live");
   const [preview, setPreview] = useState<CanvasRect | null>(null);
   const [guides, setGuides] = useState<SnapGuide[]>([]);
   const gesture = useRef<Gesture | null>(null);
@@ -186,7 +191,8 @@ function PlacementBox({ placement, unit, base, snapTargets, joins, dpr, editing,
     else commit({ ...base, x: base.x + delta[0], y: base.y + delta[1] });
   }
 
-  if (!editing && data.status !== "live" && placement.widget !== "menu") return null;
+  if (!editing && data.status !== "live" && placement.widget !== "menu" && !isExperiment) return null;
+  if (!editing && isExperiment && !experiment) return null;
 
   const style: CSSProperties = { left: rect.x / dpr, top: rect.y / dpr, width: rect.width / dpr, height: rect.height / dpr };
   const gestureProps: HTMLAttributes<HTMLElement> = { onPointerMove: move, onPointerUp: end, onPointerCancel: end };
@@ -206,7 +212,7 @@ function PlacementBox({ placement, unit, base, snapTargets, joins, dpr, editing,
         ? <div aria-hidden="true" className="size-full border border-app-border bg-app-surface/40" />
         : placement.widget === "menu" && !editing
           ? <MenuButton onOpen={onOpenMenu} />
-          : <StreamOverlay config={config} data={data} sample={sample} editing={editing} reference={placement.reference} audibleCountdown={placement.audibleCountdown === true} mapZoom={placement.mapZoom ?? "full"} mapZoomLevel={placement.mapZoomLevel} />}
+          : <StreamOverlay interactive={!editing && experimentActions} config={config} data={data} sample={sample} editing={editing} reference={placement.reference} audibleCountdown={placement.audibleCountdown === true} mapZoom={placement.mapZoom ?? "full"} mapZoomLevel={placement.mapZoomLevel} />}
 
       {editing ? <>
         <span aria-hidden="true" className="pointer-events-none absolute left-1 top-1 rounded bg-app-surface/90 px-1 text-app-caption font-medium text-app-accent">{sample ? `${title} · ${m.streaming_sample_data()}` : title}</span>

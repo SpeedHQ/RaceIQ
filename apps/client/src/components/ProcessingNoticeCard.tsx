@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { Button } from "@raceiq/client-ui/button";
 import { cn } from "@raceiq/frontend-pure/class-names";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 interface ProcessingNoticeCardProps {
   title: string;

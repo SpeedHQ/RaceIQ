@@ -248,6 +248,7 @@ export interface SettingsAppComponents {
   ProcessingMaintenance: ComponentType;
   AccessSection: ComponentType;
   AccessSetupForm: ComponentType<{ setup?: boolean; protectedAccess?: boolean; overridden?: boolean; language?: string; submitContainer?: HTMLElement | null; onComplete: () => Promise<void> }>;
+  EngineerAiSection: ComponentType;
   LiveEngineerSection: ComponentType;
   LiveEngineerVoiceUpdateCard: ComponentType<{ checkRequest?: number }>;
   LiveEngineerPackageStep: ComponentType;

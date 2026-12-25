@@ -4,6 +4,7 @@ import {
 	text,
 	integer,
 	real,
+	blob,
 	index,
 	unique,
 	uniqueIndex,
@@ -11,6 +12,7 @@ import {
 } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
+import type { LapRejectReason, RunEndReason, RunPauseReason, RunState, RunVerdict } from "@raceiq/shared/racing/experiments/run";
 import type { SessionEventBoundary, SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import type { RaceResultEvidence, RaceResultOutcomeStatus, RaceResultProvenance } from "@raceiq/shared/racing/results/types";
 
@@ -234,9 +236,9 @@ export const laps = sqliteTable(
 		parserVersion: text("parser_version"),
 		resolverVersion: text("resolver_version"),
 		derivationVersion: text("derivation_version"),
-		// Explicit experiment link (migration v25). Stamped at insert from the
-		// in-memory active tuning session (packages/db/active-experiment.ts) so a tuning
-		// session can span many race sessions. The `.references()` here is
+		// Explicit experiment link (migration v25). Stamped at insert when
+		// the lap matches the open experiment run, so an experiment can span many
+		// race sessions. The `.references()` here is
 		// type-level intent only — migration v25 adds a plain nullable column with
 		// NO runtime FK (SQLite can't ALTER-ADD a column with inline REFERENCES),
 		// so there is no ON DELETE SET NULL cascade in the actual DB.
@@ -245,6 +247,8 @@ export const laps = sqliteTable(
 			{ onDelete: "set null" },
 		),
 		experimentVersionId: integer("experiment_version_id"),
+		/** Run that collected this lap. Set with a null version while the setup is unconfirmed. */
+		experimentRunId: integer("experiment_run_id"),
 		// User flag (migration v30): 1 = manually excluded from the tuning
 		// aggregate (beyond the auto-outlier rule). Nullable; null/0 = included.
 		experimentExcluded: integer("experiment_excluded"),
@@ -576,6 +580,9 @@ export const experimentVersions = sqliteTable(
 		// F1's captured base / target F1CarSetup JSON (migration v30). Null for
 		// file-based ACC/AC-Evo nodes, which keep using setupPath.
 		setupSnapshot: text("setup_snapshot"),
+		/** Exact setup file bytes when this version was created. Null when the file was already gone. */
+		setupContent: blob("setup_content", { mode: "buffer" }),
+		setupSha256: text("setup_sha256"),
 		// What this node changes (migration v37). 'setup' = a setup file under
 		// evaluation (the original and default meaning); 'drill' = a driving
 		// change under evaluation, which has no setupPath/setupSnapshot at all.
@@ -627,6 +634,35 @@ export const experimentActions = sqliteTable(
 	},
 	(table) => ({
 		sessionIdx: index("idx_experiment_actions_experiment").on(table.experimentId),
+	}),
+);
+
+/** One period of collecting laps for an experiment. At most one row is not `ended`. */
+export const experimentRuns = sqliteTable(
+	"experiment_runs",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		experimentId: integer("experiment_id")
+			.notNull()
+			.references(() => experiments.id, { onDelete: "cascade" }),
+		versionId: integer("version_id").references(() => experimentVersions.id, { onDelete: "set null" }),
+		state: text("state").$type<RunState>().notNull(),
+		pauseReason: text("pause_reason").$type<RunPauseReason>(),
+		endReason: text("end_reason").$type<RunEndReason>(),
+		targetLaps: integer("target_laps").notNull(),
+		revision: integer("revision").notNull().default(1),
+		setupConfirmedAt: text("setup_confirmed_at"),
+		allowUnknownSession: integer("allow_unknown_session", { mode: "boolean" }).notNull().default(false),
+		lastLapId: integer("last_lap_id"),
+		lastLapReason: text("last_lap_reason").$type<LapRejectReason>(),
+		verdict: text("verdict").$type<RunVerdict>(),
+		verdictDeltaSec: real("verdict_delta_sec"),
+		startedAt: text("started_at").notNull(),
+		endedAt: text("ended_at"),
+	},
+	(table) => ({
+		experimentIdx: index("idx_experiment_runs_experiment").on(table.experimentId),
+		openIdx: uniqueIndex("idx_experiment_runs_open").on(sql`(state <> 'ended')`).where(sql`state <> 'ended'`),
 	}),
 );
 

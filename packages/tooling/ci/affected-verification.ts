@@ -25,8 +25,10 @@ const jobs = {
   responsive: browserTask("visual:responsive:impact"),
   storybook: browserTask("visual:storybook:impact"),
 } as const;
+// These features import what they use, so the package graph selects their specs. The rest list their inputs in `e2e:impact`.
+const graphSelectedFeatures: readonly string[] = ["session-analyse"];
 const projectTasks = new Map<string, string>([
-  ...featureProjects.map((name) => [name, `@raceiq/${name}#e2e:impact`] as const),
+  ...featureProjects.map((name) => [name, `@raceiq/${name}#${graphSelectedFeatures.includes(name) ? "test:e2e" : "e2e:impact"}`] as const),
   ...[
     ...independent.map(([project, server]) => [project, `browser:${server}:impact`] as const),
     ...[...seededAreaProjects, "seeded-routes"].map((name) => [name, `browser:${name}:impact`] as const),
@@ -162,6 +164,8 @@ function changedTaskDefinitions(base: string, head: string | undefined, path: st
     .filter((key) => JSON.stringify(beforeTasks[key]) !== JSON.stringify(afterTasks[key]))
     .map((key) => `${manifest.name}#${key}`);
 }
+// Nothing builds or tests these files unless a task lists them as an input.
+const isDocument = (path: string) => path.endsWith(".md") || path.startsWith("docs/") || path === ".fallowrc.json";
 function revisionInventory(cwd: string, base: string, head: string | undefined, paths: string[], hashes?: Map<string, string>) {
   const turbo = (args: string[]) => command(["bunx", "--no-install", "turbo", ...args], cwd);
   const configured = JSON.parse(readFileSync(join(cwd, "apps/e2e/turbo.json"), "utf8")).tasks;
@@ -229,7 +233,7 @@ function revisionInventory(cwd: string, base: string, head: string | undefined, 
   const ciInputs = inputsFor(mapped);
   const ordinaryInputs = inputsFor([...inventory].filter(([id, task]) => task.executable && ordinaryTasks.includes(id.split("#")[1]!)).map(([id]) => id));
   for (const path of effectivePaths) {
-    if (!ciInputs.has(path) && !ordinaryInputs.has(path)) throw new Error(`no verification task covers changed input: ${path}`);
+    if (!ciInputs.has(path) && !ordinaryInputs.has(path) && !isDocument(path)) throw new Error(`no verification task covers changed input: ${path}`);
   }
   const response = JSON.parse(turbo(["query", "affected", "--tasks", ...taskNames, "--base", base, ...(head ? ["--head", head] : [])]));
   const data = response?.data?.affectedTasks;
@@ -246,7 +250,7 @@ function revisionInventory(cwd: string, base: string, head: string | undefined, 
     seen.add(item.fullName);
     if (item.fullName === strategyImpact) selected.add(projectTasks.get("race-strategy")!);
     else if (mapped.has(item.fullName)) selected.add(item.fullName);
-    else if (taskNames.includes(item.name) && inventory.get(item.fullName)?.executable) {
+    else if (item.name !== "test:e2e" && taskNames.includes(item.name) && inventory.get(item.fullName)?.executable) {
       throw new Error(`unknown impact task owner: ${item.fullName}`);
     }
   }

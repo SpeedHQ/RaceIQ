@@ -9,8 +9,8 @@ import { chassisAttitude, prepareSpectateLap, replaySpringTravel, sampleLap, sce
 import { isTravelQuad, meanHeave, sceneSuspensionHeaveProfile, suspensionHeave, type SuspensionHeaveProfile } from "@raceiq/scene-3d/suspension";
 import { suspensionColor } from "@raceiq/scene-3d/wireframe-utils";
 import { client } from "../../lib/rpc";
-import { rpcJson } from "../../lib/rpc-json";
-import { formatLapTime } from "../../lib/format";
+import { rpcJson } from "@raceiq/client-platform/rpc/rpc-json";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { Button } from "@raceiq/client-ui/button";
 
