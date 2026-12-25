@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from "@tanstack/react-router";
 import { Hono } from "hono";
 import { createElement, type ReactElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup } from "../support/render-markup";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { LMULiveDashboard } from "../../src/components/lmu/LMULiveDashboard";
 import { TrackDetail } from "@raceiq/tracks-catalogue/ui"

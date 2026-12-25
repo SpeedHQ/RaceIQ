@@ -8,8 +8,8 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { formatLapTime } from "../../lib/format";
 import { useMotecTargets, type MotecTargetInfo } from "../../hooks/catalog-queries";
 import { m } from "../../paraglide/messages";
-import { Button } from "../ui/button";
-import { SearchSelect } from "../ui/SearchSelect";
+import { Button } from "@raceiq/client-ui/button";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { FavoriteToggleButton } from "../FavoriteToggleButton";
 import { ProcessingStatus } from "../ProcessingStatus";
 import { queryKeys } from "../../hooks/query-keys";
@@ -20,13 +20,13 @@ function buildAnalyseLapOption(lap: LapMeta, locale?: "en" | "de") {
     label: m.analyse_lap_option({ lap: lap.lapNumber, time: formatLapTime(lap.lapTime), ownership: lap.ownership === "others" ? m.import_ownership_others({}, { locale }) : m.import_ownership_mine({}, { locale }), invalid: !lap.isValid ? " ✕" : "" }),
   };
 }
-import { DropdownMenu } from "../ui/DropdownMenu";
-import { NoteModal } from "../ui/NoteModal";
+import { DropdownMenu } from "@raceiq/client-ui/DropdownMenu";
+import { NoteModal } from "@raceiq/client-ui/NoteModal";
 import { DataGuideModal } from "./DataGuideModal";
 import { MotecImportModal } from "./MotecImportModal";
 import { MotecBadge } from "@raceiq/sessions-page/ui";
 import { OwnershipChoice } from "../import/OwnershipChoice";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 interface Props {
   gameId: GameId;
   onBack?: () => void;

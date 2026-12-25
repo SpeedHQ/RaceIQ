@@ -254,13 +254,12 @@ describe("affected verification selector", () => {
         "apps/client/src/components/home/HomePageView.tsx",
         "packages/setups/ui/tunes/ExperimentWorkspace.tsx",
         "packages/setups/ui/tunes/experiment/ExperimentList.tsx",
-        "apps/client/src/components/ui/table.tsx",
+        "packages/client-ui/src/table.tsx",
         "apps/client/src/routes/index.tsx",
         "apps/client/src/routes/fm23/index.tsx",
         "apps/client/src/routes/$gameid/experiments.$experimentId.tsx",
         "apps/client/src/routes/$gameid/cars.tsx",
         "apps/client/src/routes/$gameid/tracks.index.tsx",
-        "packages/cars-catalogue/ui/f1/cars/data.ts",
         "packages/cars-catalogue/test/e2e/lmu-cars.spec.ts",
         "packages/cars-catalogue/server/car-routes.ts",
         "packages/tracks-catalogue/server/catalog-routes.ts",
@@ -300,6 +299,7 @@ describe("affected verification selector", () => {
         "apps/e2e/tests/tunes/fm23.spec.ts",
         "apps/e2e/ui-screenshots/responsive.spec.ts",
         "packages/tooling/i18n/check-message-keys.ts",
+        "packages/shared/racing/tracks/track-info.ts",
         "apps/desktop/src-tauri/Cargo.toml",
         "apps/client/.storybook/main.ts",
         "apps/e2e/tests/setup/seeded-startup.spec.ts",
@@ -336,13 +336,17 @@ describe("affected verification selector", () => {
 
     afterAll(() => rmSync(fixture, { recursive: true, force: true }));
 
-    scenario("feature UI change selects its owner and consumers, not peers", () => {
+    scenario("feature UI change selects its owner, and a shared contract change its consumers", () => {
       const feature = select("packages/tracks-catalogue/ui/track/TrackCard.tsx");
       assertAffected(feature);
       expect(projects(feature).has("tracks-catalogue")).toBe(true);
-      expect(projects(feature).has("setups")).toBe(true);
+      expect(projects(feature).has("setups")).toBe(false);
       expect(projects(feature).has("sessions-page")).toBe(false);
       expect(projects(feature).has("cars-catalogue")).toBe(false);
+      const contract = select("packages/shared/racing/tracks/track-info.ts");
+      assertAffected(contract);
+      expect(projects(contract).has("tracks-catalogue")).toBe(true);
+      expect(projects(contract).has("setups")).toBe(true);
     });
 
     scenario("docs and policy notes run only the test check", () => {
@@ -352,6 +356,7 @@ describe("affected verification selector", () => {
       expect(docs.seedDatabase || docs.nativeWebgpu || docs.responsive || docs.storybook || docs.build || docs.desktop).toBe(false);
       expect(docs.expected.test).toBe(true);
       expect(docs.expected["seed-database"]).toBe(false);
+      expect(docs.expected.smoke).toBe(false);
     });
 
     const editLockfile = (lockEdit: (lock: string, version: string) => string, manifest = true) => {
@@ -410,7 +415,7 @@ describe("affected verification selector", () => {
           "full",
         );
       };
-      const unrelated = fullWith("apps/client/src/components/ui/table.tsx");
+      const unrelated = fullWith("packages/client-ui/src/table.tsx");
       expect(unrelated.mode).toBe("full");
       expect(unrelated.build).toBe(true);
       expect(unrelated.desktop).toBe(false);
@@ -491,6 +496,7 @@ describe("affected verification selector", () => {
       expect(units(area)).toEqual([expect.objectContaining({ feature: "seeded-live", serverSet: "seeded", part: 1, parts: 1, files: [] })]);
       expect(area.build).toBe(true);
       expect(area.expected.build).toBe(true);
+      expect(area.expected.smoke).toBe(true);
     });
 
     scenario("a small feature project selects one runner", () => {
@@ -515,7 +521,7 @@ describe("affected verification selector", () => {
     });
 
     scenario("shared UI sources still select every UI project and the full fan-out", () => {
-      const shared = select("apps/client/src/components/ui/table.tsx");
+      const shared = select("packages/client-ui/src/table.tsx");
       assertAffected(shared);
       for (const project of selectableProjects.filter((name) => name !== "lap-replay-webgpu")) {
         expect(projects(shared).has(project), project).toBe(true);

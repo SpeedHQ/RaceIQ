@@ -81,11 +81,15 @@ test("on every bundled AC Evo track a point 40% of the width to the driver's lef
         const head = { x: tangent.x * sign, z: tangent.z * sign };
         const rightward = toVehicleOffset(cross.x, cross.z, head).rightM > 0 ? 1 : -1;
         const mirrored = index.mirroredFor(inside.x, inside.z, head.x, head.z);
-        expect(mirrored).not.toBeNull();
+        // One assertion after the loop: an expect() per station cost most of this file's time.
+        if (mirrored === null) {
+          failures.push({ track: id, station, expected: "a mirrored corridor", got: undefined });
+          continue;
+        }
         for (const [side, direction] of [["left", -1], ["right", 1]] as const) {
           const point = { x: inside.x + cross.x * rightward * direction * offsetM, z: inside.z + cross.z * rightward * direction * offsetM };
           if (!index.locate(point.x, point.z, head.x, head.z)) continue;
-          const reading = index.measure(mirrored!, [{ ...point, headX: head.x, headZ: head.z }]);
+          const reading = index.measure(mirrored, [{ ...point, headX: head.x, headZ: head.z }]);
           if (!reading) continue;
           checked += 1;
           if (reading.side !== side) failures.push({ track: id, station, expected: side, got: reading.side });
@@ -95,5 +99,5 @@ test("on every bundled AC Evo track a point 40% of the width to the driver's lef
   }
   expect(tracks).toBeGreaterThan(0);
   expect(checked).toBeGreaterThan(0);
-    expect(failures).toEqual([]);
+  expect(failures).toEqual([]);
 });

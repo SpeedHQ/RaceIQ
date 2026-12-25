@@ -8,7 +8,7 @@ import { isLiveSocketAdvertisementMessageV1, type LiveSocketAttachmentMessageV1 
 import { createLiveSocketClient, isSupersededFrame, type LiveSocketClient } from "./live-socket";
 import { handleWebSocketMessage } from "../lib/websocket-messages";
 import { isLiveEngineerRadioStateMessageV1 } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
-import type { VersionInfo } from "@raceiq/settings/contracts";
+import type { VersionInfo } from "@raceiq/shared/platform/runtime/version-info";
 import type { ServerStatus } from "../stores/telemetry";
 import { telemetryStore } from "../stores/telemetry";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
@@ -25,7 +25,7 @@ import { refreshClassificationMigration, acceptClassificationMigrationSnapshot }
 import type { ClassificationMigrationStatus } from "@raceiq/shared/racing/laps/classification-migration";
 import { isLapReprocessProgressNotification } from "@raceiq/shared/racing/laps/lap-reprocess";
 import { isBackgroundProcessingNotification } from "@raceiq/shared/platform/runtime/background-processing";
-import { RaceStrategySnapshotSchema } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import { RaceStrategySnapshotSchema } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
 declare const __RACEIQ_DEV_WS_TARGET__: DevWebSocketTarget;
 

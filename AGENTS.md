@@ -55,6 +55,7 @@ bun run dev:client
 bun run test                        # full suite: unit, integration, recording, Playwright E2E
 bun run test:affected-replay --commits 50   # compare owner-level vs file-level affected test selection over recent main commits
 bun run test:affected-canary --commits 20   # corrupt each commit's changed files and confirm tests skipped by file-level selection still pass
+bun run test:smoke                  # builds the app and runs its nine main journeys against the compiled server (under a minute after the build)
 bun run test:e2e --affected         # Playwright E2E for projects affected since the default-branch merge base (incl. uncommitted); reuses earlier local passes, --force ignores them
 bun test --timeout 60000 apps/backend/test/unit/games/shared/parser.test.ts   # single test file
 
@@ -296,8 +297,8 @@ ran v39 before the `car`/`driver` rename.
 - **Telemetry semantics preserve native channels one-to-one.** Never alias, average, merge, or relabel game output into a different physical concept; use `unavailable` when source lacks a semantic. Consumer projections stay explicit. Follow [telemetry semantic rules](docs/reference/semantics.md).
 - Database file: `<DATA_DIR>/app.db` (SQLite)
 - Settings persisted to: `<DATA_DIR>/settings.json`
-- UI components use shadcn (in `apps/client/src/components/ui/`) with Tailwind CSS v4
-- Prioritise reusing existing components in `apps/client/src/components/`, including shared controls in `apps/client/src/components/ui/`, before creating new components or custom markup.
+- UI components use shadcn (in `packages/client-ui/src/`, imported as `@raceiq/client-ui/<control>`) with Tailwind CSS v4. `shadcn add` in `apps/client` writes there; add the new control to the package's `exports`. Controls read their own text from `ControlLabelsProvider`, never from translations
+- Prioritise reusing existing components in `apps/client/src/components/`, and the shared controls in `packages/client-ui/`, before creating new components or custom markup.
 - **Every new page needs UI diff setup.** When adding a page or routed view under `apps/client/src/routes/`, add it to `RESPONSIVE_PAGES` in `packages/e2e-support/src/support/responsive/cases.ts` in the same change, so PR CI captures it for the "App UI changes" comment. Pages needing seeded IDs or async data also need a path and readiness check in `apps/e2e/ui-screenshots/responsive.spec.ts`. Checks for UI missing on the base revision must go through `expectBranchFeature`, or the base capture fails. Verify with `bun run screenshots --grep <case-name>` and look at the PNG. Redirect-only and layout-only routes are exempt.
 - **Translations:** all user-facing client copy must use Paraglide messages from `apps/client/messages/`; add or update every supported locale before using new text.
 - Client uses TanStack React Query for server state management
@@ -423,7 +424,7 @@ bun run tracks:coverage --write
 ```
 
 Signatures live in `packages/shared/data/tracks/verified.json`; edits make signatures stale.
-`apps/backend/test/integration/tracks/track-coverage.test.ts` fails if committed table drifts from repo.
+`apps/backend/test/unit/tracks/track-coverage.test.ts` fails if committed table drifts from repo.
 
 Full write-up: [track curation](docs/contributing/track-curation.md).
 

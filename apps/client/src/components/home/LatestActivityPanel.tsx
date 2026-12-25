@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
 import { ProcessingStatus } from "@/components/ProcessingStatus";
 import { SECTOR_COLORS, sectorLabel } from "@/components/sector-status";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Skeleton } from "@raceiq/client-ui/skeleton";
 import { m } from "@/paraglide/messages";
 import { CarArt } from "./CarArt";
 import { formatBestLap, formatCount, formatDayTime, formatDistance, formatDriven, formatSector, inSentence, lapsLabel, NO_VALUE, runFacts, sessionResultLabel } from "./dashboard-format";

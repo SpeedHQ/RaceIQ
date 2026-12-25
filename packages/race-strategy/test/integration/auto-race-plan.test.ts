@@ -6,9 +6,9 @@ import { client } from "@raceiq/db";
 import { listEvents } from "@raceiq/event-pipeline";
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { RacePlanSchema, type RacePlan } from "@raceiq/race-strategy-core/contracts/race-plan";
-import { AUTO_PLAN_LOCK_LAPS, AutoRacePlanStatusSchema } from "@raceiq/race-strategy-core/contracts/auto-race-plan";
-import { RaceStrategySnapshotSchema, toStrategyEvent } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import { RacePlanSchema, type RacePlan } from "@raceiq/shared/racing/strategy/race-plan";
+import { AUTO_PLAN_LOCK_LAPS, AutoRacePlanStatusSchema } from "@raceiq/shared/racing/strategy/auto-race-plan";
+import { RaceStrategySnapshotSchema, toStrategyEvent } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import {
   clearPaceEvidenceCache,
   clearSessionForecast,

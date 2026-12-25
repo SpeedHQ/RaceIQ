@@ -95,6 +95,7 @@
     "test:e2e": "bun packages/tooling/run-browser-verification.ts e2e",
     "test:affected-replay": "bun packages/tooling/test/affected-replay.ts",
     "test:affected-canary": "bun packages/tooling/test/affected-canary.ts",
+    "test:smoke": "bun packages/tooling/run-browser-verification.ts smoke",
     "test:e2e:fresh": "bun packages/tooling/run-browser-verification.ts fresh",
     "test:e2e:tunes": "bun packages/tooling/run-browser-verification.ts tunes",
     "test:e2e:seeded": "bun packages/tooling/run-browser-verification.ts seeded",

@@ -2,13 +2,13 @@ import { describe, expect, test } from "bun:test";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { generateRacePlanStints } from "@raceiq/race-strategy-core/contracts/generate-race-plan";
 import { defaultMinPitStops } from "@raceiq/race-strategy-core/contracts/race-rules";
-import type { RacePlanBaseline } from "@raceiq/race-strategy-core/contracts/race-plan";
+import type { RacePlanBaseline } from "@raceiq/shared/racing/strategy/race-plan";
 import {
   optimizeRacePlan,
   optimizeRacePlanResult,
   type OptimizeRacePlanInput,
 } from "@raceiq/race-strategy-core/contracts/optimize-race-plan";
-import type { PaceCell, PaceEvidence, PitTimeModel, WetnessBucket } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import type { PaceCell, PaceEvidence, PitTimeModel, WetnessBucket } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
 const thresholds = (_compound: string) => ({ cliffPct: 50, deadPct: 100 });
 

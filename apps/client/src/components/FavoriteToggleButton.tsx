@@ -3,8 +3,8 @@ import { Star } from "lucide-react";
 import { m } from "@/paraglide/messages";
 import { queryKeys } from "@/hooks/query-keys";
 import { client } from "@/lib/rpc";
-import { Button } from "./ui/button";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip";
+import { Button } from "@raceiq/client-ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@raceiq/client-ui/tooltip";
 
 type FavoriteTarget = "lap" | "session";
 

@@ -18,13 +18,13 @@ import { client } from "../lib/rpc";
 import { DEFAULT_TOGGLES, VIEW_PRESETS, type ViewPreset, type ViewToggles } from "@raceiq/scene-3d/wireframe-data";
 import { useGameId } from "../stores/game";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
-import { Button } from "./ui/button";
-import { Switch } from "./ui/switch";
-import { DropdownMenu } from "./ui/DropdownMenu";
+import { Button } from "@raceiq/client-ui/button";
+import { Switch } from "@raceiq/client-ui/switch";
+import { DropdownMenu } from "@raceiq/client-ui/DropdownMenu";
 import { SceneRuntime, type SceneSource } from "@raceiq/scene-3d/wireframe/SceneRuntime";
 import { ToggleButton } from "./wireframe/ToggleButton";
 import { calibratedProjection, fixedIRacingBoundaries, resolveScenePoses, type TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
-import { Alert, AlertDescription } from "./ui/alert";
+import { Alert, AlertDescription } from "@raceiq/client-ui/alert";
 
 export const CarWireframe = React.memo(function CarWireframe({
   gameId: gameIdProp,

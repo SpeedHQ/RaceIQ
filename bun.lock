@@ -109,6 +109,7 @@
         "@raceiq/analysis-core": "workspace:*",
         "@raceiq/assistant-ui": "workspace:*",
         "@raceiq/cars-catalogue": "workspace:*",
+        "@raceiq/client-ui": "workspace:*",
         "@raceiq/frontend-pure": "workspace:*",
         "@raceiq/game-catalogs": "workspace:*",
         "@raceiq/game-lmu-metadata": "workspace:*",
@@ -362,6 +363,24 @@
         "@types/react": "^19.3.4",
       },
     },
+    "packages/client-ui": {
+      "name": "@raceiq/client-ui",
+      "dependencies": {
+        "@base-ui/react": "^1.9.0",
+        "@raceiq/frontend-pure": "workspace:*",
+        "class-variance-authority": "^0.7.1",
+        "cn": "^0.5.2",
+        "lucide-react": "^1.92.0",
+      },
+      "devDependencies": {
+        "@types/react": "^19.3.4",
+        "@types/react-dom": "^19.3.0",
+      },
+      "peerDependencies": {
+        "react": "^19.3.1",
+        "react-dom": "^19.3.1",
+      },
+    },
     "packages/db": {
       "name": "@raceiq/db",
       "dependencies": {
@@ -379,6 +398,7 @@
       "dependencies": {
         "@playwright/test": "1.66.0",
         "@raceiq/analysis-core": "workspace:*",
+        "@raceiq/capture-formats": "workspace:*",
         "@raceiq/shared": "workspace:*",
         "@raceiq/test-support": "workspace:*",
         "libsql": "^0.5.29",
@@ -725,6 +745,7 @@
         "@raceiq/analysis-core": "workspace:*",
         "@raceiq/backend-core": "workspace:*",
         "@raceiq/db": "workspace:*",
+        "@raceiq/frontend-pure": "workspace:*",
         "@raceiq/game-ac-evo": "workspace:*",
         "@raceiq/game-ac-evo-metadata": "workspace:*",
         "@raceiq/game-acc": "workspace:*",
@@ -741,7 +762,6 @@
         "@raceiq/scene-3d": "workspace:*",
         "@raceiq/shared": "workspace:*",
         "@raceiq/telemetry-core": "workspace:*",
-        "@raceiq/tracks-catalogue": "workspace:*",
         "@raceiq/worker-pool": "workspace:*",
         "effect": "4.2.1",
         "hono": "5.0.3",
@@ -987,7 +1007,6 @@
         "@raceiq/game-catalogs": "workspace:*",
         "@raceiq/game-lmu-metadata": "workspace:*",
         "@raceiq/game-sdk": "workspace:*",
-        "@raceiq/lap-replay-contracts": "workspace:*",
         "@raceiq/race-strategy": "workspace:*",
         "@raceiq/runtime-config": "workspace:*",
         "@raceiq/shared": "workspace:*",
@@ -1028,7 +1047,6 @@
         "@raceiq/scene-3d": "workspace:*",
         "@raceiq/session-analyse": "workspace:*",
         "@raceiq/shared": "workspace:*",
-        "@raceiq/tracks-catalogue": "workspace:*",
         "@tanstack/react-query": "^5.108.7",
         "@tanstack/react-router": "^1.171.0",
         "ai": "7.1.5",
@@ -1952,6 +1970,8 @@
     "@raceiq/capture-splitting": ["@raceiq/capture-splitting@workspace:packages/capture-splitting"],
 
     "@raceiq/cars-catalogue": ["@raceiq/cars-catalogue@workspace:packages/cars-catalogue"],
+
+    "@raceiq/client-ui": ["@raceiq/client-ui@workspace:packages/client-ui"],
 
     "@raceiq/db": ["@raceiq/db@workspace:packages/db"],
 

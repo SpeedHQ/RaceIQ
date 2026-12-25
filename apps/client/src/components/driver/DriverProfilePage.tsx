@@ -6,7 +6,7 @@ import * as m from "@/paraglide/messages";
 import { useDriverProfile, useDriverProfileBackfill, useDriverProfileOverview } from "../../hooks/driver-profile";
 import { useUnits } from "../../hooks/useUnits";
 import { getGameRoute, useRequiredGameId } from "../../stores/game";
-import { Button } from "../ui/button";
+import { Button } from "@raceiq/client-ui/button";
 import { DriverProfileView } from "./DriverProfileView";
 import { formatNumber } from "./format";
 import { useDriverProfileAi } from "./useDriverProfileAi";

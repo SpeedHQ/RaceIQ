@@ -1,7 +1,7 @@
 import type { F1CarSetup } from "@raceiq/shared/telemetry/f1-2025";
 import { m } from "../../paraglide/messages";
-import { Button } from "../ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 // Stable keys for section metadata — labels resolved at render time via m.*()
 const SECTION_KEYS: Record<string, { titleKey: string; items: Array<{ labelKey: string; value: (s: F1CarSetup) => string | number }> }> = {
   aerodynamics: {

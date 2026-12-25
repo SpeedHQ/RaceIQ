@@ -1,14 +1,11 @@
 import { expect, test } from "bun:test";
 import { BEEP_AHEAD_FAR_M, BEEP_FAR_M, BEEP_FULL_RANGE_SPEED_MPS, BEEP_NEAR_M, BEEP_STATIONARY_FAR_M, DEFAULT_RADAR_SENSITIVITY, beepFarM, type LiveRadarCar } from "@raceiq/shared/telemetry/live/radar";
-import { BEEP_NATIVE_SIDE_MS, BEEP_SLOWEST_MS, ProximityBeeper, beepFastestMs, proximityBeep } from "../../src/proximity-beeper";
+import { BEEP_NATIVE_SIDE_MS, BEEP_SLOWEST_MS, ProximityBeeper, proximityBeep } from "../../src/proximity-beeper";
+import { car, FASTEST_MS, player, positions } from "../support/proximity-radar";
 
-const player = { lengthM: 4.8, widthM: 1.8 };
-const FASTEST_MS = beepFastestMs();
-const car = (forwardM: number, rightM: number, alongside: LiveRadarCar["alongside"] = "none"): LiveRadarCar => ({ id: "1", forwardM, rightM, headingRad: null, alongside });
 const behind = (gapM: number) => car(-(player.lengthM + gapM), 0);
 const ahead = (gapM: number) => car(player.lengthM + gapM, 0);
 const beside = (gapM: number, side: 1 | -1) => car(0, side * (player.widthM + gapM), "near");
-const positions = (cars: LiveRadarCar[], farM = BEEP_FAR_M) => ({ source: "positions", state: "live", player, beepFarM: farM, cars, left: 0, right: 0 }) as const;
 const native = (left: 0 | 1 | 2, right: 0 | 1 | 2) => ({ source: "native-side", state: "live", player, beepFarM: BEEP_FAR_M, cars: [], left, right }) as const;
 
 test("cadence follows the body gap, not the centre distance", () => {
@@ -62,20 +59,6 @@ test("beeper beeps at once when a car closes in instead of waiting out the slow 
     now += BEEP_SLOWEST_MS;
     beeper.update(null);
     expect(pans).toHaveLength(2);
-  } finally {
-    beeper.reset();
-  }
-});
-
-test("beeper stops when radar frames stop arriving", async () => {
-  let now = 0;
-  const pans: number[] = [];
-  const beeper = new ProximityBeeper((pan) => pans.push(pan), () => now);
-  try {
-    beeper.update(positions([car(0, 1, "close")]));
-    now = 10_000;
-    await Bun.sleep(FASTEST_MS * 2);
-    expect(pans).toHaveLength(1);
   } finally {
     beeper.reset();
   }

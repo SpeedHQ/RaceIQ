@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import type { TrackInfo } from "@raceiq/tracks-catalogue/contracts";
+import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LogbookVisit } from "@raceiq/shared/racing/laps/logbook";
 import { useUnits } from "@/hooks/useUnits";

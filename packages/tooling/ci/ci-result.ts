@@ -21,6 +21,7 @@ const PREREQUISITES: Record<string, string[]> = {
   "test-integration": ["plan"],
   "test-recordings": ["plan"],
   "seed-database": ["plan"],
+  smoke: ["plan", "build"],
   "playwright-e2e": ["build", "test", "test-fast"],
   "visual-regression": ["build", "test", "test-fast"],
 };

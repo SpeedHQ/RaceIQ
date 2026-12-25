@@ -1,5 +1,6 @@
 import { SceneBuilder } from "./scene";
-import { drawPitLines, type PitLine } from "@/lib/canvas/draw-track";
+import { drawPitLines } from "@/lib/canvas/draw-track";
+import type { PitLine } from "@raceiq/shared/racing/tracks/track-info";
 import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import { syncCanvasSize } from "@/lib/rendering/canvas-size";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";

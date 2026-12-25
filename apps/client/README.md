@@ -5,7 +5,7 @@
 ## Boundaries
 
 - Feature folders under `src/components/` own page views, containers, domain interactions, and feature-specific rendering. Move behavior with its feature instead of growing a cross-feature utility.
-- Shared primitives live under `src/components/ui/`; shared hooks, helpers, stores, and data live in their owning `src/hooks/`, `src/lib/`, `src/stores/`, or `src/data/` module. Shared code must not import feature code.
+- Shared primitives live in `packages/client-ui`; shared hooks, helpers, stores, and data live in their owning `src/hooks/`, `src/lib/`, `src/stores/`, or `src/data/` module. Shared code must not import feature code.
 - Use direct `@/` imports across feature boundaries and relative imports within one feature. Do not add barrel `index` files, compatibility exports, or deprecated path shims.
 - Route files under `src/routes/` own URL matching, params/search validation, capability guards, and route composition. Feature pages own rendered behavior; see [`src/routes/README.md`](src/routes/README.md).
 - `src/routeTree.gen.ts` and `src/paraglide/` are generated. Never edit them by hand; regenerate through existing tooling when their sources change.

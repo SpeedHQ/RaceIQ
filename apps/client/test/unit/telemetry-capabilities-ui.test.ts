@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement, type ReactNode } from "react";
 
 import { celsiusToFahrenheit } from "@raceiq/frontend-pure/temperature";
-import { renderToStaticMarkup as renderMarkup } from "react-dom/server";
+import { renderToStaticMarkup as renderMarkup } from "../support/render-markup";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";

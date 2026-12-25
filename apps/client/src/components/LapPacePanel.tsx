@@ -1,4 +1,4 @@
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@raceiq/client-ui/badge";
 import { formatLapTime } from "@/lib/format";
 import { m } from "@/paraglide/messages";
 import type { LiveFastestLap, LiveLapPace } from "@raceiq/shared/telemetry/live/gap-trend";

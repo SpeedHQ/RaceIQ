@@ -5,7 +5,7 @@ import { m } from "@/paraglide/messages";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import type { SceneSource } from "@raceiq/scene-3d/wireframe/SceneRuntime"
 import { CarWireframe } from "../../components/CarWireframe";
-import { Button } from "../../components/ui/button";
+import { Button } from "@raceiq/client-ui/button";
 import { getCarModel, loadCarModelConfigs } from "../../data/car-models";
 import { client } from "../../lib/rpc";
 

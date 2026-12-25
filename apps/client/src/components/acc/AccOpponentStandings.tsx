@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
-import { Table, TableBody as TBody, TableCell as TD, TableHead as TH, TableHeader as THead, TableRow as TRow } from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody as TBody, TableCell as TD, TableHead as TH, TableHeader as THead, TableRow as TRow } from "@raceiq/client-ui/table";
+import { Button } from "@raceiq/client-ui/button";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@raceiq/client-ui/card";
 import type { LiveCompetitorView } from "@raceiq/frontend-pure/live-telemetry-view";
 import type { OpponentSourceStatusV1 } from "@raceiq/shared/telemetry/live/contracts";
 import { m } from "@/paraglide/messages";

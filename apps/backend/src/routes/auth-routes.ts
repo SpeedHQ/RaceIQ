@@ -6,7 +6,7 @@ import { withOnboardingOverride } from "@raceiq/backend-core/runtime/options";
 import { LOCALE_CODES } from "@raceiq/shared/platform/i18n/locales";
 import { AccessError, availableInterfaces, getDashboardAuth, NetworkSchema } from "@raceiq/backend-core/runtime/dashboard-auth";
 import { httpAccess } from "../runtime/http-access";
-import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 
 const ChoiceSchema = z.object({ password: z.string().max(1024).nullable(), exposureConfirmed: z.boolean(), language: z.enum(LOCALE_CODES as [string, ...string[]]).optional() });
 export const authRoutes = new Hono()

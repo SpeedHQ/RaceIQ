@@ -11,7 +11,7 @@ import { frictionUtilColor, resolveTireStatuses, slipRatioColor, tireTempLabel }
 import { m } from "../../paraglide/messages";
 import { WheelTable } from "./WheelTable";
 import { semanticNumber, semanticWheelNumbers, type SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
-import { Button } from "../ui/button";
+import { Button } from "@raceiq/client-ui/button";
 const number = (frame: SemanticAnalysisFrame, id: Parameters<typeof semanticNumber>[1]): number | null => {
   if (frame.states[id] === "missing") return null;
   return semanticNumber(frame, id);

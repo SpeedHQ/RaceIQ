@@ -13,9 +13,9 @@
   "iconLibrary": "lucide",
   "rtl": false,
   "aliases": {
-    "components": "@/components",
+    "components": "@raceiq/client-ui",
     "utils": "@raceiq/frontend-pure/class-names",
-    "ui": "@/components/ui",
+    "ui": "@raceiq/client-ui",
     "lib": "@/lib",
     "hooks": "@/hooks"
   },

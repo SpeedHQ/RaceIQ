@@ -10,7 +10,7 @@ import type { AlignedLapSet } from "@raceiq/analysis-core/racing/laps/alignment/
 import type { SemanticTuneSample, TuneWheelMetric } from "@raceiq/analysis-core/racing/laps/semantic-tune";
 import type { LineSpreadTrace } from "@raceiq/analysis-core/racing/laps/consistency-types";
 import type { BrakeTempThresholds } from "@raceiq/scene-3d/vehicle-dynamics";
-import type { TuneReviewTrackTab } from "./search";
+import type { TuneReviewTrackTab } from "@raceiq/shared/racing/tuning/review-tab";
 import type { LapRacingLineComparison, PersonalRacingLine } from "./racing-line";
 import type { CoachingTraceLabels, CoachingTracePrimary, RacingLineMapOverlay } from "@raceiq/shared/racing/tracks/racing-line-overlay";
 import type { GeneratedLine } from "@raceiq/shared/racing/tracks/racing-line-contract";

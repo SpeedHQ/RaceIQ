@@ -8,7 +8,7 @@ import { m } from "@/paraglide/messages";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { storedLapsSectorCount } from "../lib/lap-sectors";
 import { useGameRoute } from "../stores/game";
-import { Button } from "./ui/button";
+import { Button } from "@raceiq/client-ui/button";
 
 function isEligiblePaceLap(lap: LapMeta): boolean {
   return lap.isValid && Number.isFinite(lap.lapTime) && lap.lapTime > 0 && isPaceLap(lap.classification) && !lap.experimentExcluded;

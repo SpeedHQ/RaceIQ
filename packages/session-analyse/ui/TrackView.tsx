@@ -1,5 +1,5 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import type { TuneReviewTrackTab } from "../contracts/search";
+import type { TuneReviewTrackTab } from "@raceiq/shared/racing/tuning/review-tab";
 import { useSessionAnalyseHost } from "./host";
 import { useSessionLineSpread } from "./queries";
 import type { LapReview } from "./useLapReview";

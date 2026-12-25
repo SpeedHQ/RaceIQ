@@ -1,12 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { QRCodeSVG } from "qrcode.react";
 import { useState, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Button } from "@raceiq/client-ui/button";
+import { Input } from "@raceiq/client-ui/input";
+import { Label } from "@raceiq/client-ui/label";
 import { useSettings, useSaveSettings } from "@/hooks/settings";
 import { normalizeHudHostname, hudUrl } from "@raceiq/shared/platform/network/hud-hostname";
-import { SearchSelect } from "@/components/ui/SearchSelect";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { dashboardPort } from "@/components/security/dashboard-port";
 import { dashboardShareTargets } from "@/components/security/dashboard-share";
 import { m } from "@/paraglide/messages";

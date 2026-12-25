@@ -35,6 +35,20 @@ export function checkTestShards(root = resolve(import.meta.dir, "../../..")): Sh
   return { suiteCounts, testCount: ownerTests.size };
 }
 
+const DATABASE_DRIVER = /\bfrom\s+["'](bun:sqlite|libsql|@libsql\/client[^"']*|@duckdb\/node-api)["']/;
+
+/** Unit rules that the source shows, so they fail before any test runs. */
+export function unitRuleErrors(root: string): string[] {
+  return discoverTestOwners(root).flatMap((owner) => readSuiteFiles(root, owner, "unit").flatMap((file) => {
+    const source = readFileSync(resolve(root, file), "utf8").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
+    const errors: string[] = [];
+    if (/\bmock\.module\(/.test(source)) errors.push(`${file}: mock.module changes the module for later test files too; inject the dependency or use spyOn`);
+    const driver = source.split("\n").find((line) => !/^\s*import\s+type\b/.test(line) && DATABASE_DRIVER.test(line));
+    if (driver) errors.push(`${file}: imports a database driver; move it to test/integration`);
+    return errors;
+  }));
+}
+
 /** Test files outside every owner's test root, which no suite can run. */
 export function unownedTests(root: string, files: string[]): string[] {
   const testRoots = discoverTestOwners(root).map(ownerTestRoot);
@@ -64,6 +78,8 @@ if (import.meta.main) {
   try {
     const root = resolve(import.meta.dir, "../../..");
     const coverage = assertEveryTestHasSuite(root);
+    const unitErrors = unitRuleErrors(root);
+    if (unitErrors.length > 0) throw new Error(`Unit tests that break the unit rules:\n${unitErrors.map((line) => `- ${line}`).join("\n")}`);
     const unscripted = missingSuiteScripts(root);
     if (unscripted.length > 0) throw new Error(`Tests that CI never runs:\n${unscripted.map((line) => `- ${line}`).join("\n")}`);
     console.log(

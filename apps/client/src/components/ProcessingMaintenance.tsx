@@ -4,7 +4,7 @@ import { client } from "@/lib/rpc";
 import { invalidateDashboardQueries } from "@/hooks/dashboard";
 import { m } from "@/paraglide/messages";
 import { telemetryStore, useTelemetryStore } from "@/stores/telemetry";
-import { Button } from "./ui/button";
+import { Button } from "@raceiq/client-ui/button";
 
 function LapDetectorStatus() {
   const stale = useTelemetryStore((state) => state.staleLapDetection);

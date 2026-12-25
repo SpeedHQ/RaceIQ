@@ -14,7 +14,7 @@ import { usePitEstimatePage, useStrategyStints } from "./stint-strategy";
 import { buildStrategyAdherence, resolveSessionAdherenceCheckpoints } from "./strategy-adherence-model";
 import { StrategyAdherence } from "./StrategyAdherence";
 import { supportsRaceRefueling } from "@raceiq/race-strategy-core/contracts/race-rules";
-import { upcomingStopLaps } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import { upcomingStopLaps } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
 const NO_WEAR: FourWheels<number | null> = [null, null, null, null];
 

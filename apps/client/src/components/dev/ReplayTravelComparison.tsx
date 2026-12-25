@@ -11,8 +11,8 @@ import { suspensionColor } from "@raceiq/scene-3d/wireframe-utils";
 import { client } from "../../lib/rpc";
 import { rpcJson } from "../../lib/rpc-json";
 import { formatLapTime } from "../../lib/format";
-import { SearchSelect } from "../ui/SearchSelect";
-import { Button } from "../ui/button";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { Button } from "@raceiq/client-ui/button";
 
 /** What the replay renders for one car at one instant, in car-group metres and radians. */
 interface TravelPose {

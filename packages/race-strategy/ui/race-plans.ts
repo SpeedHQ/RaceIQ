@@ -1,12 +1,12 @@
 import { z } from "zod";
-import { ActiveRacePlansResponseSchema, ActiveRacePlanResponseSchema, RacePlanRecalculationResponseSchema, RacePlanSchema, RacePlanStintInputSchema, RacePlanSummariesResponseSchema, RacePlansResponseSchema, SessionRaceStrategyResponseSchema } from "@raceiq/race-strategy-core/contracts/race-plan";
-import { PlanProjectionSchema, WetnessBucketSchema, type PaceEvidence, type RankedPlan } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import { ActiveRacePlansResponseSchema, ActiveRacePlanResponseSchema, RacePlanRecalculationResponseSchema, RacePlanSchema, RacePlanStintInputSchema, RacePlanSummariesResponseSchema, RacePlansResponseSchema, SessionRaceStrategyResponseSchema } from "@raceiq/shared/racing/strategy/race-plan";
+import { PlanProjectionSchema, WetnessBucketSchema, type PaceEvidence, type RankedPlan } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import type { GameId } from "@raceiq/shared/games/ids";
-import type { RacePlanGeneration, RacePlanInput, SetActiveRacePlanInput } from "@raceiq/race-strategy-core/contracts/race-plan";
+import type { RacePlanGeneration, RacePlanInput, SetActiveRacePlanInput } from "@raceiq/shared/racing/strategy/race-plan";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRaceStrategyHost } from "./host";
 import { liveStrategyKeys } from "./live-strategy-queries";
-import { RaceStrategySnapshotSchema } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import { RaceStrategySnapshotSchema } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
 export const PaceCellSchema = z.object({
   compound: z.string().nullable(),

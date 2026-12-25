@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import { SearchSelect } from "@/components/ui/SearchSelect";
-import { ToggleGroup03 } from "@/components/shadcn-studio/toggle-group/toggle-group-03";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { ToggleGroup03 } from "@raceiq/client-ui/toggle-group-03";
 import { formatLapTime } from "@/lib/format";
 import { m } from "@/paraglide/messages";
 

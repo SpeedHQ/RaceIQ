@@ -1,5 +1,5 @@
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import { SearchSelect } from "@/components/ui/SearchSelect";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { ComparisonLapSelect } from "./ComparisonLapSelect";
 import { m } from "@/paraglide/messages";
 
