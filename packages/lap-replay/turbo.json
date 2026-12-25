@@ -34,7 +34,8 @@
         "!test/e2e/compare/spectate-native-camera.spec.ts",
         "!test/e2e/compare/spectate-transition.spec.ts",
         "$TURBO_ROOT$/apps/client/src/components/{analyse,comparison}/**",
-        "$TURBO_ROOT$/apps/client/src/features/lap-replay-host.tsx"
+        "$TURBO_ROOT$/apps/client/src/features/lap-replay-host.tsx",
+        "$TURBO_ROOT$/packages/assistant-ui/{ui,contracts}/**"
       ]
     }
   }

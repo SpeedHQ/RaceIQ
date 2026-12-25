@@ -577,6 +577,12 @@ describe("affected verification selector", () => {
       }
     });
 
+    scenario("a lap replay component does not select the race strategy specs", () => {
+      const selection = select("packages/lap-replay/ui/index.ts");
+      assertAffected(selection);
+      expect(projects(selection).has("race-strategy")).toBe(false);
+    });
+
     scenario("a feature's own files, its app pages and the packages it shows select its specs", () => {
       for (const [path, features] of [
         ["packages/setups/ui/tunes/AddBaseModal.tsx", ["setups", "tunes", "seeded-experiments"]],
@@ -587,7 +593,7 @@ describe("affected verification selector", () => {
         ["packages/tracks-catalogue/ui/index.ts", ["tracks-catalogue", "cars-catalogue", "seeded-routes"]],
         ["packages/overlays/ui/live-track/LiveTrackMap.tsx", ["overlays", "seeded-live"]],
         ["apps/client/src/components/lmu/LMULiveDashboard.tsx", ["race-strategy", "seeded-live"]],
-        ["packages/assistant-ui/ui/ai-chat/ChatPanel.tsx", ["race-strategy", "setups"]],
+        ["packages/assistant-ui/ui/ai-chat/ChatPanel.tsx", ["race-strategy", "setups", "lap-replay"]],
         ["packages/lap-replay/ui/index.ts", ["lap-replay"]],
         ["apps/client/src/components/logbook/CarsLogbook.tsx", ["cars-catalogue"]],
         ["apps/client/src/components/comparison/CompareOverview.tsx", ["lap-replay"]],

@@ -2,7 +2,7 @@ import { m } from "@raceiq/client-platform/messages";
 import { useMemo, useSyncExternalStore } from "react";
 import type { SpectateController, ReplaySession, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import { focusRuns, type SpectateFocus } from "./spectate-focus";
-import type { CornerFocusController } from "./corner-focus-react";
+import type { CornerFocusController } from "@raceiq/client-platform/stores/corner-focus";
 import { spectateSamplePosition } from "./spectate-replay";
 import { segmentDisplayNames } from "@raceiq/shared/racing/tracks/segment-label";
 import { pointBounds } from "@raceiq/shared/racing/tracks/projection";

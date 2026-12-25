@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { CornerAction } from "@raceiq/lap-replay-contracts";
-import { useCornerFocusController } from "@raceiq/lap-replay/ui";
+import { useCornerFocusController } from "@raceiq/client-platform/stores/corner-focus";
 import { Button } from "@raceiq/client-ui/button";
 import { rehypeDeltaTables } from "../assistant-ui/delta-table";
 import { defaultComponents } from "../assistant-ui/markdown-text";
