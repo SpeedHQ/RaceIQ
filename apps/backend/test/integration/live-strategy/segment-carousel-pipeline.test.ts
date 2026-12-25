@@ -7,6 +7,7 @@ import { CapturingDbAdapter, NullSessionRecorderAdapter, NullWsAdapter } from "@
 import type { LiveTelemetryPublication } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { LiveTelemetryPipeline, stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing";
+import type { LiveInputMarkers } from "@raceiq/shared/racing/live/input-markers";
 import type { LiveSegmentTiming } from "@raceiq/shared/racing/live/types";
 import { initServerGameAdapters } from "../../../src/games/init";
 
@@ -24,10 +25,14 @@ interface SegmentFrame {
   segments: Extract<LiveSegmentTiming, { status: "live" }>;
 }
 
+type BroadcastEntry = { inputMarkers?: LiveInputMarkers | null };
+
 class SegmentCapturingWsAdapter extends NullWsAdapter {
   readonly segmentFrames: SegmentFrame[] = [];
+  readonly broadcastedPackets: BroadcastEntry[] = [];
 
   override publishTelemetry(publication: LiveTelemetryPublication): void {
+    this.broadcastedPackets.push({ inputMarkers: publication.inputMarkers });
     const segments = publication.projection?.frame?.context.segments;
     if (segments?.status !== "live") return;
     this.segmentFrames.push({
@@ -39,14 +44,14 @@ class SegmentCapturingWsAdapter extends NullWsAdapter {
   }
 }
 
-let replay: Promise<SegmentFrame[]> | null = null;
+let replay: Promise<SegmentCapturingWsAdapter> | null = null;
 
-function replayFixture(): Promise<SegmentFrame[]> {
+function replayFixture(): Promise<SegmentCapturingWsAdapter> {
   replay ??= replayFixtureOnce();
   return replay;
 }
 
-async function replayFixtureOnce(): Promise<SegmentFrame[]> {
+async function replayFixtureOnce(): Promise<SegmentCapturingWsAdapter> {
   const buf = Buffer.from(gunzipSync(readFileSync(FIXTURE)));
   let offset = buf.length >= 8 && buf.readUInt32LE(0) === META_FRAME_MAGIC ? 8 + buf.readUInt32LE(4) : 0;
   const serverGame = getServerGame("f1-2025");
@@ -62,7 +67,7 @@ async function replayFixtureOnce(): Promise<SegmentFrame[]> {
     if (packet) await pipeline.processPacket(packet);
   }
   await pipeline.flushIncompleteLap();
-  return ws.segmentFrames;
+  return ws;
 }
 
 function framesByLap(frames: SegmentFrame[]): Map<number, SegmentFrame[]> {
@@ -75,8 +80,23 @@ function framesByLap(frames: SegmentFrame[]): Map<number, SegmentFrame[]> {
   return laps;
 }
 
+function expectLastReferenceOnlyAfterFirstLap(available: BroadcastEntry[]): void {
+  const firstWithLast = available.findIndex((entry) => entry.inputMarkers!.references.last);
+  expect(firstWithLast).toBeGreaterThan(0);
+  for (const entry of available.slice(0, firstWithLast)) expect(entry.inputMarkers!.references.last).toBeNull();
+}
+
+function expectUpcomingBrakeMarkers(available: BroadcastEntry[]): void {
+  const withMarkers = available.map((entry) => entry.inputMarkers!.references.last).filter((ref) => ref?.nextBrake);
+  expect(withMarkers.length).toBeGreaterThan(0);
+  for (const ref of withMarkers) {
+    expect(ref!.nextBrake!.distanceToM).toBeGreaterThanOrEqual(0);
+    expect(ref!.lapTimeS).toBeGreaterThan(0);
+  }
+}
+
 test("replayed multi-lap session publishes live segment timing that advances in order and sums to the lap time", async () => {
-  const frames = await replayFixture();
+  const { segmentFrames: frames } = await replayFixture();
   expect(frames.length).toBeGreaterThan(0);
 
   const laps = framesByLap(frames);
@@ -106,7 +126,7 @@ test("replayed multi-lap session publishes live segment timing that advances in 
 }, { timeout: 180_000 });
 
 test("after the first valid lap, later laps carry reference and delta for each done segment", async () => {
-  const frames = await replayFixture();
+  const { segmentFrames: frames } = await replayFixture();
   const referenced = frames.filter((frame) => frame.segments.referenceLapS !== null);
   expect(referenced.length).toBeGreaterThan(0);
 
@@ -122,4 +142,17 @@ test("after the first valid lap, later laps carry reference and delta for each d
     expect(entry.referenceS).not.toBeNull();
     expect(entry.deltaS!).toBeCloseTo(entry.timeS! - entry.referenceS!, 6);
   }
+}, { timeout: 180_000 });
+
+test("replayed F1 session publishes input markers that appear after the first completed lap", async () => {
+  const ws = await replayFixture();
+
+  const frames = ws.broadcastedPackets.filter((entry) => entry.inputMarkers);
+  expect(frames.length).toBeGreaterThan(0);
+  const available = frames.filter((entry) => entry.inputMarkers!.available);
+  expect(available.length).toBeGreaterThan(0);
+
+  expectLastReferenceOnlyAfterFirstLap(available);
+  expectUpcomingBrakeMarkers(available);
+  expect(available.some((entry) => entry.inputMarkers!.references.last?.lastBrake)).toBe(true);
 }, { timeout: 180_000 });

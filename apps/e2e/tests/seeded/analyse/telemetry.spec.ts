@@ -4,6 +4,7 @@ import { SEEDED_GAME_CASES, type SeededGame } from "@raceiq/e2e-support/support/
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 import { getSeededLapTarget } from "@raceiq/e2e-support/support/seeded/laps";
 import { metricRowText, setAnalyseFrame } from "@raceiq/e2e-support/support/seeded/analyse";
+import { exerciseCrossGameControls } from "./controls";
 
 const COMMON_DYNAMIC_FIELDS = [
   { label: "Speed", sourceField: "Speed", minimumRange: 1 },
@@ -132,6 +133,7 @@ for (const game of SEEDED_GAME_CASES) {
         `${((lap.telemetry[0]!.Fuel - parityPacket.Fuel) * 100).toFixed(1)}% used ${(parityPacket.Fuel * 100).toFixed(1)}% left`,
       );
     }
+    await exerciseCrossGameControls(page, game.gameId === "f1-2025" && Boolean(lap.carSetup), lap.lapNumber);
     expect(browserErrors.errors, `${game.gameId} Analyse browser errors`).toEqual([]);
   });
 }
