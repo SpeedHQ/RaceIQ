@@ -51,7 +51,9 @@ afterEach(async () => {
   for (const id of sessions.splice(0)) await deleteSession(id);
   for (const id of planIds) await client.execute({ sql: "DELETE FROM race_plans WHERE id = ?", args: [id] });
   planIds.clear();
-  await client.execute("DELETE FROM race_plans WHERE json_extract(payload, '$.origin') = 'auto'");
+  // Keeping an automatic plan makes it manual and active, so clean up by this file's cars.
+  await client.execute("DELETE FROM active_race_plans WHERE car_id LIKE 'auto-car-%'");
+  await client.execute("DELETE FROM race_plans WHERE car_id LIKE 'auto-car-%' OR json_extract(payload, '$.origin') = 'auto'");
   clearPaceEvidenceCache();
   clearSessionForecast();
   setSystemTime();

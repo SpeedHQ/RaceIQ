@@ -36,7 +36,7 @@ if (changed.exitCode !== 1) throw new Error("Unable to compare migration script 
 
 const fixtureTool = "packages/test-support/src/data/remote-fixtures.ts";
 const upgradeFixture = "packages/test-fixtures/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt";
-const upgradeTest = "apps/backend/test/db/database-path.test.ts";
+const upgradeTest = "apps/backend/test/integration/db/database-path.test.ts";
 run([process.execPath, fixtureTool, upgradeFixture, ...createFixtureNeeds(process.cwd())([upgradeTest]).external]);
 
 const baseDir = join(runnerTemp, "raceiq-base");

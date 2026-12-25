@@ -165,7 +165,9 @@ artifacts, and expected job results. It maps Turbo task IDs to jobs, not paths
 to jobs. Deleted inputs use the merge-base inventory. A move includes both
 the previous and current consumers, or falls back to full when either
 inventory is untrustworthy. Changes limited to unconsumed Markdown under
-`docs/` can select no build, desktop, browser, or visual jobs.
+`docs/` can select no build, desktop, browser, or visual jobs. A push to `main`
+runs everything except the desktop jobs, which run only when the push changes
+the desktop app or its build inputs.
 
 The visual comparison job combines only the selected responsive or Storybook
 artifacts and checks their PR and base commit. Neither selected means no
@@ -252,11 +254,11 @@ touch/user-agent emulation in Chromium; they are not physical-device tests.
 
 ### Release database upgrade regression
 
-`apps/backend/test/e2e/database-upgrade.test.ts` belongs to the existing recording
+`apps/backend/test/recording/database-upgrade.test.ts` belongs to the existing recording
 E2E collection. Run only this scenario with:
 
 ```sh
-bun test apps/backend/test/e2e/database-upgrade.test.ts
+bun test apps/backend/test/recording/database-upgrade.test.ts
 ```
 
 The test selects the highest locally available stable `vX.Y.Z` tag, installs
@@ -278,7 +280,7 @@ Owner runners allocate isolated test storage and ignore inherited production
 `DATA_DIR`. The same command works in POSIX shells and PowerShell:
 
 ```sh
-bun run test:e2e:recordings
+bun run test:recording
 ```
 
 CI runs this suite on every push to `main` (job `test (recordings)`), not on pull requests.
@@ -288,7 +290,7 @@ Owners run in parallel. Default concurrency is `min(4, cpus / 4)` locally and `2
 For one simulator, use its owner task without cache reuse:
 
 ```sh
-bun packages/tooling/test/run-turbo.ts test:e2e:recordings --filter=@raceiq/game-acc --force
+bun packages/tooling/test/run-turbo.ts test:recording --filter=@raceiq/game-acc --force
 ```
 
 Failures must report game, recording, selected lap segment, semantic or packet field, observed range, and required range.

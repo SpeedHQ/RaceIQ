@@ -14,7 +14,7 @@ Out: server loaders, assets, extractors, parsers, visual redesign.
 - `packages/lap-replay/ui/SpectateOverview.tsx` — draw `x - minX`; drop `sceneFlipX` branch.
 - `apps/client/src/components/comparison/CompareTrackMap.tsx`, `apps/client/src/components/analyse/track-map/static-drawing.ts`, `apps/client/src/components/CarWireframe.tsx`, `apps/client/src/components/home/DashboardInsights.tsx`, `apps/client/src/lib/canvas/draw-track.ts` — remove geometry flips.
 - `apps/client/src/components/live-track/draw-live-track.ts` — `isGameCoords` no longer keyed on `forza|f1-2025` literals; uses server-provided centerline for every game.
-- Tests: `packages/lap-replay/test/unit/spectate-track-geometry.test.ts`, `apps/client/test/static-track-drawing.test.ts`.
+- Tests: `packages/lap-replay/test/unit/spectate-track-geometry.test.ts`, `apps/client/test/unit/static-track-drawing.test.ts`.
 
 ## Dependencies
 

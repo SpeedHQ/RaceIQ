@@ -55,7 +55,9 @@ import { startDesktopUpdateChannel } from "@raceiq/backend-core/runtime/update/c
 import { chatGptAccounts, directChatGptPilot } from "./chatgpt-subscription-runtime";
 import { getChatGptPricing } from "@raceiq/assistant/ai/chatgpt-chat-pricing";
 import { startEventLoopMonitor } from "./event-loop-monitor";
+import { setMarkerLapRunner } from "@raceiq/backend-core/live-strategy/input-marker-tracker";
 import { setRacingLineBuildRunner } from "@raceiq/backend-core/racing-line/worker";
+import { loadMarkerLapOnPool } from "@raceiq/lap-replay/server/marker-lap-job";
 import { buildRacingLineOnPool } from "@raceiq/lap-replay/server/racing-line-job";
 
 import { subscribe as subscribePipelineEvents } from "@raceiq/event-pipeline";
@@ -94,6 +96,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   workerPool.onActivityChange("driver-profile", (active) => wsManager.setBackgroundProcessing("driver-profile-laps", active));
   installWorkerPool(workerPool);
   setRacingLineBuildRunner(buildRacingLineOnPool);
+  setMarkerLapRunner(loadMarkerLapOnPool);
   // E2E servers never attach to a real game (native sources are off too); polling
   // `tasklist` every second per server saturates CPU when many lanes run in parallel.
   if (process.env.RACEIQ_E2E !== "1") startGameProcessMonitor();
