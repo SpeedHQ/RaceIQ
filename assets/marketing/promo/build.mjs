@@ -16,9 +16,9 @@ const encode = (skip, clip, filter, seconds, crf, preset, out) => {
 };
 
 if (args.includes("clips")) {
-  const scenes3d = new Set(["dive", "fr1", "fr2", "fr3", "fr4", "sp", "fz", "po", "rl", "ca", "cb", "cc", "fk", "ft", "ff", "fh"]);
+  const scenes3d = new Set(["dive", "fr1", "fr2", "fr3", "fr4", "sp", "fz", "po", "rl", "ca", "cb", "cc", "gap", "fk", "ft", "ff", "fh"]);
   // Bright lines and tires bleed a little light into the dark around them.
-  const lit = "scale=2560:1440,eq=contrast=1.08:gamma=1.06,format=gbrp,split[base][light];[light]scale=640:360,curves=all='0/0 0.32/0 1/1',gblur=sigma=9,scale=2560:1440,format=gbrp[glow];[base][glow]blend=all_mode=screen:all_opacity=0.6,vignette=PI/6";
+  const lit = "scale=2560:1440,eq=contrast=1.1:gamma=1.22,format=gbrp,split[base][light];[light]scale=640:360,curves=all='0/0 0.5/0 1/1',gblur=sigma=9,scale=2560:1440,format=gbrp[glow];[base][glow]blend=all_mode=screen:all_opacity=0.6,vignette=PI/9";
   for (const shot of SHOTS) {
     const [id, clip, a, , skip, speed] = shot;
     if (only.length && !only.includes(id)) continue;
@@ -58,7 +58,7 @@ const css = `${artCss}
 #root{position:relative;width:1920px;height:1080px;overflow:hidden;background:#050607;color:#f2f6f8;font-family:"Geist",sans-serif}
 .layer{position:absolute;inset:0;overflow:hidden}.cam{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}.cam>video{position:absolute;left:0;top:0;width:1920px;height:1080px;object-fit:cover}
 .wid{position:absolute;overflow:hidden;border-radius:6px;opacity:0}#wradar{border-radius:50%;box-shadow:0 0 0 2px #273139}.see{height:100%;opacity:.68;filter:brightness(1.4)}.wid:not(#wradar){box-shadow:0 0 0 1px #273139}.full{height:100%}.wid video{width:100%;height:100%;display:block}
-.artwrap{background:#050607;z-index:2}.shade{position:absolute;inset:0;z-index:5;background:linear-gradient(to top,rgba(5,6,7,.94) 6%,rgba(5,6,7,.75) 20%,rgba(5,6,7,0) 42%)}.shade.top{background:linear-gradient(to bottom,rgba(5,6,7,.95) 8%,rgba(5,6,7,.8) 22%,rgba(5,6,7,0) 44%)}
+.artwrap{background:#050607;z-index:2}#Aart-gap{background:none}.shade{position:absolute;inset:0;z-index:5;background:linear-gradient(to top,rgba(5,6,7,.94) 6%,rgba(5,6,7,.75) 20%,rgba(5,6,7,0) 42%)}.shade.top{background:linear-gradient(to bottom,rgba(5,6,7,.95) 8%,rgba(5,6,7,.8) 22%,rgba(5,6,7,0) 44%)}
 .txt{position:absolute;z-index:12;left:96px;right:96px;overflow:hidden;padding:0 0 18px;font-weight:800;font-size:104px;line-height:1.05;letter-spacing:-5px;white-space:nowrap}.txt.b,.txt.c{bottom:62px}.txt.t{top:70px}.txt.mid{bottom:70px;font-size:190px;letter-spacing:-9px}.txt em{font-style:normal;color:#22d3ee}
 
 `;
@@ -97,7 +97,7 @@ ${shades}
 ${captions}
 <audio id="mix" src="assets/mix.mp3" data-start="0" data-duration="${END}" data-track-index="50" data-volume="1"></audio>
 </div>
-<script>${scenes.scripts[0]}${scenes.scripts[1]}</script>
+<script>const GAP_DATA=${readFileSync(`${HERE}/clips/gap.json`, "utf8")};${scenes.scripts[0]}${scenes.scripts[1]}</script>
 <script>const SIGX=(()=>{${signals.scripts[0]}
 return{buildSig,buildEnd}})();</script>
 <script>${timeline}</script></body></html>`);

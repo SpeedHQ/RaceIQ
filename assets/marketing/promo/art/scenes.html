@@ -23,21 +23,13 @@ html,body{margin:0;background:#050607}
 #art-trend svg{display:block;width:1920px;height:1080px}
 #art-trend text{font-family:"Geist",sans-serif;fill:#fff}
 #art-trend path{fill:none}
-#art-gap{position:absolute;inset:0;width:1920px;height:1080px;overflow:hidden;background:#050607}
+#art-gap{position:absolute;inset:0;width:1920px;height:1080px;overflow:hidden}
 #art-gap svg{display:block;width:1920px;height:1080px}
-#art-gap text{font-family:"Geist",sans-serif;fill:#f2f6f8}
-#art-gap path{fill:none}
-#art-gap .road{fill:#0e1417}
-#art-gap .edge{stroke:#f2f6f8;stroke-width:6;stroke-linecap:round}
-#art-gap .edge-glow{stroke:#aeb9c0;stroke-width:26;opacity:.12}
-#art-gap .kerb{stroke:#aeb9c0;stroke-width:16;opacity:.45}
-#art-gap .body{stroke-width:3;stroke-linejoin:round}
-#art-gap .glass{fill:#071014}
-#art-gap .detail{stroke:#071014;stroke-width:3;stroke-linecap:round}
-#art-gap .dim{stroke:#f2f6f8;stroke-width:9;stroke-linecap:round;stroke-linejoin:round}
-#art-gap .dim-glow{stroke:#f2f6f8;stroke-width:28;stroke-linecap:round;stroke-linejoin:round}
-#art-gap .metres{font-size:230px;font-weight:700;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
-#art-gap .secs{font-size:112px;font-weight:600;letter-spacing:-.04em;font-variant-numeric:tabular-nums;fill:#aeb9c0}
+#art-gap path{fill:none;stroke:#f2f6f8;stroke-linecap:round;stroke-linejoin:round}
+#art-gap .tape{stroke-width:8}
+#art-gap .tape-glow{stroke-width:30}
+#art-gap .tick{stroke-width:4;opacity:.8}
+#art-gap .metres{font-family:"Geist",sans-serif;fill:#f2f6f8;font-size:150px;font-weight:800;letter-spacing:-.05em;font-variant-numeric:tabular-nums;text-anchor:middle;paint-order:stroke;stroke:#050607;stroke-width:22px;stroke-linejoin:round}
 #art-change{position:absolute;inset:0;width:1920px;height:1080px;overflow:hidden;background:#050607}
 #art-change svg{display:block;width:1920px;height:1080px}
 #art-change text{font-family:"Geist",sans-serif;fill:#f2f6f8}
@@ -359,44 +351,17 @@ function buildTrend(tl,t0){
 }
 
 function buildGap(tl,t0){
-  const {el,set,p,mix,line}=ART,D=3.06,B=.51,GAP=17,K=37,HALF=5.7,svg=document.querySelector("#art-gap svg");
-  // Track units are metres. The outline is sampled every ~25 m, so it is smoothed before the close-up.
-  const STEP=1,raw=ART.resample([...ART_DATA.track,ART_DATA.track[0]],3868).slice(0,3867),m=raw.length;
-  let c=raw;for(let r=0;r<3;r++){const w=13;c=c.map((_,i)=>{let x=0,y=0;for(let k=-w;k<=w;k++){const q=c[(i+k+m)%m];x+=q[0];y+=q[1]}return[x/(2*w+1),y/(2*w+1)]})}
-  const near=(x,y)=>c.reduce((b,q,i)=>{const d=(q[0]-x)**2+(q[1]-y)**2;return d<b[0]?[d,i]:b},[Infinity,0])[1];
-  const mid=near(-281,-185),turn=i=>{const a=c[(i-1+m)%m],b=c[(i+1)%m];return Math.atan2(a[1]-b[1],a[0]-b[0])},rot=-turn(mid),cs=Math.cos(rot),sn=Math.sin(rot),o=c[mid];
-  const flat=[];for(let s=-70;s<=70;s+=STEP){const q=c[(mid-s+m)%m],x=(q[0]-o[0])*K,y=(q[1]-o[1])*K;flat.push([960+x*cs-y*sn,262+x*sn+y*cs])}
-  const spot=(s,lat=0)=>{const f=ART.clamp((s+70)/140)*(flat.length-1),i=Math.min(flat.length-2,Math.max(1,Math.floor(f))),u=f-i,a=flat[i-1],b=flat[i],e=flat[i+1],g=flat[Math.min(flat.length-1,i+2)];
-    const tx=mix(e[0]-a[0],g[0]-b[0],u),ty=mix(e[1]-a[1],g[1]-b[1],u),l=Math.hypot(tx,ty);return{x:mix(b[0],e[0],u)-ty/l*lat*K,y:mix(b[1],e[1],u)+tx/l*lat*K,a:Math.atan2(ty,tx)*180/Math.PI}};
-  const run=(a,b,lat,n=80)=>Array.from({length:n+1},(_,i)=>{const q=spot(mix(a,b,i/n),typeof lat==="function"?lat(mix(a,b,i/n)):lat);return[q.x,q.y]});
-  const defs=el("defs",{},svg),fade=el("linearGradient",{id:"gap-fade",x1:0,y1:0,x2:0,y2:1},defs);
-  [[0,0],[1,1]].forEach(([offset,a])=>el("stop",{offset,"stop-color":"#050607","stop-opacity":a},fade));
-  const world=el("g",{},svg);
-  el("path",{class:"road",d:line([...run(-60,60,-HALF),...run(60,-60,HALF)])+"Z"},world);
-  for(const lat of [-HALF,HALF]){const d=line(run(-60,60,lat));el("path",{class:"edge-glow",d},world);el("path",{class:"edge",d},world)}
-  for(let s=-11;s<11;s+=2)el("path",{class:"kerb",d:line(run(s,s+1,HALF+.42,4))},world);
-  const wakes=[ART.cyan,"#f97316"].map(stroke=>[[1.25,.1],[.8,.16],[.35,.45]].map(([w,opacity])=>({w,e:el("path",{style:`fill:${stroke}`,opacity},world)})));
-  const dimGlow=el("path",{class:"dim-glow"},world),dim=el("path",{class:"dim"},world);
-  const car=color=>{const g=el("g",{},world),b=el("g",{},g);
-    for(const [x,y] of [[-150,-46],[-150,34],[-66,-46],[-66,34]])el("rect",{x,y,width:38,height:12,rx:4,fill:"#aeb9c0"},b);
-    el("path",{class:"body",style:`fill:${color}`,stroke:color,d:"M-6 0C-6 -22 -14 -34 -34 -38L-64 -41L-104 -36L-140 -42L-176 -40Q-184 -38 -184 -28V28Q-184 38 -176 40L-140 42L-104 36L-64 41L-34 38C-14 34 -6 22 -6 0Z"},b);
-    el("path",{class:"glass",d:"M-68 -27Q-58 0 -68 27L-88 22Q-82 0 -88 -22Z"},b);
-    el("path",{class:"glass",d:"M-134 -22Q-130 0 -134 22L-152 27Q-146 0 -152 -27Z"},b);
-    el("path",{class:"detail",d:"M-92 -29L-130 -29M-92 29L-130 29M-24 -20L-58 -15M-24 20L-58 15"},b);
-    el("rect",{x:-196,y:-43,width:15,height:86,rx:4,fill:color,stroke:"#071014","stroke-width":3},b);return g};
-  const slow=car(ART.cyan),fast=car("#f97316");
-  el("rect",{x:-40,y:700,width:2000,height:122,fill:"url(#gap-fade)"},svg);el("rect",{x:-40,y:820,width:2000,height:300,fill:"#050607"},svg);
-  const metres=el("text",{class:"metres",x:1040,y:790,"text-anchor":"end"},svg),secs=el("text",{class:"secs",x:1116,y:790},svg);
-  ART.drive(tl,t0,D,t=>{
-    const g=GAP*p(t,0,B*4,"power1.inOut"),so=-15.5+2.9*t,sc=so+g,held=p(t,B*4,B*4+.12),pulse=.5+.5*Math.cos((t-B*4)*Math.PI*2/B);
-    const place=(e,s,lat)=>{const q=spot(s,lat),h=spot(s-2.5,lat);set(e,{transform:`translate(${q.x.toFixed(3)} ${q.y.toFixed(3)}) rotate(${h.a.toFixed(3)})`})};
-    place(slow,so,-3);place(fast,sc,3);
-    [[so,-3],[sc,3]].forEach(([s,lat],i)=>wakes[i].forEach(({w,e})=>{const a=s-17,b=s-3,u=v=>w*(v-a)/(b-a);set(e,{d:line([...run(a,b,v=>lat-u(v),30),...run(b,a,v=>lat+u(v),30)])+"Z"})}));
-    const a=run(so,Math.max(so+.02,sc),0,48),tick=(s,x)=>line([-x,x].map(lat=>{const q=spot(s,lat);return[q.x,q.y]})),d=line(a)+tick(so,1.5)+tick(sc,1.5);
-    set(dim,{d});set(dimGlow,{d,opacity:.14+.2*held*pulse});
-    const n=Math.round(g);metres.textContent=`${n} m`;secs.textContent=`${(.4*g/GAP).toFixed(1)} s`;
-    const z=mix(1,1.035,t/D);set(world,{transform:`translate(${960-960*z} ${300-300*z}) scale(${z})`});
-  },svg);
+  // Tape marks were projected by the replay's own camera while filming, one entry per clip frame.
+  const {el,set,p,line}=ART,D=2.55,svg=document.querySelector("#art-gap svg"),clip=typeof GAP_DATA==="undefined"?null:GAP_DATA;if(!clip)return;
+  const glow=el("path",{class:"tape-glow"},svg),tape=el("path",{class:"tape"},svg),ticks=el("path",{class:"tick"},svg),ends=el("path",{class:"tape"},svg),metres=el("text",{class:"metres"},svg);
+  const draw=t=>{
+    const at=Math.max(0,Math.min(clip.length-1,t*30)),i=Math.floor(at),f=at-i,a=clip[i],b=clip[Math.min(i+1,clip.length-1)],n=a.marks.length,last=b.marks.length-1;
+    const q=a.marks.map((m,k)=>{const o=b.marks[k===n-1?last:k];return m.map((v,j)=>(v+(o[j]-v)*f)*(j%2?1080:1920))}),d=a.d+(b.d-a.d)*f,on=p(t,.3,.6);
+    const inner=line(q.map(m=>[m[0],m[1]])),bar=m=>`M${m[0].toFixed(1)} ${m[1].toFixed(1)}L${m[2].toFixed(1)} ${m[3].toFixed(1)}`;
+    [glow,tape].forEach(e=>set(e,{d:inner,opacity:e===glow?.22*on:on}));set(ticks,{d:q.slice(1,-1).map(bar).join(""),opacity:on});set(ends,{d:bar(q[0])+bar(q[n-1]),opacity:on});
+    const x=(q[0][2]+q[n-1][2])/2,y=(q[0][3]+q[n-1][3])/2;set(metres,{x:x.toFixed(1),y:(y+150).toFixed(1),opacity:on});metres.textContent=Math.round(d)+" m";
+  };
+  let now=0;const clock={get t(){return now},set t(v){now=v;draw(v)}};draw(0);tl.fromTo(clock,{t:0},{t:D,duration:D,ease:"none",immediateRender:false},t0);
 }
 
 function buildChange(tl,t0){

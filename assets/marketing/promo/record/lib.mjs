@@ -46,7 +46,7 @@ const camApply = `;globalThis.__camApply = (rt, side) => {
     const [a, b] = [0, 1].map(i => { const q = rt.groups[i].position; return [q.x, q.y - rt.carLift(i), q.z]; }), d = Math.hypot(a[0] - b[0], a[2] - b[2]), dir = [(a[0] - b[0]) / d, (a[2] - b[2]) / d];
     const near = Math.sign((pos[0] - b[0]) * -dir[1] + (pos[2] - b[2]) * dir[0]), v = rt.camera.position.clone();
     const at = (m, off) => { v.set(b[0] + dir[0] * m - dir[1] * near * off, b[1] + (a[1] - b[1]) * m / d + 0.03, b[2] + dir[1] * m + dir[0] * near * off).project(rt.camera); return [(v.x + 1) / 2, (1 - v.y) / 2]; };
-    self.__tape = { d, marks: [...Array(Math.floor(d) + 1).keys(), d].map(m => [...at(m, 1.35), ...at(m, m === 0 || m === d ? 2.6 : m % 5 ? 1.75 : 2.15)]) };
+    self.__tape = { d, marks: [...Array(Math.floor(d) + 1).keys(), d].map(m => [...at(m, 1.75), ...at(m, m === 0 || m === d ? 3.1 : m % 5 ? 2.15 : 2.55)]) };
   }
 };\n`;
 export const camPatch = text => {
