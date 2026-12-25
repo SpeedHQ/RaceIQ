@@ -9,6 +9,7 @@
     "effect": "4.2.1"
   },
   "exports": {
+    "./session/stored-file": "./src/session/stored-file.ts",
     "./acc/broadcast-capture": "./src/acc/broadcast-capture.ts",
     "./acc/broadcast-protocol": "./src/acc/broadcast-protocol.ts",
     "./acc/broadcast-state": "./src/acc/broadcast-state.ts",

@@ -1,4 +1,5 @@
 import { rm, stat } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { eq, inArray } from "drizzle-orm";
 import type { Manifest } from "@raceiq/capture-splitting";
 import { prepareCaptureBundle } from "@raceiq/capture-splitting/prepare-bundle";
@@ -8,6 +9,7 @@ import { readDb } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
 import { getSessionCaptureSourceRevision } from "../db/session-queries";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
+import { gzipCaptureFileInPlace } from "./gzip-swap";
 import { iterateSessionCaptureRecordsFromSource, loadCaptureManifest, type SessionCaptureSource } from "./source-loader";
 
 export type DownsampleCaptureBundle = {
@@ -74,6 +76,9 @@ export async function prepareDownsampleCaptureBundles(
         bootstrapVersion: PARSER_BOOTSTRAP_VERSION,
       });
       created.push(directory);
+      for (const chunk of bundle.manifest.chunks) {
+        await gzipCaptureFileInPlace(join(dirname(bundle.manifestPath), chunk.path), chunk.byteLength);
+      }
       bundles.push({
         sessionId: row.id, expectedManifestFile: row.captureManifestFile,
         expectedArchiveFile: row.captureArchiveFile, expectedLayoutVersion: row.captureLayoutVersion,

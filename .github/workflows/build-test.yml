@@ -216,9 +216,6 @@ jobs:
       - mars-retry-3
     env:
       BUN_TEST_WORKERS: "1"
-      # Only the integration matrix has legs.
-      RACEIQ_TEST_LEG: ${{ matrix.leg && format('{0}/3', matrix.leg) || '' }}
-      RACEIQ_TEST_REPORT_DIR: test-reports
       TURBO_SCM_BASE: ${{ github.event_name == 'push' && (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || 'origin/main') || fromJSON(needs.plan.outputs.verification).base }}
       TURBO_SCM_HEAD: ${{ fromJSON(needs.plan.outputs.verification).head }}
     steps:
@@ -315,6 +312,9 @@ jobs:
       - mars-retry-3
     env: &suite-env
       BUN_TEST_WORKERS: "1"
+      # Only the integration matrix has legs.
+      RACEIQ_TEST_LEG: ${{ matrix.leg && format('{0}/3', matrix.leg) || '' }}
+      RACEIQ_TEST_REPORT_DIR: test-reports
       TURBO_SCM_BASE: ${{ github.event_name == 'push' && (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || 'origin/main') || fromJSON(needs.plan.outputs.verification).base }}
       TURBO_SCM_HEAD: ${{ fromJSON(needs.plan.outputs.verification).head }}
     steps: &suite-steps

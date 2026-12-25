@@ -579,8 +579,9 @@ async function recoverPendingOpponentRemovalCleanupDetailed(onlyManifestPath?: s
         cleanupUpdate = { sourceRevision: manifest.sourceRevision, original: pending, remaining };
       }
       if (reclaimedBytes > 0) {
-        reclaimedNativeBytes = manifest.opponentCompanion ? reclaimedBytes
-          : Math.max(0, reclaimedBytes - manifest.chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0));
+        const storedChunkBytes = manifest.opponentCompanion ? [] : await Promise.all(manifest.chunks.map((chunk) =>
+          stat(resolve(directory, chunk.path)).then((info) => info.size).catch(() => 0)));
+        reclaimedNativeBytes = Math.max(0, reclaimedBytes - storedChunkBytes.reduce((sum, bytes) => sum + bytes, 0));
       }
     });
     for (const sourcePath of indexSources) {
