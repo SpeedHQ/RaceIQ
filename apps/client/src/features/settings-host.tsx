@@ -34,12 +34,17 @@ import { previewRecordingDirectories } from "@/lib/recording-storage-paths";
 import { applyLocale } from "@/lib/locale";
 import { getSteeringLock, getWheelStyle, STEER_LOCK_KEY, WHEEL_STYLE_KEY, getSoundEnabled, setSoundEnabled, getSoundVolume, setSoundVolume, getCountdownVolume, setCountdownVolume, SOUND_PRESETS, getSoundType, setSoundType, getSoundUrl, setSoundUrl } from "@/lib/settings-storage";
 import { playBlip, preloadSound, previewCountdownTone, removeCachedSound } from "@/lib/sound";
-import { playProximityBeep } from "@raceiq/live-engineer/ui";
 import { telemetryStore, useTelemetryStore } from "@/stores/telemetry";
 import { uiStore } from "@/stores/ui";
 import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
 import { LiveEngineerPackageStep, LiveEngineerSection, LiveEngineerVoiceUpdateCard, useLiveEngineerVoicePackOnboarding } from "@raceiq/live-engineer/ui";
+
+function previewProximityBeep(volume: number) {
+  void client.api["live-engineer"]["beep-preview"].$post({ json: { volume } })
+    .then((response) => { if (!response.ok) console.warn(`[Settings] Beep preview failed: ${response.status}`); })
+    .catch((error: unknown) => console.warn("[Settings] Beep preview failed", error));
+}
 
 const settingsHost: SettingsHost = {
   m, getLocale, client,
@@ -60,7 +65,7 @@ const settingsHost: SettingsHost = {
   getSteeringLock, getWheelStyle, STEER_LOCK_KEY, WHEEL_STYLE_KEY,
   getSoundEnabled, setSoundEnabled, getSoundVolume, setSoundVolume, getCountdownVolume, setCountdownVolume, SOUND_PRESETS, getSoundType, setSoundType, getSoundUrl, setSoundUrl,
   playBlip, preloadSound, removeCachedSound, previewCountdownTone,
-  previewProximityBeep: (volume) => playProximityBeep(0, volume),
+  previewProximityBeep,
 };
 
 export function SettingsHostProvider({ children }: { children: ReactNode }) {

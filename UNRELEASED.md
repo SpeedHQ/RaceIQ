@@ -29,16 +29,20 @@
 - Overlays and live pages no longer freeze while RaceIQ is busy with other work.
 - Assetto Corsa Competizione recordings no longer lose all opponent data when an update arrives while a frame is still being processed.
 - Live laps, fuel use and tire wear no longer lose data when the game sends fewer than 30 packets per second or RaceIQ is briefly busy.
+- Choosing a Race Engineer voice now always plays a line in that voice, even while the Race Engineer is turned off.
+- AI voice chat in the desktop app now pauses for spotter and Race Engineer callouts, as it already did in the browser.
 - Race Engineer in iRacing now calls the final lap when you start it, uses your class position, reads a slow-down penalty correctly instead of as a black flag, and stays quiet about engine warnings in the pits.
 - Race Engineer in iRacing now tells you when the cars ahead and behind are closing or pulling away, and how their pace compares with yours.
 - iRacing laps now use the fuel limit set by the session, and AI analysis reports your real incident count.
 
 ### Internal
 
+- The backend now mixes all Race Engineer radio audio and streams it to the browser or the desktop app, which replaces the desktop app's hidden radio window.
 - The Game overlay page now shows outside RaceIQ Desktop, with a notice to install it and a link to the release page; inside RaceIQ Desktop it tells you to run your game in borderless or windowed mode. It stays behind the `gameOverlays` flag.
 - Storybook checks pass again: the Sessions stories now have an offline track outline.
 - Lap analysis and 3D scene decoding now share one pool of up to four background workers instead of separate pools; `bun run bench:worker-pool` measures it.
 - Run the live telemetry and recording path of every game on its own worker, with `RACEIQ_LIVE_WORKER=0` as a fallback (#679).
+- Running tests or a typecheck beside `bun run dev` no longer stalls the app's requests or reloads the page.
 - `bun run dev:tauri` now uses the worktree's `data/` directory instead of the installed app's, so worktrees no longer break each other's database.
 - The 342 client unit tests now run in CI; nine that had gone out of date are fixed.
 - A test's folder now decides its suite: `test/unit`, `test/integration` or `test/recording`. The `*-files.txt` lists and the `tooling` suite are gone, and `test:e2e:recordings` is now `test:recording`.
