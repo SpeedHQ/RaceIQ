@@ -2,7 +2,7 @@
 import { createServer } from "node:http"; import { setTimeout as delay } from "node:timers/promises";
 const R = [
  [/lose the most time/i, "**T9 (Sheene Curve)** cost you **0.427 s** to lap 3, more than any other corner.\n\n- Lap 3: 150 km/h at the apex, 84% throttle\n- This lap: 134 km/h at the apex, 48% throttle"],
- [/time back/i, "Brake a touch earlier into T9, then get back to throttle sooner. You were sixteen kilometres an hour slower at the apex."],
+ [/time back/i, "Brake a touch earlier into T6, then get back to throttle sooner. You were fifteen kilometres an hour slower at the apex."],
  [/losing.*lap 3|lap 3.*losing|where am i/i, "Mostly in Sheene Curve. You lost four tenths there. Lap 3 carried a hundred and fifty through the corner, you had a hundred and thirty four. Brake a touch earlier, then get back on the throttle sooner."],
  [/slower|sheene|why/i, "**T9 (Sheene Curve)** cost you **0.427 s**, more than any other corner.\n\n- **Lap 3:** 150 km/h at the apex, 84% throttle\n- **Lap 4:** 134 km/h at the apex, 48% throttle\n\n**Fix:** brake a touch earlier into T9, then get back to throttle sooner."],
 ];
