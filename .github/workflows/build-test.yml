@@ -69,8 +69,7 @@ jobs:
       - mars-ubuntu-2vcpu-4gmem
       - mars-retry-3
     outputs:
-      # Browser runners can be x64 or ARM; each downloads the server built for it.
-      linux: linux-x64,linux-arm64
+      linux: ${{ steps.platform.outputs.platform }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -87,7 +86,7 @@ jobs:
         with:
           save: true
       - name: Install dependencies
-        run: bun install --frozen-lockfile --os=linux --libc=glibc --cpu='*'
+        run: bun install --frozen-lockfile
 
       - name: Restore Turbo task cache
         id: turbo-cache
@@ -107,29 +106,13 @@ jobs:
         id: platform
         shell: bash
         run: |
-          if [ "$RUNNER_ARCH" = X64 ]; then own=x64 other=arm64; else own=arm64 other=x64; fi
-          echo "own=$own" >> "$GITHUB_OUTPUT"
-          echo "other=$other" >> "$GITHUB_OUTPUT"
+          platform=$(printf '%s-%s' "$RUNNER_OS" "$RUNNER_ARCH" | tr '[:upper:]' '[:lower:]')
+          echo "platform=$platform" >> "$GITHUB_OUTPUT"
 
       - name: Upload compiled dist artifact
         uses: actions/upload-artifact@v7
         with:
-          name: raceiq-dist-linux-${{ steps.platform.outputs.own }}
-          path: dist
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 1
-          overwrite: true
-
-      - name: Build RaceIQ for the other architecture
-        env:
-          RACEIQ_BUILD_ARCH: ${{ steps.platform.outputs.other }}
-        run: bun packages/tooling-build/src/build/build.ts
-
-      - name: Upload dist artifact for the other architecture
-        uses: actions/upload-artifact@v7
-        with:
-          name: raceiq-dist-linux-${{ steps.platform.outputs.other }}
+          name: raceiq-dist-${{ steps.platform.outputs.platform }}
           path: dist
           include-hidden-files: true
           if-no-files-found: error
@@ -524,6 +507,7 @@ jobs:
     uses: ./.github/workflows/playwright.yml
     with:
       projects: --project=smoke
+      share-dist: true
       server-set: smoke
       artifact-name: playwright-smoke
       diagnostic-artifact-name: server-diagnostics-smoke
@@ -533,8 +517,8 @@ jobs:
 
   # Waits for smoke, so smoke never queues behind these long jobs and a broken app stops them early.
   # A failed seed does not stop this job: rows that need no seed still run, and CI result names the seed.
-  # Each E2E row downloads the dist built for its own runner OS and architecture. A row on a
-  # platform the build job did not cover builds locally.
+  # Each E2E row downloads the dist built for its own runner OS and architecture. The build job covers one
+  # platform, and smoke shares its own build when it ran on another. A row on any other platform builds locally.
   playwright-e2e:
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.test.result == 'success' && needs.test-fast.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.smoke.result == 'success' || needs.smoke.result == 'skipped') && fromJSON(needs.plan.outputs.verification).expected['playwright-e2e'] }}
     needs: [plan, build, test, test-fast, seed-database, smoke]
@@ -543,7 +527,7 @@ jobs:
       target-ref: ${{ fromJSON(needs.plan.outputs.verification).head }}
       paraglide-artifact: ${{ fromJSON(needs.plan.outputs.verification).artifacts.paraglide }}
       dist-artifact-prefix: ${{ needs.build.result == 'success' && 'raceiq-dist' || '' }}
-      dist-platforms: ${{ needs.build.result == 'success' && needs.build.outputs.linux || '' }}
+      dist-platforms: ${{ needs.build.result == 'success' && format('{0},{1}', needs.build.outputs.linux, needs.smoke.outputs.dist-platform) || '' }}
       seed-ready: ${{ needs.seed-database.result == 'success' }}
       verification-plan: ${{ toJSON(fromJSON(needs.plan.outputs.verification).browser) }}
 

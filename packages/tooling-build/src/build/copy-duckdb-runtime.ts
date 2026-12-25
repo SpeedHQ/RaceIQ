@@ -1,10 +1,8 @@
 import { cpSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { targetArch } from "./target-arch";
 
 function platformPackageName(): string {
-  const { platform } = process;
-  const arch = targetArch();
+  const { platform, arch } = process;
   if (platform === "win32") {
     return `node-bindings-win32-${arch === "arm64" ? "arm64" : "x64"}`;
   }

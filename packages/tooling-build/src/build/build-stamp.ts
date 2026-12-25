@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { targetArch } from "./target-arch";
 
 // Content stamp for dist/. A build is skipped only when the stamp written by the last successful build
 // equals the key of the current inputs exactly and every output is still in place.
@@ -74,7 +73,7 @@ function compiledSourceFiles(root: string): string[] {
   return (JSON.parse(result.stdout.toString()) as { files: string[] }).files;
 }
 
-/** Content key of everything that determines dist/ for this target, including uncommitted edits. */
+/** Content key of everything that determines dist/ for this host, including uncommitted edits. */
 export function buildInputKey(root: string): string {
   const files = new Set([
     ...compiledSourceFiles(root),
@@ -87,7 +86,7 @@ export function buildInputKey(root: string): string {
     "package.json",
   ]);
   const hash = createHash("sha256");
-  hash.update(`${STAMP_VERSION}\0platform=${process.platform}\0arch=${targetArch()}\0bun=${Bun.version}\0`);
+  hash.update(`${STAMP_VERSION}\0platform=${process.platform}\0arch=${process.arch}\0bun=${Bun.version}\0`);
   for (const name of KEYED_ENVIRONMENT) hash.update(`${name}=${process.env[name] ?? "<unset>"}\0`);
   for (const file of [...files].sort()) {
     hash.update(`\0file:${file}\0`);

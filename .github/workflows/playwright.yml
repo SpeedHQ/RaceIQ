@@ -38,6 +38,11 @@ on:
         required: false
         type: string
         default: ""
+      share-dist:
+        description: "Upload a locally built dist as <prefix>-<os>-<arch> for later jobs"
+        required: false
+        type: boolean
+        default: false
       dist-platforms:
         description: "Comma-separated <os>-<arch> platforms that have a prebuilt dist artifact"
         required: false
@@ -71,9 +76,16 @@ on:
         type: boolean
         default: true
 
+    outputs:
+      dist-platform:
+        description: "Platform of the dist this job built and uploaded; empty when it built none"
+        value: ${{ jobs.playwright.outputs.dist-platform }}
+
 jobs:
   playwright:
     if: inputs.seed-ready
+    outputs:
+      dist-platform: ${{ steps.shared-dist.outcome == 'success' && steps.dist.outputs.platform || '' }}
     timeout-minutes: 30
     runs-on: ${{ fromJSON(inputs.runs-on) }}
     steps:
@@ -105,6 +117,7 @@ jobs:
           PLATFORMS: ${{ inputs.dist-platforms }}
         run: |
           platform=$(printf '%s-%s' "$RUNNER_OS" "$RUNNER_ARCH" | tr '[:upper:]' '[:lower:]')
+          echo "platform=$platform" >> "$GITHUB_OUTPUT"
           case ",$PLATFORMS," in
             *",$platform,"*) echo "artifact=$PREFIX-$platform" >> "$GITHUB_OUTPUT" ;;
             *) echo "::notice::No prebuilt dist for $platform; building the compiled server locally" ;;
@@ -135,6 +148,17 @@ jobs:
       - name: Build local compiled server
         if: inputs.server-mode == 'compiled' && steps.dist.outputs.artifact == ''
         run: bunx turbo run build --concurrency=1
+      - name: Share compiled dist artifact
+        id: shared-dist
+        if: inputs.share-dist && inputs.server-mode == 'compiled' && steps.dist.outputs.artifact == ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.dist-artifact-prefix }}-${{ steps.dist.outputs.platform }}
+          path: dist
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
 
       - name: Resolve Playwright browser cache
         id: playwright-cache

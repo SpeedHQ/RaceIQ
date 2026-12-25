@@ -1,14 +1,12 @@
 import { cpSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { targetArch } from "./target-arch";
 
 /**
  * Name of the `@libsql/<target>` package holding the native addon for the
- * build target. Mirrors the target selection in `libsql/index.js`.
+ * host. Mirrors the target selection in `libsql/index.js`.
  */
 export function libsqlTarget(): string {
-  const { platform } = process;
-  const arch = targetArch();
+  const { platform, arch } = process;
   if (platform === "win32") {
     return arch === "arm64" ? "win32-arm64-msvc" : "win32-x64-msvc";
   }

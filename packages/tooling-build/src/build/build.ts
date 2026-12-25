@@ -2,7 +2,6 @@ import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { copyLibsqlAddon, libsqlTarget } from "./copy-libsql-addon";
 import { buildInputKey, missingOutputs, readStamp, writeStamp } from "./build-stamp";
-import { targetArch } from "./target-arch";
 
 const root = process.cwd();
 const distDir = join(root, "dist");
@@ -53,8 +52,6 @@ async function main() {
     "--external",
     "@duckdb/node-bindings-*",
   ];
-
-  if (targetArch() !== process.arch) compileArgs.push(`--target=bun-${process.platform}-${targetArch()}`);
 
   if (process.env.RACEIQ_DOCKER_BUILD === "1") {
     compileArgs.push("--define", 'process.env.RACEIQ_DISABLE_IN_APP_UPDATE="1"', "--define", 'process.env.RACEIQ_DOCKER_BUILD="1"');
