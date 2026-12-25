@@ -1063,6 +1063,8 @@ bun run test:integration
 
 **Rollback.** Set the matrix back to one leg.
 
+**Correction.** Until 2026-12-25 the workflow set `RACEIQ_TEST_LEG` and `RACEIQ_TEST_REPORT_DIR` on the static check job instead of the suite jobs. Every leg ran the whole integration suite, and no run stored test times. In the first green `main` run ([51818353368](https://github.com/SpeedHQ/RaceIQ/actions/runs/51818353368)) the legs took 11.0, 13.5 and 13.4 minutes. The variables are now on the suite jobs, and a test checks that every leg gets its part. In the first run with it ([51827068805](https://github.com/SpeedHQ/RaceIQ/actions/runs/51827068805)) the legs took 5.5, 5.1 and 3.7 minutes and together ran 2,292 tests: the 2,291 from before and the new check. All 335 files now have a measured time from that run. Criteria `2.7-a` to `2.7-c` count from that change.
+
 **Move on when** all three criteria hold.
 
 ## 2.8 Cut fixed setup time
