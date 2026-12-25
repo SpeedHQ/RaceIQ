@@ -50,6 +50,13 @@ const camApply = `;globalThis.__camApply = (rt, side) => {
   rt.__camSaved = [rt.camera.position.clone(), rt.camera.fov];
   rt.camera.position.set(...pos); const far = Math.hypot(...pos.map((v, j) => v - aim[j])), lens = k => k.hold ? Math.max(3, Math.min(75, 2 * Math.atan(k.hold / 2 / far) * 180 / Math.PI)) : k.fov ?? 45; rt.camera.fov = curve(K.map(lens)); rt.camera.updateProjectionMatrix(); rt.camera.up.copy((K[0].fp === "b") ? up : up.clone().set(0, 1, 0)); rt.camera.lookAt(...aim); rt.camera.up.set(0, 1, 0); rt.camera.rotateZ(curve(K.map(k => k.roll ?? 0)) * Math.PI / 180);
   rt.camera.updateMatrixWorld(); rt.dirty = true;
+  if (K.some(k => k.scenery !== undefined)) {
+    // Building outlines are the fainter of the two line materials; track and kerb edges stay.
+    const left = curve(K.map(k => k.scenery ?? 1));
+    rt.evoSceneRoot.traverse(o => { const m = o.material; if (!m || Array.isArray(m)) return;
+      if (!m.isLineBasicMaterial) { o.visible = left > 0.01; return; }
+      m.userData.full ??= m.opacity; if (m.userData.full < 0.7) { m.opacity = m.userData.full * left; o.visible = left > 0.01; } });
+  }
   self.__tape = null;
   if (C.tape && rt.groups[1].visible) {
     const cars = [0, 1].map(i => { const q = rt.groups[i].position; return { x: q.x, y: q.y - rt.carLift(i), z: q.z }; }), v = rt.camera.position.clone();
