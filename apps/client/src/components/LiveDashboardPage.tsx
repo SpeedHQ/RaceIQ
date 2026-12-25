@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { gameStore } from "@raceiq/client-platform/stores/game";
 import { tryGetGame } from "@raceiq/shared/games/registry"
+import { LivePracticeReferences } from "./LivePracticeReferences";
 import { NoDataView } from "./NoDataView";
 import { liveDashboardForGame } from "@raceiq/client-platform/routes/game-routes";
 import { ForzaLiveDashboard } from "./ForzaLiveDashboard";
@@ -42,6 +43,16 @@ function SavedStrategyHistory({ preferredGameId, currentSessionId }: { preferred
   </div>;
 }
 
+function ActiveLiveDashboard({ gameId, mode }: { gameId: GameId; mode: DashboardMode }) {
+  switch (liveDashboardForGame(gameId)) {
+    case "forza": return <ForzaLiveDashboard mode={mode} />;
+    case "f1": return <F1LiveDashboard />;
+    case "acc": return <AccLiveDashboard gameId={gameId} />;
+    case "iracing": return <IRacingLiveDashboard />;
+    case "lmu": return <LMULiveDashboard />;
+  }
+}
+
 export function LiveDashboardPage({ mode }: { mode: DashboardMode }) {
   const liveSpotterEngineer = useFeatureFlag("liveSpotterEngineer");
   const detectedId = useTelemetryStore((s) => s.serverStatus?.detectedGame?.id);
@@ -56,16 +67,13 @@ export function LiveDashboardPage({ mode }: { mode: DashboardMode }) {
     setGameId(game?.id ?? null);
     return () => setGameId(null);
   }, [game?.id, setGameId]);
-  const dashboard = !game || (game.id !== "iracing" && (!view || view.simulator !== game.id)) ? (mode === "pitcrew"
+  const activeDashboard = game && (game.id === "iracing" || view?.simulator === game.id);
+  const dashboard = activeDashboard ? <ActiveLiveDashboard gameId={game.id} mode={mode} /> : mode === "pitcrew"
     ? <div className="h-full min-h-0 overflow-y-auto"><SavedStrategyHistory preferredGameId={game?.id ?? null} currentSessionId={currentSessionId} /><NoDataView /></div>
-    : <NoDataView />) : (() => {
-    switch (liveDashboardForGame(game.id)) {
-      case "forza": return <ForzaLiveDashboard mode={mode} />;
-      case "f1": return <F1LiveDashboard />;
-      case "acc": return <AccLiveDashboard gameId={game.id} />;
-      case "iracing": return <IRacingLiveDashboard />;
-      case "lmu": return <LMULiveDashboard />;
-    }
-  })();
-  return <div className="relative h-full">{liveSpotterEngineer && <RadioDock />}{dashboard}</div>;
+    : <NoDataView />;
+  return <div className="relative flex h-full min-h-0 flex-col">
+    {liveSpotterEngineer && <RadioDock />}
+    {game && view?.simulator === game.id && <LivePracticeReferences gameId={game.id} />}
+    <div className="relative min-h-0 flex-1">{dashboard}</div>
+  </div>;
 }

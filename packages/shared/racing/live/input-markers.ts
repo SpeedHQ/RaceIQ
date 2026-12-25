@@ -1,6 +1,7 @@
 import { isSemanticMappedForGame } from "../../telemetry/catalog/query";
 
-export const INPUT_MARKER_REFERENCES = ["last", "session-best", "all-time-best", "racing-line"] as const;
+export const DEFAULT_MARKER_REFERENCES = ["last", "session-best", "all-time-best", "racing-line"] as const;
+export const INPUT_MARKER_REFERENCES = [...DEFAULT_MARKER_REFERENCES, "next-step", "fastest-local", "pinned"] as const;
 
 /** A marker widget needs one mapped id from every group: the pedal channel and a lap-position channel. */
 export const BRAKE_MARKER_SEMANTICS = [["inputs.brake"], ["timing.distance-traveled"]] as const;
@@ -92,4 +93,8 @@ export interface LiveInputMarkers {
   available: boolean;
   /** Null while that reference lap does not exist yet. */
   references: Record<InputMarkerReference, InputMarkerReferenceState | null>;
+  /** Session-scoped markers keyed by requested lap; every viewer selects its own ID. */
+  pinnedReferences?: Readonly<Record<number, InputMarkerReferenceState>>;
+  /** True when the active game can identify this session as practice or time trial. */
+  practiceReferencesAvailable?: boolean;
 }

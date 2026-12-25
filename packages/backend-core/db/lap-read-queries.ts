@@ -1,7 +1,7 @@
 import { cacheGet, cacheSet, LapParseError, parseRawLapFrames, parseSessionLapsBatched } from "./telemetry-replay-storage";
 import { resolveLapCaptureArtifact } from "../session-capture/source-loader";
 import { decodeGameId, mergeLapProcessingMetadata, toLapMeta } from "@raceiq/db/lap-meta";
-import { eq, desc, and, sql, inArray } from "drizzle-orm";
+import { eq, desc, gt, and, sql, inArray } from "drizzle-orm";
 import { db, readDb } from "@raceiq/db";
 import { sessions, laps, tunes, sessionCaptureSplitJobs, timeAttackRuns } from "@raceiq/db/schema";
 import { findAcEvoFreeRoamRoute, runSectorTimes } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
@@ -118,7 +118,26 @@ function resolveFreeRoamRun({ runMap, runRouteId, runSplitsMs }: FreeRoamRunRow)
   return { route: found.route, meta };
 }
 
-export async function getLaps(gameId?: GameId, limit: number = 200, sessionId?: number): Promise<LapMeta[]> {
+type LapIdentityScope = { trackId: string; carId: string };
+
+function lapIdentityScopeFilters(gameId: GameId, carId?: string, trackId?: string) {
+  return [
+    eq(sessions.gameId, gameId),
+    ...(carId == null ? [] : [eq(sessions.carId, carId)]),
+    ...(trackId == null ? [] : [eq(sessions.trackId, trackId)]),
+  ];
+}
+
+export function getLaps(gameId?: GameId, limit: number = 200, sessionId?: number): Promise<LapMeta[]> {
+  return readLaps(gameId, limit, sessionId);
+}
+
+/** Fetch only scoped valid pace candidates before computing per-recording processing metadata. */
+export function getPracticeReferenceLaps(gameId: GameId, scope: LapIdentityScope): Promise<LapMeta[]> {
+  return readLaps(gameId, undefined, undefined, scope);
+}
+
+async function readLaps(gameId?: GameId, limit?: number, sessionId?: number, practiceScope?: LapIdentityScope): Promise<LapMeta[]> {
   const query = readDb.select({
     id: laps.id,
     sessionId: laps.sessionId,
@@ -168,14 +187,20 @@ export async function getLaps(gameId?: GameId, limit: number = 200, sessionId?: 
     .leftJoin(tunes, eq(laps.tuneId, tunes.id))
     .leftJoin(sessionCaptureSplitJobs, eq(sessionCaptureSplitJobs.sessionId, sessions.id))
     .leftJoin(timeAttackRuns, eq(timeAttackRuns.lapId, laps.id))
-    .orderBy(sessionId != null ? laps.lapNumber : desc(laps.id))
-    .limit(sessionId != null ? 1_000_000 : limit);
+    .orderBy(sessionId != null ? laps.lapNumber : desc(laps.id));
 
+  if (!practiceScope) query.limit(sessionId != null ? 1_000_000 : limit ?? 200);
   const rows = sessionId != null
     ? await query.where(and(eq(sessions.gameId, gameId!), eq(laps.sessionId, sessionId))).all()
-    : gameId
-      ? await query.where(eq(sessions.gameId, gameId)).all()
-      : await query.all();
+    : practiceScope && gameId
+      ? await query.where(and(
+          ...lapIdentityScopeFilters(gameId, practiceScope.carId, practiceScope.trackId),
+          eq(laps.isValid, true),
+          eq(laps.classification, "pace"),
+          gt(laps.lapTime, 0),
+          sql`COALESCE(${laps.experimentExcluded}, 0) = 0`,
+        )).all()
+      : gameId ? await query.where(eq(sessions.gameId, gameId)).all() : await query.all();
 
   return (await withLapProcessingMetadata(rows)).map(({ runMap, runRouteId, runSplitsMs, ...row }) => {
     const lap = toLapMeta(row);
@@ -201,9 +226,7 @@ export async function getSessionLaps(gameId: GameId, sessionId: number): Promise
  * separately by MAX_PROFILE_LAPS in driver-profile-aggregate.ts.
  */
 export async function getLapMetaForProfileScope(gameId: GameId, carId?: string, trackId?: string, routeId?: string): Promise<LapMeta[]> {
-  const filters = [eq(sessions.gameId, gameId), sql`COALESCE(${sessions.ownership}, 'mine') != 'others'`];
-  if (carId != null) filters.push(eq(sessions.carId, carId));
-  if (trackId != null) filters.push(eq(sessions.trackId, trackId));
+  const filters = [...lapIdentityScopeFilters(gameId, carId, trackId), sql`COALESCE(${sessions.ownership}, 'mine') != 'others'`];
   if (routeId != null) filters.push(sql`EXISTS (SELECT 1 FROM time_attack_runs tar WHERE tar.lap_id = ${laps.id} AND tar.route_id = ${routeId})`);
 
   const rows = await db

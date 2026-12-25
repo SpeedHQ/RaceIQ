@@ -3,6 +3,7 @@ import {
   isInputMarkerReference,
   type InputMarkerReference,
   type InputMarkerReferenceState,
+  type LiveInputMarkers,
 } from "@raceiq/shared/racing/live/input-markers";
 import type { LiveTelemetryFrameMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import { isFiniteNumber } from "./timing-common";
@@ -66,6 +67,9 @@ export function inputMarkerReferenceLabel(reference: InputMarkerReference): stri
     case "session-best": return m.overlays_markers_reference_session_best();
     case "all-time-best": return m.overlays_markers_reference_all_time_best();
     case "racing-line": return m.overlays_markers_reference_racing_line();
+    case "next-step": return m.overlays_markers_reference_next_step();
+    case "fastest-local": return m.overlays_markers_reference_fastest_local();
+    case "pinned": return m.overlays_markers_reference_pinned();
   }
 }
 
@@ -80,26 +84,27 @@ function nextOf(kind: MarkerKind, state: InputMarkerReferenceState): MarkerNext 
   return { markerLapDistanceM: next.marker.lapDistanceM, distanceM: next.distanceToM, speedMps: next.marker.pickupSpeedMps, minSpeedMps: next.marker.minSpeedMps, peakBrake: undefined };
 }
 
-export function projectInputMarkers(frame: LiveTelemetryFrameMessageV1, kind: MarkerKind, reference: InputMarkerReference): MarkerProjection {
+function selectedMarkerState(markers: LiveInputMarkers, reference: InputMarkerReference, pinnedLapId?: number) {
+  if (reference === "pinned") return pinnedLapId === undefined ? null : markers.pinnedReferences?.[pinnedLapId];
+  return markers.references[reference];
+}
+
+function markerSegment(state: InputMarkerReferenceState, kind: MarkerKind): SegmentOutcome | undefined {
+  const result = kind === "brake" ? state.lastSegment : null;
+  if (!result) return undefined;
+  const { label, timeS, deltaTimeS, brakeDeltaM, brakeDistanceM, deltaBrakeDistanceM } = result;
+  return { label, timeS, deltaTimeS, brakeDeltaM, brakeDistanceM, deltaBrakeDistanceM,
+    tone: deltaTimeS < 0 ? "good" : deltaTimeS > 0 ? "bad" : "neutral" };
+}
+
+export function projectInputMarkers(frame: LiveTelemetryFrameMessageV1, kind: MarkerKind, reference: InputMarkerReference, pinnedLapId?: number): MarkerProjection {
   const markers = frame.context.inputMarkers;
   if (!markers) return { state: "waiting" };
   if (!markers.available) return { state: "unsupported" };
-  const state = markers.references[reference];
+  const state = selectedMarkerState(markers, reference, pinnedLapId);
   if (!state) return { state: "waiting" };
   const next = nextOf(kind, state);
   const lastResult = kind === "brake" ? state.lastBrake : state.lastThrottle;
-  const segmentResult = kind === "brake" ? state.lastSegment : null;
-  const segment: SegmentOutcome | undefined = segmentResult
-    ? {
-      label: segmentResult.label,
-      timeS: segmentResult.timeS,
-      deltaTimeS: segmentResult.deltaTimeS,
-      brakeDeltaM: segmentResult.brakeDeltaM,
-      brakeDistanceM: segmentResult.brakeDistanceM,
-      deltaBrakeDistanceM: segmentResult.deltaBrakeDistanceM,
-      tone: segmentResult.deltaTimeS < 0 ? "good" : segmentResult.deltaTimeS > 0 ? "bad" : "neutral",
-    }
-    : undefined;
   const countdown = next !== undefined && next.distanceM <= MARKER_COUNTDOWN_M;
   return {
     state: "live",
@@ -108,7 +113,7 @@ export function projectInputMarkers(frame: LiveTelemetryFrameMessageV1, kind: Ma
     countdown,
     countdownFraction: next === undefined ? 0 : Math.max(0, Math.min(1, next.distanceM / MARKER_COUNTDOWN_M)),
     result: lastResult ? { deltaM: lastResult.deltaM } : undefined,
-    segment,
+    segment: markerSegment(state, kind),
   };
 }
 

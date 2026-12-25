@@ -99,9 +99,10 @@ function trustedLocalOrigin(request: Request): string | null {
       || !timingSafeEqual(Buffer.from(proof, "hex"), Buffer.from(devLocalAiProxyToken, "hex"))) return null;
     const forwardedHost = request.headers.get("x-forwarded-host");
     const scene = /^\/api\/replay\/(?:(?:evo|f1)-scene|game-installs)\//.test(url.pathname);
+    const practicePin = request.method === "POST" && url.pathname === "/api/practice/references/pin";
     if (request.headers.get("x-forwarded-proto") !== "http" || !forwardedHost
       || (!/^(?:[a-z0-9-]+\.)+localhost(?::\d+)?$/.test(forwardedHost)
-        && !(scene && /^127\.0\.0\.1:\d+$/.test(forwardedHost)))) return null;
+        && !((scene || practicePin) && /^127\.0\.0\.1:\d+$/.test(forwardedHost)))) return null;
     return URL.parse(`http://${forwardedHost}`)?.origin ?? null;
   }
 

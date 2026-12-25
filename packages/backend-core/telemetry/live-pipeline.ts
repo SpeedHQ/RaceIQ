@@ -13,13 +13,14 @@ import { LiveTelemetryProjector, type LiveProjection, type LiveProjectionInput }
 import { getRemoteLivePipeline, type RemoteLiveState } from "./remote-live-pipeline";
 import type { ILapDetector, LapDetectorCallbacks, SessionState } from "@raceiq/game-sdk/lap-detection/types";
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
+import { isReferencePracticeSession } from "@raceiq/shared/racing/sessions/session-type";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
 import { resolveTrackBoundaryReference } from "../lap-analysis/insights";
 import { SectorTracker } from "../live-strategy/sector-tracker";
 import { SegmentTracker } from "../live-strategy/segment-tracker";
 import { raceStrategyRuntime, type DurableStrategyPort } from "./race-strategy-ports";
-import { InputMarkerTracker, loadAllTimeBestMarkerLap, markerLapDistanceM } from "../live-strategy/input-marker-tracker";
+import { InputMarkerTracker, loadAllTimeBestMarkerLap, loadPinnedMarkerLap, loadPracticeMarkerLaps, markerLapDistanceM, type MarkerSessionIdentity } from "../live-strategy/input-marker-tracker";
 import { loadRacingLineReference } from "../live-strategy/racing-line-markers";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
@@ -85,6 +86,8 @@ function inputMarkerTrackerFor(skipHistorySeeding: boolean, racingLineMarkers: b
     skipHistorySeeding ? null : loadAllTimeBestMarkerLap,
     undefined,
     skipHistorySeeding || !racingLineMarkers ? null : loadRacingLineReference,
+    skipHistorySeeding ? null : loadPracticeMarkerLaps,
+    skipHistorySeeding ? null : loadPinnedMarkerLap,
   );
 }
 
@@ -1066,8 +1069,14 @@ export class LiveTelemetryPipeline {
     }
   }
 
+  requestPinnedPracticeMarkers(scope: MarkerSessionIdentity, lapId: number): Promise<boolean> {
+    return this.inputMarkerTracker.requestPinnedReference(scope, this.sectorTracker.getTrackLength(), lapId);
+  }
+
   private _feedInputMarkers(packet: TelemetryPacket, sectors: LiveSectorData | null) {
     const trackLength = this.sectorTracker.getTrackLength();
+    const type = packet.f1?.sessionType ?? packet.acc?.sessionType ?? packet.iracing?.sessionType ?? packet.lmu?.sessionType ?? packet.ams2?.sessionType ?? packet.gt7?.sessionType;
+    this.inputMarkerTracker.setPractice(trackLength > 0 && isReferencePracticeSession(type), trackLength);
     const lapDistanceM = markerLapDistanceM(packet, sectors, trackLength, this.sectorTracker.getLapDistStart());
     return this.inputMarkerTracker.feed(packet, lapDistanceM, trackLength);
   }
@@ -1461,6 +1470,8 @@ let dumpOnlyTelemetry = false;
 export function setDumpOnlyTelemetryRouting(enabled: boolean): void { dumpOnlyTelemetry = enabled; }
 export const processPacket = (packet: TelemetryPacket, source?: PacketSourceReference, frameTimeMs?: number) =>
   dumpOnlyTelemetry ? publishLivePacket(packet, frameTimeMs) : defaultPipeline().processPacket(packet, source, frameTimeMs);
+export const requestPinnedPracticeMarkers = (scope: MarkerSessionIdentity, lapId: number) =>
+  _default?.requestPinnedPracticeMarkers(scope, lapId) ?? Promise.resolve(false);
 export const drainSessionRecorderWrites = () => defaultPipeline().drainSessionRecorderWrites();
 /** Run one stale-session check now; the maintenance interval does the same every 5 s. */
 export const flushStaleSession = () => defaultPipeline().flushStaleSession();

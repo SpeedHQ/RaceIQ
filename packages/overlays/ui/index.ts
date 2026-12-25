@@ -11,3 +11,5 @@ export { useOverlayData } from "./hooks/useOverlayData";
 export { parseCanvasMonitors, type CanvasMonitor } from "./lib/overlay-canvas";
 export { parseInputMarkerReference } from "./lib/overlay-widgets/input-markers";
 export { parseOverlayConfig, type OverlayConfig } from "./lib/streaming-config";
+export { InputMarkerReferenceSelect } from "./components/InputMarkerReferenceSelect";
+export { PracticeReferenceMarkers } from "./components/widgets/PracticeWidgets";

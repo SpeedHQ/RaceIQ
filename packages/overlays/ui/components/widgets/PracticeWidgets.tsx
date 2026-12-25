@@ -125,11 +125,11 @@ function useBrakeCountdownAudio(enabled: boolean, next: { markerLapDistanceM: nu
   }, [cues, enabled, next, speedMps]);
 }
 
-function InputMarkerWidget({ kind, unit, reference, audibleCountdown = false }: { kind: MarkerKind; unit: OverlayUnit; reference: InputMarkerReference; audibleCountdown?: boolean }) {
+function InputMarkerWidget({ kind, unit, reference, pinnedLapId, audibleCountdown = false }: { kind: MarkerKind; unit: OverlayUnit; reference: InputMarkerReference; pinnedLapId?: number; audibleCountdown?: boolean }) {
   const feed = useWidgetFeed(unit);
   const projection = useMemo<MarkerProjection | undefined>(
-    () => feed.frame ? projectInputMarkers(feed.frame, kind, reference) : undefined,
-    [feed.frame, kind, reference],
+    () => feed.frame ? projectInputMarkers(feed.frame, kind, reference, pinnedLapId) : undefined,
+    [feed.frame, kind, reference, pinnedLapId],
   );
   useBrakeCountdownAudio(audibleCountdown && feed.status === "live", projection?.state === "live" ? projection.next : undefined, feed.view?.motion.speedMps);
   const status: WidgetStatus = feed.status !== "live" ? feed.status : projection?.state ?? "waiting";
@@ -155,6 +155,17 @@ export function BrakePointsWidget({ unit, reference, audibleCountdown }: { unit:
 
 export function ThrottlePointsWidget({ unit, reference }: { unit: OverlayUnit; reference: InputMarkerReference }) {
   return <InputMarkerWidget kind="throttle" unit={unit} reference={reference} />;
+}
+
+export function PracticeReferenceMarkers({ unit, reference, pinnedLapId }: {
+  unit: OverlayUnit;
+  reference: InputMarkerReference;
+  pinnedLapId?: number;
+}) {
+  return <div className="grid gap-2 sm:grid-cols-2">
+    <InputMarkerWidget kind="brake" unit={unit} reference={reference} pinnedLapId={pinnedLapId} />
+    <InputMarkerWidget kind="throttle" unit={unit} reference={reference} pinnedLapId={pinnedLapId} />
+  </div>;
 }
 
 function PitLapsStat({ label, value }: { label: string; value: number | undefined }) {
