@@ -63,6 +63,7 @@ export function SessionReviewLayout({ gameId, sessionId, sessionLabel, trackName
   const views: ReviewLink[] = [
     { path: debriefPath, label: m.review_debrief() },
     ...(supportsCoaching(gameId) ? [{ path: `${basePath}/coaching`, label: m.review_coaching() }] : []),
+    { path: `${basePath}/time-loss`, label: m.time_loss_title() },
     { path: analysePath, label: m.label_analyse(), keepsLaps: true, onOpen: () => openLapDialog(true) },
   ];
 

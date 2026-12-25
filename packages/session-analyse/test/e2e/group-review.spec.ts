@@ -11,7 +11,7 @@ const openAnalyse = async (page: Page) => {
   await viewLink(page, "Analyse").click();
   await page.getByRole("dialog", { name: "Choose laps to analyse" }).getByRole("button", { name: "Analyse", exact: true }).click();
 };
-const viewLink = (page: Page, name: "Debrief" | "Analyse" | "Coaching") =>
+const viewLink = (page: Page, name: "Debrief" | "Analyse" | "Coaching" | "Time loss") =>
   page.getByRole("navigation", { name: "Analyse", exact: true }).getByRole("link", { name, exact: true });
 
 function alignedBody(request: Request): { ids: number[]; step: number; start?: number; end?: number } | null {
@@ -511,7 +511,7 @@ test("Session Analyse tabs share one row on a phone and keep the active tab visi
   const nav = page.getByRole("navigation", { name: "Analyse", exact: true });
   await expect(viewLink(page, "Coaching")).toHaveAttribute("aria-current", "page", { timeout: 30_000 });
   const tops = await nav.getByRole("link").evaluateAll((links) => links.map((link) => Math.round(link.getBoundingClientRect().top)));
-  expect(tops).toHaveLength(3);
+  expect(tops).toHaveLength(4);
   expect(new Set(tops).size).toBe(1);
   const activeOverflow = () => nav.evaluate((element) => {
     const bounds = element.getBoundingClientRect();
@@ -533,8 +533,8 @@ test("Session Analyse views are deep-linkable routes and only Analyse carries a 
   const hasSelection = () => ["laps", "primary"].map((key) => new URL(page.url()).searchParams.has(key));
   expect(hasSelection()).toEqual([false, false]);
   const links = page.getByRole("navigation", { name: "Analyse", exact: true }).getByRole("link");
-  await expect(links).toHaveText(["Debrief", "Coaching", "Analyse"]);
-  for (const [path, name] of [["/track", "Analyse"], ["/coaching", "Coaching"], ["/debrief", "Debrief"]] as const) {
+  await expect(links).toHaveText(["Debrief", "Coaching", "Time loss", "Analyse"]);
+  for (const [path, name] of [["/track", "Analyse"], ["/time-loss", "Time loss"], ["/coaching", "Coaching"], ["/debrief", "Debrief"]] as const) {
     if (name === "Analyse") await openAnalyse(page);
     else await viewLink(page, name).click();
     await expect.poll(() => new URL(page.url()).pathname).toBe(`${base}${path}`);
