@@ -57,7 +57,7 @@ import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/l
 import { materializeRawFixture } from "@raceiq/test-support/data/materialize-recording-fixtures";
 import { getLaps } from "@raceiq/backend-core/db/lap-read-queries";
 import { selectPracticeReferences } from "@raceiq/shared/racing/practice/reference";
-import { lapRoutes } from "../../src/routes/laps/index";
+import { lapRoutes } from "../../../src/routes/laps/index";
 initGameAdapters();
 initServerGameAdapters();
 initMotecTargets();
