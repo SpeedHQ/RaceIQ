@@ -8,6 +8,7 @@ import { attachSpectateSceneInput, readSpectateSceneViewport } from "./spectate-
 import type { SpectateFocusMode } from "./spectate-focus";
 import type { PersonalLineScene, SpectateSceneReply, SpectateSceneRequest, TireInfoSettings } from "./spectate-scene-worker-protocol";
 import type { RaceLineSpread } from "./spectate-line-spread";
+import type { FieldUpdate } from "./replay-field";
 import { takeReplaySceneryPreload } from "./useReplaySceneryPreload";
 
 type SceneCallbacks = {
@@ -96,6 +97,8 @@ export class SpectateSceneWorker {
   setPersonalLine(enabled: boolean) { this.send({ type: "indicator-setting", setting: "personal-line", enabled }); }
   // fallow-ignore-next-line unused-class-member
   setPersonalLineScene(scene: PersonalLineScene | null) { this.send({ type: "personal-line", scene }); }
+  // fallow-ignore-next-line unused-class-member
+  setField(field: FieldUpdate | null) { this.send({ type: "field", field }); }
   setInputWall(enabled: boolean) { this.send({ type: "indicator-setting", setting: "input-wall", enabled }); }
   startEvoScene(trackId: string, style: VenueStyle, onState: (state: EvoSceneState) => void) {
     if (!this.worker) return;

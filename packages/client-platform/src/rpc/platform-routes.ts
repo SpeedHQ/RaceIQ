@@ -1,7 +1,7 @@
 import type { AlignedTelemetryRequest } from "../hooks/aligned-telemetry";
 import type { DisplaySettings, ReplayPanelLayout } from "@raceiq/shared/platform/runtime/display-settings";
 import type { ReleaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
-import type { OpponentComparisonRequest } from "@raceiq/lap-replay-contracts";
+import type { OpponentComparisonRequest, ReplayWindowRequest, ReplayWindowResponse } from "@raceiq/lap-replay-contracts";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { OpponentRemovalRequest } from "@raceiq/shared/racing/sessions/opponent-removal";
 import type { SessionDownsampleRequest } from "@raceiq/shared/racing/sessions/downsample";
@@ -77,6 +77,7 @@ export type PlatformRoutes = Hono<BlankEnv, {
   "/api/laps/export-zip": { $get: Endpoint<{ query: { ids: string; sessionIds?: string; opponentLap?: string; opponentRevision?: string } }> };
   "/api/laps/import-ibt/cancel": { $post: Endpoint<{ json: { token: string } }> };
   "/api/laps/import-ibt/commit": { $post: Endpoint<{ json: { token: string; ownership: SessionOwnership } }> };
+  "/api/laps/replay-window": { $post: Endpoint<{ json: ReplayWindowRequest }, ReplayWindowResponse> };
   "/api/laps/:id": { $delete: Endpoint<Id> };
   "/api/laps/:id/analyse": { $post: Endpoint<Id & { query: { regenerate?: "true" | "false"; cacheOnly?: "true" | "false" } }> };
   "/api/laps/:id/chat/messages/:messageId": { $delete: Endpoint<{ param: { id: string; messageId: string } }> };

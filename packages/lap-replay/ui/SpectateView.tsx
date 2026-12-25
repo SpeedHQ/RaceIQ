@@ -24,6 +24,7 @@ import { SpectateInsightsPanel } from "./SpectateInsightsPanel";
 import { SpectateWorkspace } from "./SpectateWorkspace"
 import { useSceneMode } from "./useSceneMode";
 import { CornerFocusProvider, type CornerFocusController } from "@raceiq/client-platform/stores/corner-focus";
+import type { ReplayField } from "./replay-field-react";
 
 const SAVED_FOCUS_MODES = FOCUS_MODES.map(({ mode }) => mode);
 export function SpectateView({
@@ -44,6 +45,7 @@ export function SpectateView({
   onSceneSettled,
   cornerFocus,
   chatKeyTerms,
+  field,
 }: {
   pair: ReplaySession;
   controller: SpectateController;
@@ -62,6 +64,8 @@ export function SpectateView({
   onSceneSettled?: () => void;
   cornerFocus: CornerFocusController;
   chatKeyTerms?: string[];
+  /** More laps of the same car and track. Comparison replays only. */
+  field?: ReplayField;
 }) {
 const { CompareAiPanel } = useReplayHost(); const single = pair.b === null;
 const playerLapA = pair.comparison.lapA && !("kind" in pair.comparison.lapA) ? pair.comparison.lapA : null;
@@ -133,14 +137,14 @@ return (
   ]}>
     <div ref={view} className="relative flex min-h-0 flex-1 flex-col overflow-hidden max-sm:has-[[data-spectate-overview]]:min-h-[calc(var(--spectate-inputs-height,8rem)+40rem)]">
       <div className="relative min-h-0 flex-1 overflow-hidden">
-      <SpectateScene pair={pair} controller={controller} outline={outline} trackProjection={trackProjection} trackBoundaries={trackBoundaries} focus={focus} inputWall={inputWall} onSceneSettled={onSceneSettled}
-        overview={<SpectateOverview pair={pair} controller={controller} segments={segments} focus={focus} cornerFocus={cornerFocus} />} />
+      <SpectateScene pair={pair} controller={controller} outline={outline} trackProjection={trackProjection} trackBoundaries={trackBoundaries} focus={focus} inputWall={inputWall} onSceneSettled={onSceneSettled} fieldStore={field?.store}
+        overview={<SpectateOverview pair={pair} controller={controller} segments={segments} focus={focus} cornerFocus={cornerFocus} field={field} />} />
       <SpectateFocusToolbar focus={focus} onChange={setFocusMode} availableModes={availableModes} single={single} inputWall={inputWall} onInputWallChange={setInputWall} />
       {pair.b && playerLapA && playerLapB && <ComparisonLineScore pair={pair} controller={controller} lapAId={playerLapA.id} lapBId={playerLapB.id} />}
       </div>
       <SpectateInputs pair={pair} controller={controller} />
     </div>
-    <SpectatePlayback controller={controller} pair={pair} />
+    <SpectatePlayback controller={controller} pair={pair} field={field} />
   </SpectateWorkspace>
   </CornerFocusProvider>
 ); }
