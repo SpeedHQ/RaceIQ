@@ -44,7 +44,7 @@ A tour of what the app can do. The opener asks where the lap time went. The film
 | 14 | 1:32.82–1:36.90 | Progress | Lap times falling, cursor lands on the consistency chart | Slides along the falling line | See your pace improve. | Hard cut |
 | 15 | 1:36.90–1:40.98 | Cars | Car photo fills the frame, list beside it | Sideways | Your history with each car. | Hard cut |
 | 16 | 1:40.98–1:45.06 | Home and sims | Starts tight on the row of sim logos, pulls back to the whole home page | Pull back | All your racing in one place. | Hard cut to a red wall |
-| 17 | 1:45.06–1:54.24 | Pedal walls | A different circuit. Low along the red and green walls (3 s), then up until the whole circuit stands in colour (6 s). Ends at 45 degrees | One rise from 2 m to 760 m | Throttle in green. Brakes in red. | Circuit line sweeps into the logo |
+| 17 | 1:45.06–1:54.24 | Pedal walls | A different circuit. Starts low beside a pedal wall and ends with the whole circuit standing in colour, seen from 45 degrees | One orbit that zooms out, aimed at the centre of the circuit throughout. Never reverses | Throttle in green. Brakes in red. | Circuit line sweeps into the logo |
 | 18 | 1:54.24–1:59.34 | End | Logo, address, platform icons | Still | The complete sim racing companion. / Free. Open source. No account. / Download at getraceiq.com |  |
 
 ### Decided in review
