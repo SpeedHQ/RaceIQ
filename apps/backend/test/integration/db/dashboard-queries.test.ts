@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
+import type { DriverAttributionStint } from "@raceiq/shared/driver-attribution";
 import {
   reduceDashboard,
   reduceDashboardLaps,
@@ -20,12 +21,21 @@ import { sourceDashboardReference } from "../../benchmarks/dashboard-read-model-
 import { baseSession, request, sprintShootoutVariants } from "../../support/dashboard-reducer";
 
 const ownedSessionIds: number[] = [];
+const sessionEvidence = new Map<number, DriverAttributionStint>();
+function fixtureSelfStint(gameId: GameId, nativeSessionId: string, startMs = 0, endMs = 100): DriverAttributionStint {
+  const clockDomain = `dashboard-fixture:${nativeSessionId}`;
+  return { gameId, source: "fixture-native", sessionId: nativeSessionId, clockDomain, startMs, endMs,
+    evidenceValidUntilMs: endMs, attribution: "Self", bindingRevision: 1,
+    actor: { gameId, source: "fixture-native", actorId: "fixture-self", bindingScope: "installation",
+      sessionId: nativeSessionId, clockDomain, observedAtMs: startMs } };
+}
 
 // Several tests create hundreds of sessions; per-session deletion and tombstone
 // publication can exceed the default hook budget on a loaded CI runner.
 afterEach(async () => {
   for (const id of ownedSessionIds.splice(0)) {
     await deleteSession(id);
+    sessionEvidence.delete(id);
     const tombstone = await prepareDashboardPublicationCandidate(id);
     if (tombstone) await publishDashboardSession(tombstone);
   }
@@ -35,11 +45,14 @@ async function addSession(
   gameId: GameId, createdAt: string, ownership: SessionOwnership = "mine",
   carId: number | string | null = 7, trackId: number | string | null = 8,
 ) {
+  const evidence = fixtureSelfStint(gameId, crypto.randomUUID());
   const inserted = await db.insert(sessions).values({
     gameId, carId: carId === null ? "" : String(carId), trackId: trackId === null ? "" : String(trackId),
     ownership, createdAt,
+    driverAttribution: "Self", driverAttributionStints: [evidence],
   }).returning({ id: sessions.id }).get();
   ownedSessionIds.push(inserted.id);
+  sessionEvidence.set(inserted.id, evidence);
   return inserted.id;
 }
 
@@ -50,13 +63,15 @@ async function addSessionsWithLaps(
     laps: Array<{ lapNumber: number; lapTime: number; isValid: boolean; createdAt: string }>;
   }>,
 ): Promise<number[]> {
-  const inserted = await db.insert(sessions).values(specs.map((spec) => ({
+  const evidence = specs.map((spec) => fixtureSelfStint(spec.gameId, crypto.randomUUID()));
+  const inserted = await db.insert(sessions).values(specs.map((spec, index) => ({
     gameId: spec.gameId, carId: "7", trackId: "8", ownership: "mine" as SessionOwnership, createdAt: spec.createdAt,
+    driverAttribution: "Self" as const, driverAttributionStints: [evidence[index]!],
   }))).returning({ id: sessions.id }).all();
   const ids = inserted.map((row) => row.id);
   ownedSessionIds.push(...ids);
   await db.insert(laps).values(specs.flatMap((spec, index) =>
-    spec.laps.map((lap) => ({ sessionId: ids[index]!, ...lap })))).run();
+    spec.laps.map((lap) => ({ sessionId: ids[index]!, ...lap, ...selfLapEvidence(evidence[index]!, lap.lapNumber) })))).run();
   return ids;
 }
 
@@ -64,7 +79,15 @@ async function addLap(
   sessionId: number, lapNumber: number, lapTime: number, isValid = true,
   createdAt = "2026-06-01T12:00:00.000Z",
 ) {
-  await db.insert(laps).values({ sessionId, lapNumber, lapTime, isValid, createdAt }).run();
+  const session = sessionEvidence.get(sessionId);
+  if (!session) throw new Error("Missing native dashboard fixture evidence");
+  await db.insert(laps).values({ sessionId, lapNumber, lapTime, isValid, createdAt, ...selfLapEvidence(session, lapNumber) }).run();
+}
+
+function selfLapEvidence(session: DriverAttributionStint, lapNumber: number) {
+  const evidence = fixtureSelfStint(session.gameId, session.sessionId, lapNumber * 100, (lapNumber + 1) * 100);
+  return { driverAttribution: "Self" as const, driverAttributionStints: [evidence],
+    sourceClockDomain: evidence.clockDomain, sourceLapStartMs: evidence.startMs, sourceLapEndMs: evidence.endMs };
 }
 
 function parseGameId(value: string): GameId {
@@ -344,7 +367,8 @@ test("getDashboard includes over 128 clean published boundary sessions without l
     if (!candidate || !(await publishDashboardSession(candidate, {
       sourceRevision: candidate.sourceRevision,
       captureRevision: `boundary-${id}`,
-      duration: index === 0 ? { status: "available", elapsedSeconds: 3600 } : { status: "unavailable", elapsedSeconds: null },
+      duration: index === 0 ? { status: "available", elapsedSeconds: 3600,
+        attribution: { selfSeconds: 3600, otherSeconds: 0, unknownSeconds: 0, selfObserved: true, coverage: "complete" } } : { status: "unavailable", elapsedSeconds: null },
       sectorLayout: null,
       weather: { status: "unavailable", revision: null, conditions: null },
       trackLengthMeters: null,
@@ -467,19 +491,11 @@ test("dashboard HTTP keeps all-game cards while bounding exact selected-game out
 });
 
 test("dashboard preserves native ID zero, groups by UTC day, and retains tiny deviations", async () => {
-  const inserted = await db.insert(sessions).values({
-    gameId: "acc", carId: "0", trackId: "0",
-    ownership: "mine", createdAt: "2026-01-01T03:00:00.000Z",
-  }).returning({ id: sessions.id }).get();
-  ownedSessionIds.push(inserted.id);
-  await addLap(inserted.id, 1, 1, true, "2026-01-02T02:00:00.000Z");
-  await addLap(inserted.id, 2, 1.00000002, true, "2026-01-02T02:01:00.000Z");
-  const malformed = await db.insert(sessions).values({
-    gameId: "acc", carId: "-1", trackId: "-1",
-    ownership: "mine", createdAt: "2026-01-01T04:00:00.000Z",
-  }).returning({ id: sessions.id }).get();
-  ownedSessionIds.push(malformed.id);
-  await addLap(malformed.id, 1, 2, true, "2026-01-02T02:02:00.000Z");
+  const sessionId = await addSession("acc" as GameId, "2026-01-01T03:00:00.000Z", "mine", "0", "0");
+  await addLap(sessionId, 1, 1, true, "2026-01-02T02:00:00.000Z");
+  await addLap(sessionId, 2, 1.00000002, true, "2026-01-02T02:01:00.000Z");
+  const malformedId = await addSession("acc" as GameId, "2026-01-01T04:00:00.000Z", "mine", "-1", "-1");
+  await addLap(malformedId, 1, 2, true, "2026-01-02T02:02:00.000Z");
   const actual = await getDashboard({
     from: "2026-01-01T00:00:00.000Z", to: "2026-01-03T00:00:00.000Z",
   });
@@ -531,7 +547,8 @@ test("getDashboard treats clean previous-version publications as stale and uses 
   expect(await publishDashboardSession(candidate!, {
     sourceRevision: candidate!.sourceRevision,
     captureRevision: "capture-v1",
-    duration: { status: "available", elapsedSeconds: 3600 },
+    duration: { status: "available", elapsedSeconds: 3600,
+      attribution: { selfSeconds: 3600, otherSeconds: 0, unknownSeconds: 0, selfObserved: true, coverage: "complete" } },
     sectorLayout: null,
     weather: { status: "unavailable", revision: null, conditions: null },
     trackLengthMeters: null,
@@ -699,7 +716,8 @@ test("sprint-shootout variants count as qualifying in persisted dashboard SQL", 
     if (!candidate || !(await publishDashboardSession(candidate, {
       sourceRevision: candidate.sourceRevision,
       captureRevision: `sprint-shootout-${index}`,
-      duration: { status: "available", elapsedSeconds: (index + 1) * 10 },
+      duration: { status: "available", elapsedSeconds: (index + 1) * 10,
+        attribution: { selfSeconds: (index + 1) * 10, otherSeconds: 0, unknownSeconds: 0, selfObserved: true, coverage: "complete" } },
       sectorLayout: null,
       weather: { status: "unavailable", revision: null, conditions: null },
       trackLengthMeters: null,
@@ -724,7 +742,7 @@ test("favourite track counts AC Evo free-roam laps under their Time Attack route
   const [first, second] = getAllAcEvoFreeRoamRoutes(world).slice(0, 2);
   const sessionId = await addSession("ac-evo" as GameId, "2026-11-01T10:00:00.000Z", "mine", 7, world.id);
   for (const [index, [route, time]] of ([[first!, 100], [first!, 110], [second!, 150]] as const).entries()) {
-    const inserted = await db.insert(laps).values({ sessionId, lapNumber: index + 1, lapTime: time, isValid: true, createdAt: "2026-11-01 10:05:00" }).returning({ id: laps.id }).get();
+    const inserted = await db.insert(laps).values({ sessionId, lapNumber: index + 1, lapTime: time, isValid: true, createdAt: "2026-11-01 10:05:00", ...selfLapEvidence(sessionEvidence.get(sessionId)!, index + 1) }).returning({ id: laps.id }).get();
     await db.insert(timeAttackRuns).values({ lapId: inserted.id, map: world.key, routeId: route.id, splitsMs: "[]" }).run();
   }
   const candidate = await prepareDashboardPublicationCandidate(sessionId);
@@ -887,7 +905,7 @@ test("free-roam routes keep their own bests, distance, and latest run", async ()
   ];
   const routeByLap = new Map<number, typeof first>();
   for (const [index, { route, ...lap }] of drives.entries()) {
-    const inserted = await db.insert(laps).values({ ...lap, lapNumber: index + 1 }).returning({ id: laps.id }).get();
+    const inserted = await db.insert(laps).values({ ...lap, lapNumber: index + 1, ...selfLapEvidence(sessionEvidence.get(lap.sessionId)!, index + 1) }).returning({ id: laps.id }).get();
     if (!route) continue;
     routeByLap.set(inserted.id, route);
     await db.insert(timeAttackRuns).values({ lapId: inserted.id, map: world.key, routeId: route.id, splitsMs: "[]" }).run();
@@ -948,6 +966,7 @@ test("recent sessions flag the current all-time best per track and car", async (
     await db.insert(laps).values(drive.laps.map((lap, index) => ({
       sessionId, lapNumber: index + 1, lapTime: lap.lapTime, isValid: lap.isValid ?? true, classification: lap.classification ?? null,
       createdAt: new Date(Date.parse(drive.at) + (index + 1) * 120_000).toISOString(),
+      ...selfLapEvidence(sessionEvidence.get(sessionId)!, index + 1),
     }))).run();
   }
   const expected = drives.filter(({ at, ownership }) => ownership !== "others" && at >= period.from && at < period.to)
@@ -984,7 +1003,7 @@ test("free-roam runs hold the best of their own route", async () => {
     { sessionId: later, route: null, lapTime: 90, isValid: true, createdAt: "2097-11-02T10:25:00.000Z", isPersonalBest: null },
   ];
   for (const [index, { route, isPersonalBest: _expected, ...lap }] of drives.entries()) {
-    const inserted = await db.insert(laps).values({ ...lap, lapNumber: index + 1 }).returning({ id: laps.id }).get();
+    const inserted = await db.insert(laps).values({ ...lap, lapNumber: index + 1, ...selfLapEvidence(sessionEvidence.get(lap.sessionId)!, index + 1) }).returning({ id: laps.id }).get();
     if (route) await db.insert(timeAttackRuns).values({ lapId: inserted.id, map: world.key, routeId: route.id, splitsMs: "[]" }).run();
   }
   const expected = drives.filter(({ route }) => route)
@@ -996,6 +1015,25 @@ test("free-roam runs hold the best of their own route", async () => {
   const published = await getDashboard(period);
   expect(flags(published)).toEqual(expected);
   expect(published.latestSession).toMatchObject({ id: later, createdAt: "2097-11-02T10:20:00.000Z", isPersonalBest: false });
+});
+
+test("another driver's laps in a shared session never become personal bests or listed laps", async () => {
+  const period: DashboardRequest = { from: "2097-12-10T00:00:00.000Z", to: "2097-12-20T00:00:00.000Z", gameId: GT7 };
+  const shared = await addSession(GT7, "2097-12-01T10:00:00.000Z", "mine", "pb-car-shared", "pb-track-shared");
+  await addLap(shared, 1, 90, true, "2097-12-01T10:05:00.000Z");
+  await addLap(shared, 2, 60, true, "2097-12-01T10:10:00.000Z");
+  const [own] = await db.select({ stints: laps.driverAttributionStints }).from(laps).where(and(eq(laps.sessionId, shared), eq(laps.lapNumber, 2))).all();
+  await db.update(laps).set({ driverAttribution: "Other", driverAttributionStints: own!.stints!.map((stint) => ({ ...stint, attribution: "Other" as const })) })
+    .where(and(eq(laps.sessionId, shared), eq(laps.lapNumber, 2))).run();
+
+  const expectOwnLapsOnly = async () => {
+    const actual = await getDashboard(period);
+    expect(actual.game!.personalBests.find(({ identity }) => identity === "pb-track-shared")).toMatchObject({ bestLapSeconds: 90, setAt: "2097-12-01T10:05:00.000Z" });
+    expect(actual.latestSession).toMatchObject({ id: shared, lapCount: 1, laps: [{ seconds: 90, isValid: true }], bestLapSeconds: 90, isPersonalBest: true });
+  };
+  await expectOwnLapsOnly();
+  await publishWithTrackLength(shared, null);
+  await expectOwnLapsOnly();
 });
 
 test("dashboard HTTP names the latest session, personal bests, and cars", async () => {

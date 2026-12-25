@@ -2,7 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import { db } from "@raceiq/db";
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
-import { sessionCaptureSplitJobs } from "@raceiq/db/schema";
+import { laps, sessionCaptureSplitJobs } from "@raceiq/db/schema";
+import { inArray } from "drizzle-orm";
 import { getLapStats } from "@raceiq/backend-core/db/lap-read-queries";
 import { deleteSession, insertSession, updateSessionRawFile } from "@raceiq/backend-core/db/session-queries";
 import { prepareDashboardPublicationCandidate, publishDashboardSession } from "@raceiq/backend-core/db/dashboard-summary-queries";
@@ -297,6 +298,8 @@ describe("LMU string identity routes", () => {
     for (const id of [secondStringSession, numericNative, otherGame, others]) {
       await insertLap(id, 1, 150, true, null, 1, null, null, null, null, null);
     }
+    await db.update(laps).set({ driverAttribution: "Self" })
+      .where(inArray(laps.sessionId, [stringSession, secondStringSession, numericNative, otherGame, others])).run();
 
     const stats = await getLapStats("lmu");
     expect(stats.totalLaps - before.totalLaps).toBe(5);

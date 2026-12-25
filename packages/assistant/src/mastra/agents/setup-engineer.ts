@@ -113,6 +113,6 @@ export function createSetupEngineerAgent(setupEngineerTools: SetupEngineerToolIn
     const { apply_changes: _apply, ...advisoryTools } = tools;
     return advisoryTools;
   },
-  memory: getChatMemory(),
+  memory: () => getChatMemory(),
   });
 }

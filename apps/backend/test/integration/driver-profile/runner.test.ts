@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { db } from "@raceiq/db";
 import { driverProfileRuns, driverProfiles } from "@raceiq/db/schema";
+import { attributeSessionToSelf } from "../../support/self-attribution";
 import { driverProfilerAgent } from "../../../src/ai/agents";
 import { driverProfilePoolKey, runDriverProfile } from "../../../src/driver-profile/runner";
 import { initServerGameAdapters } from "../../../src/games/init";
@@ -91,6 +92,7 @@ describe("driver profile runner", () => {
     const { sessionId } = await recordFmSession([{ frames: 60, coastFrames: 60 }]);
     const generate = spyOn(driverProfilerAgent, "generate");
     try {
+      await attributeSessionToSelf(sessionId);
       const run = (...faultIds: string[]) => {
         generate.mockImplementation((async () => ({
           text: JSON.stringify({ headline: "h", summary: "s", advice: faultIds.map((faultId) => ({ faultId, action: "a" })) }),

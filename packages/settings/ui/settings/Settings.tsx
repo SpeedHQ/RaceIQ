@@ -15,8 +15,10 @@ import { SoundSection } from "./sound/SoundSection";
 import { SpeedSection } from "./speed/SpeedSection";
 import { UpdatesSection } from "./UpdatesSection";
 import { WheelSection } from "./wheel/WheelSection";
+import { UploadSection } from "@raceiq/online/ui"
 
-export function Settings({ initialSection, onClose }: { initialSection?: SectionId; onClose?: () => void } = {}) {
+
+export function Settings({ initialSection, onSectionChange, onClose }: { initialSection?: SectionId; onSectionChange?: (section: SectionId) => void; onClose?: () => void } = {}) {
   const { uiStore, m } = useSettingsHost();
   const liveEngineerEnabled = useFeatureFlag("liveSpotterEngineer");
   const { openOnboarding } = uiStore.actions;
@@ -43,6 +45,7 @@ export function Settings({ initialSection, onClose }: { initialSection?: Section
             key={item.id}
             onClick={() => {
               setActiveSection(item.id);
+              onSectionChange?.(item.id);
               setMobileMenuOpen(false);
             }}
           >
@@ -80,6 +83,7 @@ export function Settings({ initialSection, onClose }: { initialSection?: Section
       {/* Right content */}
       <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
         {activeSection === "general" && <GeneralSection />}
+        {activeSection === "upload" && <UploadSection onOpenAccount={() => { setActiveSection("general"); onSectionChange?.("general"); }} />}
 
         {activeSection === "games" && <GamesSection />}
 

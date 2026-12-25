@@ -3,6 +3,8 @@ import {
   resolveLMUCar,
   resolveLMUTrack,
 } from "@raceiq/game-lmu-metadata/catalog";
+import type { NativeDriverActor } from "@raceiq/shared/driver-attribution";
+import { lmuDriverAttributionCapability } from "@raceiq/game-lmu-metadata/driver-attribution";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LMUExtendedData, LmuLiveContext, LmuWeatherForecast } from "@raceiq/shared/telemetry/lmu";
 import { isLmuRestValue, type LmuForecast } from "@raceiq/shared/telemetry/lmu-rest-channels";
@@ -411,10 +413,11 @@ export function normalizeLMUSourceFrame(
     WHEEL_KEYS.map((key, index) => [key, wheel(telemetry, index)]),
   ) as Record<WheelKey, NormalizedWheel>;
 
-  const elapsedTime = Math.max(
-    0,
-    finiteDouble(telemetry, LMU_TELEMETRY.elapsedTime),
-  );
+  const sourceElapsedTime = telemetry.readDoubleLE(LMU_TELEMETRY.elapsedTime);
+  const sourceScoringTime = scoringInfo.readDoubleLE(LMU_SCORING_INFO.currentElapsedTime);
+  const hasSourceElapsedTime = frame.schemaVersion !== 4 && Number.isFinite(sourceElapsedTime) && sourceElapsedTime >= 0;
+  const hasSourceScoringTime = frame.schemaVersion !== 4 && Number.isFinite(sourceScoringTime) && sourceScoringTime >= 0;
+  const elapsedTime = Number.isFinite(sourceElapsedTime) && sourceElapsedTime >= 0 ? sourceElapsedTime : 0;
   const lapStartElapsedTime = Math.max(
     0,
     finiteDouble(telemetry, LMU_TELEMETRY.lapStartElapsedTime),
@@ -488,16 +491,16 @@ export function normalizeLMUSourceFrame(
     const channel = syntheticExtensionChannels[field];
     return channel !== undefined && channelAvailable(channel);
   };
-  const telemetryElapsedTime = telemetry.readDoubleLE(LMU_TELEMETRY.elapsedTime);
-  const scoringElapsedTime = scoringInfo.readDoubleLE(LMU_SCORING_INFO.currentElapsedTime);
   const weatherForecast = lmuWeatherForecast(frame.lmuContext);
   const lmu: LMUExtendedData = {
     ...(weatherForecast ? { weatherForecast } : {}),
     carId: identity.carId,
     trackId: identity.trackId,
     gameVersion: frame.gameVersion,
-    ...(frame.schemaVersion !== 4 && Number.isFinite(telemetryElapsedTime) && telemetryElapsedTime >= 0 ? { telemetryElapsedTime } : {}),
-    ...(frame.schemaVersion !== 4 && Number.isFinite(scoringElapsedTime) && scoringElapsedTime >= 0 ? { scoringElapsedTime } : {}),
+    elapsedTime: hasSourceElapsedTime ? sourceElapsedTime : null,
+    scoringCurrentElapsedTime: hasSourceScoringTime ? sourceScoringTime : null,
+    ...(hasSourceElapsedTime ? { telemetryElapsedTime: sourceElapsedTime } : {}),
+    ...(hasSourceScoringTime ? { scoringElapsedTime: sourceScoringTime } : {}),
     sessionType: LMU_SESSION_TYPES[sessionTypeOrdinal] ?? "unknown",
     sessionTypeOrdinal,
     ...(extensionAvailable("deltaBest") ? { deltaBest: finiteDouble(telemetry, LMU_TELEMETRY.deltaBest) } : {}),
@@ -653,8 +656,34 @@ export function normalizeLMUSourceFrame(
       gamePhase: scoringInfo.readUInt8(LMU_SCORING_INFO.gamePhase),
     } : {}),
   };
+  const sessionUID = JSON.stringify([
+    frame.gameVersion,
+    frame.sessionEvent,
+    scoringInfo.readInt32LE(LMU_SCORING_INFO.session),
+    identity.carId,
+    identity.trackId,
+    telemetry.readInt32LE(LMU_TELEMETRY.id),
+    ...(frame.lmuContext ? [frame.lmuContext.key.sessionKey] : []),
+  ]);
+  const controlRole = scoring?.readInt8(LMU_SCORING_VEHICLE.control);
+  const driverActor: NativeDriverActor | null = scoring &&
+    scoring.readUInt8(LMU_SCORING_VEHICLE.isPlayer) === 1 &&
+    (controlRole === 0 || controlRole === 1 || controlRole === 2) &&
+    hasSourceElapsedTime && hasSourceScoringTime && sourceScoringTime <= sourceElapsedTime &&
+    (sourceElapsedTime - sourceScoringTime) * 1000 <= 2_000
+    ? {
+      gameId: "lmu",
+      source: lmuDriverAttributionCapability.source,
+      actorId: `lmu-control:${controlRole}`,
+      bindingScope: "installation",
+      sessionId: sessionUID,
+      clockDomain: `lmu-session:${sessionUID}`,
+      observedAtMs: sourceScoringTime * 1000,
+    }
+    : null;
 
   return {
+    driverActor,
     gameId: "lmu",
     lmu,
     ...(frame.lmuContext ? { lmuContext: frame.lmuContext } : {}),

@@ -1,13 +1,18 @@
 /**
  * Lap / session ZIP export + import.
  *
- * IBT source sessions export their complete original file; BIN captures export
- * selected frame windows. Imports reuse the production MoTeC and IBT pipelines
- * or the normal BIN importer, preserving each source's native representation.
+ * Native telemetry remains in source files or capture bundles, with exact lap
+ * windows stored separately. IBT source sessions export their complete original
+ * file. A proven full original BIN exports every source record; selected or
+ * transformed lap copies retain identity without claiming full coverage.
+ * Identity-bearing archives register saved windows, timing, and attribution
+ * transactionally. Other members reuse the production MoTeC and IBT pipelines or
+ * the normal BIN detector import, and remain unproven until their original
+ * identity can actually be resolved.
  *
  * Zip layout:
  *   manifest.json                              — describes every entry
- *   <gameId>-<track>-session<id>.bin.gz        — one gzip'd frame slice per session
+ *   <gameId>-<track>-session<id>.bin.gz        — complete source or selected lap slices
  *   <gameId>-<track>-session<id>.motec.zip     — one complete MoTeC source archive per session
  *   iracing-<track>-session<id>.ibt             — one original iRacing IBT per session
  */
@@ -15,7 +20,7 @@ import { readFile, stat } from "node:fs/promises";
 import { and, eq } from "drizzle-orm";
 import { db } from "@raceiq/db";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
-import { laps as storedLaps } from "@raceiq/db/schema";
+import { laps as storedLaps, sessions as storedSessions } from "@raceiq/db/schema";
 import { createZip, LAPS_ZIP_LIMITS, preflightZip, unzipBounded } from "@raceiq/backend-core/archive/bounded-unzip";
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import { getLapsRaw } from "@raceiq/backend-core/db/lap-read-queries";
@@ -38,6 +43,8 @@ import { isCatalogCarId, isCatalogTrackId } from "../games/session-identity";
 import { resolveCarName } from "@raceiq/game-catalogs/racing/cars/resolve-name";
 import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
 import { extractMotecArchive } from "@raceiq/backend-core/motec/import-staging";
+import { enqueueSessionCaptureSplit } from "@raceiq/backend-core/db/session-queries";
+import { notifyOnlineSync } from "@raceiq/online/server/sync-events";
 import { importMotec } from "@raceiq/backend-core/motec/import";
 import { getLmuOpponentLapForExport } from "@raceiq/backend-core/lap-analysis/lmu-opponent-laps";
 import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/lmu-companion";
@@ -47,6 +54,9 @@ import {
   importSessionBin,
 } from "@raceiq/backend-core/session-capture/import-capture";
 import type { ImportedLap } from "@raceiq/backend-core/session-capture/import-pipeline";
+import { buildPortableCaptureIdentity, importPortableCapture, loadFullOriginalPortableCapture } from "@raceiq/backend-core/session-capture/portable-identity";
+import type { PortableCaptureIdentity } from "@raceiq/capture-formats/session/framing";
+import { recordedCaptureClockAnchor } from "@raceiq/backend-core/session-capture/frame-time";
 import {
   META_FRAME_MAGIC,
   PARSER_BOOTSTRAP_MAGIC,
@@ -60,6 +70,7 @@ import {
   encodeFrameLength,
   encodeMetaFrame,
   encodeParserBootstrapFrame,
+  encodeSessionClockAnchor,
   encodeSparseCaptureFormatFrame,
   encodeSegmentBoundaryFrame,
   encodeSegmentContextEndFrame,
@@ -80,7 +91,7 @@ import { parseF1Header } from "@raceiq/capture-formats/f1-2025/f1-wire";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { commitStagedIbt, stageIbtUpload } from "../imports/iracing-ibt";
-export const LAPS_ZIP_VERSION = 4;
+export const LAPS_ZIP_VERSION = 5;
 
 export interface ManifestLap {
   lapNumber: number;
@@ -94,7 +105,7 @@ export interface ManifestEntry {
   /** Session source bytes: gzip'd frame slice, MoTeC archive, or original IBT. */
   file: string;
   gameId: GameId;
-  /** Session id in the *source* database (informational — import always creates a new session). */
+  /** Source database row ID is informational, never original activity or lap identity. */
   sessionId: number;
   carId: string;
   trackId: string;
@@ -111,6 +122,7 @@ export interface ManifestEntry {
     frames: Array<{ captureSequence: string; frameTime: number; parserBootstrap: string | null }>;
   };
   laps: ManifestLap[];
+  identity?: PortableCaptureIdentity;
 }
 
 export interface LapsZipManifest {
@@ -830,13 +842,47 @@ export async function buildLapsZip(
     const usable = usableRawLaps(rows).sort((a, b) => (a.rawByteOffset ?? 0) - (b.rawByteOffset ?? 0));
     if (usable.length === 0) continue;
     const first = usable[0]!;
+    // A complete original retains every native record, including auxiliary source context.
+    // Selected lap slices never masquerade as complete original source coverage.
+    if (usable.length === allRows.filter((row) => row.sessionId === sessionId).length) {
+      const full = await loadFullOriginalPortableCapture(sessionId);
+      if (full) {
+        const gameId = first.gameId as GameId;
+        const trackName = resolveTrackName(first.trackId ?? "", gameId);
+        const carName = resolveCarName(first.carId ?? "", gameId);
+        const fileName = `${gameId}-${slugify(trackName) || `track${first.trackId ?? ""}`}-session${sessionId}.bin.gz`;
+        const windows = usable.map((row) => {
+          const window = full.windows.get(row.id);
+          if (!window) throw new Error("Complete original is missing a lap source window");
+          return { lapId: row.id, ...window };
+        });
+        const identity = await buildPortableCaptureIdentity(sessionId, full.bytes, windows);
+        files[fileName] = gzipBufferSync(full.bytes);
+        entries.push({ file: fileName, gameId, sessionId, carId: first.carId, trackId: first.trackId,
+          carName, trackName, createdAt: first.createdAt,
+          laps: usable.map((row) => ({ lapNumber: row.lapNumber, lapTime: row.lapTime, isValid: row.isValid })), identity });
+        continue;
+      }
+    }
     const segments: Buffer[] = [];
+    const exportedWindows: { lapId: number; rawByteOffset: number; rawFrameCount: number }[] = [];
+    const clockRow = await db.select({ anchor: storedSessions.captureClockAnchorJson }).from(storedSessions).where(eq(storedSessions.id, sessionId)).get();
+    let sourceClockAnchor = recordedCaptureClockAnchor(clockRow?.anchor);
+    let exportOffset = encodeMetaFrame().length;
     let sparseFormatMarkerWritten = false;
     for (const row of usable) {
       const capture = await loadLapCapture(row);
       const { buf, start, frameCount } = capture;
       let trailingContextFrameCount = capture.trailingContextFrameCount;
       if (!buf || start >= buf.length) continue;
+      for (const record of iterateSessionCaptureRecords(buf)) {
+        if (record.offset >= start) break;
+        if (record.kind !== "clock-anchor") continue;
+        if (sourceClockAnchor && sourceClockAnchor.utcTimeMs - sourceClockAnchor.frameTimeMs !== record.utcTimeMs - record.frameTimeMs) {
+          throw new Error("Archive source clock mapping changed");
+        }
+        sourceClockAnchor ??= { frameTimeMs: record.frameTimeMs, utcTimeMs: record.utcTimeMs };
+      }
       let parserBootstrap = parserBootstrapBefore(buf, start, first.gameId);
       const prefix =
         first.gameId === "iracing" && !parserBootstrap
@@ -870,21 +916,30 @@ export async function buildLapsZip(
         ? sparseLapRecords(buf, start, ownedEnd, first.gameId as GameId, !sparseFormatMarkerWritten, partitionCompanions, emittedLmuIdentities)
         : [buf.subarray(start, ownedEnd)];
       if (sparseRecords.length > 0) sparseFormatMarkerWritten = true;
-      segments.push(Buffer.concat([
+      const leading = [
         encodeSegmentBoundaryFrame(),
         ...(parserBootstrap ? [parserBootstrap] : []),
         ...(context.length > 0
           ? [encodeSegmentContextFrame(), ...context, encodeSegmentContextEndFrame()]
           : []),
         ...(prefix ? [prefix] : []),
+      ];
+      const segment = Buffer.concat([
+        ...leading,
         ...sparseRecords,
         ...(trailingContext.length > 0
           ? [encodeSegmentContextFrame(), ...trailingContext, encodeSegmentContextEndFrame()]
           : []),
-      ]));
+      ]);
+      exportedWindows.push({ lapId: row.id, rawByteOffset: exportOffset + leading.reduce((sum, part) => sum + part.length, 0), rawFrameCount: frameCount });
+      segments.push(segment);
+      exportOffset += segment.length;
     }
     if (segments.length === 0) continue;
     const gameId = first.gameId as GameId;
+    const anchor = sourceClockAnchor ? encodeSessionClockAnchor(sourceClockAnchor.frameTimeMs, sourceClockAnchor.utcTimeMs) : null;
+    if (anchor) for (const window of exportedWindows) window.rawByteOffset += anchor.length;
+
     const trackName = resolveTrackName(first.trackId ?? "", gameId);
     const carName = resolveCarName(first.carId ?? "", gameId);
     if (opponentFrames && selectedPlayerSessionId === sessionId) {
@@ -943,7 +998,7 @@ export async function buildLapsZip(
       if (beforeContext.length > 0) segments.unshift(Buffer.concat([encodeSegmentBoundaryFrame(), ...beforeContext]));
       if (afterContext.length > 0) segments.push(Buffer.concat([encodeSegmentBoundaryFrame(), ...afterContext]));
     }
-    const slice = Buffer.concat([encodeMetaFrame(), ...segments]);
+    const slice = Buffer.concat([encodeMetaFrame(), ...(anchor ? [anchor] : []), ...segments]);
     const fileName = `${gameId}-${slugify(trackName) || `track${first.trackId ?? ""}`}-session${sessionId}.bin.gz`;
     files[fileName] = gzipBufferSync(slice);
     const sourceRetention = gameId === "lmu" && first.rawFile
@@ -1060,6 +1115,7 @@ export async function buildLapsZip(
         },
       } : {}),
       laps: usable.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid, sectorTimes: r.sectorTimes })),
+      identity: await buildPortableCaptureIdentity(sessionId, slice, exportedWindows),
     });
   }
   if (entries.length === 0) {
@@ -1092,9 +1148,9 @@ export interface ImportZipResult {
 }
 
 /**
- * Import ZIP members through their production source pipeline: original IBT is
- * staged and committed as IBT, MoTeC is restored as MoTeC, and BIN replays as BIN.
- * Duplicates are not merged; importing the same archive twice creates sessions twice.
+ * Import ZIP members through their production source pipeline. Portable identity is
+ * registered directly; original IBT is staged and committed as IBT, MoTeC is restored
+ * as MoTeC, and legacy BIN members remain unproven detector imports.
  */
 export async function importLapsZip(zipData: Uint8Array, options: { ownership?: SessionOwnership; identityOverrides?: Record<string, { carId: string; trackId: string }> } = {}): Promise<ImportZipResult> {
   const files = await unzipBounded(zipData, LAPS_ZIP_LIMITS);
@@ -1207,6 +1263,20 @@ export async function importLapsZip(zipData: Uint8Array, options: { ownership?: 
       }
       if (entry?.gameId === "lmu" && entry.opponentCompanionFile && !files[entry.opponentCompanionFile]) {
         throw new Error("Retained archive opponent companion member is missing");
+      }
+      // Portable identity covers primary bytes only; companions and removed opponents need the retention-aware import.
+      if (entry?.identity !== undefined && !entry.opponentCompanionFile && entry.opponentRetention !== "removed") {
+        const result = await importPortableCapture(bytes, entry.identity, {
+          gameId, carId: entry.carId, trackId: entry.trackId, ownership: options.ownership,
+        });
+        try {
+          laps.push(...result.laps);
+          for (const sessionId of result.sessionIds) await enqueueSessionCaptureSplit(sessionId);
+          notifyOnlineSync();
+        } finally {
+          result.releaseSourceMutations();
+        }
+        continue;
       }
       const importBytes = entry?.gameId === "lmu" && entry.opponentCompanionFile
         ? joinArchiveOpponentCompanion(

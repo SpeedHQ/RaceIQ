@@ -15,6 +15,7 @@ import { createBackendWorkerPool } from "../../../src/worker-pool/create";
 import { installWorkerPool } from "@raceiq/worker-pool/client";
 import { recordFmSession } from "../../support/driver-profile/fm-recording";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { attributeSessionToSelf } from "../../support/self-attribution";
 
 const workerPool = createBackendWorkerPool({ size: 1 });
 beforeAll(() => installWorkerPool(workerPool));
@@ -33,6 +34,7 @@ test("explicit profile request restores missing and stale detector evidence with
   const { sessionId, lapIds } = await recordFmSession([{ frames: 60, coastFrames: 60 }]);
   const lapId = lapIds[0]!;
   sessions.push(sessionId);
+  await attributeSessionToSelf(sessionId);
 
   const background = await loadDriverProfile({ gameId: "fm-2023" });
   expect(background.detectors.some((detector) => detector.id === "driving-coasting")).toBe(false);
@@ -85,6 +87,7 @@ test("AMS2 and iRacing Driver requests retain their game scope and recorded lap 
     const sessionId = await insertSession("101", "202", gameId);
     sessions.push(sessionId);
     await insertLap(sessionId, 1, 90, true, null, 0, null, null, null, null, null);
+    await attributeSessionToSelf(sessionId);
     const response = await driverRoutes.request("/api/drivers/profile", { headers: { "X-Game-Id": gameId } });
     expect(response.status).toBe(200);
     const body = await response.json();

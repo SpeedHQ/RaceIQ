@@ -4,7 +4,7 @@ import { isPaceLap, type LapClassification } from "@raceiq/shared/racing/lap-cla
 import { KunosDetectorEngine, type KunosLapCapture } from "@raceiq/telemetry-core/processor/kunos-engine";
 import type { DetectorOwnershipState, DetectorOwnershipTransition } from "@raceiq/telemetry-core/processor/ordinal-engine";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { DbAdapter, SessionIdentity } from "@raceiq/game-sdk/telemetry/pipeline-ports";
+import type { CapturedDriverAttribution, DbAdapter, SessionIdentity } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { assessLapRecording, isPartialLapReason } from "@raceiq/telemetry-core/processor/lap-policy";
 import { persistLapMetrics } from "@raceiq/game-sdk/lap-analysis/lap-fuel-tyre";
 import { reconcileAutoExclusionsForLap } from "@raceiq/game-sdk/experiments/auto-exclude";
@@ -20,6 +20,7 @@ import type {
 } from "@raceiq/game-sdk/lap-detection/types";
 import { resolveAccRecordedLapValidity } from "@raceiq/telemetry-core/processor/kunos-policy";
 import { classifyPitCycleLap } from "@raceiq/analysis-core/racing/laps/pit-cycle";
+import { captureLapDriverAttribution } from "@raceiq/game-sdk/lap-detection/native-attribution";
 
 /** Shared Kunos (ACC / AC Evo) lap detector state machine. */
 export class KunosLapDetector implements ILapDetector {
@@ -34,6 +35,7 @@ export class KunosLapDetector implements ILapDetector {
   private provisionalAcEvoSessionType: string | null | undefined;
   private currentSession: SessionState | null = null;
   private lastAcEvoSourceIdentity: TelemetryPacket["acEvoIdentity"] | null = null;
+  private attributionLapStartObserved = false;
   private lastAcEvoNamedSessionType: string | null = null;
   /** Source identity last tried by backfill; registration is idempotent, so an unchanged identity cannot resolve differently. */
   private lastBackfillIdentityKey: string | null = null;
@@ -56,6 +58,7 @@ export class KunosLapDetector implements ILapDetector {
     this.loggerLabel = loggerLabel;
     this.engine = new KunosDetectorEngine({
       createSession: async packet => {
+        this.attributionLapStartObserved = false;
         const identity = await this.resolveSessionIdentity(packet);
         const carId = identity?.carId ?? packet.carId;
         const trackId = identity?.trackId ?? packet.trackId;
@@ -170,10 +173,13 @@ export class KunosLapDetector implements ILapDetector {
     this.traceLap(traceGameId, "lap-boundary-stage", { sessionId: traceSessionId, lapNumber: lapNum, stage: "quality", durationMs: performance.now() - traceStartedAt, valid: isValid, reason: invalidReason });
     const sectors = await computeLapSectors(session.trackId, packets, lapTime, { sectors: resolveTrackSectors(session.gameId, session.trackId), policy: this.policy });
     if (isValid && isPaceLap(classification) && (session.bestLapTime === 0 || lapTime < session.bestLapTime)) session.bestLapTime = lapTime;
+    const wholeStartObserved = this.attributionLapStartObserved || packets[0]?.CurrentLap === 0;
+    const attribution = captureLapDriverAttribution(packets, capture.trigger, wholeStartObserved && !capture.silent);
+    if (capture.trigger) this.attributionLapStartObserved = true;
     if (!capture.silent) this.onLapComplete_?.({ lapNumber: lapNum, packets, lapDistStart: packets[0]?.DistanceTraveled ?? 0, lapTime, isValid, isPartial: isPartialLapReason(invalidReason), classification, sectors });
     const event = { sessionId: session.sessionId, lapNumber: lapNum, lapTime, isValid, classification, sectors, estimatedBestLapTime: session.bestLapTime };
     // Live frames wait for feed(), and a lap write can queue behind any other database writer.
-    this.lapPersistence = this.persistLap(capture, traceGameId, event, invalidReason, this.lapPersistence)
+    this.lapPersistence = this.persistLap(capture, traceGameId, event, invalidReason, attribution, this.lapPersistence)
       .catch((error) => console.error(`${this.loggerLabel} Failed to finish saving lap ${lapNum}:`, error));
     this.traceLap(traceGameId, "lap-boundary-end", { sessionId: traceSessionId, lapNumber: lapNum, totalMs: performance.now() - traceStartedAt });
   }
@@ -183,6 +189,7 @@ export class KunosLapDetector implements ILapDetector {
     gameId: TelemetryPacket["gameId"],
     event: Omit<LapSavedNotification, "lapId" | "type">,
     invalidReason: string | null,
+    attribution: CapturedDriverAttribution | null,
     previous: Promise<void>,
   ): Promise<void> {
     const { packets, byteOffset, frameCount } = capture;
@@ -194,7 +201,7 @@ export class KunosLapDetector implements ILapDetector {
     };
     let lapId: number;
     try {
-      lapId = await this.db.insertLap(sessionId, lapNumber, lapTime, isValid, byteOffset, frameCount, null, null, invalidReason, sectors, classification);
+      lapId = await this.db.insertLap(sessionId, lapNumber, lapTime, isValid, byteOffset, frameCount, null, null, invalidReason, sectors, classification, undefined, undefined, attribution ?? undefined);
     } catch (error) {
       console.error(`${this.loggerLabel} Failed to save lap ${lapNumber}:`, error);
       return previous;

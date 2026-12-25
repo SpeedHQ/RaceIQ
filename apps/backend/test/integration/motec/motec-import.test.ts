@@ -5,7 +5,7 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { TELEMETRY_CATALOG } from "@raceiq/shared/telemetry/catalog/data";
 import { initServerGameAdapters } from "../../../src/games/init";
 import { importMotec, MOTEC_SESSION_SOURCE } from "@raceiq/backend-core/motec/import";
-import { buildLapsZip, importLapsZip } from "../../../src/laps/archive";
+import { buildLapsZip, importLapsZip, LAPS_ZIP_VERSION } from "../../../src/laps/archive";
 import { initMotecTargets } from "../../../src/games/motec-init";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { transferRoutes } from "../../../src/routes/laps/transfer-routes";
@@ -77,7 +77,7 @@ describe("importMotec end to end", () => {
     const sourceArchive = readFileSync(sourceSession!.rawFile!);
 
     const exported = await buildLapsZip([sourceRows[0]!.id]);
-    expect(exported.manifest.version).toBe(4);
+    expect(exported.manifest.version).toBe(LAPS_ZIP_VERSION);
     expect(exported.manifest.entries).toHaveLength(1);
     expect(exported.manifest.entries[0]!.file).toEndWith(".motec.zip");
     expect(exported.manifest.entries[0]!.laps).toHaveLength(sourceRows.length);

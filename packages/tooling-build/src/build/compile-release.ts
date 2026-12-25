@@ -25,6 +25,7 @@ const child = Bun.spawn([
   "apps/backend/src/bootstrap.ts",
   "packages/experiments/lap-issues-worker.ts",
   "apps/backend/src/runtime/startup-worker-entry.ts",
+  "apps/backend/src/runtime/online-worker-entry.ts",
   "apps/backend/src/live-worker/entry.ts",
   "apps/backend/src/radio-worker/entry.ts",
   "packages/capture-splitting/src/worker.ts",

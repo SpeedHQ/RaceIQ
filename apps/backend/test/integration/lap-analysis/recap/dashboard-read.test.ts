@@ -12,6 +12,7 @@ import { getDashboardSessionRecap } from "@raceiq/backend-core/db/dashboard-reca
 import { dashboardRoutes } from "../../../../src/routes/dashboard-routes";
 import { createSessionRoutes } from "@raceiq/sessions-page/server";
 import { isSessionIdentityInCatalog } from "../../../../src/games/session-identity";
+import { attributeSessionToSelf } from "../../../support/self-attribution";
 const sessionRoutes = createSessionRoutes(isSessionIdentityInCatalog);
 const ids: number[] = [];
 const gameId = "fm-2023" as GameId;
@@ -29,6 +30,7 @@ async function addSession(ownership: "mine" | "others", carId: string | null = "
 
 async function addLap(sessionId: number, lapNumber: number, lapTime: number, sectorTimes: number[] | null = null): Promise<void> {
   await db.insert(laps).values({ sessionId, lapNumber, lapTime, isValid: true, sectorTimes, createdAt: "2026-06-01T12:00:00.000Z" }).run();
+  await attributeSessionToSelf(sessionId);
 }
 async function publishSectors(sessionId: number, layoutKey: string): Promise<void> {
   const candidate = await prepareDashboardPublicationCandidate(sessionId);

@@ -34,6 +34,14 @@ See [Connect your sim](../getting-started.md#2-connect-your-sim) for each game's
 
 Nothing showing up? See [No telemetry in RaceIQ](../troubleshooting/no-telemetry.md).
 
+## Open a RaceIQ Online lap
+
+In a track's **Community Laps** tab, select **Open lap** beside a downloadable result. RaceIQ downloads and registers that exact cloud-processed lap, then opens its replay. Imported laps retain the original driver's name and are kept separate from your own laps and personal-best statistics. An unavailable capture timestamp is shown as **Recording time unavailable**, not the upload time.
+
+The Windows installer registers the `raceiq://` protocol. Cloud consent can return through the exact `raceiq://consent` link after successful acceptance; this only foregrounds RaceIQ, which refreshes consent for its own signed-in account. If no handler is registered, return to RaceIQ manually; desktop refreshes consent when it regains focus. Other operating systems may not have a registered handler.
+
+Downloads show **Downloading**, **Validating**, and **Registering lap**. Transient failures offer retry; an unavailable recording offers a leaderboard refresh. Reopening the same cloud lap reuses its local import. Optional setup attachments are retained as opaque files and are never applied automatically.
+
 ## Updates
 
 RaceIQ checks for updates itself and prompts you to install them. To check now, open **Settings → About → Check for updates**.

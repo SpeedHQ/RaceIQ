@@ -7,7 +7,7 @@ import { voiceChatListen } from "./voice-chat";
 import { MAX_IBT_BYTES } from "../imports/iracing-ibt";
 import { IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
 import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
-import { beginRequestAuthorization, httpAccess, withDirectLocalAiAccess, type HttpAccess } from "./http-access";
+import { beginRequestAuthorization, getHttpAccess, withDirectLocalAiAccess, type HttpAccess } from "./http-access";
 
 type HttpApp = {
   fetch: (request: Request) => Response | Promise<Response>;
@@ -46,9 +46,9 @@ export function clearHttpPort(port: number): void {
 }
 
 export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
-  ...httpAccess,
-  authorize: (request) => httpAccess.authorize(request),
-  allowsOrigin: (origin, request) => httpAccess.allowsOrigin(origin, request),
+  ...getHttpAccess(),
+  authorize: (request) => getHttpAccess().authorize(request),
+  allowsOrigin: (origin, request) => getHttpAccess().allowsOrigin(origin, request),
 } }: HttpServerOptions): Bun.Server<WSData> {
   const listenSockets = new WeakSet<WSData>();
   const radioSockets = new WeakMap<WSData, RadioAudioClient>();
@@ -64,6 +64,14 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
       const denied = await access.authorize(req);
       if (denied) return denied;
       const url = new URL(req.url);
+      // Online account/transfer controls are local-only, even when telemetry
+      // endpoints intentionally listen on LAN interfaces.
+      if (url.pathname === "/api/online" || url.pathname.startsWith("/api/online/")) {
+        const peer = server.requestIP(req)?.address;
+        if (peer !== "127.0.0.1" && peer !== "::1" && peer !== "::ffff:127.0.0.1") {
+          return Response.json({ error: { code: "invalid_request", retryable: false, retryAfter: null } }, { status: 403 });
+        }
+      }
       if (url.pathname === "/ws") {
         // `/ws` is a public overlay read (PUBLIC_OVERLAY_READS), so open sockets need no session recheck.
         const upgraded = server.upgrade(req, { data: { createdAt: Date.now(), devTelemetrySubscribed: false } });

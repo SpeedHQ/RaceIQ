@@ -70,7 +70,7 @@ describe("LMU Phase 1 player pipeline", () => {
       competitor(1, 0, 40, false), competitor(2, 50, 0, true), competitor(3, 80, 0, false),
       competitor(4, 100, 0, null), competitor(5, 120, null, false),
     ];
-    const context = { playerVehicleId: 1, competitors, supplemental: [] } as unknown as NonNullable<typeof frame.lmuContext>;
+    const context = { key: { sessionKey: "lmu-phase1-session" }, playerVehicleId: 1, competitors, supplemental: [] } as unknown as NonNullable<typeof frame.lmuContext>;
     const packet = normalizeLMUSourceFrame({ ...frame, lmuContext: context })!;
     expect(packet.lmu?.competitorInPits).toEqual([false, true, false, null, false]);
     expect(packet.lmu?.competitorSpeed).toEqual([40, 0, 0, 0, null]);
@@ -95,7 +95,7 @@ describe("LMU Phase 1 player pipeline", () => {
       "race.competitor.position": 2, "race.competitor.total-laps": 1,
       "motion.competitor.position.x": 90, "motion.competitor.position.y": 4, "motion.competitor.position.z": 190,
     }).map(([id, value]) => [id, { state: "ok", value }]));
-    const lmuContext = { playerVehicleId: 1, competitors: [2, 9].map((vehicleId) => ({ vehicleId, isPlayer: false, channels })), supplemental: [] } as unknown as NonNullable<typeof frame.lmuContext>;
+    const lmuContext = { key: { sessionKey: "lmu-phase1-session" }, playerVehicleId: 1, competitors: [2, 9].map((vehicleId) => ({ vehicleId, isPlayer: false, channels })), supplemental: [] } as unknown as NonNullable<typeof frame.lmuContext>;
     const lmu = normalizeLMUSourceFrame({ ...frame, lmuContext })!.lmu!;
     expect(lmu.competitorPositionX).toEqual([101, 90]);
     expect(lmu.competitorPositionY).toEqual([5, 4]);

@@ -405,7 +405,8 @@
       "dependsOn": ["transit"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/tooling/test/check-feature-boundaries.ts"
+        "$TURBO_ROOT$/packages/tooling/test/check-feature-boundaries.ts",
+        "$TURBO_ROOT$/packages/online/test/support/online-e2e-platform.ts"
       ],
       "cache": false,
       "outputs": []

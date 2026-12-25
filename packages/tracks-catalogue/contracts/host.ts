@@ -128,6 +128,8 @@ export type TracksCatalogueSimpleMessage =
   | "track_detail_stats" | "track_detail_last_100" | "track_detail_no_laps_recorded" | "trackdetail_recent_label" | "label_best" | "track_detail_median" | "track_detail_worst" | "track_detail_typical_range" | "track_detail_p95" | "trackdetail_splits" | "trackdetail_splits_sectors" | "trackdetail_splits_native" | "trackdetail_trend" | "trackdetail_faster" | "trackdetail_slower" | "trackdetail_keeping_pace" | "trackdetail_worst_point" | "trackdetail_best_point" | "trackdetail_older"
   | "trackdetail_sectors" | "trackdetail_theoretical_best_tooltip" | "recap_theoretical_best" | "label_delta" | "trackdetail_most_variance_tooltip" | "trackdetail_by_car" | "trackdetail_by_lap_num" | "leaderboard_community"
   | "trackdetail_selected" | "trackdetail_compare" | "trackdetail_delete" | "trackdetail_confirm" | "trackdetail_yes" | "trackdetail_all_divisions" | "trackdetail_all_classes" | "trackdetail_search_divisions_placeholder" | "track_detail_all_cars" | "label_cars" | "label_car" | "trackdetail_search_cars_placeholder" | "trackdetail_stats_page" | "track_detail_no_laps_match_filters" | "trackdetail_invalid_lap"
+  | "online_community_laps_car" | "online_community_laps_select_car" | "online_community_laps_no_cars" | "online_community_laps_title"
+  | "online_community_laps_unavailable" | "online_community_laps_loading" | "online_community_laps_empty"
   | "track_detail_class" | "label_type" | "track_detail_lap_num" | "label_time" | "sessions_col_date" | "sessions_col_notes" | "sessions_replay_lap"
   | "trackdebugpanel_loading" | "trackdebugpanel_lmu_geometry" | "trackdebugpanel_outline" | "trackdebugpanel_points" | "trackdebugpanel_boundaries" | "trackdebugpanel_available" | "curbdebug_no" | "trackdebugpanel_left_edge_pts" | "trackdebugpanel_right_edge_pts" | "trackdebugpanel_coord_system" | "trackdebugpanel_pit_lane" | "trackdebugpanel_none" | "trackdebugpanel_legend_center" | "trackdebugpanel_left_edge" | "trackdebugpanel_right_edge"
   | "track_free_roam_tab_time_attack" | "time_attack_col_runs" | "time_attack_route_not_found" | "time_attack_gate_start" | "trackviewer_tab_sprints" | "trackviewer_free_roam_interactive" | "trackviewer_recording_singular" | "trackviewer_recordings" | "trackviewer_tab_circuits" | "trackviewer_free_roam" | "trackviewer_free_roam_open" | "common_finish" | "time_attack_col_corners" | "time_attack_legs" | "time_attack_col_leg" | "time_attack_col_distance_m" | "time_attack_col_longest_straight_m" | "time_attack_col_position_m"
@@ -197,6 +199,7 @@ export interface TracksCatalogueHost {
   F125TrackGuide: ComponentType<{ trackId: string }>;
   F125SetupsWithGuide: ComponentType<{ trackId: string; trackName: string }>;
   F125Leaderboard: ComponentType<{ trackId: string }>;
+  OnlineCommunityLaps: ComponentType<{ gameId: string | null; trackId: string | null; carId: string | null }>;
   /** The game's 3D scenery around one free-roam route; `points` is the route's driving path in world x/z. Without the scenery it draws the route's road edges. */
   FreeRoamRouteScene: ComponentType<{ map: string; kind: FreeRoamRouteKind; routeId: string; points: readonly { x: number; z: number }[]; leftEdge: readonly { x: number; y: number; z: number }[]; rightEdge: readonly { x: number; y: number; z: number }[] }>;
   ProcessingStatus: ComponentType<ProcessingStatusProps>;

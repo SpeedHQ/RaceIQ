@@ -166,9 +166,7 @@ export function createLiveGameParserCodec(gameId: GameId): LiveGameParserCodec {
           return checkpoint;
         },
         restoreState(checkpoint) {
-          const state = ams2Parser.restoreParserCheckpoint(null, checkpoint);
-          if (!state) throw new Error("Unexpected checkpoint");
-          return state;
+          return ams2Parser.restoreParserCheckpoint(null, checkpoint);
         },
         parseFrame(frame, state, timestampMs) {
           return ams2Parser.tryParse(frame, state as AMS2ParserState, timestampMs);
@@ -185,9 +183,7 @@ export function createLiveGameParserCodec(gameId: GameId): LiveGameParserCodec {
           return checkpoint;
         },
         restoreState(checkpoint) {
-          const state = gt7Parser.restoreParserCheckpoint(null, checkpoint);
-          if (!state) throw new Error("Unexpected checkpoint");
-          return state;
+          return gt7Parser.restoreParserCheckpoint(null, checkpoint);
         },
         parseFrame(frame, state, timestampMs) {
           return gt7Parser.tryParse(frame, state as GT7ParserState, timestampMs);

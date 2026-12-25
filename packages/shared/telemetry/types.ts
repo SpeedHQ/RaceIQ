@@ -1,3 +1,4 @@
+import type { NativeDriverActor } from "../driver-attribution";
 import type { GameId } from "../games/ids";
 import type { F1ExtendedData } from "./f1-2025";
 import type { KunosExtendedData } from "./kunos";
@@ -35,6 +36,8 @@ export interface TelemetryPacket {
   acc?: KunosExtendedData;
   iracing?: IRacingExtendedData;
   lmu?: LMUExtendedData;
+  /** Source-native actor token; absent when source cannot establish one. */
+  driverActor?: NativeDriverActor | null;
   ams2?: { carName: string; trackName: string; trackLengthM: number; lapDistanceM: number; sessionType: string; lapInvalidated: boolean; inPits: boolean; finished?: boolean; finishStatus?: number; currentSectorTimes?: [number, number, number]; aeroDamage?: number; engineDamage?: number; suspensionDamage?: [number, number, number, number]; brakeDamage?: [number, number, number, number] };
   gt7?: GT7ExtendedData;
   lmuContext?: LmuLiveContext;

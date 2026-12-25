@@ -35,6 +35,7 @@
     "test:unit": "bun packages/tooling/test/run-turbo.ts test:unit --affected",
     "test:integration": "bun packages/tooling/test/run-turbo.ts test:integration --affected",
     "test": "bun packages/tooling/test/run-all.ts",
+    "test:online:journeys": "bun packages/tooling/test/online-journeys.ts",
     "test:all": "bun packages/tooling/test/run-all.ts",
     "test:recording": "bun packages/tooling/test/run-turbo.ts test:recording --affected",
     "test:upgrade": "bun packages/tooling/ci/upgrade-smoke.ts",

@@ -29,6 +29,8 @@ import {
   OrdinalDetectorEngine,
   type OrdinalEngineState,
 } from "@raceiq/telemetry-core/processor/ordinal-engine";
+import { captureLapDriverAttribution } from "./native-attribution";
+import type { InsertLapParams } from "../telemetry/pipeline-ports";
 
 function sourceEventIdOf(packet: TelemetryPacket): string | null {
   const id = packet.f1?.weekendLinkIdentifier ?? packet.iracing?.subSessionId;
@@ -104,7 +106,15 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
   private _loggedFeedOnce = false;
   private pendingIncompleteLapId: number | null = null;
   private pendingIncompleteLapWrite: Promise<void> | null = null;
+  private attributionLapStartObserved = false;
   private lapPersistence: Promise<void> = Promise.resolve();
+
+  private persistDetectedLap(...args: InsertLapParams): Promise<number> {
+    const retainedLapId = this.pendingIncompleteLapId;
+    if (retainedLapId === null) return this.db.insertLap(...args);
+    this.pendingIncompleteLapId = null;
+    return this.db.completeProvisionalLap(retainedLapId, ...args);
+  }
 
   private get state(): OrdinalEngineState { return this.engine.state; }
   private get currentLapNumber() { return this.state.lapNumber; }
@@ -171,17 +181,9 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
         };
       },
       onSessionStarted: async () => { if (this.currentSession) await this.onSessionStart?.(this.currentSession); },
-      onProvisionalLapResume: async (startsNewSession) => {
+      onProvisionalLapResume: async () => {
         if (this.pendingIncompleteLapWrite) await this.pendingIncompleteLapWrite;
-        if (this.pendingIncompleteLapId === null) return;
-        if (startsNewSession) {
-          this.pendingIncompleteLapId = null;
-          return "discard";
-        }
-        const id = this.pendingIncompleteLapId;
-        this.pendingIncompleteLapId = null;
-        await this.db.deleteLap(id);
-        return "retain";
+        if (this.pendingIncompleteLapId !== null) return "retain";
       },
       finalizeLap: (packet) => this.onLapComplete(packet),
       finalizeIncompleteLap: (_state, lapTime) => this.finalizeLapIfNeeded(lapTime),
@@ -192,8 +194,9 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
         const lapNum = state.lapNumber;
         const packetCount = state.lapBuffer.length;
         const lapPackets = state.lapBuffer;
+        const attribution = captureLapDriverAttribution(lapPackets, undefined, isComplete && (this.attributionLapStartObserved || lapPackets[0]?.CurrentLap === 0));
         const classification = classifyLapCategory(lapPackets, this.pitReasonForIncompleteLap(lapPackets), undefined, isComplete && state.lapIsValid);
-        await this.db.insertLap(
+        await this.persistDetectedLap(
           session.sessionId,
           lapNum,
           lapTime,
@@ -205,6 +208,9 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
           isComplete ? state.invalidReason : "incomplete",
           null,
           classification,
+          undefined,
+          undefined,
+          attribution ?? undefined,
         ).then(async (lapId) => {
           await this.persistLapFollowups(lapId, lapPackets);
           console.log(
@@ -214,7 +220,10 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
           console.error("[Lap] Failed to flush stale lap:", err);
         });
       },
-      finalizeSession: async () => { this.currentSession = null; },
+      finalizeSession: async () => {
+        await this.lapPersistence;
+        this.currentSession = null;
+      },
     }, { bypassPacketRateFilter: this.bypassPacketRateFilter, policy: this.lapPolicy });
   }
   clampCurrentLapOwnership(endOrdinal: number): void { this.engine.clampCurrentLapOwnership(endOrdinal); }
@@ -237,10 +246,11 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
     const session = this.currentSession, lapNumber = this.currentLapNumber;
     const lapTime = this.engine.incompleteLapTime(this.lapBuffer);
     if (lapTime === null) return;
+    const attribution = captureLapDriverAttribution(this.lapBuffer, undefined, false);
     this.pendingIncompleteLapWrite = (async () => {
       const tune = await this.db.getTuneAssignment(session.gameId, session.carId, session.trackId);
       const classification = classifyLapCategory(this.lapBuffer, this.pitReasonForIncompleteLap(this.lapBuffer), undefined, false);
-      this.pendingIncompleteLapId = await this.db.insertLap(session.sessionId, lapNumber, lapTime, false, this._lapByteOffset, this._lapFrameCount, null, tune?.tuneId ?? null, this.currentPitCycleReason ?? "incomplete", null, classification);
+      this.pendingIncompleteLapId = await this.db.insertLap(session.sessionId, lapNumber, lapTime, false, this._lapByteOffset, this._lapFrameCount, null, tune?.tuneId ?? null, this.currentPitCycleReason ?? "incomplete", null, classification, undefined, undefined, attribution ?? undefined);
       console.log(`[Lap] Saved provisional incomplete lap ${lapNumber}`);
     })();
     try { await this.pendingIncompleteLapWrite; } finally { this.pendingIncompleteLapWrite = null; }
@@ -255,11 +265,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
   }
   async flushIncompleteLap(): Promise<void> {
     await this.pendingIncompleteLapWrite;
-    if (this.pendingIncompleteLapId === null) await this.engine.flushIncompleteLap();
-    else {
-      this.engine.finalizeRetainedIncompleteOwnership();
-      this.engine.discardIncompleteLap();
-    }
+    await this.engine.flushIncompleteLap();
     this.pendingIncompleteLapId = null;
     await this.lapPersistence;
   }
@@ -289,6 +295,8 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
 
 
   private async startNewSession(packet: TelemetryPacket): Promise<SessionState | null> {
+    await this.lapPersistence;
+    this.attributionLapStartObserved = false;
     const gameId = packet.gameId;
     const iracingType = packet.iracing?.sessionType === "unknown" ? undefined : packet.iracing?.sessionType;
     const sessionType = packet.f1?.sessionType ?? packet.lmu?.sessionType ?? packet.ams2?.sessionType ?? iracingType;
@@ -321,6 +329,8 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
   private async onLapComplete(newLapFirstPacket: TelemetryPacket): Promise<boolean> {
 
     if (!this.currentSession || this.lapBuffer.length === 0) return false;
+    const attributionStartObserved = this.attributionLapStartObserved || this.lapBuffer[0]?.CurrentLap === 0;
+    this.attributionLapStartObserved = true;
     const traceStartedAt = performance.now();
 
 
@@ -436,8 +446,9 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
       const savedBestLapTime = this.currentSession.bestLapTime;
       const lapPackets = this.lapBuffer;
       const insertStartedAt = performance.now();
+      const attribution = captureLapDriverAttribution(lapPackets, newLapFirstPacket, attributionStartObserved || lapPackets[0]?.CurrentLap === 0);
       const previousPersistence = this.lapPersistence;
-      this.lapPersistence = this.db.insertLap(
+      this.lapPersistence = this.persistDetectedLap(
         savedSessionId,
         lapNum,
         lapTime,
@@ -451,6 +462,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
         classification,
         undefined,
         nativeSectors,
+        attribution ?? undefined,
       ).then(async (lapId) => {
         this.traceCapture(lapPackets[0]?.gameId ?? "unknown", "lap-insert", {
           lapId,
@@ -506,7 +518,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
     );
     const lapPackets = this.lapBuffer;
     const classification = classifyLapCategory(lapPackets, this.pitReasonForIncompleteLap(lapPackets), undefined, false);
-    await this.db.insertLap(
+    await this.persistDetectedLap(
       this.currentSession.sessionId,
       this.currentLapNumber,
       lapTime,
@@ -517,7 +529,10 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
       tuneAssignment?.tuneId ?? null,
       this.currentPitCycleReason ?? "incomplete",
       null,
-      classification
+      classification,
+      undefined,
+      undefined,
+      captureLapDriverAttribution(lapPackets, undefined, false) ?? undefined,
     ).then(async (lapId) => {
       await this.persistLapFollowups(lapId, lapPackets);
       console.log(`[Lap] Saved incomplete lap (session ended)`);

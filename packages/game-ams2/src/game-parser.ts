@@ -66,15 +66,17 @@ function captureParserCheckpoint(state: unknown): Uint8Array | null {
   return payload;
 }
 
-function restoreParserCheckpoint(_state: unknown, payload: Uint8Array): AMS2ParserState | null {
+function restoreParserCheckpoint(_state: unknown, payload: Uint8Array): AMS2ParserState {
   // Preserve frame-local and session-only checkpoints from existing recordings.
   if (payload.length === 0) return { sessionState: null, epoch: null };
   if ((payload.length !== LEGACY_CHECKPOINT_BYTES && payload.length !== CHECKPOINT_BYTES) ||
-      (payload[0] !== CHECKPOINT_EMPTY && payload[0] !== CHECKPOINT_SESSION)) return null;
+      (payload[0] !== CHECKPOINT_EMPTY && payload[0] !== CHECKPOINT_SESSION)) throw new Error("Unexpected checkpoint");
   const view = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
   const value = view.getUint32(1, true);
-  if (payload[0] === CHECKPOINT_EMPTY) return value === 0 && payload.length === LEGACY_CHECKPOINT_BYTES
-    ? { sessionState: null, epoch: null } : null;
+  if (payload[0] === CHECKPOINT_EMPTY) {
+    if (value !== 0 || payload.length !== LEGACY_CHECKPOINT_BYTES) throw new Error("Unexpected checkpoint");
+    return { sessionState: null, epoch: null };
+  }
   return { sessionState: value, epoch: payload.length === CHECKPOINT_BYTES ? view.getUint32(5, true) : null };
 }
 

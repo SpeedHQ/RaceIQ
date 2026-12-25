@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import type { Worker } from "node:worker_threads";
 import { createLiveCaptureWorker } from "../../src/session-capture/live-worker-factory";
 import { IRACING_DUMP_MAGIC, readIRacingFramesFromBuffer } from "@raceiq/capture-formats/iracing/dump-decoder";
+import { readLMUFramesFromBuffer } from "@raceiq/capture-formats/lmu/dump-decoder";
 import { decompressIfGzipSync, iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { LatencyHistogram, NativeRecordDigest, observeEventLoop, processDiskBytes } from "./live-lossless-metrics";
@@ -55,6 +56,9 @@ function fixtureFrames(bytes: Buffer, gameId: GameId, limit = Infinity): Frame[]
   if (gameId === "iracing" && capture.subarray(0, IRACING_DUMP_MAGIC.length).equals(IRACING_DUMP_MAGIC)) {
     const records = readIRacingFramesFromBuffer(capture);
     return (limit < records.length ? records.slice(0, limit) : records).map((frame) => ({ bytes: frame }));
+  }
+  if (gameId === "lmu" && capture.subarray(0, 8).toString("ascii") === "LMUQDMP\0") {
+    return readLMUFramesFromBuffer(capture, limit).map((frame) => ({ bytes: frame }));
   }
   const frames: Frame[] = [];
   for (const record of iterateSessionCaptureRecords(capture)) {

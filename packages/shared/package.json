@@ -3,6 +3,9 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./dashboard-input": "./dashboard-input.ts",
+    "./driver-attribution": "./driver-attribution.ts",
+    "./integrations/cloud-lap-import": "./integrations/cloud-lap-import.ts",
     "./platform/runtime/feature-flags": "./platform/runtime/feature-flags.ts",
     "./racing/tuning/review-tab": "./racing/tuning/review-tab.ts",
     "./racing/tracks/track-info": "./racing/tracks/track-info.ts",

@@ -786,7 +786,7 @@ for (const history of ["v75", "upstream-v76", "frequency-v76", "frequency-v77", 
         try { await initDb(); } finally { client.close(); }
       `];
       if (history === "conflicting-v81") {
-        await expect(command(initializeArgs, ROOT, environment(dataDir))).rejects.toThrow("Recording frequency migration conflicts with the recorded database history");
+        await expect(command(initializeArgs, ROOT, environment(dataDir))).rejects.toThrow("Migration history relocation conflict for");
       } else {
         await command(initializeArgs, ROOT, environment(dataDir));
         await command(initializeArgs, ROOT, environment(dataDir)); // Verify repeated startup is safe.

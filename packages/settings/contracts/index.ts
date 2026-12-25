@@ -121,6 +121,10 @@ export interface RecordingLayoutMigrationStatus {
 export interface DashboardAuthStatus {
   pending: boolean;
   authenticated: boolean;
+  protected: boolean;
+  upgrade: boolean;
+  method: string | null;
+  overrides: readonly string[];
   [key: string]: unknown;
 }
 
@@ -205,6 +209,14 @@ export interface SettingsRpcClient {
     };
     "ai-providers": { $get(): Promise<RpcResponse<AiProviderSummary[]>> };
     auth: {
+      discord: {
+        start: {
+          $post(args: { json: { language: string } }): Promise<{
+            ok: boolean;
+            json(): Promise<{ authorizationUrl: string } | { error?: unknown }>;
+          }>;
+        };
+      };
       "chatgpt-subscription": {
         $get(): Promise<RpcResponse<ChatGptSubscriptionState>>;
         "codex-usage": { $post(): Promise<RpcResponse<CodexUsage>> };
@@ -276,6 +288,7 @@ export interface SettingsDataHooks {
 export interface SettingsHost extends SettingsPrimitives, SettingsAppComponents, SettingsDataHooks {
   m: SettingsMessages;
   getLocale: () => string;
+  accessErrorMessage: (error: unknown, fallback?: () => string) => string;
   client: SettingsRpcClient;
   authenticatedFetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
   queryKeys: SettingsQueryKeys;

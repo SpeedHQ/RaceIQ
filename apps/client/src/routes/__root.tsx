@@ -1,15 +1,18 @@
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
+import { CloudLapImportActivation, RaceIqOnlineProvider } from "@raceiq/online/ui";
 import { ExperimentWidgetOffer } from "@raceiq/overlays/ui";
 import { SparseSplitMigration } from "../components/SparseSplitMigration";
-import { useCallback, useEffect, useLayoutEffect, useState, type ComponentProps } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type RefObject } from "react";
 import { RecordingLayoutMigration } from "../components/RecordingLayoutMigration";
 import { getAllGames } from "@raceiq/shared/games/registry"
 import { QueryClientProvider } from "@tanstack/react-query";
-import { createRootRoute, ErrorComponent, Link, Outlet, redirect, useRouter, useRouterState } from "@tanstack/react-router";
+import { createRootRoute, ErrorComponent, Link, Outlet, redirect, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { Menu } from "lucide-react";
-import { OnboardingModal, Settings, type SectionId } from "@raceiq/settings/ui";
+import { NAV_ITEMS, Settings, type SectionId } from "@raceiq/settings/ui";
 import type { VersionInfo } from "@raceiq/shared/platform/runtime/version-info";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { FeatureHostsProvider } from "../features/feature-hosts";
+import { onlineUiHost } from "../features/online-host";
 import { DashboardAuthUnavailable, loadDashboardAuth, navigationAuth, refreshDashboardAuth } from "@raceiq/client-platform/rpc/dashboard-auth";
 import type { AuthStatus } from "@raceiq/client-platform/rpc/platform-routes";
 import { useSettings } from "@raceiq/client-platform/hooks/settings";
@@ -126,22 +129,64 @@ function useCloseMobileNavOnRoute(pathname: string, close: () => void) {
   }, [pathname, close]);
 }
 
-function SettingsDialog({ section, onClose }: { section: string | undefined; onClose: () => void }) {
+function settingsSectionId(value: string | null | undefined): SectionId | undefined {
+  return NAV_ITEMS.find((item) => item.id === value)?.id;
+}
+
+function replaceSettingsParam(section: SectionId | null) {
+  const url = new URL(window.location.href);
+  if (section) url.searchParams.set("settings", section);
+  else url.searchParams.delete("settings");
+  window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+}
+
+/** Keeps the settings dialog and `?settings=<section>` in step so a section can be linked to and survives reload. */
+function useSettingsRoute(open: boolean, section: string | undefined) {
+  const { openSettings, closeSettings } = uiStore.actions;
+  const href = useRouterState({ select: (state) => state.location.href });
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("settings")) openSettings(settingsSectionId(params.get("settings")));
+  }, [href, openSettings]);
+  useEffect(() => {
+    if (open) replaceSettingsParam(settingsSectionId(section) ?? "general");
+  }, [open, section]);
+  return useCallback(() => {
+    closeSettings();
+    replaceSettingsParam(null);
+  }, [closeSettings]);
+}
+
+function useOnboardingRoute(open: boolean) {
+  const navigate = useNavigate();
+  const { closeOnboarding } = uiStore.actions;
+  useEffect(() => {
+    if (!open) return;
+    void navigate({ href: "/onboarding?welcome=true&step=welcome" });
+    closeOnboarding();
+  }, [open, navigate, closeOnboarding]);
+}
+
+function SettingsDialog({ open, section, container, onClose }: { open: boolean; section: string | undefined; container: RefObject<HTMLDivElement | null>; onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-stretch justify-center @3xl/shell:items-start @3xl/shell:py-12">
-      <Button type="button" variant="app-ghost" size="content" aria-label={m.nav_dismiss_settings()} onClick={onClose} className="absolute inset-0 bg-app-bg/60" />
-      <div className="relative h-full w-full overflow-hidden bg-app-bg @3xl/shell:max-w-4xl @3xl/shell:rounded-lg @3xl/shell:border @3xl/shell:border-app-border">
-        <div className="flex items-center justify-between border-b border-app-border bg-app-surface px-4 py-3">
-          <h1 className="text-app-heading font-semibold text-app-text">{m.nav_settings()}</h1>
-          <Button type="button" aria-label={m.nav_close_settings()} onClick={onClose} className="text-app-heading leading-none text-app-text-muted hover:text-app-text">
-            &times;
-          </Button>
+    <DialogPrimitive.Root open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+      <DialogPrimitive.Portal container={container}>
+        <div className="fixed inset-0 z-50 flex items-stretch justify-center @3xl/shell:items-start @3xl/shell:py-12">
+          <DialogPrimitive.Backdrop className="absolute inset-0 bg-app-bg/60" />
+          <DialogPrimitive.Popup aria-modal="true" className="relative h-full w-full overflow-hidden bg-app-bg outline-none @3xl/shell:max-w-4xl @3xl/shell:rounded-lg @3xl/shell:border @3xl/shell:border-app-border">
+            <div className="flex items-center justify-between border-b border-app-border bg-app-surface px-4 py-3">
+              <DialogPrimitive.Title className="text-app-heading font-semibold text-app-text">{m.nav_settings()}</DialogPrimitive.Title>
+              <DialogPrimitive.Close render={<Button type="button" aria-label={m.nav_close_settings()} className="text-app-heading leading-none text-app-text-muted hover:text-app-text" />}>
+                &times;
+              </DialogPrimitive.Close>
+            </div>
+            <div className="h-[calc(100%-3rem)]">
+              <Settings initialSection={settingsSectionId(section)} onSectionChange={(next) => uiStore.actions.openSettings(next)} onClose={onClose} />
+            </div>
+          </DialogPrimitive.Popup>
         </div>
-        <div className="h-[calc(100%-3rem)]">
-          <Settings initialSection={section as SectionId | undefined} onClose={onClose} />
-        </div>
-      </div>
-    </div>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }
 
@@ -161,6 +206,7 @@ function RecordingErrorToasts({ liveCaptureError, opponentRecordingError }: { li
 }
 
 function AppShell() {
+  const shellRef = useRef<HTMLDivElement>(null);
   const [layoutMigrationPrecedence, setLayoutMigrationPrecedence] = useState(false);
   const [sparseMigrationVisible, setSparseMigrationVisible] = useState(false);
   const [classificationMigrationVisible, setClassificationMigrationVisible] = useState(false);
@@ -193,7 +239,9 @@ function AppShell() {
   const liveCaptureError = useTelemetryStore((s) => s.liveCaptureError);
   const opponentRecordingError = useTelemetryStore((s) => s.opponentRecordingError);
   const onboardingOpen = useUiStore((s) => s.onboardingOpen);
-  const { openSettings, closeSettings, closeOnboarding } = uiStore.actions;
+  const { openSettings } = uiStore.actions;
+  const closeSettings = useSettingsRoute(showSettings, settingsSection);
+  useOnboardingRoute(onboardingOpen);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
   const [sidebarCollapsed, setSidebarCollapsed] = useLocalStorage<boolean>("raceiq-sidebar-collapsed", false);
@@ -238,7 +286,7 @@ function AppShell() {
 
   return (
     <>
-      <div className="@container/shell flex h-screen min-h-0 bg-app-bg text-app-text">
+      <div ref={shellRef} className="@container/shell flex h-screen min-h-0 bg-app-bg text-app-text">
         <aside className="hidden h-full shrink-0 @3xl/shell:block">
           <AppSidebar {...sidebarProps} collapsed={sidebarCollapsed} mobile={false} onCollapsedChange={setSidebarCollapsed} />
         </aside>
@@ -262,7 +310,7 @@ function AppShell() {
 
         {mobileNavOpen && <MobileNavDrawer sidebarProps={sidebarProps} onClose={closeMobileNav} />}
 
-        {showSettings && <SettingsDialog section={settingsSection} onClose={closeSettings} />}
+        <SettingsDialog open={showSettings} section={settingsSection} container={shellRef} onClose={closeSettings} />
 
         {showPackageUpdate && !showSettings && !onboardingOpen && !layoutMigrationPrecedence && !sparseMigrationVisible && !classificationMigrationVisible && (
           <div role="status" style={{ bottom: "calc(1rem + var(--radio-dock-clearance, 0px))" }} className="fixed right-4 z-40 flex w-96 max-w-[calc(100vw-2rem)] flex-col items-start gap-3 rounded-lg border border-app-border bg-app-surface p-4 shadow-lg">
@@ -276,7 +324,6 @@ function AppShell() {
         )}
 
         <UpdateDialogs updateState={updateState} updateAvailable={updateAvailable} visible={showUpdateModal || Boolean(updateProgress)} onClose={() => setShowUpdateModal(false)} />
-        {onboardingOpen && <OnboardingModal onClose={closeOnboarding} />}
       </div>
       <RecordingLayoutMigration onPrecedenceChange={setLayoutMigrationPrecedence} />
       <LapReprocessProgress />
@@ -312,10 +359,13 @@ function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <FeatureHostsProvider>
+        <RaceIqOnlineProvider host={onlineUiHost}>
         <GameRouteProvider value={gameId}>
+          {auth.authenticated && auth.onboardingComplete && !isOverlayPath(pathname) && <CloudLapImportActivation />}
           {auth.authenticated && !isOverlayPath(pathname) && <DashboardConnection />}
           {isOverlayPath(pathname) ? <OverlayShell /> : pathname === "/login" || pathname === "/onboarding" ? <Outlet /> : <AppShell />}
         </GameRouteProvider>
+        </RaceIqOnlineProvider>
       </FeatureHostsProvider>
     </QueryClientProvider>
   );
@@ -327,16 +377,17 @@ function redirectForAuth(
 ): void {
   const { pathname, href } = location;
   if (auth.pending) {
-    if (pathname !== "/onboarding") throw redirect({ to: "/onboarding", search: { redirect: href, welcome: undefined } });
+    const completingDiscordLogin = pathname === "/login" && new URLSearchParams(location.searchStr).get("discord") === "complete";
+    if (pathname !== "/onboarding" && !completingDiscordLogin) throw redirect({ to: "/onboarding", search: { redirect: href, welcome: undefined, step: undefined } });
     return;
   }
   if (!auth.authenticated) {
-    if (pathname !== "/login") throw redirect({ to: "/login", search: { redirect: href } });
+    if (pathname !== "/login") throw redirect({ to: "/login", search: { redirect: href, discord: undefined } });
     return;
   }
   const onAuthPage = pathname === "/login" || pathname === "/onboarding";
   if (!onAuthPage && (!auth.onboardingComplete || new URLSearchParams(location.searchStr).has("welcome"))) {
-    throw redirect({ to: "/onboarding", search: { redirect: href, welcome: true } });
+    throw redirect({ to: "/onboarding", search: { redirect: href, welcome: true, step: undefined } });
   }
 }
 

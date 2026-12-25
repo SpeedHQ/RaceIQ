@@ -8,4 +8,5 @@ export { InlineTrackMap } from "./track/InlineTrackMap";
 export { CommunityLeaderboard } from "./track/CommunityLeaderboard";
 export { CatalogTrackSetups } from "./track/CatalogTrackSetups";
 export { TrackDebugPanel } from "./track/debug/TrackDebugPanel";
+export { LapManagement } from "./track/detail/LapManagement";
 export { TracksCatalogueProvider, useTracksCatalogueHost } from "./host";

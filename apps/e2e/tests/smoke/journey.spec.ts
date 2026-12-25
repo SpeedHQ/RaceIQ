@@ -70,12 +70,16 @@ test("two saved laps open in Compare", async () => {
   await expect(page.getByTestId("lap-compare-workspace").getByText("Time Delta")).toBeVisible({ timeout: 30_000 });
 });
 
-test("a session exports and imports again", async () => {
+test("a session exports and imports again without duplicating its laps", async () => {
   await page.goto("/f125/sessions", { waitUntil: "domcontentloaded" });
   await page.getByRole("checkbox").first().check();
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export", exact: true }).click();
   const download = await downloading;
+
+  // A session still being recorded refuses imports of its own laps.
+  await server.restart();
+  await page.goto("/f125/sessions", { waitUntil: "domcontentloaded" });
 
   await page.getByRole("button", { name: "Import", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Import session data" });
@@ -84,7 +88,9 @@ test("a session exports and imports again", async () => {
   await (await choosing).setFiles({ name: download.suggestedFilename(), mimeType: "application/zip", buffer: await readFile(await download.path()) });
   await dialog.getByRole("button", { name: "Import", exact: true }).click();
   await expect(dialog.getByRole("button", { name: "Done", exact: true })).toBeVisible({ timeout: 30_000 });
-  expect((await getSeededLaps(api, "f1-2025")).length, "imported laps join the original ones").toBeGreaterThan(laps.length);
+  await expect(dialog.getByText(`Imported ${laps.length} lap(s).`)).toBeVisible();
+  const lapIds = (await getSeededLaps(api, "f1-2025")).map(({ id }) => id).sort((a, b) => a - b);
+  expect(lapIds, "own laps are recognised instead of copied").toEqual(laps.map(({ id }) => id).sort((a, b) => a - b));
 });
 
 test("settings survive a restart", async () => {

@@ -130,7 +130,8 @@ describe("LMU Hono identity requests", () => {
         track: { id: trackId, ordinal: -1, name: "Spa", location: "Spa", country: "BE", variant: "WEC", lengthKm: 7.004, hasOutline: true, createdAt: null, cornerCount: null },
         onBack: () => {}, tab: "laps", onTabChange: () => {}, layouts: [], onLayoutChange: () => {},
       }));
-      const directQueries = queries.getQueryCache().getAll();
+      // community-cars is disabled on this tab, and query.fetch() would run it anyway.
+      const directQueries = queries.getQueryCache().getAll().filter((query) => query.queryKey[0] !== "community-cars");
       await Promise.all(directQueries.map((query) => query.fetch()));
       expect(urls.map((url) => url.pathname).sort()).toEqual([
         "/api/track-outline/spa_2023%2Fspawec",

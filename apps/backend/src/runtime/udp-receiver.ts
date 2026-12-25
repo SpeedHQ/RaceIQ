@@ -29,6 +29,7 @@ export interface UdpSource {
   /** Returns the bound port. */
   start(port: number, hostname: string): Promise<number>;
   stop(): Promise<void>;
+  /** `null` reports that the tracked game's process has exited, which closes its recording source. */
   gameChanged(gameId: string | null): void;
 }
 
@@ -109,7 +110,7 @@ export class UdpReceiver implements UdpSource {
     if (gameId) return;
     this.forzaRaceActive = false;
     if (this.dumpOnly) return;
-    void lapDetector.finalizeCurrentSession().catch((error) => {
+    void lapDetector.finalizeCurrentSession(true).catch((error) => {
       console.error("[Live Telemetry] Session finalization failed:", error);
     });
   }

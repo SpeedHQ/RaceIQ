@@ -9,7 +9,7 @@ export const independentProjects = [
 ] as const;
 
 /** Packages whose E2E specs live in `packages/<name>/test/e2e` and run as their own project. */
-export const featureProjects = ["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse", "settings", "setups", "overlays", "game-lmu"] as const;
+export const featureProjects = ["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse", "settings", "setups", "overlays", "game-lmu", "online"] as const;
 
 /** Spec directories under `apps/e2e/tests/seeded` that run in each area project. */
 export const seededAreaDirectories = {
@@ -65,4 +65,4 @@ export const knownProjects = [
 ] as const;
 
 /** Projects run by `test:e2e:seeded`: area projects and feature packages, not routes or `game-lmu`. */
-export const seededKindProjects = [...seededAreaProjects, webgpuProject, "cars-catalogue", "lap-replay", "sessions-page", "session-analyse", "settings", "setups", "overlays"] as const;
+export const seededKindProjects = [...seededAreaProjects, webgpuProject, "cars-catalogue", "lap-replay", "sessions-page", "session-analyse", "settings", "setups", "overlays", "online"] as const;

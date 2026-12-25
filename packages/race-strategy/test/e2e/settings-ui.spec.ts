@@ -45,7 +45,6 @@ test("tire thresholds save, reload, isolate, validate and reset one compound", a
     await expect(page.getByRole("status").filter({ hasText: "Tire thresholds saved." })).toBeVisible();
 
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.getByRole("button", { name: "Settings" }).click();
     await page.getByRole("button", { name: "Games" }).click();
     await page.getByRole("combobox", { name: "Game", exact: true }).selectOption(gameId);
     await page.getByLabel("Tire compound", { exact: true }).selectOption(compound);

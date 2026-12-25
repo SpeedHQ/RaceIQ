@@ -403,6 +403,20 @@ export type ZeroArgMessageKey =
   | "auto_race_plan_desc"
   | "pit_fallback_save_failed"
   | "pit_fallback_invalid"
+  | "access_unavailable"
+  | "ob_continue_discord"
+  | "ob_continue_offline"
+  | "ob_online_choice_online_desc"
+  | "ob_online_choice_title"
+  | "ob_profile_name_invalid"
+  | "ob_profile_online_desc"
+  | "ob_profile_save_failed"
+  | "ob_profile_saving"
+  | "online_loading"
+  | "online_onboarding_title"
+  | "online_retry"
+  | "online_transport_error"
+  | "online_upload_title"
   | "wheel_no_images";
 
 export type SettingsMessages = Record<ZeroArgMessageKey, () => string> & {

@@ -14,7 +14,7 @@ import { setExperimentRunForwarder } from "@raceiq/backend-core/experiments/run-
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { getCurrentDetectedGame } from "@raceiq/backend-core/games/packet-dispatch";
-import { getRunningGame, setMirroredRunningGame } from "@raceiq/backend-core/games/running-game";
+import { getRunningGame, setMirroredGameExited, setMirroredRunningGame } from "@raceiq/backend-core/games/running-game";
 import { registerTrackSegmentsResolver } from "@raceiq/backend-core/live-strategy/segment-tracker";
 import { setMarkerLapRunner } from "@raceiq/backend-core/live-strategy/input-marker-tracker";
 import { setRacingLineBuildRunner } from "@raceiq/backend-core/racing-line/worker";
@@ -23,8 +23,10 @@ import { awaitSessionCaptureClosed } from "@raceiq/backend-core/session-capture/
 import { setParentMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
 import {
   clearStrategyHistory, failOverflowedRecording, flushSessionRecorder, flushSessionRecorderBuffer, handleLiveEngineerMessage,
-  livePipelineState, previewLivePacket, recoverDeletedSessions, setLiveIssuesEnabled, setRadioOutput, setSessionResultFinalizer, stopMaintenanceTasks,
+  livePipelineState, localNativeBindingCandidates, previewLivePacket, recoverDeletedSessions, setLiveIssuesEnabled, setRadioOutput, setSessionResultFinalizer, startMaintenanceTasks, stopMaintenanceTasks,
 } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { setSessionSourceMutationObserver } from "@raceiq/backend-core/session-capture/source-mutation-activity";
+import { subscribeOnlineSync } from "@raceiq/online/server/sync-events";
 import { subscribe as subscribePipelineEvents } from "@raceiq/event-pipeline";
 import { getActiveStrategySessionId, publishStrategyChanges, subscribeStrategyHistory } from "@raceiq/race-strategy-core/server";
 import { publishRacePlansChanged } from "@raceiq/race-strategy-core/server/race-plan-events";
@@ -109,6 +111,10 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
   });
   setSessionResultFinalizer((sessionId, gameId) => host.call("finalizeSessionResult", sessionId, gameId));
   setDashboardPublicationNotifier(() => send({ type: "dashboard-updated" }));
+  subscribeOnlineSync(() => send({ type: "online-sync" }));
+  setSessionSourceMutationObserver((sessionId, active) => send({ type: "source-mutation", sessionId, active }));
+  localNativeBindingCandidates.shareRevisionBuffer(data.nativeSourceRevisionBuffer);
+  localNativeBindingCandidates.subscribeChanges((sourceRevision) => send({ type: "native-bindings-changed", sourceRevision }));
   registerDriverProfileLapNotifier((gameId) => send({ type: "driver-profile-lap", gameId }));
   setRacingLineBuildRunner((job) => host.call("buildRacingLine", job));
   setMarkerLapRunner((job) => host.call("loadMarkerLap", job));
@@ -198,8 +204,13 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
     transition = transition.then(async () => {
       const previousGameId = getRunningGame()?.id ?? null;
       setMirroredRunningGame(runningGameId);
-      for (const [game, source] of [...sources]) if (!games.includes(game)) await stopSource(game, source);
+      for (const [game, source] of [...sources]) {
+        if (games.includes(game)) continue;
+        setMirroredGameExited(game, true);
+        await stopSource(game, source);
+      }
       for (const game of games) {
+        setMirroredGameExited(game, false);
         if (sources.has(game)) sources.get(game)!.keepAlive?.();
         else startSource(game);
       }
@@ -215,6 +226,11 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
     recoverDeletedSessions,
     clearStrategyHistory,
     awaitSessionCaptureClosed,
+    listNativeBindingCandidates: async () => localNativeBindingCandidates.list(),
+    resolveNativeBindingCandidate: async (candidateId, expectedBindingRevision) =>
+      localNativeBindingCandidates.resolve(candidateId, expectedBindingRevision),
+    consumeNativeBindingCandidate: async (candidateId, sourceRevision) =>
+      localNativeBindingCandidates.consume(candidateId, sourceRevision),
     getDebugBuffers: async (game) => sources.get(game)?.getDebugBuffers?.() ?? null,
     startUdp(address) {
       resumedAddress = null;
@@ -236,6 +252,7 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
     } catch (error) {
       console.error("[LiveWorker] Live socket unavailable; clients use /ws:", error);
     }
+    startMaintenanceTasks();
     timers.push(
       setInterval(() => {
         publishState();

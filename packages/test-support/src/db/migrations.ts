@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migrations } from "@raceiq/db/migrations";
 import { pendingMigrations } from "@raceiq/db/migration-plan";
+
+export { relocateMigrationHistory } from "@raceiq/db/migration-plan";
 export async function bootstrap(client: Client): Promise<void> {
   await client.execute("PRAGMA foreign_keys = ON");
   await client.execute(`

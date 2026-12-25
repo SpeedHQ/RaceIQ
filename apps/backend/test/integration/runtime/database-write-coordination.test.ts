@@ -1,5 +1,5 @@
 import { rm } from "node:fs/promises";
-import { afterEach, describe, expect } from "bun:test";
+import { afterAll, afterEach, describe, expect } from "bun:test";
 import { createClient, type Client, type Transaction } from "@libsql/client/sqlite3";
 import type { TransactionMode } from "@libsql/client";
 import { mkdtemp } from "node:fs/promises";
@@ -8,11 +8,13 @@ import {
   configureDatabaseWriteWorkerTransport,
   createDatabaseWriteLeaseAuthority,
   installDatabaseWriteAuthority,
+  installDatabaseWriteTestHooks,
   withDatabaseTransaction,
   withDatabaseWrite,
   type WriteLeaseRequest,
   type WriteLeaseResponse,
 } from "@raceiq/db/write-coordination";
+import type { WorkerSqlOperation, WorkerSqlResponse } from "@raceiq/db/worker-sql";
 import { nativeDatabaseTest } from "../../support/native-database-test";
 
 const test = nativeDatabaseTest(import.meta.path);
@@ -32,6 +34,8 @@ afterEach(async () => {
   await stopAuthority?.();
   stopAuthority = undefined;
 });
+// Restore the application authority after tests that deliberately stop it.
+afterAll(() => { installDatabaseWriteAuthority(); });
 
 describe("database write lease bridge", () => {
   test("worker release unlocks a subsequent HTTP writer; duplicate release cannot unlock another owner", async () => {
@@ -337,6 +341,49 @@ describe("native write transaction settlement", () => {
       expect(rollbacks).toBe(0);
       expect((await fixture.client.execute("SELECT id FROM entries")).rows.map((row) => Number(row.id))).toEqual([7]);
     } finally { fixture.client.transaction = begin; await fixture.close(); }
+  });
+
+  test("worker exit rolls back parent-owned SQL before admitting a competing main writer", async () => {
+    stopAuthority = installDatabaseWriteAuthority();
+    const fixture = await databaseFixture();
+    const granted = deferred<Grant>();
+    const waiting = deferred<void>();
+    const removeHooks = installDatabaseWriteTestHooks({ waiting(operation) { if (operation === "after-worker-exit") waiting.resolve(); } });
+    let reply = deferred<WorkerSqlResponse>();
+    const authority = createDatabaseWriteLeaseAuthority(message => {
+      if (message.type === "write-lease-granted") granted.resolve(message);
+      else if (message.type === "write-lease-sql-result" || message.type === "write-lease-sql-error") reply.resolve(message);
+    }, fixture.client);
+    let operationId = 0;
+    let next: Promise<unknown> | undefined;
+    try {
+      authority.receive({ type: "write-lease-acquire", requestId: 1 });
+      const { leaseId } = await granted.promise;
+      async function execute(operation: WorkerSqlOperation) {
+        reply = deferred<WorkerSqlResponse>();
+        authority.receive({ type: "write-lease-sql", leaseId, operationId: ++operationId, operation });
+        const response = await reply.promise;
+        if (response.type === "write-lease-sql-error") throw new Error(response.error.message);
+        return response.value;
+      }
+      const transactionId = await execute({ type: "begin", mode: "write" });
+      if (typeof transactionId !== "number") throw new Error("Expected remote transaction ID");
+      await execute({ type: "execute", statement: "INSERT INTO entries VALUES(1)", transactionId });
+      next = withDatabaseWrite(() => fixture.client.execute("INSERT INTO entries VALUES(2)"), undefined, "after-worker-exit");
+      await waiting.promise;
+      await authority.workerExited();
+      await next;
+      expect((await fixture.client.execute("SELECT id FROM entries ORDER BY id")).rows.map(row => Number(row.id))).toEqual([2]);
+      await expect(execute({ type: "execute", statement: "INSERT INTO entries VALUES(3)" })).rejects.toThrow("active write lease");
+      await authority.workerExited();
+      await withDatabaseWrite(() => fixture.client.execute("INSERT INTO entries VALUES(4)"));
+      expect((await fixture.client.execute("SELECT id FROM entries ORDER BY id")).rows.map(row => Number(row.id))).toEqual([2, 4]);
+    } finally {
+      removeHooks();
+      await authority.workerExited();
+      await next;
+      await fixture.close();
+    }
   });
 
   test("nested write helpers reuse the lease and supplied executor", async () => {

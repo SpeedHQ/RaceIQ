@@ -9,6 +9,7 @@ test("a database from an older release upgrades and keeps its sessions", async (
   const server = await IsolatedServer.start(dataDir, { dashboardAccess: "older-release" });
   try {
     await page.goto(server.baseURL, { waitUntil: "domcontentloaded" });
+    await page.getByRole("radio", { name: "Offline", exact: true }).check({ timeout: 30_000 });
     const protection = page.getByRole("group", { name: "Password protection", exact: true });
     await protection.getByRole("button", { name: "Continue without a password", exact: true }).click({ timeout: 30_000 });
     await page.getByRole("button", { name: "Next", exact: true }).click();

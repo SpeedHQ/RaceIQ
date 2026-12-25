@@ -1,3 +1,4 @@
+import { tryBeginOnlineRecordingSourceMutation } from "@raceiq/db/online-recording-source-queries";
 import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { Effect, Schedule } from "effect";
@@ -14,8 +15,8 @@ import {
   type TimeAttackRunRecord,
   type SessionRecorderAdapter,
 } from "@raceiq/game-sdk/telemetry/pipeline-ports";
-import { insertSession, updateSessionRawFile, updateSessionCarTrack, correctProvisionalAcEvoSessionType, markSessionCaptureFormatCurrent, fillSessionSourceEventId } from "../db/session-queries";
-import { deleteLapOnly, insertLap, setLapMetrics, updateLapCarSetup as updateLapCarSetupQuery } from "../db/lap-mutation-queries";
+import { insertSession, updateSessionRawFile, updateSessionCarTrack, correctProvisionalAcEvoSessionType, markSessionCaptureFormatCurrent, fillSessionSourceEventId, type SessionSourceOrigin } from "../db/session-queries";
+import { deleteLapOnly, insertLap, updateCapturedLap, setLapMetrics, updateLapCarSetup as updateLapCarSetupQuery } from "../db/lap-mutation-queries";
 import { getLaps } from "../db/lap-read-queries";
 import { getLapsForExclusionScope, setLapAutoExclusion, getLapExperimentScope } from "../db/experiment-lap-queries";
 import { notifyDriverProfileLap } from "../driver-profile/lap-notifier";
@@ -27,6 +28,15 @@ import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-re
 import { resolveRecordingGameDirectory } from "@raceiq/runtime-config/recording-directory";
 import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
 import { registerAcEvoCar, registerAcEvoTrack } from "../db/ac-evo-discovery";
+import { notifyOnlineSync } from "@raceiq/online/server/sync-events";
+import type { DriverAttributionStint, GameIdentityBinding, NativeDriverActor } from "@raceiq/shared/driver-attribution";
+import { getLocalGameBindingSnapshot, upsertLocalGameBinding } from "@raceiq/db/local-account-queries";
+import { replaceSessionDriverAttributionStints } from "@raceiq/db/driver-summary-ledger-queries";
+import { closeNativeOriginalActivitySource, finalizeNativeOriginalActivitySource } from "@raceiq/db/original-activity-queries";
+import { encodeNativeDriverBinding } from "@raceiq/game-sdk/lap-detection/native-attribution";
+
+const AC_EVO_LOCAL_ROLE_IDENTITY = JSON.stringify({ schemaVersion: 1, actorId: "ac-evo-control:local-player", bindingScope: "installation" });
+const LMU_LOCAL_ROLE_IDENTITY = JSON.stringify({ schemaVersion: 1, actorId: "lmu-control:0", bindingScope: "installation" });
 
 function isConstraintViolation(error: unknown): boolean {
   for (let cause = error; cause instanceof Error; cause = cause.cause) {
@@ -44,6 +54,10 @@ function insertLapWithRetry(args: InsertLapParams): Promise<number> {
 
 /** Delegates to the real query functions. Used in production. */
 export class RealDbAdapter implements DbAdapter {
+  tryBeginSourceMutation(sessionId: number): Promise<boolean> {
+    return tryBeginOnlineRecordingSourceMutation(sessionId);
+  }
+
   async resolveAcEvoIdentity(carName: string, trackName: string, configuration: string): Promise<SessionIdentity | undefined> {
     const [carId, trackId] = await Promise.all([registerAcEvoCar(carName), registerAcEvoTrack(trackName, configuration)]);
     return carId && trackId ? { carId, trackId } : undefined;
@@ -57,14 +71,19 @@ export class RealDbAdapter implements DbAdapter {
   private readonly lapInvalidationListeners = new Set<(lapId: number) => void>();
 
   async drainLapWrites(sessionId: number): Promise<void> {
-    try {
-      const writes = this.pendingLapWrites.get(sessionId);
-      if (writes) await Promise.all(writes);
-      const failure = this.lapWriteFailures.get(sessionId);
-      if (failure) throw failure;
-    } finally {
-      this.lapWriteFailures.delete(sessionId);
+    const writes = this.pendingLapWrites.get(sessionId);
+    let rejectedWrite: Error | null = null;
+    if (writes) {
+      const results = await Promise.allSettled(writes);
+      for (const result of results) {
+        if (result.status === "rejected" && !rejectedWrite) {
+          rejectedWrite = result.reason instanceof Error ? result.reason : new Error(String(result.reason));
+        }
+      }
     }
+    // A failed source write is not repaired by a second drain. Never certify its partial membership.
+    const failure = this.lapWriteFailures.get(sessionId) ?? rejectedWrite;
+    if (failure) throw failure;
   }
 
   subscribeLapBindings(listener: (binding: PersistedLapBinding) => void): () => void {
@@ -86,22 +105,109 @@ export class RealDbAdapter implements DbAdapter {
     carId: string;
     trackId: string;
     versionIdentity: TelemetryVersionIdentity;
+    lapIds: Set<number>;
+    sourceRevision: string | null;
   }>();
-  private readonly options: { notifyDriverProfile?: boolean; ownership?: SessionOwnership };
+  private readonly options: { notifyDriverProfile?: boolean; ownership?: SessionOwnership; sourceOrigin?: SessionSourceOrigin };
+  private bindingSnapshot: Promise<{ revision: number; bindings: GameIdentityBinding[] }> | null = null;
+  private bindingSnapshotAt = -Infinity;
+  private f1NativeIdentity: { sessionId: string; actorId: string; value: string } | null = null;
 
-  constructor(options: { notifyDriverProfile?: boolean; ownership?: SessionOwnership } = {}) {
+  constructor(options: { notifyDriverProfile?: boolean; ownership?: SessionOwnership; sourceOrigin?: SessionSourceOrigin } = {}) {
     this.options = options;
   }
 
+  invalidateDriverBindingSnapshot(): void {
+    this.bindingSnapshot = null;
+    this.bindingSnapshotAt = -Infinity;
+  }
+
+  async getDriverBindings(actor?: NativeDriverActor | null): Promise<{ revision: number; bindings: GameIdentityBinding[] }> {
+    // This wall clock only throttles DB reads; it is never attribution/source evidence.
+    const now = performance.now();
+    if (!this.bindingSnapshot || now - this.bindingSnapshotAt >= 250) {
+      this.bindingSnapshotAt = now;
+      this.bindingSnapshot = getLocalGameBindingSnapshot().catch((error) => {
+        this.bindingSnapshot = null;
+        throw error;
+      });
+    }
+    const snapshotPromise = this.bindingSnapshot;
+    const snapshot = await snapshotPromise;
+    const localRole = actor && (
+      (actor.gameId === "ac-evo" && actor.source === "ac-evo-shared-memory" &&
+        (actor.actorId === "ac-evo-control:local-player" || actor.actorId === "ac-evo-control:other") && actor.bindingScope === "installation") ||
+      (actor.gameId === "lmu" && actor.source === "lmu-shared-memory-player-scoring" &&
+        (actor.actorId === "lmu-control:0" || actor.actorId === "lmu-control:1" || actor.actorId === "lmu-control:2") && actor.bindingScope === "installation") ||
+      (actor.gameId === "f1-2025" && actor.source === "f1-2025-udp-local-controller" &&
+        actor.bindingScope === "session" && actor.actorId === (this.f1NativeIdentity?.sessionId === actor.sessionId
+          ? this.f1NativeIdentity.actorId : `${actor.sessionId}:local-player`)));
+    if (!localRole || this.options.sourceOrigin?.kind !== "native_capture") return snapshot;
+    const existing = snapshot.bindings.find((binding) => binding.gameId === actor.gameId);
+    if (existing && (existing.confirmation === "user_confirmed" || existing.sourceKind !== actor.source)) return snapshot;
+    // Bind the SDK's defined local control role, not the currently observed actor.
+    // A current AI/remote observation stays Other; no synthetic Self observation is made.
+    if (actor.gameId === "f1-2025" && this.f1NativeIdentity?.sessionId !== actor.sessionId) {
+      this.f1NativeIdentity = { sessionId: actor.sessionId, actorId: actor.actorId, value: encodeNativeDriverBinding(actor) };
+    }
+    const nativeIdentity = actor.gameId === "ac-evo" ? AC_EVO_LOCAL_ROLE_IDENTITY
+      : actor.gameId === "lmu" ? LMU_LOCAL_ROLE_IDENTITY : this.f1NativeIdentity!.value;
+    if (existing?.nativeIdentity === nativeIdentity) return snapshot;
+    try {
+      await upsertLocalGameBinding({ id: existing?.id ?? randomUUID(), gameId: actor.gameId,
+        sourceKind: actor.source, nativeIdentity, confirmation: "native_verified", revision: (existing?.revision ?? 0) + 1 },
+      { expectedSnapshotRevision: snapshot.revision, isCurrent: () => this.bindingSnapshot === snapshotPromise });
+    } catch (error) {
+      if (typeof error !== "object" || error === null || !("code" in error) || error.code !== "stale_state") throw error;
+      // A concurrent explicit confirmation wins; observe its actual row without retrying a write.
+      this.invalidateDriverBindingSnapshot();
+      return this.getDriverBindings();
+    }
+    this.bindingSnapshot = getLocalGameBindingSnapshot();
+    return this.bindingSnapshot;
+  }
+  setSessionDriverAttribution(sessionId: number, stints: readonly DriverAttributionStint[]): Promise<void> {
+    return replaceSessionDriverAttributionStints(sessionId, stints);
+  }
+  setOriginalActivitySourceRevision(sessionId: number, sourceRevision: string): void {
+    const scope = this.sessionScopes.get(sessionId);
+    if (scope && sourceRevision.trim()) scope.sourceRevision = sourceRevision;
+  }
+  /** Release only after genuine source close; this never publishes coverage. */
+  releaseSessionSourceTracking(sessionId: number): void {
+    this.sessionScopes.delete(sessionId);
+    this.lapWriteFailures.delete(sessionId);
+  }
+  async finalizeOriginalActivitySource(sessionId: number): Promise<void> {
+    if (this.options.sourceOrigin?.kind !== "native_capture") return;
+    await this.drainLapWrites(sessionId);
+    const scope = this.sessionScopes.get(sessionId);
+    if (!scope?.sourceRevision) return;
+    // The actual manifest/observed-source revision is independent of the DB's
+    // source-content equivalence hash and immutable original activity identity.
+    await closeNativeOriginalActivitySource(sessionId, {
+      sourceRevision: scope.sourceRevision, lapCount: scope.lapIds.size, gapCount: 0,
+    });
+    await finalizeNativeOriginalActivitySource(sessionId);
+    this.releaseSessionSourceTracking(sessionId);
+  }
   async insertSession(carId: string, trackId: string, gameId: GameId, sessionType?: string, versionIdentity?: TelemetryVersionIdentity, ownership?: SessionOwnership, sourceEventId?: string | null): Promise<number> {
     const identity = versionIdentity ?? currentTelemetryVersionIdentity(gameId);
-    const sessionId = await insertSession(carId, trackId, gameId, sessionType, identity, ownership ?? this.options.ownership, sourceEventId);
-    this.sessionScopes.set(sessionId, { gameId, carId, trackId, versionIdentity: identity });
+    const sessionId = await insertSession(carId, trackId, gameId, sessionType, identity, ownership ?? this.options.ownership, this.options.sourceOrigin ?? { kind: "unknown" }, sourceEventId);
+    this.sessionScopes.set(sessionId, { gameId, carId, trackId, versionIdentity: identity, lapIds: new Set(), sourceRevision: null });
     return sessionId;
   }
 
   insertLap(...args: InsertLapParams): Promise<number> {
+    return this.writeLap(null, args);
+  }
+  completeProvisionalLap(lapId: number, ...args: InsertLapParams): Promise<number> {
+    return this.writeLap(lapId, args);
+  }
+  private writeLap(retainedLapId: number | null, args: InsertLapParams): Promise<number> {
     const [sessionId, lapNumber, , , rawByteOffset, rawFrameCount] = args;
+    // Remove the short provisional capture binding before the engine seals its extended window.
+    if (retainedLapId !== null) for (const listener of this.lapInvalidationListeners) listener(retainedLapId);
     let writes = this.pendingLapWrites.get(sessionId);
     if (!writes) {
       writes = new Set();
@@ -113,12 +219,16 @@ export class RealDbAdapter implements DbAdapter {
       const scope = this.sessionScopes.get(sessionId);
       const queryArgs: InsertLapParams = [...args];
       queryArgs[11] = args[11] ?? scope?.versionIdentity;
-      const lapId = await insertLapWithRetry(queryArgs);
+      const lapId = retainedLapId === null
+        ? await insertLapWithRetry(queryArgs)
+        : await updateCapturedLap(retainedLapId, ...queryArgs);
+      scope?.lapIds.add(lapId);
       if (scope && this.options.notifyDriverProfile !== false) notifyDriverProfileLap(scope.gameId);
       if (rawByteOffset !== null) {
         const binding = { sessionId, lapId, lapNumber, startByteOffset: rawByteOffset, frameCount: rawFrameCount };
         for (const listener of this.lapBindingListeners) listener(binding);
       }
+      notifyOnlineSync();
       return lapId;
     })();
     writes.add(pending);
@@ -137,6 +247,7 @@ export class RealDbAdapter implements DbAdapter {
   }
   async deleteLap(lapId: number): Promise<void> {
     await deleteLapOnly(lapId);
+    for (const scope of this.sessionScopes.values()) scope.lapIds.delete(lapId);
     for (const listener of this.lapInvalidationListeners) listener(lapId);
   }
   setLapMetrics(lapId: number, fuelPerLap: number | null, tyreWear: number | null, tyreCompound: string): Promise<void> {
@@ -151,6 +262,7 @@ export class RealDbAdapter implements DbAdapter {
   async updateSessionRawFile(sessionId: number, rawFile: string, lapDetectorVersion: string, sparseCapture = false): Promise<void> {
     await updateSessionRawFile(sessionId, rawFile, lapDetectorVersion);
     if (sparseCapture) await markSessionCaptureFormatCurrent(sessionId);
+    notifyOnlineSync();
   }
   async fillSessionSourceEventId(sessionId: number, sourceEventId: string): Promise<void> {
     await fillSessionSourceEventId(sessionId, sourceEventId);
@@ -159,6 +271,7 @@ export class RealDbAdapter implements DbAdapter {
   async correctProvisionalAcEvoSessionType(sessionId: number, provisionalType: string | null, sessionType: string): Promise<void> {
     await correctProvisionalAcEvoSessionType(sessionId, provisionalType, sessionType);
   }
+
   async insertTimeAttackRun(run: TimeAttackRunRecord): Promise<void> {
     await insertTimeAttackRun(run);
   }
@@ -245,11 +358,12 @@ export class SparseSessionRecorderAdapter implements SessionRecorderAdapter {
     const recorder = this.inner;
     this.inner = null;
     if (recorder) {
-      try { await recorder.stop(); }
-      finally {
+      try {
+        await recorder.stop();
+        notifyOnlineSync();
+      } finally {
         if (recorder instanceof WorkerSessionRecorder && (liveCaptureWorkerFactory || this.workerOptions.worker)) await recorder.worker.terminate();
       }
     }
   }
 }
-

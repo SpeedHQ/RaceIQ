@@ -13,10 +13,13 @@ export interface F1SessionData {
   trackId: number; weather: number; trackTemp: number; airTemp: number;
   sessionType: number; totalLaps: number; rainPercentage: number;
   safetyCarStatus: number; trackLength: number; pitSpeedLimit: number;
-  formula: number; isSpectating: boolean; sector2LapDistanceStart: number; sector3LapDistanceStart: number;
+  formula: number; sector2LapDistanceStart: number; sector3LapDistanceStart: number;
   /** Native Session.sessionTimeLeft, whole seconds. */
   sessionTimeLeft: number;
   pitStopWindowIdealLap: number; pitStopWindowLatestLap: number;
+  /** Missing or truncated native control fields cannot establish active player control. */
+  gamePaused: number | null;
+  isSpectating: number | null;
   weatherForecastSamples: F1WeatherForecastSample[];
 }
 interface F1LapCarData {
@@ -40,7 +43,15 @@ export interface F1FinalClassificationData {
   position: number; gridPosition: number; resultStatus: number; resultReason: number;
   bestLapTime: number; numPitStops: number;
 }
-export interface F1ParticipantData { driverId: number; teamId: number; name: string; }
+export interface F1ParticipantData {
+  /** Native control state: 0=human-controlled, 1=AI-controlled. */
+  aiControlled?: number;
+  driverId: number;
+  /** Native network participant ID; 255 is source's unavailable sentinel. */
+  networkId?: number;
+  teamId: number;
+  name: string;
+}
 export interface F1CarTelemetryData {
   speed: number; throttle: number; brake: number; steer: number; gear: number; rpm: number; drs: boolean; clutch: number;
   tyreTempFL: number; tyreTempFR: number; tyreTempRL: number; tyreTempRR: number;
@@ -145,7 +156,7 @@ export function decodeF1Session(data: Buffer): F1SessionData | null {
     });
   }
   const rainPercentage = available > 0 ? weatherForecastSamples[0]!.rainPercentage : 0;
-  return { weatherForecastSamples, weather: data.readUInt8(0), trackTemp: data.readInt8(1), airTemp: data.readInt8(2), totalLaps: data.readUInt8(3), trackLength: data.readUInt16LE(4), sessionType: data.readUInt8(6), weekendLinkIdentifier: data.length >= 649 ? data.readUInt32LE(645) : 0, trackId: data.readInt8(7), formula: data.readUInt8(8), isSpectating: data.length > 15 && data.readUInt8(15) !== 0, sessionTimeLeft: data.length >= 11 ? data.readUInt16LE(9) : 0, pitSpeedLimit: data.length >= 14 ? data.readUInt8(13) : 0, safetyCarStatus: data.length >= 125 ? data.readUInt8(124) : 0, rainPercentage, sector2LapDistanceStart: 0, sector3LapDistanceStart: 0, pitStopWindowIdealLap: data.length >= 654 ? data.readUInt8(653) : 0, pitStopWindowLatestLap: data.length >= 655 ? data.readUInt8(654) : 0 };
+  return { weatherForecastSamples, weather: data.readUInt8(0), trackTemp: data.readInt8(1), airTemp: data.readInt8(2), totalLaps: data.readUInt8(3), trackLength: data.readUInt16LE(4), sessionType: data.readUInt8(6), weekendLinkIdentifier: data.length >= 649 ? data.readUInt32LE(645) : 0, trackId: data.readInt8(7), formula: data.readUInt8(8), gamePaused: data.length >= 16 ? data.readUInt8(14) : null, isSpectating: data.length >= 16 ? data.readUInt8(15) : null, sessionTimeLeft: data.length >= 11 ? data.readUInt16LE(9) : 0, pitSpeedLimit: data.length >= 14 ? data.readUInt8(13) : 0, safetyCarStatus: data.length >= 125 ? data.readUInt8(124) : 0, rainPercentage, sector2LapDistanceStart: 0, sector3LapDistanceStart: 0, pitStopWindowIdealLap: data.length >= 654 ? data.readUInt8(653) : 0, pitStopWindowLatestLap: data.length >= 655 ? data.readUInt8(654) : 0 };
 }
 // Offsets (bytes after the 29-byte header) from EA's official "Data Output from F1 25" UDP
 // specification (v3): https://forums.ea.com/t5/s/tghpe58374/attachments/tghpe58374/f1-games-game-info-hub-en/61/4/Data%20Output%20from%20F1%2025%20v3.pdf
@@ -165,8 +176,21 @@ export function decodeF1FinalClassification(data: Buffer, playerCarIndex: number
   return { position: data.readUInt8(o), gridPosition: data.readUInt8(o + 2), numPitStops: data.readUInt8(o + 4), resultStatus: data.readUInt8(o + 5), resultReason: data.readUInt8(o + 6), bestLapTime: data.readUInt32LE(o + 7) / 1000 };
 }
 export function decodeF1Participants(data: Buffer): F1ParticipantData[] {
-  const count = data.readUInt8(0); const body = data.subarray(1); const result: F1ParticipantData[] = [];
-  for (let i = 0; i < count && body.length >= (i + 1) * 57; i++) { const o = i * 57; const bytes = body.subarray(o + 7, o + 39); const end = bytes.indexOf(0); result.push({ driverId: body.readUInt8(o + 1), teamId: body.readUInt8(o + 3), name: bytes.subarray(0, end >= 0 ? end : 32).toString("utf8") }); }
+  const count = data.readUInt8(0);
+  const body = data.subarray(1);
+  const result: F1ParticipantData[] = [];
+  for (let i = 0; i < count && body.length >= (i + 1) * 57; i++) {
+    const o = i * 57;
+    const bytes = body.subarray(o + 7, o + 39);
+    const end = bytes.indexOf(0);
+    result.push({
+      aiControlled: body.readUInt8(o),
+      driverId: body.readUInt8(o + 1),
+      networkId: body.readUInt8(o + 2),
+      teamId: body.readUInt8(o + 3),
+      name: bytes.subarray(0, end >= 0 ? end : 32).toString("utf8"),
+    });
+  }
   return result;
 }
 export function decodeF1CarTelemetry(data: Buffer, playerCarIndex: number): F1CarTelemetryData | null {

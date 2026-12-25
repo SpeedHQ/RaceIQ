@@ -277,8 +277,9 @@ test("Race Engineer settings report the speech engine and keep the chosen callou
   await page.getByRole("option", { name: "Deutsch" }).click();
   await expect(calloutLanguage).toHaveValue("Deutsch");
   await page.reload({ waitUntil: "domcontentloaded" });
-  await openLanguageSettings();
-  await expect(calloutLanguage).toHaveValue("Deutsch");
+  await page.getByRole("button", { name: "Race Engineer", exact: true }).click();
+  await page.getByRole("tab", { name: "Language", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Callout language" })).toHaveValue("Deutsch");
   expect(browserErrors.errors).toEqual([]);
   // A refetch can still be in flight; its handler must finish before the page closes.
   await page.unrouteAll({ behavior: "wait" });

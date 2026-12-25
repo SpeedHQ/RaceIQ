@@ -3,6 +3,7 @@ import { isAbsolute, resolve } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { resetTestDatabase } from "./reset-test-database";
 import { seedE2ESetupData, seedScreenshotData } from "@raceiq/e2e-support/server/seed-screenshot-data";
+import { startOnlineE2EPlatform } from "@raceiq/online/test-support/online-e2e-platform";
 
 // Cross-platform launcher for Playwright projects that target the compiled
 // raceiq binary.
@@ -45,6 +46,9 @@ if (!accessScript) throw new Error(`No initialize-access.ts under ${appRoot}`);
 const access = spawnSync("bun", [accessScript], { cwd: appRoot, env: { ...process.env, DATA_DIR: dir }, stdio: "inherit" });
 if (access.status !== 0) throw new Error("Failed to initialize dashboard access fixture");
 
+const onlinePlatform = process.env.RACEIQ_E2E === "1" ? await startOnlineE2EPlatform() : null;
+const launchEnv = { ...process.env, ...onlinePlatform?.env, NODE_ENV: process.env.RACEIQ_E2E === "1" ? "test" : process.env.NODE_ENV, RACEIQ_APP_ROOT: repoDir };
+
 // cwd = dist/ so the binary resolves its native libsql addon from
 // dist/node_modules/@libsql/<target> — native .node modules can't be embedded
 // in a Bun single-file executable (oven-sh/bun#18909). This matches the
@@ -53,18 +57,20 @@ const child = spawn(binary, {
   stdio: "inherit",
   cwd: process.env.PW_COMPILED_BINARY ? resolve(binary, "..") : distDir,
   // Compiled Bun binaries exit at startup when the caller's BUN_OPTIONS contains --preload.
-  env: { ...process.env, BUN_OPTIONS: undefined, RACEIQ_APP_ROOT: process.env.RACEIQ_APP_ROOT ?? repoDir },
+  env: { ...process.env, ...launchEnv, BUN_OPTIONS: undefined, RACEIQ_APP_ROOT: process.env.RACEIQ_APP_ROOT ?? repoDir },
 });
 
 child.on("error", (error) => {
   console.error(`[E2E] Failed to start compiled server: ${error.message}`);
-  process.exit(1);
+  void onlinePlatform?.close().finally(() => process.exit(1));
 });
 
 child.on("exit", (code, signal) => {
-  if (!shuttingDown) console.error(`[E2E] Compiled server exited unexpectedly: code=${code}, signal=${signal}`);
-  if (signal) process.kill(process.pid, signal);
-  else process.exit(code ?? 0);
+  void onlinePlatform?.close().finally(() => {
+    if (!shuttingDown) console.error(`[E2E] Compiled server exited unexpectedly: code=${code}, signal=${signal}`);
+    if (signal) process.kill(process.pid, signal);
+    else process.exit(code ?? 0);
+  });
 });
 
 let shuttingDown = false;

@@ -4,7 +4,7 @@ import { startLiveSocket } from "../../../src/live-worker/socket";
 const upgrade = { Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==" };
 
 test("the live socket applies the main server's access rules", async () => {
-  const socket = await startLiveSocket({ mainHttpPort: 3117, authenticated: false, liveIssuesEnabled: false, inputs: { games: [], runningGameId: null, udp: null } });
+  const socket = await startLiveSocket({ mainHttpPort: 3117, authenticated: false, liveIssuesEnabled: false, inputs: { games: [], runningGameId: null, udp: null }, nativeSourceRevisionBuffer: new SharedArrayBuffer(4) });
   try {
     const url = `http://127.0.0.1:${socket.port}/ws`;
     expect((await fetch(url, { headers: { ...upgrade, Origin: "https://attacker.example" } })).status).toBe(403);
@@ -21,7 +21,7 @@ test("the live socket applies the main server's access rules", async () => {
 });
 
 test("the live socket rejects a foreign page when the dashboard uses sign-in", async () => {
-  const socket = await startLiveSocket({ mainHttpPort: 3117, authenticated: true, liveIssuesEnabled: false, inputs: { games: [], runningGameId: null, udp: null } });
+  const socket = await startLiveSocket({ mainHttpPort: 3117, authenticated: true, liveIssuesEnabled: false, inputs: { games: [], runningGameId: null, udp: null }, nativeSourceRevisionBuffer: new SharedArrayBuffer(4) });
   try {
     expect((await fetch(`http://127.0.0.1:${socket.port}/ws`, { headers: { ...upgrade, Origin: "https://attacker.example" } })).status).toBe(403);
   } finally {

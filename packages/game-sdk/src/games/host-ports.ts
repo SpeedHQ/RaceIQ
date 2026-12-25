@@ -26,6 +26,10 @@ export interface GameIngestPort {
   resetParserState(gameId: string): void;
   /** Track ingress for frame-local parsers that bypass `parsePacket`. */
   trackFrameLocalParserInput(gameId: string, frame: Buffer, timestampMs?: number, deferCapture?: boolean): number | null;
+  /** Drop active-driver evidence held by the parser without resetting other parser state. */
+  invalidateParserDriverEvidence(gameId: GameId, timestampMs?: number): void;
+  /** Drop pending driver bindings when the native source loses its evidence. */
+  invalidateNativeBindingCandidates(gameId: GameId, receivedAtMs: number): void;
   /** Finalize the active session when it belongs to `gameId`. */
   finalizeActiveSession(gameId: GameId): Promise<void>;
 }

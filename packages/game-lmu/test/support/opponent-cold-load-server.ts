@@ -15,6 +15,7 @@ import type { LmuOpponentIndexInstrumentation } from "@raceiq/backend-core/sessi
 import type { WSData } from "@raceiq/backend-core/runtime/websocket-manager";
 import type { SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
 import type { GameId } from "@raceiq/shared/games/ids";
+import { ISOLATED_ONLINE_ENV } from "@raceiq/e2e-support/config/isolated-online";
 
 
 
@@ -429,9 +430,8 @@ export async function startOpponentColdLoadServer(
     cwd: REPO_ROOT,
     env: {
       ...accessEnv,
-      NODE_ENV: "production",
+      ...ISOLATED_ONLINE_ENV,
       RACEIQ_TEST_MODE: "0",
-      RACEIQ_E2E: "1",
       PW_SKIP_STARTUP_SPLIT_MIGRATION: "1",
       RACEIQ_DISABLE_TRAY: "1",
       SERVER_HOST: "127.0.0.1",
@@ -882,7 +882,7 @@ async function runColdLoadChild(): Promise<void> {
       const url = new URL(request.url);
       if (url.pathname === "/ws") {
         httpAccessModule.beginRequestAuthorization(request);
-        const denied = await httpAccessModule.httpAccess.authorize(request);
+        const denied = await httpAccessModule.getHttpAccess().authorize(request);
         if (denied) return denied;
         const data = { createdAt: Date.now(), devTelemetrySubscribed: false } as WSData;
         if (server.upgrade(request, { data })) return undefined as unknown as Response;

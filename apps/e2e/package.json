@@ -27,6 +27,7 @@
     "@raceiq/game-lmu": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/live-engineer-core": "workspace:*",
+    "@raceiq/online": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@raceiq/test-fixtures": "workspace:*",
     "@raceiq/test-support": "workspace:*",

@@ -3,7 +3,7 @@ import { useSettingsHost } from "../../host";
 import { LOCALES } from "@raceiq/shared/platform/i18n/locales";
 import { useState } from "react";
 import { LaunchOnLoginControl } from "./LaunchOnLoginControl";
-
+import { OnlineSection } from "@raceiq/online/ui"
 export function GeneralSection() {
   const { m, applyLocale } = useSettingsHost();
   const { displaySettings } = useSettings();
@@ -74,6 +74,9 @@ export function GeneralSection() {
           <p className="text-app-text-muted text-xs mt-1">{m.settings_keep_running_when_closed_desc()}</p>
         </div>
       )}
+      <div className="mt-8 border-t border-app-border pt-6">
+        <OnlineSection />
+      </div>
     </section>
   );
 }

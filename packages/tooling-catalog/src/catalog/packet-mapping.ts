@@ -127,6 +127,13 @@ const PACKET_SOURCE_OVERRIDES: Partial<
     trackId: ["ACC.Static.track"],
   },
   "ac-evo": {
+    driverActor: [
+      "AC-Evo.Physics.isAIControlled",
+      "AC-Evo.Graphics.player_car_id_a",
+      "AC-Evo.Graphics.player_car_id_b",
+      "AC-Evo.Graphics.focused_car_id_a",
+      "AC-Evo.Graphics.focused_car_id_b",
+    ],
     carId: ["AC-Evo.Graphics.car_model"],
     trackId: [
       "AC-Evo.Static.track",
@@ -460,6 +467,9 @@ function nativeSources(
 
 function specialIRacingSources(field: string): string[] | undefined {
   if (field === "TimestampMS") return ["iRacing.SessionTime"];
+  if (field === "driverActor") return [
+    "iRacing.SessionInfo.DriverInfo.DriverCarIdx", "iRacing.SessionInfo.DriverInfo.Drivers[].CarIdx", "iRacing.SessionInfo.DriverInfo.Drivers[].UserID",
+  ];
   if (field === "CurrentLap") return [
     "iRacing.SessionInfo.subSessionId", "iRacing.SessionInfo.sessionId", "iRacing.SessionInfo.sessionNum",
     "iRacing.Lap", "iRacing.SessionTime", "iRacing.LapCurrentLapTime",

@@ -17,6 +17,7 @@ import { materializeRawFixture } from "@raceiq/test-support/data/materialize-rec
 import type { TimeAttackRouteResponse, TimeAttackRoutesResponse } from "@raceiq/tracks-catalogue/contracts";
 import { initServerGameAdapters } from "../../../src/games/init";
 import app from "../../../src/routes/index";
+import { attributeSessionToSelf } from "../../support/self-attribution";
 
 /**
  * Real AC EVO 0.10.1 Eifel Free Roam capture (`ac-evo-eifel-restart-2026-12-12` fixture, restored to the git-ignored
@@ -86,6 +87,7 @@ test("AC Evo free-roam Time Attack runs are recorded as laps with their route an
     expect(catalogue.find(track => track.category === "free-roam")?.lapCount).toBe(eifelRuns.length);
 
     // Home's recent list shows the run itself, labelled with its route and activity, instead of the free-roam visit.
+    await attributeSessionToSelf(recorded[0]!.id);
     const now = Date.now();
     const dashboard = await getDashboard({ from: new Date(now - 86_400_000).toISOString(), to: new Date(now + 86_400_000).toISOString(), gameId: "ac-evo" as GameId });
     const recent = dashboard.recentSessions.filter(entry => entry.id === recorded[0]!.id);

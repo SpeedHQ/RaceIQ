@@ -38,6 +38,6 @@ export function createCompareChatAgent(resolveLapCorners: ResolveLapCorners, gen
   },
   model: ({ requestContext }) => getModel("chat", requestContext),
   tools: agentToolRegistry.compareChat(resolveLapCorners, generateLapAnalysis, extraTools),
-  memory: getChatMemory(),
+  memory: () => getChatMemory(),
   });
 }

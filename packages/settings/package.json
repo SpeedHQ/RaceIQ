@@ -38,7 +38,8 @@
     "@raceiq/game-lmu-metadata": "workspace:*",
     "react-icons": "^5.7.0",
     "react-dom": "^19.3.1",
-    "@raceiq/race-strategy": "workspace:*"
+    "@raceiq/race-strategy": "workspace:*",
+    "@raceiq/online": "workspace:*"
   },
   "devDependencies": {
     "@raceiq/e2e-support": "workspace:*",

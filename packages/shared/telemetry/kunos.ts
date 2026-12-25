@@ -165,6 +165,16 @@ export interface AcEvoExtendedData {
   physicsPacketId: number;
   graphicsPacketId: number;
   acEvoVersion: string;
+  sharedMemoryVersion: string;
+  /** Native graphics status; only AC_LIVE supplies active-control evidence. */
+  status: number;
+  /** Explicit wrapper source-capture UTC clock; absent clocks stay unavailable. */
+  sourceCaptureUtcMs: number | null;
+
+  // Raw AC Evo identity/control facts for independent native-source verification.
+  isAIControlled: number | null;
+  focusedCarIdWords: [number, number, number, number] | null;
+  playerCarIdWords: [number, number, number, number] | null;
   /** Track position along the lap, 0–1; wraps to 0 where the car crosses the start/finish line. */
   normalizedCarPosition: number;
 

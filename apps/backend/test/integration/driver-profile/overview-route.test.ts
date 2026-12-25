@@ -9,6 +9,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { DriverProfileOverview } from "@raceiq/shared/racing/driver-profile/overview";
 import { initServerGameAdapters } from "../../../src/games/init";
 import { driverRoutes } from "../../../src/routes/driver-routes";
+import { attributeSessionToSelf } from "../../support/self-attribution";
 
 const ids: number[] = [];
 afterEach(async () => {
@@ -58,11 +59,15 @@ test("overview reports selected-game career, windowed traits and faults from cac
   await seedLaps(previous, 120, 10);
   const old = await seedSession("ams2", 400);
   await seedLaps(old, 400, 2);
-  for (const id of [current, previous, old]) await processDashboardSession(id);
+  for (const id of [current, previous, old]) {
+    await attributeSessionToSelf(id);
+    await processDashboardSession(id);
+  }
   await seedSession("ams2", 1);
   await seedLaps(await seedSession("iracing", 5), 5, 3);
   const uncached = await db.insert(laps).values({ sessionId: current, lapNumber: 99, lapTime: 91, isValid: true, createdAt: daysAgo(5) })
     .returning({ id: laps.id }).get();
+  await attributeSessionToSelf(current);
 
   const forbidden = () => { throw new Error("overview must not read telemetry or call a model"); };
   const spies = [spyOn(lapReads, "getLapById"), spyOn(lapReads, "getLapsByIds"), spyOn(globalThis, "fetch")];

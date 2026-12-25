@@ -78,10 +78,22 @@ export function openDriverOverviewSeed(gameId: string) {
         gameId, type, createdAt,
       ).lastInsertRowid);
       added.push(sessionId);
+      const clockDomain = `e2e-clock-${sessionId}`;
+      const selfStint = (startMs: number, endMs: number) => ({
+        gameId, source: "e2e-native", sessionId: `e2e-session-${sessionId}`, clockDomain, startMs, endMs,
+        evidenceValidUntilMs: endMs, attribution: "Self", bindingRevision: 1,
+        actor: { gameId, source: "e2e-native", actorId: "e2e-self", bindingScope: "installation",
+          sessionId: `e2e-session-${sessionId}`, clockDomain, observedAtMs: startMs },
+      });
+      run("UPDATE sessions SET driver_attribution='Self', driver_attribution_stints=? WHERE id=?",
+        JSON.stringify([selfStint(0, (laps.length + 1) * 100_000)]), sessionId);
       laps.forEach((lap, index) => {
+        const startMs = (index + 1) * 100_000;
+        const endMs = startMs + 100_000;
         const lapId = Number(run(
-          "INSERT INTO laps(session_id, lap_number, lap_time, is_valid, created_at) VALUES (?, ?, ?, ?, ?)",
+          "INSERT INTO laps(session_id, lap_number, lap_time, is_valid, created_at, driver_attribution, driver_attribution_stints, source_clock_domain, source_lap_start_ms, source_lap_end_ms) VALUES (?, ?, ?, ?, ?, 'Self', ?, ?, ?, ?)",
           sessionId, index + 1, lap.lapTime ?? 90, lap.isValid === false ? 0 : 1, createdAt,
+          JSON.stringify([selfStint(startMs, endMs)]), clockDomain, startMs, endMs,
         ).lastInsertRowid);
         if (lap.findings === null) return;
         run(

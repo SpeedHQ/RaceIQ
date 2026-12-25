@@ -1,0 +1,26 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tags": ["composition"],
+  "tasks": {
+    "transit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!test/**"
+      ]
+    },
+    "e2e:impact": {
+      "dependsOn": ["transit", "raceiq-e2e#browser:seed:impact", "raceiq-e2e#browser:ui-shared:impact"],
+      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/apps/client/src/features/online-host.tsx"]
+    },
+    "test": {
+      "dependsOn": ["transit"]
+    },
+    "test:unit": {
+      "dependsOn": ["transit"]
+    },
+    "test:integration": {
+      "dependsOn": ["transit"]
+    }
+  }
+}

@@ -15,6 +15,8 @@ import { getSessionIdHighWater } from "@raceiq/backend-core/db/session-queries";
 import { startGameProcessMonitor } from "@raceiq/backend-core/games/running-game";
 import { DB_PATH, client, readClient } from "@raceiq/db";
 import { initDb } from "@raceiq/db/init";
+import { initializeOnlineFastestLapWinners } from "@raceiq/db/online-fastest-lap-queries";
+import { recoverCloudLapImports } from "@raceiq/backend-core/session-capture/cloud-lap-import";
 import { listDiscoveredCars } from "@raceiq/db/discovered-cars";
 import { listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
 import { setCacheMaxBytes } from "@raceiq/backend-core/db/telemetry-replay-storage";
@@ -36,6 +38,9 @@ import { installShutdown } from "./shutdown";
 import { handleOverlayHostMessage, startOverlayHostChannel } from "@raceiq/overlays/server";
 import { applyDesktopWindowHostMessage } from "@raceiq/runtime-config/platform/desktop-window";
 import { startStartupWorker, type StartupWorkerHandle } from "./startup-worker";
+import { expectOnlineWorker, getOnlineService, startOnlineWorker, wakeOnlineWorker } from "../integrations/online";
+import { nativeBindingCandidateHost, startMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { OnlineTestPlatformError } from "../integrations/online-test-platform";
 import { startMaintenanceJobs, startSyncAndSplitJobs } from "./startup-jobs";
 import { startClassificationMigrationWorker, type ClassificationMigrationWorkerHandle } from "@raceiq/backend-core/session-capture/classification-migration-worker";
 import { setDashboardPublicationNotifier } from "@raceiq/backend-core/db/dashboard-summary-queries";
@@ -48,7 +53,7 @@ import { notifyDriverProfileLap } from "../driver-profile/runner";
 import { createBackendWorkerPool } from "../worker-pool/create";
 import { installWorkerPool } from "@raceiq/worker-pool/client";
 import { DashboardAuth, setDashboardAuth } from "@raceiq/backend-core/runtime/dashboard-auth";
-import { configureHttpAccess, httpAccess } from "./http-access";
+import { configureHttpAccess, getHttpAccess } from "./http-access";
 import { interruptActiveStrategyStints, publishStrategyChanges, subscribeStrategyHistory } from "@raceiq/race-strategy-core/server";
 import { readDesktopHostOptions } from "./desktop-host";
 import { setStdoutClosedHandler, writeStdout } from "@raceiq/backend-core/runtime/stdout";
@@ -75,6 +80,7 @@ export interface RunningServer {
   httpServer: Bun.Server<WSData>;
   httpPort: number;
   udpPort: number;
+  dashboardUrl: string;
 }
 
 function recordingGameIdFromArgs(args: readonly string[]): string | null {
@@ -129,13 +135,15 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   }
 
   await initDb();
+  while (!(await initializeOnlineFastestLapWinners(200)).complete) await Bun.sleep(0);
+  await recoverCloudLapImports();
   await interruptActiveStrategyStints();
   await initExperimentRuns();
   subscribeStrategyHistory((event) => wsManager.broadcastNotification({ ...event }));
   subscribePipelineEvents({ durable: true }, (event) => wsManager.broadcastNotification({ type: "pipeline-event", event }));
   subscribePipelineEvents({}, (event) => wsManager.broadcastDevEvent(event));
   await recoverRecordingDirectoryMove();
-  const auth = await DashboardAuth.create(client, DB_PATH, process.env, false, readClient);
+  const auth = await DashboardAuth.create(client, DB_PATH, process.env, false, readClient, getOnlineService());
   await auth.initialize(upgradingAccess);
   setDashboardAuth(auth);
   await configureHttpAccess(auth, httpPort);
@@ -173,6 +181,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   }
 
   if (!dumpMode) await startSyncAndSplitJobs();
+  expectOnlineWorker();
   const httpServer = startHttpServer({
     app,
     port: httpPort,
@@ -182,6 +191,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   const boundHttpPort = httpServer.port;
   if (boundHttpPort === undefined) throw new Error("HTTP server did not bind a TCP port");
   if (httpPort === 0) await configureHttpAccess(auth, boundHttpPort);
+  const httpAccess = getHttpAccess();
   for (const hostname of httpAccess.hosts.slice(1)) {
     startHttpServer({ app, port: boundHttpPort, staticDir, devPublicDir, access: { ...httpAccess, hostname } });
   }
@@ -197,12 +207,14 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   let liveWorker: LiveWorkerHost | null = null;
   let nativeSources: NativeSourceSupervisor | null = null;
   let startupWorker: StartupWorkerHandle | null = null;
+  let onlineWorker: { stop(): Promise<void> } | null = null;
   let classificationWorker: ClassificationMigrationWorkerHandle | null = null;
   let stopLiveEngineerVoicePackChecks: (() => void) | null = null;
   const stopEventLoopMonitor = startEventLoopMonitor();
   const requestShutdown = installShutdown({
     getNativeSources: () => nativeSources,
     getStartupWorker: () => startupWorker,
+    getOnlineWorker: () => onlineWorker,
     stopClassificationMigrationWorker: () => classificationWorker?.stop(),
     stopWorkerPool: () => workerPool.close(),
     stopLiveEngineerVoicePackChecks: () => {
@@ -216,14 +228,15 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
       wsManager.clearDashboardUpdateNotification();
     },
   });
+  const notifyPublication = () => { wsManager.notifyDashboardUpdated(); wakeOnlineWorker(); };
+  setDashboardPublicationNotifier(notifyPublication);
   if (desktop) setStdoutClosedHandler(() => requestShutdown("SIGTERM"));
-  setDashboardPublicationNotifier(() => wsManager.notifyDashboardUpdated());
   if (!dumpMode) {
     // Fence startup cleanup before telemetry listeners accept live sessions.
     const startupSessionIdHighWater = await getSessionIdHighWater();
     startupWorker = startStartupWorker(
-      () => wsManager.notifyDashboardUpdated(),
-      (reprocessed) => wsManager.broadcastNotification({ type: "lap-reprocessed", ...reprocessed }),
+      notifyPublication,
+      (reprocessed) => { wsManager.broadcastNotification({ type: "lap-reprocessed", ...reprocessed }); },
       (event) => publishStrategyChanges([event]),
       () => wsManager.setStaleSessionsNotification(null),
       options.testDependencies?.workerPort,
@@ -231,6 +244,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
     );
     stopLiveEngineerVoicePackChecks = liveEngineerVoicePack.startAutomaticChecks();
   }
+  startMaintenanceTasks();
 
   const udpPort = options.udpPort ?? (Number(process.env.RACEIQ_DEV_UDP_PORT) || settings.udpPort || Number(process.env.UDP_PORT) || 5301);
   setDumpOnlyTelemetryRouting(dumpMode);
@@ -250,6 +264,8 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
     console.error(`[UDP] Unable to listen on port ${udpPort}; recording processing remains available:`, error);
   }
 
+  try { onlineWorker = await startOnlineWorker(nativeBindingCandidateHost); }
+  catch(cause) { console.error("[OnlineWorker] Unavailable; local recording remains active",cause instanceof OnlineTestPlatformError?cause.reason:"startup_failed"); }
 
   nativeSources = startNativeSourceSupervisor(recordingGameId, dumpMode, liveWorker);
   if (!dumpMode && loadSettings().iracingCaptureEnabled) await iracingCaptureManager.connect(true);
@@ -279,5 +295,5 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   startOverlayHostChannel();
   process.send?.({ type: "shutdown-ready" });
 
-  return { httpServer, httpPort: boundHttpPort, udpPort };
+  return { httpServer, httpPort: boundHttpPort, udpPort, dashboardUrl: trayUrl };
 }

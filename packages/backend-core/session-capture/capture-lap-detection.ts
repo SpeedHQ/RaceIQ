@@ -1,5 +1,6 @@
 import { logger } from "../runtime/logger";
 import { PARSER_BOOTSTRAP_VERSION } from "@raceiq/capture-formats/session/framing";
+import { isIRacingSessionFrame } from "@raceiq/capture-formats/iracing/source-frame";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import type { CapturedLap, CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
@@ -27,7 +28,7 @@ export interface CaptureLapDetectionOptions {
   /** Called after every `batchSize` frames; returning false stops detection before the lap flush. */
   onFrameBatch?: () => Promise<boolean>;
   batchSize?: number;
-  /** Every frame record, with its byte offset and source ordinal. */
+  /** Every frame record, by its byte offset and any metadata-prefix offset, with its source ordinal. */
   onFrame?: (offset: number, ordinal: number) => void;
   /** Every parsed packet the owned window feeds to the detector; completion context is excluded. */
   onOwnedPacket?: (packet: TelemetryPacket) => void;
@@ -72,6 +73,7 @@ export async function detectCaptureLaps(
   let parserState: unknown = game.createParserState?.() ?? null;
   let inContext = false;
   let segmentHasFrames = false;
+  let expectsSessionContext = false;
   let lastOwnedPacket: TelemetryPacket | null = null;
   let sourceOrdinal = 0;
   let unownedCompletionTail = false;
@@ -101,6 +103,7 @@ export async function detectCaptureLaps(
       options.observer?.breakSegment();
       detector = game.createLapDetector({ db, bypassPacketRateFilter: true, callbacks: options.callbacks, logger });
       detector.expectCompleteLapStart?.();
+      expectsSessionContext = true;
       parserState = game.createParserState?.() ?? null;
       segmentHasFrames = false;
       inContext = false;
@@ -110,7 +113,10 @@ export async function detectCaptureLaps(
       continue;
     }
     if (record.kind === "segment-context") {
-      if (!segmentHasFrames) detector.expectCompleteLapStart?.();
+      if (!segmentHasFrames) {
+        detector.expectCompleteLapStart?.();
+        expectsSessionContext = true;
+      }
       inContext = true;
       continue;
     }
@@ -130,7 +136,11 @@ export async function detectCaptureLaps(
     if (record.kind !== "frame") continue;
     const ordinal = sourceOrdinal++;
     options.onFrame?.(record.offset, ordinal);
-    const packet = game.tryParse(record.frame, parserState);
+    if (record.prefixOffset !== undefined) options.onFrame?.(record.prefixOffset, ordinal);
+    const contextOnly = expectsSessionContext && game.id === "iracing" && isIRacingSessionFrame(record.frame);
+    const parsed = game.tryParse(record.frame, parserState, record.frameTimeMs);
+    const packet = contextOnly ? null : parsed;
+    if (contextOnly || packet) expectsSessionContext = false;
     if (packet) {
       applyFrameTime(packet, record.frameTimeMs);
       if (inContext) {
@@ -157,7 +167,7 @@ export async function detectCaptureLaps(
     }
     if (options.onFrameBatch && sourceOrdinal % batchSize === 0 && !(await options.onFrameBatch())) return null;
   }
-  if (options.replayCompletionTail && source.rawFile.endsWith("manifest.json") && lastOwnedPacket) {
+  if (options.replayCompletionTail && source.buffer === undefined && source.rawFile.endsWith("manifest.json") && lastOwnedPacket) {
     // Native-wire manifests intentionally expose owned frames only. The final lap's
     // independently replayable artifact retains its real finish-line context.
     const manifest = await loadCaptureManifest(source.rawFile);
@@ -170,7 +180,7 @@ export async function detectCaptureLaps(
         if (record.kind !== "frame" || record.offset < tail.ownedFrameByteOffset!) continue;
         if (frames++ < tail.ownedFrameCount!) continue;
         if (trailing++ >= (tail.trailingContextFrameCount ?? 0)) break;
-        const packet = game.tryParse(record.frame, parserState);
+        const packet = game.tryParse(record.frame, parserState, record.frameTimeMs);
         if (!packet) continue;
         applyFrameTime(packet, record.frameTimeMs);
         if (packet.LapNumber > lastOwnedPacket.LapNumber || isDelayedFinishContext(lastOwnedPacket, packet)) {

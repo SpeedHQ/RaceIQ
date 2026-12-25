@@ -57,6 +57,8 @@ export function ComparisonSelectors({
   opponentLapId?: string | null;
   onOpponentLapChange?: (opponentLapId: string | null) => void;
 }) {
+  const selectedLapA = carALaps.find((lap) => lap.id === lapAId);
+  const selectedLapB = carBLaps.find((lap) => lap.id === lapBId);
   return (
     <div className="flex shrink-0 flex-wrap items-end gap-3">
       <div className="flex w-full min-w-0 flex-col gap-1 @sm/workspace:w-auto @sm/workspace:min-w-[140px] @sm/workspace:flex-1 @3xl/workspace:max-w-[260px]">
@@ -82,8 +84,11 @@ export function ComparisonSelectors({
       </div>
       <div className="flex w-full min-w-0 flex-col gap-1 @sm/workspace:w-auto @sm/workspace:min-w-[120px] @sm/workspace:flex-1 @3xl/workspace:max-w-[200px]">
         <label htmlFor="compare-lap-a" className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.compare_lap_a()}</label>
-        <ComparisonLapSelect id="compare-lap-a" label={m.compare_lap_a()} lapId={lapAId}
-          onChange={setLapAId} laps={carALaps} disabled={!carAId} />
+        <div className="flex min-w-0 flex-col gap-1">
+          <ComparisonLapSelect id="compare-lap-a" label={m.compare_lap_a()} lapId={lapAId}
+            onChange={setLapAId} laps={carALaps} disabled={!carAId} />
+          {selectedLapA?.sourceAuthorDisplayName && <span className="text-app-detail text-app-text-muted">{m.online_lap_by_author({ author: selectedLapA.sourceAuthorDisplayName })} · {selectedLapA.recordedAt ? new Date(selectedLapA.recordedAt).toLocaleString(getLocale()) : m.online_lap_recording_time_unavailable()}</span>}
+        </div>
       </div>
       {onReferenceModeChange && <div className="flex min-w-0 flex-col gap-1">
         <span className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.compare_lap_b()}</span>
@@ -106,8 +111,11 @@ export function ComparisonSelectors({
         </div>
         <div className="flex w-full min-w-0 flex-col gap-1 @sm/workspace:w-auto @sm/workspace:min-w-[120px] @sm/workspace:flex-1 @3xl/workspace:max-w-[200px]">
           <label htmlFor="compare-lap-b" className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.compare_lap_b()}</label>
-          <ComparisonLapSelect id="compare-lap-b" label={m.compare_lap_b()} lapId={lapBId}
-            onChange={setLapBId} laps={carBLaps} disabled={!carBId} />
+          <div className="flex min-w-0 flex-col gap-1">
+            <ComparisonLapSelect id="compare-lap-b" label={m.compare_lap_b()} lapId={lapBId}
+              onChange={setLapBId} laps={carBLaps} disabled={!carBId} />
+            {selectedLapB?.sourceAuthorDisplayName && <span className="text-app-detail text-app-text-muted">{m.online_lap_by_author({ author: selectedLapB.sourceAuthorDisplayName })} · {selectedLapB.recordedAt ? new Date(selectedLapB.recordedAt).toLocaleString(getLocale()) : m.online_lap_recording_time_unavailable()}</span>}
+          </div>
         </div>
       </>}
     </div>

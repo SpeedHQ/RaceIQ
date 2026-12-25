@@ -98,7 +98,7 @@ export function createDriverCoachAgent(driverCoachTools: DriverCoachToolInput, e
   // coach cannot touch the car — enforced by tool availability, not by asking
   // the prompt nicely.
   tools,
-  memory: getChatMemory(),
+  memory: () => getChatMemory(),
   // Live scoring in Studio. `drill-quality` is the one that matters here:
   // nothing else stops unmeasurable coaching becoming an experiment arm.
   scorers: liveCoachScorers,

@@ -8,7 +8,7 @@ import type { PrewarmedSpeechListener } from "@raceiq/live-engineer/server";
 import type { RadioStationSettings } from "@raceiq/live-engineer/server/radio";
 import { IS_COMPILED } from "@raceiq/runtime-config/paths";
 import { loadSettings, subscribeSettingsSaved } from "@raceiq/runtime-config/settings";
-import { beginRequestAuthorization, httpAccess } from "../runtime/http-access";
+import { beginRequestAuthorization, getHttpAccess } from "../runtime/http-access";
 import { superviseWorker, type WorkerRun } from "../runtime/worker-supervisor";
 import { parseReadiness, unsentSocketMs } from "./clients";
 import { RadioProducer } from "./producer";
@@ -185,7 +185,7 @@ class RadioWorkerRun implements WorkerRun {
         port: this.mainHttpPort,
         requestIP: () => ({ address, family: address.includes(":") ? "IPv6" : "IPv4", port: 0 }),
       });
-      const denied = await (this.options.authorize ?? httpAccess.authorize)(request);
+      const denied = await (this.options.authorize ?? getHttpAccess().authorize)(request);
       deniedStatus = denied?.status ?? null;
     } catch (error) {
       console.error("[RadioWorker] Audio socket authorization failed:", error);
@@ -251,8 +251,8 @@ export class RadioWorkerHost {
   }
 
   private startRun(options: RadioWorkerOptions): RadioWorkerRun {
-    const mainHttpPort = options.mainHttpPort ?? httpAccess.port;
-    const worker = (options.createWorker ?? createRadioWorker)({ mainHttpPort, hosts: options.hosts ?? httpAccess.hosts, settings: stationSettings() });
+    const mainHttpPort = options.mainHttpPort ?? getHttpAccess().port;
+    const worker = (options.createWorker ?? createRadioWorker)({ mainHttpPort, hosts: options.hosts ?? getHttpAccess().hosts, settings: stationSettings() });
     const run = new RadioWorkerRun(worker, options, mainHttpPort, this.relay, this.producer);
     this.changeRun(run);
     return run;

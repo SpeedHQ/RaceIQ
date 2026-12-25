@@ -46,6 +46,9 @@ type StoredLapMetaRow = {
   isFavorite?: boolean | number | null;
   telemetryAvailable?: boolean | number | null;
   ownership?: string | null;
+  sourceAuthorDisplayName?: string | null;
+  sourceAuthorUserId?: string | null;
+  recordedAt?: string | null;
   standaloneCaptureReady?: boolean | number | null;
   captureManifestFile?: string | null;
   capturePhase?: SessionCaptureSplitPhase | null;
@@ -145,7 +148,7 @@ export function toLapMeta(row: StoredLapMetaRow): LapMeta {
     // List reads stay readable when a stored session names a game this build no longer ships.
     gameId: isKnownGameId(gameId) ? gameId : undefined,
     sectorTimes: sectorTimes ?? undefined,
-    source: source === "motec" || source === "ibt" ? source : null,
+    source: source === "motec" || source === "ibt" || source === "cloud-import" ? source : null,
     ownership: ownership === "others" ? "others" : "mine",
     experimentId: experimentId ?? null,
     experimentVersionId: experimentVersionId ?? null,

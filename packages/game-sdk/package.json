@@ -6,7 +6,9 @@
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@raceiq/capture-formats": "workspace:*",
+    "@raceiq/online": "workspace:*"
   },
   "scripts": {
     "lint": "oxlint .",
@@ -36,6 +38,7 @@
     "./telemetry/pipeline-ports": "./src/telemetry/pipeline-ports.ts",
     "./tracks/calibration": "./src/tracks/calibration.ts",
     "./tracks/sectors": "./src/tracks/sectors.ts",
-    "./ai/tire-temp-guide": "./src/ai/tire-temp-guide.ts"
+    "./ai/tire-temp-guide": "./src/ai/tire-temp-guide.ts",
+    "./lap-detection/native-attribution": "./src/lap-detection/native-attribution.ts"
   }
 }

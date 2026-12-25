@@ -8,6 +8,7 @@ import { solveRacingLine } from "@raceiq/backend-core/racing-line/solve";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
 import { readRecordedTelemetry } from "../../../src/session-capture/replay-packets";
+import { attributeSessionToSelf } from "../../support/self-attribution";
 
 initGameAdapters();
 initServerGameAdapters();
@@ -33,6 +34,7 @@ describe("free-roam personal racing line", () => {
       { lapId: firstRun, map: "eifel", routeId: ROUTE, splitsMs: "[]" },
       { lapId: secondRun, map: "eifel", routeId: "ta_other_route", splitsMs: "[]" },
     ]).run();
+    await attributeSessionToSelf(sessionId);
     try {
       const basis = await selectBasisLaps("ac-evo", EIFEL, CAR, ROUTE);
       expect(basis.laps.map((lap) => lap.id)).toEqual([firstRun]);

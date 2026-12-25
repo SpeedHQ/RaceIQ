@@ -15,6 +15,7 @@ type CarId = { param: { carId: string } };
 export type AuthStatus = {
   pending: boolean;
   protected: boolean;
+  method: "discord" | "password" | "none" | null;
   authenticated: boolean;
   csrf: string | null;
   upgrade: boolean;

@@ -1,3 +1,4 @@
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -41,6 +42,11 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true });
   for (const cleanup of sparseFixtureCleanups.splice(0)) cleanup();
 });
+/** A restored parser checkpoint is display state, not fresh driver evidence, so chunk replays start without an actor. */
+function withoutDriverActor(telemetry: readonly TelemetryPacket[] | undefined) {
+  return telemetry?.map(({ driverActor: _driverActor, ...packet }) => packet);
+}
+
 async function drainSplitQueueUntilReady(sessionId: number): Promise<void> {
   for (let attempts = 0; attempts < 100; attempts++) {
     const job = await db.select({ status: sessionCaptureSplitJobs.status })
@@ -244,7 +250,7 @@ test("bundle-backed archive export imports with real F1 parser bootstrap intact"
   clearSessionCaptureCache();
   const independentReplay = await getLapById(publishedLap.id);
   expect(independentReplay?.parseError).toBeUndefined();
-  expect(independentReplay?.telemetry).toEqual(sourceTelemetry);
+  expect(withoutDriverActor(independentReplay?.telemetry)).toEqual(withoutDriverActor(sourceTelemetry));
   expect(independentReplay?.lapTime).toBe(firstLap.lapTime);
   expect(independentReplay?.isValid).toBe(firstLap.isValid);
 
@@ -282,7 +288,7 @@ test("bundle-backed archive export imports with real F1 parser bootstrap intact"
   clearSessionCaptureCache();
   const coldReplay = await getLapById(importedLap.lapId);
   expect(coldReplay?.parseError).toBeUndefined();
-  expect(coldReplay?.telemetry).toEqual(sourceTelemetry);
+  expect(withoutDriverActor(coldReplay?.telemetry)).toEqual(withoutDriverActor(sourceTelemetry));
   expect(coldReplay?.lapTime).toBe(publishedLap.lapTime);
   expect(coldReplay?.isValid).toBe(publishedLap.isValid);
   const reExport = await buildLapsZip([importedLap.lapId]);
@@ -300,7 +306,7 @@ test("bundle-backed archive export imports with real F1 parser bootstrap intact"
   clearSessionCaptureCache();
   const reImportedReplay = await getLapById(reImportedLap.lapId);
   expect(reImportedReplay?.parseError).toBeUndefined();
-  expect(reImportedReplay?.telemetry).toEqual(sourceTelemetry);
+  expect(withoutDriverActor(reImportedReplay?.telemetry)).toEqual(withoutDriverActor(sourceTelemetry));
 }, 120000);
 
 test("iRacing checkpoint-dependent archive import cold replay preserves telemetry", async () => {
@@ -337,7 +343,7 @@ test("iRacing checkpoint-dependent archive import cold replay preserves telemetr
   clearSessionCaptureCache();
   const coldReplay = await getLapById(importedLap.lapId);
   expect(coldReplay?.parseError).toBeUndefined();
-  expect(coldReplay?.telemetry).toEqual(sourceTelemetry);
+  expect(withoutDriverActor(coldReplay?.telemetry)).toEqual(withoutDriverActor(sourceTelemetry));
   expect(coldReplay?.lapTime).toBe(publishedLap.lapTime);
   expect(coldReplay?.isValid).toBe(publishedLap.isValid);
 }, 120000);

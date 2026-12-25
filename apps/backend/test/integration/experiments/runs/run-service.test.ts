@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { eq, inArray } from "drizzle-orm";
-import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
+import { insertLap, updateCapturedLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { insertSession } from "@raceiq/backend-core/db/session-queries";
 import { onExperimentRunEvent, type ExperimentRunEvent } from "@raceiq/backend-core/experiments/run-events";
 import {
@@ -129,6 +129,17 @@ describe("experiment runs", () => {
     expect(await getOpenRunView()).toMatchObject({ cleanLaps: 1, unassignedLapIds: [early] });
     expect(await assignRunLaps(run.id, v1, [early])).toMatchObject({ cleanLaps: 2, unassignedLapIds: [] });
     await expect(assignRunLaps(run.id, v1, [early])).rejects.toMatchObject({ code: "lap-not-unassigned" });
+  });
+
+  test("a provisional lap completed in place joins the run open at completion", async () => {
+    const id = await experiment();
+    const sessionId = await liveSession();
+    const provisional = await insertLap(sessionId, 1, 40, false, 0, 10, null, null, "incomplete", null, null);
+    expect((await storedLap(provisional))!.experimentRunId).toBeNull();
+    const run = await startRun(id, {});
+
+    await updateCapturedLap(provisional, sessionId, 1, 90, true, 0, 20, null, null, null, null, null);
+    expect(await storedLap(provisional)).toMatchObject({ lapTime: 90, experimentId: id, experimentRunId: run.id });
   });
 
   test("another layout ends the run and its lap never joins", async () => {

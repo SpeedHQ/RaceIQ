@@ -3,7 +3,7 @@ import { asc, gt } from "drizzle-orm";
 import { db } from "@raceiq/db";
 import { laps } from "@raceiq/db/schema";
 import { resetParserState } from "@raceiq/backend-core/games/packet-dispatch";
-import { setMirroredRunningGame } from "@raceiq/backend-core/games/running-game";
+import { setMirroredGameExited, setMirroredRunningGame } from "@raceiq/backend-core/games/running-game";
 import { runSessionCaptureMaintenanceNow } from "@raceiq/backend-core/session-capture/compressor";
 import { flushSessionRecorder, isRecordingSession, isSessionActive, processPacket } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { isForzaRaceOffPacket } from "@raceiq/game-fm-2023/parser";
@@ -72,7 +72,10 @@ function useRecording(used: UdpGame): void {
     recording = readUdpDump(used.recording, Math.max(used.parity[1], used.afterFinishedLap[1], used === FORZA ? FORZA_PIT_STOP[1] : 0));
     harness = await startLiveWorkerHarness(used.gameId);
   });
-  afterEach(() => setMirroredRunningGame(null));
+  afterEach(() => {
+    setMirroredRunningGame(null);
+    setMirroredGameExited(game.gameId, false);
+  });
   afterAll(() => harness.close());
 }
 
@@ -126,9 +129,10 @@ function expectDrivenOrder(packets: Recorded[number]["packets"]): void {
 }
 
 /** The listener compares the running game once a second, so it must have seen the game before it goes. */
-async function closeGame(): Promise<void> {
+async function closeGame(gameId: string): Promise<void> {
   await Bun.sleep(1_500);
   setMirroredRunningGame(null);
+  setMirroredGameExited(gameId, true);
   await harness.until(() => !isSessionActive());
 }
 
@@ -149,6 +153,7 @@ async function recordOnMain(datagrams: readonly Buffer[], finish: () => Promise<
   });
   const listener = new UdpListener();
   listener.useSource(receiver);
+  setMirroredGameExited(game.gameId, false);
   setMirroredRunningGame(game.gameId);
   const sender = startUdpSender();
   try {
@@ -173,6 +178,7 @@ function launchOnWorker() {
   const host = harness.createHost("./live-worker-udp-entry.ts", null);
   const listener = new UdpListener();
   listener.useSource(host);
+  setMirroredGameExited(game.gameId, false);
   setMirroredRunningGame(game.gameId);
   host.gameChanged(game.gameId);
   host.launch();
@@ -311,7 +317,7 @@ for (const used of [FORZA, F1]) describe(used.gameId, () => {
 
   test("closing the game closes its session and the next launch starts another", async () => {
     const datagrams = slice(game.untilFinishedLap);
-    const expected = await recordOnMain(datagrams, closeGame);
+    const expected = await recordOnMain(datagrams, () => closeGame(game.gameId));
     expect(finishedLaps(expected.recorded).length).toBeGreaterThanOrEqual(1);
 
     const since = await latestSessionId();
@@ -321,12 +327,13 @@ for (const used of [FORZA, F1]) describe(used.gameId, () => {
       await harness.until(async () => (await savedLapsSince(since)).some(isFinished));
       await harness.until(async () => isSessionActive() && isRecordingSession(await latestSessionId()));
       const closing = await latestSessionId();
-      await closeGame();
+      await closeGame(game.gameId);
       expect(isRecordingSession(closing)).toBe(false);
       expect(await latestSessionId()).toBe(closing);
       expect(comparable(await harness.recordedSince(since))).toEqual(comparable(expected.recorded));
 
-      setMirroredRunningGame(game.gameId);
+      setMirroredGameExited(game.gameId, false);
+  setMirroredRunningGame(game.gameId);
       await worker.deliver(slice(game.afterFinishedLap).slice(0, 1_000));
       await harness.until(async () => {
         const next = await latestSessionId();

@@ -18,6 +18,7 @@
 @import "@raceiq/assistant-ui/tailwind.css";
 @import "@raceiq/settings/tailwind.css";
 @import "@raceiq/live-engineer/tailwind.css";
+@import "@raceiq/online/tailwind.css";
 
 @keyframes drawLine {
   to {

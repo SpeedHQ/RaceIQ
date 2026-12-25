@@ -6,6 +6,7 @@ import { laps, sessions } from "@raceiq/db/schema";
 import * as replayStorage from "@raceiq/backend-core/db/telemetry-replay-storage";
 import type { SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
 import { packet } from "@raceiq/telemetry-core/test-support/telemetry/resolver";
+import { attributeSessionToSelf } from "../../support/self-attribution";
 const realParseRawLapFrames = replayStorage.parseRawLapFrames;
 const realParseSessionLapsBatched = replayStorage.parseSessionLapsBatched;
 
@@ -137,6 +138,7 @@ test("unpublished and empty legacy captures remain unavailable without binary re
     { sessionId: inserted[1]!.id, lapNumber: 3, lapTime: 92, isValid: true, rawByteOffset: 115165, rawFrameCount: 1 },
     { sessionId: inserted[2]!.id, lapNumber: 4, lapTime: 93, isValid: true, rawByteOffset: 12, rawFrameCount: 0 },
   ]).returning({ id: laps.id }).all();
+  for (const { id } of inserted) await attributeSessionToSelf(id);
   const ids = insertedLaps.map(({ id }) => id);
   const single = await getSessionLaps("ac-evo", inserted[0]!.id);
   expect(single.map(({ telemetryAvailable, standaloneCaptureReady }) => [telemetryAvailable, standaloneCaptureReady])).toEqual([[false, false], [false, false]]);

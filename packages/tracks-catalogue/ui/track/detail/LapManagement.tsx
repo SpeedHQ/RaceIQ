@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTracksCatalogueHost } from "../../host";
 import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
@@ -64,7 +65,7 @@ interface LapManagementProps {
 }
 
 export function LapManagement(props: LapManagementProps) {
-  const { useNavigate, F125Leaderboard, SortableTableHead, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Button, SearchMultiSelect, Tabs, TabsContent, TabsList, TabsTrigger, formatLapTime, m, getGameRoute, parseUtcTimestamp, VISUALIZATION_COLOR_VARS, ProcessingStatus, TyreCompoundIcon, ToggleGroup03 } = useTracksCatalogueHost();
+  const { useNavigate, F125Leaderboard, OnlineCommunityLaps, SortableTableHead, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Button, SearchMultiSelect, Tabs, TabsContent, TabsList, TabsTrigger, formatLapTime, m, getGameRoute, parseUtcTimestamp, VISUALIZATION_COLOR_VARS, ProcessingStatus, TyreCompoundIcon, ToggleGroup03 } = useTracksCatalogueHost();
   const {
     track,
     gameId,
@@ -130,6 +131,7 @@ export function LapManagement(props: LapManagementProps) {
     return () => observer.disconnect();
   }, [filterBarEl]);
   const [referenceTab, setReferenceTab] = useState("stats");
+  const [onlineCarSelection, setOnlineCarSelection] = useState<{ gameId: string; trackId: string; carId: string } | null>(null);
   const gotoCarouselPage = useCallback(
     (i: number) => {
       if (!carouselEl) return;
@@ -313,6 +315,23 @@ export function LapManagement(props: LapManagementProps) {
   const leaderboard = isF125
     ? <F125Leaderboard trackId={track.id} />
     : <CommunityLeaderboard trackName={track.name} trackVariant={track.variant} selectedCarNames={selectedCarNames} />;
+  const trackId = track.id;
+  const publicCars = useQuery({
+    queryKey: ["community-cars", gameId, trackId],
+    enabled: referenceTab === "community-laps" && !!gameId,
+    queryFn: async ({ signal }): Promise<string[]> => {
+      const query = new URLSearchParams({ gameId: gameId!, trackId });
+      const response = await fetch(`/api/online/community-cars?${query}`, { signal });
+      if (!response.ok) throw new Error("community_catalogue_unavailable");
+      return (await response.json() as { carIds: string[] }).carIds;
+    },
+  });
+  const communityCars = useMemo(() => {
+    const names = new Map(uniqueCars.map(car => [car.carId, car.carName]));
+    for (const id of publicCars.data ?? []) if (!names.has(id)) names.set(id, id);
+    return names;
+  }, [uniqueCars, publicCars.data]);
+  const onlineCarId = onlineCarSelection?.gameId === gameId && onlineCarSelection.trackId === trackId && communityCars.has(onlineCarSelection.carId) ? onlineCarSelection.carId : "";
   const referenceContent = (
     <>
       <TabsContent value="stats">
@@ -323,13 +342,25 @@ export function LapManagement(props: LapManagementProps) {
           {leaderboard}
         </TabsContent>
       )}
+      {showCommunity && <TabsContent value="community-laps" className="flex h-[400px] min-h-0 flex-col overflow-hidden">
+        <label className="flex shrink-0 items-center gap-2 p-2 text-sm text-app-text-muted">
+          <span>{m.online_community_laps_car()}</span>
+          <select className="min-w-0 rounded border border-app-border bg-app-surface px-2 py-1 text-app-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-accent" value={onlineCarId} onChange={(event) => setOnlineCarSelection(gameId && trackId && event.target.value ? { gameId, trackId, carId: event.target.value } : null)}>
+            <option value="">{m.online_community_laps_select_car()}</option>
+            {Array.from(communityCars, ([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+          {publicCars.isError ? <span role="status">{m.online_community_laps_unavailable()}</span>
+            : !communityCars.size && <span role="status">{publicCars.isPending ? m.online_community_laps_loading() : m.online_community_laps_empty()}</span>}
+        </label>
+        <OnlineCommunityLaps gameId={gameId} trackId={trackId} carId={onlineCarId || null} />
+      </TabsContent>}
     </>
   );
-  // Without a community leaderboard the stats stand alone, untabbed.
-  const referenceTabs = showCommunity && (
-    <TabsList className="shrink-0">
+  const referenceTabs = (
+    <TabsList className="max-w-full shrink-0 justify-start">
       <TabsTrigger value="stats">{m.track_detail_stats()}</TabsTrigger>
-      <TabsTrigger value="community">{m.leaderboard_community()}</TabsTrigger>
+      {showCommunity && <TabsTrigger value="community">{m.leaderboard_community()}</TabsTrigger>}
+      {showCommunity && <TabsTrigger value="community-laps">{m.online_community_laps_title()}</TabsTrigger>}
     </TabsList>
   );
   const selectionActions = selectedLaps.size > 0 && (

@@ -28,8 +28,8 @@ test("settings persist through reload and can be restored", async ({ page, reque
     await expect(page.getByRole("button", { name: "Saved" })).toBeVisible();
 
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.getByRole("button", { name: "Settings" }).click();
-    await page.getByRole("button", { name: "Units" }).click();
+    await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
+    expect(new URL(page.url()).searchParams.get("settings")).toBe("speed");
     const selectedUnit = page.getByRole("button", {
       name: nextUnit === "metric" ? "Metric" : "Imperial",
     });

@@ -1,3 +1,4 @@
+import { KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
 import { randomUUID } from "node:crypto";
 import type { FileHandle } from "node:fs/promises";
 import { open } from "node:fs/promises";
@@ -10,8 +11,8 @@ import {
 import type { GameId, LiveParserPlan } from "@raceiq/capture-splitting";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import type { SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
-import { encodeParserBootstrapFrame, encodeSegmentContextEndFrame, encodeSegmentContextFrame, iterateSessionCaptureRecordsAsync } from "@raceiq/capture-formats/session/framing";
-import { db, readDb } from "@raceiq/db"
+import { encodeSessionMetadataRecord, iterateSessionCaptureRecordsAsync } from "@raceiq/capture-formats/session/framing";
+import { db, readDb } from "@raceiq/db";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { liveCaptures, liveCaptureJournal, liveCaptureMembers, laps, sessions } from "@raceiq/db/schema";
 import { commitLiveCaptureMember, persistLiveCaptureProgress, type LiveCaptureIdentity, type LiveMemberVerification } from "@raceiq/backend-core/db/live-capture-queries";
@@ -32,7 +33,7 @@ type ReplayControl = { sourceByteEnd: number; kind: "candidate"; candidate: Cand
   { sourceByteEnd: number; kind: "candidate-discard"; candidateId: string } |
   { sourceByteEnd: number; kind: "window"; item: PendingWindow };
 const CandidatePlanSchema = Schema.Struct({
-  gameId: Schema.Literals(["fm-2023", "f1-2025", "acc", "ac-evo", "lmu", "iracing", "ams2"]),
+  gameId: Schema.Literals(KNOWN_GAME_IDS),
   sequence: Schema.Number, anchorSequence: Schema.Number, anchorPayload: Schema.String,
   precedingRecords: Schema.Array(Schema.Struct({ sequence: Schema.Number, frame: Schema.String, timestampMs: Schema.optional(Schema.Number) })),
 });
@@ -53,9 +54,7 @@ function toReplayRecord(record: SessionCaptureRecord, sequence: number): ReplayR
   const common = { sequence, offset: record.offset, endOffset: record.endOffset, sourceOffset: record.offset, sourceEndOffset: record.endOffset };
   if (record.kind === "frame") return { ...common, kind: "frame", bytes: Buffer.from(record.frame), ...(record.frameTimeMs === undefined ? {} : { frameTimeMs: record.frameTimeMs }) };
   if (record.kind === "segment-boundary") return { ...common, kind: "segment-boundary", bytes: new Uint8Array() };
-  const bytes = "bytes" in record ? record.bytes : record.kind === "segment-context" ? encodeSegmentContextFrame()
-    : record.kind === "segment-context-end" ? encodeSegmentContextEndFrame()
-      : encodeParserBootstrapFrame(record.gameId, record.payload);
+  const bytes = encodeSessionMetadataRecord(record);
   return { ...common, kind: "raw", bytes };
 }
 

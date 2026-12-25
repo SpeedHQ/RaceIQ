@@ -133,14 +133,14 @@ export function PodiumPanel({ response, span }: PanelData & { span: Span }) {
   </Panel>;
 }
 
-function BarsPanel({ span, title, aside, rows, empty }: { span: Span; title: string; aside?: ReactNode; rows: readonly { key: string; label: string; seconds: number; share: number }[]; empty: boolean }) {
+function BarsPanel({ span, title, aside, rows, empty, note }: { span: Span; title: string; aside?: ReactNode; rows: readonly { key: string; label: string; seconds: number; share: number }[]; empty: boolean; note?: string }) {
   const longest = Math.max(0, ...rows.map((row) => row.share));
   return <Panel span={span}>
     <PanelTitle aside={aside}>{title}</PanelTitle>
     <ul className="dash-bars">
       {rows.map((row) => <li key={row.key}><span title={row.label}>{row.label}</span><i style={{ width: `${longest > 0 ? row.share / longest * 100 : 0}%` }} /><span>{formatDriven(row.seconds)}</span><span>{formatPercent(row.share)}</span></li>)}
     </ul>
-    {empty && <p className="dash-note">{m.home_insights_no_data()}</p>}
+    {(note || empty) && <p className="dash-note">{note ?? m.home_insights_no_data()}</p>}
   </Panel>;
 }
 
@@ -165,7 +165,9 @@ export function SessionTimePanel({ response, span }: PanelData & { span: Span })
   const rows = (response?.sessionTypes.shares ?? []).flatMap(({ kind, seconds, share }) => kind === "unknown" || seconds <= 0 ? [] : [{ key: kind as string, label: labels[kind], seconds, share }])
     .sort((a, b) => b.seconds - a.seconds);
   if (response && response.sessionTypes.unknownSeconds > 0) rows.push({ key: "unknown", label: labels.unknown, seconds: response.sessionTypes.unknownSeconds, share: response.sessionTypes.unknownShare });
-  return <BarsPanel span={span} title={m.home_dash_session_time()} rows={rows} empty={response != null && rows.length === 0} aside={response && <><b>{response.totals.sessions}</b> {sessionsLabel(response.totals.sessions)}</>} />;
+  const coverage = response && response.totals.sessions > 0 ? response.sessionTypes.durationCoverage : null;
+  const note = coverage === "unavailable" ? m.online_summary_duration_unavailable() : coverage === "partial" ? m.online_summary_duration_partial() : undefined;
+  return <BarsPanel span={span} title={m.home_dash_session_time()} rows={rows} note={note} empty={response != null && rows.length === 0} aside={response && <><b>{response.totals.sessions}</b> {sessionsLabel(response.totals.sessions)}</>} />;
 }
 
 function favouriteFacts(favourite: DashboardFavourite, imperial: boolean) {

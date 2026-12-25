@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "58a4ec63eeb428f2c6b656a8d0aea47b8d015eea3275a5d4fa8b1ee3bdafd297"
+    "contentHash": "125d4ff3e59e24f2c9ab144515aac72463800b4014270f7dc50df298faae814b"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -159,6 +159,7 @@
         "diagnostics.front-anti-sway",
         "diagnostics.gpu-usage",
         "diagnostics.instantaneous-km-per-liter",
+        "diagnostics.is-ai-controlled",
         "diagnostics.is-disk-logging-active",
         "diagnostics.is-disk-logging-enabled",
         "diagnostics.is-garage-visible",
@@ -185,6 +186,7 @@
         "diagnostics.sim-build-version",
         "diagnostics.solar-altitude",
         "diagnostics.solar-azimuth",
+        "diagnostics.source-capture-utc-ms",
         "diagnostics.surface-type",
         "diagnostics.telemetry.disk-file",
         "diagnostics.texture-reload-allowed",
@@ -395,14 +397,17 @@
         "identity.car-model-name",
         "identity.car-name",
         "identity.car-performance-index",
+        "identity.driver-actor",
         "identity.driver-name",
         "identity.drivetrain-type",
         "identity.f1-regulations-2026",
+        "identity.focused-car-id-words",
         "identity.game-version",
         "identity.is-in-garage",
         "identity.is-on-track-car",
         "identity.player-car-class-id",
         "identity.player-car-electric",
+        "identity.player-car-id-words",
         "identity.player-car-index",
         "identity.player-car-version",
         "identity.player-driver-id",
@@ -410,6 +415,7 @@
         "identity.player-track-surface",
         "identity.player-track-surface-material",
         "identity.session-name",
+        "identity.shared-memory-version",
         "identity.source-identity",
         "identity.telemetry-wire-format",
         "identity.track-id",
@@ -614,6 +620,7 @@
         "race.session-summary.laps-complete",
         "race.session-summary.lead-changes",
         "race.session-summary.official",
+        "race.status",
         "race.team-incident-count",
         "race.yellow-flag-state",
         "race.competitor",
@@ -1114,6 +1121,7 @@
         "timing.delta-to-session-last-lap-valid",
         "timing.distance-traveled",
         "timing.drs-activation-distance",
+        "timing.elapsed-time",
         "timing.frame-time-ms",
         "timing.gap-ahead-ms",
         "timing.gap-behind-ms",
@@ -1155,6 +1163,7 @@
         "timing.player-car-tow-time",
         "timing.predicted-lap-time",
         "timing.replay-session-time",
+        "timing.scoring-current-elapsed-time",
         "timing.sector2-lap-distance-start",
         "timing.sector3-lap-distance-start",
         "timing.session-average-lap-time",
@@ -7626,6 +7635,73 @@
       "limitations": []
     },
     {
+      "id": "diagnostics.is-ai-controlled",
+      "label": "Is AI Controlled",
+      "description": "Raw AC Evo identity/control facts for independent native-source verification.",
+      "parentId": "diagnostics",
+      "canonicalUnit": "boolean",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "direct",
+          "nativeUnit": "boolean",
+          "sources": [
+            "acc.acEvo.isAIControlled"
+          ],
+          "freshness": "continuous",
+          "description": "ac-evo parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
+          },
+          "limitations": []
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "boolean",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
       "id": "diagnostics.is-disk-logging-active",
       "label": "Is Disk Logging Active",
       "description": "0=disk based telemetry file not being written  1=being written",
@@ -11441,6 +11517,73 @@
       "valueType": "number",
       "dimensions": [
         "angle"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
+      "id": "diagnostics.source-capture-utc-ms",
+      "label": "Source Capture Utc Ms",
+      "description": "Explicit wrapper source-capture UTC clock; absent clocks stay unavailable.",
+      "parentId": "diagnostics",
+      "canonicalUnit": "count",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "direct",
+          "nativeUnit": "count",
+          "sources": [
+            "acc.acEvo.sourceCaptureUtcMs"
+          ],
+          "freshness": "continuous",
+          "description": "ac-evo parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
+          },
+          "limitations": []
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "dimensionless"
       ],
       "cardinality": {
         "kind": "scalar"
@@ -21339,6 +21482,159 @@
       "limitations": []
     },
     {
+      "id": "identity.driver-actor",
+      "label": "Driver Actor",
+      "description": "Source-native actor token; absent when source cannot establish one.",
+      "parentId": "identity",
+      "canonicalUnit": "unitless",
+      "shape": "scalar",
+      "packetFields": [
+        "driverActor"
+      ],
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "fm-2023 parser fills this value with a placeholder because source does not provide it."
+        },
+        "f1-2025": {
+          "kind": "normalized",
+          "nativeUnit": "unitless",
+          "sources": [
+            "F1.Header.packetFormat",
+            "F1.Header.sessionTime",
+            "F1.Header.sessionUID",
+            "F1.Header.playerCarIndex",
+            "F1.Header.sessionUID.toString"
+          ],
+          "freshness": "continuous",
+          "normalization": "driverActor => offlineLocalActor ?? (humanPlayer && matchingHumanNetworkIds === 1 && freshParticipant ? f1ActorFromParticipant(sessionUID, humanPlayer.aiControlled, humanPlayer.networkId, participantObservedAtSeconds!) : null)",
+          "description": "f1-2025 maps 5 native source channels into this value.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "f1-2025:identity.driver-actor:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "F1.Header.packetFormat",
+              "F1.Header.sessionTime",
+              "F1.Header.sessionUID",
+              "F1.Header.playerCarIndex",
+              "F1.Header.sessionUID.toString"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "713ab1248e46e4bd88280da949de155028e9283eb9eaa6cd7b788613f2ea853d"
+          }
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "acc parser fills this value with a placeholder because source does not provide it."
+        },
+        "ac-evo": {
+          "kind": "direct",
+          "nativeUnit": "unitless",
+          "sources": [
+            "AC-Evo.Physics.isAIControlled",
+            "AC-Evo.Graphics.player_car_id_a",
+            "AC-Evo.Graphics.player_car_id_b",
+            "AC-Evo.Graphics.focused_car_id_a",
+            "AC-Evo.Graphics.focused_car_id_b"
+          ],
+          "freshness": "continuous",
+          "description": "ac-evo maps 5 native source channels into this value.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
+          },
+          "limitations": []
+        },
+        "iracing": {
+          "kind": "normalized",
+          "nativeUnit": "unitless",
+          "sources": [
+            "iRacing.SessionInfo.DriverInfo.DriverCarIdx",
+            "iRacing.SessionInfo.DriverInfo.Drivers[].CarIdx",
+            "iRacing.SessionInfo.DriverInfo.Drivers[].UserID"
+          ],
+          "freshness": "continuous",
+          "normalization": "driverActor => driverEvidenceCurrent && \"sessionInfo\" in frame && typeof frame.sessionInfo === \"string\" ? iracingActorFromSessionInfo( frame.sessionInfo, sessionKey, sessionTime * 1000, `iracing-session:${sessionKey}`, ) : null",
+          "description": "iracing maps 3 native source channels into this value.",
+          "provenance": {
+            "origin": "yaml",
+            "artifact": "packages/game-iracing-metadata/src/session-info/catalog.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "iracing:identity.driver-actor:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "iRacing.SessionInfo.DriverInfo.DriverCarIdx",
+              "iRacing.SessionInfo.DriverInfo.Drivers[].CarIdx",
+              "iRacing.SessionInfo.DriverInfo.Drivers[].UserID"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "477a1be861b6c1eda55a26c8d2031989d0659c5db5dcc0194f02425396b6a478"
+          }
+        },
+        "lmu": {
+          "kind": "normalized",
+          "nativeUnit": "unitless",
+          "sources": [
+            "LMU.PlayerScoring.readInt8",
+            "LMU.Telemetry.readDoubleLE",
+            "LMU.ScoringInfo.readDoubleLE"
+          ],
+          "freshness": "continuous",
+          "normalization": "driverActor => scoring && scoring.readUInt8(LMU_SCORING_VEHICLE.isPlayer) === 1 && (controlRole === 0 || controlRole === 1 || controlRole === 2) && hasSourceElapsedTime && hasSourceScoringTime && sourceScoringTime <= sourceElapsedTime && (sourceElapsedTime - sourceScoringTime) * 1000 <= 2_000 ? { gameId: \"lmu\", source: lmuDriverAttributionCapability.source, actorId: `lmu-control:${controlRole}`, bindingScope: \"installation\", sessionId: sessionUID, clockDomain: `lmu-session:${sessionUID}`, observedAtMs: sourceScoringTime * 1000, } : null",
+          "description": "lmu maps 3 native source channels into this value.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "lmu:identity.driver-actor:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "LMU.PlayerScoring.readInt8",
+              "LMU.Telemetry.readDoubleLE",
+              "LMU.ScoringInfo.readDoubleLE"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "e6cf66075feaaad476227c9c856eaeedcb906d2c59bd484656791ae8e9f4ec1e"
+          }
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "ams2 parser fills this value with a placeholder because source does not provide it."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "gt7 parser fills this value with a placeholder because source does not provide it."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "unit:unitless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
       "id": "identity.driver-name",
       "label": "Driver Name",
       "description": "Driver Name source value reported by lmu in text.",
@@ -21534,6 +21830,73 @@
         }
       },
       "valueType": "boolean",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
+      "id": "identity.focused-car-id-words",
+      "label": "Focused Car Id Words",
+      "description": "Focused Car Id Words source value reported by ac-evo in count.",
+      "parentId": "identity",
+      "canonicalUnit": "count",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "direct",
+          "nativeUnit": "count",
+          "sources": [
+            "acc.acEvo.focusedCarIdWords"
+          ],
+          "freshness": "continuous",
+          "description": "ac-evo parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
+          },
+          "limitations": []
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "number",
       "dimensions": [
         "dimensionless"
       ],
@@ -21925,6 +22288,73 @@
         }
       },
       "valueType": "boolean",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
+      "id": "identity.player-car-id-words",
+      "label": "Player Car Id Words",
+      "description": "Player Car Id Words source value reported by ac-evo in count.",
+      "parentId": "identity",
+      "canonicalUnit": "count",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "direct",
+          "nativeUnit": "count",
+          "sources": [
+            "acc.acEvo.playerCarIdWords"
+          ],
+          "freshness": "continuous",
+          "description": "ac-evo parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
+          },
+          "limitations": []
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "number",
       "dimensions": [
         "dimensionless"
       ],
@@ -22466,6 +22896,73 @@
           "nativeUnit": "text",
           "sources": [
             "acc.acEvo.sessionName"
+          ],
+          "freshness": "static",
+          "description": "ac-evo parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
+          },
+          "limitations": []
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "string",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
+      "id": "identity.shared-memory-version",
+      "label": "Shared Memory Version",
+      "description": "Shared Memory Version source value reported by ac-evo in text.",
+      "parentId": "identity",
+      "canonicalUnit": "text",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "direct",
+          "nativeUnit": "text",
+          "sources": [
+            "acc.acEvo.sharedMemoryVersion"
           ],
           "freshness": "static",
           "description": "ac-evo parser exposes 1 linked field.",
@@ -46564,6 +47061,73 @@
       "limitations": []
     },
     {
+      "id": "race.status",
+      "label": "Status",
+      "description": "Native graphics status; only AC_LIVE supplies active-control evidence.",
+      "parentId": "race",
+      "canonicalUnit": "count",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "direct",
+          "nativeUnit": "count",
+          "sources": [
+            "acc.acEvo.status"
+          ],
+          "freshness": "continuous",
+          "description": "ac-evo parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
+          },
+          "limitations": []
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
       "id": "race.team-incident-count",
       "label": "Team incident count",
       "description": "Incident points assigned to current player team.",
@@ -51482,7 +52046,7 @@
           "kind": "normalized",
           "nativeUnit": "text",
           "sources": [
-            "F1.Header.sessionUID"
+            "F1.Header.sessionUID.toString"
           ],
           "freshness": "continuous",
           "normalization": "this.sessionUID === 0n ? undefined : this.sessionUID.toString()",
@@ -51498,10 +52062,10 @@
             "version": "1",
             "deterministic": true,
             "declaredInputs": [
-              "F1.Header.sessionUID"
+              "F1.Header.sessionUID.toString"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "f06f664c5296ec8f19f1f66d10e54515986e241a9ed280f8f9d9d7b7e3378afb"
+            "codeHash": "c5f188cba3d2a38650da7dbf1bc4076cc5e21b96dc30014b7a88331b240bd10f"
           }
         },
         "acc": {
@@ -62617,13 +63181,13 @@
           }
         },
         "lmu": {
-          "kind": "derived",
+          "kind": "normalized",
           "nativeUnit": "s",
           "sources": [
             "LMU.Telemetry.elapsedTime"
           ],
           "freshness": "continuous",
-          "normalization": "elapsedTime => Math.max( 0, finiteDouble(telemetry, LMU_TELEMETRY.elapsedTime), )",
+          "normalization": "elapsedTime => Number.isFinite(sourceElapsedTime) && sourceElapsedTime >= 0 ? sourceElapsedTime : 0",
           "description": "lmu maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
@@ -62631,15 +63195,15 @@
           },
           "limitations": [],
           "execution": {
-            "kind": "derivation",
-            "id": "lmu:timing.current-race-time:derived",
+            "kind": "conversion",
+            "id": "lmu:timing.current-race-time:normalized",
             "version": "1",
             "deterministic": true,
             "declaredInputs": [
               "LMU.Telemetry.elapsedTime"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "cc7516749eed2d49635e8b26137589090f2222f92f41b039695af640f3fbd7a5"
+            "codeHash": "1926a1fea2b30881c3ef94bc34b82ee3f68786526a01d7c47fe596b4a0fa5a34"
           }
         },
         "ams2": {
@@ -63407,6 +63971,73 @@
       "valueType": "number",
       "dimensions": [
         "length"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
+      "id": "timing.elapsed-time",
+      "label": "Elapsed Time",
+      "description": "Native telemetry mElapsedTime, in session seconds; invalid source values stay unavailable.",
+      "parentId": "timing",
+      "canonicalUnit": "s",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "direct",
+          "nativeUnit": "s",
+          "sources": [
+            "lmu.elapsedTime"
+          ],
+          "freshness": "continuous",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": []
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "time"
       ],
       "cardinality": {
         "kind": "scalar"
@@ -66767,6 +67398,73 @@
           "kind": "unavailable",
           "reason": "source-not-provided",
           "description": "No equivalent source variable is currently identified for this parser."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "time"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
+      "id": "timing.scoring-current-elapsed-time",
+      "label": "Scoring Current Elapsed Time",
+      "description": "Native scoring mCurrentET, in the same session clock, sampled at scoring cadence.",
+      "parentId": "timing",
+      "canonicalUnit": "s",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "direct",
+          "nativeUnit": "s",
+          "sources": [
+            "lmu.scoringCurrentElapsedTime"
+          ],
+          "freshness": "continuous",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": []
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
         }
       },
       "valueType": "number",
@@ -85719,6 +86417,18 @@
         "retention": "exact"
       },
       {
+        "path": "TelemetryPacket.driverActor",
+        "label": "Driver Actor",
+        "unit": "unitless",
+        "dataType": "NativeDriverActor | null",
+        "count": 1,
+        "description": "Source-native actor token; absent when source cannot establish one.",
+        "semanticId": "identity.driver-actor",
+        "sourceKind": "packet",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "TelemetryPacket.nativeInputs",
         "label": "Native Inputs",
         "unit": "ratio",
@@ -93181,6 +93891,18 @@
         "retention": "exact"
       },
       {
+        "path": "TelemetryPacket.driverActor",
+        "label": "Driver Actor",
+        "unit": "unitless",
+        "dataType": "NativeDriverActor | null",
+        "count": 1,
+        "description": "Source-native actor token; absent when source cannot establish one.",
+        "semanticId": "identity.driver-actor",
+        "sourceKind": "packet",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "TelemetryPacket.nativeInputs",
         "label": "Native Inputs",
         "unit": "ratio",
@@ -93464,6 +94186,18 @@
         "retention": "exact"
       },
       {
+        "path": "acc.acEvo.focusedCarIdWords",
+        "label": "Focused Car Id Words",
+        "unit": "count",
+        "dataType": "[number, number, number, number] | null",
+        "count": 1,
+        "description": "Focused Car Id Words source value reported by ac-evo in count.",
+        "semanticId": "identity.focused-car-id-words",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "acc.acEvo.fuelLiters",
         "label": "Fuel Liters",
         "unit": "L",
@@ -93579,6 +94313,18 @@
         "count": 1,
         "description": "Instantaneous Km Per Liter source value reported by ac-evo in L.",
         "semanticId": "diagnostics.instantaneous-km-per-liter",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "acc.acEvo.isAIControlled",
+        "label": "Is AI Controlled",
+        "unit": "boolean",
+        "dataType": "number | null",
+        "count": 1,
+        "description": "Raw AC Evo identity/control facts for independent native-source verification.",
+        "semanticId": "diagnostics.is-ai-controlled",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -93764,6 +94510,18 @@
         "retention": "exact"
       },
       {
+        "path": "acc.acEvo.playerCarIdWords",
+        "label": "Player Car Id Words",
+        "unit": "count",
+        "dataType": "[number, number, number, number] | null",
+        "count": 1,
+        "description": "Player Car Id Words source value reported by ac-evo in count.",
+        "semanticId": "identity.player-car-id-words",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "acc.acEvo.playerCarIndex",
         "label": "Player Car Index",
         "unit": "count",
@@ -93896,6 +94654,30 @@
         "retention": "exact"
       },
       {
+        "path": "acc.acEvo.sharedMemoryVersion",
+        "label": "Shared Memory Version",
+        "unit": "text",
+        "dataType": "string",
+        "count": 1,
+        "description": "Shared Memory Version source value reported by ac-evo in text.",
+        "semanticId": "identity.shared-memory-version",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "acc.acEvo.sourceCaptureUtcMs",
+        "label": "Source Capture Utc Ms",
+        "unit": "count",
+        "dataType": "number | null",
+        "count": 1,
+        "description": "Explicit wrapper source-capture UTC clock; absent clocks stay unavailable.",
+        "semanticId": "diagnostics.source-capture-utc-ms",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "acc.acEvo.startingGrip",
         "label": "Starting Grip",
         "unit": "text",
@@ -93903,6 +94685,18 @@
         "count": 1,
         "description": "\"green\" | \"fast\" | \"optimum\" | \"unknown\"",
         "semanticId": "weather.starting-grip",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "acc.acEvo.status",
+        "label": "Status",
+        "unit": "count",
+        "dataType": "number",
+        "count": 1,
+        "description": "Native graphics status; only AC_LIVE supplies active-control evidence.",
+        "semanticId": "race.status",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -105496,6 +106290,18 @@
         "retention": "exact"
       },
       {
+        "path": "TelemetryPacket.driverActor",
+        "label": "Driver Actor",
+        "unit": "unitless",
+        "dataType": "NativeDriverActor | null",
+        "count": 1,
+        "description": "Source-native actor token; absent when source cannot establish one.",
+        "semanticId": "identity.driver-actor",
+        "sourceKind": "packet",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "TelemetryPacket.nativeInputs",
         "label": "Native Inputs",
         "unit": "ratio",
@@ -108578,6 +109384,18 @@
         "retention": "exact"
       },
       {
+        "path": "TelemetryPacket.driverActor",
+        "label": "Driver Actor",
+        "unit": "unitless",
+        "dataType": "NativeDriverActor | null",
+        "count": 1,
+        "description": "Source-native actor token; absent when source cannot establish one.",
+        "semanticId": "identity.driver-actor",
+        "sourceKind": "packet",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "TelemetryPacket.nativeInputs",
         "label": "Native Inputs",
         "unit": "ratio",
@@ -109076,6 +109894,18 @@
         "retention": "exact"
       },
       {
+        "path": "lmu.elapsedTime",
+        "label": "Elapsed Time",
+        "unit": "s",
+        "dataType": "number | null",
+        "count": 1,
+        "description": "Native telemetry mElapsedTime, in session seconds; invalid source values stay unavailable.",
+        "semanticId": "timing.elapsed-time",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "lmu.engineOilTemp",
         "label": "Engine Oil Temp",
         "unit": "°C",
@@ -109539,6 +110369,18 @@
         "count": 1,
         "description": "Native scheduled pit-stop count.",
         "semanticId": "race.scheduled-stops",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "lmu.scoringCurrentElapsedTime",
+        "label": "Scoring Current Elapsed Time",
+        "unit": "s",
+        "dataType": "number | null",
+        "count": 1,
+        "description": "Native scoring mCurrentET, in the same session clock, sampled at scoring cadence.",
+        "semanticId": "timing.scoring-current-elapsed-time",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -112492,8 +113334,8 @@
     ]
   },
   "coverage": {
-    "normalizedPacketFields": 152,
-    "semanticVariables": 925,
+    "normalizedPacketFields": 153,
+    "semanticVariables": 934,
     "sourceCounts": {
       "fm-2023": {
         "total": 96,
@@ -112505,13 +113347,13 @@
         "recorded": 96
       },
       "f1-2025": {
-        "total": 341,
-        "packet": 119,
+        "total": 342,
+        "packet": 120,
         "extension": 222,
         "sdk": 0,
         "yaml": 0,
         "setup": 0,
-        "recorded": 341
+        "recorded": 342
       },
       "acc": {
         "total": 241,
@@ -112523,31 +113365,31 @@
         "recorded": 208
       },
       "ac-evo": {
-        "total": 305,
-        "packet": 127,
-        "extension": 146,
+        "total": 312,
+        "packet": 128,
+        "extension": 152,
         "sdk": 0,
         "yaml": 0,
         "setup": 32,
-        "recorded": 273
+        "recorded": 280
       },
       "iracing": {
-        "total": 982,
-        "packet": 116,
+        "total": 983,
+        "packet": 117,
         "extension": 43,
         "sdk": 328,
         "yaml": 495,
         "setup": 0,
-        "recorded": 732
+        "recorded": 733
       },
       "lmu": {
-        "total": 278,
-        "packet": 127,
-        "extension": 151,
+        "total": 281,
+        "packet": 128,
+        "extension": 153,
         "sdk": 0,
         "yaml": 0,
         "setup": 0,
-        "recorded": 278
+        "recorded": 281
       },
       "ams2": {
         "total": 118,

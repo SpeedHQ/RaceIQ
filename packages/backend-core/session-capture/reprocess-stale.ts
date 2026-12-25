@@ -4,6 +4,7 @@ import { liveCaptures, strategyStints } from "@raceiq/db/schema";
 import { and, eq } from "drizzle-orm";
 import { countStaleSessions, getStaleSessions } from "../db/session-queries";
 import { wsManager } from "../runtime/websocket-manager";
+import { SessionSourceMutationActiveError } from "./source-mutation-activity";
 import { reprocessSession, type ReprocessResult } from "./reprocess";
 
 export interface ReprocessStaleDependencies {
@@ -105,8 +106,12 @@ async function run(detectorIds: string[], dependencies: ReprocessStaleDependenci
         results.push(result);
       }
     } catch (error) {
-      console.error(`[Reprocess] Session ${id} could not be reprocessed:`, error);
-      failed.push(id);
+      if (error instanceof SessionSourceMutationActiveError) {
+        deferred.push(id);
+      } else {
+        console.error(`[Reprocess] Session ${id} could not be reprocessed:`, error);
+        failed.push(id);
+      }
     }
     wsManager.setLapReprocessProgress({ type: "lap-reprocess-progress", done: index + 1, total, failed: failed.length });
   }

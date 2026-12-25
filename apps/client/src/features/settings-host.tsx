@@ -20,7 +20,7 @@ import { ReleaseNotes } from "@/components/ReleaseNotes";
 import { ClassificationMigrationMaintenance } from "@/components/ClassificationMigration";
 import { ProcessingMaintenance } from "@/components/ProcessingMaintenance";
 import { AccessSection } from "@/components/security/AccessSection";
-import { AccessSetupForm } from "@/components/security/AccessSetupForm";
+import { AccessSetupForm, accessErrorMessage } from "@/components/security/AccessSetupForm";
 import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import { useDashboardAuth } from "@raceiq/client-platform/rpc/dashboard-auth";
 import { useMoveRecordingDirectory, usePreflightRecordingDirectory, useRecordingDirectoryStatus, useRecordingLayoutMigration, useSelectRecordingDirectory, useStartRecordingLayoutMigration } from "@/hooks/recording-storage";
@@ -48,7 +48,7 @@ function previewProximityBeep(volume: number) {
 }
 
 const settingsHost: SettingsHost = {
-  m, getLocale, client,
+  m, getLocale, accessErrorMessage, client,
   authenticatedFetch, queryKeys, uiStore, telemetryStore,
   Button, Label, Input, Switch, SearchSelect, Badge, Alert, AlertDescription, AlertTitle,
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,

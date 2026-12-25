@@ -69,15 +69,8 @@ async function reachStorage(page: Page) {
   const getStarted = page.getByRole("button", { name: "Get Started" });
   await getStarted.focus();
   await getStarted.press("Enter");
-  await expect(page.getByRole("heading", { name: "Access & security" })).toBeVisible();
-  const passwordGroup = page.getByRole("group", { name: "Password protection", exact: true });
-  if (await passwordGroup.count()) {
-    await passwordGroup.getByRole("button", { name: "Continue without a password" }).click();
-    await page.getByRole("button", { name: "Next", exact: true }).click();
-  } else {
-    await expect(page.getByRole("heading", { name: "Access & security" })).toBeVisible();
-    await page.getByRole("button", { name: "Next", exact: true }).click();
-  }
+  await page.getByRole("radio", { name: "Offline", exact: true }).check();
+  await page.getByRole("button", { name: "Continue offline", exact: true }).click();
   for (const heading of ["What's your name?", "Choose the steering wheel displayed during live telemetry.", "Units", "Sound", "Optional Race Engineer voice package", "Launch on Login", "Automatic recording"]) {
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
     const advance = page.getByRole("button", { name: /^(Next|Skip for now)$/ });

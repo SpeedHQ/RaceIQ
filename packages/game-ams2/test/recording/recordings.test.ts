@@ -284,7 +284,7 @@ describe("AMS2 real raw-dump fixtures", () => {
     expect(ams2ServerAdapter.tryParse(staleRace, legacyState)).toBeNull();
     expect(ams2ServerAdapter.tryParse(qualifying, legacyState)?.ams2?.sessionType).toBe("qualifying");
     expect(ams2ServerAdapter.tryParse(finishedRace, legacyState)?.ams2?.sessionType).toBe("race");
-    expect(ams2ServerAdapter.restoreParserCheckpoint!(null, new Uint8Array([1, 3, 0]))).toBeNull();
+    expect(() => ams2ServerAdapter.restoreParserCheckpoint!(null, new Uint8Array([1, 3, 0]))).toThrow("Unexpected checkpoint");
 
     const result = await importSessionFrames([qualifying, menu, finishedRace, frame(0, 5, 3, 1, 2500)], "ams2", { notifyDriverProfile: false });
     expect(result.packetCount).toBe(2);

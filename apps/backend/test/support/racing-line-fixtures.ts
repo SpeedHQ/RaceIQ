@@ -19,6 +19,7 @@ import { lapWorkerJobs } from "@raceiq/lap-replay/server/lap-worker-jobs";
 import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import { initServerGameAdapters } from "../../src/games/init";
 import { convertedRacingLineFixture, RACING_LINE_FIXTURES, type RacingLineFixtureName } from "./racing-line-captures";
+import { attributeSessionToSelf } from "./self-attribution";
 
 initGameAdapters();
 initServerGameAdapters();
@@ -57,6 +58,7 @@ export async function importRacingLineFixture(name: RacingLineFixtureName): Prom
   const rows = sessionIds.length ? await db.select({ id: sessions.id, trackId: sessions.trackId, carId: sessions.carId }).from(sessions).where(inArray(sessions.id, sessionIds)).all() : [];
   const first = rows[0];
   if (!first) throw new Error(`${name}: import produced no session`);
+  for (const id of sessionIds) await attributeSessionToSelf(id);
   const trackId = String(first.trackId);
   const carId = String(first.carId);
   return {

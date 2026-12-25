@@ -6,6 +6,7 @@ import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { getSessions, deleteSession, updateSession, updateSessionCarTrack, countStaleSessions, getSessionNativeSectorStarts, getStoredSessionRecapEvidence, getSessionProcessingById, getSessionRecapData, setSessionFavorite, setSessionEventBoundary, SessionCaptureActiveError } from "@raceiq/backend-core/db/session-queries";
 import { reprocessSession, SessionNotFoundError, SessionRawFileMissingError, SessionRecordingActiveError } from "@raceiq/backend-core/session-capture/reprocess";
 import { reprocessStaleSessionsAfterStartup } from "@raceiq/backend-core/session-capture/reprocess-stale";
+import { SessionSourceMutationActiveError } from "@raceiq/backend-core/session-capture/source-mutation-activity";
 import {
   getClassificationMigrationStatus,
   listClassificationMigrationRecordings,
@@ -184,6 +185,9 @@ export const createSessionRoutes = (
       if (remaining === 0) wsManager.setStaleSessionsNotification(null);
       return c.json(result);
     } catch (error) {
+      if (error instanceof SessionSourceMutationActiveError) {
+        return c.json({ error: error.message, code: "SOURCE_MUTATION_ACTIVE" }, 409);
+      }
       if (error instanceof SessionRawFileMissingError) {
         return c.json({ error: error.message }, 410);
       }

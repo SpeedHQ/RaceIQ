@@ -4,6 +4,7 @@ import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
+import { ISOLATED_ONLINE_ENV } from "@raceiq/e2e-support/config/isolated-online";
 
 async function availablePort(): Promise<number> {
   const server = createServer();
@@ -38,7 +39,7 @@ export class IsolatedServer {
   get apiURL(): string { return `http://127.0.0.1:${this.backendPort}`; }
 
   private env(): NodeJS.ProcessEnv {
-    return { ...process.env, ...this.options.env, DATA_DIR: this.dataDir, SERVER_PORT: String(this.backendPort), UDP_PORT: String(this.udpPort), NODE_ENV: "test", RACEIQ_E2E: "1", PW_ACCESS_MODE: this.accessPending ? "pending" : "disabled", RACEIQ_SETUP_HOME: resolve(this.dataDir, "setup-home") };
+    return { ...process.env, ...this.options.env, DATA_DIR: this.dataDir, SERVER_PORT: String(this.backendPort), UDP_PORT: String(this.udpPort), ...ISOLATED_ONLINE_ENV, PW_ACCESS_MODE: this.accessPending ? "pending" : "disabled", RACEIQ_SETUP_HOME: resolve(this.dataDir, "setup-home") };
   }
   private launch(args: string[], cwd = this.root, env = this.env(), command = "bun", input = false): ChildProcess {
     const child = spawn(command, args, { cwd, env, stdio: [input ? "pipe" : "ignore", "pipe", "pipe"] });
@@ -87,7 +88,8 @@ export class IsolatedServer {
     if (code !== 0) throw new Error(`Access initialization failed: ${this.logs.join("")}`);
   }
   private async startBackend(): Promise<void> {
-    const env = { ...this.env(), NODE_ENV: "production", RACEIQ_APP_ROOT: this.root };
+    // The compiled build has production inlined; its Online worker accepts the loopback platform only under "test".
+    const env = { ...this.env(), ...(this.options.sourceEntry ? { NODE_ENV: "production" } : {}), RACEIQ_APP_ROOT: this.root };
     this.backendLogStart = this.logs.length;
     this.backend = this.options.sourceEntry ? this.launch([this.options.sourceEntry], this.root, env) : await this.launchBinary(env);
     // The API refuses every call until the password question is answered; the page itself loads.

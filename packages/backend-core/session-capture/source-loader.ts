@@ -1,4 +1,5 @@
 import type { ImportedPacketWindow } from "@raceiq/game-sdk/games/types";
+import { createHash } from "node:crypto";
 import type { Stats } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -27,6 +28,7 @@ import {
   encodeSegmentContextEndFrame,
   readFrameStreamStart,
   decodeParserBootstrapPayload,
+  decodeSessionClockAnchorPayload,
   SPARSE_CAPTURE_FORMAT_MAGIC,
   SPARSE_CAPTURE_FORMAT_VERSION,
 } from "@raceiq/capture-formats/session/framing";
@@ -49,6 +51,7 @@ export interface SessionCaptureSource {
   carId: string;
   trackId: string;
   captureFormatVersion?: number | null;
+  buffer?: Buffer;
   artifact?: { archivePath: string; entryName: string; manifest: ArchiveManifest; liveSnapshot?: LiveArchiveSnapshot };
 }
 const importedNativeValues = new WeakMap<TelemetryPacket, Readonly<Record<string, unknown>>>();
@@ -71,12 +74,11 @@ export function cloneSessionPacket(packet: TelemetryPacket): TelemetryPacket {
   return clone;
 }
 
-interface CacheEntry {
-  size: number;
-  mtimeMs: number;
-  dev: number;
-  ino: number;
-  loaded: LoadedSessionSource;
+export interface SessionCapturePart {
+  readonly capture: SessionCaptureSource;
+  readonly chunk: Chunk | ArchiveChunk;
+  readonly manifestPath?: string;
+  readonly manifestSourceRevision?: string;
 }
 export type LoadedSessionSource =
   | { kind: "capture"; buffer: Buffer; frameIndex: SessionCaptureFrameIndex }
@@ -154,6 +156,31 @@ export function clearSessionCaptureCache(rawFile?: string): void {
 }
 export function setCaptureFileFactoryForTest(factory: CaptureFileFactory | null): void {
   captureFileFactory = factory ?? ((path) => Bun.file(path));
+}
+function captureFileFromBuffer(buffer: Buffer): SessionCaptureFile {
+  return {
+    size: buffer.byteLength,
+    lastModified: 0,
+    slice(start = 0, end = buffer.byteLength) {
+      return new Blob([new Uint8Array(buffer.subarray(start, end))]);
+    },
+    stream() {
+      let offset = 0;
+      return new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (offset >= buffer.byteLength) { controller.close(); return; }
+          const end = Math.min(offset + 64 * 1024, buffer.byteLength);
+          controller.enqueue(buffer.subarray(offset, end));
+          offset = end;
+        },
+      });
+    },
+    arrayBuffer: async () => {
+      const copy = new Uint8Array(buffer.byteLength);
+      copy.set(buffer);
+      return copy.buffer;
+    },
+  };
 }
 function key(source: SessionCaptureSource): string {
   const member = source.artifact?.manifest.chunks.find((chunk) => chunk.entryName === source.artifact!.entryName);
@@ -414,13 +441,13 @@ export async function* iterateSessionCaptureRecordsFromSource(
   } = {},
 ): AsyncGenerator<SessionCaptureRecord> {
   await checkSessionCaptureAdmission(options.admission);
-  if (source.rawFile.endsWith("manifest.json")) {
+  if (source.rawFile.endsWith("manifest.json") && source.buffer === undefined) {
     yield* iterateStandaloneManifest(source, { admission: options.admission, fromOffset: options.fromOffset });
     return;
   }
   if (source.rawFile.toLowerCase().endsWith(".ibt")) throw new Error("Original IBT sources are packet-index captures, not BIN frames");
 
-  const file = captureFileFactory(source.rawFile);
+  const file = source.buffer ? captureFileFromBuffer(source.buffer) : captureFileFactory(source.rawFile);
   if (!options.allowLegacyFullFrames && source.captureFormatVersion !== 1) {
     // Persisted converted captures can contain only full checkpoints; match buffered replay eligibility.
     const first = await streamForSource(source, file);
@@ -444,6 +471,8 @@ export async function* iterateSessionCaptureRecordsFromSource(
   let previous: Buffer | null = null;
   let checkpointOffset = -1;
   let checkpointIdentity: string | null = null;
+  let sawFrame = false;
+  let sawClockAnchor = false;
   const skipFrames = options.skipFrames ?? 0;
   let skipped = 0;
   // Skipped deltas since the last decoded frame, replayed only when a later frame needs the chain.
@@ -503,7 +532,12 @@ export async function* iterateSessionCaptureRecordsFromSource(
           const metaPayload = pending.subarray(8, 8 + metaLength);
           const magic = metaLength >= 4 ? metaPayload.readUInt32LE(0) : null;
           const version = metaLength >= 8 ? metaPayload.readUInt32LE(4) : null;
-          if (magic === ACC_BROADCAST_CAPTURE_MAGIC) {
+          const anchor = decodeSessionClockAnchorPayload(metaPayload);
+          if (anchor) {
+            if (sawFrame || sawClockAnchor) throw new Error("Invalid or misplaced session clock anchor");
+            sawClockAnchor = true;
+            yield { ...anchor, offset, endOffset: offset + 8 + metaLength };
+          } else if (magic === ACC_BROADCAST_CAPTURE_MAGIC) {
             prefixOffset ??= offset;
             try {
               yield { kind: "acc-broadcast", offset, endOffset: offset + 8 + metaLength, bytes: pending.subarray(0, 8 + metaLength), batch: decodeAccBroadcastCaptureRecord(metaPayload) };
@@ -547,6 +581,7 @@ export async function* iterateSessionCaptureRecordsFromSource(
           offset += 8 + metaLength;
           continue;
         }
+        sawFrame = true;
         assertCaptureRecordLength(frameLength & 0x7fffffff);
         if ((frameLength & 0x80000000) !== 0 && pending.length < 12) break;
         const prefix = readFramePrefix(pending, 0);
@@ -737,7 +772,26 @@ export function resolveLiveLapCaptureArtifact(
     chunk, publicationIdentity: `${snapshot.captureEpoch}\0${snapshot.generation}\0${chunk.id}\0${chunk.memberOffset}:${chunk.compressedByteLength}:${chunk.byteLength}`,
   };
 }
-export async function resolveLapCaptureArtifact(manifestPath: string, chunkId: string, expectedLapId?: number, reference?: { captureLayoutVersion?: number | null; captureArchiveFile?: string | null }): Promise<{ path: string; artifact?: SessionCaptureSource["artifact"]; manifest: PublishedManifest; chunk: Chunk | ArchiveChunk; publicationIdentity: string }> {
+export interface ResolvedCaptureArtifact {
+  path: string;
+  artifact?: SessionCaptureSource["artifact"];
+  manifest: PublishedManifest;
+  chunk: Chunk | ArchiveChunk;
+  publicationIdentity: string;
+}
+interface CaptureArtifactReference {
+  captureLayoutVersion?: number | null;
+  captureArchiveFile?: string | null;
+  lapGuid?: string | null;
+}
+export async function resolveLapCaptureArtifact(manifestPath: string, chunkId: string, expectedLapId?: number, reference?: CaptureArtifactReference): Promise<ResolvedCaptureArtifact> {
+  return resolvePublishedCaptureArtifact(manifestPath, chunkId, true, expectedLapId, reference);
+}
+/** Apply the same path, symlink, size, and archive checks to actual native context members. */
+export async function resolveCaptureContextArtifact(manifestPath: string, chunkId: string): Promise<ResolvedCaptureArtifact> {
+  return resolvePublishedCaptureArtifact(manifestPath, chunkId, false);
+}
+async function resolvePublishedCaptureArtifact(manifestPath: string, chunkId: string, lapOnly: boolean, expectedLapId?: number, reference?: CaptureArtifactReference): Promise<ResolvedCaptureArtifact> {
   const absoluteManifest = resolve(manifestPath);
   const manifest = await loadCaptureManifest(absoluteManifest);
   if (reference && !((reference.captureLayoutVersion === 1 && manifest.version === 3) ||
@@ -745,10 +799,18 @@ export async function resolveLapCaptureArtifact(manifestPath: string, chunkId: s
     throw new Error("Capture layout version does not match manifest version");
   }
   const manifestIdentity = `${absoluteManifest}\0${manifestCache.get(absoluteManifest)!.key}\0${chunkId}`;
-  const chunk = manifest.chunks.find((candidate) => candidate.id === chunkId && candidate.kind === "lap");
-  if (!chunk) throw new Error(`Capture manifest ${absoluteManifest} has no lap chunk ${chunkId}`);
-  if (expectedLapId != null && chunk.lapId !== String(expectedLapId)) throw new Error(`Capture chunk ${chunkId} lap ID mismatch: expected ${expectedLapId}, got ${chunk.lapId}`);
-  if (!chunk.lapId || chunk.ownedFrameByteOffset == null || chunk.ownedFrameCount == null) throw new Error(`Capture manifest lap chunk ${chunkId} is missing owned frame window`);
+  const chunk = manifest.chunks.find((candidate) => candidate.id === chunkId && (!lapOnly || candidate.kind === "lap"));
+  if (!chunk) throw new Error(`Capture manifest ${absoluteManifest} has no ${lapOnly ? "lap " : ""}chunk ${chunkId}`);
+  // Reprocessed rows can use the immutable chunk only when its original GUID still matches.
+  const lapGuidMatches = Boolean(reference?.lapGuid && chunk.lapGuid &&
+    reference.lapGuid.toLowerCase() === chunk.lapGuid.toLowerCase());
+  if (expectedLapId != null && chunk.lapId !== String(expectedLapId) && !lapGuidMatches) {
+    throw new Error(`Capture chunk ${chunkId} lap ID mismatch: expected ${expectedLapId}, got ${chunk.lapId}`);
+  }
+  if (reference?.lapGuid && chunk.lapGuid && reference.lapGuid.toLowerCase() !== chunk.lapGuid.toLowerCase()) {
+    throw new Error(`Capture chunk ${chunkId} original GUID disagrees with its lap record`);
+  }
+  if (lapOnly && (!chunk.lapId || chunk.ownedFrameByteOffset == null || chunk.ownedFrameCount == null)) throw new Error(`Capture manifest lap chunk ${chunkId} is missing owned frame window`);
   if (manifest.version === 4) {
     const path = resolve(dirname(absoluteManifest), manifest.archiveFile);
     if (reference && (!reference.captureArchiveFile || resolve(reference.captureArchiveFile) !== path)) throw new Error("Capture archive reference does not match manifest archive");
@@ -775,4 +837,40 @@ export async function resolveLapCaptureArtifact(manifestPath: string, chunkId: s
 }
 export async function loadSessionCapture(source: SessionCaptureSource): Promise<Buffer> {
   const loaded = await loadSessionSource(source); if (loaded.kind === "packets") throw new Error("Session source contains canonical packets, not BIN frames"); return loaded.buffer;
+}
+
+/** Original records only; synthetic member priming and trailing duplicates are excluded. */
+export async function* iterateOriginalCapturePartRecords(part: SessionCapturePart): AsyncGenerator<SessionCaptureRecord> {
+  let capture = part.capture;
+  let chunk = part.chunk;
+  if (part.manifestPath) {
+    const resolved = await resolveCaptureContextArtifact(part.manifestPath, chunk.id);
+    if (resolved.manifest.sourceRevision !== part.manifestSourceRevision ||
+        resolved.chunk.sourceStart !== chunk.sourceStart || resolved.chunk.sourceEnd !== chunk.sourceEnd ||
+        resolved.chunk.sourceByteStart !== chunk.sourceByteStart || resolved.chunk.sourceByteEnd !== chunk.sourceByteEnd ||
+        resolved.chunk.recordCount !== chunk.recordCount || resolved.chunk.parserBootstrapHash !== chunk.parserBootstrapHash) {
+      throw new Error("Original capture source changed");
+    }
+    chunk = resolved.chunk;
+    capture = { ...capture, rawFile: resolved.path, artifact: resolved.artifact };
+  }
+  const explicitStart = "sourceRecordByteOffset" in chunk ? chunk.sourceRecordByteOffset : undefined;
+  const start = explicitStart ?? chunk.ownedFrameByteOffset;
+  let count = 0;
+  let first = true;
+  for await (const record of iterateSessionCaptureRecordsFromSource(capture, { strict: true })) {
+    if (start !== undefined && record.offset < start) continue;
+    if (start === undefined && first && chunk.parserBootstrapHash) {
+      first = false;
+      if (record.kind !== "parser-bootstrap" || createHash("sha256").update(record.payload).digest("hex") !== chunk.parserBootstrapHash) {
+        throw new Error("Original capture parser context is unavailable");
+      }
+      continue;
+    }
+    first = false;
+    if (count === chunk.recordCount) break;
+    count++;
+    yield record;
+  }
+  if (count !== chunk.recordCount) throw new Error("Original capture record coverage is incomplete");
 }

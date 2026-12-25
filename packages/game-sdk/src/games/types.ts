@@ -78,6 +78,9 @@ export interface ServerGameAdapter extends GameAdapter {
   /** Restore parser state from a game-owned checkpoint payload. */
   restoreParserCheckpoint?(state: unknown, payload: Uint8Array): unknown;
 
+  /** Invalidate only active-driver freshness, preserving unrelated parser state. */
+  invalidateDriverEvidence?(state: unknown): void;
+
   /** Decode an original imported file without converting it into a BIN capture. */
   iterateImportedSource?(path: string, window?: ImportedPacketWindow): AsyncIterable<ImportedTelemetryRow>;
 

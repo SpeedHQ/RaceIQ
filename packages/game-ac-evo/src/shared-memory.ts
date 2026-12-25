@@ -8,7 +8,7 @@
  *   - Live capture accepts AC_LIVE/AC_PAUSE; dumps retain raw buffers with optional live display
  */
 
-import { requireHostPort, type GameHostPorts } from "@raceiq/game-sdk/games/host-ports";
+import { requireHostPort, type GameHostPorts, type GameIngestPort } from "@raceiq/game-sdk/games/host-ports";
 import { BufferedKunosMemoryReader } from "@raceiq/game-kunos/buffered-memory-reader";
 import type { IRealtimeKunosMemoryReader } from "@raceiq/game-kunos/memory-reader";
 import { ACEVO_PACKED_MAGIC, packTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
@@ -39,12 +39,18 @@ function isLiveOnlyFrame(graphics: Buffer, staticData: Buffer): boolean {
 
 /** Gates live capture while AC Evo is outside a live or paused session. */
 export class AcEvoStatusCheckProcessor implements TripletProcessor {
+  private readonly ingest: GameIngestPort | undefined;
   private loggedInvalidStatus = false;
 
-  async process(triplet: { graphics: Buffer }): Promise<boolean> {
+  constructor(ingest?: GameIngestPort) {
+    this.ingest = ingest;
+  }
+
+  async process(triplet: { graphics: Buffer; frameTimeMs?: number }): Promise<boolean> {
     const status = triplet.graphics.readInt32LE(GRAPHICS_EVO.status.offset);
     if (!isLiveStatus(status)) {
       if (!this.loggedInvalidStatus) {
+        this.ingest?.invalidateParserDriverEvidence("ac-evo", triplet.frameTimeMs);
         console.log(
           `[AC Evo StatusCheck] Pausing pipeline, status=${status} ` +
             `(AC_OFF=${ACEVO_STATUS.AC_OFF}, AC_REPLAY=${ACEVO_STATUS.AC_REPLAY})`,
@@ -93,7 +99,7 @@ class AcEvoParsingProcessor implements TripletProcessor {
         this.liveOnly = false;
         ingest.resetParserState("ac-evo");
       }
-      const packet = ingest.parsePacket(sourceFrame, triplet.frameTimeMs ?? Date.now());
+      const packet = ingest.parsePacket(sourceFrame, triplet.frameTimeMs ?? 0);
       if (packet) await ingest.processPacket(packet, sourceFrame, triplet.frameTimeMs);
     } catch (err) {
       console.error("[AC Evo ParsingProcessor] Error:", err instanceof Error ? err.message : err);

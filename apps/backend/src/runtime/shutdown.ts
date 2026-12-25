@@ -1,7 +1,7 @@
 import { closeDb } from "@raceiq/db";
 import { closeDashboardReadDatabase } from "@raceiq/backend-core/db/dashboard-queries";
 import { stopDatabaseWriteAuthority } from "@raceiq/db/write-coordination";
-import { flushSessionRecorder } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { flushSessionRecorder, stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { stopSessionCompressor } from "@raceiq/backend-core/session-capture/compressor";
 import { setDataDirShutdownHandler } from "./data-dir-lock";
 import { udpListener } from "./udp-listener";
@@ -13,6 +13,7 @@ import { drainLayoutMigration, stopLayoutMigrationAdmission } from "@raceiq/back
 interface ShutdownOptions {
   getNativeSources(): NativeSourceSupervisor | null;
   getStartupWorker(): StartupWorkerHandle | null;
+  getOnlineWorker(): { stop(): Promise<void> } | null;
   stopClassificationMigrationWorker?(): Promise<void> | void;
   stopWorkerPool(): Promise<void>;
   stopEventLoopMonitor?(): Promise<void>;
@@ -23,6 +24,7 @@ interface ShutdownOptions {
 export function installShutdown({
   getNativeSources,
   getStartupWorker,
+  getOnlineWorker,
   stopClassificationMigrationWorker,
   stopWorkerPool,
   stopLiveEngineerVoicePackChecks,
@@ -33,6 +35,7 @@ export function installShutdown({
   const gracefulShutdown = (signal: NodeJS.Signals): Promise<void> => {
     if (shutdownPromise) return shutdownPromise;
     console.log(`[Server] Received ${signal} — flushing session recorder...`);
+    stopMaintenanceTasks();
     stopLiveEngineerVoicePackChecks?.();
     stopLayoutMigrationAdmission();
     void stopEventLoopMonitor?.();
@@ -41,6 +44,8 @@ export function installShutdown({
     // Observe rejection immediately while the other ingress owners are draining.
     const startupSettled = Promise.resolve(startupStop).then(() => ({ ok: true as const }), (error: unknown) => ({ ok: false as const, error }));
     const classificationSettled = Promise.resolve(classificationStop).then(() => ({ ok: true as const }), (error: unknown) => ({ ok: false as const, error }));
+    const onlineSettled = Promise.resolve().then(() => getOnlineWorker()?.stop())
+      .then(() => ({ ok: true as const }), (error: unknown) => ({ ok: false as const, error }));
     const workerPoolSettled = Promise.resolve().then(stopWorkerPool).then(() => ({ ok: true as const }), (error: unknown) => ({ ok: false as const, error }));
     shutdownPromise = (async () => {
       let failed = false;
@@ -61,6 +66,8 @@ export function installShutdown({
       if (!startup.ok) { failed = true; console.error("[Server] Startup worker shutdown failed:", startup.error); }
       const classification = await classificationSettled;
       if (!classification.ok) { failed = true; console.error("[Server] Classification migration shutdown failed:", classification.error); }
+      const online = await onlineSettled;
+      if (!online.ok) console.error("[OnlineWorker] Shutdown grace ended; continuing local capture flush");
       const workerPool = await workerPoolSettled;
       if (!workerPool.ok) { failed = true; console.error("[Server] Worker pool shutdown failed:", workerPool.error); }
       await stopDatabaseWriteAuthority();

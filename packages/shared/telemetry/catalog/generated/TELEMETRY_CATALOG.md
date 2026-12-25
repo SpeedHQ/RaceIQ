@@ -7,19 +7,19 @@
 - Catalog version: `v7`
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator`
-- Generator source SHA-256: `c95ce7dfe09c9b5176dbd8757eca96e857557689961b8f13d76e62b637ec9f73`
-- Content SHA-256: `58a4ec63eeb428f2c6b656a8d0aea47b8d015eea3275a5d4fa8b1ee3bdafd297`
+- Generator source SHA-256: `cd47b530721afb605dd40a5aa37ec80596b5bdf85e62e9cde767a16d7fa40f9e`
+- Content SHA-256: `125d4ff3e59e24f2c9ab144515aac72463800b4014270f7dc50df298faae814b`
 
 ## Coverage
 
 | Simulator | Sources | Recorded | Packet | Extension | SDK | YAML | Setup |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | fm-2023 | 96 | 96 | 95 | 1 | 0 | 0 | 0 |
-| f1-2025 | 341 | 341 | 119 | 222 | 0 | 0 | 0 |
+| f1-2025 | 342 | 342 | 120 | 222 | 0 | 0 | 0 |
 | acc | 241 | 208 | 125 | 83 | 0 | 0 | 33 |
-| ac-evo | 305 | 273 | 127 | 146 | 0 | 0 | 32 |
-| iracing | 982 | 732 | 116 | 43 | 328 | 495 | 0 |
-| lmu | 278 | 278 | 127 | 151 | 0 | 0 | 0 |
+| ac-evo | 312 | 280 | 128 | 152 | 0 | 0 | 32 |
+| iracing | 983 | 733 | 117 | 43 | 328 | 495 | 0 |
+| lmu | 281 | 281 | 128 | 153 | 0 | 0 | 0 |
 | ams2 | 118 | 118 | 109 | 9 | 0 | 0 | 0 |
 | gt7 | 97 | 97 | 96 | 1 | 0 | 0 | 0 |
 
@@ -108,6 +108,7 @@
 | `diagnostics.front-anti-sway` | Front Anti Sway | number | dimensionless | count | scalar |  |  |  |
 | `diagnostics.gpu-usage` | Gpu Usage | number | dimensionless | % | scalar |  |  |  |
 | `diagnostics.instantaneous-km-per-liter` | Instantaneous Km Per Liter | number | length^3 | L | scalar |  |  |  |
+| `diagnostics.is-ai-controlled` | Is AI Controlled | boolean | dimensionless | boolean | scalar |  |  |  |
 | `diagnostics.is-disk-logging-active` | Is Disk Logging Active | boolean | dimensionless | boolean | scalar |  |  |  |
 | `diagnostics.is-disk-logging-enabled` | Is Disk Logging Enabled | boolean | dimensionless | boolean | scalar |  |  |  |
 | `diagnostics.is-garage-visible` | Is Garage Visible | boolean | dimensionless | boolean | scalar |  |  |  |
@@ -154,6 +155,7 @@
 | `diagnostics.sim-build-version` | Simulator build version | string | dimensionless | text | scalar |  |  |  |
 | `diagnostics.solar-altitude` | Solar Altitude | number | angle | rad | scalar |  |  |  |
 | `diagnostics.solar-azimuth` | Solar Azimuth | number | angle | rad | scalar |  |  |  |
+| `diagnostics.source-capture-utc-ms` | Source Capture Utc Ms | number | dimensionless | count | scalar |  |  |  |
 | `diagnostics.surface-type` | Surface Type | number | dimensionless | count | fixed:4 | FL, FR, RL, RR |  |  |
 | `diagnostics.telemetry.disk-file` | Telemetry Disk File | string | dimensionless | text | scalar |  |  |  |
 | `diagnostics.texture-reload-allowed` | Texture reload allowed | boolean | dimensionless | boolean | scalar |  |  |  |
@@ -273,14 +275,17 @@
 | `identity.competitor.car-name` | Scoring snapshot competitor car name | string | dimensionless | text | scalar |  |  |  |
 | `identity.competitor.driver-name` | Scoring snapshot competitor driver name | string | dimensionless | text | scalar |  |  |  |
 | `identity.competitor.vehicle-class` | Competitor vehicle class | string | dimensionless | text | scalar |  |  |  |
+| `identity.driver-actor` | Driver Actor | number | unit:unitless | unitless | scalar |  |  |  |
 | `identity.driver-name` | Driver Name | string | dimensionless | text | scalar |  |  |  |
 | `identity.drivetrain-type` | Drivetrain Type | number | dimensionless | id | scalar |  |  |  |
 | `identity.f1-regulations-2026` | 2026 F1 regulations | boolean | dimensionless | boolean | scalar |  |  |  |
+| `identity.focused-car-id-words` | Focused Car Id Words | number | dimensionless | count | scalar |  |  |  |
 | `identity.game-version` | Game Version | number | dimensionless | count | scalar |  |  |  |
 | `identity.is-in-garage` | Is In Garage | boolean | dimensionless | boolean | scalar |  |  |  |
 | `identity.is-on-track-car` | Is On Track Car | boolean | dimensionless | boolean | scalar |  |  |  |
 | `identity.player-car-class-id` | Player car-class ID | string | dimensionless | id | scalar |  |  |  |
 | `identity.player-car-electric` | Driver Car Is Electric | boolean | dimensionless | boolean | scalar |  |  |  |
+| `identity.player-car-id-words` | Player Car Id Words | number | dimensionless | count | scalar |  |  |  |
 | `identity.player-car-index` | Player car index | number | dimensionless | index | scalar |  |  |  |
 | `identity.player-car-version` | Player car version | string | dimensionless | text | scalar |  |  |  |
 | `identity.player-driver-id` | Player driver ID | number | dimensionless | id | scalar |  |  |  |
@@ -288,6 +293,7 @@
 | `identity.player-track-surface` | Player Track Surface | number | dimensionless | count | scalar |  |  |  |
 | `identity.player-track-surface-material` | Player Track Surface Material | number | unit:irsdk_trksurf | irsdk_TrkSurf | scalar |  |  |  |
 | `identity.session-name` | Session Name | string | dimensionless | text | scalar |  |  |  |
+| `identity.shared-memory-version` | Shared Memory Version | string | dimensionless | text | scalar |  |  |  |
 | `identity.source-identity` | Source identity | structured | dimensionless | structured | variable:0-* | source-path:source-order | indices: source-path (variable:0-*, source-order); fields: value:string |  |
 | `identity.telemetry-wire-format` | Telemetry wire format | enum | unit:enum | enum | scalar |  | domain: 2025, 2026 |  |
 | `identity.track-id` | Track Id | string | dimensionless | text | scalar |  |  |  |
@@ -549,6 +555,7 @@
 | `race.session-summary.laps-complete` | Results Laps Complete | structured | dimensionless | count | variable:0-* | session-index:source-order | indices: session-index (variable:0-*, source-order); fields: value:number |  |
 | `race.session-summary.lead-changes` | Results Num Lead Changes | structured | dimensionless | count | variable:0-* | session-index:source-order | indices: session-index (variable:0-*, source-order); fields: value:number |  |
 | `race.session-summary.official` | Results Official | structured | dimensionless | boolean | variable:0-* | session-index:source-order | indices: session-index (variable:0-*, source-order); fields: value:boolean |  |
+| `race.status` | Status | number | dimensionless | count | scalar |  |  |  |
 | `race.team-incident-count` | Team incident count | number | dimensionless | count | scalar |  |  |  |
 | `race.under-yellow` | Under Yellow | boolean | dimensionless | boolean | scalar |  |  |  |
 | `race.yellow-flag-state` | Yellow Flag State | enum | unit:enum | enum | scalar |  | domain: -1, 0, 1, 2, 3, 4, 5, 6, 7 |  |
@@ -743,6 +750,7 @@
 | `timing.delta-to-session-last-lap-valid` | Delta to session last lap valid | boolean | dimensionless | boolean | scalar |  |  |  |
 | `timing.distance-traveled` | Distance Traveled | number | length | m | scalar |  |  |  |
 | `timing.drs-activation-distance` | DRS Activation Distance | number | length | m | scalar |  |  |  |
+| `timing.elapsed-time` | Elapsed Time | number | time | s | scalar |  |  |  |
 | `timing.frame-time-ms` | Frame Time Ms | number | time | ms | scalar |  |  |  |
 | `timing.gap-ahead-ms` | Gap Ahead Ms | number | time | ms | scalar |  |  |  |
 | `timing.gap-behind-ms` | Gap Behind Ms | number | time | ms | scalar |  |  |  |
@@ -785,6 +793,7 @@
 | `timing.player-car-tow-time` | Player Car Tow Time | number | time | s | scalar |  |  |  |
 | `timing.predicted-lap-time` | Predicted lap time | number | time | s | scalar |  |  |  |
 | `timing.replay-session-time` | Replay Session Time | number | time | s | scalar |  |  |  |
+| `timing.scoring-current-elapsed-time` | Scoring Current Elapsed Time | number | time | s | scalar |  |  |  |
 | `timing.sector.best-times` | Best sector times | number | time | s | variable:0-* | source-order |  |  |
 | `timing.sector.competitor-best.s1` | Competitor best S1 | structured | time | s | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
 | `timing.sector.competitor-best.s2` | Competitor best S2 | structured | time | s | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |

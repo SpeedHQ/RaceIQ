@@ -6,7 +6,12 @@ import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { reprocessSession } from "@raceiq/backend-core/session-capture/reprocess";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
-import { drainSessionRecorderWrites, flushStaleSession } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { drainSessionRecorderWrites, flushStaleSession, LiveTelemetryPipeline } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { RealDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { subscribeParserSource } from "@raceiq/backend-core/games/packet-dispatch";
+import { DirectSessionRecorderAdapter } from "@raceiq/backend-core/session-capture/direct-recorder";
+import { NullWsAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
+import type { GameHostPorts } from "@raceiq/game-sdk/games/host-ports";
 import { AcEvoSharedMemoryReader } from "@raceiq/game-ac-evo/shared-memory";
 import { createAcEvoParserCache, parseAcEvoBuffers } from "@raceiq/game-ac-evo/parser";
 import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
@@ -48,7 +53,7 @@ async function newSessions(baseline: number) {
 }
 
 /** Replays the capture; when the restart zeroes the run timer, time jumps past the stale-session timeout and the 5 s timer fires. */
-async function replayVisitWithGap(): Promise<void> {
+async function replayVisitWithGap(ports: GameHostPorts = backendGameHostPorts, flushStale = flushStaleSession): Promise<void> {
   const frames = readKunosFrames(await materializeRawFixture(FIXTURE)).filter((_, index) => index % FRAME_STRIDE === 0);
   const cache = createAcEvoParserCache();
   const runTimes = frames.map(frame => parseAcEvoBuffers(frame.physics, frame.graphics, frame.staticData, cache)?.CurrentLap ?? 0);
@@ -62,10 +67,10 @@ async function replayVisitWithGap(): Promise<void> {
   const memoryReader = new HookedReplayReader(frames, (index) => {
     if (index === firstAttemptEnd + 1) {
       skewMs += STALE_GAP_MS;
-      staleCheck = flushStaleSession();
+      staleCheck = flushStale();
     }
   });
-  const source = new AcEvoSharedMemoryReader({ ports: backendGameHostPorts, memoryReader, enableMetrics: false });
+  const source = new AcEvoSharedMemoryReader({ ports, memoryReader, enableMetrics: false });
   try {
     source.start();
     await memoryReader.exhausted;
@@ -97,7 +102,25 @@ test("a free-roam visit stays one session across runs separated by more than the
 }, 120_000);
 
 test("reprocessing a free-roam session keeps its runs, including laps the replay detects anew", async () => {
-  const { recorded: [session], sessionLaps: before } = await recordedVisit();
+  initServerGameAdapters();
+  const baseline = Math.max(0, ...(await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
+  // Without a native origin the deleted lap is not a protected original, so the replay may re-create it.
+  const pipeline = new LiveTelemetryPipeline(new RealDbAdapter({ notifyDriverProfile: false }), new NullWsAdapter(), {
+    recorder: new DirectSessionRecorderAdapter("mine"), skipHistorySeeding: true, skipDevState: true,
+  });
+  const unsubscribe = subscribeParserSource((input) => pipeline.captureParserSource(input));
+  try {
+    await replayVisitWithGap({ ...backendGameHostPorts, ingest: {
+      ...backendGameHostPorts.ingest,
+      processPacket: (packet, source, frameTimeMs) => pipeline.processPacket(packet, source, frameTimeMs),
+      finalizeActiveSession: () => pipeline.finalizeCurrentSession(),
+    } }, () => pipeline.flushStaleSession());
+  } finally {
+    unsubscribe();
+    await pipeline.finalizeCurrentSession();
+  }
+  const [session] = await newSessions(baseline);
+  const before = await db.select().from(laps).where(eq(laps.sessionId, session!.id)).orderBy(laps.lapNumber).all();
   const finished = before[1]!;
   const [run] = await db.select().from(timeAttackRuns).where(eq(timeAttackRuns.lapId, finished.id)).all();
   expect(run).toMatchObject({ map: "eifel", routeId: "ta_verborgene_strecke" });

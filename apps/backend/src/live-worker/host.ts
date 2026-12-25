@@ -8,13 +8,15 @@ import { hydrateDiscoveredAcEvoCars, hydrateDiscoveredAcEvoTracks } from "@racei
 import { liveSourceStopped, mirrorLiveSession, publishExperimentRun } from "@raceiq/backend-core/experiments/run-service";
 import { reconcileSessionResult } from "@raceiq/backend-core/race-results/reconcile";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
+import { beginSessionSourceMutation } from "@raceiq/backend-core/session-capture/source-mutation-activity";
+import { notifyOnlineSync } from "@raceiq/online/server/sync-events";
 import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
-import { isSessionActive, liveIssuesEnabled } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { isSessionActive, liveIssuesEnabled, localNativeBindingCandidates, nativeBindingCandidateHost } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { setRemoteLivePipeline, type RemoteLivePipeline, type RemoteLiveState } from "@raceiq/backend-core/telemetry/remote-live-pipeline";
 import { clearPaceEvidenceCache, interruptActiveStrategyStints, publishStrategyChanges, setActiveStrategySession, subscribeStrategyHistory } from "@raceiq/race-strategy-core/server";
 import { subscribeRacePlans } from "@raceiq/race-strategy-core/server/race-plan-events";
 import { notifyDriverProfileLap } from "../driver-profile/runner";
-import { httpAccess } from "../runtime/http-access";
+import { getHttpAccess } from "../runtime/http-access";
 import { iracingCaptureManager } from "../runtime/iracing-capture";
 import { superviseWorker, type WorkerRun } from "../runtime/worker-supervisor";
 import { NO_UDP_COUNTERS, type UdpCounters, type UdpSource } from "../runtime/udp-receiver";
@@ -64,6 +66,7 @@ class LiveWorkerRun implements WorkerRun {
   private socketPort: number | null = null;
   private advertised = false;
   private readonly opponentSources = new Map<number, () => void>();
+  private readonly sourceMutations = new Map<number, () => void>();
   private readonly onUdpCounters: (counters: UdpCounters) => void;
   private strategySessionId: number | null = null;
 
@@ -118,6 +121,11 @@ class LiveWorkerRun implements WorkerRun {
     awaitSessionCaptureClosed: async (sessionId) =>
       !this.pipeline.state.recordingSessionIds.includes(sessionId) || this.calls.call("awaitSessionCaptureClosed", sessionId),
     setLiveIssuesEnabled: (enabled) => this.post({ type: "live-issues", enabled }),
+    listNativeBindingCandidates: () => this.calls.call("listNativeBindingCandidates"),
+    resolveNativeBindingCandidate: (candidateId, expectedBindingRevision) =>
+      this.calls.call("resolveNativeBindingCandidate", candidateId, expectedBindingRevision),
+    consumeNativeBindingCandidate: (candidateId, sourceRevision) =>
+      this.calls.call("consumeNativeBindingCandidate", candidateId, sourceRevision),
   };
 
   private readonly hostCalls: LiveHostCalls = {
@@ -185,7 +193,16 @@ class LiveWorkerRun implements WorkerRun {
       publishStrategyChanges([message.event]);
       this.applyingWorkerEvent = false;
     },
-    "dashboard-updated": () => { wsManager.notifyDashboardUpdated(); },
+    "dashboard-updated": () => {
+      wsManager.notifyDashboardUpdated();
+      notifyOnlineSync();
+    },
+    "online-sync": () => notifyOnlineSync(),
+    "native-bindings-changed": (message) => localNativeBindingCandidates.announce(message.sourceRevision),
+    "source-mutation": (message) => {
+      if (message.active) this.sourceMutations.set(message.sessionId, beginSessionSourceMutation(message.sessionId));
+      else this.releaseSourceMutation(message.sessionId);
+    },
     "driver-profile-lap": (message) => { notifyDriverProfileLap(message.gameId); },
   };
 
@@ -203,6 +220,11 @@ class LiveWorkerRun implements WorkerRun {
   private releaseOpponentSource(id: number): void {
     this.opponentSources.get(id)?.();
     this.opponentSources.delete(id);
+  }
+
+  private releaseSourceMutation(sessionId: number): void {
+    this.sourceMutations.get(sessionId)?.();
+    this.sourceMutations.delete(sessionId);
   }
 
   private applyState(state: RemoteLiveState, strategySessionId: number | null): void {
@@ -232,6 +254,8 @@ class LiveWorkerRun implements WorkerRun {
     wsManager.clearRemoteTelemetry();
     for (const lockId of [...this.heldLocks.keys()]) this.releaseLock(lockId);
     for (const id of [...this.opponentSources.keys()]) this.releaseOpponentSource(id);
+    for (const sessionId of [...this.sourceMutations.keys()]) this.releaseSourceMutation(sessionId);
+    localNativeBindingCandidates.invalidate();
     try {
       await this.authority.workerExited();
       await this.authority.stop();
@@ -348,10 +372,11 @@ export class LiveWorkerHost implements UdpSource {
     this.earlierCounters = this.counters;
     this.counters = { ...this.counters, forzaRaceActive: false };
     const run = new LiveWorkerRun(createWorker({
-      mainHttpPort: this.options.mainHttpPort ?? httpAccess.port,
-      authenticated: httpAccess.usesSessions,
+      mainHttpPort: this.options.mainHttpPort ?? getHttpAccess().port,
+      authenticated: getHttpAccess().usesSessions,
       liveIssuesEnabled: liveIssuesEnabled(),
       inputs: this.inputs,
+      nativeSourceRevisionBuffer: nativeBindingCandidateHost.sourceRevisionBuffer,
     }), (counters) => this.receiveCounters(counters));
     this.run = run;
     this.attachRadio();

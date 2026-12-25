@@ -2,7 +2,7 @@ import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { db, closeDb } from "@raceiq/db";
 import { initDb } from "@raceiq/db/init";
 import { createReadStream, readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { createGunzip } from "node:zlib";
 import { commitStagedIbt, stageIbtUpload } from "../../src/imports/iracing-ibt";
 import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";
@@ -23,11 +23,11 @@ import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
 import { profiles, sessions } from "@raceiq/db/schema";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, like, and } from "drizzle-orm";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { assertSafeTarget, seedRowCount } from "@raceiq/tooling-data/data/seed-db-safety";
 import { seedIRacingSession } from "@raceiq/tooling-data/data/seed-db-iracing";
-import { insertDemoChats, insertDemoRows, markOnboardingComplete } from "@raceiq/tooling-data/data/seed-db-demo";
+import { insertDemoChats, insertDemoRows, markOnboardingComplete, repairDemoDashboardAttribution } from "@raceiq/tooling-data/data/seed-db-demo";
 import { seedSnapshotState } from "@raceiq/tooling-data/data/seed-snapshot";
 import { removeSeedData } from "@raceiq/tooling-data/data/seed-db-reset";
 import { FIXTURES, LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS } from "@raceiq/test-support/data/fixture-paths";
@@ -44,6 +44,37 @@ import { backfillLapConditions } from "@raceiq/race-strategy-core/server/lap-con
 import { backfillSessionStrategies } from "@raceiq/race-strategy-core/server/strategy-backfill";
 
 const REMOTE_FIXTURES = new Set(remoteFixturePaths(ROOT_DIR));
+import { link, mkdir, unlink } from "node:fs/promises";
+import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
+
+async function placeSeedRecordingsInLegacyLayout(): Promise<void> {
+  const root = resolveRecordingDirectory();
+  const rows = await db.select({ gameId: sessions.gameId, rawFile: sessions.rawFile })
+    .from(sessions).where(like(sessions.notes, `%${SEED_MARKER}%`)).all();
+  const moved = new Set<string>();
+  for (const row of rows) {
+    if (!row.rawFile || moved.has(row.rawFile)) continue;
+    const source = resolve(row.rawFile);
+    const parts = relative(root, source).split(sep);
+    if (parts.length === 2 && parts[0] === row.gameId) continue;
+    if (parts.length !== 3 || parts[0] !== row.gameId || !["own", "others"].includes(parts[1]!)) {
+      throw new Error(`Seed recording is outside the organized recording layout: ${source}`);
+    }
+    const destination = join(root, row.gameId, basename(source));
+    await mkdir(join(root, row.gameId), { recursive: true });
+    await link(source, destination);
+    try {
+      await db.update(sessions).set({ rawFile: destination })
+        .where(and(eq(sessions.rawFile, row.rawFile), like(sessions.notes, `%${SEED_MARKER}%`))).run();
+    } catch (error) {
+      await unlink(destination);
+      throw error;
+    }
+    await unlink(source);
+    moved.add(row.rawFile);
+  }
+  console.log(`[DB Seed] Legacy recording layout ready: ${moved.size} files moved. Open RaceIQ to organize recordings.`);
+}
 
 async function* streamLMUSeedFrames(path: string): AsyncGenerator<Buffer> {
   const source = createReadStream(path);
@@ -150,6 +181,9 @@ async function main(): Promise<void> {
   await assertSafeTarget(options.force);
   if (options.reset) await removeSeedData();
   if (await seedRowCount()) {
+    const repaired = await repairDemoDashboardAttribution();
+    if (repaired) console.log(`[DB Seed] Restored dashboard attribution for ${repaired} demo laps.`);
+    if (options.legacyRecordings) await placeSeedRecordingsInLegacyLayout();
     markOnboardingComplete();
     if (seedSnapshotState.restored) await insertDemoChats();
     const indexDurationMs = await reconcileSeedLmuOpponentIndexes();
@@ -292,6 +326,8 @@ async function main(): Promise<void> {
     await insertDemoRows(profile.id, importedLapIds);
     console.log("[DB Seed] Demo rows ready.");
   }
+  await repairDemoDashboardAttribution();
+  if (options.legacyRecordings) await placeSeedRecordingsInLegacyLayout();
   markOnboardingComplete();
   // Seeded databases ship with strategy history and lap conditions so every server start skips the full recording backfills.
   console.log("[DB Seed] Strategy backfill:", await backfillSessionStrategies());
