@@ -171,7 +171,7 @@ test("questions reach the live worker's own session and end with it", async () =
   const workerPort = createEngineerQueryPort();
   try {
     expect(await workerPort.brief()).toBeNull();
-    const host = harness.createHost("./live-worker-replay-entry.ts", { stride: 5, to: 6_000 });
+    const host = harness.createHost(new URL("../../support/runtime/live-worker-replay-entry.ts", import.meta.url), { stride: 5, to: 6_000 });
     host.setGames(["ac-evo"]);
     host.launch();
     await harness.until(async () => await workerPort.brief() !== null);
