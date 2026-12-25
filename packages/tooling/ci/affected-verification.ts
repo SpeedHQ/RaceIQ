@@ -164,6 +164,8 @@ function changedTaskDefinitions(base: string, head: string | undefined, path: st
     .filter((key) => JSON.stringify(beforeTasks[key]) !== JSON.stringify(afterTasks[key]))
     .map((key) => `${manifest.name}#${key}`);
 }
+// Nothing builds or tests these files unless a task lists them as an input.
+const isDocument = (path: string) => path.endsWith(".md") || path.startsWith("docs/") || path === ".fallowrc.json";
 function revisionInventory(cwd: string, base: string, head: string | undefined, paths: string[], hashes?: Map<string, string>) {
   const turbo = (args: string[]) => command(["bunx", "--no-install", "turbo", ...args], cwd);
   const configured = JSON.parse(readFileSync(join(cwd, "apps/e2e/turbo.json"), "utf8")).tasks;
@@ -231,7 +233,7 @@ function revisionInventory(cwd: string, base: string, head: string | undefined, 
   const ciInputs = inputsFor(mapped);
   const ordinaryInputs = inputsFor([...inventory].filter(([id, task]) => task.executable && ordinaryTasks.includes(id.split("#")[1]!)).map(([id]) => id));
   for (const path of effectivePaths) {
-    if (!ciInputs.has(path) && !ordinaryInputs.has(path)) throw new Error(`no verification task covers changed input: ${path}`);
+    if (!ciInputs.has(path) && !ordinaryInputs.has(path) && !isDocument(path)) throw new Error(`no verification task covers changed input: ${path}`);
   }
   const response = JSON.parse(turbo(["query", "affected", "--tasks", ...taskNames, "--base", base, ...(head ? ["--head", head] : [])]));
   const data = response?.data?.affectedTasks;

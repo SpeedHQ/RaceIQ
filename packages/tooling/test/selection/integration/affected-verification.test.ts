@@ -249,6 +249,11 @@ describe("affected verification selector", () => {
         ".github/workflows/build-test.yml",
         ".github/workflows/seed-database.yml",
         "UNRELEASED.md",
+        "README.md",
+        ".fallowrc.json",
+        "docs/mockups/home-dashboard.html",
+        ".agents/skills/update-release-notes/SKILL.md",
+        "lefthook.yml",
         "apps/client/index.html",
         "apps/client/src/main.tsx",
         "apps/client/src/components/home/HomePageView.tsx",
@@ -482,6 +487,16 @@ describe("affected verification selector", () => {
       for (const path of [".github/workflows/build-test.yml", ".github/workflows/seed-database.yml"]) {
         expect(select(path).reason).toBe(`verification contract changed: ${path}`);
       }
+    });
+
+    scenario("documents that no task reads select nothing, and other unowned files select everything", () => {
+      for (const path of ["README.md", ".fallowrc.json", "docs/mockups/home-dashboard.html", ".agents/skills/update-release-notes/SKILL.md"]) {
+        const selection = select(path);
+        assertAffected(selection);
+        expect(selection.browserMatrix, path).toHaveLength(0);
+        expect(selection.build, path).toBe(false);
+      }
+      expect(select("lefthook.yml").reason).toBe("no verification task covers changed input: lefthook.yml");
     });
 
     scenario("a package markdown edit does not select browser or build work", () => {
