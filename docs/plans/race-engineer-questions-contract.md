@@ -264,7 +264,7 @@ interface SessionDataQuery {
 | E4 | Catch falls after the finish | `beforeFinish: false`, stated aloud | AC11 |
 | E5 | Erratic or tiny gain | `too-close-to-call` | AC11 |
 | E6 | Target changes mid-history | History is stored per car, so no reset is needed | AC11 |
-| E7 | Game has no rival data | `unavailable`, stated aloud | AC3 |
+| E7 | Game has no rival data | `unavailable`; he says "Sorry, that data isn't available", then the reason | AC3 |
 | E8 | Practice or qualifying | Lap-time comparison | AC10 |
 | E9 | Track without curated corners | Detected sections or sectors, without invented names | AC7 |
 | E10 | Reasoning uses up the token cap | Larger cap; empty output becomes `provider-failed` | AC5, AC12 |
