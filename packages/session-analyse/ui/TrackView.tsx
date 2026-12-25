@@ -1,11 +1,11 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import type { TuneReviewTrackTab } from "../contracts/search";
-import { useSessionAnalyseHost } from "./host";
+import type { LineSpreadTrace } from "@raceiq/analysis-core/racing/laps/consistency-types";
+import type { TuneReviewTrackTab } from "@raceiq/shared/racing/tuning/review-tab";
 import { useSessionLineSpread } from "./queries";
 import type { LapReview } from "./useLapReview";
+import { TrackFocusView } from "./review/track-focus/TrackFocusView";
 
-export function TrackView({ review, sessionId, experimentId = null }: { review: LapReview; sessionId?: number; experimentId?: number | null }) {
-  const { TrackFocusView } = useSessionAnalyseHost();
+export function TrackView({ review, sessionId, lineSpread }: { review: LapReview; sessionId?: number; lineSpread?: LineSpreadTrace | null }) {
   const navigate = useNavigate();
   const tab = (useSearch({ strict: false }) as { tab?: TuneReviewTrackTab }).tab ?? "consistency";
   const { gameId, aligned, displayedLapIds, focusLap, primaryLapId, selectionInvalid } = review;
@@ -17,9 +17,8 @@ export function TrackView({ review, sessionId, experimentId = null }: { review: 
       lapIds={displayedLapIds}
       trackId={focusLap?.trackId}
       primaryLapId={primaryLapId}
-      experimentId={experimentId}
       activeTab={tab}
-      lineSpreadOverride={sessionSpread.data}
+      lineSpread={sessionSpread.data ?? lineSpread}
       onActiveTabChange={(nextTab) => void navigate({ to: ".", search: (previous: Record<string, unknown>) => ({ ...previous, tab: nextTab }) } as never)}
     />
   );

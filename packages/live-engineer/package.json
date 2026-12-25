@@ -20,6 +20,7 @@
     "test:boundaries": "bun ../tooling/test/check-feature-boundaries.ts live-engineer"
   },
   "dependencies": {
+    "@raceiq/client-platform": "workspace:*",
     "@hono/zod-validator": "0.9.1",
     "@raceiq/frontend-pure": "workspace:*",
     "@raceiq/live-engineer-core": "workspace:*",

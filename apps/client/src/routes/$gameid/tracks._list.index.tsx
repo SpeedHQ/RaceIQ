@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { TracksLogbook } from "@/components/logbook/TracksLogbook";
-import { useRequiredGameId } from "@/stores/game";
+import { useRequiredGameId } from "@raceiq/client-platform/stores/game";
 
 type TracksSearch = { track?: number; tab?: string };
 

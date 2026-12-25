@@ -1,7 +1,7 @@
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
 import { EMPTY_VALUE, formatSignedSeconds } from "@raceiq/shared/core/delta-format";
 import { COLOR_A, COLOR_B, compareSegmentKey, formatSectionTime } from "@/lib/comparison-utils";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import type { SegmentTiming } from "./CompareTrackMap";
 
 const FASTER_CLASS = "font-bold text-[var(--delta-gain)]";

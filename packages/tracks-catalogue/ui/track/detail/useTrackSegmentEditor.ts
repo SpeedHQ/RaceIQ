@@ -2,7 +2,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { numberCorner, unnumberCorner } from "@raceiq/shared/racing/tracks/curation/join";
 import { useCallback } from "react";
 import { useTracksCatalogueHost } from "../../host";
-import type { TrackSectors, TrackSegment } from "../../../contracts/types";
+import type { TrackSectors, TrackSegment } from "@raceiq/shared/racing/tracks/track-info";
 
 type Bounds = { s1End: number; s2End: number };
 interface SegmentEditorOptions {

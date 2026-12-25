@@ -1,14 +1,14 @@
 import { expect, test } from "@playwright/test";
 
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
-import { StrategyRuntime } from "./runtime";
+import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 
 type Settings = Record<string, unknown> & {
   tireThresholdOverrides?: Record<string, Record<string, { cliffPct: number; deadPct: number }>>;
 };
 
 test("tire thresholds save, reload, isolate, validate and reset one compound", async ({ browser, playwright }, testInfo) => {
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-threshold-settings"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-threshold-settings"));
   const context = await browser.newContext({ baseURL: runtime.baseURL });
   const page = await context.newPage();
   const request = await playwright.request.newContext({ baseURL: runtime.apiURL });

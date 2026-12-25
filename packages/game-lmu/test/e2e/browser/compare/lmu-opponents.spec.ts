@@ -5,7 +5,7 @@ import { realpath, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fixturePath } from "../../../support/fixtures";
-import deMessages from "client/test-support/messages/de" with { type: "json" };
+import deMessages from "@raceiq/client-platform/test-support/messages/de" with { type: "json" };
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { OpponentLapCatalog, OpponentSemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
 import { startOpponentColdLoadServer, type OpponentColdLoadServer } from "../../../support/opponent-cold-load-server";

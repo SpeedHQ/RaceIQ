@@ -21,7 +21,7 @@ Live telemetry envelope types for socket-driven session display.
 - Uses `SessionMeta` type from `../sessions/types` for status current-session field.
 - Consumed by:
   - server runtime stream providers (`packages/backend-core/telemetry/*`, `packages/backend-core/live-strategy/*`)
-  - client stores/components (`apps/client/src/stores/telemetry.ts`, `apps/client/src/components/telemetry/*`, dash views)
+  - client stores/components (`packages/client-platform/src/stores/telemetry.ts`, `apps/client/src/components/telemetry/*`, dash views)
 
 ## Add/extend safely
 - Add fields only after producer and consumer updates in same cycle.

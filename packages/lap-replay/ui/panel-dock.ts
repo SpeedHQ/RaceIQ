@@ -1,4 +1,4 @@
-import type { ReplayPanelLayout, ReplayPanelPage } from "@raceiq/lap-replay-contracts";
+import type { ReplayPanelLayout, ReplayPanelPage } from "@raceiq/shared/platform/runtime/display-settings";
 
 export interface DockablePanel {
   id: string;

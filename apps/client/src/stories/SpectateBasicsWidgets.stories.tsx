@@ -5,8 +5,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BASICS_WIDGETS, BasicsWidget } from "@raceiq/lap-replay/ui";
 import { createStoryController, lapB, segments, session, snapshotAt, TRACK_LENGTH } from "./fixtures/spectate-laps";
 import { LapReplayHostProvider } from "../features/lap-replay-host";
-import { DEFAULT_DISPLAY_SETTINGS } from "../stores/telemetry";
-import { queryKeys } from "../hooks/query-keys";
+import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
 queryClient.setQueryData(queryKeys.settings, DEFAULT_DISPLAY_SETTINGS);

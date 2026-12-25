@@ -3,10 +3,11 @@ import type { Meta, StoryObj } from "@storybook/tanstack-react";
 import { expect, waitFor, within } from "storybook/test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { availableDockWidgets, dockWidgetKeys, dockWidgetPanelId, ReplayProvider, SpectateWorkspace, useReplayHost } from "@raceiq/lap-replay/ui";
-import type { ReplaySession, ReplayPanelLayout, SpectateController } from "@raceiq/lap-replay-contracts";
+import type { ReplaySession, SpectateController } from "@raceiq/lap-replay-contracts";
+import type { ReplayPanelLayout } from "@raceiq/shared/platform/runtime/display-settings";
 import { LapReplayHostProvider } from "../features/lap-replay-host";
-import { DEFAULT_DISPLAY_SETTINGS } from "../stores/telemetry";
-import { queryKeys } from "../hooks/query-keys";
+import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { createStoryController, ERS_CHANNELS, lapA, lapB, lapWithout, segments, session, TRACK_LENGTH } from "./fixtures/spectate-laps";
 
 const STORAGE_KEY = "spectate-dock-story";

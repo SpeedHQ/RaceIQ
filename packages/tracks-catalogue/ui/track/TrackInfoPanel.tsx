@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { useTracksCatalogueHost } from "../host";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { formatTrackLengthKm } from "./format-track-length";
-import type { TrackInfo as TrackInfoType, TrackSectors } from "../../contracts/types";
+import type { TrackInfo as TrackInfoType, TrackSectors } from "@raceiq/shared/racing/tracks/track-info";
 
 /**
  * The track's reference data, gathered in one place: what the circuit is, how

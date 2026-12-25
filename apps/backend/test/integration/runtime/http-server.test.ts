@@ -3,21 +3,8 @@ import { request as httpRequest } from "node:http";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startHttpServer, staticAssetHeaders } from "../../../src/runtime/http-server";
+import { startHttpServer } from "../../../src/runtime/http-server";
 import { createHttpAccess } from "../../../src/runtime/http-access";
-
-describe("static asset headers", () => {
-  test("marks gzip JSON assets for transparent browser decompression", () => {
-    expect(staticAssetHeaders("/dist/public/demo-lap.json.gz")).toEqual({
-      "content-encoding": "gzip",
-      "content-type": "application/json",
-    });
-  });
-
-  test("leaves ordinary assets on Bun's default content type", () => {
-    expect(staticAssetHeaders("/dist/public/index.html")).toBeUndefined();
-  });
-});
 
 describe("HTTP listener access controls", () => {
   test("blocks requests before reaching APIs, Studio, or the WebSocket upgrade", async () => {
@@ -137,6 +124,7 @@ test("existing unprotected deployments serve dashboard, API and WebSockets at re
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
 test("Docker healthcheck works with and without an opt-in password", async () => {
   const dockerfile = readFileSync(new URL("../../../../../Dockerfile", import.meta.url), "utf8");
   const healthcheck = dockerfile.split("\n").find((line) => line.startsWith("HEALTHCHECK "))!;

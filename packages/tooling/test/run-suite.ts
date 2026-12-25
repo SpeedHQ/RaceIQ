@@ -21,6 +21,7 @@ function usage(): never {
 }
 
 const root = resolve(import.meta.dir, "../../..");
+const UNIT_GUARD = resolve(import.meta.dir, "unit-guard.ts");
 const owners = discoverTestOwners(root);
 const selectedOwners = packageName ? owners.filter((owner) => owner.name === packageName) : owners;
 if (packageName && selectedOwners.length === 0) {
@@ -168,7 +169,7 @@ async function run(owner: (typeof owners)[number], suite: Suite): Promise<number
 
 function reportArgs(suite: Suite, name: string): string[] {
   const directory = process.env.RACEIQ_TEST_REPORT_DIR;
-  if (!directory || suite !== "integration") return [];
+  if (!directory || suite === "recording") return [];
   mkdirSync(resolve(root, directory), { recursive: true });
   return ["--reporter=junit", `--reporter-outfile=${resolve(root, directory, `${name}.xml`)}`];
 }
@@ -184,7 +185,9 @@ async function runFiles(owner: (typeof owners)[number], suite: Suite, paths: str
   try {
     const configPath = resolve(isolatedDir, "bunfig.toml");
     const tomlPath = isolatedDir.replaceAll("\\", "/");
-    const preloads = [...owner.preloads.all, ...(unit ? [] : owner.preloads.nonUnit)].map((specifier) => resolvePreload(owner, specifier));
+    const ownPreloads = [...owner.preloads.all, ...(unit ? [] : owner.preloads.nonUnit)].map((specifier) => resolvePreload(owner, specifier));
+    // The guard comes first, so the package's own preloads and fakes run on top of it.
+    const preloads = unit ? [UNIT_GUARD, ...ownPreloads] : ownPreloads;
     const preloadToml = preloads.length
       ? `preload = [${preloads.map((path) => `"${path.replaceAll("\\", "/")}"`).join(", ")}]\n`
       : "";
@@ -194,14 +197,16 @@ async function runFiles(owner: (typeof owners)[number], suite: Suite, paths: str
     // Windows limits a command line to 32767 characters, so files are named from the repository root.
     const files = paths.map((path) => `./${path}`);
     const bunArgs = unit
-      ? ["test", `--config=${configPath}`, "--timeout=20000", `--parallel=${workers}`, ...files]
+      ? ["test", `--config=${configPath}`, "--timeout=20000", `--parallel=${workers}`, ...reportArgs(suite, basename(isolatedDir)), ...files]
       : ["test", `--config=${configPath}`, "--timeout=20000", "--max-concurrency=1", ...reportArgs(suite, basename(isolatedDir)), ...files];
     const env: Record<string, string | undefined> = {
       ...process.env,
       DATA_DIR: isolatedDir,
       RACEIQ_TEST_DATA_DIR: isolatedDir,
     };
-    if (unit) env.RACEIQ_UNIT_TESTS = "1";
+    // Without this file the first settings read writes one, which the unit guard forbids.
+    if (unit) writeFileSync(resolve(isolatedDir, "settings.json"), "{}\n");
+    if (unit) Object.assign(env, { RACEIQ_UNIT_TESTS: "1", RACEIQ_DISABLE_DATABASE: "1" });
     else delete env.RACEIQ_UNIT_TESTS;
     const output = label ? "pipe" : "inherit";
     const proc = Bun.spawn([process.execPath, ...bunArgs], { cwd: root, env, stdout: output, stderr: output });

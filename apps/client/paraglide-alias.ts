@@ -1,5 +1,5 @@
-/** Points every `@/paraglide/*` and relative `paraglide/*` import at one generated output directory. */
+/** Points the translation imports of `@raceiq/client-platform` at one generated output directory. */
 export const paraglideAlias = (directory: string) => ({
-  find: /^(?:@|\.{1,2}(?:\/\.\.)*)\/paraglide\/(.+)$/,
-  replacement: `${directory.replaceAll("\\", "/")}/$1`,
+  find: /^@raceiq\/client-platform\/(messages|runtime)$/,
+  replacement: `${directory.replaceAll("\\", "/")}/$1.js`,
 });

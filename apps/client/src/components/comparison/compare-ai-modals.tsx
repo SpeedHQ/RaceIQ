@@ -3,10 +3,10 @@ import { useMemo } from "react";
 import { cornerReferences, parseCornerActions } from "@raceiq/lap-replay-contracts";
 import { useCornerFocusController } from "@raceiq/lap-replay/ui";
 import { CornerActionText } from "@raceiq/assistant-ui/ui";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { formatSignedSeconds } from "@raceiq/shared/core/delta-format";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import type { InputsAnalysis } from "./compare-ai-types";
 
 const SEVERITY_DOT = {

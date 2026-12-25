@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useTracksCatalogueHost } from "../host";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { formatTrackLengthKm } from "./format-track-length";
-import type { TrackInfo } from "../../contracts/types";
+import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
 
 export const TRACK_CARD_SHELL_CLASS = "w-full border border-app-border rounded-lg overflow-hidden bg-app-surface/50";
 /** Track card grid: as many columns of at least 18rem as fit, so a wide screen adds columns instead of stretching cards. */

@@ -54,7 +54,7 @@ function writeWorkspace(root: string) {
   }
   put("packages/leaf/test/shared-helper.js", "export const helper = true;\n");
   mkdirSync(resolve(root, "packages/tooling/test"), { recursive: true });
-  for (const file of ["run-turbo", "owners", "check-shards", "list-test-files", "suite-legs", "import-graph"]) {
+  for (const file of ["run-turbo", "owners", "check-shards", "list-test-files", "suite-legs", "unit-times", "import-graph"]) {
     copyFileSync(resolve(project, `packages/tooling/test/${file}.ts`), resolve(root, `packages/tooling/test/${file}.ts`));
   }
 }

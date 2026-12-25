@@ -1,5 +1,5 @@
 import { AnalysisResultCard, AnalysisSummaryRow, OutdatedReportNotice } from "@raceiq/assistant-ui/ui";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { useAiRunAction, useInputsAnalysis } from "./compare-ai-hooks";
 import type { InputsAnalysis } from "./compare-ai-types";
 

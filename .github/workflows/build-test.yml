@@ -125,8 +125,8 @@ jobs:
         with:
           name: raceiq-paraglide
           path: |
-            apps/client/src/paraglide
-            apps/client/project.inlang/.cache/raceiq-paraglide-build.json
+            packages/client-platform/src/paraglide
+            packages/client-platform/project.inlang/.cache/raceiq-paraglide-build.json
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
@@ -216,9 +216,9 @@ jobs:
       - mars-retry-3
     env:
       BUN_TEST_WORKERS: "1"
-      # Only the integration matrix has legs; elsewhere both stay empty.
+      # Only the integration matrix has legs.
       RACEIQ_TEST_LEG: ${{ matrix.leg && format('{0}/3', matrix.leg) || '' }}
-      RACEIQ_TEST_REPORT_DIR: ${{ matrix.leg && 'test-reports' || '' }}
+      RACEIQ_TEST_REPORT_DIR: test-reports
       TURBO_SCM_BASE: ${{ github.event_name == 'push' && (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || 'origin/main') || fromJSON(needs.plan.outputs.verification).base }}
       TURBO_SCM_HEAD: ${{ fromJSON(needs.plan.outputs.verification).head }}
     steps:
@@ -499,6 +499,21 @@ jobs:
         with:
           command: audit
           comment: true
+  # Fast proof that the compiled app starts and its main journeys work. Feature E2E does not wait for it
+  # until it has passed 30 runs in a row.
+  smoke:
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && fromJSON(needs.plan.outputs.verification).expected.smoke }}
+    needs: [plan, build]
+    uses: ./.github/workflows/playwright.yml
+    with:
+      projects: --project=smoke
+      server-set: smoke
+      artifact-name: playwright-smoke
+      diagnostic-artifact-name: server-diagnostics-smoke
+      target-ref: ${{ fromJSON(needs.plan.outputs.verification).head }}
+      dist-artifact-prefix: raceiq-dist
+      dist-platforms: ${{ needs.build.outputs.linux }}
+
   # A failed seed does not stop this job: rows that need no seed still run, and CI result names the seed.
   # Each E2E row downloads the dist built for its own runner OS and architecture. A row on a
   # platform the build job did not cover builds locally.
@@ -533,7 +548,7 @@ jobs:
   ci-result:
     name: CI result
     if: ${{ always() }}
-    needs: [plan, build, macos-desktop, windows-desktop, test, test-fast, test-integration, test-recordings, seed-database, changelog, fallow, playwright-e2e, visual-regression]
+    needs: [plan, build, macos-desktop, windows-desktop, test, test-fast, test-integration, test-recordings, seed-database, changelog, fallow, smoke, playwright-e2e, visual-regression]
     runs-on: ubuntu-slim
     timeout-minutes: 5
     outputs:

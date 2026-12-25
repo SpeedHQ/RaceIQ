@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, spyOn, test } from "bun:test";
+import * as keystore from "@raceiq/backend-core/runtime/platform/keystore";
 import { RequestContext } from "@mastra/core/request-context";
 import { compareEngineerAgent } from "../../../../src/mastra/agents/compare-engineer";
 import { compareChatAgent } from "../../../../src/mastra/agents/compare-chat";
@@ -11,6 +12,10 @@ import { createModelContext } from "@raceiq/assistant/ai/model-provider";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
+
+// The real store starts a system process to read the driver's own keys.
+const getSecret = spyOn(keystore, "getSecret").mockResolvedValue("");
+afterAll(() => getSecret.mockRestore());
 type ToolInspectionAgent = {
   getToolsForExecution(options: {
     requestContext: RequestContext;

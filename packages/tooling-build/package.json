@@ -24,7 +24,6 @@
     "build:e2e": "cd ../.. && bun packages/tooling/build-browser.ts",
     "typecheck": "bun check --project tsconfig.json",
     "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/tooling-build",
-    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/tooling-build",
     "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/tooling-build"
   },
   "devDependencies": {

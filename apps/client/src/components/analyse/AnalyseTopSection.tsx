@@ -3,11 +3,11 @@ import type { SceneRuntime, SceneSource } from "@raceiq/scene-3d/wireframe/Scene
 import { type CSSProperties, type RefObject } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { AnalysisHighlight } from "@raceiq/assistant-ui/ui";
-import type { PitLine } from "@/lib/canvas/draw-track";
+import type { PitLine } from "@raceiq/shared/racing/tracks/track-info";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import type { Point, SectorBoundaries, TrackMapBoundaries, TrackMapHandle, TrackMapLabel, TrackOverlayKey, TrackOverlays, TrackZoomBehavior } from "./track-map/types";
-import type { useUnits } from "../../hooks/useUnits";
-import { m } from "../../paraglide/messages";
+import type { useUnits } from "@raceiq/client-platform/hooks/useUnits";
+import { m } from "@raceiq/client-platform/messages";
 import { AnalyseSegmentList } from "@raceiq/lap-replay/ui";
 import { AnalyseTrackPanel } from "./AnalyseTrackPanel";
 import { useEffect, useRef } from "react";

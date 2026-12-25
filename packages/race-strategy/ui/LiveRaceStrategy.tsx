@@ -5,7 +5,7 @@ import { getGame } from "@raceiq/shared/games/registry";
 import { useActiveRacePlans } from "./race-plans";
 import { RacePlanPicker } from "./RacePlanPicker";
 import { useRaceStrategyHost } from "./host";
-import type { RacePlan } from "@raceiq/race-strategy-core/contracts/race-plan";
+import type { RacePlan } from "@raceiq/shared/racing/strategy/race-plan";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { isRacePlanApplicable, projectRacePlan, racePlanProgress, type StintForecast, type TireForecast } from "./race-plan-projection";
 import { compoundLabel } from "./strategy-format";

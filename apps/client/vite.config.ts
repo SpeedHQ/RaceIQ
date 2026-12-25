@@ -49,7 +49,8 @@ const forwardDashboardOrigin: NonNullable<ProxyOptions["configure"]> = (proxy) =
 };
 
 const paraglideBuildScript = path.resolve(import.meta.dirname, "../../packages/tooling/dev/paraglide-build.ts");
-const devParaglideDir = path.resolve(import.meta.dirname, DEV_PARAGLIDE_DIR);
+const clientPlatformRoot = path.resolve(import.meta.dirname, "../../packages/client-platform");
+const devParaglideDir = path.join(clientPlatformRoot, DEV_PARAGLIDE_DIR);
 
 function dashboardPortPlugin(): Plugin {
   let server: ViteDevServer | undefined;
@@ -95,7 +96,7 @@ function paraglideBuildPlugin(): Plugin {
     apply: "build",
     async buildStart() {
       await new Promise<void>((resolve, reject) => {
-        const child = spawn("bun", [paraglideBuildScript, "--client-root", import.meta.dirname], { stdio: "inherit" });
+        const child = spawn("bun", [paraglideBuildScript, "--client-root", clientPlatformRoot], { stdio: "inherit" });
         child.once("error", reject);
         child.once("exit", (code, signal) => {
           if (code === 0) resolve();

@@ -3,13 +3,13 @@ import { Check, CircleGauge, Fuel, Thermometer, Timer, Zap } from "lucide-react"
 import type { ComparisonData } from "@raceiq/shared/racing/comparison/types";
 import { getGame } from "@raceiq/shared/games/registry";
 import { getFuelAmount } from "@raceiq/shared/games/telemetry";
-import { useCompareLineSpread, useLapSemanticTelemetry } from "@/hooks/laps";
-import { useUnits } from "@/hooks/useUnits";
+import { useCompareLineSpread, useLapSemanticTelemetry } from "@raceiq/client-platform/hooks/laps";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { summarizeLapOverview } from "@/lib/lap-overview";
-import { formatLapTime } from "@/lib/format";
-import { m } from "@/paraglide/messages";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { m } from "@raceiq/client-platform/messages";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
-import { useRequiredGameId } from "@/stores/game";
+import { useRequiredGameId } from "@raceiq/client-platform/stores/game";
 import { severityRangeColor } from "@raceiq/scene-3d/colors";
 
 type StatRow = { label: string; a: string | null; b: string | null; winner?: "a" | "b" | null };

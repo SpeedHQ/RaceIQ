@@ -4,7 +4,7 @@ import type { OpponentLapCatalog, OpponentLapComparison, OpponentLapSummary } fr
 import type { LmuResolvedValueWire } from "@raceiq/shared/telemetry/lmu-context";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { OpponentComparisonPanel } from "../components/comparison/OpponentComparisonPanel";
-import { OpponentQueryError } from "../hooks/opponents";
+import { OpponentQueryError } from "@raceiq/client-platform/hooks/opponents";
 
 const resolved = (state: "ok" | "missing", value: number | null) => ({ state, value }) as unknown as LmuResolvedValueWire<number>;
 

@@ -1,5 +1,5 @@
 import type { GameId } from "@raceiq/shared/games/ids";
-import type { RacePlanGenerationMissing, RacePlanGenerationReadiness } from "@raceiq/race-strategy-core/contracts/race-plan";
+import type { RacePlanGenerationMissing, RacePlanGenerationReadiness } from "@raceiq/shared/racing/strategy/race-plan";
 import { useRaceStrategyHost } from "./host";
 import { useStrategyFormat } from "./strategy-format";
 

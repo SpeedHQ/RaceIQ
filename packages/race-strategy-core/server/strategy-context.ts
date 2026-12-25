@@ -9,7 +9,7 @@ import { fuelRefillThreshold } from "./lap-metrics";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { StintIdentity } from "./stint-accumulator";
 
-import type { WetnessBucket } from "../contracts/race-time-strategy";
+import type { WetnessBucket } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
 export type WeatherCategory = "dry" | "wet";
 type WetnessRank = 0 | 1 | 2 | 3;

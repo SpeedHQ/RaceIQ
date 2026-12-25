@@ -4,8 +4,8 @@ import { saveLapConditions, LAP_CONDITIONS_DERIVATION_VERSION } from "@raceiq/ra
 import { deleteSession, insertSession } from "@raceiq/backend-core/db/session-queries";
 import { client } from "@raceiq/db";
 import { listEvents, subscribe, type PipelineEvent } from "@raceiq/event-pipeline";
-import { RacePlanSchema, type RacePlan } from "@raceiq/race-strategy-core/contracts/race-plan";
-import { RaceStrategySnapshotSchema, toStrategyEvent, upcomingStopLaps, type StrategyEvent } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import { RacePlanSchema, type RacePlan } from "@raceiq/shared/racing/strategy/race-plan";
+import { RaceStrategySnapshotSchema, toStrategyEvent, upcomingStopLaps, type StrategyEvent } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import {
   clearPaceEvidenceCache,
   clearSessionForecast,

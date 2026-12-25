@@ -1,5 +1,5 @@
 import { Alert, AlertDescription, Field, FieldContent, FieldDescription, FieldLabel, FieldSet, FieldTitle, Switch, Button, useSaveSettings, useSettings } from "../bindings";
-import type { DisplaySettings } from "../../contracts";
+import type { DisplaySettings } from "@raceiq/shared/platform/runtime/display-settings";
 import { useSettingsHost } from "../host";
 import { useEffect, useState } from "react";
 import { isRecordingRetentionPolicyValid, RECORDING_FREQUENCIES_HZ } from "@raceiq/shared/platform/runtime/recording-frequency";

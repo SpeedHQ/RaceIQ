@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
-import type { RacePlanBaseline, RacePlanInput, RacePlanWeather } from "@raceiq/race-strategy-core/contracts/race-plan";
-import type { RankedPlan } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import type { RacePlanBaseline, RacePlanInput, RacePlanWeather } from "@raceiq/shared/racing/strategy/race-plan";
+import type { RankedPlan } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { useRaceStrategyHost } from "./host";
 import { useLiveSessionId } from "./live-session";
 import { useCatalogLabels } from "./catalog-labels";
@@ -11,7 +11,7 @@ import { GenerationReadinessPanel } from "./GenerationReadinessPanel";
 import { usePaceEvidence, useSaveRacePlan, useSetActiveRacePlan } from "./race-plans";
 import { compoundLabel, useStrategyFormat } from "./strategy-format";
 import { declaredCompoundOptions } from "@raceiq/race-strategy-core/contracts/race-rules";
-import { QUICK_PLAN_DEFAULTS } from "@raceiq/race-strategy-core/contracts/auto-race-plan";
+import { QUICK_PLAN_DEFAULTS } from "@raceiq/shared/racing/strategy/auto-race-plan";
 import {
   ConfirmDialog, PlanEditor, RaceLengthField, ResourceFields, generatorErrors, generatorTotalLaps, useGenerationEvidence,
   useGeneratorForm, useGeneratorSubmission, useLiveCapacity, useResourceValues, type Editor, type GeneratorForm,

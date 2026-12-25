@@ -12,10 +12,10 @@ import {
   type SetActiveRacePlanInput,
   RacePlanSummarySchema,
   type RacePlanSummary,
-} from "../contracts/race-plan";
-import { PlanProjectionSchema } from "../contracts/race-time-strategy";
-import { StintSummarySchema } from "../contracts/strategy-schemas";
-import { RacePlanBaselineSchema, type RacePlanWeather, type RacePlanBaseline, type RacePlanGenerationMissing, type RacePlanGenerationReadiness } from "../contracts/race-plan";
+} from "@raceiq/shared/racing/strategy/race-plan";
+import { PlanProjectionSchema } from "@raceiq/shared/racing/strategy/race-time-strategy";
+import { StintSummarySchema } from "@raceiq/shared/racing/strategy/strategy-schemas";
+import { RacePlanBaselineSchema, type RacePlanWeather, type RacePlanBaseline, type RacePlanGenerationMissing, type RacePlanGenerationReadiness } from "@raceiq/shared/racing/strategy/race-plan";
 import { aggregateRacePlanEvidence, classifyRacePlanWeather } from "../contracts/race-plan-evidence";
 import { compoundsKnown, reportsTireCompounds, weatherMatches } from "../contracts/race-rules";
 import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";

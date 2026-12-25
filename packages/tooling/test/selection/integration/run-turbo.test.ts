@@ -66,7 +66,7 @@ process.exit(Number(process.env.FAKE_TURBO_EXIT || 0));
     put("packages/leaf/package.json", JSON.stringify({ name: "leaf", scripts: { "test:unit": "true" } }));
     put("packages/leaf/test/unit/one.test.ts", "// one\n");
     put("packages/leaf/test/unit/two.test.ts", "// two\n");
-    for (const file of ["run-turbo", "owners", "check-shards", "list-test-files", "suite-legs", "import-graph"]) {
+    for (const file of ["run-turbo", "owners", "check-shards", "list-test-files", "suite-legs", "unit-times", "import-graph"]) {
       mkdirSync(resolve(root, "packages/tooling/test"), { recursive: true });
       copyFileSync(resolve(project, `packages/tooling/test/${file}.ts`), resolve(root, `packages/tooling/test/${file}.ts`));
     }

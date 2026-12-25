@@ -44,6 +44,10 @@
 
 ### Internal
 
+- Types and helpers that several features share (settings, track maps, race strategy, feature flags) moved out of the feature packages, so shared client code no longer depends on a feature.
+- Shared controls moved from `apps/client/src/components/ui` to the `@raceiq/client-ui` package, so feature packages can import them directly.
+- `bun run test:smoke` and a new `smoke` CI job check in under a minute that the compiled app starts and that its nine main journeys work, from the setup wizard to export and import.
+- Pull requests that only change documents, such as a README, no longer run every test suite.
 - The backend now mixes all Race Engineer radio audio and streams it to the browser or the desktop app, which replaces the desktop app's hidden radio window.
 - The Game overlay page now shows outside RaceIQ Desktop, with a notice to install it and a link to the release page; inside RaceIQ Desktop it tells you to run your game in borderless or windowed mode. It stays behind the `gameOverlays` flag.
 - Storybook checks pass again: the Sessions stories now have an offline track outline.
@@ -52,9 +56,10 @@
 - Running tests or a typecheck beside `bun run dev` no longer stalls the app's requests or reloads the page.
 - `bun run dev:tauri` now uses the worktree's `data/` directory instead of the installed app's, so worktrees no longer break each other's database.
 - The 342 client unit tests now run in CI; nine that had gone out of date are fixed.
-- A test's folder now decides its suite: `test/unit`, `test/integration` or `test/recording`. The `*-files.txt` lists and the `tooling` suite are gone, and `test:e2e:recordings` is now `test:recording`.
+- A test's folder now decides its suite: `test/unit`, `test/integration` or `test/recording`. The `*-files.txt` lists and the `tooling` suite are gone, and `test:e2e:recordings` is now `test:recording`. Every misfiled test moved to the suite that matches what it does.
+- A unit test that opens a database, server, process or file for writing now fails and names the folder it belongs in.
 - The Le Mans Ultimate and Automobilista 2 tests no longer run twice in CI.
-- The 40 recording test files now run on every push to `main`; four faulty tests are fixed.
+- The recording test files now run on every push to `main`; four faulty tests are fixed.
 - `bun run test:shards` rejects test files and browser specs that no CI job would run.
 - Every CI run now ends with one `CI result` check that fails when any needed job failed, was cancelled or did not run.
 - Tests of six packages that CI never ran now run, and `bun run test:shards` rejects a package whose tests have no script.
@@ -76,3 +81,5 @@
 - The slowest race strategy browser test now drives one lap per session instead of thirty, cutting it from about 100 seconds to under 20 with the same checks.
 - The settings browser tests and the Storybook snapshot check work again with the redesigned home and session pages.
 - Live telemetry worker tests no longer fail when the test machine has a slow disk or briefly stands still.
+- Session review browser tests now run when code the feature uses changes, found from its imports instead of a hand-written list.
+- Shared client code (stores, data hooks, request handling, formatting and translations) now lives in its own package, so features can use it without depending on the app. Storybook is rebuilt when a shared package changes instead of reusing an old build.

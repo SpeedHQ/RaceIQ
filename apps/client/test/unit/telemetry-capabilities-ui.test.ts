@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement, type ReactNode } from "react";
 
 import { celsiusToFahrenheit } from "@raceiq/frontend-pure/temperature";
-import { renderToStaticMarkup as renderMarkup } from "react-dom/server";
+import { renderToStaticMarkup as renderMarkup } from "../support/render-markup";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
@@ -37,14 +37,14 @@ import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-vie
 import { fakeAccPacket, fakeAccSemanticFixture, fakeF1Packet, fakeF1SemanticFixture, fakeForzaSemanticFixture, fakePit } from "../../src/stories/fakeData";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
 import { buildLiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
-import { DEFAULT_DISPLAY_SETTINGS } from "../../src/stores/telemetry";
+import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 import { RaceStrategyHostProvider } from "../../src/features/race-strategy-host";
 
 function renderToStaticMarkup(element: ReactNode): string {
   return renderMarkup(createElement(QueryClientProvider, { client: new QueryClient() },
     createElement(RaceStrategyHostProvider, { children: element })));
 }
-import { m } from "../../src/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 const semanticFrame = (values: Record<string, unknown>): SemanticAnalysisFrame => ({ values, states: {}, freshness: {} });
 

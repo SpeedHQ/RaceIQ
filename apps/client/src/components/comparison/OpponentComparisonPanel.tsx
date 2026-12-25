@@ -4,11 +4,11 @@ import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { AlertTriangle, Info } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
-import { Button } from "@/components/ui/button";
-import { OpponentQueryError } from "@/hooks/opponents";
-import { exportLapsZip } from "@/lib/lap-export";
-import { formatLapTime } from "@/lib/format";
-import { m } from "@/paraglide/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { OpponentQueryError } from "@raceiq/client-platform/hooks/opponents";
+import { exportLapsZip } from "@raceiq/client-platform/media/lap-export";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { m } from "@raceiq/client-platform/messages";
 
 export function lapProcessingMessage(lap: LapMeta) {
   return lap.processing.state === "queued" ? m.recording_processing_queued()

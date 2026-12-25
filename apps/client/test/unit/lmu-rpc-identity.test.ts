@@ -3,18 +3,18 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from "@tanstack/react-router";
 import { Hono } from "hono";
 import { createElement, type ReactElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup } from "../support/render-markup";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { LMULiveDashboard } from "../../src/components/lmu/LMULiveDashboard";
 import { TrackDetail } from "@raceiq/tracks-catalogue/ui"
 import { RaceStrategyHostProvider } from "../../src/features/race-strategy-host";
 import { TracksCatalogueHostProvider } from "../../src/features/tracks-catalogue-host";
-import { useCarName } from "../../src/hooks/catalog-queries";
-import { useTrackBoundaries, useTrackName, useTrackOutline, useTrackSectorBoundaries, useTrackSectors } from "../../src/hooks/track-queries";
+import { useCarName } from "@raceiq/client-platform/hooks/catalog-queries";
+import { useTrackBoundaries, useTrackName, useTrackOutline, useTrackSectorBoundaries, useTrackSectors } from "@raceiq/client-platform/hooks/track-queries";
 import { buildLiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { fakeAccSemanticFixture } from "../../src/stories/fakeData";
-import { GameRouteProvider } from "../../src/stores/game";
-import { telemetryStore } from "../../src/stores/telemetry";
+import { GameRouteProvider } from "@raceiq/client-platform/stores/game";
+import { telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 
 initGameAdapters();
 

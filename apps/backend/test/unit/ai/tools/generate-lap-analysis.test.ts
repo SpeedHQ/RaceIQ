@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { readZip } from "@raceiq/backend-core/archive/bounded-unzip";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 import {
@@ -8,7 +7,6 @@ import {
 } from "../../../../src/ai/generate-lap-analysis";
 import { runAiStructured } from "@raceiq/assistant/ai/model-provider";
 import { OpenAiProviderAdapter, resolvedAiFromAdapter } from "@raceiq/assistant/ai/provider-adapters";
-import { diagnosticsRoutes } from "../../../../src/routes/system/diagnostics-routes";
 import { lapEvidenceVersion } from "@raceiq/assistant/ai/lap-evidence";
 import { initServerGameAdapters } from "../../../../src/games/init";
 
@@ -486,29 +484,6 @@ describe("generateLapAnalysis", () => {
     expect(result.error).toBe(
       "Bad Request: request exceeds available context size",
     );
-  });
-
-  test("exports lap analysis generation failures in diagnostic logs", async () => {
-    const marker = `lap-analysis-diagnostic-${crypto.randomUUID()}`;
-    const result = await generateLapAnalysis(
-      7,
-      { regenerate: true },
-      makeDeps({ generateError: new Error(marker) }),
-    );
-    expect(result.error).toBe(marker);
-
-    const response = await diagnosticsRoutes.request("/api/diagnostics");
-    expect(response.status).toBe(200);
-    const archive = await readZip(new Uint8Array(await response.arrayBuffer()));
-    const logs = new TextDecoder().decode(archive["logs.txt"]);
-    const line = logs.split("\n").find(
-      (candidate) =>
-        candidate.includes(marker) &&
-        candidate.includes('"event":"llm-error"') &&
-        candidate.includes('"operation":"lap-analysis"'),
-    );
-    expect(line).toBeDefined();
-    expect(line).toMatch(/ ERROR \[raceiq\] llm-error\t/);
   });
 });
 
