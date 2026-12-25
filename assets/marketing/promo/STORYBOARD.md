@@ -20,15 +20,15 @@ One driver loses 0.427 s at Sheene Curve. The video follows that one problem: se
 - One idea and one headline per scene, eight words at most.
 - UI is zoomed until its key text is readable on a phone.
 - 3D shots never zoom in and out with the music.
-- Track scenery is on, as wireframe, in every AC EVO and F1 25 replay. Other games have none.
+- Track scenery is on, as wireframe, in every 3D shot. Only AC EVO and F1 25 laps are used, because other installed games have none.
 - App pages open wide, so the whole page is seen, then one slow push to the detail. Never start cropped.
 - A real action drives every app shot: a click, a hover sweep, a scroll, typing. No drifting over a still page.
 - UI scenes get 3 s or more. At most two camera moves per scene, each slow and eased.
 - 3D is recorded while the replay plays, so wheels turn. Tire trails use the short mode that streams behind the car.
 - Two cars appear in one sequence only: the compare in scene 6, plus its gap illustration.
-- **No look-alikes.** No two 3D shots share the same car and camera angle. The McLaren appears only where the story needs it: insights, compare, voice chat and optimal line.
+- **No look-alikes.** No two 3D shots share the same car and camera angle. The story car is the AC EVO Porsche: insights, compare, voice chat and optimal line.
 - Before rendering, put one frame of every 3D shot side by side and replace any pair that looks alike.
-- **Transitions:** clean cuts on the beat between car shots, short overlapping dissolves between app screens. No whips, blur snaps or black flashes. Special transitions only where they mean something: wheel dive, wheel into ring, click into analysis, T9 jump.
+- **Transitions:** clean cuts on the beat between car shots, short overlapping dissolves between app screens. No whips, blur snaps or black flashes. Special transitions only where they mean something: wheel dive, wheel into ring, click into analysis, T6 jump.
 - **Sound:** song and voices only. No added sound effects.
 - **Nothing that dates:** no count of sims, languages, detectors or channels.
 
@@ -47,16 +47,16 @@ Times sit on the 0.51 s beat.
 | # | Time | Picture | Text |
 |---|---|---|---|
 | 1 | 0.00–4.08 | **Text opener.** Four full-screen cards on the beat: light streaks, the time counting up, one corner lighting up, the whole track pulsing. Ends zooming into the track | You lost / 0.4 seconds. / In one corner. / Which one? |
-| 2 | 4.08–9.18 | **3D reconstruction.** Kerb bounce at 0.25x, matched dissolve at 6.63 into a real recorded spin. The only orbit shot in the video | Your lap, rebuilt in 3D. / Every bump. Every slide. |
+| 2 | 4.08–9.18 | **3D reconstruction.** Kerb bounce at 0.25x, matched dissolve at 6.63 into a real recorded spin. The only orbit shot in the video | Rebuild your lap in 3D. / Exactly how it was. |
 | 3 | 9.18–14.28 | **Suspension and data.** Hard kerb strike with moving suspension traces, then the spin with the data panel open | Watch the suspension work. / The numbers behind the slide. |
-| 4 | 14.28–20.40 | **Raw telemetry becomes insights** on the chorus: tire ring, live waveforms, six named detectors | Insights out. |
-| 5 | 20.40–25.50 | **Insights.** Replay left, list right. Late Braking Overshoot, Aggressive Downshifts and Corner Throttle Correction clicked, replay glides each time | See the mistake. |
-| 6 | 25.50–32.64 | **Compare.** Five shots cut on strong kicks. Cars apart in the first two, locked to the same spot in the last three. Centre dash in every shot | Sheene corner. Two laps. / Same spot. Different speed. |
-| 7 | 32.64–35.70 | **New illustration: the gap.** The two cars' gap stretches out on track and measures itself | 0.4 seconds. 17 metres. |
-| 8 | 35.70–45.90 | **Live voice chat.** Driver asks aloud, answer appears as text, T9 clicked, replay jumps. From 43.35 the same corner with Your optimal line and the brake card | Ask how to fix it. / “How do I get that time back?” / It answers out loud. / One click to the corner. / Your optimal line, on track. |
-| 9 | 45.90–49.98 | **Experiment: proposal.** AI proposes one setup change, driver says yes. Chat shown once only | Change one thing. |
-| 10 | 49.98–53.04 | **New illustration: the change.** Car turns see-through, front anti-roll bar softens, front tires grip | One change. More front grip. |
-| 11 | 53.04–58.14 | **Experiment: result.** One 3D run to 54.57, the verdict to 56.10, then a loop illustration: change, drive, compare, climbing a ring each lap | Drive it. / Did it work? Ask the data. / Repeat. Get faster. |
+| 4 | 14.28–18.36 | **Raw telemetry becomes insights** on the chorus: tire ring, live waveforms, six named detectors | Insights out. |
+| 5 | 18.36–23.46 | **Insights.** Replay left, list right. Late Braking Overshoot, Aggressive Downshifts and Corner Throttle Correction clicked, replay glides each time | See the mistake. |
+| 6 | 23.46–30.60 | **Compare.** Five shots cut on strong kicks. At Hawthorn, Brands Hatch. Cars apart in the first two, locked to the same spot in the last three. Centre dash in every shot | One corner. Two laps. / Same spot. Different speed. |
+| 7 | 30.60–33.66 | **New illustration: the gap.** The two cars' gap stretches out on track and measures itself | 0.4 seconds. 17 metres. (lap 3 behind lap 2 leaving Hawthorn) |
+| 8 | 33.66–43.86 | **Live voice chat.** Driver asks aloud, answer appears as text, T6 clicked, replay jumps. From 41.31 the same corner with Your optimal line and the brake card | Ask how to fix it. / “How do I get that time back?” / It answers out loud. / One click to the corner. / Your optimal line, on track. |
+| 9 | 43.86–47.94 | **Experiment: proposal.** AI proposes one setup change, driver says yes | Change one thing. |
+| 10 | 47.94–51.00 | **New illustration: the change.** Car turns see-through, front anti-roll bar softens, front tires grip | One change. More front grip. |
+| 11 | 51.00–58.14 | **Experiment: result.** One 3D run to 52.53, the verdict and the next suggestion to 56.10, then a loop illustration: change, drive, compare, climbing a ring each lap | Drive it. / Did it work? Ask the data. / Repeat. Get faster. |
 | 12 | 58.14–61.20 | **Race Engineer illustration.** Voice: “Caution right side, four hundred metres.” | Race Engineer. Live in your ear. |
 | 13 | 61.20–68.34 | **Overlays, answering the call.** Centred proximity radar first, then nine more around the edges, all up by 66.30 so there is time to read them | Now go race. |
 | 14 | 68.34–75.48 | **Sessions.** Debrief, lap picker, three laps overlaid. Cursor scrubs the charts and moves the map while the page scrolls | Every session, analysed. / Lap after lap. Line by line. |
@@ -71,7 +71,7 @@ Times sit on the 0.51 s beat.
 
 ## Real and scripted
 
-- **Real:** app screens, laps, times, speeds and 3D, except the staged data below; damage and segment times as recorded, chart hover, tool calls and their results, the T9 jump, live race footage, speech recognition.
+- **Real:** app screens, laps, times, speeds and 3D, except the staged data below; damage and segment times as recorded, chart hover, tool calls and their results, the T6 jump, live race footage, speech recognition.
 - **Scripted:** AI reply wording, using true lap numbers. The driver's voice is synthetic. The caution call uses the app's own phrase and voice, with the side changed to right.
 - **Slowed for filming:** wheel rotation, so the eye can follow it.
 - **Experiments:** the AI wording is scripted. The setup change (Front Anti-Roll Bar 11 to 9), saved file, versions and verdict are real app output. The laps are real but were not driven on those setups.
