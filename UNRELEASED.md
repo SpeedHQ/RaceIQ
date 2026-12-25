@@ -34,6 +34,7 @@
 
 ### Internal
 
+- The Game overlay page now shows outside RaceIQ Desktop, with a notice to install it and a link to the release page; inside RaceIQ Desktop it tells you to run your game in borderless or windowed mode. It stays behind the `gameOverlays` flag.
 - Storybook checks pass again: the Sessions stories now have an offline track outline.
 - Lap analysis and 3D scene decoding now share one pool of up to four background workers instead of separate pools; `bun run bench:worker-pool` measures it.
 - Run the live telemetry and recording path of every game on its own worker, with `RACEIQ_LIVE_WORKER=0` as a fallback (#679).
