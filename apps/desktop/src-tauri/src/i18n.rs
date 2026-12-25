@@ -58,6 +58,10 @@ mod tests {
         "desktop_crash_notification_body",
         "desktop_failure_dialog_title",
         "desktop_crash_dialog_message",
+        "desktop_startup_waiting",
+        "desktop_startup_wait_timeout",
+        "desktop_startup_data_in_use",
+        "desktop_startup_data_in_use_unknown",
     ];
 
     #[test]

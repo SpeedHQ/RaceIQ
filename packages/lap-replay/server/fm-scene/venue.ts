@@ -4,6 +4,7 @@ import { fmMirrorsX } from "@raceiq/game-fm-2023-metadata/racing/tracks/frame";
 import { archiveIdentity } from "../evo-scene-install";
 import { packet, type SceneResources } from "../scene-engine/packet";
 import type { SceneDecoder } from "../scene-engine/scene-decoder";
+import type { decodeSceneOnPool } from "../scene-engine/scene-job-tokens";
 import type { FmLayout } from "./layouts";
 import { fmDedupePath } from "./install";
 import { fmTextureArchivePaths, resolveTrackSurfaces } from "./surfaces";
@@ -705,7 +706,7 @@ function readTrackWaypoints(archive: FmArchive): Float32Array | undefined {
   }
 }
 
-type FmVenueDecode = <Input, Result extends object>(decoder: string, input: Input, lane?: "interactive" | "background") => Promise<Result>;
+type FmVenueDecode = typeof decodeSceneOnPool;
 
 interface ArchiveSources {
   lowerEntries: Map<string, string>;
@@ -1002,17 +1003,16 @@ function placeInstances(
   return { instances, fogBounds };
 }
 
-async function buildRawVenue(root: string, layout: FmLayout, decodeOnPool: FmVenueDecode): Promise<RawVenue> {
+async function buildRawVenue(root: string, layout: FmLayout, decodeScene: FmVenueDecode): Promise<RawVenue> {
   const dedupeFile = fmDedupePath(root);
   const archiveSources = readArchiveSources(layout, dedupeFile);
   const dedupe = archiveIdentity(dedupeFile) !== undefined ? dedupeFile : undefined;
-  const manifestPending = decodeOnPool<FmManifestInput, AssetManifestRibbon>(
+  const manifestPending = decodeScene(
     "fm-venue-manifest",
     { binZip: layout.binZip, dedupe, ribbonId: archiveSources.pvsRibbonId },
-    "background",
   );
   const metaPending = Promise.all(splitMembers([...archiveSources.memberSizes.keys()]).map(part =>
-    decodeOnPool<FmMetaInput, FmMetaResult>("fm-venue-meta", { binZip: layout.binZip, dedupe, members: part })));
+    decodeScene("fm-venue-meta", { binZip: layout.binZip, dedupe, members: part })));
   const pvs = decodePvs(archiveSources.pvsBytes);
   const [manifest, metaResults] = await Promise.all([manifestPending, metaPending]);
   const metaByMember = new Map<string, FmModelMeta>();
@@ -1027,7 +1027,7 @@ async function buildRawVenue(root: string, layout: FmLayout, decodeOnPool: FmVen
   return { models, instances, stats, fogBounds, textureArchives: fmTextureArchivePaths(root, layout.binZip) };
 }
 
-function rawVenue(root: string, layout: FmLayout, decodeOnPool: FmVenueDecode): Promise<RawVenue> {
+function rawVenue(root: string, layout: FmLayout, decodeScene: FmVenueDecode): Promise<RawVenue> {
   const key = rawKey(layout);
   const existing = rawCache.get(key);
   if (existing) {
@@ -1035,7 +1035,7 @@ function rawVenue(root: string, layout: FmLayout, decodeOnPool: FmVenueDecode): 
     rawCache.set(key, existing);
     return existing;
   }
-  const pending = buildRawVenue(root, layout, decodeOnPool);
+  const pending = buildRawVenue(root, layout, decodeScene);
   rawCache.set(key, pending);
   if (rawCache.size > 2) {
     const oldest = rawCache.keys().next().value;
@@ -1303,7 +1303,7 @@ function buildVenue(root: string, layout: FmLayout, raw: RawVenue, mirrorX: bool
   };
 }
 
-export async function fmVenueIndex(root: string, layout: FmLayout, decodeOnPool: FmVenueDecode, mirrorX = fmMirrorsX(layout.ordinal)): Promise<FmVenueIndex> {
+export async function fmVenueIndex(root: string, layout: FmLayout, decodeScene: FmVenueDecode, mirrorX = fmMirrorsX(layout.ordinal)): Promise<FmVenueIndex> {
   const key = `${rawKey(layout)}|${mirrorX ? 1 : 0}`;
   const cached = layoutCache.get(key);
   if (cached) {
@@ -1311,7 +1311,7 @@ export async function fmVenueIndex(root: string, layout: FmLayout, decodeOnPool:
     layoutCache.set(key, cached);
     return cached;
   }
-  const raw = await rawVenue(root, layout, decodeOnPool);
+  const raw = await rawVenue(root, layout, decodeScene);
   const index = buildVenue(root, layout, raw, mirrorX);
   layoutCache.set(key, index);
   if (layoutCache.size > 2) {

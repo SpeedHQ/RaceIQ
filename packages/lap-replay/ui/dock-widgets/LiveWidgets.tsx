@@ -149,7 +149,7 @@ function GCircle({ pair, controller, snapshot, title }: Props) {
   return <div className="flex min-h-0 flex-1 flex-col gap-2 @[20rem]:flex-row @[20rem]:items-stretch @[20rem]:gap-3">
     <ChartArea minHeight={120}><LayeredCanvas base={base} overlay={overlay} label={title} /></ChartArea>
     <div className="grid shrink-0 grid-cols-2 content-center gap-3 @[20rem]:grid-cols-1">
-      <Readout stacked label={m.cars_lateral_g()} compare={!!pair.b} values={read("motion.acceleration-x")} />
+      <Readout stacked label={m.iracing_live_lateral_g()} compare={!!pair.b} values={read("motion.acceleration-x")} />
       <Readout stacked label={m.iracing_live_longitudinal_g()} compare={!!pair.b} values={read("motion.acceleration-z")} />
     </div>
   </div>;

@@ -76,6 +76,8 @@
         "@raceiq/tooling-catalog": "workspace:*",
         "@raceiq/tooling-data": "workspace:*",
         "@raceiq/tracks-catalogue": "workspace:*",
+        "@raceiq/voice-chat": "workspace:*",
+        "@raceiq/worker-pool": "workspace:*",
         "ai": "7.1.5",
         "drizzle-orm": "^0.45.4",
         "effect": "4.2.1",
@@ -339,9 +341,7 @@
     "packages/cars-catalogue": {
       "name": "@raceiq/cars-catalogue",
       "dependencies": {
-        "@base-ui/react": "^1.9.0",
         "@hono/zod-validator": "0.9.1",
-        "@raceiq/frontend-pure": "workspace:*",
         "@raceiq/game-ac-evo-metadata": "workspace:*",
         "@raceiq/game-acc-metadata": "workspace:*",
         "@raceiq/game-ams2-metadata": "workspace:*",
@@ -351,7 +351,6 @@
         "@raceiq/game-iracing-metadata": "workspace:*",
         "@raceiq/game-lmu-metadata": "workspace:*",
         "@raceiq/shared": "workspace:*",
-        "@tanstack/react-query": "^5.108.7",
         "@tanstack/react-router": "^1.171.0",
         "hono": "5.0.3",
         "react": "^19.3.1",
@@ -699,6 +698,7 @@
         "@raceiq/test-support": "workspace:*",
         "@raceiq/tooling": "workspace:*",
         "@raceiq/tracks-catalogue": "workspace:*",
+        "@raceiq/worker-pool": "workspace:*",
         "@types/react": "^19.3.4",
         "@types/react-dom": "^19.3.0",
         "client": "workspace:*",
@@ -742,6 +742,8 @@
         "@raceiq/shared": "workspace:*",
         "@raceiq/telemetry-core": "workspace:*",
         "@raceiq/tracks-catalogue": "workspace:*",
+        "@raceiq/worker-pool": "workspace:*",
+        "effect": "4.2.1",
         "hono": "5.0.3",
         "lucide-react": "^1.92.0",
         "react": "^19.3.1",
@@ -926,6 +928,7 @@
         "@raceiq/race-strategy": "workspace:*",
         "@raceiq/scene-3d": "workspace:*",
         "@raceiq/shared": "workspace:*",
+        "@raceiq/worker-pool": "workspace:*",
         "@tanstack/react-query": "^5.108.7",
         "@tanstack/react-router": "^1.171.0",
         "drizzle-orm": "^0.45.4",
@@ -1255,6 +1258,24 @@
         "@playwright/test": "1.66.0",
         "@raceiq/e2e-support": "workspace:*",
         "@types/react": "^19.3.4",
+      },
+    },
+    "packages/voice-chat": {
+      "name": "@raceiq/voice-chat",
+      "dependencies": {
+        "@raceiq/live-engineer": "workspace:*",
+        "@raceiq/live-engineer-core": "workspace:*",
+        "@raceiq/runtime-config": "workspace:*",
+        "@raceiq/shared": "workspace:*",
+        "effect": "4.2.1",
+        "hono": "5.0.3",
+        "zod": "^4.6.7",
+      },
+    },
+    "packages/worker-pool": {
+      "name": "@raceiq/worker-pool",
+      "dependencies": {
+        "effect": "4.2.1",
       },
     },
   },
@@ -2041,6 +2062,10 @@
     "@raceiq/tooling-ui": ["@raceiq/tooling-ui@workspace:packages/tooling-ui"],
 
     "@raceiq/tracks-catalogue": ["@raceiq/tracks-catalogue@workspace:packages/tracks-catalogue"],
+
+    "@raceiq/voice-chat": ["@raceiq/voice-chat@workspace:packages/voice-chat"],
+
+    "@raceiq/worker-pool": ["@raceiq/worker-pool@workspace:packages/worker-pool"],
 
     "@radix-ui/react-accessible-icon": ["@radix-ui/react-accessible-icon@1.2.3", "", { "dependencies": { "@radix-ui/react-visually-hidden": "1.2.16" }, "peerDependencies": { "@types/react": "*", "@types/react-dom": "*", "react": "^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc", "react-dom": "^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc" }, "optionalPeers": ["@types/react", "@types/react-dom"] }, "sha512-ZhLTtj/qy90MCEH3iP0kkLiV1IfTtDNm2tonJaz7Jx5UIMTk2Tuf7zc89l7RGI7OYmHnqJRxViKB9wZNRtQ+Vw=="],
 

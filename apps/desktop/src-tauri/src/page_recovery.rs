@@ -1,7 +1,7 @@
 //! Reloads hidden windows whose page failed to load.
 //!
-//! A reload that hits a restarting server leaves an error page that never retries, which silences
-//! the radio window and blanks overlays until the app restarts.
+//! A reload that hits a restarting server leaves an error page that never retries, which
+//! blanks overlays until the app restarts.
 
 use tauri::{AppHandle, Manager};
 

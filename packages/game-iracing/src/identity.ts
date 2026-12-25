@@ -53,7 +53,7 @@ async function registerAcceptedIRacingIdentity(
  */
 export async function registerLiveIRacingIdentity(
   identities: DiscoveredIdentityPort,
-  session: IRacingSessionSnapshot,
+  session: Pick<IRacingSessionSnapshot, "carId" | "carName" | "trackId" | "trackName">,
 ): Promise<void> {
   await registerAcceptedIRacingIdentity(identities, session);
 }

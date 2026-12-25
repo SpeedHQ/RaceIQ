@@ -436,11 +436,19 @@ When adding, removing, renaming, or changing a package command, script entry poi
 3. Run changed command or non-destructive validation path. For CI commands, execute equivalent local steps and verify failure propagation; `continue-on-error` must be followed by explicit failing gate when job must fail.
 4. If command execution requires unavailable external services, run structural check proving command registration, referenced file existence, and expected exit status; report what remains unverified.
 
-### Pre-commit Hooks (Lefthook)
+### Git Hooks (Lefthook)
 
-Installed via `postinstall` script. Runs repository-wide checks before every commit:
-- **lint** — `bun run lint`
+Installed via `postinstall` script.
+
+Before every commit:
+- **locale message keys** — `bun run i18n:check-keys`
+- **telemetry catalog** and **race engineer catalog** — regenerate and stage the generated files
 - **typecheck** — `bun run typecheck`
+- **test shards** — `bun run test:shards`
+- **lint** — `bun run lint`
+
+Before every push that contains code changes:
+- **unit tests** — `bun run test:unit`, limited to affected packages
 
 Do not manually run the full `bun test` suite before pushing when these hooks pass; full tests run in CI. Run focused tests when validating changed behavior.
 

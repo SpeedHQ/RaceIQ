@@ -1,18 +1,25 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
-import { deleteSession, insertSession, updateSessionRawFile } from "@raceiq/backend-core/db/session-queries";
-import { cacheSet } from "@raceiq/backend-core/db/telemetry-replay-storage";
+import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { db } from "@raceiq/db";
 import { driverProfileRuns, driverProfiles } from "@raceiq/db/schema";
-import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { driverProfilerAgent } from "../../src/ai/agents";
 import { driverProfilePoolKey, runDriverProfile } from "../../src/driver-profile/runner";
 import { initServerGameAdapters } from "../../src/games/init";
 import { driverRoutes } from "../../src/routes/driver-routes";
+import { createBackendWorkerPool } from "../../src/worker-pool/create";
+import { installWorkerPool } from "@raceiq/worker-pool/client";
+import { recordFmSession } from "./support/fm-recording";
+
+const workerPool = createBackendWorkerPool({ size: 1 });
+beforeAll(() => installWorkerPool(workerPool));
+afterAll(async () => {
+  installWorkerPool(null);
+  await workerPool.close();
+});
 
 describe("driver profile runner", () => {
   test("provider configuration remains ready when background scheduling is off", async () => {
@@ -81,16 +88,9 @@ describe("driver profile runner", () => {
     const settingsPath = `${process.env.DATA_DIR ?? "./data"}/settings.json`;
     const original = existsSync(settingsPath) ? readFileSync(settingsPath, "utf8") : null;
     writeFileSync(settingsPath, JSON.stringify({ driverProfileProvider: "openai-compatible", driverProfileModel: "test-model" }));
-    const sessionId = await insertSession("1", "2", "fm-2023");
+    const { sessionId } = await recordFmSession([{ frames: 60, coastFrames: 60 }]);
     const generate = spyOn(driverProfilerAgent, "generate");
     try {
-      await updateSessionRawFile(sessionId, "/virtual/runner-capture.bin", "test");
-      const lapId = await insertLap(sessionId, 1, 90, true, 12, 60, null, null, null, null, null);
-      cacheSet(lapId, Array.from({ length: 60 }, (_, i) => ({
-        gameId: "fm-2023", TimestampMS: i * 1000 / 30, IsRaceOn: 1,
-        Speed: 25, Steer: 0, Accel: 0, Brake: 0, Clutch: 0, HandBrake: 0,
-        Gear: 3, AccelerationX: 0, AngularVelocityY: 0,
-      } as TelemetryPacket)));
       const run = (...faultIds: string[]) => {
         generate.mockImplementation((async () => ({
           text: JSON.stringify({ headline: "h", summary: "s", advice: faultIds.map((faultId) => ({ faultId, action: "a" })) }),

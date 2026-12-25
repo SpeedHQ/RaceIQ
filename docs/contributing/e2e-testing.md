@@ -135,8 +135,11 @@ the PR base and head to select browser projects from Turbo task inputs. The
 compiled jobs run Playwright directly, without caching results. Fresh install,
 tunes, and unseeded tunes run independently. Selected seeded projects keep the
 existing seven shard indices and share one seed artifact. The WebGPU job keeps
-its existing runner eligibility and requests the seed separately. `record-demo`
+its existing runner eligibility. All seeded jobs share the database that `seed-database` prepares. `record-demo`
 remains outside the default gate.
+
+`race-strategy` runs as several rows, such as `race-strategy-1-of-3`. The planner balances its spec files by the
+times in `packages/tooling/ci/e2e-spec-timings.json`. A spec without a recorded time still runs in exactly one part.
 
 | CI invocation | `PW_SERVER_SET` | Playwright project(s) | Test boundary |
 | --- | --- | --- | --- |
@@ -166,7 +169,7 @@ inventory is untrustworthy. Changes limited to unconsumed Markdown under
 
 The visual comparison job combines only the selected responsive or Storybook
 artifacts and checks their PR and base commit. Neither selected means no
-publication. The `Verification` check rejects failed, cancelled, or
+publication. The `CI result` check rejects failed, cancelled, or
 unexpectedly skipped selected jobs. Local selection does not prove runner
 allocation, artifact publication, or hardware rendering.
 
@@ -212,7 +215,7 @@ Every Playwright project has a Turbo impact task (`browser:<project>:impact`, or
 
 Residual set that still selects everything: runtime inputs, shared UI inputs, `packages/e2e-support/**`, and any new client or backend file that no area claims. When ownership is unclear, keep the file in the shared set. Area-owned globs are listed in `apps/e2e/turbo.json`; a tooling test fails if an area glob matches no file.
 
-CI sizes the seeded shard fan-out from `packages/tooling/ci/e2e-project-timings.json` (summed seconds per project, target seconds per shard, at most 7 shards). Refresh the table when a project's runtime changes materially; planning fails when a seeded project is missing from it or the table lists an unknown project.
+CI plans browser runners from the times per spec file in `packages/tooling/ci/e2e-spec-timings.json`; a weekly workflow proposes new times. Each feature (or part of a long one) runs as its own Playwright process with its own server and database, and `CI result` reports each by name. A file without a recorded time counts as the median of its feature and still runs. Pushes to `main` run every feature; a failing run opens or updates one issue with the failed features and the commits since the last pass.
 
 For local runs, `bun run test:e2e --affected` compares the working tree (tracked edits and untracked files) with the merge base of the default branch, runs the selected projects, and stores a pass receipt per project keyed by its impact task hash under `.turbo/e2e-receipts/`. A later `--affected` run skips projects whose hash already has a receipt; `--force` ignores receipts and plain `bun run test:e2e` runs everything. Receipts are never used in CI.
 
@@ -221,7 +224,7 @@ For local runs, `bun run test:e2e --affected` compares the working tree (tracked
 Tracks and cars specs live in `packages/{tracks,cars}-catalogue/test/e2e/`, with one corresponding Playwright project each. Central configuration retains their seeded setup dependency and single-worker stateful flows. Race-strategy specs and native-recording helpers live in `packages/race-strategy/test/e2e/`; each scenario owns complete compiled-app processes, disposable data, dynamic ports, restarts, and failure injection. Full browser runs include all three projects.
 
 Run the complete feature-owned compiled-app suites from the repository root:
-The Cars project also owns the Le Mans Ultimate catalogue journey. `seeded-imports` retains the recording policy, storage, import, analysis, and LMU replay journeys. Its impact task follows those sources and shared boot, fixture, and database inputs rather than the whole client and backend workspaces.
+The Cars project also owns the Le Mans Ultimate catalogue journey. The `game-lmu` project retains the LMU recording policy, import, analysis and replay journeys. Its impact task follows those sources and shared boot, fixture, and database inputs rather than the whole client and backend workspaces.
 Run both real compiled-app suites from the repository root:
 
 ```sh
@@ -277,6 +280,8 @@ Owner runners allocate isolated test storage and ignore inherited production
 ```sh
 bun run test:e2e:recordings
 ```
+
+CI runs this suite on every push to `main` (job `test (recordings)`), not on pull requests.
 
 Owners run in parallel. Default concurrency is `min(4, cpus / 4)` locally and `2` when `CI` is set; override with `RACEIQ_E2E_RECORDINGS_CONCURRENCY=<n>` or an explicit `--concurrency=<n>`. Files inside one owner still run serially.
 

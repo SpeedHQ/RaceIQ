@@ -26,8 +26,11 @@
         "$TURBO_ROOT$/packages/test-fixtures/artifacts/carsetup/*.carsetup",
         "$TURBO_ROOT$/packages/shared/data/tracks/meta/*.json",
         "$TURBO_ROOT$/data/diagnostics/iracing-session-info/*.json",
-        "$TURBO_ROOT$/data/diagnostics/iracing-session-info/iracing-all-vars-2026-07-29T02-06-39-162Z.json",
+        "$TURBO_ROOT$/data/diagnostics/iracing-all-vars-2026-07-29T02-06-39-162Z.json",
         "test/support/setup-app.ts",
+        "$TURBO_ROOT$/packages/shared/telemetry/catalog/generated/*.md",
+        "$TURBO_ROOT$/Dockerfile",
+        "$TURBO_ROOT$/docs/contributing/track-curation.md",
         "$TURBO_ROOT$/packages/telemetry-core/test/support-resolver.ts",
         "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json",
         "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z/**/*.gz",
@@ -41,6 +44,13 @@
       "dependsOn": [
         "transit",
         "client#i18n:compile"
+      ],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/telemetry-core/test/support-resolver.ts",
+        "$TURBO_ROOT$/packages/shared/telemetry/catalog/generated/*.md",
+        "$TURBO_ROOT$/data/diagnostics/iracing-session-info/*.json",
+        "$TURBO_ROOT$/data/diagnostics/iracing-all-vars-2026-07-29T02-06-39-162Z.json"
       ]
     },
     "test:tooling": {
@@ -64,8 +74,10 @@
         "$TURBO_ROOT$/packages/test-fixtures/artifacts/carsetup/*.carsetup",
         "$TURBO_ROOT$/packages/shared/data/tracks/meta/*.json",
         "$TURBO_ROOT$/data/diagnostics/iracing-session-info/*.json",
-        "$TURBO_ROOT$/data/diagnostics/iracing-session-info/iracing-all-vars-2026-07-29T02-06-39-162Z.json",
+        "$TURBO_ROOT$/data/diagnostics/iracing-all-vars-2026-07-29T02-06-39-162Z.json",
         "test/support/setup-app.ts",
+        "$TURBO_ROOT$/Dockerfile",
+        "$TURBO_ROOT$/docs/contributing/track-curation.md",
         "$TURBO_ROOT$/packages/telemetry-core/test/support-resolver.ts",
         "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json",
         "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3/**/*.gz",

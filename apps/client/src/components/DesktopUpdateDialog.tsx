@@ -8,7 +8,7 @@ import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
 import { telemetryStore, useTelemetryStore } from "@/stores/telemetry";
 
-const STEPS = ["downloading", "installing", "restarting"] as const;
+const STEPS = ["downloading", "finishing", "restarting"] as const;
 type Step = (typeof STEPS)[number];
 
 function StepIndicator({ step, current }: { step: Step; current: Step }) {
@@ -16,13 +16,13 @@ function StepIndicator({ step, current }: { step: Step; current: Step }) {
   const isDone = STEPS.indexOf(current) > STEPS.indexOf(step);
   const labels: Record<Step, string> = {
     downloading: m.label_download(),
-    installing: m.update_step_install(),
-    restarting: m.update_step_restart(),
+    finishing: m.desktop_update_step_finish(),
+    restarting: m.desktop_update_step_install_restart(),
   };
   return (
     <div className="flex items-center gap-2">
       <div
-        className={`h-6 w-6 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
+        className={`h-6 w-6 shrink-0 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
           isDone ? "bg-status-success text-app-on-filled" : isActive ? "bg-app-accent text-app-on-filled" : "bg-app-surface-alt text-app-text-muted"
         }`}
       >
@@ -33,13 +33,45 @@ function StepIndicator({ step, current }: { step: Step; current: Step }) {
   );
 }
 
-/** Update dialog for the native desktop app: the app downloads the update, installs it and restarts itself. */
+function stepForStage(stage: string): Step {
+  // The host reports "installing" before it stops the backend; the installer only runs once the connection is lost.
+  if (stage === "installing") return "finishing";
+  return stage === "downloading" ? "downloading" : "restarting";
+}
+
+function UpdateProgressSteps({ step, percent }: { step: Step; percent: number }) {
+  return (
+    <>
+      <div className="flex items-center justify-between">
+        {STEPS.map((s, i) => (
+          <div key={s} className="flex items-center">
+            <StepIndicator step={s} current={step} />
+            {i < STEPS.length - 1 && <div className={`w-8 h-px mx-2 ${STEPS.indexOf(step) > i ? "bg-status-success" : "bg-app-border"}`} />}
+          </div>
+        ))}
+      </div>
+      {step === "downloading" && (
+        <div className="space-y-2">
+          <div className="h-2 rounded-full bg-app-progress-track overflow-hidden">
+            <div className="h-full rounded-full bg-app-accent transition-all duration-300" style={{ width: `${percent}%` }} />
+          </div>
+          <p className="text-xs text-app-text-muted text-center">
+            {m.desktop_update_downloading()} {percent}%
+          </p>
+        </div>
+      )}
+      {step === "finishing" && <p className="text-xs text-app-text-muted text-center animate-pulse">{m.desktop_update_finishing()}</p>}
+      {step === "restarting" && <p className="text-xs text-app-text-muted text-center animate-pulse">{m.desktop_update_restarting()}</p>}
+    </>
+  );
+}
+
+/** Update dialog for the native desktop app: the app downloads the update, shuts the backend down, then installs and relaunches. */
 export function DesktopUpdateDialog({ version, currentVersion, release, onClose }: { version: string; currentVersion: string; release: { notes: string | null; date: string | null } | null; onClose: () => void }) {
   const updateProgress = useTelemetryStore((s) => s.updateProgress);
   const [error, setError] = useState<string | null>(null);
 
-  // The backend stops while the app installs, so a lost connection means the app is restarting.
-  const step: Step | null = !updateProgress ? null : updateProgress.stage === "downloading" || updateProgress.stage === "installing" ? updateProgress.stage : "restarting";
+  const step = updateProgress ? stepForStage(updateProgress.stage) : null;
   const percent = updateProgress?.percent ?? 0;
 
   const handleInstall = async () => {
@@ -118,30 +150,7 @@ export function DesktopUpdateDialog({ version, currentVersion, release, onClose 
             </>
           )}
 
-          {step && (
-            <>
-              <div className="flex items-center justify-between">
-                {STEPS.map((s, i) => (
-                  <div key={s} className="flex items-center">
-                    <StepIndicator step={s} current={step} />
-                    {i < STEPS.length - 1 && <div className={`w-8 h-px mx-2 ${STEPS.indexOf(step) > i ? "bg-status-success" : "bg-app-border"}`} />}
-                  </div>
-                ))}
-              </div>
-              {step === "downloading" && (
-                <div className="space-y-2">
-                  <div className="h-2 rounded-full bg-app-progress-track overflow-hidden">
-                    <div className="h-full rounded-full bg-app-accent transition-all duration-300" style={{ width: `${percent}%` }} />
-                  </div>
-                  <p className="text-xs text-app-text-muted text-center">
-                    {m.desktop_update_downloading()} {percent}%
-                  </p>
-                </div>
-              )}
-              {step === "installing" && <p className="text-xs text-app-text-muted text-center animate-pulse">{m.desktop_update_installing()}</p>}
-              {step === "restarting" && <p className="text-xs text-app-text-muted text-center animate-pulse">{m.desktop_update_restarting()}</p>}
-            </>
-          )}
+          {step && <UpdateProgressSteps step={step} percent={percent} />}
         </div>
       </DialogContent>
     </Dialog>

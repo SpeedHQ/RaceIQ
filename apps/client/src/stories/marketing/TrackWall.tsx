@@ -23,6 +23,7 @@ function trackInfo(track: WallTrack): TrackInfo {
     hasMap: track.mapKind !== "none",
     mapUrl: track.mapSrc,
     createdAt: null,
+    cornerCount: null,
     lapCount: track.lapCount,
   };
 }

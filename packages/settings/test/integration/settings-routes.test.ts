@@ -4,7 +4,6 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 
 import { getFlagCalloutMode, getStationaryCalloutsEnabled, loadSettings, saveSettings, PartialSettingsSchema } from "@raceiq/runtime-config/settings";
 import { createSettingsRoutes } from "../../server";
-import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { getRecordingFrequencyHz, setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 import { RECORDING_FREQUENCIES_HZ } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { disableLaunchOnLogin, enableLaunchOnLogin, isLaunchOnLoginEnabled, isLaunchOnLoginSupported } from "@raceiq/runtime-config/platform/launch-on-login";
@@ -207,43 +206,6 @@ describe("desktop startup ownership", () => {
     expect(response.status).toBe(409);
     expect((await response.json()).code).toBe("KEEP_RUNNING_UNSUPPORTED");
     expect(JSON.parse(readFileSync(SETTINGS_PATH, "utf-8"))).not.toHaveProperty("keepRunningWhenClosed");
-  });
-});
-
-describe("callout language greeting", () => {
-  let originalContent: string | null;
-
-  beforeEach(() => {
-    mkdirSync(SETTINGS_DIR, { recursive: true });
-    originalContent = existsSync(SETTINGS_PATH) ? readFileSync(SETTINGS_PATH, "utf-8") : null;
-  });
-
-  afterEach(() => {
-    rmSync(`${SETTINGS_PATH}.tmp`, { force: true });
-    if (originalContent === null) rmSync(SETTINGS_PATH, { force: true });
-    else writeFileSync(SETTINGS_PATH, originalContent);
-  });
-
-  async function put(patch: Record<string, unknown>): Promise<unknown[]> {
-    const broadcast = spyOn(wsManager, "broadcastNotification").mockImplementation(() => {});
-    try {
-      const response = await settingsRoutes.request("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) });
-      expect(response.status).toBe(200);
-      return broadcast.mock.calls.map(([message]) => message).filter((message) => (message as { type: string }).type === "live-engineer-radio-greeting");
-    } finally {
-      broadcast.mockRestore();
-    }
-  }
-
-  test("greets in the new language only when the effective callout language changes", async () => {
-    writeFileSync(SETTINGS_PATH, JSON.stringify({ udpPort: udpListener.port, language: "en" }));
-    expect(loadSettings().liveEngineerCalloutLanguage).toBe("default");
-    expect(await put({ language: "pt-BR" })).toEqual([{ type: "live-engineer-radio-greeting", language: "pt" }]);
-    expect(await put({ language: "ja" })).toEqual([{ type: "live-engineer-radio-greeting", language: "en" }]);
-    expect(await put({ language: "ko" })).toEqual([]);
-    expect(await put({ liveEngineerCalloutLanguage: "de" })).toEqual([{ type: "live-engineer-radio-greeting", language: "de" }]);
-    expect(await put({ language: "fr" })).toEqual([]);
-    expect(await put({ liveEngineerCalloutLanguage: "default" })).toEqual([{ type: "live-engineer-radio-greeting", language: "fr" }]);
   });
 });
 

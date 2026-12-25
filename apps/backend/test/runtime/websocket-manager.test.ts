@@ -1,14 +1,19 @@
 import { Schema } from "effect";
 import { describe, expect, spyOn, test } from "bun:test";
 import type { ServerWebSocket } from "bun";
+import { isLiveEngineerRadioStateMessageV1 } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
 import { WebSocketManager, type WSData } from "@raceiq/backend-core/runtime/websocket-manager";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LiveProjection } from "@raceiq/telemetry-core/telemetry/live-projector";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
+import { isBackgroundProcessingNotification } from "@raceiq/shared/platform/runtime/background-processing";
 
-function socket(send: (value: string) => void = () => {}, radioSink = false) {
+/** Every client gets this on connect; `sent` leaves it out so tests see only their own messages. */
+const RADIO_STATE = '"live-engineer-radio-state"';
+
+function socket(send: (value: string) => void = () => {}) {
   const sent: string[] = [];
-  return { data: { createdAt: Date.now(), devTelemetrySubscribed: false, radioSink } satisfies WSData, sent, send: (value: string) => { sent.push(value); send(value); }, close() {} } as unknown as ServerWebSocket<WSData> & { sent: string[] };
+  return { data: { createdAt: Date.now(), devTelemetrySubscribed: false } satisfies WSData, sent, send: (value: string) => { if (!value.includes(RADIO_STATE)) sent.push(value); send(value); }, close() {} } as unknown as ServerWebSocket<WSData> & { sent: string[] };
 }
 
 const schema = { type: "telemetry-schema", protocolVersion: 1, schemaId: "schema-1", simulator: "iracing", catalogVersion: "catalog", catalogHash: "hash", catalogSchemaVersion: "1", parserVersion: "parser", resolverVersion: "resolver", derivationVersion: "derivation", definitions: [] } as const satisfies NonNullable<LiveProjection["schema"]>;
@@ -45,6 +50,28 @@ describe("WebSocketManager controls", () => {
     } finally {
       clock.mockRestore();
       manager.removeClient(client);
+    }
+  });
+
+  test("background processing stays active until every source ends, and new clients get only the active state", () => {
+    const manager = new WebSocketManager();
+    const first = socket();
+    manager.addClient(first);
+    manager.setBackgroundProcessing("first", true);
+    manager.setBackgroundProcessing("second", true);
+    manager.setBackgroundProcessing("first", false);
+    const during = socket();
+    manager.addClient(during);
+    manager.setBackgroundProcessing("second", false);
+    const after = socket();
+    manager.addClient(after);
+    try {
+      const states = (client: { sent: string[] }) => client.sent.map((value) => JSON.parse(value)).filter(isBackgroundProcessingNotification).map(({ active }) => active);
+      expect(states(first)).toEqual([true, false]);
+      expect(states(during)).toEqual([true, false]);
+      expect(states(after)).toEqual([]);
+    } finally {
+      for (const client of [first, during, after]) manager.removeClient(client);
     }
   });
 
@@ -102,33 +129,19 @@ describe("WebSocketManager controls", () => {
     expect(manager.connectedClients).toBe(0);
   });
 
-  test("voice line reaches next client after the first client's send fails", () => {
+  test("every client learns whether the radio speaks, on connect and on each change", () => {
     const manager = new WebSocketManager();
-    const broken = socket(() => { throw new Error("socket closed"); }, true);
-    const healthy = socket(() => {}, true);
-    manager.addClient(broken);
-    manager.addClient(healthy);
-
-    manager.broadcastNotification({ type: "live-engineer-voice-line", deliveryId: "d1" });
-    manager.broadcastNotification({ type: "live-engineer-voice-line", deliveryId: "d2" });
-
-    expect(manager.connectedClients).toBe(1);
-    expect(healthy.sent.filter((value) => value.includes("live-engineer-voice-line"))).toHaveLength(2);
-  });
-
-  test("voice line skips clients that cannot play radio audio", () => {
-    const manager = new WebSocketManager();
-    const overlay = socket();
-    const radio = socket(() => {}, true);
-    manager.addClient(overlay);
-    manager.addClient(radio);
-
-    manager.broadcastNotification({ type: "live-engineer-voice-line", deliveryId: "d1" });
-    manager.removeClient(radio);
-    manager.broadcastNotification({ type: "live-engineer-voice-line", deliveryId: "d2" });
-
-    expect(overlay.sent.some((value) => value.includes("live-engineer-voice-line"))).toBe(false);
-    expect(radio.sent.filter((value) => value.includes("live-engineer-voice-line"))).toHaveLength(1);
+    const received: string[][] = [[], []];
+    const [early, late] = received.map((messages) => socket((value) => { messages.push(value); }));
+    manager.addClient(early);
+    manager.setRadioSpeaking(true);
+    manager.setRadioSpeaking(true);
+    manager.addClient(late);
+    manager.setRadioSpeaking(false);
+    const states = received.map((messages) => messages.map((value) => JSON.parse(value)).filter(isLiveEngineerRadioStateMessageV1).map(({ speaking }) => speaking));
+    expect(states).toEqual([[false, true, false], [true, false]]);
+    manager.removeClient(early);
+    manager.removeClient(late);
   });
 
   test("ignores duplicate disconnect callbacks", () => {

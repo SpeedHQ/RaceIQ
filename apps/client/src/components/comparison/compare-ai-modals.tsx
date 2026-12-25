@@ -1,6 +1,6 @@
 import { Sparkles, X } from "lucide-react";
 import { useMemo } from "react";
-import { parseCornerActions } from "@raceiq/lap-replay-contracts";
+import { cornerReferences, parseCornerActions } from "@raceiq/lap-replay-contracts";
 import { useCornerFocusController } from "@raceiq/lap-replay/ui";
 import { CornerActionText } from "@raceiq/assistant-ui/ui";
 import { Button } from "@/components/ui/button";
@@ -33,8 +33,9 @@ export function InputsModal({
   const cornerFocus = stale ? { ...baseCornerFocus, enabled: false } : baseCornerFocus;
   const jumpToFrac = stale ? undefined : onJumpToFrac;
   const inline = (text: string, path: string) => {
+    if (stale) return text;
     const matching = actions.filter((action) => action.path === path);
-    return matching.length > 0 ? <CornerActionText text={text} actions={matching} /> : text;
+    return <CornerActionText text={text} actions={matching.length > 0 ? matching : cornerReferences(text, cornerFocus.turns, "linked")} />;
   };
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>

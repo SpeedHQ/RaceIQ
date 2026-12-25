@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "9dd941a9076d2b3542ac43fb36d34077655e1f4d4ee64346e5fe5bf7a395b056"
+    "contentHash": "58a4ec63eeb428f2c6b656a8d0aea47b8d015eea3275a5d4fa8b1ee3bdafd297"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -198,6 +198,7 @@
         "diagnostics.vehicle-id",
         "diagnostics.vid-cap-active",
         "diagnostics.vid-cap-enabled",
+        "diagnostics.weekend-link-identifier",
         "engine.ignition-starter",
         "engine.overheating",
         "fuel.state-of-charge",
@@ -852,6 +853,7 @@
         "session.session-type",
         "session.session-uid",
         "session.sim-mode",
+        "session.sub-session-id",
         "session.subsession-id",
         "session.team-racing"
       ]
@@ -5865,30 +5867,18 @@
           "description": "No equivalent source value is currently identified for this parser."
         },
         "iracing": {
-          "kind": "normalized",
-          "nativeUnit": "irsdk_CameraState",
+          "kind": "direct",
+          "nativeUnit": "bitfield",
           "sources": [
             "iRacing.CamCameraState"
           ],
           "freshness": "continuous",
-          "normalization": "convert irsdk_CameraState to bitfield",
           "description": "Native iRacing SDK variable linked to shared semantic value.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-iracing/src/normalizer.ts"
           },
-          "limitations": [],
-          "execution": {
-            "kind": "conversion",
-            "id": "iracing:diagnostics.camera.state-flags:normalized",
-            "version": "1",
-            "deterministic": true,
-            "declaredInputs": [
-              "iRacing.CamCameraState"
-            ],
-            "missingDataPolicy": "require-all",
-            "codeHash": "7b3a49d3de588d314642e3ec35ed0d2d50e39eb9adcef524b15664fd4ed55e99"
-          }
+          "limitations": []
         },
         "lmu": {
           "kind": "unavailable",
@@ -12497,6 +12487,73 @@
       "limitations": []
     },
     {
+      "id": "diagnostics.weekend-link-identifier",
+      "label": "Weekend Link Identifier",
+      "description": "Weekend Link Identifier source value reported by f1-2025 in count.",
+      "parentId": "diagnostics",
+      "canonicalUnit": "count",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "direct",
+          "nativeUnit": "count",
+          "sources": [
+            "f1.weekendLinkIdentifier"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": []
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
       "id": "electronics.abs-active",
       "label": "ABS Active",
       "description": "ABS Active source value reported by lmu in boolean.",
@@ -18591,18 +18648,32 @@
           }
         },
         "iracing": {
-          "kind": "direct",
+          "kind": "normalized",
           "nativeUnit": "L",
           "sources": [
-            "iRacing.SessionInfo.DriverInfo.DriverCarFuelMaxLtr"
+            "iRacing.SessionInfo.DriverInfo.DriverCarFuelMaxLtr",
+            "iRacing.SessionInfo.DriverInfo.DriverCarMaxFuelPct"
           ],
           "freshness": "session-update",
-          "description": "Complete SessionInfo YAML is preserved verbatim by iRacing source-frame v3.",
+          "normalization": "DriverCarFuelMaxLtr * DriverCarMaxFuelPct (0-1 fraction); full tank when the fraction is missing or invalid",
+          "description": "iRacing usable tank capacity after the session's maximum fill limit.",
           "provenance": {
             "origin": "yaml",
             "artifact": "packages/game-iracing-metadata/src/session-info/catalog.ts"
           },
-          "limitations": []
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "iracing:fuel.fuel-capacity:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "iRacing.SessionInfo.DriverInfo.DriverCarFuelMaxLtr",
+              "iRacing.SessionInfo.DriverInfo.DriverCarMaxFuelPct"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "db3ba54518569a602de78dc5ff16763c72a7557f12425aa1e97e4400cebe6253"
+          }
         },
         "lmu": {
           "kind": "normalized",
@@ -38838,30 +38909,18 @@
           "description": "No equivalent source value is currently identified for this parser."
         },
         "iracing": {
-          "kind": "normalized",
-          "nativeUnit": "irsdk_PaceFlags",
+          "kind": "direct",
+          "nativeUnit": "bitfield",
           "sources": [
             "iRacing.CarIdxPaceFlags"
           ],
           "freshness": "continuous",
-          "normalization": "convert irsdk_PaceFlags to bitfield",
           "description": "Native iRacing SDK variable linked to shared semantic value.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-iracing/src/normalizer.ts"
           },
-          "limitations": [],
-          "execution": {
-            "kind": "conversion",
-            "id": "iracing:race.competitor.pace-flags:normalized",
-            "version": "1",
-            "deterministic": true,
-            "declaredInputs": [
-              "iRacing.CarIdxPaceFlags"
-            ],
-            "missingDataPolicy": "require-all",
-            "codeHash": "4734adfb0061caf938d8d2a1ad2cfd34da7f7d59135b67ef2e70365d5f2d835e"
-          }
+          "limitations": []
         },
         "lmu": {
           "kind": "unavailable",
@@ -40528,30 +40587,18 @@
           "description": "No equivalent source value is currently identified for this parser."
         },
         "iracing": {
-          "kind": "normalized",
-          "nativeUnit": "irsdk_Flags",
+          "kind": "direct",
+          "nativeUnit": "bitfield",
           "sources": [
             "iRacing.CarIdxSessionFlags"
           ],
           "freshness": "continuous",
-          "normalization": "convert irsdk_Flags to bitfield",
           "description": "Native iRacing SDK variable linked to shared semantic value.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-iracing/src/normalizer.ts"
           },
-          "limitations": [],
-          "execution": {
-            "kind": "conversion",
-            "id": "iracing:race.competitor.session-flags:normalized",
-            "version": "1",
-            "deterministic": true,
-            "declaredInputs": [
-              "iRacing.CarIdxSessionFlags"
-            ],
-            "missingDataPolicy": "require-all",
-            "codeHash": "5d0b35e1f84b82794f0812970b9ec84fa7111eb54ba8e9931a19e0d59d2a5a42"
-          }
+          "limitations": []
         },
         "lmu": {
           "kind": "unavailable",
@@ -42738,52 +42785,63 @@
         "fm-2023": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "description": "No equivalent source value is currently identified for this parser."
         },
         "f1-2025": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "description": "No equivalent source value is currently identified for this parser."
         },
         "acc": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "description": "No equivalent source value is currently identified for this parser."
         },
         "ac-evo": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "description": "No equivalent source value is currently identified for this parser."
         },
         "iracing": {
-          "kind": "direct",
-          "nativeUnit": "flags",
+          "kind": "normalized",
+          "nativeUnit": "irsdk_IncidentFlags",
           "sources": [
-            "iracing.incidents",
             "iRacing.PlayerIncidents"
           ],
           "freshness": "continuous",
-          "description": "iracing parser exposes 1 linked field.",
+          "normalization": "convert irsdk_IncidentFlags to flags",
+          "description": "Native iRacing SDK variable linked to shared semantic value.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-iracing/src/normalizer.ts"
           },
-          "limitations": []
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "iracing:race.incident-flags:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "iRacing.PlayerIncidents"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "b251acb91ebc175da876445af438183786a8a9c5bd27e45c7ce95283d5a93f46"
+          }
         },
         "lmu": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "description": "No equivalent source value is currently identified for this parser."
         },
         "ams2": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "description": "No equivalent source value is currently identified for this parser."
         },
         "gt7": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "description": "No equivalent source value is currently identified for this parser."
         }
       },
       "valueType": "number",
@@ -43818,30 +43876,18 @@
           "description": "No equivalent source value is currently identified for this parser."
         },
         "iracing": {
-          "kind": "normalized",
-          "nativeUnit": "irsdk_PitSvFlags",
+          "kind": "direct",
+          "nativeUnit": "bitfield",
           "sources": [
             "iRacing.PitSvFlags"
           ],
           "freshness": "continuous",
-          "normalization": "convert irsdk_PitSvFlags to bitfield",
           "description": "Native iRacing SDK variable linked to shared semantic value.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-iracing/src/normalizer.ts"
           },
-          "limitations": [],
-          "execution": {
-            "kind": "conversion",
-            "id": "iracing:race.pit-service.flags:normalized",
-            "version": "1",
-            "deterministic": true,
-            "declaredInputs": [
-              "iRacing.PitSvFlags"
-            ],
-            "missingDataPolicy": "require-all",
-            "codeHash": "320191cd1bbbc010d75482be15550a888927d8cd8e1f63794746ded7031f447a"
-          }
+          "limitations": []
         },
         "lmu": {
           "kind": "unavailable",
@@ -45041,31 +45087,32 @@
         "fm-2023": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No equivalent source value is currently identified for this parser."
+          "description": "This parser does not expose an equivalent source value."
         },
         "f1-2025": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No equivalent source value is currently identified for this parser."
+          "description": "This parser does not expose an equivalent source value."
         },
         "acc": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No equivalent source value is currently identified for this parser."
+          "description": "This parser does not expose an equivalent source value."
         },
         "ac-evo": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No equivalent source value is currently identified for this parser."
+          "description": "This parser does not expose an equivalent source value."
         },
         "iracing": {
           "kind": "direct",
           "nativeUnit": "count",
           "sources": [
+            "iracing.incidents",
             "iRacing.PlayerCarMyIncidentCount"
           ],
           "freshness": "continuous",
-          "description": "Native iRacing SDK variable linked to shared semantic value.",
+          "description": "iracing parser exposes 1 linked field.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-iracing/src/normalizer.ts"
@@ -45075,17 +45122,17 @@
         "lmu": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No equivalent source value is currently identified for this parser."
+          "description": "This parser does not expose an equivalent source value."
         },
         "ams2": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No equivalent source value is currently identified for this parser."
+          "description": "This parser does not expose an equivalent source value."
         },
         "gt7": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No equivalent source value is currently identified for this parser."
+          "description": "This parser does not expose an equivalent source value."
         }
       },
       "valueType": "number",
@@ -51607,6 +51654,73 @@
         }
       },
       "valueType": "string",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
+      "id": "session.sub-session-id",
+      "label": "Sub Session Id",
+      "description": "Sub Session Id source value reported by iracing in count.",
+      "parentId": "session",
+      "canonicalUnit": "count",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "direct",
+          "nativeUnit": "count",
+          "sources": [
+            "iracing.subSessionId"
+          ],
+          "freshness": "continuous",
+          "description": "iracing parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-iracing/src/normalizer.ts"
+          },
+          "limitations": []
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "number",
       "dimensions": [
         "dimensionless"
       ],
@@ -88291,6 +88405,18 @@
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
+      },
+      {
+        "path": "f1.weekendLinkIdentifier",
+        "label": "Weekend Link Identifier",
+        "unit": "count",
+        "dataType": "number",
+        "count": 1,
+        "description": "Weekend Link Identifier source value reported by f1-2025 in count.",
+        "semanticId": "diagnostics.weekend-link-identifier",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
       }
     ],
     "acc": [
@@ -94908,7 +95034,7 @@
       {
         "path": "CamCameraState",
         "label": "Cam Camera State",
-        "unit": "irsdk_CameraState",
+        "unit": "bitfield",
         "dataType": "bitfield",
         "count": 1,
         "description": "State of camera system",
@@ -95148,7 +95274,7 @@
       {
         "path": "CarIdxPaceFlags",
         "label": "Car Idx Pace Flags",
-        "unit": "irsdk_PaceFlags",
+        "unit": "bitfield",
         "dataType": "bitfield",
         "count": 64,
         "description": "Pacing status flags for each car",
@@ -95232,7 +95358,7 @@
       {
         "path": "CarIdxSessionFlags",
         "label": "Car Idx Session Flags",
-        "unit": "irsdk_Flags",
+        "unit": "bitfield",
         "dataType": "bitfield",
         "count": 64,
         "description": "Session flags for each player",
@@ -96708,7 +96834,7 @@
       {
         "path": "PitSvFlags",
         "label": "Pit Sv Flags",
-        "unit": "irsdk_PitSvFlags",
+        "unit": "bitfield",
         "dataType": "bitfield",
         "count": 1,
         "description": "Bitfield of pit service checkboxes",
@@ -106209,11 +106335,11 @@
       {
         "path": "iracing.incidents",
         "label": "Incidents",
-        "unit": "flags",
+        "unit": "count",
         "dataType": "number",
         "count": 1,
-        "description": "iRacing player incident event flags retained by current source frame.",
-        "semanticId": "race.incident-flags",
+        "description": "iRacing incident points accumulated by the player's own driving in the current session.",
+        "semanticId": "race.player-incident-count",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -106417,6 +106543,18 @@
         "count": 1,
         "description": "iRacing normalized session type.",
         "semanticId": "session.session-type",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "iracing.subSessionId",
+        "label": "Sub Session Id",
+        "unit": "count",
+        "dataType": "number",
+        "count": 1,
+        "description": "Sub Session Id source value reported by iracing in count.",
+        "semanticId": "session.sub-session-id",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -112355,7 +112493,7 @@
   },
   "coverage": {
     "normalizedPacketFields": 152,
-    "semanticVariables": 923,
+    "semanticVariables": 925,
     "sourceCounts": {
       "fm-2023": {
         "total": 96,
@@ -112367,13 +112505,13 @@
         "recorded": 96
       },
       "f1-2025": {
-        "total": 340,
+        "total": 341,
         "packet": 119,
-        "extension": 221,
+        "extension": 222,
         "sdk": 0,
         "yaml": 0,
         "setup": 0,
-        "recorded": 340
+        "recorded": 341
       },
       "acc": {
         "total": 241,
@@ -112394,13 +112532,13 @@
         "recorded": 273
       },
       "iracing": {
-        "total": 981,
+        "total": 982,
         "packet": 116,
-        "extension": 42,
+        "extension": 43,
         "sdk": 328,
         "yaml": 495,
         "setup": 0,
-        "recorded": 731
+        "recorded": 732
       },
       "lmu": {
         "total": 278,

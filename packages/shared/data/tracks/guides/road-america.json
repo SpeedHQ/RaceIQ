@@ -1,7 +1,7 @@
 {
   "id": "road-america",
   "locale": "en",
-  "character": "4.048-mile (6.52km) fast, flowing Wisconsin road course with minimal barriers and huge braking zones after long straights. Momentum through the sweepers and a strong exit from Canada Corner onto the front straight define lap time.",
+  "character": "4.048-mile (6.52km) fast, flowing Wisconsin road course with minimal barriers and huge braking zones after long straights. Momentum through the sweepers and a strong exit from Turn 14 onto the front straight define lap time.",
   "sources": "https://driver61.com/wp-content/uploads/2020/10/Road-America-Track-Map-Driver61.pdf ; https://www.roadamerica.com/sites/main/files/file-attachments/road_america_track_notes_2025.pdf — Kink/Canada Corner naming verified",
   "corners": [
     {
@@ -16,9 +16,9 @@
       "key": "turn-5",
       "name": "Turn 5",
       "numbers": [5],
-      "type": "fast left-hander (signature vantage point)",
-      "technique": "Commit with smooth steering, carry speed into the following sequence",
-      "trap": "Lifting unnecessarily kills momentum through the fast section"
+      "type": "heavy-braking 90-degree left (signature vantage point)",
+      "technique": "Brake hard from top speed, late apex, strong exit up the hill",
+      "trap": "Braking too late and losing the uphill exit"
     },
     {
       "key": "kink",
@@ -32,7 +32,7 @@
       "key": "canada-corner",
       "name": "Canada Corner",
       "numbers": [12],
-      "type": "heavy-braking hairpin after a long downhill run",
+      "type": "heavy-braking right-hander after a long downhill run",
       "technique": "Brake hard and late, patient throttle on exit",
       "trap": "Locking up on the long downhill approach"
     },

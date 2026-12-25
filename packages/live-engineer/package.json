@@ -7,6 +7,8 @@
     "./ui": "./ui/index.ts",
     "./ui/dev": "./ui/dev/index.ts",
     "./server": "./server/index.ts",
+    "./server/download": "./server/voice-pack-download.ts",
+    "./server/radio": "./server/radio/index.ts",
     "./contracts": "./contracts/index.ts"
   },
   "scripts": {

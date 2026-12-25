@@ -8,7 +8,7 @@
       "key": "turn-1",
       "name": "Turn 1",
       "numbers": [1],
-      "type": "tight right-hander off the front straight",
+      "type": "left-hander off the front straight",
       "technique": "Brake hard, late apex",
       "trap": "Over-braking and losing momentum into the following section"
     },
@@ -22,6 +22,7 @@
     {
       "key": "butte",
       "name": "Butte",
+      "numbers": [6],
       "type": "one of the few genuinely fast corners on the circuit",
       "technique": "Commit with smooth steering, carry as much speed as possible",
       "trap": "Lifting unnecessarily costs significant time"

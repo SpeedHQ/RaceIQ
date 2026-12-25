@@ -53,6 +53,7 @@
         "tsconfig.json",
         "$TURBO_ROOT$/packages/e2e-support/**",
         "$TURBO_ROOT$/packages/tooling/playwright-ci.ts",
+        "$TURBO_ROOT$/packages/tooling/ci/e2e-runner-plan.ts",
         "$TURBO_ROOT$/packages/tooling/run-browser-verification.ts",
         "$TURBO_ROOT$/packages/tooling/build-browser.ts",
         "$TURBO_ROOT$/packages/tooling/test/seeded-database.ts",
@@ -113,8 +114,7 @@
         "!$TURBO_ROOT$/apps/client/src/routes/{fm23,f125,acc,ac-evo,ams2,iracing,lmu}/index.tsx",
         "!$TURBO_ROOT$/apps/client/src/routes/$gameid/driver.tsx",
         "!$TURBO_ROOT$/apps/client/src/components/{home,forza,driver}/**",
-        "!$TURBO_ROOT$/apps/client/src/components/ActivityHeatmap.tsx",
-        "!$TURBO_ROOT$/apps/client/src/components/SessionRecap.{tsx,css}",
+        "!$TURBO_ROOT$/apps/client/src/components/SessionRecap.tsx",
         "!$TURBO_ROOT$/apps/client/src/routes/{live.index,live.pit,overlay,dev,overlays.index,overlays.dashboards,overlays.streaming,overlays.game,overlays.combo-1,overlays.combo-2}.tsx",
         "!$TURBO_ROOT$/apps/client/src/routes/iracing/live.tsx",
         "!$TURBO_ROOT$/apps/client/src/routes/$gameid/raw.tsx",
@@ -152,8 +152,7 @@
         "$TURBO_ROOT$/apps/client/src/routes/{fm23,f125,acc,ac-evo,ams2,iracing,lmu}/index.tsx",
         "$TURBO_ROOT$/apps/client/src/routes/$gameid/driver.tsx",
         "$TURBO_ROOT$/apps/client/src/components/{home,forza,driver}/**",
-        "$TURBO_ROOT$/apps/client/src/components/ActivityHeatmap.tsx",
-        "$TURBO_ROOT$/apps/client/src/components/SessionRecap.{tsx,css}",
+        "$TURBO_ROOT$/apps/client/src/components/SessionRecap.tsx",
         "$TURBO_ROOT$/apps/backend/src/routes/driver-routes.ts"
       ]
     },
@@ -253,11 +252,11 @@
         "browser:area-experiments:impact",
         "@raceiq/lap-replay#transit",
         "@raceiq/session-analyse#transit",
-        "@raceiq/sessions-page#transit"
+        "@raceiq/sessions-page#transit",
+        "@raceiq/tooling-data#transit"
       ],
       "inputs": [
-        "tests/seeded/analyse/**",
-        "!tests/seeded/analyse/core-flow.spec.ts"
+        "tests/seeded/analyse/**"
       ]
     },
     "browser:seeded-compare:impact": {
@@ -283,14 +282,14 @@
         "browser:ui-shared:impact",
         "browser:area-live:impact",
         "@raceiq/lap-replay#transit",
-        "@raceiq/sessions-page#transit"
+        "@raceiq/sessions-page#transit",
+        "@raceiq/tooling-data#transit"
       ],
       "inputs": [
         "tests/seeded/live/**",
         "tests/seeded/raw/**",
         "tests/seeded/dash/**",
-        "tests/seeded/dev-tools/**",
-        "!tests/seeded/dev-tools/server-import.spec.ts"
+        "tests/seeded/dev-tools/**"
       ]
     },
     "browser:seeded-experiments:impact": {
@@ -342,32 +341,6 @@
       ],
       "inputs": [
         "tests/seeded/routes/**"
-      ]
-    },
-    "browser:seeded-imports:impact": {
-      "dependsOn": [
-        "browser:seed:impact",
-        "browser:ui-shared:impact",
-        "browser:area-replay:impact",
-        "browser:area-home:impact",
-        "browser:area-live:impact",
-        "browser:area-tracks:impact",
-        "browser:area-cars:impact",
-        "@raceiq/game-lmu#transit",
-        "@raceiq/lap-replay#transit",
-        "@raceiq/session-analyse#transit",
-        "@raceiq/tooling-data#transit"
-      ],
-      "inputs": [
-        "tests/seeded/analyse/{core-flow.spec,controls,fixtures}.ts",
-        "tests/seeded/dev-tools/{server-import.spec,helpers}.ts",
-        "tests/seeded/settings/storage.spec.ts",
-        "$TURBO_ROOT$/packages/game-lmu/test/e2e/browser/**",
-        "$TURBO_ROOT$/packages/game-lmu/test/support/**",
-        "$TURBO_ROOT$/packages/game-lmu/test/fixtures/sessions/**",
-        "$TURBO_ROOT$/packages/sessions-page/{contracts,server,ui}/**",
-        "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json",
-        "!$TURBO_ROOT$/packages/game-lmu/test/fixtures/sessions/**/*.gz"
       ]
     },
     "browser:webgpu:impact": {

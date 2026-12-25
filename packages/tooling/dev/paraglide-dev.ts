@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promis
 import { resolve } from "node:path";
 import { computeParaglideInputHash, type ParaglideHashInput } from "./paraglide-cache";
 import { emitParaglideDeclarations } from "./paraglide-declarations";
+import { DEV_PARAGLIDE_DIR, PRODUCTION_PARAGLIDE_DIR } from "./paraglide-paths";
 
 const ROOT = resolve(import.meta.dir, "../../..");
 const CLIENT = resolve(ROOT, "apps", "client");
@@ -10,7 +11,8 @@ const MESSAGES_DIR = resolve(CLIENT, "messages");
 const SETTINGS_PATH = resolve(CLIENT, "project.inlang/settings.json");
 const CACHE_DIR = resolve(CLIENT, "project.inlang/.cache");
 const CACHE_PATH = resolve(CACHE_DIR, "raceiq-paraglide-dev.json");
-const OUTDIR = resolve(CLIENT, "src/paraglide");
+const OUTDIR = resolve(CLIENT, DEV_PARAGLIDE_DIR);
+const DECLARATIONS_DIR = resolve(CLIENT, PRODUCTION_PARAGLIDE_DIR);
 const JS_MARKERS = ["messages.js", "runtime.js", "server.js", "messages/en.js", "messages/de.js"];
 const DECLARATION_MARKERS = ["messages.d.ts", "runtime.d.ts", "server.d.ts", "messages/en.d.ts", "messages/de.d.ts"];
 const COMPILER_FINGERPRINT = "paraglide-dev-v4|locale-modules|localStorage,baseLocale|native-ts-declarations";
@@ -38,11 +40,10 @@ async function currentHash(): Promise<string> {
 interface DevCache {
   hash?: string;
   declarationsHash?: string;
-  entryDigest?: string;
 }
 
-async function markersExist(markers: string[]): Promise<boolean> {
-  return Promise.all(markers.map(async (name) => Bun.file(resolve(OUTDIR, name)).exists())).then((values) => values.every(Boolean));
+async function markersExist(directory: string, markers: string[]): Promise<boolean> {
+  return Promise.all(markers.map(async (name) => Bun.file(resolve(directory, name)).exists())).then((values) => values.every(Boolean));
 }
 
 async function readCache(): Promise<DevCache> {
@@ -53,19 +54,12 @@ async function readCache(): Promise<DevCache> {
   }
 }
 
-// Production builds write message-modules into the same outdir; one module per message floods the dev webview.
-async function entryDigest(): Promise<string> {
-  return Bun.hash(await readFile(resolve(OUTDIR, "messages/_index.js"))).toString(16);
-}
-
 async function isJsFresh(hash: string): Promise<boolean> {
-  if (!(await markersExist(JS_MARKERS))) return false;
-  const cache = await readCache();
-  return cache.hash === hash && cache.entryDigest === await entryDigest();
+  return (await markersExist(OUTDIR, JS_MARKERS)) && (await readCache()).hash === hash;
 }
 
 async function areDeclarationsFresh(hash: string): Promise<boolean> {
-  return (await markersExist(DECLARATION_MARKERS)) && (await readCache()).declarationsHash === hash;
+  return (await markersExist(DECLARATIONS_DIR, DECLARATION_MARKERS)) && (await readCache()).declarationsHash === hash;
 }
 
 async function readLocales(): Promise<{ baseLocale: string; locales: string[] }> {
@@ -130,7 +124,7 @@ async function compileJs(hash: string): Promise<void> {
     if (shuttingDown) return;
     console.log("[Paraglide] Installing generated output...");
     await syncGeneratedFiles(stagedOutdir, OUTDIR);
-    await writeFile(CACHE_PATH, JSON.stringify({ hash, entryDigest: await entryDigest() } satisfies DevCache, null, 2) + "\n");
+    await writeFile(CACHE_PATH, JSON.stringify({ hash } satisfies DevCache, null, 2) + "\n");
   } finally {
     await rm(stagedOutdir, { recursive: true, force: true });
   }
@@ -150,10 +144,10 @@ async function emitDeclarations(hash: string): Promise<void> {
       signal: shutdownController.signal,
     });
     if (shuttingDown) return;
-    await syncGeneratedFiles(stagedOutdir, OUTDIR);
+    await syncGeneratedFiles(stagedOutdir, DECLARATIONS_DIR);
     // Messages edited meanwhile: the queued recompile redoes declarations.
     if (shuttingDown || (await currentHash()) !== hash) return;
-    await writeFile(CACHE_PATH, JSON.stringify({ hash, declarationsHash: hash, entryDigest: await entryDigest() } satisfies DevCache, null, 2) + "\n");
+    await writeFile(CACHE_PATH, JSON.stringify({ hash, declarationsHash: hash } satisfies DevCache, null, 2) + "\n");
   } finally {
     await rm(stagedOutdir, { recursive: true, force: true });
   }

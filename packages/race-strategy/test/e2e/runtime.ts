@@ -23,7 +23,7 @@ export class StrategyRuntime {
   private inflightInputs = 0;
   private keepAlive: NodeJS.Timeout | null = null;
   private heldInput: { scoringLagSeconds?: number; inPits?: boolean } = {};
-  private constructor(readonly root: string, readonly dataDir: string, readonly backendPort: number, readonly udpPort: number, private readonly binaryPath?: string, private readonly extraEnv: Record<string, string> = {}) {}
+  private constructor(readonly root: string, readonly dataDir: string, readonly backendPort: number, readonly udpPort: number, private readonly binaryPath?: string, private readonly extraEnv: Record<string, string> = {}, private readonly sourceEntry?: string) {}
   get baseURL(): string { return this.apiURL; }
   get apiURL(): string { return `http://127.0.0.1:${this.backendPort}`; }
 
@@ -56,9 +56,13 @@ export class StrategyRuntime {
       if (child.signalCode === "SIGKILL") throw new Error(`Runtime failed to drain before shutdown: ${this.logs.slice(-12).join("")}`);
     } finally { clearTimeout(timer); }
   }
-  static async start(dataDir: string, binaryPath?: string, extraEnv: Record<string, string> = {}): Promise<StrategyRuntime> {
+  /** Runs the backend from source, so integration tests need no compiled build. The Bun test preload sets test mode, which would select another database file. */
+  static startFromSource(dataDir: string): Promise<StrategyRuntime> {
+    return StrategyRuntime.start(dataDir, undefined, { RACEIQ_TEST_MODE: "0", DB_IN_MEMORY: "0" }, "apps/backend/src/bootstrap.ts");
+  }
+  static async start(dataDir: string, binaryPath?: string, extraEnv: Record<string, string> = {}, sourceEntry?: string): Promise<StrategyRuntime> {
     const root = fileURLToPath(new URL("../../../../", import.meta.url));
-    const runtime = new StrategyRuntime(root, dataDir, await availablePort(), await availablePort(), binaryPath, extraEnv);
+    const runtime = new StrategyRuntime(root, dataDir, await availablePort(), await availablePort(), binaryPath, extraEnv, sourceEntry);
     await mkdir(dataDir, { recursive: true });
     await writeFile(resolve(dataDir, "settings.json"), JSON.stringify({ onboardingComplete: true, udpPort: runtime.udpPort }));
     const initialize = runtime.launch(["apps/e2e/support/server/initialize-access.ts"]);
@@ -70,11 +74,15 @@ export class StrategyRuntime {
     } catch (error) { await runtime.stop(); throw error; }
   }
   private async startBackend(): Promise<void> {
+    const env = { ...this.env(), NODE_ENV: "production", RACEIQ_APP_ROOT: this.root };
+    this.backendLogStart = this.logs.length;
+    this.backend = this.sourceEntry ? this.launch([this.sourceEntry], this.root, env) : await this.launchBinary(env);
+    await this.waitReady(`${this.apiURL}/api/status`, this.backend);
+  }
+  private async launchBinary(env: NodeJS.ProcessEnv): Promise<ChildProcess> {
     const binary = this.binaryPath ?? process.env.PW_COMPILED_BINARY ?? resolve(this.root, "dist", process.platform === "win32" ? "raceiq.exe" : "raceiq");
     await access(binary);
-    this.backendLogStart = this.logs.length;
-    this.backend = this.launch([], resolve(binary, ".."), { ...this.env(), NODE_ENV: "production", RACEIQ_APP_ROOT: this.root }, binary, this.binaryPath != null);
-    await this.waitReady(`${this.apiURL}/api/status`, this.backend);
+    return this.launch([], resolve(binary, ".."), env, binary, this.binaryPath != null);
   }
   /** Drive a runner-owned native-source fixture over stdin, not a production HTTP endpoint. A native source polls continuously in production, and the backend expires frames after 5s of silence, so idle gaps are filled with no-op polls. */
   async nativeInput(input: unknown): Promise<void> {
@@ -136,7 +144,7 @@ export class StrategyRuntime {
       resolve(this.dataDir, "app.db"), sql, JSON.stringify(args), write ? "write" : "read"]);
     let stdout = "";
     child.stdout?.on("data", (chunk: Buffer) => { stdout += chunk.toString(); });
-    const code = await new Promise<number | null>((accept, reject) => { child.once("error", reject); child.once("exit", accept); });
+    const code = await new Promise<number | null>((accept, reject) => { child.once("error", reject); child.once("close", accept); });
     if (code !== 0) throw new Error(`Fixture database statement failed: ${this.logs.slice(-12).join("")}`);
     return JSON.parse(stdout);
   }

@@ -1,4 +1,5 @@
 import { gameImagesPlugin } from "../game-images.ts";
+import { paraglideAlias } from "../paraglide-alias.ts";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { StorybookConfig } from "@storybook/tanstack-react";
@@ -22,10 +23,11 @@ const config: StorybookConfig = {
       envPrefix: ["VITE_", "RACEIQ_"],
       plugins: [gameImagesPlugin()],
       resolve: {
-        alias: {
-          "@": path.resolve(__dirname, "../src"),
-          "@shared": path.resolve(__dirname, "../../../packages/shared"),
-        },
+        alias: [
+          paraglideAlias(path.resolve(__dirname, "../src/paraglide")),
+          { find: "@", replacement: path.resolve(__dirname, "../src") },
+          { find: "@shared", replacement: path.resolve(__dirname, "../../../packages/shared") },
+        ],
       },
     });
   },

@@ -1,0 +1,48 @@
+{
+  "id": "silverstone-national",
+  "locale": "en",
+  "character": "Short power circuit: Copse, a cut from Maggotts to the Wellington Straight, then Brooklands, Luffield and Woodcote.",
+  "sources": "https://www.fastcar.co.uk/motorsportnews/silverstone-track-guide/ ; https://oversteer48.com/silverstone-circuit-configurations/",
+  "corners": [
+    {
+      "key": "copse",
+      "name": "Copse",
+      "type": "fast right at the end of the pit straight",
+      "technique": "Brake lightly, wait for a late apex and carry speed",
+      "trap": "Turning in too early compromises the exit"
+    },
+    {
+      "key": "maggotts",
+      "name": "Maggotts",
+      "type": "fast section where the National layout turns off to the Wellington Straight",
+      "technique": "Slow the car in a straight line and prioritise a clean exit onto the straight",
+      "trap": "Too much entry speed ruins the run down the Wellington Straight"
+    },
+    {
+      "key": "brooklands",
+      "name": "Brooklands",
+      "type": "heavy-braking left at the end of the Wellington Straight",
+      "technique": "Brake in a straight line, be patient and look to the exit while the car rotates",
+      "trap": "Turning in too early compromises both Brooklands and Luffield"
+    },
+    {
+      "key": "luffield",
+      "name": "Luffield",
+      "type": "long right",
+      "technique": "Keep the car tight to the inside and build throttle gradually as the corner opens",
+      "trap": "Early throttle pushes the car wide and costs speed to Woodcote"
+    },
+    {
+      "key": "woodcote",
+      "name": "Woodcote",
+      "type": "fast final right, barely a corner in the dry",
+      "technique": "Minimise steering and carry momentum onto the pit straight",
+      "trap": "Sudden inputs unsettle the car"
+    }
+  ],
+  "priorityCorners": [
+    "maggotts",
+    "brooklands",
+    "luffield"
+  ]
+}

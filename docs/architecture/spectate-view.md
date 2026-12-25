@@ -61,14 +61,14 @@ AC EVO and F1 25 scenes run on one engine, so another game joins by supplying on
 |---|---|---|
 | Wire contract | `packages/lap-replay/server/scene-engine/packet.ts` | Manifest directory, `cell`/`mesh`/`material` packet layout, response headers and errors (`SceneResources`). |
 | Venue lifecycle | `packages/lap-replay/server/scene-engine/venues.ts` | One open installation per game, token-addressed venue generations, least-recently-used eviction, and expiry when installed files change (`createSceneVenues`). |
-| Decode pool | `packages/lap-replay/server/scene-engine/decode-pool.ts`, `decode-worker.ts`, `decoders.ts` | Worker threads that run a game's CPU-bound decoders (`decodeOnPool`). |
+| Scene asset jobs | `packages/lap-replay/server/scene-engine/decoders.ts`, `server/scene-worker-jobs.ts` | A game's CPU-bound decoders, run as `scene-asset` jobs on the backend worker pool (`decodeSceneOnPool`). The scene worker submits them through `scene-host.ts`. |
 | Viewer | `packages/scene-3d/src/rendering/venue-stream.ts` | Loads the manifest and streams cells, meshes and materials into the 3D scene for every game. |
 
 To add a game's track scene:
 
 1. Describe its installation with `createSceneVenues({ name, prefix, maxScenes, open })`. `open` returns the installed content with a `current()` check, or nothing when the game is not installed.
 2. In its venue route, validate the request, then call `venues.serve(install => ({ key, build, buildError }))`. `build` returns the venue's `SceneResources` and any extra manifest fields. Mount `venues.routes` for the asset requests.
-3. Register CPU-bound decoding as a `SceneDecoder` in `scene-engine/decoders.ts` and call it with `decodeOnPool`. Decoders must not keep state the scene worker depends on; any pool worker may run any job.
+3. Register CPU-bound decoding as a `SceneDecoder` in `scene-engine/decoders.ts` and call it with `decodeSceneOnPool`. Decoders must not keep state the scene worker depends on; any pool worker may run any job.
 4. Mount the game's routes in `packages/lap-replay/server/scene-worker.ts` under an `/api/replay/<name>-scene` prefix.
 5. Add the game's prefix to `sceneApis` in `packages/lap-replay/ui/replay-scenery-source.ts`.
 

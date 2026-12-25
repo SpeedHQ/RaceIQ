@@ -12,6 +12,7 @@ import type { TireThresholdOverrides } from "@raceiq/shared/racing/live/tire-thr
 import { DEFAULT_RECORDING_FREQUENCY_HZ, isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { DEFAULT_RADAR_SENSITIVITY, DEFAULT_BEEP_MAX_FREQUENCY_HZ, RADAR_SENSITIVITY_MIN, RADAR_SENSITIVITY_MAX, BEEP_MAX_FREQUENCY_HZ_MIN, BEEP_MAX_FREQUENCY_HZ_MAX } from "@raceiq/shared/telemetry/live/radar";
 import { OPENAI_REASONING_LEVELS } from "@raceiq/shared/integrations/ai/openai-reasoning";
+import { VOICE_CHAT_MODES } from "@raceiq/shared/platform/voice-chat/protocol";
 import { DEFAULT_OVERLAY_HIDE_HOTKEY, isOverlayHideHotkey } from "./overlay-hide-hotkey";
 const SETTINGS_DIR = resolveDataDir();
 const SETTINGS_PATH = `${SETTINGS_DIR}/settings.json`;
@@ -66,6 +67,7 @@ const AppSettingsSchema = z.object({
   chatThinkingBudget: z.number().int().min(0).nullable().default(null),
   chatReasoningLevel: z.enum(OPENAI_REASONING_LEVELS).default("medium"),
   chatSubscriptionReasoningLevel: z.enum(OPENAI_REASONING_LEVELS).nullable().default(null),
+  aiChatVoiceMode: z.enum(VOICE_CHAT_MODES).default("auto"),
   // Auto-tune analyst provider/model. Independent of the lap-analysis
   // provider (aiProvider) so the user can point auto-tune at a different
   // model. Reuses the same stored API keys as the analysis section.
@@ -293,6 +295,14 @@ export function loadSettings(options: { syncLaunchOnLogin?: boolean } = {}): App
   }
 }
 
+const settingsSavedListeners = new Set<() => void>();
+
+/** Other threads hold their own settings cache and must reload it after a save. */
+export function subscribeSettingsSaved(listener: () => void): () => void {
+  settingsSavedListeners.add(listener);
+  return () => { settingsSavedListeners.delete(listener); };
+}
+
 export function saveSettings(settings: AppSettings): void {
   ensureSettingsDir();
   // Validate before writing
@@ -304,6 +314,7 @@ export function saveSettings(settings: AppSettings): void {
   writeFileSync(tmpPath, `${JSON.stringify(validated, null, 2)}\n`);
   renameSync(tmpPath, SETTINGS_PATH);
   cachedSettings = validated;
+  for (const listener of settingsSavedListeners) listener();
 }
 
 /** Persisted community-tunes sync state (manifest version + last sync time). */

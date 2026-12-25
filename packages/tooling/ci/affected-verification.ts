@@ -2,37 +2,14 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import {
-  featureProjects, independentProjects, knownProjects, seededAreaProjects, seededProjects, selectableProjects, webgpuProject,
+  featureProjects, independentProjects, knownProjects, nativeGpuSpecs, seededAreaProjects, seededProjects, selectableProjects, webgpuProject,
 } from "./e2e-project-inventory";
+import { planRunners, type FeatureSelection, type SpecTimings } from "./e2e-runner-plan";
 
 const root = resolve(import.meta.dir, "../../..");
-const features: readonly string[] = featureProjects;
-const seeded: readonly string[] = seededProjects;
 const independent = independentProjects.map(({ project, serverSet }) => [project, serverSet] as const);
 const known: readonly string[] = knownProjects;
-const timingsPath = "packages/tooling/ci/e2e-project-timings.json";
-type Timings = { targetSecondsPerShard: number; maxShards: number; seconds: Record<string, number> };
-function readTimings(cwd = root): Timings {
-  const timings: unknown = JSON.parse(readFileSync(join(cwd, timingsPath), "utf8"));
-  const { targetSecondsPerShard, maxShards, seconds } = (timings ?? {}) as Partial<Timings>;
-  if (!Number.isInteger(maxShards) || maxShards! < 1 || !(targetSecondsPerShard! > 0) || !seconds || typeof seconds !== "object" ||
-      !Object.values(seconds).every((value) => typeof value === "number" && value > 0)) {
-    throw new Error(`Invalid ${timingsPath}`);
-  }
-  const missing = seeded.filter((project) => !(project in seconds));
-  const unknown = Object.keys(seconds).filter((project) => !seeded.includes(project));
-  if (missing.length || unknown.length) {
-    throw new Error(`${timingsPath} out of date: missing ${missing.join(", ") || "none"}; unknown ${unknown.join(", ") || "none"}`);
-  }
-  return { targetSecondsPerShard: targetSecondsPerShard!, maxShards: maxShards!, seconds };
-}
-// Playwright workers per seeded shard (PW_WORKERS in CI). Each worker owns a seeded server lane.
-export const CI_E2E_WORKERS_PER_SHARD = 1;
-// Shards follow summed measured seconds divided by workers per shard, so a small selection does not pay for a full fan-out.
-function seededShardCount(projects: string[], { targetSecondsPerShard, maxShards, seconds }: Timings) {
-  const total = projects.reduce((sum, project) => sum + seconds[project]!, 0);
-  return Math.min(maxShards, Math.max(1, Math.ceil(total / CI_E2E_WORKERS_PER_SHARD / targetSecondsPerShard)));
-}
+const specTimingsPath = "packages/tooling/ci/e2e-spec-timings.json";
 const utilities = {
   shards: "ci:check-shards",
   locales: "ci:check-locales",
@@ -48,10 +25,10 @@ const jobs = {
   storybook: browserTask("visual:storybook:impact"),
 } as const;
 const projectTasks = new Map<string, string>([
-  ...features.map((name) => [name, `@raceiq/${name}#e2e:impact`] as const),
+  ...featureProjects.map((name) => [name, `@raceiq/${name}#e2e:impact`] as const),
   ...[
     ...independent.map(([project, server]) => [project, `browser:${server}:impact`] as const),
-    ...[...seededAreaProjects, "seeded-routes", "seeded-imports"].map((name) => [name, `browser:${name}:impact`] as const),
+    ...[...seededAreaProjects, "seeded-routes"].map((name) => [name, `browser:${name}:impact`] as const),
     [webgpuProject, "browser:webgpu:impact"] as const,
   ].map(([project, task]) => [project, browserTask(task)] as const),
 ]);
@@ -60,10 +37,8 @@ const strategyImpact = "@raceiq/race-strategy#e2e:impact";
 const mapped = new Set([...projectTasks.values(), ...Object.values(jobs), ...Object.values(utilities).map(browserTask), benchmarkTask]);
 const taskNames = [...new Set([...mapped].map((id) => id.split("#")[1]!))];
 const ordinaryTasks = ["test:unit", "test:tooling", "test:integration", "test:e2e:recordings", "lint", "typecheck"];
-type Row = { name: string; serverSet: string; projects: string[]; shard: string; workers: number };
 type Scope = "all" | "pr" | "non-pr";
 function validateProjects(cwd = root) {
-  readTimings(cwd);
   // Revisions before the e2e-support extraction keep the runtime next to the project definitions.
   const runtimeModule = existsSync(join(cwd, "packages/e2e-support/src/config/runtime.ts"))
     ? "./packages/e2e-support/src/config/runtime"
@@ -92,27 +67,31 @@ console.log(JSON.stringify(createProjects(runtime).map((project) => project.name
     throw new Error("Playwright project inventory does not match selector");
   }
 }
-function browserRows(includes: (project: string) => boolean): Row[] {
-  const rows: Row[] = independent.filter(([project]) => includes(project))
-    .map(([project, serverSet]) => ({ name: serverSet, serverSet, projects: [project], shard: "", workers: 1 }));
-  const selectedSeeded = seeded.filter(includes);
-  if (!selectedSeeded.length) return rows;
-  const shards = seededShardCount(selectedSeeded, readTimings());
-  for (let i = 1; i <= shards; i++) {
-    rows.push({
-      name: `seeded-shard-${i}`, serverSet: "seeded", projects: selectedSeeded, shard: shards === 1 ? "" : `${i}/${shards}`,
-      workers: CI_E2E_WORKERS_PER_SHARD,
-    });
-  }
-  return rows;
+// Only features whose specs live in their own package can be split: Playwright file filters do not reach setup or teardown projects.
+const splittable: readonly string[] = [...featureProjects, "race-strategy"];
+function featureSpecs(feature: string): string[] | undefined {
+  const cwd = join(root, "packages", feature, "test/e2e");
+  if (!splittable.includes(feature) || !existsSync(cwd)) return undefined;
+  const pattern = feature === "game-lmu" ? "browser/**/*.spec.ts" : "**/*.{spec,test}.{ts,tsx}";
+  return [...new Bun.Glob(pattern).scanSync({ cwd })].map((file) => file.replaceAll("\\", "/")).filter((file) => !nativeGpuSpecs.includes(file));
 }
-// Browser rows, previews, the replay benchmark and the seeded upgrade check run only for pull request and full scopes.
+function browserRunners(includes: (project: string) => boolean) {
+  const features: FeatureSelection[] = [...independent, ...seededProjects.map((project) => [project, "seeded"] as const)]
+    .filter(([project]) => includes(project))
+    .map(([feature, serverSet]) => ({ feature, serverSet, specs: featureSpecs(feature) }));
+  const timings = JSON.parse(readFileSync(join(root, specTimingsPath), "utf8")) as SpecTimings;
+  const { runners, warnings } = planRunners(features, timings);
+  for (const warning of warnings) console.error(`::warning::${warning}`);
+  return runners.map((runner) => ({ ...runner, seed: runner.units.some(({ serverSet }) => serverSet === "seeded" || serverSet === "tunes") }));
+}
+// Browser runners run for every scope. Previews, the replay benchmark and the seeded upgrade check run only for pull
+// request and full scopes.
 // The macOS WebGPU row runs only for full scope: pull requests test on Linux, and macOS desktop covers Tauri changes.
 function scopedJobs(selected: Set<string>, scope: Scope) {
   const pr = scope !== "non-pr";
   const includes = (project: string) => selected.has(projectTasks.get(project)!);
   return {
-    browserMatrix: pr ? browserRows(includes) : [],
+    browserMatrix: browserRunners(includes),
     nativeWebgpu: scope === "all" && includes(webgpuProject),
     responsive: pr && selected.has(jobs.responsive),
     storybook: pr && selected.has(jobs.storybook),
@@ -124,14 +103,20 @@ function scopedJobs(selected: Set<string>, scope: Scope) {
 }
 function plan(mode: "full" | "affected", reason: string, selected: Set<string>, scope: Scope, head: string, base = "", desktop = selected.has(jobs.desktop)) {
   const { browserMatrix, nativeWebgpu, responsive, storybook, benchmark, checks } = scopedJobs(selected, scope);
-  const seedDatabase = nativeWebgpu || browserMatrix.some((row) => row.serverSet === "seeded" || row.serverSet === "tunes");
-  // CI builds dist once in the build job; browser rows download it, so any selected browser row needs that job.
+  const seedDatabase = nativeWebgpu || browserMatrix.some((runner) => runner.seed);
+  // CI builds dist once in the build job; browser runners download it, so any selected runner needs that job.
   const build = selected.has(jobs.build) || browserMatrix.length > 0 || nativeWebgpu;
   const expected = {
     build,
     "macos-desktop": desktop,
+    "windows-desktop": desktop,
     test: true,
+    "test-fast": true,
+    "test-integration": true,
+    "test-recordings": scope !== "pr",
+    "seed-database": seedDatabase,
     changelog: scope === "pr",
+    fallow: scope === "pr",
     "playwright-e2e": browserMatrix.length > 0 || nativeWebgpu,
     "visual-regression": responsive || storybook,
   };
@@ -288,7 +273,7 @@ function baseInventory(base: string, head: string | undefined, paths: string[]) 
     const needed = checkoutPaths.filter((path) => changed.has(path) ||
       /(?:^|\/)(?:package\.json|turbo\.json|\.gitignore|\.gitattributes)$/.test(path) ||
       path === "bun.lock" || path === "apps/e2e/config/projects.ts" || path === "apps/e2e/config/runtime.ts" || path === "packages/e2e-support/src/config/runtime.ts" ||
-      path === "packages/tooling/ci/e2e-project-inventory.ts" || path === timingsPath);
+      path === "packages/tooling/ci/e2e-project-inventory.ts");
     writeFileSync(join(cwd, ".git", "objects", "info", "alternates"), `${objects}\n`);
     const archive = join(temp, "tree.tar");
     command(["git", "archive", `--output=${archive}`, base, "--", ...needed]);

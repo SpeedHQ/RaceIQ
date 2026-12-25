@@ -71,5 +71,6 @@ export const ExportZipQuerySchema = z.object({
 
 export const ChatBodySchema = z.object({
   messages: z.array(z.any()),
+  voice: z.boolean().optional(),
 });
 

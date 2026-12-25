@@ -68,3 +68,26 @@ export const rainChangedFromRainIntensity = defineHandler({
     });
   },
 });
+
+const RAIN_START_PERCENT = 2;
+const HEAVY_RAIN_PERCENT = 50;
+const HEAVY_RAIN_EASED_PERCENT = 45;
+
+/** Leaving a bucket takes a lower value than entering it, so rain hovering at a boundary is called once. */
+const rainPercentBucket = (percent: number, previous: string | undefined): string => {
+  if (percent >= (previous === "heavy" ? HEAVY_RAIN_EASED_PERCENT : HEAVY_RAIN_PERCENT)) return "heavy";
+  const raining = previous === "light" || previous === "heavy" ? percent > 0 : percent >= RAIN_START_PERCENT;
+  return raining ? "light" : "clear";
+};
+
+export const rainChangedFromRainPercent = defineHandler({
+  event: "rain-changed", method: "rain percentage bucket with separate enter and leave thresholds",
+  requires: ["weather.rain-percent"], readiness: [], optional: [],
+  emits: ["rain-changed"],
+  createState: createRainState,
+  run({ frame, sessionTimeMs }, state, emit) {
+    const percent = frame.ok("weather.rain-percent");
+    stepRain(state, sessionTimeMs, emit, "weather.rain-percent", () =>
+      finite(percent) && percent >= 0 && percent <= 100 ? { intensity: percent, bucket: rainPercentBucket(percent, state.bucket) } : null);
+  },
+});

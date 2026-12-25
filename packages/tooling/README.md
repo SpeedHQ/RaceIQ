@@ -73,6 +73,9 @@ bun packages/tooling/test/run-suite.ts integration --package @raceiq/game-acc
 bun packages/tooling/test/run-suite.ts all --package @raceiq/backend
 ```
 
+`test:shards` also rejects test files outside every workspace's test directory
+and browser specs that no Playwright project, or more than one, would run.
+
 Owners are discovered from root workspaces. Coverage rejects unassigned tests,
 cross-owner entries, duplicates, stale paths, and traversal. Omit absent suites;
 requesting an absent suite explicitly fails. `all` runs present suites in
@@ -106,6 +109,10 @@ bun run test:integration -- --filter=@raceiq/game-acc --summarize
 bun packages/tooling/test/run-turbo.ts test:unit test:tooling test:integration --affected
 ```
 
+`RACEIQ_TEST_LEG=2/3` limits the integration suite to one of three parts and runs one file per process; without it every file runs. The split covers all packages together and uses the seconds in `test/integration-timings.json`; a file without a time counts as the median. To refresh the times, download the `raceiq-integration-times-*` artifacts of a `main` run and run `bun packages/tooling/ci/update-integration-timings.ts <directory>`.
+
+In CI, affected packages run whole and passing results are reused from the task cache; choosing single files is local only.
+
 Affected runs require resolvable `TURBO_SCM_BASE` and `TURBO_SCM_HEAD`; otherwise
 the wrapper runs full selection. Affected `e2e:impact`/`test:e2e` runs also retain
 full coverage when changed-file classification fails or a committed, staged,
@@ -135,9 +142,13 @@ scenario in a child process. The parent owns fixture cleanup after child exit:
 libSQL can retain native statement handles after client close, so GC or fixed
 delays are not a reliable file-release barrier.
 
-The Build & Test CI job limits Turbo to two concurrent test tasks and sets
-`BUN_TEST_WORKERS=1` for both affected and full runs to avoid nested test
-parallelism overwhelming constrained runners. Local suite defaults are unchanged.
+In CI, the unit and tooling suites run in `test-fast` and the integration suite
+in three `test-integration` legs. E2E and visual checks wait for `build`, `test`, and
+`test-fast`, not for `test-integration`. An integration failure can appear while
+they run, and `CI result` is still red.
+Database seeding starts right after planning. The suite jobs set
+`BUN_TEST_WORKERS=1` so that nested test parallelism does not overwhelm the
+runners. Local suite defaults are unchanged.
 
 Root `bun run typecheck` delegates workspace checks to Turbo, which schedules
 independent tasks concurrently and respects declared task dependencies. The

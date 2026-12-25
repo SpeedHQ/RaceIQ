@@ -880,6 +880,16 @@ test("E3/E4/E7 persisted prior-session evidence seeds matching identities and re
   }
 });
 
+const ESTIMATE_PAGE_SIZE = 25;
+
+async function copyNewestEstimate(runtime: StrategyRuntime, sessionId: number, copies: number): Promise<void> {
+  await runtime.databaseStatement(`WITH RECURSIVE copy(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM copy WHERE n < ?),
+    newest AS (SELECT * FROM pit_estimates WHERE session_id = ? ORDER BY epoch_ordinal DESC, sequence DESC, id DESC LIMIT 1)
+    INSERT INTO pit_estimates(id, session_id, driver_key, stint_id, epoch_ordinal, sequence, payload)
+    SELECT id || '-copy-' || n, session_id, driver_key, stint_id, epoch_ordinal, sequence + n,
+      json_set(payload, '$.id', id || '-copy-' || n, '$.sourceOrder.sequence', sequence + n) FROM newest, copy`, [copies, sessionId], true);
+}
+
 test("A5 recovers selected history after another client deletes its session", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(180_000);
   const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-strategy-selection"));
@@ -893,9 +903,9 @@ test("A5 recovers selected history after another client deletes its session", as
     const history = page.getByTestId("strategy-history");
     await expect(history).toHaveCount(0);
 
-    await ingestNativeRun({ carId: 642, laps: Array.from({ length: 30 }, () => measuredLap) }, runtime.udpPort);
+    await ingestNativeRun({ carId: 642, laps: [measuredLap] }, runtime.udpPort);
     const source = await sessionFor(api, "642");
-    await ingestNativeRun({ carId: 639, timestampMs: 300_000, laps: Array.from({ length: 30 }, () => measuredLap) }, runtime.udpPort);
+    await ingestNativeRun({ carId: 639, timestampMs: 300_000, laps: [measuredLap] }, runtime.udpPort);
     const remaining = await sessionFor(api, "639");
     await expect.poll(async () => {
       const response = await api.get("/api/status");
@@ -906,6 +916,8 @@ test("A5 recovers selected history after another client deletes its session", as
     await expect(currentPicker).toHaveValue(String(remaining.id));
     await expect(currentPicker.locator(`option[value="${remaining.id}"]`)).toHaveCount(1);
     await expect.poll(async () => (await estimates(api, source.id)).estimates.length).toBeGreaterThan(0);
+    await copyNewestEstimate(runtime, source.id, ESTIMATE_PAGE_SIZE);
+    expect((await estimates(api, source.id)).nextCursor).not.toBeNull();
     await otherPage.goto(`${runtime.baseURL}/live/pit`);
     await page.bringToFront();
 
@@ -914,11 +926,8 @@ test("A5 recovers selected history after another client deletes its session", as
     await sessionPicker.selectOption(String(source.id));
     await expect(sessionPicker).toHaveValue(String(source.id));
     await expect(history.locator("article").first()).toBeVisible();
-    const older = history.getByRole("button", { name: "Older estimates", exact: true });
-    if (await older.isVisible()) {
-      await older.click();
-      await expect(history.getByRole("button", { name: "Recent pit estimates", exact: true })).toBeVisible();
-    }
+    await history.getByRole("button", { name: "Older estimates", exact: true }).click();
+    await expect(history.getByRole("button", { name: "Recent pit estimates", exact: true })).toBeVisible();
 
     await otherPage.bringToFront();
     const deletion = await otherClient.request.post(`${runtime.apiURL}/api/sessions/bulk-delete`, { data: { ids: [source.id] } });
@@ -988,9 +997,9 @@ test.describe("AF9 live fuel band", () => {
       "--define", 'process.env.NODE_ENV="production"', "--define", 'process.env.RACEIQ_FEATURE_F1_EXPERIMENTS="true"',
       "--define", 'process.env.RACEIQ_FEATURE_IRACING_ADAPTER="true"',
       "apps/backend/test/support/lmu-live-entry.ts", "packages/experiments/lap-issues-worker.ts",
-      "apps/backend/src/runtime/startup-worker-entry.ts", "packages/capture-splitting/src/worker.ts",
+      "apps/backend/src/runtime/startup-worker-entry.ts", "apps/backend/src/live-worker/entry.ts", "apps/backend/src/radio-worker/entry.ts", "packages/capture-splitting/src/worker.ts",
       "packages/capture-formats/src/session/source-writer-worker.ts", "packages/lap-replay/server/scene-worker.ts",
-      "packages/lap-replay/server/scene-engine/decode-worker.ts", "apps/backend/src/session-capture/live-worker-entry.ts",
+      "apps/backend/src/worker-pool/entry.ts", "apps/backend/src/session-capture/live-worker-entry.ts",
       "packages/backend-core/session-capture/lmu-opponent-index-worker.ts", "--outfile", lmuBinary],
     { cwd: fileURLToPath(new URL("../../../../", import.meta.url)) });
   });

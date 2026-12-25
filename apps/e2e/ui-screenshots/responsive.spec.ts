@@ -114,8 +114,9 @@ async function waitForScreenshotData(page: Page, name: string) {
   } else if (name === "iracing-track-detail") {
     await expect(workspace.getByRole("listitem").filter({ hasText: "Canada Corner" }).first()).toBeVisible();
   } else if (name === "f125-cars") {
-    const images = workspace.locator("[data-team-brand] img");
-    await expect(images.last()).toBeAttached();
+    // Base revisions before the logbook page list teams in "[data-team-brand]" cards.
+    await expect(workspace.getByTestId("logbook-shelves").or(workspace.locator("[data-team-brand]").first())).toBeVisible();
+    const images = workspace.locator("img");
     await images.evaluateAll(async (elements) => {
       await Promise.all(elements.map((element) => {
         const image = element as HTMLImageElement;
@@ -126,19 +127,21 @@ async function waitForScreenshotData(page: Page, name: string) {
   } else if (name === "f125-setups" || name === "acc-setups") {
     await expect(workspace.getByText(/^1–\d+ of \d+ · page 1\/\d+$/)).toBeVisible();
   } else if (name.endsWith("-tracks")) {
-    await expect(workspace.getByTestId(/^track-card-/).first()).toBeVisible();
-    // Cards fetch outlines only once scrolled into view, so only on-screen cards must finish.
-    await expect.poll(() => workspace.locator('[data-outline="loading"]').evaluateAll((cards) =>
-      cards.filter((card) => {
-        const rect = card.getBoundingClientRect();
+    // Base revisions before the logbook page show track cards.
+    await expect(workspace.getByTestId("logbook-new-venues").or(workspace.getByTestId(/^track-card-/).first())).toBeVisible();
+    // Maps fetch outlines only once scrolled into view, so only on-screen maps must finish.
+    await expect.poll(() => workspace.locator('[data-outline="loading"]').evaluateAll((maps) =>
+      maps.filter((map) => {
+        const rect = map.getBoundingClientRect();
         return rect.bottom > 0 && rect.top < window.innerHeight && rect.right > 0 && rect.left < window.innerWidth;
       }).length), { timeout: 30_000 }).toBe(0);
   } else if (name === "fm23-cars") {
-    await expect(workspace.getByRole("checkbox").first()).toBeVisible();
+    // Base revisions before the logbook page show car cards with a compare checkbox.
+    await expect(workspace.getByTestId("logbook-shelves").or(workspace.getByRole("checkbox").first())).toBeVisible();
   } else if (name === "fm23-track-detail") {
     await expect(workspace.getByText("Paddock Hill Bend (1)", { exact: true })).toBeVisible();
   } else if (name === "home" || name.endsWith("-landing")) {
-    await expect(workspace.getByRole("heading", { name: "Recent activity" })).toBeVisible();
+    await expect(workspace.getByRole("heading", { name: /^Recent (activity|sessions)$/ })).toBeVisible();
     await expect(workspace.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
     await expect(workspace.getByRole("alert")).toHaveCount(0);
   } else {

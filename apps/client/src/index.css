@@ -5,7 +5,6 @@
 @import "tw-shimmer";
 @import "./styles/theme.css";
 @import "./styles/branding.css";
-@import "./components/SessionRecap.css";
 @plugin "@tailwindcss/typography";
 @import "@raceiq/tracks-catalogue/tailwind.css";
 @import "@raceiq/cars-catalogue/tailwind.css";
@@ -29,6 +28,54 @@
   to {
     opacity: 1;
   }
+}
+
+/* Recording illustration: one 7s loop is a lap (0-78%), then the save (80-94%). */
+@keyframes recordingCar {
+  0% { offset-distance: 0%; }
+  78%, 100% { offset-distance: 100%; }
+}
+
+@keyframes recordingTrail {
+  0% { stroke-dashoffset: 1; opacity: 1; }
+  78% { stroke-dashoffset: 0; opacity: 1; }
+  86% { stroke-dashoffset: 0; opacity: 1; }
+  96%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+@keyframes recordingReveal {
+  0% { transform: translateX(-164px); }
+  78%, 100% { transform: translateX(0); }
+}
+
+@keyframes recordingPlayhead {
+  0% { transform: translateX(0); opacity: 0.6; }
+  78% { transform: translateX(162px); opacity: 0.6; }
+  82%, 100% { transform: translateX(162px); opacity: 0; }
+}
+
+@keyframes recordingFade {
+  0%, 86% { opacity: 1; }
+  96%, 100% { opacity: 0; }
+}
+
+@keyframes recordingFlow {
+  to { stroke-dashoffset: -6; }
+}
+
+@keyframes recordingLapSave {
+  0%, 80% { transform: translateX(-70px); opacity: 0; }
+  94%, 100% { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes recordingLapShift {
+  0%, 80% { transform: translateY(0); }
+  90%, 100% { transform: translateY(40px); }
+}
+
+@keyframes recordingLapLeave {
+  0%, 80% { transform: translateY(0); opacity: 1; }
+  88%, 100% { transform: translateY(24px); opacity: 0; }
 }
 
 /* ─── Always-visible scrollbar (must be outside @layer to override browser defaults) ─── */

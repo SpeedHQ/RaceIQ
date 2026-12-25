@@ -11,6 +11,9 @@ import type { OpponentLapCatalog, OpponentSemanticLapTelemetry } from "@raceiq/l
 import { startOpponentColdLoadServer, type OpponentColdLoadServer } from "../../../support/opponent-cold-load-server";
 import { removeProcessDirectory } from "@raceiq/backend/test-support/process";
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { useSessionsListView } from "@raceiq/e2e-support/support/session-fixtures";
+
+test.beforeEach(({ context }) => useSessionsListView(context));
 
 interface ImportedLap { lapId: number; sessionId: number }
 interface ImportedCapture { laps?: ImportedLap[] }
@@ -450,9 +453,7 @@ async function exerciseRealOpponentSessions(page: Page, request: APIRequestConte
   await expect(page.locator("[data-spectate-playback]")).toBeVisible();
   await expect(page.locator("[data-testid='opponent-lap-replay']")).toHaveCount(0);
   await page.goto("/lmu/sessions", { waitUntil: "domcontentloaded" });
-  const sessionRow = page.viewportSize()!.width < 600
-    ? page.getByRole("button").filter({ hasText: "Bahrain Outer Circuit" }).first()
-    : page.getByRole("row").filter({ hasText: "Bahrain Outer Circuit" }).first();
+  const sessionRow = page.locator("[data-session-row]").filter({ hasText: "Bahrain Outer Circuit" }).first();
   await expect(sessionRow).toBeVisible();
   const automaticCatalog = page.waitForResponse((response) => /\/api\/laps\/\d+\/opponent-laps$/.test(new URL(response.url()).pathname) && response.ok());
   await sessionRow.click();
@@ -462,18 +463,19 @@ async function exerciseRealOpponentSessions(page: Page, request: APIRequestConte
   const referenceLapId = ((await (await automaticCatalog).json()) as OpponentLapCatalog).playerLapId;
   const opponent = page.locator('[data-testid="opponent-session"]:visible').filter({ hasText: session!.driverName! }).first();
   await expect(opponent).toHaveAttribute("data-opponent-session-id", session!.opponentSessionId);
-  const expandOpponent = opponent.getByRole("button", { name: session!.driverName!, exact: true });
+  const expandOpponent = opponent.locator("[aria-controls]");
   await expect(expandOpponent).toHaveAttribute("aria-expanded", "false");
   await expect(opponent.getByTestId("opponent-lap")).toHaveCount(0);
   const fastest = catalog.laps
-    .filter((item) => session!.lapIds.includes(item.opponentLapId) && item.lapTime.state === "ok" && item.lapTime.value !== null && Number.isFinite(item.lapTime.value) && item.lapTime.value > 0)
+    .filter((item) => session!.lapIds.includes(item.opponentLapId) && item.validity !== "invalid" && item.lapTime.state === "ok" && item.lapTime.value !== null && Number.isFinite(item.lapTime.value) && item.lapTime.value > 0)
     .sort((a, b) => a.lapTime.value! - b.lapTime.value!)[0];
   const formatTime = (seconds: number) => `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(3).padStart(6, "0")}`;
-  const cells = opponent.getByRole("row").first().getByRole("cell");
-  await expect(cells.nth(1)).toContainText(fastest ? formatTime(fastest.lapTime.value!) : "—");
+  const formatSector = (seconds: number) => seconds < 60 ? seconds.toFixed(3) : formatTime(seconds);
+  const standing = opponent.getByRole("row").first();
+  await expect(standing.locator("[data-opponent-time]")).toHaveText(fastest ? formatTime(fastest.lapTime.value!) : "–");
   for (const sector of [1, 2, 3]) {
     const duration = fastest?.sectors.find((item) => item.semanticId === `timing.sector.last-lap.s${sector}`)?.duration;
-    await expect(cells.nth(sector + 1)).toHaveText(duration?.state === "ok" && duration.value !== null && duration.value > 0 ? formatTime(duration.value) : "—");
+    await expect(standing.locator(`[data-opponent-sector="${sector}"]`)).toHaveText(duration?.state === "ok" && duration.value !== null && duration.value > 0 ? formatSector(duration.value) : "–");
   }
   await expandOpponent.click();
   await expect(expandOpponent).toHaveAttribute("aria-expanded", "true");
@@ -485,14 +487,7 @@ async function exerciseRealOpponentSessions(page: Page, request: APIRequestConte
   await expect(expandOpponent).toHaveAttribute("aria-expanded", "true");
   const opponentLap = opponent.locator(`[data-testid="opponent-lap"][data-opponent-lap-id="${candidate!.opponentLapId}"]`);
   await expect(opponentLap).toBeVisible();
-  const lapDetails = opponentLap.locator("details");
-  await expect(lapDetails.locator("p")).toBeHidden();
-  await lapDetails.locator("summary").focus();
-  await page.keyboard.press("Enter");
-  await expect(lapDetails.locator("p")).toBeVisible();
-  await expect(lapDetails.locator("p")).toContainText("Partial lap coverage");
-  await page.keyboard.press("Enter");
-  await expect(lapDetails.locator("p")).toBeHidden();
+  await expect(opponentLap).toContainText("Partial lap coverage");
   await page.screenshot({ path: test.info().outputPath("recorded-opponent-sessions.png"), fullPage: true });
   const replayRequests: string[] = [];
   page.on("request", (requestEvent) => replayRequests.push(requestEvent.url()));
@@ -681,18 +676,16 @@ test("OS-E4 renders native 200 ms opponent cadence and preserves real source gap
     }
     await page.goto("/lmu/sessions", { waitUntil: "domcontentloaded" });
     const track = "RaceIQ Opponent Fixture";
-    const sessionSearch = page.getByRole("searchbox", { name: "Search track, car, notes…" });
+    const sessionSearch = page.getByRole("searchbox", { name: "Search track, car or note" });
     await sessionSearch.fill(identity.slice(0, 20));
-    const sessionRow = page.viewportSize()!.width < 600
-      ? page.getByRole("button").filter({ hasText: track }).first()
-      : page.getByRole("row").filter({ hasText: track }).first();
+    const sessionRow = page.locator("[data-session-row]").filter({ hasText: track }).first();
     await expect(sessionRow).toBeVisible();
     const automaticCatalog = page.waitForResponse((response) => /\/api\/laps\/\d+\/opponent-laps$/.test(new URL(response.url()).pathname) && response.ok());
     await sessionRow.click();
     const referenceLapId = ((await (await automaticCatalog).json()) as OpponentLapCatalog).playerLapId;
     await expect(page.getByTestId("opponent-player-lap")).toHaveCount(0);
     const opponent = page.locator('[data-testid="opponent-session"]:visible').filter({ hasText: "Controlled opponent" });
-    await opponent.getByRole("button", { name: "Controlled opponent", exact: true }).click();
+    await opponent.locator("[aria-controls]").click();
     const opponentLap = opponent.locator(`[data-testid="opponent-lap"][data-opponent-lap-id="${candidate!.opponentLapId}"]`);
     await expect(opponentLap).toBeVisible();
     const replayRequests: string[] = [];
@@ -1062,10 +1055,8 @@ test("Opponent replay picker applies alternate lap and Sessions restores session
     expect(alternateLap, "controlled fixture provides another complete opponent lap with unknown native validity").toBeDefined();
     expect(alternateLap!.lapTime).toMatchObject({ state: "ok", value: 18 });
     await page.goto("/lmu/sessions", { waitUntil: "domcontentloaded" });
-    await page.getByRole("searchbox", { name: "Search track, car, notes…" }).fill(identity.slice(0, 20));
-    const sessionRow = page.viewportSize()!.width < 600
-      ? page.getByRole("button").filter({ hasText: "RaceIQ Opponent Fixture" }).first()
-      : page.getByRole("row").filter({ hasText: "RaceIQ Opponent Fixture" }).first();
+    await page.getByRole("searchbox", { name: "Search track, car or note" }).fill(identity.slice(0, 20));
+    const sessionRow = page.locator("[data-session-row]").filter({ hasText: "RaceIQ Opponent Fixture" }).first();
     await sessionRow.click();
     const section = page.locator('[data-testid="opponent-sessions"]:visible');
     const opponent = section.getByTestId("opponent-session").filter({ hasText: opponentSession!.driverName! });
@@ -1073,7 +1064,7 @@ test("Opponent replay picker applies alternate lap and Sessions restores session
     const scroller = section.locator(":scope > [data-slot=table-container]");
     await scroller.evaluate((element) => { element.scrollTop = element.scrollHeight; });
     await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-    const expand = opponent.getByRole("button", { name: opponentSession!.driverName!, exact: true });
+    const expand = opponent.locator("[aria-controls]");
     await expand.click();
     const opponentLap = opponent.locator(`[data-testid="opponent-lap"][data-opponent-lap-id="${selectedLap!.opponentLapId}"]`);
     await expect(opponentLap).toBeVisible();
@@ -1112,7 +1103,7 @@ test("Opponent replay picker applies alternate lap and Sessions restores session
     await expect.poll(() => new URL(page.url()).pathname).toBe("/lmu/sessions");
     const restoredSection = page.locator('[data-testid="opponent-sessions"]:visible');
     await expect(restoredSection.getByTestId("opponent-session").filter({ hasText: opponentSession!.driverName! })
-      .getByRole("button", { name: opponentSession!.driverName!, exact: true })).toHaveAttribute("aria-expanded", "true");
+      .locator("[aria-controls]")).toHaveAttribute("aria-expanded", "true");
     await expect.poll(() => restoredSection.locator(":scope > [data-slot=table-container]").evaluate((element) => element.scrollTop)).toBe(scrollTop);
   } finally {
     if (fixture) await removeFixture(request, fixture.sessionId);
@@ -1129,9 +1120,7 @@ test.describe("LMU real grid recording", () => {
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/lmu/sessions", { waitUntil: "domcontentloaded" });
-      const sessionRow = width < 600
-        ? page.getByRole("button").filter({ hasText: "Bahrain Outer Circuit" }).first()
-        : page.getByRole("row").filter({ hasText: "Bahrain Outer Circuit" }).first();
+      const sessionRow = page.locator("[data-session-row]").filter({ hasText: "Bahrain Outer Circuit" }).first();
       await sessionRow.click();
       const section = page.locator('[data-testid="opponent-sessions"]:visible');
       await expect(section.getByTestId("opponent-session")).toHaveCount(15);
@@ -1143,20 +1132,12 @@ test.describe("LMU real grid recording", () => {
         height: element.clientHeight,
         contentHeight: element.scrollHeight,
         sectionWidth: element.parentElement!.clientWidth,
-        radius: getComputedStyle(element).borderRadius,
-        border: getComputedStyle(element).borderTopWidth,
       }));
       expect(metrics.width).toBeLessThanOrEqual(metrics.sectionWidth);
       expect(metrics.width).toBeLessThan(width);
       expect(metrics.contentHeight).toBeGreaterThan(metrics.height);
-      expect(metrics.radius).toBe("0px");
-      expect(metrics.border).toBe("0px");
-      if (width < 600) {
-        expect(metrics.contentWidth).toBeGreaterThan(metrics.width);
-        await scroller.evaluate((element) => { element.scrollLeft = element.scrollWidth; });
-        await expect.poll(() => scroller.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
-      }
-      await scroller.evaluate((element) => { element.scrollTop = element.scrollHeight; element.scrollLeft = 0; });
+      expect(metrics.contentWidth).toBeLessThanOrEqual(metrics.width);
+      await scroller.evaluate((element) => { element.scrollTop = element.scrollHeight; });
       await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
       const lastOpponent = section.getByTestId("opponent-session").last();
       await lastOpponent.getByRole("button").click();
@@ -1178,15 +1159,14 @@ test.describe("LMU real grid recording", () => {
       expect(session.lapIds).toEqual(catalog.laps.filter((lap) => lap.vehicleId === session.vehicleId && lap.incarnation === session.incarnation).map((lap) => lap.opponentLapId));
     }
     await page.goto("/lmu/sessions", { waitUntil: "domcontentloaded" });
-    await page.getByRole("row").filter({ hasText: "Bahrain Outer Circuit" }).first().click();
+    await page.locator("[data-session-row]").filter({ hasText: "Bahrain Outer Circuit" }).first().click();
     await expect(page.getByTestId("opponent-player-lap")).toHaveCount(0);
     await expect(page.locator('[data-testid="opponent-session"]:visible')).toHaveCount(15);
-    await expect(page.locator('[data-testid="opponent-session"]:visible').filter({ hasText: "cleverson santos" })).toContainText("#17/0");
+    await expect(page.locator('[data-testid="opponent-session"]:visible').filter({ hasText: "cleverson santos" })).toHaveCount(1);
     await expect(page.locator('[data-testid="opponent-session"]:visible').filter({ hasText: "A Cooper#3593" })).toHaveCount(0);
     const gridOpponent = page.getByTestId("opponent-session").filter({ hasText: "cleverson santos" }).filter({ visible: true });
-    const gridCells = gridOpponent.getByRole("row").first().getByRole("cell");
-    for (const column of [1, 2, 3, 4]) await expect(gridCells.nth(column)).toHaveText("—");
-    await expect(gridOpponent.getByRole("button", { name: "cleverson santos", exact: true })).toHaveAttribute("aria-expanded", "false");
+    await expect(gridOpponent.locator("[data-opponent-time]")).toHaveCount(0);
+    await expect(gridOpponent.getByRole("button", { name: "1 lap cleverson santos", exact: true })).toHaveAttribute("aria-expanded", "false");
     await page.screenshot({ path: test.info().outputPath("recorded-opponent-grid.png"), fullPage: true });
     const comparable = catalog.laps.filter((entry) => entry.mode === "telemetry");
     expect(comparable.length, "native grid retains comparable scoring geometry despite missing completed-lap timing").toBeGreaterThan(0);

@@ -28,7 +28,7 @@ export const GAP_EVENT_KEYS = [
 ] as const;
 export type GapEventKey = (typeof GAP_EVENT_KEYS)[number];
 
-export const FLAG_KEYS = ["black", "blue", "green", "yellow", "red", "white", "checkered", "penalty", "black_white", "red_yellow_stripes", "mechanical", "none"] as const;
+export const FLAG_KEYS = ["black", "blue", "green", "yellow", "red", "white", "checkered", "penalty", "black_white", "red_yellow_stripes", "mechanical", "slow_down", "debris", "none"] as const;
 export type FlagKey = (typeof FLAG_KEYS)[number];
 
 export const DAMAGE_PARTS = [
@@ -119,6 +119,8 @@ export interface CalloutLocale {
   paceUpdate(faster: boolean, delta: string): Variants;
   multiclassBehind: Variants;
   multiclassFasterBehind: Variants;
+  incidentLimit(remaining: string, one: boolean): Variants;
+  paceLineup: { single(row: string): Variants; left(row: string): Variants; right(row: string): Variants };
   gapRisk: Readonly<Record<RiskyLevel, string>>;
   riskyDriver: { named(name: string, ahead: boolean, level: RiskyLevel): Variants; numbered(number: string, ahead: boolean, level: RiskyLevel): Variants };
   hazards: {

@@ -35,7 +35,7 @@ const unitLabel = (label: string, unit: string | null | undefined) => unit ? `${
 
 interface PlotAxes { x: string; y: string; mapX: (value: number) => number; symmetric: boolean }
 function plotAxes(plot: SegmentPlot, m: ReplayMessages, speed: (value: number) => number, speedLabel: string): PlotAxes {
-  const lateral = m.cars_lateral_g(), longitudinal = m.iracing_live_longitudinal_g();
+  const lateral = m.iracing_live_lateral_g(), longitudinal = m.iracing_live_longitudinal_g();
   const identity = (value: number) => value;
   switch (plot) {
     case "gg": return { x: lateral, y: longitudinal, mapX: identity, symmetric: true };

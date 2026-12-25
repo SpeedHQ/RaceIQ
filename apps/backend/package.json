@@ -76,6 +76,8 @@
     "@raceiq/overlays": "workspace:*",
     "@raceiq/live-engineer": "workspace:*",
     "@raceiq/live-engineer-core": "workspace:*",
+    "@raceiq/voice-chat": "workspace:*",
+    "@raceiq/worker-pool": "workspace:*",
     "@raceiq/event-pipeline": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/session-analyse": "workspace:*",

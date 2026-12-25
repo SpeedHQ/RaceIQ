@@ -3,10 +3,18 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./ci/ci-result": "./ci/ci-result.ts",
     "./ci/e2e-project-inventory": "./ci/e2e-project-inventory.ts",
+    "./ci/e2e-receipt": "./ci/e2e-receipt.ts",
+    "./ci/e2e-runner-plan": "./ci/e2e-runner-plan.ts",
+    "./ci/run-feature-e2e": "./ci/run-feature-e2e.ts",
+    "./ci/update-e2e-timings": "./ci/update-e2e-timings.ts",
+    "./ci/update-integration-timings": "./ci/update-integration-timings.ts",
     "./dev/dashboard-listeners": "./dev/dashboard-listeners.ts",
+    "./dev/paraglide-paths": "./dev/paraglide-paths.ts",
     "./test/e2e-receipts": "./test/e2e-receipts.ts",
     "./test/fixtures/nested-turbo": "./test/fixtures/nested-turbo.ts",
+    "./test/list-test-files": "./test/list-test-files.ts",
     "./test/turbo-inputs": "./test/turbo-inputs.ts",
     "./test-support/dump": "./dev/dump.ts"
   },

@@ -1,4 +1,5 @@
 # Slowest files first: integration shards pull from this list in order.
+apps/backend/test/db/session-event-identity.test.ts
 apps/backend/test/runtime/ac-evo-free-roam-visit.test.ts
 apps/backend/test/session-capture/f1-rewind-live.test.ts
 apps/backend/test/session-capture/bundle-consumers.test.ts
@@ -22,6 +23,7 @@ apps/backend/test/db/migrations/migration-regression.test.ts
 apps/backend/test/db/telemetry-version-identity.test.ts
 apps/backend/test/driver-profile/e2e-migrated-shell-profile-runs.test.ts
 apps/backend/test/driver-profile/load-insights.test.ts
+apps/backend/test/driver-profile/lap-worker-pool.test.ts
 apps/backend/test/driver-profile/runner.test.ts
 apps/backend/test/driver-profile/runs.test.ts
 apps/backend/test/experiments/arms/lap-link.test.ts
@@ -32,6 +34,7 @@ apps/backend/test/experiments/drills/record.test.ts
 apps/backend/test/experiments/drills/setup-lineage.test.ts
 apps/backend/test/experiments/drills/undo.test.ts
 apps/backend/test/experiments/chat-branch-context.test.ts
+apps/backend/test/experiments/chat-run-cancel.test.ts
 apps/backend/test/experiments/chat-branch-evidence.test.ts
 apps/backend/test/experiments/drills/atomic-chat-mutations.test.ts
 apps/backend/test/experiments/drills/versions.test.ts
@@ -45,6 +48,7 @@ apps/backend/test/routes/import-ownership.test.ts
 apps/backend/test/routes/lap-analysis-integration.test.ts
 apps/backend/test/routes/lap-analysis-route.test.ts
 apps/backend/test/routes/laps-issues-route.test.ts
+apps/backend/test/routes/logbook-routes.test.ts
 apps/backend/test/routes/layout-migration-lifecycle.test.ts
 apps/backend/test/routes/layout-migration.test.ts
 apps/backend/test/routes/recording-directory.test.ts
@@ -56,6 +60,19 @@ apps/backend/test/runtime/dashboard-auth.test.ts
 apps/backend/test/runtime/dump-only.test.ts
 apps/backend/test/runtime/ac-evo-time-attack.test.ts
 apps/backend/test/runtime/ac-evo-free-roam.test.ts
+apps/backend/test/radio-worker/radio-stream.test.ts
+apps/backend/test/radio-worker/radio-access.test.ts
+apps/backend/test/radio-worker/radio-channel.test.ts
+apps/backend/test/radio-worker/radio-live-worker.test.ts
+apps/backend/test/radio-worker/slow-client.test.ts
+apps/backend/test/radio-worker/radio-speech.test.ts
+apps/backend/test/runtime/live-worker-socket.test.ts
+apps/backend/test/runtime/live-worker-acc.test.ts
+apps/backend/test/runtime/live-worker-ams2.test.ts
+apps/backend/test/runtime/live-worker-iracing.test.ts
+apps/backend/test/runtime/live-worker-lmu.test.ts
+apps/backend/test/runtime/live-worker-udp.test.ts
+apps/backend/test/runtime/live-worker.test.ts
 apps/backend/test/runtime/iracing-supervisor-capture.test.ts
 apps/backend/test/runtime/release-feature-flags.test.ts
 apps/backend/test/runtime/stale-session-jobs.test.ts
@@ -141,8 +158,13 @@ apps/backend/test/live-strategy/segment-identity-backfill.test.ts
 apps/backend/test/routes/e2e-migrated-compare-api.test.ts
 apps/backend/test/routes/e2e-migrated-dev-routes.test.ts
 apps/backend/test/live-engineer/callout-baselines.test.ts
+apps/backend/test/live-engineer/iracing-parity.test.ts
 apps/backend/test/live-engineer/moments.test.ts
 apps/backend/test/live-engineer/multi-game-callouts-replay.test.ts
 apps/backend/test/live-engineer/race-events-independence.test.ts
 apps/backend/test/driver-profile/overview-route.test.ts
 apps/backend/test/driver-profile/backfill.test.ts
+apps/backend/test/worker-pool/pool-lifecycle.test.ts
+apps/backend/test/worker-pool/corner-coaching-job.test.ts
+apps/backend/test/worker-pool/lap-analysis-jobs.test.ts
+apps/backend/test/worker-pool/recording-under-load.test.ts

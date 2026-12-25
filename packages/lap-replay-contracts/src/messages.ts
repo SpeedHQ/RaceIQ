@@ -361,7 +361,7 @@ export interface ReplayMessages {
   spectate_balance_hint_neutral: () => string;
   spectate_balance_hint_oversteer: () => string;
   spectate_widget_time_share: () => string;
-  cars_lateral_g: () => string;
+  iracing_live_lateral_g: () => string;
   iracing_live_longitudinal_g: () => string;
   analyse_chart_steering: () => string;
   chart_slip_angle: () => string;
