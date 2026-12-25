@@ -65,6 +65,6 @@ The panel on the right shows both laps' telemetry around the current moment.
 
 ## Show the real track (AC EVO and F1 25)
 
-On the PC where both RaceIQ and the game are installed, turn on **AC EVO track scene** or **F1 25 track scene** to draw the game's own circuit and scenery around the cars. RaceIQ reads the game files directly and doesn't change them.
+On the PC where both RaceIQ and the game are installed, turn on **AC EVO track scene** or **F1 25 track scene** to draw the game's own circuit and scenery around the cars under a daytime sky. RaceIQ reads the game files directly and doesn't change them.
 
 The installed scene only works on that PC. If the game is in a non-standard folder, set `AC_EVO_KSPKG` (the path to `content.kspkg`) or `F1_25_DIR` (the game folder) before starting RaceIQ.

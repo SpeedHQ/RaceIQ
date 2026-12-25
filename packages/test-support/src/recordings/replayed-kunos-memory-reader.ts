@@ -40,16 +40,15 @@ export class ReplayedKunosMemoryReader implements IRealtimeKunosMemoryReader {
     }
 
     const source = this.frames[this.frameIndex];
-    if (source) {
-      this.latest = {
-        physics: Buffer.from(source.physics),
-        graphics: Buffer.from(source.graphics),
-        staticData: Buffer.from(source.staticData),
-      };
-      this.frameIndex++;
-      if (this.frameIndex === this.frames.length) this.resolveExhausted();
-    }
-
-    return this.latest ?? { physics: null, graphics: null, staticData: null };
+    // Repeating the last page would record one more frame for every poll before the reader stops.
+    if (!source) return { physics: null, graphics: null, staticData: null };
+    this.latest = {
+      physics: Buffer.from(source.physics),
+      graphics: Buffer.from(source.graphics),
+      staticData: Buffer.from(source.staticData),
+    };
+    this.frameIndex++;
+    if (this.frameIndex === this.frames.length) this.resolveExhausted();
+    return this.latest;
   }
 }
