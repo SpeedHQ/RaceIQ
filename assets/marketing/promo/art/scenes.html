@@ -155,6 +155,7 @@ html,body{margin:0;background:#050607}
 <div id="stage">
 <section id="art-ring"><svg viewBox="0 0 1920 1080"></svg></section>
 <section id="art-waves"><svg viewBox="0 0 1920 1080"></svg></section>
+<section id="art-engineer"><svg viewBox="0 0 1920 1080" width="1920" height="1080"></svg></section>
 <section id="art-flow"><svg viewBox="0 0 1920 1080"></svg></section>
 <section id="art-trend"><svg viewBox="0 0 1920 1080"></svg></section>
 <section id="art-gap"><svg viewBox="0 0 1920 1080"></svg></section>
@@ -284,6 +285,18 @@ function buildWaves(tl,t0){
   },svg);
 }
 
+function buildEngineer(tl,t0){
+  // Bars follow the recorded loudness of the caution line, sixty values a second.
+  const {el,set,p,mix}=ART,D=4.08,SAY=.61,M=61,svg=document.querySelector("#art-engineer svg"),V=ART_DATA.voice;
+  const loud=s=>{const f=s*60;if(f<=0||f>=V.length-1)return 0;const i=Math.floor(f);return mix(V[i],V[i+1],f-i)};
+  const label=el("text",{x:960,y:745,"text-anchor":"middle",class:"who"},svg,"Race engineer"),say=el("text",{x:960,y:985,"text-anchor":"middle",class:"say"},svg,"“Caution right side, four hundred metres.”");
+  const bars=Array.from({length:M},()=>el("rect",{class:"bar",width:9},svg));
+  ART.drive(tl,t0,D,t=>{
+    const on=p(t,.05,.35,"power2.out");
+    set(label,{opacity:on});set(say,{opacity:p(t,SAY-.1,SAY+.2)});
+    bars.forEach((b,i)=>{const c=Math.abs(i-(M-1)/2),shape=.25+.75*Math.pow(Math.cos(c/((M-1)/2)*1.4),1.1),grain=.55+.45*Math.abs(Math.sin(i*2.3+t*9)*.6+Math.sin(i*1.1-t*6)*.4),h=7+190*loud(t-SAY-c*.005)*shape*grain;set(b,{x:960+(i-(M-1)/2)*16-4.5,y:865-h/2,height:h,rx:4.5,opacity:on})});
+  },svg);
+}
 function buildFlow(tl,t0){
   const {el,set,p,mix,hit,noise}=ART,D=4.08,SAY=1.45,svg=document.querySelector("#art-flow svg");
   const all=el("g",{},svg),cy=664;
@@ -364,13 +377,13 @@ function buildTrend(tl,t0){
 
 function buildGap(tl,t0){
   // Positions were projected by the replay's own camera, one entry per clip frame; numbers come from the app's compare dash.
-  const {el,set,p,line}=ART,D=2.55,SKIP=4,svg=document.querySelector("#art-gap svg"),clip=typeof GAP_DATA==="undefined"?null:GAP_DATA;if(!clip)return;
+  const {el,set,p,line}=ART,D=10.2,SKIP=4,svg=document.querySelector("#art-gap svg"),clip=typeof GAP_DATA==="undefined"?null:GAP_DATA;if(!clip)return;
   const read=clip.map(c=>{const n=(r,k=1)=>Number(c.dash.match(r)?.[k]??0),v=/km\/hA (\d+)B (\d+)/,q=/ThrottleA(\d+)%B(\d+)%/;return {delta:Math.abs(n(/A − B([+-][\d.]+)/)),speed:[n(v),n(v,2)],gas:[n(q),n(q,2)]}});
   const glow=el("path",{class:"tape-glow"},svg),tape=el("path",{class:"tape"},svg),ticks=el("path",{class:"tick"},svg),gates=["fast","slow"].map(c=>el("path",{class:"gate "+c},svg));
   const metres=el("text",{class:"metres"},svg),secs=el("text",{class:"secs"},svg);
   const tags=["fast","slow"].map(c=>{const g=el("g",{class:"tag "+c},svg);return {g,stem:el("path",{class:"stem"},g),box:el("rect",{class:"box",width:300,height:112,rx:12},g),num:el("text",{class:"num"},g),unit:el("text",{class:"unit"},g),rail:el("rect",{class:"rail",width:260,height:10,rx:5},g),bar:el("rect",{class:"bar",height:10,rx:5},g)}});
   const draw=t=>{
-    const at=Math.max(0,Math.min(clip.length-1,t*30+SKIP)),i=Math.floor(at),f=at-i,n=Math.min(i+1,clip.length-1),a=clip[i],b=clip[n],on=p(t,.12,.4);
+    const at=Math.max(0,Math.min(clip.length-1,t*30+SKIP)),i=Math.floor(at),f=at-i,n=Math.min(i+1,clip.length-1),a=clip[i],b=clip[n],on=p(t,5.1,5.6),seen=p(t,.12,.4);
     const px=(m,o)=>m.map((v,j)=>(v+((o??m)[j]-v)*f)*(j%2?1080:1920)),mix=(x,y)=>x+(y-x)*f;
     const mid=a.tape.map((m,k)=>px(m,k===a.tape.length-1?b.tape.at(-1):b.tape[k])),bar=m=>`M${m[0].toFixed(1)} ${m[1].toFixed(1)}L${m[2].toFixed(1)} ${m[3].toFixed(1)}`;
     [glow,tape].forEach(e=>set(e,{d:line(mid),opacity:e===glow?.22*on:on}));set(ticks,{d:a.ticks.map((m,k)=>bar(px(m,b.ticks[k]))).join(""),opacity:on});
@@ -378,7 +391,7 @@ function buildGap(tl,t0){
     const heads=a.tags.map((m,k)=>px(m,b.tags[k])),apart=Math.max(0,330-(heads[0][0]-heads[1][0]))/2;
     tags.forEach((q,k)=>{
       const [x,y]=heads[k],cx=Math.max(210,Math.min(1710,x+(k?-apart:apart))),top=Math.max(40,y-190),r=read[i],w=read[n],gas=mix(r.gas[k],w.gas[k]);
-      set(q.g,{opacity:on});set(q.stem,{d:`M${cx.toFixed(1)} ${(top+112).toFixed(1)}L${x.toFixed(1)} ${y.toFixed(1)}`});set(q.box,{x:cx-150,y:top});
+      set(q.g,{opacity:seen});set(q.stem,{d:`M${cx.toFixed(1)} ${(top+112).toFixed(1)}L${x.toFixed(1)} ${y.toFixed(1)}`});set(q.box,{x:cx-150,y:top});
       set(q.num,{x:cx-130,y:top+72});q.num.textContent=Math.round(mix(r.speed[k],w.speed[k]));set(q.unit,{x:cx+130,y:top+70});q.unit.textContent="km/h";
       set(q.rail,{x:cx-130,y:top+88});set(q.bar,{x:cx-130,y:top+88,width:Math.max(0,gas*2.6)});
     });
@@ -509,7 +522,7 @@ function buildOpen(tl,t0){
   const tips=[["mine-tip"],["tip"]].map(([k])=>el("circle",{class:k},world)),bridge=el("path",{class:"bridge"},world);
   const corners=[[117,-118],[401,230],[-281,-185],[-37,320]].map(([x,y],i)=>{const n=near(c,x,y);return{n,a:WHERE+i*B/4,q:c[n],arc:el("path",{class:"glow"},world),ping:el("circle",{class:"ping"},world)}});
   const word=(id,text,x,y,size,anchor="start",cls="")=>{el("rect",{x:0,y:y-size*.86,width:1920,height:size*1.06},el("clipPath",{id:`open-${id}`},defs));return el("text",{x,y,class:cls,"text-anchor":anchor,style:`font-size:${size}px`},el("g",{"clip-path":`url(#open-${id})`},svg),text)};
-  const felt=word("felt","Felt fast.",110,960,300),lost=word("lost","+0.0s",110,960,380,"start","num"),where=word("where","Where?",960,660,400,"middle");
+  const felt=word("felt","Felt fast.",110,960,300),lost=word("lost","0.0s slower",110,960,250,"start","num"),where=word("where","Where?",960,660,400,"middle");
   const move=(e,t,a,b,h)=>{const y=(1-p(t,a,a+.22,"power3.out"))*h-p(t,b-.14,b,"power2.in")*h;set(e,{transform:`translate(0 ${y.toFixed(2)})`,visibility:t>=a&&t<b?"visible":"hidden"})};
 
   ART.drive(tl,t0,D,t=>{
@@ -523,7 +536,7 @@ function buildOpen(tl,t0){
     const a=at(me),b=at(me+gap);[[tips[0],a,1],[tips[1],b,gap>.5]].forEach(([e,q,on])=>set(e,{cx:q[0],cy:q[1],r:2.5,opacity:on?fade:0}));
     set(bridge,{d:line(span(me,me+Math.max(gap,.1))),"stroke-width":3.4,opacity:gap>4?fade:0});
     corners.forEach(j=>{const v=t-j.a+1e-4,on=v<0?0:.35+.65*Math.pow(1-ART.clamp(v/.5),1.4),w=p(v,0,.3,"power2.out");set(j.arc,{d:line(span(j.n-mix(30,120,w),j.n+mix(30,120,w),3)),"stroke-width":15/z,opacity:on});set(j.ping,{cx:j.q[0],cy:j.q[1],r:mix(10,95,p(v,0,.5,"power2.out"))/z*1.12,"stroke-width":5/z,opacity:v<0?0:1-p(v,0,.5)})});
-    move(felt,t,.02,SPLIT,320);move(lost,t,SPLIT,WHERE,400);move(where,t,WHERE,D+1,420);lost.textContent="+0."+Math.round(4*p(t,SPLIT,WHERE-B,"power1.inOut"))+"s";
+    move(felt,t,.02,SPLIT,320);move(lost,t,SPLIT,WHERE,400);move(where,t,WHERE,D+1,420);lost.textContent="0."+Math.round(4*p(t,SPLIT,WHERE-B,"power1.inOut"))+"s slower";
     set(where,{opacity:1-rush});
   },svg);
 }
