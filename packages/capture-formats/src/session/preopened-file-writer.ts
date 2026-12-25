@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { Cause, Data, Effect, Exit } from "effect";
+import { syncCreatedDirectories } from "./durable-directory";
 import { WorkerSessionRecorder } from "./worker-recorder";
 
 const UNBOUNDED_BYTES = 2 ** 40;
@@ -19,6 +21,11 @@ class RetiringLimitReached extends Data.TaggedError("RetiringLimitReached")<{ re
 }
 
 class RecorderOperationFailed extends Data.TaggedError("RecorderOperationFailed")<{ readonly cause: unknown }> {}
+
+async function createDurableDirectory(directory: string): Promise<void> {
+  const firstCreated = mkdirSync(directory, { recursive: true });
+  if (firstCreated !== undefined) await syncCreatedDirectories(directory, firstCreated);
+}
 
 const originalError = (error: unknown): unknown => error instanceof RecorderOperationFailed ? error.cause : error;
 
@@ -89,6 +96,9 @@ export class PreopenedFileWriter {
     this.onWritten = options.onWritten;
     this.onDurable = options.onDurable;
     if (![this.maxQueued, this.maxRetiring, this.maxBatch].every(Number.isSafeInteger) || this.maxQueued < 1 || this.maxRetiring < 1 || this.maxBatch < 1 || !Number.isFinite(this.delay) || this.delay < 0) throw new RangeError("Invalid writer limits");
+    // Created before the writer threads start: whichever thread created it would sync it only when its own file closes.
+    const directoryDurable = createDurableDirectory(directory);
+    void directoryDurable.catch(() => {});
     this.activeState = this.makeState();
     this.standby = this.makeState();
     const bothOpen = Effect.all([attempt(() => this.activeState.openPromise), attempt(() => this.standby!.openPromise)], { concurrency: "unbounded" });
@@ -97,7 +107,7 @@ export class PreopenedFileWriter {
       Effect.tapError(error => Effect.sync(() => this.fail(originalError(error)))),
     ));
     void this.standbyPromise.catch(() => {});
-    this.ready = runEdge(bothOpen.pipe(
+    this.ready = runEdge(Effect.all([bothOpen, attempt(() => directoryDurable)], { concurrency: "unbounded" }).pipe(
       Effect.asVoid,
       Effect.catch(error => Effect.gen({ self: this }, function* () {
         this.fail(originalError(error));

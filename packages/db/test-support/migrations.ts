@@ -9,7 +9,9 @@ import { pendingMigrations } from "../migration-plan";
 /** These databases are deleted after the test, so waiting for the disk or keeping a journal file adds only time. Each new connection needs this again. */
 async function skipDurability(client: Client): Promise<void> {
   await client.execute("PRAGMA synchronous = OFF");
-  await client.execute("PRAGMA journal_mode = MEMORY");
+  // A database in WAL mode may be open elsewhere, and leaving WAL needs an exclusive lock.
+  const { rows } = await client.execute("PRAGMA journal_mode");
+  if (rows[0]?.journal_mode === "delete") await client.execute("PRAGMA journal_mode = MEMORY");
 }
 
 export async function bootstrap(client: Client): Promise<void> {

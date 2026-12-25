@@ -2,9 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { getAllGames } from "@raceiq/shared/games/registry";
 import { getTireCompoundOptions, getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
-import { compoundLabel } from "@raceiq/race-strategy/ui";
-import { Button, Input, Label, useSaveSettings, useSettings } from "../bindings";
-import { useSettingsHost } from "../host";
+import { compoundLabel } from "@raceiq/client-platform/format/compound-label";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { Input } from "@raceiq/client-ui/input";
+import { Label } from "@raceiq/client-ui/label";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import type { TireThresholdOverrides, TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 
 type Draft = { cliffPct: string; deadPct: string };
@@ -28,7 +31,6 @@ function withoutOverride(overrides: TireThresholdOverrides, gameId: GameId, comp
 }
 
 function CompoundPicker({ gameId, compound, compoundOptions, locked, onCompound }: { gameId: GameId; compound: string; compoundOptions: string[]; locked: boolean; onCompound(compound: string): void }) {
-  const { m } = useSettingsHost();
   const [customCompound, setCustomCompound] = useState("");
   function addCustomCompound() {
     const value = customCompound.trim().toLowerCase();
@@ -49,7 +51,6 @@ function CompoundPicker({ gameId, compound, compoundOptions, locked, onCompound 
 }
 
 function ThresholdInputs({ gameId, draft, locked, onChange }: { gameId: GameId; draft: Draft | null; locked: boolean; onChange(patch: Partial<Draft>): void }) {
-  const { m } = useSettingsHost();
   return <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
     <div>
       <Label htmlFor={`tire-cliff-${gameId}`} className="text-app-text-secondary">{m.threshold_cliff_label()}</Label>
@@ -88,7 +89,6 @@ function useThresholdPersistence() {
 }
 
 function ThresholdMessages({ invalid, error, saved }: { invalid: boolean; error: boolean; saved: boolean }) {
-  const { m } = useSettingsHost();
   return <>
     {invalid && <p role="alert" className="text-xs text-status-danger">{m.threshold_validation_error()}</p>}
     {error && <p role="alert" className="text-xs text-status-danger">{m.threshold_save_failed()}</p>}
@@ -97,7 +97,6 @@ function ThresholdMessages({ invalid, error, saved }: { invalid: boolean; error:
 }
 
 function GamePicker({ gameId, locked, onGame }: { gameId: GameId; locked: boolean; onGame(gameId: GameId): void }) {
-  const { m } = useSettingsHost();
   const games = getAllGames();
   return <div>
     <Label htmlFor="tire-threshold-game" className="text-app-text-secondary">{m.threshold_game_label()}</Label>
@@ -108,7 +107,6 @@ function GamePicker({ gameId, locked, onGame }: { gameId: GameId; locked: boolea
 }
 
 export function TireThresholdControls() {
-  const { m } = useSettingsHost();
   const [gameId, setGameId] = useState<GameId>(getAllGames()[0]!.id);
   const { displaySettings, settingsLoaded } = useSettings();
   const status = useThresholdPersistence();

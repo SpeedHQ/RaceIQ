@@ -2,14 +2,14 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { summarizeAcEvoKnobs } from "@raceiq/shared/racing/setups/ac-evo-content";
 import { SetupSections } from "../tunes/SetupSections";
-import { useSetupsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { useInspectCarSetup } from "../queries/setup-files";
 
 /** Same source sections as experiment View setup; old flat records show only retained values. */
 export function AcEvoSetupContent({ settings, onChange }: {
   settings: Record<string, unknown>;
   onChange?: (knob: string, value: number | undefined) => void;
 }) {
-  const { m, useInspectCarSetup } = useSetupsHost();
   const { mutateAsync: inspect } = useInspectCarSetup();
   const source = typeof settings.carSetupBase64 === "string" ? settings.carSetupBase64 : null;
   const content = useQuery({

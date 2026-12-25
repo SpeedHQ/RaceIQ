@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { resolveCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
-import type { LiveEngineerMessages, LiveEngineerVoiceErrorCode } from "../contracts/ui-host";
-import { useSettings } from "./bindings";
-import { useLiveEngineerHost } from "./host";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
+import type { LiveEngineerVoiceErrorCode } from "../contracts";
+import { voices } from "./rpc";
 
 const VOICES_KEY = ["live-engineer-voices"];
 
@@ -13,9 +14,9 @@ const ERROR_MESSAGES = {
   unavailable: "live_engineer_voice_err_unavailable",
   "export-failed": "live_engineer_voice_err_export_failed",
   failed: "live_engineer_voice_err_failed",
-} as const satisfies Record<LiveEngineerVoiceErrorCode, keyof LiveEngineerMessages>;
+} as const satisfies Record<LiveEngineerVoiceErrorCode, keyof typeof m>;
 
-export function voiceErrorMessage(m: LiveEngineerMessages, error: unknown): string {
+export function voiceErrorMessage(error: unknown): string {
   const code = error instanceof Error ? error.message : "";
   const key = Object.hasOwn(ERROR_MESSAGES, code) ? ERROR_MESSAGES[code as LiveEngineerVoiceErrorCode] : ERROR_MESSAGES.failed;
   return m[key]();
@@ -28,13 +29,11 @@ export function useLiveEngineerCalloutLanguage() {
 }
 
 export function useLiveEngineerVoices() {
-  const { voices } = useLiveEngineerHost();
   const language = useLiveEngineerCalloutLanguage();
   return useQuery({ queryKey: [...VOICES_KEY, language], queryFn: () => voices.list(), retry: false });
 }
 
 export function useLiveEngineerVoiceActions() {
-  const { voices } = useLiveEngineerHost();
   const queryClient = useQueryClient();
   const invalidate = () => queryClient.invalidateQueries({ queryKey: VOICES_KEY });
   return {

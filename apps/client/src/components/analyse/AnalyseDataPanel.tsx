@@ -13,7 +13,7 @@ import { MetricsPanel } from "./AnalyseMetricsPanel";
 import { AnalyseSuspensionPanel } from "./AnalyseSuspensionPanel";
 import { AnalyseTireWheelsPanel } from "./AnalyseTireWheelsPanel";
 import { unavailableAnalyseFeatures } from "@raceiq/shared/games/metric-contracts";
-import { MotecMetricInfoModal } from "./MotecImportModal";
+import { MotecMetricInfoModal } from "@raceiq/sessions-page/ui";
 
 interface WearRate {
   FL: number;

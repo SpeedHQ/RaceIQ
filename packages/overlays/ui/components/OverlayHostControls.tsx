@@ -7,7 +7,9 @@ import {
   type OverlayHotkeyModifier,
 } from "@raceiq/runtime-config/overlay-hide-hotkey";
 import type { OverlayHost } from "../hooks/useOverlayHost";
-import { Button, Switch, m } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { Switch } from "@raceiq/client-ui/switch";
 
 const KEY_CODE_PATTERN = /^(?:Key([A-Z])|Digit([0-9])|(F(?:[1-9]|1[0-9]|2[0-4])))$/;
 

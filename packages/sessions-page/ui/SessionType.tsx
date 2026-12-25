@@ -1,12 +1,11 @@
 import { sessionStageKind, type SessionStageKind } from "./events";
-import { useSessionsPageHost } from "./host";
+import { m } from "@raceiq/client-platform/messages";
 
 function humanizeType(type: string | null | undefined): string {
   return !type || type.toLowerCase() === "unknown" ? "" : type.replace(/[-_]/g, " ").replace(/^\w/, (letter) => letter.toUpperCase());
 }
 
 export function useStageLabel(): (kind: SessionStageKind, type?: string | null) => string {
-  const { m } = useSessionsPageHost();
   return (kind, type) => {
     if (kind === "practice") return m.sessions_event_practice();
     if (kind === "qualifying") return m.sessions_event_qualifying();

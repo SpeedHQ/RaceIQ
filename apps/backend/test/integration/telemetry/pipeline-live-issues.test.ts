@@ -161,6 +161,73 @@ describe("LiveTelemetryPipeline live issue gating", () => {
       typeof message === "object" && message !== null && "type" in message &&
       (message.type === "live-engineer-callout" || message.type === "live-engineer-voice-line"))).toEqual([]);
   });
+  test("callouts follow demand mid-session and resume without stale history while radar keeps running", async () => {
+    let wanted = false;
+    let timelineResets = 0;
+    const pipeline = new LiveTelemetryPipeline(new CapturingDbAdapter(), new CapturingWsAdapter(), {
+      bypassPacketRateFilter: true,
+      skipHistorySeeding: true,
+      skipDevState: true,
+      recorder: new NullSessionRecorderAdapter(),
+      engineerEnabled: () => true,
+      engineerWanted: () => wanted,
+      onTimelineReset: () => { timelineResets++; },
+    });
+    type Batch = { timelineEpoch: number; events: unknown[] };
+    const internals = pipeline as unknown as {
+      projector: { project(input: unknown): { semanticFrame: unknown; radarFrame?: unknown } };
+      _raceEventDetector: { detect(...args: unknown[]): Batch };
+      _voiceEngine: { consume(batch: unknown): void };
+      _proximityRadar: { feed(): null };
+      _gapTrend: { feed(): null };
+      _proximityBeeper: { update(): void };
+    };
+    const batches: Batch[] = [];
+    const calls = { voice: 0, radar: 0, gapTrend: 0, beeper: 0 };
+    const project = internals.projector.project.bind(internals.projector);
+    internals.projector.project = (input) => {
+      const projection = project(input);
+      return { ...projection, radarFrame: projection.semanticFrame };
+    };
+    const detect = internals._raceEventDetector.detect.bind(internals._raceEventDetector);
+    internals._raceEventDetector.detect = (...args) => {
+      const batch = detect(...args);
+      batches.push(batch);
+      return batch;
+    };
+    internals._voiceEngine.consume = () => { calls.voice++; };
+    internals._proximityRadar.feed = () => { calls.radar++; return null; };
+    internals._gapTrend.feed = () => { calls.gapTrend++; return null; };
+    internals._proximityBeeper.update = () => { calls.beeper++; };
+    const process = async (overrides: Partial<TelemetryPacket>) => {
+      await pipeline.processPacket(pkt(overrides));
+      await Bun.sleep(5);
+    };
+
+    await process({ TimestampMS: 1_000 });
+    expect(batches).toHaveLength(0);
+    expect(calls).toEqual({ voice: 0, radar: 1, gapTrend: 1, beeper: 1 });
+
+    wanted = true;
+    await process({ TimestampMS: 1_100 });
+    expect(batches).toHaveLength(1);
+    expect(calls).toEqual({ voice: 1, radar: 2, gapTrend: 2, beeper: 2 });
+
+    const secondLap = { LapNumber: 2, CurrentLap: 0.1, LastLap: 30, DistanceTraveled: 2_100 };
+    wanted = false;
+    await process({ ...secondLap, TimestampMS: 2_000 });
+    expect(batches).toHaveLength(1);
+    expect(calls).toEqual({ voice: 1, radar: 3, gapTrend: 3, beeper: 3 });
+
+    const resetsBeforeResume = timelineResets;
+    wanted = true;
+    await process({ ...secondLap, CurrentLap: 0.2, TimestampMS: 2_100 });
+    expect(batches).toHaveLength(2);
+    expect(batches[1]!.timelineEpoch).toBeGreaterThan(batches[0]!.timelineEpoch);
+    expect(batches[1]!.events).toEqual([]);
+    expect(calls.voice).toBe(2);
+    expect(timelineResets).toBe(resetsBeforeResume);
+  });
   test("throwing voice engine does not reject processPacket", async () => {
     const db = new CapturingDbAdapter();
     const ws = new CapturingWsAdapter();

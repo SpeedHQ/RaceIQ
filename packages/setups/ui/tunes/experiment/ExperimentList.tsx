@@ -7,10 +7,12 @@ import { ExperimentTable } from "./ExperimentTable";
 import { NewExperimentModal } from "./NewExperimentModal";
 import { NewF1ExperimentModal } from "./NewF1ExperimentModal";
 import type { ExperimentGameId } from "../../../contracts";
-import { useSetupsHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { AppInput } from "@raceiq/client-ui/AppInput";
+import { Button } from "@raceiq/client-ui/button";
+import { useExperimentRun, useExperiments } from "../../queries/experiments";
 
 export function ExperimentList({ gameId, onOpen }: { gameId: ExperimentGameId; onOpen: (id: number) => void }) {
-  const { AppInput, Button, m, useExperimentRun, useExperiments } = useSetupsHost();
   const { data: run } = useExperimentRun();
   const navigate = useNavigate();
   const { data: sessions = [], isLoading, isError } = useExperiments(gameId);

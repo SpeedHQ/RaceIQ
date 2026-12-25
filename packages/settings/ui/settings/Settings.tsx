@@ -1,6 +1,9 @@
 import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
-import { AccessSection, Button, LiveEngineerSection } from "../bindings";
-import { useSettingsHost } from "../host";
+import { uiStore } from "@raceiq/client-platform/stores/ui";
+import { m } from "@raceiq/client-platform/messages";
+import { AccessSection } from "../security/AccessSection";
+import { Button } from "@raceiq/client-ui/button";
+import { LiveEngineerSection } from "@raceiq/live-engineer/ui";
 import { Menu, X } from "lucide-react";
 import { useState } from "react";
 import { AboutSection } from "./AboutSection";
@@ -17,10 +20,9 @@ import { UpdatesSection } from "./UpdatesSection";
 import { WheelSection } from "./wheel/WheelSection";
 
 export function Settings({ initialSection, onClose }: { initialSection?: SectionId; onClose?: () => void } = {}) {
-  const { uiStore, m } = useSettingsHost();
   const liveEngineerEnabled = useFeatureFlag("liveSpotterEngineer");
   const { openOnboarding } = uiStore.actions;
-  const labels = navLabels(m);
+  const labels = navLabels();
   const [activeSection, setActiveSection] = useState<SectionId>(initialSection ?? "general");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 

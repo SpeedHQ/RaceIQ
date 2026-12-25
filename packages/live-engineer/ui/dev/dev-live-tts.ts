@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useSettings } from "../bindings";
-import { useLiveEngineerDevHost } from "./host";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
 
 export interface DevSpeechTextCatalog {
   clips: ReadonlyArray<{ segmentId: string; spokenText: string; role?: string }>;
@@ -51,7 +51,6 @@ async function playWav(wav: Blob, volume: number, signal: AbortSignal): Promise<
 
 /** Plays text as the backend renders it for the radio. */
 export function useDevLiveTtsPlayer(radioStatic: boolean) {
-  const { authenticatedFetch } = useLiveEngineerDevHost();
   const { displaySettings } = useSettings();
   const [playing, setPlaying] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -92,7 +91,6 @@ export function useDevLiveTtsPlayer(radioStatic: boolean) {
 
 /** Loads the phrase catalog the dev pages list and speak. */
 export function useDevSpeechCatalog() {
-  const { authenticatedFetch } = useLiveEngineerDevHost();
   const [catalog, setCatalog] = useState<DevSpeechTextCatalog | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -104,7 +102,7 @@ export function useDevSpeechCatalog() {
     } catch (cause) {
       if (!signal?.aborted) setError(cause instanceof Error ? cause.message : String(cause));
     }
-  }, [authenticatedFetch]);
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     void load(controller.signal);

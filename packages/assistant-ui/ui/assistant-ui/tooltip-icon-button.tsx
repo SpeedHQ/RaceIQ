@@ -1,8 +1,8 @@
 "use client";
 
 import { type ComponentPropsWithRef, forwardRef } from "react";
-import { Button } from "../host-components";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../host-components";
+import { Button } from "@raceiq/client-ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@raceiq/client-ui/tooltip";
 import { cn } from "@raceiq/frontend-pure/class-names";
 
 export type TooltipIconButtonProps = ComponentPropsWithRef<typeof Button> & {

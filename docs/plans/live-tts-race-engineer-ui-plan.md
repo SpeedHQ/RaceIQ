@@ -4,7 +4,7 @@ Contract: [live-tts-race-engineer-contract.md](live-tts-race-engineer-contract.m
 
 ## Scope
 
-Owned: `packages/live-engineer/ui/**` (audio player, playback session, radio controller/gate, settings section), `packages/live-engineer/contracts/ui-messages.ts`, live-engineer host bindings in `apps/client`, English copy in `apps/client/messages/en.json`, UI tests and the radio Playwright spec.
+Owned: `packages/live-engineer/ui/**` (audio player, playback session, radio controller/gate, settings section), English copy in `apps/client/messages/en.json`, UI tests and the radio Playwright spec.
 
 Excluded: backend engine/routes, voice-pack generation, other locales (translated by the coordinator).
 

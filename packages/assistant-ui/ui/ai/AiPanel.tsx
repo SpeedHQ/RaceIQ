@@ -2,7 +2,12 @@ import type { UIMessage } from "ai";
 import { toPng } from "html-to-image";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { ChatPanel } from "../ai-chat/ChatPanel";
-import { useSettings } from "../host-components";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
+import { isAiAnalysisConfigured, isAiChatConfigured, launchAiFeature } from "@raceiq/client-platform/settings/is-ai-configured";
+import { uiStore } from "@raceiq/client-platform/stores/ui";
+import { fetchCachedLapAnalysis } from "../rpc";
 import { type ChatStreamError, type ChatStreamStatus, readChatStream } from "./chat-stream";
 import { resolveCssColor } from "@raceiq/scene-3d/rendering/css-values";
 
@@ -15,12 +20,10 @@ import type { AnalysisData, AnalysisHighlight, AnalysisUsage, Segment } from "./
 import { findSegment } from "./analysis-utils";
 import { OutdatedReportNotice } from "./outdated-report-notice";
 import type { AnalysisStaleReason } from "@raceiq/shared/racing/laps/lap-reprocess";
-import type { AssistantUiMessages } from "../../contracts/messages";
-import { useAssistantUiHost } from "../host";
 
 type StreamErrorEvent = ChatStreamError;
 
-function formatStreamError(event: StreamErrorEvent, m: AssistantUiMessages): string {
+function formatStreamError(event: StreamErrorEvent): string {
   const parts = [event.message];
   const statusCode = typeof event.statusCode === "number" ? event.statusCode : event.upstream?.code;
   const status = event.upstream?.status;
@@ -31,7 +34,7 @@ function formatStreamError(event: StreamErrorEvent, m: AssistantUiMessages): str
   return parts.join(" ");
 }
 
-function toErrorMessage(err: unknown, m: AssistantUiMessages): string {
+function toErrorMessage(err: unknown): string {
   return err instanceof Error ? err.message : m.aipanel_fetch_failed();
 }
 function safeParseAnalysis(raw: string): AnalysisData | null {
@@ -74,7 +77,6 @@ export interface AiPanelHandle {
 // ── Main component ───────────────────────────────────────────
 
 export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel({ lapId, carName, trackName, segments, onAnalysisLoaded, onJumpToFrac, onHighlightsChange, panelOpen = false }, ref) {
-  const { m, authenticatedFetch, fetchCachedLapAnalysis, openSettings, isAiAnalysisConfigured, isAiChatConfigured, launchAiFeature } = useAssistantUiHost();
   const { displaySettings } = useSettings();
   const aiConfigured = isAiAnalysisConfigured(displaySettings);
   const chatConfigured = isAiChatConfigured(displaySettings);
@@ -225,7 +227,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
                 break;
               case "error": {
                 const e = event as unknown as StreamErrorEvent;
-                throw new Error(formatStreamError(e, m));
+                throw new Error(formatStreamError(e));
               }
               case "result": {
                 const r = event as unknown as {
@@ -253,7 +255,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
           apply(data);
         }
       } catch (err: unknown) {
-        setError(toErrorMessage(err, m));
+        setError(toErrorMessage(err));
       } finally {
         setLoading(false);
         setAnalyseStatus(null);
@@ -365,7 +367,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
     }
   }, [carName, trackName]);
 
-  const configureAi = useCallback(() => openSettings("ai"), [openSettings]);
+  const configureAi = useCallback(() => uiStore.actions.openSettings("ai"), []);
   const runAnalysis = useCallback((regenerate = false) => launchAiFeature(aiConfigured, () => void fetchAnalysis(regenerate), configureAi), [aiConfigured, configureAi, fetchAnalysis]);
   const regenerateAnalysis = useCallback(() => runAnalysis(true), [runAnalysis]);
   const deleteAnalysis = useCallback(async () => {

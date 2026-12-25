@@ -1,11 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { createReadStream, mkdirSync } from "node:fs";
 import { mkdir, open, rm, stat, type FileHandle } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { createGunzip, createGzip } from "node:zlib";
 import { iterateSessionCaptureRecordsAsync } from "@raceiq/capture-formats/session/framing";
-import { syncDirectoryTree } from "@raceiq/capture-formats/session/durable-directory";
+import { syncCreatedDirectories } from "@raceiq/capture-formats/session/durable-directory";
 import type { StreamingMemberDescriptor, StreamingMemberKind, StreamingMemberStage, StreamingSplitterHost } from "./streaming";
 import { updateNativeRecordDigest } from "./streaming";
 import { createStreamingPositionSpool, type PreparedPositionFile } from "./streaming-spool";
@@ -56,6 +56,7 @@ export class FileStreamingSplitterHost implements StreamingSplitterHost {
   readonly auxiliaryMemberBytes: number;
   private readonly archivePath: string;
   private readonly stageDirectory: string;
+  private firstCreatedDirectory: string | undefined;
   private committedLength: number;
   private readonly options: FileStreamingHostOptions;
   private preparedStage?: Promise<{ path: string; file: FileHandle }>;
@@ -71,6 +72,8 @@ export class FileStreamingSplitterHost implements StreamingSplitterHost {
     this.maxUnresolvedBytes = options.maxUnresolvedBytes;
     this.auxiliaryMemberBytes = options.auxiliaryMemberBytes ?? 64 * 1024 * 1024;
     this.committedLength = options.initialCommittedLength ?? 0;
+    // A failure repeats, and is reported, when the stage is prepared.
+    try { this.firstCreatedDirectory = mkdirSync(this.stageDirectory, { recursive: true }); } catch {}
     this.prepareStage();
     this.preparePosition();
   }
@@ -227,7 +230,7 @@ export class FileStreamingSplitterHost implements StreamingSplitterHost {
           }
           await archive.sync();
         } finally { await archive.close(); }
-        if (newArchive) await syncDirectoryTree(dirname(this.archivePath));
+        if (newArchive) await syncCreatedDirectories(dirname(this.archivePath), this.firstCreatedDirectory);
         signal?.throwIfAborted();
         committed = true;
         const result = await this.options.commit({ ...descriptor, memberOffset, compressedByteLength });

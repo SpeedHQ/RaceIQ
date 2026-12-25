@@ -1,5 +1,5 @@
 import type { ExperimentRunView, LapRejectReason } from "@raceiq/shared/racing/experiments/run";
-import type { OverlaysMessageKey } from "../../contracts/messages";
+import type { m } from "@raceiq/client-platform/messages";
 
 export const ENDED_RUN_VISIBLE_MS = 30_000;
 const MIN_LAPS_TO_COMPARE = 3;
@@ -12,7 +12,7 @@ export const REJECT_REASON_KEYS = {
   "pit-lap": "overlays_experiment_reason_pit_lap",
   "session-type": "overlays_experiment_reason_session_type",
   unknown: "overlays_experiment_reason_unknown",
-} as const satisfies Record<LapRejectReason, OverlaysMessageKey>;
+} as const satisfies Record<LapRejectReason, keyof typeof m>;
 
 /** How long an AC Evo run stays on screen: forever while open, briefly once ended. */
 export function experimentRunVisibleMs(run: ExperimentRunView | null | undefined, now: number): number {

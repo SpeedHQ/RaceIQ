@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AnalyseDataContent } from "../components/analyse/AnalyseDataPanel";
 import { InsightPanel } from "@raceiq/lap-replay/ui";
-import { LapReplayHostProvider } from "../features/lap-replay-host";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
@@ -51,7 +50,7 @@ const meta: Meta<typeof AnalyseDataContent> = {
   decorators: [
     (Story) => (
       <QueryClientProvider client={queryClient}>
-        <LapReplayHostProvider><div className="flex h-screen w-[22rem] flex-col overflow-y-auto"><Story /></div></LapReplayHostProvider>
+        <div className="flex h-screen w-[22rem] flex-col overflow-y-auto"><Story /></div>
       </QueryClientProvider>
     ),
   ],

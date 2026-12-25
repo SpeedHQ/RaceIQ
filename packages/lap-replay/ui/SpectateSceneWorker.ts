@@ -1,6 +1,7 @@
 import { captureRendererTheme, observeRendererTheme } from "@raceiq/scene-3d/rendering/css-values";
 import type { VenueStyle } from "@raceiq/scene-3d/rendering/venue-stream";
-import type { ReplayHost, TrackMapBoundaries } from "../contracts/host";
+import { applyFetchAuthEffects, authenticatedFetch } from "@raceiq/client-platform/rpc/client";
+import type { TrackMapBoundaries } from "../contracts/host";
 import type { ReplaySession, SpectateController } from "@raceiq/lap-replay-contracts";
 import type { CarModelMode, EvoSceneState, TireTrailMode } from "./SpectateSceneRuntime";
 import { attachSpectateSceneInput, readSpectateSceneViewport } from "./spectate-scene-dom-input";
@@ -35,14 +36,12 @@ export class SpectateSceneWorker {
   private frameError = new Error("Scene runtime unavailable");
 
   private readonly controller: SpectateController;
-  private readonly host: ReplayHost["spectateWorker"];
   private readonly gameId: ReplaySession["gameId"];
   private readonly callbacks: SceneCallbacks;
   private pair: ReplaySession;
   constructor(container: HTMLElement, pair: ReplaySession, controller: SpectateController,
-    host: ReplayHost["spectateWorker"], callbacks: SceneCallbacks, forceWebGL: boolean, fpsCap: number) {
+    callbacks: SceneCallbacks, forceWebGL: boolean, fpsCap: number) {
     this.controller = controller;
-    this.host = host;
     this.gameId = pair.gameId;
     this.pair = pair;
     this.callbacks = callbacks;
@@ -53,7 +52,7 @@ export class SpectateSceneWorker {
     try {
       const viewport = readSpectateSceneViewport(container, canvas);
       const theme = captureRendererTheme();
-      const worker = this.worker = host.create();
+      const worker = this.worker = new Worker(new URL("./replay-renderer.worker.ts", import.meta.url), { type: "module", name: "raceiq-replay-renderer" });
       worker.onmessage = this.receive;
       worker.onerror = event => {
         event.preventDefault();
@@ -107,7 +106,7 @@ export class SpectateSceneWorker {
       if (!this.worker) return;
     }
     const id = ++this.nextId;
-    const preload = takeReplaySceneryPreload(this.host.requestScenery, this.gameId, trackId);
+    const preload = takeReplaySceneryPreload(authenticatedFetch, this.gameId, trackId);
     const active = this.scenery = { id, onState, abort: preload?.abort };
     onState("loading");
     if (preload) {
@@ -189,7 +188,7 @@ export class SpectateSceneWorker {
         active.onState(data.state);
         break;
       }
-      case "auth": this.host.onAuthResponse(data.effects); break;
+      case "auth": applyFetchAuthEffects(data.effects.csrfToken, data.effects.unauthorized === true); break;
       case "measure":
         if (this.scenery?.id !== data.id) break;
         performance.clearMeasures(data.name);

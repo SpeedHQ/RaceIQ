@@ -13,7 +13,8 @@ import {
 } from "../lib/overlay-layout-preview";
 import { overlayWidgetCopy } from "./overlay-widget-copy";
 import { StreamOverlay } from "./StreamOverlay";
-import { Tabs, TabsList, TabsTrigger, m } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Tabs, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
 
 const FALLBACK_CONTAINER_WIDTH = 960;
 const ARROW_DELTAS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };

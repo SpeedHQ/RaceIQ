@@ -2,7 +2,7 @@ import { isPaceLap } from "@raceiq/shared/racing/lap-classification"
 import { getGame } from "@raceiq/shared/games/registry"
 import { isPitCycleLap } from "@raceiq/analysis-core/racing/laps/pit-cycle"
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentType, useEffect, useMemo, useRef, useState } from "react";
 import { groupExperimentLaps, mergeExperimentLaps } from "./experiment-laps";
 import { AddBaseModal } from "./AddBaseModal";
 import { BackButton } from "./BackButton";
@@ -12,13 +12,21 @@ import { FocusSwitcher } from "./FocusSwitcher";
 import { HistoryPanel } from "./HistoryPanel";
 import { ImportLapsModal } from "./ImportLapsModal";
 import { LiveTestDashboard } from "./LiveTestDashboard";
+import type { TrackPanelProps } from "./track-panel";
 import { TuneSetupChat } from "./TuneSetupChat";
 import { ExperimentGuideModal } from "./ExperimentGuideModal";
 import { ChangedSetups } from "./run/ChangedSetups";
 import { RunPanel } from "./run/RunPanel";
 import { SetupChecklist } from "./start/SetupChecklist";
 import type { ExperimentGameId, ExperimentLapMetric, ExperimentVersion } from "../../contracts";
-import { useSetupsHost } from "../host";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { useAccCarName, useResolveNames } from "@raceiq/client-platform/hooks/catalog-queries";
+import { useLaps } from "@raceiq/client-platform/hooks/laps";
+import { m } from "@raceiq/client-platform/messages";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { Button } from "@raceiq/client-ui/button";
+import { PanelSectionHeader } from "@raceiq/client-ui/panel-section-header";
+import { useAddBase, useCaptureSetup, useExperiment, useExperimentLapMetrics, useExperimentVersions, useStartExperimentRun } from "../queries/experiments";
 
 /**
  * ExperimentWorkspace — the live-first workspace that opens *inside* a tuning
@@ -36,8 +44,7 @@ import { useSetupsHost } from "../host";
  * symptoms itself via tools and calls apply_changes when the driver confirms,
  * so this component no longer drives a separate generate-from-chat mutation.
  */
-export function ExperimentWorkspace({ gameId, experimentId }: { gameId: ExperimentGameId; experimentId: number }) {
-  const { Button, PanelSectionHeader, formatLapTime, m, useAccCarName, useAddBase, useCaptureSetup, useExperiment, useExperimentLapMetrics, useExperimentVersions, useLaps, useResolveNames, useStartExperimentRun, useTelemetryStore } = useSetupsHost();
+export function ExperimentWorkspace({ TrackPanel, gameId, experimentId }: { TrackPanel: ComponentType<TrackPanelProps>; gameId: ExperimentGameId; experimentId: number }) {
   const navigate = useNavigate();
   const [showAddBase, setShowAddBase] = useState(false);
   const [showImportLaps, setShowImportLaps] = useState(false);
@@ -323,7 +330,7 @@ export function ExperimentWorkspace({ gameId, experimentId }: { gameId: Experime
                   </div>
                 </div>
                 <div className="flex-1 min-h-0 p-2">
-                  <LiveTestDashboard gameId={gameId} trackId={session.trackId ?? null} />
+                  <LiveTestDashboard TrackPanel={TrackPanel} gameId={gameId} trackId={session.trackId ?? null} />
                 </div>
               </div>
             )}

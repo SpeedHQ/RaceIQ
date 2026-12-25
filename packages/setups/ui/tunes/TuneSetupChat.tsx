@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { UIMessage } from "ai";
-import { useSetupsHost } from "../host";
+import { ChatPanel } from "@raceiq/assistant-ui/ui";
 
 /**
  * TuneSetupChat — the setup-scoped chat inside an experiment (plan Phase D).
@@ -42,7 +42,6 @@ export function TuneSetupChat({
   extendedContext?: string | null;
   keyTerms: (string | null | undefined)[];
 }) {
-  const { ChatPanel } = useSetupsHost();
   const queryClient = useQueryClient();
 
   return (

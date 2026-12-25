@@ -15,7 +15,13 @@ import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
 // LMU keeps only its newest frame, so poll well above its 100Hz publish rate.
 const CAPTURE_POLL_INTERVAL_MS = 2;
 
-export interface LMUFrameReader { start(): void; stop(): Promise<void>; readLatest(): Buffer | null; }
+export interface LMUFrameReader {
+  start(): void;
+  stop(): Promise<void>;
+  readLatest(): Buffer | null;
+  /** Cheap check that readLatest() would repeat its last result; readers without it are read on every poll. */
+  unchangedSinceRead?(): boolean;
+}
 export interface LMUTelemetrySourceOptions {
   reader?: LMUFrameReader;
   dispatchRawFrame?: (rawFrame: Buffer, frameTimeMs?: number) => Promise<void>;
@@ -83,6 +89,7 @@ export class LMUTelemetrySource {
   private lastNativeUpdateAt = 0;
   private context: LmuLiveContext | null = null;
   private scoringOnlyContext = false;
+  private lastSnapshotInactive = false;
   private admittedOpponentGeneration: string | null = null;
   private warnedUnadmittedScoringOnly = false;
   private readonly opponentIdentityTracker = new LmuOpponentIdentityTracker();
@@ -155,7 +162,15 @@ export class LMUTelemetrySource {
 
   private pollLock: Promise<void> | null = null;
 
+  /** True when an identical snapshot could neither publish a frame nor change the context. */
+  private identicalSnapshotIsNoOp(): boolean {
+    if (!this.context) return this.lastSnapshotInactive;
+    if (performance.now() - this.lastNativeUpdateAt > 1000) return false;
+    return this.scoringOnlyContext || (this.rest?.revision ?? 0) === this.lastPlayerRestRevision;
+  }
+
   async pollOnce(): Promise<boolean> {
+    if (!this.pollLock && this.identicalSnapshotIsNoOp() && this.reader.unchangedSinceRead?.()) return false;
     const readerMemory = this.reader.readLatest();
     const previous = this.pollLock;
     const memory = previous && readerMemory ? Buffer.from(readerMemory) : readerMemory;
@@ -174,6 +189,7 @@ export class LMUTelemetrySource {
 
   private async pollOnceLocked(memory: Buffer | null, now: number, monotonicNow: number, release: () => void, owned: boolean): Promise<boolean> {
     try {
+      this.lastSnapshotInactive = false;
       if (!memory || memory.length < LMU_SHARED_MEMORY_SIZE) {
         if (monotonicNow - this.lastNativeUpdateAt > 1000) await this.invalidate();
         return false;
@@ -181,7 +197,11 @@ export class LMUTelemetrySource {
       const count = memory.readUInt8(LMU_TELEMETRY_HEADER_OFFSET);
       const slot = memory.readUInt8(LMU_TELEMETRY_HEADER_OFFSET + 1);
       const playerHasVehicle = memory.readUInt8(LMU_TELEMETRY_HEADER_OFFSET + 2) !== 0;
-      if (count > LMU_MAX_VEHICLES || (playerHasVehicle && (count < 1 || slot >= count)) || !memory.readUInt8(LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.inRealtime) || memory.readUInt8(LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.gamePhase) === 9) { await this.invalidate(); return false; }
+      if (count > LMU_MAX_VEHICLES || (playerHasVehicle && (count < 1 || slot >= count)) || !memory.readUInt8(LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.inRealtime) || memory.readUInt8(LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.gamePhase) === 9) {
+        this.lastSnapshotInactive = true;
+        await this.invalidate();
+        return false;
+      }
       if (!playerHasVehicle) return await this.publishScoringSnapshot(owned ? memory : Buffer.from(memory), now, monotonicNow);
       const t = LMU_TELEMETRY_INFO_OFFSET + slot * LMU_TELEMETRY_INFO_SIZE;
       const vehicleId = memory.readInt32LE(t + LMU_TELEMETRY.id);
@@ -202,7 +222,11 @@ export class LMUTelemetrySource {
         if (id === vehicleId) matches++;
         if (memory.readUInt8(offset + LMU_SCORING_VEHICLE.isPlayer)) { players++; markedId = id; inGarageStall = memory.readUInt8(offset + LMU_SCORING_VEHICLE.inGarageStall) !== 0; }
       }
-      if (players !== 1 || matches !== 1 || markedId !== vehicleId || inGarageStall) { await this.invalidate(); return false; }
+      if (players !== 1 || matches !== 1 || markedId !== vehicleId || inGarageStall) {
+        this.lastSnapshotInactive = players === 1 && inGarageStall;
+        await this.invalidate();
+        return false;
+      }
       const elapsed = memory.readDoubleLE(t + LMU_TELEMETRY.elapsedTime);
       const scoringElapsed = memory.readDoubleLE(LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.currentElapsedTime);
       if (!Number.isFinite(elapsed) || elapsed < 0 || !Number.isFinite(scoringElapsed) || scoringElapsed < 0) { await this.invalidate(); return false; }

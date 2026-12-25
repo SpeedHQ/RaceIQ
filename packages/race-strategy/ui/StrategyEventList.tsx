@@ -1,10 +1,9 @@
-import { useRaceStrategyHost } from "./host";
+import { m as rawM } from "@raceiq/client-platform/messages";
 import { useStrategyEvents } from "./useStrategyEvents";
 import { liveMessages, strategyEventText } from "./live-messages";
 
 export function StrategyEventList({ sessionId, testId, itemTestId, limit }: { sessionId: number | null; testId: string; itemTestId: string; limit?: number }) {
   const events = useStrategyEvents(sessionId);
-  const { m: rawM } = useRaceStrategyHost();
   const m = liveMessages(rawM);
   if (events.length === 0) return null;
   const newestFirst = [...events].sort((left, right) => right.id - left.id);

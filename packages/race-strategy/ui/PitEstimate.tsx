@@ -7,7 +7,9 @@ import { getFuelDisplay, type FuelDisplay } from "@raceiq/shared/games/telemetry
 import { hasTireHealthData, hasTireHealthDataSemantic, resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities"
 import { severityColor } from "@raceiq/scene-3d/colors";
 import { tireHealthPctColor } from "@raceiq/scene-3d/vehicle-dynamics";
-import { useRaceStrategyHost } from "./host";
+import { m } from "@raceiq/client-platform/messages";
+import { type ServerStatus, useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { useSupportsStrategy } from "./strategy-support";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import type { HistoricalBaseline, LiveStrategy, MetricRate } from "@raceiq/shared/racing/live/strategy";
@@ -17,7 +19,6 @@ import type { AdherenceResource, StrategyAdherenceModel } from "@raceiq/race-str
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { AnalysisTelemetryModel as AnalysisTelemetry, GameAdapter } from "@raceiq/shared/games/types";
 import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts";
-import type { RaceStrategyLiveState } from "../contracts";
 import { PitEstimateDialog, type TireReading } from "./PitEstimateDialog";
 import { PitEstimateHeader } from "./PitEstimateHeader";
 import { RaceStatusPanel } from "./RaceStatusPanel";
@@ -88,12 +89,12 @@ interface ResolvedPitStrategy {
   strategy: LiveStrategy | null;
 }
 
-function liveGameId(view: LiveTelemetryView | undefined, packet: TelemetryPacket | undefined, serverStatus: RaceStrategyLiveState["serverStatus"]): GameId | null {
+function liveGameId(view: LiveTelemetryView | undefined, packet: TelemetryPacket | undefined, serverStatus: ServerStatus | null): GameId | null {
   const candidate = view?.simulator ?? packet?.gameId ?? serverStatus?.detectedGame?.id;
   return GameIdSchema.safeParse(candidate).success ? candidate as GameId : null;
 }
 
-function liveSessionId(view: LiveTelemetryView | undefined, serverStatus: RaceStrategyLiveState["serverStatus"], pit: LivePitData | null): number | null {
+function liveSessionId(view: LiveTelemetryView | undefined, serverStatus: ServerStatus | null, pit: LivePitData | null): number | null {
   return view?.sessionId ?? serverStatus?.currentSession?.id ?? pit?.strategy?.sessionId ?? null;
 }
 
@@ -108,8 +109,7 @@ function useCurrentBaseline(gameId: GameId | null, received: LiveStrategy | null
 }
 
 function usePitStrategy(packet: TelemetryPacket | undefined, view: LiveTelemetryView | undefined, pit: LivePitData | null): ResolvedPitStrategy {
-  const { useTelemetryState } = useRaceStrategyHost();
-  const serverStatus = useTelemetryState((state) => state.serverStatus);
+  const serverStatus = useTelemetryStore((state) => state.serverStatus);
   const gameId = liveGameId(view, packet, serverStatus);
   const sessionId = liveSessionId(view, serverStatus, pit);
   const receivedStrategy = pit?.strategy?.sessionId === sessionId ? pit.strategy : null;
@@ -255,8 +255,8 @@ function liveIdentity(view: LiveTelemetryView | undefined, packet: TelemetryPack
 }
 
 function useLiveRacePlan(gameId: GameId, identity: LiveIdentity, sessionId: number | null): { plan: RacePlan | null; mismatch: boolean; snapshot: RaceStrategySnapshot | null } {
-  const { useTelemetryState, supportsStrategy } = useRaceStrategyHost();
-  const snapshot = useTelemetryState((state) => state.raceStrategySnapshot ?? null);
+  const supportsStrategy = useSupportsStrategy();
+  const snapshot = useTelemetryStore((state) => state.raceStrategySnapshot ?? null);
   if (!supportsStrategy || !snapshot || (sessionId != null && snapshot.sessionId !== sessionId)) return { plan: null, mismatch: false, snapshot: null };
   const selected = snapshot.plan;
   if (!selected) return { plan: null, mismatch: false, snapshot };
@@ -407,7 +407,7 @@ function PitEstimatePanels({
   gameId, sessionId, historyDriverKey, identity, dialogPit, pitBadge, fuel, fuelRate, packetUnit, tires, strategy,
   activePlan, model, snapshot, historyRecent, failed, planMismatch, statusOnly, m,
 }: PitEstimatePanelsProps) {
-  const { supportsStrategy } = useRaceStrategyHost();
+  const supportsStrategy = useSupportsStrategy();
   const lm = liveMessages(m);
   const execution = snapshot?.execution ?? null;
   if (statusOnly) {
@@ -510,12 +510,11 @@ function MeasuredStrategyBody({ plan, view, packetUnit, wears, healthAvailable, 
 }
 
 function PitEstimateBody({ gameId, packet, view, pit, statusOnly, resolved }: PitEstimateProps & { gameId: GameId; resolved: ResolvedPitStrategy }) {
-  const { m, analysisTelemetry } = useRaceStrategyHost();
   const { strategyRateText } = useStrategyFormat();
   const { strategy, receivedStrategy, receivedRevisionCurrent } = resolved;
   const adapter = getGame(gameId);
   const telemetryModel = adapter.telemetry;
-  const analysis = analysisTelemetry ?? resolveAnalysisTelemetry(adapter);
+  const analysis = resolveAnalysisTelemetry(adapter);
   const wears = liveWears(view, packet);
   const healthAvailable = tireHealthAvailable(view, packet, wears, analysis);
   const fuel = liveFuel(view, packet, telemetryModel.fuel);
@@ -551,15 +550,13 @@ function PitEstimateBody({ gameId, packet, view, pit, statusOnly, resolved }: Pi
 }
 /** The live dashboard's fuel gauge, without race-plan or history chrome. */
 export function PitFuelGauge({ gameId, view }: { gameId: GameId; view: LiveTelemetryView }) {
-  const { m } = useRaceStrategyHost();
   const fuel = liveFuel(view, undefined, getGame(gameId).telemetry.fuel);
   return <FuelGauge fuel={fuel} m={m} />;
 }
 
 /** The live dashboard's tire health gauges, without race-plan or history chrome. */
 export function PitTireGauges({ gameId, view, pit }: { gameId: GameId; view: LiveTelemetryView; pit: LivePitData | null }) {
-  const { m, analysisTelemetry } = useRaceStrategyHost();
-  const analysis = analysisTelemetry ?? resolveAnalysisTelemetry(getGame(gameId));
+  const analysis = resolveAnalysisTelemetry(getGame(gameId));
   const wears = liveWears(view, undefined);
   const healthAvailable = tireHealthAvailable(view, undefined, wears, analysis);
   const tires = tireRows(wears, healthAvailable, analysis, pit?.strategy ?? null, pit, () => false);

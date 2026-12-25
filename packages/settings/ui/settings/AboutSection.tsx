@@ -1,8 +1,8 @@
-import { useSettingsHost } from "../host";
+import { fetchVersion } from "../rpc";
+import { m } from "@raceiq/client-platform/messages";
 import { useEffect, useState } from "react";
 
 export function AboutSection() {
-  const { client, m } = useSettingsHost();
   const [versionInfo, setVersionInfo] = useState<{
     current: string;
     latest: string | null;
@@ -12,12 +12,7 @@ export function AboutSection() {
   const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
-    client.api.version
-      .$get()
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`version request failed: ${response.status}`);
-        return response.json();
-      })
+    fetchVersion()
       .then(setVersionInfo)
       .catch(() => setLoadError(true));
   }, []);
