@@ -1,11 +1,12 @@
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { LiveRiskLevel } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { MutableRefObject, RefObject } from "react";
 import { pointForLiveTrackSample, type LiveTrackSample } from "./live-track-sample";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 
-import { drawPitLines, type PitLine } from "@/lib/canvas/draw-track";
+import { drawPitLines } from "@raceiq/client-platform/canvas/draw-track";
+import type { PitLine } from "@raceiq/shared/racing/tracks/track-info";
 import { advanceHeading, headingUpRotation, proximityRadiusM, trackWindowTransform, type HeadingState } from "@raceiq/overlays/track-map";
 import { DEFAULT_TRACK_MAP_ZOOM_LEVEL, type TrackMapZoom } from "@raceiq/overlays/contracts";
 export interface Point {

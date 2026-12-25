@@ -1424,6 +1424,8 @@ bun packages/tooling/test/run-suite.ts integration --package <workspace>
 
 **Move on when** both criteria hold.
 
+**Result.** Done in one pull request instead of groups, because the ledger already named each target. 109 files moved, and 27 files that mixed tiers became a unit file and an integration file. The 871 files are now 528 unit, 311 integration and 32 recording, with no test lost. Seven whole-recording replays, such as `callout-baselines`, stay in `integration` although they replay recordings: the recording lane does not run on pull requests, so a move would weaken them; their ledger lane is now `core`. `pipeline-live-issues` and one iRacing projection test were unit tests that passed only because another file had opened the database, so they went to integration. `racing-line-confidence` and `racing-line-solve` moved to integration. `ac-evo-corridor-orientation` keeps every track and station but asserts once at the end instead of 217,000 times; it still fails when the side is flipped or missing.
+
 ## 3.4 Enforce the unit rules
 
 **Goal.** A unit test that opens a database, server or process fails and says why.
@@ -1480,6 +1482,8 @@ bun test ./packages/tooling/test/unit/unit-guard.test.ts
 **Rollback.** Remove the preload from `runFiles`.
 
 **Move on when** both criteria hold.
+
+**Result.** Done. `unit-guard.ts` runs first in every unit process and replaces the forbidden calls. A violation also fails the test when product code catches the error. The report-only run found 11 files. Two went to integration in step 3.3. Two were split, `f1-scene-geometry` for its worker and `generate-lap-analysis` for its diagnostics archive, and `live-pipeline-capture-prefix` moved. Three read the driver's own API keys from the Windows credential store and now use a fake. The rest only wrote default settings, so the runner now provides an empty `settings.json`. The product log is the one named exception. `packages/db` announces a call on the turned-off database through a diagnostics channel, so the guard sees calls that only log their error. DuckDB opened by product code is not blocked at run time; the shard check rejects its driver in unit files. `mock.module` is rejected by the shard check, and the time report is part of the unit job summary.
 
 ## 3.5 Add the smoke suite
 
@@ -1553,6 +1557,8 @@ bun run test:smoke
 **Rollback.** Remove the job from the `needs` lists, then the job.
 
 **Move on when** `3.5-a` and `3.5-b` hold.
+
+**Result.** Nine scenarios in three files run against the compiled app in 24 s on Windows after the build, with no seeded database, recording or external service. `upgrade.spec.ts` opens a database built by the migrations up to version 66. `journey.spec.ts` sends three synthetic F1 laps over UDP instead of importing a recording, so scenarios 4 to 8 use data that went through the real capture path. The server helper of the race strategy specs moved to `packages/e2e-support` as `IsolatedServer`; both suites use it. The project has no retries, 60 s per test and four minutes in total. Smoke fails when the binary exits at start, when a game home page does not exist and when a request on it returns 500. The `smoke` job is expected whenever CI builds the app. E2E and visual jobs do not wait for it yet: that needs 30 runs in a row on CI, as does `3.5-c`. The detailed wizard and route tests stay in their own projects.
 
 ---
 
@@ -1633,6 +1639,8 @@ bun run ui:diff
 
 **Move on when** all three criteria hold.
 
+**Result.** The 33 controls live in `packages/client-ui` with one export each. Six of them already read translations, which the plan had missed. They now take their text from a `ControlLabelsProvider`; the app fills it in `apps/client/src/features/control-labels-host.tsx`, next to the feature hosts. A control without the provider throws, so a missing one cannot show English by accident. The production CSS is byte for byte the same as before. The tag is named `client-lib`, because Turborepo treats a tag called `client` as the rules of the package `client`; `apps/client` keeps only `client-app`, and every rule that denied `client` now denies both. An import of `@raceiq/setups` in a control makes `bun run lint` fail. `shadcn add progress --dry-run` writes to `packages/client-ui/src`. No control had a unit test of its own, so the package has no `test` folder yet. `Combobox02` has two hard-coded English labels, "Show options" and "Hide options", left as they were.
+
 ## 4.2 Break the contract cycles
 
 **Goal.** Shared stores and hooks can move into a package without depending on features that will depend on them.
@@ -1697,6 +1705,12 @@ bun run test:unit
 **Rollback.** Per commit.
 
 **Move on when** both criteria hold.
+
+**Result.** All rows are done, one commit each for the large ones. Types moved to `packages/shared`: the settings, version and replay panel layout types (`platform/runtime`), the track map and drawing types (`racing/tracks/track-info`), the tune review tab (`racing/tuning/review-tab`). `RaceStrategySnapshot` needed five schema files, now in `racing/strategy`. `drawTrack`'s option types went to `packages/shared` instead of next to the function, because the tracks feature uses them too and may not import the app; that also removed a second copy of `PitLine`. `teams` became `f1Teams` in `packages/frontend-pure`. `isReplaySceneryEnabled` reads `localStorage`, so it went to `packages/frontend-pure` and not to the contracts package.
+
+`packages/lap-replay-contracts` got the tag `algorithm`, not `contracts`: it contains decoders and uses a type from `packages/analysis-core`, which the `contracts` rule denies. `lib/game-routes.ts` also read the feature flags from `packages/runtime-config`, which has the tag `backend`; the flag store moved to `packages/shared`.
+
+Only `hooks/useWebSocket.ts` and `lib/websocket-messages.ts` still import features, as planned.
 
 ## 4.3 Extract `client-platform`
 
@@ -1793,6 +1807,15 @@ bun run test:e2e --affected
 
 **Move on when** all five criteria hold.
 
+**Result.** Built in two pull requests: translations, then shared code. Messages, the inlang project and the compile task now live in `packages/client-platform`, and every consumer imports `@raceiq/client-platform/messages` and `/runtime`. All locales pass the key check and validation, the production CSS is byte-identical, and the smoke journey passes 9 of 9. The Storybook build key covered only files under `apps/`, so a package change could reuse an old Storybook build; it now covers the whole repository.
+
+The shared code differs from the table above in these ways:
+
+- Each module has its own export (`./stores/game`, `./hooks/laps`) instead of one per folder, so importing one hook does not load all of them. `useFeatureFlag` moved here from `runtime-config`.
+- Shared hooks need a few backend routes. Importing `AppType` would break `4.3-e`, so `rpc/platform-routes.ts` lists only those routes, and a type test in `apps/client` fails and names the route when the list and the backend differ.
+- `dev-events.ts` stays in the app: only the app uses it, and its message type leads to `packages/db`. `turbo boundaries` found this.
+- Tests that cover only moved code moved with it. `shared-client-platform.test.ts` checks that the app and every package load one copy of the stores and the request session.
+
 ---
 
 # Step 5: let Turborepo select features
@@ -1886,6 +1909,13 @@ bun run test:affected-replay --commits 40
 **Rollback.** Revert the pull request. The old inputs return with it.
 
 **Move on when** the pilot report for step 5.2 is complete.
+
+**Result.** `session-analyse` imports its controls, hooks and review views directly. `useSessionAnalyseHost`, its host files and the `e2e:impact` task are gone, and `LapAnalyse` is the only injected component. The production CSS is byte-identical, and the smoke journey passes 10 of 10. Differences from the plan:
+
+- `TireGrid` was injected but never used, so the injection was dropped. `LapTimeChart` and `SetupRangeBar` only take props and moved to `client-ui`.
+- `ui/rpc.ts` types the feature's requests from its own server routes. The boundary check allows type-only imports of `../server` and `hono` there and nowhere else.
+- The journey is a step in the existing smoke journey instead of a new `journeys/` project. It opens a lap inside its session and returns to the review, on the server that already runs.
+- `test:e2e` still depends on `browser:seed:impact`. This covers the test harness, the seeded database and the backend that serves every feature.
 
 ## 5.2 Decide whether to continue
 

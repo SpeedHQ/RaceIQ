@@ -1,6 +1,6 @@
 import type { OverlayWidget } from "../../contracts/layout";
 import { getAllGames } from "@raceiq/shared/games/registry";
-import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { availableGameIdsForWidget } from "../../contracts/overlay-widget-availability";
 import { m } from "../host";
 

@@ -158,7 +158,7 @@ Phases 2 and 3 are one milestone: the repo must build and AC5 must pass at each 
 ## Affected components
 
 - `packages/live-engineer-core` (main work), `packages/backend-core/telemetry/live-pipeline.ts`, `packages/tooling-catalog/src/race-engineer/**`, `apps/backend/scripts/live-engineer/write-callout-baselines.ts`, `apps/backend/test/benchmarks/race-engineer-trigger-catalog.bench.ts`.
-- External test importers: `apps/backend/test/integration/live-strategy/acc-fuel-scenarios.test.ts`, `live-engineer-phrase-catalog.test.ts`, `apps/backend/test/unit/runtime/live-engineer-websocket.test.ts`, `packages/game-f1-2025/test/unit/f1-telemetry-contract.test.ts`, `packages/game-iracing/test/unit/iracing-ibt-reader.test.ts`, `packages/game-lmu/test/unit/e2e/backend/lmu-adapter.test.ts`.
+- External test importers: `apps/backend/test/integration/live-strategy/acc-fuel-scenarios.test.ts`, `live-engineer-phrase-catalog.test.ts`, `apps/backend/test/unit/runtime/live-engineer-websocket.test.ts`, `packages/game-f1-2025/test/unit/f1-telemetry-contract.test.ts`, `packages/game-iracing/test/integration/iracing-ibt-reader.test.ts`, `packages/game-lmu/test/unit/e2e/backend/lmu-adapter.test.ts`.
 
 ## Validation (E2E)
 

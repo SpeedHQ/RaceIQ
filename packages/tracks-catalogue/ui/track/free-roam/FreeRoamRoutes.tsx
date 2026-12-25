@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useTracksCatalogueHost } from "../../host";
-import type { TrackInfo } from "../../../contracts/types";
+import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
 import type { FreeRoamRouteKind, TimeAttackRouteSummary } from "../../../contracts/time-attack";
 import { TRACK_CARD_GRID_CLASS, TRACK_CARD_SHELL_CLASS, TrackCardVisual } from "../TrackCard";
 import { useTrackListControls } from "../../track-list-controls";

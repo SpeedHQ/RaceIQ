@@ -4,7 +4,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { useEffect } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { ComboDash2 } from "../../components/dashes/ComboDash2";
-import { gameStore } from "../../stores/game";
+import { gameStore } from "@raceiq/client-platform/stores/game";
 import { fakeAccSemanticFixture, fakeAcEvoSemanticFixture, fakeAllDataTelemetryView, fakeF1SemanticFixture, fakeForzaSemanticFixture, generateFakeSessionLaps } from "../fakeData";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 

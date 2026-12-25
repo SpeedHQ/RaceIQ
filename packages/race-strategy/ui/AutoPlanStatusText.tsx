@@ -1,4 +1,4 @@
-import type { AutoRacePlanStatus } from "@raceiq/race-strategy-core/contracts/auto-race-plan";
+import type { AutoRacePlanStatus } from "@raceiq/shared/racing/strategy/auto-race-plan";
 import { useRaceStrategyHost } from "./host";
 import { liveMessages, type LiveStrategyMessages } from "./live-messages";
 

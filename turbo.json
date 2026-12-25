@@ -23,7 +23,8 @@
             "game",
             "app",
             "tooling",
-            "client"
+            "client-lib",
+            "client-app"
           ]
         }
       },
@@ -33,7 +34,8 @@
             "game",
             "game-family",
             "app",
-            "client",
+            "client-lib",
+            "client-app",
             "backend",
             "tooling"
           ]
@@ -44,7 +46,8 @@
           "deny": [
             "game",
             "app",
-            "client",
+            "client-lib",
+            "client-app",
             "backend",
             "tooling"
           ]
@@ -58,7 +61,8 @@
             "game",
             "app",
             "tooling",
-            "client",
+            "client-lib",
+            "client-app",
             "backend",
             "algorithm",
             "algorithm-base"
@@ -71,7 +75,8 @@
             "game",
             "app",
             "tooling",
-            "client",
+            "client-lib",
+            "client-app",
             "backend"
           ]
         }
@@ -85,7 +90,8 @@
             "game",
             "app",
             "tooling",
-            "client",
+            "client-lib",
+            "client-app",
             "algorithm",
             "algorithm-base"
           ]
@@ -99,7 +105,8 @@
             "game",
             "app",
             "tooling",
-            "client",
+            "client-lib",
+            "client-app",
             "algorithm"
           ]
         }
@@ -110,7 +117,8 @@
             "game",
             "app",
             "tooling",
-            "client"
+            "client-lib",
+            "client-app"
           ]
         }
       },
@@ -122,7 +130,8 @@
             "game",
             "app",
             "tooling",
-            "client",
+            "client-lib",
+            "client-app",
             "algorithm"
           ]
         }
@@ -142,13 +151,19 @@
             "game",
             "app",
             "tooling",
-            "client"
+            "client-lib",
+            "client-app"
           ]
         }
       },
       "backend": {
         "dependencies": {
-          "deny": ["client", "client-app", "feature", "app", "tooling", "e2e", "test"]
+          "deny": ["client-lib", "client-app", "feature", "app", "tooling", "e2e", "test"]
+        }
+      },
+      "client-lib": {
+        "dependencies": {
+          "deny": ["feature", "app", "client-app", "backend", "tooling"]
         }
       },
       "client-app": {
@@ -167,6 +182,7 @@
     "browser:runtime:impact": {},
     "browser:seed:impact": {},
     "browser:fresh:impact": {},
+    "browser:smoke:impact": {},
     "browser:tunes:impact": {},
     "browser:tunes-unseeded:impact": {},
     "browser:ui-shared:impact": {},
@@ -221,6 +237,7 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/tooling/test/run-suite.ts",
         "$TURBO_ROOT$/packages/tooling/test/suite-legs.ts",
+        "$TURBO_ROOT$/packages/tooling/test/unit-guard.ts",
         "$TURBO_ROOT$/packages/tooling/test/check-shards.ts",
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/packages/tooling/test/list-test-files.ts",
@@ -259,6 +276,7 @@
         "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json",
         "$TURBO_ROOT$/packages/tooling/test/run-suite.ts",
         "$TURBO_ROOT$/packages/tooling/test/suite-legs.ts",
+        "$TURBO_ROOT$/packages/tooling/test/unit-guard.ts",
         "$TURBO_ROOT$/packages/tooling/test/check-shards.ts",
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/packages/tooling/test/list-test-files.ts",
@@ -281,7 +299,7 @@
         "BUN_TEST_WORKERS",
         "RACEIQ_TEST_SELECTION_DIGEST"
       ],
-      "passThroughEnv": ["RACEIQ_TEST_SELECTION"],
+      "passThroughEnv": ["RACEIQ_TEST_SELECTION", "RACEIQ_TEST_REPORT_DIR"],
       "outputs": [],
       "cache": true
     },
@@ -397,7 +415,7 @@
       "outputs": []
     },
     "client#build": {
-      "dependsOn": ["transit", "i18n:compile"],
+      "dependsOn": ["transit", "@raceiq/client-platform#i18n:compile"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.env",
@@ -414,7 +432,7 @@
       "outputs": ["dist/**"]
     },
     "client#typecheck": {
-      "dependsOn": ["transit", "i18n:compile"]
+      "dependsOn": ["transit", "@raceiq/client-platform#i18n:compile"]
     },
     "dev": {
       "cache": false,

@@ -1,37 +1,16 @@
+import type { PitLine, TrackInfo, TrackSectors, DrawTrackOptions, TrackBoundaries, TrackSegment, Point } from "@raceiq/shared/racing/tracks/track-info";
 import type { ComponentType, ComponentProps, ReactNode } from "react";
 import type { Button as BaseButton } from "@base-ui/react/button";
 import type { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { ResolvedTrackGuide } from "@raceiq/shared/racing/tracks/guide/types";
 import type { TuneSettings } from "@raceiq/shared/racing/tuning/types";
-import type { Point, TrackInfo, TrackSectors, TrackSegment, TrackBoundaries } from "./types";
 import type { TrackLap } from "./laps";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import type { DashboardConsistency } from "@raceiq/shared/racing/sessions/dashboard";
 import type { FreeRoamRouteKind, TimeAttackRouteResponse, TimeAttackRoutesResponse } from "./time-attack";
 
-export interface PitLine { kind: "pit-road" | "merge-line"; points: Point[] }
 export type TrackOutline = { points?: Point[]; pitLines?: PitLine[]} | Point[];
-/** Optional drawing inputs for `drawTrack`; canvas, points and `large` stay positional. */
-export interface DrawTrackOptions {
-  sectors?: TrackSectors | null;
-  zoom?: number;
-  pan?: { x: number; z: number };
-  /** Source-defined sector bands; suppresses segment coloring. */
-  sectorOverride?: { starts: number[] };
-  sectorColors?: string[];
-  /** Debug editing: label every segment individually instead of once per group. */
-  perSegmentLabels?: boolean;
-  /** Reference preview: emphasize matching segments and suppress other labels. */
-  highlightedSegments?: readonly number[] | null;
-  /** Zero-based sector preview, using the source-defined boundaries. */
-  highlightedSector?: number | null;
-  /** Racing line drawn over the track in the same projection as the outline. */
-  racingLine?: Point[] | null;
-  /** Track limits drawn under the outline, in the same projection. */
-  edges?: Pick<TrackBoundaries, "leftEdge" | "rightEdge"> | null;
-  pitLines?: readonly PitLine[] | null;
-}
 export interface SectorBounds { s1End: number; s2End: number }
 export type SourcedTrackSectors = TrackSectors & { source?: string };
 /** Consumed projection of the community catalogue; settings retain their domain type. */

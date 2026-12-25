@@ -1,9 +1,9 @@
 import type { DashboardConsistency } from "@raceiq/shared/racing/sessions/dashboard";
 import { Info } from "lucide-react";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { EmptyStateOverlay } from "@/components/ui/empty-state-overlay";
-import { Skeleton } from "@/components/ui/skeleton";
-import { m } from "@/paraglide/messages";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@raceiq/client-ui/tooltip";
+import { EmptyStateOverlay } from "@raceiq/client-ui/empty-state-overlay";
+import { Skeleton } from "@raceiq/client-ui/skeleton";
+import { m } from "@raceiq/client-platform/messages";
 
 const PANEL_CLASS = "flex min-w-0 flex-1 flex-col rounded-lg border border-app-border bg-app-surface-alt/30";
 

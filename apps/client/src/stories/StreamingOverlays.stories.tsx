@@ -4,8 +4,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { DEFAULT_OVERLAY_SELECTION, OVERLAY_WIDGETS, OVERLAY_WIDGET_SIZES, type ActiveOverlayLayout, type DisplayedOverlayLayout, type OverlayHostStatus, type OverlayLayoutV1, type OverlayPresetV1, type OverlayWidget } from "@raceiq/overlays/contracts";
 import { OVERLAY_DISPLAYED_LAYOUT_QUERY_KEY, OVERLAY_HOST_QUERY_KEY, OverlayCanvas, GameOverlayPage, StreamOverlay, StreamingPage, getF1OverlayFixture, overlayActiveLayoutQueryKey, overlayPresetsQueryKey, overlayWidgetCopy, useOverlayData, type LiveFixture, type OverlayConfig } from "@raceiq/overlays/ui";
 import { buildLiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
-import { gameStore } from "../stores/game";
-import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "../stores/telemetry";
+import { gameStore } from "@raceiq/client-platform/stores/game";
+import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { fakeForzaSemanticFixture, fakeSessionLaps } from "./fakeData";
 
 // Forza reports no competitor timing, session clock or flags; its timing widgets must say so.

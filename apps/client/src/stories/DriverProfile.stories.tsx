@@ -3,7 +3,7 @@ import type { DriverProfileOverview, DriverTrait, DriverTraitId, DriverTraitUnav
 import type { DriverStoredSummary } from "../components/driver/AiSummaryCard";
 import type { DriverProfileViewProps } from "../components/driver/DriverProfileView";
 import { DriverProfileView } from "../components/driver/DriverProfileView";
-import { Button } from "../components/ui/button";
+import { Button } from "@raceiq/client-ui/button";
 
 const noop = () => undefined;
 const DAY_MS = 86_400_000;

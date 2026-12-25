@@ -1,7 +1,7 @@
 import { EMPTY_OVERLAY_LAYOUT, type OverlayHostMonitor, type OverlayHostReason, type OverlayHostStatus, type OverlayLayoutV1 } from "../contracts/layout";
 import { writeStdout } from "@raceiq/backend-core/runtime/stdout";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
-import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import { getRunningGame, subscribeRunningGame } from "@raceiq/backend-core/games/running-game";
 import type { GameId } from "@raceiq/shared/games/ids";

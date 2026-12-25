@@ -259,7 +259,7 @@ bun test apps/backend/test/integration/session-capture/live-worker-catchup.test.
 Prepared handover has separate deterministic file-backed coverage:
 
 ```sh
-bun test packages/capture-splitting/test/unit/prepared-host.test.ts packages/capture-splitting/test/unit/prepared-handover.test.ts packages/capture-splitting/test/unit/live-scenarios.test.ts --timeout 60000
+bun test packages/capture-splitting/test/integration/prepared-host.test.ts packages/capture-splitting/test/integration/prepared-handover.test.ts packages/capture-splitting/test/integration/live-scenarios.test.ts --timeout 60000
 ```
 
 The host tests exercise pre-opened spare files/journals and terminal cleanup. Handover tests hold finalization behind explicit gates: the next member must accept records before the previous gate is released, another boundary must respect the one-finalizer capacity, and close/failure must settle outstanding work without publishing an unverified member. These are ordering and losslessness assertions, not wall-clock speed thresholds; the production parser/detector smoke above remains the integration check.
@@ -368,7 +368,7 @@ the expected lap or parser behavior in the test that consumes it.
 
 Use normal `bun run dev` with ACC running; do not use `dev:dump:acc` for canonical Broadcast acceptance, since that separate ACCTEST recorder captures shared-memory pages only. Configure ACC's protocol-v4 Broadcast endpoint at `127.0.0.1:9000`, or set matching `ACC_BROADCAST_HOST` and `ACC_BROADCAST_PORT`. Set `ACC_BROADCAST_PASSWORD` and `ACC_BROADCAST_COMMAND_PASSWORD` when required by game configuration.
 
-Broadcast capture starts whenever ACC starts, independently of voice enablement. To exercise live callouts, run a development build, where `@raceiq/runtime-config/feature-flags` enables Live Spotter and Race Engineer for `acc`.
+Broadcast capture starts whenever ACC starts, independently of voice enablement. To exercise live callouts, run a development build, where `@raceiq/shared/platform/runtime/feature-flags` enables Live Spotter and Race Engineer for `acc`.
 
 Drive a multiplayer session with multiple opponents, completed laps, pit entry/exit, position changes, disconnect/reconnect, source dropout/recovery, and a session restart. Stop cleanly and retain the canonical session `.bin` or `.bin.gz`. ACCB records and recording-start raw context stay inside that one file; ACCP player frames remain unchanged. Lap export/import and reprocess preserve source evidence, and unavailable/malformed opponent data does not discard player telemetry.
 

@@ -1,7 +1,7 @@
-import { useCarName } from "../../hooks/catalog-queries";
-import { useTrackName } from "../../hooks/track-queries";
-import { useTelemetryStore } from "../../stores/telemetry";
-import { LapTimeChart } from "../LapTimeChart";
+import { useCarName } from "@raceiq/client-platform/hooks/catalog-queries";
+import { useTrackName } from "@raceiq/client-platform/hooks/track-queries";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { LapTimeChart } from "@raceiq/client-ui/lap-time-chart";
 import { NoDataView } from "../NoDataView";
 import { RaceInfo } from "../RaceInfo";
 import { RecordedLaps } from "../RecordedLaps";

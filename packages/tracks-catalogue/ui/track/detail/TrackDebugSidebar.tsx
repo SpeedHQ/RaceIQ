@@ -1,5 +1,5 @@
 import { useTracksCatalogueHost } from "../../host";
-import type { TrackInfo, TrackSectors, TrackSegment } from "../../../contracts/types";
+import type { TrackInfo, TrackSectors, TrackSegment } from "@raceiq/shared/racing/tracks/track-info";
 
 interface TrackDebugSidebarProps {
   track: TrackInfo;

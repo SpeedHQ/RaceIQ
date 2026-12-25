@@ -126,7 +126,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: ${{ inputs.paraglide-artifact }}
-          path: apps/client
+          path: packages/client-platform
         continue-on-error: true
       - name: Restore Turbo task cache
         id: turbo-cache

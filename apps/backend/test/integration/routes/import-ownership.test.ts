@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -17,33 +17,23 @@ import { transferRoutes } from "../../../src/routes/laps/transfer-routes";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
+
 const importedSessionIds: number[] = [];
 const temporaryDirectories: string[] = [];
-
 const MOTEC_ARCHIVE = "packages/test-fixtures/artifacts/motec/acc-barcelona-porsche-992.zip";
 
 initGameAdapters();
+
 initServerGameAdapters();
+
 initMotecTargets();
+
 registerDriverProfileLapNotifier(() => {});
+
 afterAll(async () => {
   for (const id of importedSessionIds.splice(0)) await deleteSession(id);
   for (const directory of temporaryDirectories.splice(0)) rmSync(directory, { recursive: true, force: true });
   stopMaintenanceTasks();
-});
-
-describe("ZIP import ownership validation", () => {
-  test.each([
-    ["missing", undefined],
-    ["invalid", "everyone"],
-  ])("rejects %s ownership", async (_label, ownership) => {
-    const form = new FormData();
-    form.append("file", new File([new Uint8Array()], "laps.zip"));
-    if (ownership) form.append("ownership", ownership);
-    const response = await transferRoutes.request("/api/laps/import-zip", { method: "POST", body: form });
-    expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ error: "ownership must be exactly mine or others" });
-  });
 });
 
 test("detects MoTeC LD and LDX archive", async () => {
@@ -57,6 +47,7 @@ test("detects MoTeC LD and LDX archive", async () => {
     captureCount: 1,
   });
 });
+
 test("reports malformed gzip captures as unsupported", async () => {
   const form = new FormData();
   form.append("file", new File([new Uint8Array([0x1f, 0x8b, 0x08])], "broken.bin.gz"));

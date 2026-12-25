@@ -1,4 +1,4 @@
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@raceiq/client-ui/badge";
 
 export function SessionTypeBadge({ type, label }: { type?: string | null; label?: string }) {
   const normalized = type?.trim();

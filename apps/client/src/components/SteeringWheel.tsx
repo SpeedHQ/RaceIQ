@@ -1,5 +1,5 @@
-import { getSteeringLock, getWheelStyle } from "@/lib/settings-storage";
-import { m } from "@/paraglide/messages";
+import { getSteeringLock, getWheelStyle } from "@raceiq/client-platform/settings/settings-storage";
+import { m } from "@raceiq/client-platform/messages";
 
 interface Props {
   steer: number; // signed int8: -128 to 127, 0 = center
