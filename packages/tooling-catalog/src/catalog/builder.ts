@@ -722,7 +722,7 @@ export async function buildTelemetryCatalog(): Promise<{
   const finishStatus = variables.get("race.finish-status");
   if (finishStatus) {
     const description = "AMS2 mRaceState mapped to finish status: finished 1, retired or DNF 2, disqualified 3, otherwise 0.";
-    finishStatus.games.ams2 = normalizedLink("enum", ["ams2.finishStatus"], "mRaceState 3 -> 1, 5|6 -> 2, 4 -> 3, else 0", description);
+    finishStatus.games.ams2 = { kind: "direct", nativeUnit: "enum", sources: ["ams2.finishStatus"], freshness: "continuous", description };
     addSource(inventories, "ams2", {path: "ams2.finishStatus", label: "ams2.finishStatus", semanticId: "race.finish-status", unit: "enum", dataType: "number", description, sourceKind: "extension", recordedByRaceIQ: true, retention: "exact"});
   }
 

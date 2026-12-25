@@ -1,1 +1,0 @@
-packages/game-gt7/test/parser.test.ts

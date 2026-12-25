@@ -18,7 +18,7 @@ import { CHAT_TURN_CONTEXT_KEY, CHAT_TURN_MESSAGES_KEY } from "@raceiq/assistant
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { createModelContext } from "@raceiq/assistant/ai/model-provider";
 import { chatGptRecoveryMessage, type ChatGptRequestUsage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
-import { RacePlanDraftSchema, type RacePlanBaseline, type RacePlanInput } from "@raceiq/race-strategy-core/contracts/race-plan";
+import { RacePlanDraftSchema, type RacePlanBaseline, type RacePlanInput } from "@raceiq/shared/racing/strategy/race-plan";
 import { getRacePlan, loadPlanEvidence, planningRates, RacePlanNotFoundError, type PlanEvidenceLoader } from "@raceiq/race-strategy-core/server";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { raceStrategistRuntimeAgent } from "../ai/agents";
@@ -28,6 +28,7 @@ const PlanIdParam = z.object({ id: z.string().min(1).max(200) }).strict();
 const DraftIdParam = z.object({ draftId: z.uuid() }).strict();
 const StrategistChatBody = z.object({
   messages: z.array(z.any()),
+  voice: z.boolean().optional(),
   draft: RacePlanDraftSchema,
   draftRevision: z.number().int().nonnegative(),
 });
@@ -124,7 +125,7 @@ export function createRacePlanChatRoutes(overrides: RacePlanChatOverrides = {}) 
       const stream = await agent.stream(body.messages, {
         requestContext,
         memory: { thread: threadId, resource: CHAT_RESOURCE_ID },
-        ...buildChatStreamOptions(chatProvider, chatModelLabel, settings),
+        ...buildChatStreamOptions(chatProvider, chatModelLabel, settings, body.voice),
       });
       return streamAgentTurnResponse({
         agentStream: stream as never,

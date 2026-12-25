@@ -1,6 +1,10 @@
 import { createElement, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { OVERLAY_WIDGET_SIZES, type OverlayConfig, type OverlayWidget } from "../lib/streaming-config";
 import type { OverlayData } from "../lib/streaming-data";
+import type { ExperimentRunView } from "@raceiq/shared/racing/experiments/run";
+import { useVisibleExperimentRun } from "../hooks/useExperimentPanel";
+import { SAMPLE_EXPERIMENT_RUN } from "../lib/experiment-run";
+import { ExperimentWidget } from "./widgets/ExperimentWidget";
 import { PedalInputGraph, SteeringInputGraph } from "./InputGraph";
 import { OverlayPanel } from "./overlay-ui";
 import { PitWindowWidget, RaceWidget } from "./widgets/DashboardCardWidgets";
@@ -23,7 +27,7 @@ import { OverlayEditingContext, OverlaySampleContext } from "../lib/overlay-widg
 import { getSampleOverlayTelemetry, SAMPLE_RECAP, sampleOverlayData } from "./overlay-sample";
 import { m } from "../host";
 
-interface WidgetProps { data: OverlayData; unit: OverlayConfig["unit"]; recapSample?: RecapSample; mapZoom: TrackMapZoom }
+interface WidgetProps { data: OverlayData; unit: OverlayConfig["unit"]; recapSample?: RecapSample; mapZoom: TrackMapZoom; mapZoomLevel?: number }
 
 /** Widgets that read the timing feed directly and own their unavailable/waiting state. */
 type FeedWidgetId = "relative" | "radar" | "delta" | "segments" | "session" | "flags" | "brakepoints" | "throttlepoints" | "pit" | "fuelgauge" | "tiregauges" | "pitwindow" | "race";
@@ -60,11 +64,12 @@ const WIDGETS: Record<Exclude<OverlayWidget, FeedWidgetId>, (props: WidgetProps)
   nearby: ({ data }) => <RaceOrderWidget data={data} nearby />,
   tires: ({ data, unit }) => <TiresWidget data={data} unit={unit} />,
   fuel: ({ data, unit }) => <FuelWidget data={data} unit={unit} />,
+  experiment: () => null,
   menu: () => <MenuButton />,
   damage: ({ data }) => <DamageWidget data={data} />,
   ers: ({ data }) => <ErsWidget data={data} />,
   electronics: ({ data }) => <ElectronicsWidget data={data} />,
-  trackmap: ({ data, mapZoom }) => <TrackMapWidget data={data} zoom={mapZoom} />,
+  trackmap: ({ data, mapZoom, mapZoomLevel }) => <TrackMapWidget data={data} zoom={mapZoom} zoomLevel={mapZoomLevel} />,
   gforce: ({ data }) => <GForceWidget data={data} />,
   weather: ({ data, unit }) => <WeatherConditionsWidget data={data} unit={unit} />,
   distance: ({ data, unit }) => <DistanceWidget data={data} unit={unit} />,
@@ -92,10 +97,13 @@ const SCALE_AXIS: Partial<Record<OverlayWidget, ScaleAxis>> = {
   segments: "height",
 };
 
-function fitLayout(viewport: { width: number; height: number }, size: { width: number; height: number }, fill: boolean, axis: ScaleAxis) {
+// Widgets whose content still fits when narrower than their recommended size, so a short panel keeps readable text.
+const MIN_LAYOUT_WIDTH: Partial<Record<OverlayWidget, number>> = { driving: 520 };
+
+function fitLayout(viewport: { width: number; height: number }, size: { width: number; height: number }, fill: boolean, axis: ScaleAxis, minWidth = size.width) {
   const scale = fill && axis === "width" ? viewport.width / size.width
     : fill && axis === "height" ? viewport.height / size.height
-    : Math.min(viewport.width / size.width, viewport.height / size.height);
+    : Math.min(viewport.width / (fill ? minWidth : size.width), viewport.height / size.height);
   const stretch = fill && scale > 0;
   return { scale, layoutWidth: stretch ? viewport.width / scale : size.width, layoutHeight: stretch ? viewport.height / scale : size.height };
 }
@@ -130,11 +138,37 @@ function useElementViewport<T extends HTMLElement>(initial: { width: number; hei
   return { ref, viewport };
 }
 
+function frameClassName(widget: OverlayConfig["widget"], mapZoom: TrackMapZoom): string {
+  if (widget === "menu") return "absolute inset-0 overflow-hidden bg-transparent";
+  if (widget === "radar" || (widget === "trackmap" && mapZoom === "proximity")) return "absolute inset-0 overflow-hidden bg-transparent text-app-text";
+  return OVERLAY_CONTAINER;
+}
+
+function needsStatusPanel(widget: OverlayConfig["widget"], sample: boolean, status: OverlayData["status"]): boolean {
+  return !sample && !isFeedWidget(widget) && status !== "live" && widget !== "recap" && widget !== "menu" && widget !== "experiment";
+}
+
+interface RenderWidgetOptions extends WidgetProps {
+  widget: OverlayConfig["widget"];
+  experiment: ExperimentRunView | undefined;
+  interactive: boolean;
+  sample: boolean;
+  reference: InputMarkerReference;
+  audibleCountdown: boolean;
+}
+
+/** A plain function, not a component: the entries in `WIDGETS` are called inline. */
+function renderWidget({ widget, experiment, interactive, sample, reference, audibleCountdown, recapSample, ...props }: RenderWidgetOptions) {
+  if (experiment) return <ExperimentWidget run={experiment} interactive={interactive} />;
+  if (isFeedWidget(widget)) return createElement(FEED_WIDGETS[widget], { unit: props.unit, reference, audibleCountdown: audibleCountdown && !sample });
+  return WIDGETS[widget]({ ...props, recapSample: sample ? SAMPLE_RECAP : recapSample });
+}
+
 /**
  * `sample` swaps in placeholder telemetry so the widget's design shows before the game sends any.
  * `fill` stretches the layout to the window; previews turn it off to show the recommended proportions.
  */
-export function StreamOverlay({ config, data: liveData, recapSample, sample = false, editing = false, fill = true, reference = DEFAULT_INPUT_MARKER_REFERENCE, audibleCountdown = false, mapZoom = "full" }: { config: OverlayConfig; data: OverlayData; recapSample?: RecapSample; sample?: boolean; editing?: boolean; fill?: boolean; reference?: InputMarkerReference; audibleCountdown?: boolean; mapZoom?: TrackMapZoom }) {
+function WidgetFrame({ config, data: liveData, recapSample, sample = false, editing = false, fill = true, experiment, interactive = false, reference = DEFAULT_INPUT_MARKER_REFERENCE, audibleCountdown = false, mapZoom = "full", mapZoomLevel }: { experiment?: ExperimentRunView; interactive?: boolean; config: OverlayConfig; data: OverlayData; recapSample?: RecapSample; sample?: boolean; editing?: boolean; fill?: boolean; reference?: InputMarkerReference; audibleCountdown?: boolean; mapZoom?: TrackMapZoom; mapZoomLevel?: number }) {
   // The recap reads finished sessions itself and falls back to `recapSample`; only its telemetry stays live.
   const sampleData = useMemo(() => sample && config.widget !== "recap" ? sampleOverlayData(config.unit) : null, [sample, config.widget, config.unit]);
   const data = sampleData ?? liveData;
@@ -142,19 +176,30 @@ export function StreamOverlay({ config, data: liveData, recapSample, sample = fa
   const { ref: canvasRef, viewport } = useElementViewport<HTMLDivElement>(size);
   // Scale by the tighter axis so text keeps its proportions, then widen the layout along the other axis
   // so the widget fills the whole browser source or overlay window instead of leaving empty space.
-  const { scale, layoutWidth, layoutHeight } = fitLayout(viewport, size, fill, SCALE_AXIS[config.widget] ?? "fit");
-  const showStatus = !sample && !isFeedWidget(config.widget) && data.status !== "live" && config.widget !== "recap" && config.widget !== "menu";
+  const { scale, layoutWidth, layoutHeight } = fitLayout(viewport, size, fill, SCALE_AXIS[config.widget] ?? "fit", MIN_LAYOUT_WIDTH[config.widget]);
+  const showStatus = needsStatusPanel(config.widget, sample, data.status);
   return (
-    <div ref={canvasRef} className={config.widget === "menu" ? "absolute inset-0 overflow-hidden bg-transparent" : config.widget === "radar" || (config.widget === "trackmap" && mapZoom === "proximity") ? "absolute inset-0 overflow-hidden bg-transparent text-app-text" : OVERLAY_CONTAINER} style={{ opacity: config.opacity }}>
+    <div ref={canvasRef} className={frameClassName(config.widget, mapZoom)} style={{ opacity: config.opacity }}>
       <div className="absolute left-0 top-0" style={{ width: layoutWidth, height: layoutHeight, transform: `scale(${scale})`, transformOrigin: "top left" }}>
         {showStatus ? <StatusPanel status={data.status} /> : (
           <OverlayEditingContext.Provider value={editing}>
           <OverlaySampleContext.Provider value={sample ? getSampleOverlayTelemetry() : null}>
-            {isFeedWidget(config.widget) ? createElement(FEED_WIDGETS[config.widget], { unit: config.unit, reference, audibleCountdown: audibleCountdown && !sample }) : WIDGETS[config.widget]({ data, unit: config.unit, recapSample: sample ? SAMPLE_RECAP : recapSample, mapZoom })}
+            {renderWidget({ widget: config.widget, data, unit: config.unit, experiment, interactive, sample, reference, audibleCountdown, recapSample, mapZoom, mapZoomLevel })}
           </OverlaySampleContext.Provider>
           </OverlayEditingContext.Provider>
         )}
       </div>
     </div>
   );
+}
+
+type StreamOverlayProps = Omit<Parameters<typeof WidgetFrame>[0], "experiment">;
+
+function ExperimentOverlay(props: StreamOverlayProps) {
+  const run = useVisibleExperimentRun() ?? (props.sample || props.editing ? SAMPLE_EXPERIMENT_RUN : null);
+  return run ? <WidgetFrame {...props} experiment={run} /> : null;
+}
+
+export function StreamOverlay(props: StreamOverlayProps) {
+  return props.config.widget === "experiment" ? <ExperimentOverlay {...props} /> : <WidgetFrame {...props} />;
 }

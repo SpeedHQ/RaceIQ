@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import { makeLmuOpponentCapture } from "@raceiq/game-lmu/test-support/opponents";
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
-import { sessionRows } from "@raceiq/e2e-support/support/session-fixtures";
+import { sessionRows, useSessionsListView } from "@raceiq/e2e-support/support/session-fixtures";
 import { provisionSeededData } from "@raceiq/e2e-support/server/seed-screenshot-data";
 import {
   readSeededLmuPlayerIdentity,
@@ -15,6 +15,8 @@ import {
   type OpponentColdLoadServer,
   type SeededLmuOpponentIdentity,
 } from "../../../support/opponent-cold-load-server";
+
+test.beforeEach(({ context }) => useSessionsListView(context));
 
 
 interface TrackLapFixture {

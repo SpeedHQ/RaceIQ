@@ -146,6 +146,7 @@ function canonicalEnum(
 }
 
 const SPARSE_COMPETITOR_ARRAYS: Record<string, true> = {
+  "motion.competitor.position-x": true, "motion.competitor.position-y": true, "motion.competitor.position-z": true,
   "motion.competitor.speed": true, "motion.competitor.yaw": true, "race.competitor.in-pits": true,
 };
 
@@ -167,6 +168,11 @@ export function canonicalValue(
     return INVALID_VALUE;
   }
   if (variable.shape === "structured") {
+    if (SPARSE_COMPETITOR_ARRAYS[variable.id] && Array.isArray(input)) {
+      for (let index = 0; index < input.length; index += 1) {
+        if (input[index] === undefined) input[index] = null;
+      }
+    }
     return structuredValueAccepts(variable, input, allowNullEntries || SPARSE_COMPETITOR_ARRAYS[variable.id] === true) ? input : INVALID_VALUE;
   }
   if (Array.isArray(input)) {

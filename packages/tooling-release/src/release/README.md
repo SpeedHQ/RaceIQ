@@ -14,4 +14,4 @@ Run `bun install --frozen-lockfile --ignore-scripts` before validation in a fres
 
 Boundary: release-note validation, rendering, and changelog rollover only. Scripts do not publish releases or build artifacts.
 
-Focused verification: run `bun test packages/tooling-release/test/changelog.test.ts --timeout 60000`; run the PR check against a base branch with and without `UNRELEASED.md`; run generation and rollover in an isolated checkout and verify public output, preserved history, and the reset ongoing-note template.
+Focused verification: run `bun test packages/tooling-release/test/unit/changelog.test.ts --timeout 60000`; run the PR check against a base branch with and without `UNRELEASED.md`; run generation and rollover in an isolated checkout and verify public output, preserved history, and the reset ongoing-note template.

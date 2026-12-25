@@ -12,3 +12,10 @@ export type AiProvider = keyof typeof AI_PROVIDERS;
 export function isAiProvider(value: string): value is AiProvider {
   return Object.hasOwn(AI_PROVIDERS, value);
 }
+
+/** Most OpenAI-compatible servers run locally without a key; OpenRouter rejects every chat request without one. */
+export function endpointRequiresApiKey(endpoint: string | undefined): boolean {
+  if (!endpoint || !URL.canParse(endpoint)) return false;
+  const { hostname } = new URL(endpoint);
+  return hostname === "openrouter.ai" || hostname.endsWith(".openrouter.ai");
+}

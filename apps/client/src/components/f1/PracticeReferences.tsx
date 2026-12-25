@@ -2,13 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { PracticeReferenceCatalog } from "@raceiq/shared/racing/practice/reference";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { SearchSelect } from "@/components/ui/SearchSelect";
-import { formatLapTime } from "@/lib/format";
-import { exportLapsZip, importLapsZip } from "@/lib/lap-export";
+import { Button } from "@raceiq/client-ui/button";
+import { Input } from "@raceiq/client-ui/input";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { exportLapsZip, importLapsZip } from "@raceiq/client-platform/media/lap-export";
 import { client } from "@/lib/rpc";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 function preferenceKey(trackId: string, carId: string): string {
   return `practice-reference:f1-2025:${JSON.stringify([trackId, carId])}`;

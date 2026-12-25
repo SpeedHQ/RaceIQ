@@ -1,13 +1,14 @@
-import type { PitLine, TrackOutline } from "../../contracts/host";
-import type { Point } from "../../contracts/types";
+import type { TrackOutline } from "../../contracts/host";
+import type { PitLine } from "@raceiq/shared/racing/tracks/track-info";
+import type { Point } from "@raceiq/shared/racing/tracks/track-info";
 
 /** A track outline response flattened into what the map canvas draws. */
-export interface ParsedTrackOutline {
+interface ParsedTrackOutline {
   points: Point[] | null;
   pitLines: PitLine[];
 }
 
-export const NO_TRACK_OUTLINE: ParsedTrackOutline = { points: null, pitLines: [] };
+const NO_TRACK_OUTLINE: ParsedTrackOutline = { points: null, pitLines: [] };
 
 /** Accepts the bare point array or the object form; anything else means no outline. */
 export function parseTrackOutline(data: TrackOutline | null | undefined): ParsedTrackOutline {

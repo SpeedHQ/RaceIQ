@@ -237,10 +237,10 @@ export function startCornerFocus(
     unsubscribe = null;
   };
 
-  const seekToEntry = () => {
+  const seekToEntry = (immediate: boolean) => {
     // The real controller publishes synchronously inside seekDistance, so the expected value must be set first.
     expectedSeekGeneration = controller.getSnapshot().seekGeneration + 1;
-    controller.seekDistance(entry, true);
+    controller.seekDistance(entry, immediate);
     expectedSeekGeneration = controller.getSnapshot().seekGeneration;
   };
 
@@ -264,7 +264,7 @@ export function startCornerFocus(
       if (gateDistance == null || gateDistance < gate.distance) return;
     }
     if (options.loop) {
-      seekToEntry();
+      seekToEntry(true);
       return;
     }
     // Unsubscribe before pausing: the real controller publishes synchronously,
@@ -274,7 +274,7 @@ export function startCornerFocus(
     options.onExit?.();
   };
 
-  seekToEntry();
+  seekToEntry(false);
   controller.play();
   unsubscribe = controller.subscribe(tick);
 

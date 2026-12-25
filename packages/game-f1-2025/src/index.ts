@@ -3,14 +3,15 @@ import { f1TrackGeometry } from "./track-geometry";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { getF1ErsDeployModeName } from "@raceiq/shared/telemetry/f1-2025";
 import { f1Adapter } from "@raceiq/game-f1-2025-metadata/index";
-import { getF1CarName } from "@raceiq/game-f1-2025-metadata/racing/cars/f1";
-import { getF1TrackName, getF1TrackInfo } from "@raceiq/game-f1-2025-metadata/racing/tracks/catalogs/f1";
+import { getAllF1Cars, getF1CarName } from "@raceiq/game-f1-2025-metadata/racing/cars/f1";
+import { getF1TrackName, getF1TrackInfo, getF1Tracks } from "@raceiq/game-f1-2025-metadata/racing/tracks/catalogs/f1";
 import { LapDetector } from "@raceiq/game-sdk/lap-detection/detector";
 import { renderAnalystSchemaForPrompt } from "@raceiq/game-sdk/ai/schemas";
 import { formatTireTempGuide } from "@raceiq/game-sdk/ai/tire-temp-guide";
 
 import { f1Parser } from "./game-parser";
 import { F1StateAccumulator } from "./f1-state";
+import { F1_2025_LAP_DETECTOR_POLICY } from "./lap-policy";
 const F1_SYSTEM_PROMPT = `You are an expert Formula 1 racing engineer and driving coach. Analyse the telemetry data provided and give specific, actionable feedback.
 
 Your response MUST be valid JSON matching this exact schema. Output ONLY the JSON object, no markdown fences, no extra text.
@@ -62,6 +63,8 @@ export const f1ServerAdapter = {
 
   trackGeometry: f1TrackGeometry,
 
+  hasNativeGridPosition: true,
+
   runtime: {
     pit: {
       seedFuelFromHistory: false,
@@ -79,6 +82,15 @@ export const f1ServerAdapter = {
 
   getTrackName(trackId: string) {
     return getF1TrackName(Number(trackId));
+  },
+
+  getCarIdByName(name: string) {
+    return getAllF1Cars().find((car) => car.name.toLowerCase() === name.trim().toLowerCase())?.id;
+  },
+
+  getTrackIdByName(name: string) {
+    const matches = [...getF1Tracks()].filter(([, track]) => track.name.toLowerCase() === name.trim().toLowerCase());
+    return matches.length === 1 ? String(matches[0][0]) : undefined;
   },
 
   getSharedTrackName(trackId: string) {
@@ -194,5 +206,6 @@ export const f1ServerAdapter = {
     return context;
   },
 
-  createLapDetector: (opts) => new LapDetector(opts),
+  lapPolicy: F1_2025_LAP_DETECTOR_POLICY,
+  createLapDetector: (opts) => new LapDetector({ ...opts, policy: F1_2025_LAP_DETECTOR_POLICY }),
 } satisfies ServerGameAdapter;

@@ -4,7 +4,7 @@ import { NumberField } from "./NumberField";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { estimateRaceLaps, RacePlanGenerationEvidenceResponseSchema, RacePlanGenerationSchema, RacePlanSchema, type RacePlan, type RacePlanBaseline, type RacePlanGeneration, type RacePlanGenerationReadiness, type RacePlanInput, type RacePlanSummary, type RacePlanWeather } from "@raceiq/race-strategy-core/contracts/race-plan";
+import { estimateRaceLaps, RacePlanGenerationEvidenceResponseSchema, RacePlanGenerationSchema, RacePlanSchema, type RacePlan, type RacePlanBaseline, type RacePlanGeneration, type RacePlanGenerationReadiness, type RacePlanInput, type RacePlanSummary, type RacePlanWeather } from "@raceiq/shared/racing/strategy/race-plan";
 import { generateRacePlanStints } from "@raceiq/race-strategy-core/contracts/generate-race-plan";
 import { planningRate } from "@raceiq/race-strategy-core/contracts/planning-rate";
 import type { StintSummary } from "@raceiq/shared/racing/live/strategy";
@@ -12,7 +12,7 @@ import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import { getTireCompoundOptions, getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { useRaceStrategyHost } from "./host";
 import { racePlanKeys, OptimizeRacePlansResponseSchema, useActiveRacePlans, useDeleteRacePlan, useFetchRacePlan, useRacePlanSummaries, useRecalculateRacePlan, useSetActiveRacePlan } from "./race-plans";
-import type { RankedPlan } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import type { RankedPlan } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { plannerMessages } from "./planner-messages";
 import { PaceEvidencePanel } from "./PaceEvidencePanel";
 import { useLiveSessionId } from "./live-session";
@@ -138,7 +138,7 @@ function GenerationEvidence({ gameId, source, safetyMarginFraction }: { gameId: 
     <div className="grid gap-x-4 gap-y-0.5 sm:grid-cols-2">
       {source.tires.map((rate, index) => <p key={index}><span className="text-app-text-secondary">{["FL", "FR", "RL", "RR"][index]}</span> · {strategyRateText(rate)} · {m.strategy_eligible_laps({ count: rate.eligibleLaps })} · {compoundLabel(source.compounds[index] ?? (reportsTireCompounds(gameId) ? null : "default"), m)}</p>)}
     </div>
-    <ul className="space-y-0.5" aria-label={m.race_plan_sources_label()}>{source.sources.map((item) => <li key={`${item.sessionId}:${item.id}`}><Link className="text-app-text-secondary underline decoration-app-border underline-offset-2 hover:text-app-accent" to="/$gameid/sessions/$sessionId/analyse" params={{ gameid: getGame(gameId).routePrefix, sessionId: String(item.sessionId) }} hash={`stint-${encodeURIComponent(item.id)}`}>{new Date(item.endedAt ?? item.startedAt).toLocaleDateString()} <span className="text-app-text-muted">· {m.review_session()} {item.sessionId}</span> · {m.strategy_eligible_laps({ count: item.fuel.eligibleLaps })}</Link></li>)}</ul>
+    <ul className="space-y-0.5" aria-label={m.race_plan_sources_label()}>{source.sources.map((item) => <li key={`${item.sessionId}:${item.id}`}><Link className="text-app-text-secondary underline decoration-app-border underline-offset-2 hover:text-app-accent" to="/$gameid/sessions/$sessionId/analyse/debrief" params={{ gameid: getGame(gameId).routePrefix, sessionId: String(item.sessionId) }} hash={`stint-${encodeURIComponent(item.id)}`}>{new Date(item.endedAt ?? item.startedAt).toLocaleDateString()} <span className="text-app-text-muted">· {m.review_session()} {item.sessionId}</span> · {m.strategy_eligible_laps({ count: item.fuel.eligibleLaps })}</Link></li>)}</ul>
   </div>;
 }
 

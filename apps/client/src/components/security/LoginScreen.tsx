@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { LockKeyhole } from "lucide-react";
 import { client } from "@/lib/rpc";
-import { useDashboardAuth } from "@/lib/dashboard-auth";
-import { uiStore } from "@/stores/ui";
-import { m } from "@/paraglide/messages";
-import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import { useDashboardAuth } from "@raceiq/client-platform/rpc/dashboard-auth";
+import { uiStore } from "@raceiq/client-platform/stores/ui";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@raceiq/client-ui/card";
 import { PasswordField, accessErrorMessage } from "./AccessSetupForm";
 
 export function LoginScreen() {

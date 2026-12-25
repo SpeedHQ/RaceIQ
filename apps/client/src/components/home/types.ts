@@ -1,52 +1,43 @@
+import type { PeriodKey } from "@raceiq/client-platform/hooks/dashboard";
 import type { GameId } from "@raceiq/shared/games/ids";
-import type { DashboardRecentSession, DashboardResponse } from "@raceiq/shared/racing/sessions/dashboard";
-import type { SessionRecap as SessionRecapDto } from "@raceiq/shared/racing/sessions/types";
-import type { CarImage, TrackOutlineData, TrackSectorBounds } from "@/components/SessionRecap";
+import type { DashboardEntityTotal, DashboardRecentSession, DashboardResponse } from "@raceiq/shared/racing/sessions/dashboard";
+import type { ProcessingMetadata, SessionRecap } from "@raceiq/shared/racing/sessions/types";
+import type { TrackOutlineData } from "@/components/SessionRecap";
 
-export type PeriodKey = "today" | "week" | "month" | "year";
+export type DashboardState = "loading" | "error" | "ready";
 
-export type PeriodStats = Record<
-  PeriodKey,
-  {
-    laps: number;
-    valid: number;
-    best: number;
-    avgTime: number;
-    totalTime: number;
-    tracks: number;
-    cars: number;
-    sessions: number;
-    favCarId: string | null;
-    favCarCount: number;
-  }
->;
-
-export type GameStats = Record<"fm" | "f1" | "acc" | "acEvo" | "iracing" | "lmu" | "ams2", { laps: number; time: string }>;
-
-export interface HomePageViewProps {
-  gameId: GameId | null;
-  gameDisplayName: string | null;
-  response: DashboardResponse | undefined;
-  periodStart: number;
-  sessions: DashboardRecentSession[];
-  carNames: Record<string, string>;
-  trackNames: Record<string, string>;
-  gameStats: GameStats;
-  hiddenGames: string[];
-  latestSession: DashboardRecentSession | null;
-  latestRecap: SessionRecapDto | null | undefined;
-  latestRecapLoading: boolean;
-  latestRecapError: boolean;
-  latestRecapOutline?: TrackOutlineData;
-  latestRecapOutlineLoading?: boolean;
-  latestRecapBounds?: TrackSectorBounds;
-  latestRecapCarImage?: CarImage;
-  onAnalyseSession: (session: DashboardRecentSession) => void;
-  lapsLoading?: boolean;
-  lapsError?: boolean;
-  sessionsLoading?: boolean;
-  sessionsError?: boolean;
-  periodTab: PeriodKey;
-  periodStats: PeriodStats;
-  onPeriodTabChange: (period: PeriodKey) => void;
+/** The newest session, whatever period is selected. */
+export interface LatestActivity {
+  session: DashboardRecentSession;
+  trackName: string;
+  carName: string;
+  /** Undefined while loading, and always for a free-roam run. */
+  recap: SessionRecap | undefined;
+  recapState: DashboardState;
+  outline: TrackOutlineData | undefined;
+  /** Lap fractions where the recap's sectors start, when the layout is known. */
+  sectorStarts: readonly number[] | null;
+  carImageUrl: string | undefined;
+  processing: ProcessingMetadata | undefined;
+  processingLoading: boolean;
+  /** Null until the session can be opened; a free-roam run has a replay only. */
+  analysePath: string | null;
+  replayPath: string | null;
 }
+
+export interface HomeDashboardProps {
+  /** Null while loading or after an error. */
+  response: DashboardResponse | null;
+  state: DashboardState;
+  period: PeriodKey;
+  onPeriodChange: (period: PeriodKey) => void;
+  imperial: boolean;
+  latest: LatestActivity | null;
+  trackName: (gameId: GameId, identity: string, route?: DashboardEntityTotal["route"]) => string;
+  carName: (gameId: GameId, identity: string) => string;
+  canOpenSession: (session: DashboardRecentSession) => boolean;
+  onOpenSession: (session: DashboardRecentSession) => void;
+  onRefreshProcessing: () => void;
+}
+
+export interface GameHomeProps extends HomeDashboardProps { gameId: GameId }

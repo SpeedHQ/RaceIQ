@@ -1,6 +1,7 @@
 import { AiProviderError } from "./provider-error";
 import { AI_PROVIDERS, type AiProvider } from "./ai-features";
 import { isSupportedAiProvider } from "./provider-capabilities";
+import { endpointRequiresApiKey } from "@raceiq/shared/integrations/ai/providers";
 import { getSecret } from "@raceiq/backend-core/runtime/platform/keystore";
 
 export type ConfiguredAiProvider = AiProvider;
@@ -13,6 +14,13 @@ export async function getAiProviderApiKey(provider: ConfiguredAiProvider): Promi
   if (provider === "chatgpt-subscription") return undefined;
   const key = await getSecret(`${provider}-api-key`);
   return key || undefined;
+}
+export function assertEndpointApiKey(endpoint: string, apiKey: string | undefined): void {
+  if (apiKey || !endpointRequiresApiKey(endpoint)) return;
+  throw new AiProviderError("OpenRouter API key not set. Add it in Settings → AI.", {
+    code: "missing-api-key",
+    provider: "openai-compatible",
+  });
 }
 export async function requireAiProviderApiKey(provider: Exclude<ConfiguredAiProvider, "openai-compatible">): Promise<string> {
   const key = await getAiProviderApiKey(provider);
@@ -27,7 +35,7 @@ export async function requireAiProviderApiKey(provider: Exclude<ConfiguredAiProv
 
 export async function configureAiProviderEnvironment(
   provider: ConfiguredAiProvider,
-  _localEndpoint = "http://localhost:1234/v1",
+  localEndpoint = "http://localhost:1234/v1",
 ): Promise<string | undefined> {
   if (provider === "chatgpt-subscription") return undefined;
   const apiKey = await getAiProviderApiKey(provider);
@@ -37,6 +45,7 @@ export async function configureAiProviderEnvironment(
       provider,
     });
   }
+  if (provider === "openai-compatible") assertEndpointApiKey(localEndpoint, apiKey);
   // Model callbacks resolve credentials from the keystore, not process.env.
   return apiKey;
 }

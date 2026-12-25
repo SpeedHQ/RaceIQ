@@ -1,10 +1,12 @@
 import Database from "libsql";
 import { DASHBOARD_PROCESSOR_VERSION } from "./dashboard-summary-queries";
-import { DB_PATH } from "@raceiq/db";
+import { countNewPersonalBests, measureDashboardDistance, readDashboardHistory, readDashboardTrackBests, type DashboardExecute } from "./dashboard-history-queries";
+import { DB_PATH, readClient } from "@raceiq/db";
+import type { DriverProfileCareer } from "@raceiq/shared/racing/driver-profile/overview";
 import { registerProcessDisposer } from "../runtime/process-disposers";
-import { dashboardCarIdentity, dashboardTrackIdentity, validateDashboardRequest } from "@raceiq/shared/racing/sessions/dashboard";
+import { dashboardActivityDays, dashboardCarIdentity, dashboardInstant, dashboardTrackIdentity, selectDashboardCarTotals, validateDashboardRequest } from "@raceiq/shared/racing/sessions/dashboard";
 import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
-import type { DashboardRequest, DashboardResponse, DashboardMetricTotals, DashboardCardTotal, DashboardCalendarBucket, DashboardEntityTotal, DashboardFavourite, DashboardRecentSession, DashboardSessionType } from "@raceiq/shared/racing/sessions/dashboard";
+import type { DashboardRequest, DashboardResponse, DashboardMetricTotals, DashboardCardTotal, DashboardCarTotal, DashboardCalendarBucket, DashboardEntityTotal, DashboardFavourite, DashboardRecentSession, DashboardSessionLap, DashboardSessionType } from "@raceiq/shared/racing/sessions/dashboard";
 import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { findAcEvoFreeRoamRoute, runSectorTimes, timeAttackRouteFacts } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
 
@@ -64,6 +66,7 @@ function emptyDashboard(request: DashboardRequest, coverage: DashboardReadCovera
   const totals: DashboardMetricTotals = {
     laps: 0, positiveLaps: 0, validLaps: 0, drivenSeconds: 0, validSeconds: 0,
     bestLapSeconds: null, averageLapSeconds: null, tracks: 0, cars: 0, sessions: 0,
+    distanceMeters: null, newPersonalBests: 0,
   };
   const start = Date.parse(request.from), end = Date.parse(request.to);
   const firstDate = new Date(Math.floor(start / DAY_MS) * DAY_MS);
@@ -87,8 +90,45 @@ function emptyDashboard(request: DashboardRequest, coverage: DashboardReadCovera
     sessionTypes: { shares: (["practice", "qualifying", "race", "unknown"] as DashboardSessionType[]).map((kind) => ({ kind, seconds: 0, share: 0 })),
       totalSeconds: 0, unknownSeconds: 0, unknownShare: 0, sessionsWithDuration: 0, sessionsWithoutDuration: 0 },
     podiums: { total: 0, first: 0, second: 0, third: 0, available: false },
-    recentSessions: [], latestRecapSessionId: null,
+    recentSessions: [], latestSession: null, latestRecapSessionId: null,
+    activity: dashboardActivityDays(request.to).map((day) => ({ day, drivenSeconds: 0 })),
+    game: request.gameId ? { personalBests: [], cars: [] } : null,
   };
+}
+
+/** JSON built by the recent sessions statement. */
+function parseTimedLaps(json: unknown): DashboardSessionLap[] {
+  return (JSON.parse(String(json)) as [number, number][]).map(([seconds, isValid]) => ({ seconds, isValid: isValid === 1 }));
+}
+
+function readFreeRoamRuns(execute: DashboardExecute, visits: ReadonlyMap<number, DashboardRecentSession>, personalBestRunLaps: ReadonlySet<number>): DashboardRecentSession[] {
+  if (visits.size === 0) return [];
+  const { rows } = execute({
+    sql: `SELECT l.id,l.session_id,l.lap_time,l.is_valid,l.created_at,r.map,r.route_id,r.splits_ms
+              FROM time_attack_runs r JOIN laps l ON l.id=r.lap_id
+              WHERE l.session_id IN (${[...visits.keys()].map(() => "?").join(",")})`,
+    args: [...visits.keys()],
+  });
+  return rows.flatMap((row): DashboardRecentSession[] => {
+    const map = String(row.map), routeId = String(row.route_id);
+    const found = findAcEvoFreeRoamRoute(map, routeId);
+    if (!found) return [];
+    const lapId = n(row.id), lapTime = n(row.lap_time), isValid = Boolean(n(row.is_valid));
+    return [{
+      ...visits.get(n(row.session_id))!,
+      createdAt: new Date(dashboardInstant(String(row.created_at))).toISOString(),
+      lapCount: 1,
+      laps: [{ seconds: lapTime, isValid }],
+      bestLapSeconds: isValid ? lapTime : null,
+      isPersonalBest: personalBestRunLaps.has(lapId),
+      run: {
+        kind: found.kind, map, routeId, routeName: found.route.name, lapId, lapTime, isValid,
+        // Stored JSON written by insertTimeAttackRun.
+        sectorTimes: runSectorTimes(found.route, JSON.parse(String(row.splits_ms)), Math.round(lapTime * 1000)),
+        distanceM: timeAttackRouteFacts(found.route).lengthM,
+      },
+    }];
+  });
 }
 
 /**
@@ -382,13 +422,24 @@ export async function getDashboard(request: DashboardRequest): Promise<Dashboard
     response.totals.sessions = n(periodRow?.sessions);
     response.totals.bestLapSeconds = nullableNumber(periodRow?.best_lap_seconds);
     const selectedRows = entityResult.rows.filter((raw) => !request.gameId || String((raw as Row).game_id) === request.gameId);
+    const history = readDashboardHistory(tx.execute, request, bounds);
+    const distance = measureDashboardDistance(tx.execute, selectedRows.map((raw) => {
+      const row = raw as Row, gameId = String(row.game_id) as GameId;
+      return { gameId, laps: n(row.lap_count), trackId: decodeIdentity(String(row.track_key ?? ""), gameId, "track").nativeId,
+        carId: decodeIdentity(String(row.car_key ?? ""), gameId, "car").nativeId };
+    }), bounds, history.trackLengthMeters);
+    const carTotals = new Map<string, Omit<DashboardCarTotal, "share">>();
     const selectedTracks = new Map<string, number>(), selectedCars = new Map<string, number>();
     for (const raw of selectedRows) {
       const row = raw as Row, gameId = String(row.game_id) as GameId, lapCount = n(row.lap_count);
       const track = decodeIdentity(String(row.track_key ?? ""), gameId, "track");
       const car = decodeIdentity(String(row.car_key ?? ""), gameId, "car");
       if (track.key) selectedTracks.set(track.key, (selectedTracks.get(track.key) ?? 0) + lapCount);
-      if (car.key) selectedCars.set(car.key, (selectedCars.get(car.key) ?? 0) + lapCount);
+      if (!car.key) continue;
+      selectedCars.set(car.key, (selectedCars.get(car.key) ?? 0) + lapCount);
+      const carTotal = carTotals.get(car.key) ?? { identity: car.identity, name: null, seconds: 0, laps: 0, distanceMeters: distance.byCar.get(car.key) ?? null };
+      carTotal.seconds += n(row.driven_seconds); carTotal.laps += lapCount;
+      carTotals.set(car.key, carTotal);
     }
     response.totals = {
       laps: selectedRows.reduce((sum, raw) => sum + n((raw as Row).lap_count), 0),
@@ -399,6 +450,12 @@ export async function getDashboard(request: DashboardRequest): Promise<Dashboard
       bestLapSeconds: nullableNumber(periodRow?.best_lap_seconds), averageLapSeconds: null,
       tracks: [...selectedTracks.values()].filter((laps) => laps > 0).length,
       cars: [...selectedCars.values()].filter((laps) => laps > 0).length, sessions: n(periodRow?.sessions),
+      distanceMeters: distance.total, newPersonalBests: countNewPersonalBests(history),
+    };
+    response.activity = history.activity;
+    if (request.gameId) response.game = {
+      personalBests: readDashboardTrackBests(tx.execute, history, request.gameId),
+      cars: selectDashboardCarTotals(carTotals.values(), response.totals.drivenSeconds),
     };
     const totalPaceLaps = selectedRows.reduce((sum, raw) => sum + n((raw as Row).pace_laps), 0);
     const totalPaceSeconds = selectedRows.reduce((sum, raw) => sum + n((raw as Row).pace_seconds), 0);
@@ -654,7 +711,8 @@ export async function getDashboard(request: DashboardRequest): Promise<Dashboard
       sessions: n(consistency?.sessions), averageStandardDeviation: nullableNumber(consistency?.average_sd),
       deviations: Array.from({ length: 7 }, (_, index) => n(consistency?.[`b${index}`])),
     };
-    const queryRecent = (offset: number) => tx.execute({
+    type RecentPeriod = "interval" | "all-time";
+    const queryRecent = (period: RecentPeriod, offset: number) => tx.execute({
       sql: `SELECT si.session_id,si.game_id,si.created_at_ms,si.session_type,si.car_id,si.track_id,
         CASE WHEN st.metadata_dirty=0 AND st.deleted=0
           AND st.processor_version=${DASHBOARD_PROCESSOR_VERSION} AND p.processor_version=${DASHBOARD_PROCESSOR_VERSION}
@@ -664,13 +722,18 @@ export async function getDashboard(request: DashboardRequest): Promise<Dashboard
           AND st.processor_version=${DASHBOARD_PROCESSOR_VERSION} AND p.processor_version=${DASHBOARD_PROCESSOR_VERSION}
           AND st.published_revision=st.source_revision AND p.source_revision=st.source_revision THEN p.best_lap_seconds
           ELSE (SELECT MIN(l.lap_time) FROM dashboard_lap_index l WHERE l.session_id=si.session_id
-            AND l.is_valid=1 AND l.lap_time>0 AND l.lap_time<=${Number.MAX_VALUE} AND (l.classification IS NULL OR l.classification='pace')) END best_lap_seconds
+            AND l.is_valid=1 AND l.lap_time>0 AND l.lap_time<=${Number.MAX_VALUE} AND (l.classification IS NULL OR l.classification='pace')) END best_lap_seconds,
+        CASE WHEN lower(trim(si.session_type)) LIKE 'race%' THEN (SELECT r.finishing_position FROM session_results r
+          WHERE r.session_id=si.session_id AND r.outcome_status='confirmed' AND r.classification='finished'
+            AND r.finishing_position>0 AND r.finishing_position=CAST(r.finishing_position AS INTEGER) LIMIT 1) END finishing_position,
+        (SELECT json_group_array(json_array(lap_time,is_valid)) FROM (SELECT l.lap_time,l.is_valid FROM laps l
+          WHERE l.session_id=si.session_id AND l.lap_time>0 AND l.lap_time<=${Number.MAX_VALUE} ORDER BY l.lap_number,l.id)) timed_laps
         FROM dashboard_session_index si
         LEFT JOIN dashboard_summary_state st ON st.session_id=si.session_id
         LEFT JOIN dashboard_session_summaries p ON p.session_id=si.session_id
-        WHERE si.ownership='mine' AND si.created_at_ms>=? AND si.created_at_ms<?${request.gameId ? " AND si.game_id=?" : ""}
+        WHERE si.ownership='mine'${period === "interval" ? " AND si.created_at_ms>=? AND si.created_at_ms<?" : ""}${request.gameId ? " AND si.game_id=?" : ""}
         ORDER BY si.created_at_ms DESC,si.session_id DESC LIMIT 10 OFFSET ?`,
-      args: [bounds.from, bounds.to, ...(request.gameId ? [request.gameId] : []), offset],
+      args: [...(period === "interval" ? [bounds.from, bounds.to] : []), ...(request.gameId ? [request.gameId] : []), offset],
     });
     const toRecentSession = (raw: unknown): DashboardRecentSession => {
       const row = raw as Row, gameId = String(row.game_id) as GameId;
@@ -679,52 +742,31 @@ export async function getDashboard(request: DashboardRequest): Promise<Dashboard
         sessionType: row.session_type == null ? null : String(row.session_type),
         car: { id: row.car_id == null ? null : String(row.car_id), name: null },
         track: { id: row.track_id == null ? null : String(row.track_id), name: null },
-        lapCount: n(row.lap_count), bestLapSeconds: nullableNumber(row.best_lap_seconds),
+        lapCount: n(row.lap_count), laps: parseTimedLaps(row.timed_laps), bestLapSeconds: nullableNumber(row.best_lap_seconds),
+        isPersonalBest: history.personalBestSessions.has(n(row.session_id)),
+        finishingPosition: nullableNumber(row.finishing_position),
       };
     };
     // An AC EVO free-roam visit is no session to the driver: list each of its recorded runs instead, newest first.
     // A visit without a matched run lists nothing, so later pages fill the rows it would have taken.
-    const recentRows: DashboardRecentSession[] = [];
-    for (let offset = 0; recentRows.length < 10; offset += 10) {
-      const page = queryRecent(offset).rows.map(toRecentSession);
-      const freeRoam = new Map(page
-        .filter((session) => session.gameId === "ac-evo" && AC_EVO_FREE_ROAM_MAPS.some((map) => map.id === session.track.id))
-        .map((session) => [session.id, session]));
-      recentRows.push(...page.filter((session) => !freeRoam.has(session.id)));
-      if (freeRoam.size > 0) {
-        const runResult = tx.execute({
-          sql: `SELECT l.id,l.session_id,l.lap_time,l.is_valid,l.created_at,r.map,r.route_id,r.splits_ms
-            FROM time_attack_runs r JOIN laps l ON l.id=r.lap_id
-            WHERE l.session_id IN (${[...freeRoam.keys()].map(() => "?").join(",")})`,
-          args: [...freeRoam.keys()],
-        });
-        for (const raw of runResult.rows) {
-          const row = raw as Row;
-          const session = freeRoam.get(n(row.session_id))!;
-          const map = String(row.map), routeId = String(row.route_id);
-          const found = findAcEvoFreeRoamRoute(map, routeId);
-          if (!found) continue;
-          recentRows.push({
-            ...session,
-            // SQLite `datetime('now')` is UTC without a zone marker.
-            createdAt: new Date(`${String(row.created_at).replace(" ", "T")}Z`).toISOString(),
-            lapCount: 1,
-            bestLapSeconds: n(row.is_valid) ? n(row.lap_time) : null,
-            run: {
-              kind: found.kind, map, routeId, routeName: found.route.name, lapId: n(row.id), lapTime: n(row.lap_time), isValid: Boolean(n(row.is_valid)),
-              // Stored JSON written by insertTimeAttackRun.
-              sectorTimes: runSectorTimes(found.route, JSON.parse(String(row.splits_ms)), Math.round(n(row.lap_time) * 1000)),
-              distanceM: timeAttackRouteFacts(found.route).lengthM,
-            },
-          });
-        }
+    const readRecentSessions = (period: RecentPeriod, limit: number): DashboardRecentSession[] => {
+      const recentRows: DashboardRecentSession[] = [];
+      for (let offset = 0; recentRows.length < limit; offset += 10) {
+        const page = queryRecent(period, offset).rows.map(toRecentSession);
+        const freeRoam = new Map(page
+          .filter((session) => session.gameId === "ac-evo" && AC_EVO_FREE_ROAM_MAPS.some((map) => map.id === session.track.id))
+          .map((session) => [session.id, session]));
+        recentRows.push(...page.filter((session) => !freeRoam.has(session.id)));
+        recentRows.push(...readFreeRoamRuns(tx.execute, freeRoam, history.personalBestRunLaps));
+        if (page.length < 10) break;
       }
-      if (page.length < 10) break;
-    }
-    response.recentSessions = recentRows
-      .sort((a, b) => instant(b.createdAt) - instant(a.createdAt) || b.id - a.id || (b.run?.lapId ?? 0) - (a.run?.lapId ?? 0))
-      .slice(0, 10);
-    response.latestRecapSessionId = response.recentSessions[0]?.id ?? null;
+      return recentRows
+        .sort((a, b) => instant(b.createdAt) - instant(a.createdAt) || b.id - a.id || (b.run?.lapId ?? 0) - (a.run?.lapId ?? 0))
+        .slice(0, limit);
+    };
+    response.recentSessions = readRecentSessions("interval", 10);
+    response.latestSession = readRecentSessions("all-time", 1)[0] ?? null;
+    response.latestRecapSessionId = response.latestSession?.id ?? null;
     const sessionStats = tx.execute({
       sql: `SELECT
           SUM(CASE WHEN duration_status='available' AND elapsed_seconds>=0 THEN elapsed_seconds ELSE 0 END) duration_seconds,
@@ -778,4 +820,50 @@ export async function getDashboard(request: DashboardRequest): Promise<Dashboard
     response.sessionTypes.sessionsWithoutDuration = Math.max(0, mineSessions - withDuration);
     return response;
   }).deferred();
+}
+
+/** Full-history totals for one game, summed from the published monthly rollups. */
+export async function getDriverCareerTotals(gameId: GameId): Promise<DriverProfileCareer> {
+  const [entities, sessionCounts] = await Promise.all([
+    readClient.execute({
+      sql: `SELECT track_key,SUM(lap_count) laps,SUM(driven_seconds) driven_seconds,
+          SUM(distance_laps) distance_laps,SUM(distance_meters) distance_meters
+        FROM dashboard_month_entities WHERE game_id=? GROUP BY track_key`,
+      args: [gameId],
+    }),
+    readClient.execute({
+      sql: `SELECT (SELECT COUNT(DISTINCT session_id) FROM dashboard_session_days WHERE game_id=?) sessions,
+          (SELECT COUNT(*) FROM dashboard_session_index si
+            LEFT JOIN dashboard_summary_state st ON st.session_id=si.session_id
+            LEFT JOIN dashboard_session_summaries p ON p.session_id=si.session_id
+            WHERE si.ownership='mine' AND si.game_id=? AND NOT COALESCE(st.metadata_dirty=0 AND st.capture_dirty=0 AND st.deleted=0
+              AND st.processor_version=${DASHBOARD_PROCESSOR_VERSION} AND p.processor_version=${DASHBOARD_PROCESSOR_VERSION}
+              AND st.published_revision=st.source_revision AND p.source_revision=st.source_revision, 0))
+          + (SELECT COUNT(DISTINCT d.session_id) FROM dashboard_session_days d
+            LEFT JOIN dashboard_session_index si ON si.session_id=d.session_id AND si.ownership='mine'
+            WHERE d.game_id=? AND si.session_id IS NULL) pending_sessions`,
+      args: [gameId, gameId, gameId],
+    }),
+  ]);
+  const career = { laps: 0, drivenSeconds: 0, distanceMeters: 0, distanceLaps: 0 };
+  const circuits = new Set<string>();
+  for (const row of entities.rows as unknown as Row[]) {
+    const laps = n(row.laps);
+    career.laps += laps;
+    career.drivenSeconds += n(row.driven_seconds);
+    career.distanceLaps += n(row.distance_laps);
+    career.distanceMeters += n(row.distance_meters);
+    const trackKey = String(row.track_key ?? "");
+    const nativeId = trackKey.startsWith("[") ? (JSON.parse(trackKey) as [string, string])[1] : trackKey;
+    const identity = nativeId === "-1" ? null : dashboardTrackIdentity(gameId, nativeId);
+    if (laps > 0 && identity) circuits.add(identity);
+  }
+  const counts = sessionCounts.rows[0] as unknown as Row;
+  return {
+    ...career,
+    distanceMeters: career.distanceLaps > 0 ? career.distanceMeters : null,
+    circuits: circuits.size,
+    sessions: n(counts.sessions),
+    pendingSessions: n(counts.pending_sessions),
+  };
 }

@@ -2,13 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { PracticeCornerPlan } from "@raceiq/shared/racing/practice/coaching";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@raceiq/client-ui/button";
+import { Input } from "@raceiq/client-ui/input";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { client } from "@/lib/rpc";
-import { getSoundVolume } from "@/lib/settings-storage";
-import { getLocale } from "@/paraglide/runtime";
-import { m } from "@/paraglide/messages";
+import { getSoundVolume } from "@raceiq/client-platform/settings/settings-storage";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { m } from "@raceiq/client-platform/messages";
 import { PracticeCueScheduler, type PracticeCue, type PracticeCueFrame } from "@raceiq/shared/racing/practice/cue-scheduler";
 
 function cueMessage(cue: Exclude<PracticeCue, { type: "beep" }>): string {

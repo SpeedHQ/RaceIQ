@@ -39,32 +39,32 @@
     {
       "key": "hawthorn-bend",
       "name": "Hawthorn Bend",
-      "numbers": [5],
-      "type": "fastest corner on circuit (T5)",
+      "numbers": [6],
+      "type": "fastest corner on circuit (T6)",
       "technique": "Brake before 'one' board, 3rd-4th gear, trail brake to inside kerb. Turn in early, hug inside, get on throttle ASAP",
       "trap": "Not committing to the speed — hesitation here costs hugely"
     },
     {
       "key": "westfield-bend",
       "name": "Westfield Bend",
-      "numbers": [6],
-      "type": "medium-fast right (T6)",
+      "numbers": [7],
+      "type": "medium-fast right (T7)",
       "technique": "Brake at 'one' board, 3rd gear, trail brake in. Cut inside kerb, use all exit kerb and matting",
       "trap": "Not using enough kerb — track limits are lenient here, exploit them"
     },
     {
       "key": "sheene-curve",
       "name": "Sheene Curve",
-      "numbers": [8],
-      "type": "fast right-left (T7-T8)",
-      "technique": "Smooth direction changes at speed, carry momentum through both parts",
-      "trap": "Over-driving causes snap on direction change"
+      "numbers": [9],
+      "type": "two fast rights: Dingle Dell, then Sheene (T8-T9)",
+      "technique": "Smooth inputs at speed, carry momentum through both parts",
+      "trap": "Over-driving Dingle Dell leaves the car off line for Sheene"
     },
     {
       "key": "clark-curve",
       "name": "Clark Curve",
-      "numbers": [10],
-      "type": "fast left leading to Paddock Hill (T9)",
+      "numbers": [11],
+      "type": "long right onto the start/finish straight (T11)",
       "technique": "Clean exit onto start/finish straight — exit speed is critical",
       "trap": "Running wide loses speed all the way down the pit straight"
     }

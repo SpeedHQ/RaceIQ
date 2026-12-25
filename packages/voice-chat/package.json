@@ -1,0 +1,24 @@
+{
+  "name": "@raceiq/voice-chat",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./server": "./server/index.ts",
+    "./speech-check": "./server/speech-check.ts"
+  },
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "bun check --project tsconfig.server.json",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/voice-chat",
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/voice-chat"
+  },
+  "dependencies": {
+    "@raceiq/live-engineer": "workspace:*",
+    "@raceiq/live-engineer-core": "workspace:*",
+    "@raceiq/shared": "workspace:*",
+    "@raceiq/runtime-config": "workspace:*",
+    "effect": "4.2.1",
+    "hono": "5.0.3",
+    "zod": "^4.6.7"
+  }
+}

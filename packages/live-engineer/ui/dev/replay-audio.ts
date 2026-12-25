@@ -22,7 +22,6 @@ export function useLiveEngineerReplayAudio() {
   return {
     play,
     stop: live.stop,
-    unlock: live.unlock,
     playingId: live.playing,
     error: error ?? catalogError,
     clearError: () => setError(null),

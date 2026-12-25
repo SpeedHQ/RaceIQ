@@ -2,8 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import type { OpponentRemovalPreview, OpponentRemovalRequest, OpponentRemovalStatus } from "@raceiq/shared/racing/sessions/opponent-removal";
 import { client } from "@/lib/rpc";
-import { errorFromResponse } from "@/lib/rpc-error";
-import { queryKeys } from "./query-keys";
+import { errorFromResponse } from "@raceiq/client-platform/rpc/rpc-error";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 
 const statusKey = ["storage", "session-opponents"] as const;
 const affectedKeys = [queryKeys.storageSessions, queryKeys.sessions, queryKeys.laps, queryKeys.cacheStatus,

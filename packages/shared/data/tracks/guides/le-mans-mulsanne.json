@@ -1,0 +1,69 @@
+{
+  "id": "le-mans-mulsanne",
+  "locale": "en",
+  "character": "Circuit de la Sarthe without the two Mulsanne Straight chicanes, so the straight is one uninterrupted flat-out run.",
+  "sources": "https://lemansultimate.com/february-update-public-release-notes/ ; https://www.overtake.gg/news/le-mans-ultimate-track-guides-updated.1809/page/le-mans.296/",
+  "corners": [
+    {
+      "key": "dunlop",
+      "name": "Dunlop",
+      "type": "fast right into a chicane",
+      "technique": "Lift through the curve, then brake for the chicane and stay left",
+      "trap": "The braking zone is easy to overshoot"
+    },
+    {
+      "key": "tertre-rouge",
+      "name": "Tertre Rouge",
+      "type": "fast right onto the Mulsanne Straight",
+      "technique": "Take a late apex and get on throttle early",
+      "trap": "Running wide on the exit that starts the longest straight"
+    },
+    {
+      "key": "mulsanne-straight",
+      "name": "Mulsanne Straight",
+      "type": "uninterrupted straight with no chicanes",
+      "technique": "Stay flat past both chicane sites",
+      "trap": "The track narrows, so avoid going three wide deep into the straight"
+    },
+    {
+      "key": "mulsanne-corner",
+      "name": "Mulsanne Corner",
+      "type": "heavy-braking right at the end of the straight",
+      "technique": "Brake from the 100 m board on the left",
+      "trap": "Using the normal white-line reference is too late at this approach speed"
+    },
+    {
+      "key": "indianapolis",
+      "name": "Indianapolis",
+      "type": "fast right into a slower left",
+      "technique": "Settle the car for the right, then brake hard for the left",
+      "trap": "Braking while still turning"
+    },
+    {
+      "key": "arnage",
+      "name": "Arnage",
+      "type": "slow right",
+      "technique": "Brake before the 50 m marker, clip the right kerb and use early throttle",
+      "trap": "It is tighter than it appears"
+    },
+    {
+      "key": "porsche-curves",
+      "name": "Porsche Curves",
+      "type": "high-speed sequence",
+      "technique": "Commit to a steady line from the first right and keep the throttle balanced",
+      "trap": "Overheating the front tyres and running wide"
+    },
+    {
+      "key": "ford-chicanes",
+      "name": "Ford Chicanes",
+      "type": "final two chicanes",
+      "technique": "Brake at the pit entry for the first and use the kerbs in moderation",
+      "trap": "Upsetting the car on the kerbs can cause a spin"
+    }
+  ],
+  "priorityCorners": [
+    "tertre-rouge",
+    "mulsanne-corner",
+    "porsche-curves"
+  ]
+}

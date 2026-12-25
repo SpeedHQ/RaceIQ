@@ -1,4 +1,4 @@
-import { getSteeringLock } from "@/lib/settings-storage";
+import { getSteeringLock } from "@raceiq/client-platform/settings/settings-storage";
 import { semanticNumber, type SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import { brakeBarColor } from "@raceiq/scene-3d/colors";
 

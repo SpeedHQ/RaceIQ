@@ -208,6 +208,7 @@ export interface AcEvoExtendedData {
   batteryChargeFraction?: number;
   /** World X of every active lobby car; index is the shared-memory car slot. */
   carPositionX: readonly number[];
+  carPositionY?: readonly number[];
   /** World Z of every active lobby car; index is the shared-memory car slot. */
   carPositionZ: readonly number[];
   /** Stable player car identity derived from the shared-memory car-ID table. */

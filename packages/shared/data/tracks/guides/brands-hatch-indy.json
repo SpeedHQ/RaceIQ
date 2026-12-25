@@ -1,0 +1,69 @@
+{
+  "id": "brands-hatch-indy",
+  "locale": "en",
+  "character": "Short, constant-rhythm loop where the car is almost always cornering, dropping through Paddock Hill Bend and climbing to Druids.",
+  "sources": "https://www.brandshatch.co.uk/about/circuit-layouts ; https://driver61.com/circuit-guide/brands-hatch-indy/ ; https://oversteer48.com/brands-hatch-corner-names/",
+  "corners": [
+    {
+      "key": "paddock-hill-bend",
+      "name": "Paddock Hill Bend",
+      "numbers": [1],
+      "type": "fast, blind downhill right",
+      "technique": "Finish braking in a straight line, turn in blind and let the compression at the bottom add grip",
+      "trap": "The inside kerb grows steep near the apex and can throw the car off line"
+    },
+    {
+      "key": "druids",
+      "name": "Druids",
+      "numbers": [2],
+      "type": "tight uphill right-hand hairpin",
+      "technique": "Brake before turn-in, rotate the car early at the slowest point and straighten the exit",
+      "trap": "Running wide on exit; track limits are strictly monitored"
+    },
+    {
+      "key": "graham-hill-bend",
+      "name": "Graham Hill Bend",
+      "numbers": [3],
+      "type": "left-hander after the run down from Druids",
+      "technique": "Brake smoothly at first, use the kerb and get back to throttle early",
+      "trap": "Oversteer under throttle and running onto the grass on exit"
+    },
+    {
+      "key": "surtees",
+      "name": "Surtees",
+      "numbers": [4],
+      "type": "fast left leading straight into McLaren",
+      "technique": "Lift or brake gently, avoid a sharp weight transfer and apex at the small drain",
+      "trap": "Over-slowing and unsettling the car"
+    },
+    {
+      "key": "mclaren",
+      "name": "McLaren",
+      "numbers": [5],
+      "type": "fast right kink used as the braking zone for Clearways",
+      "technique": "Let the car push wide and use the section to brake for Clearways",
+      "trap": "Treating it as a corner in its own right and compromising Clearways"
+    },
+    {
+      "key": "clearways",
+      "name": "Clearways",
+      "numbers": [6],
+      "type": "medium-speed, technical right",
+      "technique": "Brake with little steering angle and take a late apex so the car is flat by the exit",
+      "trap": "Understeer at turn-in; running too wide on entry prevents a clean turn-in"
+    },
+    {
+      "key": "clark-curve",
+      "name": "Clark Curve",
+      "numbers": [7],
+      "type": "fast final right onto the start straight",
+      "technique": "Bring the car gently to the inside to shorten the line",
+      "trap": "Early, heavy throttle pushes the car wide onto the start straight"
+    }
+  ],
+  "priorityCorners": [
+    "druids",
+    "clearways",
+    "clark-curve"
+  ]
+}

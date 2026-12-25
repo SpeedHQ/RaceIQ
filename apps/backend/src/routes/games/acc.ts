@@ -8,7 +8,7 @@ import { SHARED_DIR } from "@raceiq/runtime-config/paths";
 import { accRecorder } from "@raceiq/game-kunos/recorder";
 import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { replayRecording } from "@raceiq/game-acc/replay";
-import { getAccReader } from "../../runtime/live-readers";
+import { readSharedMemory } from "../../runtime/live-readers";
 import { PHYSICS, GRAPHICS, STATIC } from "@raceiq/capture-formats/acc/structs";
 import { readWString } from "@raceiq/game-acc/utils";
 import { getAccSharedTrackName, getAccTracks } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc"
@@ -309,8 +309,8 @@ export const accRoutes = new Hono()
   })
 
   // ── Debug ─────────────────────────────────────────────────────────────────
-  .get("/api/acc/debug/raw", (c) => {
-    const bufs = getAccReader()?.getDebugBuffers?.();
+  .get("/api/acc/debug/raw", async (c) => {
+    const bufs = await readSharedMemory("acc");
     if (!bufs) {
       return c.json({ error: "ACC not connected or getDebugBuffers not available" }, 503);
     }

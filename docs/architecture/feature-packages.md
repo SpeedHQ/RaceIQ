@@ -31,7 +31,7 @@ packages/tracks-catalogue/
 - `ui/`: feature components, presentation state and feature-owned query hooks.
 - `server/`: feature routes, domain/application services and feature-owned persistence queries or background processing.
 - `contracts/`: feature-owned API schemas/types, events and typed host bindings that either side can consume safely.
-- `test/`: tests owned by the feature, including browser E2Es against the real application. Keep suite manifests required by the existing test-owner runner at the feature's `test/` root when introducing Bun suites.
+- `test/`: tests owned by the feature, including browser E2Es against the real application. Bun tests go in `test/unit`, `test/integration` or `test/recording`.
 
 Do not add an intermediate `src/` directory or nested workspace manifests for `ui/`, `server/` or `contracts/`. Do not create packages per page by default. Foundation packages shared by independent features remain appropriate when they have a coherent responsibility.
 
@@ -77,6 +77,7 @@ A feature may use another feature's explicit public contract or service when the
 
 Shared packages are explicitly allowed when multiple features need the same function. Feature ownership does not require duplicating common behavior or making one feature depend on another merely to reuse a helper.
 
+- Import shared controls from `@raceiq/client-ui/<control>` instead of receiving them through the host.
 - Prefer an existing package with the correct responsibility, such as `@raceiq/frontend-pure` for browser-safe helpers or `@raceiq/analysis-core` for shared analysis algorithms.
 - If no existing package fits, extract a small, purpose-named workspace under `packages/`. A single genuinely shared function can justify it; do not invent additional abstractions or wait for a large module.
 - Move the authoritative implementation and its focused tests into the shared package; migrate all consumers. Do not retain copied implementations or feature-local forwarding shims.
@@ -109,7 +110,7 @@ Each feature owns its unit, integration and E2E suites. Browser E2Es live inside
 The catalogue and race-strategy packages register `test:e2e` for execution and `e2e:impact` for boundary validation and impact selection. `test:e2e` depends on its impact task and the shared compiled-app build. The build is an execution prerequisite, not an impact dependency.
 
 - Changes to either `ui/` or `server/` intentionally select the feature's E2Es. One workspace means feature-level invalidation; subpath exports do not promise independent Turbo package graphs.
-- Impact inputs include feature code, contracts, specs, suite manifests, fixtures, setup and actual shared dependency closure.
+- Impact inputs include feature code, contracts, specs, fixtures, setup and actual shared dependency closure.
 - Full-app build/start is an execution prerequisite, not a reason to classify every feature as changed. Keep impact selection separate from execution dependencies.
 - Shared auth, root routing/composition, migrations, boot, common seed/build/harness or shared runtime changes select every actual consumer.
 - Shared package dependencies remain declared even when conservative. Never delete dependencies or omit inputs to manufacture fewer selected tests.

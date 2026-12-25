@@ -62,7 +62,7 @@ export function ToolFallbackTrigger({ toolName, status, className, ...props }: R
     <CollapsibleTrigger
       data-slot="tool-fallback-trigger"
       className={cn(
-        "aui-tool-fallback-trigger group/trigger text-muted-foreground hover:text-foreground flex w-fit origin-left items-center gap-2 py-1.5 text-sm transition-[color,scale] active:scale-[0.98]",
+        "aui-tool-fallback-trigger group/trigger text-muted-foreground hover:text-foreground flex w-fit origin-left items-center gap-2 py-1.5 text-app-label transition-[color,scale] active:scale-[0.98]",
         className,
       )}
       {...props}
@@ -103,7 +103,7 @@ function ToolFallbackDuration({ className, ...props }: React.ComponentProps<"spa
   const elapsedMs = useToolCallElapsed();
   if (elapsedMs === undefined) return null;
   return (
-    <span data-slot="tool-fallback-duration" className={cn("aui-tool-fallback-duration text-muted-foreground text-xs tabular-nums", className)} {...props}>
+    <span data-slot="tool-fallback-duration" className={cn("aui-tool-fallback-duration text-muted-foreground text-app-label tabular-nums", className)} {...props}>
       {formatToolDuration(elapsedMs)}
     </span>
   );
@@ -114,7 +114,7 @@ export function ToolFallbackContent({ className, children, ...props }: React.Com
     <CollapsibleContent
       data-slot="tool-fallback-content"
       className={cn(
-        "aui-tool-fallback-content relative overflow-hidden text-sm outline-none",
+        "aui-tool-fallback-content relative overflow-hidden text-app-label outline-none",
         "group/collapsible-content ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:animate-none",
         "data-closed:animate-collapsible-up",
         "data-open:animate-collapsible-down",
@@ -144,7 +144,7 @@ export function ToolFallbackArgs({ argsText, className, ...props }: React.Compon
   if (!argsText) return null;
   return (
     <div data-slot="tool-fallback-args" className={cn("aui-tool-fallback-args", className)} {...props}>
-      <pre className="aui-tool-fallback-args-value bg-muted/50 text-foreground/90 rounded-md p-2.5 text-xs whitespace-pre-wrap">{argsText}</pre>
+      <pre className="aui-tool-fallback-args-value bg-muted/50 text-foreground/90 rounded-md p-2.5 text-app-label whitespace-pre-wrap">{argsText}</pre>
     </div>
   );
 }
@@ -154,8 +154,8 @@ export function ToolFallbackResult({ result, className, ...props }: React.Compon
   if (result === undefined) return null;
   return (
     <div data-slot="tool-fallback-result" className={cn("aui-tool-fallback-result", className)} {...props}>
-      <p className="aui-tool-fallback-result-header text-muted-foreground text-xs font-medium">{m.ai_chat_tool_result()}:</p>
-      <pre className="aui-tool-fallback-result-content bg-muted/50 text-foreground/90 mt-1 rounded-md p-2.5 text-xs whitespace-pre-wrap">
+      <p className="aui-tool-fallback-result-header text-muted-foreground text-app-label font-medium">{m.ai_chat_tool_result()}:</p>
+      <pre className="aui-tool-fallback-result-content bg-muted/50 text-foreground/90 mt-1 rounded-md p-2.5 text-app-label whitespace-pre-wrap">
         {typeof result === "string" ? result : JSON.stringify(result, null, 2)}
       </pre>
     </div>

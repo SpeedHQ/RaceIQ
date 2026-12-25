@@ -1,11 +1,10 @@
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import { repeatabilityStats } from "@raceiq/analysis-core/racing/laps/stint-stats";
+import type { TrendDirection } from "@raceiq/shared/racing/driver-profile/overview";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { median, round4 } from "./math";
 
 export const DRIVER_TREND_WINDOW_LAPS = 30;
-
-export type TrendDirection = "improving" | "steady" | "declining" | "unavailable";
 
 export interface DriverTrendLap {
   id: number;
@@ -51,6 +50,16 @@ function trendContextKey(lap: LapMeta): string {
   return JSON.stringify([lap.gameId ?? null, lap.carId ?? null, lap.trackId ?? null]);
 }
 
+/** Gap to the driver's own best in percent; never negative. */
+export function relativePacePct(lapTime: number, benchmark: number): number {
+  return Math.max(0, (lapTime / benchmark - 1) * 100);
+}
+
+export function paceDirectionFor(paceDeltaPct: number | null): TrendDirection {
+  if (paceDeltaPct === null) return "unavailable";
+  return paceDeltaPct <= -0.25 ? "improving" : paceDeltaPct >= 0.25 ? "declining" : "steady";
+}
+
 function direction(delta: number | null, improveAt: number, declineAt: number): TrendDirection {
   if (delta === null) return "unavailable";
   if (delta >= improveAt) return "improving";
@@ -66,11 +75,11 @@ function trendWindow(laps: readonly LapMeta[], benchmarks: ReadonlyMap<string, n
     const context = trendContextKey(lap);
     const benchmark = benchmarks.get(context);
     if (benchmark !== undefined) comparableContexts.add(context);
-    const relativePacePct =
+    const pacePct =
       isPaceLap(lap.classification) && benchmark !== undefined && Number.isFinite(lap.lapTime) && lap.lapTime > 0
-        ? Math.max(0, (lap.lapTime / benchmark - 1) * 100)
+        ? relativePacePct(lap.lapTime, benchmark)
         : null;
-    return { id: lap.id, createdAt: lap.createdAt, isValid: lap.isValid, relativePacePct };
+    return { id: lap.id, createdAt: lap.createdAt, isValid: lap.isValid, relativePacePct: pacePct };
   }).reverse();
   const paceValues = chartLaps.flatMap((lap) => (lap.relativePacePct === null ? [] : [lap.relativePacePct]));
   const repeatability = repeatabilityStats(paceValues.map((pace) => 1 + pace / 100));
@@ -137,7 +146,7 @@ export function buildDriverTrend(candidatesNewestFirst: readonly LapMeta[]): Dri
   const spreadDeltaPct = recent.spreadPct !== null && previous.spreadPct !== null ? round4(recent.spreadPct - previous.spreadPct) : null;
   const cleanRateDelta = recent.cleanRate !== null && previous.cleanRate !== null ? round4(recent.cleanRate - previous.cleanRate) : null;
   const consistencyDirection = direction(consistencyDelta, 2, -2);
-  const paceDirection: TrendDirection = paceDeltaPct === null ? "unavailable" : paceDeltaPct <= -0.25 ? "improving" : paceDeltaPct >= 0.25 ? "declining" : "steady";
+  const paceDirection = paceDirectionFor(paceDeltaPct);
   const validityDirection = direction(cleanRateDelta, 0.05, -0.05);
   return {
     recent,

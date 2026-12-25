@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { ingestNativeRun } from "./native-source";
-import { StrategyRuntime } from "./runtime";
+import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 
 const wear: [number, number, number, number] = [0.002, 0.002, 0.002, 0.002];
 
 test("live quick plan explains missing data, then plans from the current stint without leaving the dashboard", async ({ browser }, testInfo) => {
   test.setTimeout(180_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-live-quick-plan"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-live-quick-plan"));
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
   try {

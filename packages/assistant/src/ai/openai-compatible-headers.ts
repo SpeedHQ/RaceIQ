@@ -3,27 +3,28 @@
  *
  * Anthropic's OpenAI-compatible API (https://api.anthropic.com/v1) rejects
  * requests without `x-api-key`, so for that host we also send `x-api-key` and
- * `anthropic-version` alongside the usual `Authorization: Bearer`. All other
- * endpoints get exactly the bearer header.
+ * `anthropic-version` alongside the usual `Authorization: Bearer`. OpenCode
+ * (https://opencode.ai) also gets a session ID. All other endpoints get
+ * exactly the bearer header.
  */
 
 export const ANTHROPIC_VERSION = "2023-06-01";
 /** Anthropic's OpenAI-compatible base URL, used by the Claude (Anthropic) provider. */
 export const ANTHROPIC_OPENAI_BASE_URL = "https://api.anthropic.com/v1";
 
+// OpenCode Go rejects requests without a session ID; it only guides routing and prompt-cache reuse.
+const OPENCODE_SESSION_ID = `ses_${crypto.randomUUID()}`;
+
 export function isAnthropicEndpoint(endpoint: string | undefined): boolean {
-  if (!endpoint) return false;
-  try {
-    return new URL(endpoint).hostname.toLowerCase() === "api.anthropic.com";
-  } catch {
-    return false;
-  }
+  return URL.parse(endpoint ?? "")?.hostname === "api.anthropic.com";
 }
 
 /** Provider-specific headers beyond `Authorization`, for SDK clients that set the bearer themselves. */
 export function openAiCompatibleExtraHeaders(endpoint: string | undefined, apiKey?: string): Record<string, string> {
-  if (!apiKey || !isAnthropicEndpoint(endpoint)) return {};
-  return { "x-api-key": apiKey, "anthropic-version": ANTHROPIC_VERSION };
+  if (!apiKey) return {};
+  if (URL.parse(endpoint ?? "")?.hostname === "opencode.ai") return { "x-opencode-session": OPENCODE_SESSION_ID };
+  if (isAnthropicEndpoint(endpoint)) return { "x-api-key": apiKey, "anthropic-version": ANTHROPIC_VERSION };
+  return {};
 }
 
 /** Auth headers for a raw fetch to an OpenAI-compatible endpoint. */

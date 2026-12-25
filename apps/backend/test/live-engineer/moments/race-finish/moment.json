@@ -1,0 +1,35 @@
+{
+  "game": "ac-evo",
+  "session": "2026-12-22T16-07-04-646Z-e1e3570e-445e-427e-a998-19c538a8912f",
+  "startMs": 1797955623667,
+  "slices": [
+    {
+      "file": "race-finish-1347-1351.capture.gz",
+      "sha256": "4396b9cfde84f06962402e6ee79d175d029c5d7c69ee8f562cc56d12f19ca888",
+      "source": "1c103726-e474-4366-9722-f03950f313b9.bin",
+      "byteStart": 15242713,
+      "byteEnd": 16053365
+    },
+    {
+      "file": "race-finish-1399-1402.5.capture.gz",
+      "sha256": "41bb507da2792db264f1f86cf1e1cdf35f4d92488571f3f691cedb93954e9f44",
+      "source": "1c103726-e474-4366-9722-f03950f313b9.bin",
+      "byteStart": 23896957,
+      "byteEnd": 24556653
+    },
+    {
+      "file": "race-finish-1402.7-1405.capture.gz",
+      "sha256": "6ebb2871fbed18acbfeeaf24c08c166bb2529d71d5f73335d597901eff2d8f65",
+      "source": "e6f4b341-8bf9-4624-bd2e-e728429b6b6b.bin",
+      "byteStart": 332527,
+      "byteEnd": 705231
+    },
+    {
+      "file": "race-finish-1538.5-1544.871.capture.gz",
+      "sha256": "8f255f2e889e39b9fd5c6a7274fc4596de476bffcb3df1a9a2fc80a4c1af8d73",
+      "source": "e6f4b341-8bf9-4624-bd2e-e728429b6b6b.bin",
+      "byteStart": 23613971,
+      "byteEnd": 24882011
+    }
+  ]
+}

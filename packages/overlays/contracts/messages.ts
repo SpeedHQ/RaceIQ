@@ -1,4 +1,45 @@
 export type OverlaysMessageKey =
+  | "overlays_experiment_title"
+  | "overlays_experiment_description"
+  | "overlays_menu_tab_experiment"
+  | "overlays_experiment_status_waiting"
+  | "overlays_experiment_badge_waiting"
+  | "overlays_experiment_status_recording"
+  | "overlays_experiment_status_paused"
+  | "overlays_experiment_status_ended"
+  | "overlays_experiment_status_complete"
+  | "overlays_experiment_first_lap"
+  | "overlays_experiment_box"
+  | "overlays_experiment_paused_restarted"
+  | "overlays_experiment_paused_disconnected"
+  | "overlays_experiment_paused_identity"
+  | "overlays_experiment_run_ended"
+  | "overlays_experiment_not_enough"
+  | "overlays_experiment_verdict_not_enough"
+  | "overlays_experiment_reason_track_limits"
+  | "overlays_experiment_reason_car_reset"
+  | "overlays_experiment_reason_incomplete"
+  | "overlays_experiment_reason_game_invalid"
+  | "overlays_experiment_reason_pit_lap"
+  | "overlays_experiment_reason_session_type"
+  | "overlays_experiment_reason_unknown"
+  | "overlays_experiment_end_question"
+  | "overlays_experiment_no_laps"
+  | "overlays_experiment_loaded"
+  | "overlays_experiment_end"
+  | "overlays_experiment_keep_going"
+  | "overlays_experiment_error_disconnected"
+  | "overlays_experiment_error_version_changed"
+  | "overlays_experiment_error_run_ended"
+  | "overlays_experiment_error_identity"
+  | "overlays_experiment_error_generic"
+  | "overlays_experiment_offer_title"
+  | "overlays_experiment_offer_body"
+  | "overlays_experiment_offer_add"
+  | "overlays_experiment_offer_dismiss"
+  | "overlays_experiment_offer_failed"
+  | "common_resume"
+  | "analyse_wheels_pressure"
   | "analyse_wheels_temp"
   | "f1grid_header_position"
   | "f1live_damage_all_clear"
@@ -13,6 +54,9 @@ export type OverlaysMessageKey =
   | "f1live_weather_overcast"
   | "f1live_weather_storm"
   | "f1live_weather_unknown"
+  | "label_carcass"
+  | "label_core"
+  | "label_surface"
   | "live_boost"
   | "nav_game_overlay"
   | "overlays_canvas_bring_to_front"
@@ -105,7 +149,6 @@ export type OverlaysMessageKey =
   | "overlays_presets_save"
   | "overlays_presets_save_as"
   | "overlays_presets_saving"
-  | "overlays_presets_starter_ac_evo_race"
   | "overlays_presets_starter_practice"
   | "overlays_presets_starter_race"
   | "overlays_presets_title"
@@ -120,6 +163,7 @@ export type OverlaysMessageKey =
   | "overlays_relative_trend_stable"
   | "overlays_segments_title"
   | "overlays_shell_edit"
+  | "overlays_shell_borderless_note"
   | "overlays_shell_focus_note"
   | "overlays_shell_hide_hotkey_bad_key"
   | "overlays_shell_hide_hotkey_cancel"
@@ -140,6 +184,9 @@ export type OverlaysMessageKey =
   | "overlays_shell_state_starting"
   | "overlays_shell_state_stopped"
   | "overlays_shell_stop"
+  | "overlays_desktop_required_title"
+  | "overlays_desktop_required_body"
+  | "overlays_desktop_required_download"
   | "overlays_shell_title"
   | "overlays_streaming_available_none"
   | "overlays_streaming_editor_discard"
@@ -259,6 +306,8 @@ export type OverlaysMessageKey =
   | "streaming_electronics_title"
   | "streaming_ers_description"
   | "streaming_ers_title"
+  | "streaming_virtual_energy"
+  | "lmu_channel_diagnostics_regen_kw"
   | "streaming_f1_semantics_note"
   | "streaming_finish"
   | "streaming_fps"
@@ -360,6 +409,21 @@ export type OverlaysMessages = Record<OverlaysMessageKey, () => string> & {
   overlays_segments_fallback_label: (inputs: { index: NonNullable<unknown>; }) => string;
   overlays_segments_turn_label: (inputs: { number: NonNullable<unknown>; }) => string;
   overlays_shell_hide_hotkey_reserved: (inputs: { hotkey: NonNullable<unknown>; }) => string;
+  overlays_experiment_load: (inputs: { version: NonNullable<unknown>; }) => string;
+  overlays_experiment_file: (inputs: { file: NonNullable<unknown>; }) => string;
+  overlays_experiment_progress: (inputs: { clean: NonNullable<unknown>; target: NonNullable<unknown>; }) => string;
+  overlays_experiment_best: (inputs: { time: NonNullable<unknown>; }) => string;
+  overlays_experiment_best_compared: (inputs: { time: NonNullable<unknown>; version: NonNullable<unknown>; compared: NonNullable<unknown>; }) => string;
+  overlays_experiment_not_counted: (inputs: { reason: NonNullable<unknown>; }) => string;
+  overlays_experiment_verdict_faster: (inputs: { version: NonNullable<unknown>; }) => string;
+  overlays_experiment_verdict_slower: (inputs: { version: NonNullable<unknown>; }) => string;
+  overlays_experiment_verdict_same: (inputs: { version: NonNullable<unknown>; }) => string;
+  overlays_experiment_average: (inputs: { seconds: NonNullable<unknown>; }) => string;
+  overlays_experiment_not_enough_detail: (inputs: { clean: NonNullable<unknown>; }) => string;
+  overlays_experiment_review: (inputs: { clean: NonNullable<unknown>; }) => string;
+  overlays_experiment_end_enough: (inputs: { clean: NonNullable<unknown>; target: NonNullable<unknown>; }) => string;
+  overlays_experiment_end_too_few: (inputs: { clean: NonNullable<unknown>; target: NonNullable<unknown>; }) => string;
+  overlays_experiment_confirm_hint: (inputs: { version: NonNullable<unknown>; }) => string;
   overlays_streaming_available_for: (inputs: { games: NonNullable<unknown>; }) => string;
   overlays_streaming_editor_limit_reached: (inputs: { max: NonNullable<unknown>; }) => string;
   overlays_streaming_editor_monitor_caption: (inputs: { n: NonNullable<unknown>; width: NonNullable<unknown>; height: NonNullable<unknown>; }) => string;

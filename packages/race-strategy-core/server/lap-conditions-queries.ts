@@ -6,7 +6,7 @@ import { TELEMETRY_DERIVATION_VERSION } from "@raceiq/telemetry-core/telemetry/d
 import { TELEMETRY_PARSER_VERSIONS, TELEMETRY_RESOLVER_VERSION } from "@raceiq/shared/telemetry/resolver/versions";
 import { client, readClient } from "@raceiq/db";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
-import type { PitStopMeasurement, WetnessBucket } from "../contracts/race-time-strategy";
+import type { PitStopMeasurement, WetnessBucket } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { strategyContext, wetnessBucket } from "./strategy-context";
 
 export const LAP_CONDITIONS_DERIVATION_VERSION = `lap-conditions-v1:${TELEMETRY_PARSER_VERSIONS["fm-2023"]}.${TELEMETRY_PARSER_VERSIONS["f1-2025"]}.${TELEMETRY_PARSER_VERSIONS.acc}.${TELEMETRY_PARSER_VERSIONS["ac-evo"]}.${TELEMETRY_PARSER_VERSIONS.iracing}.${TELEMETRY_PARSER_VERSIONS.lmu}:${TELEMETRY_RESOLVER_VERSION}:${TELEMETRY_DERIVATION_VERSION}`;

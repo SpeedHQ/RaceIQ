@@ -1,4 +1,4 @@
-import type { RacePlanBaseline, RacePlanWeather, RacePlanWeatherCategory } from "./race-plan";
+import type { RacePlanBaseline, RacePlanWeather, RacePlanWeatherCategory } from "@raceiq/shared/racing/strategy/race-plan";
 import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { compoundsKnown, weatherMatches } from "./race-rules";
 

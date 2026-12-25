@@ -3,7 +3,7 @@ import { useCallback, useState } from "react";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import { client } from "@/lib/rpc";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { practiceAlerts, practiceSummary, selectPracticeFinding, type PracticeFinding } from "./practice-coach-data";
 import { PracticeReferences } from "./PracticeReferences";
 import { PracticeLiveCoaching } from "./PracticeLiveCoaching";

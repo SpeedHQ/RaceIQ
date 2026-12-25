@@ -12,7 +12,7 @@ import { requireHostPort, type GameHostPorts } from "@raceiq/game-sdk/games/host
 import { BufferedKunosMemoryReader } from "@raceiq/game-kunos/buffered-memory-reader";
 import type { IRealtimeKunosMemoryReader } from "@raceiq/game-kunos/memory-reader";
 import { ACEVO_PACKED_MAGIC, packTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
-import { TripletAssembler } from "@raceiq/game-kunos/triplet-assembler";
+import { TripletAssembler, type TripletBacklogOptions } from "@raceiq/game-kunos/triplet-assembler";
 import { withKunosRawDumpTap } from "@raceiq/game-kunos/raw-dump-reader";
 import {
   createKunosTripletPipeline,
@@ -26,13 +26,24 @@ import { ACEVO_STATUS, GRAPHICS_EVO, PHYSICS, STATIC_EVO } from "@raceiq/capture
 import { isAcEvoFreeRoam } from "./layout-policy";
 import { readAcEvoSessionPhase, TIME_ATTACK_FINISH_PHASE, TIME_ATTACK_RUN_PHASE } from "./time-attack";
 
+function isLiveStatus(status: number): boolean {
+  return status === ACEVO_STATUS.AC_LIVE || status === ACEVO_STATUS.AC_PAUSE;
+}
+
+/** Free Roam outside a Time Attack run is shown without a session or recording. */
+function isLiveOnlyFrame(graphics: Buffer, staticData: Buffer): boolean {
+  if (!isAcEvoFreeRoam(staticData)) return false;
+  const phase = readAcEvoSessionPhase(graphics);
+  return phase !== TIME_ATTACK_RUN_PHASE && phase !== TIME_ATTACK_FINISH_PHASE;
+}
+
 /** Gates live capture while AC Evo is outside a live or paused session. */
 export class AcEvoStatusCheckProcessor implements TripletProcessor {
   private loggedInvalidStatus = false;
 
   async process(triplet: { graphics: Buffer }): Promise<boolean> {
     const status = triplet.graphics.readInt32LE(GRAPHICS_EVO.status.offset);
-    if (status !== ACEVO_STATUS.AC_LIVE && status !== ACEVO_STATUS.AC_PAUSE) {
+    if (!isLiveStatus(status)) {
       if (!this.loggedInvalidStatus) {
         console.log(
           `[AC Evo StatusCheck] Pausing pipeline, status=${status} ` +
@@ -72,8 +83,7 @@ class AcEvoParsingProcessor implements TripletProcessor {
         this.inFreeRoam = freeRoam;
         if (freeRoam) await ingest.finalizeActiveSession("ac-evo");
       }
-      const phase = freeRoam ? readAcEvoSessionPhase(triplet.graphics) : undefined;
-      if (freeRoam && phase !== TIME_ATTACK_RUN_PHASE && phase !== TIME_ATTACK_FINISH_PHASE) {
+      if (isLiveOnlyFrame(triplet.graphics, triplet.staticData)) {
         this.liveOnly = true;
         await ingest.publishLiveFrame(sourceFrame, triplet.frameTimeMs);
         return undefined;
@@ -102,6 +112,21 @@ export interface AcEvoSharedMemoryReaderOptions {
   enableMetrics?: boolean;
   /** Host-owned ingest and diagnostics; required unless `parser` is supplied. */
   ports?: GameHostPorts;
+  maxPendingFrames?: number;
+  onOverflow?(error: Error): void;
+  /** Receives the newest frame while older ones wait for processing. */
+  onStalledFrame?(frame: Buffer, frameTimeMs: number, liveOnly: boolean): void;
+}
+
+function backlogOptions({ maxPendingFrames, onOverflow, onStalledFrame }: AcEvoSharedMemoryReaderOptions): TripletBacklogOptions {
+  return {
+    maxPendingFrames,
+    onOverflow,
+    onStalledFrame: onStalledFrame && (({ physics, graphics, staticData, frameTimeMs }) => {
+      if (frameTimeMs === undefined || !isLiveStatus(graphics.readInt32LE(GRAPHICS_EVO.status.offset))) return;
+      onStalledFrame(packTriplet(ACEVO_PACKED_MAGIC, 0, 0, physics, graphics, staticData), frameTimeMs, isLiveOnlyFrame(graphics, staticData));
+    }),
+  };
 }
 
 export class AcEvoSharedMemoryReader {
@@ -137,7 +162,7 @@ export class AcEvoSharedMemoryReader {
     }), { physics: "Local\\acevo_pmf_physics", graphics: "Local\\acevo_pmf_graphics", staticData: "Local\\acevo_pmf_static" });
     const enableMetrics = config.enableMetrics ??
       (process.env.NODE_ENV !== "production" || process.env.ACC_METRICS === "1");
-    this._tripletAssembler = new TripletAssembler(this._bufferedReader, enableMetrics, "AC Evo", config.ports?.logger);
+    this._tripletAssembler = new TripletAssembler(this._bufferedReader, enableMetrics, "AC Evo", config.ports?.logger, backlogOptions(config));
     this._pipeline = new TripletPipeline();
     this._recorder = config.recorder ?? acEvoRecorder;
     this._recordingDir = config.recordingDir;

@@ -1,4 +1,4 @@
-import type { DamageState } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import type { DamageState } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { useRaceStrategyHost } from "./host";
 import { damageAdviceText, liveMessages } from "./live-messages";
 

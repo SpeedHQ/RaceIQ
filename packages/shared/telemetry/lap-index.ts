@@ -38,4 +38,4 @@ export type LapIndexPacket = Pick<
   | "f1"
   | "acc"
   | "iracing"
-> & Partial<Pick<TelemetryPacket, "PositionY" | "Speed">>;
+> & Partial<Pick<TelemetryPacket, "PositionY" | "Speed" | "TrackTemp" | "AirTemp" | "RainPercent">>;
