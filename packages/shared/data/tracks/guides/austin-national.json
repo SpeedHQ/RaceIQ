@@ -1,0 +1,49 @@
+{
+  "id": "austin-national",
+  "locale": "en",
+  "character": "Shorter COTA loop that leaves the full circuit after Turn 6 and rejoins at Turn 12, dropping Turns 7 to 11 and the long back straight.",
+  "sources": "https://www.racingamerica.com/news/nascar/nascar-to-utilize-national-course-layout-at-circuit-of-the-americas-in-2025 ; https://www.nascar.com/news-media/2022/03/23/circuit-of-the-americas-turn-by-turn-analysis/ ; https://circuitoftheamericas.com/blog/2024/2/16/what-your-favorite-cota-turn-says-about-you/ ; https://speedcafe.com/NASCAR-NEWS-2025-COTA-NATIONAL-LAYOUT-SUPERCARS-SHANE-VAN-GISBERGEN/",
+  "notes": "Turn names use full-circuit numbering, as the published National map does.",
+  "corners": [
+    {
+      "key": "turn-1",
+      "name": "Turn 1",
+      "type": "steep uphill left-hand hairpin",
+      "technique": "Use the climb to help slow the car, then rotate for the exit",
+      "trap": "The crest hides the exit"
+    },
+    {
+      "key": "esses",
+      "name": "Esses (Turns 3-5)",
+      "type": "fast left-right-left sequence",
+      "technique": "Hold a rhythm; each bend sets up the next",
+      "trap": "Losing the line early costs speed through the whole sequence"
+    },
+    {
+      "key": "turn-12",
+      "name": "Turn 12",
+      "type": "left reached from the link road instead of the back straight",
+      "technique": "Reset your braking point for the lower approach speed and focus on exit grip",
+      "trap": "Using the full-circuit braking point"
+    },
+    {
+      "key": "turn-15",
+      "name": "Turn 15",
+      "type": "sharp left",
+      "technique": "Decide early between a tight entry and a wider arc",
+      "trap": "An indecisive entry compromises the Turn 16-18 carousel"
+    },
+    {
+      "key": "turn-20",
+      "name": "Turn 20",
+      "type": "sharp final left with hard braking",
+      "technique": "Brake hard and prioritise the launch onto the front straight",
+      "trap": "Over-driving entry and losing the run to the line"
+    }
+  ],
+  "priorityCorners": [
+    "turn-1",
+    "turn-12",
+    "turn-20"
+  ]
+}
