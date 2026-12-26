@@ -27,6 +27,7 @@
 
 ### Fixes
 
+- Race Engineer: a question you type while the previous one is still being sent is no longer erased.
 - New recordings are no longer compressed straight away. RaceIQ now waits 30 minutes, as intended.
 - Finishing a recording no longer waits on unrelated disks on macOS and Linux.
 - Starting a chart zoom right after closing a dialog no longer gets ignored.

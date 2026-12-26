@@ -23,7 +23,7 @@ export function AskEngineerPanel({ voice, onOpenSettings }: { voice: EngineerVoi
     setSending(true);
     setProblem(null);
     try {
-      if (await questions.ask(question) === "accepted") setText("");
+      if (await questions.ask(question) === "accepted") setText((current) => current === text ? "" : current);
       else setProblem(ASK_ERRORS["no-live-session"]);
     } catch {
       setProblem("race_engineer_ask_send_failed");
