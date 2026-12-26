@@ -5,6 +5,7 @@ import type { OpponentComparisonRequest } from "@raceiq/lap-replay-contracts";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { OpponentRemovalRequest } from "@raceiq/shared/racing/sessions/opponent-removal";
 import type { SessionDownsampleRequest } from "@raceiq/shared/racing/sessions/downsample";
+import type { VoiceChatModelStatus } from "@raceiq/shared/platform/voice-chat/protocol";
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import type { Hono } from "hono";
 import type { StatusCode } from "hono/utils/http-status";
@@ -32,6 +33,12 @@ export type AuthStatus = {
   port: number;
   allowedOriginsOverride: string | null;
 };
+
+/** The part of the overlay host status that the push-to-talk key depends on. */
+export interface OverlayTalkKeyStatus {
+  hideHotkey: string;
+  talkKeyRegistered: boolean | null;
+}
 
 /** The backend endpoints that shared client code calls. `apps/client` checks this against the real backend routes. */
 export type PlatformRoutes = Hono<BlankEnv, {
@@ -117,4 +124,8 @@ export type PlatformRoutes = Hono<BlankEnv, {
   "/api/tunes/:id/duplicate": { $post: Endpoint<Id> };
   "/api/catalog/tunes": { $get: Endpoint<{ query: NoInput }> };
   "/api/laptimes": { $get: Endpoint<NoInput> };
+  "/api/voice-chat/models": { $get: Endpoint<NoInput, VoiceChatModelStatus> };
+  "/api/voice-chat/models/install": { $post: Endpoint<NoInput, VoiceChatModelStatus> };
+  "/api/race-engineer/ask": { $post: Endpoint<{ json: { text: string } }>; $delete: Endpoint<NoInput> };
+  "/api/overlays/host": { $get: Endpoint<NoInput, OverlayTalkKeyStatus> };
 }, "/">;

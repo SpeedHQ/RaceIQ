@@ -67,6 +67,9 @@ export interface ServerGameAdapter extends GameAdapter {
    */
   liveNativeValues?(state: unknown): Readonly<Record<string, unknown>> | undefined;
 
+  /** Every native source channel of the newest frame, for occasional queries rather than each packet. */
+  readNativeValues?(state: unknown): Readonly<Record<string, unknown>> | undefined;
+
   /** Advance state without constructing a full live telemetry packet. */
   primeParserState(buf: Buffer, state: unknown): void;
 

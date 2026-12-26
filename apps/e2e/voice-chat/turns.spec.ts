@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { startFakeModel, type FakeModel, type Reply } from "./support/llm";
+import { startFakeModel, type FakeModel, type Reply } from "../support/fake-model";
 import { openLapChat, openVoicePage, startVoice, typedChatWorks, useModel, voiceBar } from "./support/page";
 import { startVoiceServer, type VoiceServer } from "./support/server";
 import { microphoneFile, type Phrase } from "./support/speech";

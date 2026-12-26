@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext } from "@playwright/test";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { z } from "zod";
-import { startFakeModel } from "./support/llm";
+import { startFakeModel } from "../support/fake-model";
 import { messageInput, openLapChat, openVoicePage, startVoice, typedChatWorks, useModel, voiceBar, type VoicePage } from "./support/page";
 import { startVoiceServer, type VoiceServer } from "./support/server";
 import { microphoneFile, type Phrase } from "./support/speech";

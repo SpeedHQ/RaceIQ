@@ -1,3 +1,5 @@
+import { gameStore } from "@raceiq/client-platform/stores/game";
+import { client } from "@raceiq/client-platform/rpc/platform-client";
 import { createRpcClient } from "@raceiq/client-platform/rpc/client";
 import type { LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import type { LiveEngineerVoicePackCollection, LiveEngineerVoicePackStatus } from "@raceiq/live-engineer-core/audio-package";
@@ -109,3 +111,17 @@ export function previewProximityBeep(volume: number): void {
     .then((response) => { if (!response.ok) console.warn(`[Settings] Beep preview failed: ${response.status}`); })
     .catch((error: unknown) => console.warn("[Settings] Beep preview failed", error));
 }
+
+export const questions = {
+  async ask(text: string): Promise<"accepted" | "no-live-session"> {
+    const { gameId } = gameStore.get();
+    if (!gameId) return "no-live-session";
+    const response = await client.api["race-engineer"].ask.$post({ json: { text } }, { headers: { "X-Game-Id": gameId } });
+    if (!response.ok) throw new Error(`Race Engineer question failed (${response.status})`);
+    return "accepted";
+  },
+  async cancel(): Promise<void> {
+    const response = await client.api["race-engineer"].ask.$delete();
+    if (!response.ok) throw new Error(`Race Engineer cancel failed (${response.status})`);
+  },
+};

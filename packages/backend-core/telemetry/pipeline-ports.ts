@@ -28,6 +28,32 @@ import { resolveRecordingGameDirectory } from "@raceiq/runtime-config/recording-
 import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
 import { registerAcEvoCar, registerAcEvoTrack } from "../db/ac-evo-discovery";
 
+/** What the recorder knows about one lap file at one instant. Plain data, so it can cross a thread boundary. */
+export interface LiveLapSnapshot {
+  readonly path: string;
+  readonly gameId: GameId;
+  readonly sessionId: number;
+  readonly lapNumber: number;
+  /** File position of the lap's first own frame. */
+  readonly ownedByteOffset: number;
+  /** Bytes the writer has confirmed; queued bytes are not included. */
+  readonly writtenBytes: number;
+  /** File position of the first frame that belongs, or may belong, to the next lap. */
+  readonly candidateStartLocalOffset: number | null;
+  /** Frames the lap owns; null until the detector has ended it. */
+  readonly ownedFrameCount: number | null;
+  /** True once the detector has confirmed a finished lap. */
+  readonly complete: boolean;
+}
+
+export interface LiveLapSnapshots {
+  readonly active: LiveLapSnapshot | null;
+  /** The last lap that ended, until its published recording can be read instead. */
+  readonly closed: LiveLapSnapshot | null;
+}
+
+export const NO_LAP_SNAPSHOTS: LiveLapSnapshots = { active: null, closed: null };
+
 function isConstraintViolation(error: unknown): boolean {
   for (let cause = error; cause instanceof Error; cause = cause.cause) {
     if (/SQLITE_CONSTRAINT|constraint failed/i.test(cause.message)) return true;
@@ -212,6 +238,8 @@ export class SparseSessionRecorderAdapter implements SessionRecorderAdapter {
     const count = this.inner?.recordCount;
     return count === undefined || count === 0 ? undefined : count - 1;
   }
+  /** The lap being recorded and the last one that ended; only per-lap recordings have them. */
+  lapSnapshots(): LiveLapSnapshots { return NO_LAP_SNAPSHOTS; }
   get supportsLiveSplitting(): boolean { return this.mode === "live" && liveCaptureWorkerFactory !== null; }
 
   start(gameId: GameId): void {

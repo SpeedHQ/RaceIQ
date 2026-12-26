@@ -15,6 +15,7 @@ import { clearPaceEvidenceCache, interruptActiveStrategyStints, publishStrategyC
 import { subscribeRacePlans } from "@raceiq/race-strategy-core/server/race-plan-events";
 import { notifyDriverProfileLap } from "../driver-profile/runner";
 import { httpAccess } from "../runtime/http-access";
+import { setEngineerWorker } from "../runtime/race-engineer-queries";
 import { iracingCaptureManager } from "../runtime/iracing-capture";
 import { superviseWorker, type WorkerRun } from "../runtime/worker-supervisor";
 import { NO_UDP_COUNTERS, type UdpCounters, type UdpSource } from "../runtime/udp-receiver";
@@ -91,6 +92,11 @@ class LiveWorkerRun implements WorkerRun {
     ];
     this.postDemand();
     setRemoteLivePipeline(this.pipeline);
+    setEngineerWorker({
+      engineerBrief: (plan) => this.calls.call("engineerBrief", plan),
+      engineerQuery: (tool, args, context) => this.calls.call("engineerQuery", tool, args, context),
+      engineerLapInfo: () => this.calls.call("engineerLapInfo"),
+    });
     const { promise, resolve } = Promise.withResolvers<void>();
     this.exited = promise;
     worker.on("message", (message: WorkerToMain) => this.receive(message));
@@ -239,6 +245,7 @@ class LiveWorkerRun implements WorkerRun {
     for (const unsubscribe of this.unsubscribes) unsubscribe();
     this.calls.close("Live worker exited");
     setRemoteLivePipeline(null);
+    setEngineerWorker(null);
     if (this.strategySessionId !== null) setActiveStrategySession(null);
     wsManager.setLiveSocketPort(null);
     wsManager.clearRemoteTelemetry();

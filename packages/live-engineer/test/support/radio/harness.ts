@@ -117,6 +117,8 @@ export function radioHarness(options: { settings?: Partial<RadioStationSettings>
   const statuses: string[] = [];
   const statusTimes = new Map<string, number>();
   const speaking: boolean[] = [];
+  const callouts: (string | null)[] = [];
+  const answers: string[] = [];
   const texts: string[] = [];
   const signals: AbortSignal[] = [];
   const client = { ready: true };
@@ -139,7 +141,9 @@ export function radioHarness(options: { settings?: Partial<RadioStationSettings>
       statusTimes.set(label, time.now);
     },
     onSpeakingChange: (value) => speaking.push(value),
+    onCalloutChange: (text) => callouts.push(text),
+    onAnswerEnd: (id, status) => answers.push(`${id}:${status}`),
     now: () => time.now,
   }, time);
-  return { station, time, packets, statuses, statusTimes, speaking, texts, signals, client, settings };
+  return { station, time, packets, statuses, statusTimes, speaking, callouts, answers, texts, signals, client, settings };
 }

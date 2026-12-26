@@ -50,6 +50,8 @@ export async function runRadioWorker(): Promise<void> {
       receive?.(status);
     },
     onSpeakingChange: (speaking) => send({ type: "speaking", speaking }),
+    onCalloutChange: (text) => send({ type: "callout", text }),
+    onAnswerEnd: (id, status) => send({ type: "answer-end", id, status }),
   });
 
   const produce = (message: RadioProducerMessage, receive: StatusReceiver): void => {
@@ -113,6 +115,8 @@ export async function runRadioWorker(): Promise<void> {
     "live-port": (message) => connectLiveWorker(message.port),
     settings: (message) => station.applySettings(message.settings),
     announcement: (message) => station.playAnnouncement(message.text, message.volume),
+    answer: (message) => station.playAnswer(message.id, message.wav),
+    "answer-stop": (message) => station.stopAnswer(message.id),
     speech: (message) => speech.resolve(message.id, message.wav),
     "speech-failed": (message) => speech.reject(message.id, message.error),
     prewarmed: (message) => speech.addPrewarmed(message.text, message.wav),
