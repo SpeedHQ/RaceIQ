@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 # Keep one test layout, one way to select tests and one CI result
 
