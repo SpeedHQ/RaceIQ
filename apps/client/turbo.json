@@ -1,13 +1,42 @@
 {
   "$schema": "https://turbo.build/schema.json",
-  "extends": ["//"],
-  "tags": ["client-app"],
+  "extends": [
+    "//"
+  ],
+  "tags": [
+    "client-app"
+  ],
   "tasks": {
     "test:unit": {
-      "dependsOn": ["transit", "@raceiq/client-platform#i18n:compile"],
-      "inputs": ["$TURBO_EXTENDS$"]
-    },    "transit": {
-      "inputs": ["$TURBO_EXTENDS$", "!.storybook/**", "!src/stories/**", "!playwright.config.ts", "!tsconfig.stories.json"]
+      "dependsOn": [
+        "transit",
+        "@raceiq/client-platform#i18n:compile"
+      ],
+      "inputs": [
+        "$TURBO_EXTENDS$"
+      ]
+    },
+    "transit": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!.storybook/**",
+        "!src/stories/**",
+        "!playwright.config.ts",
+        "!tsconfig.stories.json"
+      ]
+    },
+    "app:files": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "!**/*.test.ts",
+        "!**/*.test.tsx",
+        "!test/**",
+        "!.storybook/**",
+        "!src/stories/**",
+        "!playwright.config.ts",
+        "!tsconfig.stories.json"
+      ]
     }
   }
 }

@@ -17,8 +17,7 @@
     "test:e2e": {
       "dependsOn": [
         "transit",
-        "raceiq-e2e#browser:seed:impact",
-        "raceiq-e2e#browser:area-tracks:impact"
+        "raceiq-e2e#browser:harness"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",

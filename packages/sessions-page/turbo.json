@@ -35,15 +35,13 @@
     "test:e2e": {
       "dependsOn": [
         "transit",
-        "raceiq-e2e#browser:seed:impact",
-        "raceiq-e2e#browser:area-replay:impact"
+        "raceiq-e2e#browser:harness"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "!**/*.md",
         "!test/unit/**",
-        "!test/integration/**",
-        "$TURBO_ROOT$/apps/client/src/components/import/**"
+        "!test/integration/**"
       ]
     }
   }

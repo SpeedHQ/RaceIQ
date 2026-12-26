@@ -2131,7 +2131,7 @@ What the old code still does:
 
 **Decided on 2026-12-26:** the Turbo cache is enough for local runs, so file selection is deleted instead of kept or compared for two weeks. Its 2,300 lines, the replay and the canary command are gone. On Windows, the unit tests of all 47 selected packages take 49 s the first time and 3 s when repeated.
 
-CI never used file selection, so its choice of jobs does not change. The input lists for specs that still live in `apps/e2e`, and for `game-lmu`, stay until those specs move into a feature workspace: without them, every client change would run all of these projects. [ADR 0030](../adr/0030-test-tiers-and-ci-layout.md) allows no new list, and `bun run test:shards` checks that.
+The input lists of the browser tests are deleted too. They saved almost nothing: over the last 40 `main` commits, running the app specs whenever `client` changes would have added at most 1.6% browser time. So the specs in `apps/e2e` stay there and depend on the whole app. Features depend on their own packages and on the app's own files. `bun run test:shards` rejects a new list.
 
 **Move on when** all three criteria hold.
 

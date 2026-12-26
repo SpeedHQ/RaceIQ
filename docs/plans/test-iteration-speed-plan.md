@@ -445,7 +445,6 @@ Still open:
 |AC2|An admin who makes `CI result` a required check|
 |AC5, AC6, AC15|20 finished pull request runs. Free runners decide the smoke time, so AC6 is at risk|
 |AC7|Ten runs with real integration parts; one so far|
-|AC12, AC17|Input lists of specs that still live in `apps/e2e` and of `game-lmu`. File selection is deleted; [ADR 0030](../adr/0030-test-tiers-and-ci-layout.md) lets the lists only get shorter|
 
 AC5 to AC7 are targets estimated from measured job times, not promises. For AC5 the estimate is about 23 min: 8 min for the fast checks, 3.5 min in the queue, 11 min for the slowest runner and the result job. Queue time is the largest risk.
 
