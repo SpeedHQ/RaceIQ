@@ -44,7 +44,7 @@ A tour of what the app can do. The opener asks where the lap time went. The film
 | 14 | 1:32.82–1:36.90 | Progress | The track page's real pace and consistency cards, both whole in frame. Cursor follows the falling line lap by lap, then crosses to consistency | Slight push in | See your pace improve. | Hard cut |
 | 15 | 1:36.90–1:40.98 | Driver profile | Style radar fills 70% of the height, scores readable | Locked, finished radar holds | Know your driving style. | Hard cut |
 | 16 | 1:40.98–1:45.06 | Cars | Car photo fills the frame, list beside it | Sideways | Your history with each car. | Hard cut to a red wall |
-| 17 | 1:45.06–1:54.24 | Pedal walls | A different circuit. Starts behind the F1 car beside the pedal walls. The track edges fade until only the lap stands in colour, then three laps from other circuits draw themselves in its place | Behind the F1 car, then one pull-out that rotates one way, settles on the centre of the circuit and keeps turning slowly | Throttle in green. Brakes in red. | Circuit line sweeps into the logo |
+| 17 | 1:45.06–1:54.24 | Pedal walls | A different circuit. Starts behind the F1 car beside the pedal walls. The track edges fade, then the pedal line runs on out of the lap and draws three more recorded laps in one unbroken ribbon, ending on Brands Hatch | Locked on the F1 car while it pulls up and turns one way, letting go only once the car is a dot. Keeps pulling back until all four joined circuits fill the frame. Never reverses | Throttle in green. Brakes in red. | Circuit line sweeps into the logo |
 | 18 | 1:54.24–1:59.34 | End | Logo, address, platform icons | Still | The complete sim racing companion. / Free. Open source. No account. / Download at getraceiq.com |  |
 
 ### Decided in review

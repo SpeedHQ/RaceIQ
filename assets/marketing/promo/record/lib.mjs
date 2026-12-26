@@ -37,7 +37,8 @@ const camApply = `;globalThis.__camApply = (rt, side) => {
   const at = (o, v, body) => { const s = Math.sin(o.yaw), c = Math.cos(o.yaw);
     if (body) { const f = up.clone().set(s, 0, c); f.addScaledVector(up, -f.dot(up)).normalize(); const r = f.clone().cross(up); return [0, 1, 2].map(i => [o.x, o.y, o.z][i] + r.getComponent(i) * v[0] + up.getComponent(i) * v[1] + f.getComponent(i) * v[2]); } return [o.x + s * v[2] - c * v[0], o.y + v[1], o.z + c * v[2] + s * v[0]]; };
   const K = C.keys, h = rt.groups[1].position, middle = { x: (g.x + h.x) / 2, y: (g.y + h.y) / 2, z: (g.z + h.z) / 2, yaw };
-  const pt = (k, q, m) => at((k[m] ?? "c") === "w" ? rt.__anchor : k[m] === "m" ? middle : live, k[q], (k[m] ?? "c") === "b");
+  // "to" slides the aim from the car ([x, y, z, share]) to a fixed spot; "+" is a camera offset from the aim along the fixed world axes.
+  const pt = (k, q, m) => k[m] === "to" ? [g.x, g.y + 0.7, g.z].map((v, j) => v + (k[q][j] - v) * k[q][3]) : at((k[m] ?? "c") === "w" ? rt.__anchor : k[m] === "m" ? middle : live, k[q], (k[m] ?? "c") === "b");
   const curve = y => {
     if (K.length < 2) return y[0];
     const w = K.slice(1).map((k, i) => k.t - K[i].t), d = w.map((q, i) => (y[i + 1] - y[i]) / q), m = K.map((_, i) => i === 0 ? d[0] : i === K.length - 1 ? d.at(-1) : d[i - 1] * d[i] <= 0 ? 0 : 3 * (w[i - 1] + w[i]) / ((2 * w[i] + w[i - 1]) / d[i - 1] + (w[i] + 2 * w[i - 1]) / d[i]));
@@ -45,7 +46,7 @@ const camApply = `;globalThis.__camApply = (rt, side) => {
     const u = Math.max(0, Math.min(1, (C.u - K[i].t) / w[i])), v = u * u, c = v * u;
     return (2 * c - 3 * v + 1) * y[i] + (c - 2 * v + u) * w[i] * m[i] + (3 * v - 2 * c) * y[i + 1] + (c - v) * w[i] * m[i + 1];
   };
-  const aims = K.map(k => pt(k, "a", "fa")), offs = K.map((k, n) => pt(k, "p", "fp").map((v, j) => v - aims[n][j])), size = offs.map(o => Math.hypot(...o));
+  const aims = K.map(k => pt(k, "a", "fa")), offs = K.map((k, n) => k.fp === "+" ? k.p : pt(k, "p", "fp").map((v, j) => v - aims[n][j])), size = offs.map(o => Math.hypot(...o));
   const aim = [0, 1, 2].map(j => curve(aims.map(a => a[j]))), way3 = [0, 1, 2].map(j => curve(offs.map((o, n) => o[j] / size[n]))), reach = Math.exp(curve(size.map(Math.log))) / Math.hypot(...way3), pos = aim.map((v, j) => v + way3[j] * reach);
   rt.__reach = reach;
   rt.__camSaved = [rt.camera.position.clone(), rt.camera.fov];
@@ -76,22 +77,16 @@ const camApply = `;globalThis.__camApply = (rt, side) => {
       tags: cars.map(q => screen(q.x, q.y + 1.75, q.z)) };
   }
 };\n`;
-// Draws other recorded laps through the app's own pedal walls, one after another, each scaled to the size of the lap being replayed.
-const lapWalls = `;globalThis.__lapRuns = (rt, lift, gap) => {
+// Adds the joined laps from chain.mjs to the app's own pedal walls and reveals them from one end to the other.
+const lapWalls = `;globalThis.__lapRuns = (rt, lift, gap, own) => {
   self.__rt = rt; const edges = self.__edges ?? 1;
   if (edges < 1) for (const pool of [rt.edgePool, rt.centerLinePool]) { pool.material.opacity *= edges; pool.group.visible &&= edges > 0.01; }
   if (edges < 1) rt.gatePool.group.visible = false;
-  const L = self.__cam?.laps, laps = self.__laps; if (!L || !laps) return null;
-  const n = L.at.findLastIndex(t => self.__cam.u >= t); self.__hide = n >= 0; if (n < 0) return null;
-  const keep = new Set([...rt.inputWalls.map(w => w.mesh), ...rt.linePools.map(q => q.group), rt.overlayWindow]);
-  for (const o of [...rt.scene.children, ...rt.overlayWindow.children]) if (!o.__gated && !keep.has(o)) { let v = o.visible; o.__gated = true; Object.defineProperty(o, "visible", { configurable: true, get: () => !self.__hide && v, set: q => { v = q; } }); }
-  const box = pts => { const b = [1 / 0, -1 / 0, 1 / 0, -1 / 0]; for (const q of pts) { b[0] = Math.min(b[0], q[0]); b[1] = Math.max(b[1], q[0]); b[2] = Math.min(b[2], q[1]); b[3] = Math.max(b[3], q[1]); } return b; };
-  const S = rt.__walls ??= (() => { const own = rt.channelLineRuns[0].flat(), b = box(own.map(q => [q.baseX, q.baseZ])), ground = own.reduce((a, q) => a + q.baseY, 0) / own.length;
-    return laps.map(lap => { const e = box(lap.runs.flatMap(r => r.pts.map(q => [q[0], q[2]]))), all = lap.runs.flatMap(r => r.pts), low = all.reduce((a, q) => a + q[1], 0) / all.length, k = Math.hypot(b[1] - b[0], b[3] - b[2]) / Math.hypot(e[1] - e[0], e[3] - e[2]);
-      return lap.runs.map(r => r.pts.map(q => ({ bx: (b[0] + b[1]) / 2 + (q[0] - (e[0] + e[1]) / 2) * k, by: ground + (q[1] - low) * k, bz: (b[2] + b[3]) / 2 + (q[2] - (e[2] + e[3]) / 2) * k, nx: q[3], nz: q[4], lift: q[5], f: q[6], side: r.side, color: r.color, x: 0, y: 0, z: 0, baseX: 0, baseY: 0, baseZ: 0 }))); }); })();
-  const drawn = Math.min(1, 0.08 + 0.92 * (self.__cam.u - L.at[n]) / L.draw), out = [];
-  for (const run of S[n]) { const part = []; for (const q of run) { if (q.f > drawn) break; q.x = q.baseX = q.bx + q.nx * q.side * gap; q.z = q.baseZ = q.bz + q.nz * q.side * gap; q.baseY = q.by; q.y = q.by + q.lift * lift; part.push(q); } if (part.length > 1) out.push(part); }
-  return [out, []];
+  const C = self.__chain; if (!C || !self.__cam || self.__cam.u < C.from) return own;
+  const S = rt.__chain ??= C.runs.map(r => r.pts.map(q => ({ bx: q[0], by: q[1], bz: q[2], nx: q[3], nz: q[4], lift: q[5], f: q[6], side: r.side, color: r.color, x: 0, y: 0, z: 0, baseX: 0, baseY: 0, baseZ: 0 })));
+  const drawn = (self.__cam.u - C.from) / (C.to - C.from), out = [];
+  for (const run of S) { const part = []; for (const q of run) { if (q.f > drawn) break; q.x = q.baseX = q.bx + q.nx * q.side * gap; q.z = q.baseZ = q.bz + q.nz * q.side * gap; q.baseY = q.by; q.y = q.by + q.lift * lift; part.push(q); } if (part.length > 1) out.push(part); }
+  return [[...own[0], ...out], own[1]];
 };
 globalThis.__dumpLap = () => { const rt = self.__rt, at = new Map(), path = rt.lineRuns[0].flat(); path.forEach((q, i) => at.set(q.baseX + "," + q.baseZ, i));
   const car = rt.groups[0].position; return { car: [car.x, car.y, car.z], path: path.map(q => [q.baseX, q.baseY, q.baseZ].map(v => +v.toFixed(2))), runs: rt.channelLineRuns[0].map(run => { let f = 0; return { side: run[0].side, color: "#" + run[0].color.getHexString(), pts: run.map(q => { f = Math.max(f, (at.get(q.baseX + "," + q.baseZ) ?? f * path.length) / path.length); return [q.baseX, q.baseY, q.baseZ, q.nx, q.nz, q.lift, f].map(v => +v.toFixed(4)); }) }; }) }; };\n`;
@@ -99,7 +94,7 @@ export const camPatch = text => {
   const restore = /const nativeEvo = this\.evoScene\?\.roadVisible === true;/, lift = /(INPUT_LIFT_PER_CAMERA_METRE \* )this\.sphericalScratch\.radius/, before = /this\.camera\.updateMatrixWorld\(\);(\s*)if \(this\.dirty\)/;
   if (!restore.test(text) || !before.test(text) || !lift.test(text)) throw new Error("scene code changed: camera patch no longer fits");
   const walls = /const renderedRuns = ([^;]+);/; if (!walls.test(text)) throw new Error("scene code changed: lap wall patch no longer fits");
-  return stage + lapWalls + camApply + text.replace(walls, "const renderedRuns = globalThis.__lapRuns(this, inputLift, channelWorld) ?? ($1);").replace(restore, m => `if (this.__camSaved) { this.camera.position.copy(this.__camSaved[0]); this.camera.fov = this.__camSaved[1]; this.camera.updateProjectionMatrix(); this.__camSaved = null; } ${m}`)
+  return stage + lapWalls + camApply + text.replace(walls, "const renderedRuns = globalThis.__lapRuns(this, inputLift, channelWorld, $1);").replace(restore, m => `if (this.__camSaved) { this.camera.position.copy(this.__camSaved[0]); this.camera.fov = this.__camSaved[1]; this.camera.updateProjectionMatrix(); this.__camSaved = null; } ${m}`)
     .replace(lift, "$1(self.__cam && this.__reach || this.sphericalScratch.radius)")
     .replace(before, (_, gap) => `this.camera.updateMatrixWorld();${gap}if (self.__cam && headingPose) globalThis.__camApply(this, headingPose);${gap}if (this.dirty)`);
 };
