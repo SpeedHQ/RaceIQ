@@ -3,10 +3,12 @@ import { describe, test, expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildTrackGuideContext, getTrackGuide } from "@raceiq/assistant/ai/track-guides";
+import { turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";
+import { loadTrackFacts } from "@raceiq/shared/racing/tracks/storage/meta";
 
 /** Minimal CSV row parser (no embedded commas/quotes in these files) */
 function parseCsv(path: string): Record<string, string>[] {
-  const lines = readFileSync(path, "utf-8").trim().split("\n");
+  const lines = readFileSync(path, "utf-8").trim().split(/\r?\n/);
   const headers = lines[0].split(",");
   return lines.slice(1).map((line) => {
     const cells = line.split(",");
@@ -68,6 +70,25 @@ describe("track guide coverage — FM 2023 (real + fictional circuits)", () => {
       `FM 2023: ${covered.length}/${names.length} covered (${(ratio * 100).toFixed(0)}%). Missing: ${missing.join(", ")}`
     );
     expect(ratio).toBe(1);
+  });
+});
+
+describe("FM 2023 fictional circuits", () => {
+  const circuits = ["eaglerock", "grand-oak", "hakone", "maple-valley", "sunset-peninsula"];
+
+  test("only the layout a guide was written for shows it", () => {
+    const rows = parseCsv(join(root, "packages/game-fm-2023-metadata/src/tracks.csv"));
+    const layouts = rows.filter((r) => circuits.some((slug) => r.commonTrackName === slug || r.commonTrackName.startsWith(`${slug}-`)));
+    const wrong = layouts.filter((r) => (getTrackGuide(r.name, { slug: r.commonTrackName })?.id ?? null) !== (circuits.includes(r.commonTrackName) ? r.commonTrackName : null));
+    expect(layouts.length).toBeGreaterThan(circuits.length);
+    expect(wrong.map((r) => r.commonTrackName)).toEqual([]);
+  });
+
+  test("each guide covers every turn once, in order", () => {
+    for (const slug of circuits) {
+      const turns = getTrackGuide(slug, { slug })!.corners.flatMap((corner) => corner.numbers ?? []);
+      expect(turns).toEqual(loadTrackFacts(slug)!.corners.flatMap(turnNumbers));
+    }
   });
 });
 

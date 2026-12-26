@@ -134,9 +134,21 @@ const LAYOUT_KEYWORDS: [RegExp, string][] = [
 /** Layouts with no sourced guide. They must not borrow the main circuit's corners. */
 const LAYOUTS_WITHOUT_GUIDE = new Set([
   "austin-club",
+  "eaglerock-oval",
+  "eaglerock-r",
+  "grand-oak-r",
+  "grand-oak-s",
+  "hakone-s",
+  "hakone-sr",
+  "maple-valley-s",
+  "maple-valley-sr",
   "nurburgring-mullenbachschleife",
   "nurburgring-oldtimer",
   "spielberg-national",
+  "sunset-peninsula-oval",
+  "sunset-peninsula-r",
+  "sunset-peninsula-s",
+  "sunset-peninsula-sr",
 ]);
 
 interface GuideMatch {
