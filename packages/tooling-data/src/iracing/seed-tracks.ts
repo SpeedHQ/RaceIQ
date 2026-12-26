@@ -49,6 +49,7 @@ const COMMON_TRACK_NAMES = new Map<number, string>([
   [249, "nurburgring-nord"],
   [250, "nurburgring"],
   [252, "nordschleife"],
+  [253, "nurburgring-nord"],
   [259, "nurburgring-s"],
   [266, "imola"],
   [268, "le-mans"],

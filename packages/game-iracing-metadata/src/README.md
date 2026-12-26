@@ -83,3 +83,12 @@ bun run iracing:track-maps:seed
 
 Use `--reuse-maps` to retain complete version-matched output files, or
 `--source-cache <directory>` to reuse complete runtime cache files.
+
+iRacing layouts reuse corner positions curated for another game, whose lap can
+start elsewhere on the circuit. `racing/tracks/segment-offsets.json` holds the
+start shift per layout. Regenerate it after changing `commonTrackName`, a track
+map, or the source game's segments:
+
+```powershell
+bun run iracing:segment-offsets:seed
+```
