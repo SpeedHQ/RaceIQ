@@ -392,6 +392,33 @@ Steps 1 and 2 bring most of the speed and move no product code. Step 6 can run a
 |AC20|Features import nothing from `apps/*`, and no feature receives shared controls, stores or transport by injection. Passing one whole page into another is allowed where it is documented.|
 |AC21|Every recording test file runs on `main`, or is listed with the reason why it cannot.|
 
+### State on 2026-12-26
+
+The newest `main` run, [51909843985](https://github.com/SpeedHQ/RaceIQ/actions/runs/51909843985), passed every selected job at the first attempt in 17.5 minutes. `main` is not stable yet: the run before it failed.
+
+|Measure|[51904212829](https://github.com/SpeedHQ/RaceIQ/actions/runs/51904212829)|[51909843985](https://github.com/SpeedHQ/RaceIQ/actions/runs/51909843985)|Target|
+|---|---:|---:|---:|
+|Run start to end (min)|27.7|17.5|25 (AC5, pull requests)|
+|Slowest integration job (min)|5.9|5.4|7 (AC7)|
+|Median browser runner (min)|11.5|9.4|12 (AC7)|
+|All browser runners (min)|51|43|100 (AC15)|
+
+Two browser features now share one runner, so a full run starts five browser jobs instead of ten. The two small result jobs that only repeated `CI result` are gone.
+
+Runs that failed on this day:
+
+|Run|Cause|Handling|
+|---|---|---|
+|[51891238752](https://github.com/SpeedHQ/RaceIQ/actions/runs/51891238752)|Two unrelated tests cut off at the same moment on Megavault|Runner freeze, open|
+|[51895087094](https://github.com/SpeedHQ/RaceIQ/actions/runs/51895087094)|A gap of 126 ms between live frames; a Race Engineer question was erased while the previous one was being sent|Gap: cause unknown, the test now prints frame times (#744). Question: product bug, fixed (#745)|
+|[51899199307](https://github.com/SpeedHQ/RaceIQ/actions/runs/51899199307)|LMU index and clean seed tests over their time limits on a slow Megavault|Shorter recordings (#746)|
+|[51899297352](https://github.com/SpeedHQ/RaceIQ/actions/runs/51899297352)|Three unrelated tests cut off while the whole machine froze for 20 s|Runner freeze, open|
+|[51905507098](https://github.com/SpeedHQ/RaceIQ/actions/runs/51905507098)|A database upgrade test ended early; its cleanup hid the reason|Cause unknown, the test now reports the original error (#747)|
+
+Megavault freezes as a whole for up to 40 seconds. The runner maintainers measured this on the host. The cause is not proven: a cache feature enabled there at 01:20 UTC and the disk pool that holds Docker's storage are the two suspects. Jobs of a few seconds also take about 93 seconds on Mars runners; that cause is not known either.
+
+Still open: AC1 has one green run in a row. The other criteria wait for the same things as in the list below.
+
 ### State on 2026-12-25
 
 `main` is green. Run [51848717474](https://github.com/SpeedHQ/RaceIQ/actions/runs/51848717474) passed every job at the first attempt.
@@ -435,7 +462,7 @@ AC5 to AC7 are targets estimated from measured job times, not promises. For AC5 
 |E8|Shared or global input changes, or the diff base is missing|Run the whole owner, as today|AC12|
 |E9|Trimming a recording hides warm-up behavior|Compare events in the retained window with the full replay|AC10|
 |E10|Test passes on Linux but fails on Windows|Unit tier stays runnable on both; platform-only tests state why|AC1, AC8|
-|E11|Shared code changes and every feature is selected|This is the normal case; about nine runners start and AC15 tracks the cost. If the queue grows, raise the 450 s target so fewer runners are needed|AC5, AC15|
+|E11|Shared code changes and every feature is selected|This is the normal case; about five runners start and AC15 tracks the cost. If the queue grows, raise the 450 s target so fewer runners are needed|AC5, AC15|
 |E12|One spec file is longer than the 450 s target|Planner gives it its own part and reports it; split the file by scenario|AC7, AC16|
 |E13|A spec changes shared seeded data|It runs last and alone within its feature; no other feature uses that database copy|AC1, AC13|
 |E14|A spec covers two features|The owner is the feature whose behavior it asserts; split it if it asserts both|AC4, AC13|

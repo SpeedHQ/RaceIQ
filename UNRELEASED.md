@@ -31,6 +31,7 @@
 
 - Assetto Corsa EVO: BMW M4 GT3 Evo setups can be imported again and show the car's adjustment ranges.
 - Importing a setup shows only files the game can load and fills in the car from the setup.
+- Race Engineer: a question you type while the previous one is still being sent is no longer erased.
 - New recordings are no longer compressed straight away. RaceIQ now waits 30 minutes, as intended.
 - Finishing a recording no longer waits on unrelated disks on macOS and Linux.
 - Starting a chart zoom right after closing a dialog no longer gets ignored.
@@ -40,6 +41,7 @@
 - RaceIQ no longer freezes for seconds while it works out line spread, setup evidence or corner coaching, and asking for the same result again is almost instant.
 - RaceIQ on Windows now waits for a previous session that is still closing and then opens, or says what is using the data folder.
 - Track maps and guides now use the official corner numbers for Bahrain, Interlagos, Monaco, Baku, Zandvoort, Fuji, Misano, Valencia, Nürburgring GP, Kyalami, Mount Panorama, Brands Hatch, Daytona and Lime Rock. Paul Ricard now counts 13 turns, without the Mistral chicane. Wrong corner names and left/right directions are fixed on many other circuits.
+- Corner guides for Forza's Eaglerock, Grand Oak, Hakone, Maple Valley and Sunset Peninsula now cover every turn on the map. Some notes described turns those circuits do not have.
 - Closing or updating RaceIQ no longer waits for every saved session to be reprocessed; the rest continue at the next start.
 - The desktop update window now shows RaceIQ finishing up before it installs the update and restarts.
 - AI chats: every turn named in a reply links to that corner in the replay again, and replies no longer repeat themselves after naming corners.
@@ -64,6 +66,23 @@
 
 ### Internal
 
+- CI now saves the shared Bun package cache for both Intel and ARM runners, so jobs on the Intel runner no longer download every package again.
+- The LMU recording test that interrupts a starting backend no longer counts the backend's startup as shutdown time.
+- The pull request screenshot comment job no longer fails on Mars runners when it updates the "ui change" label.
+- Pull requests that only need the Storybook or only the responsive screenshots compared no longer fail when the previews are combined.
+- Downloading test recordings is tried again for up to 100 seconds when the connection to GitHub fails.
+- The test speed plan records the CI results of 26 December and what still makes runs fail.
+- Upgrade tests now report the error that failed them instead of a lost connection during their cleanup.
+- The LMU index ownership tests and the clean seed test use shorter recordings, so slow CI machines no longer push them over their time limits.
+- The live telemetry test that measures gaps between frames now shows when each frame arrived if it fails.
+- CI runs finish about a minute and a half sooner, because two jobs that only repeated other checks no longer run.
+- Type checks, unit tests, integration tests and screenshot previews can now run on every CI machine, so they wait less for a free one.
+- Browser tests run two features at a time per CI runner, so a full run needs about half as many browser jobs.
+- Responsive screenshot previews use two CI jobs instead of four.
+- Fixed an Analyse browser test that failed when it ran within a minute of the failed-report test.
+- Fixed two tests that failed on busy CI runners: one built every opponent index twice, the other compared radio callouts that depend on the exact moment.
+- Upgrade tests now wait for a busy database, as the app does, instead of failing at once.
+- Upgrade tests that run into their time limit now say what they were waiting for.
 - Browser and visual jobs in CI start after the smoke check, which stops them early when the app does not start. They also reuse the server that smoke built, so most of them no longer build it again.
 - The test speed plan now lists measured CI times next to each target and what is still open.
 - Each of the three integration test jobs in CI now runs its own third of the tests. Before, each one ran all of them.
@@ -103,6 +122,7 @@
 - Replay tests no longer repeat the same recordings through two routes for every game, which saves several minutes of integration tests.
 - Pull request CI now starts E2E and visual checks without waiting for integration tests, and prepares the seeded database right after planning.
 - Pull request CI now reuses passing unit, tooling and integration results for packages whose inputs did not change, while `main` still runs every test.
+- Linux CI jobs link to the shared Bun package cache instead of copying about 1 GB of packages into every job, so they write less to the runner disk.
 - Unit tests now run before a push instead of before every commit, which makes a commit about a minute faster.
 - Tooling tests that check affected-test selection no longer fail only on pushes to main.
 - The slowest race strategy browser test now drives one lap per session instead of thirty, cutting it from about 100 seconds to under 20 with the same checks.

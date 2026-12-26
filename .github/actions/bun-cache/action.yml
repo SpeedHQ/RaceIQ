@@ -13,20 +13,25 @@ runs:
     # A workspace-relative path keeps the cache version identical across runner images whose home directories differ.
     - name: Use workspace Bun install cache
       shell: bash
-      run: echo "BUN_INSTALL_CACHE_DIR=$GITHUB_WORKSPACE/.bun-cache" >> "$GITHUB_ENV"
+      run: |
+        echo "BUN_INSTALL_CACHE_DIR=$GITHUB_WORKSPACE/.bun-cache" >> "$GITHUB_ENV"
+        # Links node_modules to packages inside the restored cache instead of copying about 1 GB into every job.
+        if [ "$RUNNER_OS" = "Linux" ]; then
+          echo "BUN_INSTALL_GLOBAL_STORE=1" >> "$GITHUB_ENV"
+        fi
     - name: Restore and save Bun packages
       if: inputs.save == 'true'
       uses: actions/cache@v5
       with:
         path: .bun-cache
-        key: bun-packages-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+        key: bun-packages-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
         restore-keys: |
-          bun-packages-v2-${{ runner.os }}-${{ runner.arch }}-
+          bun-packages-v3-${{ runner.os }}-${{ runner.arch }}-
     - name: Restore Bun packages
       if: inputs.save != 'true'
       uses: actions/cache/restore@v5
       with:
         path: .bun-cache
-        key: bun-packages-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+        key: bun-packages-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
         restore-keys: |
-          bun-packages-v2-${{ runner.os }}-${{ runner.arch }}-
+          bun-packages-v3-${{ runner.os }}-${{ runner.arch }}-

@@ -109,9 +109,19 @@ test("S1 S9 the acknowledgement plays before a slow model answers, and a long an
 test("S3 a second question replaces the first", async () => {
   app.reply((call) => lastUserText(call) === "First question" ? { thinkingMs: 4_000, text: "First answer." } : { text: "Second answer." });
   const before = app.model.calls.length;
+  let releaseReply = () => {};
+  const replyReleased = new Promise<void>((done) => { releaseReply = done; });
+  const isAsk = (url: URL) => url.pathname === "/api/race-engineer/ask";
+  await page.route(isAsk, async (route) => {
+    const response = await route.fetch();
+    await replyReleased;
+    await route.fulfill({ response });
+  }, { times: 1 });
   await panel.type("First question");
   await expect.poll(() => app.model.calls.length).toBe(before + 1);
-  await panel.type("Second question");
+  await panel.question.fill("Second question");
+  releaseReply();
+  await panel.panel.getByRole("button", { name: "Ask", exact: true }).click();
   await expect.poll(() => app.model.calls[before]!.cancelledAt).not.toBeNull();
   await expect(panel.answer).toHaveText("Second answer.");
   await expect(panel.status).toHaveText("Answered");
@@ -295,14 +305,15 @@ test("S4 a model that stalls times out, and callouts go on", async () => {
 });
 
 test("S3 S8 a new session cancels the question; qualifying has no gaps", async () => {
-  feed.close();
   const qualifying = new F1Recording("f1-2025-2026-04-09T21-34-10-190Z.bin.gz");
-  feed = new UdpFeed(qualifying, app.server.udpPort);
+  const frame = qualifying.find((data) => data.currentLapS > 82);
+  const range = qualifying.range(frame);
   app.reply(() => ({ thinkingMs: 12_000, text: "Old session." }));
   await panel.type("Still the race?");
   await expect(panel.status).toHaveText("Checking");
-  const frame = qualifying.find((data) => data.currentLapS > 82);
-  const driving = feed.driveTo(qualifying.range(frame), FAST);
+  feed.close();
+  feed = new UdpFeed(qualifying, app.server.udpPort);
+  const driving = feed.driveTo(range, FAST);
   await expect(panel.alert).toHaveText("The session changed before the answer was ready. Ask again.");
   await driving;
   await caughtUp(panel, qualifying.lapData(frame));
