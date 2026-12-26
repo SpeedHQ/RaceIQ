@@ -59,6 +59,7 @@
     "bench:recorder": "bun apps/backend/test/benchmarks/recorder.bench.ts",
     "bench:race-engineer": "bun apps/backend/test/benchmarks/race-engineer-trigger-catalog.bench.ts",
     "bench:direct-compare": "bun apps/backend/test/benchmarks/direct-recorder-compare.ts",
+    "bench:replay-page": "bun apps/e2e/benchmarks/replay-page.bench.ts",
     "bench:replay-parts": "bun apps/backend/test/benchmarks/replay-parts.bench.ts",
     "bench:lap-range": "bun apps/backend/test/benchmarks/lap-range.bench.ts",
     "bench:worker-pool": "bun apps/backend/test/benchmarks/worker-pool.bench.ts",
