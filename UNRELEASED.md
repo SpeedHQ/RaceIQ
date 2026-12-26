@@ -113,6 +113,7 @@
 - Replay tests no longer repeat the same recordings through two routes for every game, which saves several minutes of integration tests.
 - Pull request CI now starts E2E and visual checks without waiting for integration tests, and prepares the seeded database right after planning.
 - Pull request CI now reuses passing unit, tooling and integration results for packages whose inputs did not change, while `main` still runs every test.
+- Linux CI jobs link to the shared Bun package cache instead of copying about 1 GB of packages into every job, so they write less to the runner disk.
 - Unit tests now run before a push instead of before every commit, which makes a commit about a minute faster.
 - Tooling tests that check affected-test selection no longer fail only on pushes to main.
 - The slowest race strategy browser test now drives one lap per session instead of thirty, cutting it from about 100 seconds to under 20 with the same checks.
