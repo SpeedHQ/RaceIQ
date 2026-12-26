@@ -53,8 +53,6 @@ bun run dev:client
 
 # Tests (bun run test executes all suites; bun test runs selected files)
 bun run test                        # full suite: unit, integration, recording, Playwright E2E
-bun run test:affected-replay --commits 50   # compare owner-level vs file-level affected test selection over recent main commits
-bun run test:affected-canary --commits 20   # corrupt each commit's changed files and confirm tests skipped by file-level selection still pass
 bun run test:smoke                  # builds the app and runs its nine main journeys against the compiled server (under a minute after the build)
 bun run test:e2e --affected         # Playwright E2E for projects affected since the default-branch merge base (incl. uncommitted); reuses earlier local passes, --force ignores them
 bun test --timeout 60000 apps/backend/test/unit/games/shared/parser.test.ts   # single test file
@@ -505,7 +503,7 @@ Both commands require `GEMINI_API_KEY` (or `GOOGLE_GENERATIVE_AI_API_KEY`); they
 
 ### Testing
 
-Tests live in each workspace's `test/` folder and use Bun's native test runner (`bun:test` with `describe`/`test`/`expect`). Before you add or move a test, choose its tier with the rules in [Choosing a test tier](docs/contributing/testing.md). Tests that involve packet parsing must initialize game adapters first:
+Tests live in each workspace's `test/` folder and use Bun's native test runner (`bun:test` with `describe`/`test`/`expect`). [ADR 0030](docs/adr/0030-test-tiers-and-ci-layout.md) sets the test and CI layout; read it before you change test selection, suites or CI jobs. Before you add or move a test, choose its tier with the rules in [Choosing a test tier](docs/contributing/testing.md). Tests that involve packet parsing must initialize game adapters first:
 
 ```typescript
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";

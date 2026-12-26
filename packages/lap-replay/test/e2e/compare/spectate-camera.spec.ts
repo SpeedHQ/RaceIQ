@@ -58,6 +58,16 @@ test("Space activates focused Spectate controls and drives playback elsewhere", 
   await expect(clock).toHaveAttribute("data-playing", "true");
   await page.keyboard.press("Space");
   await expect(clock).toHaveAttribute("data-playing", "false");
+  // Map markers are SVG elements, not HTMLElements, so the replay shortcut must exempt every Element.
+  const marker = page.locator("[data-seek-distance]").nth(1);
+  await expect(marker).toBeVisible();
+  const seekDistance = await marker.getAttribute("data-seek-distance");
+  expect(seekDistance).not.toBeNull();
+  await marker.focus();
+  await expect.poll(async () => page.evaluate(() => document.activeElement?.getAttribute("data-seek-distance") ?? null)).toBe(seekDistance);
+  await page.keyboard.press("Space");
+  await expect.poll(async () => Number(await clock.getAttribute("data-a-distance"))).toBeCloseTo(Number(seekDistance), 1);
+  await expect(clock).toHaveAttribute("data-playing", "false");
 });
 
 test("Spectate toggles paired tire trails and seeks recorded sector splits", async ({ page, request }, testInfo) => {
@@ -66,6 +76,19 @@ test("Spectate toggles paired tire trails and seeks recorded sector splits", asy
   await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
   const scene = page.locator("[data-spectate-scene]");
   await expect(scene).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
+  const canvas = scene.locator("canvas").first();
+  await expect(canvas).toBeVisible();
+  for (const side of ["a", "b"]) await expect(canvas).toHaveAttribute(`data-${side}-marker-visible`, "true");
+  const toolbar = page.getByRole("toolbar", { name: "Follow car A direction", exact: true });
+  await expect(toolbar).toHaveAttribute("aria-orientation", "vertical");
+  const headingToggle = toolbar.getByRole("switch", { name: "Follow car A direction", exact: true });
+  await expect(headingToggle).not.toHaveAttribute("title");
+  await expect(headingToggle.locator("svg")).toBeVisible();
+  await expect(headingToggle).toHaveText("");
+  await expect(page.getByRole("switch", { name: "Lock cars to same track position" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Play replay", exact: true })).toBeVisible();
+  await expect(page.getByRole("slider", { name: "Replay position" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Playback speed", exact: true })).toBeVisible();
   const trails = scene.locator("[data-tire-trail-mode]");
   await expect(trails).toHaveAttribute("data-tire-trail-mode", "off");
   const split = page.locator("[data-sector-split]").first();
@@ -76,7 +99,6 @@ test("Spectate toggles paired tire trails and seeks recorded sector splits", asy
   await expect.poll(async () => Number(await page.locator("[data-spectate-playback]").getAttribute("data-time"))).toBeCloseTo(splitTime, 2);
   await trails.click();
   await expect(trails).toHaveAttribute("data-tire-trail-mode", "short");
-  const canvas = scene.locator("canvas").first();
   for (let step = 0; step < 32 && (await canvas.getAttribute("data-native-view-visible") !== "true" || await canvas.getAttribute("data-zoom-blend") !== "0"); step++) {
     const box = (await canvas.boundingBox())!;
     await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.48);
@@ -143,28 +165,6 @@ test("Spectate bottom balance follows both cars through playback and seeks", asy
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(600);
   }
-});
-
-test("FM Spectate scene loads with its controls", async ({ page, request }) => {
-  test.setTimeout(60_000);
-  const pair = await getDistinctPair(request, game.gameId);
-  await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
-  await expect(page.locator("[data-spectate-view]")).toBeVisible();
-  const scene = page.locator("[data-spectate-scene]");
-  await expect(scene).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
-  const canvas = scene.locator("canvas").first();
-  await expect(canvas).toBeVisible();
-  for (const side of ["a", "b"]) await expect(canvas).toHaveAttribute(`data-${side}-marker-visible`, "true");
-  const toolbar = page.getByRole("toolbar", { name: "Follow car A direction", exact: true });
-  await expect(toolbar).toHaveAttribute("aria-orientation", "vertical");
-  const headingToggle = toolbar.getByRole("switch", { name: "Follow car A direction", exact: true });
-  await expect(headingToggle).not.toHaveAttribute("title");
-  await expect(headingToggle.locator("svg")).toBeVisible();
-  await expect(headingToggle).toHaveText("");
-  await expect(page.getByRole("switch", { name: "Lock cars to same track position" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Play replay", exact: true })).toBeVisible();
-  await expect(page.getByRole("slider", { name: "Replay position" })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Playback speed", exact: true })).toBeVisible();
 });
 
 test("Spectate forwards native gestures and device pixel ratio changes", async ({ page, request }) => {
