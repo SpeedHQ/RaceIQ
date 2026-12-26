@@ -92,18 +92,18 @@ describe("FM 2023 fictional circuits", () => {
   });
 });
 
-describe("AC Evo alternate layouts", () => {
-  test("each layout gets its own guide, the matching main guide, or none", () => {
-    const rows = parseCsv(join(root, "packages/game-ac-evo-metadata/src/tracks.csv"));
-    const resolved = Object.fromEntries(rows.map((r) => [r.commonTrackName, getTrackGuide(r.name, { slug: r.commonTrackName })?.id ?? null]));
-    const borrowed = Object.fromEntries(Object.entries(resolved).filter(([slug, id]) => slug !== id));
-    expect(borrowed).toEqual({
-      "austin-club": null,
-      "nurburgring-mullenbachschleife": null,
-      "nurburgring-oldtimer": null,
-      "spielberg-national": null,
-      "paul-ricard-1c-v2": "paul-ricard",
-      "watkins-glen-inner-loop": "watkins-glen",
+describe("alternate layouts", () => {
+  test.each(["ac-evo", "acc", "ams2", "f1-2025", "fm-2023", "iracing"])("%s layouts show their own guide or none", (game) => {
+    const rows = parseCsv(join(root, `packages/game-${game}-metadata/src/tracks.csv`))
+      .map((r) => ({ name: r.name.replaceAll('"', ""), slug: r.commonTrackName.replaceAll('"', "") }))
+      .filter((r) => r.slug);
+    const borrowed = rows.flatMap((r) => {
+      const id = getTrackGuide(r.name, { slug: r.slug })?.id;
+      return id && id !== r.slug ? [[r.slug, id]] : [];
     });
+    expect(rows.length).toBeGreaterThan(0);
+    expect(Object.fromEntries(borrowed)).toEqual(
+      game === "ac-evo" ? { "paul-ricard-1c-v2": "paul-ricard", "watkins-glen-inner-loop": "watkins-glen" } : {}
+    );
   });
 });
