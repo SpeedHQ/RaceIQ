@@ -61,6 +61,7 @@
 
 ### Internal
 
+- Upgrade tests now report the error that failed them instead of a lost connection during their cleanup.
 - The LMU index ownership tests and the clean seed test use shorter recordings, so slow CI machines no longer push them over their time limits.
 - The live telemetry test that measures gaps between frames now shows when each frame arrived if it fails.
 - CI runs finish about a minute and a half sooner, because two jobs that only repeated other checks no longer run.
