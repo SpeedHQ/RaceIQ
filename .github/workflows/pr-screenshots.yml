@@ -51,7 +51,7 @@ jobs:
       matrix:
         shard: [1, 2]
     runs-on:
-      - mars-ubuntu-6vcpu-12gmem
+      - mars-ubuntu-4vcpu-8gmem
       - mars-retry-3
     env:
       PR_NUMBER: ${{ inputs.pr || github.event.pull_request.number }}
