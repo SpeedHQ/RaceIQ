@@ -74,11 +74,20 @@ function environment(dataDir: string): NodeJS.ProcessEnv {
 
 
 
+/** What the current test still waits for. A test cut off by its time limit never reaches its own cleanup. */
+const unfinished = new Map<object, () => string>();
+afterEach(() => {
+  for (const describe of unfinished.values()) console.error(`[Upgrade] Unfinished when the test ended: ${describe()}`);
+  unfinished.clear();
+});
+
 async function command(args: string[], cwd = ROOT, env = process.env) {
   const proc = Bun.spawn(args, { cwd, env, stdout: "pipe", stderr: "pipe" });
+  unfinished.set(proc, () => `command ${args.join(" ")}`);
   const [code, stdout, stderr] = await Promise.all([
     proc.exited, new Response(proc.stdout).text(), new Response(proc.stderr).text(),
   ]);
+  unfinished.delete(proc);
   if (code !== 0) throw new Error(`${args.join(" ")} exited ${code}\n${stdout}\n${stderr}`);
   return stdout;
 }
@@ -130,6 +139,7 @@ function startBranch(dataDir: string, pauseStage: "replay-stale" | "dashboard" |
     console.log("[E2E] Backend HTTP:", backend.httpServer.port);
   `], { cwd: ROOT, env: environment(dataDir), stdout: "pipe", stderr: "pipe", ipc() {} });
   let output = "";
+  unfinished.set(proc, () => `backend, last output:\n${output.slice(-4_000)}`);
   const consume = async (stream: ReadableStream<Uint8Array>) => {
     const decoder = new TextDecoder();
     for await (const chunk of stream) {
@@ -216,6 +226,7 @@ function startBranch(dataDir: string, pauseStage: "replay-stale" | "dashboard" |
         }
         await proc.exited;
         await drained;
+        unfinished.delete(proc);
       })();
       return stopPromise;
     },
