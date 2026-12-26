@@ -63,6 +63,7 @@
 - Starting to record no longer waits for an older recording to finish being split into laps.
 - Live recordings are now compressed automatically 30 minutes after they finish and use less disk space.
 - More iRacing and F1 25 layouts now use their own corner names and guides. The Homestead, Daytona and Indianapolis ovals no longer show notes for a road or street circuit.
+- iRacing maps for Miami, Misano and 27 other layouts now start at the real start-finish line, so Miami and Misano corner names appear at the right corners.
 
 ### Internal
 
