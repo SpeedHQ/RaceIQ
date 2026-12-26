@@ -111,7 +111,7 @@ export const matte = ctx => ctx.route(/CarBody\.tsx/, async r => {
 });
 // The tire mesh repeats every 22.5 degrees, so real wheel speed strobes and looks frozen: hold it under about 8 degrees a frame.
 // Five solid tread bars on the near side make the turning readable from a distance.
-const treads = `;function __treads(w) {
+const treads = `\nfunction __treads(w) {
   const tire = w.geometries.tire, { radiusTop: r, height } = tire.parameters;
   if (!w.__bars) { w.__bars = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, depthTest: false });
     for (let i = 0; i < 5; i++) { const g = new THREE.CylinderGeometry(r * 1.01, r * 1.01, height, 2, 1, true, i * Math.PI * 0.4, 0.2); g.rotateX(Math.PI / 2); const m = new THREE.Mesh(g, w.__bars); m.renderOrder = 11; w.spin.add(m); } }
