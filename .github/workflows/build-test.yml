@@ -212,7 +212,7 @@ jobs:
     timeout-minutes: 30
     needs: plan
     runs-on:
-      - mars-ubuntu-6vcpu-12gmem
+      - mars-ubuntu-4vcpu-8gmem
       - mars-retry-3
     env:
       BUN_TEST_WORKERS: "1"
@@ -308,7 +308,7 @@ jobs:
       matrix:
         suite: [unit]
     runs-on: &suite-runner
-      - mars-ubuntu-6vcpu-12gmem
+      - mars-ubuntu-4vcpu-8gmem
       - mars-retry-3
     env: &suite-env
       BUN_TEST_WORKERS: "1"
@@ -328,10 +328,15 @@ jobs:
           bun-version: 1.5.0
 
       - uses: actions/setup-node@v7
+        # Only integration tests start Node themselves.
+        if: matrix.suite == 'integration'
         with:
           node-version: 22
 
+      # The build job runs on one CPU type only; three integration jobs make it likely that the other type also gets a saved cache.
       - uses: ./.github/actions/bun-cache
+        with:
+          save: ${{ matrix.suite == 'integration' }}
       - name: Install dependencies
         run: bun install --frozen-lockfile
 

@@ -39,20 +39,25 @@ async function startReplay(browser: Browser, info: TestInfo, name: string, befor
   return { app, feed, dashboard, close: async () => { feed.close(); await page.close(); await app.stop(); } };
 }
 
-/** Drives the whole window in real time, asking on the way. */
-async function replay({ feed, dashboard }: Replay, question: string | null): Promise<void> {
+/** Drives the whole window in real time, asking on the way. Returns when the question was, or would have been, asked. */
+async function replay({ feed, dashboard }: Replay, question: string | null): Promise<number> {
   await feed.driveTo(race.range(at(ASK_S)));
+  const askedAt = Date.now();
   if (question) await dashboard.type(question);
   await feed.driveTo(race.range(at(UNTIL_S)));
+  return askedAt;
 }
 
 const engineerLines = [...CHECKING_LINES, ...ANSWER];
 const isAnswer = ({ text }: Heard): boolean => engineerLines.includes(text);
-const callouts = (lines: readonly Heard[]): Heard[] => lines.filter((line) => !isAnswer(line));
+/**
+ * The callouts from the question on. The radio drops a pace update that comes while a line is still being spoken, so
+ * which of the lap lines before the question are heard depends on milliseconds in each session.
+ */
+const calloutsSince = (askedAt: number, lines: readonly Heard[]): Heard[] => lines.filter((line) => line.startedAt >= askedAt && !isAnswer(line));
 
 /** The wording of a callout varies with the session, but not what it is about. */
-const SUBJECTS = ["faster that lap", "one twenty flat", "closing"];
-const subject = ({ text }: Heard): string => SUBJECTS.find((about) => text.includes(about)) ?? text;
+const subject = ({ text }: Heard): string => text.includes("closing") ? "closing" : text;
 
 test("S2 S13 a question changes no callout, never talks over one, and the page playing the radio can close at any time", async ({ browser }, info) => {
   test.setTimeout(180_000);
@@ -67,26 +72,31 @@ test("S2 S13 a question changes no callout, never talks over one, and the page p
         // The first page to connect is the one that plays the radio.
         const page = await context.newPage();
         radio = recordAudio(page);
-        const connected = page.waitForEvent("websocket", (socket) => socket.url().includes("/audio"));
+        const accepted = page.waitForEvent("websocket", (socket) => socket.url().includes("/audio")).then((socket) => socket.waitForEvent("framereceived"));
         await page.goto(`${app.server.url}/live`, { waitUntil: "domcontentloaded" });
-        await connected;
+        await accepted;
       }),
     ]));
     const [quiet, asked, window] = replays as [Replay, Replay, Replay];
     const closing = expect.poll(() => heard(radio, window.app.speechLog).at(-1)?.text, { timeout: 60_000, intervals: [20] }).toBe(ANSWER[0]).then(() => context.close());
-    await Promise.all([closing, replay(quiet, null), replay(asked, "Where can I pass?"), replay(window, "Where can I pass?")]);
+    const [notAskedAt, askedAt] = await Promise.all([replay(quiet, null), replay(asked, "Where can I pass?"), replay(window, "Where can I pass?"), closing]);
     for (const { dashboard } of [asked, window]) await expect(dashboard.status).toHaveText("Answered", { timeout: 40_000 });
 
     const lines = heard(asked.dashboard.audio, asked.app.speechLog);
-    const expected = callouts(heard(quiet.dashboard.audio, quiet.app.speechLog));
+    const expected = calloutsSince(notAskedAt, heard(quiet.dashboard.audio, quiet.app.speechLog));
     expect(expected.some(({ text }) => /right/i.test(text))).toBe(true);
     expect(expected.length).toBeGreaterThan(1);
-    expect(callouts(lines).map(subject)).toEqual(expected.map(subject));
+    expect(calloutsSince(askedAt, lines).map(subject)).toEqual(expected.map(subject));
 
-    // Every sentence was heard to its end once, so a cut one started over instead of going on.
-    const answers = lines.filter(({ text }) => ANSWER.includes(text));
-    const whole = answers.filter(({ text, ms }) => ms > text.length * SPEECH_MS_PER_CHARACTER - 300);
-    expect(whole.map(({ text }) => text)).toEqual(ANSWER);
+    // Every sentence was heard to its end once, so one that a callout cut started over instead of going on. A cut can
+    // fall just before the end, so what follows a hearing tells a cut one from a whole one, not its length.
+    const isRestarted = ({ text }: Heard, index: number) => lines.slice(index + 1).some((later) => later.text === text);
+    const answers = lines.filter((line, index) => ANSWER.includes(line.text) && !isRestarted(line, index));
+    expect(answers.map(({ text }) => text)).toEqual(ANSWER);
+    for (const { text, ms } of answers) expect(ms, text).toBeGreaterThan(text.length * SPEECH_MS_PER_CHARACTER - 300);
+    for (const [index, line] of lines.entries()) {
+      if (ANSWER.includes(line.text) && isRestarted(line, index)) expect(isAnswer(lines[index + 1]!), `${line.text} was cut by a callout`).toBe(false);
+    }
     expect(lines.filter(isAnswer).length).toBeGreaterThan(1 + ANSWER.length);
 
     // The dashboard takes the radio over, and the answer goes on there.

@@ -131,12 +131,10 @@ const LAYOUT_KEYWORDS: [RegExp, string][] = [
   [/silverstone national/, "silverstone-national"],
 ];
 
-/** Layouts with no sourced guide. They must not borrow the main circuit's corners. */
-const LAYOUTS_WITHOUT_GUIDE = new Set([
-  "austin-club",
-  "nurburgring-mullenbachschleife",
-  "nurburgring-oldtimer",
-  "spielberg-national",
+/** Layouts without their own guide whose corners are the main circuit's. */
+const LAYOUTS_SHARING_MAIN_GUIDE = new Map([
+  ["paul-ricard-1c-v2", "paul-ricard"],
+  ["watkins-glen-inner-loop", "watkins-glen"],
 ]);
 
 interface GuideMatch {
@@ -151,8 +149,7 @@ function matchGuide(trackName: string, opts: TrackGuideOptions): GuideMatch | nu
     const guide = loadTrackGuide(layout[1]);
     return guide && { guide, labels: metaLabelsByTurn(layout[1]) };
   }
-  if (opts.slug && LAYOUTS_WITHOUT_GUIDE.has(opts.slug)) return null;
-  const guide = findGuide(opts.slug ?? trackName);
+  const guide = opts.slug ? loadTrackGuide(LAYOUTS_SHARING_MAIN_GUIDE.get(opts.slug) ?? opts.slug) : findGuide(trackName);
   return guide && { guide, labels: opts.slug ? metaLabelsByTurn(opts.slug) : new Map() };
 }
 

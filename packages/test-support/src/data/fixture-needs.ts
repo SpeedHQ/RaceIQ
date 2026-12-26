@@ -456,6 +456,7 @@ const ENGINEER_MOMENTS = [
  * table or a directory scan. A new one must be added here.
  */
 const DECLARED: Record<string, string[]> = {
+  "apps/backend/test/integration/db/database-path.test.ts": ["ams2-race-pit-stop"],
   "apps/backend/test/integration/tooling/dev-model-routes.test.ts": ["aston_martin_vantage_gt3", "f1_2025_mclaren_mcl39"],
   "packages/game-ams2/test/recording/recordings.test.ts": ["ams2-weekend-sparse-qualifying", "ams2-qualifying", "ams2-time-trial", "ams2-race-pit-stop"],
   "apps/backend/test/integration/session-capture/historical-reconciliation.test.ts": [

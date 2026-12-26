@@ -41,7 +41,7 @@ Root `test:e2e` (including `test:e2e:compiled`), its `fresh`/`tunes`/`seeded` va
 
 ## CI runners
 
-The planner (`packages/tooling/ci/e2e-runner-plan.ts`) splits features longer than the per-runner target and packs features and parts onto runners, using the times in `packages/tooling/ci/e2e-spec-timings.json`. On each runner, `packages/tooling/ci/run-feature-e2e.ts` runs them one after another, each with its own Playwright process, server, database, output directory and time limit (three times its recorded time, at least 5 minutes). A failure does not stop the next feature. Each writes a receipt, and `CI result` fails and names any feature whose receipt is missing or did not pass.
+The planner (`packages/tooling/ci/e2e-runner-plan.ts`) splits features longer than the per-lane target and packs features and parts onto runners with three lanes each, using the times in `packages/tooling/ci/e2e-spec-timings.json`. On each runner, `packages/tooling/ci/run-feature-e2e.ts` runs one feature per lane at a time, each with its own Playwright process, server, ports, database, output directory and time limit (three times its recorded time, at least 5 minutes). A failure does not stop the other features. Every log line starts with the name of its feature. Each writes a receipt, and `CI result` fails and names any feature whose receipt is missing or did not pass.
 
 ## Commands and server modes
 
@@ -173,7 +173,7 @@ The `Update E2E timings` workflow runs this every Monday and opens a pull reques
 
 Pull-request screenshot CI renders every responsive screenshot case twice in the same runner environment: once from the PR and once from its current base revision. Both renders use compiled production apps built with both F1 experiments and iRacing adapter flags enabled. Each shard builds its revision before rendering; the base render uses the PR's screenshot spec so renamed selectors do not break baseline capture. The base render is the visual baseline. Screenshot-only menu cases use keyboard activation so overlapping controls in the base revision do not prevent capturing visual differences. Pixel differences at or below the shared 1% tolerance are treated as rendering noise; added, removed, resized, or materially changed screenshots fail the `screenshots` check.
 
-Dashboard render CI uses four shards (`--shard=1/4` through `--shard=4/4`) for both revisions. Each shard captures 23 of the 92 screenshots; the collector merges all four artifacts before comparison.
+Dashboard render CI uses two shards (`--shard=1/2` and `--shard=2/2`) with three workers each for both revisions. Each shard captures half of the screenshots; the collector merges both artifacts before comparison.
 
 Failed comparisons still upload the `pr-screenshot-preview` artifact and publish before/after/diff images in the PR UI-change comment. Review those images before accepting a visual change.
 
