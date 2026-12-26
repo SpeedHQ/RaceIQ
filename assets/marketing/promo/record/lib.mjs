@@ -89,7 +89,7 @@ const lapWalls = `;globalThis.__lapRuns = (rt, lift, gap) => {
       return lap.runs.map(r => r.pts.map(q => ({ bx: (b[0] + b[1]) / 2 + (q[0] - (e[0] + e[1]) / 2) * k, by: ground + (q[1] - low) * k, bz: (b[2] + b[3]) / 2 + (q[2] - (e[2] + e[3]) / 2) * k, nx: q[3], nz: q[4], lift: q[5], f: q[6], side: r.side, color: r.color, x: 0, y: 0, z: 0, baseX: 0, baseY: 0, baseZ: 0 }))); }); })();
   const drawn = Math.min(1, (self.__cam.u - L.at[n]) / L.draw), out = [];
   for (const run of S[n]) { const part = []; for (const q of run) { if (q.f > drawn) break; q.x = q.baseX = q.bx + q.nx * q.side * gap; q.z = q.baseZ = q.bz + q.nz * q.side * gap; q.baseY = q.by; q.y = q.by + q.lift * lift; part.push(q); } if (part.length > 1) out.push(part); }
-  for (const g of rt.groups) g.visible = false;
+  for (const g of [...rt.groups, ...rt.markers]) g.visible = false;
   return [out, []];
 };
 globalThis.__dumpLap = () => { const rt = self.__rt, at = new Map(), path = rt.lineRuns[0].flat(); path.forEach((q, i) => at.set(q.baseX + "," + q.baseZ, i));
@@ -110,4 +110,15 @@ export const matte = ctx => ctx.route(/CarBody\.tsx/, async r => {
   await r.fulfill({ response: q, body: text.replace(metal, "MeshLambertMaterial$1").replace(tint, (m, c) => `replacement?.color.copy(${c}).multiplyScalar(solid === "solid" ? 0.3 : 1);`) });
 });
 // The tire mesh repeats every 22.5 degrees, so real wheel speed strobes and looks frozen: hold it under about 8 degrees a frame.
-export const slowWheels = t => t.replace("rotationSpeed * elapsed * playbackSpeed", "4.2 * Math.tanh(rotationSpeed * playbackSpeed * (self.__spin ?? .085) / 4.2) * elapsed");
+// Five solid tread bars on the near side make the turning readable from a distance.
+const treads = `;function __treads(w) {
+  const tire = w.geometries.tire, { radiusTop: r, height } = tire.parameters;
+  if (!w.__bars) { w.__bars = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, depthTest: false });
+    for (let i = 0; i < 5; i++) { const g = new THREE.CylinderGeometry(r * 1.01, r * 1.01, height, 2, 1, true, i * Math.PI * 0.4, 0.2); g.rotateX(Math.PI / 2); const m = new THREE.Mesh(g, w.__bars); m.renderOrder = 11; w.spin.add(m); } }
+  const shown = w.meshes[0].visible ? w.meshes[0] : w.meshes[3]; w.__bars.color.copy(shown.material.color).lerp(new THREE.Color(1, 1, 1), 0.35);
+}`;
+export const slowWheels = t => {
+  const spin = "rotationSpeed * elapsed * playbackSpeed", start = "if (playing && elapsed > 0";
+  if (!t.includes(spin) || !t.includes(start) || !t.includes("* as THREE")) throw new Error("scene code changed: wheel patch no longer fits");
+  return t.replace(spin, "4.2 * Math.tanh(rotationSpeed * playbackSpeed * (self.__spin ?? .085) / 4.2) * elapsed").replace(start, "__treads(resource); " + start) + treads;
+};
