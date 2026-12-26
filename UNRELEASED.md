@@ -60,6 +60,7 @@
 
 ### Internal
 
+- Type checks, unit tests, integration tests and screenshot previews can now run on every CI machine, so they wait less for a free one.
 - Browser tests run two features at a time per CI runner, so a full run needs about half as many browser jobs.
 - Responsive screenshot previews use two CI jobs instead of four.
 - Fixed an Analyse browser test that failed when it ran within a minute of the failed-report test.

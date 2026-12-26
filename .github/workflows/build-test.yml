@@ -212,7 +212,7 @@ jobs:
     timeout-minutes: 30
     needs: plan
     runs-on:
-      - mars-ubuntu-6vcpu-12gmem
+      - mars-ubuntu-4vcpu-8gmem
       - mars-retry-3
     env:
       BUN_TEST_WORKERS: "1"
@@ -308,7 +308,7 @@ jobs:
       matrix:
         suite: [unit]
     runs-on: &suite-runner
-      - mars-ubuntu-6vcpu-12gmem
+      - mars-ubuntu-4vcpu-8gmem
       - mars-retry-3
     env: &suite-env
       BUN_TEST_WORKERS: "1"
