@@ -239,7 +239,8 @@ for (const used of [FORZA, F1]) describe(used.gameId, () => {
       const sending = worker.sender.send(worker.listener.port, frames, FRAMES_PER_SECOND);
       await harness.until(async () => (await dashboard.takeFrames()).some(({ live }) => live));
       await Bun.sleep(1_000);
-      expect((await dashboard.liveFramesWhileBlocked(500)).longestGap).toBeLessThanOrEqual(100);
+      const { longestGap, ...times } = await dashboard.liveFramesWhileBlocked(500);
+      expect(longestGap, `live frames and waits for a CPU: ${JSON.stringify(times)}`).toBeLessThanOrEqual(100);
 
       await sending;
       const sent = warmUp.length + frames.flat().length;
