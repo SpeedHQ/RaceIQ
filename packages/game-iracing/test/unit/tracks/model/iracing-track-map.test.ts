@@ -133,6 +133,36 @@ describe("iRacing official SVG track maps", () => {
     expect(parseIRacingActiveSvg(activeSvg, startFinishSvg, ambiguousTurns)?.forwardDirectionKnown).toBe(false);
   });
 
+  test("follows a ribbon that is cut under a bridge once around instead of out and back", () => {
+    const cut = '<svg><path d="M0,0 L400,0 L400,300 L0,300 L0,20 L10,20 L10,290 L390,290 L390,10 L0,10 z"/></svg>';
+    const map = parseIRacingActiveSvg(cut, '<svg><line x1="200" y1="0" x2="200" y2="10"/></svg>')!;
+    const quarter = map.points.length / 4;
+    const [start, second, third, fourth] = [0, 1, 2, 3].map((part) => map.points[part * quarter]!);
+    expect(Math.hypot(start!.x - 200, start!.z - 5)).toBeLessThan(10);
+    expect(Math.hypot(third!.x - 200, third!.z - 295)).toBeLessThan(20);
+    expect(Math.abs(second!.x - fourth!.x)).toBeGreaterThan(380);
+    expect(map.ribbonEdges).not.toBeNull();
+  });
+
+  test.each([
+    ["right end", "390,-10 398,0 390,10", 400],
+    ["left end", "10,-10 2,0 10,10", 0],
+  ])("runs a point-to-point route from the end with the direction arrow (%s)", (_end, arrow, startX) => {
+    const route = '<svg><path d="M0,-4 L400,-4 L400,4 L0,4 z"/></svg>';
+    const markers = `<svg><path d="M1,-9 L3,-9 L3,9 L1,9 z"/><path d="M397,-9 L399,-9 L399,9 L397,9 z"/><path d="M${arrow} z"/></svg>`;
+    const map = parseIRacingActiveSvg(route, markers)!;
+    expect(Math.abs(map.points[0]!.x - startX)).toBeLessThan(6);
+    expect(Math.abs(map.points.at(-1)!.x - (400 - startX))).toBeLessThan(6);
+    expect(map.forwardDirectionKnown).toBe(true);
+  });
+
+  test("keeps driving direction when the start line sits between turns 1 and 2", () => {
+    const turns = `<svg>${[["1", 5, 5], ["2", 95, 5], ["3", 95, 95], ["4", 5, 95]].map(([text, x, y]) => `<text transform="matrix(1 0 0 1 ${x} ${y})">${text}</text>`).join("")}</svg>`;
+    const map = parseIRacingActiveSvg(activeSvg, startFinishSvg, turns)!;
+    const order = ["2", "3", "4", "1"].map((text) => nearestIndex(map.points, map.labels.find((label) => label.text === text)!));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
   test("does not invent edges from a single contour and preserves handedness when reversing", () => {
     const single = parseIRacingActiveSvg('<svg><path d="M0,0 L100,0 L100,100 L0,100 z"/></svg>');
     expect(single?.ribbonEdges).toBeNull();
