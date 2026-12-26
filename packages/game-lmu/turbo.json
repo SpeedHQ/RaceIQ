@@ -13,7 +13,9 @@
         "raceiq-e2e#browser:harness",
         "@raceiq/lap-replay#transit",
         "@raceiq/session-analyse#transit",
-        "@raceiq/sessions-page#transit"
+        "@raceiq/sessions-page#transit",
+        "@raceiq/tracks-catalogue#transit",
+        "@raceiq/overlays#transit"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",

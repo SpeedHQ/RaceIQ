@@ -164,14 +164,14 @@ describe("affected verification selector", () => {
   });
 
   test("malformed output and unknown impact ownership fall back to full", () => {
-    const taskId = "@raceiq/not-a-workspace#browser:app";
+    const taskId = "@raceiq/not-a-workspace#browser:smoke";
     const unexpectedTask = { ...queryInventory.tasks[0]!, taskId, command: "echo unexpected" };
     const inventoryWithUnexpectedOwner = JSON.stringify({ tasks: [...queryInventory.tasks, unexpectedTask] });
     for (const [output, reason, inventory] of [
       ["not json", "JSON Parse error"],
       [JSON.stringify({ data: { affectedTasks: { length: 1, items: [] } } }), "malformed Turbo query response"],
       [JSON.stringify({ data: { affectedTasks: { length: 1, items: [
-        { name: "browser:app", fullName: taskId, package: { name: "@raceiq/not-a-workspace" } },
+        { name: "browser:smoke", fullName: taskId, package: { name: "@raceiq/not-a-workspace" } },
       ] } } }), `unknown impact task owner: ${taskId}`, inventoryWithUnexpectedOwner],
     ] as const) {
       const process = runWithQuery(output, { inventory });
@@ -550,7 +550,7 @@ describe("affected verification selector", () => {
     scenario("a feature change selects the app specs but no unrelated feature", () => {
       const found = projects(select("packages/overlays/ui/live-track/LiveTrackMap.tsx"));
       for (const project of ["overlays", "seeded-live", "seeded-home", "fresh-install"]) expect(found.has(project), project).toBe(true);
-      for (const project of ["tracks-catalogue", "setups", "session-analyse", "game-lmu"]) expect(found.has(project), project).toBe(false);
+      for (const project of ["tracks-catalogue", "setups", "session-analyse"]) expect(found.has(project), project).toBe(false);
     });
 
     scenario("the package graph alone selects session-analyse", () => {
