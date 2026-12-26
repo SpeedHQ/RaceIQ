@@ -19,7 +19,7 @@ interface ResponsivePage {
   sessionView?: SessionView;
 }
 
-export type SessionView = "Debrief" | "Track" | "Coaching";
+export type SessionView = "Debrief" | "Track" | "Coaching" | "Time loss";
 
 const DESKTOP_ONLY = ["desktop"] as const;
 
@@ -35,6 +35,7 @@ export const RESPONSIVE_PAGES: readonly ResponsivePage[] = [
   { name: "acc-session-debrief", path: "/acc/sessions/{sessionId}/analyse", sessionView: "Debrief" },
   { name: "acc-session-track", path: "/acc/sessions/{sessionId}/analyse/track", viewports: DESKTOP_ONLY, sessionView: "Track" },
   { name: "acc-session-coaching", path: "/acc/sessions/{sessionId}/analyse/coaching", viewports: DESKTOP_ONLY, sessionView: "Coaching" },
+  { name: "acc-session-time-loss", path: "/acc/sessions/{sessionId}/analyse/time-loss", sessionView: "Time loss" },
   { name: "fm23-compare", path: "/fm23/compare" },
   { name: "fm23-cars", path: "/fm23/cars" },
   { name: "fm23-tracks", path: "/fm23/tracks" },
@@ -71,6 +72,7 @@ export const RESPONSIVE_PAGES: readonly ResponsivePage[] = [
   { name: "iracing-track-detail", path: "/iracing/tracks/18/info", viewports: DESKTOP_ONLY, readyText: "Road America" },
   { name: "f125-setups", path: "/f125/setups", viewports: DESKTOP_ONLY },
   { name: "ac-evo-setups", path: "/ac-evo/setups", viewports: DESKTOP_ONLY },
+  { name: "ac-evo-setup-editor", path: "/ac-evo/setups/new" },
 
   // Seeded data states. These cover real lap-heavy and experiment detail
   // compositions for every game.

@@ -29,6 +29,7 @@ function trace(values: number[]): AlignedLapTrace {
     rpm: floats(),
     gear: new Uint8Array(values),
     positionX: floats(),
+    positionY: floats(),
     positionZ: floats(),
     yaw: floats(),
     elapsedTimeS: floats(),

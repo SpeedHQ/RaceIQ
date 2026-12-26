@@ -508,6 +508,7 @@ async function exerciseRealOpponentSessions(page: Page, request: APIRequestConte
   const speedGauge = inputs.locator('svg[role="img"]').first();
   await expect(speedGauge).toBeVisible();
   await expect(inputs.locator('[data-pedal="inputs.brake"]')).toHaveAttribute("aria-label", /—/);
+  await expect(page.locator('[data-panel-toggle$="time-loss-panel"]')).toHaveCount(0);
   const telemetryToggle = page.locator('[data-panel-toggle="replay-telemetry-panel"]');
   if ((await telemetryToggle.getAttribute("aria-expanded")) !== "true") await telemetryToggle.click();
   await page.getByRole("tab", { name: "Dynamics", exact: true }).click();

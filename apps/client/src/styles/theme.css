@@ -401,6 +401,7 @@
  */
 @theme {
   --font-sans: "Geist Variable", sans-serif;
+  --font-setup-editor: "JetBrains Mono Variable", ui-monospace, monospace;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 
   --text-app-title: 1.125rem;

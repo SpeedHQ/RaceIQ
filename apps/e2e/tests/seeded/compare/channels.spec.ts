@@ -42,7 +42,7 @@ test("compare exposes recorded telemetry categories with per-wheel A/B charts", 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test("Spectate precedes Focus View and Home/End follow visual order", async ({ page, request }) => {
+test("Spectate, Focus View and Time loss keep their order and Home/End follow visual order", async ({ page, request }) => {
   const pair = await getDistinctPair(request, game.gameId);
   await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=compare`);
   const tabs = page.locator('[role="tablist"]').filter({ has: page.locator("#compare-tab-spectate") });
@@ -52,6 +52,6 @@ test("Spectate precedes Focus View and Home/End follow visual order", async ({ p
   await expect(page.locator("#compare-tab-spectate")).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("[data-spectate-playback]")).toBeVisible({ timeout: 30_000 });
   await page.locator("#compare-tab-spectate").press("End", { timeout: 30_000 });
-  await expect(page.locator("#compare-tab-compare")).toBeFocused();
-  await expect(page.locator("#compare-tab-compare")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#compare-tab-time-loss")).toBeFocused();
+  await expect(page.locator("#compare-tab-time-loss")).toHaveAttribute("aria-selected", "true");
 });

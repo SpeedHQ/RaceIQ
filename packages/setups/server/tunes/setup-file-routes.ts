@@ -7,7 +7,7 @@ import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 
 import { getAllAccCars } from "@raceiq/game-acc-metadata/racing/cars/acc"
 import { getAccSetupFolderKeys, getAccTrackBySetupFolder, getAccTracks } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc"
-import { getAllAcEvoCars } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo"
+import { getAcEvoCarByFolder, getAllAcEvoCars } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo"
 import { getAcEvoSetupFolder, getAcEvoSetupFolderAliases, getAcEvoSetupFolderKeys, getAcEvoTrackBySetupFolder, getAcEvoTracks } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo"
 import { AccSetupJsonSchema, setupFileFormat, setupFileRejectReason } from "@raceiq/shared/racing/setups/file-formats";
 import { getTuneById, insertTune } from "@raceiq/db/tune-queries";
@@ -17,7 +17,7 @@ import { parseCarSetup } from "@raceiq/game-ac-evo/carsetup-wire";
 import type { SetupsServerServices } from "../services";
 import { getAcEvoCarRanges } from "@raceiq/game-sdk/setups/rules/catalog";
 import { parseTuneRow, sanitisePathSegment } from "../tune-shared";
-import { expectedSetupsDir, exportTuneSetup, listSetupFiles, SetupPathError, writeSetupExclusive } from "./setup-folder";
+import { expectedSetupsDir, exportTuneSetup, listSetupFiles, otherAcEvoCar, SetupPathError, writeSetupExclusive } from "./setup-folder";
 
 const ImportFileSchema = z.object({
   gameId: z.enum(["acc", "ac-evo"]), filePath: z.string().min(1).optional(), name: z.string().optional(),
@@ -147,7 +147,7 @@ export const createTuneSetupFileRoutes = ({ getSetupsBaseDir, resolveGuardedSetu
         if (aliases.length > 1) trackAliases[key] = aliases;
       }
       const baseDir = await getSetupsBaseDir(gameId);
-      const files = baseDir ? listSetupFiles(baseDir) : [];
+      const files = baseDir ? listSetupFiles(gameId, baseDir) : [];
       const folders = [...new Set(files.map((file) => file.trackName))];
       const trackOptions = gameId === "acc"
         ? [...getAccTracks()].flatMap(([id, track]) => track.setupFolder
@@ -194,7 +194,7 @@ export const createTuneSetupFileRoutes = ({ getSetupsBaseDir, resolveGuardedSetu
       const decoded = bytes.length > 0 ? parseCarSetup(bytes) : null;
       if (!decoded || decoded.raw.length === 0) return c.json({ error: "Couldn't decode that .carsetup file" }, 400);
       const slug = carSlugFromPresetId(decoded.presetId);
-      const known = slug ? getAllAcEvoCars().find((car) => car.model === slug) : undefined;
+      const known = slug ? getAcEvoCarByFolder(slug) : undefined;
       const ranges = getAcEvoCarRanges(slug ?? undefined);
       const knobs = carSetupToKnobValues(decoded);
       const sections = annotateAcEvoSections(summarizeCarSetup(decoded, ranges), knobs, ranges);
@@ -271,9 +271,8 @@ export const createTuneSetupFileRoutes = ({ getSetupsBaseDir, resolveGuardedSetu
       if (body.gameId === "ac-evo") {
         const setup = parseCarSetup(bytes);
         if (!setup || setup.raw.length === 0) return c.json({ error: "Couldn't decode that .carsetup file" }, 400);
-        const slug = carSlugFromPresetId(setup.presetId);
-        const car = slug ? getAllAcEvoCars().find((candidate) => candidate.model === slug) : undefined;
-        if (car && car.name.trim() !== body.carId.trim()) return c.json({ error: `This setup belongs to ${car.name}` }, 400);
+        const otherCar = otherAcEvoCar(setup.presetId, body.carId);
+        if (otherCar) return c.json({ error: `This setup belongs to ${otherCar}` }, 400);
         parsed = { ...carSetupToKnobValues(setup), carSetupBase64: bytes.toString("base64") };
       } else {
         try { parsed = JSON.parse(bytes.toString("utf-8")); }

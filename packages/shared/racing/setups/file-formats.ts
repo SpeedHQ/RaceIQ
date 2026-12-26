@@ -51,7 +51,7 @@ export function setupFileFormat(gameId: SetupGameId): SetupFileFormat {
 }
 
 /** True when `fileName` carries the extension this game's setups use. */
-function isSetupFileNameForGame(gameId: SetupGameId, fileName: string): boolean {
+export function isSetupFileNameForGame(gameId: SetupGameId, fileName: string): boolean {
   return fileName.toLowerCase().endsWith(SETUP_FILE_FORMATS[gameId].extension);
 }
 

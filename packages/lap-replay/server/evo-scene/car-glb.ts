@@ -3,6 +3,7 @@ import type { EvoSceneArchive } from "../evo-scene-install";
 import { decodeMesh, meshBounds } from "./mesh";
 import { block, fields } from "./scene-wire";
 import { decodeMaterial, type Surface } from "./texture";
+import { archivePath, fittedTyre, installedLivery, type LiverySkin, nested } from "./car-livery";
 import { evoCarWheels } from "./car-wheels";
 import { packGlbContainer } from "../scene-engine/glb-container";
 import { carSetupBumpstopRanges } from "@raceiq/game-ac-evo/carsetup";
@@ -297,6 +298,9 @@ interface PrimitiveContext {
   root: string;
   paint: Paint | undefined;
   indexView: number;
+  positionAccessor: number;
+  /** Keep the game's own material colours; replay leaves them out and tints cars per driver instead. */
+  gameColors: boolean;
 }
 
 interface TextureRef { index: number; texCoord: number; extensions?: object }
@@ -347,53 +351,113 @@ function bindSurface(context: PrimitiveContext, surface: Surface | undefined, ma
   return { boundChannels: localChannels.size, ...color, ...physical, ...extra };
 }
 
+/** The close-up car keeps part lettering readable; the livery sheet has its own size. */
+const FULL_SIZES = { color: 2048, mask: 1024 };
+
 type SurfaceBindings = ReturnType<typeof bindSurface>;
 
 /** The group's material, or the installed paint's when this group is the car's painted skin. */
-function groupMaterial(archive: EvoSceneArchive, group: { material: string }, applied: Paint | undefined) {
-  const decoded = decodeMaterial(archive.read, applied?.material ?? group.material, archive.exists, carMaps);
-  return applied && !decoded.surface ? decodeMaterial(archive.read, group.material, archive.exists, carMaps) : decoded;
+function groupMaterial(archive: EvoSceneArchive, group: { material: string }, applied: Paint | undefined, full: boolean) {
+  const decode = (material: string) => decodeMaterial(archive.read, material, archive.exists, carMaps, full ? FULL_SIZES : undefined);
+  const decoded = decode(applied?.material ?? group.material);
+  return applied && !decoded.surface ? decode(group.material) : decoded;
 }
 
-function pushMaterial(
-  state: GlbState,
-  applied: Paint | undefined,
-  surface: Surface | undefined,
-  alphaTest: boolean | number | undefined,
-  transparent: boolean | undefined,
-  bound: SurfaceBindings,
-) {
+/** A mesh group's decoded material as the primitive shows it. */
+interface ResolvedMaterial {
+  applied: Paint | undefined;
+  surface: Surface | undefined;
+  alphaTest: boolean | number | undefined;
+  transparent: boolean | undefined;
+}
+
+function alphaMode({ alphaTest, transparent }: ResolvedMaterial) {
+  if (alphaTest) return "MASK";
+  return transparent ? "BLEND" : "OPAQUE";
+}
+
+function materialExtras(applied: Paint | undefined, hasColor: boolean) {
+  if (applied) return { evoInstalledPaint: true };
+  return hasColor ? undefined : { evoReplayTint: true };
+}
+
+const emissiveFactor = (surface: Surface | undefined) => (surface?.emissiveColor ?? [1, 1, 1]).map(unit);
+
+const baseColorFactor = ({ applied, surface }: ResolvedMaterial, gameColors: boolean) =>
+  applied?.factor ?? (gameColors ? surface?.tint.map(unit) : undefined);
+
+const metallicFactor = (surface: Surface | undefined, hasPackedMetalness: boolean) =>
+  unit(surface?.metalnessFactor ?? (hasPackedMetalness ? 1 : 0));
+
+function roughnessFactor(surface: Surface | undefined, gameColors: boolean): number {
+  if (!surface) return 1;
+  // The game's roughness value stands in for a missing map; multiplying both turns rubber into a mirror.
+  return gameColors && surface.roughness ? 1 : unit(surface.roughnessFactor);
+}
+
+function pushMaterial(state: GlbState, resolved: ResolvedMaterial, bound: SurfaceBindings, gameColors: boolean) {
+  const { applied, surface, alphaTest } = resolved;
   const { baseColorTexture, normalTexture, metallicRoughnessTexture, occlusionTexture, emissiveTexture } = bound;
   return state.materials.push({
     name: applied?.material.split("\\").at(-1),
     doubleSided: true,
-    alphaMode: alphaTest ? "MASK" : transparent ? "BLEND" : "OPAQUE",
+    alphaMode: alphaMode(resolved),
     alphaCutoff: alphaTest || undefined,
-    extras: applied ? { evoInstalledPaint: true } : !bound.hasColor ? { evoReplayTint: true } : undefined,
+    extras: materialExtras(applied, bound.hasColor),
     normalTexture, occlusionTexture, emissiveTexture,
-    emissiveFactor: emissiveTexture ? (surface?.emissiveColor ?? [1, 1, 1]).map(unit) : undefined,
+    emissiveFactor: emissiveTexture ? emissiveFactor(surface) : undefined,
     pbrMetallicRoughness: {
-      baseColorFactor: applied?.factor,
+      baseColorFactor: baseColorFactor(resolved, gameColors),
       baseColorTexture, metallicRoughnessTexture,
-      metallicFactor: unit(surface?.metalnessFactor ?? (bound.hasPackedMetalness ? 1 : 0)),
-      roughnessFactor: unit(surface?.roughnessFactor ?? 1),
+      metallicFactor: metallicFactor(surface, bound.hasPackedMetalness),
+      roughnessFactor: roughnessFactor(surface, gameColors),
     },
   }) - 1;
 }
 
-/** One primitive per mesh group, with a material when the group has textures or the installed paint applies. */
-function buildPrimitive(context: PrimitiveContext, group: { start: number; count: number; material: string }) {
-  const { archive, state, root, paint, indexView } = context;
-  const index = state.accessors.push({ bufferView: indexView, byteOffset: group.start * 4, componentType: 5125, count: group.count, type: "SCALAR" }) - 1;
-  const attributes: Record<string, number> = { POSITION: 0, NORMAL: 1 };
-  const flat = { attributes, indices: index };
-  const materialPath = group.material.replaceAll("/", "\\").toLowerCase();
-  const applied = paint && (materialPath === paint.material || materialPath === `${root}materials\\ext_skin.material`) ? paint : undefined;
-  const { surface, alphaTest, transparent } = groupMaterial(archive, group, applied);
-  if (!surface && !applied) return flat;
+/** The installed paint, when this group is the car's painted skin. */
+function appliedPaint({ paint, root }: PrimitiveContext, material: string): Paint | undefined {
+  if (!paint) return;
+  const materialPath = material.replaceAll("/", "\\").toLowerCase();
+  return materialPath === paint.material || materialPath === `${root}materials\\ext_skin.material` ? paint : undefined;
+}
+
+function gameSurface(surface: Surface, skin: LiverySkin | undefined): Surface {
+  return {
+    ...surface,
+    color: skin?.color ?? surface.color,
+    // Car normal maps are BC6H, which the texture decoder reads as BC5 noise.
+    normal: undefined,
+    tint: skin?.tinted ? [1, 1, 1, 1] as const : surface.tint,
+  };
+}
+
+function resolveMaterial(context: PrimitiveContext, group: { material: string }, skin: LiverySkin | undefined): ResolvedMaterial {
+  const { archive, gameColors } = context;
+  const applied = skin ? undefined : appliedPaint(context, group.material);
+  const { alphaTest, transparent, surface } = groupMaterial(archive, skin ?? group, applied, gameColors);
+  return { applied, alphaTest, transparent, surface: gameColors && surface ? gameSurface(surface, skin) : surface };
+}
+
+/** Binds the maps and adds the material; undefined when the group would get no visible one. */
+function bindMaterial(context: PrimitiveContext, resolved: ResolvedMaterial, attributes: Record<string, number>): number | undefined {
+  const { state, gameColors } = context;
+  const { applied, surface, alphaTest, transparent } = resolved;
   const bound = bindSurface(context, surface, !!(alphaTest || transparent), attributes);
-  if (!bound.boundChannels && !applied) return flat;
-  return { ...flat, material: pushMaterial(state, applied, surface, alphaTest, transparent, bound) };
+  if (!bound.boundChannels && !applied && !gameColors) return;
+  return pushMaterial(state, resolved, bound, gameColors);
+}
+
+/** One primitive per mesh group, with a material when the group has textures or the installed paint applies. */
+function buildPrimitive(context: PrimitiveContext, group: { start: number; count: number; material: string }, skin?: LiverySkin) {
+  const { state, indexView, positionAccessor } = context;
+  const index = state.accessors.push({ bufferView: indexView, byteOffset: group.start * 4, componentType: 5125, count: group.count, type: "SCALAR" }) - 1;
+  const attributes: Record<string, number> = { POSITION: positionAccessor, NORMAL: positionAccessor + 1 };
+  const flat = { attributes, indices: index };
+  const resolved = resolveMaterial(context, group, skin);
+  if (!resolved.surface && !resolved.applied) return flat;
+  const material = bindMaterial(context, resolved, attributes);
+  return material === undefined ? flat : { ...flat, material };
 }
 
 /** Wraps the JSON chunk and the packed buffers into a binary glTF container. */
@@ -408,7 +472,55 @@ function packGlb(json: Buffer, state: GlbState): Buffer<ArrayBuffer> {
   });
 }
 
-export function evoCarGlb(archive: EvoSceneArchive, model: string): Buffer<ArrayBuffer> | undefined {
+/** Appends one mesh's geometry and materials, sharing textures with the meshes before it. */
+function addMeshPrimitives(state: GlbState, archive: EvoSceneArchive, root: string, paint: Paint | undefined, bytes: Buffer, gameColors: boolean, livery?: Map<string, LiverySkin>) {
+  const { positions, normals, indices, groups, uvChannels } = decodeMesh(bytes);
+  const bounds = meshBounds(bytes);
+  if (!bounds.every(Number.isFinite) || !normals) throw new Error("Invalid EVO car geometry");
+  const positionAccessor = state.accessors.push(
+    { bufferView: addView(state, positions, 34962), componentType: 5126, count: positions.length / 3, type: "VEC3", min: bounds.slice(0, 3), max: bounds.slice(3) },
+    { bufferView: addView(state, normals, 34962), componentType: 5126, count: normals.length / 3, type: "VEC3" },
+  ) - 2;
+  const indexView = addView(state, indices, 34963);
+  state.uvAccessors = new Map();
+  const context: PrimitiveContext = { archive, state, uvChannels, root, paint, indexView, positionAccessor, gameColors };
+  return groups.map(group => {
+    const slot = group.material.split(/[\\/]/).at(-1)!.replace(/\.material$/i, "").toLowerCase();
+    return buildPrimitive(context, group, livery?.get(slot));
+  });
+}
+
+/** Rim and tyre nodes at the car's wheel bones. A part that cannot be read is left out; the body stays usable. */
+function addWheels(state: GlbState, archive: EvoSceneArchive, car: { root: string; model: string }, wheelCenters: readonly (readonly number[])[] | undefined, rotation: number[]) {
+  const nodes: object[] = [];
+  const meshes: { primitives: object[] }[] = [];
+  const actorPath = `${car.root}ks_${car.model}.actor`;
+  if (!wheelCenters || !archive.exists(actorPath)) return { nodes, meshes };
+  const meshIndex = new Map<string, number>();
+  const place = (name: string, path: string | undefined, translation: readonly number[], skins?: Map<string, LiverySkin>) => {
+    if (!path || !archive.exists(path)) return;
+    let mesh = meshIndex.get(path);
+    if (mesh === undefined) {
+      mesh = meshes.push({ primitives: addMeshPrimitives(state, archive, car.root, undefined, archive.read(path), true, skins) });
+      meshIndex.set(path, mesh);
+    }
+    nodes.push({ name, mesh, rotation, translation });
+  };
+  try {
+    const tyreSkins = fittedTyre(archive, actorPath);
+    // Actor #103.#12: tyres at #2 to #5 and rims at #6 to #9, both in FL, FR, RL, RR order.
+    ["fl", "fr", "rl", "rr"].forEach((corner, index) => {
+      place(`rim_${corner}`, archivePath(nested(archive, actorPath, 103, 12, 6 + index, 1)), wheelCenters[index]!);
+      place(`tyre_${corner}`, archivePath(nested(archive, actorPath, 103, 12, 2 + index, 1)), wheelCenters[index]!, tyreSkins);
+    });
+  } catch {
+    // Unreadable wheel data must not make a valid chassis unavailable.
+  }
+  return { nodes, meshes };
+}
+
+/** `full` adds the game's own colours, rims and tyres; replay draws its own wheels and driver colours. */
+export function evoCarGlb(archive: EvoSceneArchive, model: string, full = false): Buffer<ArrayBuffer> | undefined {
   const { root, entries } = installedCarEntries(archive, model);
   const body = entries.find(entry => /^meshes\\[^\\]+_exterior\.mesh$/i.test(entry.path.slice(root.length)));
   if (!body) return;
@@ -423,9 +535,8 @@ export function evoCarGlb(archive: EvoSceneArchive, model: string): Buffer<Array
   const wheels = evoCarWheels(archive, car, bytes, wheelbase);
   const { front, rear } = axleDimensions(wheels.wheelCenters, tracks, wheelbase);
 
-  const { positions, normals, indices, groups, uvChannels } = decodeMesh(bytes);
   const bounds = meshBounds(bytes);
-  if (!bounds.every(Number.isFinite) || !normals || bounds[5] - bounds[2] < wheelbase) throw new Error("Invalid EVO car geometry");
+  if (!bounds.every(Number.isFinite) || bounds[5] - bounds[2] < wheelbase) throw new Error("Invalid EVO car geometry");
   const paint = installedBodyPaint(archive, root, model);
   const bodyLength = bounds[5] - bounds[2];
   const installedChassis = { halfWheelbase: wheelbase / 2, halfFrontTrack: front / 2, halfRearTrack: rear / 2, bodyLength, ...wheels.sizes, wheelCenters: wheels.wheelCenters };
@@ -437,18 +548,14 @@ export function evoCarGlb(archive: EvoSceneArchive, model: string): Buffer<Array
     buffers: [], bufferViews: [], binLength: 0, accessors: [], uvAccessors: new Map(),
     images: [], textures: [], imagesByPath: new Map(), materials: [], useTransform: false,
   };
-  state.accessors.push(
-    { bufferView: addView(state, positions, 34962), componentType: 5126, count: positions.length / 3, type: "VEC3", min: bounds.slice(0, 3), max: bounds.slice(3) },
-    { bufferView: addView(state, normals, 34962), componentType: 5126, count: normals.length / 3, type: "VEC3" },
-  );
-  const indexView = addView(state, indices, 34963);
-  const context: PrimitiveContext = { archive, state, uvChannels, root, paint, indexView };
-  const primitives = groups.map(group => buildPrimitive(context, group));
+  const primitives = addMeshPrimitives(state, archive, root, paint, bytes, full, full ? installedLivery(archive, root, model) : undefined);
+  const fitted = full ? addWheels(state, archive, { root, model }, wheels.wheelCenters, rotation) : { nodes: [], meshes: [] };
+  const nodes = [{ mesh: 0, rotation, translation }, ...fitted.nodes];
   const { materials, textures, images, useTransform, binLength, bufferViews, accessors } = state;
   const json = Buffer.from(JSON.stringify({
     asset: { version: "2.0" }, scene: 0,
-    scenes: [{ nodes: [0], extras: { installedChassis } }], nodes: [{ mesh: 0, rotation, translation }],
-    meshes: [{ primitives }], buffers: [{ byteLength: binLength }], bufferViews, accessors,
+    scenes: [{ nodes: nodes.map((_, index) => index), extras: { installedChassis } }], nodes,
+    meshes: [{ primitives }, ...fitted.meshes], buffers: [{ byteLength: binLength }], bufferViews, accessors,
     ...(materials.length ? { materials } : {}),
     ...(textures.length ? { textures, images } : {}),
     extensionsUsed: useTransform ? ["KHR_texture_transform"] : undefined,

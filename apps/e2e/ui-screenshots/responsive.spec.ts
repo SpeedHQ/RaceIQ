@@ -71,6 +71,8 @@ async function waitForSessionView(page: Page, view: SessionView) {
       await expect(workspace.locator("[data-track-telemetry-lane] .u-over").first()).toBeVisible({ timeout: 30_000 });
     } else if (view === "Coaching") {
       await expect(workspace.getByTestId("racing-line-trend-corner").first()).toBeVisible({ timeout: RACING_LINE_TIMEOUT });
+    } else if (view === "Time loss") {
+      await expect(workspace.getByTestId("time-loss-map")).toBeVisible({ timeout: 30_000 });
     }
   }
   await page.waitForLoadState("networkidle");
@@ -138,6 +140,9 @@ async function waitForScreenshotData(page: Page, name: string) {
   } else if (name === "fm23-cars") {
     // Base revisions before the logbook page show car cards with a compare checkbox.
     await expect(workspace.getByTestId("logbook-shelves").or(workspace.getByRole("checkbox").first())).toBeVisible();
+  } else if (name === "ac-evo-setup-editor") {
+    await expectBranchFeature(workspace.locator('[data-testid="setup-car-stage"][data-ready]'));
+    await page.waitForLoadState("networkidle");
   } else if (name === "fm23-track-detail") {
     await expect(workspace.getByText("Paddock Hill Bend (1)", { exact: true })).toBeVisible();
   } else if (name === "home" || name.endsWith("-landing")) {
