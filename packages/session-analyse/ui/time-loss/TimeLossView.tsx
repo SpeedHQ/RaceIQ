@@ -5,7 +5,7 @@ import { m } from "@raceiq/client-platform/messages";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import type { LapReview } from "../useLapReview";
 import { LossDetail } from "./LossDetail";
-import { LEVEL_COLOR, signed, UnrecordedNote } from "./loss-parts";
+import { LEVEL_COLOR, listMinHeight, signed, UnrecordedNote } from "./loss-parts";
 import { referenceLaps } from "./use-lap-loss";
 
 export function TimeLossView({ review, focusLap }: { review: LapReview; focusLap: LapMeta }) {
@@ -19,13 +19,15 @@ export function TimeLossView({ review, focusLap }: { review: LapReview; focusLap
   const refId = pickedRefId != null && pickedRefId !== lapId ? pickedRefId : (referenceLaps(laps, laps.find((lap) => lap.id === lapId) ?? focusLap)[0]?.id ?? null);
   const lap = laps.find((candidate) => candidate.id === lapId) ?? focusLap;
 
+  const lineLapIds = useMemo(() => referenceLaps(laps, lap).map(({ id }) => id), [laps, lap]);
+
   if (refId == null) return <p className="p-4 text-sm text-app-text-muted">{m.time_loss_needs_lap()}</p>;
 
   return (
-    <div data-testid="time-loss-view">
-      <LossDetail gameId={gameId} trackId={focusLap.trackId} routeId={lap.freeRoamRun?.routeId} lapId={lapId} refId={refId} header={(loss) => (
+    <div data-testid="time-loss-view" className="@4xl/workspace:h-full">
+      <LossDetail gameId={gameId} trackId={focusLap.trackId} routeId={lap.freeRoamRun?.routeId} lapId={lapId} refId={refId} lineLapIds={lineLapIds} header={(loss) => (
         <>
-        <div>
+        <div className="shrink-0">
           <div className="text-4xl text-app-text">{formatLapTime(lap.lapTime)}</div>
           <div className="mt-2 flex items-center gap-2 text-sm text-app-text-muted">
             {m.time_loss_against()}
@@ -41,10 +43,10 @@ export function TimeLossView({ review, focusLap }: { review: LapReview; focusLap
           </div>
           {loss && <div className="mt-2 font-sans"><UnrecordedNote loss={loss} /></div>}
         </div>
-        <section aria-label={m.label_laps()}>
-          <h3 className="border-b border-app-border pb-1.5 text-sm text-app-text">{m.label_laps()}</h3>
+        <section aria-label={m.label_laps()} className="flex flex-col" style={{ minHeight: listMinHeight(laps.length) }}>
+          <h3 className="shrink-0 border-b border-app-border pb-1.5 text-sm text-app-text">{m.label_laps()}</h3>
           {laps.map((candidate) => (
-            <button key={candidate.id} type="button" aria-pressed={candidate.id === lapId} onClick={() => setLapId(candidate.id)} className="flex h-8 w-full items-center gap-4 rounded-xs px-2 text-left text-sm text-app-text hover:bg-app-surface-hover aria-pressed:bg-app-text aria-pressed:text-app-bg">
+            <button key={candidate.id} type="button" aria-pressed={candidate.id === lapId} onClick={() => setLapId(candidate.id)} className="flex h-8 min-h-5 w-full @4xl/workspace:h-7 items-center gap-4 rounded-xs px-2 text-left text-sm text-app-text hover:bg-app-surface-hover aria-pressed:bg-app-text aria-pressed:text-app-bg">
               <span className="w-4 opacity-50">{candidate.lapNumber}</span>
               <span className="flex-1 opacity-60">{!candidate.isValid ? m.laps_invalid() : candidate.id === ranked[0]?.id ? m.recap_text_best() : ""}</span>
               {formatLapTime(candidate.lapTime)}

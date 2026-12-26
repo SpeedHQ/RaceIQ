@@ -750,7 +750,7 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
         </div>
       ) : null}
       {bodyView === "time-loss" && gameId && selectedPlayerLap && selectedPlayerLapB && playerComparisonReady && selectedPlayerLap.id !== selectedPlayerLapB.id && (
-        <div id="compare-body-time-loss" role="tabpanel" aria-labelledby="compare-tab-time-loss" className="@5xl/workspace:min-h-0 @5xl/workspace:flex-1 @5xl/workspace:overflow-y-auto">
+        <div id="compare-body-time-loss" role="tabpanel" aria-labelledby="compare-tab-time-loss" className="flex min-h-[38rem] flex-1 flex-col">
           <PairTimeLoss key={`${selectedPlayerLap.id}:${selectedPlayerLapB.id}`} gameId={gameId} lap={selectedPlayerLap} reference={selectedPlayerLapB} />
         </div>
       )}

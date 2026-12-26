@@ -4,7 +4,7 @@
 
 ### Features
 
-- See where a lap loses time against another: the new **Time loss** view in session analysis, Compare and replay colours the track and compares braking, speed and gear corner by corner. With Assetto Corsa EVO, F1 25 or Forza Motorsport installed, it draws the game's own track behind the map and shows where to brake; in replay, select a corner to jump to it.
+- See where a lap loses time against another: the new **Time loss** view in session analysis, Experiments review, Compare and replay colours the track and compares braking, speed and gear corner by corner. With Assetto Corsa EVO, F1 25 or Forza Motorsport installed, the map shows the game's own track from above and where to brake. Select a corner to zoom in on every lap's racing line through it; in replay, it jumps there.
 - Race Engineer: ask about your live race by voice or text, including gaps, laps to catch, corner pace against your own laps or a rival's, and car handling, and hear a short answer between callouts. An optional wake word keeps him quiet until you say “Engineer”.
 - Experiments: start without a setup in Assetto Corsa EVO; RaceIQ shows where to save one and picks it up when you do, or takes one from your library or a file.
 - Experiments: select **Start run** to record laps for a version; the run counts your clean laps toward a target, keeps going when you leave the page, and says why a lap did not count.

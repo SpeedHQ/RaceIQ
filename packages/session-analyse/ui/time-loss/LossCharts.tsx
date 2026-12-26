@@ -5,7 +5,7 @@ import type { CornerLoss, LapLoss } from "@raceiq/analysis-core/racing/laps/corn
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { m } from "@raceiq/client-platform/messages";
 import { chartPlot, chartRange, chartX, PLOT_L } from "./loss-chart-plot";
-import { signed, useWidth } from "./loss-parts";
+import { signed, useBoxSize } from "./loss-parts";
 
 type AlignedLap = AlignedLapSet["laps"][number];
 
@@ -49,7 +49,7 @@ export function LossCharts({ set, lapId, refId, loss, corner, cursor, onCursor, 
   gameId: GameId;
 }) {
   const units = useUnits(gameId);
-  const [CHART_W, chartRef] = useWidth(700);
+  const [{ width: CHART_W }, chartRef] = useBoxSize({ width: 700, height: 262 });
   const lap = set.laps.find((candidate) => candidate.lapId === lapId)!;
   const ref = set.laps.find((candidate) => candidate.lapId === refId)!;
   const { from, to } = chartRange(loss, corner, lap.speedMps.length, set.stepMeters);

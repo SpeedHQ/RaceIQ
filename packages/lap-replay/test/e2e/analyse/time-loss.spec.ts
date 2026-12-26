@@ -13,8 +13,8 @@ const sessionUrl = ({ prefix, lap }: Target) => `/${prefix}/sessions/${lap.sessi
 const replayUrl = ({ prefix, lap }: Target) => `/${prefix}/sessions/${lap.sessionId}/replay/${lap.id}`;
 
 /** A lap with corner data and a faster valid lap in the same session. */
-async function findTarget(request: APIRequestContext): Promise<Target> {
-  for (const game of SEEDED_GAME_CASES) {
+async function findTarget(request: APIRequestContext, games = SEEDED_GAME_CASES): Promise<Target> {
+  for (const game of games) {
     const laps = await (await request.get(`/api/laps?gameId=${game.gameId}`)).json() as LapMeta[];
     for (const sessionId of new Set(laps.map((lap) => lap.sessionId))) {
       const [best, lap] = laps.filter((candidate) => candidate.sessionId === sessionId && candidate.isValid && candidate.lapTime > 30).sort((a, b) => a.lapTime - b.lapTime);
@@ -76,6 +76,55 @@ test("Time loss agrees between session analysis, replay and Compare", async ({ p
   await page.goto(`/${target.prefix}/compare?${compareQuery({ lapA: target.best, lapB: target.lap } as Parameters<typeof compareQuery>[0])}&view=spectate`);
   await expect(page.getByTestId("time-loss-reference")).toContainText(`Lap ${target.lap.lapNumber} `, { timeout: 60_000 });
   expect(Number((await readLoss(panel(page))).gap)).toBeCloseTo(-Number(session.gap), 1);
+});
+
+test("Time loss fits the page and shows every lap's line through a selected corner", async ({ page, request }) => {
+  const target = await findTarget(request);
+  const laps = await (await request.get(`/api/laps?gameId=${target.lap.gameId}`)).json() as LapMeta[];
+  const others = laps.filter((lap) => lap.sessionId === target.lap.sessionId && lap.isValid && lap.lapTime > 0 && lap.trackId === target.lap.trackId && lap.id !== target.lap.id && lap.id !== target.best.id);
+  const view = sessionView(page);
+  for (const size of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) {
+    await page.setViewportSize(size);
+    await page.goto(sessionUrl(target));
+    await readLoss(view);
+    for (const part of [rows(view).last(), page.getByTestId("corner-card"), page.getByTestId("time-loss-map")]) {
+      const box = (await part.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(size.height);
+    }
+  }
+
+  await expect(view.getByTestId("lap-line")).toHaveCount(0);
+  await rows(view).nth(1).click();
+  await expect(view.getByTestId("reference-line")).toHaveCount(1);
+  await expect(view.getByTestId("lap-line")).toHaveCount(others.length, { timeout: 30_000 });
+  await rows(view).nth(1).click();
+  await expect(view.getByTestId("reference-line")).toHaveCount(0);
+});
+
+test("Experiments review shows the time loss of its laps", async ({ page, request }) => {
+  const target = await findTarget(request, SEEDED_GAME_CASES.filter(({ gameId }) => gameId === "acc" || gameId === "ac-evo"));
+  const { gameId, carId, trackId } = target.lap;
+  await page.goto(sessionUrl(target));
+  const session = await readLoss(sessionView(page));
+  const created = await request.post("/api/experiments", { data: { gameId, name: `Time loss ${Date.now()}`, carId, trackId, carName: "Car", trackName: "Track", focus: "car", baseSetupPath: null } });
+  expect(created.status()).toBe(201);
+  const { id } = await created.json() as { id: number };
+  const lapIds = [target.lap.id, target.best.id];
+  try {
+    const version = await request.post(`/api/experiments/${id}/versions`, { data: { label: "v1", parentVersionId: null, setupPath: null, engine: null } });
+    expect(version.status()).toBe(201);
+    const [{ id: versionId }] = await (await request.get(`/api/experiments/${id}/versions`)).json() as { id: number }[];
+    expect((await request.post(`/api/experiments/${id}/import-laps`, { data: { lapIds, experimentVersionId: versionId } })).status()).toBe(201);
+    await page.goto(`/${target.prefix}/experiments/${id}/review?versionId=${versionId}`);
+    await page.getByRole("button", { name: "Time loss", exact: true }).click();
+    await expect(page).toHaveURL(/view=time-loss/);
+    await page.reload();
+    expect(await readLoss(sessionView(page))).toEqual(session);
+  } finally {
+    await request.post(`/api/experiments/${id}/undo`);
+    await request.patch(`/api/experiments/${id}`, { data: { status: "archived" } });
+  }
 });
 
 test("Time loss marker follows playback and corners move the replay", async ({ page, request }) => {

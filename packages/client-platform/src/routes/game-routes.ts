@@ -45,7 +45,7 @@ type TuneSearch = {
   view?: TuneView;
 };
 
-type TuneReviewView = "overview" | "issues" | "track" | `s${number}`;
+type TuneReviewView = "overview" | "issues" | "track" | "time-loss" | `s${number}`;
 type TuneReviewSearch = {
   laps?: string;
   lap?: number;
@@ -127,7 +127,7 @@ export function validateTuneSearch(search: Record<string, unknown>): TuneSearch 
   };
 }
 export function validateTuneReviewSearch(search: Record<string, unknown>): TuneReviewSearch {
-  const view = search.view === "overview" || search.view === "issues" || search.view === "track" || (typeof search.view === "string" && /^s[1-9]\d*$/.test(search.view)) ? search.view : undefined;
+  const view = search.view === "overview" || search.view === "issues" || search.view === "track" || search.view === "time-loss" || (typeof search.view === "string" && /^s[1-9]\d*$/.test(search.view)) ? search.view : undefined;
   const requestedTab = search.tab ?? search.trackTab;
   const tab =
     requestedTab === "consistency" ||

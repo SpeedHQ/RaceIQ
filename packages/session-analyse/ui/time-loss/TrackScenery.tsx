@@ -44,7 +44,7 @@ export function TrackScenery({ gameId, trackId, view, request, transition, class
       element.style.transform = "none";
     };
     const track = openInstalledTrack(element, source, {
-      camera, request, style: "wireframe",
+      camera, request, style: "textured",
       onState: (next) => setState((current) => (current === "ready" && next === "loading" ? current : next)), resize: settle,
       frame(stream) {
         camera.left = -drawn.width / 2;

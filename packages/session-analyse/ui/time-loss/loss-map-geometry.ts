@@ -13,7 +13,7 @@ function levelRuns(pts: ScreenPoint[], levels: LapLoss["levels"]) {
   for (let i = 1; i <= pts.length; i++) {
     if (i < pts.length && levels[i] === levels[start]) continue;
     const end = Math.min(i, pts.length - 1);
-    runs.push({ level: levels[start], d: `M${pts.slice(start, end + 1).map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join("L")}` });
+    runs.push({ level: levels[start], d: linePath(pts.slice(start, end + 1)) });
     start = i;
   }
   return runs;
@@ -37,12 +37,33 @@ function cornerLabels(pts: ScreenPoint[], corners: readonly CornerLoss[]): Scree
   return labels;
 }
 
+type Lap = AlignedLapSet["laps"][number];
+
+const lapPath = ({ positionX, positionZ }: Lap): Pt[] => Array.from({ length: positionX.length }, (_, i) => ({ x: positionX[i], z: positionZ[i] }));
+
+const linePath = (pts: readonly ScreenPoint[]) => `M${pts.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join("L")}`;
+
 function edgePoints(projection: Projection, points: Pt[]): string {
   return points.map((point) => { const p = projection.project(point); return `${p.x.toFixed(1)},${p.y.toFixed(1)}`; }).join(" ");
 }
 
-export function lossMapGeometry(lap: AlignedLapSet["laps"][number], loss: LapLoss, edges: { left: Pt[]; right: Pt[] } | null, width: number, height: number) {
-  const raw = Array.from({ length: lap.positionX.length }, (_, i) => ({ x: lap.positionX[i], z: lap.positionZ[i] }));
+/** Longest stretch without a recorded sample that still counts as driven. */
+const MAX_UNRECORDED_M = 30;
+
+/** A lap's driven line on the map, broken where the recording has a hole. */
+export function lapLine(projection: Projection, lap: Lap, stepMeters: number): string {
+  const pts = lapPath(lap).map((point) => projection.project(point));
+  const pieces: ScreenPoint[][] = [[]];
+  for (let start = 0, end = 1; start < pts.length; start = end++) {
+    while (end < pts.length && lap.sourceIndices[end] === lap.sourceIndices[start]) end++;
+    if ((end - start) * stepMeters <= MAX_UNRECORDED_M) pieces.at(-1)!.push(...pts.slice(start, end));
+    else pieces.push([]);
+  }
+  return pieces.filter((piece) => piece.length > 1).map(linePath).join("");
+}
+
+export function lossMapGeometry(lap: Lap, loss: LapLoss, edges: { left: Pt[]; right: Pt[] } | null, width: number, height: number) {
+  const raw = lapPath(lap);
   const projection = makeTrackProjection(raw, { width, height, padPx: 50 });
   if (!projection) return null;
   const pts = raw.map((point) => projection.project(point));
@@ -67,6 +88,12 @@ export function visibleWorld({ scale: pxPerMetre, bounds, project }: Projection,
     height: height / pxPerMetre / zoom,
   };
 }
+
+/** Close enough to tell racing lines a metre apart. */
+const TURN_PX_PER_M = 6;
+
+/** Zoom that shows a turn's racing lines. */
+export const turnZoom = ({ scale: pxPerMetre }: Projection) => Math.max(1, TURN_PX_PER_M / pxPerMetre);
 
 /** Index of the point closest to `target` within `reach`, or null. */
 export function nearestPoint(pts: readonly ScreenPoint[], target: ScreenPoint, reach: number): number | null {
