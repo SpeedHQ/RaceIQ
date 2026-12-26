@@ -61,6 +61,7 @@
 
 ### Internal
 
+- The LMU index ownership tests and the clean seed test use shorter recordings, so slow CI machines no longer push them over their time limits.
 - The live telemetry test that measures gaps between frames now shows when each frame arrived if it fails.
 - CI runs finish about a minute and a half sooner, because two jobs that only repeated other checks no longer run.
 - Type checks, unit tests, integration tests and screenshot previews can now run on every CI machine, so they wait less for a free one.
