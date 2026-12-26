@@ -630,6 +630,45 @@ function allContours(svg: string): SvgPoint[][] {
     (pathData) => parsePathData(pathData).contours,
   );
 }
+function transformedPoint(tag: string, point: SvgPoint): SvgPoint {
+  let { x, y } = point;
+  const transforms = [...(svgAttribute(tag, "transform") ?? "").matchAll(/(translate|rotate|scale)\(([^)]*)\)/gi)].reverse();
+  for (const transform of transforms) {
+    const values = numberTokens(transform[2]!);
+    switch (transform[1]!.toLowerCase()) {
+      case "translate":
+        x += values[0] ?? 0; y += values[1] ?? 0;
+        break;
+      case "scale":
+        x *= values[0] ?? 1; y *= values[1] ?? values[0] ?? 1;
+        break;
+      case "rotate": {
+        const angle = (values[0] ?? 0) * Math.PI / 180;
+        const cx = values[1] ?? 0, cy = values[2] ?? 0;
+        const dx = x - cx, dy = y - cy;
+        x = cx + dx * Math.cos(angle) - dy * Math.sin(angle);
+        y = cy + dx * Math.sin(angle) + dy * Math.cos(angle);
+        break;
+      }
+    }
+  }
+  return { x, y };
+}
+
+/** Centers of start-finish lines drawn as plain shapes. Polygons are direction arrows, not the line. */
+function startFinishLineCenters(svg: string): SvgPoint[] {
+  const centers: SvgPoint[] = [];
+  for (const [tag, shape] of svg.matchAll(/<(rect|line)\b[^>]*>/gi)) {
+    const value = (name: string) => Number.parseFloat(svgAttribute(tag, name) ?? "");
+    const center = shape!.toLowerCase() === "rect"
+      ? { x: value("x") + value("width") / 2, y: value("y") + value("height") / 2 }
+      : { x: (value("x1") + value("x2")) / 2, y: (value("y1") + value("y2")) / 2 };
+    const marker = transformedPoint(tag, center);
+    if (Number.isFinite(marker.x) && Number.isFinite(marker.y)) centers.push(marker);
+  }
+  return centers;
+}
+
 function startFinishMarkerContours(svg: string): SvgPoint[] {
   const symbols = new Map<string, SvgPoint>();
   for (const match of svg.matchAll(/<symbol\b([^>]*)>([\s\S]*?)<\/symbol>/gi)) {
@@ -647,28 +686,8 @@ function startFinishMarkerContours(svg: string): SvgPoint[] {
     const id = href.replace(/^#/, "");
     const point = symbols.get(id);
     if (!point) continue;
-    let { x, y } = point;
-    const transforms = [...(svgAttribute(tag, "transform") ?? "").matchAll(/(translate|rotate|scale)\(([^)]*)\)/gi)].reverse();
-    for (const transform of transforms) {
-      const values = numberTokens(transform[2]!);
-      switch (transform[1]!.toLowerCase()) {
-        case "translate":
-          x += values[0] ?? 0; y += values[1] ?? 0;
-          break;
-        case "scale":
-          x *= values[0] ?? 1; y *= values[1] ?? values[0] ?? 1;
-          break;
-        case "rotate": {
-          const angle = (values[0] ?? 0) * Math.PI / 180;
-          const cx = values[1] ?? 0, cy = values[2] ?? 0;
-          const dx = x - cx, dy = y - cy;
-          x = cx + dx * Math.cos(angle) - dy * Math.sin(angle);
-          y = cy + dx * Math.sin(angle) + dy * Math.cos(angle);
-          break;
-        }
-      }
-    }
-    if (Number.isFinite(x) && Number.isFinite(y)) markers.push({ x, y });
+    const marker = transformedPoint(tag, point);
+    if (Number.isFinite(marker.x) && Number.isFinite(marker.y)) markers.push(marker);
   }
   return markers;
 }
@@ -871,7 +890,8 @@ export function parseIRacingActiveSvg(
 
   let startFinishAligned = false;
   if (startFinishSvg) {
-    const markerPoints = [...allContours(startFinishSvg).flat(), ...startFinishMarkerContours(startFinishSvg)];
+    const drawnMarkers = [...allContours(startFinishSvg).flat(), ...startFinishMarkerContours(startFinishSvg)];
+    const markerPoints = drawnMarkers.length > 0 ? drawnMarkers : startFinishLineCenters(startFinishSvg);
     if (markerPoints.length > 0) {
       const startIndex = nearestPointIndex(centerline, markerPoints);
       centerline = rotateToIndex(centerline, startIndex);

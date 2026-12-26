@@ -33,7 +33,6 @@ const COMMON_TRACK_NAMES = new Map<number, string>([
   [149, "zandvoort"],
   [153, "mid-ohio"],
   [163, "spa"],
-  [164, "spa"],
   [165, "spa"],
   [168, "suzuka"],
   [178, "indianapolis-oval"],
@@ -80,8 +79,8 @@ const COMMON_TRACK_NAMES = new Map<number, string>([
   [501, "misano"],
   [522, "indianapolis-oval"],
   [523, "spa"],
-  [524, "spa"],
   [525, "spa"],
+  [539, "miami"],
   [572, "mexico-city"],
   [586, "laguna-seca"],
 ]);

@@ -323,11 +323,7 @@
         "RACEIQ_TEST_ARCH",
         "RACEIQ_TEST_BUN_VERSION",
         "RACEIQ_TEST_PLATFORM",
-        "BUN_TEST_WORKERS",
-        "RACEIQ_TEST_SELECTION_DIGEST"
-      ],
-      "passThroughEnv": [
-        "RACEIQ_TEST_SELECTION"
+        "BUN_TEST_WORKERS"
       ],
       "outputs": [],
       "cache": false
@@ -363,11 +359,9 @@
         "RACEIQ_TEST_ARCH",
         "RACEIQ_TEST_BUN_VERSION",
         "RACEIQ_TEST_PLATFORM",
-        "BUN_TEST_WORKERS",
-        "RACEIQ_TEST_SELECTION_DIGEST"
+        "BUN_TEST_WORKERS"
       ],
       "passThroughEnv": [
-        "RACEIQ_TEST_SELECTION",
         "RACEIQ_TEST_REPORT_DIR"
       ],
       "outputs": [],
@@ -406,11 +400,9 @@
         "RACEIQ_TEST_LEG",
         "RACEIQ_TEST_LEG_FILES_DIGEST",
         "RACEIQ_TEST_PLATFORM",
-        "BUN_TEST_WORKERS",
-        "RACEIQ_TEST_SELECTION_DIGEST"
+        "BUN_TEST_WORKERS"
       ],
       "passThroughEnv": [
-        "RACEIQ_TEST_SELECTION",
         "RACEIQ_TEST_REPORT_DIR"
       ],
       "outputs": [],
@@ -446,11 +438,7 @@
         "RACEIQ_TEST_ARCH",
         "RACEIQ_TEST_BUN_VERSION",
         "RACEIQ_TEST_PLATFORM",
-        "BUN_TEST_WORKERS",
-        "RACEIQ_TEST_SELECTION_DIGEST"
-      ],
-      "passThroughEnv": [
-        "RACEIQ_TEST_SELECTION"
+        "BUN_TEST_WORKERS"
       ],
       "outputs": [],
       "cache": false

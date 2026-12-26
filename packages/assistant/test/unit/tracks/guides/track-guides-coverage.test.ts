@@ -92,6 +92,13 @@ describe("FM 2023 fictional circuits", () => {
   });
 });
 
+describe("names that contain another circuit", () => {
+  test.each(["Homestead Miami Speedway", "Homestead-Miami Speedway"])("%s is not the Miami street circuit", (name) => {
+    expect(getTrackGuide(name)?.id).toBe("homestead");
+    expect(getTrackGuide("Miami International Autodrome")?.id).toBe("miami");
+  });
+});
+
 describe("alternate layouts", () => {
   test.each(["ac-evo", "acc", "ams2", "f1-2025", "fm-2023", "iracing"])("%s layouts show their own guide or none", (game) => {
     const rows = parseCsv(join(root, `packages/game-${game}-metadata/src/tracks.csv`))

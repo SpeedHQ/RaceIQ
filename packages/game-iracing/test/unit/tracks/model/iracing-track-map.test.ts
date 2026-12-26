@@ -112,6 +112,19 @@ describe("iRacing official SVG track maps", () => {
     const directionOnlySvg = symbolStartFinishSvg.replace(/<symbol id="Start_Finish_Line"[\s\S]*?<\/symbol>\s*/, "").replace(/<use width="10" height="70"[\s\S]*?<\/use>\s*/, "");
     expect(parseIRacingActiveSvg(activeSvg, directionOnlySvg, turnsSvg)?.startFinishAligned).toBe(false);
   });
+
+  test.each([
+    ["rotated rect", '<rect x="0" y="0" width="4" height="20" transform="translate(60 2) rotate(90)"/>'],
+    ["line", '<line x1="50" y1="0" x2="50" y2="10"/>'],
+  ])("starts the lap at a start-finish line drawn as a %s, not at the direction arrow", (_shape, line) => {
+    const arrow = '<polygon points="90,85 95,95 85,95 90,85"/>';
+    const map = parseIRacingActiveSvg(activeSvg, `<svg>${arrow}${line}</svg>`, turnsSvg)!;
+    expect(map.startFinishAligned).toBe(true);
+    expect(Math.abs(map.points[0].x - 50)).toBeLessThan(2);
+    expect(map.points[0].z).toBeLessThan(10);
+    expect(parseIRacingActiveSvg(activeSvg, `<svg>${arrow}</svg>`, turnsSvg)?.startFinishAligned).toBe(false);
+  });
+
   test("fails closed when SVG lacks start-finish and forward-direction evidence", () => {
     const unmarked = parseIRacingActiveSvg(activeSvg);
     expect(unmarked?.startFinishAligned).toBe(false);
