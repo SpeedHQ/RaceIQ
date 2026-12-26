@@ -60,6 +60,7 @@
 - New Assetto Corsa Competizione recordings take less disk space: about 60% less in our test.
 - Starting to record no longer waits for an older recording to finish being split into laps.
 - Live recordings are now compressed automatically 30 minutes after they finish and use less disk space.
+- More iRacing and F1 25 layouts now use their own corner names and guides. The Homestead, Daytona and Indianapolis ovals no longer show notes for a road or street circuit.
 
 ### Internal
 
