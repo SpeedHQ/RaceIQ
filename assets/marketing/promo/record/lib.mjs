@@ -77,16 +77,16 @@ const camApply = `;globalThis.__camApply = (rt, side) => {
       tags: cars.map(q => screen(q.x, q.y + 1.75, q.z)) };
   }
 };\n`;
-// Adds the joined laps from chain.mjs to the app's own pedal walls and reveals them from one end to the other.
+// Swaps the app's own pedal walls for the joined laps from chain.mjs, drawn at one end and wiped from the other.
 const lapWalls = `;globalThis.__lapRuns = (rt, lift, gap, own) => {
   self.__rt = rt; const edges = self.__edges ?? 1;
   if (edges < 1) for (const pool of [rt.edgePool, rt.centerLinePool]) { pool.material.opacity *= edges; pool.group.visible &&= edges > 0.01; }
   if (edges < 1) rt.gatePool.group.visible = false;
   const C = self.__chain; if (!C || !self.__cam || self.__cam.u < C.from) return own;
   const S = rt.__chain ??= C.runs.map(r => r.pts.map(q => ({ bx: q[0], by: q[1], bz: q[2], nx: q[3], nz: q[4], lift: q[5], f: q[6], side: r.side, color: r.color, x: 0, y: 0, z: 0, baseX: 0, baseY: 0, baseZ: 0 })));
-  const drawn = (self.__cam.u - C.from) / (C.to - C.from), out = [];
-  for (const run of S) { const part = []; for (const q of run) { if (q.f > drawn) break; q.x = q.baseX = q.bx + q.nx * q.side * gap; q.z = q.baseZ = q.bz + q.nz * q.side * gap; q.baseY = q.by; q.y = q.by + q.lift * lift; part.push(q); } if (part.length > 1) out.push(part); }
-  return [[...own[0], ...out], own[1]];
+  const at = self.__cam.u * (C.ribbon.length - 1), n = Math.min(C.ribbon.length - 2, Math.floor(at)), [head, tail] = [0, 1].map(k => C.ribbon[n][k] + (C.ribbon[n + 1][k] - C.ribbon[n][k]) * (at - n)), out = [];
+  for (const run of S) { const part = []; for (const q of run) { if (q.f > head) break; if (q.f < tail) continue; q.x = q.baseX = q.bx + q.nx * q.side * gap; q.z = q.baseZ = q.bz + q.nz * q.side * gap; q.baseY = q.by; q.y = q.by + q.lift * lift; part.push(q); } if (part.length > 1) out.push(part); }
+  return [out, own[1]];
 };
 globalThis.__dumpLap = () => { const rt = self.__rt, at = new Map(), path = rt.lineRuns[0].flat(); path.forEach((q, i) => at.set(q.baseX + "," + q.baseZ, i));
   const car = rt.groups[0].position; return { car: [car.x, car.y, car.z], path: path.map(q => [q.baseX, q.baseY, q.baseZ].map(v => +v.toFixed(2))), runs: rt.channelLineRuns[0].map(run => { let f = 0; return { side: run[0].side, color: "#" + run[0].color.getHexString(), pts: run.map(q => { f = Math.max(f, (at.get(q.baseX + "," + q.baseZ) ?? f * path.length) / path.length); return [q.baseX, q.baseY, q.baseZ, q.nx, q.nz, q.lift, f].map(v => +v.toFixed(4)); }) }; }) }; };\n`;

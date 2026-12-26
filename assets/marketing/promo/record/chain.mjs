@@ -1,10 +1,10 @@
-// The ending: four recorded laps joined into one unbroken pedal ribbon, and the single pull-out that follows it.
+// The ending: four recorded laps joined into one unbroken pedal ribbon. Each lap is wiped from its start line while the ribbon draws the next, so only one circuit stands at a time.
 // Needs the lap shapes that `replay3d.mjs strip lapf1,lap515,lap192,lap16` saves.
 import { readFileSync } from "node:fs";
 
-const SIZE = 1500, UP = 0.7, FOV = 48, ASPECT = 16 / 9, SPIN = 1, RAD = Math.PI / 180;
+const SIZE = 2050, FOV = 48, ASPECT = 16 / 9, SPIN = 1, RAD = Math.PI / 180;
 // Where each circuit sits as seen from the last frame ([right, away] metres from the F1 circuit) and how far it is turned.
-export const PLACES = [["lap515", [1500, -150], 220], ["lap192", [1650, -1500], 80], ["lap16", [100, -1250], 240]];
+export const PLACES = [["lap515", [1900, -200], 220], ["lap192", [3850, 100], 300], ["lap16", [5750, -100], 20]];
 const smooth = (a, b, v) => { const u = Math.max(0, Math.min(1, (v - a) / (b - a))); return u * u * u * (u * (6 * u - 15) + 10); };
 const mix = (a, b, u) => a + (b - a) * u;
 const box = P => { const x = P.map(q => q[0]), z = P.map(q => q[2]), r = [Math.min(...x), Math.max(...x), Math.min(...z), Math.max(...z)]; return { x: (r[0] + r[1]) / 2, z: (r[2] + r[3]) / 2, d: Math.hypot(r[1] - r[0], r[3] - r[2]) }; };
@@ -45,25 +45,25 @@ export function chain(dir, places = PLACES) {
   // The side normal follows the recorded convention, measured on the F1 lap itself.
   const mid = green.pts[green.pts.length >> 1], at = f1.path.reduce((b, q, i) => { const d = Math.hypot(q[0] - mid[0], q[2] - mid[2]); return d < b[0] ? [d, i] : b; }, [1 / 0, 0])[1], g = heading(f1.path, at), hand = Math.sign(mid[3] * -g[1] + mid[4] * g[0]) || 1;
   const length = P => P.slice(1).reduce((a, q, i) => a + Math.hypot(q[0] - P[i][0], q[2] - P[i][2]), 0);
-  const weight = parts.map((p, i) => p.link ? length(p.link) * (i ? 0.6 : 1.1) : 5200), total = weight.reduce((a, b) => a + b, 0), runs = [], pen = []; let done = 0;
+  // Along the ribbon: the F1 lap is 0 to 1, then every link and lap takes one more unit.
+  const runs = f1.runs.map(r => ({ ...r, pts: r.pts.filter((_, i) => i % 2 === 0 || i === r.pts.length - 1).map(q => [...q]) })), pen = [];
   parts.forEach((p, i) => {
-    const f0 = done / total, f1 = (done += weight[i]) / total;
-    if (p.link) { runs.push({ side: green.side, color: green.color, pts: p.link.map(([x, y, z, dx, dz, l], j) => [x, y, z, -dz / l * hand, dx / l * hand, top, mix(f0, f1, j / 120)]) }); p.link.forEach((q, j) => pen.push([mix(f0, f1, j / 120), q[0], q[1], q[2]])); }
-    else { for (const r of p.lap.runs) runs.push({ side: r.side, color: r.color, pts: r.pts.map(q => [...q.slice(0, 6), mix(f0, f1, q[6])]) }); p.lap.path.forEach((q, j, P) => { if (j % 10 === 0) pen.push([mix(f0, f1, j / P.length), ...q]); }); }
+    const f0 = i + 1;
+    if (p.link) { runs.push({ side: green.side, color: green.color, pts: p.link.map(([x, y, z, dx, dz, l], j) => [x, y, z, -dz / l * hand, dx / l * hand, top, f0 + j / 120]) }); p.link.forEach((q, j) => pen.push([f0 + j / 120, q[0], q[1], q[2]])); }
+    else { for (const r of p.lap.runs) runs.push({ side: r.side, color: r.color, pts: r.pts.map(q => [...q.slice(0, 6), f0 + q[6]]) }); p.lap.path.forEach((q, j, P) => { if (j % 10 === 0) pen.push([f0 + j / P.length, ...q]); }); }
   });
   for (const r of runs) for (const q of r.pts) for (let j = 0; j < 7; j++) q[j] = +q[j].toFixed(j < 3 ? 2 : 5);
-  // Final distance and centre: everything inside the frame, clear of the edges.
-  const all = [...f1.path.filter((_, i) => i % 12 === 0), ...pen.map(q => q.slice(1))], END = 47 * RAD, view = (aim, D, az, el) => {
+  const view = (aim, D, az, el) => {
     const f = [-Math.cos(az) * Math.cos(el), -Math.sin(el), -Math.sin(az) * Math.cos(el)], r = [-f[2], 0, f[0]], rl = Math.hypot(...r), R = r.map(v => v / rl), U = [R[1] * f[2] - R[2] * f[1], R[2] * f[0] - R[0] * f[2], R[0] * f[1] - R[1] * f[0]], pos = aim.map((v, j) => v - f[j] * D), h = Math.tan(FOV / 2 * RAD);
     return q => { const v = q.map((x, j) => x - pos[j]), dot = w => v[0] * w[0] + v[1] * w[1] + v[2] * w[2], z = dot(f); return [dot(R) / (z * h * ASPECT), dot(U) / (z * h), z]; };
   };
-  let aim = [B0.x, ground, B0.z], D = 4500;
-  for (let n = 0; n < 60; n++) { const P = all.map(view(aim, D, az1, END)), X = [Math.min(...P.map(q => q[0])), Math.max(...P.map(q => q[0]))], Y = [Math.min(...P.map(q => q[1])), Math.max(...P.map(q => q[1]))];
-    const cx = (X[0] + X[1]) / 2, cy = (Y[0] + Y[1]) / 2 - 0.02, h = Math.tan(FOV / 2 * RAD) * D; aim = [aim[0] + right[0] * cx * h * ASPECT * 0.7 + away[0] * cy * h, ground, aim[2] + right[1] * cx * h * ASPECT * 0.7 + away[1] * cy * h]; D *= mix(1, Math.max((X[1] - X[0]) / 2 / 0.9, (Y[1] - Y[0]) / 2 / 0.84), 0.6); }
+  const centres = [[B0.x, B0.z], ...laps.map(l => { const b = box(l.path); return [b.x, b.z]; })], START = 4.4, STAGE = 1.46;
+  // One stage per circuit: the pen crosses the link, then draws the lap; the eraser starts just behind and is done before the lap closes.
+  const reveal = v => { let head = 1, tail = 0; for (let i = 0; i < laps.length; i++) { const u = (v - START) / STAGE - i; if (u <= 0) break; head = 1 + 2 * i + (u < 0.3 ? u / 0.3 : 1 + Math.min(1, (u - 0.3) / 0.7)); const e = Math.max(0, Math.min(1, (u - 0.06) / 0.62)); tail = 2 * i + (e < 0.7 ? e / 0.7 : 1 + (e - 0.7) / 0.3); } return [head, tail]; };
   // Seconds of the 9.6 s take; longer takes stretch.
-  const far = curve([[0, 9.7], [1, 11.5], [2, 48], [3, 260], [4.1, 1350], [5, D * 0.9], [6.6, D * 0.97], [9, D], [9.6, D * 1.01]].map(([a, b]) => [a, Math.log(b)])), el = curve([[0, 11], [0.5, 15], [1.2, 32], [2, 40], [3.2, 43], [4.6, 45], [9.6, 47]]), spin = curve([[0, 0], [1, 0.015], [1.6, 0.08], [2.6, 0.32], [4, 0.64], [6, 0.86], [9.6, 1]]);
-  const state = v => { const w = smooth(2.7, 4.5, v), g = smooth(3.4, 5.5, v), az = mix(az0, az1, spin(v)), e = el(v) * RAD, d = Math.exp(far(v)); return { w, d, az, e, aim: [mix(B0.x, aim[0], g), ground, mix(B0.z, aim[2], g)], off: [Math.cos(az) * Math.cos(e) * d, Math.sin(e) * d, Math.sin(az) * Math.cos(e) * d] }; };
+  const far = curve([[0, 9.7], [1, 11.5], [2, 48], [3, 260], [4, 1450], [4.6, 1800], [6, 1960], [9.6, 2080]].map(([a, b]) => [a, Math.log(b)])), el = curve([[0, 11], [0.5, 15], [1.2, 32], [2, 40], [3.2, 43], [4.6, 45], [9.6, 47]]), spin = curve([[0, 0], [1, 0.015], [1.6, 0.08], [2.6, 0.32], [4, 0.64], [6, 0.86], [9.6, 1]]);
+  const state = v => { const w = smooth(2.7, 4.5, v), az = mix(az0, az1, spin(v)), e = el(v) * RAD, d = Math.exp(far(v)); return { w, d, az, e, aim: [0, 1].map(j => laps.reduce((a, _, i) => a + (centres[i + 1][j] - centres[i][j]) * smooth(START + STAGE * i - 0.35, START + STAGE * (i + 0.85), v), centres[0][j])).toSpliced(1, 0, ground), off: [Math.cos(az) * Math.cos(e) * d, Math.sin(e) * d, Math.sin(az) * Math.cos(e) * d] }; };
   const r = (v, n = 3) => +v.toFixed(n), cam = Array.from({ length: 49 }, (_, i) => { const v = i / 48 * 9.6, q = state(v); return { t: r(i / 48, 5), scenery: r(1 - smooth(2.3, 3.6, v)), edges: r(1 - smooth(3.4, 4.5, v)), a: [...q.aim.map(x => r(x, 2)), r(q.w, 4)], p: q.off.map(x => r(x)), fa: "to", fp: "+", fov: FOV }; });
-  const from9 = [4.4 / 9.6, 8.8 / 9.6];
-  return { runs, from: from9[0], to: from9[1], cam, debug: { all, pen, laps, f1, view, state, D, aim, right, away, B0, near } };
+  const ribbon = Array.from({ length: 193 }, (_, i) => reveal(i / 192 * 9.6).map(x => r(x, 4)));
+  return { runs, ribbon, from: START / 9.6, cam, debug: { pen, laps, f1, view, state, reveal, near } };
 }
