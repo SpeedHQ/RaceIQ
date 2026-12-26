@@ -58,7 +58,7 @@ const camApply = `;globalThis.__camApply = (rt, side) => {
     rt.evoSceneRoot.traverse(o => { const m = o.material; if (!m || Array.isArray(m)) return;
       if (!m.isLineBasicMaterial) { o.visible = left > 0.01; return; }
       m.userData.full ??= m.opacity; const keep = m.userData.full < 0.7 ? left : edges; m.transparent = true; m.opacity = m.userData.full * keep; o.visible = keep > 0.01; });
-    for (const g of [rt.edgePool.group, rt.gatePool.group, rt.centerLinePool.group]) g.visible = edges > 0.5;
+    self.__edges = edges;
   }
   self.__tape = null;
   if (C.tape && rt.groups[1].visible) {
@@ -78,7 +78,10 @@ const camApply = `;globalThis.__camApply = (rt, side) => {
 };\n`;
 // Draws other recorded laps through the app's own pedal walls, one after another, each scaled to the size of the lap being replayed.
 const lapWalls = `;globalThis.__lapRuns = (rt, lift, gap) => {
-  self.__rt = rt; const L = self.__cam?.laps, laps = self.__laps; if (!L || !laps) return null;
+  self.__rt = rt; const edges = self.__edges ?? 1;
+  if (edges < 1) for (const pool of [rt.edgePool, rt.centerLinePool]) { pool.material.opacity *= edges; pool.group.visible &&= edges > 0.01; }
+  if (edges < 1) rt.gatePool.group.visible = false;
+  const L = self.__cam?.laps, laps = self.__laps; if (!L || !laps) return null;
   const n = L.at.findLastIndex(t => self.__cam.u >= t); if (n < 0) return null;
   const box = pts => { const b = [1 / 0, -1 / 0, 1 / 0, -1 / 0]; for (const q of pts) { b[0] = Math.min(b[0], q[0]); b[1] = Math.max(b[1], q[0]); b[2] = Math.min(b[2], q[1]); b[3] = Math.max(b[3], q[1]); } return b; };
   const S = rt.__walls ??= (() => { const own = rt.channelLineRuns[0].flat(), b = box(own.map(q => [q.baseX, q.baseZ])), ground = own.reduce((a, q) => a + q.baseY, 0) / own.length;
