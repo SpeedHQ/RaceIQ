@@ -1,39 +1,50 @@
 {
   "id": "eaglerock",
   "locale": "en",
-  "character": "Fictional Iowa short oval/road circuit introduced in Forza Motorsport (2023), combining oval-speedway banking with an infield road course layout. No individual corners have established community names.",
-  "notes": "Community knowledge (no formal corner-name guide available). Character based on official Forza track-list description; no individual corners have established community names.",
+  "character": "Original Forza circuit, new in Forza Motorsport (2023). A 1.7 km anticlockwise lap of two long left-handers joined by a short left-right-left infield. The oval ends reward one steady arc; the infield decides how fast you leave.",
+  "sources": "https://forza.net/news/forza-motorsport-track-list; https://forza.net/news/forza-motorsport-20th-anniversary",
+  "notes": "No corner names or driving guide are published, so corners use turn numbers. Directions, angles and distances are measured on the Club layout's bundled centerline. Angles are rounded.",
   "corners": [
     {
       "key": "turn-1",
       "name": "Turn 1",
       "numbers": [1],
-      "type": "banked oval corner off the front straight",
-      "technique": "Commit smoothly, use the banking to carry speed",
-      "trap": "Hesitating on the banking costs significant time"
+      "type": "long left around one end of the oval, about 180 degrees",
+      "technique": "One wide, even arc; keep steering corrections small",
+      "trap": "Tightening the line late and scrubbing speed for the rest of the arc"
+    },
+    {
+      "key": "turn-2",
+      "name": "Turn 2",
+      "numbers": [2],
+      "type": "left into the infield, about 75 degrees",
+      "technique": "Brake in a straight line from oval speed before turning in",
+      "trap": "Carrying oval speed in and missing the line for Turn 3"
     },
     {
       "key": "turn-3",
       "name": "Turn 3",
       "numbers": [3],
-      "type": "tight infield corner",
-      "technique": "Firm braking, late apex, prioritise a clean exit",
-      "trap": "Early apex compromises the exit and the following section"
+      "type": "right-hander, about 110 degrees, the only right on the lap",
+      "technique": "Late apex, so the car is nearly straight for Turn 4",
+      "trap": "Early apex runs wide and delays the throttle into Turn 4"
     },
     {
-      "key": "turn-6",
-      "name": "Turn 6",
-      "type": "fast infield sweeper",
-      "technique": "Commit with smooth steering, carry speed through the corner",
-      "trap": "Lifting unnecessarily costs momentum through the fast section"
+      "key": "turn-4",
+      "name": "Turn 4",
+      "numbers": [4],
+      "type": "short left back onto the oval, about 40 degrees",
+      "technique": "Open the steering and get to full throttle early; the exit feeds the long Turn 5",
+      "trap": "Still turning hard at the exit, so Turn 5 starts slow"
     },
     {
-      "key": "final-corner",
-      "name": "Final Corner",
-      "type": "corner onto the front straight/banking",
-      "technique": "Late apex, clean exit is critical — feeds the front straight",
-      "trap": "Compromised exit costs time down the entire straight"
+      "key": "turn-5",
+      "name": "Turn 5",
+      "numbers": [5],
+      "type": "long left around the other end of the oval, about 180 degrees",
+      "technique": "One wide, even arc to the front of the lap",
+      "trap": "Turning in too early and running out of road on exit"
     }
   ],
-  "priorityCorners": ["turn-1","final-corner"]
+  "priorityCorners": ["turn-4", "turn-2"]
 }
