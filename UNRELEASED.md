@@ -61,6 +61,8 @@
 
 ### Internal
 
+- CI now saves the shared Bun package cache for both Intel and ARM runners, so jobs on the Intel runner no longer download every package again.
+- The LMU recording test that interrupts a starting backend no longer counts the backend's startup as shutdown time.
 - The pull request screenshot comment job no longer fails on Mars runners when it updates the "ui change" label.
 - Pull requests that only need the Storybook or only the responsive screenshots compared no longer fail when the previews are combined.
 - Downloading test recordings is tried again for up to 100 seconds when the connection to GitHub fails.
