@@ -35,7 +35,7 @@ New clips land in `tmp/promo/work/clips80/`. Copy the ones you want into `clips/
 | `replay3d.mjs full <names>` | 3D car shots |
 | `compare.mjs full` | `cq1` to `cq6` |
 | `insights.mjs full` | `ins97` |
-| `suspension.mjs full`, `data-panel.mjs full` | `susE`, `dspinM` |
+| `suspension.mjs full`, `data-panel.mjs full` | `susE`, `spdata` |
 | `app-pages.mjs <name>` | Home, tracks, pace, sessions, driver, cars |
 | `experiments.mjs` | `apply1`, `apply2` |
 | `voice-chat.mjs full` | `voice96` |
