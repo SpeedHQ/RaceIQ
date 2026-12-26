@@ -56,7 +56,7 @@ export function ExperimentReviewDashboard({ gameId, trackName, laps, onBack, tes
   if (!focusLap) return <ReviewOverviewSkeleton trackName={trackName} onBack={onBack} />;
 
   return (
-    <div className={cn("flex min-h-full flex-col", view === "time-loss" && "@5xl/workspace:h-[calc(100vh-5.5rem)]")}>
+    <div className={cn("flex min-h-full flex-col", view === "time-loss" && "@4xl/workspace:h-[calc(100vh-5.5rem)]")}>
       <ReviewToolbar
         gameId={gameId}
         view={view}

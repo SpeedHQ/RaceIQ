@@ -58,6 +58,30 @@ export function getCategoriesForGame(gameId: GameId): CategoryOption[] {
   return [{ value: "circuit", label: m.setup_tune_category_circuit() }];
 }
 
+interface SetupDetails {
+  name: string;
+  author: string;
+  carId: string | null;
+  trackId: string | null;
+  category: string;
+  description: string;
+}
+
+function savedDetails(initialData: Partial<SetupTuneData> | undefined, defaultCategory: string): SetupDetails {
+  return {
+    name: initialData?.name ?? "",
+    author: initialData?.author ?? m.setup_tune_default_author(),
+    carId: initialData?.carId ?? null,
+    trackId: initialData?.trackId ?? null,
+    category: initialData?.category ?? defaultCategory,
+    description: initialData?.description ?? "",
+  };
+}
+
+function detailsDiffer(current: SetupDetails, saved: SetupDetails): boolean {
+  return (Object.keys(saved) as (keyof SetupDetails)[]).some((key) => current[key] !== saved[key]);
+}
+
 /** Structured ACC / AC Evo setup editor. */
 export function SetupTuneForm({
   gameId,
@@ -83,32 +107,33 @@ export function SetupTuneForm({
   links?: Pick<SetupEditorFrame, "otherSetups" | "onOpenSetup">;
 }) {
   const { data: tracks = [] } = useTracksForGame(gameId);
-  const [trackId, setTrackId] = useState<string | null>(initialData?.trackId ?? null);
   const categories = getCategoriesForGame(gameId);
   const schema = useMemo(() => getSchemaForGame(gameId), [gameId]);
   const defaultCategory = categories[0]?.value ?? "race";
+  const saved = savedDetails(initialData, defaultCategory);
 
-  const [name, setName] = useState(initialData?.name ?? "");
-  const [author, setAuthor] = useState(initialData?.author ?? m.setup_tune_default_author());
-  const [carId, setCarId] = useState<string | null>(initialData?.carId ?? null);
+  const [trackId, setTrackId] = useState(saved.trackId);
+  const [name, setName] = useState(saved.name);
+  const [author, setAuthor] = useState(saved.author);
+  const [carId, setCarId] = useState(saved.carId);
   const selectedCarId = carId ?? cars[0]?.id ?? null;
-  const [category, setCategory] = useState(initialData?.category ?? defaultCategory);
-  const [description, setDescription] = useState(initialData?.description ?? "");
+  const [category, setCategory] = useState(saved.category);
+  const [description, setDescription] = useState(saved.description);
   // Structured-form state: keep a live settings object the fill-form mutates.
   const [settings, setSettings] = useState<Record<string, unknown>>(() => initialData?.settings ?? {});
 
   useEffect(() => {
     if (!initialData) return;
-    setName(initialData.name ?? "");
-    setAuthor(initialData.author ?? m.setup_tune_default_author());
-    setCarId(initialData.carId ?? null);
-    setCategory(initialData.category ?? defaultCategory);
-    setDescription(initialData.description ?? "");
-    setTrackId(initialData.trackId ?? null);
+    const details = savedDetails(initialData, defaultCategory);
+    setName(details.name);
+    setAuthor(details.author);
+    setCarId(details.carId);
+    setCategory(details.category);
+    setDescription(details.description);
+    setTrackId(details.trackId);
     const next = initialData.settings ?? {};
     setSettings(next);
-  }, [initialData, cars, defaultCategory]);
-
+  }, [initialData, defaultCategory]);
 
   const coveredSections = useMemo(
     () => gameId === "ac-evo" ? 0 : schema.reduce((count, section) => count + (readSetupSection(settings, section) ? 1 : 0), 0),
@@ -184,6 +209,8 @@ export function SetupTuneForm({
     </>
   );
 
+  const detailsUnsaved = initialData != null && detailsDiffer({ name, author, carId, trackId, category, description }, saved);
+
   const setKnob = (knob: string, value: number | undefined) => setSettings((previous) => {
     const next = { ...previous };
     if (value === undefined) delete next[knob];
@@ -198,6 +225,7 @@ export function SetupTuneForm({
         stage,
         name,
         savedSettings: initialData?.settings,
+        detailsUnsaved,
         canSave: !!name && selectedCarId != null && !isSubmitting,
         saving: isSubmitting,
         onCancel,

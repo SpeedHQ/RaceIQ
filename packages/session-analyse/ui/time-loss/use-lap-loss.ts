@@ -6,10 +6,12 @@ import { useAlignedTelemetry } from "@raceiq/client-platform/hooks/aligned-telem
 import { useTrackBoundaries, useTrackCorners } from "@raceiq/client-platform/hooks/track-queries";
 import { extractEdges } from "../review/track-map-geometry";
 
+export const sameRoute = (a: LapMeta, b: LapMeta) => a.freeRoamRun?.routeId === b.freeRoamRun?.routeId;
+
 /** Valid timed laps a lap can be compared with, fastest first. Free-roam runs only match runs of the same route. */
 export function referenceLaps(laps: readonly LapMeta[], lap: LapMeta): LapMeta[] {
   return laps
-    .filter((candidate) => candidate.id !== lap.id && candidate.isValid && candidate.lapTime > 0 && candidate.freeRoamRun?.routeId === lap.freeRoamRun?.routeId)
+    .filter((candidate) => candidate.id !== lap.id && candidate.isValid && candidate.lapTime > 0 && sameRoute(candidate, lap))
     .sort((a, b) => a.lapTime - b.lapTime);
 }
 

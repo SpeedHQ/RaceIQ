@@ -17,7 +17,7 @@ import { parseCarSetup } from "@raceiq/game-ac-evo/carsetup-wire";
 import type { SetupsServerServices } from "../services";
 import { getAcEvoCarRanges } from "@raceiq/game-sdk/setups/rules/catalog";
 import { parseTuneRow, sanitisePathSegment } from "../tune-shared";
-import { expectedSetupsDir, exportTuneSetup, listSetupFiles, otherAcEvoCar, SetupPathError, writeSetupExclusive } from "./setup-folder";
+import { expectedSetupsDir, exportTuneSetup, findAcEvoCar, listSetupFiles, otherAcEvoCar, SetupPathError, writeSetupExclusive } from "./setup-folder";
 
 const ImportFileSchema = z.object({
   gameId: z.enum(["acc", "ac-evo"]), filePath: z.string().min(1).optional(), name: z.string().optional(),
@@ -271,6 +271,7 @@ export const createTuneSetupFileRoutes = ({ getSetupsBaseDir, resolveGuardedSetu
       if (body.gameId === "ac-evo") {
         const setup = parseCarSetup(bytes);
         if (!setup || setup.raw.length === 0) return c.json({ error: "Couldn't decode that .carsetup file" }, 400);
+        if (!findAcEvoCar(body.carId)) return c.json({ error: `Unknown car: ${body.carId}` }, 400);
         const otherCar = otherAcEvoCar(setup.presetId, body.carId);
         if (otherCar) return c.json({ error: `This setup belongs to ${otherCar}` }, 400);
         parsed = { ...carSetupToKnobValues(setup), carSetupBase64: bytes.toString("base64") };

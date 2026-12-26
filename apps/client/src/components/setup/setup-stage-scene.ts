@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { createCarBody, loadCarBodyModel } from "@raceiq/scene-3d/wireframe/CarBody";
+import { createCarBody, forgetCarBodyModel, loadCarBodyModel } from "@raceiq/scene-3d/wireframe/CarBody";
 import { resolveCssColor } from "@raceiq/scene-3d/rendering/css-values";
 import { DEMO_CAR } from "@raceiq/client-platform/models/car-models";
 import type { SetupPart } from "@raceiq/setups/ui";
@@ -75,9 +75,18 @@ interface StageCar {
   dispose(): void;
 }
 
+let installedCarPath: string | null = null;
+
+/** Installed cars take hundreds of megabytes, so only the latest stays in memory. */
+function loadInstalledModel(path: string) {
+  if (installedCarPath && installedCarPath !== path) forgetCarBodyModel(installedCarPath);
+  installedCarPath = path;
+  return loadCarBodyModel(path);
+}
+
 /** The car from the player's own AC Evo install, with its materials, rims and tyres. */
 async function loadInstalledCar(carId: string): Promise<StageCar> {
-  const { scene } = await loadCarBodyModel(`/api/replay/evo-scene/car.glb?detail=full&carId=${encodeURIComponent(carId)}`);
+  const { scene } = await loadInstalledModel(`/api/replay/evo-scene/car.glb?detail=full&carId=${encodeURIComponent(carId)}`);
   const chassis = scene.userData.installedChassis as Partial<Model & { frontTireRadius: number }> | undefined;
   if (!chassis?.halfWheelbase || !chassis.halfFrontTrack || !chassis.halfRearTrack || !chassis.frontTireRadius) throw new Error("Installed car has no chassis dimensions");
   // Geometry and materials stay owned by the model cache.
@@ -338,6 +347,8 @@ export async function createSetupStage(host: HTMLElement, lead: SVGPathElement, 
       environment.dispose();
       pmrem.dispose();
       renderer.dispose();
+      // The cached car model keeps references to this renderer, so its GPU memory is only freed with the context.
+      renderer.forceContextLoss();
       car.dispose();
       renderer.domElement.remove();
     },

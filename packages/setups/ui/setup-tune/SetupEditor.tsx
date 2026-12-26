@@ -15,6 +15,8 @@ export interface SetupEditorFrame {
   name: string;
   /** Settings as last saved; absent for a setup that has never been saved. */
   savedSettings?: Record<string, unknown>;
+  /** Name, car, track or another detail differs from the saved setup. */
+  detailsUnsaved: boolean;
   canSave: boolean;
   saving: boolean;
   /** Name, car, track and the other descriptive fields; opened from Settings. */
@@ -48,7 +50,7 @@ function editStatus(changeCount: number, originalKnobs: Record<string, number> |
 }
 
 /** Setup editor with the car in the middle: pointing at a setting lights up the part it changes. Fills its container. */
-export function SetupEditor({ sections, settings, originalKnobs, carId, stage: Stage, onChange, name, savedSettings, canSave, saving, details, otherSetups = [], onOpenSetup, onCancel }: SetupEditorFrame & {
+export function SetupEditor({ sections, settings, originalKnobs, carId, stage: Stage, onChange, name, savedSettings, detailsUnsaved, canSave, saving, details, otherSetups = [], onOpenSetup, onCancel }: SetupEditorFrame & {
   sections: readonly SetupContentSection[];
   settings: Record<string, unknown>;
   originalKnobs?: Record<string, number>;
@@ -75,7 +77,7 @@ export function SetupEditor({ sections, settings, originalKnobs, carId, stage: S
 
   return (
     <div className="@container/editor flex h-full min-h-0 flex-col bg-app-bg font-setup-editor text-app-text" data-testid="setup-editor">
-      <EditorHeader name={name} otherSetups={otherSetups} unsaved={unsaved} canSave={canSave} saving={saving} status={editStatus(changes.length, originalKnobs)} onOpenSetup={onOpenSetup} onOpenDetails={() => setDetailsOpen(true)} onCancel={onCancel} />
+      <EditorHeader name={name} otherSetups={otherSetups} unsaved={unsaved} detailsUnsaved={detailsUnsaved} canSave={canSave} saving={saving} status={editStatus(changes.length, originalKnobs)} onOpenSetup={onOpenSetup} onOpenDetails={() => setDetailsOpen(true)} onCancel={onCancel} />
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto @5xl/editor:grid @5xl/editor:grid-cols-[24rem_minmax(0,1fr)_19rem] @5xl/editor:overflow-hidden">
         <SetupSettingList rows={rows} settings={settings} activeKnob={active?.knob} selectedKnob={selected?.knob} onSelect={setSelectedKnob} onHover={setHoveredKnob} onStep={step} onChange={onChange} />
@@ -106,7 +108,7 @@ function SetupTitle({ name, otherSetups, unsaved, onOpenSetup }: { name: string;
   );
 }
 
-function EditorHeader({ name, otherSetups, unsaved, canSave, saving, status, onOpenSetup, onOpenDetails, onCancel }: Pick<SetupEditorFrame, "name" | "canSave" | "saving" | "onOpenSetup" | "onCancel"> & {
+function EditorHeader({ name, otherSetups, unsaved, detailsUnsaved, canSave, saving, status, onOpenSetup, onOpenDetails, onCancel }: Pick<SetupEditorFrame, "name" | "detailsUnsaved" | "canSave" | "saving" | "onOpenSetup" | "onCancel"> & {
   otherSetups: readonly { id: string; name: string }[];
   unsaved: boolean;
   status: ReactNode;
@@ -115,7 +117,7 @@ function EditorHeader({ name, otherSetups, unsaved, canSave, saving, status, onO
   return (
     <header className="flex min-h-12 shrink-0 items-center gap-x-3 border-b border-app-border bg-app-bg px-3 font-sans">
       <Button type="button" variant="app-ghost" size="app-sm" aria-label={m.common_cancel()} onClick={onCancel}>&larr;</Button>
-      <SetupTitle name={name} otherSetups={otherSetups} unsaved={unsaved} onOpenSetup={onOpenSetup} />
+      <SetupTitle name={name} otherSetups={otherSetups} unsaved={unsaved || detailsUnsaved} onOpenSetup={onOpenSetup} />
       <div className="flex shrink-0 items-center gap-2">
         <Button type="button" variant="app-outline" size="app-sm" onClick={onOpenDetails}>{m.setup_editor_settings()}</Button>
         <Button type="submit" variant="app-primary" size="app-sm" disabled={!canSave}>{saving ? m.common_saving() : m.common_save()}</Button>

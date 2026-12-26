@@ -38,15 +38,7 @@ function EditAcEvoTunePage() {
           gameId="ac-evo"
           cars={cars}
           title={`Edit: ${tune.name}`}
-          initialData={{
-            name: tune.name,
-            author: tune.author,
-            carId: tune.carId,
-            category: tune.category,
-            description: tune.description,
-            trackId: tune.trackId,
-            settings: tune.settings,
-          }}
+          initialData={tune}
           onCancel={() => navigate({ to: "/ac-evo/setups" })}
           onSubmit={(data) => updateTune.mutate({ id: parseInt(tuneId, 10), ...data }, { onSuccess: () => navigate({ to: "/ac-evo/setups" }) })}
           isSubmitting={updateTune.isPending}

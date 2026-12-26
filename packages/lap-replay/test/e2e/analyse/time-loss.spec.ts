@@ -121,6 +121,9 @@ test("Experiments review shows the time loss of its laps", async ({ page, reques
     await expect(page).toHaveURL(/view=time-loss/);
     await page.reload();
     expect(await readLoss(sessionView(page))).toEqual(session);
+    await page.setViewportSize({ width: 1150, height: 900 });
+    await expect.poll(async () => (await page.getByTestId("time-loss-map").boundingBox())!.height).toBeGreaterThan(150);
+    await expect(rows(sessionView(page)).first()).toBeInViewport();
   } finally {
     await request.post(`/api/experiments/${id}/undo`);
     await request.patch(`/api/experiments/${id}`, { data: { status: "archived" } });
@@ -155,6 +158,19 @@ test("Time loss explains a session without a second valid lap", async ({ page, r
   await expect(panel(page)).toHaveText("Time loss needs a second valid lap in this session.", { timeout: 30_000 });
   await page.goto(sessionUrl(target));
   await expect(page.getByText("Time loss needs a second valid lap in this session.")).toBeVisible({ timeout: 30_000 });
+});
+
+test("Time loss keeps its lap list when a lap has no other lap on its route", async ({ page, request }) => {
+  const target = await findTarget(request);
+  await page.route(/\/api\/laps(\/review)?\?/, async (route) => {
+    const response = await route.fetch();
+    const laps = await response.json() as LapMeta[];
+    await route.fulfill({ response, json: laps.map((lap) => lap.id === target.lap.id ? { ...lap, freeRoamRun: { routeId: "another-route" } } : { ...lap, isValid: lap.isValid && lap.id === target.best.id }) });
+  });
+  await page.goto(sessionUrl(target));
+  await expect(page.getByText("Time loss needs a second valid lap in this session.")).toBeVisible({ timeout: 30_000 });
+  const laps = page.getByRole("region", { name: "Laps" }).getByRole("button");
+  await expect(laps.filter({ hasText: "best" })).toHaveCount(2);
 });
 
 test("Time loss shows the whole lap when a track has no corner data", async ({ page, request }) => {
