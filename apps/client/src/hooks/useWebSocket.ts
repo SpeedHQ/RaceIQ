@@ -14,7 +14,7 @@ import { telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import { devTelemetryStore } from "@raceiq/client-platform/stores/dev-telemetry";
-import { devEventsStore, useLiveEngineerStore } from "@raceiq/live-engineer/ui";
+import { devEventsStore, isEngineerConversationV1, useLiveEngineerStore } from "@raceiq/live-engineer/ui";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { applyExperimentRun, experimentRunKey } from "@raceiq/setups/queries/experiments";
 import { EXPERIMENT_RUN_UPDATED, type ExperimentRunView } from "@raceiq/shared/racing/experiments/run";
@@ -180,10 +180,11 @@ function applyStrategyMessage(data: Record<string, unknown>): boolean {
   return true;
 }
 
-/** Returns true when the message was the radio state. */
-function applyRadioStateMessage(data: Record<string, unknown>): boolean {
-  if (!isLiveEngineerRadioStateMessageV1(data)) return false;
-  useLiveEngineerStore.setState({ speaking: data.speaking });
+/** Returns true when the message was the radio state or the question and answer. */
+export function applyLiveEngineerMessage(data: Record<string, unknown>): boolean {
+  if (isLiveEngineerRadioStateMessageV1(data)) useLiveEngineerStore.setState({ speaking: data.speaking });
+  else if (isEngineerConversationV1(data)) useLiveEngineerStore.setState({ conversation: data });
+  else return false;
   return true;
 }
 
@@ -408,7 +409,7 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
             }
             flushPendingFrame();
           }
-          if (applyRadioStateMessage(data) || applyStrategyMessage(data) || applyCaptureMessage(data) || applyLapMessage(data) || applyInvalidationMessage(data)) return;
+          if (applyLiveEngineerMessage(data) || applyStrategyMessage(data) || applyCaptureMessage(data) || applyLapMessage(data) || applyInvalidationMessage(data)) return;
           if (applyTelemetryStatusMessage(data)) return;
           if (data.type === "update-available") {
             telemetryStore.actions.setUpdateAvailable(data.version as string);
@@ -442,7 +443,7 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
         telemetryStore.actions.setBackgroundProcessing(false);
         devTelemetryStore.actions.clear();
         devEventsStore.actions.reset();
-        useLiveEngineerStore.setState({ speaking: false });
+        useLiveEngineerStore.setState({ speaking: false, conversation: null });
         // If update was in progress, transition to reconnecting stage
         // Covers both "installing" and "downloading" (race: server may exit before WS "installing" message arrives)
         const stage = s.updateProgress?.stage;
@@ -519,7 +520,7 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
       abortVersionRequest();
       devTelemetryStore.actions.clear();
       devEventsStore.actions.reset();
-      useLiveEngineerStore.setState({ speaking: false });
+      useLiveEngineerStore.setState({ speaking: false, conversation: null });
       if (wsRef.current) {
         wsRef.current.onclose = null;
         wsRef.current.close();

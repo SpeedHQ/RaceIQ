@@ -1,4 +1,4 @@
-export { createListenSocketHandlers, type ListenSocket, type ListenSocketHandlers } from "./listen-socket";
+export { createListenSocketHandlers, type HeardSpeech, type ListenSocket, type ListenSocketHandlers, type RaceEngineerListening } from "./listen-socket";
 export { createSpeechModelService, type SpeechModelService } from "./model-installer";
 export { createVoiceChatModelRoutes } from "./model-routes";
 export { defaultSpeechModelRoot } from "./models";

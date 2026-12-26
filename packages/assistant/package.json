@@ -25,6 +25,8 @@
     "./mastra/agents/setup-engineer": "./src/mastra/agents/setup-engineer.ts",
     "./mastra/agents/driver-coach": "./src/mastra/agents/driver-coach.ts",
     "./mastra/agents/race-strategist": "./src/mastra/agents/race-strategist.ts",
+    "./mastra/agents/live-race-engineer": "./src/mastra/agents/live-race-engineer.ts",
+    "./mastra/tools/race-engineer-live": "./src/mastra/tools/race-engineer-live.ts",
     "./mastra/agents/compare-engineer": "./src/mastra/agents/compare-engineer.ts",
     "./mastra/agents/compare-chat": "./src/mastra/agents/compare-chat.ts",
     "./mastra/tools/compare-corner": "./src/mastra/tools/compare-corner.ts",

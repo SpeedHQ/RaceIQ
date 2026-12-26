@@ -507,6 +507,7 @@ jobs:
     uses: ./.github/workflows/playwright.yml
     with:
       projects: --project=smoke
+      share-dist: true
       server-set: smoke
       artifact-name: playwright-smoke
       diagnostic-artifact-name: server-diagnostics-smoke
@@ -514,25 +515,26 @@ jobs:
       dist-artifact-prefix: raceiq-dist
       dist-platforms: ${{ needs.build.outputs.linux }}
 
+  # Waits for smoke, so smoke never queues behind these long jobs and a broken app stops them early.
   # A failed seed does not stop this job: rows that need no seed still run, and CI result names the seed.
-  # Each E2E row downloads the dist built for its own runner OS and architecture. A row on a
-  # platform the build job did not cover builds locally.
+  # Each E2E row downloads the dist built for its own runner OS and architecture. The build job covers one
+  # platform, and smoke shares its own build when it ran on another. A row on any other platform builds locally.
   playwright-e2e:
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.test.result == 'success' && needs.test-fast.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && fromJSON(needs.plan.outputs.verification).expected['playwright-e2e'] }}
-    needs: [plan, build, test, test-fast, seed-database]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.test.result == 'success' && needs.test-fast.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.smoke.result == 'success' || needs.smoke.result == 'skipped') && fromJSON(needs.plan.outputs.verification).expected['playwright-e2e'] }}
+    needs: [plan, build, test, test-fast, seed-database, smoke]
     uses: ./.github/workflows/playwright-e2e.yml
     with:
       target-ref: ${{ fromJSON(needs.plan.outputs.verification).head }}
       paraglide-artifact: ${{ fromJSON(needs.plan.outputs.verification).artifacts.paraglide }}
       dist-artifact-prefix: ${{ needs.build.result == 'success' && 'raceiq-dist' || '' }}
-      dist-platforms: ${{ needs.build.result == 'success' && needs.build.outputs.linux || '' }}
+      dist-platforms: ${{ needs.build.result == 'success' && format('{0},{1}', needs.build.outputs.linux, needs.smoke.outputs.dist-platform) || '' }}
       seed-ready: ${{ needs.seed-database.result == 'success' }}
       verification-plan: ${{ toJSON(fromJSON(needs.plan.outputs.verification).browser) }}
 
   visual-regression:
     name: visual-regression/compare
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.test.result == 'success' && needs.test-fast.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && fromJSON(needs.plan.outputs.verification).expected['visual-regression'] }}
-    needs: [plan, build, test, test-fast]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.test.result == 'success' && needs.test-fast.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.smoke.result == 'success' || needs.smoke.result == 'skipped') && fromJSON(needs.plan.outputs.verification).expected['visual-regression'] }}
+    needs: [plan, build, test, test-fast, smoke]
     permissions:
       contents: read
       pull-requests: read

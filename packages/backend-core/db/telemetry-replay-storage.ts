@@ -373,7 +373,7 @@ export function appendDelayedFinishPacket(packets: TelemetryPacket[], trailing: 
   packets.push(appended);
 }
 
-function trimRunningStartPackets(packets: TelemetryPacket[], game: ReplayGame): void {
+export function trimRunningStartPackets(packets: TelemetryPacket[], game: ReplayGame): void {
   // Frames carried past the line before the clock reset belong to the lap; they are not a running start.
   if (rebaseLegacyTimestamps(packets)) return;
   const start = runningStartPacketIndex(packets, game.lapPolicy?.isRunningStart);
@@ -660,7 +660,7 @@ function applyReplayTime(packet: TelemetryPacket, frameTimeMs?: number) {
     packet.TimestampMS = packet.CurrentLap * 1000;
   }
 }
-function parseReplayFrame(frame: Buffer, serverGame: ReturnType<typeof getServerGame>, state: unknown, frameTimeMs?: number): TelemetryPacket | null {
+export function parseReplayFrame(frame: Buffer, serverGame: ReturnType<typeof getServerGame>, state: unknown, frameTimeMs?: number): TelemetryPacket | null {
   try {
     countFullPacketMaterialized();
     const packet = serverGame.tryParse(frame, state);

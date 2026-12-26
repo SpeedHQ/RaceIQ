@@ -674,6 +674,7 @@ export class F1StateAccumulator {
           lapValidBitFlags: history?.lastLapValidBitFlags ?? 0,
           lastLapValid: history ? (history.lastLapValidBitFlags & 1) !== 0 : undefined,
           currentLapTime: car.currentLapTime,
+          lapDistance: car.lapDistance,
           lastLapTime: car.lastLapTime,
           bestLapTime: history?.bestLapTime ?? car.bestLapTime,
           gapToLeader: car.deltaToRaceLeader,

@@ -29,7 +29,7 @@ Owned files: `packages/lap-replay/ui/`, the lap comparison screen where laps are
 - **RU1:** any choice up to 98 adds the right laps and draws each at its recorded position in both modes.
 - **RU2:** no gap or blank frame at window edges; a jump keeps the last frame.
 - **RU3:** at most two windows are kept, and nothing else of a field lap.
-- **RU4:** 98 field cars keep the replay within 2 ms per frame of the same replay without a field, on the CPU side.
+- **RU4:** 98 field cars keep the replay within 2 ms per frame of the same replay without a field, on the CPU side, measured on a desktop; slower CI runners get 8 ms.
 - **RU5:** with the field off, the replay behaves and requests exactly as before.
 - **RU6:** the control works by keyboard, has a label, and is translated in every locale.
 

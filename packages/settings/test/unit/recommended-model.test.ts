@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { defaultModelForProvider, isRecommendedModel, recommendedFirst } from "../../ui/settings/recommended-model";
+import { defaultModelForProvider, isFastModel, isRecommendedModel, recommendedFirst } from "../../ui/settings/recommended-model";
 
 describe("recommended Claude model", () => {
   test("matches Haiku 5.5 and its dated snapshots only", () => {
@@ -32,4 +32,10 @@ describe("recommended Claude model", () => {
     const models = [{ id: "gemini-flash-latest" }, { id: "gemini-pro-latest" }];
     expect(recommendedFirst(models)).toEqual(models);
   });
+});
+
+test("fast models are the quick tiers of any provider, and can lead the list", () => {
+  for (const id of ["claude-haiku-5-5", "deepseek-flash", "gemini-flash-latest", "gpt-5-mini", "vendor/model-nano:free"]) expect(isFastModel(id)).toBe(true);
+  for (const id of ["gemini-pro-latest", "claude-opus-5-5", "minimax-large"]) expect(isFastModel(id)).toBe(false);
+  expect(recommendedFirst([{ id: "gemini-pro-latest" }, { id: "gemini-flash-latest" }], isFastModel).map((model) => model.id)).toEqual(["gemini-flash-latest", "gemini-pro-latest"]);
 });

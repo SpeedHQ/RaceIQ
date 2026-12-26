@@ -1,17 +1,9 @@
-import type { VoiceChatMode } from "@raceiq/shared/platform/voice-chat/protocol";
+import type { VoiceChatErrorCode, VoiceChatMode } from "@raceiq/shared/platform/voice-chat/protocol";
+import type { MicrophoneError } from "@raceiq/voice-input";
 
 export type VoicePhase = "off" | "loading" | "listening" | "thinking" | "speaking" | "error";
 
-export type VoiceError =
-  | "insecure"
-  | "denied"
-  | "no-mic"
-  | "mic-lost"
-  | "mic-failed"
-  | "model-missing"
-  | "busy"
-  | "engine-failed"
-  | "connection";
+export type VoiceError = MicrophoneError | VoiceChatErrorCode | "connection";
 
 export interface TurnState {
   phase: VoicePhase;

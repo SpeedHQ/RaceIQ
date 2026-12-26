@@ -5,7 +5,7 @@ import { getChatGptCatalog } from "./chatgpt-subscription-catalog";
 import { assertEndpointApiKey, getAiProviderApiKey } from "@raceiq/assistant/ai/openai-compatible-provider";
 import { isSupportedAiProvider } from "@raceiq/assistant/ai/provider-capabilities";
 import { loadSettings, type AppSettings } from "@raceiq/runtime-config/settings";
-import { AI_FEATURES, AI_PROVIDERS, type AiFeature, type AiProvider } from "@raceiq/assistant/ai/ai-features";
+import { AI_FEATURES, AI_PROVIDERS, subscriptionCatalogFeature, type AiFeature, type AiProvider } from "@raceiq/assistant/ai/ai-features";
 import {
   AiProviderError,
 } from "@raceiq/assistant/ai/provider-error";
@@ -33,7 +33,7 @@ type AdapterConfig = { feature: AiFeature; model: string; thinkingBudget: number
 
 
 function sectionFor(feature: AiFeature): "Chat" | "Analysis" {
-  return feature === "chat" || feature === "compaction" ? "Chat" : "Analysis";
+  return subscriptionCatalogFeature(feature) === "chat" ? "Chat" : "Analysis";
 }
 
 export function selectedAiSettings(settings: AppSettings, feature: AiFeature): {
@@ -100,15 +100,19 @@ export async function resolveAi(
     }
     const binding = await subscriptionHost.bindActive();
     const catalog = await getChatGptCatalog(binding);
-    if (!catalog.some((entry) => entry.id === model && entry.features.includes(feature === "compaction" ? "chat" : feature))) {
+    if (!catalog.some((entry) => entry.id === model && entry.features.includes(subscriptionCatalogFeature(feature)))) {
       throw new AiProviderError("Choose an available ChatGPT model in Settings.", {
         code: "unsupported-operation", provider, modelId: model, statusCode: 422,
       });
     }
     const effort = settings.chatSubscriptionReasoningLevel;
+    const levels = chatGptReasoningLevels(model);
+    if (feature === "raceEngineer") {
+      return resolvedAiFromAdapter(new ChatGptSubscriptionAdapter(feature, model, binding, { onUsage: onSubscriptionUsage, reasoningEffort: levels[0] }));
+    }
     return resolvedAiFromAdapter(new ChatGptSubscriptionAdapter(feature, model, binding, feature === "chat" ? {
       onUsage: onSubscriptionUsage,
-      reasoningEffort: effort && chatGptReasoningLevels(model).includes(effort) ? effort : undefined,
+      reasoningEffort: effort && levels.includes(effort) ? effort : undefined,
     } : undefined));
   }
   const apiKey = await getAiProviderApiKey(provider);

@@ -5,8 +5,11 @@ export const VOICE_CHAT_MAX_UTTERANCE_MS = 60000;
 export const VOICE_CHAT_MODES = ["auto", "push-to-talk"] as const;
 export type VoiceChatMode = (typeof VOICE_CHAT_MODES)[number];
 
+/** Finished speech is asked by the server itself instead of being sent by the client. */
+export type VoiceChatPurpose = "race-engineer";
+
 export type VoiceChatClientMessage =
-  | { type: "start"; mode: VoiceChatMode; keyTerms: string[] }
+  | { type: "start"; mode: VoiceChatMode; keyTerms: string[]; purpose?: VoiceChatPurpose }
   | { type: "end" };
 
 export type VoiceChatErrorCode = "model-missing" | "busy" | "engine-failed";
@@ -16,6 +19,8 @@ export type VoiceChatServerMessage =
   | { type: "speech-start"; utterance: number }
   | { type: "partial"; utterance: number; text: string }
   | { type: "final"; utterance: number; text: string }
+  /** The desktop talk key changed; the client sends audio as if its talk button had. */
+  | { type: "talk"; held: boolean }
   | { type: "error"; code: VoiceChatErrorCode };
 
 export type VoiceChatModelId = "parakeet-110m" | "parakeet-0.6b-v3";

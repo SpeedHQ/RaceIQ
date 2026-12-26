@@ -5,6 +5,7 @@ import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { getOverlayHideHotkey } from "../../server/layout-store";
 import { overlaysHostRoutes } from "../../server/host-routes";
+import { setTalkKeyWanted } from "../../server/host-channel";
 
 function putHotkey(body: unknown) {
   return overlaysHostRoutes.request("http://localhost/api/overlays/host/hide-hotkey", {
@@ -61,6 +62,18 @@ describe("overlay hide hotkey route", () => {
   test("non-string body is rejected", async () => {
     expect((await putHotkey({ hotkey: 5 })).status).toBe(400);
     expect((await putHotkey({})).status).toBe(400);
+  });
+});
+
+describe("talk key status", () => {
+  afterEach(() => setTalkKeyWanted(null));
+
+  test("the host route reports the wanted key and that no desktop host is attached", async () => {
+    const status = async () => (await overlaysHostRoutes.request("http://localhost/api/overlays/host")).json();
+    expect(await status()).toMatchObject({ talkKey: null, talkKeyRegistered: null });
+    setTalkKeyWanted("F13");
+    expect(await status()).toMatchObject({ talkKey: "F13", talkKeyRegistered: null });
+    expect(broadcasts.at(-1)).toMatchObject({ type: "overlay-host-status", status: { talkKey: "F13" } });
   });
 });
 
