@@ -119,6 +119,7 @@
     "./racing/tracks/path": "./racing/tracks/path.ts",
     "./racing/tracks/projection": "./racing/tracks/projection.ts",
     "./racing/tracks/segment-label": "./racing/tracks/segment-label.ts",
+    "./racing/tracks/segment-shift": "./racing/tracks/segment-shift.ts",
     "./racing/tracks/keys": "./racing/tracks/keys.ts",
     "./racing/tracks/detect-hints": "./racing/tracks/detect-hints.ts",
     "./racing/tracks/curation/generate": "./racing/tracks/curation/generate.ts",

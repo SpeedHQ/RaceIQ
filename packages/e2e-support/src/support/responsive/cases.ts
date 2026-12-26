@@ -151,6 +151,13 @@ export const RESPONSIVE_INTERACTION_CASES: readonly ResponsiveInteractionCase[] 
     mobileOnly: false,
     viewports: DESKTOP_ONLY,
   },
+  {
+    name: "fm23-compare-replay-more-laps",
+    path: "/fm23/compare",
+    kind: "compare-replay-field",
+    mobileOnly: false,
+    viewports: DESKTOP_ONLY,
+  },
 ] as const;
 
 

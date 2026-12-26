@@ -420,6 +420,9 @@ test("Spectate categories filter channels and browser remembers the selected tim
   await expect(range).toHaveValue("5");
   await expect(panel.locator("[data-channel-id]").first()).toHaveAttribute("data-axis-end", "5");
   await expect(page.locator("[data-battery-mode-a]")).toHaveCount(0);
+  await tabs.getByRole("tab", { name: "Fuel", exact: true }).click();
+  await expect(panel.locator('[data-channel-id="fuel.fuel"]')).toBeVisible();
+  await expect(panel.locator('[data-channel-id="fuel.ers-deploy-mode"]')).toHaveCount(0);
 });
 
 test("F1 scenery stays off unless selected, then starts before lap telemetry in Replay and Spectate", async ({ context, request, baseURL }) => {
