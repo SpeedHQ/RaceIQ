@@ -1,4 +1,4 @@
-import { WORK } from "./lib.mjs";
+import { matte, WORK } from "./lib.mjs";
 // node take.mjs preview|full : real page + real backend/recogniser on a stepped clock
 import { chromium } from "@playwright/test"; import { camPatch, prep, scenery, sceneryLoaded, seek } from "./lib.mjs"; import { spawn, execFileSync } from "node:child_process"; import { once } from "node:events"; import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 const full = process.argv[2] === "full", only = process.argv[3], EV = +(process.env.EVERY ?? 8), API = "http://127.0.0.1:3917"; const src = readFileSync(`${import.meta.dirname}/replay3d.mjs`, "utf8"); const clockSrc = src.match(/function clock\(\) \{[\s\S]*?setItem\(k, v\); \}/)[0]; const wclock = eval(src.match(/const wclock = (`[\s\S]*?`);/)[1]);
@@ -25,7 +25,7 @@ await x.addInitScript(() => {
 });
 await x.route(/SpectateSceneRuntime\.ts/, async r => { const q = await r.fetch(); await r.fulfill({ response: q, body: camPatch(await q.text()) }); });
 const HIGH = [0, 1].map(t => ({ t, p: [12, 44, -26], a: [0, 0, 5], fov: 48 }));
-await x.route(/lap-replay-scene\.worker\.ts/, async r => { const q = await r.fetch(); await r.fulfill({ response: q, body: wclock + await q.text() }); });
+await matte(x); await x.route(/lap-replay-scene\.worker\.ts/, async r => { const q = await r.fetch(); await r.fulfill({ response: q, body: wclock + await q.text() }); });
 await x.route(u => u.pathname.startsWith("/api/settings"), async r => { const q = r.request(); if (q.method() === "GET") return r.continue(); if (!r.request().url().endsWith("/settings")) return r.fulfill({ json: q.postDataJSON() ?? {} }); const cur = await (await fetch(API + "/api/settings")).json(); globalThis.setg = { ...cur, ...(globalThis.setg ?? {}), ...q.postDataJSON() }; await r.fulfill({ json: globalThis.setg }); });
 const p = await x.newPage(); p.setDefaultTimeout(60000); p.on("pageerror", e => console.log("pageerror", e.message.slice(0, 150)));
 await p.goto("http://127.0.0.1:5917" + URL, { waitUntil: "commit", timeout: 90000 }); await p.locator("input[aria-label='Replay position']").waitFor({ timeout: 90000 }); await p.locator(".aui-composer-input").waitFor({ timeout: 90000 }); await p.waitForTimeout(8000); await prep(p); await sceneryLoaded(p, URL);
