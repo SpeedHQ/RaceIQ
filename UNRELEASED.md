@@ -60,6 +60,9 @@
 
 ### Internal
 
+- Browser tests run two features at a time per CI runner, so a full run needs about half as many browser jobs.
+- Responsive screenshot previews use two CI jobs instead of four.
+- Fixed an Analyse browser test that failed when it ran within a minute of the failed-report test.
 - Fixed two tests that failed on busy CI runners: one built every opponent index twice, the other compared radio callouts that depend on the exact moment.
 - Upgrade tests now wait for a busy database, as the app does, instead of failing at once.
 - Upgrade tests that run into their time limit now say what they were waiting for.

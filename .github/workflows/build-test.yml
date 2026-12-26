@@ -328,6 +328,8 @@ jobs:
           bun-version: 1.5.0
 
       - uses: actions/setup-node@v7
+        # Only integration tests start Node themselves.
+        if: matrix.suite == 'integration'
         with:
           node-version: 22
 
