@@ -94,7 +94,7 @@ const lapWalls = `;globalThis.__lapRuns = (rt, lift, gap) => {
   return [out, []];
 };
 globalThis.__dumpLap = () => { const rt = self.__rt, at = new Map(), path = rt.lineRuns[0].flat(); path.forEach((q, i) => at.set(q.baseX + "," + q.baseZ, i));
-  return { runs: rt.channelLineRuns[0].map(run => { let f = 0; return { side: run[0].side, color: "#" + run[0].color.getHexString(), pts: run.map(q => { f = Math.max(f, (at.get(q.baseX + "," + q.baseZ) ?? f * path.length) / path.length); return [q.baseX, q.baseY, q.baseZ, q.nx, q.nz, q.lift, f].map(v => +v.toFixed(4)); }) }; }) }; };\n`;
+  const car = rt.groups[0].position; return { car: [car.x, car.y, car.z], path: path.map(q => [q.baseX, q.baseY, q.baseZ].map(v => +v.toFixed(2))), runs: rt.channelLineRuns[0].map(run => { let f = 0; return { side: run[0].side, color: "#" + run[0].color.getHexString(), pts: run.map(q => { f = Math.max(f, (at.get(q.baseX + "," + q.baseZ) ?? f * path.length) / path.length); return [q.baseX, q.baseY, q.baseZ, q.nx, q.nz, q.lift, f].map(v => +v.toFixed(4)); }) }; }) }; };\n`;
 export const camPatch = text => {
   const restore = /const nativeEvo = this\.evoScene\?\.roadVisible === true;/, lift = /(INPUT_LIFT_PER_CAMERA_METRE \* )this\.sphericalScratch\.radius/, before = /this\.camera\.updateMatrixWorld\(\);(\s*)if \(this\.dirty\)/;
   if (!restore.test(text) || !before.test(text) || !lift.test(text)) throw new Error("scene code changed: camera patch no longer fits");

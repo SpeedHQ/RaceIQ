@@ -4,7 +4,7 @@ const L = (s, l, g = "acc") => `/${g}/sessions/${s}/replay/${l}?viz=3d`, CMP = "
 // n, url, t0, secs, tscale(from,to), phi, theta, out, dPhi, dTheta, opts
 export const S = [
   // Laps from other circuits, saved for the ending: run these before fh and fhl.
-  ["lap515", L(9, 32, "iracing"), 20, 1, [1, 1], 70, 20, 3, 0, 0, { wall: 1, dump: 1 }], ["lap192", L(8, 26, "iracing"), 20, 1, [1, 1], 70, 20, 3, 0, 0, { wall: 1, dump: 1 }], ["lap16", L(5, 16, "ac-evo"), 20, 1, [1, 1], 70, 20, 3, 0, 0, { wall: 1, dump: 1 }],
+  ["lap515", L(9, 32, "iracing"), 20, 1, [1, 1], 70, 20, 3, 0, 0, { wall: 1, dump: 1 }], ["lapf1", L(2, 2, "f125"), 60, 1, [1, 1], 70, 20, 3, 0, 0, { wall: 1, dump: 1 }], ["lap192", L(8, 26, "iracing"), 20, 1, [1, 1], 70, 20, 3, 0, 0, { wall: 1, dump: 1 }], ["lap16", L(5, 16, "ac-evo"), 20, 1, [1, 1], 70, 20, 3, 0, 0, { wall: 1, dump: 1 }],
   // The ending: one pull-out from the F1 car until its lap stands alone, then laps from other circuits draw themselves in its place.
  // Setup changes on the replay's own car, which stands still while the track is hidden; times are seconds of the 18.36 s scene. "setupl" is the Redline length.
 ...[["setup", 18.6], ["setupl", 17.5]].map(([n, d]) => { const at = keys => keys.map(([t, ...v]) => [t / 18.6, ...v]), ln = Math.log; return [n, L(5, 16, "ac-evo"), 13.9, d, [1, 1], 70, 20, 3, 0, 0, { dsf: 4, nb: 1, ramp: at([[0, 0], [9.3, 0], [10.3, 1], [13.9, 1], [14.7, 0], [17, 0], [17.7, 1], [18.6, 1]]), ls: { "spectate-tire-trail-mode": "off", "spectate-racing-line-mode": "off" },
