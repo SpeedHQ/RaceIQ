@@ -256,13 +256,13 @@ test("solo analysis and chat actions highlight the focused segment and play entr
   }
 });
 
-test("Space on the focused chat reference focuses the corner instead of toggling playback", async ({ page, request }) => {
+test("Space on the focused chat reference moves the playhead to the corner entry instead of toggling playback", async ({ page, request }) => {
   test.setTimeout(180_000);
   const original = await configureMockAi(request);
   const lap = await getSeededLapMeta(request, "fm-2023");
   const segments = await cornerSegments(request, lap.trackId);
-  const first = segments.find((segment) => segment.number === 1) ?? segments[0]!;
-  const fixture = analysisFixture(first);
+  const corner = segments.find((segment) => segment.number === 3) ?? segments[segments.length - 1]!;
+  const fixture = analysisFixture(corner);
   try {
     await mockAnalysis(page, lap.id, fixture, segments);
     await page.goto(`/fm23/sessions/${lap.sessionId}/replay/${lap.id}`);
@@ -278,6 +278,7 @@ test("Space on the focused chat reference focuses the corner instead of toggling
     await expect.poll(async () => clock.getAttribute("data-playing")).not.toBe(emptyPlaying);
     await page.keyboard.press("Space");
     await expect.poll(async () => clock.getAttribute("data-playing")).toBe(emptyPlaying);
+    const distanceBefore = Number(await clock.getAttribute("data-a-distance"));
 
     const chatAction = page.locator("#replay-ai-panel [data-corner-action='a-verdict']").first();
     await expect(chatAction).toBeVisible({ timeout: 30_000 });
@@ -288,8 +289,17 @@ test("Space on the focused chat reference focuses the corner instead of toggling
     // Native activation wins: the reference keeps focus and focuses the corner
     // instead of the replay shortcut toggling playback.
     await expect(focusMap(page)).toBeVisible();
-    await expect.poll(async () => Number(await page.locator('[data-corner-focus-side="a"]').first().getAttribute("data-corner-focus-start"))).toBeCloseTo(first.startFrac, 6);
-    await expect(page.locator("[data-corner-focus-label]")).toHaveAttribute("data-corner-focus-label", /T1/);
+    const overview = page.locator("[data-spectate-overview]");
+    const entry = Number(await overview.getAttribute("data-corner-focus-distance-start"));
+    const exit = Number(await overview.getAttribute("data-corner-focus-distance-end"));
+    expect(exit).toBeGreaterThan(entry);
+    expect(distanceBefore).toBeLessThan(entry - 1);
+    await expect.poll(async () => {
+      const distance = Number(await clock.getAttribute("data-a-distance"));
+      return distance >= entry - 1 && distance <= exit + 1;
+    }).toBe(true);
+    await expect.poll(async () => Number(await page.locator('[data-corner-focus-side="a"]').first().getAttribute("data-corner-focus-start"))).toBeCloseTo(corner.startFrac, 6);
+    await expect(page.locator("[data-corner-focus-label]")).toHaveAttribute("data-corner-focus-label", new RegExp(`T${corner.number}`));
     await expect.poll(async () => page.evaluate(() => document.activeElement?.getAttribute("data-corner-action"))).toBe("a-verdict");
     await page.keyboard.press("Escape");
     await expect(focusMap(page)).toHaveCount(0);
@@ -315,41 +325,6 @@ test("stale analysis from another lap exposes no action and cannot seek", async 
     await expect(dialog.locator("[data-corner-card]")).toHaveCount(0);
     await expect(page.locator("[data-corner-focus-active='true']")).toHaveCount(0);
     await dialog.getByRole("button", { name: "Close" }).click();
-  } finally {
-    await request.put("/api/settings", { data: original });
-  }
-});
-
-test("clicking a corner action moves the replay playhead to the corner entry", async ({ page, request }) => {
-  test.setTimeout(180_000);
-  const original = await configureMockAi(request);
-  const lap = await getSeededLapMeta(request, "fm-2023");
-  const segments = await cornerSegments(request, lap.trackId);
-  const corner = segments.find((segment) => segment.number === 3) ?? segments[segments.length - 1]!;
-  const fixture = analysisFixture(corner);
-
-  try {
-    await mockAnalysis(page, lap.id, fixture, segments);
-    await page.goto(`/fm23/sessions/${lap.sessionId}/replay/${lap.id}`);
-    const clock = page.locator("[data-spectate-playback]");
-    await expect.poll(async () => Number(await clock.getAttribute("data-duration"))).toBeGreaterThan(0);
-    await expect(clock).toHaveAttribute("data-playing", "false");
-    const distanceBefore = Number(await clock.getAttribute("data-a-distance"));
-
-    await openAnalysis(page);
-    const dialog = page.getByRole("dialog");
-    await dialog.locator('[data-corner-action="a-verdict"]').click();
-    await expect(focusMap(page)).toBeVisible();
-
-    const overview = page.locator("[data-spectate-overview]");
-    const entry = Number(await overview.getAttribute("data-corner-focus-distance-start"));
-    const exit = Number(await overview.getAttribute("data-corner-focus-distance-end"));
-    expect(exit).toBeGreaterThan(entry);
-    expect(distanceBefore).toBeLessThan(entry - 1);
-    await expect.poll(async () => {
-      const distance = Number(await clock.getAttribute("data-a-distance"));
-      return distance >= entry - 1 && distance <= exit + 1;
-    }).toBe(true);
   } finally {
     await request.put("/api/settings", { data: original });
   }

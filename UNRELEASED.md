@@ -67,6 +67,8 @@
 
 ### Internal
 
+- An architecture decision record now holds the rules for test tiers, test selection and CI jobs, and the test shard check rejects new hand-written browser test input lists.
+- Four lap replay browser tests were merged into tests that already open the same page, with the same checks.
 - The database upgrade check compares a pull request with the commit it started from, so a new migration on `main` no longer fails other pull requests.
 - Affected test runs on a developer machine now run whole packages and reuse earlier results from the Turbo cache; the separate file-by-file selection and its two check commands are gone.
 - CI now saves the shared Bun package cache for both Intel and ARM runners, so jobs on the Intel runner no longer download every package again.
