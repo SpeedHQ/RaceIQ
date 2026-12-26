@@ -61,6 +61,8 @@
 
 ### Internal
 
+- The pull request screenshot comment job no longer fails on Mars runners when it updates the "ui change" label.
+- Pull requests that only need the Storybook or only the responsive screenshots compared no longer fail when the previews are combined.
 - Downloading test recordings is tried again for up to 100 seconds when the connection to GitHub fails.
 - The test speed plan records the CI results of 26 December and what still makes runs fail.
 - Upgrade tests now report the error that failed them instead of a lost connection during their cleanup.
