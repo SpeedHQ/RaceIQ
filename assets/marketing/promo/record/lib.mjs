@@ -82,14 +82,15 @@ const lapWalls = `;globalThis.__lapRuns = (rt, lift, gap) => {
   if (edges < 1) for (const pool of [rt.edgePool, rt.centerLinePool]) { pool.material.opacity *= edges; pool.group.visible &&= edges > 0.01; }
   if (edges < 1) rt.gatePool.group.visible = false;
   const L = self.__cam?.laps, laps = self.__laps; if (!L || !laps) return null;
-  const n = L.at.findLastIndex(t => self.__cam.u >= t); if (n < 0) return null;
+  const n = L.at.findLastIndex(t => self.__cam.u >= t); self.__hide = n >= 0; if (n < 0) return null;
+  const keep = new Set([...rt.inputWalls.map(w => w.mesh), ...rt.linePools.map(q => q.group), rt.overlayWindow]);
+  for (const o of [...rt.scene.children, ...rt.overlayWindow.children]) if (!o.__gated && !keep.has(o)) { let v = o.visible; o.__gated = true; Object.defineProperty(o, "visible", { configurable: true, get: () => !self.__hide && v, set: q => { v = q; } }); }
   const box = pts => { const b = [1 / 0, -1 / 0, 1 / 0, -1 / 0]; for (const q of pts) { b[0] = Math.min(b[0], q[0]); b[1] = Math.max(b[1], q[0]); b[2] = Math.min(b[2], q[1]); b[3] = Math.max(b[3], q[1]); } return b; };
   const S = rt.__walls ??= (() => { const own = rt.channelLineRuns[0].flat(), b = box(own.map(q => [q.baseX, q.baseZ])), ground = own.reduce((a, q) => a + q.baseY, 0) / own.length;
     return laps.map(lap => { const e = box(lap.runs.flatMap(r => r.pts.map(q => [q[0], q[2]]))), all = lap.runs.flatMap(r => r.pts), low = all.reduce((a, q) => a + q[1], 0) / all.length, k = Math.hypot(b[1] - b[0], b[3] - b[2]) / Math.hypot(e[1] - e[0], e[3] - e[2]);
       return lap.runs.map(r => r.pts.map(q => ({ bx: (b[0] + b[1]) / 2 + (q[0] - (e[0] + e[1]) / 2) * k, by: ground + (q[1] - low) * k, bz: (b[2] + b[3]) / 2 + (q[2] - (e[2] + e[3]) / 2) * k, nx: q[3], nz: q[4], lift: q[5], f: q[6], side: r.side, color: r.color, x: 0, y: 0, z: 0, baseX: 0, baseY: 0, baseZ: 0 }))); }); })();
-  const drawn = Math.min(1, (self.__cam.u - L.at[n]) / L.draw), out = [];
+  const drawn = Math.min(1, 0.08 + 0.92 * (self.__cam.u - L.at[n]) / L.draw), out = [];
   for (const run of S[n]) { const part = []; for (const q of run) { if (q.f > drawn) break; q.x = q.baseX = q.bx + q.nx * q.side * gap; q.z = q.baseZ = q.bz + q.nz * q.side * gap; q.baseY = q.by; q.y = q.by + q.lift * lift; part.push(q); } if (part.length > 1) out.push(part); }
-  for (const g of [...rt.groups, ...rt.markers]) g.visible = false;
   return [out, []];
 };
 globalThis.__dumpLap = () => { const rt = self.__rt, at = new Map(), path = rt.lineRuns[0].flat(); path.forEach((q, i) => at.set(q.baseX + "," + q.baseZ, i));
