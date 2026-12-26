@@ -89,3 +89,5 @@ export const matte = ctx => ctx.route(/CarBody\.tsx/, async r => {
   console.log("matte car");
   await r.fulfill({ response: q, body: text.replace(metal, "MeshLambertMaterial$1").replace(tint, (m, c) => `replacement?.color.copy(${c}).multiplyScalar(solid === "solid" ? 0.3 : 1);`) });
 });
+// The tire mesh repeats every 22.5 degrees, so real wheel speed strobes and looks frozen: hold it under about 8 degrees a frame.
+export const slowWheels = t => t.replace("rotationSpeed * elapsed * playbackSpeed", "4.2 * Math.tanh(rotationSpeed * playbackSpeed * (self.__spin ?? .085) / 4.2) * elapsed");
