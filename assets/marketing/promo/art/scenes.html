@@ -422,7 +422,7 @@ function buildSetting(tl,t0,id,D,name,values,roll,version,done){
   svg.firstChild.setAttribute("fill-opacity",0);
 }
 function buildChange(tl,t0){const {p}=ART,B=.51;buildSetting(tl,t0,"art-change",3.06,"Front Anti-Roll Bar",["11","10","9"],t=>p(t,B-.2,B+.02,"power3.inOut")+p(t,B*2-.2,B*2+.02,"power3.inOut"),"v1.1",1.15)}
-function buildWing(tl,t0){const {p}=ART,B=.51;buildSetting(tl,t0,"art-wing",1.53,"Rear Wing",["2","1"],t=>p(t,B-.2,B+.02,"power3.inOut"),"v1.2",.62)}
+function buildWing(tl,t0){const {p}=ART,B=.51;buildSetting(tl,t0,"art-wing",1.53,"Rear Wing",["2","3"],t=>p(t,B-.2,B+.02,"power3.inOut"),"v1.2",.62)}
 function buildLaps(tl,t0){
   const {el,set,p,mix,hit,noise}=ART,D=3.06,B=.51,LAPS=14,n=420,m=n-1,svg=document.querySelector("#art-laps svg");
   const xs=ART_DATA.track.map(q=>q[0]),ys=ART_DATA.track.map(q=>q[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),k=Math.min(1000/(x1-x0),660/(y1-y0)),cy=432;
