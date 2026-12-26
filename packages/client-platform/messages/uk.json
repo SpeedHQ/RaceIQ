@@ -3419,6 +3419,8 @@
   "settings_radio_proximity_beep_max_frequency": "Максимальна частота звукового сигналу",
   "settings_radio_race_engineer": "Гоночний інженер",
   "settings_radio_race_engineer_desc": "Повідомляти про темп суперників після завершення кіл.",
+  "settings_radio_question_audio": "Голосові відповіді",
+  "settings_radio_question_audio_desc": "Озвучувати відповіді на запитання незалежно від автоматичних повідомлень.",
   "settings_radio_static": "Радіоперешкоди",
   "settings_radio_static_desc": "Відтворювати короткий тріск перешкод до і після кожного виклику інженера.",
   "settings_radio_volume": "Гучність радіо",

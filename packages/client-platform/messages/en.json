@@ -3467,6 +3467,8 @@
   "settings_radio_spotter_desc": "Warn when a car is alongside.",
   "settings_radio_race_engineer": "Race Engineer",
   "settings_radio_race_engineer_desc": "Announce opponent pace after completed laps.",
+  "settings_radio_question_audio": "Spoken answers",
+  "settings_radio_question_audio_desc": "Speak answers to your questions, independently of automatic callouts.",
   "settings_radio_static": "Radio static",
   "settings_radio_static_desc": "Play a short burst of static before and after each engineer call.",
   "settings_radio_volume": "Radio volume",

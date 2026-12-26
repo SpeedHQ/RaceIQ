@@ -3419,6 +3419,8 @@
   "settings_radio_proximity_beep_max_frequency": "Maximale piepfrequentie",
   "settings_radio_race_engineer": "Race-ingenieur",
   "settings_radio_race_engineer_desc": "Het tempo van tegenstanders melden na voltooide ronden.",
+  "settings_radio_question_audio": "Gesproken antwoorden",
+  "settings_radio_question_audio_desc": "Lees antwoorden op je vragen voor, onafhankelijk van automatische meldingen.",
   "settings_radio_static": "Radioruis",
   "settings_radio_static_desc": "Speelt een korte ruisstoot af voor en na elke oproep van de engineer.",
   "settings_radio_volume": "Radiovolume",

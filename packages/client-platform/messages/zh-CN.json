@@ -3419,6 +3419,8 @@
   "settings_radio_proximity_beep_max_frequency": "最大蜂鸣频率",
   "settings_radio_race_engineer": "比赛工程师",
   "settings_radio_race_engineer_desc": "完成单圈后播报对手的圈速表现。",
+  "settings_radio_question_audio": "语音回答",
+  "settings_radio_question_audio_desc": "独立于自动播报，读出问题的回答。",
   "settings_radio_static": "无线电杂音",
   "settings_radio_static_desc": "在每次工程师呼叫前后播放一小段杂音。",
   "settings_radio_volume": "无线电音量",

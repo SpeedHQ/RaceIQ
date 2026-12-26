@@ -54,6 +54,8 @@ export interface DisplaySettings {
   cacheMaxMB: number;
   radioSpotterEnabled: boolean;
   radioRaceEngineerEnabled: boolean;
+  /** Speak solicited Race Engineer answers independently of automatic callouts. */
+  radioQuestionAudioEnabled: boolean;
   radioStaticEnabled: boolean;
   radioVolume: number;
   radioProximityBeepVolume: number;

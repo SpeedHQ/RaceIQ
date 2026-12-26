@@ -3419,6 +3419,8 @@
   "settings_radio_proximity_beep_max_frequency": "Maksymalna częstotliwość sygnału",
   "settings_radio_race_engineer": "Inżynier wyścigowy",
   "settings_radio_race_engineer_desc": "Informuj o tempie rywali po ukończonych okrążeniach.",
+  "settings_radio_question_audio": "Odpowiedzi głosowe",
+  "settings_radio_question_audio_desc": "Odczytuj odpowiedzi na pytania niezależnie od automatycznych komunikatów.",
   "settings_radio_static": "Szum radiowy",
   "settings_radio_static_desc": "Odtwarza krótki trzask zakłóceń przed każdym wywołaniem inżyniera i po nim.",
   "settings_radio_volume": "Głośność radia",

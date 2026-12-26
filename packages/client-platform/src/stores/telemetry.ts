@@ -41,6 +41,7 @@ export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   cacheMaxMB: 256,
   radioSpotterEnabled: false,
   radioRaceEngineerEnabled: false,
+  radioQuestionAudioEnabled: true,
   radioStaticEnabled: true,
   radioVolume: 0.8,
   radioStationaryCalloutsEnabled: true,

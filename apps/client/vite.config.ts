@@ -1,4 +1,5 @@
 import { gameImagesPlugin } from "./game-images.ts";
+import { shouldForwardLocalAiProof } from "./dev-proxy-proof.ts";
 import { paraglideAlias } from "./paraglide-alias.ts";
 import { developmentDashboardHosts, startDashboardListeners } from "@raceiq/tooling/dev/dashboard-listeners";
 import { DEV_PARAGLIDE_DIR, PRODUCTION_PARAGLIDE_DIR } from "@raceiq/tooling/dev/paraglide-paths";
@@ -26,26 +27,18 @@ const forwardDashboardOrigin: NonNullable<ProxyOptions["configure"]> = (proxy) =
     outgoing.setHeader("x-forwarded-host", incoming.headers.host ?? "");
     outgoing.setHeader("x-forwarded-proto", "http");
   };
-  const forwardHttp = (outgoing: ClientRequest, incoming: IncomingMessage) => {
+  const forwardWithProof = (transport: "http" | "websocket", outgoing: ClientRequest, incoming: IncomingMessage) => {
     forward(outgoing, incoming);
     outgoing.removeHeader(proofHeader);
-    const { remoteAddress, remotePort } = incoming.socket;
-    const throughPortless = portlessUrl?.protocol === "http:" && portlessUrl.hostname.endsWith(".localhost")
-      && incoming.headers.host === portlessUrl.host;
-    const directVite = incoming.headers.host === `127.0.0.1:${incoming.socket.localPort}`;
-    const scene = /^\/api\/replay\/(?:(?:evo|f1|fm)-scene|game-installs)\//.test(incoming.url ?? "");
-    const trustedRoute = scene ? throughPortless || directVite
-      : process.platform === "darwin" && throughPortless && incoming.url?.startsWith("/api/");
-    if (localAiProxyToken && trustedRoute && remoteAddress === "127.0.0.1"
-      && remotePort !== undefined && !relayedDashboardPorts.has(remotePort)) {
-      outgoing.setHeader(proofHeader, localAiProxyToken);
-    }
+    const { remoteAddress, remotePort, localPort } = incoming.socket;
+    if (localAiProxyToken && shouldForwardLocalAiProof({
+      transport, platform: process.platform, path: incoming.url ?? "", host: incoming.headers.host,
+      origin: incoming.headers.origin, remoteAddress, remotePort, localPort,
+      portlessUrl, relayedDashboardPorts,
+    })) outgoing.setHeader(proofHeader, localAiProxyToken);
   };
-  proxy.on("proxyReq", forwardHttp);
-  proxy.on("proxyReqWs", (outgoing, incoming) => {
-    forward(outgoing, incoming);
-    outgoing.removeHeader(proofHeader);
-  });
+  proxy.on("proxyReq", (outgoing, incoming) => forwardWithProof("http", outgoing, incoming));
+  proxy.on("proxyReqWs", (outgoing, incoming) => forwardWithProof("websocket", outgoing, incoming));
 };
 
 const paraglideBuildScript = path.resolve(import.meta.dirname, "../../packages/tooling/dev/paraglide-build.ts");

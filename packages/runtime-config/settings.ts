@@ -85,6 +85,7 @@ const AppSettingsSchema = z.object({
   cacheMaxMB: z.number().int().min(16).max(2048).default(256),
   radioSpotterEnabled: z.boolean().default(false),
   radioRaceEngineerEnabled: z.boolean().default(false),
+  radioQuestionAudioEnabled: z.boolean().default(true),
   radioStaticEnabled: z.boolean().default(true),
   radioVolume: z.number().min(0).max(1).default(0.8),
   radioProximityBeepVolume: z.number().min(0).max(1).default(0.5),

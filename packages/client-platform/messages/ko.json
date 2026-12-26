@@ -3419,6 +3419,8 @@
   "settings_radio_proximity_beep_max_frequency": "최대 비프 주파수",
   "settings_radio_race_engineer": "레이스 엔지니어",
   "settings_radio_race_engineer_desc": "랩을 완료한 후 상대의 랩 페이스를 알립니다.",
+  "settings_radio_question_audio": "음성 답변",
+  "settings_radio_question_audio_desc": "자동 안내와 별개로 질문에 대한 답변을 음성으로 읽습니다.",
   "settings_radio_static": "무전 잡음",
   "settings_radio_static_desc": "엔지니어 호출 전후에 짧은 잡음을 재생합니다.",
   "settings_radio_volume": "무전 음량",

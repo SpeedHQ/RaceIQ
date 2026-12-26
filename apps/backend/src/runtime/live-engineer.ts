@@ -107,7 +107,9 @@ export const hasRadioListener = (): boolean => radioHasListener;
 
 /** Drops speech of an earlier voice, language or engine, and has the first line's speech ready before it is needed. */
 function refreshSpeechEngine(): void {
-  if (radioHasListener && featureFlags().liveSpotterEngineer && isRadioEnabledForAnyGame(loadSettings())) liveEngineerTtsEngine.warm();
+  const settings = loadSettings();
+  const questionAudio = settings.radioQuestionAudioEnabled && settings.radioVolume > 0 && Boolean(settings.raceEngineerProvider || settings.chatProvider);
+  if (radioHasListener && featureFlags().liveSpotterEngineer && (isRadioEnabledForAnyGame(settings) || questionAudio)) liveEngineerTtsEngine.warm();
   else liveEngineerTtsEngine.status();
 }
 

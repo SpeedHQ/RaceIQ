@@ -3419,6 +3419,8 @@
   "settings_radio_proximity_beep_max_frequency": "अधिकतम बीप आवृत्ति",
   "settings_radio_race_engineer": "रेस इंजीनियर",
   "settings_radio_race_engineer_desc": "लैप पूरा होने के बाद प्रतिद्वंद्वियों की रफ़्तार की जानकारी दें।",
+  "settings_radio_question_audio": "बोले गए उत्तर",
+  "settings_radio_question_audio_desc": "स्वचालित घोषणाओं से स्वतंत्र रूप से आपके प्रश्नों के उत्तर बोलें।",
   "settings_radio_static": "रेडियो स्टैटिक",
   "settings_radio_static_desc": "हर इंजीनियर कॉल से पहले और बाद में स्टैटिक की एक छोटी आवाज़ चलाएँ।",
   "settings_radio_volume": "रेडियो की आवाज़",
