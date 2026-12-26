@@ -1,8 +1,10 @@
 import { driverInputs } from "../../ai/driver-inputs";
-import { carriedLapFrames, lapClockSeconds } from "@raceiq/analysis-core/racing/laps/lap-clock";
+import { carriedLapFrames, type CarriedLapFrames } from "@raceiq/analysis-core/racing/laps/lap-clock";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import { projectRacingLinePacket } from "@raceiq/analysis-core/racing/analysis/laps/insights/driving-advanced";
+import type { LapRange } from "@raceiq/backend-core/db/lap-range";
+import { getLapSliceSource, readLapRange } from "@raceiq/backend-core/db/lap-range-queries";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { compareLapToCachedRacingLine, getPersonalRacingLine } from "@raceiq/backend-core/racing-line/service";
 import { compareLapToLine } from "@raceiq/backend-core/racing-line/compare";
@@ -11,6 +13,7 @@ import { RACING_LINE_SEMANTIC_ID, type RacingLineReference } from "@raceiq/analy
 import type { LapCornerComparison } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import { compileTelemetryResolver } from "@raceiq/telemetry-core/telemetry/resolver/compile";
 import type { TelemetryFrameView } from "@raceiq/shared/telemetry/resolver/contracts";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
 import { resolveScopedLap } from "./lap-scope";
 
@@ -29,12 +32,16 @@ async function load(context: object | undefined, id: number | undefined) {
 }
 
 export function lapChannelReader(lap: Lap, selected: readonly TelemetryVariableId[]) {
-  const resolver = compileTelemetryResolver({ simulator: lap.gameId!, requested: ["timing.lap-fraction" as const, ...selected].map(semanticId => ({ semanticId })) });
+  const reader = packetChannelReader(lap.gameId!, carriedLapFrames(lap.telemetry), selected);
+  return { slots: reader.slots, read: (index: number) => reader.read(lap.telemetry[index], index) };
+}
+
+/** `index` is the packet's number in the whole lap, also when only a part of the lap is loaded. */
+function packetChannelReader(gameId: NonNullable<Lap["gameId"]>, carried: CarriedLapFrames | null, selected: readonly TelemetryVariableId[]) {
+  const resolver = compileTelemetryResolver({ simulator: gameId, requested: ["timing.lap-fraction" as const, ...selected].map(semanticId => ({ semanticId })) });
   const progress = resolver.slot("timing.lap-fraction");
   let frame: TelemetryFrameView | undefined;
-  const carried = carriedLapFrames(lap.telemetry);
-  return { slots: selected.map(id => resolver.slot(id)), read(index: number) {
-    const sample = lap.telemetry[index];
+  return { slots: selected.map(id => resolver.slot(id)), read(sample: TelemetryPacket, index: number) {
     const milliseconds = carried && index < carried.count && sample.extendedRaceIQ?.frameTimeMs === undefined ? (sample.CurrentLap - carried.lineClock) * 1000 : sample.TimestampMS;
     frame = resolver.createFrameView(sample, { timestamp: { domain: "session", milliseconds }, updateSequence: BigInt(index) }, frame);
     const value = frame.readNumber(progress);
@@ -92,27 +99,84 @@ export const reportWindowsTool = createTool({
 const metreRange = z.object({ start: z.number().nonnegative(), end: z.number().nonnegative() });
 const windowInput = z.object({ lapId, referenceLapId: lapId, range: range.optional(), metres: metreRange.optional(), packet: packet.optional(), channels: z.array(z.enum(channels)).max(channels.length).default([]), fromPacket: packet.default(0) });
 
-function readWindow(lap: Lap, input: z.infer<typeof windowInput>) {
-  const read = lapChannelReader(lap, input.channels);
-  const origin = lap.telemetry[0].DistanceTraveled;
+type WindowInput = z.infer<typeof windowInput>;
+
+interface LapView {
+  readonly lap: Omit<Lap, "telemetry">;
+  readonly packetCount: number;
+  readonly firstDistance: number;
+  readonly carried: CarriedLapFrames | null;
+  readonly packets: readonly TelemetryPacket[];
+  readonly runs: readonly { readonly firstPacketIndex: number; readonly packetCount: number }[];
+  /** False when `packets` holds only the packets around the requested range. */
+  readonly complete: boolean;
+}
+
+async function viewWholeLap(context: object | undefined, id: number | undefined): Promise<LapView> {
+  const lap = await load(context, id);
+  const packets = lap.telemetry;
+  return { lap, packetCount: packets.length, firstDistance: packets[0].DistanceTraveled, carried: carriedLapFrames(packets), packets, runs: [{ firstPacketIndex: 0, packetCount: packets.length }], complete: true };
+}
+
+async function viewRange(context: object | undefined, id: number | undefined, input: WindowInput): Promise<LapView> {
+  const lapId = resolveScopedLap(context, id);
+  let wanted: LapRange | undefined = input.range && { axis: "fraction", ...input.range };
+  if (input.metres) {
+    const facts = (await getLapSliceSource(lapId))?.index.facts;
+    if (facts?.axes.distance && facts.firstDistance !== null && facts.lastDistance !== null) {
+      const lapMetres = facts.lastDistance - facts.firstDistance;
+      wanted = { axis: "distance", start: input.metres.start / lapMetres, end: input.metres.end / lapMetres };
+    }
+  }
+  if (!wanted) return viewWholeLap(context, id);
+  const found = await readLapRange(lapId, wanted);
+  if (!found?.facts.packetCount || !found.lap.gameId) throw new Error("Recorded lap telemetry unavailable.");
+  const { lap, facts, packets, runs, axisAvailable } = found;
+  return { lap, packetCount: facts.packetCount, firstDistance: facts.firstDistance ?? Number.NaN, carried: facts.carriedFrames, packets, runs, complete: !axisAvailable };
+}
+
+async function openWindow(context: object | undefined, id: number | undefined, input: WindowInput) {
+  const view = await viewRange(context, id, input);
+  const window = readWindow(view, input);
+  // Only the whole lap tells whether positions exist after a cursor that is past the requested range.
+  const undecided = !window.available && !view.complete && input.fromPacket < view.packetCount;
+  return { view, window: undecided ? readWindow(await viewWholeLap(context, id), input) : window };
+}
+
+async function startsAtLine({ lap, packets, runs, carried }: LapView): Promise<boolean> {
+  let first = runs[0]?.firstPacketIndex === 0 ? packets[0] : undefined;
+  first ??= (await readLapRange(lap.id, { axis: "distance", start: 0, end: 0 }))?.packets[0];
+  if (!first) return false;
+  const start = first.CurrentLap - (carried?.lineClock ?? 0);
+  return start >= 0 && start <= 0.1;
+}
+
+function readWindow({ lap, packets, runs, firstDistance: origin, carried, packetCount, complete }: LapView, input: WindowInput) {
+  const read = packetChannelReader(lap.gameId!, carried, input.channels);
+  const from = input.packet ?? input.fromPacket;
   const samples = [];
-  let located = false;
-  for (let i = input.packet ?? input.fromPacket; i < lap.telemetry.length; i++) {
-    const p = lap.telemetry[i];
-    const row = read.read(i);
-    const distance = p.DistanceTraveled - origin;
-    if (input.range) {
-      if (row.fraction === null) continue;
-      located = true;
-      if (!contains(row.fraction, input.range.start, input.range.end)) continue;
-    } else if (input.metres) {
-      if (!Number.isFinite(distance)) continue;
-      located = true;
-      if (distance < input.metres.start || distance > input.metres.end) continue;
-    } else located = true;
-    if (samples.length === 32) return { available: true, lapId: lap.id, channels: input.channels, samples, nextPacket: i };
-    samples.push({ packet: i, fraction: row.fraction, lapM: Number.isFinite(distance) ? distance : null, inputs: driverInputs(p), values: read.slots.map(slot => row.frame.readNumber(slot) ?? null) });
-    if (input.packet !== undefined) break;
+  let located = !complete && from === 0 && packetCount > 0;
+  let offset = 0;
+  for (const run of runs) {
+    const firstOffset = offset - run.firstPacketIndex;
+    offset += run.packetCount;
+    for (let i = Math.max(from, run.firstPacketIndex); i < run.firstPacketIndex + run.packetCount; i++) {
+      const p = packets[firstOffset + i];
+      const row = read.read(p, i);
+      const distance = p.DistanceTraveled - origin;
+      if (input.range) {
+        if (row.fraction === null) continue;
+        located = true;
+        if (!contains(row.fraction, input.range.start, input.range.end)) continue;
+      } else if (input.metres) {
+        if (!Number.isFinite(distance)) continue;
+        located = true;
+        if (distance < input.metres.start || distance > input.metres.end) continue;
+      } else located = true;
+      if (samples.length === 32) return { available: true, lapId: lap.id, channels: input.channels, samples, nextPacket: i };
+      samples.push({ packet: i, fraction: row.fraction, lapM: Number.isFinite(distance) ? distance : null, inputs: driverInputs(p), values: read.slots.map(slot => row.frame.readNumber(slot) ?? null) });
+      if (input.packet !== undefined) break;
+    }
   }
   return { available: located, reason: located ? undefined : input.packet !== undefined ? "Packet outside lap" : "No measured positions in remaining packets", lapId: lap.id, channels: input.channels, samples, nextPacket: null };
 }
@@ -125,13 +189,13 @@ const windowTool = createTool({
     if ([input.packet, input.range, input.metres].filter(s => s !== undefined).length !== 1) throw new Error("Specify exactly one packet, fraction range or metre range.");
     if (input.metres && input.metres.end < input.metres.start) throw new Error("Metre range end precedes start.");
     if (input.referenceLapId !== undefined && (input.packet !== undefined || input.fromPacket)) throw new Error("Paired windows require a shared position range without a packet cursor.");
-    const lap = await load(ctx?.requestContext, input.lapId);
-    const target = readWindow(lap, input);
+    const { view, window: target } = await openWindow(ctx?.requestContext, input.lapId, input);
     if (input.referenceLapId === undefined) return target;
-    const ref = await load(ctx?.requestContext, input.referenceLapId);
+    const { view: refView, window: reference } = await openWindow(ctx?.requestContext, input.referenceLapId, input);
+    const { lap } = view, { lap: ref } = refView;
     if (!lap.trackId || lap.trackId !== ref.trackId || lap.gameId !== ref.gameId) throw new Error("Paired laps must share game and track.");
-    if (input.metres && ![lap, ref].every(l => { const start = lapClockSeconds(l.telemetry)[0]; return start >= 0 && start <= 0.1; })) throw new Error("Recording-relative metres cannot align partial laps. Use measured track fractions.");
-    return { ...target, reference: readWindow(ref, input) };
+    if (input.metres && !(await startsAtLine(view) && await startsAtLine(refView))) throw new Error("Recording-relative metres cannot align partial laps. Use measured track fractions.");
+    return { ...target, reference };
   },
 });
 

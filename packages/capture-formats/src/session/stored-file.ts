@@ -1,5 +1,6 @@
 import { open } from "node:fs/promises";
 import { isGzip } from "./framing";
+import { readSlicedDecodedLength, SLICED_GZIP_HEADER_BYTES } from "./sliced-gzip";
 
 const GZIP_TRAILER_BYTES = 4;
 const UINT32_RANGE = 2 ** 32;
@@ -14,9 +15,12 @@ export async function storedFileHasDecodedLength(path: string, byteLength: numbe
   const file = await open(path, "r");
   try {
     const { size } = await file.stat();
-    const magic = Buffer.alloc(2);
-    await file.read(magic, 0, magic.length, 0);
-    if (!isGzip(magic)) return size === byteLength;
+    const header = Buffer.alloc(SLICED_GZIP_HEADER_BYTES);
+    const { bytesRead } = await file.read(header, 0, header.length, 0);
+    if (!isGzip(header)) return size === byteLength;
+    // The trailer of a sliced file describes only its last member.
+    const slicedLength = readSlicedDecodedLength(header.subarray(0, bytesRead));
+    if (slicedLength !== null) return slicedLength === byteLength;
     if (size < GZIP_TRAILER_BYTES) return false;
     const trailer = Buffer.alloc(GZIP_TRAILER_BYTES);
     await file.read(trailer, 0, trailer.length, size - GZIP_TRAILER_BYTES);

@@ -205,6 +205,7 @@ export function startSpectateSceneWorker(modelResources: (request: SpectateScene
           else runtime.setRacingLine(data.enabled);
           break;
         case "personal-line": runtime.setPersonalLineScene(data.scene); break;
+        case "field": runtime.setField(data.field); break;
         case "tire-trail-mode": runtime.setTireTrailMode(data.mode); break;
         case "car-model-mode": runtime.setCarModelMode(data.mode); break;
         case "tire-info": {
