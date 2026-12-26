@@ -66,7 +66,7 @@ export const REAL_TIME = ["art-gap", "art-flow"];
 export const ART_PACE = { "art-sig": 1.125, "art-change": 0.75, "art-wing": 0.375 };
 export const CAPTIONS = [
   ["RaceIQ. <em>Sim racing telemetry.</em>", 4.25, 6.5, "b"], ["Your lap, reconstructed.", 6.65, 9.1, "b"], ["The numbers<br>behind the slide.", 9.35, 14.1, "b"], ["Click a detected insight. <em>See it.</em>", 18.5, 22.3, "b"],
-  ["Watch the suspension work.", 22.6, 26.4, "b"], ["All your racing in one place.", 26.74, 30.44, "b"], ["Drive the target line.", 30.81, 34.51, "b"], ["Check any moment of any session.", 34.86, 38.61, "b"],
+  ["Watch the suspension work.", 22.6, 26.4, "b"], ["All your racing in one place.", 26.74, 30.44, "b"], ["See the better line.", 30.81, 34.51, "b"], ["Check any moment of any session.", 34.86, 38.61, "b"],
   ["Compare two laps. <em>Find the time.</em>", 39, 43.7, "b"], ["0.4 seconds, <em>lost in this corner.</em>", 44, 48.8, "b"], ["Ask your AI coach out loud.", 49.1, 52, "t"], ["Your AI coach answers out loud.", 52.6, 54.6, "b"], ["Click a corner. <em>See it on track.</em>", 55, 59, "b"],
   ["AI suggests. <em>You apply.</em>", 60.9, 64.1, "b"], ["Softer front bar. <em>More front grip.</em>", 64.5, 68.2, "b"], ["Change it. <em>Drive it.</em>", 68.85, 73.28, "b"], ["More wing. <em>More rear grip.</em>", 73.65, 77.37, "b"],
   ["Overlays while you race.", 82.1, 85.5, "c"], ["Know every corner of the track.", 88.89, 92.64, "b"], ["See your pace improve.", 93, 96.75, "b"], ["Know your driving style.", 97.07, 100.82, "t"], ["Your history with each car.", 101.18, 104.93, "b"], ["Throttle in <em class=\"go\">green</em>. Brakes in <em class=\"stop\">red</em>.", 105.4, 112.6, "b"],

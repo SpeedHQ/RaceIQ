@@ -31,7 +31,7 @@ export async function sceneryLoaded(p, u) {
 const camApply = `;globalThis.__camApply = (rt, side) => {
   const C = self.__cam, g = rt.groups[C.side ?? 0].position, fresh = rt.__camId !== C.id;
   const turn = fresh ? 0 : Math.atan2(Math.sin(side.yaw - rt.__yaw), Math.cos(side.yaw - rt.__yaw)), blend = 1 - Math.exp(-Math.max(0, C.u - (rt.__camU ?? 0)) * (C.span ?? 3) / 0.18);
-  const yaw = rt.__yaw = fresh ? side.yaw : rt.__yaw + turn * blend, live = { x: g.x, y: g.y, z: g.z, yaw }; rt.__camU = C.u;
+  const yaw = (rt.__yaw = fresh ? side.yaw : rt.__yaw + turn * blend) + (C.turn ?? 0), live = { x: g.x, y: g.y, z: g.z, yaw }; rt.__camU = C.u;
   if (fresh) { rt.__camId = C.id; rt.__anchor = live; }
   const up = rt.camera.up.clone().set(0, 1, 0).applyQuaternion(rt.groups[C.side ?? 0].quaternion);
   const at = (o, v, body) => { const s = Math.sin(o.yaw), c = Math.cos(o.yaw);
@@ -53,11 +53,12 @@ const camApply = `;globalThis.__camApply = (rt, side) => {
   rt.camera.updateMatrixWorld(); rt.dirty = true;
   if (C.fx) globalThis.__stage(rt, C);
   if (K.some(k => k.scenery !== undefined)) {
-    // Building outlines are the fainter of the two line materials; track and kerb edges stay.
-    const left = curve(K.map(k => k.scenery ?? 1));
+    // Building outlines are the fainter of the two line materials; track and kerb edges go on their own key.
+    const left = curve(K.map(k => k.scenery ?? 1)), edges = curve(K.map(k => k.edges ?? 1));
     rt.evoSceneRoot.traverse(o => { const m = o.material; if (!m || Array.isArray(m)) return;
       if (!m.isLineBasicMaterial) { o.visible = left > 0.01; return; }
-      m.userData.full ??= m.opacity; if (m.userData.full < 0.7) { m.opacity = m.userData.full * left; o.visible = left > 0.01; } });
+      m.userData.full ??= m.opacity; const keep = m.userData.full < 0.7 ? left : edges; m.transparent = true; m.opacity = m.userData.full * keep; o.visible = keep > 0.01; });
+    for (const g of [rt.edgePool.group, rt.gatePool.group, rt.centerLinePool.group]) g.visible = edges > 0.5;
   }
   self.__tape = null;
   if (C.tape && rt.groups[1].visible) {
@@ -75,10 +76,26 @@ const camApply = `;globalThis.__camApply = (rt, side) => {
       tags: cars.map(q => screen(q.x, q.y + 1.75, q.z)) };
   }
 };\n`;
+// Draws other recorded laps through the app's own pedal walls, one after another, each scaled to the size of the lap being replayed.
+const lapWalls = `;globalThis.__lapRuns = (rt, lift, gap) => {
+  self.__rt = rt; const L = self.__cam?.laps, laps = self.__laps; if (!L || !laps) return null;
+  const n = L.at.findLastIndex(t => self.__cam.u >= t); if (n < 0) return null;
+  const box = pts => { const b = [1 / 0, -1 / 0, 1 / 0, -1 / 0]; for (const q of pts) { b[0] = Math.min(b[0], q[0]); b[1] = Math.max(b[1], q[0]); b[2] = Math.min(b[2], q[1]); b[3] = Math.max(b[3], q[1]); } return b; };
+  const S = rt.__walls ??= (() => { const own = rt.channelLineRuns[0].flat(), b = box(own.map(q => [q.baseX, q.baseZ])), ground = own.reduce((a, q) => a + q.baseY, 0) / own.length;
+    return laps.map(lap => { const e = box(lap.runs.flatMap(r => r.pts.map(q => [q[0], q[2]]))), all = lap.runs.flatMap(r => r.pts), low = all.reduce((a, q) => a + q[1], 0) / all.length, k = Math.hypot(b[1] - b[0], b[3] - b[2]) / Math.hypot(e[1] - e[0], e[3] - e[2]);
+      return lap.runs.map(r => r.pts.map(q => ({ bx: (b[0] + b[1]) / 2 + (q[0] - (e[0] + e[1]) / 2) * k, by: ground + (q[1] - low) * k, bz: (b[2] + b[3]) / 2 + (q[2] - (e[2] + e[3]) / 2) * k, nx: q[3], nz: q[4], lift: q[5], f: q[6], side: r.side, color: r.color, x: 0, y: 0, z: 0, baseX: 0, baseY: 0, baseZ: 0 }))); }); })();
+  const drawn = Math.min(1, (self.__cam.u - L.at[n]) / L.draw), out = [];
+  for (const run of S[n]) { const part = []; for (const q of run) { if (q.f > drawn) break; q.x = q.baseX = q.bx + q.nx * q.side * gap; q.z = q.baseZ = q.bz + q.nz * q.side * gap; q.baseY = q.by; q.y = q.by + q.lift * lift; part.push(q); } if (part.length > 1) out.push(part); }
+  for (const g of rt.groups) g.visible = false;
+  return [out, []];
+};
+globalThis.__dumpLap = () => { const rt = self.__rt, at = new Map(), path = rt.lineRuns[0].flat(); path.forEach((q, i) => at.set(q.baseX + "," + q.baseZ, i));
+  return { runs: rt.channelLineRuns[0].map(run => { let f = 0; return { side: run[0].side, color: "#" + run[0].color.getHexString(), pts: run.map(q => { f = Math.max(f, (at.get(q.baseX + "," + q.baseZ) ?? f * path.length) / path.length); return [q.baseX, q.baseY, q.baseZ, q.nx, q.nz, q.lift, f].map(v => +v.toFixed(4)); }) }; }) }; };\n`;
 export const camPatch = text => {
   const restore = /const nativeEvo = this\.evoScene\?\.roadVisible === true;/, lift = /(INPUT_LIFT_PER_CAMERA_METRE \* )this\.sphericalScratch\.radius/, before = /this\.camera\.updateMatrixWorld\(\);(\s*)if \(this\.dirty\)/;
   if (!restore.test(text) || !before.test(text) || !lift.test(text)) throw new Error("scene code changed: camera patch no longer fits");
-  return stage + camApply + text.replace(restore, m => `if (this.__camSaved) { this.camera.position.copy(this.__camSaved[0]); this.camera.fov = this.__camSaved[1]; this.camera.updateProjectionMatrix(); this.__camSaved = null; } ${m}`)
+  const walls = /const renderedRuns = ([^;]+);/; if (!walls.test(text)) throw new Error("scene code changed: lap wall patch no longer fits");
+  return stage + lapWalls + camApply + text.replace(walls, "const renderedRuns = globalThis.__lapRuns(this, inputLift, channelWorld) ?? ($1);").replace(restore, m => `if (this.__camSaved) { this.camera.position.copy(this.__camSaved[0]); this.camera.fov = this.__camSaved[1]; this.camera.updateProjectionMatrix(); this.__camSaved = null; } ${m}`)
     .replace(lift, "$1(self.__cam && this.__reach || this.sphericalScratch.radius)")
     .replace(before, (_, gap) => `this.camera.updateMatrixWorld();${gap}if (self.__cam && headingPose) globalThis.__camApply(this, headingPose);${gap}if (this.dirty)`);
 };

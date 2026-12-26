@@ -25,9 +25,9 @@ await x.addInitScript(() => {
 });
 await x.route(/SpectateSceneRuntime\.ts/, async r => { const q = await r.fetch(); await r.fulfill({ response: q, body: camPatch((await q.text()).replace(/pixelScale \* multiplier/, "pixelScale * multiplier * (multiplier > 1 ? 1 : 1.8)")) }); });
 await x.route(/wireframe\/Wheel\.tsx/, async r => { const q = await r.fetch(); await r.fulfill({ response: q, body: slowWheels(await q.text()) }); });
-// Rises behind the car, then swings round its left side so the whole corner opens up to the right.
-const CORNER = [{ t: 0, p: [2, 34, -30], a: [0, 0, 12], fov: 50 }, { t: .5, p: [-15, 31, -23], a: [6, 0, 18], fov: 50 }, { t: 1, p: [-31, 27, -6], a: [13, 0, 20], fov: 50 }];
-let jumped = -1; const coachCam = () => { const n = plog.length; if (n === 0) jumped = -1; else if (jumped < 0 && n > 1 && Math.abs(plog[n - 1] - plog[n - 2]) > 5) jumped = n; return { id: jumped < 0 ? "coach" : "corner", u: jumped < 0 ? 0 : Math.min(1, (n - jumped) / 135), span: 0, keys: CORNER }; };
+// The click turns the view to face the corner, then the camera swings round the car's left side so the bend opens up to the right.
+const CORNER = [{ t: 0, p: [0, 30, -32], a: [0, 0, 14], fov: 52 }, { t: .5, p: [-14, 30, -22], a: [5, 0, 24], fov: 52 }, { t: 1, p: [-34, 28, 0], a: [12, 0, 30], fov: 52 }];
+let jumped = -1; const coachCam = () => { const n = plog.length; if (n === 0) jumped = -1; else if (jumped < 0 && n > 1 && Math.abs(plog[n - 1] - plog[n - 2]) > .1) jumped = n; return { id: "coach", turn: jumped < 0 ? 0 : Math.PI, u: jumped < 0 ? 0 : Math.min(1, (n - jumped) / 135), span: 0, keys: CORNER }; };
 await matte(x); await x.route(/lap-replay-scene\.worker\.ts/, async r => { const q = await r.fetch(); await r.fulfill({ response: q, body: wclock + await q.text() }); });
 await x.route(u => u.pathname.startsWith("/api/settings"), async r => { const q = r.request(); if (q.method() === "GET") return r.continue(); if (!r.request().url().endsWith("/settings")) return r.fulfill({ json: q.postDataJSON() ?? {} }); const cur = await (await fetch(API + "/api/settings")).json(); globalThis.setg = { ...cur, ...(globalThis.setg ?? {}), ...q.postDataJSON() }; await r.fulfill({ json: globalThis.setg }); });
 const p = await x.newPage(); p.setDefaultTimeout(60000); p.on("pageerror", e => console.log("pageerror", e.message.slice(0, 150)));
