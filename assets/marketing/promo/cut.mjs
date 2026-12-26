@@ -73,10 +73,10 @@ export const REAL_TIME = ["art-gap", "art-flow"];
 export const ART_PACE = { "art-sig": 1.125, "art-ask": 1.25, "art-change": 1, "art-wing": 0.5 };
 export const CAPTIONS = [
   ["RaceIQ. <em>Sim racing telemetry.</em>", 4.25, 6.5, "b"], ["Your lap, reconstructed.", 6.65, 9.1, "b"], ["The numbers<br>behind the slide.", 9.35, 14.1, "b"], ["Click a detected insight. <em>See it.</em>", 18.5, 23.3, "b"],
-  ["Watch the suspension work.", 23.6, 27.4, "b"], ["See the better line.", 27.75, 32.5, "b"], ["Analyse your whole session.", 32.82, 38.61, "b"],
+  ["Watch the suspension work.", 23.6, 27.4, "b"], ["See the better line.", 27.75, 32.5, "b"], ["Analyse your whole session.", 32.82, 35.55, "b"], ["See where your laps differ.", 35.75, 38.61, "b"],
   ["Compare two laps. <em>Find the time.</em>", 39, 43.7, "b"], ["0.4 seconds, <em>lost in this corner.</em>", 44, 48.8, "b"], ["Ask your AI coach out loud.", 49.1, 52, "t"], ["Your AI coach answers out loud.", 52.6, 54.6, "b"], ["Click a corner. <em>See it on track.</em>", 55, 59, "b"],
   ["AI suggests. <em>You apply.</em>", 60.55, 63.1, "b"], ["Softer front bar. <em>More front grip.</em>", 63.4, 66.15, "b"], ["Change it. <em>Drive it.</em>", 66.6, 69.7, "b"], ["More wing. <em>More rear grip.</em>", 70, 77.37, "b"],
-  ["Overlays while you race.", 82.1, 85.5, "c"], ["Know every corner of the track.", 88.89, 91.7, "b"], ["All your racing in one place.", 91.97, 95.25, "b"], ["See your pace improve.", 95.55, 99.33, "b"], ["Know your driving style.", 99.62, 102.4, "t"], ["Your history with each car.", 102.66, 104.95, "b"], ["Throttle in <em class=\"go\">green</em>. Brakes in <em class=\"stop\">red</em>.", 105.4, 112.6, "b"],
+  ["Overlays while you race.", 82.1, 85.5, "c"], ["Corner-by-corner track guides.", 88.89, 91.7, "b"], ["All your sims. <em>One dashboard.</em>", 91.97, 95.25, "b"], ["Track your pace and consistency.", 95.55, 99.33, "b"], ["Your driving. <em>Scored.</em>", 99.62, 102.4, "t"], ["Your history with each car.", 102.66, 104.95, "b"], ["Throttle in <em class=\"go\">green</em>. Brakes in <em class=\"stop\">red</em>.", 105.4, 108.5, "b"], ["Taller wall. <em>More pedal.</em>", 108.7, 111.7, "b"],
 ].map(([text, a, b, place]) => [text, inside(a), inside(b), place]);
 export const SHADES = [
   [4.08, 14.28, "b"], [18.36, 38.7, "b"], [43.9, 48.9, "b"], [48.96, 52.2, "t"], [52.5, 59.1, "b"], [66.5, 77.4, "b"], [81.9, 85.6, "b"], [88.74, 95.3, "b"], [99.45, 102.4, "t"], [102.51, 112.8, "b"],
