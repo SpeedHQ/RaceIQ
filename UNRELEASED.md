@@ -66,6 +66,8 @@
 
 ### Internal
 
+- An architecture decision record now holds the rules for test tiers, test selection and CI jobs, and the test shard check rejects new hand-written browser test input lists.
+- Four lap replay browser tests were merged into tests that already open the same page, with the same checks.
 - CI now saves the shared Bun package cache for both Intel and ARM runners, so jobs on the Intel runner no longer download every package again.
 - The LMU recording test that interrupts a starting backend no longer counts the backend's startup as shutdown time.
 - The pull request screenshot comment job no longer fails on Mars runners when it updates the "ui change" label.
