@@ -1004,7 +1004,6 @@ packages/tooling-ui/test/integration/storybook-build.test.ts,integration,integra
 packages/tooling/test/integration/bench-compare.test.ts,integration,integration,core,@raceiq/tooling,,Compares benchmark report files through the command,,,
 packages/tooling/test/integration/dev-dashboard-network.test.ts,integration,integration,core,@raceiq/tooling,,Starts the development dashboard on real ports,,,
 packages/tooling/test/integration/feature-boundaries.test.ts,integration,integration,core,@raceiq/tooling,,Checks imports in temporary source trees,,,
-packages/tooling/test/integration/file-selection.test.ts,integration,integration,core,@raceiq/tooling,,Plans affected tests in temporary source trees,,,
 packages/tooling/test/integration/owner-runner.test.ts,integration,integration,core,@raceiq/tooling,,Runs owner suites in temporary workspaces,,,
 packages/tooling/test/integration/paraglide-cache.test.ts,integration,integration,core,@raceiq/tooling,,Compiles translations into temporary folders with several processes,,,
 packages/tooling/test/integration/paraglide-declarations.test.ts,integration,integration,core,@raceiq/tooling,,Compiles translation types and runs the type checker,,,
