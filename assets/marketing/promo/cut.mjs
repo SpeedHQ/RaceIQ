@@ -45,7 +45,7 @@ export const SHOTS = shots.map(([id, clip, a, b, skip, speed, cam, fade, anchor]
 // "sweep" follows a playhead across the frame, "push" slides both screens along. Each starts on the beat; the shot before keeps running underneath.
 export const JOINS = {
   sus: { kind: "grow", from: [1665, 880, 255, 90], time: 0.55 }, ol: { kind: "push", x: 1, y: 0, time: 0.5 }, ses: { kind: "sweep", time: 0.6 },
-  trk: { kind: "grow", from: [1540, 40, 340, 340], time: 0.55 }, home: { kind: "push", x: 0, y: 1, time: 0.5 }, pace: { kind: "push", x: 1, y: 0, time: 0.5 }, d1: { kind: "push", x: 0, y: 1, time: 0.5 }, car: { kind: "push", x: 1, y: 0, time: 0.5 }, fin: { kind: "grow", from: [0, 59, 927, 546], time: 0.55 },
+  trk: { kind: "grow", from: [1540, 40, 340, 340], time: 0.55 }, home: { kind: "push", x: 0, y: 1, time: 0.5 }, pace: { kind: "push", x: 1, y: 0, time: 0.5 }, d1: { kind: "push", x: 0, y: 1, time: 0.5 }, car: { kind: "push", x: 1, y: 0, time: 0.5 }, fin: { kind: "grow", from: [0, 288, 930, 558], time: 0.55 },
 };
 export const shotEnd = shot => {
   const next = SHOTS[SHOTS.indexOf(shot) + 1], join = JOINS[next?.[0]];
