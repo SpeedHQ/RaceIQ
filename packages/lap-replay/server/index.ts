@@ -12,6 +12,7 @@ import { getLapReplaySource } from "@raceiq/backend-core/db/telemetry-replay-sto
 import { resolveLapCaptureArtifact, resolveLiveLapCaptureArtifact } from "@raceiq/backend-core/session-capture/source-loader";
 import { getLiveLapCaptureSnapshot } from "@raceiq/backend-core/db/live-capture-queries";
 import { opponentRoutes } from "./opponent-routes";
+import { replayWindowRoutes } from "./replay-window-routes";
 import { sceneRoutes } from "./scene-host";
 import { resolveTelemetryReplay } from "@raceiq/backend-core/telemetry/replay";
 import { MOTION_REPLAY_MEDIA_TYPE, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay-contracts";
@@ -168,5 +169,6 @@ export const replayRoutes = new Hono()
     if (blocked) return c.json({ code: blocked.code, error: blocked.error }, blocked.status);
     return c.json({ insights: await getOrComputeLapInsights(id) ?? [] });
   })
+  .route("/", replayWindowRoutes)
   .route("/", sceneRoutes)
   .route("/", opponentRoutes);

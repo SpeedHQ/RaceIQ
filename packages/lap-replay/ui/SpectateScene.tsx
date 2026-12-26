@@ -27,6 +27,8 @@ import { replaySceneryStyleSetting } from "./replay-scenery-source";
 import { replayScenerySetting } from "@raceiq/frontend-pure/replay-scenery";
 import { VENUE_STYLES, type VenueStyle } from "@raceiq/scene-3d/rendering/venue-stream";
 import { cancelReplaySceneryPreload } from "./useReplaySceneryPreload";
+import type { FieldWindow } from "./replay-field";
+import type { ReplayFieldStore } from "./replay-field-store";
 
 const CAR_MODEL_MODES: readonly CarModelMode[] = ["solid", "hidden", "wire"];
 const TIRE_TRAIL_MODES: readonly TireTrailMode[] = ["off", "short", "full"];
@@ -75,6 +77,7 @@ export interface SpectateSceneProps {
   trackBoundaries?: TrackMapBoundaries | null;
   trackProjection?: TrackProjection | null;
   onSceneSettled?: () => void;
+  fieldStore?: ReplayFieldStore | null;
 }
 
 function useToolbarToggle(key: string, defaultValue: boolean) {
@@ -90,7 +93,7 @@ function useToolbarToggle(key: string, defaultValue: boolean) {
 }
 
 /** Canvas owner for one recorded replay, optionally paired for comparison. */
-export function SpectateScene({ pair, controller, outline, trackProjection, trackBoundaries: projectionBoundaries, overview, focus, inputWall, onSceneSettled }: SpectateSceneProps) { const { displaySettings } = useSettings();
+export function SpectateScene({ pair, controller, outline, trackProjection, trackBoundaries: projectionBoundaries, overview, focus, inputWall, onSceneSettled, fieldStore }: SpectateSceneProps) { const { displaySettings } = useSettings();
 const lapA = pair.comparison.lapA;
 const trackId = lapA.trackId;
 // Free-roam runs share their map's track id; the boundary is the run's route.
@@ -228,6 +231,22 @@ useEffect(() => {
 useEffect(() => {
   runtime.current?.updateTelemetry(pair);
 }, [pair]);
+useEffect(() => {
+  if (!fieldStore) return;
+  let sent: readonly FieldWindow[] | null = null;
+  const send = () => {
+    const windows = fieldStore.getWindows();
+    if (windows === sent) return;
+    sent = windows;
+    runtime.current?.setField({ lapCount: fieldStore.lapIds.length, windows });
+  };
+  send();
+  const unsubscribe = fieldStore.subscribe(send);
+  return () => {
+    unsubscribe();
+    runtime.current?.setField(null);
+  };
+}, [fieldStore, key, controller, displaySettings.renderFpsCap]);
 useEffect(() => {
   runtime.current?.setFocus(focus.mode);
 }, [focus.mode, key, controller, displaySettings.renderFpsCap]);

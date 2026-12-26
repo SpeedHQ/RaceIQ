@@ -283,6 +283,8 @@ The replay process suite performs adapter initialization and packet/envelope pre
 
 ## Commands
 
+`bun run bench:lap-range [--runs N] [--smoke] [--json file]` times one corner and one replay window across 100 F1 laps, and a zoomed comparison, with and without lap slices.
+
 Run focused contract coverage:
 
 ```sh

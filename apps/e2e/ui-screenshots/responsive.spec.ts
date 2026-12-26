@@ -1,4 +1,5 @@
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers";
 import { mockLiveScreenshotTelemetry } from "@raceiq/e2e-support/support/responsive/live-screenshot";
 import { RESPONSIVE_INTERACTION_CASES, RESPONSIVE_PAGES, RESPONSIVE_VIEWPORTS, type SessionView } from "@raceiq/e2e-support/support/responsive/cases";
 import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
@@ -211,8 +212,10 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
         const replayGame = screenshotCase.kind === "analyse-actions" ? "fm-2023" : screenshotCase.kind === "analyse-data-panel-loaded" ? "f1-2025" : null;
         const replayPrefix = screenshotCase.kind === "analyse-actions" ? "fm23" : "f125";
         const target = replayGame ? await getSeededLapMeta(request, replayGame) : racingLineReplay ? await accBrandsHatchLap(request) : null;
-        const path = target ? `/${racingLineReplay ? "acc" : replayPrefix}/sessions/${target.sessionId}/replay/${target.id}` : screenshotCase.path;
-        await p.goto(path, { waitUntil: target ? "domcontentloaded" : "networkidle" });
+        const comparisonField = screenshotCase.kind === "compare-replay-field";
+        const path = comparisonField ? `${screenshotCase.path}?${compareQuery(await getDistinctPair(request, "fm-2023"))}&view=spectate`
+          : target ? `/${racingLineReplay ? "acc" : replayPrefix}/sessions/${target.sessionId}/replay/${target.id}` : screenshotCase.path;
+        await p.goto(path, { waitUntil: target || comparisonField ? "domcontentloaded" : "networkidle" });
         if (target) {
           await expect(p.getByRole("slider", { name: "Replay position", exact: true })).toBeVisible({ timeout: 30_000 });
         }
@@ -246,6 +249,12 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
           await expect(p.getByRole("menu")).toBeVisible();
         } else if (screenshotCase.kind === "analyse-data-panel-loaded") {
           // The loaded panel itself is the screenshot target.
+        } else if (comparisonField) {
+          const moreLaps = p.getByRole("combobox", { name: "More laps", exact: true });
+          await expectBranchFeature(moreLaps);
+          await expect(p.locator('[data-spectate-scene][data-scene-ready="true"]')).toBeVisible({ timeout: 30_000 });
+          await moreLaps.selectOption("98");
+          await expect(p.locator("[data-replay-field]")).toHaveAttribute("data-field-added", /^\d+$/);
         } else if (racingLineReplay) {
           await openReplayRacingLine(p, screenshotCase.kind === "replay-racing-line-grip" ? "grip" : "corners");
         } else if (screenshotCase.kind === "track-racing-line-generated") {

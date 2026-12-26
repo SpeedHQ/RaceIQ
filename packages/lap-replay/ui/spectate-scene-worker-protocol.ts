@@ -4,6 +4,7 @@ import type { CarModelMode, EvoSceneState, SpectateSceneRuntime, TireTrailMode }
 import type { SpectateFocusMode } from "./spectate-focus";
 import type { SpectateSceneViewport, SpectateSceneWorkerInput } from "./spectate-scene-worker-input";
 import type { RaceLineSpread } from "./spectate-line-spread";
+import type { FieldUpdate } from "./replay-field";
 import type { ReplaySceneryPreload } from "./replay-scenery-source";
 import type { VenueStyle } from "@raceiq/scene-3d/rendering/venue-stream";
 import type { GeneratedLine, LapExcursion } from "@raceiq/shared/racing/tracks/racing-line-contract";
@@ -42,6 +43,7 @@ export type SpectateSceneRequest =
   | { type: "focus"; mode: SpectateFocusMode }
   | { type: "indicator-setting"; setting: "direction-lock" | "racing-line" | "input-wall" | "personal-line"; enabled: boolean }
   | { type: "personal-line"; scene: PersonalLineScene | null }
+  | { type: "field"; field: FieldUpdate | null }
   | { type: "tire-trail-mode"; mode: TireTrailMode }
   | { type: "car-model-mode"; mode: CarModelMode }
   | { type: "tire-info"; enabled: boolean; options: TireInfoSettings }

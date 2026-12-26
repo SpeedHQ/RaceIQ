@@ -184,7 +184,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
     await saveSystemPrompt(threadId, systemPrompt);
     const turnStartedAt = Date.now();
     try {
-      const requestContext = bindLapScope(undefined, [id], lap.gameId);
+      const requestContext = bindLapScope(undefined, [id], lap.gameId, lap.trackId);
       const sessionLaps = lap.gameId ? await getSessionLaps(lap.gameId, lap.sessionId) : [];
       for (const sessionLap of sessionLaps) {
         if (sessionLap.id !== id) allowReferenceLap(requestContext, sessionLap.id);
