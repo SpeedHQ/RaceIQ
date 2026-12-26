@@ -27,6 +27,9 @@
 
 ### Fixes
 
+- Race Engineer: spoken answers no longer depend on enabling automatic callouts for an unrelated game.
+- Development dashboard: authenticated local voice questions use the same ChatGPT subscription access as typed questions.
+
 - New recordings are no longer compressed straight away. RaceIQ now waits 30 minutes, as intended.
 - Finishing a recording no longer waits on unrelated disks on macOS and Linux.
 - Starting a chart zoom right after closing a dialog no longer gets ignored.

@@ -3419,6 +3419,8 @@
   "settings_radio_proximity_beep_max_frequency": "Frequência máxima do bip",
   "settings_radio_race_engineer": "Engenheiro de corrida",
   "settings_radio_race_engineer_desc": "Anunciar o ritmo dos adversários após cada volta concluída.",
+  "settings_radio_question_audio": "Respostas em áudio",
+  "settings_radio_question_audio_desc": "Reproduz as respostas às suas perguntas, independentemente dos avisos automáticos.",
   "settings_radio_static": "Ruído do rádio",
   "settings_radio_static_desc": "Reproduz um breve ruído antes e depois de cada chamada do engenheiro.",
   "settings_radio_volume": "Volume do rádio",

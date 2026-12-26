@@ -3419,6 +3419,8 @@
   "settings_radio_proximity_beep_max_frequency": "Frecuencia máxima de pitido",
   "settings_radio_race_engineer": "Ingeniero de carrera",
   "settings_radio_race_engineer_desc": "Anunciar el ritmo de los rivales después de cada vuelta completada.",
+  "settings_radio_question_audio": "Respuestas habladas",
+  "settings_radio_question_audio_desc": "Reproduce las respuestas a tus preguntas, independientemente de los avisos automáticos.",
   "settings_radio_static": "Estática de radio",
   "settings_radio_static_desc": "Reproduce una breve ráfaga de estática antes y después de cada llamada del ingeniero.",
   "settings_radio_volume": "Volumen de la radio",

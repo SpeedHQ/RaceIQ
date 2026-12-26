@@ -3419,6 +3419,8 @@
   "settings_radio_proximity_beep_max_frequency": "Piippauksen enimmäistaajuus",
   "settings_radio_race_engineer": "Kisainsinööri",
   "settings_radio_race_engineer_desc": "Ilmoita vastustajien kierrosvauhti kierrosten päätyttyä.",
+  "settings_radio_question_audio": "Puhutut vastaukset",
+  "settings_radio_question_audio_desc": "Lue vastaukset kysymyksiisi automaattisista ilmoituksista riippumatta.",
   "settings_radio_static": "Radion kohina",
   "settings_radio_static_desc": "Toistaa lyhyen kohinapurskeen ennen insinöörin puheluita ja niiden jälkeen.",
   "settings_radio_volume": "Radion äänenvoimakkuus",

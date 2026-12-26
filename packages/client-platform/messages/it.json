@@ -3419,6 +3419,8 @@
   "settings_radio_proximity_beep_max_frequency": "Frequenza massima del segnale acustico",
   "settings_radio_race_engineer": "Ingegnere di pista",
   "settings_radio_race_engineer_desc": "Annuncia il passo degli avversari dopo ogni giro completato.",
+  "settings_radio_question_audio": "Risposte vocali",
+  "settings_radio_question_audio_desc": "Riproduci le risposte alle tue domande indipendentemente dagli annunci automatici.",
   "settings_radio_static": "Disturbo radio",
   "settings_radio_static_desc": "Riproduce un breve disturbo radio prima e dopo ogni chiamata dell'ingegnere.",
   "settings_radio_volume": "Volume della radio",

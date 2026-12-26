@@ -3419,6 +3419,8 @@
   "settings_radio_proximity_beep_max_frequency": "Maximale Piepfrequenz",
   "settings_radio_race_engineer": "Renningenieur",
   "settings_radio_race_engineer_desc": "Meldet die Gegner-Pace nach abgeschlossenen Runden.",
+  "settings_radio_question_audio": "Gesprochene Antworten",
+  "settings_radio_question_audio_desc": "Antworten auf deine Fragen unabhängig von automatischen Ansagen vorlesen.",
   "settings_radio_static": "Funkrauschen",
   "settings_radio_static_desc": "Spielt vor und nach jedem Anruf des Ingenieurs ein kurzes Rauschen ab.",
   "settings_radio_volume": "Funklautstärke",

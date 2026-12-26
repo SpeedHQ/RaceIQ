@@ -3419,6 +3419,8 @@
   "settings_radio_proximity_beep_max_frequency": "ビープ最大頻度",
   "settings_radio_race_engineer": "レースエンジニア",
   "settings_radio_race_engineer_desc": "ラップ完了後に対戦相手のペースを通知します。",
+  "settings_radio_question_audio": "音声回答",
+  "settings_radio_question_audio_desc": "自動アナウンスとは別に、質問への回答を読み上げます。",
   "settings_radio_static": "無線ノイズ",
   "settings_radio_static_desc": "エンジニアからの通信の前後に、短いノイズ音を再生します。",
   "settings_radio_volume": "無線の音量",
