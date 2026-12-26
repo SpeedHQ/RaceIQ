@@ -333,7 +333,10 @@ jobs:
         with:
           node-version: 22
 
+      # The build job runs on one CPU type only; three integration jobs make it likely that the other type also gets a saved cache.
       - uses: ./.github/actions/bun-cache
+        with:
+          save: ${{ matrix.suite == 'integration' }}
       - name: Install dependencies
         run: bun install --frozen-lockfile
 

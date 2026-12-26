@@ -32,11 +32,16 @@ afterEach(async () => {
       });
       let output = "";
       const ready = Promise.withResolvers<void>();
-      const marker = ending === "early-interrupt" ? "[E2E] Dump launcher ready" : "[E2E] LMU dump admitted 32 frames:";
+      const marker = ending === "early-interrupt" ? "[E2E] LMU backend booted" : "[E2E] LMU dump admitted 32 frames:";
       // This deadline bounds a separate process; runner fake timers cannot advance its startup.
       const timeout = setTimeout(() => ready.reject(new Error(`LMU launcher did not become ready:\n${output}`)), 20_000);
+      let interruptedEarly = false;
       server.stdout!.on("data", chunk => {
         output += String(chunk);
+        if (ending === "early-interrupt" && !interruptedEarly && output.includes("[E2E] Dump launcher ready")) {
+          interruptedEarly = true;
+          server!.send({ type: "shutdown" });
+        }
         if (output.includes(marker)) ready.resolve();
       });
       server.stderr!.on("data", chunk => { output += String(chunk); });
