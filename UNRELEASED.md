@@ -60,6 +60,7 @@
 
 ### Internal
 
+- Upgrade tests that run into their time limit now say what they were waiting for.
 - Browser and visual jobs in CI start after the smoke check, which stops them early when the app does not start. They also reuse the server that smoke built, so most of them no longer build it again.
 - The test speed plan now lists measured CI times next to each target and what is still open.
 - Each of the three integration test jobs in CI now runs its own third of the tests. Before, each one ran all of them.
