@@ -854,9 +854,152 @@ export function parseIRacingTurnLabels(svg: string): IRacingMapLabel[] {
   return labels;
 }
 
+interface SplitRibbon {
+  first: SvgPoint[];
+  second: SvgPoint[];
+  /** False for a point-to-point route, whose ends do not meet. */
+  closed: boolean;
+}
+
+/** Largest gap between a cut ribbon's ends, as a share of its length, that still reads as one lap. */
+const MAX_LAP_GAP = 0.1;
+/** Largest mean ribbon width, as a share of the outline, for a single outline to be a cut ribbon. */
+const MAX_RIBBON_WIDTH = 0.015;
+
+function interpolate(from: SvgPoint, to: SvgPoint, amount: number): SvgPoint {
+  return { x: from.x + (to.x - from.x) * amount, y: from.y + (to.y - from.y) * amount };
+}
+
+/**
+ * Where a track passes under itself iRacing cuts the ribbon, which joins its two
+ * edges into one outline around both ends. Fold that outline back into two edges.
+ */
+function splitCutRibbon(outline: readonly SvgPoint[]): SplitRibbon | null {
+  const points = resampleClosed(outline, SAMPLE_COUNT * 4);
+  const count = points.length;
+  const half = count / 2;
+  if (count === 0) return null;
+  const width = (cap: number, offset: number) => {
+    const a = points[(cap + offset) % count]!;
+    const b = points[(cap - offset + count) % count]!;
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+  let cap = 0;
+  let narrowest = Number.POSITIVE_INFINITY;
+  for (let candidate = 0; candidate < half; candidate++) {
+    let total = 0;
+    for (let offset = 0; offset < half && total < narrowest; offset += 4) total += width(candidate, offset);
+    if (total < narrowest) {
+      narrowest = total;
+      cap = candidate;
+    }
+  }
+  if (narrowest / (half / 4) > closedPerimeter(points) * MAX_RIBBON_WIDTH) return null;
+
+  const start = points[cap]!;
+  const end = points[(cap + half) % count]!;
+  const length = closedPerimeter(points) / 2;
+  const gap = Math.hypot(end.x - start.x, end.y - start.y);
+  const closed = gap < length * MAX_LAP_GAP;
+  const bridge = closed ? Math.round(gap / (length + gap) * SAMPLE_COUNT) : 0;
+  const drawn = SAMPLE_COUNT - bridge;
+  const edge = (direction: 1 | -1) => {
+    const at = (offset: number) => points[(cap + direction * offset + count) % count]!;
+    const side = Array.from({ length: drawn }, (_, index) => {
+      const offset = index / (drawn - 1) * half;
+      const whole = Math.min(Math.floor(offset), half - 1);
+      return interpolate(at(whole), at(whole + 1), offset - whole);
+    });
+    const bridged = Array.from({ length: bridge }, (_, index) => interpolate(end, start, (index + 1) / (bridge + 1)));
+    return [...side, ...bridged];
+  };
+  return { first: edge(1), second: edge(-1), closed };
+}
+
+/** Whether the turn numbers run against the line's point order; null when too few turns tell. */
+function turnsRunBackwards(points: readonly SvgPoint[], labels: readonly IRacingMapLabel[]): boolean | null {
+  const turns = labels
+    .filter((label) => /^\d+$/.test(label.text))
+    .sort((a, b) => Number(a.text) - Number(b.text))
+    .map((label) => nearestPointIndex(points, [{ x: label.x, y: label.z }]));
+  if (turns.length < 2 || turns[0] === turns[1]) return null;
+  const steps = turns.slice(1).map((turn, index) => (turn - turns[index]! + points.length) % points.length);
+  const backwards = steps.filter((step) => step > points.length / 2).length / steps.length;
+  // The start can sit between turns 1 and 2, so only trust that pair alone when the full order is unclear.
+  if (steps.length >= 3 && (backwards <= 1 / 3 || backwards >= 2 / 3)) return backwards >= 2 / 3;
+  return turns[0]! > turns[1]!;
+}
+
+interface TrackRibbon {
+  centerline: SvgPoint[];
+  edges: { first: SvgPoint[]; second: SvgPoint[] } | null;
+  /** False for a point-to-point route, whose ends do not meet. */
+  closed: boolean;
+}
+
+function readRibbon(activeSvg: string): TrackRibbon | null {
+  const [outline, innerOutline] = allContours(activeSvg)
+    .filter((points) => points.length >= 4)
+    .sort((a, b) => closedPerimeter(b) - closedPerimeter(a));
+  if (!outline) return null;
+  const hasInnerEdge = innerOutline !== undefined && closedPerimeter(innerOutline) > closedPerimeter(outline) / 4;
+  const cutRibbon = hasInnerEdge ? null : splitCutRibbon(outline);
+  const first = cutRibbon?.first ?? resampleClosed(outline, SAMPLE_COUNT);
+  if (first.length !== SAMPLE_COUNT) return null;
+  const inner = hasInnerEdge ? resampleClosed(innerOutline, SAMPLE_COUNT) : [];
+  const second = cutRibbon?.second ?? (inner.length === SAMPLE_COUNT ? alignBoundary(first, inner) : null);
+  return {
+    centerline: second ? first.map((point, index) => interpolate(point, second[index]!, 0.5)) : first,
+    edges: second && { first, second },
+    closed: cutRibbon?.closed ?? true,
+  };
+}
+
+function reorderRibbon(ribbon: TrackRibbon, reorder: (points: SvgPoint[]) => SvgPoint[]): TrackRibbon {
+  const { centerline, edges, closed } = ribbon;
+  return { centerline: reorder(centerline), edges: edges && { first: reorder(edges.first), second: reorder(edges.second) }, closed };
+}
+
+function startMarkerPoints(startFinishSvg: string): SvgPoint[] {
+  const drawnMarkers = [...allContours(startFinishSvg).flat(), ...startFinishMarkerContours(startFinishSvg)];
+  return drawnMarkers.length > 0 ? drawnMarkers : startFinishLineCenters(startFinishSvg);
+}
+
+function startRibbonAt(ribbon: TrackRibbon, markers: readonly SvgPoint[]): TrackRibbon {
+  if (ribbon.closed) {
+    const startIndex = nearestPointIndex(ribbon.centerline, markers);
+    return reorderRibbon(ribbon, (points) => rotateToIndex(points, startIndex));
+  }
+  // Both ends carry a line; the direction arrow makes the start end the better marked one.
+  const distanceFrom = (end: SvgPoint) => markers.reduce((sum, point) => sum + Math.hypot(point.x - end.x, point.y - end.y), 0);
+  const startsAtLastPoint = distanceFrom(ribbon.centerline.at(-1)!) < distanceFrom(ribbon.centerline[0]!);
+  return startsAtLastPoint ? reorderRibbon(ribbon, (points) => [...points].reverse()) : ribbon;
+}
+
+function mapPoint(point: SvgPoint): IRacingMapPoint {
+  return { x: point.x, z: point.y };
+}
+
+/** Ribbon edges named by the driver's left and right. */
+function handedEdges({ centerline, edges }: TrackRibbon): IRacingMapEdges | null {
+  if (!edges) return null;
+  let firstSide = 0;
+  for (const [index, point] of centerline.entries()) {
+    const previous = centerline.at(index - 1)!;
+    const next = centerline[(index + 1) % centerline.length]!;
+    // Positive means the first edge is on the driver's left.
+    firstSide += (edges.first[index]!.x - point.x) * (next.y - previous.y)
+      - (edges.first[index]!.y - point.y) * (next.x - previous.x);
+  }
+  if (!Number.isFinite(firstSide) || firstSide === 0) return null;
+  const [left, right] = firstSide > 0 ? [edges.first, edges.second] : [edges.second, edges.first];
+  return { leftEdge: left.map(mapPoint), rightEdge: right.map(mapPoint) };
+}
+
 /**
  * Convert iRacing's filled SVG track ribbon into a centerline. The two longest
- * closed contours are the ribbon edges; sampling and averaging them produces
+ * closed contours, or the two sides of a cut ribbon, are the ribbon edges;
+ * sampling and averaging them produces
  * a stable line suitable for LapDistPct projection.
  */
 export function parseIRacingActiveSvg(
@@ -865,89 +1008,23 @@ export function parseIRacingActiveSvg(
   turnsSvg?: string | null,
   pitRoadSvg?: string | null,
 ): IRacingSvgTrackMap | null {
-  const contours = allContours(activeSvg)
-    .filter((points) => points.length >= 4)
-    .sort((a, b) => closedPerimeter(b) - closedPerimeter(a));
-  if (contours.length === 0) return null;
+  let ribbon = readRibbon(activeSvg);
+  if (!ribbon) return null;
 
-  const first = resampleClosed(contours[0], SAMPLE_COUNT);
-  if (first.length !== SAMPLE_COUNT) return null;
-  let centerline = first;
-  let firstEdge: SvgPoint[] | null = null;
-  let secondEdge: SvgPoint[] | null = null;
-  if (contours.length >= 2) {
-    const second = resampleClosed(contours[1], SAMPLE_COUNT);
-    if (second.length === SAMPLE_COUNT) {
-      const aligned = alignBoundary(first, second);
-      firstEdge = first;
-      secondEdge = aligned;
-      centerline = first.map((point, index) => ({
-        x: (point.x + aligned[index].x) / 2,
-        y: (point.y + aligned[index].y) / 2,
-      }));
-    }
-  }
+  const markers = startFinishSvg ? startMarkerPoints(startFinishSvg) : [];
+  const startFinishAligned = markers.length > 0;
+  if (startFinishAligned) ribbon = startRibbonAt(ribbon, markers);
 
-  let startFinishAligned = false;
-  if (startFinishSvg) {
-    const drawnMarkers = [...allContours(startFinishSvg).flat(), ...startFinishMarkerContours(startFinishSvg)];
-    const markerPoints = drawnMarkers.length > 0 ? drawnMarkers : startFinishLineCenters(startFinishSvg);
-    if (markerPoints.length > 0) {
-      const startIndex = nearestPointIndex(centerline, markerPoints);
-      centerline = rotateToIndex(centerline, startIndex);
-      if (firstEdge && secondEdge) {
-        firstEdge = rotateToIndex(firstEdge, startIndex);
-        secondEdge = rotateToIndex(secondEdge, startIndex);
-      }
-      startFinishAligned = true;
-    }
-  }
-
-  const rawLabels = turnsSvg ? parseIRacingTurnLabels(turnsSvg) : [];
-  const numericLabels = rawLabels
-    .filter((label) => /^\d+$/.test(label.text))
-    .sort((a, b) => Number(a.text) - Number(b.text))
-    .slice(0, 2)
-    .map((label) => ({ x: label.x, y: label.z }));
-  const turn1Index = numericLabels.length === 2 ? nearestPointIndex(centerline, [numericLabels[0]]) : -1;
-  const turn2Index = numericLabels.length === 2 ? nearestPointIndex(centerline, [numericLabels[1]]) : -1;
-  const forwardDirectionKnown = turn1Index >= 0 && turn2Index >= 0 && turn1Index !== turn2Index;
-  if (
-    forwardDirectionKnown &&
-    turn1Index > turn2Index
-  ) {
-    centerline = [centerline[0], ...centerline.slice(1).reverse()];
-    if (firstEdge && secondEdge) {
-      firstEdge = [firstEdge[0], ...firstEdge.slice(1).reverse()];
-      secondEdge = [secondEdge[0], ...secondEdge.slice(1).reverse()];
-    }
-  }
-
-  let ribbonEdges: IRacingMapEdges | null = null;
-  if (firstEdge && secondEdge) {
-    let firstSide = 0;
-    for (let index = 0; index < centerline.length; index++) {
-      const previous = centerline[(index + centerline.length - 1) % centerline.length];
-      const next = centerline[(index + 1) % centerline.length];
-      // Positive means the first edge is on the driver's left.
-      firstSide += (firstEdge[index].x - centerline[index].x) * (next.y - previous.y)
-        - (firstEdge[index].y - centerline[index].y) * (next.x - previous.x);
-    }
-    if (Number.isFinite(firstSide) && firstSide !== 0) {
-      const mapPoint = (point: SvgPoint): IRacingMapPoint => ({ x: point.x, z: point.y });
-      ribbonEdges = {
-        leftEdge: (firstSide > 0 ? firstEdge : secondEdge).map(mapPoint),
-        rightEdge: (firstSide > 0 ? secondEdge : firstEdge).map(mapPoint),
-      };
-    }
-  }
+  const labels = turnsSvg ? parseIRacingTurnLabels(turnsSvg) : [];
+  const backwards = ribbon.closed ? turnsRunBackwards(ribbon.centerline, labels) : null;
+  if (backwards) ribbon = reorderRibbon(ribbon, ([start, ...rest]) => [start!, ...rest.reverse()]);
 
   return {
-    points: centerline.map((point) => ({ x: point.x, z: point.y })),
-    labels: rawLabels,
+    points: ribbon.centerline.map(mapPoint),
+    labels,
     pitLines: pitRoadSvg ? parseIRacingPitRoadSvg(pitRoadSvg) : [],
     startFinishAligned,
-    forwardDirectionKnown,
-    ribbonEdges,
+    forwardDirectionKnown: backwards !== null || (!ribbon.closed && startFinishAligned),
+    ribbonEdges: handedEdges(ribbon),
   };
 }
