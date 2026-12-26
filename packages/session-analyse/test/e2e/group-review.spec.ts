@@ -56,11 +56,11 @@ for (const game of REVIEW_GAMES) {
     if (sessionId == null) throw new Error(`${game.gameId} seeded data has no reviewable session`);
 
     const alignedRequests: Array<{ ids: number[]; step: number; start?: number; end?: number }> = [];
-    let semanticRequests = 0;
+    let replayRequests = 0;
     page.on("request", (candidate) => {
       const body = alignedBody(candidate);
       if (body) alignedRequests.push(body);
-      if (candidate.method() === "GET" && new URL(candidate.url()).pathname.endsWith("/semantic-telemetry")) semanticRequests += 1;
+      if (candidate.method() === "GET" && /\/(?:semantic-telemetry|replay-parts(?:\/\d+)?)$/.test(new URL(candidate.url()).pathname)) replayRequests += 1;
     });
 
     const baseResponse = page.waitForResponse((response) => alignedBody(response.request())?.step === 1);
@@ -72,7 +72,7 @@ for (const game of REVIEW_GAMES) {
     const baseRequests = alignedRequests.filter((entry) => entry.step === 1);
     expect(baseRequests.length).toBeGreaterThan(0);
     expect(baseRequests.every((entry) => [...entry.ids].sort((a, b) => a - b).join(",") === [...expectedIds].sort((a, b) => a - b).join(","))).toBe(true);
-    expect(semanticRequests).toBe(0);
+    expect(replayRequests).toBe(0);
 
     await expect(page.getByRole("button", { name: /^Sector \d+$/ })).toHaveCount(0);
     await expect(page.getByTestId("stint-analysis")).toHaveCount(0);
@@ -87,7 +87,7 @@ for (const game of REVIEW_GAMES) {
     const baseRequestsAfterInteraction = alignedRequests.filter((entry) => entry.step === 1);
     expect(baseRequestsAfterInteraction.length).toBeGreaterThan(0);
     expect(baseRequestsAfterInteraction.every((entry) => [...entry.ids].sort((a, b) => a - b).join(",") === [...expectedIds].sort((a, b) => a - b).join(","))).toBe(true);
-    expect(semanticRequests).toBe(0);
+    expect(replayRequests).toBe(0);
 
     const detailResponse = page.waitForResponse((response) => alignedBody(response.request())?.step === 0.1);
     await dragTelemetryLane(page);
@@ -99,7 +99,7 @@ for (const game of REVIEW_GAMES) {
     const baseRequestsAtEnd = alignedRequests.filter((entry) => entry.step === 1);
     expect(baseRequestsAtEnd.length).toBeGreaterThan(0);
     expect(baseRequestsAtEnd.every((entry) => [...entry.ids].sort((a, b) => a - b).join(",") === [...expectedIds].sort((a, b) => a - b).join(","))).toBe(true);
-    expect(semanticRequests).toBe(0);
+    expect(replayRequests).toBe(0);
     expect(browserErrors.errors, `unexpected browser errors for ${game.gameId} review`).toEqual([]);
   });
 }

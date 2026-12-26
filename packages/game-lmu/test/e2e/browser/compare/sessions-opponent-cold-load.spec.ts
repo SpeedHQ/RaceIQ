@@ -102,7 +102,7 @@ opponentColdLoadTest("[E9] session and lap opening stays blocked through queued,
     const heavyReads: string[] = [];
     const isHeavyLapRead = (url: URL) =>
       url.origin === appOrigin &&
-      /^\/api\/laps\/(?:aligned-telemetry|compare-line-spread|\d+\/(?:semantic-telemetry|insights|opponent-comparison|opponent-semantic-telemetry))$/.test(url.pathname);
+      /^\/api\/laps\/(?:aligned-telemetry|compare-line-spread|\d+\/(?:semantic-telemetry|replay-parts(?:\/\d+)?|replay-summary|insights|opponent-comparison|opponent-semantic-telemetry))$/.test(url.pathname);
     page.on("request", (browserRequest) => {
       const url = new URL(browserRequest.url());
       if (isHeavyLapRead(url)) heavyReads.push(url.pathname);
@@ -334,11 +334,14 @@ opponentColdLoadTest("[E9] session and lap opening stays blocked through queued,
     await expect(dataToggle).toBeVisible();
     if (await dataToggle.getAttribute("aria-expanded") !== "true") await dataToggle.click();
     await expect(page.getByRole("heading", { name: "Metrics at Cursor" })).toBeVisible({ timeout: 60_000 });
-    await expect.poll(() => heavyReads.some((path) => path.endsWith("/semantic-telemetry")), {
+    await expect.poll(() => heavyReads.some((path) => /\/replay-parts\/\d+$/.test(path)), {
       timeout: 30_000,
       intervals: [100],
     }).toBe(true);
-    expect(browserErrors.errors).toEqual([]);
+    await expect(page.locator("[data-spectate-playback]")).toHaveAttribute("data-lap-complete", "true", { timeout: 60_000 });
+    // Slicing can finish after processing, while the page loads; the server then asks it to load the new recording.
+    const recordingChanged = /^http 409: \S+\/replay-(?:parts\/\d+|summary)\?|status of 409 \(Conflict\)/;
+    expect(browserErrors.errors.filter((error) => !recordingChanged.test(error))).toEqual([]);
     expect(listBrowserErrors.errors).toEqual([]);
   } finally {
     await listPage?.close();

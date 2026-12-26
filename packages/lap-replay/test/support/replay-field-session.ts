@@ -14,9 +14,11 @@ const MAX_TICKS_AHEAD = 30;
 const MAX_UNSAVED_FILES = 2;
 const POLLING = { timeout: 60_000, intervals: [5, 10, 25] };
 
+const FIELD_LAP_SECONDS = 12;
+
 /** Every lap is a circle with its own radius and lap time, so a drawn car identifies its lap and its place on it. */
-export function fieldLapShape(lapNumber: number): { radius: number; seconds: number } {
-  return { radius: 100 + lapNumber * 0.4, seconds: 12 + lapNumber * 0.02 };
+export function fieldLapShape(lapNumber: number, lapSeconds = FIELD_LAP_SECONDS): { radius: number; seconds: number } {
+  return { radius: 100 + lapNumber * 0.4, seconds: lapSeconds + lapNumber * 0.02 };
 }
 
 export function fieldLapPosition(lapNumber: number, progress: number): { x: number; z: number } {
@@ -33,7 +35,7 @@ async function savedLapFiles(dataDir: string): Promise<number> {
   return saved;
 }
 
-async function sendLaps({ apiURL, udpPort, dataDir }: IsolatedServer, laps: number): Promise<void> {
+async function sendLaps({ apiURL, udpPort, dataDir }: IsolatedServer, laps: number, lapSeconds: number): Promise<void> {
   let processedMs = 0;
   const live = new WebSocket(`${apiURL.replace("http:", "ws:")}/ws`);
   live.addEventListener("message", ({ data }) => {
@@ -80,7 +82,7 @@ async function sendLaps({ apiURL, udpPort, dataDir }: IsolatedServer, laps: numb
     let lapStart = 0;
     for (let lap = 1; lap <= laps + 1; lap++) {
       await expect.poll(() => savedLapFiles(dataDir), POLLING).toBeGreaterThanOrEqual(lap - 1 - MAX_UNSAVED_FILES);
-      const { seconds } = fieldLapShape(lap);
+      const { seconds } = fieldLapShape(lap, lapSeconds);
       const ticks = Math.floor(seconds / TICK_SECONDS);
       for (let tick = 0; tick < (lap <= laps ? ticks : 1); tick++) {
         const lapTime = tick * TICK_SECONDS, progress = lapTime / seconds, time = lapStart + lapTime;
@@ -96,7 +98,7 @@ async function sendLaps({ apiURL, udpPort, dataDir }: IsolatedServer, laps: numb
         motion.writeFloatLE(progress * Math.PI * 2 + Math.PI / 2, 48);
         await send(F1_PACKET_IDS.MOTION, motion, time);
         const lapData = Buffer.alloc(57 * 22);
-        lapData.writeUInt32LE(lap > 1 ? Math.round(fieldLapShape(lap - 1).seconds * 1_000) : 0, 0);
+        lapData.writeUInt32LE(lap > 1 ? Math.round(fieldLapShape(lap - 1, lapSeconds).seconds * 1_000) : 0, 0);
         lapData.writeUInt32LE(Math.round(lapTime * 1_000), 4);
         lapData.writeFloatLE(progress * TRACK_LENGTH_M, 20);
         lapData.writeFloatLE((lap - 1 + progress) * TRACK_LENGTH_M, 24);
@@ -125,9 +127,9 @@ async function readLaps(request: APIRequestContext): Promise<SeededLapMeta[]> {
 }
 
 /** Records laps through the real UDP pipeline, then slices them with the real compressor. Returns at least `count` valid laps. */
-export async function recordFieldLaps(server: IsolatedServer, request: APIRequestContext, count: number): Promise<SeededLapMeta[]> {
+export async function recordFieldLaps(server: IsolatedServer, request: APIRequestContext, count: number, lapSeconds = FIELD_LAP_SECONDS): Promise<SeededLapMeta[]> {
   // Spare laps: the first and last one of a session may be classified as partial.
-  await sendLaps(server, count + 4);
+  await sendLaps(server, count + 4, lapSeconds);
   await expect.poll(async () => (await readLaps(request)).filter((lap) => lap.isValid).length, { timeout: 120_000 }).toBeGreaterThanOrEqual(count);
   // Shutdown closes the session; the compressor leaves an open one alone.
   await server.restart();

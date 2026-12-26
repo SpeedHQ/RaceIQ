@@ -152,6 +152,13 @@ export const RESPONSIVE_INTERACTION_CASES: readonly ResponsiveInteractionCase[] 
     viewports: DESKTOP_ONLY,
   },
   {
+    name: "lmu-replay-half-loaded",
+    path: "/lmu/sessions/analyse",
+    kind: "replay-half-loaded",
+    mobileOnly: false,
+    viewports: DESKTOP_ONLY,
+  },
+  {
     name: "fm23-compare-replay-more-laps",
     path: "/fm23/compare",
     kind: "compare-replay-field",

@@ -148,11 +148,16 @@ export function ReplayFieldDots({ store, fraction, controller, project }: {
   project: (point: { x: number; z: number }) => { x: number; y: number };
 }) {
   const layer = useRef<SVGGElement>(null);
+  // Outlives a change of the laps being compared, so cars waiting for data keep their last position.
+  const held = useRef<{ store: ReplayFieldStore; view: ReplayFieldView; drawn: Uint8Array } | null>(null);
   useLayoutEffect(() => {
     const dots = layer.current?.children as HTMLCollectionOf<SVGCircleElement> | undefined;
     if (!dots) return;
-    const view = new ReplayFieldView(store.lapIds.length);
-    const drawn = new Uint8Array(store.lapIds.length);
+    if (held.current?.store !== store) {
+      held.current = { store, view: new ReplayFieldView(store.lapIds.length), drawn: new Uint8Array(store.lapIds.length) };
+      for (const dot of dots) dot.style.display = "none";
+    }
+    const { view, drawn } = held.current;
     const origin = project({ x: 0, z: 0 });
     const scale = project({ x: 1, z: 0 }).x - origin.x;
     const draw = () => {
@@ -170,7 +175,6 @@ export function ReplayFieldDots({ store, fraction, controller, project }: {
         dot.style.display = visible ? "" : "none";
       }
     };
-    for (const dot of dots) dot.style.display = "none";
     draw();
     const stopController = controller.subscribe(draw), stopStore = store.subscribe(draw);
     return () => {

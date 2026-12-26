@@ -7,7 +7,7 @@ import { cloneSessionPacket, resolveLapCaptureArtifact } from "../session-captur
 import { buildLapResult, getLapById, getLapMetadataRow, withLapProcessingMetadata, type LapMetadataRow, type LapWithTelemetry } from "./lap-read-queries";
 import { assertLapRange, describeLapPackets, intervalsMatch, selectLapRange, type LapPacketRun, type LapRange, type LapRangeFacts } from "./lap-range";
 import { getLapSliceIndex } from "./lap-slice-index-queries";
-import { decodeLapSlices, finishLapSlice, type LapSliceSource } from "./lap-slices";
+import { decodeLapSliceBytes, decodeLapSlices, finishLapSlice, readLapSliceBytes, type LapSliceSource } from "./lap-slices";
 import { publishedLapCacheGet, sliceCacheGet, sliceCacheSet } from "./telemetry-replay-storage";
 
 export type LapWithoutTelemetry = Omit<LapWithTelemetry, "telemetry">;
@@ -100,6 +100,26 @@ async function loadSlices(source: LapSliceSource, slices: readonly number[]): Pr
     }
   }
   return slices.map((slice) => ({ firstPacketIndex: source.index.slices[slice]!.firstPacketIndex, packets: loaded.get(slice)! }));
+}
+
+/** All packets of consecutive slices, from this thread's cached copy of the lap when it has one. */
+export async function readLapSlicePackets(source: LapSliceSource, firstSlice: number, lastSlice: number): Promise<TelemetryPacket[]> {
+  const cached = publishedLapCacheGet(source.lapId, source.publicationIdentity);
+  if (cached && !cached.hasCompanion) {
+    const last = source.index.slices[lastSlice]!;
+    return cached.packets.slice(source.index.slices[firstSlice]!.firstPacketIndex, last.firstPacketIndex + last.packetCount);
+  }
+  const runs = await loadSlices(source, Array.from({ length: lastSlice - firstSlice + 1 }, (_, offset) => firstSlice + offset));
+  return runs.flatMap(({ packets }) => packets);
+}
+
+/** At least the first `packetCount` packets of a slice, or all it has, without decoding the rest of it. */
+export async function readLapSliceStart(source: LapSliceSource, slice: number, packetCount: number): Promise<TelemetryPacket[]> {
+  const cached = sliceCacheGet(source.lapId, slice, source.publicationIdentity);
+  const { skippedPackets, packetCount: available } = source.index.slices[slice]!;
+  if (cached || packetCount >= available) return readLapSlicePackets(source, slice, slice);
+  const [stored] = await readLapSliceBytes(source, [slice]);
+  return decodeLapSliceBytes(source.index, slice, stored!, skippedPackets + packetCount).decoded.packets.slice(skippedPackets);
 }
 
 async function readFromSlicesOrCache(row: LapMetadataRow, range: LapRange): Promise<SelectedRange | null> {

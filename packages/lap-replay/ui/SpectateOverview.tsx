@@ -4,6 +4,7 @@ import type { SpectateController, ReplaySession, SpectateSegment } from "@raceiq
 import { focusRuns, type SpectateFocus } from "./spectate-focus";
 import type { CornerFocusController } from "@raceiq/client-platform/stores/corner-focus";
 import { ReplayFieldDots, type ReplayField } from "./replay-field-react";
+import { isLapComplete } from "./spectate-frames";
 import { spectateSamplePosition } from "./spectate-replay";
 import { segmentDisplayNames } from "@raceiq/shared/racing/tracks/segment-label";
 import { pointBounds } from "@raceiq/shared/racing/tracks/projection";
@@ -122,11 +123,24 @@ function splitText(delta: number | null, unavailable: string) {
   return delta === null ? unavailable : `${delta > 0 ? "+" : ""}${delta.toFixed(3)} s`;
 }
 
+const SAME_TRACK_METERS = 40;
+/** Whether a track outline is drawn in the coordinates the car was recorded in. */
+function followsOutline(points: readonly TrackPoint[], outline: readonly { x: number; z: number }[]): boolean {
+  const step = Math.max(1, Math.floor(points.length / 24));
+  let total = 0, count = 0;
+  for (let index = 0; index < points.length; index += step) {
+    const point = points[index]!;
+    total += outline.reduce((nearest, { x, z }) => Math.min(nearest, Math.hypot(x - point.x, z - point.z)), Infinity);
+    count++;
+  }
+  return count > 0 && total / count <= SAME_TRACK_METERS;
+}
+
 function cornerFocusDistance(active: CornerFocusController["active"], edge: "start" | "end") {
   return active?.rangesBySide.a[0]?.[edge] ?? active?.rangesBySide.b[0]?.[edge];
 }
 
-export function SpectateOverview({ pair, controller, segments, focus, cornerFocus, field }: { pair: ReplaySession; controller: SpectateController; segments: readonly SpectateSegment[]; focus: SpectateFocus ; cornerFocus: CornerFocusController; field?: ReplayField }) { const coloredRuns = useMemo(() => [focusRuns(pair.a.samples, focus, "opponentLapId" in pair.a.replay ? 0.3 : pair.a.maximumGapSeconds), ...(pair.b ? [focusRuns(pair.b.samples, focus, "opponentLapId" in pair.b.replay ? 0.3 : pair.b.maximumGapSeconds)] : [])], [pair, focus]);
+export function SpectateOverview({ pair, controller, outline, segments, focus, cornerFocus, field }: { pair: ReplaySession; controller: SpectateController; outline: readonly { x: number; z: number }[] | null; segments: readonly SpectateSegment[]; focus: SpectateFocus ; cornerFocus: CornerFocusController; field?: ReplayField }) { const coloredRuns = useMemo(() => [focusRuns(pair.a.samples, focus, "opponentLapId" in pair.a.replay ? 0.3 : pair.a.maximumGapSeconds), ...(pair.b ? [focusRuns(pair.b.samples, focus, "opponentLapId" in pair.b.replay ? 0.3 : pair.b.maximumGapSeconds)] : [])], [pair, focus]);
 const splitAt = useMemo(() => splitLookup(pair), [pair]);
 const rows = useMemo(() => {
   const valid = segments.filter((segment) => Number.isFinite(segment.startFrac) && Number.isFinite(segment.endFrac) && segment.startFrac >= 0 && segment.startFrac <= 1 && segment.endFrac >= 0 && segment.endFrac <= 1);
@@ -146,11 +160,14 @@ const distanceOrigin = useMemo(() => {
   const sample = pair.a.samples.find((item) => Number.isFinite(item.distance) && typeof item.values["timing.distance-traveled"] === "number");
   return sample ? Number(sample.values["timing.distance-traveled"]) - sample.distance : 0;
 }, [pair.a]);
+const lapComplete = isLapComplete(pair.a);
 const geometry = useMemo(() => {
   const points = runs.flat();
   // Reversing after a spin makes distance non-monotonic; runs split there, so the map still draws.
-  if (points.length < 2 || !(maximum > 0)) return null;
-  const bounds = pointBounds(points);
+  if (points.length < 2 || (lapComplete && !(maximum > 0))) return null;
+  // The whole track keeps the map from moving while the rest of the lap loads.
+  const track = !lapComplete && outline && outline.length > 1 && followsOutline(points, outline) ? outline : null;
+  const bounds = pointBounds(track ? [...track, ...points] : points);
   if (!bounds) return null;
   // Leave room for numbered markers outside the track stroke.
   const scale = Math.min(152 / (bounds.maxX - bounds.minX || 1), 60 / (bounds.maxZ - bounds.minZ || 1));
@@ -179,7 +196,8 @@ const geometry = useMemo(() => {
     }
     return true;
   };
-  const markers = rows.map(({ segment, number, label, badge, delta }) => {
+  // Segments are fractions of the lap's length, which is known once the lap is loaded.
+  const markers = !(maximum > 0) ? [] : rows.map(({ segment, number, label, badge, delta }) => {
     const endFraction = segment.endFrac < segment.startFrac ? segment.endFrac + 1 : segment.endFrac;
     const fraction = ((segment.startFrac + endFraction) / 2) % 1;
     const seekPosition = positionAcrossRuns(runs, segment.startFrac * maximum);
@@ -212,8 +230,8 @@ const geometry = useMemo(() => {
     }
     return { number, segment, label, badge, delta, anchor: projectedAnchor, position: marker, seekable: seekPosition !== null, sectionPaths: segmentPaths(runs, segment.startFrac, segment.endFrac, maximum, projectString) };
   });
-  return { project, paths: runs.filter((run) => run.length > 1).map((run) => run.map(projectString).join(" ")), markers };
-}, [maximum, rows, runs]);
+  return { project, paths: [...(track ? [track] : []), ...runs.filter((run) => run.length > 1)].map((run) => run.map(projectString).join(" ")), markers };
+}, [maximum, rows, runs, lapComplete, outline]);
 const projectedFocusRuns = useMemo(() => geometry ? coloredRuns.map((runs) => runs.map((run) => ({
   token: run.token,
   points: run.points.map((point) => { const p = geometry.project(point); return `${p.x},${p.y}`; }).join(" "),
