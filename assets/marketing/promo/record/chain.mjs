@@ -1,10 +1,10 @@
-// The ending: four recorded laps joined into one unbroken pedal ribbon. Each lap is wiped from its start line while the ribbon draws the next, so only one circuit stands at a time.
-// Needs the lap shapes that `replay3d.mjs strip lapf1,lap515,lap192,lap16` saves.
+// The ending: seven recorded laps of seven different circuits joined into one unbroken pedal ribbon. Each lap is wiped from its start line while the ribbon draws the next, so only one circuit stands at a time.
+// `laps/` holds the recorded driving line and pedal inputs of each lap, in metres from its start line.
 import { readFileSync } from "node:fs";
 
-const SIZE = 2050, FOV = 48, ASPECT = 16 / 9, SPIN = 1, RAD = Math.PI / 180;
+const WIDE = 2150, DEEP = 1250, FOV = 48, ASPECT = 16 / 9, SPIN = 1, RAD = Math.PI / 180;
 // Where each circuit sits as seen from the last frame ([right, away] metres from the F1 circuit) and how far it is turned.
-export const PLACES = [["lap515", [1900, -200], 220], ["lap192", [3850, 100], 300], ["lap16", [5750, -100], 20]];
+export const PLACES = [["navarra", [1950, -150], 180], ["lusail", [3900, 120], 200], ["road-america", [5850, -150], 20], ["daytona", [7800, 120], 320], ["bahrain-outer", [9750, -150], 100], ["brands-hatch", [11700, 120], 20]];
 const smooth = (a, b, v) => { const u = Math.max(0, Math.min(1, (v - a) / (b - a))); return u * u * u * (u * (6 * u - 15) + 10); };
 const mix = (a, b, u) => a + (b - a) * u;
 const box = P => { const x = P.map(q => q[0]), z = P.map(q => q[2]), r = [Math.min(...x), Math.max(...x), Math.min(...z), Math.max(...z)]; return { x: (r[0] + r[1]) / 2, z: (r[2] + r[3]) / 2, d: Math.hypot(r[1] - r[0], r[3] - r[2]) }; };
@@ -18,8 +18,8 @@ const curve = K => v => {
 };
 const heading = (P, i) => { const n = P.length, a = P[(i - 8 + n) % n], b = P[(i + 8) % n], l = Math.hypot(b[0] - a[0], b[2] - a[2]); return [(b[0] - a[0]) / l, (b[2] - a[2]) / l]; };
 
-export function chain(dir, places = PLACES) {
-  const load = n => JSON.parse(readFileSync(`${dir}/${n}.json`, "utf8")), f1 = load("lapf1"), B0 = box(f1.path), ground = f1.path.reduce((a, q) => a + q[1], 0) / f1.path.length;
+export function chain(places = PLACES) {
+  const load = n => JSON.parse(readFileSync(`${import.meta.dirname}/laps/${n}.json`, "utf8")), f1 = load("mexico-city"), B0 = box(f1.path), ground = f1.path.reduce((a, q) => a + q[1], 0) / f1.path.length;
   const near = f1.path.reduce((b, q, i) => { const d = Math.hypot(q[0] - f1.car[0], q[2] - f1.car[2]); return d < b[0] ? [d, i] : b; }, [1 / 0, 0])[1], go = heading(f1.path, near);
   // Azimuth of the camera around its target: starts behind the car's left shoulder and turns one way.
   const turn = mir => Math.atan2(-go[1], -go[0]) + mir, az0 = turn(25 * RAD * SPIN), az1 = az0 + SPIN * 128 * RAD;
@@ -28,7 +28,9 @@ export function chain(dir, places = PLACES) {
   const green = f1.runs.filter(r => parseInt(r.color.slice(3, 5), 16) > parseInt(r.color.slice(1, 3), 16)).reduce((a, r) => r.pts.length > a.pts.length ? r : a, { pts: [] });
   const top = Math.max(...green.pts.map(q => q[5]));
   const laps = places.map(([name, at, angle]) => {
-    const lap = load(name), B = box(lap.path), k = SIZE / B.d, low = lap.path.reduce((a, q) => a + q[1], 0) / lap.path.length, c = Math.cos(angle * RAD), s = Math.sin(angle * RAD);
+    const lap = load(name), B = box(lap.path), low = lap.path.reduce((a, q) => a + q[1], 0) / lap.path.length, c = Math.cos(angle * RAD), s = Math.sin(angle * RAD);
+    // As large as fits across the final view without reaching the caption.
+    const spread = d => { const v = lap.path.map(q => ((q[0] - B.x) * c - (q[2] - B.z) * s) * d[0] + ((q[0] - B.x) * s + (q[2] - B.z) * c) * d[1]); return Math.max(...v) - Math.min(...v); }, k = Math.min(WIDE / spread(right), DEEP / spread(away));
     const cx = B0.x + right[0] * at[0] + away[0] * at[1], cz = B0.z + right[1] * at[0] + away[1] * at[1];
     const put = q => { const x = (q[0] - B.x) * k, z = (q[2] - B.z) * k; return [cx + x * c - z * s, ground + (q[1] - low) * k, cz + x * s + z * c]; };
     return { path: lap.path.map(put), runs: lap.runs.map(r => { const step = Math.max(1, Math.round(lap.path.length / 1100)); return { ...r, pts: r.pts.filter((_, i) => i % step === 0 || i === r.pts.length - 1).map(q => [...put(q), q[3] * c - q[4] * s, q[3] * s + q[4] * c, q[5], q[6]]) }; }) };
@@ -57,13 +59,13 @@ export function chain(dir, places = PLACES) {
     const f = [-Math.cos(az) * Math.cos(el), -Math.sin(el), -Math.sin(az) * Math.cos(el)], r = [-f[2], 0, f[0]], rl = Math.hypot(...r), R = r.map(v => v / rl), U = [R[1] * f[2] - R[2] * f[1], R[2] * f[0] - R[0] * f[2], R[0] * f[1] - R[1] * f[0]], pos = aim.map((v, j) => v - f[j] * D), h = Math.tan(FOV / 2 * RAD);
     return q => { const v = q.map((x, j) => x - pos[j]), dot = w => v[0] * w[0] + v[1] * w[1] + v[2] * w[2], z = dot(f); return [dot(R) / (z * h * ASPECT), dot(U) / (z * h), z]; };
   };
-  const centres = [[B0.x, B0.z], ...laps.map(l => { const b = box(l.path); return [b.x, b.z]; })], START = 4.4, STAGE = 1.46;
+  const centres = [[B0.x, B0.z], ...laps.map(l => { const b = box(l.path); return [b.x, b.z]; })], START = 3.3, STAGES = [1, 0.9, 0.85, 0.8, 0.8, 0.95], begin = i => START + STAGES.slice(0, i).reduce((a, q) => a + q, 0);
   // One stage per circuit: the pen crosses the link, then draws the lap; the eraser starts just behind and is done before the lap closes.
-  const reveal = v => { let head = 1, tail = 0; for (let i = 0; i < laps.length; i++) { const u = (v - START) / STAGE - i; if (u <= 0) break; head = 1 + 2 * i + (u < 0.3 ? u / 0.3 : 1 + Math.min(1, (u - 0.3) / 0.7)); const e = Math.max(0, Math.min(1, (u - 0.06) / 0.62)); tail = 2 * i + (e < 0.7 ? e / 0.7 : 1 + (e - 0.7) / 0.3); } return [head, tail]; };
+  const reveal = v => { let head = 1, tail = 0; for (let i = 0; i < laps.length; i++) { const u = (v - begin(i)) / STAGES[i]; if (u <= 0) break; head = 1 + 2 * i + (u < 0.3 ? u / 0.3 : 1 + Math.min(1, (u - 0.3) / 0.7)); const e = Math.max(0, Math.min(1, (u - 0.06) / 0.62)); tail = 2 * i + (e < 0.7 ? e / 0.7 : 1 + (e - 0.7) / 0.3); } return [head, tail]; };
   // Seconds of the 9.6 s take; longer takes stretch.
-  const far = curve([[0, 9.7], [1, 11.5], [2, 48], [3, 260], [4, 1450], [4.6, 1800], [6, 1960], [9.6, 2080]].map(([a, b]) => [a, Math.log(b)])), el = curve([[0, 11], [0.5, 15], [1.2, 32], [2, 40], [3.2, 43], [4.6, 45], [9.6, 47]]), spin = curve([[0, 0], [1, 0.015], [1.6, 0.08], [2.6, 0.32], [4, 0.64], [6, 0.86], [9.6, 1]]);
-  const state = v => { const w = smooth(2.7, 4.5, v), az = mix(az0, az1, spin(v)), e = el(v) * RAD, d = Math.exp(far(v)); return { w, d, az, e, aim: [0, 1].map(j => laps.reduce((a, _, i) => a + (centres[i + 1][j] - centres[i][j]) * smooth(START + STAGE * i - 0.35, START + STAGE * (i + 0.85), v), centres[0][j])).toSpliced(1, 0, ground), off: [Math.cos(az) * Math.cos(e) * d, Math.sin(e) * d, Math.sin(az) * Math.cos(e) * d] }; };
-  const r = (v, n = 3) => +v.toFixed(n), cam = Array.from({ length: 49 }, (_, i) => { const v = i / 48 * 9.6, q = state(v); return { t: r(i / 48, 5), scenery: r(1 - smooth(2.3, 3.6, v)), edges: r(1 - smooth(3.4, 4.5, v)), a: [...q.aim.map(x => r(x, 2)), r(q.w, 4)], p: q.off.map(x => r(x)), fa: "to", fp: "+", fov: FOV }; });
+  const far = curve([[0, 9.7], [1, 11.5], [2, 48], [2.6, 260], [3.3, 1450], [3.9, 1800], [5.5, 1960], [9.6, 2080]].map(([a, b]) => [a, Math.log(b)])), el = curve([[0, 11], [0.5, 15], [1.2, 32], [2, 40], [3.2, 43], [4.6, 45], [9.6, 47]]), spin = curve([[0, 0], [1, 0.015], [1.6, 0.08], [2.6, 0.32], [4, 0.64], [6, 0.86], [9.6, 1]]);
+  const state = v => { const w = smooth(2.1, 3.6, v), az = mix(az0, az1, spin(v)), e = el(v) * RAD, d = Math.exp(far(v)); return { w, d, az, e, aim: [0, 1].map(j => laps.reduce((a, _, i) => a + (centres[i + 1][j] - centres[i][j]) * smooth(begin(i) - 0.25, begin(i) + STAGES[i] * 0.85, v), centres[0][j])).toSpliced(1, 0, ground), off: [Math.cos(az) * Math.cos(e) * d, Math.sin(e) * d, Math.sin(az) * Math.cos(e) * d] }; };
+  const r = (v, n = 3) => +v.toFixed(n), cam = Array.from({ length: 97 }, (_, i) => { const v = i / 96 * 9.6, q = state(v); return { t: r(i / 96, 5), scenery: r(1 - smooth(1.9, 3, v)), edges: r(1 - smooth(2.6, 3.4, v)), a: [...q.aim.map(x => r(x, 2)), r(q.w, 4)], p: q.off.map(x => r(x)), fa: "to", fp: "+", fov: FOV }; });
   const ribbon = Array.from({ length: 193 }, (_, i) => reveal(i / 192 * 9.6).map(x => r(x, 4)));
   return { runs, ribbon, from: START / 9.6, cam, debug: { pen, laps, f1, view, state, reveal, near } };
 }
