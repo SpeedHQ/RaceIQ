@@ -82,9 +82,10 @@ export const camPatch = text => {
     .replace(lift, "$1(self.__cam && this.__reach || this.sphericalScratch.radius)")
     .replace(before, (_, gap) => `this.camera.updateMatrixWorld();${gap}if (self.__cam && headingPose) globalThis.__camApply(this, headingPose);${gap}if (this.dirty)`);
 };
-/** The car body without its polished-metal highlight; every other part of its shading stays. */
+/** The car body as a flat matte surface at its usual darkness, without the polished-metal highlight. */
 export const matte = ctx => ctx.route(/CarBody\.tsx/, async r => {
-  const q = await r.fetch(), text = await q.text(), shine = /roughness:\s*0?\.25,/;
-  if (!shine.test(text)) throw new Error("scene code changed: matte car patch no longer fits");
-  await r.fulfill({ response: q, body: text.replace(shine, m => `${m} onBeforeCompile: s => { s.fragmentShader = s.fragmentShader.replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\\nreflectedLight.directSpecular = vec3(0.0); reflectedLight.indirectSpecular = vec3(0.0);"); },`) });
+  const q = await r.fetch(), text = await q.text(), metal = /MeshStandardMaterial(\(\{[^}]*?)metalness:\s*0?\.7,\s*roughness:\s*0?\.25,/, tint = /replacement\?\.color\.copy\((.*)\);/;
+  if (!metal.test(text) || !tint.test(text)) throw new Error("scene code changed: matte car patch no longer fits");
+  console.log("matte car");
+  await r.fulfill({ response: q, body: text.replace(metal, "MeshLambertMaterial$1").replace(tint, (m, c) => `replacement?.color.copy(${c}).multiplyScalar(solid === "solid" ? 0.3 : 1);`) });
 });
