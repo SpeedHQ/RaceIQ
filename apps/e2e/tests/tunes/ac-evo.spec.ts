@@ -23,6 +23,8 @@ test.describe("AC EVO tunes", () => {
       const settings = page.getByRole("dialog", { name: "Settings" });
       await expect(page.getByTestId("setup-editor")).toBeVisible();
       await expect(settings).toBeVisible();
+      // Software graphics on CI need seconds for the first picture of the car.
+      await expect(page.locator('[data-testid="setup-car-stage"][data-ready]')).toBeVisible({ timeout: 30_000 });
 
       await page.getByLabel("Name").fill("E2E EVO Tune");
       await page.getByLabel("Description").fill("Playwright-created");

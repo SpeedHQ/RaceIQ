@@ -7,12 +7,12 @@ import { useCreateTune } from "@raceiq/client-platform/hooks/tunes";
 function NewAcEvoTunePage() {
   const navigate = useNavigate();
   const createTune = useCreateTune();
-  const { data: cars = [] } = useAcEvoCars();
+  const { data: cars = [], isPending: carsPending } = useAcEvoCars();
 
   return (
     <div className="h-full">
       <div className="h-full min-w-0">
-        <SetupTuneForm
+        {!carsPending && <SetupTuneForm
           gameId="ac-evo"
           cars={cars}
           title={m.setup_create_ac_evo_tune_title()}
@@ -24,7 +24,7 @@ function NewAcEvoTunePage() {
           }
           isSubmitting={createTune.isPending}
           stage={SetupCarStage}
-        />
+        />}
       </div>
     </div>
   );

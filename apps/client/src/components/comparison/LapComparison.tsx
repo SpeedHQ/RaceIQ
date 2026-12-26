@@ -714,8 +714,8 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
         : <>
       <ComparisonLoadStatus loading={loading} error={error} hasComparison={comparison != null} />
       {processingLap && <LapProcessingNotice lap={processingLap} onRefresh={() => { void lapsQuery.refetch(); }} />}
-      <div className="-mt-2 -mb-4 flex shrink-0 flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-app-border text-app-label">
-        <div role="tablist" aria-label={m.spectate_body_views()} className="flex gap-4">
+      <div className="-mt-2 -mb-4 flex shrink-0 flex-wrap items-end justify-between gap-x-2 gap-y-2 border-b border-app-border text-app-label">
+        <div role="tablist" aria-label={m.spectate_body_views()} className="flex gap-2">
           {COMPARE_BODY_VIEWS.map((view, index) => (
             <button key={view} id={`compare-tab-${view}`} type="button" role="tab" aria-controls={`compare-body-${view}`} aria-selected={view === bodyView} tabIndex={view === bodyView ? 0 : -1}
               className={`border-b-2 px-1 pb-2 focus-visible:outline-2 focus-visible:outline-app-accent ${view === bodyView ? "border-app-accent text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-text"}`}

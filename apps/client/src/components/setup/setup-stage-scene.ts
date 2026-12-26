@@ -154,8 +154,20 @@ function createTrackSet(body: THREE.Box3) {
 
 /** Most the car turns toward a highlighted part, in radians. */
 const MAX_TURN = 0.25;
+/** Share of the remaining turn made per second, so slow graphics finish the turn as soon as fast ones. */
+const TURN_RATE = 7.7;
 
 const wrapAngle = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
+
+/** Waits for the graphics card without holding up the page; weak ones need seconds for the first picture. */
+async function drawingDone(renderer: THREE.WebGLRenderer): Promise<void> {
+  const gl = renderer.getContext() as WebGL2RenderingContext;
+  const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  if (!fence) return;
+  gl.flush();
+  while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) await new Promise((resolve) => setTimeout(resolve, 16));
+  gl.deleteSync(fence);
+}
 
 /** Mounts the car in `host` and keeps `lead` and `dot` pointing at the highlighted part. */
 export async function createSetupStage(host: HTMLElement, lead: SVGPathElement, dot: SVGCircleElement, carId: string | null, cancelled: () => boolean): Promise<SetupStage | null> {
@@ -255,11 +267,14 @@ export async function createSetupStage(host: HTMLElement, lead: SVGPathElement, 
     renderer.render(overlay, camera);
     renderer.autoClear = true;
   };
-  renderer.setAnimationLoop(() => {
+  let previous = 0;
+  renderer.setAnimationLoop((now) => {
+    const seconds = (now - previous) / 1000;
+    previous = now;
     if (heading !== null) {
       const turn = wrapAngle(heading - controls.getAzimuthalAngle());
       if (Math.abs(turn) < 0.004) heading = null;
-      camera.position.sub(target).applyAxisAngle(up, turn * 0.12).add(target);
+      camera.position.sub(target).applyAxisAngle(up, turn * (1 - Math.exp(-TURN_RATE * seconds))).add(target);
     }
     if (!controls.update() && !stale) return;
     stale = false;
@@ -298,7 +313,7 @@ export async function createSetupStage(host: HTMLElement, lead: SVGPathElement, 
     drawStage();
   };
 
-  return {
+  const stage: SetupStage = {
     standIn: car.standIn,
     highlight(parts, partCanvas) {
       stale = true;
@@ -327,5 +342,10 @@ export async function createSetupStage(host: HTMLElement, lead: SVGPathElement, 
       renderer.domElement.remove();
     },
   };
+  drawStage();
+  await drawingDone(renderer);
+  if (!cancelled()) return stage;
+  stage.dispose();
+  return null;
 }
 
