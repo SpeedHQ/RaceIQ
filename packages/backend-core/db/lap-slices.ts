@@ -43,8 +43,11 @@ export async function readLapSliceBytes({ path, fileIdentity: expected, index }:
   }
 }
 
-/** Synchronous because the LMU parser shares one decoder that every new parser state resets. */
-export function decodeLapSliceBytes(index: LapSliceIndex, slice: number, stored: Uint8Array): { decoded: DecodedLapSlice; parserState: unknown } {
+/**
+ * Synchronous because the LMU parser shares one decoder that every new parser state resets. `packetLimit` stops after
+ * that many packets, for callers that only need the start of a slice.
+ */
+export function decodeLapSliceBytes(index: LapSliceIndex, slice: number, stored: Uint8Array, packetLimit = Infinity): { decoded: DecodedLapSlice; parserState: unknown } {
   const { decodedLength, frameCount, parserState } = index.slices[slice]!;
   const bytes = gunzipSync(stored, { maxOutputLength: decodedLength });
   if (bytes.length !== decodedLength) throw new Error("Lap slice does not have its recorded length");
@@ -61,9 +64,9 @@ export function decodeLapSliceBytes(index: LapSliceIndex, slice: number, stored:
   });
   for (const record of iterateSessionCaptureRecords(bytes, undefined, { strict: true })) {
     decoder.accept(record);
-    if (decoder.complete) break;
+    if (decoder.complete || decoder.packets.length >= packetLimit) break;
   }
-  if (decoder.framesRead !== frameCount) throw new Error("Lap slice ended before its last frame");
+  if (decoder.packets.length < packetLimit && decoder.framesRead !== frameCount) throw new Error("Lap slice ended before its last frame");
   return { decoded: { slice, packets: decoder.packets, trailing: decoder.trailing }, parserState: decoder.parserState };
 }
 

@@ -21,6 +21,9 @@ export const queryKeys = {
   /** Omit `gameId` to match every game's replay of the lap. */
   lapSemanticTelemetry: (lapId: number | null, gameId?: GameId | null) =>
     gameId === undefined ? (["lap-semantic-telemetry", lapId] as const) : (["lap-semantic-telemetry", lapId, gameId] as const),
+  /** Omit `gameId` to match every game's replay of the lap. */
+  lapReplayParts: (lapId: number | null, gameId?: GameId | null) =>
+    gameId === undefined ? (["lap-replay-parts", lapId] as const) : (["lap-replay-parts", lapId, gameId] as const),
   sessions: ["sessions"] as const,
   tracks: ["tracks"] as const,
   carName: (key: number | string) => ["car-name", key] as const,

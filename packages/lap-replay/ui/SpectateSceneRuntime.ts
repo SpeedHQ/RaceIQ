@@ -29,10 +29,11 @@ import { chassisAttitude, replaySpringTravel, resolveLapSuspension, SCENE_ATTITU
 import { buildSpectateFocus, inputChannelFraction, inputFocusColor, type SpectateFocus } from "./spectate-focus";
 import { createInputWall, disposeInputWall, updateInputWall, type InputWall } from "./input-wall";
 import { focusLaneWidth, focusZoomBlend, offsetFocusLane, projectFocusCenterline, sampleFocusLane, smallestAvailableModelLength, zoomIndicatorPosition, type FocusCenterPoint, type TimedFocusPoint } from "./spectate-focus-lanes";
+import { isLapComplete, lapFrame, lapFramePose } from "./spectate-frames";
 import { sampleMotion, spectateSamplePosition } from "./spectate-replay";
 import { liftTrackLine, recordedTrackElevation, replayElevationAtTime, replayElevations, type TrackPoint3 } from "./spectate-elevation";
 const color = (name: string) => resolveCssColor(`var(${name})`);
-import { hasTelemetryGap } from "./telemetry-gap";
+import { hasTelemetryGap } from "../shared/prepare-samples";
 import { buildRaceLineSpread, type RaceLineSpread } from "./spectate-line-spread";
 import { venueSky } from "@raceiq/scene-3d/rendering/venue-sky";
 import { loadReplaySceneryVenue, replaySceneryFailure, replayScenerySource, sceneApis, type ReplaySceneryFailure, type ReplaySceneryPreload } from "./replay-scenery-source";
@@ -462,12 +463,10 @@ export class SpectateSceneRuntime {
     markers.sort((a, b) => a.index - b.index);
   }
   private placeExcursionFrames(excursion: PersonalLineScene["excursions"][number], data: PersonalLineData): boolean {
-    const { frameScenePoses } = this.pair.a;
-    const envelopes = this.pair.a.replay.envelopes;
     const scale = excursion.maxWheelsOut === 4 ? EXCURSION_FULL_SCALE : EXCURSION_PARTIAL_SCALE;
     let drawn = false;
     for (let frame = excursion.startFrame; frame <= excursion.endFrame; frame++) {
-      const pose = envelopes[frame] ? frameScenePoses?.get(envelopes[frame]!) : null;
+      const pose = lapFramePose(this.pair.a, frame);
       if (!pose) continue;
       data.specials.push({ offset: data.specialPositions.length, scale, color: EXCURSION_COLOR });
       data.specialPositions.push(pose.x - this.origin.x, pose.y - this.origin.y + PERSONAL_LINE_LIFT, pose.z - this.origin.z);
@@ -1189,7 +1188,9 @@ export class SpectateSceneRuntime {
     // These endpoints already return game-world metres. Fitting their centerline
     // to a driven lap moves the track toward the car and changes its scale.
     const worldBoundaries = displayBoundaries?.coordSystem === "forza" || displayBoundaries?.coordSystem === "f1-2025" || displayBoundaries?.coordSystem === "acc" || displayBoundaries?.coordSystem === "ac-evo" || displayBoundaries?.coordSystem === "lmu-world" || displayBoundaries?.coordSystem === "ams2-world" || displayBoundaries?.coordSystem === "iracing-replay" || displayBoundaries?.coordSystem === "iracing-map";
-    let boundaryAlignment: TrackAlignment | null = worldBoundaries ? WORLD_ALIGNMENT : displayBoundaries && displayBoundaries.centerLine.length >= 5 ? computeAlignment(displayBoundaries.centerLine, native) : null;
+    // Fitting a map to part of a lap can turn or mirror it, so maps in another frame wait for the whole lap.
+    const lapComplete = isLapComplete(this.pair.a);
+    let boundaryAlignment: TrackAlignment | null = worldBoundaries ? WORLD_ALIGNMENT : lapComplete && displayBoundaries && displayBoundaries.centerLine.length >= 5 ? computeAlignment(displayBoundaries.centerLine, native) : null;
     const validAlignment = (source: readonly TrackPoint[], alignment: TrackAlignment | null) => {
       if (!alignment || source.length < 5 || native.length < 5) return false;
       let minX = Infinity,
@@ -1289,7 +1290,7 @@ export class SpectateSceneRuntime {
     else if (this.pair.gameId !== "iracing" && outline && outline.length > 1) {
       // ACC and LMU outlines are already oriented; fitting to a partial lap can mirror them.
       const worldOutline = this.pair.gameId === "acc" || this.pair.gameId === "lmu";
-      const alignment = worldOutline ? WORLD_ALIGNMENT : computeAlignment([...outline], native);
+      const alignment = worldOutline ? WORLD_ALIGNMENT : lapComplete ? computeAlignment([...outline], native) : null;
       if (alignment && (worldOutline || validAlignment(outline, alignment))) {
         drawEdge(aligned(outline, alignment), calibratedRuns, false);
         source = "calibrated-outline";
@@ -1964,6 +1965,9 @@ export class SpectateSceneRuntime {
         const pose = spectateSamplePosition(sample);
         if (pose) box.expandByPoint(point.set(pose.x - this.origin.x, -this.origin.y, pose.z - this.origin.z));
       }
+    if (!isLapComplete(this.pair.a)) {
+      for (const run of this.edgeRuns) for (const edge of run) box.expandByPoint(point.set(edge.x, -this.origin.y, edge.z));
+    }
     if (box.isEmpty()) return;
     box.getCenter(this.centerScratch);
     box.getSize(this.sizeScratch);
@@ -2075,7 +2079,7 @@ export class SpectateSceneRuntime {
   requestFrame(index: number): Promise<void> {
     if (this.disposed) return Promise.reject(new Error("Scene runtime disposed"));
     if (this.frameError) return Promise.reject(this.frameError);
-    if (!Number.isInteger(index) || index < 0 || !this.pair.a.replay.envelopes[index]) return Promise.reject(new Error("Replay frame unavailable"));
+    if (!Number.isInteger(index) || index < 0 || !lapFrame(this.pair.a, index)) return Promise.reject(new Error("Replay frame unavailable"));
     if (!this.pendingFrames.length && this.controller.getSnapshot().playing) {
       this.resumePlaybackAfterFrames = true;
       this.controller.pause();

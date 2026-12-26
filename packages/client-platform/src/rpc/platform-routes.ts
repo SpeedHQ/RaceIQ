@@ -96,6 +96,9 @@ export type PlatformRoutes = Hono<BlankEnv, {
   "/api/laps/:id/opponent-laps": { $get: Endpoint<Id> };
   "/api/laps/:id/opponent-laps/:opponentLapId/semantic-telemetry": { $get: Endpoint<{ param: { id: string; opponentLapId: string }; query: { sourceRevision: string } }> };
   "/api/laps/:id/racing-line": { $get: Endpoint<Id> };
+  "/api/laps/:id/replay-parts": { $get: Endpoint<Id> };
+  "/api/laps/:id/replay-parts/:index": { $get: Endpoint<{ param: { id: string; index: string }; query: { revision: string } }> };
+  "/api/laps/:id/replay-summary": { $get: Endpoint<Id & { query: { revision: string } }> };
   "/api/laps/:id/semantic-telemetry": { $get: Endpoint<Id> };
   "/api/race-plans/:id/chat": { $get: Endpoint<Id> };
   "/api/race-plans/:id/chat/adopt": { $post: Endpoint<Id & { json: { draftId: string } }> };

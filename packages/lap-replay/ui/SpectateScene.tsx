@@ -11,6 +11,7 @@ import { m } from "@raceiq/client-platform/messages";
 import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
 import { getLocale } from "@raceiq/client-platform/runtime";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@raceiq/client-ui/tooltip";
+import { isLapComplete, lapFrameCount, recordedLapClock } from "./spectate-frames";
 import { SpectateSceneWorker } from "./SpectateSceneWorker";
 import { RACING_LINE_GAMES, type LapRacingLineComparison, type PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import type { PersonalLineScene } from "./spectate-scene-worker-protocol";
@@ -173,7 +174,18 @@ const [error, setError] = useState<string | null>(null);
 const [sideAState, setSideAState] = useState("loading");
 const [sideBState, setSideBState] = useState("loading");
 const [workerRevision, setWorkerRevision] = useState(0);
-const key = `${pair.gameId}:${pair.comparison.lapA.id}:${pair.comparison.lapB?.id ?? "single"}:${workerRevision}`;
+// Starting the renderer blocks the page, so the timeline and panels are drawn first.
+const [painted, setPainted] = useState(false);
+useEffect(() => {
+  let timer: number | undefined;
+  const frame = requestAnimationFrame(() => { timer = window.setTimeout(() => setPainted(true)); });
+  return () => {
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+  };
+}, []);
+const key = painted ? `${pair.gameId}:${pair.comparison.lapA.id}:${pair.comparison.lapB?.id ?? "single"}:${workerRevision}` : null;
+const lapComplete = isLapComplete(pair.a);
 const retry = () => {
   if (!runtime.current?.retry()) setWorkerRevision(revision => revision + 1);
 };
@@ -186,9 +198,9 @@ useEffect(() => {
   setTrackRacingLine(null);
   if (zoomIndicator.current) zoomIndicator.current.style.display = "none";
   const node = host.current;
-  if (!node) return;
+  if (!node || key === null) return;
   let mounted = true;
-  const current = new SpectateSceneWorker(node, pair, controller, {
+  const current = new SpectateSceneWorker(node, pair, trackProjection ?? null, controller, {
     ready(value, canvas) {
       if (mounted) {
         setReady(value);
@@ -225,12 +237,13 @@ useEffect(() => {
 }, [key, controller, displaySettings.renderFpsCap]);
 useEffect(() => {
   const current = runtime.current;
-  if (!showEvoScene || !ready || current?.canvas.dataset.sceneRendered !== "true") return;
+  // Scenery keeps the ground under the driven path, which is only known once the whole lap is loaded.
+  if (!showEvoScene || !ready || !lapComplete || current?.canvas.dataset.sceneRendered !== "true") return;
   return current.startEvoScene(trackId, sceneryStyle, setEvoSceneState);
-}, [showEvoScene, sceneryStyle, ready, trackId, key, controller, displaySettings.renderFpsCap]);
+}, [showEvoScene, sceneryStyle, ready, lapComplete, trackId, key, controller, displaySettings.renderFpsCap]);
 useEffect(() => {
-  runtime.current?.updateTelemetry(pair);
-}, [pair]);
+  runtime.current?.updateTelemetry(pair, trackProjection ?? null);
+}, [pair, trackProjection]);
 useEffect(() => {
   if (!fieldStore) return;
   let sent: readonly FieldWindow[] | null = null;
@@ -298,16 +311,9 @@ useEffect(() => {
     __frameTimes?: number[];
     __captureSceneBitmap?: () => Promise<ImageBitmap>;
   };
-  if (!target.__recording || pair.b) return;
-  target.__totalFrames = pair.a.replay.envelopes.length;
-  target.__frameTimes = pair.a.replay.envelopes.map((frame) => {
-    const clock = frame.values.find((entry) => entry.semanticId === "timing.current-lap");
-    return clock && typeof clock.value === "number"
-      && (clock.state == null || clock.state === "ok")
-      && (clock.freshness == null || clock.freshness === "fresh")
-      ? clock.value
-      : Number.NaN;
-  });
+  if (!target.__recording || pair.b || key === null || !lapComplete) return;
+  target.__totalFrames = lapFrameCount(pair.a);
+  target.__frameTimes = recordedLapClock(pair.a);
   target.__setFrame = (index) => {
     const current = runtime.current;
     return current ? current.requestFrame(index) : Promise.reject(new Error("Replay scene unavailable"));
@@ -321,7 +327,7 @@ useEffect(() => {
     delete target.__frameTimes;
     delete target.__captureSceneBitmap;
   };
-}, [pair, key]);
+}, [pair, key, lapComplete]);
 return (
   <div
     className="absolute inset-0 min-h-0 w-full overflow-hidden bg-app-bg"
@@ -375,7 +381,7 @@ return (
         <div className="absolute left-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-app-bg bg-app-text" style={{ top: "var(--zoom-position)" }} />
       </div>
     </div>
-    {!pair.b && ready && trackRacingLine?.spread && <SpectateLineScore raceLine={trackRacingLine.spread} pair={pair} controller={controller} />}
+    {!pair.b && ready && lapComplete && trackRacingLine?.spread && <SpectateLineScore raceLine={trackRacingLine.spread} pair={pair} controller={controller} />}
     {overviewVisible && <div className="contents max-sm:absolute max-sm:bottom-[calc(var(--spectate-inputs-height,8rem)+1.5rem)] max-sm:left-3 max-sm:right-3 max-sm:z-20 max-sm:block max-sm:max-w-[360px]">{overview}
       <button type="button" aria-label={`${m.common_close()} ${m.spectate_overview()}`} onClick={() => setOverviewVisible(false)}
         className="absolute right-2 top-2 z-[60] flex size-11 items-center justify-center rounded-sm text-app-text focus-visible:outline-2 focus-visible:outline-app-accent sm:hidden">

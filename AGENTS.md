@@ -307,6 +307,7 @@ ran v39 before the `car`/`driver` rename.
 - Write `Features`, `Breaking`, and `Fixes` for customers. Use plain, concise wording that tells users what changed and how it affects them; avoid internal terminology and implementation details.
 - Name the product surface when useful, and describe outcomes at the level users recognize.
 - For breaking changes, state what users must do or what no longer works.
+- For performance improvements, include measured before and after numbers, or the speedup, and say what was measured (for example "F1 25: 0.8 instead of 1.9 seconds in our tests"). Use only numbers from a repeatable benchmark against the PR's target branch; measure before writing the bullet, and never estimate.
 - Keep [unreleased notes](UNRELEASED.md) to the fewest bullets that cover distinct user outcomes versus the PR's target branch. Update an existing PR bullet when related work lands; do not append a bullet per commit, game, or implementation step.
 - Use one short sentence per outcome. Omit PR-only regressions, minor polish, and routine internals; keep separate bullets for distinct outcomes and breaking changes. See the [release-note workflow](.agents/skills/update-release-notes/SKILL.md).
 - Keep section categories accurate. Do not claim behavior broader than shipped.

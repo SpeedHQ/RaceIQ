@@ -12,7 +12,7 @@ import { SpectateCarPanel } from "./SpectateCarPanel";
 import { SpectateOverview } from "./SpectateOverview";
 import { SpectateInputs } from "./SpectateInputs";
 import { SpectatePlayback } from "./SpectatePlayback";
-import type { ReplaySession, SpectateController, SpectateSegment } from "@raceiq/lap-replay-contracts";
+import type { ReplayPartsLoading, ReplaySession, SpectateController, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import type { TrackMapBoundaries } from "../contracts/host";
 import { availableSpectateFocusModes, buildSpectateFocus, FOCUS_MODES, type SpectateFocusMode } from "./spectate-focus";
 import { SpectateFocusToolbar } from "./SpectateFocusToolbar";
@@ -46,6 +46,7 @@ export function SpectateView({
   cornerFocus,
   chatKeyTerms,
   field,
+  loading,
 }: {
   pair: ReplaySession;
   controller: SpectateController;
@@ -66,6 +67,8 @@ export function SpectateView({
   chatKeyTerms?: string[];
   /** More laps of the same car and track. Comparison replays only. */
   field?: ReplayField;
+  /** Present when the lap loads in parts. */
+  loading?: ReplayPartsLoading;
 }) {
 const { CompareAiPanel } = useReplayHost(); const single = pair.b === null;
 const playerLapA = pair.comparison.lapA && !("kind" in pair.comparison.lapA) ? pair.comparison.lapA : null;
@@ -127,7 +130,7 @@ return (
     ...(racingLineSupported ? [{ id: "replay-racing-line-panel", label: m.overlay_racing_line(), open: racingLineOpen, width: 416, closedWidth: 88, toggle: setRacingLineOpen,
       content: <RacingLinePanel pair={pair} controller={controller} segments={segments} /> }] : []),
     ...(!opponentPair ? [{ id: single ? "replay-insights-panel" : "spectate-insights-panel", label: m.analyse_tab_insights(), open: insightsOpen, width: 384, closedWidth: 88, toggle: setInsightsOpen,
-      content: <SpectateInsightsPanel pair={pair} controller={controller} /> }] : []),
+      content: <SpectateInsightsPanel pair={pair} controller={controller} loading={loading} /> }] : []),
     ...(!opponentPair ? [{ id: single ? "replay-ai-panel" : "spectate-ai-panel", label: m.label_ai_analysis(), open: aiOpen, closedWidth: 112, toggle: onAiOpenChange,
       headerControls: <div ref={setAiHeaderControls} className="shrink-0 pr-3" />,
       content: <div className="h-full overflow-y-auto">{playerLapA && playerLapB && pair.b ? <CompareAiPanel panelOpen keyTerms={chatKeyTerms} headerTarget={aiHeaderControls}
@@ -138,13 +141,13 @@ return (
     <div ref={view} className="relative flex min-h-0 flex-1 flex-col overflow-hidden max-sm:has-[[data-spectate-overview]]:min-h-[calc(var(--spectate-inputs-height,8rem)+40rem)]">
       <div className="relative min-h-0 flex-1 overflow-hidden">
       <SpectateScene pair={pair} controller={controller} outline={outline} trackProjection={trackProjection} trackBoundaries={trackBoundaries} focus={focus} inputWall={inputWall} onSceneSettled={onSceneSettled} fieldStore={field?.store}
-        overview={<SpectateOverview pair={pair} controller={controller} segments={segments} focus={focus} cornerFocus={cornerFocus} field={field} />} />
+        overview={<SpectateOverview pair={pair} controller={controller} outline={outline} segments={segments} focus={focus} cornerFocus={cornerFocus} field={field} />} />
       <SpectateFocusToolbar focus={focus} onChange={setFocusMode} availableModes={availableModes} single={single} inputWall={inputWall} onInputWallChange={setInputWall} />
       {pair.b && playerLapA && playerLapB && <ComparisonLineScore pair={pair} controller={controller} lapAId={playerLapA.id} lapBId={playerLapB.id} />}
       </div>
       <SpectateInputs pair={pair} controller={controller} />
     </div>
-    <SpectatePlayback controller={controller} pair={pair} field={field} />
+    <SpectatePlayback controller={controller} pair={pair} field={field} loading={loading} />
   </SpectateWorkspace>
   </CornerFocusProvider>
 ); }
