@@ -6,6 +6,7 @@ import { ExperimentGuideModal } from "../ExperimentGuideModal";
 import { ExperimentTable } from "./ExperimentTable";
 import { NewExperimentModal } from "./NewExperimentModal";
 import { NewF1ExperimentModal } from "./NewF1ExperimentModal";
+import { NewLmuExperimentModal } from "./NewLmuExperimentModal";
 import type { ExperimentGameId } from "../../../contracts";
 import { m } from "@raceiq/client-platform/messages";
 import { AppInput } from "@raceiq/client-ui/AppInput";
@@ -54,6 +55,14 @@ export function ExperimentList({ gameId, onOpen }: { gameId: ExperimentGameId; o
       {creating &&
         (gameId === "f1-2025" ? (
           <NewF1ExperimentModal
+            onClose={() => setCreating(false)}
+            onCreated={(id) => {
+              setCreating(false);
+              onOpen(id);
+            }}
+          />
+        ) : gameId === "lmu" ? (
+          <NewLmuExperimentModal
             onClose={() => setCreating(false)}
             onCreated={(id) => {
               setCreating(false);

@@ -1,4 +1,5 @@
 /** Setup source/sink adapter for file-backed and snapshot-backed games. */
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
@@ -6,17 +7,26 @@ import { writeSetupFile } from "@raceiq/assistant/ai/tune-writer";
 import { carSetupToKnobValues } from "@raceiq/game-ac-evo/carsetup";
 import { parseCarSetup } from "@raceiq/game-ac-evo/carsetup-wire";
 import { patchCarSetup } from "@raceiq/game-ac-evo/carsetup-writer";
+import { getSvmFieldAccess } from "@raceiq/game-lmu-metadata/setups/capabilities";
+import type { SvmDocument, SvmEdit } from "@raceiq/game-lmu-metadata/setups/svm";
 import type { ExperimentGameId } from "../experiments/setup-lineage";
-import { isPathWithinSetupsFolder, sanitizeSetupStem, resolveGuardedSetupFile } from "./file-guard";
+import { sanitizeSetupStem, resolveGuardedSetupFile } from "./file-guard";
+import { resolveLMUSetupPath, saveLMUSetup } from "./lmu";
+import { isPathWithinSetupsFolder } from "./path-containment";
+
+/** Leaves room for the extension and a duplicate suffix inside the 160-character name limit. */
+const MAX_LMU_STEM_LENGTH = 140;
 
 export type SetupReadResult =
   | { ok: true; setup: any; baseDir: string | null; realPath: string | null }
   | { ok: false; status: 400 | 404 | 409 | 500; error: string };
 
 export interface SetupWriteResult {
-  /** File path for ACC/AC-EVO; null for F1 (no file written). */
+  /** Absolute ACC/AC-EVO path, LMU path relative to its Settings folder, or null when no file was written. */
   setupPath: string | null;
-  /** F1CarSetup JSON for F1; null for ACC/AC-EVO. */
+  /** Absolute path of the file this call created, for cleanup; null when no file was written. */
+  artifactPath: string | null;
+  /** Snapshot JSON for F1 and advisory setups; null for setup files. */
   setupSnapshot: string | null;
   /** Display name used in applied-changes markdown / new test label. */
   fileName: string;
@@ -25,6 +35,7 @@ export interface SetupWriteResult {
 function advisorySetup(setup: unknown, stem: string): SetupWriteResult {
   return {
     setupPath: null,
+    artifactPath: null,
     setupSnapshot: JSON.stringify(setup),
     fileName: `${stem} (advisory)`,
   };
@@ -69,16 +80,24 @@ export async function readActiveSetup(
 }
 
 /** Write newly applied setup through file or snapshot adapter. */
-export function writeAppliedSetup(
+export async function writeAppliedSetup(
   gameId: ExperimentGameId,
   params: {
     baseDir: string | null;
     realPath: string | null;
     setup: unknown;
+    /** Setup the changes were applied to; LMU needs it to patch the source bytes. */
+    sourceSetup?: unknown;
     stem: string;
     overwrite?: boolean;
   },
-): SetupWriteResult {
+): Promise<SetupWriteResult> {
+  if (gameId === "lmu") {
+    if (!params.realPath || !isSvmDocument(params.setup) || !isSvmDocument(params.sourceSetup)) {
+      throw new Error("LMU setup context is invalid");
+    }
+    return writeAppliedLMUSetup(params.realPath, params.sourceSetup, params.setup, params.stem);
+  }
   if (gameId === "f1-2025" || !params.baseDir || !params.realPath) {
     return advisorySetup(params.setup, params.stem);
   }
@@ -98,7 +117,43 @@ export function writeAppliedSetup(
     params.stem,
     params.overwrite ?? false,
   );
-  return { setupPath: written.path, setupSnapshot: null, fileName: written.fileName };
+  return { setupPath: written.path, artifactPath: written.path, setupSnapshot: null, fileName: written.fileName };
+}
+
+function isSvmDocument(value: unknown): value is SvmDocument {
+  return typeof value === "object" && value !== null
+    && "originalBytes" in value && value.originalBytes instanceof Uint8Array
+    && "settings" in value && value.settings instanceof Map;
+}
+
+/** Patch the source bytes into a new sibling file; the source itself is never written. */
+async function writeAppliedLMUSetup(sourcePath: string, source: SvmDocument, setup: SvmDocument, stem: string): Promise<SetupWriteResult> {
+  const edits: SvmEdit[] = [];
+  for (const [id, setting] of setup.settings) {
+    const before = source.settings.get(id);
+    if (!before || before.index === setting.index || !getSvmFieldAccess(source, id).editable) continue;
+    edits.push({ id, delta: setting.index - before.index });
+  }
+  if (edits.length === 0) throw new Error("No editable LMU setup changes to save");
+
+  const cleanStem = sanitizeSetupStem(stem).slice(0, MAX_LMU_STEM_LENGTH).trim();
+  const sha256 = createHash("sha256").update(source.originalBytes).digest("hex");
+  for (let n = 1; ; n++) {
+    const result = await saveLMUSetup({
+      source: { kind: "file", path: sourcePath, sha256 },
+      fileName: `${cleanStem}${n === 1 ? "" : `-${n}`}.svm`,
+      edits,
+    });
+    if (result.ok) {
+      return {
+        setupPath: result.value.path,
+        artifactPath: await resolveLMUSetupPath(result.value.path),
+        setupSnapshot: null,
+        fileName: result.value.fileName,
+      };
+    }
+    if (result.code !== "name-taken") throw new Error(result.error);
+  }
 }
 
 /** Byte-patch a binary AC EVO setup; degrade to safe advisory snapshot on failure. */
@@ -122,12 +177,12 @@ function writeAppliedCarSetup(
 
     if (edits.length === 0) {
       const written = writeBinarySetupFile(baseDir, realPath, originalBuf, stem, overwrite);
-      return { setupPath: written.path, setupSnapshot: null, fileName: written.fileName };
+      return { setupPath: written.path, artifactPath: written.path, setupSnapshot: null, fileName: written.fileName };
     }
 
     const patched = patchCarSetup(originalBuf, edits);
     const written = writeBinarySetupFile(baseDir, realPath, patched, stem, overwrite);
-    return { setupPath: written.path, setupSnapshot: null, fileName: written.fileName };
+    return { setupPath: written.path, artifactPath: written.path, setupSnapshot: null, fileName: written.fileName };
   } catch {
     return advisorySetup(setup, stem);
   }

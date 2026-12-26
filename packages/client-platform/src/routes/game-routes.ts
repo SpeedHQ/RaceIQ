@@ -60,9 +60,9 @@ export type GameRouteFeature = "driver" | "experiments" | "raw" | "setups" | "st
 type LiveDashboard = "forza" | "f1" | "acc" | "iracing" | "lmu";
 const ROUTE_FEATURES: Record<GameRouteFeature, readonly string[]> = {
   driver: ["fm23", "f125", "acc", "ac-evo", "iracing", "ams2"],
-  experiments: ["f125", "acc", "ac-evo"],
+  experiments: ["f125", "acc", "ac-evo", "lmu"],
   raw: ["fm23", "f125", "acc", "ac-evo", "iracing", "lmu", "ams2"],
-  setups: ["fm23", "f125", "acc", "ac-evo"],
+  setups: ["fm23", "f125", "acc", "ac-evo", "lmu"],
   strategy: ["fm23", "f125", "acc", "ac-evo", "iracing", "lmu"],
 };
 
@@ -153,7 +153,7 @@ export function supportsGameFeature(prefix: string, feature: GameRouteFeature): 
   if (feature === "strategy" && !featureFlags().racePlanner) return false;
   return ROUTE_FEATURES[feature].includes(prefix);
 }
-export function setupEngineerGameIdForRoutePrefix(prefix: string): "acc" | "ac-evo" | "f1-2025" | undefined {
+export function setupEngineerGameIdForRoutePrefix(prefix: string): "acc" | "ac-evo" | "lmu" | "f1-2025" | undefined {
   if (!supportsGameFeature(prefix, "experiments")) return undefined;
-  return gameIdForRoutePrefix(prefix) as "acc" | "ac-evo" | "f1-2025";
+  return gameIdForRoutePrefix(prefix) as "acc" | "ac-evo" | "lmu" | "f1-2025";
 }

@@ -141,7 +141,7 @@ async function waitForScreenshotData(page: Page, name: string) {
   } else if (name === "fm23-cars") {
     // Base revisions before the logbook page show car cards with a compare checkbox.
     await expect(workspace.getByTestId("logbook-shelves").or(workspace.getByRole("checkbox").first())).toBeVisible();
-  } else if (name === "ac-evo-setup-editor") {
+  } else if (name === "ac-evo-setup-editor" || name === "lmu-setup-editor") {
     await expectBranchFeature(workspace.locator('[data-testid="setup-car-stage"][data-ready]'));
     await page.waitForLoadState("networkidle");
   } else if (name === "fm23-track-detail") {

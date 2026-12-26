@@ -30,7 +30,7 @@ function seededEnv(runtime: E2ERuntime, seedSetups: boolean): Record<string, str
     PW_SKIP_STARTUP_SPLIT_MIGRATION: "1",
     PW_SEED_SCREENSHOTS: "1",
     PW_SEED_GAMES: DEFAULT_GAMES.join(","),
-    ...(seedSetups ? { PW_SEED_SETUP_DATA: "1" } : {}),
+    ...(runtime.screenshotOnly || seedSetups ? { PW_SEED_SETUP_DATA: "1" } : {}),
   };
 }
 

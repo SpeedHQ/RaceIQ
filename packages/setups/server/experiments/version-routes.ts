@@ -165,6 +165,10 @@ export const createExperimentVersionRoutes = ({ captureF1SetupFromLaps, getSetup
       if (!session) return c.json({ error: "Tuning session not found" }, 404);
 
       const body = c.req.valid("json");
+      if (session.gameId === "lmu" && body.setupPath) {
+        const guarded = await resolveGuardedSetupFile("lmu", body.setupPath);
+        if (!guarded.ok) return c.json({ error: guarded.error }, guarded.status);
+      }
       const version = await nextVersion(id);
       const versionId = await createExperimentVersion({
         experimentId: id,
@@ -327,7 +331,7 @@ export const createExperimentVersionRoutes = ({ captureF1SetupFromLaps, getSetup
         return c.json({ error: "Version not found in this session" }, 404);
       }
       const setHead = body.setHead ?? isFirstBase(tests, body.parentVersionId);
-      const { versionId, label } = await createBaseVersion(id, tests, body, guarded.realPath);
+      const { versionId, label } = await createBaseVersion(id, tests, body, guarded.relativePath ?? guarded.realPath);
 
       const prevHeadTestId = session.headVersionId ?? null;
       if (setHead) await setSessionHead(id, versionId);

@@ -1,25 +1,18 @@
 /**
- * Setup file path guard and parse helper for ACC/AC-EVO/.carsetup setup files.
+ * Setup file path guard and parse helper for ACC, AC-EVO, and LMU setup files.
  */
 import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { resolve, sep } from "node:path";
+import { resolve } from "node:path";
 
 import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { carSetupToKnobValues } from "@raceiq/game-ac-evo/carsetup";
 import { parseCarSetup } from "@raceiq/game-ac-evo/carsetup-wire";
 
+import { parseSVM } from "@raceiq/game-lmu-metadata/setups/svm";
 import type { AccGameId, GuardedSetup } from "@raceiq/setups/server";
-
-/** Whether a resolved path is inside a resolved setup root. */
-export function isPathWithinSetupsFolder(
-  candidatePath: string,
-  basePath: string,
-  allowBase = false,
-): boolean {
-  return candidatePath.startsWith(basePath + sep)
-    || (allowBase && candidatePath === basePath);
-}
+import { getLMUSetupContent } from "./lmu";
+import { isPathWithinSetupsFolder } from "./path-containment";
 
 /** Sanitize a requested sibling setup filename stem. */
 export function sanitizeSetupStem(filePath: string): string {
@@ -74,6 +67,14 @@ export async function getSetupsBaseDir(
  * uses.
  */
 export async function resolveGuardedSetupFile(gameId: AccGameId, filePath: string): Promise<GuardedSetup> {
+  if (gameId === "lmu") {
+    const content = await getLMUSetupContent(filePath);
+    if (!content.ok) return content;
+    const parsed = parseSVM(Buffer.from(content.value.contentBase64, "base64"));
+    if (!parsed.ok) return { ok: false, status: 400, error: `Invalid SVM${parsed.line === null ? "" : ` at line ${parsed.line}`}: ${parsed.error}` };
+    return { ok: true, baseDir: null, realPath: filePath, setup: parsed.document, relativePath: filePath };
+  }
+
   const baseDir = await getSetupsBaseDir(gameId);
   if (!baseDir) return { ok: false, status: 404, error: "Setups folder not found" };
 

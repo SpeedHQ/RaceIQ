@@ -73,6 +73,10 @@ export const RESPONSIVE_PAGES: readonly ResponsivePage[] = [
   { name: "f125-setups", path: "/f125/setups", viewports: DESKTOP_ONLY },
   { name: "ac-evo-setups", path: "/ac-evo/setups", viewports: DESKTOP_ONLY },
   { name: "ac-evo-setup-editor", path: "/ac-evo/setups/new" },
+  { name: "lmu-setups", path: "/lmu/setups", viewports: DESKTOP_ONLY },
+  { name: "lmu-setup-editor", path: "/lmu/setups/edit?path=Fuji%2Fbaseline.svm" },
+  { name: "lmu-setup-guide", path: "/lmu/setups/guides", viewports: DESKTOP_ONLY },
+  { name: "lmu-experiments", path: "/lmu/experiments", viewports: DESKTOP_ONLY },
 
   // Seeded data states. These cover real lap-heavy and experiment detail
   // compositions for every game.

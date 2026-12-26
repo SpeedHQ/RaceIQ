@@ -2,7 +2,7 @@
 
 Test setup changes one at a time and see which version is actually faster. An experiment covers one car at one track. It keeps your base setup, every version you try, the laps you drove on each, and your chat with the Setup Engineer.
 
-Experiments work in Assetto Corsa Competizione and Assetto Corsa EVO. F1 25 support is in preview and off by default.
+Experiments work in Assetto Corsa Competizione, Assetto Corsa EVO and Le Mans Ultimate. F1 25 support is in preview and off by default.
 
 ## Before you start
 
@@ -15,7 +15,7 @@ Experiments work in Assetto Corsa Competizione and Assetto Corsa EVO. F1 25 supp
 2. Select **+ New experiment**.
 3. Choose what to improve: **Setup** for the car, or **Driver** for your driving.
 4. Pick the car and the track. In AC EVO, pick the exact layout too.
-5. Choose a base setup: a setup saved in the game, one from your RaceIQ library, or a file. No setup yet? Choose **Add later**.
+5. Choose a base setup: a setup saved in the game, one from your RaceIQ library, or a file. No setup yet? Choose **Add later**. In LMU, choose a setup saved in the game; you can only skip it when you improve your driving.
 6. Select **Create experiment**.
 
 The name defaults to car @ track. You can switch focus later without starting a new experiment.
@@ -40,7 +40,7 @@ Describe what the car does in plain language, for example "understeer on entry t
 
 When it suggests changes, it shows them first. Nothing changes until you approve. Each approved change becomes a new version in the **Version tree**.
 
-- **ACC and AC EVO**: each version is a setup file. Load it in the game before you drive.
+- **ACC, AC EVO and LMU**: each version is a setup file. Load it in the game before you drive.
 - **F1 25**: RaceIQ can't write setups into the game. Enter the suggested values in the game's setup menu yourself.
 
 The version marked **HEAD** is the one you are testing now.

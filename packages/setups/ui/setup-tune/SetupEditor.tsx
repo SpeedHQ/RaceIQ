@@ -8,7 +8,8 @@ import { DropdownMenu } from "@raceiq/client-ui/DropdownMenu";
 import { cn } from "@raceiq/frontend-pure/class-names";
 import { SETUP_PANEL, type SetupChange, SetupChanges } from "./SetupChanges";
 import { SetupSettingList } from "./SetupSettingList";
-import { displayWithUnit, setupEditorRows, type SetupCell, steppedValue } from "./setup-editor-rows";
+import type { SetupEditorAdapter } from "./setup-editor-adapter";
+import { setupEditorRows, type SetupCell, steppedValue } from "./setup-editor-rows";
 import type { SetupStageProps } from "./setup-parts";
 
 export interface SetupEditorFrame {
@@ -25,6 +26,10 @@ export interface SetupEditorFrame {
   otherSetups?: readonly { id: string; name: string }[];
   onOpenSetup?: (id: string) => void;
   onCancel: () => void;
+  /** Extra buttons in the header. */
+  actions?: ReactNode;
+  /** Message under the header. */
+  notice?: ReactNode;
 }
 
 function changedCells(cells: readonly SetupCell[], originalKnobs: Record<string, number> | undefined, settings: Record<string, unknown>): SetupChange[] {
@@ -36,8 +41,8 @@ function changedCells(cells: readonly SetupCell[], originalKnobs: Record<string,
 }
 
 /** The setting last picked, and the one whose part is lit up: the hovered one, else the picked one. */
-function useKnobFocus(cells: readonly SetupCell[]) {
-  const [selectedKnob, setSelectedKnob] = useState("rearWing");
+function useKnobFocus(cells: readonly SetupCell[], initialKnob: string | undefined) {
+  const [selectedKnob, setSelectedKnob] = useState(initialKnob);
   const [hoveredKnob, setHoveredKnob] = useState<string | null>(null);
   const selected = cells.find((cell) => cell.knob === selectedKnob) ?? cells[0];
   const active = cells.find((cell) => cell.knob === hoveredKnob) ?? selected;
@@ -50,7 +55,8 @@ function editStatus(changeCount: number, originalKnobs: Record<string, number> |
 }
 
 /** Setup editor with the car in the middle: pointing at a setting lights up the part it changes. Fills its container. */
-export function SetupEditor({ sections, settings, originalKnobs, carId, stage: Stage, onChange, name, savedSettings, detailsUnsaved, canSave, saving, details, otherSetups = [], onOpenSetup, onCancel }: SetupEditorFrame & {
+export function SetupEditor({ adapter, sections, settings, originalKnobs, carId, stage: Stage, onChange, name, savedSettings, detailsUnsaved, canSave, saving, details, otherSetups = [], onOpenSetup, onCancel, actions, notice }: SetupEditorFrame & {
+  adapter: SetupEditorAdapter;
   sections: readonly SetupContentSection[];
   settings: Record<string, unknown>;
   originalKnobs?: Record<string, number>;
@@ -58,33 +64,38 @@ export function SetupEditor({ sections, settings, originalKnobs, carId, stage: S
   stage: ComponentType<SetupStageProps>;
   onChange: (knob: string, value: number | undefined) => void;
 }) {
-  const rows = useMemo(() => setupEditorRows(sections), [sections]);
+  const rows = useMemo(() => setupEditorRows(sections, adapter.groups), [sections, adapter.groups]);
   const cells = useMemo(() => rows.groups.flatMap((group) => group.rows.flatMap((row) => row.cells)), [rows]);
-  const { selected, active, setSelectedKnob, setHoveredKnob } = useKnobFocus(cells);
+  const { selected, active, setSelectedKnob, setHoveredKnob } = useKnobFocus(cells, adapter.initialKnob);
   const [detailsOpen, setDetailsOpen] = useState(!name);
 
-  const changes = changedCells(cells, originalKnobs, settings);
-  const unsaved = cells.some((cell) => settings[cell.knob] !== savedSettings?.[cell.knob]);
+  const editable = useMemo(() => [
+    ...cells,
+    ...rows.more.map(({ section, row }): SetupCell => ({ knob: row.knob!, name: `${section} ${row.label}`, help: "", parts: [], source: row, column: "full" })),
+  ], [cells, rows]);
+  const changes = changedCells(editable, originalKnobs, settings);
+  const unsaved = editable.some((cell) => settings[cell.knob] !== savedSettings?.[cell.knob]);
   const step = (cell: SetupCell, direction: 1 | -1) => {
     setSelectedKnob(cell.knob);
     const next = steppedValue(cell.source, settings[cell.knob], direction);
     if (next !== undefined) onChange(cell.knob, next);
   };
   const restore = ({ cell, from }: SetupChange) => {
-    setSelectedKnob(cell.knob);
+    if (cells.includes(cell)) setSelectedKnob(cell.knob);
     onChange(cell.knob, from);
   };
 
   return (
     <div className="@container/editor flex h-full min-h-0 flex-col bg-app-bg font-setup-editor text-app-text" data-testid="setup-editor">
-      <EditorHeader name={name} otherSetups={otherSetups} unsaved={unsaved} detailsUnsaved={detailsUnsaved} canSave={canSave} saving={saving} status={editStatus(changes.length, originalKnobs)} onOpenSetup={onOpenSetup} onOpenDetails={() => setDetailsOpen(true)} onCancel={onCancel} />
+      <EditorHeader name={name} otherSetups={otherSetups} unsaved={unsaved} detailsUnsaved={detailsUnsaved} canSave={canSave} saving={saving} status={editStatus(changes.length, originalKnobs)} onOpenSetup={onOpenSetup} onOpenDetails={() => setDetailsOpen(true)} onCancel={onCancel} actions={actions} />
+      {notice}
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto @5xl/editor:grid @5xl/editor:grid-cols-[24rem_minmax(0,1fr)_19rem] @5xl/editor:overflow-hidden">
-        <SetupSettingList rows={rows} settings={settings} activeKnob={active?.knob} selectedKnob={selected?.knob} onSelect={setSelectedKnob} onHover={setHoveredKnob} onStep={step} onChange={onChange} />
+        <SetupSettingList rows={rows} settings={settings} formatValue={adapter.formatValue} formatNarrowValue={adapter.formatNarrowValue} activeKnob={active?.knob} selectedKnob={selected?.knob} onSelect={setSelectedKnob} onHover={setHoveredKnob} onStep={step} onChange={onChange} />
 
-        <CarColumn stage={Stage} carId={carId} active={active} settings={settings} />
+        <CarColumn stage={Stage} adapter={adapter} carId={carId} active={active} settings={settings} />
 
-        <SetupChanges changes={changes} selected={selected} unsaved={unsaved} onRestore={restore} onStep={step} />
+        <SetupChanges changes={changes} selected={selected} selectedValue={selected && settings[selected.knob]} formatValue={adapter.formatValue} unsaved={unsaved} onRestore={restore} onStep={step} />
       </div>
 
       <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
@@ -108,7 +119,7 @@ function SetupTitle({ name, otherSetups, unsaved, onOpenSetup }: { name: string;
   );
 }
 
-function EditorHeader({ name, otherSetups, unsaved, detailsUnsaved, canSave, saving, status, onOpenSetup, onOpenDetails, onCancel }: Pick<SetupEditorFrame, "name" | "detailsUnsaved" | "canSave" | "saving" | "onOpenSetup" | "onCancel"> & {
+function EditorHeader({ name, otherSetups, unsaved, detailsUnsaved, canSave, saving, status, onOpenSetup, onOpenDetails, onCancel, actions }: Pick<SetupEditorFrame, "name" | "detailsUnsaved" | "canSave" | "saving" | "onOpenSetup" | "onCancel" | "actions"> & {
   otherSetups: readonly { id: string; name: string }[];
   unsaved: boolean;
   status: ReactNode;
@@ -119,6 +130,7 @@ function EditorHeader({ name, otherSetups, unsaved, detailsUnsaved, canSave, sav
       <Button type="button" variant="app-ghost" size="app-sm" aria-label={m.common_cancel()} onClick={onCancel}>&larr;</Button>
       <SetupTitle name={name} otherSetups={otherSetups} unsaved={unsaved || detailsUnsaved} onOpenSetup={onOpenSetup} />
       <div className="flex shrink-0 items-center gap-2">
+        {actions}
         <Button type="button" variant="app-outline" size="app-sm" onClick={onOpenDetails}>{m.setup_editor_settings()}</Button>
         <Button type="submit" variant="app-primary" size="app-sm" disabled={!canSave}>{saving ? m.common_saving() : m.common_save()}</Button>
       </div>
@@ -128,22 +140,22 @@ function EditorHeader({ name, otherSetups, unsaved, detailsUnsaved, canSave, sav
 }
 
 /** The car with the active setting's part lit up, above that setting's explanation. */
-function CarColumn({ stage: Stage, carId, active, settings }: { stage: ComponentType<SetupStageProps>; carId: string | null; active: SetupCell | undefined; settings: Record<string, unknown> }) {
+function CarColumn({ stage: Stage, adapter, carId, active, settings }: { stage: ComponentType<SetupStageProps>; adapter: SetupEditorAdapter; carId: string | null; active: SetupCell | undefined; settings: Record<string, unknown> }) {
   const [partCanvas, setPartCanvas] = useState<HTMLCanvasElement | null>(null);
   return (
     <section className="order-1 flex min-w-0 shrink-0 flex-col @5xl/editor:order-2 @5xl/editor:min-h-0 @5xl/editor:pb-6">
-      <div className="h-72 shrink-0 @5xl/editor:h-auto @5xl/editor:min-h-0 @5xl/editor:flex-1 @5xl/editor:shrink"><Stage carId={carId} parts={active?.parts ?? []} partCanvas={partCanvas} /></div>
-      {active && <SettingDetail cell={active} value={settings[active.knob]} canvasRef={setPartCanvas} />}
+      <div className="h-72 shrink-0 @5xl/editor:h-auto @5xl/editor:min-h-0 @5xl/editor:flex-1 @5xl/editor:shrink"><Stage carId={carId} carSource={adapter.carSource} parts={active?.parts ?? []} partCanvas={partCanvas} /></div>
+      {active && <SettingDetail cell={active} value={adapter.formatValue(active.source, settings[active.knob])} canvasRef={setPartCanvas} />}
     </section>
   );
 }
 
-function SettingDetail({ cell, value, canvasRef }: { cell: SetupCell; value: unknown; canvasRef: (canvas: HTMLCanvasElement | null) => void }) {
+function SettingDetail({ cell, value, canvasRef }: { cell: SetupCell; value: string; canvasRef: (canvas: HTMLCanvasElement | null) => void }) {
   return (
     <div className={cn(SETUP_PANEL, "mx-4 grid shrink-0 grid-cols-1 rounded @xl/editor:grid-cols-2 @5xl/editor:mx-0 @5xl/editor:h-60 @5xl/editor:grid-cols-[1.1fr_1fr_1fr]")} data-testid="setup-detail">
       <canvas ref={canvasRef} width={660} height={480} aria-hidden="true" className="hidden h-full min-h-0 w-full object-contain @5xl/editor:block" />
       <div className="border-app-border p-4 @5xl/editor:overflow-y-auto @5xl/editor:border-l">
-        <h2 className="flex justify-between gap-3 text-app-body"><span>{cell.name}</span><span className="shrink-0 tabular-nums">{displayWithUnit(cell.source, value)}</span></h2>
+        <h2 className="flex justify-between gap-3 text-app-body"><span>{cell.name}</span><span className="shrink-0 tabular-nums">{value}</span></h2>
         <p className="mt-3 text-app-detail leading-relaxed text-app-text-secondary">{cell.help}</p>
       </div>
       <div className="flex flex-col border-t border-app-border p-4 @xl/editor:border-t-0 @xl/editor:border-l">

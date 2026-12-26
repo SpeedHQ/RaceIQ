@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
+import type { SetupsServerServices } from "../services";
 import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { setExperimentIdentity } from "@raceiq/db/experiment-run-queries";
@@ -49,7 +50,7 @@ const UpdateExperimentSchema = z.object({
   trackId: z.string().min(1).optional(),
 });
 
-export const experimentLifecycleRoutes = new Hono()
+export const createExperimentLifecycleRoutes = ({ resolveGuardedSetupFile }: Pick<SetupsServerServices, "resolveGuardedSetupFile">) => new Hono()
   .get("/api/experiments",
     zValidator("query", ExperimentQuerySchema),
     async (c) => {
@@ -69,6 +70,10 @@ export const experimentLifecycleRoutes = new Hono()
         if (!body.trackId || !getAcEvoTrackById(body.trackId)) return c.json({ error: "Choose a track layout", code: "layout-required" }, 400);
         const otherCar = body.baseSetupPath ? otherAcEvoCarIn(body.baseSetupPath, body.carId) : null;
         if (otherCar) return c.json({ error: `This setup belongs to ${otherCar}`, code: "wrong-car" }, 400);
+      }
+      if (body.gameId === "lmu" && body.baseSetupPath) {
+        const guarded = await resolveGuardedSetupFile("lmu", body.baseSetupPath);
+        if (!guarded.ok) return c.json({ error: guarded.error }, guarded.status);
       }
       const id = await createExperiment(body);
       // Seed v1 "base" only when the session was created from a base setup —
@@ -131,7 +136,7 @@ export const experimentLifecycleRoutes = new Hono()
     }
   );
 
-export const experimentDetailRoutes = new Hono()
+export const createExperimentDetailRoutes = ({ resolveGuardedSetupFile }: Pick<SetupsServerServices, "resolveGuardedSetupFile">) => new Hono()
   .get("/api/experiments/:id",
     zValidator("param", IdParamSchema),
     async (c) => {
@@ -160,6 +165,11 @@ export const experimentDetailRoutes = new Hono()
       const body = c.req.valid("json");
       const before = await getExperiment(id);
       if (!before) return c.json({ error: "Tuning session not found" }, 404);
+
+      if (before.gameId === "lmu" && body.baseSetupPath) {
+        const guarded = await resolveGuardedSetupFile("lmu", body.baseSetupPath);
+        if (!guarded.ok) return c.json({ error: guarded.error }, guarded.status);
+      }
 
       const updated = await updateExperiment(id, body);
       if (!updated) return c.json({ error: "Tuning session not found" }, 404);
