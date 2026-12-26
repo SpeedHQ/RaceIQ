@@ -15,8 +15,8 @@ export const END = Math.round(beat(119.34) * 30) / 30;
 // id, clip, start, end, skip into clip, speed, camera [time, x, y, scale, ease], fade-in, anchor y
 const shots = [
 ["dv", "dive", 4.08, 9.18, 1.0, 1, [[4.08, 0.5, 0.5, 1], [9.18, 0.5, 0.5, 1]], 0, 540],
-["spn", "sp", 9.18, 11.73, 0.3, 1, [[9.18, 0.5, 0.5, 1], [11.73, 0.5, 0.5, 1]], 0, 540],
-["data", "dspinM", 11.73, 14.28, 0.4, 1, [[11.73, 0.86, 0.34, 2.5], [14.28, 0.86, 0.5, 2.5, "sine.inOut"]], 0, 540],
+["spn", "sp", 9.18, 14.28, 0.3, 1, [[9.18, 0.5, 0.5, 1]], 0, 540],
+["data", "spdata", 9.18, 14.28, 0.3, 1, [[9.18, 0.5, 0.5, 1]], 0, 540],
 ["ins", "ins97", 18.36, 22.44, 0.3, 1, [[18.36, 0.86, 0.5, 1.9], [19.7, 0.86, 0.5, 1.95], [20.5, 0.42, 0.48, 1.25, "power2.inOut"], [22.44, 0.42, 0.48, 1.3]], 0, 540],
 ["sus", "susE", 22.44, 26.52, 0.5, 1, [[22.44, 0.6, 0.42, 1.12], [26.52, 0.6, 0.42, 1.16]], 0, 540],
 ["ses", "sess97", 26.52, 30.6, 3.6, 1, [[26.52, 0.5, 0.42, 1.5], [30.6, 0.62, 0.46, 1.6, "sine.inOut"]], 0, 540],
@@ -46,6 +46,10 @@ export const shotEnd = shot => {
   return round(shot[3] + (next?.[7] && Math.abs(next[2] - shot[3]) < 0.01 ? next[7] + 0.07 : 0));
 };
 
+// The app's data panel beside the slide: the car keeps its size while the panel slides in, then grows.
+// "left" and "width" locate the panel in the filmed app page; stops are [time, panel width on screen, first page row shown].
+export const SPLIT = { car: "spn", panel: "data", left: 1344, width: 576, slide: [inside(9.7), inside(10.4)], grow: [inside(10.4), inside(14.28)], from: [620, 77], to: [960, 390] };
+
 export const OVERLAYS_AT = 81.6 * R, OVERLAYS_END = 88.74 * R;
 // id, seconds after OVERLAYS_AT, x, y, width
 const widgets = [["radar",.51,740,240,440],["brakepoints",1.02,40,40,500],["delta",1.53,680,40,560],["standings",2.04,40,258,460],["trackzoom",2.55,1540,40,340],["pitwindow",3.06,1560,404,320],["damage",3.57,1500,714,380],["tiregauges",4.08,40,711,460],["segments",4.59,720,128,480],["inputs",5.10,720,845,480]];
@@ -61,14 +65,14 @@ export const ART = [
 export const REAL_TIME = ["art-gap", "art-flow"];
 export const ART_PACE = { "art-sig": 1.125, "art-change": 0.75, "art-wing": 0.375 };
 export const CAPTIONS = [
-  ["RaceIQ. <em>Sim racing telemetry.</em>", 4.25, 6.5, "b"], ["Your lap, reconstructed.", 6.65, 9.1, "b"], ["The numbers behind the slide.", 9.35, 11.7, "b"], ["Click a mistake. <em>See it happen.</em>", 18.5, 22.3, "b"],
+  ["RaceIQ. <em>Sim racing telemetry.</em>", 4.25, 6.5, "b"], ["Your lap, reconstructed.", 6.65, 9.1, "b"], ["The numbers<br>behind the slide.", 9.35, 14.1, "b"], ["Click a mistake. <em>See it happen.</em>", 18.5, 22.3, "b"],
   ["Watch the suspension work.", 22.6, 26.4, "b"], ["Check any moment of any session.", 26.7, 30.45, "b"], ["Know every corner of the track.", 30.75, 34.5, "b"], ["Know your driving style.", 34.85, 38.6, "t"],
   ["Compare two laps. <em>Find the time.</em>", 39, 43.7, "b"], ["0.4 seconds, <em>lost in this corner.</em>", 44, 48.8, "b"], ["Ask your AI coach out loud.", 49.1, 52, "t"], ["Your AI coach answers out loud.", 52.6, 54.6, "b"], ["Click a corner. <em>See it on track.</em>", 55, 59, "b"],
   ["Drive the target line.", 88.95, 92.65, "b"], ["AI suggests. <em>You apply.</em>", 60.9, 64.1, "b"], ["Softer front bar. <em>More front grip.</em>", 64.5, 68.2, "b"], ["Change it. <em>Drive it.</em>", 68.85, 73.28, "b"], ["More wing. <em>More rear grip.</em>", 73.65, 77.37, "b"],
   ["Overlays while you race.", 82.1, 85.5, "c"], ["See your pace improve.", 93, 96.75, "b"], ["Your history with each car.", 97.1, 100.85, "b"], ["All your racing in one place.", 101.2, 104.9, "b"], ["Throttle in <em class=\"go\">green</em>. Brakes in <em class=\"stop\">red</em>.", 105.4, 112.6, "b"],
 ].map(([text, a, b, place]) => [text, inside(a), inside(b), place]);
 export const SHADES = [
-  [4.08, 11.73, "b"], [18.36, 34.6, "b"], [34.68, 38.7, "t"], [43.9, 48.9, "b"], [48.96, 52.2, "t"], [52.5, 59.1, "b"], [69, 73.3, "b"], [81.9, 85.6, "b"], [88.74, 92.82, "b"], [96.9, 112.8, "b"],
+  [4.08, 14.28, "b"], [18.36, 34.6, "b"], [34.68, 38.7, "t"], [43.9, 48.9, "b"], [48.96, 52.2, "t"], [52.5, 59.1, "b"], [69, 73.3, "b"], [81.9, 85.6, "b"], [88.74, 92.82, "b"], [96.9, 112.8, "b"],
 ].map(([a, b, place]) => [inside(a), inside(b), place]);
 
 export const VOICES = [["driver", 49.627], ["answer", 52.513], ["caution", 78.97]].map(([id, at]) => [id, inside(at)]);

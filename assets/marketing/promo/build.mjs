@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { ART, ART_PACE, CAPTIONS, END, HERE, OVERLAYS_AT, OVERLAYS_END, PROJECT, R, REAL_TIME, SHADES, SHOTS, WIDGETS, WIDGET_SIZE, round, shotEnd } from "./cut.mjs";
+import { ART, ART_PACE, CAPTIONS, END, HERE, OVERLAYS_AT, OVERLAYS_END, PROJECT, R, REAL_TIME, SHADES, SHOTS, SPLIT, WIDGETS, WIDGET_SIZE, round, shotEnd } from "./cut.mjs";
 
 mkdirSync(`${PROJECT}/assets`, { recursive: true });
 process.chdir(PROJECT);
@@ -46,7 +46,7 @@ const artSections = [...scenes.sections.filter(([id]) => ART.some(a => a[0] === 
 
 const span = (a, b) => `data-start="${round(a)}" data-duration="${round(b - a)}"`;
 const widgetHtml = end => WIDGETS.map(([id, a, x, y, w], j) => `<div id="w${id}" class="wid" style="left:${x}px;top:${y}px;width:${w}px;height:${Math.round(w * WIDGET_SIZE[id][1] / WIDGET_SIZE[id][0])}px"><div class="${id === "radar" ? "see" : "full"}"><video id="vw${id}" class="clip" src="assets/w-${id}.mp4" ${span(a, end)} data-track-index="${10 + j}" muted playsinline></video></div></div>`).join("");
-const footage = SHOTS.map((s, k) => `<div id="L${s[0]}" class="layer"><div id="C${s[0]}" class="cam"><video id="v${s[0]}" class="clip" src="assets/${s[0]}.mp4" ${span(s[2], shotEnd(s))} data-track-index="${k % 2}" muted playsinline></video>${s[0] === "ovl" ? widgetHtml(OVERLAYS_END) : ""}</div></div>`).join("\n");
+const footage = SHOTS.map((s, k) => `<div id="L${s[0]}" class="layer"><div id="C${s[0]}" class="cam"><video id="v${s[0]}" class="clip" src="assets/${s[0]}.mp4" ${span(s[2], shotEnd(s))} data-track-index="${s[0] === SPLIT.panel ? 5 : k % 2}" muted playsinline></video>${s[0] === "ovl" ? widgetHtml(OVERLAYS_END) : ""}</div></div>`).join("\n");
 const art = artSections.map(([id, body], k) => {
   const [, a, b, , fadeOut] = ART.find(x => x[0] === id);
   return `<div id="A${id}" class="clip layer artwrap" ${span(a, b + fadeOut)} data-track-index="${40 + k % 2}"><section id="${id}">${body}</section></div>`;
@@ -57,6 +57,7 @@ const shades = SHADES.map(([a, b, place], k) => `<div id="sh${k}" class="clip sh
 const css = `${artCss}
 #root{position:relative;width:1920px;height:1080px;overflow:hidden;background:#050607;color:#f2f6f8;font-family:"Geist",sans-serif}
 .layer{position:absolute;inset:0;overflow:hidden}.cam{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}.cam>video{position:absolute;left:0;top:0;width:1920px;height:1080px;object-fit:cover}
+#L${SPLIT.panel}{z-index:6;background:#050607;box-shadow:-2px 0 0 #273139}
 .wid{position:absolute;overflow:hidden;border-radius:6px;opacity:0}#wradar{border-radius:50%;box-shadow:0 0 0 2px #273139}.see{height:100%;opacity:.68;filter:brightness(1.4)}.wid:not(#wradar){box-shadow:0 0 0 1px #273139}.full{height:100%}.wid video{width:100%;height:100%;display:block}
 .artwrap{background:#050607;z-index:2}#Aart-gap,#Aart-ask,#Aart-change,#Aart-wing{background:none}.shade{position:absolute;inset:0;z-index:5;background:linear-gradient(to top,rgba(5,6,7,.8) 4%,rgba(5,6,7,.45) 20%,rgba(5,6,7,0) 42%)}.shade.top{background:linear-gradient(to bottom,rgba(5,6,7,.95) 8%,rgba(5,6,7,.8) 22%,rgba(5,6,7,0) 44%)}
 .txt{position:absolute;z-index:12;left:96px;right:96px;overflow:hidden;padding:0 0 18px;font-weight:800;font-size:104px;line-height:1.05;letter-spacing:-5px;white-space:nowrap}.txt.b,.txt.c{bottom:62px}.txt.t{top:70px}.txt.mid{bottom:70px;font-size:190px;letter-spacing:-9px}.txt em{font-style:normal;color:#22d3ee}.txt em.go{color:#34d399}.txt em.stop{color:#f87171}
@@ -76,6 +77,10 @@ for(const [id,a,cam,f,ay,end] of S){
   if(f)tl.fromTo(l,{autoAlpha:0},{autoAlpha:1,duration:f,ease:"sine.inOut",immediateRender:false},a);
   tl.set(l,{autoAlpha:0},end);
 }
+{const P=${JSON.stringify(SPLIT)},car="#C"+P.car,box="#L"+P.panel,page="#C"+P.panel,at=([w,row])=>{const s=w/P.width;return{x:-P.left*s,y:-row*s,scale:s}},[a,b]=P.slide,[c,d]=P.grow,grow={duration:d-c,ease:"sine.inOut"};
+tl.set(box,{x:1920},0).set(page,at(P.from),${SHOTS.find(s => s[0] === SPLIT.panel)[2]});
+tl.to(box,{x:1920-P.from[0],duration:b-a,ease:"power3.inOut"},a).to(car,{x:-P.from[0]/2,duration:b-a,ease:"power3.inOut"},a);
+tl.to(box,{x:1920-P.to[0],...grow},c).to(car,{x:-P.to[0]/2,...grow},c).to(page,{...at(P.to),...grow},c);}
 T.forEach(([a,b],k)=>{const q="#ti"+k,f=b-a<1.1;tl.fromTo(q,{yPercent:110},{yPercent:0,duration:f?.25:.45,ease:"power3.out"},a);if(!f)tl.to(q,{yPercent:-115,duration:.3,ease:"power2.in"},b-.3);});
 SH.forEach(([a,b],k)=>{tl.fromTo("#sh"+k,{opacity:0},{opacity:1,duration:.3,ease:"none"},a).to("#sh"+k,{opacity:0,duration:.3,ease:"none"},b-.3);});
 for(const [n,a] of W){tl.fromTo("#w"+n,{opacity:0,scale:1.08},{opacity:1,scale:1,duration:.3,ease:"power2.out"},a);tl.to("#w"+n,{opacity:0,duration:.25,ease:"power2.in"},${round(OVERLAYS_END - 0.25)});}
