@@ -16,6 +16,7 @@ import { LoadingIndicator } from "@raceiq/client-ui/loading-indicator";
 import { createSpectateController, placeIRacingSpectateLaps, prepareSpectateLap, type HydratableSpectateController } from "./spectate-replay";
 import { SpectateView } from "./SpectateView";
 import { useCornerFocus } from "./corner-focus-react";
+import { useReplayField } from "./replay-field-react";
 import type { SpectateController, ReplaySession, SpectateLap, SpectateSegment } from "@raceiq/lap-replay-contracts";
 
 /** Focused controls own Space; the replay shortcut only drives empty surfaces. */
@@ -148,6 +149,7 @@ useEffect(() => {
 const driver = useRef<HydratableSpectateController | null>(null);
 const [controller, setController] = useState<SpectateController | null>(null);
 const cornerFocus = useCornerFocus(pair, segments, controller);
+const field = useReplayField({ pair, controller, lapA: playerLap, lapBId: playerComparison?.lapB.id ?? null, active });
 const distanceCallback = useRef(onDistanceChange);
 distanceCallback.current = onDistanceChange;
 useLayoutEffect(() => {
@@ -269,4 +271,4 @@ if (pair.a.samples.length < 2 || pair.b.samples.length < 2)
       {m.spectate_replay_unavailable()}
     </div>
   );
-return <SpectateView cornerFocus={cornerFocus} onSceneSettled={requestDetails} pair={pair} controller={controller} outline={outline} trackProjection={trackProjection} segments={segments} aiOpen={aiOpen} telemetryOpen={telemetryOpen} carPanelOpen={carPanelOpen} onTelemetryOpenChange={onTelemetryOpenChange} onCarPanelOpenChange={onCarPanelOpenChange} onAiOpenChange={onAiOpenChange} panelHeaderTarget={panelHeaderTarget} chatKeyTerms={chatKeyTerms} />; }
+return <SpectateView field={field} cornerFocus={cornerFocus} onSceneSettled={requestDetails} pair={pair} controller={controller} outline={outline} trackProjection={trackProjection} segments={segments} aiOpen={aiOpen} telemetryOpen={telemetryOpen} carPanelOpen={carPanelOpen} onTelemetryOpenChange={onTelemetryOpenChange} onCarPanelOpenChange={onCarPanelOpenChange} onAiOpenChange={onAiOpenChange} panelHeaderTarget={panelHeaderTarget} chatKeyTerms={chatKeyTerms} />; }

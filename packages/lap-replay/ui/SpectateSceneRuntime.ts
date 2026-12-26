@@ -37,6 +37,8 @@ import { buildRaceLineSpread, type RaceLineSpread } from "./spectate-line-spread
 import { venueSky } from "@raceiq/scene-3d/rendering/venue-sky";
 import { loadReplaySceneryVenue, replaySceneryFailure, replayScenerySource, sceneApis, type ReplaySceneryFailure, type ReplaySceneryPreload } from "./replay-scenery-source";
 import type { PersonalLineMarker, PersonalLineScene, SpectateSceneFetch } from "./spectate-scene-worker-protocol";
+import type { FieldUpdate } from "./replay-field";
+import { ReplayFieldCars } from "./replay-field-cars";
 
 const PERSONAL_PHASE_INDEX = { brake: 0, corner: 1, throttle: 2, full: 3 } as const;
 const PERSONAL_PHASE_COLORS = [0xef4444, 0xf59e0b, 0x22c55e, 0x38bdf8].map((hex) => new THREE.Color(hex));
@@ -674,8 +676,27 @@ export class SpectateSceneRuntime {
   private nativeEdgeHeights = false;
   private schematicLinesActive = false;
   private focus: SpectateFocus | null = null;
+  private field: ReplayFieldCars | null = null;
+  setField(update: FieldUpdate | null) {
+    if (this.disposed) return;
+    if (this.field && this.field.lapCount !== update?.lapCount) {
+      this.scene.remove(this.field.mesh);
+      this.field.dispose();
+      this.field = null;
+      this.canvas.dataset.fieldCarCount = "";
+    }
+    if (update?.lapCount) {
+      if (!this.field) {
+        this.field = new ReplayFieldCars(update.lapCount, this.pair.a, color("--app-text-muted"));
+        this.scene.add(this.field.mesh);
+      }
+      this.field.setWindows(update.windows);
+    }
+    this.wake();
+  }
   updateTelemetry(pair: ReplaySession) {
     this.pair = pair;
+    this.field?.setLap(pair.a);
     if (this.focus) this.focus = buildSpectateFocus(pair, this.focus.mode);
     if (this.outlineSource !== undefined) this.rebuildTrackGeometry();
     else this.wake();
@@ -948,6 +969,7 @@ export class SpectateSceneRuntime {
     this.repaintMarkers();
     for (const slot of this.personalBanners) if (slot.marker) this.paintPersonalBanner(slot);
     for (const slot of this.slots) slot.body?.refreshTheme();
+    this.field?.mesh.material.color.set(color("--app-text-muted"));
     this.evoScene?.stream?.refreshTheme();
     this.tireInfoGeneration++;
     this.rebuildTrackGeometry();
@@ -2387,6 +2409,10 @@ export class SpectateSceneRuntime {
         this.selectTrackGeometry(this.evoSceneRoot.visible);
         this.groups[0].visible = !showLabels && !!first;
         this.groups[1].visible = !showLabels && !!second;
+        if (this.field) {
+          const drawn = this.field.update(snapshot, this.origin, worldPerPixel * this.sphericalScratch.radius);
+          this.canvas.dataset.fieldCarCount = String(drawn);
+        }
         for (let side = 0; side < this.slots.length; side++) {
           const slot = this.slots[side];
           for (const spring of slot.springs) spring.spring.group.visible = spring.rod.group.visible = nativeViewVisible && this.groups[side].visible;
@@ -2668,6 +2694,7 @@ export class SpectateSceneRuntime {
       slot.wheelInfo = null;
       slot.config = null;
     }
+    this.field?.dispose();
     this.releaseCaptureTarget();
     this.captureCanvas = null;
     this.captureImageData = null;

@@ -24,10 +24,13 @@
 - Add a macOS installation guide to the user documentation.
 - Track guides now cover Madrid in F1 25 and 26 alternate layouts, mostly in Assetto Corsa Evo and Le Mans Ultimate, instead of showing the main circuit's corners or nothing.
 - Race Engineer in iRacing now calls faster and slower classes around you, rain, debris, your pace-car row, time remaining, fuel to the finish, and when you are close to the incident limit.
+- Compare: select **More laps** in Spectate to replay up to 98 of your fastest laps of a track beside the two you compare, side by side by time or by position. Not available in iRacing, which does not record car positions.
+- AI chats: ask how you drove one corner across up to 100 laps; compressed recordings load only that corner, so the answer takes seconds.
 
 ### Fixes
 
 - New recordings are no longer compressed straight away. RaceIQ now waits 30 minutes, as intended.
+=======
 - Finishing a recording no longer waits on unrelated disks on macOS and Linux.
 - Starting a chart zoom right after closing a dialog no longer gets ignored.
 - Laps saved just before RaceIQ is closed by a crash are no longer deleted at the next start.

@@ -35,14 +35,14 @@ function packetSpeed(p: TelemetryPacket, factor: number): number {
 export function computeCornerMetrics(
   packets: TelemetryPacket[],
   corners: CornerDef[],
-  speedUnit: "mph" | "kmh" = "mph"
+  speedUnit: "mph" | "kmh" = "mph",
+  distanceOrigin = packets[0]?.DistanceTraveled,
 ): CornerMetrics[] {
   if (corners.length === 0 || packets.length === 0) return [];
 
   const speedFactor = speedUnit === "kmh" ? 3.6 : 2.237;
   // Corner definitions use metres from lap start; telemetry may retain a
   // nonzero absolute distance origin on later laps.
-  const distanceOrigin = packets[0].DistanceTraveled;
   const metrics: CornerMetrics[] = [];
 
   for (const corner of corners) {

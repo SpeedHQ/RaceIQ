@@ -3,6 +3,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import type { SpectateController, ReplaySession, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import { focusRuns, type SpectateFocus } from "./spectate-focus";
 import type { CornerFocusController } from "@raceiq/client-platform/stores/corner-focus";
+import { ReplayFieldDots, type ReplayField } from "./replay-field-react";
 import { spectateSamplePosition } from "./spectate-replay";
 import { segmentDisplayNames } from "@raceiq/shared/racing/tracks/segment-label";
 import { pointBounds } from "@raceiq/shared/racing/tracks/projection";
@@ -121,7 +122,11 @@ function splitText(delta: number | null, unavailable: string) {
   return delta === null ? unavailable : `${delta > 0 ? "+" : ""}${delta.toFixed(3)} s`;
 }
 
-export function SpectateOverview({ pair, controller, segments, focus, cornerFocus }: { pair: ReplaySession; controller: SpectateController; segments: readonly SpectateSegment[]; focus: SpectateFocus ; cornerFocus: CornerFocusController }) { const coloredRuns = useMemo(() => [focusRuns(pair.a.samples, focus, "opponentLapId" in pair.a.replay ? 0.3 : pair.a.maximumGapSeconds), ...(pair.b ? [focusRuns(pair.b.samples, focus, "opponentLapId" in pair.b.replay ? 0.3 : pair.b.maximumGapSeconds)] : [])], [pair, focus]);
+function cornerFocusDistance(active: CornerFocusController["active"], edge: "start" | "end") {
+  return active?.rangesBySide.a[0]?.[edge] ?? active?.rangesBySide.b[0]?.[edge];
+}
+
+export function SpectateOverview({ pair, controller, segments, focus, cornerFocus, field }: { pair: ReplaySession; controller: SpectateController; segments: readonly SpectateSegment[]; focus: SpectateFocus ; cornerFocus: CornerFocusController; field?: ReplayField }) { const coloredRuns = useMemo(() => [focusRuns(pair.a.samples, focus, "opponentLapId" in pair.a.replay ? 0.3 : pair.a.maximumGapSeconds), ...(pair.b ? [focusRuns(pair.b.samples, focus, "opponentLapId" in pair.b.replay ? 0.3 : pair.b.maximumGapSeconds)] : [])], [pair, focus]);
 const splitAt = useMemo(() => splitLookup(pair), [pair]);
 const rows = useMemo(() => {
   const valid = segments.filter((segment) => Number.isFinite(segment.startFrac) && Number.isFinite(segment.endFrac) && segment.startFrac >= 0 && segment.startFrac <= 1 && segment.endFrac >= 0 && segment.endFrac <= 1);
@@ -235,8 +240,8 @@ return (
     data-spectate-overview=""
     data-corner-focus-active={cornerFocus.running && cornerFocus.active ? "true" : undefined}
     data-corner-focus-label={cornerFocus.active?.action.label}
-    data-corner-focus-distance-start={cornerFocus.active?.rangesBySide.a[0]?.start ?? cornerFocus.active?.rangesBySide.b[0]?.start}
-    data-corner-focus-distance-end={cornerFocus.active?.rangesBySide.a[0]?.end ?? cornerFocus.active?.rangesBySide.b[0]?.end}
+    data-corner-focus-distance-start={cornerFocusDistance(cornerFocus.active, "start")}
+    data-corner-focus-distance-end={cornerFocusDistance(cornerFocus.active, "end")}
   >
     <div className="flex items-center justify-between max-sm:min-h-11 max-sm:pr-11">
       <strong>{m.spectate_overview()}</strong>
@@ -293,6 +298,7 @@ return (
             )}
           </g>
         ))}
+        <OverviewFieldDots field={field} controller={controller} project={geometry.project} />
         <OverviewCars pair={pair} controller={controller} project={geometry.project} />
       </svg>
     ) : (
@@ -300,6 +306,14 @@ return (
     )}
   </section>
 ); }
+
+function OverviewFieldDots({ field, controller, project }: {
+  field: ReplayField | undefined;
+  controller: SpectateController;
+  project: (point: { x: number; z: number }) => { x: number; y: number };
+}) {
+  return field?.store ? <ReplayFieldDots store={field.store} fraction={field.fraction} controller={controller} project={project} /> : null;
+}
 
 function OverviewCars({ pair, controller, project }: {
   pair: ReplaySession;

@@ -9,6 +9,8 @@
     "effect": "4.2.1"
   },
   "exports": {
+    "./session/slice-plan": "./src/session/slice-plan.ts",
+    "./session/sliced-gzip": "./src/session/sliced-gzip.ts",
     "./session/stored-file": "./src/session/stored-file.ts",
     "./acc/broadcast-capture": "./src/acc/broadcast-capture.ts",
     "./acc/broadcast-protocol": "./src/acc/broadcast-protocol.ts",

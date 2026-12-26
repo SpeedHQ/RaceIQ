@@ -1193,6 +1193,18 @@ export const racePlanExecutions = sqliteTable("race_plan_executions", {
 	updatedAt: text("updated_at").notNull(),
 }, (table) => [index("race_plan_executions_plan_idx").on(table.planId)]);
 
+/** Disposable: a missing or outdated row only means the lap is loaded whole. */
+export const lapSliceIndexes = sqliteTable("lap_slice_indexes", {
+	lapId: integer("lap_id").primaryKey().references(() => laps.id, { onDelete: "cascade" }),
+	fileIdentity: text("file_identity").notNull(),
+	formatVersion: integer("format_version").notNull(),
+	parserVersion: text("parser_version").notNull(),
+	frameWindow: text("frame_window").notNull(),
+	/** Null when the lap cannot be indexed; `failure` says why. */
+	payload: blob("payload", { mode: "buffer" }),
+	failure: text("failure"),
+});
+
 export const pitLaneEntries = sqliteTable("pit_lane_entries", {
 	sessionId: integer("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
 	lap: integer("lap").notNull(),
