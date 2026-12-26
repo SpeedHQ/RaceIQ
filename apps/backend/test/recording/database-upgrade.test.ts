@@ -221,7 +221,8 @@ function startBranch(dataDir: string, pauseStage: "replay-stale" | "dashboard" |
           else proc.kill(signal);
           if (pauseStage && output.includes("[E2E] Stage entered:")) {
             await waitFor(`[Server] Received ${signal}`);
-            await this.releaseStage();
+            // A backend that is shutting down can exit before it answers.
+            await this.releaseStage().catch(async (error) => { if (await proc.exited !== 0) throw error; });
           }
         }
         await proc.exited;
