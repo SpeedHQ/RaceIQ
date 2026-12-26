@@ -51,7 +51,7 @@ function runFixture(testBody: string, leg: string | undefined): { status: number
     writeFileSync(resolve(fixture, "packages/owner/test/integration/only.test.ts"), `import { test } from "bun:test";\ntest("only", () => { ${testBody} });\n`);
     const child = Bun.spawnSync([process.execPath, "packages/tooling/test/run-suite.ts", "integration", "--package", "@fixture/owner"], {
       cwd: fixture,
-      env: { ...process.env, RACEIQ_TEST_LEG: leg, RACEIQ_TEST_SELECTION: undefined, RACEIQ_TEST_REPORT_DIR: "reports" },
+      env: { ...process.env, RACEIQ_TEST_LEG: leg, RACEIQ_TEST_REPORT_DIR: "reports" },
       stdout: "pipe",
       stderr: "pipe",
     });

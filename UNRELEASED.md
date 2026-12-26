@@ -62,6 +62,7 @@
 
 ### Internal
 
+- Affected test runs on a developer machine now run whole packages and reuse earlier results from the Turbo cache; the separate file-by-file selection and its two check commands are gone.
 - CI now saves the shared Bun package cache for both Intel and ARM runners, so jobs on the Intel runner no longer download every package again.
 - The LMU recording test that interrupts a starting backend no longer counts the backend's startup as shutdown time.
 - The pull request screenshot comment job no longer fails on Mars runners when it updates the "ui change" label.

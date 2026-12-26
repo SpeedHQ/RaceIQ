@@ -5,7 +5,6 @@ import { basename, relative, resolve } from "node:path";
 import { createFixtureNeeds } from "@raceiq/test-support/data/fixture-needs";
 import { pullRemoteFixtures } from "@raceiq/test-support/data/remote-fixtures";
 import { checkTestShards } from "./check-shards";
-import type { OwnerSelection, SelectionPlan } from "./import-graph";
 import { discoverTestOwners, hasSuite, readSuiteFiles, SUITES, type Suite } from "./owners";
 import { integrationLeg } from "./suite-legs";
 const args = process.argv.slice(2);
@@ -80,57 +79,7 @@ async function prefixLines(stream: ReadableStream<Uint8Array>, target: NodeJS.Wr
   if (pending) target.write(`${label} ${pending}\n`);
 }
 
-function loadSelectionPlan(): SelectionPlan | undefined {
-  const path = process.env.RACEIQ_TEST_SELECTION;
-  if (!path) return undefined;
-  try {
-    return JSON.parse(readFileSync(path, "utf8")) as SelectionPlan;
-  } catch {
-    console.error(`RACEIQ_TEST_SELECTION unreadable (${path}); running full suites.`);
-    return undefined;
-  }
-}
-
-const selectionPlan = loadSelectionPlan();
 const fixtureNeeds = createFixtureNeeds(root);
-
-function selectionFor(owner: (typeof owners)[number], suite: Suite): OwnerSelection | undefined {
-  if (!selectionPlan) return undefined;
-  if (selectionPlan.disabled) return undefined;
-  const selections = selectionPlan.owners[owner.name];
-  if (!selections) return undefined;
-  return selections[suite];
-}
-
-function selectionReason(selection: OwnerSelection | undefined): string {
-  if (!selection) return "no selection for owner";
-  if (selection.mode !== "all") return "no selection for owner";
-  return selection.reason;
-}
-
-function fullSelectionReason(selection: OwnerSelection | undefined): string {
-  if (!selectionPlan) return "no selection for owner";
-  if (selectionPlan.disabled) return selectionPlan.disabled;
-  return selectionReason(selection);
-}
-
-function filterSuiteFiles(files: string[], wantedFiles: string[]): string[] {
-  const wanted = new Set(wantedFiles);
-  return files.filter((file) => wanted.has(file));
-}
-
-function selectFiles(owner: (typeof owners)[number], suite: Suite, files: string[]): string[] {
-  if (!selectionPlan) return files;
-  const label = `[${owner.name}] ${suite}`;
-  const selection = selectionFor(owner, suite);
-  if (selection && selection.mode === "files") {
-    const selected = filterSuiteFiles(files, selection.files);
-    console.log(`${label}: selected ${selected.length}/${files.length} files (import closure)`);
-    return selected;
-  }
-  console.log(`${label}: selected ${files.length}/${files.length} files (${fullSelectionReason(selection)})`);
-  return files;
-}
 
 const legName = process.env.RACEIQ_TEST_LEG;
 const leg = legName ? integrationLeg(root, legName) : undefined;
@@ -145,9 +94,9 @@ function filesInLeg(owner: (typeof owners)[number], files: string[]): string[] {
 }
 
 async function run(owner: (typeof owners)[number], suite: Suite): Promise<number> {
-  const selected = selectFiles(owner, suite, readSuiteFiles(root, owner, suite));
+  const files = readSuiteFiles(root, owner, suite);
   const inLeg = leg !== undefined && suite === "integration";
-  const paths = inLeg ? filesInLeg(owner, selected) : selected;
+  const paths = inLeg ? filesInLeg(owner, files) : files;
   if (paths.length === 0) return 0;
   const { needed } = fixtureNeeds(paths);
   if (needed.size > 0) await pullRemoteFixtures([...needed], { root });
