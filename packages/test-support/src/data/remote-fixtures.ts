@@ -60,9 +60,9 @@ async function git(args: string[], stdin?: string): Promise<string> {
   return stdout;
 }
 
-const FETCH_ATTEMPTS = 3;
+const FETCH_ATTEMPTS = 5;
 
-/** Tries again when the connection fails: a CI machine can lose its name lookup for a moment. */
+/** Tries again when the connection fails: a CI machine can lose its name lookup for a minute or two. */
 async function fetchFixtures(args: string[], input?: string): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     try {
@@ -70,8 +70,8 @@ async function fetchFixtures(args: string[], input?: string): Promise<void> {
       return;
     } catch (error) {
       if (attempt === FETCH_ATTEMPTS || !(error instanceof Error) || !error.message.includes("unable to access")) throw error;
-      console.warn(`${error.message}; retrying in ${attempt * 5}s`);
-      await Bun.sleep(attempt * 5_000);
+      console.warn(`${error.message}; retrying in ${attempt * 10}s`);
+      await Bun.sleep(attempt * 10_000);
     }
   }
 }

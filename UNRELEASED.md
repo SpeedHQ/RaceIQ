@@ -61,7 +61,7 @@
 
 ### Internal
 
-- Downloading test recordings is tried up to three times when the connection to GitHub fails.
+- Downloading test recordings is tried again for up to 100 seconds when the connection to GitHub fails.
 - The test speed plan records the CI results of 26 December and what still makes runs fail.
 - Upgrade tests now report the error that failed them instead of a lost connection during their cleanup.
 - The LMU index ownership tests and the clean seed test use shorter recordings, so slow CI machines no longer push them over their time limits.
