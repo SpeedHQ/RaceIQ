@@ -49,9 +49,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2]
     runs-on:
-      - mars-ubuntu-2vcpu-6g
+      - mars-ubuntu-6vcpu-12gmem
       - mars-retry-3
     env:
       PR_NUMBER: ${{ inputs.pr || github.event.pull_request.number }}
@@ -193,7 +193,7 @@ jobs:
         env:
           SHARDS: ${{ runner.temp }}/screenshot-renders
         run: |
-          for shard in 1 2 3 4; do
+          for shard in 1 2; do
             dir="$SHARDS/pr-screenshot-render-$shard"
             test "$(cat "$dir/current-status.txt")" = success
             test "$(cat "$dir/base-status.txt")" = success

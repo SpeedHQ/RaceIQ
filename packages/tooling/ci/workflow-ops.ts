@@ -99,14 +99,14 @@ switch (operation) {
     run(["bun", "run", "build"], root, { RACEIQ_FEATURE_IRACING_ADAPTER: "true" });
     const output = join(env.RUNNER_TEMP!, isBase ? "base-responsive" : "current-responsive");
     rmSync(output, { recursive: true, force: true });
-    run(["bun", "run", "../../packages/tooling/playwright-ci.ts", "test", "--config=responsive-screenshots.config.ts", `--shard=${env.SHARD}/4`], "apps/e2e", {
+    run(["bun", "run", "../../packages/tooling/playwright-ci.ts", "test", "--config=responsive-screenshots.config.ts", `--shard=${env.SHARD}/2`], "apps/e2e", {
       RACEIQ_APP_ROOT: root,
       PW_COMPILED_BINARY: join(root, "dist", process.platform === "win32" ? "raceiq.exe" : "raceiq"),
       PW_SEEDED_DATABASE: join(env.RUNNER_TEMP!, "test-data-responsive-seed", "app.db"),
       RACEIQ_SCREENSHOT_DIR: output,
       RACEIQ_SCREENSHOT_BASELINE: isBase ? "1" : "0",
       E2E_SERVER_MODE: "compiled",
-      PW_SCREENSHOT_WORKERS: "1",
+      PW_SCREENSHOT_WORKERS: "3",
       PW_SERVER_SET: "seeded",
       PW_SCREENSHOT_ONLY: "1",
       PW_SEED_SCREENSHOTS: "1",

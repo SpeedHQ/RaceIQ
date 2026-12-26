@@ -3,7 +3,7 @@ export type SpecSeconds = Record<string, Record<string, number>>;
 
 export interface SpecTimings {
   source: string;
-  targetSecondsPerRunner: number;
+  targetSecondsPerLane: number;
   featureOverheadSeconds: number;
   seconds: SpecSeconds;
 }
@@ -91,6 +91,8 @@ interface TimedUnit {
   seconds: number;
 }
 
+/** Features that run at the same time on one runner; the browser runner label needs about two cores and 4 GB for each. */
+export const lanesPerRunner = 3;
 const minimumTimeLimit = 5 * 60;
 const timeLimitFactor = 3;
 
@@ -98,9 +100,9 @@ export const unitName = ({ feature, part, parts }: Pick<RunnerUnit, "feature" | 
 /** File-safe name of a unit, used for its receipt, output and data directory. */
 export const unitId = ({ feature, part }: Pick<RunnerUnit, "feature" | "part">) => `${feature}-${part}`;
 
-function featureParts(selection: FeatureSelection, { seconds, targetSecondsPerRunner, featureOverheadSeconds }: SpecTimings): FeaturePart[] {
+function featureParts(selection: FeatureSelection, { seconds, targetSecondsPerLane, featureOverheadSeconds }: SpecTimings): FeaturePart[] {
   const { feature, specs } = selection;
-  if (specs?.length) return splitFeature(specs, seconds, targetSecondsPerRunner - featureOverheadSeconds, feature);
+  if (specs?.length) return splitFeature(specs, seconds, targetSecondsPerLane - featureOverheadSeconds, feature);
   const recorded = Object.values(seconds[feature] ?? {});
   const total = recorded.length
     ? recorded.reduce((sum, value) => sum + value, 0)
@@ -123,28 +125,37 @@ function timedUnits(selection: FeatureSelection, timings: SpecTimings): TimedUni
 
 function longFileWarnings({ unit, seconds }: TimedUnit, capacity: number): string[] {
   if (seconds <= capacity) return [];
-  return [`${unitName(unit)} takes ${Math.round(seconds)} s, over the ${capacity} s target; it gets a runner of its own`];
+  return [`${unitName(unit)} takes ${Math.round(seconds)} s, over the ${capacity} s target; it gets a lane of its own`];
 }
 
-/** Longest first, each onto the first runner that still has room, so the same input gives the same runners. */
+/**
+ * Longest first, each into the first lane that still has room, then a few lanes to a runner, so the same input gives
+ * the same runners.
+ */
 export function planRunners(features: readonly FeatureSelection[], timings: SpecTimings): { runners: Runner[]; warnings: string[] } {
-  const { targetSecondsPerRunner, featureOverheadSeconds } = timings;
+  const { targetSecondsPerLane, featureOverheadSeconds } = timings;
   const units = features.flatMap((feature) => timedUnits(feature, timings))
     .sort((a, b) => b.seconds - a.seconds || (unitId(a.unit) < unitId(b.unit) ? -1 : 1));
-  const bins: { units: RunnerUnit[]; load: number }[] = [];
-  for (const { unit, seconds } of units) {
-    const load = seconds + featureOverheadSeconds;
-    const bin = bins.find((candidate) => candidate.load + load <= targetSecondsPerRunner);
-    if (bin) {
-      bin.units.push(unit);
-      bin.load += load;
+  const lanes: { units: TimedUnit[]; load: number }[] = [];
+  for (const timed of units) {
+    const load = timed.seconds + featureOverheadSeconds;
+    const lane = lanes.find((candidate) => candidate.load + load <= targetSecondsPerLane);
+    if (lane) {
+      lane.units.push(timed);
+      lane.load += load;
     } else {
-      bins.push({ units: [unit], load });
+      lanes.push({ units: [timed], load });
     }
   }
+  const runners = Array.from({ length: Math.ceil(lanes.length / lanesPerRunner) }, (_, index): Runner => {
+    // Longest first: a free lane takes the next feature, so the short ones fill the end.
+    const planned = lanes.slice(index * lanesPerRunner, (index + 1) * lanesPerRunner)
+      .flatMap((lane) => lane.units).sort((a, b) => b.seconds - a.seconds).map(({ unit }) => unit);
+    return { name: `runner-${index + 1}`, label: planned.map(unitName).join(", "), units: planned };
+  });
   return {
-    runners: bins.map((bin, index) => ({ name: `runner-${index + 1}`, label: bin.units.map(unitName).join(", "), units: bin.units })),
-    warnings: units.flatMap((unit) => longFileWarnings(unit, targetSecondsPerRunner - featureOverheadSeconds)),
+    runners,
+    warnings: units.flatMap((unit) => longFileWarnings(unit, targetSecondsPerLane - featureOverheadSeconds)),
   };
 }
 

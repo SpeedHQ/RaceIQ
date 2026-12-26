@@ -10,7 +10,7 @@ const raceStrategy = {
 
 const timings: SpecTimings = {
   source: "test",
-  targetSecondsPerRunner: 100,
+  targetSecondsPerLane: 100,
   featureOverheadSeconds: 10,
   seconds: { split: { a: 60, b: 50, c: 40 }, small: { x: 20 }, long: { y: 300 }, medium: { z: 60 } },
 };
@@ -30,14 +30,14 @@ describe("planRunners", () => {
     expect(units.flatMap(({ files }) => files).sort()).toEqual(["a", "b", "c"].map((file) => `packages/split/test/e2e/${file}`));
   });
 
-  test("keeps runners within the target unless one unit is longer, and warns about that one", () => {
+  test("fills three lanes of a runner within the target unless one unit is longer, and warns about that one", () => {
     const work: Record<string, number> = { long: 300, medium: 60, small: 20, "split 1/2": 60, "split 2/2": 90 };
+    expect(runners.map((runner) => runner.units.map(unitName))).toEqual([["long", "split 2/2", "medium", "small"], ["split 1/2"]]);
     for (const runner of runners) {
-      const load = runner.units.reduce((sum, unit) => sum + work[unitName(unit)]! + 10, 0);
-      if (runner.units.some(({ feature }) => feature === "long")) expect(runner.units).toHaveLength(1);
-      else expect(load).toBeLessThanOrEqual(100);
+      const load = runner.units.filter(({ feature }) => feature !== "long").reduce((sum, unit) => sum + work[unitName(unit)]! + 10, 0);
+      expect(load).toBeLessThanOrEqual(300);
     }
-    expect(warnings).toEqual(["long takes 300 s, over the 90 s target; it gets a runner of its own"]);
+    expect(warnings).toEqual(["long takes 300 s, over the 90 s target; it gets a lane of its own"]);
   });
 
   test("gives the same plan for the same features in any order", () => {

@@ -25,7 +25,7 @@ on:
         description: "JSON list of runner labels for the E2E matrix"
         required: false
         type: string
-        default: '["mars-ubuntu-2vcpu-7gmem", "mars-retry-3"]'
+        default: '["mars-ubuntu-6vcpu-12gmem", "mars-retry-3"]'
       seed-runner:
         description: "Runner label for the seed database job"
         required: false

@@ -1,111 +1,114 @@
 {
-  "source": "Median of 5 runs, 2026-12-24 (Build & Test 51246443932, 51334153787, 51346388608, 51429430216, 51433602351)",
-  "targetSecondsPerRunner": 450,
+  "source": "Median of 3 runs, 2026-12-26 (Build & Test 51860980330, 51854285535, 51848717474)",
+  "targetSecondsPerLane": 450,
   "featureOverheadSeconds": 20,
   "seconds": {
     "cars-catalogue": {
-      "cars.spec.ts": 25,
-      "lmu-cars.spec.ts": 2
+      "cars.spec.ts": 17,
+      "lmu-cars.spec.ts": 1
     },
     "fresh-install": {
-      "fresh-install/fresh-install.spec.ts": 40,
-      "fresh-install/onboarding-migration-recovery.spec.ts": 11,
+      "fresh-install/fresh-install.spec.ts": 39,
+      "fresh-install/onboarding-migration-recovery.spec.ts": 12,
       "fresh-install/recording-location-migration.spec.ts": 1
     },
     "game-lmu": {
-      "browser/compare/lmu-opponents.spec.ts": 187,
-      "browser/compare/sessions-opponent-cold-load.spec.ts": 46,
-      "browser/settings/lmu-opponent-removal.spec.ts": 17,
-      "browser/settings/lmu-recording-policy.spec.ts": 8,
+      "browser/compare/lmu-opponents.spec.ts": 173,
+      "browser/compare/sessions-opponent-cold-load.spec.ts": 59,
+      "browser/settings/lmu-opponent-removal.spec.ts": 20,
+      "browser/settings/lmu-recording-policy.spec.ts": 9,
       "browser/tracks/tracks.spec.ts": 2
     },
     "lap-replay": {
-      "analyse/corner-actions-compare.spec.ts": 11,
+      "analyse/corner-actions-compare.spec.ts": 17,
       "analyse/corner-actions-marker.spec.ts": 5,
-      "analyse/corner-actions.spec.ts": 38,
-      "analyse/mobile.spec.ts": 25,
+      "analyse/corner-actions.spec.ts": 36,
+      "analyse/mobile.spec.ts": 23,
       "analyse/panel-stack.spec.ts": 15,
-      "analyse/spectate-cold-frame.spec.ts": 8,
-      "analyse/tab-order.spec.ts": 30,
-      "analyse/workspace.spec.ts": 91,
-      "compare/evo-car.spec.ts": 4,
-      "compare/f1-car.spec.ts": 10,
-      "compare/fm-scene.spec.ts": 9,
-      "compare/spectate-cache.spec.ts": 12,
-      "compare/spectate-camera.spec.ts": 32,
-      "compare/spectate-data.spec.ts": 45,
-      "compare/spectate-focus.spec.ts": 69,
-      "compare/spectate-insights.spec.ts": 12,
-      "compare/spectate-preferences.spec.ts": 105,
-      "compare/spectate.spec.ts": 46
+      "analyse/spectate-cold-frame.spec.ts": 6,
+      "analyse/tab-order.spec.ts": 31,
+      "analyse/workspace.spec.ts": 101,
+      "compare/evo-car.spec.ts": 5,
+      "compare/f1-car.spec.ts": 8,
+      "compare/fm-scene.spec.ts": 10,
+      "compare/spectate-cache.spec.ts": 13,
+      "compare/spectate-camera.spec.ts": 40,
+      "compare/spectate-data.spec.ts": 46,
+      "compare/spectate-focus.spec.ts": 104,
+      "compare/spectate-insights.spec.ts": 14,
+      "compare/spectate-preferences.spec.ts": 142,
+      "compare/spectate.spec.ts": 50
     },
     "overlays": {
-      "overlay-layout-preview.spec.ts": 15,
-      "overlay-layout.spec.ts": 17,
-      "overlay-practice-widgets.spec.ts": 112,
-      "overlay-presets.spec.ts": 12,
+      "overlay-experiment.spec.ts": 10,
+      "overlay-layout-preview.spec.ts": 16,
+      "overlay-layout.spec.ts": 19,
+      "overlay-practice-widgets.spec.ts": 55,
+      "overlay-presets.spec.ts": 18,
       "overlay-segments-widget.spec.ts": 24,
-      "overlay-widgets.spec.ts": 188
+      "overlay-widgets.spec.ts": 94
     },
     "race-strategy": {
-      "auto-race-plan.spec.ts": 33,
-      "contract.spec.ts": 48,
-      "dialog.spec.ts": 4,
-      "fuel-units.spec.ts": 54,
-      "live-quick-plan.spec.ts": 12,
-      "lmu-live-strategy.spec.ts": 53,
-      "planner-review-fixes.spec.ts": 6,
-      "race-plan-live.spec.ts": 162,
-      "race-plan-optimizer.spec.ts": 76,
-      "race-plan.spec.ts": 127,
-      "race-strategist.spec.ts": 26,
-      "settings-ui.spec.ts": 5,
-      "stint-strategy.spec.ts": 328,
-      "storage-failure.spec.ts": 45,
-      "strategy-backfill.spec.ts": 17,
-      "strategy-recalculation.spec.ts": 95,
+      "auto-race-plan.spec.ts": 38,
+      "contract.spec.ts": 58,
+      "dialog.spec.ts": 7,
+      "fuel-units.spec.ts": 57,
+      "live-quick-plan.spec.ts": 13,
+      "lmu-live-strategy.spec.ts": 47,
+      "planner-review-fixes.spec.ts": 9,
+      "race-plan-live.spec.ts": 84,
+      "race-plan-optimizer.spec.ts": 78,
+      "race-plan.spec.ts": 155,
+      "race-strategist.spec.ts": 29,
+      "settings-ui.spec.ts": 7,
+      "stint-strategy.spec.ts": 222,
+      "storage-failure.spec.ts": 47,
+      "strategy-backfill.spec.ts": 19,
+      "strategy-recalculation.spec.ts": 61,
       "tire-thresholds.spec.ts": 17
     },
     "seeded-analyse": {
-      "seeded/analyse/core-flow.spec.ts": 11,
-      "seeded/analyse/cross-game.spec.ts": 130,
-      "seeded/analyse/outdated-report.spec.ts": 14,
-      "seeded/analyse/racing-line.spec.ts": 36,
+      "seeded/analyse/core-flow.spec.ts": 10,
+      "seeded/analyse/cross-game.spec.ts": 88,
+      "seeded/analyse/outdated-report.spec.ts": 16,
+      "seeded/analyse/racing-line.spec.ts": 41,
       "seeded/analyse/states.spec.ts": 5,
-      "seeded/analyse/telemetry.spec.ts": 31,
-      "seeded/analyse/wheels-off-track.spec.ts": 3
+      "seeded/analyse/telemetry.spec.ts": 65,
+      "seeded/analyse/wheels-off-track.spec.ts": 4
     },
     "seeded-compare": {
-      "seeded/compare/ai-panel-design.spec.ts": 12,
-      "seeded/compare/base-flow.spec.ts": 9,
-      "seeded/compare/channels.spec.ts": 20,
+      "seeded/compare/ai-panel-design.spec.ts": 19,
+      "seeded/compare/base-flow.spec.ts": 6,
+      "seeded/compare/channels.spec.ts": 21,
       "seeded/compare/chart-zoom.spec.ts": 30,
-      "seeded/compare/game-cases.spec.ts": 14,
-      "seeded/compare/interactions.spec.ts": 14,
-      "seeded/compare/stale-report.spec.ts": 6
+      "seeded/compare/game-cases.spec.ts": 12,
+      "seeded/compare/interactions.spec.ts": 15,
+      "seeded/compare/stale-report.spec.ts": 3
     },
     "seeded-experiments": {
-      "seeded/chats/disposable-lifecycle.spec.ts": 4,
+      "seeded/chats/disposable-lifecycle.spec.ts": 8,
       "seeded/chats/list-states.spec.ts": 5,
-      "seeded/chats/saved-workspace.spec.ts": 6,
+      "seeded/chats/saved-workspace.spec.ts": 7,
       "seeded/chats/streamed-setup.spec.ts": 3
     },
     "seeded-home": {
-      "seeded/driver/error-state.spec.ts": 3,
+      "seeded/driver/ai-advice.spec.ts": 9,
+      "seeded/driver/error-state.spec.ts": 6,
       "seeded/driver/leave-to-home.spec.ts": 2,
-      "seeded/driver/profile.spec.ts": 17,
-      "seeded/landing/landing.spec.ts": 57
+      "seeded/driver/overview.spec.ts": 26,
+      "seeded/driver/profile.spec.ts": 8,
+      "seeded/landing/landing.spec.ts": 35
     },
     "seeded-live": {
-      "seeded/dash/catalogue.spec.ts": 9,
+      "seeded/dash/catalogue.spec.ts": 14,
       "seeded/dash/live-mode.spec.ts": 2,
-      "seeded/dash/radio-playback.spec.ts": 10,
+      "seeded/dash/radio-playback.spec.ts": 13,
       "seeded/dash/replay.spec.ts": 5,
       "seeded/dev-tools/ac-evo.spec.ts": 3,
       "seeded/dev-tools/engineer-replay-opponents.spec.ts": 9,
-      "seeded/dev-tools/server-import.spec.ts": 4,
+      "seeded/dev-tools/server-import.spec.ts": 5,
       "seeded/dev-tools/viewer-state.spec.ts": 4,
-      "seeded/live/channels.spec.ts": 71,
+      "seeded/live/channels.spec.ts": 54,
       "seeded/live/driver-risk.spec.ts": 3,
       "seeded/live/lap-pace.spec.ts": 3,
       "seeded/live/race-engineer-answers.spec.ts": 200,
@@ -114,37 +117,39 @@
       "seeded/raw/catalog.spec.ts": 3
     },
     "seeded-routes": {
-      "seeded/routes/health.spec.ts": 74
+      "seeded/routes/health.spec.ts": 59
     },
     "session-analyse": {
-      "group-review.spec.ts": 74
+      "group-review.spec.ts": 84
     },
     "sessions-page": {
-      "catalogue.spec.ts": 6,
-      "classification-migration.spec.ts": 8,
-      "cleanup.spec.ts": 8,
-      "import.spec.ts": 13,
+      "catalogue.spec.ts": 14,
+      "classification-migration.spec.ts": 9,
+      "cleanup.spec.ts": 10,
+      "events.spec.ts": 16,
+      "import.spec.ts": 15,
       "lifecycle.spec.ts": 3,
-      "navigation.spec.ts": 6,
+      "navigation.spec.ts": 7,
       "network-state.spec.ts": 4,
-      "reprocessing.spec.ts": 6
+      "reprocessing.spec.ts": 5
     },
     "settings": {
-      "accessible-sections.spec.ts": 4,
-      "ai.spec.ts": 16,
+      "accessible-sections.spec.ts": 8,
+      "ai.spec.ts": 19,
       "game-installs.spec.ts": 7,
       "persistence.spec.ts": 3,
       "storage.spec.ts": 10
     },
     "setups": {
-      "catalogue.spec.ts": 5,
-      "deletion.spec.ts": 19,
+      "ac-evo-start-and-run.spec.ts": 35,
+      "catalogue.spec.ts": 6,
+      "deletion.spec.ts": 11,
       "disposable-lifecycle.spec.ts": 12,
-      "f1-lifecycle.spec.ts": 5
+      "f1-lifecycle.spec.ts": 6
     },
     "tracks-catalogue": {
-      "track-racing-line.spec.ts": 4,
-      "tracks.spec.ts": 60
+      "track-racing-line.spec.ts": 8,
+      "tracks.spec.ts": 67
     },
     "tunes": {
       "tunes/ac-evo.spec.ts": 8,

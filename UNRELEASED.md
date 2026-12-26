@@ -60,6 +60,8 @@
 
 ### Internal
 
+- Browser tests run three features at a time per CI runner, so a full run needs three browser jobs instead of nine.
+- Responsive screenshot previews use two CI jobs instead of four.
 - Upgrade tests that run into their time limit now say what they were waiting for.
 - Browser and visual jobs in CI start after the smoke check, which stops them early when the app does not start. They also reuse the server that smoke built, so most of them no longer build it again.
 - The test speed plan now lists measured CI times next to each target and what is still open.
