@@ -106,7 +106,7 @@ switch (operation) {
       RACEIQ_SCREENSHOT_DIR: output,
       RACEIQ_SCREENSHOT_BASELINE: isBase ? "1" : "0",
       E2E_SERVER_MODE: "compiled",
-      PW_SCREENSHOT_WORKERS: "3",
+      PW_SCREENSHOT_WORKERS: "2",
       PW_SERVER_SET: "seeded",
       PW_SCREENSHOT_ONLY: "1",
       PW_SEED_SCREENSHOTS: "1",

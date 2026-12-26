@@ -92,7 +92,7 @@ interface TimedUnit {
 }
 
 /** Features that run at the same time on one runner; the browser runner label needs about two cores and 4 GB for each. */
-export const lanesPerRunner = 3;
+export const lanesPerRunner = 2;
 const minimumTimeLimit = 5 * 60;
 const timeLimitFactor = 3;
 

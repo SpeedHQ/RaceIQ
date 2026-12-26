@@ -30,12 +30,12 @@ describe("planRunners", () => {
     expect(units.flatMap(({ files }) => files).sort()).toEqual(["a", "b", "c"].map((file) => `packages/split/test/e2e/${file}`));
   });
 
-  test("fills three lanes of a runner within the target unless one unit is longer, and warns about that one", () => {
+  test("fills both lanes of a runner within the target unless one unit is longer, and warns about that one", () => {
     const work: Record<string, number> = { long: 300, medium: 60, small: 20, "split 1/2": 60, "split 2/2": 90 };
-    expect(runners.map((runner) => runner.units.map(unitName))).toEqual([["long", "split 2/2", "medium", "small"], ["split 1/2"]]);
+    expect(runners.map((runner) => runner.units.map(unitName))).toEqual([["long", "split 2/2"], ["medium", "split 1/2", "small"]]);
     for (const runner of runners) {
       const load = runner.units.filter(({ feature }) => feature !== "long").reduce((sum, unit) => sum + work[unitName(unit)]! + 10, 0);
-      expect(load).toBeLessThanOrEqual(300);
+      expect(load).toBeLessThanOrEqual(200);
     }
     expect(warnings).toEqual(["long takes 300 s, over the 90 s target; it gets a lane of its own"]);
   });
