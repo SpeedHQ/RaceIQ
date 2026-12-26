@@ -62,6 +62,8 @@ const TRACK_KEYWORDS: [string[], string][] = [
   [["jeddah"], "jeddah"],
   [["melbourne", "albert park"], "melbourne"],
   [["shanghai"], "shanghai"],
+  // "Homestead-Miami Speedway" contains "miami", the street circuit.
+  [["homestead"], "homestead"],
   [["miami"], "miami"],
   [["monaco", "monte carlo"], "monaco"],
   [["gilles villeneuve", "montreal"], "montreal"],
@@ -96,7 +98,6 @@ const TRACK_KEYWORDS: [string[], string][] = [
   [["sebring"], "sebring"],
   [["le mans", "sarthe"], "le-mans"],
   [["lime rock"], "lime-rock"],
-  [["homestead"], "homestead"],
   [["hockenheim"], "hockenheim"],
   [["maple valley"], "maple-valley"],
   [["fujimi"], "fujimi-kaido"],
