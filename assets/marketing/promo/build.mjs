@@ -80,7 +80,7 @@ T.forEach(([a,b],k)=>{const q="#ti"+k,f=b-a<1.1;tl.fromTo(q,{yPercent:110},{yPer
 SH.forEach(([a,b],k)=>{tl.fromTo("#sh"+k,{opacity:0},{opacity:1,duration:.3,ease:"none"},a).to("#sh"+k,{opacity:0,duration:.3,ease:"none"},b-.3);});
 for(const [n,a] of W){tl.fromTo("#w"+n,{opacity:0,scale:1.08},{opacity:1,scale:1,duration:.3,ease:"power2.out"},a);tl.to("#w"+n,{opacity:0,duration:.25,ease:"power2.in"},${round(OVERLAYS_END - 0.25)});}
 for(const [id,a,b,i,o] of A){if(i)tl.fromTo("#A"+id,{opacity:0},{opacity:1,duration:i,ease:"sine.inOut"},a);if(o)tl.to("#A"+id,{opacity:0,duration:o,ease:"sine.inOut"},b);}
-const TS=${R},PACE=${JSON.stringify(ART_PACE)},REAL=${JSON.stringify(REAL_TIME)};for(const [f,t] of [[buildOpen,"art-open"],[SIGX.buildSig,"art-sig"],[buildGap,"art-gap"],[buildAsk,"art-ask"],[buildChange,"art-change"],[buildWing,"art-wing"],[buildLoop,"art-loop"],[buildFlow,"art-flow"],[buildTrend,"art-trend"],[SIGX.buildEnd,"art-end"]]){if(!A.some(a=>a[0]===t))continue;const q=gsap.timeline();f(q,0);q.timeScale((PACE[t]||1)/(REAL.includes(t)?1:TS));tl.add(q,A.find(a=>a[0]===t)[1])}
+const TS=${R},PACE=${JSON.stringify(ART_PACE)},REAL=${JSON.stringify(REAL_TIME)};for(const [f,t] of [[buildOpen,"art-open"],[SIGX.buildSig,"art-sig"],[buildGap,"art-gap"],[buildAsk,"art-ask"],[buildChange,"art-change"],[buildWing,"art-wing"],[buildLoop,"art-loop"],[buildFlow,"art-flow"],[buildPace,"art-pace"],[buildTrend,"art-trend"],[SIGX.buildEnd,"art-end"]]){if(!A.some(a=>a[0]===t))continue;const q=gsap.timeline();f(q,0);q.timeScale((PACE[t]||1)/(REAL.includes(t)?1:TS));tl.add(q,A.find(a=>a[0]===t)[1])}
 tl.set({}, {}, ${END});
 window.__timelines["raceiq-promo"]=tl;
 `;
