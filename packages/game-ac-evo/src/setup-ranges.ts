@@ -1,3 +1,4 @@
+import { acEvoCarImageModel } from "@raceiq/game-ac-evo-metadata/car-images";
 import type { SetupRangeProvider, SetupRange } from "@raceiq/game-sdk/games/types";
 import { getAcEvoCarByDisplayName } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
 import acEvoRangesJson from "@raceiq/game-ac-evo-metadata/setup-ranges.json" with { type: "json" };
@@ -10,6 +11,6 @@ export const acEvoSetupRanges: SetupRangeProvider = {
     const direct = AC_EVO_CAR_RANGES[carModel];
     if (direct) return direct;
     const car = getAcEvoCarByDisplayName(carModel);
-    return (car && AC_EVO_CAR_RANGES[car.model]) ?? null;
+    return (car && AC_EVO_CAR_RANGES[acEvoCarImageModel(car.model)]) ?? null;
   },
 };

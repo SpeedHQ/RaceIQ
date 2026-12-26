@@ -96,6 +96,7 @@ import { Route as GameidSessionsSessionIdAnalyseCoachingRouteImport } from './ro
 import { Route as GameidSessionsSessionIdAnalyseDebriefRouteImport } from './routes/$gameid/sessions/$sessionId/analyse/debrief'
 import { Route as GameidSessionsSessionIdAnalyseIssuesRouteImport } from './routes/$gameid/sessions/$sessionId/analyse/issues'
 import { Route as GameidSessionsSessionIdAnalyseOverviewRouteImport } from './routes/$gameid/sessions/$sessionId/analyse/overview'
+import { Route as GameidSessionsSessionIdAnalyseTimeLossRouteImport } from './routes/$gameid/sessions/$sessionId/analyse/time-loss'
 import { Route as GameidSessionsSessionIdAnalyseTrackRouteImport } from './routes/$gameid/sessions/$sessionId/analyse/track'
 import { Route as GameidSessionsSessionIdReplayLapIdRouteImport } from './routes/$gameid/sessions/$sessionId/replay/$lapId'
 import { Route as GameidTracksTrackIdSprintRaceRouteIdIndexRouteImport } from './routes/$gameid/tracks.$trackId.sprint-race.$routeId.index'
@@ -547,6 +548,12 @@ const GameidSessionsSessionIdAnalyseOverviewRoute =
     path: '/overview',
     getParentRoute: () => GameidSessionsSessionIdAnalyseRoute,
   } as any)
+const GameidSessionsSessionIdAnalyseTimeLossRoute =
+  GameidSessionsSessionIdAnalyseTimeLossRouteImport.update({
+    id: '/time-loss',
+    path: '/time-loss',
+    getParentRoute: () => GameidSessionsSessionIdAnalyseRoute,
+  } as any)
 const GameidSessionsSessionIdAnalyseTrackRoute =
   GameidSessionsSessionIdAnalyseTrackRouteImport.update({
     id: '/track',
@@ -664,6 +671,7 @@ export interface FileRoutesByFullPath {
   '/$gameid/sessions/$sessionId/analyse/debrief': typeof GameidSessionsSessionIdAnalyseDebriefRoute
   '/$gameid/sessions/$sessionId/analyse/issues': typeof GameidSessionsSessionIdAnalyseIssuesRoute
   '/$gameid/sessions/$sessionId/analyse/overview': typeof GameidSessionsSessionIdAnalyseOverviewRoute
+  '/$gameid/sessions/$sessionId/analyse/time-loss': typeof GameidSessionsSessionIdAnalyseTimeLossRoute
   '/$gameid/sessions/$sessionId/analyse/track': typeof GameidSessionsSessionIdAnalyseTrackRoute
   '/$gameid/sessions/$sessionId/replay/$lapId': typeof GameidSessionsSessionIdReplayLapIdRoute
   '/$gameid/sessions/$sessionId/analyse/': typeof GameidSessionsSessionIdAnalyseIndexRoute
@@ -740,6 +748,7 @@ export interface FileRoutesByTo {
   '/$gameid/sessions/$sessionId/analyse/debrief': typeof GameidSessionsSessionIdAnalyseDebriefRoute
   '/$gameid/sessions/$sessionId/analyse/issues': typeof GameidSessionsSessionIdAnalyseIssuesRoute
   '/$gameid/sessions/$sessionId/analyse/overview': typeof GameidSessionsSessionIdAnalyseOverviewRoute
+  '/$gameid/sessions/$sessionId/analyse/time-loss': typeof GameidSessionsSessionIdAnalyseTimeLossRoute
   '/$gameid/sessions/$sessionId/analyse/track': typeof GameidSessionsSessionIdAnalyseTrackRoute
   '/$gameid/sessions/$sessionId/replay/$lapId': typeof GameidSessionsSessionIdReplayLapIdRoute
   '/$gameid/sessions/$sessionId/analyse': typeof GameidSessionsSessionIdAnalyseIndexRoute
@@ -835,6 +844,7 @@ export interface FileRoutesById {
   '/$gameid/sessions/$sessionId/analyse/debrief': typeof GameidSessionsSessionIdAnalyseDebriefRoute
   '/$gameid/sessions/$sessionId/analyse/issues': typeof GameidSessionsSessionIdAnalyseIssuesRoute
   '/$gameid/sessions/$sessionId/analyse/overview': typeof GameidSessionsSessionIdAnalyseOverviewRoute
+  '/$gameid/sessions/$sessionId/analyse/time-loss': typeof GameidSessionsSessionIdAnalyseTimeLossRoute
   '/$gameid/sessions/$sessionId/analyse/track': typeof GameidSessionsSessionIdAnalyseTrackRoute
   '/$gameid/sessions/$sessionId/replay/$lapId': typeof GameidSessionsSessionIdReplayLapIdRoute
   '/$gameid/sessions/$sessionId/analyse/': typeof GameidSessionsSessionIdAnalyseIndexRoute
@@ -930,6 +940,7 @@ export interface FileRouteTypes {
     | '/$gameid/sessions/$sessionId/analyse/debrief'
     | '/$gameid/sessions/$sessionId/analyse/issues'
     | '/$gameid/sessions/$sessionId/analyse/overview'
+    | '/$gameid/sessions/$sessionId/analyse/time-loss'
     | '/$gameid/sessions/$sessionId/analyse/track'
     | '/$gameid/sessions/$sessionId/replay/$lapId'
     | '/$gameid/sessions/$sessionId/analyse/'
@@ -1006,6 +1017,7 @@ export interface FileRouteTypes {
     | '/$gameid/sessions/$sessionId/analyse/debrief'
     | '/$gameid/sessions/$sessionId/analyse/issues'
     | '/$gameid/sessions/$sessionId/analyse/overview'
+    | '/$gameid/sessions/$sessionId/analyse/time-loss'
     | '/$gameid/sessions/$sessionId/analyse/track'
     | '/$gameid/sessions/$sessionId/replay/$lapId'
     | '/$gameid/sessions/$sessionId/analyse'
@@ -1100,6 +1112,7 @@ export interface FileRouteTypes {
     | '/$gameid/sessions/$sessionId/analyse/debrief'
     | '/$gameid/sessions/$sessionId/analyse/issues'
     | '/$gameid/sessions/$sessionId/analyse/overview'
+    | '/$gameid/sessions/$sessionId/analyse/time-loss'
     | '/$gameid/sessions/$sessionId/analyse/track'
     | '/$gameid/sessions/$sessionId/replay/$lapId'
     | '/$gameid/sessions/$sessionId/analyse/'
@@ -1742,6 +1755,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GameidSessionsSessionIdAnalyseOverviewRouteImport
       parentRoute: typeof GameidSessionsSessionIdAnalyseRoute
     }
+    '/$gameid/sessions/$sessionId/analyse/time-loss': {
+      id: '/$gameid/sessions/$sessionId/analyse/time-loss'
+      path: '/time-loss'
+      fullPath: '/$gameid/sessions/$sessionId/analyse/time-loss'
+      preLoaderRoute: typeof GameidSessionsSessionIdAnalyseTimeLossRouteImport
+      parentRoute: typeof GameidSessionsSessionIdAnalyseRoute
+    }
     '/$gameid/sessions/$sessionId/analyse/track': {
       id: '/$gameid/sessions/$sessionId/analyse/track'
       path: '/track'
@@ -1801,6 +1821,7 @@ interface GameidSessionsSessionIdAnalyseRouteChildren {
   GameidSessionsSessionIdAnalyseDebriefRoute: typeof GameidSessionsSessionIdAnalyseDebriefRoute
   GameidSessionsSessionIdAnalyseIssuesRoute: typeof GameidSessionsSessionIdAnalyseIssuesRoute
   GameidSessionsSessionIdAnalyseOverviewRoute: typeof GameidSessionsSessionIdAnalyseOverviewRoute
+  GameidSessionsSessionIdAnalyseTimeLossRoute: typeof GameidSessionsSessionIdAnalyseTimeLossRoute
   GameidSessionsSessionIdAnalyseTrackRoute: typeof GameidSessionsSessionIdAnalyseTrackRoute
   GameidSessionsSessionIdAnalyseIndexRoute: typeof GameidSessionsSessionIdAnalyseIndexRoute
 }
@@ -1815,6 +1836,8 @@ const GameidSessionsSessionIdAnalyseRouteChildren: GameidSessionsSessionIdAnalys
       GameidSessionsSessionIdAnalyseIssuesRoute,
     GameidSessionsSessionIdAnalyseOverviewRoute:
       GameidSessionsSessionIdAnalyseOverviewRoute,
+    GameidSessionsSessionIdAnalyseTimeLossRoute:
+      GameidSessionsSessionIdAnalyseTimeLossRoute,
     GameidSessionsSessionIdAnalyseTrackRoute:
       GameidSessionsSessionIdAnalyseTrackRoute,
     GameidSessionsSessionIdAnalyseIndexRoute:

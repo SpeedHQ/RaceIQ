@@ -23,6 +23,7 @@
     "./racing/laps/pit-cycle": "./src/racing/laps/pit-cycle.ts",
     "./racing/laps/lap-clock": "./src/racing/laps/lap-clock.ts",
     "./racing/laps/classification": "./src/racing/laps/classification.ts",
+    "./racing/laps/corner-loss": "./src/racing/laps/corner-loss.ts",
     "./racing/laps/review-selection": "./src/racing/laps/review-selection.ts",
     "./racing/laps/stint-stats": "./src/racing/laps/stint-stats.ts",
     "./racing/laps/alignment/build": "./src/racing/laps/alignment/build.ts",
