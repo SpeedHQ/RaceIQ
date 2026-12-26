@@ -81,10 +81,14 @@ export function loadTrackGeometry(slug: string, gameId: string): TrackGeometry |
   return parsed;
 }
 
+/** The game whose curated geometry `loadTrackGeometry` selects for a layout. */
+export function trackGeometrySource(slug: string, gameId: string): string | null {
+  return loadTrackGeometry(slug, gameId) ? geometrySourceCache.get(`${gameId}:${slug}`) ?? null : null;
+}
+
 /** Centerline using the same lap origin as the selected segment geometry. */
 export function loadTrackGeometryCenterline(slug: string, gameId: string): Point[] | null {
-  if (!loadTrackGeometry(slug, gameId)) return null;
-  const source = geometrySourceCache.get(`${gameId}:${slug}`);
+  const source = trackGeometrySource(slug, gameId);
   if (!source) return null;
   if (source === "acc") return loadAccSvgBoundaryByName(slug)?.centerLine ?? null;
   if (source === "ac-evo") return loadAcEvoCenterLineByName(slug);

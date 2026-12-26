@@ -79,6 +79,7 @@
     "iracing:car-classes:seed": "bun packages/tooling-data/src/iracing/seed-car-classes.ts",
     "iracing:tracks:seed": "bun packages/tooling-data/src/iracing/seed-tracks.ts",
     "iracing:track-maps:seed": "bun packages/tooling-data/src/iracing/seed-track-maps.ts",
+    "iracing:segment-offsets:seed": "bun packages/tooling-data/src/iracing/seed-segment-offsets.ts",
     "gzip:recording": "bun packages/tooling-data/src/telemetry/recordings/gzip-recording.ts",
     "fixtures:pull": "bun packages/test-support/src/data/remote-fixtures.ts",
     "fixtures:raw": "bun packages/test-support/src/data/materialize-recording-fixtures.ts",
