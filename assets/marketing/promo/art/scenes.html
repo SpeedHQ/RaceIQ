@@ -44,9 +44,16 @@ html,body{margin:0;background:#050607}
 :is(#art-ask,#art-change,#art-wing) svg{display:block;width:1920px;height:1080px}
 :is(#art-ask,#art-change,#art-wing) text{font-family:"Geist",sans-serif;fill:#f2f6f8}
 :is(#art-ask,#art-change,#art-wing) .name{font-size:58px;font-weight:600;letter-spacing:-.025em}
+:is(#art-change,#art-wing) .saved text{font-size:42px;font-weight:500;letter-spacing:-.015em;fill:#aeb9c0}
+:is(#art-change,#art-wing) .saved path{fill:none;stroke:#22d3ee;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}
 #art-ask .ask{font-size:44px;font-weight:500;letter-spacing:-.015em;fill:#aeb9c0}
 #art-ask .reply{font-size:78px;font-weight:700;letter-spacing:-.035em}
 #art-ask .key{fill:#22d3ee}
+#art-ask .typed{font-size:42px;font-weight:500;letter-spacing:-.015em}
+#art-ask .field{fill:#0b0f12;stroke:#273139;stroke-width:3}
+#art-ask .send{fill:#22d3ee}
+#art-ask .ring{fill:none;stroke:#22d3ee;stroke-width:4}
+#art-ask .hand{fill:#fff;stroke:#050607;stroke-width:3;stroke-linejoin:round}
 :is(#art-ask,#art-change,#art-wing) .value{font-size:330px;font-weight:700;letter-spacing:-.055em;font-variant-numeric:tabular-nums;fill:#22d3ee}
 #art-laps{position:absolute;inset:0;width:1920px;height:1080px;overflow:hidden;background:#050607}
 #art-laps svg{display:block;width:1920px;height:1080px}
@@ -384,24 +391,38 @@ function buildGap(tl,t0){
 
 /** A setting's name with its value rolling down; the car behind it is filmed by record/setup-car.mjs. */
 function buildAsk(tl,t0){
-  const {el,set,p,clamp}=ART,svg=document.querySelector("#art-ask svg"),ask="Why does it push wide on entry?";
-  const q=el("text",{class:"ask",x:112,y:330},svg),rows=[["I\u2019d decrease the"],["Front Anti-Roll Bar",1],["from 11 to 9."]].map(([text,key],r)=>text.split(" ").reduce((o,w)=>{const e=el("tspan",{},o.t);e.textContent=w+" ";o.e.push(e);return o},{t:el("text",{class:"reply"+(key?" key":""),x:110,y:440+r*88},svg),e:[]})),words=rows.flatMap(r=>r.e);
+  const {el,set,p,mix,clamp}=ART,svg=document.querySelector("#art-ask svg"),ask="Why does it push wide on entry?",yes="Yes, apply it",CLICK=4.08;
+  const q=el("text",{class:"ask",x:112,y:250},svg),rows=[["I\u2019d decrease the"],["Front Anti-Roll Bar",1],["from 11 to 9."]].map(([text,key],r)=>text.split(" ").reduce((o,w)=>{const e=el("tspan",{},o.t);e.textContent=w+" ";o.e.push(e);return o},{t:el("text",{class:"reply"+(key?" key":""),x:110,y:356+r*88},svg),e:[]})),words=rows.flatMap(r=>r.e);
+  const box=el("g",{},svg);el("rect",{class:"field",x:112,y:612,width:660,height:116,rx:14},box);
+  const typed=el("text",{class:"typed",x:146,y:685},box),caret=el("rect",{x:146,y:646,width:3,height:48,fill:"#f2f6f8"},box);
+  const send=el("g",{},box);el("rect",{class:"send",x:-38,y:-38,width:76,height:76,rx:12},send);el("path",{d:"M0 17V-17M-14 -3L0 -17L14 -3",fill:"none",stroke:"#050607","stroke-width":6,"stroke-linecap":"round","stroke-linejoin":"round"},send);
+  const ring=el("rect",{class:"ring",x:-38,y:-38,width:76,height:76,rx:12},box),hand=el("path",{class:"hand",d:"M0 0V46L11 36L19 54L28 50L20 33H35Z"},svg);
   ART.drive(tl,t0,5.1,t=>{
-    const n=Math.round(clamp((t-.25)/1)*ask.length);if(q.textContent.length!==n)q.textContent=ask.slice(0,n);
-    words.forEach((e,i)=>set(e,{"fill-opacity":p(t,1.7+i*.17,1.95+i*.17,"power2.out")}));
+    const n=Math.round(clamp((t-.15)/.75)*ask.length);if(q.textContent.length!==n)q.textContent=ask.slice(0,n);
+    words.forEach((e,i)=>set(e,{"fill-opacity":p(t,1.1+i*.12,1.35+i*.12,"power2.out")}));
+    const show=p(t,2.35,2.65,"power2.out"),k=Math.round(clamp((t-2.7)/.65)*yes.length),sent=t>=CLICK+.12;
+    set(box,{opacity:show*(1-p(t,4.7,5,"power2.in")),transform:`translate(0 ${((1-show)*24).toFixed(2)})`});
+    const word=sent?"":yes.slice(0,k);if(typed.textContent!==word)typed.textContent=word;
+    set(caret,{x:146+(word?typed.getComputedTextLength()+5:0),opacity:t%.8<.5||(t>2.7&&t<3.4)?1:0});
+    const press=p(t,CLICK-.07,CLICK)*(1-p(t,CLICK+.05,CLICK+.3,"power2.out")),wave=p(t,CLICK,CLICK+.6,"power2.out"),size=1-.14*press;
+    set(send,{transform:`translate(714 670) scale(${size.toFixed(4)})`,opacity:mix(.35,1,p(t,2.7,2.85))});
+    set(ring,{transform:`translate(714 670) scale(${(1+1.1*wave).toFixed(4)})`,opacity:t<CLICK?0:.9*(1-wave)});
+    const go=p(t,3.05,3.95,"power3.inOut"),x=mix(900,716,go),y=mix(800,674,go);
+    set(hand,{transform:`translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${(1.15-.12*press).toFixed(4)})`,opacity:p(t,2.95,3.2)*(1-p(t,4.65,4.9))});
   },svg);
   svg.firstChild.setAttribute("fill-opacity",0);
 }
-function buildSetting(tl,t0,id,D,name,values,roll){
+function buildSetting(tl,t0,id,D,name,values,roll,version,done){
   const {el,set}=ART,svg=document.querySelector(`#${id} svg`);
   el("text",{class:"name",x:110,y:196},svg,name);
   el("rect",{x:0,y:238,width:700,height:258},el("clipPath",{id:id+"-slot"},el("defs",{},svg)));
   const slot=el("g",{"clip-path":`url(#${id}-slot)`},svg),texts=values.map(v=>el("text",{class:"value",x:96,y:486},slot,v));
-  ART.drive(tl,t0,D,t=>texts.forEach((e,i)=>set(e,{transform:`translate(0 ${((i-roll(t))*270).toFixed(3)})`})),svg);
+  const saved=el("g",{class:"saved"},svg);el("path",{d:"M114 556L126 569L149 541"},saved);el("text",{x:168,y:572},saved,`Saved as ${version}`);
+  ART.drive(tl,t0,D,t=>{texts.forEach((e,i)=>set(e,{transform:`translate(0 ${((i-roll(t))*270).toFixed(3)})`}));set(saved,{opacity:ART.p(t,done,done+.2,"power2.out")})},svg);
   svg.firstChild.setAttribute("fill-opacity",0);
 }
-function buildChange(tl,t0){const {p}=ART,B=.51;buildSetting(tl,t0,"art-change",3.06,"Front Anti-Roll Bar",["11","10","9"],t=>p(t,B-.2,B+.02,"power3.inOut")+p(t,B*2-.2,B*2+.02,"power3.inOut"))}
-function buildWing(tl,t0){const {p}=ART,B=.51;buildSetting(tl,t0,"art-wing",1.53,"Rear Wing",["2","1"],t=>p(t,B-.2,B+.02,"power3.inOut"))}
+function buildChange(tl,t0){const {p}=ART,B=.51;buildSetting(tl,t0,"art-change",3.06,"Front Anti-Roll Bar",["11","10","9"],t=>p(t,B-.2,B+.02,"power3.inOut")+p(t,B*2-.2,B*2+.02,"power3.inOut"),"v1.1",1.15)}
+function buildWing(tl,t0){const {p}=ART,B=.51;buildSetting(tl,t0,"art-wing",1.53,"Rear Wing",["2","1"],t=>p(t,B-.2,B+.02,"power3.inOut"),"v1.2",.62)}
 function buildLaps(tl,t0){
   const {el,set,p,mix,hit,noise}=ART,D=3.06,B=.51,LAPS=14,n=420,m=n-1,svg=document.querySelector("#art-laps svg");
   const xs=ART_DATA.track.map(q=>q[0]),ys=ART_DATA.track.map(q=>q[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),k=Math.min(1000/(x1-x0),660/(y1-y0)),cy=432;
