@@ -60,6 +60,7 @@
 
 ### Internal
 
+- Fixed two tests that failed on busy CI runners: one built every opponent index twice, the other compared radio callouts that depend on the exact moment.
 - Upgrade tests now wait for a busy database, as the app does, instead of failing at once.
 - Upgrade tests that run into their time limit now say what they were waiting for.
 - Browser and visual jobs in CI start after the smoke check, which stops them early when the app does not start. They also reuse the server that smoke built, so most of them no longer build it again.

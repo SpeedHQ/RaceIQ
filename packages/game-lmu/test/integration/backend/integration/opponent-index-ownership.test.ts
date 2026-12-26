@@ -193,6 +193,7 @@ import { reconcileLmuOpponentIndexes, getLmuOpponentIndexStatus, setLmuOpponentI
 import { startSessionOpponentRemoval, getSessionOpponentRemovalStatus } from "@raceiq/backend-core/session-capture/opponent-removal";
 import { getRecordingMaintenanceController } from "@raceiq/backend-core/session-capture/maintenance-runtime";
 import type { SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
+import { beginRecordingStorageImport } from "@raceiq/backend-core/session-capture/storage-activity";
 async function readSessionCaptureSource(lapId: number): Promise<SessionCaptureSource> {
   const source = await getLapReplaySource(lapId);
   if (!source) throw new Error(`Missing replay source for lap ${lapId}`);
@@ -266,6 +267,7 @@ test("source changed while queued behind another build is indexed at its current
   registerLmu();
   const port = openIndexTestPort();
   const sessionIds = new Set<number>();
+  const allowBuilds = beginRecordingStorageImport();
   try {
     const sources: SessionCaptureSource[] = [];
     for (let index = 0; index < 2; index++) {
@@ -273,20 +275,23 @@ test("source changed while queued behind another build is indexed at its current
       for (const { sessionId } of imported.laps) sessionIds.add(sessionId);
       sources.push(await readSessionCaptureSource(imported.laps[0]!.lapId));
     }
-    await port.importsDiscovered(2);
-    expect(await reconcileLmuOpponentIndexes({ awaitPreparation: true })).toBe("ready");
-
-    for (const { rawFile } of sources) utimesSync(rawFile, new Date(1_700_000_000_000), new Date(1_700_000_000_000));
     const firstAdmission = port.holdNext("admission-granted");
-    const preparation = reconcileLmuOpponentIndexes({ awaitPreparation: true });
-    const admitted = await Promise.race([firstAdmission, preparation.then(() => { throw new Error("Preparation finished before the first build was admitted"); })]);
+    allowBuilds();
+    await port.importsDiscovered(2);
+    const admitted = await firstAdmission;
     const waiting = sources.find(({ rawFile }) => rawFile !== admitted.sourcePath)!;
     utimesSync(waiting.rawFile, new Date(1_700_000_100_000), new Date(1_700_000_100_000));
+    const secondAdmission = port.holdNext("admission-granted");
     port.release(admitted);
+    const queued = await secondAdmission;
+    expect(queued.sourcePath).toBe(waiting.rawFile);
+    const preparation = reconcileLmuOpponentIndexes({ awaitPreparation: true });
+    port.release(queued);
 
     expect(await preparation).toBe("ready");
     for (const source of sources) expect((await getLmuOpponentIndexStatus(source)).indexState).toBe("ready");
   } finally {
+    allowBuilds();
     port.close();
     for (const sessionId of sessionIds) await deleteSession(sessionId).catch(() => {});
   }
