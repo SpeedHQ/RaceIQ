@@ -113,9 +113,11 @@ jobs:
       dist-artifact-prefix: ${{ inputs.dist-artifact-prefix }}
       dist-platforms: ${{ inputs.dist-platforms }}
 
+  # With a verification plan, CI result makes the same checks, and this job would only delay it: a Mars job takes at
+  # least 90 seconds, however little it does.
   browser-results:
     name: Browser verification results
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && inputs.verification-plan == '' }}
     needs: [prepare, seed-database, playwright, playwright-webgpu]
     runs-on:
       - mars-ubuntu-1vcpu-1g
