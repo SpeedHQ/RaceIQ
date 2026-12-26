@@ -462,6 +462,7 @@ test("startup replay and cleanup skip sessions created after boot", async () => 
       closeDb();
     `], ROOT, environment(dataDir));
     database = new Database(join(dataDir, "app.db"));
+    database.exec("PRAGMA busy_timeout=5000;");
     const insert = database.prepare(`
       INSERT INTO sessions(game_id,car_id,track_id,lap_detector_version,capture_format_version,raw_file)
       VALUES('ac-evo','Test car','Test track',?,1,?)
@@ -519,6 +520,7 @@ test("sessions without a capture are left as they are across real backend restar
       closeDb();
     `], ROOT, environment(dataDir));
     database = new Database(join(dataDir, "app.db"));
+    database.exec("PRAGMA busy_timeout=5000;");
     const insert = database.prepare("INSERT INTO sessions(game_id,car_id,track_id,session_type,lap_detector_version,capture_format_version) VALUES('ac-evo','Test car',?, ?, ?,1)");
     for (const sessionType of ["race", "practice"]) {
       const sessionId = insert.run('["Nurburgring","Touristenfahrten"]', sessionType, LAP_DETECTOR_AC_EVO_ID).lastInsertRowid;
