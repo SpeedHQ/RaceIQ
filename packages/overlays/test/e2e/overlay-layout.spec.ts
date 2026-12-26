@@ -12,7 +12,7 @@ import { runtime } from "@raceiq/e2e-support/config/runtime";
 
 const SETTINGS_PATH = resolve(runtime.seeded.dataDir, "settings.json");
 const MAX_PLACEMENTS = 24;
-const HOST_STOPPED = { state: "stopped", editing: false, monitors: [], hideHotkey: "Alt+1", hideHotkeyRegistered: true };
+const HOST_STOPPED = { state: "stopped", editing: false, monitors: [], hideHotkey: "Alt+1", hideHotkeyRegistered: true, talkKey: null, talkKeyRegistered: null };
 
 type StoredLayout = { version: 1; unit: "metric" | "imperial"; placements: Record<string, unknown>[] };
 

@@ -2,7 +2,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import { getRunningGame } from "@raceiq/backend-core/games/running-game";
-import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
+import { getAllServerGames, tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { PARSER_ANCHOR_INTERVAL } from "@raceiq/capture-formats/session/framing";
 
 // Per-game parser state (e.g. F1StateAccumulator), keyed by game ID
@@ -175,6 +175,11 @@ const liveNativeValues = new WeakMap<TelemetryPacket, Readonly<Record<string, un
 /** Native channels snapshotted when `packet` was parsed; undefined for games without a hook. */
 export function liveNativeValuesFor(packet: TelemetryPacket): Readonly<Record<string, unknown>> | undefined {
   return liveNativeValues.get(packet);
+}
+
+/** Every native channel of the newest frame parsed for `packet`'s game; falls back to the snapshot for games without a hook. */
+export function readNativeValuesFor(packet: TelemetryPacket): Readonly<Record<string, unknown>> | undefined {
+  return tryGetServerGame(packet.gameId)?.readNativeValues?.(parserStates.get(packet.gameId)) ?? liveNativeValuesFor(packet);
 }
 
 function parseRecognizedFrame(

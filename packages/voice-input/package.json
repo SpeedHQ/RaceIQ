@@ -1,0 +1,23 @@
+{
+  "name": "@raceiq/voice-input",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tailwind.css": "./tailwind.css"
+  },
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "bun check --project tsconfig.json"
+  },
+  "dependencies": {
+    "@raceiq/client-platform": "workspace:*",
+    "@raceiq/client-ui": "workspace:*",
+    "@raceiq/shared": "workspace:*",
+    "@tanstack/react-query": "^5.108.7",
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4"
+  }
+}

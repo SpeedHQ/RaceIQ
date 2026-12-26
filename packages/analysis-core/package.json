@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./racing/analysis/metric-values": "./src/racing/analysis/metric-values.ts",
+    "./racing/analysis/live-dynamics": "./src/racing/analysis/live-dynamics.ts",
     "./racing/analysis/laps/time-loss": "./src/racing/analysis/laps/time-loss.ts",
     "./racing/analysis/laps/driving-style": "./src/racing/analysis/laps/driving-style.ts",
     "./racing/analysis/laps/frame-time": "./src/racing/analysis/laps/frame-time.ts",
@@ -47,7 +48,13 @@
     "@raceiq/shared": "workspace:*"
   },
   "devDependencies": {
+    "@raceiq/game-ac-evo-metadata": "workspace:*",
     "@raceiq/game-acc-metadata": "workspace:*",
-    "@raceiq/game-fm-2023-metadata": "workspace:*"
+    "@raceiq/game-ams2-metadata": "workspace:*",
+    "@raceiq/game-f1-2025-metadata": "workspace:*",
+    "@raceiq/game-fm-2023-metadata": "workspace:*",
+    "@raceiq/game-gt7-metadata": "workspace:*",
+    "@raceiq/game-iracing-metadata": "workspace:*",
+    "@raceiq/game-lmu-metadata": "workspace:*"
   }
 }

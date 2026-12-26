@@ -1,6 +1,7 @@
 import { VOICE_CHAT_SAMPLE_RATE } from "@raceiq/shared/platform/voice-chat/protocol";
 import { Resampler } from "./resampler";
-import type { VoiceError } from "./turn-machine";
+
+export type MicrophoneError = "insecure" | "denied" | "no-mic" | "mic-lost" | "mic-failed";
 
 export interface CaptureFrame { pcm: Int16Array<ArrayBuffer>; rms: number; durationMs: number }
 export interface Capture { setEnabled(enabled: boolean): void; close(): void }
@@ -9,24 +10,51 @@ export function microphoneSupported(): boolean {
   return window.isSecureContext && !!navigator.mediaDevices?.getUserMedia && typeof AudioWorkletNode !== "undefined";
 }
 
-export function microphoneError(error: unknown): VoiceError {
+export function microphoneError(error: unknown): MicrophoneError {
   const name = error instanceof DOMException ? error.name : "";
   if (name === "NotAllowedError" || name === "SecurityError") return "denied";
   if (name === "NotFoundError" || name === "OverconstrainedError") return "no-mic";
   return "mic-failed";
 }
 
-export async function openCapture({ workletUrl, signal, onFrame, onEnded }: {
+interface MicrophoneClaim { signal: AbortSignal; onTaken: () => void }
+
+let owner: MicrophoneClaim | null = null;
+
+function claimMicrophone(claim: MicrophoneClaim): void {
+  const previous = owner;
+  owner = claim;
+  // An aborted claim can still be waiting for permission; its feature may already be opening this one.
+  if (previous && !previous.signal.aborted) previous.onTaken();
+}
+
+function releaseMicrophone(claim: MicrophoneClaim): void {
+  if (owner === claim) owner = null;
+}
+
+/** Only one capture is open at a time across features; opening one takes the microphone from the other. */
+export async function openCapture({ workletUrl, signal, onFrame, onEnded, onTaken }: {
   workletUrl: string;
   signal: AbortSignal;
   onFrame: (frame: CaptureFrame) => void;
   onEnded: () => void;
+  /** Another feature took the microphone; stop and abort `signal`. */
+  onTaken: () => void;
 }): Promise<Capture> {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
-  });
+  const claim = { signal, onTaken };
+  claimMicrophone(claim);
+  let stream: MediaStream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+    });
+  } catch (error) {
+    releaseMicrophone(claim);
+    throw error;
+  }
   let context: AudioContext | undefined;
   const close = () => {
+    releaseMicrophone(claim);
     for (const track of stream.getTracks()) {
       track.onended = null;
       track.stop();

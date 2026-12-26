@@ -68,6 +68,11 @@ const AppSettingsSchema = z.object({
   driverProfileModel: z.string().default(""),
   driverProfileThinkingBudget: z.number().int().min(0).nullable().default(null),
   driverProfileMaxOutputTokens: z.number().int().min(512).max(32768).default(5000),
+  // An empty provider uses the AI Chat provider and model.
+  raceEngineerProvider: AiProviderSchema.default(""),
+  raceEngineerModel: z.string().default(""),
+  raceEngineerTalkKey: z.string().default(""),
+  raceEngineerWakeWord: z.boolean().default(false),
   localEndpoint: z.string().default("http://localhost:1234/v1"),
   wsRefreshRate: z.enum(["60", "50", "40", "30"]).default("60"),
   // Max render rate for the 3D wireframe Canvas. Throttles gl.render
@@ -172,6 +177,11 @@ export function getStationaryCalloutsEnabled(gameId: GameId): boolean {
 /** In-memory radio callout choices for a game; never performs filesystem I/O. */
 export function getRadioCallouts(gameId: GameId): Required<RadioGameCallouts> {
   return radioCalloutsForGame(cachedSettings, gameId);
+}
+
+/** Race Engineer questions use their own provider, else the AI Chat one; without either nothing can answer. Never performs filesystem I/O. */
+export function hasRaceEngineerProvider(): boolean {
+  return cachedSettings.raceEngineerProvider !== "" || cachedSettings.chatProvider !== "";
 }
 
 /** In-memory flag callout mode for a game; never performs filesystem I/O. */

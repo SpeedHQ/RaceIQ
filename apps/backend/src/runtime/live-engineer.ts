@@ -25,6 +25,7 @@ import {
   createLiveEngineerVoicePackRoutes,
   createLiveEngineerVoicePackService,
 } from "@raceiq/live-engineer/server";
+import type { RadioAnswerEnd } from "@raceiq/live-engineer/server/radio";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { isRadioEnabledForAnyGame, radioCalloutsForGame } from "@raceiq/shared/racing/radio-callouts";
 import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
@@ -102,6 +103,8 @@ function playGreeting(): void {
 }
 
 let radioHasListener = false;
+export const hasRadioListener = (): boolean => radioHasListener;
+
 /** Drops speech of an earlier voice, language or engine, and has the first line's speech ready before it is needed. */
 function refreshSpeechEngine(): void {
   if (radioHasListener && featureFlags().liveSpotterEngineer && isRadioEnabledForAnyGame(loadSettings())) liveEngineerTtsEngine.warm();
@@ -120,7 +123,13 @@ export function followRadioSettings(): () => void {
   });
 }
 
-export function startRadio(): void {
+interface RadioAnswerEvents {
+  onCalloutChange(text: string | null): void;
+  onAnswerEnd(id: string, status: RadioAnswerEnd): void;
+  onListenerLost(): void;
+}
+
+export function startRadio(answers: RadioAnswerEvents): void {
   setRadioOutput(radioWorker.producer);
   followRadioSettings();
   radioWorker.launch({
@@ -134,7 +143,10 @@ export function startRadio(): void {
     onListeningChange(listening) {
       radioHasListener = listening;
       refreshSpeechEngine();
+      if (!listening) answers.onListenerLost();
     },
+    onCalloutChange: answers.onCalloutChange,
+    onAnswerEnd: answers.onAnswerEnd,
   });
 }
 

@@ -8,14 +8,14 @@
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator`
 - Generator source SHA-256: `c95ce7dfe09c9b5176dbd8757eca96e857557689961b8f13d76e62b637ec9f73`
-- Content SHA-256: `58a4ec63eeb428f2c6b656a8d0aea47b8d015eea3275a5d4fa8b1ee3bdafd297`
+- Content SHA-256: `b91134ecfa232956eabdd2eb8189fe1ffa54d7087a18cef5ddbc4e5faa058ea6`
 
 ## Coverage
 
 | Simulator | Sources | Recorded | Packet | Extension | SDK | YAML | Setup |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | fm-2023 | 96 | 96 | 95 | 1 | 0 | 0 | 0 |
-| f1-2025 | 341 | 341 | 119 | 222 | 0 | 0 | 0 |
+| f1-2025 | 342 | 342 | 119 | 223 | 0 | 0 | 0 |
 | acc | 241 | 208 | 125 | 83 | 0 | 0 | 33 |
 | ac-evo | 305 | 273 | 127 | 146 | 0 | 0 | 32 |
 | iracing | 982 | 732 | 116 | 43 | 328 | 495 | 0 |
@@ -753,6 +753,7 @@
 | `timing.grid-class-position` | Grid class Position | structured | dimensionless | count | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
 | `timing.grid-current-lap-num` | Grid current Lap Num | structured | time | s | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
 | `timing.grid-current-lap-time` | Grid current Lap Time | structured | time | s | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
+| `timing.grid-lap-distance` | Grid lap Distance | structured | length | m | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
 | `timing.grid-lap-valid-bit-flags` | Grid lap Valid Bit Flags | structured | dimensionless | count | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
 | `timing.grid-position` | Grid Position | number | dimensionless | count | scalar |  |  |  |
 | `timing.ideal-lap-time` | Ideal lap time | string | time | s | scalar |  |  |  |

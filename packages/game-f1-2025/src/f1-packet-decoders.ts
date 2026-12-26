@@ -21,7 +21,7 @@ export interface F1SessionData {
 }
 interface F1LapCarData {
   currentLapTime: number; lastLapTime: number; bestLapTime: number;
-  currentLapNum: number; position: number; pitStatus: number; numPitStops: number; totalDistance: number; resultStatus: number;
+  currentLapNum: number; position: number; pitStatus: number; numPitStops: number; lapDistance: number; totalDistance: number; resultStatus: number;
   /** Native LapData deltaToCarInFront (minutes part * 60 + ms part), seconds. */
   deltaToCarInFront: number;
   /** Native LapData deltaToRaceLeader (minutes part * 60 + ms part), seconds. */
@@ -154,7 +154,7 @@ export function decodeF1Session(data: Buffer): F1SessionData | null {
 //   deltaToRaceLeaderMinutesPart u8 @19, lapDistance f32 @20.
 export function decodeF1LapData(data: Buffer, playerCarIndex: number, maxCars = 22): F1LapData | null {
   const size = 57; const allCars: F1LapCarData[] = [];
-  for (let i = 0; i < maxCars && data.length >= (i + 1) * size; i++) { const o = i * size; allCars.push({ lastLapTime: data.readUInt32LE(o) / 1000, currentLapTime: data.readUInt32LE(o + 4) / 1000, bestLapTime: 0, currentLapNum: data.readUInt8(o + 33), position: data.readUInt8(o + 32), pitStatus: data.readUInt8(o + 34), numPitStops: data.readUInt8(o + 35), totalDistance: data.readFloatLE(o + 24), resultStatus: data.readUInt8(o + 45), deltaToCarInFront: data.readUInt8(o + 16) * 60 + data.readUInt16LE(o + 14) / 1000, deltaToRaceLeader: data.readUInt8(o + 19) * 60 + data.readUInt16LE(o + 17) / 1000 }); }
+  for (let i = 0; i < maxCars && data.length >= (i + 1) * size; i++) { const o = i * size; allCars.push({ lastLapTime: data.readUInt32LE(o) / 1000, currentLapTime: data.readUInt32LE(o + 4) / 1000, bestLapTime: 0, currentLapNum: data.readUInt8(o + 33), position: data.readUInt8(o + 32), pitStatus: data.readUInt8(o + 34), numPitStops: data.readUInt8(o + 35), lapDistance: data.readFloatLE(o + 20), totalDistance: data.readFloatLE(o + 24), resultStatus: data.readUInt8(o + 45), deltaToCarInFront: data.readUInt8(o + 16) * 60 + data.readUInt16LE(o + 14) / 1000, deltaToRaceLeader: data.readUInt8(o + 19) * 60 + data.readUInt16LE(o + 17) / 1000 }); }
   const o = playerCarIndex * size; if (data.length < o + size) return null;
   const s1 = data.readUInt8(o + 10) * 60000 + data.readUInt16LE(o + 8); const s2 = data.readUInt8(o + 13) * 60000 + data.readUInt16LE(o + 11);
   return { lastLapTime: data.readUInt32LE(o) / 1000, currentLapTime: data.readUInt32LE(o + 4) / 1000, bestLapTime: 0, currentLapNum: data.readUInt8(o + 33), position: data.readUInt8(o + 32), totalDistance: data.readFloatLE(o + 24), lapDistance: data.readFloatLE(o + 20), sector: data.readUInt8(o + 36), sector1Time: s1 / 1000, sector2Time: s2 / 1000, currentLapInvalid: data.readUInt8(o + 37), penalties: data.readUInt8(o + 38), totalWarnings: data.readUInt8(o + 39), cornerCuttingWarnings: data.readUInt8(o + 40), driverStatus: data.readUInt8(o + 44), resultStatus: data.readUInt8(o + 45), pitLaneTimerActive: data.readUInt8(o + 46), pitLaneTimeInLaneInMS: data.readUInt16LE(o + 47), speedTrapFastestSpeed: data.readFloatLE(o + 52), gridPosition: data.readUInt8(o + 4), allCars };

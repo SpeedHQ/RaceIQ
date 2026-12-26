@@ -141,6 +141,19 @@ export const GEMINI_THINKING_BUDGET_OPTIONS = [
   { label: "8,192", value: 8192 },
 ] as const;
 export const PROVIDER_KEY_MAP: Record<string, string> = { gemini: "gemini", openai: "openai", anthropic: "anthropic", deepseek: "deepseek", "openai-compatible": "openai-compatible" };
+type ProviderKeyFlags = Partial<Record<"geminiApiKeySet" | "openaiApiKeySet" | "anthropicApiKeySet" | "deepseekApiKeySet" | "openaiCompatibleApiKeySet", boolean>>;
+
+/** Which providers have a saved key. The ChatGPT subscription signs in instead, so callers add it. */
+export function providerKeyStatus(settings: ProviderKeyFlags): Record<string, boolean> {
+  return {
+    gemini: !!settings.geminiApiKeySet,
+    openai: !!settings.openaiApiKeySet,
+    anthropic: !!settings.anthropicApiKeySet,
+    deepseek: !!settings.deepseekApiKeySet,
+    "openai-compatible": !!settings.openaiCompatibleApiKeySet,
+  };
+}
+
 export const PROVIDER_KEY_LABELS: Record<string, KeyInfo> = {
   gemini: { label: "Gemini API Key", placeholder: "AIza...", helpText: "Get a free API key from", helpUrl: "https://aistudio.google.com/apikey" },
   openai: { label: "OpenAI API Key", placeholder: "sk-...", helpText: "Get an API key from", helpUrl: "https://platform.openai.com/api-keys" },

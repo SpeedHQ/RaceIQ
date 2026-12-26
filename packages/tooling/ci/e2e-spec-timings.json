@@ -108,6 +108,8 @@
       "seeded/live/channels.spec.ts": 71,
       "seeded/live/driver-risk.spec.ts": 3,
       "seeded/live/lap-pace.spec.ts": 3,
+      "seeded/live/race-engineer-answers.spec.ts": 200,
+      "seeded/live/race-engineer-callouts.spec.ts": 30,
       "seeded/raw/ac-evo.spec.ts": 2,
       "seeded/raw/catalog.spec.ts": 3
     },

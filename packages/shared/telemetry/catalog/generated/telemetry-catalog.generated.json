@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "58a4ec63eeb428f2c6b656a8d0aea47b8d015eea3275a5d4fa8b1ee3bdafd297"
+    "contentHash": "b91134ecfa232956eabdd2eb8189fe1ffa54d7087a18cef5ddbc4e5faa058ea6"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -1124,6 +1124,7 @@
         "timing.grid-class-position",
         "timing.grid-current-lap-num",
         "timing.grid-current-lap-time",
+        "timing.grid-lap-distance",
         "timing.grid-lap-valid-bit-flags",
         "timing.grid-position",
         "timing.ideal-lap-time",
@@ -64240,6 +64241,98 @@
       "limitations": []
     },
     {
+      "id": "timing.grid-lap-distance",
+      "label": "Grid lap Distance",
+      "description": "Native LapData lapDistance, metres; negative before the line at a race start.",
+      "parentId": "timing",
+      "canonicalUnit": "m",
+      "shape": "structured",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "direct",
+          "nativeUnit": "m",
+          "sources": [
+            "f1.grid[].lapDistance"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": []
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "structured",
+      "dimensions": [
+        "length"
+      ],
+      "cardinality": {
+        "kind": "variable",
+        "min": 0
+      },
+      "ordering": [
+        "grid-index:source-order"
+      ],
+      "structuredSchema": {
+        "indices": [
+          {
+            "id": "grid-index",
+            "cardinality": {
+              "kind": "variable",
+              "min": 0
+            },
+            "ordering": "source-order"
+          }
+        ],
+        "fields": [
+          {
+            "id": "value",
+            "valueType": "number",
+            "dimensions": [
+              "length"
+            ]
+          }
+        ]
+      },
+      "limitations": []
+    },
+    {
       "id": "timing.grid-lap-valid-bit-flags",
       "label": "Grid lap Valid Bit Flags",
       "description": "Grid lap Valid Bit Flags source value reported by f1-2025 in count.",
@@ -86650,6 +86743,18 @@
         "count": 1,
         "description": "Grid is Player source value reported by f1-2025 in boolean.",
         "semanticId": "race.grid-is-player",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "f1.grid[].lapDistance",
+        "label": "Lap Distance",
+        "unit": "m",
+        "dataType": "number",
+        "count": 1,
+        "description": "Native LapData lapDistance, metres; negative before the line at a race start.",
+        "semanticId": "timing.grid-lap-distance",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -112493,7 +112598,7 @@
   },
   "coverage": {
     "normalizedPacketFields": 152,
-    "semanticVariables": 925,
+    "semanticVariables": 926,
     "sourceCounts": {
       "fm-2023": {
         "total": 96,
@@ -112505,13 +112610,13 @@
         "recorded": 96
       },
       "f1-2025": {
-        "total": 341,
+        "total": 342,
         "packet": 119,
-        "extension": 222,
+        "extension": 223,
         "sdk": 0,
         "yaml": 0,
         "setup": 0,
-        "recorded": 341
+        "recorded": 342
       },
       "acc": {
         "total": 241,

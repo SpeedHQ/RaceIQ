@@ -4,7 +4,7 @@ import { isRadioEnabledForAnyGame, radioCalloutsForGame, type RadioCalloutSettin
 import { RadioLineQueue, deliveryStatus, type RadioExperimentRun, type ScheduledRadioLine } from "./line-queue";
 import { RadioMixer } from "./mixer";
 import { PacketPacer } from "./packet-pacer";
-import type { RadioStation, RadioStationOptions, RadioStationSettings } from "./types";
+import type { RadioAnswerEnd, RadioStation, RadioStationOptions, RadioStationSettings } from "./types";
 import { RadioVoice } from "./voice";
 import { WavDecodeError, decodeWav } from "./wav";
 
@@ -29,10 +29,12 @@ interface Refusal {
   reason: LiveEngineerDeliveryStatusV3["reason"];
 }
 
-/** The one line or announcement being synthesized or played. */
+/** The one line, announcement or answer being synthesized or played. */
 interface Speech {
-  /** Null for an announcement. */
+  text: string;
+  /** Null for an announcement or an answer. */
   line: ScheduledRadioLine | null;
+  answerId: string | null;
   keyup: boolean;
   release: boolean;
   volume: number;
@@ -41,6 +43,8 @@ interface Speech {
   started: boolean;
   completeAt: number | null;
 }
+
+type SpeechRequest = Pick<Speech, "text" | "line" | "answerId" | "keyup" | "release" | "volume">;
 
 function isFamilyEnabled(line: LiveEngineerVoiceLineMessageV3, settings: RadioCalloutSettings): boolean {
   const callout = line.family === "spotter" ? "spotter" : "raceEngineer";
@@ -51,6 +55,7 @@ class Station implements RadioStation {
   private settings: RadioStationSettings;
   private speech: Speech | null = null;
   private speaking = false;
+  private callout: Speech | null = null;
   private streaming = false;
   private timer: unknown = null;
   private readonly queue: RadioLineQueue;
@@ -83,7 +88,23 @@ class Station implements RadioStation {
   playAnnouncement(text: string, volume: number): void {
     if (this.queue.current) return;
     this.stopSpeech();
-    this.speak(text, { line: null, keyup: true, release: true, volume });
+    this.speak({ text, line: null, answerId: null, keyup: true, release: true, volume });
+    this.settle();
+  }
+
+  playAnswer(id: string, wav: ArrayBuffer): void {
+    if (this.speech && this.speech.answerId === null) return;
+    if (!isRadioEnabledForAnyGame(this.settings, "raceEngineer")) return this.options.onAnswerEnd(id, "muted");
+    if (!this.options.hasReadyClient()) return this.options.onAnswerEnd(id, "failed");
+    this.stopSpeech();
+    const speech = this.startSpeech({ text: "", line: null, answerId: id, keyup: false, release: false, volume: this.settings.radioVolume });
+    void this.play(speech, async () => wav);
+    this.settle();
+  }
+
+  stopAnswer(id: string): void {
+    if (this.speech?.answerId !== id) return;
+    this.stopSpeech();
     this.settle();
   }
 
@@ -102,6 +123,7 @@ class Station implements RadioStation {
     }
     const line = this.queue.current;
     if (line && !isFamilyEnabled(line, settings)) this.endLine(line, "muted", "radio-disabled");
+    if (!isRadioEnabledForAnyGame(settings, "raceEngineer")) this.endAnswer("muted");
     this.settle();
   }
 
@@ -109,11 +131,13 @@ class Station implements RadioStation {
     if (this.options.hasReadyClient()) return;
     this.mixer.clear();
     if (this.queue.current) this.endLine(this.queue.current, "failed", "audio-blocked");
+    else if (this.speech?.answerId) this.endAnswer("failed");
     else if (this.speech?.voice) this.stopSpeech();
     this.settle();
   }
 
   reset(): void {
+    this.endAnswer("failed");
     this.stopSpeech();
     this.mixer.stopAll();
     this.queue.clear();
@@ -135,7 +159,7 @@ class Station implements RadioStation {
       if (!refusal) {
         this.stopSpeech();
         const radioStatic = this.settings.radioStaticEnabled && line.family !== "spotter";
-        this.speak(line.text, { line, keyup: radioStatic && !line.chained, release: radioStatic, volume: this.settings.radioVolume });
+        this.speak({ text: line.text, line, answerId: null, keyup: radioStatic && !line.chained, release: radioStatic, volume: this.settings.radioVolume });
         return;
       }
       this.options.onStatus(deliveryStatus(line.deliveryId, refusal.status, refusal.reason));
@@ -151,16 +175,20 @@ class Station implements RadioStation {
     return null;
   }
 
-  private speak(text: string, request: Pick<Speech, "line" | "keyup" | "release" | "volume">): void {
-    const speech: Speech = { ...request, abort: new AbortController(), voice: null, started: false, completeAt: null };
-    this.speech = speech;
-    void this.synthesizeAndPlay(speech, text);
+  private speak(request: SpeechRequest): void {
+    const speech = this.startSpeech(request);
+    void this.play(speech, () => this.options.synthesize(speech.text, speech.abort.signal));
   }
 
-  private async synthesizeAndPlay(speech: Speech, text: string): Promise<void> {
+  private startSpeech(request: SpeechRequest): Speech {
+    this.speech = { ...request, abort: new AbortController(), voice: null, started: false, completeAt: null };
+    return this.speech;
+  }
+
+  private async play(speech: Speech, load: () => Promise<ArrayBuffer>): Promise<void> {
     let voice: RadioVoice;
     try {
-      const wav = await this.options.synthesize(text, speech.abort.signal);
+      const wav = await load();
       if (this.speech !== speech) return;
       voice = new RadioVoice(decodeWav(wav), speech, speech.volume);
     } catch (error) {
@@ -177,6 +205,7 @@ class Station implements RadioStation {
 
   private failSpeech(speech: Speech, reason: FailureReason): void {
     if (speech.line) this.endLine(speech.line, "failed", reason);
+    else if (speech.answerId) this.endAnswer("failed");
     else this.stopSpeech();
     this.settle();
   }
@@ -186,6 +215,13 @@ class Station implements RadioStation {
     this.options.onStatus(deliveryStatus(line.deliveryId, status, reason));
     this.queue.finish(line.deliveryId);
     this.startCurrentLine();
+  }
+
+  private endAnswer(status: RadioAnswerEnd): void {
+    const answerId = this.speech?.answerId;
+    if (!answerId) return;
+    this.stopSpeech();
+    this.options.onAnswerEnd(answerId, status);
   }
 
   private stopSpeech(): void {
@@ -199,10 +235,18 @@ class Station implements RadioStation {
     this.sendDuePackets();
     this.finishPlayedSpeech();
     this.scheduleWakeUp();
+    this.reportCallout();
     const speaking = this.queue.current !== null || this.speech !== null;
     if (speaking === this.speaking) return;
     this.speaking = speaking;
     this.options.onSpeakingChange(speaking);
+  }
+
+  private reportCallout(): void {
+    const callout = this.speech?.answerId === null ? this.speech : null;
+    if (callout === this.callout) return;
+    this.callout = callout;
+    this.options.onCalloutChange(callout?.text ?? null);
   }
 
   private sendDuePackets(): void {
@@ -230,6 +274,7 @@ class Station implements RadioStation {
     const { speech } = this;
     if (!speech || speech.completeAt === null || speech.completeAt > this.now()) return;
     if (speech.line) this.endLine(speech.line, "completed");
+    else if (speech.answerId) this.endAnswer("finished");
     else this.stopSpeech();
   }
 
