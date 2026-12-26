@@ -1,6 +1,6 @@
 # Progressive replay loading: contract
 
-Status: approved. Plans: [server](progressive-replay-backend-plan.md), [UI](progressive-replay-ui-plan.md). Builds on [lap slices](sliced-replay-contract.md) (#735).
+Status: approved. ADR: [0029](../adr/0029-load-replays-in-parts.md). Plans: [server](progressive-replay-backend-plan.md), [UI](progressive-replay-ui-plan.md). Builds on [lap slices](sliced-replay-contract.md) (#735).
 
 ## Goal
 
@@ -52,6 +52,7 @@ The types and the reader and writer are in `packages/lap-replay-contracts/src/re
 
 - Every recorded frame is in the part. A channel that repeats its value stores only the changes: 27,146 F1 frames hold 4,372 distinct moments.
 - Samples are the moments the replay plays: lap time, distance, uninterrupted run, whether the pose was updated, and the frame they came from.
+- The frames between two samples, and the sample's own frame, are the sample's readings. Frames without a usable lap time count too; the browser used to leave those out.
 - Runs count from 0 in each part. `continuesRun` says whether the first sample continues the previous part. The page adds the offsets, because parts arrive in any order.
 - Numbers keep full precision. Missing, stale and unavailable values stay distinct from zero.
 - iRacing car placement stays in the browser: it needs the track projection the page already has.
@@ -63,6 +64,7 @@ The types and the reader and writer are in `packages/lap-replay-contracts/src/re
 - A lap without a usable slice index has one part: the whole lap.
 - A stale `revision` returns `409` with code `REPLAY_CHANGED`; the client starts again from `replay-parts`.
 - `semantic-telemetry` stays for Compare details, exports and opponents.
+- A lap that no longer exists returns `404` with code `LAP_NOT_FOUND`. The page then shows the existing error instead of the loaded parts.
 
 ## Acceptance criteria
 
@@ -96,4 +98,5 @@ Run against the compiled server in `packages/lap-replay/test/e2e/analyse/progres
 - **S4** (P4): fail one part. The rest stays usable and Retry loads it.
 - **S5** (P1): recompress during loading. The page recovers at the same position.
 - **S6** (P1, P3): open a lap without slices. It behaves as today.
+- **S8** (P4): delete the lap while it loads. The page says that the lap was not found.
 - **S7** (P1): after loading, the page state equals a page that loaded the whole lap.

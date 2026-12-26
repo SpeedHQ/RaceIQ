@@ -36,6 +36,8 @@ export function useCornerFocus(
       },
     };
   }, [pair, segments]);
+  // A lap that loads in parts grows in place, so a running focus goes on.
+  const recording = pair?.a.parts?.source.list ?? pair;
   const handleRef = useRef<CornerFocusHandle | null>(null);
   const [active, setActive] = useState<CornerFocusActive | null>(null);
   const [running, setRunning] = useState(false);
@@ -50,7 +52,7 @@ export function useCornerFocus(
     stop();
     setActive(null);
     setRunning(false);
-  }, [context, controller, stop]);
+  }, [recording, segments, controller, stop]);
 
   const focus = useCallback(
     (action: CornerAction, options: { loop: boolean }) => {

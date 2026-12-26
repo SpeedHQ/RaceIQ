@@ -20,6 +20,7 @@
 - Overlays: Standings and Nearby in race order now also work in Assetto Corsa Competizione, iRacing and Le Mans Ultimate.
 - Overlays: the Race starter preset is now a ready-made layout for each game that replaces the game's own on-screen display and fits your monitor, including ultrawides.
 - Overlays: the Tires widget is larger and easier to read, and Speed and gear, Race, Weather and the zoomed track map stay clear in small sizes.
+- Replay: a lap opens much sooner and can be played while the rest of it loads, with the loaded stretch shown on the timeline.
 - Replay and Compare: the game's own track scene now has a daytime sky with clouds instead of a black background.
 - Add a macOS installation guide to the user documentation.
 - Track guides now cover Madrid in F1 25 and 26 alternate layouts, mostly in Assetto Corsa Evo and Le Mans Ultimate, instead of showing the main circuit's corners or nothing.

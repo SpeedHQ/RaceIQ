@@ -1,4 +1,4 @@
-import type { LmuLiveContextWire } from "@raceiq/shared/telemetry/lmu-context";
+import type { LmuLiveContextWire, LmuObservationWire } from "@raceiq/shared/telemetry/lmu-context";
 import type { SemanticLapTelemetry, SemanticReplayFrame } from "./replay";
 
 export const REPLAY_PART_MEDIA_TYPE = "application/vnd.raceiq.replay-part";
@@ -69,6 +69,7 @@ type NumberArray = Float64Array | Uint32Array | Uint8Array;
 interface ArrayRef { type: NumberType; offset: number; length: number }
 /** `frames` lists where the value changes; without it there is one value per frame. */
 interface ColumnRef { values: ArrayRef; frames?: ArrayRef }
+interface TextTableRef { ends: ArrayRef; text: ArrayRef }
 type ValueShape = "scalar" | { array: number } | { keys: string[] };
 interface ChannelHeader {
   semanticId: string;
@@ -92,7 +93,8 @@ interface PartHeader {
   receivedAt: ArrayRef;
   samples: { frame: ArrayRef; time: ArrayRef; distance: ArrayRef; run: ArrayRef; motion: ArrayRef; continuesRun: boolean };
   channels: ChannelHeader[];
-  lmu?: { index: ColumnRef; ends: ArrayRef; text: ArrayRef };
+  /** `index` is 0 for frames without a context, otherwise one more than its position in `contexts`. */
+  lmu?: { index: ColumnRef; contexts: TextTableRef; observations: TextTableRef };
 }
 
 const MAGIC = 0x50515249;
@@ -156,31 +158,33 @@ function sameShape(left: ValueShape, right: ValueShape): boolean {
 const leafKeys = (shape: ValueShape): (string | number)[] | null =>
   shape === "scalar" ? null : "array" in shape ? Array.from({ length: shape.array }, (_, index) => index) : shape.keys;
 
-function encodeValues(writer: ArrayWriter, values: readonly unknown[]): Pick<ChannelHeader, "shape" | "leaves" | "present" | "table"> {
+type EncodedValues = Pick<ChannelHeader, "shape" | "leaves" | "present" | "table">;
+const isMissing = (value: unknown): value is null | undefined => value === null || value === undefined;
+
+/** The shape all present values share; null when they differ, are not numeric or are all missing. */
+function commonShape(values: readonly unknown[]): ValueShape | null {
   let shape: ValueShape | null = null;
-  let hasNull = false;
-  let numeric = true;
   for (const value of values) {
-    if (value === null || value === undefined) { hasNull = true; continue; }
+    if (isMissing(value)) continue;
     const next = shapeOf(value);
-    if (!next || (shape && !sameShape(shape, next))) { numeric = false; break; }
+    if (!next || (shape && !sameShape(shape, next))) return null;
     shape ??= next;
   }
-  if (numeric && shape) {
-    const keys = leafKeys(shape);
-    const leaves = Array.from({ length: keys?.length ?? 1 }, () => new Float64Array(values.length).fill(Number.NaN));
-    for (let frame = 0; frame < values.length; frame++) {
-      const value = values[frame];
-      if (value === null || value === undefined) continue;
-      if (!keys) leaves[0]![frame] = value as number;
-      else for (let leaf = 0; leaf < keys.length; leaf++) leaves[leaf]![frame] = (value as Record<string | number, number | null>)[keys[leaf]!] ?? Number.NaN;
-    }
-    return {
-      shape,
-      leaves: leaves.map((leaf) => writer.column(leaf)),
-      ...(keys && hasNull ? { present: writer.column(Uint32Array.from(values, (value) => (value === null || value === undefined ? 0 : 1))) } : {}),
-    };
-  }
+  return shape;
+}
+
+function encodeNumbers(writer: ArrayWriter, values: readonly unknown[], shape: ValueShape): EncodedValues {
+  const keys = leafKeys(shape);
+  if (!keys) return { shape, leaves: [writer.column(Float64Array.from(values, (value) => (value as number | null | undefined) ?? Number.NaN))] };
+  const leaves = keys.map((key) => writer.column(Float64Array.from(values, (value) => (value as Record<string | number, number | null> | null | undefined)?.[key] ?? Number.NaN)));
+  return {
+    shape,
+    leaves,
+    ...(values.some(isMissing) ? { present: writer.column(Uint32Array.from(values, (value) => (isMissing(value) ? 0 : 1))) } : {}),
+  };
+}
+
+function encodeTable(writer: ArrayWriter, values: readonly unknown[]): EncodedValues {
   const table: unknown[] = [];
   const known = new Map<string, number>();
   const indices = Uint32Array.from(values, (value) => {
@@ -195,6 +199,11 @@ function encodeValues(writer: ArrayWriter, values: readonly unknown[]): Pick<Cha
   return { leaves: [writer.column(indices)], table };
 }
 
+function encodeValues(writer: ArrayWriter, values: readonly unknown[]): EncodedValues {
+  const shape = commonShape(values);
+  return shape ? encodeNumbers(writer, values, shape) : encodeTable(writer, values);
+}
+
 function encodeQuality(writer: ArrayWriter, entries: readonly SemanticReplayFrame["values"][number][]): Pick<ChannelHeader, "qualities" | "quality"> {
   const qualities: ChannelHeader["qualities"] = [];
   const quality = Uint32Array.from(entries, ({ state, freshness }) => {
@@ -204,30 +213,44 @@ function encodeQuality(writer: ArrayWriter, entries: readonly SemanticReplayFram
   return { qualities, quality: writer.column(quality) };
 }
 
+/** Distinct JSON texts, numbered in order of first use. */
+class TextTable {
+  private readonly known = new Map<string, number>();
+
+  add(value: unknown): number {
+    const json = JSON.stringify(value);
+    const index = this.known.get(json) ?? this.known.size;
+    this.known.set(json, index);
+    return index;
+  }
+
+  write(writer: ArrayWriter): TextTableRef {
+    const encoder = new TextEncoder();
+    const texts = Array.from(this.known.keys(), (json) => encoder.encode(json));
+    const text = new Uint8Array(texts.reduce((size, { byteLength }) => size + byteLength, 0));
+    const ends = new Uint32Array(texts.length);
+    let offset = 0;
+    for (const [index, bytes] of texts.entries()) {
+      text.set(bytes, offset);
+      offset += bytes.byteLength;
+      ends[index] = offset;
+    }
+    return { ends: writer.add(ends), text: writer.add(text) };
+  }
+}
+
+/** A context repeats dozens of observations of which few change, so each distinct observation is stored once. */
 function encodeLmu(writer: ArrayWriter, contexts: readonly (LmuLiveContextWire | undefined)[]): PartHeader["lmu"] {
   if (!contexts.some(Boolean)) return undefined;
-  const encoder = new TextEncoder();
-  const known = new Map<string, number>();
-  const texts: Uint8Array[] = [];
-  const index = Uint32Array.from(contexts, (context) => {
-    if (!context) return 0;
-    const json = JSON.stringify(context);
-    let position = known.get(json);
-    if (position === undefined) {
-      position = texts.push(encoder.encode(json));
-      known.set(json, position);
-    }
-    return position;
-  });
-  const text = new Uint8Array(texts.reduce((size, part) => size + part.byteLength, 0));
-  const ends = new Uint32Array(texts.length);
-  let offset = 0;
-  for (const [position, part] of texts.entries()) {
-    text.set(part, offset);
-    offset += part.byteLength;
-    ends[position] = offset;
-  }
-  return { index: writer.column(index), ends: writer.add(ends), text: writer.add(text) };
+  const stored = new TextTable(), observations = new TextTable();
+  const lists = new Map<LmuLiveContextWire["supplemental"], number[]>();
+  const observationsOf = ({ supplemental }: LmuLiveContextWire) => {
+    let list = lists.get(supplemental);
+    if (!list) lists.set(supplemental, list = supplemental.map((observation) => observations.add(observation)));
+    return list;
+  };
+  const index = Uint32Array.from(contexts, (context) => context ? 1 + stored.add({ ...context, supplemental: observationsOf(context) }) : 0);
+  return { index: writer.column(index), contexts: stored.write(writer), observations: observations.write(writer) };
 }
 
 /** Every frame must hold the same channels in the same order, as one replay request produces them. */
@@ -307,6 +330,11 @@ function decodeChannel(read: (ref: ArrayRef) => NumberArray, frameCount: number,
   };
 }
 
+function readText(read: (ref: ArrayRef) => NumberArray, table: TextTableRef, index: number): unknown {
+  const ends = read(table.ends);
+  return JSON.parse(new TextDecoder().decode(read(table.text).subarray(index > 0 ? ends[index - 1] : 0, ends[index])));
+}
+
 /** Reads the numbers in place: `buffer` must stay unchanged while the part is used. */
 export function decodeReplayPart(buffer: ArrayBuffer): ReplayPart {
   const bytes = new Uint8Array(buffer);
@@ -339,8 +367,8 @@ export function decodeReplayPart(buffer: ArrayBuffer): ReplayPart {
     lmuAt(frame) {
       const position = lmuIndex?.()[frame];
       if (!lmu || !position) return undefined;
-      const ends = read(lmu.ends);
-      return JSON.parse(new TextDecoder().decode(read(lmu.text).subarray(position > 1 ? ends[position - 2] : 0, ends[position - 1])));
+      const context = readText(read, lmu.contexts, position - 1) as Omit<LmuLiveContextWire, "supplemental"> & { supplemental: number[] };
+      return { ...context, supplemental: context.supplemental.map((index) => readText(read, lmu.observations, index) as LmuObservationWire) };
     },
   };
 }

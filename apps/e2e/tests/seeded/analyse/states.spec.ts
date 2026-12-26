@@ -11,7 +11,7 @@ test("Analyse exposes loading and parse-error states", async ({ page, request })
   const loadingGate = new Promise<void>((resolve) => {
     releaseLoading = resolve;
   });
-  const telemetryUrl = new RegExp(`/api/laps/${target.id}/semantic-telemetry$`);
+  const telemetryUrl = new RegExp(`/api/laps/${target.id}/replay-parts$`);
   await page.route(telemetryUrl, async (route) => {
     await loadingGate;
     await route.continue();

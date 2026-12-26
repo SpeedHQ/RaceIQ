@@ -1,5 +1,6 @@
 import { base64ToF32 } from "@raceiq/analysis-core/racing/laps/alignment/codec";
 import type { ReplayWindowAxis, ReplayWindowResponse, SpectateLap, SpectateSnapshot } from "@raceiq/lap-replay-contracts";
+import { lapFrame, lapFrameCount } from "./spectate-frames";
 import { spectateSamplePosition } from "./spectate-replay";
 
 const EDGE_TOLERANCE = 1e-9;
@@ -208,7 +209,7 @@ export class ReplayFieldView {
 }
 
 function recordedDistance(lap: SpectateLap, last: boolean): number {
-  const frame = lap.replay.envelopes.at(last ? -1 : 0);
+  const frame = lapFrame(lap, last ? lapFrameCount(lap) - 1 : 0);
   const value = frame?.values.find(({ semanticId }) => semanticId === "timing.distance-traveled")?.value;
   return typeof value === "number" ? value : Number.NaN;
 }

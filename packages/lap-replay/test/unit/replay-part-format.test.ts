@@ -63,10 +63,25 @@ describe("replay part format", () => {
 
   test("returns the LMU context of each frame", () => {
     const input = frames({ speed: [1, 2, 3] });
-    const contexts = [undefined, { status: "ok", playerVehicleId: 7 }, { status: "ok", playerVehicleId: 8, note: "é" }];
+    const contexts = [undefined, { status: "ok", playerVehicleId: 7, supplemental: [] }, { status: "ok", playerVehicleId: 8, note: "é", supplemental: [] }];
     input.forEach((frame, index) => { if (contexts[index]) frame.lmu = contexts[index] as never; });
     const part = decodeReplayPart(encodeReplayPart(0, input, samples).buffer);
     expect(contexts.map((_, frame) => part.lmuAt(frame) as unknown)).toEqual(contexts);
+  });
+
+  test("stores a repeated LMU observation once and keeps every change", () => {
+    const steady = { semanticId: "tires.compound", value: "médium", padding: "x".repeat(2_000) };
+    const contexts = Array.from({ length: 200 }, (_, frame) => ({
+      status: "ok", captureSequence: frame,
+      // The order changes too: every frame has to get its own list back.
+      supplemental: frame % 2 === 0 ? [steady, { semanticId: "fuel.level", value: 50 - Math.floor(frame / 50) }] : [{ semanticId: "fuel.level", value: null }, steady],
+    }));
+    const input = frames({ speed: contexts.map((_, frame) => frame) });
+    input.forEach((frame, index) => { frame.lmu = contexts[index] as never; });
+    const bytes = encodeReplayPart(0, input, samples);
+    const part = decodeReplayPart(bytes.buffer);
+    expect(contexts.map((_, frame) => part.lmuAt(frame) as unknown)).toEqual(contexts);
+    expect(bytes.byteLength).toBeLessThan(40_000);
   });
 
   test("rejects bytes that are not a replay part", () => {

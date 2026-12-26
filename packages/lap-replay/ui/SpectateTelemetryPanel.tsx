@@ -14,6 +14,7 @@ import { ERS_DEPLOY_MODES, readERSDeployMode, buildERSModeRuns } from "./spectat
 import type { CornerFocusController } from "@raceiq/client-platform/stores/corner-focus";
 import { distanceRangeToTimeRange, type CornerTimeBand } from "./corner-focus-band";
 import { buildSpectateChannels, channelValue, type SpectateChannel } from "./spectate-channels";
+import { isLapComplete } from "./spectate-frames";
 import { WINDOW_STORAGE_KEY, readWindowSeconds } from "./spectate-preferences";
 import { RACING_LINE_GAMES, type LapRacingLineComparison, type PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
 const A_COLOR = "var(--comparison-lap-a)";
@@ -48,10 +49,10 @@ function lowerOf(current: Extreme, at: number, v: number | null): Extreme {
   return v !== null && (current.v === null || v < current.v) ? { at, v } : current;
 }
 function collectLapSamples(pair: ReplaySession, lapLine: Extract<LapRacingLineComparison, { status: "ready" }>) {
-  const frameIndex = new Map(pair.a.replay.envelopes.map((frame, index) => [frame, index] as const));
+  const frameIndex = new Map("envelopes" in pair.a.replay ? pair.a.replay.envelopes.map((frame, index) => [frame, index] as const) : []);
   const lapDistances: number[] = [], lineDistances: number[] = [], readings: SpectateReading[] = [];
   for (const sample of pair.a.samples) {
-    const index = sample.frame ? frameIndex.get(sample.frame) : undefined;
+    const index = sample.frameIndex ?? (sample.frame ? frameIndex.get(sample.frame) : undefined);
     const lineDistance = index === undefined ? undefined : lapLine.distance[index];
     if (lineDistance === undefined || !Number.isFinite(lineDistance) || !Number.isFinite(sample.distance)) continue;
     lapDistances.push(sample.distance);
@@ -87,7 +88,7 @@ function cornerMinima(
   return { index: corner.index, driven: drivenMin.at, target: targetMin.at, drivenSpeed: drivenMin.v, targetSpeed: targetMin.v };
 }
 function buildTargetSpeed(pair: ReplaySession, line: PersonalRacingLine | undefined, lapLine: LapRacingLineComparison | undefined, convert: (speed: number) => number): TargetSpeed | null {
-  if (line?.status !== "ready" || lapLine?.status !== "ready") return null;
+  if (line?.status !== "ready" || lapLine?.status !== "ready" || !isLapComplete(pair.a)) return null;
   const { lapDistances, lineDistances, readings } = collectLapSamples(pair, lapLine);
   if (!lapDistances.length || !line.line.distance.length) return null;
   const at = (reading: SpectateReading | null): number | null => reading?.distance == null ? null : convert(interpolateAt(line.line.distance, line.line.speed, lineDistanceAt(lapDistances, lineDistances, reading.distance, line.line.length)));
@@ -127,7 +128,7 @@ const WINDOW_TICKS: Record<5 | 10, number[]> = {
 const windowCache = new WeakMap<SpectateController, { key: string; points: { time: number; a: SpectateReading | null; b: SpectateReading | null }[] }>();
 function sampleWindow(controller: SpectateController, snapshot: SpectateSnapshot, seconds: 5 | 10) {
   const tick = Math.floor(snapshot.time * 10);
-  const key = `${seconds}:${tick}:${snapshot.positionLock}`;
+  const key = `${seconds}:${tick}:${snapshot.positionLock}:${snapshot.telemetryRevision}`;
   const cached = windowCache.get(controller);
   if (cached?.key === key) return cached.points;
   const points = WINDOW_TICKS[seconds].map((offset) => {
