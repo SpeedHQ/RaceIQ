@@ -7,10 +7,7 @@ interface ToolCall {
   args?: Record<string, unknown>;
 }
 
-export type Reply = { thinkingMs?: number } & (
-  | { text: string; chunkMs?: number }
-  | { toolCalls: readonly ToolCall[] }
-);
+export type Reply = { text: string; chunkMs?: number } | { toolCalls: readonly ToolCall[] };
 
 interface ModelMessage {
   role: string;
@@ -28,10 +25,8 @@ interface ModelRequest {
 }
 
 export interface ModelCall {
-  body: string;
   request: ModelRequest;
   receivedAt: number;
-  firstSentenceAt: number | null;
   finishedAt: number | null;
 }
 
@@ -71,23 +66,17 @@ function chunk(delta: object, finishReason: string | null = null): string {
 async function stream(response: ServerResponse, call: ModelCall, reply: Reply): Promise<void> {
   response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
   response.flushHeaders();
-  await delay(reply.thinkingMs ?? 0);
   if ("toolCalls" in reply) {
     const calls = reply.toolCalls.map(({ name, args = {} }, index) => ({ index, id: `call-${call.receivedAt}-${index}`, type: "function", function: { name, arguments: JSON.stringify(args) } }));
     call.finishedAt = Date.now();
     response.end(`${chunk({ role: "assistant", tool_calls: calls })}${chunk({}, "tool_calls")}data: [DONE]\n\n`);
     return;
   }
-  let sent = "";
   for (const word of reply.text.match(/\S+\s*|\n+/g) ?? []) {
     if (response.destroyed) return;
     response.write(chunk({ role: "assistant", content: word }));
-    sent += word;
-    // The voice client can only speak once a sentence has ended and the next one begins.
-    if (call.firstSentenceAt === null && /[.!?]\s/.test(sent)) call.firstSentenceAt = Date.now();
     await delay(reply.chunkMs ?? 40);
   }
-  call.firstSentenceAt ??= Date.now();
   call.finishedAt = Date.now();
   response.end(`${chunk({}, "stop")}data: [DONE]\n\n`);
 }
@@ -119,7 +108,7 @@ export async function startFakeModel(replyFor: (turn: number, call: ModelCall) =
       }
       return;
     }
-    const call: ModelCall = { body, request: parsed, receivedAt: Date.now(), firstSentenceAt: null, finishedAt: null };
+    const call: ModelCall = { request: parsed, receivedAt: Date.now(), finishedAt: null };
     calls.push(call);
     await stream(response, call, replyFor(calls.length - 1, call));
   });

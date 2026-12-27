@@ -5,7 +5,7 @@ import { and, asc, eq, gt, isNotNull } from "drizzle-orm";
 import { db } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { getSessionTelemetry } from "@raceiq/backend-core/db/telemetry-replay-storage";
+import { iterateSessionTelemetry } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { initServerGameAdapters } from "../../../src/games/init";
 import { LiveWorkerHost } from "../../../src/live-worker/host";
@@ -85,8 +85,17 @@ async function recordedSince(gameId: GameId, sessionId: number) {
       lapNumber: lap.lapNumber, lapTime: lap.lapTime, isValid: lap.isValid, invalidReason: lap.invalidReason,
       sectorTimes: lap.sectorTimes, nativeSectorTimes: lap.nativeSectorTimes, classification: lap.classification, rawFrameCount: lap.rawFrameCount,
     })),
-    packets: (await getSessionTelemetry(session.id, gameId)).map((packet) => [packet.LapNumber, packet.CurrentLap, packet.Speed, packet.PositionX, packet.PositionZ]),
+    packets: await recordedPackets(session.id, gameId),
   })));
+}
+
+/** Reads one packet at a time: a decoded LMU packet takes about 1 MB, and a CI runner has 8 GB for every test it runs. */
+async function recordedPackets(sessionId: number, gameId: GameId): Promise<number[][]> {
+  const packets: number[][] = [];
+  for await (const packet of iterateSessionTelemetry(sessionId, gameId)) {
+    packets.push([packet.LapNumber, packet.CurrentLap, packet.Speed, packet.PositionX, packet.PositionZ]);
+  }
+  return packets;
 }
 
 interface ReceivedFrame {

@@ -5,14 +5,11 @@ import { e2eDir, engineDir, modelDir, speechDir } from "./paths";
 
 export type VoiceServer = IsolatedServer;
 
-let nextServer = 0;
-
-export async function startVoiceServer(name: string, env: Record<string, string> = {}): Promise<VoiceServer> {
-  const index = nextServer++;
+export async function startVoiceServer(name: string): Promise<VoiceServer> {
   const [udpPort] = await availablePorts("udp");
   return startIsolatedServer({
     name,
-    port: 3190 + index,
+    port: 3190,
     udpPort,
     dataDir: join(e2eDir, "test-results", `test-data-voice-${name}`),
     logPath: join(speechDir, `server-${name}.log`),
@@ -22,7 +19,6 @@ export async function startVoiceServer(name: string, env: Record<string, string>
       PW_SEED_GAMES: "fm-2023",
       RACEIQ_LIVE_ENGINEER_DIR: engineDir,
       RACEIQ_VOICE_CHAT_MODEL_DIR: modelDir,
-      ...env,
     },
   });
 }

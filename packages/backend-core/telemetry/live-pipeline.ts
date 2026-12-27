@@ -115,6 +115,8 @@ const CURRENT_SESSION_LAP_SNAPSHOT_LIMIT = 500;
 // ~4.5 s of F1 25 traffic (~420 packets/s); covers multi-second disk stalls at lap and session boundaries.
 export const LIVE_INGRESS_QUEUE_BYTES = 32 * 1024 * 1024;
 const GAME_LOST_AFTER_MS = 10_000;
+/** Longer than any packet takes unless the database or disk holds it up. */
+const PACKETS_HELD_UP_MS = 1_000;
 export const LIVE_INGRESS_PACKET_OVERHEAD_BYTES = 16 * 1024;
 
 function inputMarkerTrackerFor(skipHistorySeeding: boolean, racingLineMarkers: boolean): InputMarkerTracker {
@@ -190,6 +192,8 @@ export class LiveTelemetryPipeline {
   private readonly _experimentRuns: boolean;
   /** `performance.now()` of the last live packet, 0 once the game counts as lost. */
   private _lastRunPacketAt = 0;
+  /** `performance.now()` when packets could last continue after they had been held up. */
+  private _heldUpUntil = -Infinity;
   private _finalizedResultSessions = new Set<number>();
   private _resultFinalizations = new Map<number, Promise<void>>();
   private _ingressBarrier: Promise<void> | null = null;
@@ -510,6 +514,11 @@ export class LiveTelemetryPipeline {
     }
   }
 
+  private _noteIfHeldUp(since: number): void {
+    const now = performance.now();
+    if (now - since >= PACKETS_HELD_UP_MS) this._heldUpUntil = now;
+  }
+
   private async _withIngressPaused<T>(operation: () => Promise<T>): Promise<T> {
     while (this._ingressBarrier) await this._ingressBarrier;
 
@@ -518,10 +527,13 @@ export class LiveTelemetryPipeline {
       releaseIngress = resolve;
     });
     this._ingressBarrier = ingressBarrier;
+    let operationStartedAt = Infinity;
     try {
       await Promise.allSettled([...this._activePacketProcessing]);
+      operationStartedAt = performance.now();
       return await operation();
     } finally {
+      this._noteIfHeldUp(operationStartedAt);
       if (this._ingressBarrier === ingressBarrier) this._ingressBarrier = null;
       releaseIngress();
     }
@@ -1081,6 +1093,8 @@ export class LiveTelemetryPipeline {
   /** Detect game-specific stale finalization and finish its durable capture. */
   async flushStaleSession(): Promise<void> {
     await this._withIngressPaused(async () => {
+      // The game kept sending while packets were held up; they count as received only once they are processed.
+      if (performance.now() - this._heldUpUntil < GAME_LOST_AFTER_MS) return;
       const session = this._recordingSession;
       this._observeSourceTail();
       await this._lapDetector?.flushStaleLap?.();
@@ -1139,6 +1153,7 @@ export class LiveTelemetryPipeline {
     this._packetQueue = new Promise<void>((resolve) => { release = resolve; });
     const processing = (async () => {
       await previous;
+      const startedAt = performance.now();
       try {
         const capture = this._recordingSession?.directCapture;
         if (capture?.active && !capture.standbyReady) await capture.waitForStandby();
@@ -1153,6 +1168,7 @@ export class LiveTelemetryPipeline {
         this._processingCaptureSource = null;
         this._processingCapturePrefixes = undefined;
         this._processingCaptureRecorded = false;
+        this._noteIfHeldUp(startedAt);
         this._queuedPacketBytes -= reservedBytes;
         release();
       }

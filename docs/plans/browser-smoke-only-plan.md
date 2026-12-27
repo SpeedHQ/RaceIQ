@@ -27,7 +27,9 @@ The [audit](browser-smoke-only-audit.md) says for every spec file where its test
 
 In scope: every Playwright spec under `apps/e2e/tests` and `packages/*/test/e2e`, the unit and integration tests that replace them, and moving logic out of components when a unit test cannot reach it.
 
-Out of scope: new product behavior, the responsive screenshot suite, the compiled smoke suite, the voice chat model tests and the opt-in benchmarks.
+Out of scope: new product behavior, the responsive screenshot suite, the compiled smoke suite and the opt-in benchmarks.
+
+The voice chat tests were added to the scope later, by request. One journey with the real speech models stays and is run by hand: `apps/e2e/voice-chat/spoken-question.spec.ts`.
 
 ## The journeys that stay
 
@@ -111,6 +113,7 @@ Step 0 comes first: the DOM package, the list of journeys and its check. The tes
 |2|[Replay data](browser-smoke-only/ReplayData.md)|Time loss, progressive loading, corner actions, focus|
 |2|[Spectate scene](browser-smoke-only/SpectateScene.md)|3D scene, cars, cameras, field, analytics|
 |2|[Analyse pages](browser-smoke-only/AnalysePages.md)|Analyse and Compare pages in the app|
+|Later|[Voice chat](browser-smoke-only/VoiceChat.md)|Voice chat and spoken Race Engineer questions|
 
 All groups are done. The last step removed unused helpers and browser projects and put the journeys in one CI job. AC5 is measured in the first CI run of that job.
 
