@@ -2,6 +2,7 @@ import { getSchemaForGame, readSetupSection } from "@raceiq/shared/racing/setups
 import { useEffect, useMemo, useState } from "react";
 import type { ComponentType } from "react";
 import { AcEvoSetupContent } from "./AcEvoSetupContent";
+import type { SetupEditorAdapter } from "./setup-editor-adapter";
 import type { SetupStageProps } from "./setup-parts";
 import type { SetupEditorFrame } from "./SetupEditor";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -91,7 +92,7 @@ export function SetupTuneForm({
   onCancel,
   title,
   isSubmitting,
-  stage,
+  editor,
   links,
 }: {
   gameId: GameId;
@@ -101,9 +102,9 @@ export function SetupTuneForm({
   onCancel: () => void;
   title: string;
   isSubmitting: boolean;
-  /** 3D car for the AC Evo editor; supplied by the app, which owns car models. */
-  stage?: ComponentType<SetupStageProps>;
-  /** Where the AC Evo editor's setup menu leads. */
+  /** Opens the full-page editor; the app supplies the 3D stage because it owns car models. */
+  editor?: { adapter: SetupEditorAdapter; stage: ComponentType<SetupStageProps> };
+  /** Where the full-page editor's setup menu leads. */
   links?: Pick<SetupEditorFrame, "otherSetups" | "onOpenSetup">;
 }) {
   const { data: tracks = [] } = useTracksForGame(gameId);
@@ -218,11 +219,11 @@ export function SetupTuneForm({
     return next;
   });
 
-  if (gameId === "ac-evo" && stage) return (
+  if (editor) return (
     <form onSubmit={handleSubmit} className="h-full">
       <AcEvoSetupContent settings={settings} carId={selectedCarId} onChange={setKnob} editor={{
         ...links,
-        stage,
+        ...editor,
         name,
         savedSettings: initialData?.settings,
         detailsUnsaved,

@@ -39,7 +39,7 @@ import {
 } from "../../experiments/representative-lap";
 import { formatTrackConditions } from "@raceiq/backend-core/ai/track-conditions";
 import { gameHasSetupFile } from "../../experiments/setup-lineage";
-import { readActiveSetup, writeAppliedSetup } from "../../setups/io";
+import { readActiveSetup, writeAppliedSetup, type SetupWriteResult } from "../../setups/io";
 import { readSetupEngineerContext } from "./setup-engineer-request-context";
 import { consultLapAnalystForSession } from "../../ai/consult-lap-analyst";
 import { loadCleanLapAggregate } from "../../experiments/lap-evidence/load";
@@ -102,13 +102,20 @@ function tireSnapshot(pkts: TelemetryPacket[]): Record<"FL" | "FR" | "RL" | "RR"
   };
 }
 
+/** Remove only the file this invocation wrote; the source and user files stay. */
+function discardArtifact(gameId: string, written: SetupWriteResult): void {
+  if (!written.artifactPath) return;
+  try { unlinkSync(written.artifactPath); } catch { return; }
+  if (gameId === "lmu") wsManager.broadcastNotification({ type: "lmu-setups-updated" });
+}
+
 function buildSetupEngineerTools() {
 
   const getSetupTool = createTool({
     id: "get-setup",
     description:
       "Get the active setup version's tunable knobs: current value, min/max clamp range, and the " +
-      "per-magnitude (small/medium/large) step size. This is the COMPLETE list of knobs you may ever " +
+      "per-magnitude (small/medium/large) step size. A null min/max means the range is unknown. This is the COMPLETE list of knobs you may ever " +
       "recommend or move — never suggest a change to anything not in this list.",
     inputSchema: NoInput,
     outputSchema: z.object({
@@ -118,8 +125,8 @@ function buildSetupEngineerTools() {
       knobs: z.array(z.object({
         component: z.string(),
         current: z.number().nullable(),
-        min: z.number(),
-        max: z.number(),
+        min: z.number().nullable(),
+        max: z.number().nullable(),
         step: z.object({ small: z.number(), medium: z.number(), large: z.number() }),
       })).default([]),
     }),
@@ -433,9 +440,9 @@ function buildSetupEngineerTools() {
       const descriptive = slug ? `${label}-${slug}` : label;
       const stem = gameHasSetupFile(ctx.gameId) ? `${ctx.session.name}-${descriptive}` : descriptive;
 
-      let written: ReturnType<typeof writeAppliedSetup>;
+      let written: SetupWriteResult;
       try {
-        written = writeAppliedSetup(ctx.gameId, { baseDir, realPath: baseRealPath, setup, stem });
+        written = await writeAppliedSetup(ctx.gameId, { baseDir, realPath: baseRealPath, setup, sourceSetup: baseSetup, stem });
       } catch (err: any) {
         return { ok: false, error: `Write failed: ${err.message}`, applied: [], skipped: [] };
       }
@@ -453,15 +460,11 @@ function buildSetupEngineerTools() {
           kind: "apply-changes", inversePayload: { versionId: "INSERTED_ID", prevHeadTestId },
         });
       } catch (error) {
-        if (written.setupPath) {
-          try { unlinkSync(written.setupPath); } catch { /* remove only this invocation's artifact */ }
-        }
+        discardArtifact(ctx.gameId, written);
         throw error;
       }
       if (newTestId == null) {
-        if (written.setupPath) {
-          try { unlinkSync(written.setupPath); } catch { /* remove only this invocation's artifact */ }
-        }
+        discardArtifact(ctx.gameId, written);
         return { ok: false, applied: [], skipped, error: "Experiment version changed during this update. Refresh before trying again." };
       }
       mutations.expectedHeadVersionId = newTestId;

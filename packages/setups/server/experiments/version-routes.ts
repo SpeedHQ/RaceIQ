@@ -19,6 +19,7 @@ import {
 } from "@raceiq/db/experiment-version-queries";
 import { basename, dirname } from "node:path";
 import { otherAcEvoCarIn, SetupPathError, writeSetupExclusive } from "../tunes/setup-folder";
+import { lmuSetupFailure } from "./lmu-setup-guard";
 import { recordAction } from "@raceiq/db/experiment-action-queries";
 import { tuneSessionThreadId, saveChatMessages } from "@raceiq/assistant/ai/chat-agent";
 import type { AccGameId } from "../services";
@@ -75,6 +76,11 @@ async function findSessionVersion({ id, versionId }: { id: number; versionId: nu
 type Session = NonNullable<Awaited<ReturnType<typeof getExperiment>>>;
 type GuardedSetupFile = Extract<Awaited<ReturnType<SetupsServerServices["resolveGuardedSetupFile"]>>, { ok: true }>;
 type VersionList = Awaited<ReturnType<typeof listExperimentVersions>>;
+
+/** LMU versions keep the path relative to its Settings folder; other games keep the absolute path. */
+function storedSetupPath(guarded: GuardedSetupFile): string {
+  return guarded.relativePath ?? guarded.realPath;
+}
 
 function acEvoBaseRejection(session: Session, guarded: GuardedSetupFile): { error: string; code: "corrupt-setup" | "wrong-car" } | null {
   if (!guarded.setup) return { error: "Couldn't decode that .carsetup file", code: "corrupt-setup" };
@@ -165,6 +171,8 @@ export const createExperimentVersionRoutes = ({ captureF1SetupFromLaps, getSetup
       if (!session) return c.json({ error: "Tuning session not found" }, 404);
 
       const body = c.req.valid("json");
+      const setupFailure = await lmuSetupFailure(resolveGuardedSetupFile, session.gameId, body.setupPath);
+      if (setupFailure) return c.json({ error: setupFailure.error }, setupFailure.status);
       const version = await nextVersion(id);
       const versionId = await createExperimentVersion({
         experimentId: id,
@@ -327,7 +335,7 @@ export const createExperimentVersionRoutes = ({ captureF1SetupFromLaps, getSetup
         return c.json({ error: "Version not found in this session" }, 404);
       }
       const setHead = body.setHead ?? isFirstBase(tests, body.parentVersionId);
-      const { versionId, label } = await createBaseVersion(id, tests, body, guarded.realPath);
+      const { versionId, label } = await createBaseVersion(id, tests, body, storedSetupPath(guarded));
 
       const prevHeadTestId = session.headVersionId ?? null;
       if (setHead) await setSessionHead(id, versionId);

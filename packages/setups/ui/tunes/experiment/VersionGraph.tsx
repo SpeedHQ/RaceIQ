@@ -4,14 +4,14 @@ import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { F1CarSetup } from "@raceiq/shared/telemetry/f1-2025";
 import { Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { SetupContentModal } from "../SetupFilePicker";
+import { LmuSetupContentModal, SetupContentModal } from "../SetupFilePicker";
 import { AppliedChangesList } from "./AppliedChangesList";
 import { summarizeAppliedChanges } from "./applied-changes";
 import { LapBreakdown } from "./LapBreakdown";
 import { NotesModal } from "./VersionGraphEditors";
 import { RecursiveVersionRows } from "./VersionGraphRows";
 import { buildForest } from "./version-graph-model";
-import type { ExperimentLapMetric, ExperimentVersion } from "../../../contracts";
+import type { ExperimentGameId, ExperimentLapMetric, ExperimentVersion } from "../../../contracts";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { m } from "@raceiq/client-platform/messages";
 import { Badge } from "@raceiq/client-ui/badge";
@@ -28,6 +28,13 @@ function RowStat({ label, value, width }: { label: string; value: string; width?
       <span className="tabular-nums">{value}</span>
     </span>
   );
+}
+
+function SetupFileModal({ gameId, path, label, onClose }: { gameId: ExperimentGameId | null; path: string; label: string; onClose: () => void }) {
+  const fileName = path.split(/[\\/]/).pop() ?? label;
+  if (gameId === "lmu") return <LmuSetupContentModal path={path} fileName={fileName} onClose={onClose} />;
+  if (gameId === "acc" || gameId === "ac-evo") return <SetupContentModal gameId={gameId} path={path} fileName={fileName} onClose={onClose} />;
+  return null;
 }
 
 /**
@@ -50,7 +57,7 @@ function RowStat({ label, value, width }: { label: string; value: string; width?
  */
 export interface VersionGraphProps {
   sessionId: number;
-  gameId: "acc" | "ac-evo" | "f1-2025" | null;
+  gameId: ExperimentGameId | null;
   tests: ExperimentVersion[];
   headVersionId: number | null;
   lapsByTest: Map<number, LapMeta[]>;
@@ -278,9 +285,7 @@ export function VersionGraph({ sessionId, gameId, tests, headVersionId, lapsByTe
   return (
     <div className="py-1">
       {notesTest && <NotesModal sessionId={sessionId} test={notesTest} onClose={() => setNotesForId(null)} />}
-      {(gameId === "acc" || gameId === "ac-evo") && setupTest?.setupPath && (
-        <SetupContentModal gameId={gameId} path={setupTest.setupPath} fileName={setupTest.setupPath.split(/[\\/]/).pop() ?? setupTest.label} onClose={() => setSetupForId(null)} />
-      )}
+      {setupTest?.setupPath && <SetupFileModal gameId={gameId} path={setupTest.setupPath} label={setupTest.label} onClose={() => setSetupForId(null)} />}
       {gameId === "f1-2025" && setupSnapshot && <F1SetupModal setup={setupSnapshot} onClose={() => setSetupForId(null)} />}
       <div className="mx-2 mb-2 flex justify-end">
         <Button variant="app-outline" size="app-sm" onClick={() => setTrashOpen(true)} className="normal-case tracking-normal font-sans shrink-0 inline-flex items-center gap-1">
