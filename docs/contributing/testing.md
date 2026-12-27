@@ -28,6 +28,21 @@ These details decide most doubtful cases:
 - A fake socket in memory is fine in unit tests. A real socket is not, even on `127.0.0.1`.
 - Calling a Hono route with `app.request()` opens no socket. The route decides the tier: with injected fakes it is a unit test, with the real database it is an integration test.
 
+### Browser tests are smoke tests
+
+A browser test walks the happy path of one main user journey: open the page, do the thing a driver came to do, see the result. Each journey has one.
+
+Everything else is a unit test: regressions, edge cases, error messages, validation, empty and loading states, saved settings, and combinations of options. Use an integration test only when the fault needs real parts connected, such as a route with the database or telemetry with its parser.
+
+- **Fixing a bug:** write a unit test that fails without the fix. Do not add a browser test, and do not add steps to an existing one.
+- **The logic sits inside a component:** move it into a function or hook, then test that.
+- **Replacing an existing browser test:** add the unit test first, check that it fails when the behavior breaks, then delete the browser test in the same change.
+- **Only a browser can show the fault,** such as focus, canvas or audio playback: cover it in the happy path of its journey if it belongs there. If not, say in the pull request that it has no automated check.
+
+Moving a slow setup out of the browser does not make it fast. Feeding a whole session through a server costs the same without a page, so give the unit test only the values it needs.
+
+Many existing browser tests predate this rule and are being moved.
+
 ### The unit guard
 
 Unit runs load `packages/tooling/test/unit-guard.ts` before anything else. It blocks real servers, sockets, processes, workers, network requests, databases and file writes, also when product code makes the call. The test then fails with a message such as:
