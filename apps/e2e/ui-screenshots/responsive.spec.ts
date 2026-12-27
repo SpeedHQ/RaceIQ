@@ -44,6 +44,7 @@ async function openReplayRacingLine(page: Page, tab: "corners" | "grip") {
   for (let step = 0; step < 4 && (await personalLine.getAttribute("data-racing-line-mode")) !== "personal"; step++) await personalLine.click();
   await expect(personalLine).toHaveAttribute("data-racing-line-mode", "personal");
   const pageButton = page.locator("[data-dock-pages]").getByRole("button", { name: "Racing line", exact: true });
+  await expectBranchFeature(pageButton);
   if ((await pageButton.getAttribute("aria-pressed")) !== "true") await pageButton.click();
   const panel = page.locator("#replay-racing-line-panel");
   await expect(panel.getByTestId("racing-line-panel")).toBeVisible();

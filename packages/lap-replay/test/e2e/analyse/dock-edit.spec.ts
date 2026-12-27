@@ -454,17 +454,16 @@ test("Segment plots hold still inside a segment while live widgets follow the cu
   const scope = section(page, ggPlot).locator("[data-widget-scope]");
   const live = section(page, liveInputs).locator("[data-live-value=\"a\"]");
   const slider = page.getByRole("slider", { name: "Replay position", exact: true });
-  await slider.focus();
   const duration = Number(await slider.getAttribute("max"));
   const steps: { scope: string; points: string; live: string }[] = [];
   const record = async () => steps.push({ scope: await scope.innerText(), points: (await plot.getAttribute("data-segment-points"))!, live: (await live.allInnerTexts()).join("|") });
   for (let step = 1; step < 10; step++) {
-    await slider.fill(String(duration * step / 10));
-    await slider.focus();
-    await record();
+    const start = duration * step / 10;
     // 0.2 s further on: same segment, a different packet.
-    for (let press = 0; press < 200; press++) await slider.press("ArrowRight");
-    await record();
+    for (const time of [start, start + 0.2]) {
+      await slider.fill(time.toFixed(3));
+      await record();
+    }
   }
   const pointsByScope = new Map<string, Set<string>>();
   for (const { scope: name, points } of steps) pointsByScope.set(name, (pointsByScope.get(name) ?? new Set()).add(points));
