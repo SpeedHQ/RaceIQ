@@ -1,22 +1,13 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
-import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { availablePorts } from "@raceiq/e2e-support/server/available-ports";
 
 const ROOT = fileURLToPath(new URL("../../../../../", import.meta.url));
 const run = promisify(execFile);
-
-async function availablePort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((accept, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", accept); });
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("Expected allocated TCP port");
-  await new Promise<void>((accept, reject) => server.close((error) => error ? reject(error) : accept()));
-  return address.port;
-}
 
 export const liveGameBinary = resolve(ROOT, "dist", `overlay-live-game-${process.pid}${process.platform === "win32" ? ".exe" : ""}`);
 
@@ -41,7 +32,7 @@ export class LiveGameRuntime {
   }
 
   static async start(dataDir: string, overlaySettings: Record<string, unknown>): Promise<LiveGameRuntime> {
-    const [port, udpPort] = [await availablePort(), await availablePort()];
+    const [port, udpPort] = await availablePorts("tcp", "udp");
     const env: NodeJS.ProcessEnv = {
       ...process.env, DATA_DIR: dataDir, SERVER_PORT: String(port), UDP_PORT: String(udpPort), RACEIQ_E2E: "1",
       PW_ACCESS_MODE: "disabled", RACEIQ_SETUP_HOME: resolve(dataDir, "setup-home"),

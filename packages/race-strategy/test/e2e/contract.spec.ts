@@ -4,7 +4,7 @@ import { BaselineResponseSchema, PitEstimatePageSchema, StintsResponseSchema } f
 import { ingestNativeRun, NATIVE_BYTES_WITHOUT_TRACK, nativeRunFrames, primeNativeRun, type NativeLap, type NativeRun } from "./native-source";
 import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 import { createSocket } from "node:dgram";
-import { setTimeout as delay } from "node:timers/promises";
+import { telemetryPace } from "@raceiq/e2e-support/server/telemetry-pace";
 
 const headers = { "X-Game-Id": "fm-2023" };
 const sessionList = z.array(z.object({ id: z.number().int(), carId: z.string() }));
@@ -43,12 +43,13 @@ test("invalid native lap contributes completion and fuel rate but not pace, live
     const socket = createSocket("udp4");
     try {
       let frameIndex = 0;
+      const pace = telemetryPace(2);
       for (const packet of nativeRunFrames({ carId: 641, laps: [lap, lap, lap] })) {
         // Lap 2's final lap clock overshoots its lap time: invalid, but still a complete recording.
         if (frameIndex === 479) packet.writeFloatLE(65, 292);
         await new Promise<void>((accept, reject) => socket.send(packet, runtime.udpPort, "127.0.0.1", (error) => error ? reject(error) : accept()));
         frameIndex++;
-        await delay(6);
+        await pace();
       }
     } finally { socket.close(); }
   };
@@ -201,10 +202,11 @@ test("A1/E10 unresolved native track identities never reuse historical baselines
   const ingestUnknownTrack = async (run: NativeRun) => {
     await primeNativeRun(run, runtime.udpPort, runtime.apiURL, NATIVE_BYTES_WITHOUT_TRACK);
     const socket = createSocket("udp4");
+    const pace = telemetryPace(2);
     try {
       for (const packet of nativeRunFrames(run)) {
         await new Promise<void>((accept, reject) => socket.send(packet.subarray(0, NATIVE_BYTES_WITHOUT_TRACK), runtime.udpPort, "127.0.0.1", (error) => error ? reject(error) : accept()));
-        await delay(6);
+        await pace();
       }
     } finally { socket.close(); }
   };

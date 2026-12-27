@@ -23,7 +23,7 @@ const LONG_REPLAY_QUERY = "packets=600&intervalMs=4";
 const LAST_CORNER = /Last corner\s+(\d+) m (?:earlier|later)/i;
 // Laps 2 and 3 of the F1 25 recording brake within about 25 m of each other at every corner.
 const MAX_PLAUSIBLE_DELTA = 40;
-const SHORT_REPLAY_QUERY = "packets=400&intervalMs=40";
+const SHORT_REPLAY_QUERY = "packets=400&intervalMs=10";
 const CARD_REPLAY_QUERY = "packets=200&intervalMs=40";
 
 async function openWidget(browser: Browser, query: string): Promise<{ context: BrowserContext; page: Page }> {

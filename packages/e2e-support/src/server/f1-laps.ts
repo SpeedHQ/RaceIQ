@@ -1,6 +1,6 @@
 import { createSocket } from "node:dgram";
-import { setTimeout as delay } from "node:timers/promises";
 import { F1_HEADER_SIZE, F1_PACKET_IDS } from "@raceiq/capture-formats/f1-2025/f1-wire";
+import { telemetryPace } from "./telemetry-pace";
 
 /** Native F1 packets; the production adapter normalizes fuel to tank fraction and percentage wear to fraction worn. */
 export async function ingestF1Laps(port: number, laps: number, sessionUID = 460n, wearPerLapPct = 0.8, tireChangeAtLap: number | null = null, firstLap = 1,
@@ -30,6 +30,7 @@ export async function ingestF1Laps(port: number, laps: number, sessionUID = 460n
   const send = (packetId: number, body: Buffer, time: number) => new Promise<void>((accept, reject) => {
     socket.send(packet(packetId, body, time), port, "127.0.0.1", (error) => error ? reject(error) : accept());
   });
+  const pace = telemetryPace(4);
   try {
     const participants = Buffer.alloc(1 + 57 * 22);
     participants.writeUInt8(1, 0);
@@ -95,7 +96,7 @@ export async function ingestF1Laps(port: number, laps: number, sessionUID = 460n
         await send(F1_PACKET_IDS.LAP_DATA, lapData, time);
         await send(F1_PACKET_IDS.CAR_TELEMETRY, telemetry, time);
         frameId++;
-        await delay(12);
+        await pace();
       }
     }
   } finally { socket.close(); }

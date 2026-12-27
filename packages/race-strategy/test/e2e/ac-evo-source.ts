@@ -1,7 +1,7 @@
 import { createSocket } from "node:dgram";
-import { setTimeout as delay } from "node:timers/promises";
 import { ACEVO_CAR_LOCATION, ACEVO_STATUS, GRAPHICS_EVO, PHYSICS, SESSION_STATE, STATIC_EVO } from "@raceiq/capture-formats/ac-evo/structs";
 import { ACEVO_PACKED_MAGIC, packTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
+import { telemetryPace } from "@raceiq/e2e-support/server/telemetry-pace";
 
 export interface AcEvoRaceOptions {
   /** Lap count at which driving stops; one boundary frame closes the last lap. */
@@ -41,6 +41,7 @@ export async function ingestAcEvoRace(port: number, options: AcEvoRaceOptions): 
   staticData.writeFloatLE(5_793, STATIC_EVO.track_length_m.offset);
   const startLap = options.startLap ?? 0;
   let fuel = fuelCapacity * 0.8 - startLap * fuelPerLap;
+  const pace = telemetryPace(2);
   try {
     for (let lap = startLap; lap <= options.laps; lap++) {
       const frames = lap < options.laps ? FRAMES_PER_LAP : 1;
@@ -78,7 +79,7 @@ export async function ingestAcEvoRace(port: number, options: AcEvoRaceOptions): 
         graphics.writeFloatLE(5.793, session + SESSION_STATE.lap_length_km);
         const source = packTriplet(ACEVO_PACKED_MAGIC, 0, 0, physics, graphics, staticData);
         await new Promise<void>((accept, reject) => socket.send(source, port, "127.0.0.1", (error) => error ? reject(error) : accept()));
-        await delay(2);
+        await pace();
       }
       fuel -= fuelPerLap;
     }

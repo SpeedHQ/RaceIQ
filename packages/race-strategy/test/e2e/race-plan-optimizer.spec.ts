@@ -14,6 +14,7 @@ import { RacePlanGenerationEvidenceResponseSchema, RacePlanSchema } from "@racei
 import { StintsResponseSchema } from "@raceiq/shared/racing/strategy/strategy-schemas";
 import { ingestAccLaps } from "./acc-source";
 import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
+import { telemetryPace } from "@raceiq/e2e-support/server/telemetry-pace";
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 
@@ -84,6 +85,7 @@ async function ingestF1WithForecast(port: number, laps: number, samples: readonl
   const send = (packetId: number, body: Buffer, time: number) => new Promise<void>((accept, reject) => {
     socket.send(f1Packet(packetId, body, frameId, sessionUID, time), port, "127.0.0.1", (error) => error ? reject(error) : accept());
   });
+  const pace = telemetryPace(4);
   try {
     const participants = Buffer.alloc(1 + 57 * 22);
     participants.writeUInt8(1, 0);
@@ -156,7 +158,7 @@ async function ingestF1WithForecast(port: number, laps: number, samples: readonl
         await send(F1_PACKET_IDS.LAP_DATA, lapData, time);
         await send(F1_PACKET_IDS.CAR_TELEMETRY, telemetry, time);
         frameId++;
-        await delay(12);
+        await pace();
       }
     }
   } finally {

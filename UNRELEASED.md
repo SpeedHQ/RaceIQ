@@ -78,6 +78,9 @@
 
 ### Internal
 
+- Browser tests send simulated telemetry faster, so race strategy tests finish in less than half the time.
+- `bun run db:seed` imports fewer LMU and iRacing laps and takes about 27 seconds instead of 78 on a lightly loaded developer machine.
+- Test servers get a UDP port that Windows allows them to open.
 - `GET /api/laps/:id` no longer runs out of memory on Le Mans Ultimate laps: it streams, lists the extra readings in `lmuReadings` only when they change, and leaves other cars to the opponent routes.
 - Package dependencies now select every browser test; the hand-written input lists are gone.
 - `package.json` and `bun.lock` changes start the macOS and Windows desktop CI jobs only when Tauri changes.
