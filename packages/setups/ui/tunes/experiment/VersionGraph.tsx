@@ -30,6 +30,13 @@ function RowStat({ label, value, width }: { label: string; value: string; width?
   );
 }
 
+function SetupFileModal({ gameId, path, label, onClose }: { gameId: ExperimentGameId | null; path: string; label: string; onClose: () => void }) {
+  const fileName = path.split(/[\\/]/).pop() ?? label;
+  if (gameId === "lmu") return <LmuSetupContentModal path={path} fileName={fileName} onClose={onClose} />;
+  if (gameId === "acc" || gameId === "ac-evo") return <SetupContentModal gameId={gameId} path={path} fileName={fileName} onClose={onClose} />;
+  return null;
+}
+
 /**
  * Commit-graph-style view of an experiment's setup versions (plan §1/§task-11).
  * Each experiment_version row is a "commit": version + label, laps recorded against it,
@@ -278,12 +285,7 @@ export function VersionGraph({ sessionId, gameId, tests, headVersionId, lapsByTe
   return (
     <div className="py-1">
       {notesTest && <NotesModal sessionId={sessionId} test={notesTest} onClose={() => setNotesForId(null)} />}
-      {(gameId === "acc" || gameId === "ac-evo") && setupTest?.setupPath && (
-        <SetupContentModal gameId={gameId} path={setupTest.setupPath} fileName={setupTest.setupPath.split(/[\\/]/).pop() ?? setupTest.label} onClose={() => setSetupForId(null)} />
-      )}
-      {gameId === "lmu" && setupTest?.setupPath && (
-        <LmuSetupContentModal path={setupTest.setupPath} fileName={setupTest.setupPath.split(/[\\/]/).pop() ?? setupTest.label} onClose={() => setSetupForId(null)} />
-      )}
+      {setupTest?.setupPath && <SetupFileModal gameId={gameId} path={setupTest.setupPath} label={setupTest.label} onClose={() => setSetupForId(null)} />}
       {gameId === "f1-2025" && setupSnapshot && <F1SetupModal setup={setupSnapshot} onClose={() => setSetupForId(null)} />}
       <div className="mx-2 mb-2 flex justify-end">
         <Button variant="app-outline" size="app-sm" onClick={() => setTrashOpen(true)} className="normal-case tracking-normal font-sans shrink-0 inline-flex items-center gap-1">

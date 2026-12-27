@@ -159,6 +159,16 @@ function describeIntegerProblem(digits: string): "Malformed" | "Unsafe" | null {
   if (!/^[+-]?\d+$/.test(digits)) return "Malformed";
   return Number.isSafeInteger(Number(digits)) ? null : "Unsafe";
 }
+/** Null when the value holds a line break. Positions are character offsets in the line. */
+function splitValue(text: string, valueAt: number): { number: string; numberAt: number; labelAt: number | null } | null {
+  const afterEquals = text.slice(valueAt);
+  const valueText = afterEquals.trim();
+  if (/[\r\n\u2028\u2029]/.test(valueText)) return null;
+  const valueStart = text.length - afterEquals.trimStart().length;
+  const commentAt = valueText.indexOf("//");
+  const number = (commentAt < 0 ? valueText : valueText.slice(0, commentAt)).trim();
+  return { number, numberAt: valueStart + valueText.indexOf(number), labelAt: commentAt < 0 ? null : valueStart + commentAt + 2 };
+}
 function readSetting(state: ParseState, line: DecodedLine): string | null {
   const { text } = line;
   const { section, settings } = state;
@@ -166,17 +176,14 @@ function readSetting(state: ParseState, line: DecodedLine): string | null {
   if (!assignment) return SETTING_KEY.test(text) ? "Malformed setting line" : null;
   const key = assignment[1]!;
   const id = `${section}.${key}`;
-  const afterEquals = text.slice(assignment[0].length);
-  const valueText = afterEquals.trim();
-  if (/[\r\n\u2028\u2029]/.test(valueText)) return "Malformed setting line";
-  const valueStart = text.length - afterEquals.trimStart().length;
-  const commentAt = valueText.indexOf("//");
-  const number = (commentAt < 0 ? valueText : valueText.slice(0, commentAt)).trim();
+  const value = splitValue(text, assignment[0].length);
+  if (!value) return "Malformed setting line";
+  const { number, numberAt, labelAt } = value;
   const integerProblem = describeIntegerProblem(number);
   if (integerProblem) return `${integerProblem} integer for ${id}`;
   if (settings.has(id)) return `Duplicate setting ${id}`;
-  const indexStart = byteOffset(line, valueStart + valueText.indexOf(number));
-  const label = commentAt < 0 ? NO_LABEL : readLabel(line, valueStart + commentAt + 2);
+  const indexStart = byteOffset(line, numberAt);
+  const label = labelAt === null ? NO_LABEL : readLabel(line, labelAt);
   if (!label) return "Unsafe edited marker";
   settings.set(id, { id, section, key, index: Number(number), line: line.number, indexStart, indexEnd: indexStart + number.length, ...label });
   if (getSvmFieldDescriptor(id)) state.recognized++;
