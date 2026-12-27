@@ -48,7 +48,12 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
-      - run: bun install --frozen-lockfile --ignore-scripts
+      # Every other job waits for this one, and the selection needs no package except Turbo.
+      - name: Install Turbo
+        run: |
+          mkdir "$RUNNER_TEMP/turbo" && cd "$RUNNER_TEMP/turbo" && echo '{}' > package.json
+          bun add --ignore-scripts "turbo@$(jq -r .devDependencies.turbo "$GITHUB_WORKSPACE/package.json")"
+          mv node_modules "$GITHUB_WORKSPACE/"
       # A newer push cancels the run before it, so the previous commit may never have been verified.
       - name: Find the last main commit that passed
         id: main-base

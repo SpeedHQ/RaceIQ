@@ -93,13 +93,7 @@ Cleanup fixtures inspect captures under `<game>/own`; setup deletion teardown re
 
 ## Race Engineer questions
 
-The scenarios are defined in the [questions contract](../../docs/plans/race-engineer-questions-contract.md#end-to-end-scenarios). `answers` is the journey `tests/seeded/live/race-engineer-answers.spec.ts`. It starts its own app, sends a recorded race to its UDP port and answers with the scripted model in `support/fake-model.ts`. `recorded` is `live-engineer/race-engineer-recorded-answers.test.ts`, which asks the same questions without a browser. Expected values come from the game's bytes in the recording. `voice` is `voice-chat/race-engineer.spec.ts` in the separate voice suite, which installs the speech engine and models on first use:
-
-```bash
-cd apps/e2e && bunx playwright test -c voice-chat.config.ts race-engineer
-```
-
-S18 also runs in the voice suite, with a spoken wake word.
+The scenarios are defined in the [questions contract](../../docs/plans/race-engineer-questions-contract.md#end-to-end-scenarios). `answers` is the journey `tests/seeded/live/race-engineer-answers.spec.ts`. It starts its own app, sends a recorded race to its UDP port and answers with the scripted model in `support/fake-model.ts`. `recorded` is `live-engineer/race-engineer-recorded-answers.test.ts`, which asks the same questions without a browser. Expected values come from the game's bytes in the recording.
 
 Everything except one answered question is covered below the browser. Unless they start with `packages/`, paths in the last column are under `apps/backend/test/integration/`; those that start with `unit/` are under `apps/backend/test/`. `conversation` is `live-engineer/race-engineer-conversation.test.ts`.
 
@@ -113,14 +107,22 @@ Everything except one answered question is covered below the browser. Unless the
 | S7 | None | `unit/live-strategy/{catch-estimate,gap-lap-history}.test.ts` |
 | S8 | None | `recorded`: qualifying, no rival data. Leading, classes, pitting target, best laps outside a race: `unit/live-strategy/gap-lap-history.test.ts` |
 | S9 | None | `conversation`. Hostile name: `packages/assistant/test/unit/live-race-engineer.test.ts`. A scripted model cannot prove a refusal |
-| S11 | `voice` | Callout echo: `conversation`. Missing speech model: `packages/live-engineer/test/unit/ui/ask-engineer-panel.test.tsx` |
+| S11 | None | Speech at the microphone: `live-engineer/race-engineer-listening.test.ts`. Modes, talk key and reload: `packages/live-engineer/test/unit/ui/engineer-voice-controls.test.tsx`. Mode switch mid-question: `packages/voice-chat/test/integration/models-and-socket.test.ts`. Callout echo: `conversation`. Missing speech model: `packages/live-engineer/test/unit/ui/ask-engineer-panel.test.tsx` |
 | S12 | None | Every game: `live-strategy/engineer-session-data-games.test.ts` |
 | S13 | None | `live-strategy/race-lap-history.test.ts` |
 | S14 | None | `recorded`: just started and just ended lap. Unchanged recording, unreadable lap: `session-capture/live-lap-reader.test.ts` |
 | S15 | None | `recorded`: corner and phase. Patterns, single events, missing slip data: `packages/analysis-core/test/unit/lap-analysis/live-dynamics{,-games}.test.ts` |
 | S16 | None | `recorded`: a corner against a rival. AC Evo coordinates: `live-strategy/ac-evo-gaps-pipeline.test.ts` |
 | S17 | None | `unit/live-strategy/engineer-queries.test.ts` |
-| S18 | `voice` | Waiting for the question, his own voice, languages: `conversation` |
+| S18 | None | Wake word setting: `live-engineer/race-engineer-listening.test.ts`. Waiting for the question, his own voice, languages: `conversation` |
+
+## Voice chat journey
+
+`voice-chat/spoken-question.spec.ts` asks one spoken question and hears the answer, with the real speech models, Pocket TTS and the compiled app. It is not in CI. Run it by hand after changing speech recognition, speech output or their downloads. The first run installs the speech engine and models:
+
+```bash
+cd apps/e2e && bunx playwright test -c voice-chat.config.ts
+```
 
 ## Data safety and generated output
 

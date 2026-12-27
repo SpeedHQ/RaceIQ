@@ -38,6 +38,8 @@
 
 ### Fixes
 
+- A slow disk or busy database no longer splits one session into two recordings.
+- Race strategy no longer shows too low fuel use after a lap whose end was not received.
 - Zooming in Compare no longer crashes when a lap has no tire wear data.
 - Compare still draws the track map when the track edges cannot be loaded.
 - The lap classification notice no longer takes the keyboard away from a replay.
@@ -91,6 +93,7 @@
 
 ### Internal
 
+- The CI job that every other job waits for installs only Turbo instead of all packages.
 - A merge to `main` cancels the older `main` CI run; checks compare with the last commit that passed.
 - The desktop CI jobs run only when the desktop app or their own job definitions change, not on every edit to the workflow file.
 - `AGENTS.md` holds only the rules agents need, at a fifth of its old size; details moved to `docs/`, including a new guide for writing tests.

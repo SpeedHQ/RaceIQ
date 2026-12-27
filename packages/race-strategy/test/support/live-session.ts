@@ -46,7 +46,7 @@ export async function waitForCompletedLaps(api: ReturnType<typeof strategyApi>, 
   await eventually(() => api.completedLaps(sessionId), (laps) => expect(laps).toBe(count));
 }
 
-export interface LiveMessage { type: string; sequence?: number; revision?: number; snapshot?: unknown; context?: { pit?: LivePitData | null } }
+export interface LiveMessage { type: string; sequence?: number; revision?: number; snapshot?: unknown; context?: { pit?: LivePitData | null }; observedAt?: { milliseconds: number } }
 
 /** Every message a client receives while `run` is active. */
 export async function withLiveMessages(apiURL: string, run: (messages: LiveMessage[]) => Promise<void>): Promise<void> {
@@ -65,6 +65,9 @@ export async function withLiveMessages(apiURL: string, run: (messages: LiveMessa
 }
 
 export const livePits = (messages: readonly LiveMessage[]) => messages.flatMap(({ type, context }) => type === "telemetry-frame" && context?.pit ? [context.pit] : []);
+
+/** Session time of the newest telemetry frame the server sent to its clients. */
+export const processedMs = (messages: readonly LiveMessage[]) => messages.findLast(({ type }) => type === "telemetry-frame")?.observedAt?.milliseconds ?? null;
 
 /** Keeps the car standing at one point while asynchronous storage results reach the next live frame. */
 export async function holdPosition(run: Omit<NativeRun, "laps">, udpPort: number, pulses = 12): Promise<void> {

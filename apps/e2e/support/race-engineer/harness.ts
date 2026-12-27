@@ -1,30 +1,8 @@
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { availablePorts } from "@raceiq/e2e-support/server/available-ports";
-import type { EngineerConversationV1 } from "@raceiq/shared/racing/live/engineer-questions";
 import { startFakeModel, type FakeModel, type ModelCall, type Reply } from "../fake-model";
 import { startIsolatedServer, type IsolatedServer } from "../server/isolated-server";
-import { type AudioPacket, recordAudio } from "./radio-audio";
-
-/** One WebSocket message the page received, in order. */
-interface RadioFrame {
-  at: number;
-  message: { type: string; [key: string]: unknown };
-}
-
-/** Records what the app tells this page about questions. */
-function recordRadio(page: Page): RadioFrame[] {
-  const frames: RadioFrame[] = [];
-  page.on("websocket", (socket) => socket.on("framereceived", ({ payload }) => {
-    if (typeof payload !== "string" || !payload.includes("race-engineer-conversation")) return;
-    frames.push({ at: Date.now(), message: JSON.parse(payload) as RadioFrame["message"] });
-  }));
-  return frames;
-}
-
-export function conversations(frames: readonly RadioFrame[]): EngineerConversationV1[] {
-  return frames.flatMap(({ message }) => message.type === "race-engineer-conversation" ? [message as unknown as EngineerConversationV1] : []);
-}
 
 interface ModelScript {
   reply: (call: ModelCall) => Reply;
@@ -76,15 +54,11 @@ export class EngineerApp {
 /** The dashboard with the radio dialog open at the question panel. */
 export class AskPanel {
   readonly page: Page;
-  readonly frames: RadioFrame[];
-  readonly audio: AudioPacket[];
-  private readonly app: Pick<EngineerApp, "server" | "reply">;
+  private readonly app: EngineerApp;
 
-  constructor(app: Pick<EngineerApp, "server" | "reply">, page: Page) {
+  constructor(app: EngineerApp, page: Page) {
     this.app = app;
     this.page = page;
-    this.frames = recordRadio(page);
-    this.audio = recordAudio(page);
   }
 
   get panel() { return this.page.getByRole("region", { name: "Ask the Race Engineer" }); }
