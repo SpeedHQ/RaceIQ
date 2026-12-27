@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./tailwind.css": "./tailwind.css",
+    "./shared/prepare-samples": "./shared/prepare-samples.ts",
     "./ui": "./ui/index.ts",
     "./test-support/segment-list": "./ui/AnalyseSegmentList.tsx",
     "./server": "./server/index.ts",

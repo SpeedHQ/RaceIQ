@@ -28,7 +28,7 @@
  */
 import { dlopen } from "bun:ffi";
 import { JSCallback } from "bun:ffi";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -299,6 +299,16 @@ interface JsonBody {
   error?: string;
 }
 
+const DISPLAYED_GAME_ID = "acc";
+const SAVED_LAYOUT_ID = "overlay-windows-e2e";
+
+/** No game runs during this suite, so the overlay displays the last game RaceIQ saw. */
+function setLastSeenGame(dataDir: string): void {
+  const path = join(dataDir, "settings.json");
+  const settings = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+  writeFileSync(path, JSON.stringify({ ...settings, overlayLastGameId: DISPLAYED_GAME_ID }));
+}
+
 class Api {
   cookie = "";
   csrf = "";
@@ -311,10 +321,10 @@ class Api {
     return headers;
   }
 
-  async call<T = JsonBody>(method: string, path: string, body?: unknown): Promise<{ status: number; json: T | null }> {
+  async call<T = JsonBody>(method: string, path: string, body?: unknown, extraHeaders: Record<string, string> = {}): Promise<{ status: number; json: T | null }> {
     const res = await fetch(`${this.origin}${path}`, {
       method,
-      headers: this.headers(body === undefined ? {} : { "Content-Type": "application/json" }),
+      headers: this.headers(body === undefined ? extraHeaders : { "Content-Type": "application/json", ...extraHeaders }),
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const json = (await res.json().catch(() => null)) as T | null;
@@ -353,8 +363,17 @@ class Api {
   }
 
   host = async (): Promise<HostStatus> => (await this.call<HostStatus>("GET", "/api/overlays/host")).json!;
-  layout = async (): Promise<Layout> => (await this.call<Layout>("GET", "/api/overlays/layout")).json!;
-  putLayout = (layout: Layout) => this.call("PUT", "/api/overlays/layout", layout);
+  layout = async (): Promise<Layout> => {
+    const { layout } = (await this.call<{ layout: Layout | null }>("GET", "/api/overlays/displayed-layout")).json!;
+    check(layout, "no overlay layout is displayed");
+    return layout;
+  };
+  /** Saves the layout for the displayed game and makes it active. */
+  putLayout = async (layout: Layout) => {
+    const game = { "X-Game-Id": DISPLAYED_GAME_ID };
+    const saved = await this.call("PUT", `/api/overlays/presets/${SAVED_LAYOUT_ID}`, { name: "Overlay windows E2E", layout }, game);
+    return saved.status === 200 ? this.call("PUT", "/api/overlays/active-layout", { selection: SAVED_LAYOUT_ID }, game) : saved;
+  };
 }
 
 // ---------------------------------------------------------------- host ---
@@ -598,6 +617,7 @@ async function startOverlayHost(run: DesktopRun): Promise<LiveHost> {
   run.session = session;
   const api = new Api(session.origin);
   run.passwordSet = await api.setPassword(PASSWORD);
+  setLastSeenGame(run.dataDir);
   const put = await api.putLayout(layoutBase([fuel]));
   check(put.status === 200, `PUT layout -> ${put.status} ${JSON.stringify(put.json)}`);
   const start = await api.call("POST", HOST_START_PATH);

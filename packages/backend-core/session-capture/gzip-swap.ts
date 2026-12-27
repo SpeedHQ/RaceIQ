@@ -1,10 +1,40 @@
 import { createHash } from "node:crypto";
-import { lstat, open, rm } from "node:fs/promises";
+import { lstat, open, rm, type FileHandle } from "node:fs/promises";
 import { dirname } from "node:path";
 import { replaceFile, syncDirectory } from "@raceiq/capture-formats/session/durable-directory";
 import { readStoredFile } from "@raceiq/capture-formats/session/stored-file";
 
 export const BUNDLE_TEMP_NAME = /\.bin\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.gz\.tmp$/;
+
+async function writeFully(file: FileHandle, bytes: Uint8Array): Promise<void> {
+  for (let written = 0; written < bytes.length;) {
+    written += (await file.write(bytes, written, bytes.length - written)).bytesWritten;
+  }
+}
+
+async function assertDecodesTo(path: string, byteLength: number, sha256: string): Promise<void> {
+  const decodedHash = createHash("sha256");
+  let decodedBytes = 0;
+  for await (const chunk of readStoredFile(path)) {
+    decodedHash.update(chunk);
+    decodedBytes += chunk.length;
+  }
+  if (decodedBytes !== byteLength || decodedHash.digest("hex") !== sha256) {
+    throw new Error("Compressed capture file does not decode to its source");
+  }
+}
+
+/** Writes gzip members back to back into a new `tempPath`, flushes it and proves it decodes to `decoded`. */
+export async function writeVerifiedGzipMembers(tempPath: string, members: readonly Uint8Array[], decoded: Uint8Array): Promise<void> {
+  const temp = await open(tempPath, "wx");
+  try {
+    for (const member of members) await writeFully(temp, member);
+    await temp.sync();
+  } finally {
+    await temp.close();
+  }
+  await assertDecodesTo(tempPath, decoded.length, createHash("sha256").update(decoded).digest("hex"));
+}
 
 /**
  * Gzips `path` into a new `tempPath`, proves it decodes to the source, and flushes it before `publish` renames it.
@@ -31,24 +61,14 @@ export async function withVerifiedGzip<T>(
         }))
         .pipeThrough(new CompressionStream("gzip") as unknown as ReadableWritablePair<Uint8Array, Uint8Array>);
       for await (const chunk of compressed) {
-        for (let written = 0; written < chunk.length;) {
-          written += (await temp.write(chunk, written, chunk.length - written)).bytesWritten;
-        }
+        await writeFully(temp, chunk);
         compressedBytes += chunk.length;
       }
       await temp.sync();
     } finally {
       await temp.close();
     }
-    const decodedHash = createHash("sha256");
-    let decodedBytes = 0;
-    for await (const chunk of readStoredFile(tempPath)) {
-      decodedHash.update(chunk);
-      decodedBytes += chunk.length;
-    }
-    if (decodedBytes !== sourceBytes || decodedHash.digest("hex") !== sourceHash.digest("hex")) {
-      throw new Error("Compressed capture file does not decode to its source");
-    }
+    await assertDecodesTo(tempPath, sourceBytes, sourceHash.digest("hex"));
     return await publish({ sourceBytes, compressedBytes });
   } finally {
     await rm(tempPath, { force: true }).catch((cleanupError) => {

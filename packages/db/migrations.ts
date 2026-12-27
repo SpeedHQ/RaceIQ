@@ -2610,6 +2610,21 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
       END`,
     ],
   },
+  {
+    version: 104,
+    name: "lap slice indexes",
+    sql: [
+      `CREATE TABLE lap_slice_indexes (
+        lap_id INTEGER PRIMARY KEY REFERENCES laps(id) ON DELETE CASCADE,
+        file_identity TEXT NOT NULL,
+        format_version INTEGER NOT NULL,
+        parser_version TEXT NOT NULL,
+        frame_window TEXT NOT NULL,
+        payload BLOB,
+        failure TEXT
+      )`,
+    ],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);

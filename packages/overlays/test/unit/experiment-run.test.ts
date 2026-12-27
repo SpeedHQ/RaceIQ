@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { INTERACTIVE_OVERLAY_WIDGETS, OVERLAY_WIDGET_SIZES } from "../../contracts/layout";
 import { ENDED_RUN_VISIBLE_MS, SAMPLE_EXPERIMENT_RUN, experimentRunComplete, experimentRunNeedsAction, experimentRunVisibleMs } from "../../ui/lib/experiment-run";
-import { isWidgetAvailableForGame } from "../../ui/lib/overlay-widget-availability";
+import { isWidgetAvailableForGame } from "../../contracts/overlay-widget-availability";
 
 const run = SAMPLE_EXPERIMENT_RUN;
 const endedAt = "2026-12-23T10:00:00.000Z";

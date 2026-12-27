@@ -2,6 +2,8 @@
 
 Status: approved. Every code step that does not wait for the calendar or a decision is on `main`. [What is measured and what is open](#state-on-2026-12-25) is listed below the criteria.
 
+Decision record: [ADR 0030](../adr/0030-test-tiers-and-ci-layout.md) holds the rules that stay after this plan.
+
 This document holds the evidence, the design and the criteria. The [implementation steps](test-iteration-speed-steps.md) hold the exact files, tasks, checks and rollback for each step, and their order.
 
 This changes tests, CI and which workspace some product code lives in. There is no UI or backend behavior change, so no shared contract is needed. This plan builds on the [affected selection plan](turbo-affected-coupling-plan.md) and takes over its unfinished phase A2 (see W5).
@@ -443,8 +445,6 @@ Still open:
 |AC2|An admin who makes `CI result` a required check|
 |AC5, AC6, AC15|20 finished pull request runs. Free runners decide the smoke time, so AC6 is at risk|
 |AC7|Ten runs with real integration parts; one so far|
-|AC10 for `lap-replay`|Pull request 593, which rewrites those tests|
-|AC12, AC17|Step 5.4|
 
 AC5 to AC7 are targets estimated from measured job times, not promises. For AC5 the estimate is about 23 min: 8 min for the fast checks, 3.5 min in the queue, 11 min for the slowest runner and the result job. Queue time is the largest risk.
 

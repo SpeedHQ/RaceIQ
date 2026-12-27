@@ -2129,7 +2129,9 @@ What the old code still does:
 - It picks the browser projects whose specs still live in `apps/e2e`, and `game-lmu`, which lists its inputs.
 - It picks single test files on a developer machine. A replay of 40 `main` commits selected 226 test files per commit on average with it, and 446 without it.
 
-Deleting the second part would roughly double local test runs, which goes against the goal of this plan. **Decision needed:** keep file selection for local runs and delete only the CI parts, or delete both as planned. Tasks 2 to 4 wait for that decision and then for the calendar: two weeks of side-by-side reports, and one more week before the old code goes.
+**Decided on 2026-12-26:** the Turbo cache is enough for local runs, so file selection is deleted instead of kept or compared for two weeks. Its 2,300 lines, the replay and the canary command are gone. On Windows, the unit tests of all 47 selected packages take 49 s the first time and 3 s when repeated.
+
+The input lists of the browser tests are deleted too. They saved almost nothing: over the last 40 `main` commits, running the app specs whenever `client` changes would have added 2.5% browser time. So the specs in `apps/e2e` stay there and depend on the whole app. Features depend on their own packages and on the app's own files. `bun run test:shards` rejects a new list.
 
 **Move on when** all three criteria hold.
 
@@ -2488,7 +2490,7 @@ bun run test:e2e --affected
 
 **Rollback.** Per file.
 
-**Result so far.** Every race strategy browser check has a verdict and a reason in `docs/plans/test-e2e-verdicts.csv`. Checks that never open a page now run as four new integration files, and the remaining specs share servers. `lap-replay` waits for pull request 593, which rewrites its specs.
+**Result so far.** Every race strategy browser check has a verdict and a reason in `docs/plans/test-e2e-verdicts.csv`. Checks that never open a page now run as four new integration files, and the remaining specs share servers. Every `lap-replay` browser test has a verdict too. Four tests were merged into others that already open the same page; the rest check what only a page shows. The four faults were put into the product, and the remaining tests caught them. Pull request 593 has to add verdicts for the specs it changes.
 
 **Move on when** all three criteria hold.
 

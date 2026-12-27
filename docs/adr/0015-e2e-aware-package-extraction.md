@@ -3,6 +3,8 @@ status: proposed
 ---
 # Use feature-owned E2E boundaries and selective provisioning
 
+Updated by: [0030](0030-test-tiers-and-ci-layout.md).
+
 ## Context
 
 RaceIQ already has game, metadata, capture, analysis, frontend-pure and tooling workspaces. Browser PR verification nevertheless always schedules a ten-entry matrix and seed preparation. Recording E2Es use affected selection but inherit 148 input patterns and broad backend-core dependencies. More packages alone would not reduce this fanout safely.
