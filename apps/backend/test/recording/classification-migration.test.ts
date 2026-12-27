@@ -23,6 +23,7 @@ import { F1_HEADER_SIZE } from "@raceiq/capture-formats/f1-2025/f1-wire";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import { readZip } from "@raceiq/backend-core/archive/bounded-unzip";
 import { encodeMotecSourceArchive } from "@raceiq/backend-core/motec/source-archive";
+import { removeProcessDirectory } from "../support/upgrade/process";
 import { openUpgrade, prepareCurrentSchema, settled, status } from "../support/upgrade/classification-migration";
 
 function prepareLegacyWindows(source: SessionCaptureSource, windows: readonly DetectedLapWindow[], game: ServerGameAdapter) {
@@ -51,11 +52,7 @@ let freshRawSource: string;
 const temporaryDirectories: string[] = [];
 
 afterEach(async () => {
-  // libsql statement finalizers release Windows file handles after the test stack returns.
-  if (process.platform === "win32") { Bun.gc(true); await Bun.sleep(0); }
-  for (const directory of temporaryDirectories.splice(0)) {
-    await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-  }
+  for (const directory of temporaryDirectories.splice(0)) await removeProcessDirectory(directory);
 }, 60_000);
 
 beforeAll(async () => {
@@ -101,7 +98,7 @@ beforeAll(async () => {
 }, 600_000);
 
 afterAll(async () => {
-  if (temporary) await rm(temporary, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  if (temporary) await removeProcessDirectory(temporary);
 });
 
 

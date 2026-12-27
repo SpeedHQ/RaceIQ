@@ -27,8 +27,7 @@ on:
 concurrency:
   # The event keeps a pull request from a fork's `main` branch out of the `main` group.
   group: build-test-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
-  # A running `main` verification finishes; GitHub keeps only the newest run waiting behind it.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 
 jobs:
@@ -39,6 +38,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       verification: ${{ steps.select.outputs.plan }}
+      main_base: ${{ steps.main-base.outputs.sha }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -49,13 +49,23 @@ jobs:
         with:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile --ignore-scripts
+      # A newer push cancels the run before it, so the previous commit may never have been verified.
+      - name: Find the last main commit that passed
+        id: main-base
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-test.yml/runs?branch=main&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty')
+          echo "sha=${sha:-$BEFORE}" >> "$GITHUB_OUTPUT"
       - name: Select verification jobs
         id: select
         env:
           MODE: ${{ (github.event_name == 'pull_request' || inputs.verification_mode == 'affected') && 'affected' || 'full' }}
           SCOPE: ${{ github.event_name == 'pull_request' && 'pr' || 'non-pr' }}
-          # A push to main compares with the previous main commit, only to decide on the desktop jobs.
-          BASE: ${{ github.event.pull_request.base.sha || inputs.base_ref || github.event.before }}
+          # A push to main uses the base only to decide on the desktop jobs.
+          BASE: ${{ github.event.pull_request.base.sha || inputs.base_ref || steps.main-base.outputs.sha }}
           HEAD: ${{ github.event.pull_request.head.sha || inputs.head_ref }}
         run: bun packages/tooling/ci/affected-verification.ts --mode "$MODE" --scope "$SCOPE" --base "$BASE" --head "$HEAD"
 
@@ -209,6 +219,7 @@ jobs:
         run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
 
   test:
+    name: checks
     timeout-minutes: 30
     needs: plan
     runs-on:
@@ -216,7 +227,7 @@ jobs:
       - mars-retry-3
     env:
       BUN_TEST_WORKERS: "1"
-      TURBO_SCM_BASE: ${{ github.event_name == 'push' && (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || 'origin/main') || fromJSON(needs.plan.outputs.verification).base }}
+      TURBO_SCM_BASE: ${{ needs.plan.outputs.main_base || fromJSON(needs.plan.outputs.verification).base }}
       TURBO_SCM_HEAD: ${{ fromJSON(needs.plan.outputs.verification).head }}
     steps:
       - uses: actions/checkout@v7
@@ -315,7 +326,7 @@ jobs:
       # Only the integration matrix has legs.
       RACEIQ_TEST_LEG: ${{ matrix.leg && format('{0}/3', matrix.leg) || '' }}
       RACEIQ_TEST_REPORT_DIR: test-reports
-      TURBO_SCM_BASE: ${{ github.event_name == 'push' && (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || 'origin/main') || fromJSON(needs.plan.outputs.verification).base }}
+      TURBO_SCM_BASE: ${{ needs.plan.outputs.main_base || fromJSON(needs.plan.outputs.verification).base }}
       TURBO_SCM_HEAD: ${{ fromJSON(needs.plan.outputs.verification).head }}
     steps: &suite-steps
       - uses: actions/checkout@v7
@@ -576,7 +587,7 @@ jobs:
 
   main-failure-issue:
     name: Report failing main
-    if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.ci-result.result == 'failure' }}
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.ci-result.result == 'failure' }}
     needs: [ci-result]
     runs-on: ubuntu-slim
     timeout-minutes: 5

@@ -91,6 +91,8 @@
 
 ### Internal
 
+- A merge to `main` cancels the older `main` CI run; checks compare with the last commit that passed.
+- The desktop CI jobs run only when the desktop app or their own job definitions change, not on every edit to the workflow file.
 - `AGENTS.md` holds only the rules agents need, at a fifth of its old size; details moved to `docs/`, including a new guide for writing tests.
 - Browser tests now walk only the main user journeys, in one CI job instead of five. The other checks of 447 browser tests are unit or integration tests, and the shard check rejects new browser tests outside the journey list.
 - Browser tests send simulated telemetry faster, so race strategy tests finish in less than half the time.
