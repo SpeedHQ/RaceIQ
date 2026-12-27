@@ -318,7 +318,8 @@ export function useDeleteLap() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: number) => {
-      await client.api.laps[":id"].$delete({ param: { id: String(id) } });
+      const res = await client.api.laps[":id"].$delete({ param: { id: String(id) } });
+      if (!res.ok) throw await errorFromResponse(res);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.laps });
@@ -333,7 +334,8 @@ export function useBulkDeleteLaps() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (ids: number[]) => {
-      await client.api.laps["bulk-delete"].$post({ json: { ids } });
+      const res = await client.api.laps["bulk-delete"].$post({ json: { ids } });
+      if (!res.ok) throw await errorFromResponse(res);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.laps });

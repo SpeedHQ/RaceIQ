@@ -255,6 +255,41 @@ describe("optimizeRacePlan scenario cases S1-S15", () => {
     expect(cold[0]!.label).not.toContain("Medium");
   });
 
+  const driverStint = (endLap: number, expectedConditions: WetnessBucket, compound: string): OptimizeRacePlanInput["stints"][number] => ({
+    endLap,
+    startFuel: null,
+    compounds: [compound, compound, compound, compound],
+    sourceSessionId: null,
+    sourceStintId: null,
+    expectedConditions,
+  });
+  const showers = [driverStint(25, "dry", "Medium"), driverStint(35, "very-wet", "Wet"), driverStint(45, "damp", "Wet"), driverStint(60, "dry", "Medium")];
+
+  test("a stint over laps the driver marked wet is planned for its wettest lap", () => {
+    const input = makeInput({ stints: showers });
+    const plans = optimizeRacePlan(input, makeEvidence([R_CELL(), cell("Wet", "very-wet", 95), cell("Wet", "damp", 93)]), thresholds);
+    expect(plans.length).toBeGreaterThan(0);
+    for (const plan of plans) {
+      let start = 1;
+      for (const stint of plan.stints) {
+        const wettest = start <= 35 && stint.endLap >= 26 ? "very-wet" : start <= 45 && stint.endLap >= 36 ? "damp" : "dry";
+        expect(stint.expectedConditions, `laps ${start}-${stint.endLap}`).toBe(wettest);
+        expect(stint.compounds[0], `laps ${start}-${stint.endLap}`).toBe(wettest === "dry" ? "Medium" : "Wet");
+        start = stint.endLap + 1;
+      }
+    }
+  });
+
+  test("a shower between dry stints without wet pace still gets a fewest-stops plan, with no dry tire in the wet", () => {
+    const [plan] = optimizeRacePlan(makeInput({ stints: [showers[0]!, showers[1]!, driverStint(60, "dry", "Medium")] }), makeEvidence([R_CELL()]), thresholds);
+    expect(plan!.projection.basis).toBe("fewest-stops");
+    let start = 1;
+    for (const stint of plan!.stints) {
+      if (start <= 35 && stint.endLap >= 26) expect(stint.compounds, `laps ${start}-${stint.endLap}`).not.toContain("Medium");
+      start = stint.endLap + 1;
+    }
+  });
+
   test("S7 F1 without refuelling cannot complete a race longer than its fuel", () => {
     const input = makeInput({ gameId: "f1-2025", totalLaps: 60 });
     const result = optimizeRacePlanResult(input, makeEvidence([R_CELL()]), thresholds);

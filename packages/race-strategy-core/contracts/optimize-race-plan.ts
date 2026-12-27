@@ -217,8 +217,7 @@ function conditionForRange(ctx: Context, startLap: number, endLap: number, start
   let driver: WetnessBucket | null = null;
   for (const segment of ctx.driverSegments) {
     if (segment.startLap <= endLap && segment.endLap >= startLap) {
-      driver = segment.wetness;
-      break;
+      driver = driver === null ? segment.wetness : wettestWetness(driver, segment.wetness);
     }
   }
   if (driver !== null) return { wetness: driver, source: "driver" };
@@ -1198,7 +1197,7 @@ function requiredRaceConditions(ctx: Context): Set<WetnessBucket> {
   const conditions = new Set<WetnessBucket>();
   const driverByLap = new Array<WetnessBucket | null>(ctx.totalLaps + 1).fill(null);
   for (const segment of ctx.driverSegments) {
-    for (let lap = Math.max(ctx.completedLaps + 1, 1); lap <= segment.endLap; lap++) driverByLap[lap] = segment.wetness;
+    for (let lap = Math.max(ctx.completedLaps + 1, segment.startLap); lap <= segment.endLap; lap++) driverByLap[lap] = segment.wetness;
   }
   const estimateLap = ctx.baseline?.averageLapSeconds != null && ctx.baseline.averageLapSeconds > 0 ? ctx.baseline.averageLapSeconds : 90;
   for (let lap = ctx.completedLaps + 1; lap <= ctx.totalLaps; lap++) {

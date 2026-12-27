@@ -78,6 +78,14 @@ describe("comparison fidelity", () => {
     expect(cropped.timeDelta).toEqual([2]);
   });
 
+  test("zooms a lap without tire wear and leaves its wear unavailable", () => {
+    const withoutWear = { ...base, traces: { ...base.traces, tireWearA: undefined } };
+    const cropped = cropComparisonData(withoutWear, 1, 3);
+    expect(cropped.traces.speedB).toEqual([2, 3, 4]);
+    expect(cropped.traces.tireWearA).toBeUndefined();
+    expect(cropped.traces.tireWearB).toEqual([1, 2, 3]);
+  });
+
   test("preserves visible range while chart data refreshes", () => {
     expect(clampVisibleRange({ min: 20, max: 40 }, { min: 0, max: 100 })).toEqual({ min: 20, max: 40 });
     expect(clampVisibleRange({ min: -10, max: 120 }, { min: 0, max: 100 })).toEqual({ min: 0, max: 100 });

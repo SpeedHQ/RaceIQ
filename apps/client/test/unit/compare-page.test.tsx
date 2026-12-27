@@ -49,6 +49,17 @@ test("a comparison says it is loading, then shows the time delta, both maps and 
   expect(delta.options.series.map(({ label }) => label)).toEqual(["Distance (m)", "Gaining", "Losing"]);
 });
 
+test("the maps still draw both cars when the track boundaries cannot be loaded", async () => {
+  const laps = [compareLap(7), compareLap(8)];
+  const { calls } = await openCompare({ ...FOCUS, cursor: 37 }, { laps, routes: { ...compareRoutes(laps), "GET /api/track-boundaries/2": () => Response.json({ error: "Seeded failure" }, { status: 500 }) } });
+  await channels();
+  await waitFor(() => expect(calls.some((call) => call.path === "/api/track-boundaries/2")).toBe(true));
+  drawnTexts();
+  act(() => chartsOnPage()[0]!.hover(41));
+  await waitFor(() => expect(drawnTexts()).toContain("41"));
+  expect(screen.queryByText("Something went wrong!")).toBeNull();
+});
+
 test("the same lap twice asks for another one, and swapped laps are compared in the new order", async () => {
   const page = await openCompare(FOCUS);
   await channels();

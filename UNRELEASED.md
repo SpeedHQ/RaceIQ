@@ -38,6 +38,13 @@
 
 ### Fixes
 
+- Zooming in Compare no longer crashes when a lap has no tire wear data.
+- Compare still draws the track map when the track edges cannot be loaded.
+- The lap classification notice no longer takes the keyboard away from a replay.
+- The last segment stays highlighted at the end of the lap.
+- Deleting laps on a track page now tells you when it failed, and why.
+- Regenerated race plans no longer put dry tires on a stint that includes laps you marked wet.
+- The AC Evo raw data viewer shows unprintable bytes as dots again.
 - Resizing Spectate and Replay panels quickly, such as by holding an arrow key, no longer loses the new sizes on reload.
 - Swiping sideways on a trackpad no longer navigates back or forward out of the current page.
 - Compare now measures corners and brake points at the same track position as Replay, instead of up to about 20 m off.
@@ -84,6 +91,7 @@
 
 ### Internal
 
+- `AGENTS.md` holds only the rules agents need, at a fifth of its old size; details moved to `docs/`, including a new guide for writing tests.
 - Browser tests now walk only the main user journeys, in one CI job instead of five. The other checks of 447 browser tests are unit or integration tests, and the shard check rejects new browser tests outside the journey list.
 - Browser tests send simulated telemetry faster, so race strategy tests finish in less than half the time.
 - `bun run db:seed` imports fewer LMU and iRacing laps and takes about 27 seconds instead of 78 on a lightly loaded developer machine.

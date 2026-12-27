@@ -1,9 +1,11 @@
 import { controlLabels, fireEvent, render, screen, userEvent, within } from "@raceiq/test-dom";
-import { expect, test } from "bun:test";
+import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import { ControlLabelsProvider } from "@raceiq/client-ui/control-labels";
 import type { TrackLap } from "../../contracts/laps";
 import { PacePanel } from "../../ui/track/detail/PacePanel";
 import { THREE_SESSIONS } from "../support/tracks-page";
+
+afterEach(() => mock.restore());
 
 function openPanel(laps: TrackLap[]) {
   render(
@@ -46,6 +48,13 @@ test("the chart plots counted laps or sessions, and points at the one under the 
   expect(text("pace-chart-tooltip")).toContain("3 Laps");
   await user.click(screen.getByRole("button", { name: "Laps" }));
   expect(plotted()).toEqual([8, 0]);
+});
+
+test("laps with one identical time draw every gridline without a React warning", () => {
+  const consoleError = spyOn(console, "error").mockImplementation(() => {});
+  openPanel(THREE_SESSIONS.map((lap) => ({ ...lap, lapTime: 90 })));
+  expect(screen.getByTestId("pace-chart-y-axis").children).toHaveLength(4);
+  expect(consoleError).not.toHaveBeenCalled();
 });
 
 test("without laps every panel stays, empty and labelled with its scope", () => {

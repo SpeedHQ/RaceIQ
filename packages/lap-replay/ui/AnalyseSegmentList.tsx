@@ -113,6 +113,14 @@ export function buildSegmentData(telemetry: SegmentFrame[], segments: Segment[],
   });
   return { cumDist, totalDist, staticSegments };
 }
+
+const LAP_END_TOLERANCE = 1e-6;
+
+function isWithinSegment(lapFraction: number, { startFrac, endFrac }: Pick<Segment, "startFrac" | "endFrac">): boolean {
+  const endsWithLap = endFrac >= 1 - LAP_END_TOLERANCE;
+  return lapFraction >= startFrac && (lapFraction < endFrac || endsWithLap);
+}
+
 function segmentStateSignature({ telemetry, segments, cursorIdx, trackLengthM }: SegmentListProps): string | null {
   if (!segments || telemetry.length < 2) return null;
   const firstDistance = semanticNumber(telemetry[0], "timing.distance-traveled");
@@ -124,7 +132,7 @@ function segmentStateSignature({ telemetry, segments, cursorIdx, trackLengthM }:
   let completed = 0;
   for (let index = 0; index < segments.length; index++) {
     const segment = segments[index];
-    if (cursorFraction >= segment.startFrac && cursorFraction < segment.endFrac) active = index;
+    if (isWithinSegment(cursorFraction, segment)) active = index;
     if (cursorFraction >= segment.endFrac) completed++;
   }
   return `${active}:${completed}`;
@@ -149,7 +157,7 @@ export const AnalyseSegmentList = memo(function AnalyseSegmentList({ telemetry, 
       name: seg.name,
       type: seg.type,
       time: seg.time,
-      active: seg.ranges.some((range) => cursorDistFrac >= range.startFrac && cursorDistFrac < range.endFrac),
+      active: seg.ranges.some((range) => isWithinSegment(cursorDistFrac, range)),
       completed: seg.ranges.every((range) => cursorDistFrac >= range.endFrac),
     }));
   }, [segmentData, cursorIdx]);
