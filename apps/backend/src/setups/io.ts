@@ -126,14 +126,19 @@ function isSvmDocument(value: unknown): value is SvmDocument {
     && "settings" in value && value.settings instanceof Map;
 }
 
-/** Patch the source bytes into a new sibling file; the source itself is never written. */
-async function writeAppliedLMUSetup(sourcePath: string, source: SvmDocument, setup: SvmDocument, stem: string): Promise<SetupWriteResult> {
+function lmuSetupEdits(source: SvmDocument, setup: SvmDocument): SvmEdit[] {
   const edits: SvmEdit[] = [];
   for (const [id, setting] of setup.settings) {
     const before = source.settings.get(id);
     if (!before || before.index === setting.index || !getSvmFieldAccess(source, id).editable) continue;
     edits.push({ id, delta: setting.index - before.index });
   }
+  return edits;
+}
+
+/** Patch the source bytes into a new sibling file; the source itself is never written. */
+async function writeAppliedLMUSetup(sourcePath: string, source: SvmDocument, setup: SvmDocument, stem: string): Promise<SetupWriteResult> {
+  const edits = lmuSetupEdits(source, setup);
   if (edits.length === 0) throw new Error("No editable LMU setup changes to save");
 
   const cleanStem = sanitizeSetupStem(stem).slice(0, MAX_LMU_STEM_LENGTH).trim();

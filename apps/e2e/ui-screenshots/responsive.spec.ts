@@ -294,7 +294,9 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
         if (page.liveGameId) await mockLiveScreenshotTelemetry(p, request, page.liveGameId);
         const path = page.sessionView ? page.path.replace("{sessionId}", String((await accBrandsHatchLap(request)).sessionId)) : page.path;
         await p.goto(path, { waitUntil: "domcontentloaded" });
-        await expect(p.locator("[data-responsive-workspace]")).toBeVisible();
+        const workspace = p.locator("[data-responsive-workspace]");
+        if (page.name === "lmu-experiments") await expectBranchFeature(workspace);
+        else await expect(workspace).toBeVisible();
         if (page.liveGameId) {
           await expect(p.locator("[data-live-dashboard-layout]")).toBeVisible();
         }

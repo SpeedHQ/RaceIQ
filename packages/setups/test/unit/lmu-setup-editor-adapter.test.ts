@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
-import { parseSVM } from "@raceiq/game-lmu-metadata/setups/svm";
+import { parseSVM, writeSVM } from "@raceiq/game-lmu-metadata/setups/svm";
 import type { SetupContentRow } from "@raceiq/shared/racing/setups/content";
 import { lmuSetupEditorAdapter, lmuSetupSections } from "../../ui/lmu/lmu-setup-editor-adapter";
 import { setupEditorRows, steppedValue } from "../../ui/setup-tune/setup-editor-rows";
@@ -47,6 +47,14 @@ describe("LMU setup in the shared editor", () => {
     expect(lmuSetupEditorAdapter.formatNarrowValue!(row, 7)).toBe("8.5");
     expect(lmuSetupEditorAdapter.formatNarrowValue!(row, 9)).toBe("+2");
     expect(lmuSetupEditorAdapter.formatNarrowValue!(row, 6)).toBe("-1");
+  });
+
+  test("a value RaceIQ changed and saved never reads as the old physical value", () => {
+    const saved = parseSVM(writeSVM(setup, [{ id: "REARWING.RWSetting", delta: 1 }]));
+    if (!saved.ok) throw new Error(saved.error);
+    const row = lmuSetupSections(saved.document).flatMap((section) => section.rows).find((candidate) => candidate.knob === "REARWING.RWSetting")!;
+    expect(lmuSetupEditorAdapter.formatValue(row, 8)).toBe("8 (+1)");
+    expect(lmuSetupEditorAdapter.formatNarrowValue!(row, 8)).toBe("+1");
   });
 
   test("a setting the car does not offer is listed as fixed with its reason, never as a control", () => {

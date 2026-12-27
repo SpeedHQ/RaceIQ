@@ -43,8 +43,75 @@ function formatOfficial(parameterId: string): string {
     .join("\n\n");
 }
 
-function getApplicability(availability: AdviceAvailability): z.infer<typeof OutputSchema>["applicability"] {
+type KnowledgeOutput = z.infer<typeof OutputSchema>;
+type LmuParameter = (typeof LMU_PARAMETERS)[number];
+type LmuSymptom = (typeof LMU_SYMPTOMS)[number];
+
+function getApplicability(availability: AdviceAvailability): KnowledgeOutput["applicability"] {
   return availability.unknown ? "unknown" : availability.available ? "available" : "unavailable";
+}
+
+function isSessionId(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
+async function loadBoundSetup(gameId: unknown, sessionId: unknown): Promise<{ document: SvmDocument | null; status: string }> {
+  if (gameId !== "lmu") {
+    return { document: null, status: "No LMU experiment setup is bound; car applicability unknown." };
+  }
+  if (!isSessionId(sessionId)) {
+    return { document: null, status: "LMU request context has no valid numeric session ID; car applicability unknown." };
+  }
+  const context = await loadActiveExperimentContext(sessionId);
+  if (context.ok && context.gameId === "lmu") {
+    return { document: context.setup as SvmDocument, status: "Current guarded LMU experiment setup loaded." };
+  }
+  return {
+    document: null,
+    status: `LMU experiment setup unavailable (${context.ok ? "session is not LMU" : context.error}); car-specific applicability unknown.`,
+  };
+}
+
+function formatParameterAdvice({ item, availability }: ReturnType<typeof getParameterAdvice>[number]): string {
+  return JSON.stringify({
+    item,
+    availability: { applicability: getApplicability(availability), reason: availability.reason },
+  }, null, 2);
+}
+
+function formatSymptomAdvice({ item }: ReturnType<typeof getSymptomAdvice>[number]): string {
+  return [
+    `${item.group} — ${item.name}`,
+    item.description,
+    `Initial check: ${item.quick}`,
+    "Causes:",
+    ...item.causes.map(({ label, fix, availability }) =>
+      `- ${label}: ${fix} — ${getApplicability(availability)}${availability.reason ? ` (${availability.reason})` : ""}`),
+  ].join("\n");
+}
+
+function describeTopic(
+  document: SvmDocument | null,
+  parameter: LmuParameter | undefined,
+  symptom: LmuSymptom | undefined,
+): { sections: string[]; applicability: KnowledgeOutput["applicability"] } {
+  const parameterAdvice = getParameterAdvice(document);
+  const symptomAdvice = symptom ? getSymptomAdvice(document).find((advice) => advice.item.id === symptom.id)! : null;
+  const causeIds = symptom ? symptom.causes.map((cause) => cause.id) : [];
+  const targetParameters = (parameter ? [parameter.id] : causeIds)
+    .map((id) => parameterAdvice.find((advice) => advice.item.id === id))
+    .filter((advice) => advice !== undefined);
+  const officialIds = [...new Set([...(parameter ? [parameter.id] : []), ...causeIds])];
+  const community = [
+    "Community tuning advice (qualitative, unverified; not official game documentation):",
+    symptomAdvice ? formatSymptomAdvice(symptomAdvice) : "",
+    ...targetParameters.map(formatParameterAdvice),
+    "Click scales and setting bounds are not established by this advice; verify actual in-game controls and setup.",
+  ].filter(Boolean).join("\n\n");
+  return {
+    sections: [officialIds.map(formatOfficial).filter(Boolean).join("\n\n"), community],
+    applicability: getApplicability((parameter ? targetParameters[0]! : symptomAdvice!).availability),
+  };
 }
 
 export const getLmuSetupKnowledgeTool = createTool({
@@ -54,8 +121,18 @@ export const getLmuSetupKnowledgeTool = createTool({
     "For symptom retrieval, include advice for its cause-related parameters. Uses current experiment setup only when request context is bound to LMU; read-only.",
   inputSchema: InputSchema,
   outputSchema: OutputSchema,
-  execute: async (inputData, execCtx): Promise<z.infer<typeof OutputSchema>> => {
+  execute: async (inputData, execCtx): Promise<KnowledgeOutput> => {
     const topicId = inputData.topicId ?? null;
+    const requestContext = execCtx?.requestContext;
+    const gameId = requestContext?.get("gameId") ?? lapScopeGameId(requestContext);
+    if (gameId != null && gameId !== "lmu") {
+      return {
+        available: false,
+        topicId,
+        knowledge: "This reference is available only for LMU.",
+        applicability: "unavailable",
+      };
+    }
     if (topicId === null) {
       return {
         available: true,
@@ -76,68 +153,12 @@ export const getLmuSetupKnowledgeTool = createTool({
       };
     }
 
-    const requestContext = execCtx?.requestContext;
-    const gameId = requestContext?.get("gameId") ?? lapScopeGameId(requestContext);
-    const sessionId = requestContext?.get("sessionId");
-    if (gameId != null && gameId !== "lmu") {
-      return {
-        available: false,
-        topicId,
-        knowledge: "This reference is available only for LMU.",
-        applicability: "unavailable",
-      };
-    }
-
-    let document: SvmDocument | null = null;
-    let setupStatus = "No LMU experiment setup is bound; car applicability unknown.";
-    if (gameId === "lmu" && typeof sessionId === "number" && Number.isSafeInteger(sessionId) && sessionId > 0) {
-      const context = await loadActiveExperimentContext(sessionId);
-      if (context.ok && context.gameId === "lmu") {
-        document = context.setup as SvmDocument;
-        setupStatus = "Current guarded LMU experiment setup loaded.";
-      } else {
-        setupStatus = `LMU experiment setup unavailable (${context.ok ? "session is not LMU" : context.error}); car-specific applicability unknown.`;
-      }
-    } else if (gameId === "lmu") {
-      setupStatus = "LMU request context has no valid numeric session ID; car applicability unknown.";
-    }
-    const parameterAdvice = getParameterAdvice(document);
-    const matchedSymptom = symptom ? getSymptomAdvice(document).find((advice) => advice.item.id === symptom.id)! : null;
-    const targetParameters = parameter
-      ? [parameterAdvice.find((advice) => advice.item.id === parameter.id)!]
-      : symptom!.causes
-          .map((cause) => parameterAdvice.find((advice) => advice.item.id === cause.id))
-          .filter((item) => item !== undefined);
-    const officialIds = [...new Set([
-      ...(parameter ? [parameter.id] : []),
-      ...(symptom ? symptom.causes.map((cause) => cause.id) : []),
-    ])];
-    const official = officialIds.map(formatOfficial).filter(Boolean).join("\n\n");
-    const parameterDetails = targetParameters.map((advice) => JSON.stringify({
-      item: advice.item,
-      availability: {
-        applicability: getApplicability(advice.availability),
-        reason: advice.availability.reason,
-      },
-    }, null, 2));
-    const symptomDetails = matchedSymptom
-      ? `${matchedSymptom.item.group} — ${matchedSymptom.item.name}\n${matchedSymptom.item.description}\nInitial check: ${matchedSymptom.item.quick}\nCauses:\n${matchedSymptom.item.causes.map((cause) => `- ${cause.label}: ${cause.fix} — ${getApplicability(cause.availability)}${cause.availability.reason ? ` (${cause.availability.reason})` : ""}`).join("\n")}`
-      : "";
-    const community = [
-      "Community tuning advice (qualitative, unverified; not official game documentation):",
-      symptomDetails,
-      ...parameterDetails,
-      "Click scales and setting bounds are not established by this advice; verify actual in-game controls and setup.",
-    ].filter(Boolean).join("\n\n");
-    const applicability = getApplicability(parameter
-      ? targetParameters[0]!.availability
-      : matchedSymptom!.availability);
+    const setup = await loadBoundSetup(gameId, requestContext?.get("sessionId"));
+    const { sections, applicability } = describeTopic(setup.document, parameter, symptom);
     return {
       available: true,
       topicId,
-      knowledge: [setupStatus, official, community]
-        .filter(Boolean)
-        .join("\n\n"),
+      knowledge: [setup.status, ...sections].filter(Boolean).join("\n\n"),
       applicability,
     };
   },

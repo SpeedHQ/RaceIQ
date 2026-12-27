@@ -181,7 +181,7 @@ test("E4: pending edits survive updates, reset, download and save as a new file,
 
   await raiseFuel(page);
   await editor(page).getByRole("button", { name: "Cancel", exact: true }).click();
-  await leave.getByRole("button", { name: "Discard and switch" }).click();
+  await leave.getByRole("button", { name: "Discard edits" }).click();
   await expect(listed(page, edited)).toBeVisible();
 });
 
@@ -231,7 +231,16 @@ test("E5: LMU setups open around the 3D car, light up parts, and leave unavailab
   await expect(wing).toHaveAccessibleDescription("8 (+1)");
   await wing.fill("-1");
   await wing.fill("8.5");
+  await wing.blur();
   await expect(wing).toHaveValue("8");
+  await wing.press("End");
+  await wing.press("Backspace");
+  await expect(wing).toHaveValue("");
+  await wing.press("5");
+  await expect(wing).toHaveValue("5");
+  await wing.press("Backspace");
+  await wing.blur();
+  await expect(wing).toHaveValue("5");
 
   await expect(page.getByRole("button", { name: "Lower Rear brake duct blanking", exact: true })).toBeDisabled();
   await page.getByText("Fixed by the car").click();
@@ -247,6 +256,7 @@ test("E3, E5: two setups compare by setting, and an explanation opens in the gui
   const other = `${name}-compare.svm`;
   await saveAs(await openSaveDialog(page), other);
   await expect(editor(page)).toContainText(other);
+  await expect(page.getByRole("spinbutton", { name: "Wing, rear", exact: true })).toHaveAccessibleDescription("8 (+1)");
 
   await page.goto("/lmu/setups", { waitUntil: "domcontentloaded" });
   await listed(page, baseline).check();
@@ -254,6 +264,7 @@ test("E3, E5: two setups compare by setting, and an explanation opens in the gui
   await page.getByRole("button", { name: "Compare", exact: true }).click();
   const comparison = page.getByRole("dialog", { name: "Compare" });
   await expect(comparison.getByRole("row", { name: /REARWING\.RWSetting/ })).toContainText("8.5 deg");
+  await expect(comparison.getByRole("row", { name: /REARWING\.RWSetting/ })).toContainText("8 (+1)");
   await expect(comparison.getByRole("row")).toHaveCount(3);
   await comparison.getByRole("row", { name: /FRONTLEFT\.PressureSetting/ }).getByRole("button", { name: "Parameter explanation" }).click();
   await expect(page).toHaveURL(/\/lmu\/setups\/guides\?parameter=pressure/);

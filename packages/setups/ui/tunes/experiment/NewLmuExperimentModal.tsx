@@ -39,6 +39,16 @@ function missingField(car: Choice | undefined, track: Choice | undefined, needsS
   return needsSetup ? m.experiment_missing_setup() : null;
 }
 
+function resolveChoices(listing: LmuSetupListing | undefined, carValue: string, trackValue: string) {
+  const cars = carChoices(listing);
+  const tracks = trackChoices(listing);
+  const car = cars.find((option) => option.value === carValue);
+  const track = tracks.find((option) => option.value === trackValue);
+  if (!car || !track) return { cars, tracks, car, track, files: [], defaultName: "" };
+  const files = lmuFilesFor(listing?.files ?? [], { car: car.value, track: track.value });
+  return { cars, tracks, car, track, files, defaultName: `${car.label} @ ${track.label}` };
+}
+
 export function NewLmuExperimentModal({ onClose, onCreated }: { onClose: () => void; onCreated: (id: number) => void }) {
   const listing = useLmuSetupFiles();
   const create = useCreateExperiment();
@@ -48,14 +58,9 @@ export function NewLmuExperimentModal({ onClose, onCreated }: { onClose: () => v
   const [setupPath, setSetupPath] = useState("");
   const [name, setName] = useState("");
 
-  const cars = carChoices(listing.data);
-  const tracks = trackChoices(listing.data);
-  const car = cars.find((option) => option.value === carValue);
-  const track = tracks.find((option) => option.value === trackValue);
-  const files = car && track ? lmuFilesFor(listing.data?.files ?? [], { car: car.value, track: track.value }) : [];
+  const { cars, tracks, car, track, files, defaultName } = resolveChoices(listing.data, carValue, trackValue);
   const setup = files.find((file) => file.path === setupPath);
   const missing = missingField(car, track, focus === "car" && !setup);
-  const defaultName = car && track ? `${car.label} @ ${track.label}` : "";
 
   const submit = () => {
     if (!car || !track || missing) return;

@@ -66,10 +66,8 @@
   background: transparent;
 }
 .guide-svg { display: block; width: 100%; max-width: 820px; margin: auto; overflow: visible; }
-.guide-background { fill: var(--color-app-surface-alt); }
 .guide-accent, .guide-energy-cell, .guide-caliper { fill: var(--guide-accent-paint); }
 .guide-warm, .guide-fuel { fill: var(--guide-warm-paint); }
-.guide-muted { fill: var(--color-app-text-muted); }
 .guide-metal, .guide-piston { fill: var(--guide-metal-paint); }
 .guide-housing, .guide-spring-seat, .guide-damper-shell { fill: var(--guide-housing-paint); }
 .guide-housing-side, .guide-caliper-side { fill: var(--guide-illustration-housing-side); }
@@ -151,17 +149,6 @@
 .guide-snow { fill: none; stroke: var(--guide-illustration-snow); stroke-width: 4; stroke-linecap: round; }
 .guide-controller-signal { fill: none; stroke: var(--color-app-accent); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .guide-skid { fill: none; stroke: var(--guide-illustration-skid); stroke-width: 6; stroke-dasharray: 5 8; opacity: 0.6; stroke-linecap: round; }
-.guide-road-edge { fill: none; stroke: color-mix(in srgb, var(--color-app-text-muted) 20%, var(--color-app-surface-alt)); stroke-width: 64; stroke-linecap: round; }
-.guide-road { fill: none; stroke: color-mix(in srgb, var(--color-app-text-muted) 9%, var(--color-app-surface-alt)); stroke-width: 58; stroke-linecap: round; }
-.guide-ideal { fill: none; stroke: var(--color-app-text-muted); stroke-width: 2.5; stroke-dasharray: 5 8; opacity: 0.6; }
-.guide-route-shadow { fill: none; stroke: var(--color-app-accent); stroke-width: 16; opacity: 0.08; stroke-linecap: round; }
-.guide-actual { fill: none; stroke: var(--color-app-accent); stroke-width: 4; stroke-linecap: round; }
-.guide-marker-halo { fill: var(--color-app-accent); opacity: 0.14; }
-.guide-marker { fill: var(--guide-accent-paint); stroke: var(--guide-illustration-marker); stroke-width: 1; stroke-linejoin: round; }
-.guide-front-axle { fill: none; stroke: var(--guide-metal-paint); stroke-width: 4; stroke-linecap: round; }
-.guide-steering-tyre { fill: var(--guide-rubber-paint); stroke: var(--guide-illustration-steering-tyre); stroke-width: 1; }
-.guide-steering-tread { fill: none; stroke: var(--guide-illustration-steering-tread); stroke-width: 1; }
-.guide-steering-edge { fill: none; stroke: var(--color-app-accent); stroke-width: 2; stroke-linecap: round; }
 .guide-road-edge { fill: none; stroke: color-mix(in srgb, var(--color-app-text-muted) 20%, var(--color-app-surface-alt)); stroke-width: 64; stroke-linecap: round; }
 .guide-road { fill: none; stroke: color-mix(in srgb, var(--color-app-text-muted) 9%, var(--color-app-surface-alt)); stroke-width: 58; stroke-linecap: round; }
 .guide-ideal { fill: none; stroke: var(--color-app-text-muted); stroke-width: 2.5; stroke-dasharray: 5 8; opacity: 0.6; }

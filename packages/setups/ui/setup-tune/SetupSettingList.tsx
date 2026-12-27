@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import type { SetupContentRow } from "@raceiq/shared/racing/setups/content";
 import { m } from "@raceiq/client-platform/messages";
 import { cn } from "@raceiq/frontend-pure/class-names";
@@ -100,6 +100,45 @@ function Extra({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+function stepperText(row: SetupContentRow, value: unknown, format: SetupEditorAdapter["formatValue"]) {
+  const number = displayValue(row, value);
+  const text = number && withoutUnit(row, format(row, value));
+  /** Text the number field cannot hold; shown over it until the field is edited. */
+  const label = text === number ? undefined : text;
+  return { number, label };
+}
+
+function StepperField({ name, scale, number, label, onFocus, onChange }: ReturnType<typeof stepperText> & {
+  name: string;
+  scale: SetupContentRow["scale"];
+  onFocus?: () => void;
+  onChange: (value: number | undefined) => void;
+}) {
+  /** What is being typed, which can be empty or not yet a valid value; null outside typing. */
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <div className="relative flex h-full min-w-0 flex-1 items-center">
+      <input
+        aria-label={name}
+        aria-description={label}
+        title={label}
+        type="number"
+        step="any"
+        className={cn("peer w-full min-w-0 [appearance:textfield] bg-transparent text-center tabular-nums outline-none [&::-webkit-inner-spin-button]:appearance-none", label && "text-transparent focus:text-app-text")}
+        value={draft ?? number}
+        placeholder="&mdash;"
+        onFocus={onFocus}
+        onBlur={() => setDraft(null)}
+        onChange={(event) => {
+          setDraft(event.currentTarget.value);
+          onChange(Number.isFinite(event.currentTarget.valueAsNumber) ? event.currentTarget.valueAsNumber / (scale ?? 1) : undefined);
+        }}
+      />
+      {label && <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 truncate text-center tabular-nums peer-focus:hidden">{label}</span>}
+    </div>
+  );
+}
+
 function Stepper({ name, row, value, formatValue, formatNarrowValue = formatValue, wide, selected, onFocus, onHover, onStep, onChange }: {
   name: string;
   row: SetupContentRow;
@@ -113,29 +152,12 @@ function Stepper({ name, row, value, formatValue, formatNarrowValue = formatValu
   onStep: (direction: 1 | -1) => void;
   onChange: (value: number | undefined) => void;
 }) {
-  const number = displayValue(row, value);
-  const text = number && withoutUnit(row, (wide ? formatValue : formatNarrowValue)(row, value));
-  /** Text the number field cannot hold; shown over it until the field is edited. */
-  const label = text === number ? undefined : text;
+  const { number, label } = stepperText(row, value, wide ? formatValue : formatNarrowValue);
   const button = cn("h-full shrink-0", wide ? "w-7" : "w-5", "text-app-text-secondary hover:text-app-text disabled:text-app-text-dim disabled:opacity-40");
   return (
     <div className={cn("flex h-6.5 items-center rounded-xs border bg-app-surface text-app-text", wide && "col-span-2", selected ? "border-app-text" : "border-transparent hover:bg-app-surface-hover")} title={label && formatValue(row, value)} onPointerEnter={onHover}>
       <button type="button" className={button} aria-label={m.setup_editor_decrease({ setting: name })} disabled={steppedValue(row, value, -1) === undefined} onClick={() => onStep(-1)}>&minus;</button>
-      <div className="relative flex h-full min-w-0 flex-1 items-center">
-        <input
-          aria-label={name}
-          aria-description={label}
-          title={label}
-          type="number"
-          step="any"
-          className={cn("peer w-full min-w-0 [appearance:textfield] bg-transparent text-center tabular-nums outline-none [&::-webkit-inner-spin-button]:appearance-none", label && "text-transparent focus:text-app-text")}
-          value={number}
-          placeholder="&mdash;"
-          onFocus={onFocus}
-          onChange={(event) => onChange(Number.isFinite(event.currentTarget.valueAsNumber) ? event.currentTarget.valueAsNumber / (row.scale ?? 1) : undefined)}
-        />
-        {label && <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 truncate text-center tabular-nums peer-focus:hidden">{label}</span>}
-      </div>
+      <StepperField name={name} scale={row.scale} number={number} label={label} onFocus={onFocus} onChange={onChange} />
       <button type="button" className={button} aria-label={m.setup_editor_increase({ setting: name })} disabled={steppedValue(row, value, 1) === undefined} onClick={() => onStep(1)}>+</button>
     </div>
   );

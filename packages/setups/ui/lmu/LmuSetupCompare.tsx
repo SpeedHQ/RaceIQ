@@ -1,6 +1,7 @@
 import { diffSVM, type SvmDocument, type SvmDiff } from "@raceiq/game-lmu-metadata/setups/svm";
 import { getSvmFieldDescriptor } from "@raceiq/game-lmu-metadata/setups/fields";
 import { m } from "@raceiq/client-platform/messages";
+import { lmuSettingValue } from "./lmu-setup-editor-adapter";
 import { Button } from "@raceiq/client-ui/button";
 import { Badge } from "@raceiq/client-ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
@@ -40,8 +41,8 @@ export function LmuSetupCompare({ a, b, onExplain }: LmuSetupCompareProps) {
       <TableBody>{diff.map((entry) => { const field = describeField(entry); return <TableRow key={entry.id}>
         <TableCell>{field.text}<div className="text-app-caption text-app-text-muted">{entry.id}</div></TableCell>
         <TableCell><Badge variant={entry.kind === "changed" ? "info" : "warning"}>{diffKind(entry.kind)}</Badge></TableCell>
-        <TableCell>{entry.before ? <>{entry.before.display || m.lmu_setup_no_display()} · {m.lmu_setup_index()} {entry.before.index}</> : "—"}</TableCell>
-        <TableCell>{entry.after ? <>{entry.after.display || m.lmu_setup_no_display()} · {m.lmu_setup_index()} {entry.after.index}</> : "—"}</TableCell>
+        <TableCell>{entry.before ? <>{lmuSettingValue(a.settings.get(entry.id)!)} · {m.lmu_setup_index()} {entry.before.index}</> : "—"}</TableCell>
+        <TableCell>{entry.after ? <>{lmuSettingValue(b.settings.get(entry.id)!)} · {m.lmu_setup_index()} {entry.after.index}</> : "—"}</TableCell>
         <TableCell>{onExplain && field.parameterId ? <Button variant="link" size="sm" onClick={() => onExplain(field.parameterId!)}>{m.lmu_setup_parameter_explanation()}</Button> : "—"}</TableCell>
       </TableRow>; })}</TableBody>
     </Table>}

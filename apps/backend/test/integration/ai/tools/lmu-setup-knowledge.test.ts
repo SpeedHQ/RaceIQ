@@ -75,6 +75,15 @@ describe("LMU knowledge applicability", () => {
     expect(result.available).toBe(false);
   });
 
+  test("refuses another game before listing any topic", async () => {
+    const context = new RequestContext();
+    context.set("gameId", "acc");
+    for (const input of [{}, { topicId: "invented-setup-control" }]) {
+      const result = await getLmuSetupKnowledgeTool.execute!(input, { requestContext: context } as never);
+      expect(result).toMatchObject({ available: false, applicability: "unavailable", knowledge: "This reference is available only for LMU." });
+    }
+  });
+
   test("refuses another game when only the lap scope names it", async () => {
     const result = await lookup("regen", bindLapScope(undefined, [1], "acc"));
     expect(result.available).toBe(false);

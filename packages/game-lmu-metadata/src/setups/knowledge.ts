@@ -22,7 +22,7 @@
  * SOFTWARE.
  */
 import type { SvmDocument } from "./svm";
-import { getSvmCapabilities, getSvmFieldAccess } from "./capabilities";
+import { getSvmCapabilities, getSvmFieldAccess, type SvmCapabilities } from "./capabilities";
 import { LMU_OFFICIAL_MOTOR_MAP } from "./official-knowledge";
 
 export interface AdviceAvailability {
@@ -2242,14 +2242,48 @@ export const LMU_PRESET_ADVICE: readonly PresetAdvice[] = [
 function withheldAdvice(reason: string, unknown: boolean): AdviceAvailability {
   return unknown ? { available: false, reason, unknown: true } : { available: false, reason };
 }
-function gate(id:string, document:SvmDocument|null):AdviceAvailability {
+interface CapabilityRule {
+  readonly ids: ReadonlySet<string>;
+  readonly capability: "hybrid" | "frontDrive" | "abs";
+  readonly required: boolean;
+  readonly mismatch: string;
+  readonly unknown: string;
+}
+const CAPABILITY_RULES: readonly CapabilityRule[] = [
+  {
+    ids: new Set(["regen", "motorMap", "hybridBrake", "hybrid_brake", "energy_short", "frontRegen"]),
+    capability: "hybrid",
+    required: true,
+    mismatch: "This car is not hybrid.",
+    unknown: "Hybrid capability is unknown for this car.",
+  },
+  {
+    ids: new Set(["frontDiff", "frontDiffEntry", "frontRegen"]),
+    capability: "frontDrive",
+    required: true,
+    mismatch: "This car does not have front drive.",
+    unknown: "Front-drive capability is unknown for this car.",
+  },
+  {
+    ids: new Set(["brake_lock"]),
+    capability: "abs",
+    required: false,
+    mismatch: "This advice is only for cars without ABS.",
+    unknown: "ABS capability is unknown for this car.",
+  },
+];
+function gateEntrySnapRegen({ architecture, hybrid }: SvmCapabilities): AdviceAvailability {
+  if (architecture === "lmdh") return { available: true, reason: null };
+  if (architecture === "unknown") return withheldAdvice("Hybrid architecture is unknown for this car.", hybrid !== false);
+  return withheldAdvice("Regen advice applies only to LMDh cars.", false);
+}
+function gate(id: string, document: SvmDocument | null): AdviceAvailability {
   if (!document) return withheldAdvice("Select a setup for car-specific applicability.", true);
-  const caps=getSvmCapabilities(document);
-  if (["regen","motorMap","hybridBrake","hybrid_brake","energy_short","frontRegen"].includes(id) && caps.hybrid!==true) return withheldAdvice(caps.hybrid===false?"This car is not hybrid.":"Hybrid capability is unknown for this car.", caps.hybrid===null);
-  if (["frontDiff","frontDiffEntry","frontRegen"].includes(id) && caps.frontDrive!==true) return withheldAdvice(caps.frontDrive===false?"This car does not have front drive.":"Front-drive capability is unknown for this car.", caps.frontDrive===null);
-  if (id==="brake_lock" && caps.abs!==false) return withheldAdvice(caps.abs===true?"This advice is only for cars without ABS.":"ABS capability is unknown for this car.", caps.abs===null);
-  if (id==="entrySnapRegen" && caps.architecture!=="lmdh") return withheldAdvice(caps.architecture==="unknown"?"Hybrid architecture is unknown for this car.":"Regen advice applies only to LMDh cars.", caps.architecture==="unknown" && caps.hybrid!==false);
-  return {available:true,reason:null};
+  const capabilities = getSvmCapabilities(document);
+  if (id === "entrySnapRegen") return gateEntrySnapRegen(capabilities);
+  const failed = CAPABILITY_RULES.find((rule) => rule.ids.has(id) && capabilities[rule.capability] !== rule.required);
+  if (!failed) return { available: true, reason: null };
+  return capabilities[failed.capability] === null ? withheldAdvice(failed.unknown, true) : withheldAdvice(failed.mismatch, false);
 }
 export function getParameterAdvice(document:SvmDocument|null):AdviceItem<ParameterAdvice>[] { return LMU_PARAMETERS.map(item=>({item,availability:gate(item.id,document)})); }
 export function getSymptomAdvice(document:SvmDocument|null):AdviceItem<Omit<SymptomAdvice,"causes">&{causes:AdviceCause[]}>[] { return LMU_SYMPTOMS.map(item=>({item:{...item,causes:item.causes.map(cause=>({...cause,availability:gate(item.id==="entrySnap"&&cause.id==="regen"?"entrySnapRegen":item.id==="frontLock"&&cause.id==="regen"?"frontRegen":item.id==="frontLock"&&cause.id==="brakePressure"?"brake_lock":cause.id,document)}))},availability:gate(item.id,document)})); }

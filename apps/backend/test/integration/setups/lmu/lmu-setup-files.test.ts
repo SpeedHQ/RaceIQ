@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { Hono } from "hono";
-import { mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, mkdir, open, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseSVM } from "@raceiq/game-lmu-metadata/setups/svm";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { createSetupsRoutes } from "@raceiq/setups/server";
-import { getLMUSetupContent } from "../../../../src/setups/lmu";
+import { getLMUSetupContent, saveLMUSetup } from "../../../../src/setups/lmu";
 import { lmuSetupRoutes } from "../../../../src/routes/games/lmu-setups";
 import { applyIntents, describeKnobs } from "@raceiq/backend-core/setups/rules/engine";
 import { getSetupsBaseDir, resolveGuardedSetupFile } from "../../../../src/setups/file-guard";
@@ -312,6 +312,57 @@ describe("LMU setup engineer file lineage", () => {
       setup: preview.setup,
       stem: "stale-branch",
     })).rejects.toThrow("Source setup changed");
+  });
+
+  it.skipIf(process.getuid?.() === 0)("still lists the other track folders when one cannot be read", async () => {
+    const locked = join(settings(), "Bahrain");
+    await mkdir(locked);
+    const deny = async (on: boolean) => {
+      if (process.platform !== "win32") return chmod(locked, on ? 0o000 : 0o700);
+      const result = Bun.spawnSync(["icacls", locked, on ? "/deny" : "/remove:d", on ? "*S-1-1-0:(RD)" : "*S-1-1-0"]);
+      if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+    };
+    await deny(true);
+    try {
+      const listing = await (await request("/api/lmu/setups")).json() as { error: string; files: { path: string }[] };
+      expect(listing.error).toContain("Bahrain");
+      expect(listing.files.map((file) => file.path)).toContain("Monza/base.svm");
+    } finally {
+      await deny(false);
+    }
+  });
+
+  it("refuses an oversized setup on list, read and upload", async () => {
+    const oversized = new Uint8Array(1024 * 1024 + 1).fill(32);
+    await writeFile(join(settings(), "Monza", "huge.svm"), oversized);
+    const listing = await (await request("/api/lmu/setups")).json() as { files: { path: string; error: string | null }[] };
+    expect(listing.files.find((file) => file.path === "Monza/huge.svm")?.error).toContain("1 MiB");
+    expect(await getLMUSetupContent("Monza/huge.svm")).toMatchObject({ ok: false, status: 400 });
+    expect(await saveLMUSetup({ source: { kind: "upload", contentBase64: Buffer.from(oversized).toString("base64"), trackFolder: "Monza" }, fileName: "upload.svm", edits: [] })).toMatchObject({ ok: false, status: 400 });
+  });
+
+  it("lets only one of two simultaneous saves take a name", async () => {
+    const save = (wing: number) => saveLMUSetup({ source: { kind: "upload", contentBase64: Buffer.from(fixture(wing)).toString("base64"), trackFolder: "Monza" }, fileName: "race.svm", edits: [] });
+    const results = await Promise.all([save(3), save(4)]);
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    expect(results.find((result) => !result.ok)).toMatchObject({ status: 409, code: "name-taken" });
+  });
+
+  it("leaves no file behind when a new setup cannot be finished", async () => {
+    const probe = await open(join(settings(), "Monza", "base.svm"));
+    const prototype = Object.getPrototypeOf(probe) as typeof probe;
+    await probe.close();
+    for (const step of ["stat", "writeFile", "close"] as const) {
+      const failing = spyOn(prototype, step).mockImplementationOnce(async () => { throw new Error("disk failure"); });
+      try {
+        const result = await saveLMUSetup({ source: { kind: "upload", contentBase64: Buffer.from(fixture()).toString("base64"), trackFolder: "Monza" }, fileName: `${step}.svm`, edits: [] });
+        expect(failing).toHaveBeenCalled();
+        expect(result).toMatchObject({ ok: false, status: 500 });
+      } finally {
+        failing.mockRestore();
+      }
+      expect(await readdir(join(settings(), "Monza"))).not.toContain(`${step}.svm`);
+    }
   });
 
   it("rejects an experiment base setup outside the settings folder on create and update", async () => {

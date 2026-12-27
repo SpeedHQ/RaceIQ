@@ -95,7 +95,7 @@ export interface SvmFieldAccess {
 
 const UNAVAILABLE_LABEL = /non-adjustable|fixed|n\/a|standard/i;
 const DETACHED = /^detached$/i;
-const ARB_KEYS = new Set(["SUSPENSION.FrontAntiSwaySetting", "SUSPENSION.RearAntiSwaySetting"]);
+export const ARB_KEYS: ReadonlySet<string> = new Set(["SUSPENSION.FrontAntiSwaySetting", "SUSPENSION.RearAntiSwaySetting"]);
 const FRONT_DIFF = new Set([
   "DRIVELINE.FrontDiffPowerSetting",
   "DRIVELINE.FrontDiffCoastSetting",
@@ -103,24 +103,27 @@ const FRONT_DIFF = new Set([
 ]);
 const HYBRID_CONTROLS = new Set(["ENGINE.RegenerationMapSetting", "ENGINE.ElectricMotorMapSetting"]);
 
+function labelLockReason(id: string, display: string): string | null {
+  const label = display.trim();
+  if (!label) return "Field has no display label";
+  if (UNAVAILABLE_LABEL.test(label) || (DETACHED.test(label) && !ARB_KEYS.has(id))) return "Field is fixed or unavailable";
+  return null;
+}
+
+function capabilityLockReason({ frontDrive, hybrid }: SvmCapabilities, id: string): string | null {
+  if (FRONT_DIFF.has(id) && !frontDrive) {
+    return frontDrive === null ? "Front-drive capability is unknown" : "Field requires front-wheel drive";
+  }
+  if (HYBRID_CONTROLS.has(id) && !hybrid) {
+    return hybrid === null ? "Hybrid capability is unknown" : "Field requires hybrid capability";
+  }
+  return null;
+}
+
 export function getSvmFieldAccess(document: SvmDocument, id: string): SvmFieldAccess {
-  const descriptor = getSvmFieldDescriptor(id);
   const setting = document.settings.get(id);
-  if (!descriptor || !setting) return { editable: false, reason: "Field is not a mapped setting" };
+  if (!getSvmFieldDescriptor(id) || !setting) return { editable: false, reason: "Field is not a mapped setting" };
   if (id === "GENERAL.FuelCapacitySetting") return { editable: false, reason: "Fuel carried is derived" };
-  if (!setting.display.trim()) return { editable: false, reason: "Field has no display label" };
-  const label = setting.display.trim();
-  if (UNAVAILABLE_LABEL.test(label) || (DETACHED.test(label) && !ARB_KEYS.has(id))) {
-    return { editable: false, reason: "Field is fixed or unavailable" };
-  }
-  const capabilities = getSvmCapabilities(document);
-  if (FRONT_DIFF.has(id)) {
-    if (capabilities.frontDrive === null) return { editable: false, reason: "Front-drive capability is unknown" };
-    if (!capabilities.frontDrive) return { editable: false, reason: "Field requires front-wheel drive" };
-  }
-  if (HYBRID_CONTROLS.has(id)) {
-    if (capabilities.hybrid === null) return { editable: false, reason: "Hybrid capability is unknown" };
-    if (!capabilities.hybrid) return { editable: false, reason: "Field requires hybrid capability" };
-  }
-  return { editable: true, reason: null };
+  const reason = labelLockReason(id, setting.display) ?? capabilityLockReason(getSvmCapabilities(document), id);
+  return { editable: reason === null, reason };
 }

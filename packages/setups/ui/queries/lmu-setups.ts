@@ -3,8 +3,6 @@ import { client } from "@raceiq/client-platform/rpc/platform-client";
 import type { SaveLmuSetupRequest } from "@raceiq/client-platform/rpc/platform-routes";
 import { errorFromResponse } from "@raceiq/client-platform/rpc/rpc-error";
 
-export type { SaveLmuSetupRequest };
-
 export interface LmuSetupFile {
   path: string;
   fileName: string;

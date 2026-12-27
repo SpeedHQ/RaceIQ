@@ -55,7 +55,7 @@ function editStatus(changeCount: number, originalKnobs: Record<string, number> |
 }
 
 /** Setup editor with the car in the middle: pointing at a setting lights up the part it changes. Fills its container. */
-export function SetupEditor({ adapter, sections, settings, originalKnobs, carId, stage: Stage, onChange, name, savedSettings, detailsUnsaved, canSave, saving, details, otherSetups = [], onOpenSetup, onCancel, actions, notice }: SetupEditorFrame & {
+export function SetupEditor({ adapter, sections, settings, originalKnobs, carId, stage: Stage, onChange, savedSettings, details, otherSetups = [], notice, ...header }: SetupEditorFrame & {
   adapter: SetupEditorAdapter;
   sections: readonly SetupContentSection[];
   settings: Record<string, unknown>;
@@ -67,7 +67,7 @@ export function SetupEditor({ adapter, sections, settings, originalKnobs, carId,
   const rows = useMemo(() => setupEditorRows(sections, adapter.groups), [sections, adapter.groups]);
   const cells = useMemo(() => rows.groups.flatMap((group) => group.rows.flatMap((row) => row.cells)), [rows]);
   const { selected, active, setSelectedKnob, setHoveredKnob } = useKnobFocus(cells, adapter.initialKnob);
-  const [detailsOpen, setDetailsOpen] = useState(!name);
+  const [detailsOpen, setDetailsOpen] = useState(!header.name);
 
   const editable = useMemo(() => [
     ...cells,
@@ -87,7 +87,7 @@ export function SetupEditor({ adapter, sections, settings, originalKnobs, carId,
 
   return (
     <div className="@container/editor flex h-full min-h-0 flex-col bg-app-bg font-setup-editor text-app-text" data-testid="setup-editor">
-      <EditorHeader name={name} otherSetups={otherSetups} unsaved={unsaved} detailsUnsaved={detailsUnsaved} canSave={canSave} saving={saving} status={editStatus(changes.length, originalKnobs)} onOpenSetup={onOpenSetup} onOpenDetails={() => setDetailsOpen(true)} onCancel={onCancel} actions={actions} />
+      <EditorHeader {...header} otherSetups={otherSetups} unsaved={unsaved} status={editStatus(changes.length, originalKnobs)} onOpenDetails={() => setDetailsOpen(true)} />
       {notice}
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto @5xl/editor:grid @5xl/editor:grid-cols-[24rem_minmax(0,1fr)_19rem] @5xl/editor:overflow-hidden">

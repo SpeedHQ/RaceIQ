@@ -33,6 +33,7 @@ export function LmuSetupSaveDialog({ initialName, folderExists, canSaveToGame, s
         </label>
         {!nameValid && <p role="alert" className="text-status-danger">{m.lmu_setup_ws_invalid_filename()}</p>}
         {!folderExists && <p>{m.lmu_setup_ws_save_requires_root()}</p>}
+        {folderExists && !canSaveToGame && <p>{m.lmu_setup_ws_save_requires_source()}</p>}
         <label className="flex items-start gap-2">
           <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-app-accent" checked={acknowledged} disabled={saving} onChange={(event) => setAcknowledged(event.currentTarget.checked)} />
           {m.lmu_setup_ws_acknowledge()}

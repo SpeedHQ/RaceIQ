@@ -1,6 +1,6 @@
 import { getSvmFieldAccess } from "@raceiq/game-lmu-metadata/setups/capabilities";
 import { LMU_SETUP_PAGES, thirdKeyFor } from "@raceiq/game-lmu-metadata/setups/fields";
-import type { SvmDocument } from "@raceiq/game-lmu-metadata/setups/svm";
+import type { SvmDocument, SvmSetting } from "@raceiq/game-lmu-metadata/setups/svm";
 import type { SetupContentRow, SetupContentSection } from "@raceiq/shared/racing/setups/content";
 import { m } from "@raceiq/client-platform/messages";
 import type { SetupEditorAdapter, SetupEditorGroup } from "../setup-tune/setup-editor-adapter";
@@ -84,18 +84,24 @@ const LMU_GROUPS: readonly SetupEditorGroup[] = [
   },
 ];
 
+const movedClick = (click: number, moved: number) => `${click} (${moved > 0 ? "+" : ""}${moved})`;
+
+/** The label in the file describes the click the game last wrote. RaceIQ marks later edits, and their physical value stays unknown until the game reads the file. */
+export function lmuSettingValue({ index, display, markerDelta }: Pick<SvmSetting, "index" | "display" | "markerDelta">): string {
+  return markerDelta !== 0 ? movedClick(index, markerDelta) : display || m.lmu_setup_no_display();
+}
+
 /** The file's own label only describes the click it was saved with, so a changed value shows its click and the distance moved. */
 function formatClicks(row: SetupContentRow, value: unknown): string {
   if (typeof value !== "number") return "\u2014";
   if (row.num === undefined || value === row.num) return row.value;
-  const moved = value - row.num;
-  return `${value} (${moved > 0 ? "+" : ""}${moved})`;
+  return movedClick(value, value - row.num);
 }
 
 /** The label's leading number, or the signed click change once edited. */
 function formatNarrowClicks(row: SetupContentRow, value: unknown): string {
   if (typeof value !== "number") return "\u2014";
-  if (row.num === undefined || value === row.num) return row.value.match(/^[+-]?\d+(?:\.\d+)?/)?.[0] ?? row.value;
+  if (row.num === undefined || value === row.num) return row.value.match(/^\d+ \(([+-]\d+)\)$/)?.[1] ?? row.value.match(/^[+-]?\d+(?:\.\d+)?/)?.[0] ?? row.value;
   const moved = value - row.num;
   return `${moved > 0 ? "+" : ""}${moved}`;
 }
@@ -128,7 +134,7 @@ export function lmuSetupSections(document: SvmDocument, { lockedReasons = false 
       if (!setting || seen.has(id)) return [];
       seen.add(id);
       const label = lmuSettingName(id);
-      const value = setting.display || m.lmu_setup_no_display();
+      const value = lmuSettingValue(setting);
       const access = getSvmFieldAccess(document, id);
       if (!access.editable) return [{ label, value: lockedReasons ? `${value}: ${lmuLockedReason(access.reason)}` : value, fixed: true }];
       return [{ label, value, num: setting.index, knob: id, min: 0, step: 1 }];

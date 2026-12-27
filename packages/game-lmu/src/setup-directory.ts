@@ -6,26 +6,43 @@ import { promisify } from "node:util";
 const execFileAsync = promisify(execFile);
 const APP_ID = "2399420";
 
+const VDF_ESCAPES = new Map([["n", "\n"], ["t", "\t"]]);
+
+function readQuoted(text: string, start: number): { value: string; next: number } {
+  let value = "";
+  let i = start;
+  while (i < text.length) {
+    const current = text[i++]!;
+    if (current === '"') break;
+    if (current === "\\" && i < text.length) {
+      const escaped = text[i++]!;
+      value += VDF_ESCAPES.get(escaped) ?? escaped;
+    } else value += current;
+  }
+  return { value, next: i };
+}
+
+function lineEnd(text: string, start: number): number {
+  const end = text.indexOf("\n", start);
+  return end < 0 ? text.length : end;
+}
+
 /** Tokenize Valve KeyValues text without treating comments as data. */
 function vdfTokens(text: string): string[] {
   const tokens: string[] = [];
-  for (let i = 0; i < text.length;) {
+  let i = 0;
+  while (i < text.length) {
     const ch = text[i]!;
-    if (/\s/.test(ch)) { i++; continue; }
-    if (ch === "/" && text[i + 1] === "/") { i += 2; while (i < text.length && text[i] !== "\n") i++; continue; }
-    if (ch === "{" || ch === "}") { tokens.push(ch); i++; continue; }
-    if (ch !== '"') { i++; continue; }
-    i++;
-    let value = "";
-    while (i < text.length) {
-      const current = text[i++]!;
-      if (current === '"') break;
-      if (current === "\\" && i < text.length) {
-        const escaped = text[i++]!;
-        value += escaped === "n" ? "\n" : escaped === "t" ? "\t" : escaped;
-      } else value += current;
+    if (ch === '"') {
+      const { value, next } = readQuoted(text, i + 1);
+      tokens.push(value);
+      i = next;
+    } else if (text.startsWith("//", i)) {
+      i = lineEnd(text, i);
+    } else {
+      if (ch === "{" || ch === "}") tokens.push(ch);
+      i++;
     }
-    tokens.push(value);
   }
   return tokens;
 }
@@ -102,32 +119,41 @@ async function steamRootFromRegistry(): Promise<string | null> {
   } catch { return null; }
 }
 
+function existingDirectory(path: string): string | null {
+  try { return statSync(path).isDirectory() ? resolve(path) : null; } catch { return null; }
+}
+
+async function steamRoots(): Promise<string[]> {
+  const registry = await steamRootFromRegistry();
+  if (registry) return [registry];
+  return ["ProgramFiles(x86)", "ProgramFiles"].flatMap((key) => {
+    const root = envPath(key);
+    return root ? [join(root, "Steam")] : [];
+  });
+}
+
+function steamLibraries(root: string): string[] {
+  try { return [root, ...parseSteamLibraryPaths(readFileSync(join(root, "steamapps", "libraryfolders.vdf"), "utf8"))]; }
+  catch { return [root]; }
+}
+
+function settingsInLibrary(library: string): string | null {
+  let installDir: string | null;
+  try { installDir = parseSteamInstallDir(readFileSync(join(library, "steamapps", `appmanifest_${APP_ID}.acf`), "utf8")); }
+  catch { return null; }
+  return installDir ? existingDirectory(join(library, "steamapps", "common", installDir, "UserData", "player", "Settings")) : null;
+}
+
 async function settingsFromSteam(): Promise<string | null> {
   if (process.platform !== "win32") return null;
-  const roots: string[] = [];
-  const registry = await steamRootFromRegistry();
-  if (registry) roots.push(registry);
-  else {
-    for (const key of ["ProgramFiles(x86)", "ProgramFiles"]) {
-      const root = envPath(key);
-      if (root) roots.push(join(root, "Steam"));
-    }
-  }
   const visited = new Set<string>();
-  for (const root of roots) {
-    let libraries = [root];
-    try { libraries = [...libraries, ...parseSteamLibraryPaths(readFileSync(join(root, "steamapps", "libraryfolders.vdf"), "utf8"))]; }
-    catch { /* root library remains usable */ }
-    for (const library of libraries) {
+  for (const root of await steamRoots()) {
+    for (const library of steamLibraries(root)) {
       const key = resolve(library).toLowerCase();
       if (visited.has(key)) continue;
       visited.add(key);
-      let installDir: string | null;
-      try { installDir = parseSteamInstallDir(readFileSync(join(library, "steamapps", `appmanifest_${APP_ID}.acf`), "utf8")); }
-      catch { continue; }
-      if (!installDir) continue;
-      const candidate = join(library, "steamapps", "common", installDir, "UserData", "player", "Settings");
-      try { if (statSync(candidate).isDirectory()) return resolve(candidate); } catch { /* skip unavailable install */ }
+      const settings = settingsInLibrary(library);
+      if (settings) return settings;
     }
   }
   return null;
@@ -135,18 +161,9 @@ async function settingsFromSteam(): Promise<string | null> {
 
 /** Find LMU's Settings root, respecting explicit test/process overrides. */
 export async function findLMUSetupsDirectory(): Promise<string | null> {
-  if (process.env.RACEIQ_SETUP_HOME !== undefined) {
-    const home = process.env.RACEIQ_SETUP_HOME;
-    if (!home) return null;
-    const candidate = join(home, "LMU", "UserData", "player", "Settings");
-    try { return statSync(candidate).isDirectory() ? resolve(candidate) : null; } catch { return null; }
-  }
-  if (process.env.RACEIQ_LMU_SETUP_DIR !== undefined) {
-    try {
-      const configured = process.env.RACEIQ_LMU_SETUP_DIR;
-      return statSync(configured).isDirectory() ? resolve(configured) : null;
-    } catch { return null; }
-  }
+  const home = process.env.RACEIQ_SETUP_HOME;
+  if (home !== undefined) return home ? existingDirectory(join(home, "LMU", "UserData", "player", "Settings")) : null;
+  const configured = process.env.RACEIQ_LMU_SETUP_DIR;
+  if (configured !== undefined) return existingDirectory(configured);
   return settingsFromSteam();
 }
-

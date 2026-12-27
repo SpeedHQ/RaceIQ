@@ -23,7 +23,7 @@
  */
 import { resolveLMUCar } from "../catalog";
 import { getSvmFieldDescriptor } from "./fields";
-import { getSvmFieldAccess } from "./capabilities";
+import { ARB_KEYS, getSvmFieldAccess } from "./capabilities";
 
 export interface SvmLine { start: number; contentEnd: number; end: number; terminator: Uint8Array }
 export interface SvmSetting {
@@ -44,10 +44,15 @@ const utf8 = new TextDecoder("utf-8", { fatal: true });
 const cp1252 = new TextDecoder("windows-1252");
 const encoder = new TextEncoder();
 const HEADER = /^\s*VehicleClassSetting\s*=\s*"([^"\r\n]+)"\s*(?:\/\/.*)?$/i;
+const HEADER_KEY = /^[ \t]*VehicleClassSetting\b/i;
+const PREAMBLE_SYMMETRIC = /^\s*Symmetric\s*=\s*([+-]?\d+)\s*(?:\/\/.*)?$/i;
+const GENERAL_SYMMETRIC = /^[ \t]*Symmetric[ \t]*=[ \t]*([+-]?\d+)[ \t]*(?:\/\/.*)?$/i;
+const SECTION = /^\s*\[([^\]]+)\]\s*$/;
+const ASSIGNMENT = /^\s*([A-Za-z0-9_]+Setting)\s*=/;
+const SETTING_KEY = /^[ \t]*[A-Za-z0-9_]+Setting\b/;
 const MARKER = / \(edited, ([1-9]\d*) clicks? (up|down)\)$/;
 const CLASS_BY_TOKEN: Record<string, SvmDocument["className"]> = { hypercar: "Hypercar", lmdh: "Hypercar", lmh: "Hypercar", lmp2: "LMP2", lmp3: "LMP3", gt3: "GT3", gte: "GTE" };
 function fail(error: string, line: number | null): SvmParseResult { return { ok: false, error, line }; }
-function decode(bytes: Uint8Array, utf8Encoded: boolean): string { return utf8Encoded ? utf8.decode(bytes) : cp1252.decode(bytes); }
 function charOffset(text: string, index: number, utf8Encoded: boolean): number { return utf8Encoded ? encoder.encode(text.slice(0, index)).length : index; }
 function lineMap(bytes: Uint8Array): SvmLine[] {
   const lines: SvmLine[] = [];
@@ -70,130 +75,203 @@ function removeIdentityTokens(value: string): { vehicleClass: string; className:
   const vehicleClass = kept.join(" ").replace(/_LMGT3$/i, "").replace(/_/g, " ").replace(/\s+/g, " ").trim();
   return { vehicleClass, className };
 }
-function resolveIdentity(header: string, vehicleComment: string): { carName: string; carId: string | null; className: SvmDocument["className"]; warning: string | null } {
-  const parsed = removeIdentityTokens(header);
+function vehicleAliases(vehicleComment: string): string[] {
   const aliases: string[] = [];
-  for (const match of vehicleComment.matchAll(/Vehicles[\\/]+([^\\/\s]+)|([^\\/\s]+\.veh)\b/gi)) aliases.push(match[1] ?? (match[2] ?? "").replace(/\.veh$/i, ""));
-  let car = undefined;
-  for (const alias of aliases) { car = resolveLMUCar(alias); if (car) break; }
-  if (!car && parsed.vehicleClass) car = resolveLMUCar(parsed.vehicleClass.replace(/\s+\d{4}$/, "").trim());
-  const classToken = parsed.className;
-  const canonicalClass = car ? CLASS_BY_TOKEN[car.class.toLowerCase()] ?? null : null;
-  const conflicting = Boolean(car && classToken && canonicalClass !== classToken);
-  return { carName: parsed.vehicleClass || header.trim(), carId: conflicting ? null : car?.id ?? null, className: conflicting ? null : classToken ?? canonicalClass, warning: conflicting ? `Header class conflicts with catalog class ${car!.class}` : null };
+  const segments = vehicleComment.split(/[\\/\s]+/);
+  for (const [at, segment] of segments.entries()) {
+    const vehicleFile = segment.toLowerCase().lastIndexOf(".veh");
+    if (segments[at - 1]?.toLowerCase().endsWith("vehicles")) aliases.push(segment);
+    else if (vehicleFile > 0) aliases.push(segment.slice(0, vehicleFile));
+  }
+  return aliases;
 }
+function identifyCar(vehicleComment: string, vehicleClass: string): ReturnType<typeof resolveLMUCar> {
+  for (const alias of vehicleAliases(vehicleComment)) {
+    const car = resolveLMUCar(alias);
+    if (car) return car;
+  }
+  return vehicleClass ? resolveLMUCar(vehicleClass.replace(/\s+\d{4}$/, "").trim()) : undefined;
+}
+function resolveIdentity(header: string, vehicleComment: string): Pick<SvmDocument, "className" | "carName" | "carId" | "identityWarning"> {
+  const { vehicleClass, className: classToken } = removeIdentityTokens(header);
+  const carName = vehicleClass || header.trim();
+  const car = identifyCar(vehicleComment, vehicleClass);
+  if (!car) return { className: classToken, carName, carId: null, identityWarning: null };
+  const canonicalClass = CLASS_BY_TOKEN[car.class.toLowerCase()] ?? null;
+  if (classToken && canonicalClass !== classToken) {
+    return { className: null, carName, carId: null, identityWarning: `Header class conflicts with catalog class ${car.class}` };
+  }
+  return { className: classToken ?? canonicalClass, carName, carId: car.id ?? null, identityWarning: null };
+}
+
+interface DecodedLine { number: number; text: string; utf8Encoded: boolean; base: number; contentEnd: number }
+interface ParseState {
+  section: string; header: string | null; symmetric: number | null; vehicleComment: string;
+  recognized: number; settings: Map<string, SvmSetting>;
+}
+type SettingLabel = Pick<SvmSetting, "display" | "displayStart" | "displayEnd" | "markerStart" | "markerEnd" | "markerDelta">;
+const NO_LABEL: SettingLabel = { display: "", displayStart: null, displayEnd: null, markerStart: null, markerEnd: null, markerDelta: 0 };
+
+function decodeText(raw: Uint8Array): { text: string; utf8Encoded: boolean } {
+  try { return { text: utf8.decode(raw), utf8Encoded: true }; } catch { return { text: cp1252.decode(raw), utf8Encoded: false }; }
+}
+function decodeLine(bytes: Uint8Array, line: SvmLine, number: number, prefix: number): DecodedLine {
+  const base = line.start + prefix;
+  return { number, base, contentEnd: line.contentEnd, ...decodeText(bytes.subarray(base, line.contentEnd)) };
+}
+function byteOffset(line: DecodedLine, index: number): number { return line.base + charOffset(line.text, index, line.utf8Encoded); }
+
+// Line readers update the state and return an error message, or null when the line is accepted.
+function readSymmetric(state: ParseState, digits: string): string | null {
+  const symmetric = Number(digits);
+  if (!Number.isSafeInteger(symmetric)) return "Unsafe Symmetric integer";
+  state.symmetric = symmetric;
+  return null;
+}
+function readPreamble(state: ParseState, text: string): string | null {
+  const header = HEADER.exec(text);
+  if (header) {
+    if (state.header !== null) return "Duplicate VehicleClassSetting header";
+    state.header = header[1]!.trim();
+    return null;
+  }
+  if (HEADER_KEY.test(text)) return "Malformed quoted VehicleClassSetting header";
+  const symmetric = PREAMBLE_SYMMETRIC.exec(text);
+  return symmetric ? readSymmetric(state, symmetric[1]!) : null;
+}
+/** Null when the edited marker holds an unsafe click count. */
+function readLabel(line: DecodedLine, labelAt: number): SettingLabel | null {
+  const suffix = line.text.slice(labelAt);
+  const marker = MARKER.exec(suffix);
+  const labelEnd = marker ? labelAt + marker.index : line.text.length;
+  const label = {
+    ...NO_LABEL,
+    display: line.text.slice(labelAt, labelEnd).trim(),
+    displayStart: byteOffset(line, labelAt),
+    displayEnd: byteOffset(line, labelEnd),
+  };
+  if (!marker) return label;
+  const magnitude = Number(marker[1]);
+  if (!Number.isSafeInteger(magnitude)) return null;
+  return { ...label, markerStart: label.displayEnd, markerEnd: line.contentEnd, markerDelta: marker[2] === "up" ? magnitude : -magnitude };
+}
+function describeIntegerProblem(digits: string): "Malformed" | "Unsafe" | null {
+  if (!/^[+-]?\d+$/.test(digits)) return "Malformed";
+  return Number.isSafeInteger(Number(digits)) ? null : "Unsafe";
+}
+function readSetting(state: ParseState, line: DecodedLine): string | null {
+  const { text } = line;
+  const { section, settings } = state;
+  const assignment = ASSIGNMENT.exec(text);
+  if (!assignment) return SETTING_KEY.test(text) ? "Malformed setting line" : null;
+  const key = assignment[1]!;
+  const id = `${section}.${key}`;
+  const afterEquals = text.slice(assignment[0].length);
+  const valueText = afterEquals.trim();
+  if (/[\r\n\u2028\u2029]/.test(valueText)) return "Malformed setting line";
+  const valueStart = text.length - afterEquals.trimStart().length;
+  const commentAt = valueText.indexOf("//");
+  const number = (commentAt < 0 ? valueText : valueText.slice(0, commentAt)).trim();
+  const integerProblem = describeIntegerProblem(number);
+  if (integerProblem) return `${integerProblem} integer for ${id}`;
+  if (settings.has(id)) return `Duplicate setting ${id}`;
+  const indexStart = byteOffset(line, valueStart + valueText.indexOf(number));
+  const label = commentAt < 0 ? NO_LABEL : readLabel(line, valueStart + commentAt + 2);
+  if (!label) return "Unsafe edited marker";
+  settings.set(id, { id, section, key, index: Number(number), line: line.number, indexStart, indexEnd: indexStart + number.length, ...label });
+  if (getSvmFieldDescriptor(id)) state.recognized++;
+  return null;
+}
+function readLine(state: ParseState, line: DecodedLine): string | null {
+  const { text } = line;
+  const trimmed = text.trim();
+  if (!trimmed || /^[;#]/.test(trimmed)) return null;
+  if (trimmed.startsWith("//")) {
+    if (/^\/\/VEH=/i.test(trimmed)) state.vehicleComment += `${trimmed}\n`;
+    return null;
+  }
+  const section = SECTION.exec(text);
+  if (section) {
+    state.section = section[1]!.trim().toUpperCase();
+    return null;
+  }
+  if (!state.section) return readPreamble(state, text);
+  const symmetric = state.section === "GENERAL" ? GENERAL_SYMMETRIC.exec(text) : null;
+  return symmetric ? readSymmetric(state, symmetric[1]!) : readSetting(state, line);
+}
+function startsWithBytes(bytes: Uint8Array, prefix: readonly number[]): boolean { return prefix.every((byte, at) => bytes[at] === byte); }
 export function parseSVM(input: Uint8Array): SvmParseResult {
   const bytes = input.slice();
   if (bytes.some((byte) => byte === 0)) return fail("NUL-containing or UTF-16 input is not supported", null);
-  if ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff)) return fail("UTF-16 input is not supported", null);
-  const hasBom = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+  if (startsWithBytes(bytes, [0xff, 0xfe]) || startsWithBytes(bytes, [0xfe, 0xff])) return fail("UTF-16 input is not supported", null);
+  const bomLength = startsWithBytes(bytes, [0xef, 0xbb, 0xbf]) ? 3 : 0;
   const lines = lineMap(bytes);
-  const settings = new Map<string, SvmSetting>();
-  let section = ""; let header: string | null = null; let symmetric: number | null = null;
-  let recognized = 0; let vehicleComment = "";
-  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
-    const line = lines[lineIndex]!;
-    const prefix = lineIndex === 0 && hasBom ? 3 : 0;
-    const raw = bytes.subarray(line.start + prefix, line.contentEnd);
-    let utf8Encoded = true;
-    try { utf8.decode(raw); } catch { utf8Encoded = false; }
-    const text = decode(raw, utf8Encoded);
-    const trimmed = text.trim();
-    if (!trimmed || /^[;#]/.test(trimmed)) continue;
-    if (trimmed.startsWith("//")) { if (/^\/\/VEH=/i.test(trimmed)) vehicleComment += `${trimmed}\n`; continue; }
-    const sectionMatch = /^\s*\[([^\]]+)\]\s*$/.exec(text);
-    if (sectionMatch) { section = sectionMatch[1]!.trim().toUpperCase(); continue; }
-    if (!section) {
-      const headerMatch = HEADER.exec(text);
-      if (headerMatch) { if (header !== null) return fail("Duplicate VehicleClassSetting header", lineIndex + 1); header = headerMatch[1]!.trim(); }
-      const symmetricMatch = /^\s*Symmetric\s*=\s*([+-]?\d+)\s*(?:\/\/.*)?$/i.exec(text);
-      if (!headerMatch && /^[ \t]*VehicleClassSetting\b/i.test(text)) return fail("Malformed quoted VehicleClassSetting header", lineIndex + 1);
-      if (symmetricMatch) { const parsed = Number(symmetricMatch[1]); if (!Number.isSafeInteger(parsed)) return fail("Unsafe Symmetric integer", lineIndex + 1); symmetric = parsed; }
-      continue;
-    }
-    if (section === "GENERAL") {
-      const match = /^[ \t]*Symmetric[ \t]*=[ \t]*([+-]?\d+)[ \t]*(?:\/\/.*)?$/i.exec(text);
-      if (match) {
-        symmetric = Number(match[1]);
-        if (!Number.isSafeInteger(symmetric)) return fail("Unsafe Symmetric integer", lineIndex + 1);
-        continue;
-      }
-    }
-    const assignment = /^\s*([A-Za-z0-9_]+Setting)\s*=\s*(.*?)\s*$/.exec(text);
-    if (!assignment) { if (/^[ \t]*[A-Za-z0-9_]+Setting\b/.test(text)) return fail("Malformed setting line", lineIndex + 1); continue; }
-    const key = assignment[1]!; const valueText = assignment[2]!;
-    const valueStart = assignment.index! + assignment[0].indexOf(valueText);
-    const commentAt = valueText.indexOf("//");
-    const numberRaw = commentAt < 0 ? valueText : valueText.slice(0, commentAt);
-    const number = numberRaw.trim();
-    if (!/^[+-]?\d+$/.test(number)) return fail(`Malformed integer for ${section}.${key}`, lineIndex + 1);
-    const index = Number(number);
-    if (!Number.isSafeInteger(index)) return fail(`Unsafe integer for ${section}.${key}`, lineIndex + 1);
-    const id = `${section}.${key}`;
-    if (settings.has(id)) return fail(`Duplicate setting ${id}`, lineIndex + 1);
-    const numberAt = valueText.indexOf(number);
-    const base = line.start + prefix;
-    const indexStart = base + charOffset(text, valueStart + numberAt, utf8Encoded);
-    let display = ""; let displayStart: number | null = null; let displayEnd: number | null = null;
-    let markerStart: number | null = null; let markerEnd: number | null = null; let markerDelta = 0;
-    if (commentAt >= 0) {
-      const labelAt = valueStart + commentAt + 2;
-      const suffix = text.slice(labelAt); const marker = MARKER.exec(suffix);
-      const labelEnd = marker ? labelAt + marker.index : text.length;
-      displayStart = base + charOffset(text, labelAt, utf8Encoded);
-      displayEnd = base + charOffset(text, labelEnd, utf8Encoded);
-      display = text.slice(labelAt, labelEnd);
-      if (marker) {
-        markerStart = base + charOffset(text, labelEnd, utf8Encoded); markerEnd = line.contentEnd;
-        const magnitude = Number(marker[1]); if (!Number.isSafeInteger(magnitude)) return fail("Unsafe edited marker", lineIndex + 1);
-        markerDelta = marker[2] === "up" ? magnitude : -magnitude;
-      }
-      display = display.trim();
-    }
-    settings.set(id, { id, section, key, index, display, line: lineIndex + 1, indexStart, indexEnd: indexStart + number.length, displayStart, displayEnd, markerStart, markerEnd, markerDelta });
-    if (getSvmFieldDescriptor(id)) recognized++;
+  const state: ParseState = { section: "", header: null, symmetric: null, vehicleComment: "", recognized: 0, settings: new Map() };
+  for (const [at, line] of lines.entries()) {
+    const error = readLine(state, decodeLine(bytes, line, at + 1, at === 0 ? bomLength : 0));
+    if (error !== null) return fail(error, at + 1);
   }
+  const { header, symmetric, settings } = state;
   if (!header) return fail("Missing nonempty quoted VehicleClassSetting header", null);
-  if (recognized === 0) return fail("No recognized six-page numeric setting found", null);
-  const identity = resolveIdentity(header, vehicleComment);
-  const document: SvmDocument = { originalBytes: bytes, lines, vehicleClass: header, className: identity.className, carName: identity.carName, carId: identity.carId, identityWarning: identity.warning, symmetric, settings };
+  if (state.recognized === 0) return fail("No recognized six-page numeric setting found", null);
+  const document: SvmDocument = { originalBytes: bytes, lines, vehicleClass: header, ...resolveIdentity(header, state.vehicleComment), symmetric, settings };
   return { ok: true, document };
 }
 export function svmField(document: SvmDocument, section: string, key: string): SvmSetting | null { return document.settings.get(`${section.toUpperCase()}.${key}`) ?? null; }
 function markerText(delta: number): string { const magnitude = Math.abs(delta); return ` (edited, ${magnitude} click${magnitude === 1 ? "" : "s"} ${delta > 0 ? "up" : "down"})`; }
-export function writeSVM(document: SvmDocument, edits: readonly SvmEdit[]): Uint8Array {
-  const seen = new Set<string>(); const replacements: { start: number; end: number; bytes: Uint8Array }[] = [];
-  for (const edit of edits) {
-    if (!edit || typeof edit.id !== "string" || !Number.isSafeInteger(edit.delta) || edit.delta === 0) throw new Error("Invalid SVM edit");
-    if (seen.has(edit.id)) throw new Error(`Duplicate edit ${edit.id}`); seen.add(edit.id);
-    const setting = document.settings.get(edit.id);
-    if (!setting || !getSvmFieldDescriptor(edit.id)) throw new Error(`Unknown or unmapped SVM field ${edit.id}`);
-    const access = getSvmFieldAccess(document, edit.id); if (!access.editable) throw new Error(access.reason ?? `SVM field ${edit.id} is locked`);
-    const result = setting.index + edit.delta; const net = setting.markerDelta + edit.delta;
-    if (!Number.isSafeInteger(result) || result < 0 || !Number.isSafeInteger(net)) throw new Error(`Invalid result for ${edit.id}`);
-    if (setting.displayStart === null || setting.displayEnd === null) throw new Error(`SVM field ${edit.id} has no display label`);
-    const original = document.originalBytes;
-    const replaceEnd = setting.markerEnd ?? setting.displayEnd;
-    let displayBase = original.subarray(setting.displayStart, setting.displayEnd);
-    const isArb = edit.id === "SUSPENSION.FrontAntiSwaySetting" || edit.id === "SUSPENSION.RearAntiSwaySetting";
-    const detached = setting.display.trim().toLowerCase() === "detached";
-    if (isArb && result === 0) displayBase = encoder.encode("Detached");
-    else if (isArb && detached) displayBase = encoder.encode("Connected");
-    const marker = net === 0 || (isArb && result === 0) ? new Uint8Array() : encoder.encode(markerText(net));
-    const displayOutput = new Uint8Array(displayBase.length + marker.length);
-    displayOutput.set(displayBase);
-    displayOutput.set(marker, displayBase.length);
-    replacements.push({ start: setting.indexStart, end: setting.indexEnd, bytes: encoder.encode(String(result)) });
-    replacements.push({ start: setting.displayStart, end: replaceEnd, bytes: displayOutput });
-  }
-  if (edits.length === 0) return document.originalBytes.slice();
+interface ByteReplacement { start: number; end: number; bytes: Uint8Array }
+
+function isValidEdit(edit: SvmEdit): boolean {
+  return Boolean(edit) && typeof edit.id === "string" && Number.isSafeInteger(edit.delta) && edit.delta !== 0;
+}
+function editableSetting(document: SvmDocument, id: string): SvmSetting {
+  const setting = document.settings.get(id);
+  if (!setting || !getSvmFieldDescriptor(id)) throw new Error(`Unknown or unmapped SVM field ${id}`);
+  const access = getSvmFieldAccess(document, id);
+  if (!access.editable) throw new Error(access.reason ?? `SVM field ${id} is locked`);
+  return setting;
+}
+function editedLabel(setting: SvmSetting, current: Uint8Array, result: number, net: number): Uint8Array {
+  const isArb = ARB_KEYS.has(setting.id);
+  if (isArb && result === 0) return encoder.encode("Detached");
+  const reconnected = isArb && setting.display.trim().toLowerCase() === "detached";
+  const label = reconnected ? encoder.encode("Connected") : current;
+  if (net === 0) return label;
+  const marker = encoder.encode(markerText(net));
+  const output = new Uint8Array(label.length + marker.length);
+  output.set(label);
+  output.set(marker, label.length);
+  return output;
+}
+function editReplacements(original: Uint8Array, setting: SvmSetting, delta: number): ByteReplacement[] {
+  const { id, displayStart, displayEnd } = setting;
+  const result = setting.index + delta;
+  const net = setting.markerDelta + delta;
+  if (!Number.isSafeInteger(result) || result < 0 || !Number.isSafeInteger(net)) throw new Error(`Invalid result for ${id}`);
+  if (displayStart === null || displayEnd === null) throw new Error(`SVM field ${id} has no display label`);
+  return [
+    { start: setting.indexStart, end: setting.indexEnd, bytes: encoder.encode(String(result)) },
+    { start: displayStart, end: setting.markerEnd ?? displayEnd, bytes: editedLabel(setting, original.subarray(displayStart, displayEnd), result, net) },
+  ];
+}
+function spliceBytes(original: Uint8Array, replacements: ByteReplacement[]): Uint8Array {
   replacements.sort((a, b) => a.start - b.start);
   for (let i = 1; i < replacements.length; i++) if (replacements[i]!.start < replacements[i - 1]!.end) throw new Error("Overlapping SVM edit spans");
-  const output = new Uint8Array(document.originalBytes.length + replacements.reduce((sum, span) => sum + span.bytes.length - (span.end - span.start), 0));
+  const output = new Uint8Array(original.length + replacements.reduce((sum, span) => sum + span.bytes.length - (span.end - span.start), 0));
   let source = 0; let target = 0;
-  for (const span of replacements) { output.set(document.originalBytes.subarray(source, span.start), target); target += span.start - source; output.set(span.bytes, target); target += span.bytes.length; source = span.end; }
-  output.set(document.originalBytes.subarray(source), target);
+  for (const span of replacements) { output.set(original.subarray(source, span.start), target); target += span.start - source; output.set(span.bytes, target); target += span.bytes.length; source = span.end; }
+  output.set(original.subarray(source), target);
   return output;
+}
+export function writeSVM(document: SvmDocument, edits: readonly SvmEdit[]): Uint8Array {
+  const seen = new Set<string>(); const replacements: ByteReplacement[] = [];
+  for (const edit of edits) {
+    if (!isValidEdit(edit)) throw new Error("Invalid SVM edit");
+    if (seen.has(edit.id)) throw new Error(`Duplicate edit ${edit.id}`);
+    seen.add(edit.id);
+    replacements.push(...editReplacements(document.originalBytes, editableSetting(document, edit.id), edit.delta));
+  }
+  return spliceBytes(document.originalBytes, replacements);
 }
 export function diffSVM(a: SvmDocument, b: SvmDocument): SvmDiff[] {
   const ids = [...a.settings.keys(), ...[...b.settings.keys()].filter((id) => !a.settings.has(id))]; const result: SvmDiff[] = [];

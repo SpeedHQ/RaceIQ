@@ -54,51 +54,44 @@ export interface ApplyResult<T = unknown> {
   skipped: { component: string; reason: string }[];
 }
 
-/** LMU has no rule table: each editable SVM setting is a knob that moves in click indices. */
-function applyLmuIntents(currentSetup: unknown, intents: TuneIntent[]): ApplyResult<SvmDocument> {
-  const setup = currentSetup as SvmDocument;
-  const skipped: { component: string; reason: string }[] = [];
-  const currentIndices = new Map([...setup.settings].map(([id, setting]) => [id, setting.index]));
-  const pending: { id: string; component: string; from: number; to: number; direction: TuneIntent["direction"]; reason: string }[] = [];
-  for (const intent of intents) {
-    const match = [...setup.settings.keys()]
-      .map((id) => {
-        const field = getSvmFieldDescriptor(id);
-        return [id, field, field ? `${field.label} (${id})` : null] as const;
-      })
-      .find(([, field, component]) => field && component === intent.component);
-    if (!match) {
-      skipped.push({ component: intent.component, reason: "Unknown or unavailable LMU setting" });
-      continue;
-    }
-    const [id, field] = match;
-    const access = getSvmFieldAccess(setup, id);
-    if (!access.editable || !field) {
-      skipped.push({ component: intent.component, reason: access.reason ?? "Setting is not editable" });
-      continue;
-    }
-    const from = currentIndices.get(id)!;
-    if (!Number.isSafeInteger(from) || from < 0) {
-      skipped.push({ component: intent.component, reason: "Current SVM click index is invalid" });
-      continue;
-    }
-    const clicks = LMU_CLICK_STEP[intent.magnitude];
-    const to = from + (intent.direction === "increase" ? clicks : -clicks);
-    if (to < 0) {
-      skipped.push({ component: intent.component, reason: "At minimum SVM click index (0)" });
-      continue;
-    }
-    if (!Number.isSafeInteger(to)) {
-      skipped.push({ component: intent.component, reason: "Change exceeds safe SVM click index" });
-      continue;
-    }
-    currentIndices.set(id, to);
-    pending.push({ id, component: intent.component, from, to, direction: intent.direction, reason: intent.reason });
-  }
+interface LmuChange {
+  id: string;
+  component: string;
+  from: number;
+  to: number;
+  direction: TuneIntent["direction"];
+  reason: string;
+}
 
+function lmuComponentName(id: string): string | null {
+  const field = getSvmFieldDescriptor(id);
+  return field ? `${field.label} (${id})` : null;
+}
+
+function clickIndexProblem(from: number, to: number): string | null {
+  if (!Number.isSafeInteger(from) || from < 0) return "Current SVM click index is invalid";
+  if (to < 0) return "At minimum SVM click index (0)";
+  return Number.isSafeInteger(to) ? null : "Change exceeds safe SVM click index";
+}
+
+/** Resolve one intent against the running click indices, or explain why it is skipped. */
+function planLmuChange(setup: SvmDocument, indices: ReadonlyMap<string, number>, intent: TuneIntent): LmuChange | { skipReason: string } {
+  const { component, direction, magnitude, reason } = intent;
+  const id = [...setup.settings.keys()].find((key) => lmuComponentName(key) === component);
+  if (id === undefined) return { skipReason: "Unknown or unavailable LMU setting" };
+  const access = getSvmFieldAccess(setup, id);
+  if (!access.editable) return { skipReason: access.reason ?? "Setting is not editable" };
+  const from = indices.get(id)!;
+  const clicks = LMU_CLICK_STEP[magnitude];
+  const to = from + (direction === "increase" ? clicks : -clicks);
+  const problem = clickIndexProblem(from, to);
+  return problem ? { skipReason: problem } : { id, component, from, to, direction, reason };
+}
+
+function collectLmuEdits(setup: SvmDocument, indices: ReadonlyMap<string, number>, pending: readonly LmuChange[]): { edits: SvmEdit[]; applied: AppliedChange[] } {
   const applied: AppliedChange[] = [];
   const edits: SvmEdit[] = [];
-  for (const [id, finalIndex] of currentIndices) {
+  for (const [id, finalIndex] of indices) {
     const originalIndex = setup.settings.get(id)!.index;
     if (finalIndex === originalIndex) continue;
     edits.push({ id, delta: finalIndex - originalIndex });
@@ -108,8 +101,28 @@ function applyLmuIntents(currentSetup: unknown, intents: TuneIntent[]): ApplyRes
         component, paths: [id], from, to, direction, reason,
       })));
   }
+  return { edits, applied };
+}
+
+/** LMU has no rule table: each editable SVM setting is a knob that moves in click indices. */
+function applyLmuIntents(currentSetup: unknown, intents: TuneIntent[]): ApplyResult<SvmDocument> {
+  const setup = currentSetup as SvmDocument;
+  const skipped: { component: string; reason: string }[] = [];
+  const indices = new Map([...setup.settings].map(([id, setting]) => [id, setting.index]));
+  const pending: LmuChange[] = [];
+  for (const intent of intents) {
+    const change = planLmuChange(setup, indices, intent);
+    if ("skipReason" in change) {
+      skipped.push({ component: intent.component, reason: change.skipReason });
+      continue;
+    }
+    indices.set(change.id, change.to);
+    pending.push(change);
+  }
+
+  const { edits, applied } = collectLmuEdits(setup, indices, pending);
   for (const change of pending) {
-    if (currentIndices.get(change.id) === setup.settings.get(change.id)!.index) {
+    if (indices.get(change.id) === setup.settings.get(change.id)!.index) {
       skipped.push({ component: change.component, reason: "Net change is zero after requested changes" });
     }
   }
@@ -239,9 +252,9 @@ export function describeKnobs(gameId: GameId, setup: unknown, carModel?: string)
   if (gameId === "lmu") {
     const document = setup as SvmDocument;
     return [...document.settings.values()].flatMap((setting) => {
-      const field = getSvmFieldDescriptor(setting.id);
-      if (!field || !getSvmFieldAccess(document, setting.id).editable) return [];
-      return [{ component: `${field.label} (${setting.id})`, current: setting.index, min: null, max: null, step: LMU_CLICK_STEP }];
+      const component = lmuComponentName(setting.id);
+      if (!component || !getSvmFieldAccess(document, setting.id).editable) return [];
+      return [{ component, current: setting.index, min: null, max: null, step: LMU_CLICK_STEP }];
     });
   }
   const table = getRuleTable(gameId, carModel);

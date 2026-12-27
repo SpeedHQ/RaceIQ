@@ -23,7 +23,7 @@ function parseLmuSetup(bytes: Uint8Array): SvmDocument {
   return parsed.document;
 }
 
-export type LmuSetupParse = { document: SvmDocument; error: null } | { document: null; error: string };
+type LmuSetupParse = { document: SvmDocument; error: null } | { document: null; error: string };
 
 export function parseLmuSetupContent(content: LmuSetupContent): LmuSetupParse {
   try {

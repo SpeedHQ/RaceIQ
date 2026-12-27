@@ -13,6 +13,18 @@ import { AppInput } from "@raceiq/client-ui/AppInput";
 import { Button } from "@raceiq/client-ui/button";
 import { useExperimentRun, useExperiments } from "../../queries/experiments";
 
+type Sessions = NonNullable<ReturnType<typeof useExperiments>["data"]>;
+
+function searchSessions(sessions: Sessions, search: string): Sessions {
+  const normalizedSearch = search.trim().toLocaleLowerCase();
+  if (!normalizedSearch) return sessions;
+  return sessions.filter((session) =>
+    [session.name, session.carName, session.trackName, session.baseSetupPath?.split(/[\\/]/).pop(), session.focus === "driver" ? m.experiment_focus_driver() : m.experiment_focus_setup()]
+      .filter(Boolean)
+      .some((value) => value!.toLocaleLowerCase().includes(normalizedSearch)),
+  );
+}
+
 export function ExperimentList({ gameId, onOpen }: { gameId: ExperimentGameId; onOpen: (id: number) => void }) {
   const { data: run } = useExperimentRun();
   const navigate = useNavigate();
@@ -20,14 +32,7 @@ export function ExperimentList({ gameId, onOpen }: { gameId: ExperimentGameId; o
   const [creating, setCreating] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const normalizedSearch = search.trim().toLocaleLowerCase();
-  const filteredSessions = normalizedSearch
-    ? sessions.filter((session) =>
-        [session.name, session.carName, session.trackName, session.baseSetupPath?.split(/[\\/]/).pop(), session.focus === "driver" ? m.experiment_focus_driver() : m.experiment_focus_setup()]
-          .filter(Boolean)
-          .some((value) => value!.toLocaleLowerCase().includes(normalizedSearch)),
-      )
-    : sessions;
+  const filteredSessions = searchSessions(sessions, search);
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto p-3 @3xl/workspace:p-4">
       <div className="space-y-2">

@@ -275,4 +275,16 @@ describe("SVM codec", () => {
     const bad = parseSVM(new TextEncoder().encode('VehicleClassSetting=not-quoted\n[REARWING]\nRWSetting=1//wing'));
     expect(bad).toMatchObject({ ok: false, line: 1 });
   });
+
+  test("rejects a stray carriage return inside a value", () => {
+    expect(parseSVM(new TextEncoder().encode(`${header}\n[REARWING]\nRWSetting=5//8.5\rdeg`))).toMatchObject({ ok: false, line: 3, error: "Malformed setting line" });
+  });
+
+  test("parses a file with a very long run of characters without stalling", () => {
+    const run = 500_000;
+    const source = new TextEncoder().encode(`${header}\n//VEH=${"a".repeat(run)}\n[REARWING]\nRWSetting=5//a${" ".repeat(run)}x`);
+    const started = performance.now();
+    expect(parsed(source).settings.get("REARWING.RWSetting")?.index).toBe(5);
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
 });
