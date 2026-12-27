@@ -53,7 +53,7 @@ Rule 11 does not block a merge until an admin makes `CI result` a required check
 
 - Changing a widely used package runs many suites. The answer is a smaller or better placed dependency, not a new selection list.
 - The first local integration run after such a change takes longer than with file selection. Repeated runs come from the cache.
-- Any change to the app itself runs every browser project. Over 40 `main` commits, replacing the lists added at most 1.6% browser time.
+- Any change to the app itself runs every browser project. Over 40 `main` commits, replacing the lists added 2.5% browser time.
 - Speed depends on free runners. Time targets and measurements stay in the plan, not here.
 
 ## Relation to earlier decisions
