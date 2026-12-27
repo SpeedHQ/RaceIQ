@@ -81,6 +81,20 @@ Moving a slow setup out of the browser does not make it fast. Feeding a whole se
 
 `apps/e2e/config/journeys.ts` lists the journeys, and `bun run test:shards` rejects any other browser test.
 
+### Parsing packets in a test
+
+A test that parses packets registers the games first:
+
+```typescript
+import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
+import { initServerGameAdapters } from "../src/games/init"; // path within apps/backend/test
+
+initGameAdapters();
+initServerGameAdapters();
+```
+
+New tests with recordings use `.riqdump` files from `bun run fixtures:create`. A test that builds a fixture name at runtime must be listed in `DECLARED` in `packages/test-support/src/data/fixture-needs.ts`; otherwise the runner does not download it.
+
 ### Clicking and typing in a unit test
 
 `@raceiq/test-dom` renders a component into a simulated page:

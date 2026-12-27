@@ -63,6 +63,7 @@ interface LapManagementProps {
   confirmDelete: boolean;
   setConfirmDelete: (value: boolean) => void;
   deleting: boolean;
+  deleteError: string | undefined;
   handleBulkDelete: () => void;
   sortBy: TrackLapSortKey;
   sortAsc: boolean;
@@ -115,6 +116,7 @@ export function LapManagement(props: LapManagementProps) {
     confirmDelete,
     setConfirmDelete,
     deleting,
+    deleteError,
     handleBulkDelete,
     sortBy,
     sortAsc,
@@ -398,6 +400,7 @@ export function LapManagement(props: LapManagementProps) {
           <Button type="button" onClick={() => setConfirmDelete(false)} className="text-app-compact px-2 py-0.5 rounded bg-app-surface-alt text-app-text-secondary hover:text-app-text">
             {m.common_cancel()}
           </Button>
+          {deleteError && <p role="alert" className="text-app-compact text-status-danger">{deleteError}</p>}
         </div>
       )}
     </div>

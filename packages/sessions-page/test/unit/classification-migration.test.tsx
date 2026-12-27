@@ -1,4 +1,4 @@
-import { answerRequests, renderWithQueries, screen, waitFor, within } from "@raceiq/test-dom";
+import { act, answerRequests, renderWithQueries, screen, waitFor, within } from "@raceiq/test-dom";
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import type { ClassificationMigrationRecording, ClassificationMigrationStatus } from "@raceiq/shared/racing/laps/classification-migration";
 import { ClassificationMigrationDock, ClassificationMigrationMaintenance } from "../../ui/classification-migration/ClassificationMigration";
@@ -25,6 +25,21 @@ test("the notice waits for a dialog that goes first, reports its totals and stay
   await user.click(within(notice()!).getByRole("button", { name: "Close" }));
   expect(notice()).toBeNull();
   expect(seen).toEqual([false, true, false]);
+});
+
+test("the notice leaves the keyboard where the driver was, and Tab then reaches its Close button", async () => {
+  const { user } = renderWithQueries(withLabels(<><button type="button">Replay</button><ClassificationMigrationDock /></>));
+  const replay = screen.getByRole("button", { name: "Replay" });
+  replay.focus();
+  act(() => classificationMigrationActions.applyStatus(attention));
+  await screen.findByRole("dialog", { name: "Historical lap classification" });
+  await act(() => new Promise<void>((resolve) => { requestAnimationFrame(() => resolve()); }));
+  expect(document.activeElement).toBe(replay);
+  const close = within(notice()!).getByRole("button", { name: "Close" });
+  for (let presses = 0; presses < 4 && document.activeElement !== close; presses++) await user.tab();
+  expect(document.activeElement).toBe(close);
+  await user.keyboard("{Enter}");
+  expect(notice()).toBeNull();
 });
 
 test("a failed refresh keeps the last known recordings, and Retry repairs one", async () => {

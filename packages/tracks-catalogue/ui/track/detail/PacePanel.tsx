@@ -58,8 +58,8 @@ function PaceChart({ points, laps, grouping }: { points: PacePoint[]; laps: Trac
   return (
     <div className="flex gap-2">
       <div className="relative h-40 w-14 shrink-0 font-mono text-app-compact tabular-nums text-app-text-dim" aria-hidden="true" data-testid="pace-chart-y-axis">
-        {ticks.map((tick) => (
-          <span key={tick} className="absolute right-0 -translate-y-1/2" style={{ top: `${(y(tick) / CHART_H) * 100}%` }}>
+        {ticks.map((tick, index) => (
+          <span key={index} className="absolute right-0 -translate-y-1/2" style={{ top: `${(y(tick) / CHART_H) * 100}%` }}>
             {formatLapTime(tick)}
           </span>
         ))}
@@ -73,8 +73,8 @@ function PaceChart({ points, laps, grouping }: { points: PacePoint[]; laps: Trac
         onPointerLeave={() => setHovered(null)}
       >
         <svg viewBox={`0 0 ${CHART_W} ${CHART_H}`} preserveAspectRatio="none" className="h-40 w-full" role="img" aria-label={m.trackdetail_pace_over_time()} data-testid="pace-chart">
-          {ticks.map((tick) => (
-            <line key={tick} x1={0} x2={CHART_W} y1={y(tick)} y2={y(tick)} stroke="var(--app-border)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+          {ticks.map((tick, index) => (
+            <line key={index} x1={0} x2={CHART_W} y1={y(tick)} y2={y(tick)} stroke="var(--app-border)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
           ))}
           {hovered != null && (
             <line x1={x(hovered)} x2={x(hovered)} y1={0} y2={CHART_H} stroke="var(--app-text-secondary)" strokeWidth={1} vectorEffect="non-scaling-stroke" data-testid="pace-chart-cursor" />

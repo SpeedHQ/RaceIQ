@@ -118,12 +118,15 @@ test("Replay opens the lap in its session", async () => {
   await waitFor(() => expect(router.state.location.pathname).toBe("/fm23/sessions/2/replay/202"));
 });
 
-test("selected laps are deleted after confirming, and stay selected when the request fails", async () => {
+for (const [failure, reply, message] of [
+  ["cannot be sent", () => { throw new TypeError("Failed to fetch"); }, "Failed to fetch"],
+  ["is refused", () => Response.json({ error: "Database is locked" }, { status: 500 }), "Database is locked"],
+] as const) test(`selected laps are deleted after confirming, and stay selected with the reason when the request ${failure}`, async () => {
   const requests: [string, unknown][] = [];
   let online = false;
   spyOn(globalThis, "fetch").mockImplementation((async (input: RequestInfo | URL, init?: RequestInit) => {
     requests.push([new URL(String(input), "http://localhost").pathname, JSON.parse(String(init?.body))]);
-    if (!online) throw new TypeError("Failed to fetch");
+    if (!online) return reply();
     return Response.json({ deleted: 2 });
   }) as typeof fetch);
   const onRefresh = mock(() => {});
@@ -133,9 +136,15 @@ test("selected laps are deleted after confirming, and stay selected when the req
   expect(requests).toEqual([]);
   await user.click(page.getByRole("button", { name: "Yes" }));
   await waitFor(() => expect(requests).toHaveLength(1));
-  await waitFor(() => expect(page.getByRole<HTMLButtonElement>("button", { name: "Yes" }).disabled).toBe(false));
+  expect((await page.findByRole("alert")).textContent).toBe(message);
+  expect(page.getByRole<HTMLButtonElement>("button", { name: "Yes" }).disabled).toBe(false);
   expect(onRefresh).not.toHaveBeenCalled();
   expect(page.getByText(/^2 selected$/)).toBeDefined();
+  for (const lapId of [302, 301]) expect(page.getByTestId(`track-lap-${lapId}`)).toBeDefined();
+
+  await user.click(page.getByRole("button", { name: "Cancel" }));
+  await user.click(page.getByRole("button", { name: "Delete (2)" }));
+  expect(page.queryByRole("alert")).toBeNull();
 
   online = true;
   await user.click(page.getByRole("button", { name: "Yes" }));

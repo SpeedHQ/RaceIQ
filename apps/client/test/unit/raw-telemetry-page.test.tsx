@@ -42,7 +42,7 @@ test("AC Evo shows the decoded fields, the offset check and the bytes of each me
       sizes: { physics: 800, graphics: 1588, staticData: 820 }, physics: { gas: 0.5 }, graphics: { packetId: 9 }, static_v06: { track: "Imola" }, static_legacy_wchar: { track: "I" },
     }),
     "GET /api/ac-evo/debug/verify": () => ({ physics: [{ ...row, field: "gas" }], graphics: [{ ...row, field: "packetId" }], static: [{ ...row, field: "sector" }] }),
-    "GET /api/ac-evo/debug/hex": () => ({ physics: base64(1, 0, 2), graphics: base64(0xab, 0), staticData: base64(7), ts: 1 }),
+    "GET /api/ac-evo/debug/hex": () => ({ physics: base64(1, 0, 0x41), graphics: base64(0xab, 0), staticData: base64(7), ts: 1 }),
   });
   const user = userEvent.setup();
   render(<RawTelemetryPage gameId="ac-evo" />);
@@ -57,6 +57,7 @@ test("AC Evo shows the decoded fields, the offset check and the bytes of each me
   expect(screen.getByText("ab")).toBeDefined();
   await user.click(screen.getByRole("button", { name: "physics" }));
   expect(screen.getByText(/^physics: 3 bytes — 2 non-zero/)).toBeDefined();
+  expect(screen.getByText("0000").parentElement!.lastElementChild!.textContent).toBe("..A");
   await user.click(screen.getByRole("button", { name: "staticData" }));
   expect(screen.getByText(/^staticData: 1 bytes — 1 non-zero/)).toBeDefined();
 });
