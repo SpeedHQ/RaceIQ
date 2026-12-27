@@ -73,6 +73,8 @@
 
 ### Internal
 
+- Package dependencies now select every browser test; the hand-written input lists are gone.
+- The F1 25 replay comparison test needs 2.2 GB of memory instead of 3.9 GB, so CI runners no longer run out.
 - An architecture decision record now holds the rules for test tiers, test selection and CI jobs, and the test shard check rejects new hand-written browser test input lists.
 - Four lap replay browser tests were merged into tests that already open the same page, with the same checks.
 - The database upgrade check compares a pull request with the commit it started from, so a new migration on `main` no longer fails other pull requests.

@@ -234,27 +234,19 @@
     }
   },
   "tasks": {
-    "browser:runtime:impact": {},
-    "browser:seed:impact": {},
-    "browser:fresh:impact": {},
-    "browser:smoke:impact": {},
-    "browser:tunes:impact": {},
-    "browser:tunes-unseeded:impact": {},
-    "browser:ui-shared:impact": {},
-    "browser:area-replay:impact": {},
-    "browser:area-home:impact": {},
-    "browser:area-live:impact": {},
-    "browser:area-setups:impact": {},
-    "browser:area-experiments:impact": {},
-    "browser:area-tracks:impact": {},
-    "browser:area-cars:impact": {},
-    "browser:seeded-analyse:impact": {},
-    "browser:seeded-compare:impact": {},
-    "browser:seeded-live:impact": {},
-    "browser:seeded-experiments:impact": {},
-    "browser:seeded-home:impact": {},
-    "browser:seeded-routes:impact": {},
-    "browser:webgpu:impact": {},
+    "browser:harness": {},
+    "browser:app": {},
+    "browser:fresh": {},
+    "browser:tunes": {},
+    "browser:tunes-unseeded": {},
+    "browser:seeded-analyse": {},
+    "browser:seeded-compare": {},
+    "browser:seeded-live": {},
+    "browser:seeded-experiments": {},
+    "browser:seeded-home": {},
+    "browser:seeded-routes": {},
+    "browser:smoke": {},
+    "app:files": {},
     "visual:responsive:impact": {},
     "visual:storybook:impact": {},
     "verify:build:impact": {},
@@ -473,7 +465,7 @@
     },
     "test:e2e": {
       "dependsOn": [
-        "e2e:impact",
+        "transit",
         "@raceiq/tooling-build#build:e2e"
       ],
       "env": [
@@ -482,17 +474,6 @@
         "E2E_SERVER_MODE",
         "PW_*",
         "CI"
-      ],
-      "cache": false,
-      "outputs": []
-    },
-    "e2e:impact": {
-      "dependsOn": [
-        "transit"
-      ],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/tooling/test/check-feature-boundaries.ts"
       ],
       "cache": false,
       "outputs": []
