@@ -1,3 +1,5 @@
+import { sceneApis } from "../../ui/replay-scenery-source";
+import { LOCAL_SCENE_PATH } from "@raceiq/shared/platform/http/local-scene-path";
 import { expect, test } from "bun:test";
 import { createWarmSceneryRequest } from "../../ui/replay-scenery-assets";
 import { preloadReplayScenery, takeReplaySceneryPreload } from "../../ui/useReplaySceneryPreload";
@@ -246,3 +248,9 @@ test.each([{ status: 404, failure: "not-found" }, { status: 503, failure: "unava
     release();
   },
 );
+
+test("every installed scene and the game folder setting count as local-only routes", () => {
+  for (const api of Object.values(sceneApis)) expect(`${api}/venue?trackId=1`).toMatch(LOCAL_SCENE_PATH);
+  expect("/api/replay/game-installs/lmu").toMatch(LOCAL_SCENE_PATH);
+  expect("/api/laps/48").not.toMatch(LOCAL_SCENE_PATH);
+});

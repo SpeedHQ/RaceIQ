@@ -53,9 +53,13 @@ Zooming out shows the full circuit without the distant city backdrop. Terrain an
 
 The driving surface and supported apex kerbs load together and stay visible while nearby scenery streams. RaceIQ prioritizes their installed textures over trackside detail. Unsupported materials use a flat color; unsupported debris and skid overlays are omitted rather than covering the asphalt. The replay does not reproduce the game's full lighting or layered shaders. Unsupported layouts and missing or unreadable circuit files leave the standard replay available. The scenery switch shares its saved preference with AC EVO.
 
+### Installed Le Mans Ultimate track scene
+
+The LMU scene is the collision mesh from the installed layout, tinted by surface: LMU protects its detailed meshes, textures and cars, and RaceIQ does not open those files. Barriers are cut to a normal height because the game's collision walls rise far above them. Set `LMU_DIR` for a nonstandard installation. Bundled LMU track maps carry road heights from the same mesh; after replacing the maps, run `bun run --cwd packages/lap-replay scene:lmu-heights`. `scene:lmu-audit` decodes every installed layout.
+
 ### Shared track scene engine
 
-AC EVO and F1 25 scenes run on one engine, so another game joins by supplying only what is specific to its installed files.
+AC EVO, F1 25, Forza Motorsport and LMU scenes run on one engine, so another game joins by supplying only what is specific to its installed files.
 
 | Part | Location | Owns |
 |---|---|---|

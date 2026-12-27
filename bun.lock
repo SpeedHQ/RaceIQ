@@ -824,6 +824,7 @@
         "@raceiq/game-fm-2023-metadata": "workspace:*",
         "@raceiq/game-iracing": "workspace:*",
         "@raceiq/game-lmu": "workspace:*",
+        "@raceiq/game-lmu-metadata": "workspace:*",
         "@raceiq/game-sdk": "workspace:*",
         "@raceiq/lap-replay-contracts": "workspace:*",
         "@raceiq/runtime-config": "workspace:*",

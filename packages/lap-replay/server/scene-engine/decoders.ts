@@ -16,6 +16,7 @@ import {
   type FmMetaInput,
   type FmMetaResult,
 } from "../fm-scene/venue";
+import { lmuVenueDecoder } from "../lmu-scene/venue";
 import type { SceneDecoder } from "./scene-decoder";
 
 interface FmSceneDecoders {
@@ -39,6 +40,7 @@ export const sceneDecoders = {
     "fm-base-tile": fmBaseTileDecoder,
     "fm-texture": fmTextureDecoder,
   } satisfies FmSceneDecoders),
+  "lmu-venue": lmuVenueDecoder,
 };
 
 export type SceneDecoders = typeof sceneDecoders;
