@@ -416,6 +416,21 @@ describe("affected verification selector", () => {
       expect(withBase("--base", "1".repeat(40)).desktop).toBe(true);
     });
 
+    scenario("workflow edits select desktop verification only when they change a desktop job", () => {
+      const target = resolve(fixture, ".github/workflows/build-test.yml");
+      const original = readFileSync(target, "utf8");
+      const editWorkflow = (pattern: RegExp, replacement: string) => {
+        const edited = original.replace(pattern, replacement);
+        expect(edited).not.toBe(original);
+        return selectChanges(() => writeFileSync(target, edited), () => writeFileSync(target, original));
+      };
+      const unrelated = editWorkflow(/name: Lint server/, "name: Lint the server");
+      expect(unrelated.mode).toBe("full");
+      expect(unrelated.desktop).toBe(false);
+      expect(editWorkflow(/name: Build macOS desktop app/, "name: Build the macOS app").desktop).toBe(true);
+      expect(editWorkflow(/name: Build Windows desktop app/, "name: Build the Windows app").desktop).toBe(true);
+    });
+
     scenario("lockfile edits a manifest does not explain select the full inventory", () => {
       expect(editLockfile(addCaptureFormatsZod, false).reason).toBe("verification contract changed: bun.lock");
       const resolved = editLockfile((lock, version) => addCaptureFormatsZod(lock, version).replace(

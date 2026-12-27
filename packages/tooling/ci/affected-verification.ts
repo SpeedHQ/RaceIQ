@@ -278,10 +278,16 @@ function desktopPackagingChanged(paths: string[], base: string, head: string) {
     const glob = new Bun.Glob(input.slice("$TURBO_ROOT$/".length));
     return paths.some(path => glob.match(path));
   })) return true;
-  if (!paths.includes("bun.lock")) return false;
-  const [before, after] = [base, head].map((ref) =>
-    command(["git", "show", `${ref}:bun.lock`]).split("\n").filter((line) => line.includes('"@tauri-apps/')).join("\n"));
-  return before !== after;
+  const changed = (path: string, desktopPart: (source: string) => string) => {
+    if (!paths.includes(path)) return false;
+    const [before, after] = [base, head].map((ref) => desktopPart(command(["git", "show", `${ref}:${path}`])));
+    return before !== after;
+  };
+  return changed("bun.lock", (source) => source.split("\n").filter((line) => line.includes('"@tauri-apps/')).join("\n")) ||
+    changed(".github/workflows/build-test.yml", (source) => {
+      const { jobs: workflowJobs } = Bun.YAML.parse(source) as { jobs: Record<string, unknown> };
+      return JSON.stringify([workflowJobs["macos-desktop"], workflowJobs["windows-desktop"]]);
+    });
 }
 
 // Without a usable base there is nothing to compare, so a full run keeps the desktop jobs.
