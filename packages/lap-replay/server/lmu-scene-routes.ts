@@ -4,7 +4,7 @@ import { gameInstallRevision } from "./game-install-settings";
 import { lmuSceneResources } from "./lmu-scene-resources";
 import { lmuDirectoryOverride, lmuGameRoots, lmuInstallIdentity, lmuLocationsDirectory } from "./lmu-scene/install";
 import { findLmuLayout, lmuLayoutIndex, type LmuLayoutIndex } from "./lmu-scene/layouts";
-import { sceneError, sceneHeaders } from "./scene-engine/packet";
+import { sceneError } from "./scene-engine/packet";
 import { decodeSceneOnPool } from "./scene-engine/scene-job-tokens";
 import { createSceneVenues, type SceneInstall } from "./scene-engine/venues";
 
@@ -37,12 +37,6 @@ const venues = createSceneVenues<LmuInstall>({
 });
 
 export const lmuSceneRoutes = new Hono()
-  .get(`${prefix}/car.glb`, c => {
-    const ids = c.req.queries("carId");
-    if (ids?.length !== 1 || !ids[0]?.trim()) return sceneError(400, "Expected one Le Mans Ultimate car ID");
-    // The game's car bodies are protected, so the viewer always uses its bundled model.
-    return new Response(null, { status: 204, headers: sceneHeaders });
-  })
   .get(`${prefix}/venue`, c => {
     const ids = c.req.queries("trackId");
     const id = ids?.[0]?.trim();

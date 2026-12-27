@@ -23,7 +23,6 @@ Responses use `sceneHeaders`; errors are `{ error: string }`.
 |---|---|---|---|
 | GET | `/api/replay/lmu-scene/venue?trackId=<id>` | `Venue` manifest plus `resourceBase` | `400` missing, repeated or malformed ID; `404` layout not installed; `503` no install or install changed; `422` decode failure |
 | GET | `/api/replay/lmu-scene/resources/:token/:kind/:id` | `cell`, `mesh`, `material` packets | `400` bad token, kind or ID; `404` retired token or unknown ID; `503` install changed; `422` decode failure |
-| GET | `/api/replay/lmu-scene/car.glb?carId=<id>` | `204`: use the bundled car | `400` missing or repeated `carId` |
 | GET/PUT | `/api/replay/game-installs/lmu` | existing contract | existing |
 
 `trackId` is `LapMeta.trackId` as the LMU normalizer writes it. It resolves through the LMU track catalogue to an installed location folder and layout; it is never used as a file path.

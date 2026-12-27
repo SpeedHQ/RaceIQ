@@ -24,7 +24,7 @@ All paths are under `packages/lap-replay/server/`.
 3. `lmu-scene/surfaces.ts`: map material names to surface class, tint and kerb flag.
 4. `lmu-scene/install.ts` and `layouts.ts`: find the install from the manual folder or Steam, then resolve catalogue track ID to newest archive.
 5. `lmu-scene/venue.ts`: convert frame, split into cells, emit packets through `scene-engine/packet.ts`.
-6. `lmu-scene-routes.ts`: `createSceneVenues` with `maxScenes: 2`, `decodeSceneOnPool`, and the `car.glb` response. Mount it in `scene-worker.ts`.
+6. `lmu-scene-routes.ts`: `createSceneVenues` with `maxScenes: 2`, and `decodeSceneOnPool`. There is no car route: the game's car bodies are protected. Mount it in `scene-worker.ts`.
 7. `../dev/lmu-scene-audit.ts`: decode all installed layouts, report unknown surfaces, load time and the share of road facing up.
 8. `../dev/lmu-track-heights.ts`: write road heights from the collision mesh into the bundled LMU track maps (C9, E8); `packages/game-lmu-metadata/src/track-boundaries.ts` reads them.
 

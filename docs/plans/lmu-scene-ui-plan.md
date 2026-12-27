@@ -8,7 +8,7 @@ No new page or control: LMU joins the scene toggle, style choice, status copy an
 
 1. `packages/scene-3d/src/rendering/venue-source.ts`: add `lmu` to `sceneApis`.
 2. `packages/lap-replay/ui/SpectateScene.tsx`: add "Le Mans Ultimate" to `sceneGameLabels`.
-3. `packages/lap-replay/ui/SpectateSceneRuntime.ts`: confirm a `204` car response selects the bundled LMU class model; change it only if it does not.
+3. `packages/lap-replay/ui/SpectateSceneRuntime.ts`: LMU cars use the bundled class model and never ask for an installed one.
 4. `packages/lap-replay/ui/SpectateSceneRuntime.ts`: lower LMU cars and tire trails onto a road drawn at its own height, as for AC EVO (C2, C9).
 5. `packages/lap-replay/test/e2e/compare/lmu-scene.spec.ts`: scenarios S1 to S4, extending the `fm-scene.spec.ts` helpers.
 6. `user-docs/guides/spectate-view.md` and `UNRELEASED.md`: LMU scene, simplified scenery and the folder setting.

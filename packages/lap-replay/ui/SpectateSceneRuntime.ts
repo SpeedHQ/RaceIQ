@@ -1219,7 +1219,7 @@ export class SpectateSceneRuntime {
     // Fixed reference elevations only; never drape map geometry from selected-lap GPS.
     const referenceHeights = this.pair.gameId === "iracing" ? displayBoundaries?.vertexHeightsM : null;
     const aligned = (points: readonly (Point & { y?: number })[], alignment: TrackAlignment, heights?: readonly number[] | null): TrackPoint3[] =>
-      liftTrackLine(points.map((point, index) => ({ ...applyAlignment(point, alignment), y: heights?.[index] ?? point.y })), elevationAt, fallback);
+      liftTrackLine(points.map((point, index) => ({ ...applyAlignment(point, alignment), y: heights?.[index] ?? (useRecordedElevation ? point.y : undefined) })), elevationAt, fallback);
     const edgeColor = new THREE.Color(color("--app-text"));
     const drawEdge = (points: readonly TrackPoint3[], runs: RibbonRun[], dashed = true) => {
       const run: RibbonRun[number][] = [];
@@ -1280,7 +1280,7 @@ export class SpectateSceneRuntime {
     const standardLeft = calibrated(displayBoundaries?.leftEdge, referenceHeights);
     const standardRight = calibrated(displayBoundaries?.rightEdge, referenceHeights);
     const firstEdge = displayBoundaries?.leftEdge[0];
-    this.nativeEdgeHeights = firstEdge !== undefined && "y" in firstEdge && Number.isFinite(firstEdge.y);
+    this.nativeEdgeHeights = useRecordedElevation && firstEdge !== undefined && "y" in firstEdge && Number.isFinite(firstEdge.y);
     const standardExtra = (displayBoundaries?.additionalSections ?? []).flatMap(section => [calibrated(section.leftEdge), calibrated(section.rightEdge)]);
     const standardRace = calibrated(displayBoundaries?.raceLine);
     const calibratedRuns: RibbonRun[] = [];
@@ -1642,7 +1642,7 @@ export class SpectateSceneRuntime {
     let installedBody = false;
     const mode = this.carModelMode === "hidden" ? "solid" : this.carModelMode;
     let body: CarBodyInstance | undefined;
-    if ((this.pair.gameId === "ac-evo" || this.pair.gameId === "fm-2023" || this.pair.gameId === "lmu") && lap.carId) {
+    if ((this.pair.gameId === "ac-evo" || this.pair.gameId === "fm-2023") && lap.carId) {
       const installed = await loadInstalledCarBody(
         model, `${sceneApis[this.pair.gameId]}/car.glb?carId=${encodeURIComponent(lap.carId)}`, mode,
       );

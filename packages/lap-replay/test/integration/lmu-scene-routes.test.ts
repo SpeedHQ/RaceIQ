@@ -94,14 +94,12 @@ test("damaged, protected and missing layouts fail without a scene", async () => 
   expect(await statuses("monza_2023/monzawec", "fujiwec_2023/fujiwec", "sebringwec_2022/sebringwec", "../../secret")).toEqual([404, 404, 404, 404]);
 });
 
-test("malformed requests are rejected and cars use the bundled model", async () => {
+test("malformed requests are rejected", async () => {
   writeLmuLayout(root, track, surfaces);
   const status = async (path: string) => (await lmuSceneRoutes.request(`/api/replay/lmu-scene/${path}`)).status;
   expect(await status("venue")).toBe(400);
   expect(await status("venue?trackId=a&trackId=b")).toBe(400);
   expect(await status(`venue?trackId=${"a".repeat(201)}`)).toBe(400);
-  expect(await status("car.glb")).toBe(400);
-  expect(await status("car.glb?carId=porsche")).toBe(204);
 });
 
 test("without an installation the venue is unavailable", async () => {
