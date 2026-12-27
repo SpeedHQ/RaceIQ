@@ -2,14 +2,12 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import {
-  featureProjects, independentProjects, knownProjects, nativeGpuSpecs, seededAreaProjects, seededProjects, selectableProjects, webgpuProject,
+  featureProjects, independentProjects, knownProjects, seededAreaProjects, selectableProjects, serverSetFor,
 } from "./e2e-project-inventory";
-import { planRunners, type FeatureSelection, type SpecTimings } from "./e2e-runner-plan";
 
 const root = resolve(import.meta.dir, "../../..");
 const independent = independentProjects.map(({ project, serverSet }) => [project, serverSet] as const);
 const known: readonly string[] = knownProjects;
-const specTimingsPath = "packages/tooling/ci/e2e-spec-timings.json";
 const utilities = {
   shards: "ci:check-shards",
   locales: "ci:check-locales",
@@ -28,7 +26,6 @@ const jobs = {
 // The package graph selects every project: feature specs through their package, app specs through `client` and `@raceiq/backend`.
 const projectTasks = new Map<string, string>([
   ["race-strategy", "@raceiq/race-strategy#test:e2e"],
-  [webgpuProject, "@raceiq/lap-replay#test:e2e"],
   ...featureProjects.map((name) => [name, `@raceiq/${name}#test:e2e`] as const),
   ...[
     ...independent.filter(([project]) => project !== "race-strategy").map(([project, server]) => [project, `browser:${server}`] as const),
@@ -69,32 +66,12 @@ console.log(JSON.stringify(createProjects(runtime).map((project) => project.name
     throw new Error("Playwright project inventory does not match selector");
   }
 }
-// Only features whose specs live in their own package can be split: Playwright file filters do not reach setup or teardown projects.
-const splittable: readonly string[] = [...featureProjects, "race-strategy"];
-function featureSpecs(feature: string): string[] | undefined {
-  const cwd = join(root, "packages", feature, "test/e2e");
-  if (!splittable.includes(feature) || !existsSync(cwd)) return undefined;
-  const pattern = feature === "game-lmu" ? "browser/**/*.spec.ts" : "**/*.{spec,test}.{ts,tsx}";
-  return [...new Bun.Glob(pattern).scanSync({ cwd })].map((file) => file.replaceAll("\\", "/")).filter((file) => !nativeGpuSpecs.includes(file));
-}
-function browserRunners(includes: (project: string) => boolean) {
-  const features: FeatureSelection[] = [...independent, ...seededProjects.map((project) => [project, "seeded"] as const)]
-    .filter(([project]) => includes(project))
-    .map(([feature, serverSet]) => ({ feature, serverSet, specs: featureSpecs(feature) }));
-  const timings = JSON.parse(readFileSync(join(root, specTimingsPath), "utf8")) as SpecTimings;
-  const { runners, warnings } = planRunners(features, timings);
-  for (const warning of warnings) console.error(`::warning::${warning}`);
-  return runners.map((runner) => ({ ...runner, seed: runner.units.some(({ serverSet }) => serverSet === "seeded" || serverSet === "tunes") }));
-}
-// Browser runners run for every scope. Previews, the replay benchmark and the seeded upgrade check run only for pull
+// Browser journeys run for every scope. Previews, the replay benchmark and the seeded upgrade check run only for pull
 // request and full scopes.
-// The macOS WebGPU row runs only for full scope: pull requests test on Linux, and macOS desktop covers Tauri changes.
 function scopedJobs(selected: Set<string>, scope: Scope) {
   const pr = scope !== "non-pr";
-  const includes = (project: string) => selected.has(projectTasks.get(project)!);
   return {
-    browserMatrix: browserRunners(includes),
-    nativeWebgpu: scope === "all" && includes(webgpuProject),
+    browserProjects: selectableProjects.filter((project) => selected.has(projectTasks.get(project)!)),
     responsive: pr && selected.has(jobs.responsive),
     storybook: pr && selected.has(jobs.storybook),
     benchmark: pr && selected.has(benchmarkTask),
@@ -104,10 +81,11 @@ function scopedJobs(selected: Set<string>, scope: Scope) {
   };
 }
 function plan(mode: "full" | "affected", reason: string, selected: Set<string>, scope: Scope, head: string, base = "", desktop = selected.has(jobs.desktop)) {
-  const { browserMatrix, nativeWebgpu, responsive, storybook, benchmark, checks } = scopedJobs(selected, scope);
-  const seedDatabase = nativeWebgpu || browserMatrix.some((runner) => runner.seed);
-  // CI builds dist once in the build job; smoke and browser runners download it, so any selected one needs that job.
-  const build = selected.has(jobs.build) || selected.has(jobs.smoke) || browserMatrix.length > 0 || nativeWebgpu;
+  const { browserProjects, responsive, storybook, benchmark, checks } = scopedJobs(selected, scope);
+  const serverSet = serverSetFor(browserProjects);
+  const seedDatabase = browserProjects.length > 0 && serverSet !== "isolated";
+  // CI builds dist once in the build job; the smoke and browser jobs download it, so any selected one needs that job.
+  const build = selected.has(jobs.build) || selected.has(jobs.smoke) || browserProjects.length > 0;
   const expected = {
     build,
     "macos-desktop": desktop,
@@ -121,12 +99,12 @@ function plan(mode: "full" | "affected", reason: string, selected: Set<string>, 
     fallow: scope === "pr",
     // Whatever changes the app or its tests also has to keep the app starting.
     smoke: build,
-    "playwright-e2e": browserMatrix.length > 0 || nativeWebgpu,
+    "playwright-e2e": browserProjects.length > 0,
     "visual-regression": responsive || storybook,
   };
-  const browser = { matrix: browserMatrix, seedDatabase, nativeWebgpu };
+  const browser = { projects: browserProjects.map((project) => `--project=${project}`).join(" "), serverSet, seedDatabase };
   return {
-    mode, reason, head, base, build, desktop, browserMatrix, seedDatabase, nativeWebgpu, benchmark,
+    mode, reason, head, base, build, desktop, browserProjects, seedDatabase, benchmark,
     responsive, storybook, checks, expected, browser,
     artifacts: {
       seed: seedDatabase ? "playwright-seeded-database" : "",

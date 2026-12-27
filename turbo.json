@@ -237,8 +237,6 @@
     "browser:harness": {},
     "browser:app": {},
     "browser:tunes": {},
-    "browser:seeded-analyse": {},
-    "browser:seeded-compare": {},
     "browser:seeded-live": {},
     "browser:seeded-experiments": {},
     "browser:seeded-home": {},

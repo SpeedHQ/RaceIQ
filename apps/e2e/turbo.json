@@ -49,7 +49,7 @@
         "playwright.config.ts",
         "tsconfig.json",
         "$TURBO_ROOT$/packages/tooling/playwright-ci.ts",
-        "$TURBO_ROOT$/packages/tooling/ci/e2e-runner-plan.ts",
+        "$TURBO_ROOT$/packages/tooling/ci/e2e-project-inventory.ts",
         "$TURBO_ROOT$/packages/tooling/run-browser-verification.ts",
         "$TURBO_ROOT$/packages/tooling/build-browser.ts",
         "$TURBO_ROOT$/packages/tooling/test/seeded-database.ts",
@@ -79,22 +79,6 @@
       ],
       "inputs": [
         "tests/tunes/**"
-      ]
-    },
-    "browser:seeded-analyse": {
-      "dependsOn": [
-        "browser:app"
-      ],
-      "inputs": [
-        "tests/seeded/analyse/**"
-      ]
-    },
-    "browser:seeded-compare": {
-      "dependsOn": [
-        "browser:app"
-      ],
-      "inputs": [
-        "tests/seeded/compare/**"
       ]
     },
     "browser:seeded-live": {

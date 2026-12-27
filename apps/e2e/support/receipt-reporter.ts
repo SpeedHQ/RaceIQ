@@ -1,6 +1,5 @@
 import { writeFileSync } from "node:fs";
 import type { FullResult, Reporter, Suite } from "@playwright/test/reporter";
-import { owningProject } from "@raceiq/tooling/ci/e2e-project-inventory";
 
 type ProjectResult = { tests: number; passed: number };
 
@@ -23,7 +22,7 @@ export default class ReceiptReporter implements Reporter {
     for (const test of this.suite.allTests()) {
       const project = test.parent.project()?.name;
       if (!project) continue;
-      const entry = (projects[owningProject(project)] ??= { tests: 0, passed: 0 });
+      const entry = (projects[project] ??= { tests: 0, passed: 0 });
       entry.tests++;
       const outcome = test.outcome();
       if (outcome === "expected" || (outcome === "skipped" && test.results.length > 0)) entry.passed++;

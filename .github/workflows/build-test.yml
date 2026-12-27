@@ -469,7 +469,7 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
-          git fetch --no-tags --depth=1 origin "$BASE_REF:refs/remotes/origin/$BASE_REF"
+          git fetch --no-tags --depth=1 origin "+$BASE_REF:refs/remotes/origin/$BASE_REF"
           bun packages/tooling-release/src/release/check-changelog.ts
 
   fallow:
@@ -520,10 +520,10 @@ jobs:
       dist-artifact-prefix: raceiq-dist
       dist-platforms: ${{ needs.build.outputs.linux }}
 
-  # Waits for smoke, so smoke never queues behind these long jobs and a broken app stops them early.
-  # A failed seed does not stop this job: rows that need no seed still run, and CI result names the seed.
-  # Each E2E row downloads the dist built for its own runner OS and architecture. The build job covers one
-  # platform, and smoke shares its own build when it ran on another. A row on any other platform builds locally.
+  # Waits for smoke, so smoke never queues behind this long job and a broken app stops them early.
+  # A failed seed stops its journeys, unless every selected one needs no seed, and CI result names the seed.
+  # The browser job downloads the dist built for its own runner OS and architecture. The build job covers one
+  # platform, and smoke shares its own build when it ran on another. On any other platform the browser job builds locally.
   playwright-e2e:
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.test.result == 'success' && needs.test-fast.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.smoke.result == 'success' || needs.smoke.result == 'skipped') && fromJSON(needs.plan.outputs.verification).expected['playwright-e2e'] }}
     needs: [plan, build, test, test-fast, seed-database, smoke]
@@ -567,17 +567,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
-      - name: Download feature receipts
-        uses: actions/download-artifact@v8
-        with:
-          pattern: e2e-receipts-*
-          path: ${{ runner.temp }}/e2e-receipts
-          merge-multiple: true
       - name: Evaluate job results
         id: evaluate
         env:
           NEEDS: ${{ toJSON(needs) }}
-          RECEIPTS: ${{ runner.temp }}/e2e-receipts
           PLANNING_SKIPPED: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft || startsWith(github.head_ref, 'release/v')) }}
         run: bun packages/tooling/ci/ci-result.ts
 

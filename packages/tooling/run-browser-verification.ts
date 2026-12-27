@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { independentProjects, selectableProjects, seededKindProjects, seededProjects, smokeProject, webgpuProject } from "./ci/e2e-project-inventory";
+import { selectableProjects, seededKindProjects, serverSetFor, smokeProject } from "./ci/e2e-project-inventory";
 import { type ProjectHash, partitionByReceipts, receiptDirectory, recordReceipts } from "./test/e2e-receipts";
 import { pullSpecFixtures, seededDatabase } from "./test/seeded-database";
 
@@ -53,12 +53,6 @@ function runScreenshots(): number {
   return run(["bunx", "playwright", "test", "--config=apps/e2e/responsive-screenshots.config.ts", ...args], {
     E2E_SERVER_MODE: "compiled", PW_SERVER_SET: "seeded", PW_SCREENSHOT_ONLY: "1", PW_SEED_SCREENSHOTS: "1", ...seed?.env,
   });
-}
-
-function serverSetFor(names: readonly string[]): string {
-  if (names.every((name) => (seededProjects as readonly string[]).includes(name) || name === webgpuProject)) return "seeded";
-  const independent = independentProjects.find(({ project }) => project === names[0]);
-  return independent && names.every((name) => name === independent.project) ? independent.serverSet : "all";
 }
 
 function serverSet(affectedRun: { run: ProjectHash[] } | undefined): string {

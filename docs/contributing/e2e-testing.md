@@ -48,7 +48,7 @@ A browser journey uses the one game that suits it: one happy path per main user 
 
 ### Functional coverage
 
-`apps/e2e/config/journeys.ts` lists the browser journeys: one happy path for each main user journey. Everything else is covered by [unit and integration tests](testing.md#browser-tests-are-smoke-tests) in the package that owns the code. `apps/e2e/tests/seeded/routes/health.spec.ts` opens the pages of one game against real seeded state; that is not interaction coverage.
+`apps/e2e/config/journeys.ts` lists the browser journeys: one happy path for each main user journey. Everything else is covered by [unit and integration tests](tests.md#browser-tests-are-smoke-tests) in the package that owns the code. `apps/e2e/tests/seeded/routes/health.spec.ts` opens the pages of one game against real seeded state; that is not interaction coverage.
 
 ## Same-lap dynamic field contract (235 source checks)
 
@@ -113,14 +113,10 @@ $env:E2E_SERVER_MODE='dev'; bun run test:e2e
 
 Build & Test selects verification jobs once, before runner allocation. It uses
 the PR base and head to select browser projects from Turbo task inputs. The
-compiled jobs run Playwright directly, without caching results. Tunes and
-race strategy run independently. Selected seeded projects keep the
-existing seven shard indices and share one seed artifact. The WebGPU job keeps
-its existing runner eligibility. All seeded jobs share the database that `seed-database` prepares. `record-demo`
-remains outside the default gate.
-
-A long project runs in several parts, such as `lap-replay 1/2`. The planner balances its spec files by the
-times in `packages/tooling/ci/e2e-spec-timings.json`. A spec without a recorded time still runs in exactly one part.
+compiled browser job runs Playwright directly, without caching results. It runs every
+selected project in one process with two workers, each with its own seeded server,
+and restores the database that `seed-database` prepares. `record-demo` remains
+outside the default gate.
 
 | CI invocation | `PW_SERVER_SET` | Playwright project(s) | Test boundary |
 | --- | --- | --- | --- |
@@ -141,7 +137,7 @@ bun packages/tooling/ci/affected-verification.ts --mode affected --base <base-re
 ```
 
 The selector writes one JSON object to stdout and diagnostics to stderr. The
-plan includes the comparison refs, job and shard selections, required
+plan includes the comparison refs, job and project selections, required
 artifacts, and expected job results. It maps Turbo task IDs to jobs, not paths
 to jobs. Deleted inputs use the merge-base inventory. A move includes both
 the previous and current consumers, or falls back to full when either
@@ -160,18 +156,17 @@ allocation, artifact publication, or hardware rendering.
 New `.spec.ts` files matching an existing `testMatch` pattern are included
 automatically. Adding a Playwright project or changing its boundary also requires
 updating the selector inventory and its impact tasks. The reusable job runs
-`bunx playwright test --list` first and fails if its project selection discovers
-zero tests.
+`bunx playwright test --list` first and fails if a selected project has no tests.
 
 The reusable `.github/workflows/playwright.yml` accepts project flags, server
-mode, server set, runner, optional per-platform prebuilt `dist` artifact (`dist-artifact-prefix` plus `dist-platforms`; rows on an uncovered OS/arch build locally), and result artifact name.
+mode, server set, runner, optional per-platform prebuilt `dist` artifact (`dist-artifact-prefix` plus `dist-platforms`; a job on an uncovered OS/arch builds locally), and result artifact name.
 Both PR and release lanes upload `apps/e2e/test-results/` and
 `apps/e2e/screenshots/` with `if: always()`.
 
 Diagnose only seeded behavior with:
 
 ```sh
-cd playwright && E2E_SERVER_MODE=dev PW_SERVER_SET=seeded bunx playwright test --project=seeded-analyse -g "Forza Motorsport 2023"
+cd playwright && E2E_SERVER_MODE=dev PW_SERVER_SET=seeded bunx playwright test --project=seeded-routes
 ```
 
 Compiled-server lane uses `dist/raceiq.exe` on Windows (`dist/raceiq` elsewhere).
@@ -199,13 +194,13 @@ Package dependencies decide, for CI and for `bun run test:e2e --affected`. No ta
 
 The app projects are the ones whose specs live in `apps/e2e`: tunes and the `seeded-*` areas. In `apps/e2e/turbo.json`, `browser:harness` holds the test setup and the app's own files, `browser:app` adds everything the app imports, and each `browser:<project>` task adds its own spec folder. When a feature's specs open a page of a feature that it does not import, add that package's `transit` task to `dependsOn` of its `test:e2e` task. `bun run test:shards` fails for a browser task that lists files of other workspaces.
 
-CI plans browser runners from the times per spec file in `packages/tooling/ci/e2e-spec-timings.json`; a weekly workflow proposes new times. Each feature (or part of a long one) runs as its own Playwright process with its own server and database, and `CI result` reports each by name. A file without a recorded time counts as the median of its feature and still runs. Pushes to `main` run every feature; a failing run opens or updates one issue with the failed features and the commits since the last pass.
+CI runs all selected projects in one browser job; its log and annotations name each failed journey. Pushes to `main` run every project; a failing run opens or updates one issue with the failed jobs and the commits since the last pass.
 
 For local runs, `bun run test:e2e --affected` compares the working tree (tracked edits and untracked files) with the merge base of the default branch, runs the selected projects, and stores a pass receipt per project keyed by its Turbo task hash under `.turbo/e2e-receipts/`. A later `--affected` run skips projects whose hash already has a receipt; `--force` ignores receipts and plain `bun run test:e2e` runs everything. Receipts are never used in CI.
 
 ### Feature-owned catalogue E2Es
 
-Tracks and cars specs live in `packages/{tracks,cars}-catalogue/test/e2e/`, with one corresponding Playwright project each. Central configuration retains their seeded setup dependency and single-worker stateful flows. Race-strategy specs and native-recording helpers live in `packages/race-strategy/test/e2e/`; each scenario owns complete compiled-app processes, disposable data, and dynamic ports. Full browser runs include all three projects.
+Tracks and cars specs live in `packages/{tracks,cars}-catalogue/test/e2e/`, with one corresponding Playwright project each. Central configuration retains their seeded setup dependency. Race-strategy specs and native-recording helpers live in `packages/race-strategy/test/e2e/`; each scenario owns complete compiled-app processes, disposable data, and dynamic ports. Full browser runs include all three projects.
 
 Run the complete feature-owned compiled-app suites from the repository root:
 The `game-lmu` project owns the journey that compares with a Le Mans Ultimate opponent. Its `test:e2e` task depends on the packages whose pages it opens.
@@ -225,7 +220,7 @@ bun scripts/test/run-turbo.ts e2e:impact test:e2e --affected --filter='@raceiq/*
 
 Turbo uses package defaults and inherited root inputs, not manually maintained feature file lists. A feature-only UI/server/spec edit selects its owner; genuine shared dependencies select their consumers. The wrapper preserves full coverage for unavailable SCM history, failed changed-file classification, and paths outside declared workspace ownership, including untracked inputs and deletions. Invalid explicit SCM references fail; valid shallow history without a merge base falls back conservatively. Build prerequisites do not by themselves select unrelated feature E2Es. See the [feature package pattern](../architecture/feature-packages.md), catalogue verification, and [race-strategy contract](../plans/race-strategy-contract.md).
 
-These commands do not replace the broad existing CI matrix. Local selection evidence does not establish that GitHub provisioned fewer jobs.
+Local selection evidence does not establish that GitHub provisioned fewer jobs.
 
 
 CI reality: non-draft pull requests and release/manual workflows each invoke

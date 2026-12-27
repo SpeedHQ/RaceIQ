@@ -15,7 +15,8 @@ import { acEvoRecordingSupport } from "../support/recordings";
  *   - Static may be empty in solo/time-attack sessions — session=-1 (AC_UNKNOWN)
  */
 import { describe, test, expect, beforeAll } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { CapturedLap } from "@raceiq/game-sdk/telemetry/pipeline-ports"
 import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
@@ -25,6 +26,9 @@ import { createAcEvoParserCache } from "../../src/parser";
 import { LapDetectorAcEvo } from "../../src/lap-detector";
 import { assertValidLapHasSectors } from "@raceiq/test-support/laps/assertions";
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";
+import { resolveLapAnalysisContext } from "@raceiq/backend-core/lap-analysis/insights";
+import { runInsightScan } from "@raceiq/analysis-core/racing/analysis/laps/insights/scan";
+import { iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
 
 type CapturedLapWithPackets = CapturedLap & { packets: TelemetryPacket[] };
 
@@ -250,6 +254,26 @@ describe("AC Evo v0.6 recording", () => {
 		expect(last.isValid).toBe(false);
 		expect(last.invalidReason).toBe("incomplete");
 	});
+
+	test("the insights of a track-limits lap name the corners where the car left the track", async () => {
+		const state = acEvoServerAdapter.createParserState!();
+		const capture = gunzipSync(readFileSync("packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz"));
+		const recorded: TelemetryPacket[] = [];
+		for (const record of iterateSessionCaptureRecords(capture)) {
+			const packet = record.kind === "frame" ? acEvoServerAdapter.tryParse(record.frame, state) : null;
+			if (packet) recorded.push(packet);
+		}
+		const db = new CapturingDbAdapter();
+		const detector = new LapDetectorAcEvo({ db });
+		for (const packet of recorded) await detector.feed(packet);
+		await detector.flushIncompleteLap();
+		const lap = db.laps.find(({ invalidReason }) => invalidReason === "track limits")!;
+		const lapPackets = recorded.filter(({ LapNumber }) => LapNumber === lap.lapNumber);
+		const insights = runInsightScan(lapPackets, "ac-evo", resolveLapAnalysisContext("ac-evo", lapPackets[0].trackId, lapPackets));
+		expect(insights.find(({ label }) => label === "Wheels Off Track")?.detail).toBe(
+			"The car left the track 3 times: Paddock Hill Bend (4.9s), Westfield Bend (1.3s), Stirling's Bend (2.5s). Most games invalidate the lap for this.",
+		);
+	}, 60_000);
 
 	test("stored lap time matches game's last_laptime_ms at lap transition", () => {
 		if (!recording) return;

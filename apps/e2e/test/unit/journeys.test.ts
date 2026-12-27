@@ -2,21 +2,19 @@ import { expect, test } from "bun:test";
 import { countBrowserTests } from "@raceiq/tooling/test/count-browser-tests";
 import { journeyErrors } from "../../config/journeys";
 
-const check = (specs: Record<string, number>) => journeyErrors(new Map(Object.entries(specs)), { "a.spec.ts": "Watch a lap" }, { "old.spec.ts": 3 });
+const check = (specs: Record<string, number>) => journeyErrors(new Map(Object.entries(specs)), { "a.spec.ts": "Watch a lap" });
 
-test("accepts one test per journey and unchanged older specs", () => {
-  expect(check({ "a.spec.ts": 1, "old.spec.ts": 3 })).toEqual([]);
+test("accepts one test per journey", () => {
+  expect(check({ "a.spec.ts": 1 })).toEqual([]);
 });
 
 test("rejects a browser test outside the listed journeys", () => {
-  expect(check({ "a.spec.ts": 1, "old.spec.ts": 3, "new.spec.ts": 1 })).toEqual([expect.stringContaining("new.spec.ts: not a listed journey")]);
-  expect(check({ "a.spec.ts": 2, "old.spec.ts": 3 })).toEqual([expect.stringContaining("a.spec.ts: holds 2 tests")]);
-  expect(check({ "a.spec.ts": 1, "old.spec.ts": 4 })).toEqual([expect.stringContaining("old.spec.ts: holds 4 tests, more than")]);
+  expect(check({ "a.spec.ts": 1, "new.spec.ts": 1 })).toEqual([expect.stringContaining("new.spec.ts: not a listed journey")]);
+  expect(check({ "a.spec.ts": 2 })).toEqual([expect.stringContaining("a.spec.ts: holds 2 tests")]);
 });
 
-test("keeps the list of older specs shrinking", () => {
-  expect(check({ "a.spec.ts": 1, "old.spec.ts": 2 })).toEqual([expect.stringContaining("lower its number")]);
-  expect(check({ "a.spec.ts": 1 })).toEqual([expect.stringContaining("old.spec.ts: listed")]);
+test("rejects a listed journey without a spec", () => {
+  expect(check({})).toEqual([expect.stringContaining("a.spec.ts: listed")]);
 });
 
 test("counts a test whatever its title or body expression is", () => {

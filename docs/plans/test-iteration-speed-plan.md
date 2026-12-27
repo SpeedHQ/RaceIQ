@@ -220,7 +220,7 @@ Today's suites mix purpose with cost. `tooling` is a subject area, not a tier, a
 
 ### Tier criteria
 
-The tier table, the three integration lanes and one good and one bad example per tier are in [Choosing a test tier](../contributing/testing.md).
+The tier table, the three integration lanes and one good and one bad example per tier are in [Choosing a test tier](../contributing/tests.md).
 
 ### Smoke set
 
@@ -258,7 +258,7 @@ Clear misfits:
 
 ### Tasks
 
-1. Write the criteria into `docs/contributing/testing.md` and link it from `AGENTS.md`.
+1. Write the criteria into `docs/contributing/tests.md` and link it from `AGENTS.md`.
 2. Produce a ledger with one row per file: current suite, target tier and lane, reason, median time, and the W4 verdict.
 3. Make the folder decide the tier: `test/unit`, `test/integration`, `test/recording` and `test/e2e` in each workspace, and `tests/smoke` in `apps/e2e`. Each folder has one script with a plain file pattern as its Turborepo input. Then delete the 70 suite manifests and the generated inputs in `turbo-inputs.ts`. Remove the `tooling` suite; its files become unit or integration tests owned by tooling packages.
 4. Enforce unit rules. Extend the existing `RACEIQ_UNIT_TESTS` guard to reject database, process and server use, and report files over budget.
