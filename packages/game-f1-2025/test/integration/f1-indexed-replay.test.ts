@@ -17,10 +17,9 @@ import { getRecordingFixture } from "@raceiq/test-support/recordings/fixtures";
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
 
 import { F1StateAccumulator } from "../../src/f1-state";
-function readLegacyPackets(buf: Buffer): TelemetryPacket[] {
+function* readLegacyPackets(buf: Buffer): Generator<TelemetryPacket> {
   const game = getServerGame("f1-2025");
   const state = f1ServerAdapter.createParserState?.() ?? null;
-  const packets: TelemetryPacket[] = [];
   let offset = 0;
   while (offset + 4 <= buf.length) {
     const length = buf.readUInt32LE(offset);
@@ -33,12 +32,10 @@ function readLegacyPackets(buf: Buffer): TelemetryPacket[] {
     if (length === 0 || offset + length > buf.length) break;
     const packet = f1ServerAdapter.tryParse(buf.subarray(offset, offset + length), state);
     offset += length;
-    if (packet) packets.push(packet);
-  }
-  for (const packet of packets) {
+    if (!packet) continue;
     normalizeTelemetryPacket(packet, game.suspensionTravelRangeMm);
+    yield packet;
   }
-  return packets;
 }
 async function makeSparseFixture(bytes: Buffer): Promise<{ path: string; cleanup(): void }> {
   const directory = mkdtempSync(join(tmpdir(), "raceiq-f1-sparse-test-"));
@@ -74,8 +71,6 @@ describe("F1 indexed replay parity", () => {
       const recording = getRecordingFixture(fixtureName);
       if (!recording) throw new Error(`Required recording fixture missing: ${fixtureName}`);
       const bytes = Buffer.from(gunzipSync(readFileSync(recording)));
-      const legacyPackets = readLegacyPackets(bytes);
-      expect(legacyPackets.length).toBeGreaterThan(0);
       const sparse = await makeSparseFixture(bytes);
       const originalNow = Date.now;
       Date.now = () => 1_000_000_000;
@@ -102,7 +97,16 @@ describe("F1 indexed replay parity", () => {
         }
         expect(recordCount).toBeGreaterThan(0);
         const replayed = await parseRawLapFrames(source, firstOffset, recordCount);
-        expect(replayed).toEqual(legacyPackets);
+        // Holding both full sets of packets takes about 4 GB, more than a CI runner has left.
+        let comparedCount = 0;
+        for (const packet of readLegacyPackets(bytes)) {
+          expect(replayed[comparedCount++]).toEqual(packet);
+          if (comparedCount % 20_000 === 0) Bun.gc(true);
+        }
+        expect(comparedCount).toBeGreaterThan(0);
+        expect(replayed).toHaveLength(comparedCount);
+        replayed.length = 0;
+        Bun.gc(true);
         expect(replayRecords.length).toBeGreaterThan(24);
         const split = 12;
         const continuous = new F1StateAccumulator();

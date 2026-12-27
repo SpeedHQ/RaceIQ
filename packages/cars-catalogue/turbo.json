@@ -17,15 +17,14 @@
     "test:e2e": {
       "dependsOn": [
         "transit",
-        "raceiq-e2e#browser:seed:impact",
-        "raceiq-e2e#browser:area-cars:impact", "@raceiq/client-ui#transit", "@raceiq/client-platform#transit", "@raceiq/scene-3d#transit", "@raceiq/frontend-pure#transit", "@raceiq/tracks-catalogue#transit"
+        "raceiq-e2e#browser:harness",
+        "@raceiq/tracks-catalogue#transit"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "!**/*.md",
         "!test/unit/**",
-        "!test/integration/**",
-        "$TURBO_ROOT$/apps/client/src/components/{CarWireframe.tsx,logbook/**}"
+        "!test/integration/**"
       ]
     }
   }

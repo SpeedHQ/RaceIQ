@@ -20,7 +20,7 @@ Pull request CI took a median of 44.5 minutes and `main` was often red. The caus
 
 5. Turbo's package graph and task inputs decide. A package that needs another package declares it in `package.json`.
 6. No code or list picks single test files, for CI or for local runs. Turbo's cache keeps repeated runs short.
-7. The `*:impact` tasks that list inputs by hand remain only for specs that still live in `apps/e2e` and for `game-lmu`. That list may only get shorter.
+7. No browser test task lists files of other workspaces. Feature specs depend on their package, and app specs depend on the whole app. The remaining `*:impact` tasks decide only whether the build, desktop and screenshot jobs run.
 8. When the comparison is impossible, everything runs.
 
 ### How CI is laid out
@@ -43,7 +43,7 @@ Pull request CI took a median of 44.5 minutes and `main` was often red. The caus
 |---|---|
 |1|`bun run test:shards`, before every commit and in CI, fails for a test or spec that no suite runs|
 |1, 2|The unit guard fails a unit test that opens a database, socket, process or file|
-|7|`bun run test:shards` fails for a new `*:impact` task, and for a removed one that is still in the list|
+|7|`bun run test:shards` fails for a new `*:impact` task, and for a browser test task that lists files of other workspaces|
 |8, 11|The tests of the CI plan and of `CI result`|
 |2, 3, 4, 5, 6, 9, 10, 12 to 16|Review. No check covers these|
 
@@ -53,7 +53,7 @@ Rule 11 does not block a merge until an admin makes `CI result` a required check
 
 - Changing a widely used package runs many suites. The answer is a smaller or better placed dependency, not a new selection list.
 - The first local integration run after such a change takes longer than with file selection. Repeated runs come from the cache.
-- Browser specs that stay in `apps/e2e` keep their input lists until they move into a feature workspace.
+- Any change to the app itself runs every browser project. Over 40 `main` commits, replacing the lists added 2.5% browser time.
 - Speed depends on free runners. Time targets and measurements stay in the plan, not here.
 
 ## Relation to earlier decisions
