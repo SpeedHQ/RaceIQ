@@ -33,6 +33,7 @@
 
 ### Fixes
 
+- Race Engineer now warns about low fuel when the fuel-per-lap estimate only becomes available after you start driving.
 - Assetto Corsa EVO: BMW M4 GT3 Evo setups can be imported again and show the car's adjustment ranges.
 - Importing a setup shows only files the game can load and fills in the car from the setup.
 - Race Engineer: a question you type while the previous one is still being sent is no longer erased.

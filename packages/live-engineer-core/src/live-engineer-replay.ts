@@ -108,7 +108,6 @@ export function runLiveEngineerSessionReplay(input: LiveEngineerSessionReplayInp
   const startingLitres = input.scenario === "sufficient-fuel-control" ? 12 : 5.5;
   const simulatedPitEntryM = 11_000;
   const consumption = `Synthetic fuel: 2 L per 4 km, starting at ${startingLitres} L. Simulated pit entry at ${simulatedPitEntryM} m of recorded driving distance; not a measured track landmark.`;
-  if (simulatedFuel && !semanticIds.includes("fuel.fuel-per-lap")) semanticIds.push("fuel.fuel-per-lap");
   const executionMode = "diagnostic-all-games" as const;
   const projector = new LiveTelemetryProjector({ engineerSemanticIds: semanticIds, allowUnsupportedGame: true, engineerEnabled: true });
   const detector = new RaceEventDetector({ allowUnsupportedGame: true });
