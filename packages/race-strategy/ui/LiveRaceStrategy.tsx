@@ -4,11 +4,13 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { getGame } from "@raceiq/shared/games/registry";
 import { useActiveRacePlans } from "./race-plans";
 import { RacePlanPicker } from "./RacePlanPicker";
-import { useRaceStrategyHost } from "./host";
+import { compoundLabel } from "@raceiq/client-platform/format/compound-label";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
 import type { RacePlan } from "@raceiq/shared/racing/strategy/race-plan";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { isRacePlanApplicable, projectRacePlan, racePlanProgress, type StintForecast, type TireForecast } from "./race-plan-projection";
-import { compoundLabel } from "./strategy-format";
 
 type PlanStint = RacePlan["stints"][number];
 
@@ -43,7 +45,6 @@ function PlanStatus({ plan, applicable, finished, currentStint, currentLap, m }:
 function LivePlanBody({ loading, failed, onRetry, plan, applicable, finished, currentStint, currentLap, m }: {
   loading: boolean; failed: boolean; onRetry(): void; plan: RacePlan | null; applicable: boolean; finished: boolean; currentStint: PlanStint | null; currentLap: number | null; m: RaceStrategyMessages;
 }) {
-  const { Button } = useRaceStrategyHost();
   if (loading) return <p role="status" className="text-sm text-app-text-muted">{m.common_loading()}</p>;
   if (failed) return <p role="alert" className="text-sm text-status-danger">{m.race_plan_live_error()} <Button variant="app-ghost" size="app-sm" onClick={onRetry}>{m.strategy_retry()}</Button></p>;
   if (!plan) return <p className="text-sm text-app-text-muted">{m.race_plan_none_loaded()}</p>;
@@ -51,7 +52,6 @@ function LivePlanBody({ loading, failed, onRetry, plan, applicable, finished, cu
 }
 
 export function LiveRaceStrategy({ gameId, carId, trackId, pi, currentLap, onManage }: { gameId: GameId; carId: string | null; trackId: string | null; pi: number | null; currentLap: number | null; onManage?: () => void }) {
-  const { m, Button } = useRaceStrategyHost();
   const query = useActiveRacePlans();
   const plan = carId == null || trackId == null ? null : query.data?.plans.find((item) => item.gameId === gameId && item.carId === carId && item.trackId === trackId) ?? null;
   const applicable = isRacePlanApplicable(plan, { gameId, carId, trackId, pi });
@@ -118,7 +118,6 @@ function StintForecastView({ plan, index, stint, nextStint, forecast, currentLap
 }
 
 export function LoadedRacePlanSummary({ plan }: { plan: RacePlan }) {
-  const { m } = useRaceStrategyHost();
   const first = plan.stints[0];
   return <section data-testid="live-plan-loaded" aria-label={m.race_plan_live_title()} className="min-w-0 space-y-1 rounded-xl border border-app-border bg-app-surface p-3 text-xs text-app-text-secondary">
     <p className="text-app-compact font-semibold text-app-text-muted">{m.race_plan_live_title()}</p>
@@ -128,7 +127,6 @@ export function LoadedRacePlanSummary({ plan }: { plan: RacePlan }) {
 }
 
 export function CompactRaceStrategy({ plan, currentLap }: { plan: RacePlan; currentLap: number | null }) {
-  const { m, useSettings } = useRaceStrategyHost();
   const { displaySettings } = useSettings();
   const { index, currentStint, nextStint, finished } = racePlanProgress(plan, currentLap);
   const forecast = currentStint ? projectRacePlan(

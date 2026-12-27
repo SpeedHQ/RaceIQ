@@ -17,7 +17,7 @@ import { getDashboard } from "@raceiq/backend-core/db/dashboard-queries";
 import { client, db } from "@raceiq/db";
 import { dashboardRoutes } from "../../../src/routes/dashboard-routes";
 import { sourceDashboardReference } from "../../benchmarks/dashboard-read-model-reference";
-import { baseSession, request, sprintShootoutVariants } from "../../support/dashboard-reducer";
+import { baseSession, request, sprintShootoutVariants } from "@raceiq/shared/test-support/dashboard-reducer";
 
 const ownedSessionIds: number[] = [];
 

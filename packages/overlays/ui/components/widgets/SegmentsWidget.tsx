@@ -4,7 +4,7 @@ import { formatSegmentDelta, formatSegmentTime } from "../../lib/overlay-widgets
 import type { WidgetStatus } from "../../lib/overlay-widgets/timing-common";
 import { useWidgetFeed } from "../../lib/overlay-widgets/timing-feed";
 import { TIMING_PANEL, TimingWidgetFrame } from "./TimingWidgetFrame";
-import { m } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
 
 const TONE_TEXT: Record<SegmentTone, string> = { faster: "text-status-success", slower: "text-status-danger", even: "text-app-text", none: "text-app-text-muted" };
 const MIN_CARD_WIDTH_PX = 96;

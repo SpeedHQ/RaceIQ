@@ -1,4 +1,5 @@
-import { useSettingsHost } from "../host";
+import { fetchAiProviders } from "../rpc";
+import { m } from "@raceiq/client-platform/messages";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 type SubscriptionFeature = "analysis" | "chat" | "autoTune" | "driverProfile";
@@ -29,18 +30,13 @@ export type AiModelData = {
 
 
 export function useAiModelData(selectedProviders: ProviderId[], keyStatus: Record<string, boolean>): AiModelData {
-  const { client, m } = useSettingsHost();
   const qc = useQueryClient();
   const selectedProvidersForFetch = selectedProviders.filter((provider) =>
     provider === "openai-compatible" || provider === "openai" || provider === "chatgpt-subscription" || Boolean(keyStatus[provider]));
   const selectedProvidersCsv = selectedProvidersForFetch.join(",");
   const { data: aiProviders } = useQuery({
     queryKey: ["ai-providers"],
-    queryFn: async () => {
-      const response = await client.api["ai-providers"].$get();
-      if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
-      return response.json();
-    },
+    queryFn: fetchAiProviders,
   });
   const {
     data: aiModels,

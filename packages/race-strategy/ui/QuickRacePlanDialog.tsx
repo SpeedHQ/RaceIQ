@@ -2,14 +2,20 @@ import { useId, useState } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { RacePlanBaseline, RacePlanInput, RacePlanWeather } from "@raceiq/shared/racing/strategy/race-plan";
 import type { RankedPlan } from "@raceiq/shared/racing/strategy/race-time-strategy";
-import { useRaceStrategyHost } from "./host";
+import { compoundLabel } from "@raceiq/client-platform/format/compound-label";
+import { m } from "@raceiq/client-platform/messages";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { AppInput } from "@raceiq/client-ui/AppInput";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@raceiq/client-ui/dialog";
+import { NativeSelect } from "@raceiq/client-ui/native-select";
 import { useLiveSessionId } from "./live-session";
 import { useCatalogLabels } from "./catalog-labels";
 import { plannerMessages } from "./planner-messages";
 import { RacePlanOptions } from "./RacePlanOptions";
 import { GenerationReadinessPanel } from "./GenerationReadinessPanel";
 import { usePaceEvidence, useSaveRacePlan, useSetActiveRacePlan } from "./race-plans";
-import { compoundLabel, useStrategyFormat } from "./strategy-format";
+import { useStrategyFormat } from "./strategy-format";
 import { declaredCompoundOptions } from "@raceiq/race-strategy-core/contracts/race-rules";
 import { QUICK_PLAN_DEFAULTS } from "@raceiq/shared/racing/strategy/auto-race-plan";
 import {
@@ -25,8 +31,7 @@ type Step = { kind: "form" } | { kind: "options"; generated: Generated } | { kin
 type Combo = { gameId: GameId; carId: string; trackId: string };
 
 function useLiveTotalLaps({ gameId, carId, trackId }: Combo): number | null {
-  const { useTelemetryState } = useRaceStrategyHost();
-  const total = useTelemetryState((state) => {
+  const total = useTelemetryStore((state) => {
     const view = state.telemetryView;
     return view && view.simulator === gameId && view.identity.carId === carId && view.identity.trackId === trackId ? view.timing.totalLaps : null;
   });
@@ -40,7 +45,6 @@ function declareCompound(compounds: Compounds, compound: string): Compounds {
 }
 
 function MeasuredRates({ source, gameId }: { source: RacePlanBaseline; gameId: GameId }) {
-  const { m } = useRaceStrategyHost();
   const { strategyRateText } = useStrategyFormat();
   const fuel = gameId === "lmu" && source.virtualEnergy ? source.virtualEnergy : source.fuel;
   return <dl data-testid="quick-race-plan-rates" aria-label={m.race_plan_quick_measured()} className="grid min-w-0 gap-x-4 gap-y-1 rounded-lg border border-app-border px-3 py-2 text-app-detail sm:grid-cols-[auto_minmax(0,1fr)]">
@@ -52,7 +56,6 @@ function MeasuredRates({ source, gameId }: { source: RacePlanBaseline; gameId: G
 }
 
 function QuickPlanForm({ combo, sessionId, onGenerated }: { combo: Combo; sessionId: number | null; onGenerated(generated: Generated): void }) {
-  const { m, Button, Input, Select } = useRaceStrategyHost();
   const pm = plannerMessages(m);
   const { gameId, carId, trackId } = combo;
   const { carLabel, trackLabel } = useCatalogLabels(gameId);
@@ -113,9 +116,9 @@ function QuickPlanForm({ combo, sessionId, onGenerated }: { combo: Combo; sessio
           className={`rounded px-3 text-app-detail ${form.mode === mode ? "bg-app-accent text-app-on-filled" : "text-app-text-muted hover:text-app-text"}`}>{mode === "laps" ? m.label_laps() : m.race_plan_time()}</button>)}
       </div>
       <RaceLengthField mode={form.mode} laps={laps} minutes={form.minutes} onLaps={form.setLaps} onMinutes={form.setMinutes} error={shown.length} />
-      <label className="min-w-0 text-app-detail">{m.race_plan_weather()}<Select aria-label={m.race_plan_weather()} className={fieldClass} value={weather} onChange={(event) => setWeather(event.target.value as RacePlanWeather)}>
+      <label className="min-w-0 text-app-detail">{m.race_plan_weather()}<NativeSelect aria-label={m.race_plan_weather()} className={fieldClass} value={weather} onChange={(event) => setWeather(event.target.value as RacePlanWeather)}>
         <option value="any">{m.race_plan_weather_any()}</option><option value="dry">{m.race_plan_weather_dry()}</option><option value="wet">{m.race_plan_weather_wet()}</option>
-      </Select></label>
+      </NativeSelect></label>
     </div>
     {loading && <p role="status" className="text-app-detail text-app-text-muted">{m.common_loading()}</p>}
     {evidence.isError && <div role="alert" className="flex flex-wrap items-center gap-2 text-app-detail text-status-danger">{m.strategy_stints_error()}<Button type="button" size="sm" variant="app-outline" onClick={() => void evidence.refetch()}>{m.race_plan_quick_refresh()}</Button></div>}
@@ -124,12 +127,12 @@ function QuickPlanForm({ combo, sessionId, onGenerated }: { combo: Combo; sessio
     {source && compoundOptions.length > 0 && <div className="min-w-0 text-app-detail">
       <label htmlFor={compoundId} className="font-medium text-app-text">{m.race_plan_quick_compound()}</label>
       <p id={`${compoundId}-hint`} className="text-app-compact text-app-text-muted">{m.race_plan_quick_compound_hint()}</p>
-      <Select id={compoundId} data-testid="quick-race-plan-compound" className={`${fieldClass} sm:max-w-[50%]`} value={compound}
+      <NativeSelect id={compoundId} data-testid="quick-race-plan-compound" className={`${fieldClass} sm:max-w-[50%]`} value={compound}
         aria-describedby={`${compoundId}-hint${compoundTouched && compoundMissing ? ` ${compoundId}-error` : ""}`} aria-invalid={compoundTouched && compoundMissing ? true : undefined}
         onChange={(event) => setCompound(event.target.value)}>
         <option value="">{m.race_plan_quick_compound_choose()}</option>
         {compoundOptions.map((value) => <option key={value} value={value}>{compoundLabel(value, m)}</option>)}
-      </Select>
+      </NativeSelect>
       {compoundTouched && compoundMissing && <p id={`${compoundId}-error`} role="alert" className="mt-1 text-status-danger">{m.race_plan_quick_compound_required()}</p>}
     </div>}
     {source && <details key={String(advancedOpen)} open={advancedOpen} className="rounded-lg border border-app-border">
@@ -137,7 +140,7 @@ function QuickPlanForm({ combo, sessionId, onGenerated }: { combo: Combo; sessio
       <div aria-labelledby={advancedId} className="grid min-w-0 gap-3 border-t border-app-border p-3 sm:grid-cols-2">
         <ResourceFields fractional={fractional} energy={energy} values={resources.values} errors={shown} onChange={resources.change} />
         {fractional && <p className="text-app-compact text-app-text-muted sm:col-span-2">{m.race_plan_quick_capacity_hint()}</p>}
-        <label className="min-w-0 text-app-detail">{pm.race_plan_min_pit_stops()}<Input className={fieldClass} type="number" min={0} step={1} value={minPitStopsText} aria-invalid={pitLimitError ? true : undefined} onChange={(event) => setMinPitStopsText(event.target.value)} /></label>
+        <label className="min-w-0 text-app-detail">{pm.race_plan_min_pit_stops()}<AppInput className={fieldClass} type="number" min={0} step={1} value={minPitStopsText} aria-invalid={pitLimitError ? true : undefined} onChange={(event) => setMinPitStopsText(event.target.value)} /></label>
       </div>
     </details>}
     {pitLimitError && <p role="alert" className="text-app-detail text-status-danger">{pitLimitError}</p>}
@@ -153,7 +156,6 @@ function QuickPlanForm({ combo, sessionId, onGenerated }: { combo: Combo; sessio
 function QuickPlanOptions({ combo, generated, onSelect, onBack, onEdit, onSaved }: {
   combo: Combo; generated: Generated; onSelect(index: number): void; onBack(): void; onEdit(): void; onSaved(): void;
 }) {
-  const { m, Button } = useRaceStrategyHost();
   const save = useSaveRacePlan();
   const activate = useSetActiveRacePlan();
   const pace = usePaceEvidence(combo.gameId, combo.carId, combo.trackId, generated.baseline.pi);
@@ -188,7 +190,6 @@ function QuickPlanOptions({ combo, generated, onSelect, onBack, onEdit, onSaved 
 export function QuickRacePlanDialog({ gameId, sessionId, carId, trackId, triggerLabel, triggerVariant = "app-primary" }: {
   gameId: GameId; sessionId?: number; carId: string | null; trackId: string | null; triggerLabel?: string; triggerVariant?: "app-primary" | "app-outline";
 }) {
-  const { m, Button, Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle, DialogDescription } = useRaceStrategyHost();
   const liveSessionId = useLiveSessionId(sessionId ?? null);
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>({ kind: "form" });

@@ -11,6 +11,8 @@ mod shutdown;
 #[cfg(any(target_os = "macos", windows, test))]
 #[cfg_attr(windows, allow(dead_code))]
 mod startup;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod talk_key;
 #[cfg(target_os = "macos")]
 mod titlebar;
 mod updater;
@@ -244,6 +246,7 @@ fn main() {
     builder
         .manage(backend::Backend::default())
         .manage(overlay::Overlay::default())
+        .manage(talk_key::TalkKey::default())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(updater::UpdateState::default())
         .manage(navigation::Home::default())

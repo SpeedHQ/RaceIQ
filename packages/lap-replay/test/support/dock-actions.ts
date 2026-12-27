@@ -5,9 +5,9 @@ export function actionsMenu(page: Page) {
   return page.locator("[data-dock-actions], [data-lap-actions]").first();
 }
 
-export type DockActionName = "Edit dock" | "New page" | "Duplicate page" | "Delete page" | "Rename page" | "Move page left" | "Move page right" | "Restore built-in pages";
+type DockActionName = "Edit dock" | "New page" | "Duplicate page" | "Delete page" | "Rename page" | "Move page left" | "Move page right" | "Restore built-in pages";
 
-export async function dockAction(page: Page, name: DockActionName) {
+async function dockAction(page: Page, name: DockActionName) {
   await actionsMenu(page).click();
   await page.getByRole("menuitem", { name: new RegExp(`^${name}`) }).click();
 }

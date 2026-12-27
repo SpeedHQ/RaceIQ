@@ -1,12 +1,11 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { RacePlanGenerationMissing, RacePlanGenerationReadiness } from "@raceiq/shared/racing/strategy/race-plan";
-import { useRaceStrategyHost } from "./host";
+import { m } from "@raceiq/client-platform/messages";
 import { useStrategyFormat } from "./strategy-format";
 
 type Check = { key: RacePlanGenerationMissing; label: string; count: number | null; required: boolean };
 
 export function GenerationReadinessPanel({ gameId, readiness, ready }: { gameId: GameId; readiness: RacePlanGenerationReadiness; ready: boolean }) {
-  const { m } = useRaceStrategyHost();
   const { strategyReasonText } = useStrategyFormat();
   const missing = new Set(readiness.missing);
   const checks: Check[] = [

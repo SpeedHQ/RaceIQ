@@ -1,4 +1,4 @@
-import { createHash, type Hash } from "node:crypto";
+import { createHash } from "node:crypto";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { getTrackLengthMeters } from "@raceiq/backend-core/tracks/info";
@@ -6,7 +6,6 @@ import { dashboardTrackIdentity } from "@raceiq/shared/racing/sessions/dashboard
 import { TrackConditionsAccumulator } from "../ai/track-conditions";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { ObservedDashboardCaptureFacts } from "./dashboard-processor";
-import { encodeLmuPacket } from "@raceiq/shared/telemetry/lmu-context";
 
 const USES_SESSION_CLOCK: Partial<Record<GameId, true>> = { "fm-2023": true, "f1-2025": true, iracing: true, lmu: true };
 
@@ -14,7 +13,6 @@ type TimeDomain = "utc" | "simulator";
 
 /** Scalar-only observation; retains no packet, frame, or lap arrays. */
 export class DashboardCaptureObservation {
-  private readonly hash: Hash = createHash("sha256");
   private readonly weather = new TrackConditionsAccumulator();
   private packetCount = 0;
   private timingKnown = true;
@@ -34,10 +32,8 @@ export class DashboardCaptureObservation {
     this.trackId = trackId;
   }
 
-  observe(packet: TelemetryPacket, source: Buffer | { rawOffset: number } | undefined, frameTimeMs?: number): void {
+  observe(packet: TelemetryPacket, frameTimeMs?: number): void {
     this.packetCount++;
-    if (Buffer.isBuffer(source)) this.hash.update(source);
-    else this.hash.update(JSON.stringify(encodeLmuPacket(packet)));
 
     const adapter = getServerGame(this.gameId);
     const time = frameTimeMs ?? packet.extendedRaceIQ?.frameTimeMs;
@@ -80,7 +76,7 @@ export class DashboardCaptureObservation {
     const starts = this.layout?.starts ?? null;
     const weatherRevision = conditions ? createHash("sha256").update(JSON.stringify(conditions)).digest("hex") : null;
     return {
-      captureRevision: `${this.hash.copy().digest("hex")}:packet-pass:${this.packetCount}`,
+      captureRevision: `packet-pass:${this.packetCount}:${this.timingKnown && this.hasTiming ? this.elapsedSeconds : "untimed"}`,
       duration: {
         status: this.timingKnown && this.hasTiming ? "available" : "unavailable",
         elapsedSeconds: this.timingKnown && this.hasTiming ? this.elapsedSeconds : null,

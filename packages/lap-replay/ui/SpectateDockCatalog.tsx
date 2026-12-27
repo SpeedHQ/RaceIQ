@@ -1,12 +1,13 @@
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { GripVertical, Search } from "lucide-react";
-import { Button, useMessages } from "./host";
+import { Button } from "@raceiq/client-ui/button";
+import { m } from "@raceiq/client-platform/messages";
 import { DOCK_CATEGORIES, dockCategoryHints, dockCategoryLabels, type DockCategory } from "./dock-widgets/catalog";
 
 const PREVIEW_WIDTH = 384;
 const PREVIEW_HEIGHT = 280;
 
-export interface DockCatalogEntry { id: string; label: string; category: DockCategory; preview: ReactNode }
+interface DockCatalogEntry { id: string; label: string; category: DockCategory; preview: ReactNode }
 type Filter = DockCategory | "all";
 
 function useOnScreenScale<T extends HTMLElement>() {
@@ -30,7 +31,6 @@ function DockCatalogCard({ entry, onAdd, onCardPointerDown }: {
   onAdd: (id: string, button: HTMLElement) => void;
   onCardPointerDown: (id: string, event: PointerEvent<HTMLElement>) => void;
 }) {
-  const m = useMessages();
   const [previewRef, visible, scale] = useOnScreenScale<HTMLDivElement>();
   return (
     <div data-dock-card={entry.id} data-dock-card-category={entry.category}
@@ -63,7 +63,6 @@ export function SpectateDockCatalog({ entries, onAdd, onCancel, onDone, onCardPo
   onDone: () => void;
   onCardPointerDown: (id: string, event: PointerEvent<HTMLElement>) => void;
 }) {
-  const m = useMessages();
   const headingId = useId();
   const rootRef = useRef<HTMLElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);

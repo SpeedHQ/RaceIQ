@@ -2,7 +2,7 @@ import { expect, mock, spyOn, vi } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { nativeDatabaseTest } from "../../support/native-database-test";
+import { nativeDatabaseTest } from "@raceiq/db/test-support/native-database-test";
 import { IRacingCaptureManager } from "../../../src/runtime/iracing-capture";
 import { IRacingTelemetrySource } from "@raceiq/game-iracing/source";
 import * as shell from "@raceiq/runtime-config/platform/shell";

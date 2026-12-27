@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { SetupContentSection, SetupContentRow } from "@raceiq/shared/racing/setups/content";
-import { useSetupsHost } from "../host";
+import { AppInput } from "@raceiq/client-ui/AppInput";
+import { ToggleGroup03 } from "@raceiq/client-ui/toggle-group-03";
 
 const TAB_ORDER = ["Tyres", "Suspension", "Dampers", "Electronics", "Aero", "Fuel & strategy"];
 const CORNER_ORDER = ["Front left", "Front right", "Rear left", "Rear right"];
@@ -40,7 +41,6 @@ function SetupRow({ section, row, settings, originalKnobs, editing, onChange }: 
   editing: boolean;
   onChange?: (knob: string, value: number | undefined) => void;
 }) {
-  const { AppInput } = useSetupsHost();
   const knob = row.knob;
   const original = knob ? originalKnobs?.[knob] : undefined;
   const current = knob ? settings?.[knob] : undefined;
@@ -103,7 +103,6 @@ export function SetupSections({ sections, settings, originalKnobs, onChange }: {
   originalKnobs?: Record<string, number>;
   onChange?: (knob: string, value: number | undefined) => void;
 }) {
-  const { ToggleGroup03 } = useSetupsHost();
   const [activeTab, setActiveTab] = useState<string | null>(null);
   const editing = settings !== undefined && onChange !== undefined;
   const allCorners = [...sections]

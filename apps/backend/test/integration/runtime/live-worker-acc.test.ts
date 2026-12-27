@@ -43,7 +43,7 @@ afterEach(() => harness.stopHosts());
 afterAll(() => harness.close());
 
 function replaySource(plan: AccReplayPlan): LiveWorkerHost {
-  const host = harness.createHost("./live-worker-acc-entry.ts", plan);
+  const host = harness.createHost(new URL("../../support/runtime/live-worker-acc-entry.ts", import.meta.url), plan);
   host.setGames(["acc"]);
   return host;
 }

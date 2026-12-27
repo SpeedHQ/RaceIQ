@@ -17,7 +17,7 @@ import { preflightRecordingDirectoryMove, startRecordingDirectoryMove, getRecord
 import { settledRecordingDirectoryMove } from "../../support/recording-directory-move";
 import { beginLiveCapture, getLiveLapCaptureSnapshot } from "@raceiq/backend-core/db/live-capture-queries";
 import { initServerGameAdapters } from "../../../src/games/init";
-import { runSessionCaptureSplitQueueOnce } from "../../../src/session-capture/split-manager";
+import { runSessionCaptureSplitQueueOnce } from "@raceiq/backend-core/session-capture/split-manager";
 initServerGameAdapters();
 
 async function waitForMove(): Promise<void> {

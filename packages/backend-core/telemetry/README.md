@@ -19,7 +19,7 @@ Live processing order is intentional: persist the source frame when a recorder i
 
 Recording never schedules or waits for completed-lap tuning analysis. The experiment AI Engineer requests that work on demand through its own worker. Reference-lap and wear-curve tracker updates remain ordered on ingress.
 
-Debug snapshots require a `dev-state` subscription and are sampled at most 4 Hz. Closing or pausing a debug viewer releases demand. Live projection and history remain full-rate; runtime serializes only the latest owned frame at publication or connection time.
+Debug snapshots require a `dev-state` subscription and are sampled at most 4 Hz. Closing or pausing a debug viewer releases demand. LMU scoring context likewise needs an `lmu-context` subscription; without one it is neither encoded nor relayed. Live projection and history remain full-rate; runtime serializes only the latest owned frame at publication or connection time.
 
 Replay keeps persisted packet order and timestamps, advances native source frames in capture order, and emits canonical values detached from mutable decoder state. Replay must not expose local capture paths or reinterpret parser, catalog, resolver, or derivation versions.
 

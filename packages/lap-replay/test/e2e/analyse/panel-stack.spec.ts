@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers";
-import { resetPanelLayouts, savedPanelLayout } from "../../support/panel-layouts";
+import { resetPanelLayouts, savedPanelLayout } from "@raceiq/e2e-support/support/panel-layouts";
 import { actionsMenu } from "../../support/dock-actions";
 
 test.beforeEach(({ request }) => resetPanelLayouts(request));

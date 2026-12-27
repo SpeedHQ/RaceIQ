@@ -6,7 +6,7 @@ import { uiStore } from "@raceiq/client-platform/stores/ui";
 import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@raceiq/client-ui/card";
-import { PasswordField, accessErrorMessage } from "./AccessSetupForm";
+import { PasswordField, accessErrorMessage } from "@raceiq/settings/ui";
 
 export function LoginScreen() {
   const { refresh } = useDashboardAuth();

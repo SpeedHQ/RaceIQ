@@ -4,7 +4,8 @@ import type { AnalysisTelemetryModel } from "@raceiq/shared/games/types";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
 import { frontRearHeave, leftRightHeave, normalizeTravelToStops, suspensionHeave, type SuspensionHeaveProfile } from "@raceiq/scene-3d/suspension";
 import { resolveTireStatuses, tireTempColor, type TireState } from "@raceiq/scene-3d/vehicle-dynamics";
-import { useMessages, useUnits } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import type { ReplaySession, SpectateLap, SpectateReading, SpectateSnapshot } from "@raceiq/lap-replay-contracts";
 import { resolveLapSuspension, type LapSuspension } from "../replay-suspension";
 import { EMPTY_VALUE } from "@raceiq/shared/core/delta-format";
@@ -143,20 +144,27 @@ function Tire({ wheel, status, temp, tireColor }: TireProps) {
 
 interface ReadoutProps { wheel: number; state: CarState; formatTemp: (temp: number) => number; bumpLabel: string; slipText: (label: TireState["label"]) => string }
 
-/** HTML text for one wheel, level with its tire: temperature and slip state, then heave in mm or the bump-stop warning. */
-function WheelReadout({ wheel, state, formatTemp, bumpLabel, slipText }: ReadoutProps) {
-  const left = wheel % 2 === 0;
+function heaveText(heave: number | null) {
+  return heave === null ? EMPTY_VALUE : `${heave > 0 ? "+" : ""}${Math.round(heave)} mm`;
+}
+
+function TireReadout({ wheel, state, formatTemp, slipText }: Omit<ReadoutProps, "bumpLabel">) {
   const temp = state.temps?.[wheel] ?? null;
   const status = state.statuses[wheel] ?? null;
   const slip = isSliding(status) ? status : null;
-  const heave = state.heaveMm[wheel] ?? null;
+  return <span className={`flex flex-wrap gap-x-1 ${wheel % 2 === 0 ? "justify-end" : "justify-start"}`}>
+    <span className="font-semibold text-app-text">{temp === null ? EMPTY_VALUE : `${Math.round(formatTemp(temp))}°`}</span>
+    {slip && <span className="font-bold" style={{ color: slip.color }}>{slipText(slip.label)}</span>}
+  </span>;
+}
+
+/** HTML text for one wheel, level with its tire: temperature and slip state, then heave in mm or the bump-stop warning. */
+function WheelReadout({ wheel, state, formatTemp, bumpLabel, slipText }: ReadoutProps) {
+  const left = wheel % 2 === 0;
   const bump = state.bumpStop[wheel]!;
   return <div className={`absolute inset-x-0 flex -translate-y-1/2 flex-col gap-0.5 text-[11px] leading-[13px] ${left ? "items-end pr-1 text-right" : "items-start pl-1 text-left"}`} style={{ top: wheel < 2 ? "35%" : "73%", fontVariantNumeric: "tabular-nums" }}>
-    <span className={`flex flex-wrap gap-x-1 ${left ? "justify-end" : "justify-start"}`}>
-      <span className="font-semibold text-app-text">{temp === null ? EMPTY_VALUE : `${Math.round(formatTemp(temp))}°`}</span>
-      {slip && <span className="font-bold" style={{ color: slip.color }}>{slipText(slip.label)}</span>}
-    </span>
-    <span style={{ color: bump ? "var(--balance-negative)" : "var(--app-text-muted)" }}>{bump ? bumpLabel : heave === null ? EMPTY_VALUE : `${heave > 0 ? "+" : ""}${Math.round(heave)} mm`}</span>
+    <TireReadout wheel={wheel} state={state} formatTemp={formatTemp} slipText={slipText} />
+    <span style={{ color: bump ? "var(--balance-negative)" : "var(--app-text-muted)" }}>{bump ? bumpLabel : heaveText(state.heaveMm[wheel] ?? null)}</span>
   </div>;
 }
 
@@ -178,7 +186,6 @@ function Swatch({ className, style }: { className: string; style: CSSProperties 
 
 /** One top-down car per lap: springs drawn to their compression, tires colored by temperature and labeled when they slip, and a dot where the weight sits. */
 export function Chassis({ pair, snapshot }: Props) {
-  const m = useMessages();
   const units = useUnits(pair.gameId);
   const game = getGame(pair.gameId);
   const tireColor = (temp: number) => tireTempColor(temp, game.tireTempThresholds);

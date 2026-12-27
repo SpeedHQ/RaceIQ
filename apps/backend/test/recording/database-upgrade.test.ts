@@ -74,11 +74,20 @@ function environment(dataDir: string): NodeJS.ProcessEnv {
 
 
 
+/** What the current test still waits for. A test cut off by its time limit never reaches its own cleanup. */
+const unfinished = new Map<object, () => string>();
+afterEach(() => {
+  for (const describe of unfinished.values()) console.error(`[Upgrade] Unfinished when the test ended: ${describe()}`);
+  unfinished.clear();
+});
+
 async function command(args: string[], cwd = ROOT, env = process.env) {
   const proc = Bun.spawn(args, { cwd, env, stdout: "pipe", stderr: "pipe" });
+  unfinished.set(proc, () => `command ${args.join(" ")}`);
   const [code, stdout, stderr] = await Promise.all([
     proc.exited, new Response(proc.stdout).text(), new Response(proc.stderr).text(),
   ]);
+  unfinished.delete(proc);
   if (code !== 0) throw new Error(`${args.join(" ")} exited ${code}\n${stdout}\n${stderr}`);
   return stdout;
 }
@@ -130,6 +139,7 @@ function startBranch(dataDir: string, pauseStage: "replay-stale" | "dashboard" |
     console.log("[E2E] Backend HTTP:", backend.httpServer.port);
   `], { cwd: ROOT, env: environment(dataDir), stdout: "pipe", stderr: "pipe", ipc() {} });
   let output = "";
+  unfinished.set(proc, () => `backend, last output:\n${output.slice(-4_000)}`);
   const consume = async (stream: ReadableStream<Uint8Array>) => {
     const decoder = new TextDecoder();
     for await (const chunk of stream) {
@@ -211,11 +221,13 @@ function startBranch(dataDir: string, pauseStage: "replay-stale" | "dashboard" |
           else proc.kill(signal);
           if (pauseStage && output.includes("[E2E] Stage entered:")) {
             await waitFor(`[Server] Received ${signal}`);
-            await this.releaseStage();
+            // A backend that is shutting down can exit before it answers.
+            await this.releaseStage().catch(async (error) => { if (await proc.exited !== 0) throw error; });
           }
         }
         await proc.exited;
         await drained;
+        unfinished.delete(proc);
       })();
       return stopPromise;
     },
@@ -451,6 +463,7 @@ test("startup replay and cleanup skip sessions created after boot", async () => 
       closeDb();
     `], ROOT, environment(dataDir));
     database = new Database(join(dataDir, "app.db"));
+    database.exec("PRAGMA busy_timeout=5000;");
     const insert = database.prepare(`
       INSERT INTO sessions(game_id,car_id,track_id,lap_detector_version,capture_format_version,raw_file)
       VALUES('ac-evo','Test car','Test track',?,1,?)
@@ -508,6 +521,7 @@ test("sessions without a capture are left as they are across real backend restar
       closeDb();
     `], ROOT, environment(dataDir));
     database = new Database(join(dataDir, "app.db"));
+    database.exec("PRAGMA busy_timeout=5000;");
     const insert = database.prepare("INSERT INTO sessions(game_id,car_id,track_id,session_type,lap_detector_version,capture_format_version) VALUES('ac-evo','Test car',?, ?, ?,1)");
     for (const sessionType of ["race", "practice"]) {
       const sessionId = insert.run('["Nurburgring","Touristenfahrten"]', sessionType, LAP_DETECTOR_AC_EVO_ID).lastInsertRowid;
@@ -740,7 +754,7 @@ for (const history of ["v75", "upstream-v76", "frequency-v76", "frequency-v77", 
       await command([process.execPath, "--eval", `
         import { createClient } from ${JSON.stringify(LIBSQL_CLIENT_MODULE_URL)};
         import { join } from "node:path";
-        import { bootstrap, runMigrations } from "./packages/test-support/src/db/migrations";
+        import { bootstrap, runMigrations } from "./packages/db/test-support/migrations";
         const client = createClient({ url: "file:" + join(process.env.DATA_DIR, "app.db") });
         try {
           await bootstrap(client);

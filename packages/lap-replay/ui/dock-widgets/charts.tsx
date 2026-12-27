@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
-import { useReplayHost } from "../host";
+import { syncCanvasSize } from "@raceiq/client-platform/canvas/canvas-size";
 import type { Extent } from "./segment-data";
 
 export const LAP_COLORS = { a: "var(--comparison-lap-a)", b: "var(--comparison-lap-b)" } as const;
@@ -24,8 +24,8 @@ export function useMeasuredSize<T extends HTMLElement>() {
   return [ref, size] as const;
 }
 
-export interface Frame { x: number; y: number; width: number; height: number }
-export interface Scale { toX: (value: number) => number; toY: (value: number) => number }
+interface Frame { x: number; y: number; width: number; height: number }
+interface Scale { toX: (value: number) => number; toY: (value: number) => number }
 export function linearScale(frame: Frame, x: Extent, y: Extent): Scale {
   const spanX = x.max - x.min || 1, spanY = y.max - y.min || 1;
   return {
@@ -50,7 +50,6 @@ export type Draw = (ctx: CanvasRenderingContext2D, width: number, height: number
  * Fills its parent, which must have a height of its own (see `ChartArea`).
  */
 export function LayeredCanvas({ base, overlay, label, children }: { base: Draw; overlay: Draw; label: string; children?: ReactNode }) {
-  const { syncCanvasSize } = useReplayHost();
   const [root, { width, height }] = useMeasuredSize<HTMLDivElement>();
   const baseCanvas = useRef<HTMLCanvasElement>(null), overlayCanvas = useRef<HTMLCanvasElement>(null);
   const paint = (node: HTMLCanvasElement | null, draw: Draw) => {

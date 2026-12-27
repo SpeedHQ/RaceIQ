@@ -34,7 +34,7 @@ afterEach(() => harness.stopHosts());
 afterAll(() => harness.close());
 
 function replaySource(plan: ReplayPlan): LiveWorkerHost {
-  const host = harness.createHost("./live-worker-replay-entry.ts", plan);
+  const host = harness.createHost(new URL("../../support/runtime/live-worker-replay-entry.ts", import.meta.url), plan);
   host.setGames(["ac-evo"]);
   return host;
 }

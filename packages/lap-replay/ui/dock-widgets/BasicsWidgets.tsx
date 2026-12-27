@@ -5,14 +5,16 @@ import { EMPTY_VALUE, formatSignedSeconds } from "@raceiq/shared/core/delta-form
 import type { AnalysisTelemetryModel } from "@raceiq/shared/games/types";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
 import { balanceColor, resolveTireStatuses, tireTempColor } from "@raceiq/scene-3d/vehicle-dynamics";
-import { useMessages, useUnits } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import type { ReplaySession, SpectateController, SpectateSegment, SpectateSnapshot } from "@raceiq/lap-replay-contracts";
 import { combinedG, PEDAL_SCALE, windowIndexAt } from "../spectate-analytics";
 import type { BasicsWidget as BasicsWidgetId } from "./catalog";
 import { ChartArea, LAP_COLORS, LayeredCanvas, ScopeHeading, SINGLE_COLOR, WHEEL_LABELS, WIDGET_ROOT, type Draw } from "./charts";
 import { coachVerdict, type CoachFindingKind } from "./coach";
-import { formatEnergy, isSliding, liveReading, sharedReadings, sharedWindows, type LiveBalance, type LiveReading } from "./readings";
+import { formatEnergy, isSliding, liveReading, type LiveBalance, type LiveReading } from "./readings";
 import { readNumber, segmentOffset, segmentSpan, type Values } from "./segment-data";
+import { cursorDistances, useLapAnalytics } from "./useLapAnalytics";
 
 interface Props { pair: ReplaySession; controller: SpectateController; segments: readonly SpectateSegment[]; snapshot: SpectateSnapshot }
 type Side = "a" | "b";
@@ -20,12 +22,8 @@ interface Car { side: Side; label: string; color: string; live: LiveReading | nu
 
 /** Both laps' readings at the cursor, on the same section windows the section stats use. */
 function useCursor({ pair, segments, snapshot }: Props) {
-  const windows = useMemo(() => sharedWindows(pair.a.trackLengthM ?? pair.comparison.traces?.distance.at(-1) ?? pair.a.distance, segments), [pair, segments]);
-  const a = useMemo(() => sharedReadings(pair.a, windows, pair.gameId), [pair.a, windows, pair.gameId]);
-  const b = useMemo(() => pair.b ? sharedReadings(pair.b, windows, pair.gameId) : null, [pair.b, windows, pair.gameId]);
-  const cursorA = snapshot.a?.distance ?? null, cursorB = snapshot.b?.distance ?? cursorA;
-  const distanceA = cursorA === null ? null : cursorA + a.origin;
-  const distanceB = !b || cursorB === null ? null : cursorB + b.origin;
+  const { windows, a, b } = useLapAnalytics(pair, segments);
+  const { distanceA, distanceB } = cursorDistances(snapshot, a, b);
   const index = windowIndexAt(windows, distanceA);
   const liveA = liveReading(a, index, distanceA);
   const liveB = b ? liveReading(b, index, distanceB) : null;
@@ -39,7 +37,6 @@ const HISTORY_SECONDS = 4, HISTORY_STEPS = 72, VALUE_GUTTER = 62, LANE_TOP = 18,
 interface PedalLane { id: "throttle" | "brake" | "steer"; label: string; tint: string; centered: boolean; read: (values: Values) => number | null; text: (values: Values) => string | null }
 /** The last few seconds of each pedal and the steering as traces, so the shape of an input reads as well as its value. */
 function Pedals(props: Props) {
-  const m = useMessages();
   const { pair, controller, snapshot } = props;
   const { cars } = useCursor(props);
   const lanes = useMemo(() => {
@@ -58,7 +55,7 @@ function Pedals(props: Props) {
       recorded("inputs.steer") && { id: "steer", label: m.analyse_chart_steering(), tint: "var(--ch-steer)", centered: true, read: steer, text: percent(steer) },
     ];
     return all.filter((lane): lane is PedalLane => lane !== false);
-  }, [pair, m]);
+  }, [pair]);
   const time = snapshot.time;
   const history = useMemo(() => {
     const out: { at: number; a: Values | undefined; b: Values | undefined }[] = [];
@@ -130,7 +127,6 @@ function Pedals(props: Props) {
 const GRIP_NEAR = 0.7, GRIP_LIMIT = 0.95, GRIP_TOP = 1.05;
 /** Grip through the section as a curve, and both laps' grip right now on one zoned scale. */
 function GripGauge(props: Props) {
-  const m = useMessages();
   const { pair } = props;
   const { windows, index, a, b, distanceA, distanceB, cars } = useCursor(props);
   const window = windows[index];
@@ -215,7 +211,6 @@ function wheelTemps(values: Readonly<Record<string, unknown>> | undefined, analy
 const UNKNOWN_TIRE = "var(--app-border-hover)";
 /** One top-down car per lap: each tire coloured by temperature, sliding tires outlined, and every tire placed on the game's temperature scale. */
 function TirePicture(props: Props) {
-  const m = useMessages();
   const units = useUnits(props.pair.gameId);
   const { cars } = useCursor(props);
   const thresholds = getGame(props.pair.gameId).tireTempThresholds;
@@ -277,7 +272,6 @@ const FINDINGS: Record<CoachFindingKind, { color: string; icon: LucideIcon }> = 
 };
 /** Which lap is faster through the section and what it did differently, the largest advantage first, each with both laps' numbers. */
 function Coach(props: Props) {
-  const m = useMessages();
   const units = useUnits(props.pair.gameId);
   const { windows, index, a, b } = useCursor(props);
   const window = windows[index];
@@ -333,7 +327,6 @@ function Coach(props: Props) {
 const deltaColor = (value: number | null) => value === null || value === 0 ? "var(--app-border-hover)" : value < 0 ? "var(--delta-gain)" : "var(--delta-loss)";
 /** One bar per section in lap order: up and green where lap A gained, down and red where it lost, as tall as the gap. */
 function GainLoss(props: Props) {
-  const m = useMessages();
   const { windows, index, a, b } = useCursor(props);
   const sections = useMemo(() => !b ? [] : windows.flatMap((window, at) => {
     if (!Number.isFinite(window.start)) return [];
@@ -374,7 +367,6 @@ function GainLoss(props: Props) {
 
 /** Energy each lap deployed in every section, in lap order, so deployment can be matched to the straights. */
 function EnergySections(props: Props) {
-  const m = useMessages();
   const { windows, index, a, b } = useCursor(props);
   const laps = b ? [{ side: "a", lap: a, color: LAP_COLORS.a }, { side: "b", lap: b, color: LAP_COLORS.b }] as const : [{ side: "a", lap: a, color: SINGLE_COLOR }] as const;
   const sections = windows.flatMap((window, at) => Number.isFinite(window.start)

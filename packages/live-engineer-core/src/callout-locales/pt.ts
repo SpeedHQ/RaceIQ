@@ -20,6 +20,9 @@ const seconds = (count: number): string => count === 1 ? "um segundo" : `${words
 const lapWords = { words, minutes, digits: DIGITS, point: "vírgula", flat: "certos" };
 const rhythm = (scope: "class" | "overall"): string => `ritmo ${scope === "class" ? "da classe" : "geral"}`;
 
+const COUNT_WORDS = ["zero", "uma", "duas", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "onze", "doze", "treze", "catorze", "quinze", "dezasseis", "dezassete", "dezoito", "dezanove", "vinte"];
+const word = (count: number): string => COUNT_WORDS[count] ?? String(count);
+
 export const pt: CalloutLocale = {
   integerWords: words,
   digitWords: DIGITS,
@@ -56,6 +59,17 @@ export const pt: CalloutLocale = {
   },
   radioCheck: "Teste de rádio.",
   greeting: ["Olá, sou o teu engenheiro. Vou estar no rádio contigo. Vamos correr.", "O rádio está ativo, estou contigo. Vamos ter uma boa corrida."],
+  engineerQuestion: {
+    checking: ["A verificar.", "Deixa-me ver.", "Aguarda, estou a verificar."],
+    failures: {
+      "no-live-session": "Neste momento não tenho dados em direto.",
+      "missing-provider": "Primeiro preciso de um modelo de IA. Escolhe um nas definições.",
+      "provider-failed": "Desculpa, não consegui obter uma resposta. Pergunta-me outra vez.",
+      timeout: "Demorou demasiado. Pergunta-me outra vez.",
+      cancelled: "Ok, esquece.",
+      "session-changed": "A sessão mudou. Pergunta-me outra vez.",
+    },
+  },
   previewLines: {
     "tires-cold": "Os pneus estão frios.",
     "tires-optimal": "Os pneus estão no ponto ideal.",
@@ -330,5 +344,24 @@ export const pt: CalloutLocale = {
       "rear-right-tyre-flat": ["O pneu traseiro direito está furado.", "Furo traseiro direito."],
       "rear-right-wheel-detached": ["A roda traseira direita soltou-se.", "Roda traseira direita perdida."],
     },
+  },
+  experiment: {
+    version: (label) => {
+      const number = /^v(\d+)$/i.exec(label)?.[1];
+      return number === undefined ? `${label}.` : `Versão ${number}.`;
+    },
+    cleanLaps: (count) => `${capitalize(word(count))} voltas limpas.`,
+    rejected: {
+      "track-limits": "Essa não conta. Limites de pista.",
+      "car-reset": "Essa não conta. O carro foi reposto.",
+      "incomplete": "Essa não conta. Volta incompleta.",
+      "game-invalid": "Essa não conta. O jogo invalidou-a.",
+      "pit-lap": "Essa não conta. Volta das boxes.",
+      "session-type": "Essa não conta. Tipo de sessão errado.",
+      "unknown": "Essa volta não conta.",
+    },
+    targetReached: (count) => `Já vão ${word(count)}. Vem às boxes quando quiseres.`,
+    setupFound: "Setup encontrado.",
+    lapCounted: (count, target) => `Volta válida. ${capitalize(word(count))} de ${word(target)}.`,
   },
 };

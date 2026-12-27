@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { useRaceStrategyHost } from "./host";
+import { m } from "@raceiq/client-platform/messages";
 import { stintAlerts, stintStatus, type StintStatus } from "./plan-overview";
 import type { StintForecast } from "./race-plan-projection";
 
@@ -18,7 +18,6 @@ function focusStint(anchorId: string) {
 }
 
 export function PlanTimeline({ endLaps, forecasts, anchorId, readOnly = false }: { endLaps: readonly number[]; forecasts: readonly StintForecast[]; anchorId(index: number): string; readOnly?: boolean }) {
-  const { m } = useRaceStrategyHost();
   const uid = useId();
   return <div role="group" aria-label={m.race_plan_timeline_label()} data-testid="race-plan-timeline" className="min-w-0 overflow-x-auto pb-1">
     <ol className="flex w-full items-stretch">

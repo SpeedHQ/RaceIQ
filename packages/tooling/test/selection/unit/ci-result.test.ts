@@ -27,6 +27,11 @@ describe("CI result", () => {
     expect(evaluateRun(needs, false).problems).toEqual(["test-fast: failure", "playwright-e2e: skipped because of test-fast"]);
   });
 
+  test("names smoke when it stopped the browser jobs", () => {
+    const needs = run({ smoke: true, "playwright-e2e": true, "visual-regression": true }, { smoke: "failure", "playwright-e2e": "skipped", "visual-regression": "skipped" });
+    expect(evaluateRun(needs, false).problems).toEqual(["smoke: failure", "playwright-e2e: skipped because of smoke", "visual-regression: skipped because of smoke"]);
+  });
+
   test("stays red when integration fails after E2E passed", () => {
     const needs = run({ "test-integration": true, "playwright-e2e": true }, { "test-integration": "failure", "playwright-e2e": "success" });
     expect(evaluateRun(needs, false).problems).toEqual(["test-integration: failure"]);
@@ -98,6 +103,16 @@ describe("CI result", () => {
   test("passes a draft or release branch as not verified", () => {
     const result = evaluateRun({ plan: { result: "skipped" }, test: { result: "skipped" } }, true);
     expect(result).toEqual({ problems: [], summary: ["Not verified: draft or release branch."] });
+  });
+
+  test("every integration leg is told which part of the files it runs", async () => {
+    const root = resolve(import.meta.dir, "../../../../..");
+    const workflow = Bun.YAML.parse(await Bun.file(resolve(root, ".github/workflows/build-test.yml")).text()) as {
+      jobs: Record<string, { strategy?: { matrix?: { leg?: number[] } }; env?: Record<string, string> }>;
+    };
+    const split = Object.values(workflow.jobs).filter((job) => job.strategy?.matrix?.leg);
+    expect(split.length).toBeGreaterThan(0);
+    for (const job of split) expect(job.env?.RACEIQ_TEST_LEG).toContain(`{0}/${job.strategy!.matrix!.leg!.length}`);
   });
 
   test("the workflow waits for exactly the jobs the result evaluates", async () => {

@@ -1,7 +1,10 @@
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import { useNavigate } from "@tanstack/react-router";
 import { formatList } from "./format";
-import { useSessionsPageHost } from "./host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { useGameRoute } from "@raceiq/client-platform/stores/game";
 import { useCountLabels } from "./useCountLabels";
 
 export type SessionSelectionTrayProps = {
@@ -33,7 +36,6 @@ function comparison(selectedCount: number, laps: LapMeta[], sessions: SessionMet
 }
 
 export function SessionSelectionTray(props: SessionSelectionTrayProps) {
-  const { m, Button, getLocale } = useSessionsPageHost();
   const counts = useCountLabels();
   const { selectedSessions, selectedLaps, confirmDelete, setConfirmDelete, deleteSelected, isDeleting, openCleanup, clearSelection } = props;
   if (selectedLaps.size === 0 && selectedSessions.size === 0) return null;
@@ -59,7 +61,6 @@ export function SessionSelectionTray(props: SessionSelectionTrayProps) {
 }
 
 function LapActions({ sessions, allLaps, trackNames, selectedLaps, exporting, runExport, heading }: SessionSelectionTrayProps & { heading: string }) {
-  const { m, Button, useGameRoute } = useSessionsPageHost();
   const gameRoute = useGameRoute();
   const navigate = useNavigate();
   if (selectedLaps.size === 0) return <p role="status">{heading}</p>;

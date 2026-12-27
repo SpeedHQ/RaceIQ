@@ -3,7 +3,10 @@ import type { GameId } from "@raceiq/shared/games/ids";
 
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import type { ExperimentVersion, ImportableLap } from "../../contracts";
-import { useSetupsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { useImportLaps, useImportableLaps } from "../queries/experiments";
 function fmtLapTime(ms: number | null | undefined): string {
   if (ms == null || ms <= 0) return "—";
   const totalSec = ms / 1000;
@@ -31,7 +34,6 @@ const UNKNOWN_SETUP_KEY = "__unknown__";
  * manual target picker plus a generic consistency warning.
  */
 export function ImportLapsModal({ gameId, sessionId, tests, onClose }: { gameId: GameId; sessionId: number; tests: ExperimentVersion[]; onClose: () => void }) {
-  const { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, m, useImportLaps, useImportableLaps } = useSetupsHost();
   const isF1 = gameId === "f1-2025";
   const { data: importable, isLoading, isError: importableError } = useImportableLaps(sessionId);
   const importLaps = useImportLaps();

@@ -17,8 +17,8 @@ import { isLmuSparseFrame } from "@raceiq/capture-formats/session/lmu-sparse";
 import { SparseCaptureEncoder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { runSplitWorker, splitCapturePromise, verifyManifest } from "@raceiq/capture-splitting";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
-import { prepareLapWindowsForSplit } from "../../../src/session-capture/split-windows";
-import { readRecordedTelemetry } from "../../../src/session-capture/replay-packets";
+import { prepareLapWindowsForSplit } from "@raceiq/backend-core/session-capture/split-windows";
+import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
 
 const directories: string[] = [];
 

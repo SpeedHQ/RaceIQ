@@ -3,19 +3,21 @@ import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemet
 import { resolveBalance } from "@raceiq/analysis-core/racing/analysis/metric-values";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { ReplaySession } from "@raceiq/lap-replay-contracts";
-import type { ReplayMessages } from "@raceiq/lap-replay-contracts";
+import type { m as messages } from "@raceiq/client-platform/messages";
+
+type ReplayMessages = typeof messages;
 import { AMS2_BALANCE_METRIC } from "../spectate-analytics";
 
 export const ANALYTICS_WIDGETS = ["delta", "grip", "braking", "throttle", "phases", "apex", "coasting", "shifts", "handling", "slip", "ers", "tires"] as const;
 export type AnalyticsWidget = (typeof ANALYTICS_WIDGETS)[number];
 /** Widgets that show the packet at the playback cursor. */
-export const LIVE_WIDGETS = ["chassis", "g-circle", "inputs", "engine", "tires", "suspension", "wheel-slip"] as const;
+const LIVE_WIDGETS = ["chassis", "g-circle", "inputs", "engine", "tires", "suspension", "wheel-slip"] as const;
 export type LiveWidget = (typeof LIVE_WIDGETS)[number];
 /** Scatter plots of every sample in the cursor's segment. */
-export const SEGMENT_PLOTS = ["gg", "steer-lateral", "rpm-speed", "brake-longitudinal", "slip-lateral"] as const;
+const SEGMENT_PLOTS = ["gg", "steer-lateral", "rpm-speed", "brake-longitudinal", "slip-lateral"] as const;
 export type SegmentPlot = (typeof SEGMENT_PLOTS)[number];
 /** Traces and distributions of the cursor's segment. */
-export const SEGMENT_TRACES = ["traces", "histograms"] as const;
+const SEGMENT_TRACES = ["traces", "histograms"] as const;
 export type SegmentTrace = (typeof SEGMENT_TRACES)[number];
 
 /** Picture-first widgets for a quick read of the car and driver. */
@@ -26,7 +28,7 @@ export const DOCK_CATEGORIES = ["basics", "live", "plots", "traces", "stats", "p
 export type DockCategory = (typeof DOCK_CATEGORIES)[number];
 
 export type DockWidgetKey = `basics:${BasicsWidget}` | `stats:${AnalyticsWidget}` | `live:${LiveWidget}` | `plots:${SegmentPlot}` | `traces:${SegmentTrace}`;
-export type DockWidgetKind = "basics" | "stats" | "live" | "plots" | "traces";
+type DockWidgetKind = "basics" | "stats" | "live" | "plots" | "traces";
 const PANEL_GROUP: Record<DockWidgetKind, string> = { basics: "basics", stats: "analytics", live: "live", plots: "segment", traces: "segment" };
 export const dockWidgetKeys: readonly DockWidgetKey[] = [
   ...BASICS_WIDGETS.map((widget) => `basics:${widget}` as const),
@@ -169,12 +171,12 @@ export function availableDockWidgets(pair: ReplaySession): ReadonlySet<DockWidge
   return widgets;
 }
 
-export type DockPresetId = "basics" | "current" | "corners" | "car" | "braking" | "traction" | "hybrid";
+type DockPresetId = "basics" | "current" | "corners" | "car" | "braking" | "traction" | "hybrid";
 /**
  * Share of its column's height a widget takes (`grow`) and the least it needs to stay readable (`minHeight`, px).
  * A column shorter than its widgets' minimums scrolls as one; otherwise the widgets fill it.
  */
-export interface DockWidgetSize { grow: number; minHeight: number }
+interface DockWidgetSize { grow: number; minHeight: number }
 const BASICS_SIZES: Record<BasicsWidget, DockWidgetSize> = {
   coach: { grow: 1.1, minHeight: 180 }, pedals: { grow: 1.3, minHeight: 140 }, "gain-loss": { grow: 1, minHeight: 170 },
   "grip-gauge": { grow: 0.9, minHeight: 150 }, "tire-picture": { grow: 1.5, minHeight: 250 }, "energy-sections": { grow: 1, minHeight: 170 },
@@ -213,7 +215,7 @@ export function dockWidgetSize(key: DockWidgetKey, comparing = false): DockWidge
  * Each inner list is one dock column, stacked top to bottom; a column's widgets share its height.
  * Every page answers one driving problem: the widget that answers it leads, the numbers that back it follow.
  */
-export interface GameDockPreset { id: DockPresetId; columns: readonly (readonly DockWidgetKey[])[] }
+interface GameDockPreset { id: DockPresetId; columns: readonly (readonly DockWidgetKey[])[] }
 /** Where am I losing time: the coach's call and where the gap grew on the left; the pedals and grip behind it on the right. */
 const BASICS_PRESET: GameDockPreset = {
   id: "basics", columns: [["basics:coach", "basics:gain-loss"], ["basics:pedals", "basics:grip-gauge"]],
@@ -239,7 +241,7 @@ const TRACTION_PRESET: GameDockPreset = {
   id: "traction", columns: [["traces:traces", "stats:throttle"], ["stats:slip", "live:chassis"]],
 };
 const DEFAULT_DOCK_PRESETS: readonly GameDockPreset[] = [BASICS_PRESET, CURRENT_PRESET, CORNERS_PRESET, CAR_PRESET, BRAKING_PRESET, TRACTION_PRESET];
-export const DOCK_PRESETS_BY_GAME: Partial<Record<GameId, readonly GameDockPreset[]>> = {
+const DOCK_PRESETS_BY_GAME: Partial<Record<GameId, readonly GameDockPreset[]>> = {
   // Is energy deployed where it pays: what was deployed, section by section, on the left; the delta, throttle and gears that spend it on the right.
   "f1-2025": [...DEFAULT_DOCK_PRESETS, { id: "hybrid", columns: [["stats:ers", "basics:energy-sections"], ["stats:delta", "stats:throttle", "live:engine"]] }],
 };

@@ -331,7 +331,7 @@ export function createWorkerPool({
     const job: PoolJob = {
       token,
       input,
-      timeoutMs: jobTimeoutMs * Math.max(1, units),
+      timeoutMs: (jobTypes[token.type].timeoutMs ?? jobTimeoutMs) * Math.max(1, units),
       queuedAt: now(),
       interrupt: new AbortController(),
       settled: false,

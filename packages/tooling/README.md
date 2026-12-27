@@ -111,7 +111,7 @@ bun packages/tooling/test/run-turbo.ts test:unit test:integration --affected
 In CI, affected packages run whole and passing results are reused from the task cache; choosing single files is local only.
 
 Affected runs require resolvable `TURBO_SCM_BASE` and `TURBO_SCM_HEAD`; otherwise
-the wrapper runs full selection. Affected `e2e:impact`/`test:e2e` runs also retain
+the wrapper runs full selection. Affected `test:e2e` runs also retain
 full coverage when changed-file classification fails or a committed, staged,
 modified, deleted, or untracked input falls outside declared workspace ownership.
 Known workspace changes retain Turbo's real dependency selection. CI cache
@@ -133,7 +133,7 @@ frontend contract tasks compile client translations explicitly; game/core tasks
 
 Workspace lint scripts invoke the installed `oxlint/bin/oxlint` through Bun
 directly; relative `.bin/oxlint` shims fail under Bun's Windows script shell.
-Native database tests using `apps/backend/test/support/native-database-test.ts` run each
+Native database tests using `packages/db/test-support/native-database-test.ts` run each
 scenario in a child process. The parent owns fixture cleanup after child exit:
 libSQL can retain native statement handles after client close, so GC or fixed
 delays are not a reliable file-release barrier.

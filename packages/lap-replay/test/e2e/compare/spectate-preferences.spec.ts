@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { compareQuery, getDistinctPair, selectRacingLineMode } from "@raceiq/e2e-support/compare/interaction-helpers"
 import { getSeededLaps } from "@raceiq/e2e-support/compare/helpers";
-import { resetPanelLayouts } from "../../support/panel-layouts";
+import { resetPanelLayouts } from "@raceiq/e2e-support/support/panel-layouts";
 import { cleanDisposable, importDisposableLap } from "@raceiq/e2e-support/support/session-fixtures";
 
 const fakeF1SceneBase = "/api/replay/f1-scene/resources/00000000-0000-4000-8000-000000000000";
@@ -437,6 +437,9 @@ test("Spectate categories filter channels and browser remembers the selected tim
   await expect(range).toHaveValue("5");
   await expect(panel.locator("[data-channel-id]").first()).toHaveAttribute("data-axis-end", "5");
   await expect(page.locator("[data-battery-mode-a]")).toHaveCount(0);
+  await tabs.getByRole("tab", { name: "Fuel", exact: true }).click();
+  await expect(panel.locator('[data-channel-id="fuel.fuel"]')).toBeVisible();
+  await expect(panel.locator('[data-channel-id="fuel.ers-deploy-mode"]')).toHaveCount(0);
 });
 
 test("F1 scenery stays off unless selected, then starts before lap telemetry in Replay and Spectate", async ({ context, request, baseURL }) => {

@@ -3,8 +3,8 @@
 import { ThreadPrimitive } from "@assistant-ui/react";
 import { ArrowUpIcon } from "lucide-react";
 import { type FC, useContext } from "react";
-import type { AssistantUiMessages, ChatKind } from "../../contracts";
-import { useAssistantUiHost } from "../host";
+import type { ChatKind } from "../../contracts";
+import { m } from "@raceiq/client-platform/messages";
 import { InputDisabledContext } from "./thread-context";
 
 const CONTENT = {
@@ -12,7 +12,7 @@ const CONTENT = {
   compare: { title: "ai_chat_empty_compare_title", prompts: ["ai_chat_empty_compare_1", "ai_chat_empty_compare_2", "ai_chat_empty_compare_3", "ai_chat_empty_compare_4", "ai_chat_empty_compare_5", "ai_chat_empty_compare_6"] },
   experiment: { title: "ai_chat_empty_experiment_title", prompts: ["ai_chat_empty_experiment_1", "ai_chat_empty_experiment_2", "ai_chat_empty_experiment_3", "ai_chat_empty_experiment_4", "ai_chat_empty_experiment_5", "ai_chat_empty_experiment_6"] },
   "race-plan": { title: "ai_chat_empty_plan_title", prompts: ["ai_chat_empty_plan_1", "ai_chat_empty_plan_2", "ai_chat_empty_plan_3", "ai_chat_empty_plan_4", "ai_chat_empty_plan_5", "ai_chat_empty_plan_6"] },
-} as const satisfies Record<ChatKind, { title: keyof AssistantUiMessages; prompts: (keyof AssistantUiMessages)[] }>;
+} as const satisfies Record<ChatKind, { title: keyof typeof m; prompts: (keyof typeof m)[] }>;
 
 // Drawn in driving order, slowest where the car is: brake late, clip the apex, then full throttle out.
 const RACING_LINE = [
@@ -35,7 +35,6 @@ const Hairpin: FC = () => (
 );
 
 export const EmptyChat: FC<{ kind: ChatKind }> = ({ kind }) => {
-  const { m } = useAssistantUiHost();
   const disabled = useContext(InputDisabledContext);
   const { title, prompts } = CONTENT[kind];
   return (

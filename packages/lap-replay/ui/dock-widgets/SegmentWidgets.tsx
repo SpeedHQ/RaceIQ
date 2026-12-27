@@ -1,9 +1,9 @@
 import { useCallback, useMemo, useState } from "react";
 import { EMPTY_VALUE } from "@raceiq/shared/core/delta-format";
 import { WHEEL_COLOR_VARS } from "@raceiq/scene-3d/colors";
-import { useMessages, useUnits } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import type { ReplaySession, SpectateLap, SpectateSample, SpectateSegment, SpectateSnapshot } from "@raceiq/lap-replay-contracts";
-import type { ReplayMessages } from "@raceiq/lap-replay-contracts";
 import { lapDistanceOrigin, PEDAL_SCALE, type AnalyticsWindow } from "../spectate-analytics";
 import type { SegmentPlot, SegmentTrace } from "./catalog";
 import { ChartArea, drawAxes, LAP_COLORS, LapLegend, LayeredCanvas, Legend, linearScale, padded, plotFrame, SINGLE_COLOR, tickFont, WHEEL_LABELS, WIDGET_ROOT, ScopeHeading, type Draw } from "./charts";
@@ -21,7 +21,6 @@ const sideLaps = (pair: ReplaySession) => pair.b ? [["a", pair.a], ["b", pair.b]
 
 /** The segment holding lap A's cursor, and each lap's samples inside it. */
 function useSegment(pair: ReplaySession, segments: readonly SpectateSegment[], snapshot: SpectateSnapshot): Segment {
-  const m = useMessages();
   const windows = useMemo(() => replayWindows(pair, segments), [pair, segments]);
   const index = segmentIndexAt(pair.a, windows, snapshot.a?.distance);
   const laps = useMemo(() => index < 0 ? [] : sideLaps(pair).map(([side, lap]): SegmentLap => ({
@@ -34,7 +33,7 @@ function useSegment(pair: ReplaySession, segments: readonly SpectateSegment[], s
 const unitLabel = (label: string, unit: string | null | undefined) => unit ? `${label} (${unit})` : label;
 
 interface PlotAxes { x: string; y: string; mapX: (value: number) => number; symmetric: boolean }
-function plotAxes(plot: SegmentPlot, m: ReplayMessages, speed: (value: number) => number, speedLabel: string): PlotAxes {
+function plotAxes(plot: SegmentPlot, speed: (value: number) => number, speedLabel: string): PlotAxes {
   const lateral = m.iracing_live_lateral_g(), longitudinal = m.iracing_live_longitudinal_g();
   const identity = (value: number) => value;
   switch (plot) {
@@ -54,12 +53,32 @@ function LapMarkKey() {
   </div>;
 }
 
+type PlotScale = ReturnType<typeof linearScale>;
+/** Lap B's points are hollow rings and lap A's solid squares, so both stay legible where they overlap. */
+function drawPlotSeries(ctx: CanvasRenderingContext2D, points: ReturnType<typeof plotPoints>, series: number, hollow: boolean, scale: PlotScale, mapX: (value: number) => number) {
+  ctx.beginPath();
+  for (let index = 0; index < points.length; index++) {
+    if (points.series[index] !== series) continue;
+    const x = scale.toX(mapX(points.x[index]!)), y = scale.toY(points.y[index]!);
+    if (hollow) ctx.rect(x - 2, y - 2, 4, 4); else ctx.fillRect(x - 1, y - 1, 2, 2);
+  }
+  if (hollow) ctx.stroke();
+}
+function drawCursorMark(ctx: CanvasRenderingContext2D, x: number, y: number, hollow: boolean, color: string) {
+  ctx.beginPath();
+  ctx.arc(x, y, hollow ? 5 : 4, 0, Math.PI * 2);
+  ctx.fillStyle = hollow ? "var(--app-bg)" : color;
+  ctx.strokeStyle = hollow ? color : "var(--app-text)";
+  ctx.lineWidth = hollow ? 2.5 : 2;
+  ctx.fill();
+  ctx.stroke();
+}
+
 /** Every sample of the cursor's segment as a scatter, on lap-wide axes so segments compare at a glance. */
-export function SegmentPlotWidget({ pair, segments, snapshot, plot, title }: { pair: ReplaySession; segments: readonly SpectateSegment[]; snapshot: SpectateSnapshot; plot: SegmentPlot; title: string }) {
-  const m = useMessages();
+function SegmentPlotWidget({ pair, segments, snapshot, plot, title }: { pair: ReplaySession; segments: readonly SpectateSegment[]; snapshot: SpectateSnapshot; plot: SegmentPlot; title: string }) {
   const units = useUnits(pair.gameId);
   const segment = useSegment(pair, segments, snapshot);
-  const axes = useMemo(() => plotAxes(plot, m, units.speed, units.speedLabel), [plot, m, units]);
+  const axes = useMemo(() => plotAxes(plot, units.speed, units.speedLabel), [plot, units]);
   const extents = useMemo((): { x: Extent; y: Extent } => {
     let x: Extent | null = null, y: Extent | null = null;
     for (const [, lap] of sideLaps(pair)) {
@@ -80,21 +99,14 @@ export function SegmentPlotWidget({ pair, segments, snapshot, plot, title }: { p
     const scale = linearScale(drawAxes(ctx, width, height, extents.x, extents.y, axes), extents.x, extents.y);
     ctx.globalAlpha = 0.7;
     ctx.lineWidth = 1;
-    // B is drawn first as hollow rings, A on top as solid squares, so both laps stay legible where they overlap.
+    // B is drawn first so A's marks land on top.
     for (const lap of [...segment.laps].reverse()) {
       const points = plotPoints(lap.samples, plot);
-      const hollow = lap.side === "b";
       for (let series = 0; series < PLOT_SERIES[plot]; series++) {
         const color = wheelSeries ? WHEEL_COLOR_VARS[series]! : lap.color;
         ctx.fillStyle = color;
         ctx.strokeStyle = color;
-        ctx.beginPath();
-        for (let index = 0; index < points.length; index++) {
-          if (points.series[index] !== series) continue;
-          const x = scale.toX(axes.mapX(points.x[index]!)), y = scale.toY(points.y[index]!);
-          if (hollow) ctx.rect(x - 2, y - 2, 4, 4); else ctx.fillRect(x - 1, y - 1, 2, 2);
-        }
-        if (hollow) ctx.stroke();
+        drawPlotSeries(ctx, points, series, lap.side === "b", scale, axes.mapX);
       }
     }
     ctx.globalAlpha = 1;
@@ -108,20 +120,7 @@ export function SegmentPlotWidget({ pair, segments, snapshot, plot, title }: { p
       if (!values) continue;
       for (const point of plotPointsAt(values, plot)) {
         const color = wheelSeries ? WHEEL_COLOR_VARS[point.series]! : pair.b ? LAP_COLORS[side] : SINGLE_COLOR;
-        ctx.beginPath();
-        ctx.arc(scale.toX(axes.mapX(point.x)), scale.toY(point.y), side === "b" ? 5 : 4, 0, Math.PI * 2);
-        if (side === "b") {
-          ctx.fillStyle = "var(--app-bg)";
-          ctx.strokeStyle = color;
-          ctx.lineWidth = 2.5;
-          ctx.fill();
-        } else {
-          ctx.fillStyle = color;
-          ctx.strokeStyle = "var(--app-text)";
-          ctx.lineWidth = 2;
-          ctx.fill();
-        }
-        ctx.stroke();
+        drawCursorMark(ctx, scale.toX(axes.mapX(point.x)), scale.toY(point.y), side === "b", color);
       }
     }
   }, [segment.window, extents, axes, plot, wheelSeries, valuesA, valuesB, pair.b]);
@@ -139,6 +138,38 @@ export function SegmentPlotWidget({ pair, segments, snapshot, plot, title }: { p
 interface Lane { id: string; label: string; color: string; extent: Extent; read: (values: Values) => number | null }
 const LANE_LABEL = 14, LANE_PAD = 4;
 
+function drawLaneFrame(ctx: CanvasRenderingContext2D, label: string, top: number, width: number, laneHeight: number) {
+  ctx.strokeStyle = "var(--app-border)";
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, Math.round(top + laneHeight) - 0.5); ctx.lineTo(width, Math.round(top + laneHeight) - 0.5); ctx.stroke();
+  ctx.fillStyle = "var(--app-text-muted)";
+  ctx.fillText(label, 0, top + 2);
+}
+function drawLaneTrace(ctx: CanvasRenderingContext2D, lane: Lane, lap: SegmentLap, window: AnalyticsWindow, scale: PlotScale) {
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  let previous: SpectateSample | null = null;
+  for (const sample of lap.samples) {
+    const value = lane.read(sample.values);
+    if (value === null || !Number.isFinite(sample.distance)) { previous = null; continue; }
+    const x = scale.toX(segmentOffset(window, lap.origin, sample.distance)), y = scale.toY(value);
+    if (previous && previous.run === sample.run) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    previous = sample;
+  }
+  ctx.stroke();
+}
+function drawBrakePoint(ctx: CanvasRenderingContext2D, x: number, top: number, laneHeight: number) {
+  ctx.lineWidth = 1;
+  ctx.setLineDash([2, 3]);
+  ctx.beginPath(); ctx.moveTo(x, top + LANE_LABEL); ctx.lineTo(x, top + laneHeight - 1); ctx.stroke();
+  ctx.setLineDash([]);
+}
+function drawApex(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  ctx.lineWidth = 1.75;
+  ctx.fillStyle = "var(--app-bg)";
+  ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+}
+
 function lapExtent(pair: ReplaySession, read: (values: Values) => number | null): Extent | null {
   let min = Infinity, max = -Infinity;
   for (const [, lap] of sideLaps(pair)) for (const sample of lap.samples) {
@@ -151,7 +182,6 @@ function lapExtent(pair: ReplaySession, read: (values: Values) => number | null)
 }
 
 function useInputLanes(pair: ReplaySession): Lane[] {
-  const m = useMessages();
   const units = useUnits(pair.gameId);
   return useMemo(() => {
     const speed = (values: Values) => { const value = readNumber(values, "motion.speed"); return value === null ? null : units.speed(value); };
@@ -167,11 +197,11 @@ function useInputLanes(pair: ReplaySession): Lane[] {
       steerExtent && { id: "steer", label: m.analyse_chart_steering(), color: "var(--ch-steer)", extent: { min: -steerReach, max: steerReach }, read: steer },
     ];
     return lanes.filter((lane): lane is Lane => lane !== null);
-  }, [pair, m, units]);
+  }, [pair, units]);
 }
 
 /** Speed and driver inputs across the cursor's segment, with each lap's brake point and apex marked and the cursor drawn. */
-export function SegmentTracesWidget({ pair, segments, snapshot, title }: { pair: ReplaySession; segments: readonly SpectateSegment[]; snapshot: SpectateSnapshot; title: string }) {
+function SegmentTracesWidget({ pair, segments, snapshot, title }: { pair: ReplaySession; segments: readonly SpectateSegment[]; snapshot: SpectateSnapshot; title: string }) {
   const units = useUnits(pair.gameId);
   const segment = useSegment(pair, segments, snapshot);
   const lanes = useInputLanes(pair);
@@ -183,46 +213,23 @@ export function SegmentTracesWidget({ pair, segments, snapshot, title }: { pair:
   }), [segment, pair.gameId]);
 
   const base = useCallback<Draw>((ctx, width, height) => {
-    if (!segment.window || span <= 0 || !lanes.length) return;
+    const { window } = segment;
+    if (!window || span <= 0 || !lanes.length) return;
     const laneHeight = height / lanes.length;
     ctx.font = tickFont(ctx.canvas);
     ctx.textBaseline = "top";
     lanes.forEach((lane, row) => {
       const top = row * laneHeight;
-      ctx.strokeStyle = "var(--app-border)";
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(0, Math.round(top + laneHeight) - 0.5); ctx.lineTo(width, Math.round(top + laneHeight) - 0.5); ctx.stroke();
-      ctx.fillStyle = "var(--app-text-muted)";
-      ctx.fillText(lane.label, 0, top + 2);
+      drawLaneFrame(ctx, lane.label, top, width, laneHeight);
       const scale = linearScale({ x: 0, y: top + LANE_LABEL + LANE_PAD, width, height: Math.max(1, laneHeight - LANE_LABEL - LANE_PAD * 2) }, { min: 0, max: span }, lane.extent);
       for (const lap of segment.laps) {
         ctx.strokeStyle = pair.b ? lap.color : lane.color;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        let previous: SpectateSample | null = null;
-        for (const sample of lap.samples) {
-          const value = lane.read(sample.values);
-          if (value === null || !Number.isFinite(sample.distance)) { previous = null; continue; }
-          const x = scale.toX(segmentOffset(segment.window!, lap.origin, sample.distance)), y = scale.toY(value);
-          if (previous && previous.run === sample.run) ctx.lineTo(x, y); else ctx.moveTo(x, y);
-          previous = sample;
-        }
-        ctx.stroke();
+        drawLaneTrace(ctx, lane, lap, window, scale);
       }
       for (const mark of marks) {
         ctx.strokeStyle = pair.b ? mark.color : "var(--app-text)";
-        if (lane.id === "brake" && mark.brakePoint !== null) {
-          const x = Math.round(scale.toX(mark.brakePoint)) + 0.5;
-          ctx.lineWidth = 1;
-          ctx.setLineDash([2, 3]);
-          ctx.beginPath(); ctx.moveTo(x, top + LANE_LABEL); ctx.lineTo(x, top + laneHeight - 1); ctx.stroke();
-          ctx.setLineDash([]);
-        }
-        if (lane.id === "speed" && mark.apex) {
-          ctx.lineWidth = 1.75;
-          ctx.fillStyle = "var(--app-bg)";
-          ctx.beginPath(); ctx.arc(scale.toX(mark.apex.at), scale.toY(units.speed(mark.apex.speed)), 3.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        }
+        if (lane.id === "brake" && mark.brakePoint !== null) drawBrakePoint(ctx, Math.round(scale.toX(mark.brakePoint)) + 0.5, top, laneHeight);
+        if (lane.id === "speed" && mark.apex) drawApex(ctx, scale.toX(mark.apex.at), scale.toY(units.speed(mark.apex.speed)));
       }
     });
   }, [segment, lanes, span, pair.b, marks, units]);
@@ -258,7 +265,6 @@ function binOf(edges: readonly number[], value: number): number {
 
 interface HistogramLaps { lap: SegmentLap; shares: readonly number[] }
 function HistogramLane({ lane, edges, laps, compare, cursorBin, edgeText }: { lane: Lane; edges: readonly number[]; laps: readonly HistogramLaps[]; compare: boolean; cursorBin: number | null; edgeText: (lane: Lane, value: number) => string }) {
-  const m = useMessages();
   const [pointed, setPointed] = useState<number | null>(null);
   const active = pointed ?? cursorBin;
   const peak = Math.max(0.0001, ...laps.flatMap(({ shares }) => shares));
@@ -298,8 +304,7 @@ function HistogramLane({ lane, edges, laps, compare, cursorBin, edgeText }: { la
 }
 
 /** Share of segment time spent at each input level and speed. */
-export function SegmentHistogramsWidget({ pair, segments, snapshot }: { pair: ReplaySession; segments: readonly SpectateSegment[]; snapshot: SpectateSnapshot }) {
-  const m = useMessages();
+function SegmentHistogramsWidget({ pair, segments, snapshot }: { pair: ReplaySession; segments: readonly SpectateSegment[]; snapshot: SpectateSnapshot }) {
   const segment = useSegment(pair, segments, snapshot);
   const lanes = useInputLanes(pair);
   const histograms = useMemo(() => lanes.map((lane) => {

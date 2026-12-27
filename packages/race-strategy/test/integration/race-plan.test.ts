@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { insertSession, deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { client } from "@raceiq/db";
 import { migrations } from "@raceiq/db/migrations";
-import { bootstrap, newClient, runMigrations } from "@raceiq/test-support/db/migrations";
+import { bootstrap, newClient, runMigrations } from "@raceiq/db/test-support/migrations";
 import {
   createRacePlan,
   deleteRacePlan,

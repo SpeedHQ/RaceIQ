@@ -7,16 +7,19 @@ import type { UIMessage } from "ai";
 import { Maximize2, Minimize2, MoreHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Thread, type ThreadProps } from "../assistant-ui/thread";
-import { Button } from "../host-components";
-import { DropdownMenu } from "../host-components";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../host-components";
-import { TooltipProvider } from "../host-components";
+import { downloadResponse } from "@raceiq/client-platform/media/lap-export";
+import { m } from "@raceiq/client-platform/messages";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
+import { DropdownMenu } from "@raceiq/client-ui/DropdownMenu";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { TooltipProvider } from "@raceiq/client-ui/tooltip";
+import { compactChatThread } from "../rpc";
 import { cn } from "@raceiq/frontend-pure/class-names";
 
 import type { ChatGeneration } from "./chat-history";
 import { TokenUsageFooter } from "./token-usage";
 import { VoiceProvider } from "./voice/voice-context";
-import { useAssistantUiHost } from "../host";
 
 function PendingRegeneration({ messageId, onSubmitted }: { messageId?: string; onSubmitted: () => void }) {
   const aui = useAui();
@@ -38,7 +41,6 @@ function ChatActions({ onCopy, onExport, exportDisabled, onClear, onCompact, com
   onCompact?: () => void;
   compacting: boolean;
 }) {
-  const { m } = useAssistantUiHost();
   const isRunning = useAuiState((s) => s.thread.isRunning);
   return (
     <DropdownMenu
@@ -58,7 +60,6 @@ function ChatActions({ onCopy, onExport, exportDisabled, onClear, onCompact, com
 }
 
 function ChatActionStatus({ exportError, compacting, compactError }: { exportError: boolean; compacting: boolean; compactError: string | null }) {
-  const { m } = useAssistantUiHost();
   return (
     <>
       {exportError && <div role="alert" className="shrink-0 px-2 py-1 text-status-danger">{m.ai_chat_export_failed()}</div>}
@@ -124,7 +125,6 @@ export function ChatPanelThread({
   headerStart?: React.ReactNode;
   keyTerms?: string[];
 }) {
-  const { m, authenticatedFetch, compactChatThread, downloadResponse } = useAssistantUiHost();
   const [requestError, setRequestError] = useState<unknown>(null);
   const fetchChat = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
     setRequestError(null);

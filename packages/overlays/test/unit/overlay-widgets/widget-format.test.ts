@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
 import { formatOverlayFixed, formatOverlayLapTime } from "../../../ui/components/overlay-ui";
-import { installLapTimeHost } from "../../fixtures/host";
 import {
   formatFuelCapacity,
   formatPressure,
@@ -12,8 +11,6 @@ import {
 } from "../../../ui/components/widgets/widget-format";
 
 const LITRES_PER_GALLON = 3.785411784;
-
-installLapTimeHost();
 
 describe("fuel display", () => {
   const fuel = { amount: 52.5, unit: "L" as const, capacityL: 110, perLap: 2.4, lapsRemaining: 21.9, pitInLaps: 3 };

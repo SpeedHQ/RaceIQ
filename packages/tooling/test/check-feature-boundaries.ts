@@ -111,8 +111,8 @@ export function checkFeatureBoundaries(root: string, feature: string): string[] 
           errors.push(`${display(canonical)}: reverse client dependency ${specifier}`);
           continue;
         }
-        // Request types erase at build time, so a feature's API client may name its own routes and Hono's types.
-        if (typeOnly && (specifier === "hono" || (specifier === "../server" && /^packages\/[^/]+\/ui\/rpc\.ts$/.test(display(canonical))))) continue;
+        // Request types erase at build time, so a feature's API client may name route types and Hono's types.
+        if (typeOnly && (specifier === "hono" || ((specifier === "../server" || /^@raceiq\/[^/]+\/(server|routes)$/.test(specifier)) && /^packages\/[^/]+\/ui\/rpc\.ts$/.test(display(canonical))))) continue;
         if (browser && (serverModules.test(specifier) || (specifier === "hono" || specifier.startsWith("@hono/")))) {
           errors.push(`${display(canonical)}: browser ${area} imports server module ${specifier}`);
           continue;

@@ -59,8 +59,8 @@ describe("LMU lap export/import round-trip", () => {
   test("finalized legacy LMU native sources remain indexable after strict full-source scans", async () => {
     const root = mkdtempSync(join(tmpdir(), "raceiq-lmu-legacy-index-"));
     const sources = [
-      ["legacy.bin.gz", makeLmuOpponentCapture()],
-      ["legacy.bin", gunzipSync(makeLmuOpponentCapture())],
+      ["legacy.bin.gz", makeLmuOpponentCapture({ durationSeconds: 25 })],
+      ["legacy.bin", gunzipSync(makeLmuOpponentCapture({ durationSeconds: 25 }))],
     ] as const;
     try {
       for (const [file, contents] of sources) {
@@ -84,10 +84,10 @@ describe("LMU lap export/import round-trip", () => {
   }, 120_000);
 
   test("compact replay preserves every 100 Hz native sample and leaves split capture bytes unchanged", async () => {
-    const imported = await importSessionBin(makeLmuOpponentCapture({ frequencyHz: 100 }), "lmu", { notifyDriverProfile: false });
+    const imported = await importSessionBin(makeLmuOpponentCapture({ frequencyHz: 100, durationSeconds: 25 }), "lmu", { notifyDriverProfile: false });
     createdSessions.push(...new Set(imported.laps.map((lap) => lap.sessionId)));
     await reconcileLmuOpponentIndexes({ awaitPreparation: true });
-    const player = imported.laps.find((lap) => lap.lapNumber === 3)!;
+    const player = imported.laps.find((lap) => lap.lapNumber === 2)!;
     const session = (await db.select().from(sessions).where(eq(sessions.id, player.sessionId)).get())!;
     const row = (await db.select().from(laps).where(eq(laps.id, player.lapId)).get())!;
     const artifact = await resolveLapCaptureArtifact(session.captureManifestFile!, row.captureChunkId!, row.id);

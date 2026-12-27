@@ -1,5 +1,5 @@
 import { isUndamaged, type CarDamage } from "@raceiq/frontend-pure/car-damage";
-import { CarDamageDiagram } from "./CarDamageDiagram";
+import { CarDamageDiagram } from "@raceiq/client-ui/car-damage-diagram";
 
 export interface CarDamageLabels {
   title: string;

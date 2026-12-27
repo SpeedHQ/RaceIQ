@@ -40,7 +40,7 @@ const PLOT_POINTS: Record<SegmentPlot, (values: Values, emit: Emit) => void> = {
 };
 export const PLOT_SERIES: Record<SegmentPlot, number> = { gg: 1, "steer-lateral": 1, "rpm-speed": 1, "brake-longitudinal": 1, "slip-lateral": 4 };
 
-export interface PlotPoints { x: Float32Array; y: Float32Array; series: Uint8Array; length: number }
+interface PlotPoints { x: Float32Array; y: Float32Array; series: Uint8Array; length: number }
 export interface Extent { min: number; max: number }
 
 const pointsBySamples = new WeakMap<readonly SpectateSample[], Map<SegmentPlot, PlotPoints>>();

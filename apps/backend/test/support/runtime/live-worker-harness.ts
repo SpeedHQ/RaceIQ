@@ -27,10 +27,10 @@ export async function startLiveWorkerHarness(gameId: GameId) {
   return {
     errors,
     /** Runs a replay entry from this folder. `plan` reaches it through `workerData.plan`. */
-    createHost(entry: string, plan: unknown): LiveWorkerHost {
+    createHost(entry: URL, plan: unknown): LiveWorkerHost {
       const host = new LiveWorkerHost({
         mainHttpPort: server.port!,
-        createWorker: (data) => new Worker(new URL(entry, import.meta.url), { workerData: { ...data, plan } }),
+        createWorker: (data) => new Worker(entry, { workerData: { ...data, plan } }),
       });
       hosts.push(host);
       return host;
@@ -133,6 +133,17 @@ async function connectClient(port: number) {
   };
 }
 
-export function blockThisThread(durationMs: number): void {
+function blockThisThread(durationMs: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, durationMs);
+}
+
+/** Blocks this thread until other threads have raised `counter` to `target`; returns the count reached. */
+export function blockThisThreadUntil(counter: Int32Array, target: number, timeoutMs: number): number {
+  const deadline = performance.now() + timeoutMs;
+  let count = Atomics.load(counter, 0);
+  while (count < target && performance.now() < deadline) {
+    Atomics.wait(counter, 0, count, deadline - performance.now());
+    count = Atomics.load(counter, 0);
+  }
+  return count;
 }

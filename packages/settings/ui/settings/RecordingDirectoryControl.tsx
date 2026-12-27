@@ -1,9 +1,14 @@
-import { useSettings, Button, Input, Label, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, useMoveRecordingDirectory, usePreflightRecordingDirectory, useRecordingDirectoryStatus, useRecordingLayoutMigration, useSelectRecordingDirectory, useStartRecordingLayoutMigration } from "../bindings";
-import { useSettingsHost } from "../host";
+import { previewRecordingDirectories } from "../storage/recording-storage-paths";
+import { m } from "@raceiq/client-platform/messages";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { Button } from "@raceiq/client-ui/button";
+import { Input } from "@raceiq/client-ui/input";
+import { Label } from "@raceiq/client-ui/label";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { useMoveRecordingDirectory, usePreflightRecordingDirectory, useRecordingDirectoryStatus, useRecordingLayoutMigration, useSelectRecordingDirectory, useStartRecordingLayoutMigration } from "../storage/recording-storage";
 import { useState } from "react";
 
 export function RecordingDirectoryControl({ disabled = false, inline = false }: { disabled?: boolean; inline?: boolean }) {
-  const { previewRecordingDirectories, m } = useSettingsHost();
   const { settingsLoaded } = useSettings();
   const status = useRecordingDirectoryStatus();
   const selectDirectory = useSelectRecordingDirectory();

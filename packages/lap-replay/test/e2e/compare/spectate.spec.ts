@@ -5,13 +5,12 @@ import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors
 import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases"
 import { getSeededLaps } from "@raceiq/e2e-support/compare/helpers"
 import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers"
-import { resetPanelLayouts } from "../../support/panel-layouts";
+import { KNOWN_PRESETS, resetPanelLayouts } from "@raceiq/e2e-support/support/panel-layouts";
 
 test.beforeEach(({ request }) => resetPanelLayouts(request));
 test.afterEach(({ request }) => resetPanelLayouts(request));
 
 const TELEMETRY = "spectate-telemetry-panel";
-const KNOWN_PRESETS = ["classic", "basics", "current", "corners", "car", "braking", "traction", "hybrid", "racing-line"];
 const dockPage = (page: Page, index: number) => page.locator(`[data-dock-pages] [data-dock-page="${index}"]`);
 
 async function animationFrames(page: Page, count: number) {

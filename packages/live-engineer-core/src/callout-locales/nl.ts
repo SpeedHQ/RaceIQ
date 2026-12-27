@@ -24,6 +24,9 @@ const seconds = (count: number): string => count === 1 ? "één seconde" : `${wo
 const lapWords = { words, minutes, digits: DIGITS, point: "komma", flat: "precies" };
 const pace = (scope: "class" | "overall"): string => scope === "class" ? "klassetempo" : "algemene tempo";
 
+const COUNT_WORDS = ["nul", "één", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht", "negen", "tien", "elf", "twaalf", "dertien", "veertien", "vijftien", "zestien", "zeventien", "achttien", "negentien", "twintig"];
+const word = (count: number): string => COUNT_WORDS[count] ?? String(count);
+
 export const nl: CalloutLocale = {
   integerWords: words,
   digitWords: DIGITS,
@@ -60,6 +63,17 @@ export const nl: CalloutLocale = {
   },
   radioCheck: "Radiocheck.",
   greeting: ["Hé, dit is je engineer. Ik ben via de radio bij je. Laten we gaan racen.", "Radio staat aan, ik heb je. Laten we er een goede van maken."],
+  engineerQuestion: {
+    checking: ["Ik kijk even.", "Even checken.", "Momentje, ik check het nu."],
+    failures: {
+      "no-live-session": "Ik heb nu geen livedata.",
+      "missing-provider": "Ik heb eerst een AI-model nodig. Kies er een in de instellingen.",
+      "provider-failed": "Sorry, ik kreeg geen antwoord. Vraag het me nog eens.",
+      timeout: "Dat duurde te lang. Vraag het me nog eens.",
+      cancelled: "Oké, laat maar.",
+      "session-changed": "De sessie is veranderd. Vraag het me nog eens.",
+    },
+  },
   previewLines: {
     "tires-cold": "De banden zijn koud.",
     "tires-optimal": "De banden zijn optimaal.",
@@ -334,5 +348,24 @@ export const nl: CalloutLocale = {
       "rear-right-tyre-flat": ["De band rechtsachter is lek.", "Lekke band rechtsachter."],
       "rear-right-wheel-detached": ["Het wiel rechtsachter is eraf.", "Wiel rechtsachter kwijt."],
     },
+  },
+  experiment: {
+    version: (label) => {
+      const number = /^v(\d+)$/i.exec(label)?.[1];
+      return number === undefined ? `${label}.` : `Versie ${number}.`;
+    },
+    cleanLaps: (count) => `${capitalize(word(count))} schone rondes.`,
+    rejected: {
+      "track-limits": "Die telt niet. Track limits.",
+      "car-reset": "Die telt niet. De auto is teruggezet.",
+      "incomplete": "Die telt niet. Ronde niet compleet.",
+      "game-invalid": "Die telt niet. Het spel keurt hem af.",
+      "pit-lap": "Die telt niet. Pitronde.",
+      "session-type": "Die telt niet. Verkeerd type sessie.",
+      "unknown": "Die ronde telt niet.",
+    },
+    targetReached: (count) => `Dat zijn er ${word(count)}. Kom binnen wanneer je wilt.`,
+    setupFound: "Setup gevonden.",
+    lapCounted: (count, target) => `Ronde telt. ${capitalize(word(count))} van ${word(target)}.`,
   },
 };

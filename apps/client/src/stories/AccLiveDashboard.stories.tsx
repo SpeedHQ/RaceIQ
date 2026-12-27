@@ -7,10 +7,10 @@ import { QueryClient } from "@tanstack/react-query";
 import { AccLiveDashboard } from "../components/acc/AccLiveDashboard";
 import { gameStore } from "@raceiq/client-platform/stores/game";
 import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "@raceiq/client-platform/stores/telemetry";
-import { DEFAULT_ANALYSIS_TELEMETRY } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
+import { getGame, registerGame } from "@raceiq/shared/games/registry";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
-import type { AnalysisTelemetryModel } from "@raceiq/shared/games/types";
-import { fakeAccSemanticFixture, fakeFuelOnlyPit, fakeSectors, fakeSessionLaps } from "./fakeData";
+import { fakeSectors, fakeSessionLaps } from "@raceiq/overlays/sample-telemetry";
+import { fakeAccSemanticFixture, fakeFuelOnlyPit } from "./fakeData";
 import { LiveDashboardStoryFrame } from "./LiveDashboardStoryFrame";
 
 const storyLaps = fakeSessionLaps.filter((lap) => lap.lapNumber < 8).map((lap) => ({ ...lap, sessionId: 3, carId: "301" }));
@@ -115,11 +115,22 @@ function storyFixture(scenario: string) {
   return { plan, snapshot, strategy, strategyEvidence: { stints: [currentStint], estimates, baseline }, liveTireRate, liveFuelAmount };
 }
 
-const activeStoryAnalysis: AnalysisTelemetryModel = {
-  ...DEFAULT_ANALYSIS_TELEMETRY,
-  tireHealth: { source: "direct", freshness: "continuous" },
-  tireWearRate: { source: "direct", freshness: "continuous" },
-};
+/** ACC reports no tire wear; these scenarios show the strategy card as it looks for a game that does. */
+function registerAccWithTireWear() {
+  const acc = getGame("acc");
+  registerGame({
+    ...acc,
+    telemetry: {
+      ...acc.telemetry,
+      analysis: {
+        ...acc.telemetry.analysis,
+        tireHealth: { source: "direct", freshness: "continuous" },
+        tireWearRate: { source: "direct", freshness: "continuous" },
+      },
+    },
+  });
+  return () => registerGame(acc);
+}
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, staleTime: Infinity } },
@@ -194,7 +205,6 @@ function AccStoryDecorator({ story, scenario }: { story: ComponentType; scenario
     story={story}
     activePlans={[fixture.plan]}
     strategyEvidence={fixture.strategyEvidence}
-    analysisTelemetry={activeStoryAnalysis}
   />;
 }
 
@@ -202,6 +212,7 @@ const meta: Meta<typeof AccLiveDashboard> = {
   title: "Dashboards/AccLiveDashboard",
   component: AccLiveDashboard,
   decorators: [(Story, context) => <AccStoryDecorator story={Story} scenario={context.parameters.raceStrategyScenario as string | undefined} />],
+  beforeEach: registerAccWithTireWear,
   parameters: { layout: "fullscreen" },
 };
 

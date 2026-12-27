@@ -112,7 +112,7 @@ Panel availability rules stay as they are today: opponent laps hide Car, Data, I
 
 ## E2E
 
-Specs live in `packages/lap-replay/test/e2e/analyse/` and run against the seeded server. They use `resetPanelLayouts` and `savedPanelLayout` from `test/support/panel-layouts.ts`.
+Specs live in `packages/lap-replay/test/e2e/analyse/` and run against the seeded server. They use `resetPanelLayouts` and `savedPanelLayout` from `@raceiq/e2e-support/support/panel-layouts`.
 
 - **E1** (`dock-edit.spec.ts`, desktop 1600×1000, fm-2023 compare pair, `view=spectate`):
   1. Reset layouts, open Spectate, and assert the Edit button is present (AC1).

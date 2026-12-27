@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { useTracksCatalogueHost } from "../host";
+import { countryName } from "@raceiq/client-platform/format/country-names";
+import { m } from "@raceiq/client-platform/messages";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { formatTrackLengthKm } from "./format-track-length";
 import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
@@ -17,7 +18,6 @@ function CountPill({ count, activeClass, singular, plural }: { count: number; ac
 }
 
 function SetupGuideCounts({ setupCount, guideCount }: { setupCount?: number; guideCount?: number }) {
-  const { m } = useTracksCatalogueHost();
   if (setupCount === undefined && guideCount === undefined) return null;
   return (
     <div className="absolute bottom-1.5 right-1.5 flex flex-col items-end gap-1 pointer-events-none">
@@ -32,7 +32,6 @@ function SetupGuideCounts({ setupCount, guideCount }: { setupCount?: number; gui
 }
 
 function LapCountBadge({ track, countLabel }: { track: TrackInfo; countLabel?: string | null }) {
-  const { m } = useTracksCatalogueHost();
   if (countLabel === null) return null;
   const lapCount = track.lapCount ?? 0;
   return (
@@ -44,7 +43,6 @@ function LapCountBadge({ track, countLabel }: { track: TrackInfo; countLabel?: s
 
 /** `countLabel` replaces the "N laps" badge; `null` hides it. */
 export function TrackCardVisual({ track, map, setupCount, guideCount, gameLabel, countLabel, gameId }: { track: TrackInfo; map?: ReactNode; setupCount?: number; guideCount?: number; gameLabel?: string; countLabel?: string | null; gameId?: GameId | null }) {
-  const { countryName, m } = useTracksCatalogueHost();
   const place = [track.location, countryName(track.country)].filter(Boolean).join(", ");
   const metadata = [track.variant, place, track.lengthKm > 0 ? `${formatTrackLengthKm(track.lengthKm, gameId)} km` : ""].filter(Boolean).join(" · ");
   return (

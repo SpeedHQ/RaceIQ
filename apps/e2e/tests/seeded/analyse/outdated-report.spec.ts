@@ -128,7 +128,14 @@ test.beforeAll(async ({ request }) => {
 
 test.afterAll(async ({ request }) => {
   try {
-    if (lap) await request.delete(`/api/laps/${lap.id}/analyse`);
+    if (lap) {
+      // The server shows a failed run for a minute after it ends, so a later test on this lap would open on that error.
+      fixture.setMode("report");
+      const replaced = await request.post(`/api/laps/${lap.id}/analyse?regenerate=true`);
+      await replaced.body();
+      expect(await (await request.get(`/api/laps/${lap.id}/analyse/status`)).json()).toEqual({ status: "finished" });
+      await request.delete(`/api/laps/${lap.id}/analyse`);
+    }
     if (originalAi) await request.put("/api/settings", { data: originalAi });
   } finally {
     await fixture?.close();

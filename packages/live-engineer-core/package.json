@@ -38,7 +38,8 @@
     "./proximity-beeper": "./src/proximity-beeper.ts",
     "./proximity-radar": "./src/proximity-radar.ts",
     "./gap-trend": "./src/gap-trend.ts",
-    "./track-corridor": "./src/track-corridor.ts"
+    "./track-corridor": "./src/track-corridor.ts",
+    "./experiment-callouts": "./src/experiment-callouts.ts"
   },
   "scripts": {
     "lint": "oxlint .",

@@ -1,1 +1,1 @@
-export { createSettingsRoutes, type SettingsRoutesDeps } from "./settings-routes";
+export { createSettingsRoutes, type SettingsRoutes, type SettingsRoutesDeps } from "./settings-routes";

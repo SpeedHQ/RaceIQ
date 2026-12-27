@@ -1,5 +1,6 @@
 import type { AutoRacePlanStatus } from "@raceiq/shared/racing/strategy/auto-race-plan";
-import { useRaceStrategyHost } from "./host";
+import { m as rawM } from "@raceiq/client-platform/messages";
+import { uiStore } from "@raceiq/client-platform/stores/ui";
 import { liveMessages, type LiveStrategyMessages } from "./live-messages";
 
 function failedText(reason: AutoRacePlanStatus["reason"], m: LiveStrategyMessages): string {
@@ -15,13 +16,13 @@ function waitingText(autoPlan: AutoRacePlanStatus, m: LiveStrategyMessages): str
 }
 
 export function AutoPlanStatusText({ autoPlan }: { autoPlan: AutoRacePlanStatus }) {
-  const { m: rawM, openGamesSettings } = useRaceStrategyHost();
   const m = liveMessages(rawM);
   const className = "min-w-0 truncate text-xs text-app-text-secondary";
   if (autoPlan.state === "disabled") {
     return <span data-testid="live-plan-auto-disabled" className={className}>
       · {m.race_plan_auto_disabled()}
-      {openGamesSettings && <> <button type="button" className="underline hover:text-app-accent focus-visible:outline-2 focus-visible:outline-app-accent" onClick={openGamesSettings}>{m.race_plan_auto_open_settings()}</button></>}
+      {" "}
+      <button type="button" className="underline hover:text-app-accent focus-visible:outline-2 focus-visible:outline-app-accent" onClick={() => uiStore.actions.openSettings("games")}>{m.race_plan_auto_open_settings()}</button>
     </span>;
   }
   if (autoPlan.state === "unavailable") {

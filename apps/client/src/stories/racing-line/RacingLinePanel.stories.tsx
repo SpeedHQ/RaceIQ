@@ -1,30 +1,41 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { CornerTargetsPanel, GripEnvelopePanel, ReplayProvider } from "@raceiq/lap-replay/ui";
-import type { ReplayHost } from "@raceiq/lap-replay/contracts";
+import { useState } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { CornerTargetsPanel, GripEnvelopePanel } from "@raceiq/lap-replay/ui";
 import type { LapRacingLineComparison, PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@raceiq/client-ui/tooltip";
-import { m } from "@raceiq/client-platform/messages";
+import { TooltipProvider } from "@raceiq/client-ui/tooltip";
+import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 import { computingLine, insufficientLine, readyLap, readyLine, segmentLabel, unavailableLine } from "./racing-line-fixtures";
 
-function hostFor(line: PersonalRacingLine | undefined, lap: LapRacingLineComparison | undefined, isError = false): ReplayHost {
-  return {
-    m, Tabs, TabsContent, TabsList, TabsTrigger, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger,
-    useUnits: () => ({ speed: (value: number) => value * 3.6, speedLabel: "km/h", distance: (value: number) => value, distanceLabel: "m", temp: (value: number) => value, tempLabel: "°C", temperatureUnit: "C" }),
-    usePersonalRacingLine: () => ({ data: line, isError }),
-    useLapRacingLine: () => ({ data: lap, isError }),
-  } as unknown as ReplayHost;
+function failQueries(client: QueryClient, queryKeys: unknown[][]) {
+  const error = new Error("Racing line unavailable");
+  for (const queryKey of queryKeys) client.getQueryCache().build(client, { queryKey }).setState({ status: "error", error, errorUpdateCount: 1, errorUpdatedAt: Date.now() });
+}
+
+function clientFor(line: PersonalRacingLine | undefined, lap: LapRacingLineComparison | undefined, isError = false): QueryClient {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false, refetchOnMount: false, refetchOnWindowFocus: false, refetchOnReconnect: false } } });
+  client.setQueryData(["settings"], DEFAULT_DISPLAY_SETTINGS);
+  const lineKey = ["racing-line", "acc", "2", "34"];
+  const lapKey = ["lap-racing-line", "acc", 1, line?.status === "ready" ? line.basis.lapSetHash : undefined];
+  if (isError) {
+    failQueries(client, [lineKey, lapKey]);
+  } else {
+    client.setQueryData(lineKey, line);
+    client.setQueryData(lapKey, lap);
+  }
+  return client;
 }
 
 function Harness({ line, lap, grip, isError }: { line: PersonalRacingLine | undefined; lap: LapRacingLineComparison | undefined; grip?: boolean; isError?: boolean }) {
+  const [client] = useState(() => clientFor(line, lap, isError));
   return (
-    <ReplayProvider host={hostFor(line, lap, isError)}>
+    <QueryClientProvider client={client}>
       <TooltipProvider>
         <div className="w-[28rem] bg-app-bg p-2">
           {grip ? <GripEnvelopePanel gameId="acc" trackId="2" carId="34" /> : <CornerTargetsPanel gameId="acc" lapId={1} trackId="2" carId="34" segmentLabel={segmentLabel} onSeekDistance={() => {}} />}
         </div>
       </TooltipProvider>
-    </ReplayProvider>
+    </QueryClientProvider>
   );
 }
 

@@ -6,7 +6,7 @@ import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemet
 import { resolveBalance } from "@raceiq/analysis-core/racing/analysis/metric-values";
 import type { SpectateLap, SpectateSample, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import {
-  AMS2_BALANCE_METRIC, analyticsWindows, APEX_SPEED_BAND, buildLapAnalytics, COAST_MIN_SPEED, combinedG, contains, CORNERING_G, ENVELOPE_PERCENTILE, G, lapDistanceOrigin, PEDAL_OFF, PEDAL_SCALE, scalar, wheels, windowStats,
+  AMS2_BALANCE_METRIC, analyticsWindows, apexBand, buildLapAnalytics, COAST_MIN_SPEED, combinedG, contains, CORNERING_G, ENVELOPE_PERCENTILE, G, lapDistanceOrigin, PEDAL_OFF, PEDAL_SCALE, scalar, slowestIndex, wheels, windowStats,
   type AnalyticsWindow, type LapAnalytics, type WindowStats,
 } from "../spectate-analytics";
 
@@ -66,7 +66,7 @@ export function sharedReadings(lap: SpectateLap, windows: AnalyticsWindow[], gam
   return readings;
 }
 
-export type LivePhase = "entry" | "mid" | "exit";
+type LivePhase = "entry" | "mid" | "exit";
 export type LiveBalance = "understeer" | "neutral" | "oversteer";
 export interface LiveReading {
   combinedG: number | null;
@@ -135,16 +135,8 @@ function midBand(analytics: LapReadings, index: number): { start: number; end: n
   if (cache.has(index)) return cache.get(index)!;
   const samples = analytics.ordered[index]!;
   const speeds = samples.map((sample) => scalar(sample, "motion.speed"));
-  let apexIndex = -1;
-  speeds.forEach((speed, at) => { if (speed !== null && (apexIndex < 0 || speed < speeds[apexIndex]!)) apexIndex = at; });
-  let band: { start: number; end: number } | null = null;
-  if (apexIndex >= 0 && samples.length > 1) {
-    const apexSpeed = speeds[apexIndex]!;
-    let start = apexIndex, end = apexIndex;
-    while (start > 0 && speeds[start - 1] !== null && speeds[start - 1]! <= apexSpeed * APEX_SPEED_BAND) start--;
-    while (end < samples.length - 1 && speeds[end + 1] !== null && speeds[end + 1]! <= apexSpeed * APEX_SPEED_BAND) end++;
-    band = { start, end };
-  }
+  const apexIndex = slowestIndex(speeds);
+  const band = apexIndex >= 0 && samples.length > 1 ? apexBand(speeds, apexIndex) : null;
   cache.set(index, band);
   return band;
 }
@@ -162,6 +154,52 @@ function nearest(samples: readonly SpectateSample[], origin: number, distance: n
   return best;
 }
 
+function balanceAt(sample: SpectateSample, g: number | null, metric: AnalysisTelemetryMetric): LiveBalance | null {
+  if (g === null || Math.abs(scalar(sample, "motion.acceleration-x") ?? 0) / G < CORNERING_G) return null;
+  return resolveBalance({ values: sample.values }, metric)?.state ?? null;
+}
+
+function counterRose(before: SpectateSample, after: SpectateSample, id: string): boolean | null {
+  const from = scalar(before, id), to = scalar(after, id);
+  return from === null || to === null ? null : to > from;
+}
+function ersModeBetween(before: SpectateSample, after: SpectateSample): LiveReading["ersMode"] {
+  const deploy = counterRose(before, after, "fuel.ers-deployed"), harvest = counterRose(before, after, "fuel.ers-harvested");
+  if (deploy === null && harvest === null) return null;
+  if (deploy) return "deploy";
+  return harvest ? "harvest" : "idle";
+}
+/** Energy flow across the step into sample `at`, or out of it when the step before crosses a recording gap. */
+function ersModeAt(samples: readonly SpectateSample[], at: number): LiveReading["ersMode"] {
+  const sample = samples[at]!, previous = samples[at - 1], next = samples[at + 1];
+  if (previous?.run === sample.run) return ersModeBetween(previous!, sample);
+  return next?.run === sample.run ? ersModeBetween(sample, next!) : null;
+}
+
+function phaseAt(analytics: LapReadings, index: number, distance: number): LivePhase | null {
+  const band = Number.isFinite(analytics.windows[index]!.start) ? midBand(analytics, index) : null;
+  if (!band) return null;
+  const position = nearest(analytics.ordered[index]!, analytics.origin, distance);
+  if (position < band.start) return "entry";
+  return position < band.end ? "mid" : "exit";
+}
+function sectionReading(analytics: LapReadings, index: number, distance: number): Pick<LiveReading, "phase" | "toBrakePoint" | "toApex"> {
+  if (index < 0 || index >= analytics.windows.length) return { phase: null, toBrakePoint: null, toApex: null };
+  const { braking, apex } = analytics.stats[index]!;
+  const offset = sectionOffset(analytics, index, distance);
+  return {
+    phase: phaseAt(analytics, index, distance),
+    toBrakePoint: braking ? braking.point - offset : null,
+    toApex: apex ? apex.at - offset : null,
+  };
+}
+
+function isCoasting(throttle: number | null, brake: number | null, speed: number | null): boolean | null {
+  if (throttle === null || brake === null) return null;
+  return throttle < PEDAL_OFF && brake < PEDAL_OFF && (speed ?? 0) > COAST_MIN_SPEED;
+}
+const share = (value: number | null, whole: number | null) => value !== null && whole ? value / whole : null;
+
 /** Values at the lap sample nearest `distance` (cursor + lapDistanceOrigin); unrecorded channels stay null. */
 export function liveReading(analytics: LapReadings, index: number, distance: number | null): LiveReading {
   if (distance === null || !Number.isFinite(distance)) return EMPTY_READING;
@@ -169,62 +207,25 @@ export function liveReading(analytics: LapReadings, index: number, distance: num
   if (at < 0) return EMPTY_READING;
   const sample = analytics.samples[at]!;
   const g = combinedG(sample);
-  const brakeRaw = scalar(sample, "inputs.brake"), throttleRaw = scalar(sample, "inputs.accel"), speed = scalar(sample, "motion.speed");
+  const brake = scalar(sample, "inputs.brake"), throttle = scalar(sample, "inputs.accel"), speed = scalar(sample, "motion.speed");
   const rpm = scalar(sample, "engine.current-engine-rpm") ?? scalar(sample, "engine.rpm");
-
-  let balance: LiveBalance | null = null;
-  if (g !== null && Math.abs(scalar(sample, "motion.acceleration-x") ?? 0) / G >= CORNERING_G) balance = resolveBalance({ values: sample.values }, analytics.balanceMetric)?.state ?? null;
-
-  let ersMode: LiveReading["ersMode"] = null;
-  const neighbour = analytics.samples[at - 1]?.run === sample.run ? [analytics.samples[at - 1]!, sample] : analytics.samples[at + 1]?.run === sample.run ? [sample, analytics.samples[at + 1]!] : null;
-  if (neighbour) {
-    const rose = (id: string) => {
-      const before = scalar(neighbour[0]!, id), after = scalar(neighbour[1]!, id);
-      return before === null || after === null ? null : after > before;
-    };
-    const deploy = rose("fuel.ers-deployed"), harvest = rose("fuel.ers-harvested");
-    if (deploy !== null || harvest !== null) ersMode = deploy ? "deploy" : harvest ? "harvest" : "idle";
-  }
-
-  const axle = (offset: 0 | 2) => {
-    const values = wheels(sample, "tire.temperature.surface.representative");
-    return values ? (values[offset] + values[offset + 1]) / 2 : null;
-  };
-
-  const inSection = index >= 0 && index < analytics.windows.length;
-  const finiteSection = inSection && Number.isFinite(analytics.windows[index]!.start);
-  const stats = inSection ? analytics.stats[index]! : undefined;
-  let phase: LivePhase | null = null, toBrakePoint: number | null = null, toApex: number | null = null;
-  if (inSection) {
-    const band = finiteSection ? midBand(analytics, index) : null;
-    if (band) {
-      const samples = analytics.ordered[index]!;
-      const position = nearest(samples, analytics.origin, distance);
-      phase = position < band.start ? "entry" : position < band.end ? "mid" : "exit";
-    }
-    const offset = sectionOffset(analytics, index, distance);
-    if (stats?.braking) toBrakePoint = stats.braking.point - offset;
-    if (stats?.apex) toApex = stats.apex.at - offset;
-  }
-
+  const tires = wheels(sample, "tire.temperature.surface.representative");
   return {
     combinedG: g,
-    gripUsage: g !== null && analytics.lapPeakG ? g / analytics.lapPeakG : null,
-    brake: brakeRaw === null ? null : brakeRaw / PEDAL_SCALE,
-    throttle: throttleRaw === null ? null : throttleRaw / PEDAL_SCALE,
+    gripUsage: share(g, analytics.lapPeakG),
+    brake: share(brake, PEDAL_SCALE),
+    throttle: share(throttle, PEDAL_SCALE),
     speed,
     gear: scalar(sample, "inputs.gear"),
-    rpmFraction: rpm !== null && analytics.maxRpm ? rpm / analytics.maxRpm : null,
-    coasting: throttleRaw !== null && brakeRaw !== null ? throttleRaw < PEDAL_OFF && brakeRaw < PEDAL_OFF && (speed ?? 0) > COAST_MIN_SPEED : null,
-    phase,
-    balance,
+    rpmFraction: share(rpm, analytics.maxRpm),
+    coasting: isCoasting(throttle, brake, speed),
+    balance: balanceAt(sample, g, analytics.balanceMetric),
     slip: wheels(sample, "tires.tire-slip-ratio"),
     ersStore: scalar(sample, "fuel.ers-store-energy"),
-    ersMode,
-    tireFront: axle(0),
-    tireRear: axle(2),
-    toBrakePoint,
-    toApex,
+    ersMode: ersModeAt(analytics.samples, at),
+    tireFront: tires ? (tires[0] + tires[1]) / 2 : null,
+    tireRear: tires ? (tires[2] + tires[3]) / 2 : null,
+    ...sectionReading(analytics, index, distance),
   };
 }
 

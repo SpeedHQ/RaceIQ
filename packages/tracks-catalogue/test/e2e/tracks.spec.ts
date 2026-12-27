@@ -144,17 +144,34 @@ for (const game of SEEDED_GAME_CASES) {
     await expect(page).toHaveURL(/\/laps\/?$/);
     await expect(detailLapsTab).toHaveAttribute("aria-selected", "true");
     const lapCheckboxes = page.locator('tbody input[type="checkbox"]');
+    // No other spec waits for iRacing's Compare scene.
+    const comparesLaps = game.gameId === "fm-2023" || game.gameId === "iracing";
+    if (comparesLaps) await expect(lapCheckboxes.nth(1)).toBeVisible();
     if ((await lapCheckboxes.count()) >= 2) {
       await lapCheckboxes.nth(0).check();
       await lapCheckboxes.nth(1).check();
-      await expect(page.getByRole("button", { name: "Compare", exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "Compare", exact: true }).click();
-      await expect(page).toHaveURL(/\/compare\?/);
-      // Comparison synchronizes its selectors into history after mounting.
-      // Wait for loaded data before exercising Back so that navigation has settled.
-      await expect(page.locator("[data-spectate-scene]")).toHaveAttribute("data-scene-ready", "true", { timeout: 30_000 });
-      await page.goBack();
-      await expect(page).toHaveURL(/\/laps\/?$/);
+      const compare = page.getByRole("button", { name: "Compare", exact: true });
+      await expect(compare).toBeVisible();
+      await expect(compare).toBeEnabled();
+      if (comparesLaps) {
+        await compare.click();
+        await expect(page).toHaveURL(/\/compare\?/);
+        // Comparison synchronizes its selectors into history after mounting.
+        // Wait for loaded data before exercising Back so that navigation has settled.
+        await expect(page.locator("[data-spectate-scene]")).toHaveAttribute("data-scene-ready", "true", { timeout: 30_000 });
+        await page.goBack();
+        await expect(page).toHaveURL(/\/laps\/?$/);
+      }
+    }
+
+    if (game.gameId === "f1-2025") {
+      const compounds = async () => {
+        const response = await request.get(`/api/tracks/${encodeURIComponent(game.trackId)}/all-laps?gameId=${game.gameId}`);
+        expect(response.ok()).toBe(true);
+        return (await response.json() as { tyreCompound: string | null }[]).map((lap) => lap.tyreCompound);
+      };
+      expect((await compounds()).length).toBeGreaterThan(0);
+      await expect.poll(compounds, { message: "stored laps report the tyre compound their telemetry recorded", timeout: 30_000 }).not.toContain(null);
     }
 
     if (TRACK_CAPABILITY.setups.includes(game.gameId)) {
@@ -728,10 +745,12 @@ test("laps tab stats and table follow the tyre filter", async ({ page }) => {
   await expect(visible("pace-best")).toContainText("1:29.800");
 });
 
-test("laps tab omits sector and tyre features the laps cannot support", async ({ page }) => {
-  await openLapsWith(page, paceFixture([[11, 1, "1", 92, null, null], [12, 1, "1", 91.5, null, null]]));
+test("laps tab omits sector, tyre and class features the laps cannot support", async ({ page }) => {
+  const laps = paceFixture([[11, 1, "1", 92, null, null], [12, 1, "1", 91.5, null, null]]);
+  await openLapsWith(page, laps.map((lap) => ({ ...lap, carClass: "", pi: 0 })));
   const visible = (testId: string) => page.locator(`[data-testid="${testId}"]:visible`);
 
+  await expect(page.locator('tbody tr[data-testid^="track-lap-"]')).toHaveCount(2);
   await expect(visible("pace-best")).toContainText("1:31.500");
   await expect(visible("pace-theoretical")).toHaveCount(0);
   await expect(visible("pace-sector-ranges")).toContainText("—");
@@ -740,6 +759,8 @@ test("laps tab omits sector and tyre features the laps cannot support", async ({
   await expect(visible("pace-tile-consistency")).not.toContainText("vs first session");
   await expect(page.locator("button:visible", { hasText: "All tyres" })).toHaveCount(0);
   await expect(page.getByRole("columnheader", { name: "Tires", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("columnheader", { name: "Class", exact: true })).toHaveCount(0);
+  await expect(page.locator("button:visible", { hasText: "All classes" })).toHaveCount(0);
   await expect(visible("pace-by-car")).toContainText("Fixture car 1");
 });
 
@@ -773,13 +794,6 @@ test("laps tab filters by car class and offers the tyre filter for a single comp
   await expect(rows).toHaveCount(2);
 });
 
-test("laps tab hides class column and filter when the game reports no class", async ({ page }) => {
-  await openLapsWith(page, THREE_SESSIONS.map((lap) => ({ ...lap, carClass: "", pi: 0 })));
-  await expect(page.locator('tbody tr[data-testid^="track-lap-"]')).toHaveCount(9);
-  await expect(page.getByRole("columnheader", { name: "Class", exact: true })).toHaveCount(0);
-  await expect(page.locator("button:visible", { hasText: "All classes" })).toHaveCount(0);
-});
-
 test("laps tab scrolls a long list with the filters and table header kept in view", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const laps = paceFixture(Array.from({ length: 60 }, (_, index): PaceFixtureLap => [1000 + index, 1, "1", 90 + index / 10, [30, 30, 30], "soft"]));
@@ -806,18 +820,6 @@ test("laps tab keeps the stats layout and labels each scope when there are no la
   for (const panel of ["pace-tile-consistency", "pace-tile-left-on-table"]) await expect(visible(panel)).toContainText("last 100");
   for (const panel of ["pace-distribution", "pace-sector-ranges", "pace-by-lap-number"]) await expect(visible(panel)).toContainText("last 100");
   await expect(visible("pace-consistency-chart")).toContainText("—");
-});
-
-test("stored laps report the tyre compound their telemetry recorded", async ({ request }) => {
-  const game = SEEDED_GAME_CASES.find((candidate) => candidate.gameId === "f1-2025");
-  if (!game) throw new Error("F1 25 fixture is missing");
-  const compounds = async () => {
-    const response = await request.get(`/api/tracks/${encodeURIComponent(game.trackId)}/all-laps?gameId=${game.gameId}`);
-    expect(response.ok()).toBe(true);
-    return (await response.json() as { tyreCompound: string | null }[]).map((lap) => lap.tyreCompound);
-  };
-  expect((await compounds()).length).toBeGreaterThan(0);
-  await expect.poll(compounds, { timeout: 30_000 }).not.toContain(null);
 });
 
 test("switching layout drops the lap selection of the previous layout", async ({ page }) => {

@@ -2,15 +2,21 @@
  * Raw binary storage, byte offsets, and non-destructive session reprocessing.
  */
 import { describe, test, expect, afterEach, beforeEach } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { insertTune } from "@raceiq/db/tune-queries";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SessionRecorder } from "@raceiq/capture-formats/session/recorder";
 import {
   META_FRAME_MAGIC,
+  SESSION_SEGMENT_BOUNDARY,
+  SESSION_SEGMENT_CONTEXT,
+  SESSION_SEGMENT_CONTEXT_END,
+  decompressIfGzipSync,
   encodeMetaFrame,
 } from "@raceiq/capture-formats/session/framing";
+import { combineRecordingParts } from "@raceiq/backend-core/session-capture/combine-recording-parts";
+import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
 import { reprocessSession } from "@raceiq/backend-core/session-capture/reprocess";
 import { db } from "@raceiq/db";
 import { sessions, laps } from "@raceiq/db/schema";
@@ -25,8 +31,50 @@ import { createSessionRoutes } from "@raceiq/sessions-page/server";
 import { isSessionIdentityInCatalog } from "../../../src/games/session-identity";
 import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import { executeSessionCleanup } from "@raceiq/backend-core/session-capture/session-cleanup";
-import { copyAcEvoTouristCapture } from "../../support/seed-capture";
+import { seedCaptureFrames } from "../../support/seed-capture";
 const sessionRoutes = createSessionRoutes(isSessionIdentityInCatalog);
+
+// Source frame ordinals of the two completed attempts, each recorded in its own segment.
+const TOURIST_ATTEMPTS = [
+  { start: 15_676, end: 52_739 },
+  { start: 186_648, end: 223_495 },
+] as const;
+const TOURIST_MARGIN_FRAMES = 320;
+
+function* touristAttemptFrames(bytes: Buffer) {
+  let ordinal = 0;
+  let attemptIndex = 0;
+  for (const frame of seedCaptureFrames(bytes)) {
+    if (typeof frame === "symbol") continue;
+    const attempt = TOURIST_ATTEMPTS[attemptIndex]!;
+    if (ordinal === attempt.start - TOURIST_MARGIN_FRAMES) {
+      yield SESSION_SEGMENT_BOUNDARY;
+      yield SESSION_SEGMENT_CONTEXT;
+    }
+    if (ordinal === attempt.start) yield SESSION_SEGMENT_CONTEXT_END;
+    if (ordinal >= attempt.start - TOURIST_MARGIN_FRAMES) yield frame;
+    ordinal++;
+    if (ordinal === attempt.end + TOURIST_MARGIN_FRAMES && ++attemptIndex === TOURIST_ATTEMPTS.length) return;
+  }
+}
+
+async function writeTouristAttempts(destination: string): Promise<void> {
+  const recording = await combineRecordingParts([
+    "packages/test-fixtures/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part1",
+    "packages/test-fixtures/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part2",
+  ]);
+  try {
+    const bytes = decompressIfGzipSync(readFileSync(recording.path));
+    const converted = await convertSeedFramesToSparse("ac-evo", touristAttemptFrames(bytes));
+    try {
+      copyFileSync(converted.path, destination);
+    } finally {
+      converted.cleanup();
+    }
+  } finally {
+    recording.cleanup();
+  }
+}
 
 
 initGameAdapters();
@@ -244,7 +292,7 @@ describe("reprocessSession", () => {
 
   test("AC EVO Tourist repair is repeatable and preserves session metadata", async () => {
     const binPath = join(tmpDir, "ac-evo-tourist.bin");
-    await copyAcEvoTouristCapture(binPath);
+    await writeTouristAttempts(binPath);
     const row = await db.insert(sessions).values({
       gameId: "ac-evo",
       carId: "test-car",
@@ -258,7 +306,8 @@ describe("reprocessSession", () => {
 
     await reprocessSession(sessionId);
     const lapsBefore = await db.select().from(laps).where(eq(laps.sessionId, sessionId)).all();
-    expect(lapsBefore.length).toBeGreaterThan(0);
+    // Both attempts are numbered lap 1, so only their source windows tell them apart.
+    expect(lapsBefore.map(({ lapNumber, lapTime }) => [lapNumber, lapTime])).toEqual([[1, 401.277], [1, 398.781]]);
     const selected = lapsBefore.find((lap) => lap.rawByteOffset != null && (lap.rawFrameCount ?? 0) > 0)!;
     const tuneId = await insertTune({
       gameId: "ac-evo", name: "Repair tune", author: "test", carId: "test-car",

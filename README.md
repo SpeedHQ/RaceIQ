@@ -132,6 +132,21 @@ All data stays on your machine in `%APPDATA%/raceiq`:
 
 The database is created automatically on first run. No cloud account or external service required.
 
+### Smaller recordings
+
+RaceIQ compresses each recording in the background 30 minutes after it finishes, without losing any telemetry:
+
+| Game | Space saved |
+| --- | ---: |
+| F1 25 | 91% |
+| Le Mans Ultimate | 79% |
+| Assetto Corsa Competizione | 65% |
+| Assetto Corsa EVO | 59% |
+| Automobilista 2 | 56% |
+| Forza Motorsport | 34% |
+
+Measured on one test recording per game; your savings depend on the session. iRacing has not been measured. To compress recordings straight away, select **Compress now** in the Storage settings.
+
 ## AI Coaching Setup
 
 AI analysis is optional. Add your API key in the RaceIQ settings panel — multiple providers are supported. Analysis is sent directly to the provider's API, no intermediary server.

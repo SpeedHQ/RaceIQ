@@ -2,8 +2,11 @@ import { useState } from "react";
 import type { RacePlan } from "@raceiq/shared/racing/strategy/race-plan";
 import { RacePlanSchema } from "@raceiq/shared/racing/strategy/race-plan";
 import type { RaceStrategySnapshot, TyreVerdict } from "@raceiq/shared/racing/strategy/race-time-strategy";
-import { useRaceStrategyHost } from "./host";
-import { compoundLabel } from "./strategy-format";
+import { compoundLabel } from "@raceiq/client-platform/format/compound-label";
+import { m as rawM } from "@raceiq/client-platform/messages";
+import { telemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { Button } from "@raceiq/client-ui/button";
+import { raceStrategyApi } from "./rpc";
 import { liveMessages, offPlanReasonText, pitEntryKindText, tyreChangeText, verdictText } from "./live-messages";
 import { RaceStrategySnapshotSchema } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { RacePlanPicker } from "./RacePlanPicker";
@@ -47,7 +50,6 @@ function WheelRows({ verdicts, compounds, changed, m, testPrefix }: {
 }
 
 export function LiveRacePlanPanel({ snapshot, plan }: { snapshot: RaceStrategySnapshot; plan: RacePlan }) {
-  const { m: rawM, Button, api, applyRaceStrategySnapshot } = useRaceStrategyHost();
   const m = liveMessages(rawM);
   const [adopting, setAdopting] = useState(false);
   const [adoptError, setAdoptError] = useState<"stale" | "failed" | null>(null);
@@ -64,7 +66,7 @@ export function LiveRacePlanPanel({ snapshot, plan }: { snapshot: RaceStrategySn
     setAdopting(true);
     setAdoptError(null);
     try {
-      const result = await api.adoptRecalculated(plan.gameId, execution.planId, { sessionId: execution.sessionId, executionRevision: execution.executionRevision, planUpdatedAt: execution.planUpdatedAt });
+      const result = await raceStrategyApi.adoptRecalculated(plan.gameId, execution.planId, { sessionId: execution.sessionId, executionRevision: execution.executionRevision, planUpdatedAt: execution.planUpdatedAt });
       if (result.ok) {
         RacePlanSchema.parse(result.data);
         return;
@@ -72,8 +74,8 @@ export function LiveRacePlanPanel({ snapshot, plan }: { snapshot: RaceStrategySn
       if (result.status === 409) {
         setAdoptError("stale");
         try {
-          const refreshed = RaceStrategySnapshotSchema.parse(await api.strategySnapshot(plan.gameId, execution.sessionId));
-          applyRaceStrategySnapshot?.(refreshed);
+          const refreshed = RaceStrategySnapshotSchema.parse(await raceStrategyApi.strategySnapshot(plan.gameId, execution.sessionId));
+          telemetryStore.actions.setRaceStrategySnapshot(refreshed);
         } catch { /* message remains until the next snapshot arrives */ }
         return;
       }

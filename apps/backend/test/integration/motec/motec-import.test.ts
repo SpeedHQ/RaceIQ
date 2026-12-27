@@ -25,10 +25,17 @@ initMotecTargets();
 
 registerDriverProfileLapNotifier(() => {});
 
+let threeLapImport: ReturnType<typeof importMotec> | undefined;
+
+function importThreeLapStint(): ReturnType<typeof importMotec> {
+  const { spec, beacons } = syntheticStint({ laps: 3, lapSeconds: 120, hz: 60 });
+  threeLapImport ??= importMotec(buildLd(spec), Buffer.from(buildLdx(beacons)), { gameId: "ac-evo" });
+  return threeLapImport;
+}
+
 describe("importMotec end to end", () => {
   test("lands laps in the DB and marks the session as MoTeC-sourced", async () => {
-    const { spec, beacons } = syntheticStint({ laps: 3, lapSeconds: 120, hz: 60 });
-    const result = await importMotec(buildLd(spec), Buffer.from(buildLdx(beacons)), { gameId: "ac-evo" });
+    const result = await importThreeLapStint();
 
     // Three windows, but the last is still open when the log ends, so the
     // detector completes the two that closed at a beacon.
@@ -67,10 +74,7 @@ describe("importMotec end to end", () => {
   }, 30_000);
 
   test("exports and imports complete MoTeC source session", async () => {
-    const { spec, beacons } = syntheticStint({ laps: 3, lapSeconds: 120, hz: 60 });
-    const imported = await importMotec(buildLd(spec), Buffer.from(buildLdx(beacons)), {
-      gameId: "ac-evo",
-    });
+    const imported = await importThreeLapStint();
     const sourceSessionId = imported.laps[0]!.sessionId;
     const sourceSession = await db.select().from(sessions).where(eq(sessions.id, sourceSessionId)).get();
     const sourceRows = await db.select().from(lapsTable).where(eq(lapsTable.sessionId, sourceSessionId)).all();
@@ -93,22 +97,8 @@ describe("importMotec end to end", () => {
     expect(roundTripSession?.gameId).toBe("ac-evo");
   }, 60_000);
 
-  test("files laps under the user's chosen track, not the header's", async () => {
-    const { spec, beacons } = syntheticStint({ laps: 3, lapSeconds: 120, hz: 60 });
-    // Header says spa (see syntheticStint); import it as Monza instead.
-    const monza = getAcEvoTrackByName("Monza", "GP")!;
-    const result = await importMotec(buildLd(spec), Buffer.from(buildLdx(beacons)), {
-      gameId: "ac-evo",
-      carId: "",
-      trackId: monza.id,
-    });
-
-    expect(result.carTrack.trackId).toBe(monza.id);
-    for (const lap of result.laps) expect(lap.trackId).toBe(monza.id);
-  }, 30_000);
-
   test("an optional setup is stamped on every imported lap", async () => {
-    const { spec, beacons } = syntheticStint({ laps: 3, lapSeconds: 120, hz: 60 });
+    const { spec, beacons } = syntheticStint({ laps: 2, lapSeconds: 120, hz: 60 });
     const [tune] = await db
       .insert(tunes)
       .values({
@@ -135,19 +125,25 @@ describe("importMotec end to end", () => {
     }
   }, 30_000);
 
-  test("omitting the setup leaves laps unassigned rather than guessing one", async () => {
-    const { spec, beacons } = syntheticStint({ laps: 3, lapSeconds: 120, hz: 60 });
+  test("files laps under the user's chosen track, not the header's, and leaves them without a setup", async () => {
+    const { spec, beacons } = syntheticStint({ laps: 2, lapSeconds: 120, hz: 60 });
+    // Header says spa (see syntheticStint); import it as Monza instead.
+    const monza = getAcEvoTrackByName("Monza", "GP")!;
     const result = await importMotec(buildLd(spec), Buffer.from(buildLdx(beacons)), {
       gameId: "ac-evo",
       carId: "",
-      trackId: getAcEvoTrackByName("Monza", "GP")!.id,
+      trackId: monza.id,
     });
 
+    expect(result.carTrack.trackId).toBe(monza.id);
+    expect(result.laps.length).toBeGreaterThan(0);
     for (const lap of result.laps) {
+      expect(lap.trackId).toBe(monza.id);
       const [row] = await db.select().from(lapsTable).where(eq(lapsTable.id, lap.lapId));
       expect(row?.tuneId).toBeNull();
     }
   }, 30_000);
+
   test("stages and imports a MoTeC archive through shared transfer route", async () => {
     const stageForm = new FormData();
     stageForm.append("file", new File([readFileSync(MOTEC_ARCHIVE)], "Barcelona-992-MoTeC.zip"));

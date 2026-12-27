@@ -5,7 +5,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { LogbookVisit } from "@raceiq/shared/racing/laps/logbook";
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
-import { countryName } from "@/lib/country-names";
+import { countryName } from "@raceiq/client-platform/format/country-names";
 import { getGame } from "@raceiq/shared/games/registry";
 import { trackRoutePath } from "@raceiq/client-platform/routes/track-routes";
 import { m } from "@raceiq/client-platform/messages";

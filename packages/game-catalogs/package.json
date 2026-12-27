@@ -18,7 +18,9 @@
   },
   "scripts": {
     "lint": "oxlint .",
-    "typecheck": "bun check --project tsconfig.json"
+    "typecheck": "bun check --project tsconfig.json",
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/game-catalogs",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/game-catalogs"
   },
   "dependencies": {
     "@raceiq/shared": "workspace:*",
@@ -30,5 +32,8 @@
     "@raceiq/game-lmu-metadata": "workspace:*",
     "@raceiq/game-ams2-metadata": "workspace:*",
     "@raceiq/game-gt7-metadata": "workspace:*"
+  },
+  "devDependencies": {
+    "@raceiq/analysis-core": "workspace:*"
   }
 }

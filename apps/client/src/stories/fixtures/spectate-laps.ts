@@ -137,7 +137,7 @@ export function session(b: SpectateLap | null, a: SpectateLap = lapA): ReplaySes
 export function snapshotAt(distance: number): SpectateSnapshot {
   const read = (lap: SpectateLap) => ({ time: timeAt(lap, distance), distance, pose: null, values: (lap.samples.find((sample) => sample.distance >= distance) ?? lap.samples.at(-1)!).values });
   const a = read(lapA);
-  return { time: a.time, duration: lapA.duration, playing: false, speed: 1, positionLock: true, canLock: true, seeking: false, generation: 0, seekGeneration: 0, a, b: read(lapB) };
+  return { time: a.time, duration: lapA.duration, playing: false, speed: 1, positionLock: true, canLock: true, seeking: false, waiting: false, generation: 0, seekGeneration: 0, telemetryRevision: 0, a, b: read(lapB) };
 }
 
 /** A paused controller over the fixture laps; `seek` moves the cursor and republishes. */
@@ -147,7 +147,7 @@ export function createStoryController(): SpectateController & { seek: (distance:
   return {
     getSnapshot: () => snapshot,
     getFrameSnapshot: () => snapshot,
-    getPlaybackUpdate: () => ({ snapshot, frameAnchor: null, transition: null, selectedFrame: null }),
+    getPlaybackUpdate: () => ({ snapshot, frameAnchor: null, transition: null, selectedFrame: null, playableUntil: snapshot.duration }),
     subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     seek: (distance) => { snapshot = snapshotAt(distance); for (const listener of listeners) listener(); },
     play: () => {},

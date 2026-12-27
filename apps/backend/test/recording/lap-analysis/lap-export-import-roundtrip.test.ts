@@ -14,7 +14,7 @@ import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
  * session by replaying a committed capture, export a lap from it, import the
  * zip back, and assert the same lap reappears with the same lap time.
  */
-import { describe, test, expect, afterEach } from "bun:test";
+import { describe, test, expect, afterAll, afterEach } from "bun:test";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { rmSync, readFileSync, truncateSync } from "node:fs";
 import { LAPS_ZIP_LIMITS } from "@raceiq/backend-core/archive/bounded-unzip";
@@ -34,7 +34,7 @@ import { getSessionResult } from "@raceiq/db/session-result-queries";
 import { buildLapsZip, detectLapsZip, importLapsZip, type LapsZipManifest } from "../../../src/laps/archive";
 import { importMotec } from "@raceiq/backend-core/motec/import";
 import { parseRawLapFrames, parseSessionLapsBatched } from "@raceiq/backend-core/db/telemetry-replay-storage";
-import { readRecordedTelemetry } from "../../../src/session-capture/replay-packets";
+import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
 import { reprocessSession } from "@raceiq/backend-core/session-capture/reprocess";
 import { setCaptureFileFactoryForTest, type SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
 import { encodeLmuSparseFrame } from "@raceiq/capture-formats/session/lmu-sparse";
@@ -96,6 +96,17 @@ function captureSource(session: {
 describe("lap export → import round-trip (real capture)", () => {
   const createdSessions: number[] = [];
   const tmpFiles: string[] = [];
+  const seededSessions: number[] = [];
+  const seedImports = new Map<string, Promise<number[]>>();
+
+  afterAll(async () => {
+    if (!seededSessions.length) return;
+    const captures = await db.select({ rawFile: sessions.rawFile }).from(sessions)
+      .where(inArray(sessions.id, seededSessions)).all();
+    await db.delete(laps).where(inArray(laps.sessionId, seededSessions)).run();
+    await db.delete(sessions).where(inArray(sessions.id, seededSessions)).run();
+    for (const { rawFile } of captures) if (rawFile) rmSync(rawFile, { force: true });
+  });
 
   afterEach(async () => {
     if (createdSessions.length) {
@@ -117,6 +128,9 @@ describe("lap export → import round-trip (real capture)", () => {
    * A replay can produce several sessions (a race restart splits them), most of
    * which are junk — e.g. a 2-frame "incomplete lap (session ended)" stub. Pick
    * the session holding the real laps rather than assuming it is the first.
+   *
+   * Each distinct capture is imported once and shared: tests must not write to
+   * the seeded session. Rows are read fresh on every call.
    */
   async function seedSession({
     capture = CAPTURE,
@@ -129,6 +143,29 @@ describe("lap export → import round-trip (real capture)", () => {
     minimumLaps?: number;
     frameTimeStartMs?: number;
   } = {}) {
+    const key = JSON.stringify([gameId, capture, frameTimeStartMs]);
+    let seedImport = seedImports.get(key);
+    if (!seedImport) {
+      seedImport = importSeed(capture, gameId, frameTimeStartMs);
+      seedImports.set(key, seedImport);
+    }
+    const sids = await seedImport;
+
+    const all = await db.select().from(laps).where(inArray(laps.sessionId, sids)).all();
+    const withCapture = all.filter((r) => r.rawByteOffset !== null && (r.rawFrameCount ?? 0) > MIN_FRAMES);
+    expect(withCapture.length).toBeGreaterThan(0);
+
+    const sessionCounts = new Map<number, number>();
+    for (const row of withCapture) sessionCounts.set(row.sessionId, (sessionCounts.get(row.sessionId) ?? 0) + 1);
+    const sid = [...sessionCounts.entries()].sort((a, b) => b[1] - a[1])[0]![0];
+    expect(sessionCounts.get(sid)).toBeGreaterThanOrEqual(minimumLaps);
+    if (gameId === "fm-2023") {
+      expect(await getSessionResult(sid, gameId)).not.toBeNull();
+    }
+    return { sid, rows: withCapture.filter((r) => r.sessionId === sid) };
+  }
+
+  async function importSeed(capture: string, gameId: GameId, frameTimeStartMs: number | undefined): Promise<number[]> {
     const frames = gameId === "ams2"
       ? readAMS2DumpFrames(capture)
       : gameId === "iracing"
@@ -151,25 +188,8 @@ describe("lap export → import round-trip (real capture)", () => {
     expect(res.laps.length).toBeGreaterThan(0);
 
     const sids = [...new Set(res.laps.map((l) => l.sessionId))];
-    createdSessions.push(...sids);
-
-    const all = await db.select().from(laps).where(inArray(laps.sessionId, sids)).all();
-    const withCapture = all.filter((r) => r.rawByteOffset !== null && (r.rawFrameCount ?? 0) > MIN_FRAMES);
-    expect(withCapture.length).toBeGreaterThan(0);
-
-    const sessionCounts = new Map<number, number>();
-    for (const row of withCapture) sessionCounts.set(row.sessionId, (sessionCounts.get(row.sessionId) ?? 0) + 1);
-    const sid = [...sessionCounts.entries()].sort((a, b) => b[1] - a[1])[0]![0];
-    expect(sessionCounts.get(sid)).toBeGreaterThanOrEqual(minimumLaps);
-    if (gameId === "fm-2023") {
-      expect(await getSessionResult(sid, gameId)).not.toBeNull();
-    }
-    const rows = withCapture.filter((r) => r.sessionId === sid);
-
-    const session = await db.select().from(sessions).where(eq(sessions.id, sid)).get();
-    if (session?.rawFile) tmpFiles.push(session.rawFile);
-
-    return { sid, rows };
+    seededSessions.push(...sids);
+    return sids;
   }
 
   test("a lap exported from a real session imports back with the same lap time", async () => {

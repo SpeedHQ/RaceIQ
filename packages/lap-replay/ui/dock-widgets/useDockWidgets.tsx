@@ -1,6 +1,8 @@
 import { useMemo, useSyncExternalStore, type ReactNode } from "react";
-import { useLocalStorage, useMessages } from "../host";
+import { useLocalStorage } from "@raceiq/client-platform/hooks/useLocalStorage";
+import { m } from "@raceiq/client-platform/messages";
 import type { DockPagePreset } from "../panel-dock";
+import { isLapComplete } from "../spectate-frames";
 import type { ReplaySession, SpectateController, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import {
   availableDockWidgets, dockPresetBriefs, dockPresetLabels, dockPresetsForGame, dockWidgetKeys, dockWidgetPanelId, dockWidgetSize, dockWidgetTitles, splitDockWidgetKey,
@@ -18,7 +20,7 @@ export interface DockWidgetsInput {
   segments: readonly SpectateSegment[];
 }
 
-export interface DockWidgetPanelEntry {
+interface DockWidgetPanelEntry {
   id: string;
   label: string;
   category: DockCategory;
@@ -33,7 +35,7 @@ export interface DockWidgetPanelEntry {
   defaultDocked: false;
 }
 
-export interface DockWidgetPreset extends DockPagePreset {
+interface DockWidgetPreset extends DockPagePreset {
   label: string;
   /** The driving problem the page answers, and what on it shows the answer. */
   question: string;
@@ -47,6 +49,7 @@ const NO_PRESETS: readonly DockWidgetPreset[] = [];
 export function DockWidgetPanel({ pair, controller, segments, widget, title }: DockWidgetsInput & { widget: DockWidgetKey; title: string }) {
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const { kind, name } = splitDockWidgetKey(widget);
+  if (kind !== "live" && !isLapComplete(pair.a)) return <p className="p-3 text-app-detail text-app-text-muted">{m.spectate_whole_lap_loading()}</p>;
   return kind === "basics" ? <BasicsWidget pair={pair} controller={controller} segments={segments} snapshot={snapshot} widget={name as BasicsWidgetId} />
     : kind === "stats" ? <DockWidget pair={pair} segments={segments} snapshot={snapshot} widget={name as AnalyticsWidget} />
     : kind === "live" ? <LiveWidget pair={pair} controller={controller} snapshot={snapshot} widget={name as LiveWidgetId} title={title} />
@@ -55,7 +58,6 @@ export function DockWidgetPanel({ pair, controller, segments, widget, title }: D
 
 /** Panels for the dock widgets the session recorded channels for, the per-game page presets built from them, and the section header their pages share. */
 export function useDockWidgets(dock: DockWidgetsInput | undefined): { panels: readonly DockWidgetPanelEntry[]; presets: readonly DockWidgetPreset[]; scope: ReactNode; lapKey: ReactNode | null } {
-  const m = useMessages();
   const single = dock ? dock.pair.b === null : false;
   const prefix = single ? "replay" : "spectate";
   const [open, setOpen] = useLocalStorage<string[]>(single ? "replay-analytics-open" : "spectate-analytics-open", []);
@@ -68,7 +70,7 @@ export function useDockWidgets(dock: DockWidgetsInput | undefined): { panels: re
       const shown = columns.map((column) => column.filter((widget) => available.has(widget)).map((widget) => dockWidgetPanelId(prefix, widget))).filter((column) => column.length > 0);
       return { id: presetId, label: labels[presetId], ...briefs[presetId], docked: shown.flat(), stacks: shown.filter((column) => column.length > 1) };
     });
-  }, [prefix, single, m, pair, available]);
+  }, [prefix, single, pair, available]);
   if (!pair || !controller || !segments || !available) return { panels: NO_PANELS, presets, scope: null, lapKey: null };
   const titles = dockWidgetTitles(m);
   const panels = dockWidgetKeys.filter((widget) => available.has(widget)).map((widget): DockWidgetPanelEntry => {
@@ -80,5 +82,5 @@ export function useDockWidgets(dock: DockWidgetsInput | undefined): { panels: re
       content: <DockWidgetPanel pair={pair} controller={controller} segments={segments} widget={widget} title={titles[widget]} />,
     };
   });
-  return { panels, presets, scope: <DockScope pair={pair} controller={controller} segments={segments} />, lapKey: single ? null : <DockLapKey /> };
+  return { panels, presets, scope: isLapComplete(pair.a) ? <DockScope pair={pair} controller={controller} segments={segments} /> : null, lapKey: single ? null : <DockLapKey /> };
 }

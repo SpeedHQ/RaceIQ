@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { ReleaseNotes } from "@/components/ReleaseNotes";
+import { ReleaseNotes } from "@raceiq/settings/ui";
 import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { client } from "@/lib/rpc";

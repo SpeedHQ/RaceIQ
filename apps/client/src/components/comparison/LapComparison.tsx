@@ -13,14 +13,15 @@ import { formatLapTime } from "@raceiq/client-platform/format/format";
 import type { Point } from "@/lib/comparison-utils";
 import type { ChartRange } from "@/lib/chart-range";
 import { cropComparisonData, cropComparisonRange, mergeComparisonRange, normalizeFidelityRange, rangeComparison, selectFidelity } from "@/lib/comparison-fidelity";
-import { compareTrackFromSearch, compareTrackSearch, type CompareSearch } from "@raceiq/client-platform/routes/game-routes";
+import { COMPARE_BODY_VIEWS, compareTrackFromSearch, compareTrackSearch, type CompareBodyView, type CompareSearch } from "@raceiq/client-platform/routes/game-routes";
 import { client } from "@/lib/rpc";
 import { m } from "@raceiq/client-platform/messages";
 import { useGameId } from "@raceiq/client-platform/stores/game";
 import type { CompareAiPanelHandle } from "./CompareAiPanel";
 import { PointerLoadingIndicator } from "@/components/PointerLoadingIndicator";
-import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { LoadingIndicator } from "@raceiq/client-ui/loading-indicator";
 import { CompareAiSidebar } from "./CompareAiSidebar";
+import { PairTimeLoss } from "@raceiq/session-analyse/ui";
 import { CompareTrackMap, type SegmentTiming } from "./CompareTrackMap";
 import { ComparisonCharts } from "./ComparisonCharts";
 import { ComparisonSelectors } from "./ComparisonSelectors";
@@ -32,6 +33,17 @@ import { CompareOverviewPicker } from "./CompareOverviewPicker";
 import { useOpponentLapCatalog, useOpponentLapComparison } from "@raceiq/client-platform/hooks/opponents";
 import { Button } from "@raceiq/client-ui/button";
 import { LapProcessingNotice, OpponentComparisonPanel, OpponentState, lapProcessingMessage } from "./OpponentComparisonPanel";
+/** The view a tab list key moves to from the tab at `index`. */
+function tabForKey(key: string, index: number): CompareBodyView | undefined {
+  const count = COMPARE_BODY_VIEWS.length;
+  switch (key) {
+    case "ArrowLeft": return COMPARE_BODY_VIEWS[(index + count - 1) % count];
+    case "ArrowRight": return COMPARE_BODY_VIEWS[(index + 1) % count];
+    case "Home": return COMPARE_BODY_VIEWS[0];
+    case "End": return COMPARE_BODY_VIEWS[count - 1];
+  }
+}
+
 interface TrackGroup {
   trackId: string;
   trackName: string;
@@ -110,7 +122,9 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
   const routeSelection = JSON.stringify([search.track ?? null, search.carA ?? null, search.carB ?? null, search.lapA ?? null, search.lapB ?? null, search.reference ?? "player", search.opponentLap ?? null, search.opponentRevision ?? null]);
   const writtenSelectionRef = useRef(routeSelection);
   const seenSelectionRef = useRef(routeSelection);
-  const spectateActive = search.view !== "compare";
+  const bodyView = search.view ?? "spectate";
+  const spectateActive = bodyView === "spectate";
+  const compareActive = bodyView === "compare";
   const restoringSelection = seenSelectionRef.current !== routeSelection && writtenSelectionRef.current !== routeSelection;
   const sceneryTrack = !spectateActive ? null : restoringSelection ? search.track : selectedTrack ?? contextLap?.trackId;
   useReplaySceneryPreload(gameId, sceneryTrack);
@@ -263,12 +277,12 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
   const [spectateCarPanelOpen, setSpectateCarPanelOpen] = usePanelOpen("spectate-car-panel-open");
   const [spectatePanelHeader, setSpectatePanelHeader] = useState<HTMLDivElement | null>(null);
   const [compareAiHeaderControls, setCompareAiHeaderControls] = useState<HTMLDivElement | null>(null);
-  const [visitedCompare, setVisitedCompare] = useState(!spectateActive);
+  const [visitedCompare, setVisitedCompare] = useState(compareActive);
   useEffect(() => {
-    if (!spectateActive) setVisitedCompare(true);
-  }, [spectateActive]);
-  const mountCompare = !spectateActive || visitedCompare;
-  const changeBodyView = useCallback((view: "compare" | "spectate") => {
+    if (compareActive) setVisitedCompare(true);
+  }, [compareActive]);
+  const mountCompare = compareActive || visitedCompare;
+  const changeBodyView = useCallback((view: CompareBodyView) => {
     if (view === "spectate") spectateDistanceRef.current = hoveredDistanceRef.current;
     void navigate({
       search: (previous: Record<string, unknown>) => ({ ...previous, view }) as never,
@@ -682,20 +696,26 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
         : <>
       <ComparisonLoadStatus loading={loading} error={error} hasComparison={comparison != null} />
       {processingLap && <LapProcessingNotice lap={processingLap} onRefresh={() => { void lapsQuery.refetch(); }} />}
-      <div className="flex shrink-0 flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-app-border text-app-label">
-        <div role="tablist" aria-label={m.spectate_body_views()} className="flex gap-4">
-          {(["spectate", "compare"] as const).map((view) => (
-            <button key={view} id={`compare-tab-${view}`} type="button" role="tab" aria-controls={`compare-body-${view}`} aria-selected={view === (spectateActive ? "spectate" : "compare")} tabIndex={view === (spectateActive ? "spectate" : "compare") ? 0 : -1}
-              className={`border-b-2 px-1 pb-2 focus-visible:outline-2 focus-visible:outline-app-accent ${view === (spectateActive ? "spectate" : "compare") ? "border-app-accent text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-text"}`}
+      <div className="-mt-2 -mb-4 flex shrink-0 flex-wrap items-end justify-between gap-x-2 gap-y-2 border-b border-app-border text-app-label">
+        <div role="tablist" aria-label={m.spectate_body_views()} className="flex gap-2">
+          {COMPARE_BODY_VIEWS.map((view, index) => (
+            <button key={view} id={`compare-tab-${view}`} type="button" role="tab" aria-controls={`compare-body-${view}`} aria-selected={view === bodyView} tabIndex={view === bodyView ? 0 : -1}
+              className={`border-b-2 px-1 pb-2 focus-visible:outline-2 focus-visible:outline-app-accent ${view === bodyView ? "border-app-accent text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-text"}`}
               onClick={() => changeBodyView(view)}
-              onKeyDown={(event) => { if (event.key === "ArrowLeft" || event.key === "ArrowRight" || event.key === "Home" || event.key === "End") { event.preventDefault(); const next = event.key === "Home" ? "spectate" : event.key === "End" ? "compare" : view === "compare" ? "spectate" : "compare"; changeBodyView(next); document.getElementById(`compare-tab-${next}`)?.focus(); } }}>
-              {view === "spectate" ? m.spectate_view() : m.compare_focus_view()}
+              onKeyDown={(event) => {
+                const next = tabForKey(event.key, index);
+                if (!next) return;
+                event.preventDefault();
+                changeBodyView(next);
+                document.getElementById(`compare-tab-${next}`)?.focus();
+              }}>
+              {view === "spectate" ? m.spectate_view() : view === "compare" ? m.compare_focus_view() : m.time_loss_title()}
             </button>
           ))}
         </div>
         <div className="relative ml-auto flex max-w-full min-w-0 flex-wrap items-end justify-end gap-2">
           {spectateActive && <div ref={setSpectatePanelHeader} className="flex min-w-0 max-w-full flex-wrap items-end justify-end" />}
-          {!spectateActive && <div data-panel-header="compare-ai-panel" className="flex items-center gap-2">
+          {compareActive && <div data-panel-header="compare-ai-panel" className="flex items-center gap-2">
             <Button data-panel-toggle="compare-ai-panel" type="button" variant="app-outline" aria-pressed={aiPanelOpen} aria-expanded={aiPanelOpen} aria-controls={aiPanelOpen ? "compare-ai-panel" : undefined} disabled={!comparison} onClick={toggleAiPanel}
               className={`m-0.5 ml-1 flex h-8 shrink-0 items-center justify-center gap-1 border-app-accent px-3 text-app-label font-semibold ${aiPanelOpen ? "bg-app-accent text-app-on-filled hover:bg-app-accent" : "bg-transparent text-app-accent hover:bg-app-accent/10"}`}>
               <Sparkles size={14} aria-hidden="true" /><span className="truncate">{m.label_ai_analysis()}</span>
@@ -709,6 +729,11 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
           <SpectateSession chatKeyTerms={chatKeyTerms} key={`${gameId}:${visibleLapAId}:${visibleLapBId}`} gameId={gameId} comparison={comparison} active={spectateActive} outline={trackOutline} trackProjection={trackProjection} segments={trackSegments ?? []} distanceRef={spectateDistanceRef} onDistanceChange={receiveSpectateDistance} aiOpen={aiPanelOpen} telemetryOpen={spectateTelemetryOpen} carPanelOpen={spectateCarPanelOpen} onTelemetryOpenChange={setSpectateTelemetryOpen} onCarPanelOpenChange={setSpectateCarPanelOpen} onAiOpenChange={toggleAiPanel} panelHeaderTarget={spectatePanelHeader} cursor={search.lapA === visibleLapAId && search.lapB === visibleLapBId ? search.cursor : undefined} />
         </div>
       ) : null}
+      {bodyView === "time-loss" && gameId && selectedPlayerLap && selectedPlayerLapB && playerComparisonReady && selectedPlayerLap.id !== selectedPlayerLapB.id && (
+        <div id="compare-body-time-loss" role="tabpanel" aria-labelledby="compare-tab-time-loss" className="flex min-h-[38rem] flex-1 flex-col">
+          <PairTimeLoss key={`${selectedPlayerLap.id}:${selectedPlayerLapB.id}`} gameId={gameId} lap={selectedPlayerLap} reference={selectedPlayerLapB} />
+        </div>
+      )}
 
       {/* No selection prompt */}
       {!visibleLapAId || !visibleLapBId ? (
@@ -721,9 +746,9 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
           id="compare-body-compare"
           role="tabpanel"
           aria-labelledby="compare-tab-compare"
-          hidden={spectateActive}
+          hidden={!compareActive}
           ref={comparisonLayoutRef}
-          className={spectateActive ? "hidden" : "relative flex flex-none flex-col gap-4 overflow-visible @5xl/workspace:min-h-0 @5xl/workspace:flex-1 @5xl/workspace:flex-row @5xl/workspace:overflow-hidden"}
+          className={!compareActive ? "hidden" : "relative flex flex-none flex-col gap-4 overflow-visible @5xl/workspace:min-h-0 @5xl/workspace:flex-1 @5xl/workspace:flex-row @5xl/workspace:overflow-hidden"}
         >
           {/* Left: track map */}
           <div

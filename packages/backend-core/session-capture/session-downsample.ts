@@ -459,6 +459,9 @@ async function isGzipCapture(path: string): Promise<boolean> {
   }
 }
 
+/** Sources whose rewrite came out no smaller, so scheduled passes do not repeat the rewrite until they change. */
+const notSmallerSources = new Map<string, string>();
+
 /** Caller owns a storage reservation; this function acquires the shared lock once. */
 export async function executeSessionDownsampleGroup(request: SessionDownsampleRequest, planned: SessionDownsampleGroup): Promise<SessionDownsampleGroupResult> {
   return withSessionCaptureMaintenanceLock(async () => {
@@ -469,6 +472,8 @@ export async function executeSessionDownsampleGroup(request: SessionDownsampleRe
       throw error;
     });
     if (sourceState === null) return { kind: "skipped", skip: { sessionIds, reason: "missing" } };
+    const rewriteIdentity = `${request.targetHz}:${planned.size}:${sourceState.ino}:${sourceState.mtimeMs}`;
+    if (notSmallerSources.get(planned.path) === rewriteIdentity) return { kind: "skipped", skip: { sessionIds, reason: "not-smaller" } };
     const currentPlan = await buildSessionDownsamplePlan(request, { onlyPath: planned.path });
     const group = currentPlan.groups.find((candidate) => candidate.path === planned.path);
     if (!group) {
@@ -531,6 +536,7 @@ export async function executeSessionDownsampleGroup(request: SessionDownsampleRe
       if (outputState.size >= group.size) {
         await unlink(newPath);
         outputCreated = false;
+        notSmallerSources.set(planned.path, rewriteIdentity);
         return { kind: "skipped", skip: { sessionIds, reason: "not-smaller" } };
       }
       captureBundles = await prepareDownsampleCaptureBundles(
@@ -539,12 +545,13 @@ export async function executeSessionDownsampleGroup(request: SessionDownsampleRe
       let outputBytes = outputState.size;
       for (const bundle of captureBundles) {
         outputBytes += (await stat(bundle.manifestPath)).size;
-        for (const chunk of bundle.manifest.chunks) outputBytes += chunk.byteLength;
+        for (const chunk of bundle.manifest.chunks) outputBytes += (await stat(join(dirname(bundle.manifestPath), chunk.path))).size;
       }
       if (outputBytes >= group.size) {
         for (const bundle of captureBundles) await rm(dirname(bundle.manifestPath), { recursive: true, force: true });
         await unlink(newPath);
         outputCreated = false;
+        notSmallerSources.set(planned.path, rewriteIdentity);
         return { kind: "skipped", skip: { sessionIds, reason: "not-smaller" } };
       }
       await assertDownsampleQuiescent();

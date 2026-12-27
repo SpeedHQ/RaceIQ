@@ -122,6 +122,16 @@ interface ReferenceLap {
   segmentTimes: (number | null)[];
 }
 
+/** Section times of the lap that just ended. */
+export interface CompletedLapSections {
+  /** Native lap counter during that lap. */
+  lap: number;
+  /** True once the lap detector reported the lap and its official time. */
+  confirmed: boolean;
+  /** Empty when the lap was not covered from line to line. */
+  segmentTimes: readonly (number | null)[];
+}
+
 function isWrapping(segment: NamedSegment): boolean {
   return segment.startFrac > segment.endFrac;
 }
@@ -137,6 +147,7 @@ export class SegmentTracker {
   private identified = false;
   private current = new LapTrace();
   private reference: ReferenceLap | null = null;
+  private completed: CompletedLapSections | null = null;
   private awaitingReport = false;
   private pendingClaim: number | null = null;
   private lastLap = 0;
@@ -157,6 +168,11 @@ export class SegmentTracker {
     this.resetWithSegments(await trackSegmentsResolver(gameId, trackIdentity));
   }
 
+  /** Replaced by a new object whenever a lap ends or is confirmed. */
+  get completedLap(): CompletedLapSections | null {
+    return this.completed;
+  }
+
   get trackSegments(): readonly NamedSegment[] {
     return this.segments;
   }
@@ -167,6 +183,7 @@ export class SegmentTracker {
     this.identified = true;
     this.current = new LapTrace();
     this.reference = null;
+    this.completed = null;
     this.awaitingReport = false;
     this.pendingClaim = null;
     this.lastLap = 0;
@@ -189,6 +206,7 @@ export class SegmentTracker {
     if (this.awaitingReport) {
       this.awaitingReport = false;
       if (this.reference) this.claim(this.reference.trace, lapTime);
+      if (this.completed) this.completed = this.completedSections(this.completed.lap, true);
       return;
     }
     this.pendingClaim = lapTime;
@@ -253,10 +271,15 @@ export class SegmentTracker {
       this.reference = null;
     }
     this.awaitingReport = this.pendingClaim === null;
+    this.completed = this.completedSections(this.lastLap, !this.awaitingReport);
     this.current = new LapTrace();
     this.previousFraction = -1;
     this.rollHold = true;
     this.pendingClaim = null;
+  }
+
+  private completedSections(lap: number, confirmed: boolean): CompletedLapSections {
+    return { lap, confirmed, segmentTimes: this.reference?.segmentTimes ?? [] };
   }
 
   private recordPass(index: number, timeS: number): void {

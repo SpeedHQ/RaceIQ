@@ -1,6 +1,10 @@
 import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
-import { AccessSection, Button, LiveEngineerSection } from "../bindings";
-import { useSettingsHost } from "../host";
+import { uiStore } from "@raceiq/client-platform/stores/ui";
+import { m } from "@raceiq/client-platform/messages";
+import { AccessSection } from "../security/AccessSection";
+import { Button } from "@raceiq/client-ui/button";
+import { EngineerModelSetting } from "./EngineerModelSetting";
+import { LiveEngineerSection } from "@raceiq/live-engineer/ui";
 import { Menu, X } from "lucide-react";
 import { useState } from "react";
 import { AboutSection } from "./AboutSection";
@@ -17,10 +21,9 @@ import { UpdatesSection } from "./UpdatesSection";
 import { WheelSection } from "./wheel/WheelSection";
 
 export function Settings({ initialSection, onClose }: { initialSection?: SectionId; onClose?: () => void } = {}) {
-  const { uiStore, m } = useSettingsHost();
   const liveEngineerEnabled = useFeatureFlag("liveSpotterEngineer");
   const { openOnboarding } = uiStore.actions;
-  const labels = navLabels(m);
+  const labels = navLabels();
   const [activeSection, setActiveSection] = useState<SectionId>(initialSection ?? "general");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -95,7 +98,7 @@ export function Settings({ initialSection, onClose }: { initialSection?: Section
         {activeSection === "ai" && <AiSection />}
         {activeSection === "diagnostics" && <DiagnosticsSection />}
         {activeSection === "updates" && <UpdatesSection />}
-        {activeSection === "live-engineer" && <LiveEngineerSection />}
+        {activeSection === "live-engineer" && <LiveEngineerSection modelSetting={<EngineerModelSetting title={m.race_engineer_settings_model_title()} titleClassName="font-medium" />} />}
         {activeSection === "about" && <AboutSection />}
       </div>
     </div>

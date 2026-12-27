@@ -1,7 +1,9 @@
 import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { formatTrackLengthKm } from "../format-track-length";
-import { useTracksCatalogueHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import type { Point, TrackInfo, TrackSectors } from "@raceiq/shared/racing/tracks/track-info";
 import { InlineTrackMap } from "../InlineTrackMap";
 
@@ -30,7 +32,6 @@ interface TrackCanvasPanelProps {
 }
 
 export function TrackCanvasPanel(props: TrackCanvasPanelProps) {
-  const { Button, m, parseUtcTimestamp } = useTracksCatalogueHost();
   const { track, outline, canvasRef, dragging, pan, setPan, zoom, setZoom, sectorBounds, displaySectors, mapDisplayMode, setMapDisplayMode, corners, straights, racingLineMode, setRacingLineMode, hasRacingLine, hasRacingLineChoice } = props;
   return (
     <div className="relative h-[260px] min-w-0 shrink-0 rounded-lg border border-app-border bg-app-bg @3xl/workspace:min-h-0 @3xl/workspace:h-auto @3xl/workspace:flex-1">

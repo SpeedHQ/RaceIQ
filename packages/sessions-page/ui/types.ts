@@ -1,6 +1,8 @@
+import type { ComponentType } from "react";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
 
 export type { SessionsActivity, SessionsTab, SessionsView } from "../contracts/search";
+export type SetupImport = ComponentType<{ file: File; onClose: () => void }>;
 export type LapSortKey = "lap" | "time" | "notes" | number;
 export type SortKey = "date" | "track" | "laps" | "best" | "result";
 export type SortDir = "asc" | "desc";

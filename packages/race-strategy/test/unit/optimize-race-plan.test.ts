@@ -7,6 +7,7 @@ import {
   optimizeRacePlan,
   optimizeRacePlanResult,
   type OptimizeRacePlanInput,
+  type OptimizeRacePlanState,
 } from "@raceiq/race-strategy-core/contracts/optimize-race-plan";
 import type { PaceCell, PaceEvidence, PitTimeModel, WetnessBucket } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
@@ -390,6 +391,101 @@ describe("optimizeRacePlan scenario cases S1-S15", () => {
     expect(plans[0]!.stints.map((stint) => stint.endLap)).toEqual([20, 40, 60]);
     expectTime(plans[0]!.projection.raceSeconds, 5507);
     expect(plans[0]!.projection.pitSeconds).toBeCloseTo(50, 1);
+  });
+});
+
+describe("optimizeRacePlan live search", () => {
+  const LIVE_WEAR = { Soft: 0.02, Medium: 0.012, Hard: 0.007, Wet: 0.01, Inter: 0.012 };
+  const FAR_DAMP = [{ minutesFromNow: 1e9, wetness: "damp" as const }];
+
+  const liveState = (overrides: Partial<OptimizeRacePlanState> = {}): OptimizeRacePlanState => ({
+    lap: 4,
+    completedLaps: 4,
+    fuel: 10,
+    wear: [0.05, 0.04, 0.04, 0.03],
+    compounds: ["Medium", "Medium", "Medium", "Medium"],
+    tyreAgeLaps: [4, 4, 4, 4],
+    stopsMade: 0,
+    damage: null,
+    ...overrides,
+  });
+
+  const countedRun = (input: OptimizeRacePlanInput, evidence: PaceEvidence, state: OptimizeRacePlanState | null, forecast?: typeof FAR_DAMP) => {
+    let work = 0;
+    const counting = (compound: string) => {
+      work++;
+      return thresholds(compound);
+    };
+    return { result: optimizeRacePlanResult(input, evidence, counting, forecast, undefined, state), work };
+  };
+
+  /** A damp sample far beyond the flag changes no lap, but forces the search to try every compound order. */
+  const compareWithFullSearch = (input: OptimizeRacePlanInput, cells: PaceCell[], pitTime: Partial<PitTimeModel>, state: OptimizeRacePlanState | null) => {
+    const evidence = makeEvidence([...cells, ...cells.map((entry) => ({ ...entry, wetness: "damp" as const, baseLapSeconds: entry.baseLapSeconds + 5 }))], pitTime);
+    const pruned = countedRun(input, evidence, state);
+    const full = countedRun(input, evidence, state, FAR_DAMP);
+    expect(full.result.ok).toBe(true);
+    expect(pruned.result).toEqual(full.result);
+    return { pruned: pruned.work, full: full.work };
+  };
+
+  const dryCells = [
+    cell("Soft", "dry", 88, { wearSlope: 14, fuelSlope: 0.03 }),
+    cell("Medium", "dry", 88.6, { wearSlope: 11, fuelSlope: 0.03 }),
+    cell("Hard", "dry", 89.3, { wearSlope: 9, fuelSlope: 0.03, validLaps: 3 }),
+  ];
+  const damage = { damaged: true, status: "measured" as const, costSecondsPerLap: 1.2, costStandardError: 0.1, repairSeconds: 8 };
+
+  for (const tyreChangeSeconds of [0, 3]) {
+    for (const serviceComposition of ["sum", "max"] as const) {
+      for (const damaged of [false, true]) {
+        test(`matches the full search with ${tyreChangeSeconds} s tyre time, ${serviceComposition} service${damaged ? " and damage" : ""}`, () => {
+          const pitTime = { tyreChangeSeconds, serviceComposition, fuelSecondsPerUnit: 0.4 };
+          const state = liveState({ damage: damaged ? damage : null });
+          let pruned = 0;
+          let full = 0;
+          for (const overrides of [{}, { minPitStops: 2, maxPitStops: 3 }, { raceLength: { mode: "time" as const, durationSeconds: 1700 } }]) {
+            const work = compareWithFullSearch(makeInput({ totalLaps: 24, fuelCapacity: 10, wearPerLap: LIVE_WEAR, overrides }), dryCells, pitTime, state);
+            pruned += work.pruned;
+            full += work.full;
+          }
+          expect(pruned).toBeLessThan(full);
+        });
+      }
+    }
+  }
+
+  test("matches the full search on a wet track where only some compounds are legal", () => {
+    const cells = [cell("Wet", "wet", 100, { fuelSlope: 0.02 }), cell("Inter", "wet", 99, { wearSlope: 16 }), cell("Medium", "wet", 97)];
+    const state = liveState({ compounds: ["Wet", "Wet", "Wet", "Wet"] });
+    compareWithFullSearch(makeInput({ totalLaps: 24, fuelCapacity: 10, weather: "wet", wearPerLap: LIVE_WEAR }), cells, { tyreChangeSeconds: 2, fuelSecondsPerUnit: 0.2 }, state);
+  });
+
+  test("matches the full search without refuelling when compounds burn fuel time differently", () => {
+    const cells = dryCells.map((entry, index) => ({ ...entry, fuelSlope: [0.05, 0.02, 0.09][index]! }));
+    const input = makeInput({ gameId: "f1-2025", totalLaps: 24, fuelCapacity: 40, wearPerLap: LIVE_WEAR, overrides: { minPitStops: 1, maxPitStops: 4 } });
+    compareWithFullSearch(input, cells, { tyreChangeSeconds: 2 }, liveState({ fuel: 30 }));
+  });
+
+  test("matches the full search when fitted slopes are negative", () => {
+    const cells = dryCells.map((entry) => ({ ...entry, wearSlope: -6, fuelSlope: -0.01 }));
+    compareWithFullSearch(makeInput({ totalLaps: 24, fuelCapacity: 10, wearPerLap: LIVE_WEAR }), cells, { tyreChangeSeconds: 3, fuelSecondsPerUnit: 0.4 }, liveState());
+  });
+
+  test("matches the full search before the start with any starting compound", () => {
+    compareWithFullSearch(makeInput({ totalLaps: 20, fuelCapacity: 10, wearPerLap: LIVE_WEAR }), dryCells, { tyreChangeSeconds: 3, fuelSecondsPerUnit: 0.4 }, null);
+  });
+
+  test("a live race needing six more stops stays far below the number of compound orders", () => {
+    const wearPerLap = { Soft: 0.007, Medium: 0.005, Hard: 0.004 };
+    const input = makeInput({ totalLaps: 60, fuelCapacity: 8, wearPerLap });
+    for (const [tyreChangeSeconds, budget] of [[0, 20_000], [3, 200_000]] as const) {
+      const { result, work } = countedRun(input, makeEvidence(dryCells, { tyreChangeSeconds, fuelSecondsPerUnit: 0.4 }), liveState({ fuel: 8 }));
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(Math.min(...result.plans.map((plan) => plan.projection.stops))).toBe(6);
+      expect(work).toBeLessThan(budget);
+    }
   });
 });
 

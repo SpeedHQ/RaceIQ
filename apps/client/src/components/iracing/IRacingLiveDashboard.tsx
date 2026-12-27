@@ -10,8 +10,8 @@ import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { selectFreshIRacingLiveView } from "./live-state";
 
-import { LapPacePanel } from "../LapPacePanel";
-import { SectorTimes } from "../SectorTimes";
+import { LapPacePanel } from "@raceiq/overlays/lap-pace-panel";
+import { SectorTimes } from "@raceiq/client-ui/sector-times";
 import { getGame } from "@raceiq/shared/games/registry";
 import { getFuelAmount } from "@raceiq/shared/games/telemetry";
 

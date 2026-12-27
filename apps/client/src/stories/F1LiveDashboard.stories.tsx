@@ -8,7 +8,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { F1LiveDashboard } from "../components/f1/F1LiveDashboard";
 import { gameStore } from "@raceiq/client-platform/stores/game";
 import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "@raceiq/client-platform/stores/telemetry";
-import { fakeF1SemanticFixture, fakePit, fakeSectors, fakeSessionLaps } from "./fakeData";
+import { fakeF1SemanticFixture, fakePit, fakeSectors, fakeSessionLaps } from "@raceiq/overlays/sample-telemetry";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { LiveDashboardStoryFrame } from "./LiveDashboardStoryFrame";
 

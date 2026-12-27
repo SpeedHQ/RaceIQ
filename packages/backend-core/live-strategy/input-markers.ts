@@ -71,7 +71,7 @@ export function reportedLapPosition(packet: TelemetryPacket, trackLengthM: numbe
 }
 
 /** Lap position of every packet in a recorded lap, unwrapped across the start/finish line. */
-function lapPositions(packets: readonly TelemetryPacket[], lapDistStart: number, trackLengthM: number): number[] {
+export function lapPositions(packets: readonly TelemetryPacket[], lapDistStart: number, trackLengthM: number): number[] {
   const positions: number[] = [];
   let offsetM = 0;
   let previous: number | null = null;

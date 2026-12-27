@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 
+import { resetPanelLayouts } from "@raceiq/e2e-support/support/panel-layouts";
 import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
 import { selectRacingLineMode } from "@raceiq/e2e-support/compare/interaction-helpers";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
@@ -33,6 +34,8 @@ async function sceneCount(page: Page, attribute: string): Promise<number> {
   const value = await page.locator(SCENE).first().getAttribute(attribute);
   return Number(value ?? 0);
 }
+
+test.afterEach(({ request }) => resetPanelLayouts(request));
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {

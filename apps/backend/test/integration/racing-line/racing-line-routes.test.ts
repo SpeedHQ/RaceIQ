@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { db } from "@raceiq/db";
 import { getRacingLineCache } from "@raceiq/db/racing-line-cache-queries";
@@ -11,6 +11,7 @@ import {
   updateLapTune,
 } from "@raceiq/db/tune-queries";
 import { deleteLapOnly, insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
+import * as lapReads from "@raceiq/backend-core/db/lap-read-queries";
 import { deleteSession, insertSession } from "@raceiq/backend-core/db/session-queries";
 import { loadRacingLineReference } from "@raceiq/backend-core/live-strategy/racing-line-markers";
 import type { PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
@@ -93,6 +94,28 @@ describe("racing line lap set lifecycle (fm-2023)", () => {
     expect((await getRacingLineCache(first.gameId, first.trackId, first.carId))?.lapSetHash).toBe(settled.basis.lapSetHash);
     expect((await getLapRacingLine(first.gameId, settled.basis.lapIds[0]!)).status).toBe(200);
   });
+
+  test("a lap comparison decodes telemetry only once the line is ready", async () => {
+    const lapId = initial.basis.lapIds[0]!;
+    await clearRacingLineCache(first.gameId, first.trackId, first.carId);
+    const decode = spyOn(lapReads, "getLapById");
+    try {
+      const computing = await getLapRacingLine(first.gameId, lapId);
+      expect(computing.status).toBe(200);
+      expect(await computing.json()).toMatchObject({ status: "computing" });
+      expect(decode).not.toHaveBeenCalled();
+
+      await pollReady(first);
+      const ready = await getLapRacingLine(first.gameId, lapId);
+      expect(await ready.json()).toMatchObject({ status: "ready", basisLapSetHash: initial.basis.lapSetHash });
+      expect(decode).toHaveBeenCalledTimes(1);
+
+      decode.mockResolvedValueOnce(null);
+      expect((await getLapRacingLine(first.gameId, lapId)).status).toBe(404);
+    } finally {
+      decode.mockRestore();
+    }
+  }, 120_000);
 
   test("importing an additional eligible lap rebuilds the line with a new lapSetHash", async () => {
     second = await importRacingLineFixture("fm-2023");

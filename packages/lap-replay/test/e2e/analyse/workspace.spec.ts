@@ -3,11 +3,10 @@ import type { LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insi
 import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps"
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors"
 import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers";
-import { decodeSemanticLapTelemetry, packSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay-contracts";
-import { resetPanelLayouts } from "../../support/panel-layouts";
+import { decodeReplayPart, encodeReplayPart, REPLAY_PART_MEDIA_TYPE, type SemanticReplayFrame } from "@raceiq/lap-replay-contracts";
+import { KNOWN_PRESETS, resetPanelLayouts } from "@raceiq/e2e-support/support/panel-layouts";
 import { actionsMenu, discardEdit, finishEdit, startEdit } from "../../support/dock-actions";
 
-const KNOWN_PRESETS = ["classic", "basics", "current", "corners", "car", "braking", "traction", "hybrid", "racing-line"];
 const seededLayout = (docked: string[]) => ({ widths: {}, railWidth: null, docked, order: docked, knownPresets: KNOWN_PRESETS, pages: [], activePage: 0 });
 
 test.beforeEach(({ request }) => resetPanelLayouts(request));
@@ -496,18 +495,26 @@ test("Replay arrow shortcuts step native frames without stealing control keys", 
 
 test("Replay segment timings retain position-based fallback without native distance", async ({ page, request }) => {
   const lap = await getSeededLapMeta(request, "fm-2023");
-  let duration = 0;
-  await page.route(`**/api/laps/${lap.id}/semantic-telemetry`, async route => {
-    expect(route.request().headers().accept).toContain(SEMANTIC_REPLAY_MEDIA_TYPE);
+  const clocks: number[] = [];
+  await page.route(new RegExp(`/api/laps/${lap.id}/replay-parts/\\d+\\?`), async route => {
     const response = await route.fetch();
-    const replay = decodeSemanticLapTelemetry(await response.json());
-    const clocks = replay.envelopes.map(frame => frame.values.find(value => value.semanticId === "timing.current-lap")?.value)
-      .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
-    duration = clocks.at(-1)! - clocks[0]!;
-    for (const frame of replay.envelopes) {
-      frame.values = frame.values.filter(value => value.semanticId !== "timing.distance-traveled" && value.semanticId !== "timing.lap-fraction");
-    }
-    await route.fulfill({ response, contentType: SEMANTIC_REPLAY_MEDIA_TYPE, json: packSemanticLapTelemetry(replay) });
+    const body = await response.body();
+    const part = decodeReplayPart(Uint8Array.from(body).buffer);
+    const clock = part.channels.get("timing.current-lap")!;
+    const frames = Array.from({ length: part.frameCount }, (_, frame): SemanticReplayFrame => {
+      const seconds = clock.valueAt(frame);
+      if (typeof seconds === "number" && Number.isFinite(seconds)) clocks.push(seconds);
+      return {
+        sequence: part.sequence[frame]!,
+        observedAt: { domain: part.clockDomains.observed, milliseconds: part.observedAt[frame]! },
+        receivedAt: { domain: part.clockDomains.received, milliseconds: part.receivedAt[frame]! },
+        simulator: part.simulator,
+        values: [...part.channels.values()].flatMap((channel) => ["timing.distance-traveled", "timing.lap-fraction"].includes(channel.semanticId)
+          ? [] : [{ semanticId: channel.semanticId, unit: channel.unit, value: channel.valueAt(frame), ...channel.qualityAt(frame) }]),
+      };
+    });
+    const samples = { ...part.samples, distance: new Float64Array(part.samples.distance.length).fill(Number.NaN) };
+    await route.fulfill({ response, contentType: REPLAY_PART_MEDIA_TYPE, body: Buffer.from(encodeReplayPart(part.firstFrame, frames, samples)) });
   });
   expect((await request.put("/api/settings/panel-layouts/replay-panel-width", { data: seededLayout(["replay-segments-panel"]) })).ok()).toBe(true);
   await page.goto(`/fm23/sessions/${lap.sessionId}/replay/${lap.id}`);
@@ -515,7 +522,7 @@ test("Replay segment timings retain position-based fallback without native dista
   await expect(clock).toHaveAttribute("data-a-distance", "");
   const panel = page.locator("#replay-segments-panel");
   const times = panel.getByText(/^\d+\.\d{3} s$/);
-  await expect.poll(async () => (await times.allTextContents()).reduce((sum, time) => sum + Number.parseFloat(time), 0)).toBeCloseTo(duration, 1);
+  await expect.poll(async () => (await times.allTextContents()).reduce((sum, time) => sum + Number.parseFloat(time), 0) - (Math.max(...clocks) - Math.min(...clocks))).toBeCloseTo(0, 1);
   await expect(panel.locator('[aria-current="true"]')).toHaveCount(1);
   const initial = await times.allTextContents();
   await page.getByRole("slider", { name: "Replay position", exact: true }).press("End");

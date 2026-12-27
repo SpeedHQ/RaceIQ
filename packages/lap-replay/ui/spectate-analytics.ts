@@ -15,7 +15,7 @@ const FULL_THROTTLE = 0.95 * PEDAL_SCALE;
 export const COAST_MIN_SPEED = 9;
 export const CORNERING_G = 0.3;
 const SLIP_EVENT_RATIO = 0.15;
-export const APEX_SPEED_BAND = 1.05;
+const APEX_SPEED_BAND = 1.05;
 const EARLY_SHIFT_FRACTION = 0.9;
 const LIMITER_FRACTION = 0.99;
 const DELTA_RATE_WINDOW_M = 100;
@@ -117,122 +117,154 @@ function countRuns(flags: readonly boolean[], samples: readonly SpectateSample[]
   return count;
 }
 
-export function windowStats(samples: readonly SpectateSample[], window: AnalyticsWindow, lapPeakG: number | null, maxRpm: number | null, balanceMetric: AnalysisTelemetryMetric, origin: number): WindowStats {
-  const durations = steps(samples);
-  const time = samples.length > 1 ? sumWhere(durations, () => true) : null;
-  const start = Number.isFinite(window.start) ? window.start : (samples[0] ? samples[0].distance + origin : 0);
-  const relative = (sample: SpectateSample) => {
-    const offset = sample.distance + origin - start;
-    return offset < 0 && Number.isFinite(window.length) ? offset + window.length : offset;
-  };
-  const speeds = samples.map((sample) => scalar(sample, "motion.speed"));
-  const throttle = samples.map((sample) => scalar(sample, "inputs.accel"));
-  const brake = samples.map((sample) => scalar(sample, "inputs.brake"));
+/** First sample at the lowest recorded speed, or -1. */
+export function slowestIndex(speeds: readonly (number | null)[]): number {
+  let slowest = -1;
+  for (let index = 0; index < speeds.length; index++) {
+    const speed = speeds[index] ?? null;
+    if (speed !== null && (slowest < 0 || speed < speeds[slowest]!)) slowest = index;
+  }
+  return slowest;
+}
 
-  const gValues = samples.map(combinedG);
+/** The run of samples around the apex within the minimum-speed band. */
+export function apexBand(speeds: readonly (number | null)[], apexIndex: number): { start: number; end: number } {
+  const limit = speeds[apexIndex]! * APEX_SPEED_BAND;
+  const inBand = (index: number) => speeds[index] !== null && speeds[index]! <= limit;
+  let start = apexIndex, end = apexIndex;
+  while (start > 0 && inBand(start - 1)) start--;
+  while (end < speeds.length - 1 && inBand(end + 1)) end++;
+  return { start, end };
+}
+
+/** The channels several section stats share, one entry per sample. */
+interface WindowChannels {
+  samples: readonly SpectateSample[];
+  durations: readonly number[];
+  time: number | null;
+  speeds: readonly (number | null)[];
+  throttle: readonly (number | null)[];
+  brake: readonly (number | null)[];
+  gValues: readonly (number | null)[];
+  apexIndex: number;
+  /** Metres from the window start. */
+  relative: (sample: SpectateSample) => number;
+}
+const recorded = (values: readonly (number | null)[]) => values.some((value) => value !== null);
+
+function gripStats({ gValues }: WindowChannels, lapPeakG: number | null): WindowStats["grip"] {
   const cornering = gValues.filter((value): value is number => value !== null && value >= CORNERING_G);
   const peakG = gValues.reduce<number | null>((peak, value) => value === null ? peak : Math.max(peak ?? 0, value), null);
-  const grip = peakG !== null && lapPeakG ? { peakG, usage: (mean(cornering) ?? 0) / lapPeakG } : null;
+  return peakG !== null && lapPeakG ? { peakG, usage: (mean(cornering) ?? 0) / lapPeakG } : null;
+}
 
-  let apexIndex = -1;
-  speeds.forEach((speed, index) => { if (speed !== null && (apexIndex < 0 || speed < speeds[apexIndex]!)) apexIndex = index; });
-  const apexSpeed = apexIndex >= 0 ? speeds[apexIndex]! : null;
-  const apex = apexSpeed !== null ? { speed: apexSpeed, at: relative(samples[apexIndex]!) } : null;
+function apexStats({ samples, speeds, apexIndex, relative }: WindowChannels): WindowStats["apex"] {
+  return apexIndex >= 0 ? { speed: speeds[apexIndex]!, at: relative(samples[apexIndex]!) } : null;
+}
 
-  let phases: WindowStats["phases"] = null;
-  if (apexSpeed !== null && time !== null) {
-    let midStart = apexIndex, midEnd = apexIndex;
-    while (midStart > 0 && speeds[midStart - 1] !== null && speeds[midStart - 1]! <= apexSpeed * APEX_SPEED_BAND) midStart--;
-    while (midEnd < samples.length - 1 && speeds[midEnd + 1] !== null && speeds[midEnd + 1]! <= apexSpeed * APEX_SPEED_BAND) midEnd++;
-    phases = {
-      entry: sumWhere(durations, (index) => index < midStart),
-      mid: sumWhere(durations, (index) => index >= midStart && index < midEnd),
-      exit: sumWhere(durations, (index) => index >= midEnd),
-    };
-  }
+function phaseStats({ durations, time, speeds, apexIndex }: WindowChannels): WindowStats["phases"] {
+  if (apexIndex < 0 || time === null) return null;
+  const { start, end } = apexBand(speeds, apexIndex);
+  return {
+    entry: sumWhere(durations, (index) => index < start),
+    mid: sumWhere(durations, (index) => index >= start && index < end),
+    exit: sumWhere(durations, (index) => index >= end),
+  };
+}
 
-  let braking: WindowStats["braking"] = null;
+function brakingStats({ samples, brake, relative }: WindowChannels): WindowStats["braking"] {
   const brakeStart = brake.findIndex((value) => value !== null && value > PEDAL_ON);
-  if (brakeStart >= 0) {
-    let peakIndex = brakeStart, releaseIndex = brakeStart;
-    for (let index = brakeStart; index < samples.length && brake[index] !== null && brake[index]! > PEDAL_OFF; index++) {
-      if (brake[index]! > brake[peakIndex]!) peakIndex = index;
-      releaseIndex = index;
-    }
-    braking = { point: relative(samples[brakeStart]!), peak: brake[peakIndex]! / PEDAL_SCALE, release: samples[releaseIndex]!.time - samples[peakIndex]!.time };
+  if (brakeStart < 0) return null;
+  let peakIndex = brakeStart, releaseIndex = brakeStart;
+  for (let index = brakeStart; index < samples.length && brake[index] !== null && brake[index]! > PEDAL_OFF; index++) {
+    if (brake[index]! > brake[peakIndex]!) peakIndex = index;
+    releaseIndex = index;
   }
+  return { point: relative(samples[brakeStart]!), peak: brake[peakIndex]! / PEDAL_SCALE, release: samples[releaseIndex]!.time - samples[peakIndex]!.time };
+}
 
-  let throttleStats: WindowStats["throttle"] = null;
-  if (throttle.some((value) => value !== null) && time) {
-    const full = apexIndex >= 0 ? throttle.findIndex((value, index) => index >= apexIndex && value !== null && value >= FULL_THROTTLE) : -1;
-    throttleStats = {
-      pickup: full >= 0 ? samples[full]!.time - samples[apexIndex]!.time : null,
-      partial: sumWhere(durations, (index) => throttle[index] !== null && throttle[index]! > PEDAL_ON && throttle[index]! < FULL_THROTTLE) / time,
-    };
+function throttleStats({ samples, durations, time, throttle, apexIndex }: WindowChannels): WindowStats["throttle"] {
+  if (!time || !recorded(throttle)) return null;
+  const full = apexIndex >= 0 ? throttle.findIndex((value, index) => index >= apexIndex && value !== null && value >= FULL_THROTTLE) : -1;
+  return {
+    pickup: full >= 0 ? samples[full]!.time - samples[apexIndex]!.time : null,
+    partial: sumWhere(durations, (index) => throttle[index] !== null && throttle[index]! > PEDAL_ON && throttle[index]! < FULL_THROTTLE) / time,
+  };
+}
+
+function coastingStats({ samples, durations, speeds, throttle, brake }: WindowChannels): WindowStats["coasting"] {
+  if (!recorded(throttle) || !recorded(brake)) return null;
+  const coast = (index: number) => throttle[index] !== null && brake[index] !== null && throttle[index]! < PEDAL_OFF && brake[index]! < PEDAL_OFF && (speeds[index] ?? 0) > COAST_MIN_SPEED;
+  let distance = 0;
+  for (let index = 0; index < samples.length - 1; index++) if (durations[index]! > 0 && coast(index)) distance += samples[index + 1]!.distance - samples[index]!.distance;
+  return { time: sumWhere(durations, coast), distance: Math.max(0, distance) };
+}
+
+function isUpshift(previous: SpectateSample, current: SpectateSample): boolean {
+  const before = scalar(previous, "inputs.gear"), after = scalar(current, "inputs.gear");
+  return previous.run === current.run && before !== null && after !== null && after > before && before >= 1;
+}
+
+function shiftStats(samples: readonly SpectateSample[], maxRpm: number | null): WindowStats["shifts"] {
+  if (!samples.some((sample) => scalar(sample, "inputs.gear") !== null)) return null;
+  const fractions: number[] = [];
+  let count = 0;
+  for (let index = 1; index < samples.length; index++) {
+    const previous = samples[index - 1]!;
+    if (!isUpshift(previous, samples[index]!)) continue;
+    count++;
+    const shiftRpm = scalar(previous, "engine.current-engine-rpm") ?? scalar(previous, "engine.rpm");
+    if (shiftRpm !== null && maxRpm) fractions.push(shiftRpm / maxRpm);
   }
+  return {
+    count,
+    meanFraction: mean(fractions),
+    early: fractions.filter((fraction) => fraction < EARLY_SHIFT_FRACTION).length,
+    limiter: fractions.filter((fraction) => fraction >= LIMITER_FRACTION).length,
+  };
+}
 
-  let coasting: WindowStats["coasting"] = null;
-  if (throttle.some((value) => value !== null) && brake.some((value) => value !== null)) {
-    const coast = (index: number) => throttle[index] !== null && brake[index] !== null && throttle[index]! < PEDAL_OFF && brake[index]! < PEDAL_OFF && (speeds[index] ?? 0) > COAST_MIN_SPEED;
-    let distance = 0;
-    for (let index = 0; index < samples.length - 1; index++) if (durations[index]! > 0 && coast(index)) distance += samples[index + 1]!.distance - samples[index]!.distance;
-    coasting = { time: sumWhere(durations, coast), distance: Math.max(0, distance) };
-  }
-
-  let shifts: WindowStats["shifts"] = null;
-  if (samples.some((sample) => scalar(sample, "inputs.gear") !== null)) {
-    const fractions: number[] = [];
-    let count = 0;
-    for (let index = 1; index < samples.length; index++) {
-      const previous = samples[index - 1]!, current = samples[index]!;
-      const before = scalar(previous, "inputs.gear"), after = scalar(current, "inputs.gear");
-      if (previous.run !== current.run || before === null || after === null || after <= before || before < 1) continue;
-      count++;
-      const shiftRpm = scalar(previous, "engine.current-engine-rpm") ?? scalar(previous, "engine.rpm");
-      if (shiftRpm !== null && maxRpm) fractions.push(shiftRpm / maxRpm);
-    }
-    shifts = {
-      count,
-      meanFraction: mean(fractions),
-      early: fractions.filter((fraction) => fraction < EARLY_SHIFT_FRACTION).length,
-      limiter: fractions.filter((fraction) => fraction >= LIMITER_FRACTION).length,
-    };
-  }
-
+function balanceStats({ samples, gValues }: WindowChannels, balanceMetric: AnalysisTelemetryMetric): WindowStats["balance"] {
   const states = samples.flatMap((sample, index) => {
     if (gValues[index] === null || Math.abs(scalar(sample, "motion.acceleration-x") ?? 0) / G < CORNERING_G) return [];
     const state = resolveBalance({ values: sample.values }, balanceMetric)?.state;
     return state ? [state] : [];
   });
-  const balance = states.length
-    ? { understeer: states.filter((state) => state === "understeer").length / states.length, neutral: states.filter((state) => state === "neutral").length / states.length, oversteer: states.filter((state) => state === "oversteer").length / states.length }
-    : null;
+  if (!states.length) return null;
+  const share = (kind: (typeof states)[number]) => states.filter((state) => state === kind).length / states.length;
+  return { understeer: share("understeer"), neutral: share("neutral"), oversteer: share("oversteer") };
+}
 
-  let slip: WindowStats["slip"] = null;
+function slipStats({ samples, throttle, brake }: WindowChannels): WindowStats["slip"] {
   const ratios = samples.map((sample) => wheels(sample, "tires.tire-slip-ratio"));
-  if (ratios.some((value) => value !== null)) {
-    const lockFlags = ratios.map((value, index) => value !== null && (brake[index] ?? 0) > PEDAL_ON && value.some((ratio) => ratio < -SLIP_EVENT_RATIO));
-    const spinFlags = ratios.map((value, index) => value !== null && (throttle[index] ?? 0) > PEDAL_ON && value.some((ratio) => ratio > SLIP_EVENT_RATIO));
-    const firstLock = lockFlags.indexOf(true);
-    slip = { lockups: countRuns(lockFlags, samples), wheelspin: countRuns(spinFlags, samples), brakeBias: firstLock >= 0 ? scalar(samples[firstLock]!, "brakes.brake-bias") : (samples.map((sample) => scalar(sample, "brakes.brake-bias")).find((value) => value !== null) ?? null) };
-  }
+  if (!ratios.some((value) => value !== null)) return null;
+  const lockFlags = ratios.map((value, index) => value !== null && (brake[index] ?? 0) > PEDAL_ON && value.some((ratio) => ratio < -SLIP_EVENT_RATIO));
+  const spinFlags = ratios.map((value, index) => value !== null && (throttle[index] ?? 0) > PEDAL_ON && value.some((ratio) => ratio > SLIP_EVENT_RATIO));
+  const firstLock = lockFlags.indexOf(true);
+  const biasSample = firstLock >= 0 ? samples[firstLock] : samples.find((sample) => scalar(sample, "brakes.brake-bias") !== null);
+  return { lockups: countRuns(lockFlags, samples), wheelspin: countRuns(spinFlags, samples), brakeBias: biasSample ? scalar(biasSample, "brakes.brake-bias") : null };
+}
 
-  const cumulative = (id: string): number | null => {
-    if (!samples.some((sample) => scalar(sample, id) !== null)) return null;
-    let total = 0;
-    for (let index = 1; index < samples.length; index++) {
-      const previous = scalar(samples[index - 1]!, id), current = scalar(samples[index]!, id);
-      // Per-lap counters reset at the line; only positive steps inside one run are energy used.
-      if (previous !== null && current !== null && samples[index - 1]!.run === samples[index]!.run && current > previous) total += current - previous;
-    }
-    return total;
-  };
+/** Growth of a per-lap counter over the samples; null when it was never recorded. */
+function counterGrowth(samples: readonly SpectateSample[], id: string): number | null {
+  if (!samples.some((sample) => scalar(sample, id) !== null)) return null;
+  let total = 0;
+  for (let index = 1; index < samples.length; index++) {
+    const previous = scalar(samples[index - 1]!, id), current = scalar(samples[index]!, id);
+    // Per-lap counters reset at the line; only positive steps inside one run are energy used.
+    if (previous !== null && current !== null && samples[index - 1]!.run === samples[index]!.run && current > previous) total += current - previous;
+  }
+  return total;
+}
+function ersStats(samples: readonly SpectateSample[]): WindowStats["ers"] {
   const stores = samples.map((sample) => scalar(sample, "fuel.ers-store-energy")).filter((value): value is number => value !== null);
-  const deployed = cumulative("fuel.ers-deployed"), harvested = cumulative("fuel.ers-harvested");
-  const ers = deployed !== null || harvested !== null || stores.length
+  const deployed = counterGrowth(samples, "fuel.ers-deployed"), harvested = counterGrowth(samples, "fuel.ers-harvested");
+  return deployed !== null || harvested !== null || stores.length
     ? { deployed, harvested, storeStart: stores[0] ?? null, storeEnd: stores.at(-1) ?? null }
     : null;
+}
 
+function tireStats(samples: readonly SpectateSample[]): WindowStats["tires"] {
   const axle = (id: string, offset: 0 | 2) => mean(samples.flatMap((sample) => {
     const values = wheels(sample, id);
     return values ? [(values[offset] + values[offset + 1]) / 2] : [];
@@ -242,9 +274,43 @@ export function windowStats(samples: readonly SpectateSample[], window: Analytic
     return inner && outer ? [(inner[offset] - outer[offset] + inner[offset + 1] - outer[offset + 1]) / 2] : [];
   }));
   const tireValues = { front: axle("tire.temperature.surface.representative", 0), rear: axle("tire.temperature.surface.representative", 2), frontSpread: spread(0), rearSpread: spread(2) };
-  const tires = Object.values(tireValues).some((value) => value !== null) ? tireValues : null;
+  return Object.values(tireValues).some((value) => value !== null) ? tireValues : null;
+}
 
-  return { time, grip, braking, throttle: throttleStats, apex, phases, coasting, shifts, balance, slip, ers, tires };
+function windowChannels(samples: readonly SpectateSample[], window: AnalyticsWindow, origin: number): WindowChannels {
+  const durations = steps(samples);
+  const start = Number.isFinite(window.start) ? window.start : (samples[0] ? samples[0].distance + origin : 0);
+  const speeds = samples.map((sample) => scalar(sample, "motion.speed"));
+  return {
+    samples, durations, speeds,
+    time: samples.length > 1 ? sumWhere(durations, () => true) : null,
+    throttle: samples.map((sample) => scalar(sample, "inputs.accel")),
+    brake: samples.map((sample) => scalar(sample, "inputs.brake")),
+    gValues: samples.map(combinedG),
+    apexIndex: slowestIndex(speeds),
+    relative: (sample) => {
+      const offset = sample.distance + origin - start;
+      return offset < 0 && Number.isFinite(window.length) ? offset + window.length : offset;
+    },
+  };
+}
+
+export function windowStats(samples: readonly SpectateSample[], window: AnalyticsWindow, lapPeakG: number | null, maxRpm: number | null, balanceMetric: AnalysisTelemetryMetric, origin: number): WindowStats {
+  const channels = windowChannels(samples, window, origin);
+  return {
+    time: channels.time,
+    grip: gripStats(channels, lapPeakG),
+    braking: brakingStats(channels),
+    throttle: throttleStats(channels),
+    apex: apexStats(channels),
+    phases: phaseStats(channels),
+    coasting: coastingStats(channels),
+    shifts: shiftStats(samples, maxRpm),
+    balance: balanceStats(channels, balanceMetric),
+    slip: slipStats(channels),
+    ers: ersStats(samples),
+    tires: tireStats(samples),
+  };
 }
 
 export function buildLapAnalytics(lap: SpectateLap, windows: readonly AnalyticsWindow[], gameId: GameId): LapAnalytics {

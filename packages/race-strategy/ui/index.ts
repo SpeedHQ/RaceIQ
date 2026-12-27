@@ -1,4 +1,3 @@
-export { RaceStrategyProvider, useRaceStrategyHost } from "./host";
 export { RaceStrategyPlanner } from "./RaceStrategyPlanner";
 export { RaceStrategiesPage } from "./RaceStrategiesPage";
 export { QuickRacePlanDialog } from "./QuickRacePlanDialog";
@@ -19,7 +18,7 @@ export { racePlanKeys, useRacePlans, useActiveRacePlans, useSessionRaceStrategy,
 export { strategyKeys, useStrategyStints, usePitEstimatePage, useStrategyBaseline, useClearPitEstimateHistory, useStrategyHistoryRevision, noteStrategyHistoryRevision, isStrategyHistoryCurrent } from "./stint-strategy";
 export { isRacePlanApplicable, racePlanProgress, projectRacePlanStint } from "./race-plan-projection";
 export { deriveRacePlannerState, planFuelRemaining } from "./race-planner-state";
-export { compoundLabel, fuelValueText } from "./strategy-format";
+export { fuelValueText } from "./strategy-format";
 export { LiveDamageSection } from "./LiveDamageSection";
 export { LiveRacePlanPanel } from "./LiveRacePlanPanel";
 export { AutoPlanStatusText } from "./AutoPlanStatusText";

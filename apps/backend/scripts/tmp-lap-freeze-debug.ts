@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { initDb } from "@raceiq/db/init";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../src/games/init";
-import { readRecordedTelemetry } from "../src/session-capture/replay-packets";
+import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
 import { LiveTelemetryPipeline } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { RealDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { NullWsAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";

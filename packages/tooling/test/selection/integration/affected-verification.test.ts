@@ -10,7 +10,7 @@ const queryInventory = {
   tasks: [
     ...Object.keys(JSON.parse(readFileSync(resolve(root, "apps/e2e/turbo.json"), "utf8")).tasks as object)
       .map((task) => `raceiq-e2e#${task}`),
-    ...["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse", "settings", "setups", "overlays", "game-lmu"].map((owner) => `@raceiq/${owner}#${owner === "session-analyse" ? "test:e2e" : "e2e:impact"}`),
+    ...["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse", "settings", "setups", "overlays", "race-strategy", "game-lmu"].map((owner) => `@raceiq/${owner}#test:e2e`),
     "@raceiq/backend#bench:replay",
   ].map((taskId) => ({ taskId, directory: ".", inputs: { "packages/tooling/i18n/check-message-keys.ts": "hash" }, dependencies: [] })),
 };
@@ -164,14 +164,14 @@ describe("affected verification selector", () => {
   });
 
   test("malformed output and unknown impact ownership fall back to full", () => {
-    const taskId = "@raceiq/not-a-workspace#e2e:impact";
+    const taskId = "@raceiq/not-a-workspace#browser:smoke";
     const unexpectedTask = { ...queryInventory.tasks[0]!, taskId, command: "echo unexpected" };
     const inventoryWithUnexpectedOwner = JSON.stringify({ tasks: [...queryInventory.tasks, unexpectedTask] });
     for (const [output, reason, inventory] of [
       ["not json", "JSON Parse error"],
       [JSON.stringify({ data: { affectedTasks: { length: 1, items: [] } } }), "malformed Turbo query response"],
       [JSON.stringify({ data: { affectedTasks: { length: 1, items: [
-        { name: "e2e:impact", fullName: taskId, package: { name: "@raceiq/not-a-workspace" } },
+        { name: "browser:smoke", fullName: taskId, package: { name: "@raceiq/not-a-workspace" } },
       ] } } }), `unknown impact task owner: ${taskId}`, inventoryWithUnexpectedOwner],
     ] as const) {
       const process = runWithQuery(output, { inventory });
@@ -258,6 +258,18 @@ describe("affected verification selector", () => {
         "apps/client/src/main.tsx",
         "apps/client/src/components/home/HomePageView.tsx",
         "packages/setups/ui/tunes/ExperimentWorkspace.tsx",
+        "packages/setups/ui/tunes/AddBaseModal.tsx",
+        "packages/settings/ui/security/AccessSection.tsx",
+        "packages/sessions-page/ui/SessionCleanupDialog.tsx",
+        "packages/live-engineer/ui/audio/RadioAudio.tsx",
+        "packages/race-strategy/ui/index.ts",
+        "packages/tracks-catalogue/ui/index.ts",
+        "apps/client/src/components/lmu/LMULiveDashboard.tsx",
+        "packages/assistant-ui/ui/ai-chat/ChatPanel.tsx",
+        "packages/lap-replay/ui/index.ts",
+        "apps/client/src/components/logbook/CarsLogbook.tsx",
+        "apps/client/src/components/comparison/CompareOverview.tsx",
+        "apps/client/src/routes/$gameid/tracks.tsx",
         "packages/setups/ui/tunes/experiment/ExperimentList.tsx",
         "packages/client-ui/src/table.tsx",
         "apps/client/src/routes/index.tsx",
@@ -287,7 +299,7 @@ describe("affected verification selector", () => {
         "apps/e2e/tests/seeded/live/channels.spec.ts",
         "packages/cars-catalogue/test/e2e/lmu-cars.spec.ts",
         "apps/client/src/components/driver/DriverProfileView.tsx",
-        "apps/client/src/components/live-track/LiveTrackMap.tsx",
+        "packages/overlays/ui/live-track/LiveTrackMap.tsx",
         "apps/client/src/components/README.md",
         "apps/backend/src/routes/dev/index.ts",
         "packages/tooling/ci/e2e-project-inventory.ts",
@@ -350,9 +362,11 @@ describe("affected verification selector", () => {
       const feature = select("packages/tracks-catalogue/ui/track/TrackCard.tsx");
       assertAffected(feature);
       expect(projects(feature).has("tracks-catalogue")).toBe(true);
-      expect(projects(feature).has("setups")).toBe(false);
+      // The setup pages and the car pages show parts of the track catalogue.
+      expect(projects(feature).has("setups")).toBe(true);
+      expect(projects(feature).has("cars-catalogue")).toBe(true);
       expect(projects(feature).has("sessions-page")).toBe(false);
-      expect(projects(feature).has("cars-catalogue")).toBe(false);
+      expect(projects(feature).has("settings")).toBe(false);
       const contract = select("packages/shared/racing/tracks/track-info.ts");
       assertAffected(contract);
       expect(projects(contract).has("tracks-catalogue")).toBe(true);
@@ -526,18 +540,17 @@ describe("affected verification selector", () => {
       expect([...projects(cars)]).toEqual(["cars-catalogue"]);
     });
 
-    scenario("area-owned client and backend sources select their area, not peers", () => {
-      const driver = projects(select("apps/client/src/components/driver/DriverProfileView.tsx"));
-      expect(driver.has("seeded-home")).toBe(true);
-      for (const peer of ["seeded-analyse", "seeded-live", "seeded-experiments", "tunes", "fresh-install", "tracks-catalogue", "lap-replay"]) {
-        expect(driver.has(peer), peer).toBe(false);
+    scenario("a change to the app itself selects every browser project", () => {
+      for (const path of ["apps/client/src/components/driver/DriverProfileView.tsx", "apps/backend/src/routes/dev/index.ts"]) {
+        const found = projects(select(path));
+        for (const project of selectableProjects.filter((name) => name !== "lap-replay-webgpu")) expect(found.has(project), `${path}: ${project}`).toBe(true);
       }
-      const live = projects(select("apps/client/src/components/live-track/LiveTrackMap.tsx"));
-      expect(live.has("seeded-live")).toBe(true);
-      expect(live.has("seeded-home")).toBe(false);
-      const dev = projects(select("apps/backend/src/routes/dev/index.ts"));
-      expect(dev.has("seeded-live")).toBe(true);
-      expect(dev.has("seeded-analyse")).toBe(false);
+    });
+
+    scenario("a feature change selects the app specs but no unrelated feature", () => {
+      const found = projects(select("packages/overlays/ui/live-track/LiveTrackMap.tsx"));
+      for (const project of ["overlays", "seeded-live", "seeded-home", "fresh-install"]) expect(found.has(project), project).toBe(true);
+      for (const project of ["tracks-catalogue", "setups", "session-analyse"]) expect(found.has(project), project).toBe(false);
     });
 
     scenario("the package graph alone selects session-analyse", () => {
@@ -554,12 +567,38 @@ describe("affected verification selector", () => {
       }
       for (const path of [
         "packages/setups/ui/tunes/ExperimentWorkspace.tsx",
-        "apps/client/src/components/driver/DriverProfileView.tsx",
-        "apps/client/src/components/analyse/LapAnalyse.tsx",
       ]) {
         const selection = select(path);
         assertAffected(selection);
         expect(projects(selection).has("session-analyse"), path).toBe(false);
+      }
+    });
+
+    scenario("a lap replay component does not select the race strategy specs", () => {
+      const selection = select("packages/lap-replay/ui/index.ts");
+      assertAffected(selection);
+      expect(projects(selection).has("race-strategy")).toBe(false);
+    });
+
+    scenario("a feature's own files, its app pages and the packages it shows select its specs", () => {
+      for (const [path, features] of [
+        ["packages/setups/ui/tunes/AddBaseModal.tsx", ["setups", "tunes", "seeded-experiments"]],
+        ["packages/settings/ui/security/AccessSection.tsx", ["settings"]],
+        ["packages/sessions-page/ui/SessionCleanupDialog.tsx", ["sessions-page", "settings", "seeded-home"]],
+        ["packages/live-engineer/ui/audio/RadioAudio.tsx", ["settings", "seeded-live", "fresh-install"]],
+        ["packages/race-strategy/ui/index.ts", ["race-strategy", "overlays", "seeded-live"]],
+        ["packages/tracks-catalogue/ui/index.ts", ["tracks-catalogue", "cars-catalogue", "seeded-routes"]],
+        ["packages/overlays/ui/live-track/LiveTrackMap.tsx", ["overlays", "seeded-live"]],
+        ["apps/client/src/components/lmu/LMULiveDashboard.tsx", ["race-strategy", "seeded-live"]],
+        ["packages/assistant-ui/ui/ai-chat/ChatPanel.tsx", ["race-strategy", "setups", "lap-replay"]],
+        ["packages/lap-replay/ui/index.ts", ["lap-replay"]],
+        ["apps/client/src/components/logbook/CarsLogbook.tsx", ["cars-catalogue"]],
+        ["apps/client/src/components/comparison/CompareOverview.tsx", ["lap-replay"]],
+        ["apps/client/src/routes/$gameid/tracks.tsx", ["tracks-catalogue"]],
+      ] as const) {
+        const selection = select(path);
+        assertAffected(selection);
+        for (const feature of features) expect(projects(selection).has(feature), `${path}: ${feature}`).toBe(true);
       }
     });
 
@@ -582,7 +621,7 @@ describe("affected verification selector", () => {
       git("read-tree", base);
       git("update-ref", "refs/heads/main", base);
       git("symbolic-ref", "HEAD", "refs/heads/main");
-      const modified = resolve(fixture, "apps/client/src/components/driver/DriverProfileView.tsx");
+      const modified = resolve(fixture, "apps/e2e/tests/seeded/live/channels.spec.ts");
       const created = resolve(fixture, "apps/e2e/tests/seeded/live/zz-local.spec.ts");
       const original = readFileSync(modified);
       const local = () => JSON.parse(command([process.execPath, resolve(fixture, "packages/tooling/ci/affected-verification.ts"), "--mode", "local", "--base", base]));
@@ -593,14 +632,11 @@ describe("affected verification selector", () => {
         const first = local();
         expect(first.mode).toBe("local");
         const names = first.projects.map((entry: { project: string }) => entry.project);
-        expect(names).toContain("seeded-home");
-        expect(names).toContain("seeded-live");
-        expect(names).not.toContain("seeded-analyse");
+        expect(names).toEqual(["seeded-live"]);
         expect(hashes(local())).toEqual(hashes(first));
         writeFileSync(modified, Buffer.concat([original, Buffer.from("\n\n")]));
         const second = hashes(local());
-        expect(second["seeded-home"]).not.toBe(hashes(first)["seeded-home"]);
-        expect(second["seeded-live"]).toBe(hashes(first)["seeded-live"]);
+        expect(second["seeded-live"]).not.toBe(hashes(first)["seeded-live"]);
       } finally {
         writeFileSync(modified, original);
         rmSync(created, { force: true });
@@ -733,32 +769,5 @@ describe("Playwright project ownership", () => {
     });
     expect(bad, `specs matched by zero or several projects: ${bad.join(", ")}`).toEqual([]);
     expect(owners("seeded/routes/health.spec.ts")).toEqual(["seeded-routes"]);
-  });
-});
-
-describe("area impact ownership", () => {
-  const tasks = JSON.parse(readFileSync(resolve(root, "apps/e2e/turbo.json"), "utf8")).tasks as Record<string, { inputs?: string[]; dependsOn?: string[] }>;
-
-  test("every area-owned glob matches a source file", () => {
-    const dead: string[] = [];
-    for (const [name, task] of Object.entries(tasks)) {
-      if (!name.startsWith("browser:area-")) continue;
-      for (const input of task.inputs ?? []) {
-        const glob = new Bun.Glob(input.replace("$TURBO_ROOT$/", ""));
-        if (!glob.scanSync({ cwd: root, onlyFiles: true }).next().value) dead.push(`${name}: ${input}`);
-      }
-    }
-    expect(dead).toEqual([]);
-  });
-
-  test("shared UI excludes exactly the sources the area tasks own", () => {
-    const owned = new Set(Object.entries(tasks).filter(([name]) => name.startsWith("browser:area-")).flatMap(([, task]) => (task.inputs ?? []).filter((input) => input.includes("/client/src/"))));
-    const excluded = new Set((tasks["browser:ui-shared:impact"]!.inputs ?? []).filter((input) => input.startsWith("!$TURBO_ROOT$/apps/client/src/") && !input.endsWith("/**/*.md") && !input.includes("/paraglide/") && !input.endsWith("/stories/**")).map((input) => input.slice(1)));
-    expect(excluded).toEqual(owned);
-  });
-
-  test("every impact task dependency exists", () => {
-    const missing = Object.entries(tasks).flatMap(([name, task]) => (task.dependsOn ?? []).filter((id) => id.startsWith("browser:") && !tasks[id]).map((id) => `${name} -> ${id}`));
-    expect(missing).toEqual([]);
   });
 });

@@ -5,15 +5,18 @@ import type { ComparisonData } from "@raceiq/shared/racing/comparison/types";
 import { loadCarBodyModel } from "@raceiq/scene-3d/wireframe/CarBody";
 import type { OpponentLapReference, OpponentLapSummary } from "@raceiq/lap-replay-contracts";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import { useReplayHost } from "./host";
-import { useLapSemanticTelemetry } from "./host"
-import { useSettings } from "./host"
+import { useLapSemanticTelemetry } from "@raceiq/client-platform/hooks/laps";
+import { useOpponentLapSemanticTelemetry } from "@raceiq/client-platform/hooks/opponents";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
+import { loadCarModelConfigs } from "@raceiq/client-platform/models/car-models";
+import { resolveCarModelSelection } from "@raceiq/client-platform/models/resolve-car-model";
+import { Button } from "@raceiq/client-ui/button";
+import { LoadingIndicator } from "@raceiq/client-ui/loading-indicator";
 import { createSpectateController, placeIRacingSpectateLaps, prepareSpectateLap, type HydratableSpectateController } from "./spectate-replay";
-import { useMessages } from "./host"
-import { Button } from "./host"
-import { LoadingIndicator } from "./host"
 import { SpectateView } from "./SpectateView";
 import { useCornerFocus } from "./corner-focus-react";
+import { useReplayField } from "./replay-field-react";
 import type { SpectateController, ReplaySession, SpectateLap, SpectateSegment } from "@raceiq/lap-replay-contracts";
 
 /** Focused controls own Space; the replay shortcut only drives empty surfaces. */
@@ -66,7 +69,7 @@ export function SpectateSession({
   onAiOpenChange: (open: boolean) => void;
   onOpponentStatusRefresh?: () => void;
   chatKeyTerms?: string[];
-}) { const m = useMessages(); const { displaySettings } = useSettings();
+}) { const { displaySettings } = useSettings();
 const fpsCap = useRef(displaySettings.renderFpsCap);
 fpsCap.current = displaySettings.renderFpsCap;
 const [requested, setRequested] = useState(active);
@@ -76,7 +79,6 @@ useEffect(() => {
 const playerComparison = "lapA" in comparison ? comparison : null;
 const opponentComparison = "kind" in comparison ? comparison : null;
 const playerLap = playerComparison ? playerComparison.lapA : opponentComparison!.playerLap;
-const replayHost = useReplayHost();
 const replayAllowed = requested && playerLap.processing.state === "ready"
   && (!playerComparison || playerComparison.lapB.processing.state === "ready");
 const [sceneLoaded, setSceneLoaded] = useState(false);
@@ -91,27 +93,26 @@ const motionComparison = gameId === "iracing" ? null : playerComparison;
 const replayA = useLapSemanticTelemetry(replayAllowed && (!motionComparison || loadDetail) ? playerLap.id : null);
 const replayB = useLapSemanticTelemetry(replayAllowed && playerComparison && (!motionComparison || loadDetail) && replayA.data ? playerComparison.lapB.id : null);
 const hasDetails = !!replayA.data && !!replayB.data;
-const motionA = useLapSemanticTelemetry(replayAllowed && motionComparison && !hasDetails ? playerLap.id : null, true);
-const motionB = useLapSemanticTelemetry(replayAllowed && motionComparison && !hasDetails ? motionComparison.lapB.id : null, true);
+const motionA = useLapSemanticTelemetry(replayAllowed && motionComparison && !hasDetails ? playerLap.id : null, undefined, true);
+const motionB = useLapSemanticTelemetry(replayAllowed && motionComparison && !hasDetails ? motionComparison.lapB.id : null, undefined, true);
 const dataA = motionComparison && !hasDetails ? motionA.data : replayA.data;
 const dataB = hasDetails ? replayB.data : motionB.data;
-const replayOpponent = replayHost.useOpponentLapSemanticTelemetry(replayAllowed && opponentComparison ? opponentComparison.reference : null);
-const models = replayHost.models;
+const replayOpponent = useOpponentLapSemanticTelemetry(replayAllowed && opponentComparison ? opponentComparison.reference : null);
 const carA = playerLap.carId;
 const carB = playerComparison?.lapB.carId;
 useEffect(() => {
   if (!active || !replayAllowed || !playerComparison) return;
   let cancelled = false;
-  void models.loadCarModelConfigs().then(async () => {
+  void loadCarModelConfigs().then(async () => {
     if (cancelled) return;
     const preload = (carId: typeof carA) => {
-      const { model } = models.resolveCarModelSelection(gameId, carId);
+      const { model } = resolveCarModelSelection(gameId, carId);
       if (model.hasModel) return loadCarBodyModel(model.modelPath);
     };
     await Promise.all([preload(carA), carB !== undefined && carB !== carA && preload(carB)]);
   }).catch(() => {});
   return () => { cancelled = true; };
-}, [active, replayAllowed, playerComparison, models, gameId, carA, carB]);
+}, [active, replayAllowed, playerComparison, gameId, carA, carB]);
 const pair = useMemo<ReplayPair | null>(() => {
   if (playerLap.processing.state !== "ready" || (playerComparison && playerComparison.lapB.processing.state !== "ready")) return null;
   if (!dataA || dataA.lapId !== playerLap.id) return null;
@@ -148,6 +149,7 @@ useEffect(() => {
 const driver = useRef<HydratableSpectateController | null>(null);
 const [controller, setController] = useState<SpectateController | null>(null);
 const cornerFocus = useCornerFocus(pair, segments, controller);
+const field = useReplayField({ pair, controller, lapA: playerLap, lapBId: playerComparison?.lapB.id ?? null, active });
 const distanceCallback = useRef(onDistanceChange);
 distanceCallback.current = onDistanceChange;
 useLayoutEffect(() => {
@@ -269,4 +271,4 @@ if (pair.a.samples.length < 2 || pair.b.samples.length < 2)
       {m.spectate_replay_unavailable()}
     </div>
   );
-return <SpectateView cornerFocus={cornerFocus} onSceneSettled={requestDetails} pair={pair} controller={controller} outline={outline} trackProjection={trackProjection} segments={segments} aiOpen={aiOpen} telemetryOpen={telemetryOpen} carPanelOpen={carPanelOpen} onTelemetryOpenChange={onTelemetryOpenChange} onCarPanelOpenChange={onCarPanelOpenChange} onAiOpenChange={onAiOpenChange} panelHeaderTarget={panelHeaderTarget} chatKeyTerms={chatKeyTerms} />; }
+return <SpectateView field={field} cornerFocus={cornerFocus} onSceneSettled={requestDetails} pair={pair} controller={controller} outline={outline} trackProjection={trackProjection} segments={segments} aiOpen={aiOpen} telemetryOpen={telemetryOpen} carPanelOpen={carPanelOpen} onTelemetryOpenChange={onTelemetryOpenChange} onCarPanelOpenChange={onCarPanelOpenChange} onAiOpenChange={onAiOpenChange} panelHeaderTarget={panelHeaderTarget} chatKeyTerms={chatKeyTerms} />; }

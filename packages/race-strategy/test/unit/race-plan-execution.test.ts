@@ -207,6 +207,34 @@ describe("live race plan execution", () => {
     await Promise.all([queue.push(1), queue.push(2), queue.push(3), queue.flush()]);
     expect(seen).toEqual([[1, false], [2, false], [3, true]]);
   });
+
+  test("a burst settles once, for the newest lap, even when that lap fails", async () => {
+    const settled: [number, string | undefined][] = [];
+    const queue = createLapTaskQueue(async (lap: number) => {
+      if (lap === 3) throw new Error("lap failed");
+      return `lap-${lap}`;
+    }, async (lap, result) => {
+      settled.push([lap, result]);
+    });
+    const laps = [queue.push(1), queue.push(2), queue.push(3)];
+    await queue.flush().catch(() => undefined);
+    await Promise.all(laps);
+    expect(settled).toEqual([[3, undefined]]);
+  });
+
+  test("a lap queued while another runs takes over its settle", async () => {
+    const settled: [number, string | undefined][] = [];
+    const later: Promise<void>[] = [];
+    const queue = createLapTaskQueue(async (lap: number) => {
+      if (lap === 1) later.push(queue.push(2));
+      return `lap-${lap}`;
+    }, async (lap, result) => {
+      settled.push([lap, result]);
+    });
+    await queue.push(1);
+    await Promise.all(later);
+    expect(settled).toEqual([[2, "lap-2"]]);
+  });
 });
 
 describe("fitted compound pace fallback", () => {

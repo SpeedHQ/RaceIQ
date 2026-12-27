@@ -1,7 +1,8 @@
 import { useCallback, useMemo, type ReactNode } from "react";
 import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
 import { EMPTY_VALUE } from "@raceiq/shared/core/delta-format";
-import { useMessages, useUnits } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import type { ReplaySession, SpectateController, SpectateSnapshot } from "@raceiq/lap-replay-contracts";
 import { G } from "../spectate-analytics";
 import { SUSPENSION_CHANNELS, type LiveWidget as LiveWidgetId } from "./catalog";
@@ -74,8 +75,22 @@ function lapReach(pair: ReplaySession, read: (values: Values) => number | null):
 }
 
 const TRAIL_SECONDS = 1, TRAIL_STEPS = 20;
+type TrailPoint = Record<Side, { x: number; y: number } | null>;
+function drawTrail(ctx: CanvasRenderingContext2D, trail: readonly TrailPoint[], side: Side, toX: (g: number) => number, toY: (g: number) => number) {
+  ctx.lineWidth = 2;
+  ctx.globalAlpha = 0.5;
+  ctx.beginPath();
+  let started = false;
+  for (const point of trail) {
+    const at = point[side];
+    if (!at) { started = false; continue; }
+    if (started) ctx.lineTo(toX(at.x), toY(at.y)); else ctx.moveTo(toX(at.x), toY(at.y));
+    started = true;
+  }
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+}
 function GCircle({ pair, controller, snapshot, title }: Props) {
-  const m = useMessages();
   const reach = useMemo(() => {
     let peak = 1;
     for (const lap of pair.b ? [pair.a, pair.b] : [pair.a]) {
@@ -106,7 +121,7 @@ function GCircle({ pair, controller, snapshot, title }: Props) {
 
   const time = snapshot.time;
   const trail = useMemo(() => {
-    const out: { a: { x: number; y: number } | null; b: { x: number; y: number } | null }[] = [];
+    const out: TrailPoint[] = [];
     for (let step = TRAIL_STEPS; step >= 0; step--) {
       const at = time - step * TRAIL_SECONDS / TRAIL_STEPS;
       if (at < 0) continue;
@@ -122,18 +137,7 @@ function GCircle({ pair, controller, snapshot, title }: Props) {
     for (const [side, values] of [["a", valuesA], ["b", pair.b ? valuesB : undefined]] as const) {
       const color = pair.b ? LAP_COLORS[side] : SINGLE_COLOR;
       ctx.strokeStyle = color;
-      ctx.lineWidth = 2;
-      ctx.globalAlpha = 0.5;
-      ctx.beginPath();
-      let started = false;
-      for (const point of trail) {
-        const at = point[side];
-        if (!at) { started = false; continue; }
-        if (started) ctx.lineTo(toX(at.x), toY(at.y)); else ctx.moveTo(toX(at.x), toY(at.y));
-        started = true;
-      }
-      ctx.stroke();
-      ctx.globalAlpha = 1;
+      drawTrail(ctx, trail, side, toX, toY);
       const now = values ? plotPointsAt(values, "gg")[0] : undefined;
       if (!now) continue;
       ctx.fillStyle = color;
@@ -156,7 +160,6 @@ function GCircle({ pair, controller, snapshot, title }: Props) {
 }
 
 function Inputs({ pair, snapshot }: Props) {
-  const m = useMessages();
   const steerReach = useMemo(() => Math.max(1e-6, lapReach(pair, (values) => readNumber(values, "inputs.steer"))), [pair]);
   // Games with an automatic clutch record a channel that never moves.
   const usesClutch = useMemo(() => lapReach(pair, (values) => readNumber(values, "inputs.clutch")) > 0, [pair]);
@@ -177,7 +180,6 @@ function Inputs({ pair, snapshot }: Props) {
 }
 
 function Engine({ pair, snapshot }: Props) {
-  const m = useMessages();
   const units = useUnits(pair.gameId);
   const lapMaxRpm = useMemo(() => lapReach(pair, rpmOf), [pair]);
   const all = sides(pair, snapshot);
@@ -241,7 +243,6 @@ function WheelGrid({ pair, snapshot, rows }: { pair: ReplaySession; snapshot: Sp
 }
 
 function Tires({ pair, snapshot }: Props) {
-  const m = useMessages();
   const units = useUnits(pair.gameId);
   const temperature = (value: number) => units.temp(value);
   return <>
@@ -254,7 +255,6 @@ function Tires({ pair, snapshot }: Props) {
 }
 
 function Suspension({ pair, snapshot }: Props) {
-  const m = useMessages();
   return <>
     <WheelGrid pair={pair} snapshot={snapshot} rows={[
       { id: SUSPENSION_CHANNELS[0], label: m.dataguide_travel(), display: (value) => value * 1000, digits: 0, suffix: " mm" },
@@ -264,7 +264,6 @@ function Suspension({ pair, snapshot }: Props) {
 }
 
 function WheelSlip({ pair, snapshot }: Props) {
-  const m = useMessages();
   return <>
     <WheelGrid pair={pair} snapshot={snapshot} rows={[
       { id: "tires.tire-slip-ratio", label: m.chart_slip_ratio(), display: (value) => value, digits: 2, suffix: "" },

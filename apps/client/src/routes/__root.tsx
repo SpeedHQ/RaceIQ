@@ -1,11 +1,11 @@
+import { ExperimentWidgetOffer } from "@raceiq/overlays/ui";
 import { SparseSplitMigration } from "../components/SparseSplitMigration";
 import { useCallback, useEffect, useLayoutEffect, useState, type ComponentProps } from "react";
-import { RecordingLayoutMigration } from "../components/RecordingLayoutMigration";
 import { getAllGames } from "@raceiq/shared/games/registry"
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createRootRoute, ErrorComponent, Link, Outlet, redirect, useRouter, useRouterState } from "@tanstack/react-router";
 import { Menu } from "lucide-react";
-import { OnboardingModal, Settings, type SectionId } from "@raceiq/settings/ui";
+import { OnboardingModal, RecordingLayoutMigration, Settings, type SectionId } from "@raceiq/settings/ui";
 import type { VersionInfo } from "@raceiq/shared/platform/runtime/version-info";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { FeatureHostsProvider } from "../features/feature-hosts";
@@ -22,7 +22,7 @@ import { BackgroundProcessingNotice } from "../components/BackgroundProcessingNo
 import { DesktopUpdateDialog } from "../components/DesktopUpdateDialog";
 import { UpdateModal } from "../components/UpdateModal";
 import { Button } from "@raceiq/client-ui/button";
-import { ClassificationMigrationDock } from "../components/ClassificationMigration";
+import { ClassificationMigrationDock } from "@raceiq/sessions-page/ui";
 import { useLocalStorage } from "@raceiq/client-platform/hooks/useLocalStorage";
 import { useWebSocket } from "../hooks/useWebSocket";
 import { queryClient } from "@raceiq/client-platform/query/queryClient";
@@ -251,6 +251,7 @@ function AppShell() {
               <Menu className="size-6" />
             </Button>
           </header>
+          <ExperimentWidgetOffer />
           <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
             <ResponsiveWorkspace>
               <Outlet key={uiLocale} />

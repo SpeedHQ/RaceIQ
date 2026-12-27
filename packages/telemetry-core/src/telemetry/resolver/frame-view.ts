@@ -80,6 +80,7 @@ export class FrameView<NativeFrame> implements TelemetryFrameView<NativeFrame> {
   private readonly generations: Uint32Array;
   private readonly states: Uint8Array;
   private readonly values: unknown[];
+  private readonly resolvedValues: Array<ResolvedValue<unknown> | undefined>;
   private readonly observations: Array<SourceObservation | undefined>;
   private readonly observationDomains: Array<ObservationDomain | undefined>;
   private readonly sourceChannels: Array<string | undefined>;
@@ -105,6 +106,7 @@ export class FrameView<NativeFrame> implements TelemetryFrameView<NativeFrame> {
     this.generations = new Uint32Array(count);
     this.states = new Uint8Array(count);
     this.values = new Array(count);
+    this.resolvedValues = new Array(count);
     this.observations = new Array(count);
     this.observationDomains = new Array(count);
     this.sourceChannels = new Array(count);
@@ -248,7 +250,7 @@ export class FrameView<NativeFrame> implements TelemetryFrameView<NativeFrame> {
   }
 
   resolveValue<T>(slot: SemanticSlot): ResolvedValue<T> {
-    return this.resolve(slot) as ResolvedValue<T>;
+    return this.resolveShared(slot) as ResolvedValue<T>;
   }
 
   resolveNumber(slot: SemanticSlot): ResolvedValue<number> {
@@ -266,9 +268,14 @@ export class FrameView<NativeFrame> implements TelemetryFrameView<NativeFrame> {
   resolveMany(slots: readonly SemanticSlot[], target: ResolvedValue<unknown>[] = []): readonly ResolvedValue<unknown>[] {
     target.length = slots.length;
     for (let index = 0; index < slots.length; index += 1) {
-      target[index] = this.resolve(slots[index]);
+      target[index] = this.resolveShared(slots[index]);
     }
     return target;
+  }
+
+  private resolveShared(slot: SemanticSlot): ResolvedValue<unknown> {
+    this.evaluate(slot);
+    return (this.resolvedValues[slot] ??= this.resolve(slot));
   }
 
   private evaluate(slot: SemanticSlot): void {
@@ -277,6 +284,7 @@ export class FrameView<NativeFrame> implements TelemetryFrameView<NativeFrame> {
     }
     if (this.generations[slot] === this.generation) return;
     this.generations[slot] = this.generation;
+    this.resolvedValues[slot] = undefined;
     this.observations[slot] = undefined;
     this.observationDomains[slot] = undefined;
     this.sourceChannels[slot] = undefined;

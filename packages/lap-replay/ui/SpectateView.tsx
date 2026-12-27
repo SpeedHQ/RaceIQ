@@ -1,17 +1,18 @@
 import type { TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
-import { useCompareLineSpread } from "./host";
+import { useReplayHost } from "./host";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { useCompareLineSpread } from "@raceiq/client-platform/hooks/laps";
+import { useLocalStorage } from "@raceiq/client-platform/hooks/useLocalStorage";
+import { m } from "@raceiq/client-platform/messages";
 import { SpectateLineScore } from "./SpectateLineScore";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useMessages } from "./host"
-import { CompareAiPanel } from "./host"
-import { useReplayHost } from "./host"
 import { SpectateScene } from "./SpectateScene";
 import { SpectateTelemetryPanel } from "./SpectateTelemetryPanel";
 import { SpectateCarPanel } from "./SpectateCarPanel";
 import { SpectateOverview } from "./SpectateOverview";
 import { SpectateInputs } from "./SpectateInputs";
 import { SpectatePlayback } from "./SpectatePlayback";
-import type { ReplaySession, SpectateController, SpectateSegment } from "@raceiq/lap-replay-contracts";
+import type { ReplayPartsLoading, ReplaySession, SpectateController, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import type { TrackMapBoundaries } from "../contracts/host";
 import { availableSpectateFocusModes, buildSpectateFocus, FOCUS_MODES, type SpectateFocusMode } from "./spectate-focus";
 import { SpectateFocusToolbar } from "./SpectateFocusToolbar";
@@ -20,10 +21,10 @@ import { ReplaySegmentsPanel } from "./ReplaySegmentsPanel";
 import { RacingLinePanel } from "./racing-line/RacingLinePanel";
 import { RACING_LINE_GAMES } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import { SpectateInsightsPanel } from "./SpectateInsightsPanel";
-import { useLocalStorage } from "./host"
 import { SpectateWorkspace, type WorkspacePagePreset } from "./SpectateWorkspace"
 import { useSceneMode } from "./useSceneMode";
-import { CornerFocusProvider, type CornerFocusController } from "./corner-focus-react";
+import { CornerFocusProvider, type CornerFocusController } from "@raceiq/client-platform/stores/corner-focus";
+import type { ReplayField } from "./replay-field-react";
 
 const SAVED_FOCUS_MODES = FOCUS_MODES.map(({ mode }) => mode);
 const RACING_LINE_PAGE = "racing-line";
@@ -45,6 +46,8 @@ export function SpectateView({
   onSceneSettled,
   cornerFocus,
   chatKeyTerms,
+  field,
+  loading,
 }: {
   pair: ReplaySession;
   controller: SpectateController;
@@ -63,8 +66,12 @@ export function SpectateView({
   onSceneSettled?: () => void;
   cornerFocus: CornerFocusController;
   chatKeyTerms?: string[];
+  /** More laps of the same car and track. Comparison replays only. */
+  field?: ReplayField;
+  /** Present when the lap loads in parts. */
+  loading?: ReplayPartsLoading;
 }) {
-const { formatLapTime } = useReplayHost(); const m = useMessages(); const single = pair.b === null;
+const { CompareAiPanel, TimeLossPanel } = useReplayHost(); const single = pair.b === null;
 const playerLapA = pair.comparison.lapA && !("kind" in pair.comparison.lapA) ? pair.comparison.lapA : null;
 const playerLapB = pair.comparison.lapB && !("kind" in pair.comparison.lapB) ? pair.comparison.lapB : null;
 const opponentPair = pair.comparison.lapA !== null && "kind" in pair.comparison.lapA || pair.comparison.lapB !== null && "kind" in pair.comparison.lapB;
@@ -81,9 +88,12 @@ const [insightsOpen, setInsightsOpen] = useLocalStorage(single ? "replay-insight
 const [segmentsOpen, setSegmentsOpen] = useLocalStorage("replay-segments-open", false);
 const [racingLineOpen, setRacingLineOpen] = useLocalStorage("replay-racing-line-open", false);
 const racingLineSupported = single && !opponentPair && (RACING_LINE_GAMES as readonly string[]).includes(pair.gameId);
-const racingLinePages: readonly WorkspacePagePreset[] = useMemo(() => racingLineSupported ? [{ id: RACING_LINE_PAGE, label: m.overlay_racing_line(), docked: ["replay-racing-line-panel"] }] : [], [racingLineSupported, m]);
+const racingLinePages: readonly WorkspacePagePreset[] = useMemo(() => racingLineSupported ? [{ id: RACING_LINE_PAGE, label: m.overlay_racing_line(), docked: ["replay-racing-line-panel"] }] : [], [racingLineSupported]);
 const [personalLineRequest, setPersonalLineRequest] = useState(0);
 const onPageSelected = useCallback((presetId: string | undefined) => { if (presetId === RACING_LINE_PAGE) setPersonalLineRequest((count) => count + 1); }, []);
+const [timeLossOpen, setTimeLossOpen] = useLocalStorage(single ? "replay-time-loss-open" : "spectate-time-loss-open", false);
+const timeLossLap = opponentPair ? null : playerLapA;
+const playback = useMemo(() => ({ getTime: () => controller.getSnapshot().a?.time ?? null, subscribe: controller.subscribe, seek: controller.scrub }), [controller]);
 const view = useRef<HTMLDivElement>(null);
 useLayoutEffect(() => {
   const root = view.current;
@@ -126,8 +136,10 @@ return (
       content: <ReplaySegmentsPanel lap={pair.a} controller={controller} segments={segments} /> }] : []),
     ...(racingLineSupported ? [{ id: "replay-racing-line-panel", label: m.overlay_racing_line(), open: racingLineOpen, width: 416, toggle: setRacingLineOpen,
       content: <RacingLinePanel pair={pair} controller={controller} segments={segments} /> }] : []),
+    ...(timeLossLap ? [{ id: single ? "replay-time-loss-panel" : "spectate-time-loss-panel", label: m.time_loss_title(), open: timeLossOpen, width: 416, toggle: setTimeLossOpen, defaultDocked: false,
+      content: <TimeLossPanel gameId={pair.gameId} lap={timeLossLap} reference={playerLapB} playback={playback} /> }] : []),
     ...(!opponentPair ? [{ id: single ? "replay-insights-panel" : "spectate-insights-panel", label: m.analyse_tab_insights(), open: insightsOpen, width: 384, toggle: setInsightsOpen,
-      content: <SpectateInsightsPanel pair={pair} controller={controller} /> }] : []),
+      content: <SpectateInsightsPanel pair={pair} controller={controller} loading={loading} /> }] : []),
     ...(!opponentPair ? [{ id: single ? "replay-ai-panel" : "spectate-ai-panel", label: m.label_ai_analysis(), open: aiOpen, toggle: onAiOpenChange, pinned: true,
       headerControls: <div ref={setAiHeaderControls} className="shrink-0 pr-3" />,
       content: <div className="h-full overflow-y-auto">{playerLapA && playerLapB && pair.b ? <CompareAiPanel panelOpen keyTerms={chatKeyTerms} headerTarget={aiHeaderControls}
@@ -137,14 +149,14 @@ return (
   ]}>
     <div ref={view} className="@container/scene relative flex min-h-0 flex-1 flex-col overflow-hidden max-sm:has-[[data-spectate-overview]]:min-h-[calc(var(--spectate-inputs-height,8rem)+28rem)]">
       <div className="relative min-h-0 flex-1 overflow-hidden">
-      <SpectateScene pair={pair} controller={controller} outline={outline} trackProjection={trackProjection} trackBoundaries={trackBoundaries} focus={focus} inputWall={inputWall} onSceneSettled={onSceneSettled} personalLineRequest={personalLineRequest}
-        overview={<SpectateOverview pair={pair} controller={controller} segments={segments} focus={focus} cornerFocus={cornerFocus} />} />
+      <SpectateScene pair={pair} controller={controller} outline={outline} trackProjection={trackProjection} trackBoundaries={trackBoundaries} focus={focus} inputWall={inputWall} onSceneSettled={onSceneSettled} fieldStore={field?.store} personalLineRequest={personalLineRequest}
+        overview={<SpectateOverview pair={pair} controller={controller} outline={outline} segments={segments} focus={focus} cornerFocus={cornerFocus} field={field} />} />
       <SpectateFocusToolbar focus={focus} onChange={setFocusMode} availableModes={availableModes} single={single} inputWall={inputWall} onInputWallChange={setInputWall} />
       {pair.b && playerLapA && playerLapB && <ComparisonLineScore pair={pair} controller={controller} lapAId={playerLapA.id} lapBId={playerLapB.id} />}
       </div>
       <SpectateInputs pair={pair} controller={controller} />
     </div>
-    <SpectatePlayback controller={controller} pair={pair} />
+    <SpectatePlayback controller={controller} pair={pair} field={field} loading={loading} />
   </SpectateWorkspace>
   </CornerFocusProvider>
 ); }

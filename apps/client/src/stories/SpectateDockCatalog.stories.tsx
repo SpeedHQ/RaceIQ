@@ -1,13 +1,15 @@
-import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/tanstack-react";
 import { expect, waitFor, within } from "storybook/test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { availableDockWidgets, dockWidgetKeys, dockWidgetPanelId, ReplayProvider, SpectateWorkspace, useReplayHost } from "@raceiq/lap-replay/ui";
+import { availableDockWidgets, dockWidgetKeys, dockWidgetPanelId, SpectateWorkspace } from "@raceiq/lap-replay/ui";
 import type { ReplaySession, SpectateController } from "@raceiq/lap-replay-contracts";
-import type { ReplayPanelLayout } from "@raceiq/shared/platform/runtime/display-settings";
+import type { DisplaySettings, ReplayPanelLayout } from "@raceiq/shared/platform/runtime/display-settings";
 import { LapReplayHostProvider } from "../features/lap-replay-host";
 import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
+import { m } from "@raceiq/client-platform/messages";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
+import { useStoryApi } from "./story-api";
 import { createStoryController, ERS_CHANNELS, lapA, lapB, lapWithout, segments, session, TRACK_LENGTH } from "./fixtures/spectate-laps";
 
 const STORAGE_KEY = "spectate-dock-story";
@@ -16,28 +18,19 @@ queryClient.setQueryData(queryKeys.settings, DEFAULT_DISPLAY_SETTINGS);
 const fullPair = session(lapB);
 const noErsPair = session(lapWithout(lapB, ERS_CHANNELS), lapWithout(lapA, ERS_CHANNELS));
 
-/** Saved panel layouts live in memory so Done and Esc are observable without a settings server. */
-const layoutStore = (() => {
-  let layouts: Record<string, ReplayPanelLayout> = {};
-  const listeners = new Set<() => void>();
-  return {
-    get: () => layouts,
-    set: (next: Record<string, ReplayPanelLayout>) => { layouts = next; for (const listener of listeners) listener(); },
-    subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-  };
-})();
-
-function useStoryPanelLayout(key: string) {
-  const layouts = useSyncExternalStore(layoutStore.subscribe, layoutStore.get);
-  const save = useCallback((layout: ReplayPanelLayout) => layoutStore.set({ ...layoutStore.get(), [key]: layout }), [key]);
-  return { layout: layouts[key], loaded: true, save };
-}
-
+/** Saved panel layouts live in the query cache so Done and Esc are observable without a settings server. */
+const NO_LAYOUTS: Record<string, ReplayPanelLayout> = {};
+const layoutStore = {
+  get: () => queryClient.getQueryData<DisplaySettings>(queryKeys.settings)?.panelLayouts ?? NO_LAYOUTS,
+  set: (panelLayouts: Record<string, ReplayPanelLayout>) => { queryClient.setQueryData<DisplaySettings>(queryKeys.settings, { ...DEFAULT_DISPLAY_SETTINGS, panelLayouts }); },
+  subscribe: (listener: () => void) => queryClient.getQueryCache().subscribe(listener),
+};
 
 function StoryHost({ children }: { children: ReactNode }) {
-  const base = useReplayHost();
-  const host = useMemo(() => ({ ...base, usePanelLayout: useStoryPanelLayout }), [base]);
-  return <ReplayProvider host={host}>{children}</ReplayProvider>;
+  useStoryApi(() => ({
+    fetch: (request) => new URL(request.url).pathname.startsWith("/api/settings/panel-layouts/") ? Response.json({}) : new Response(null, { status: 404 }),
+  }));
+  return children;
 }
 
 function Placeholder({ label, controller }: { label: string; controller: SpectateController }) {
@@ -46,7 +39,6 @@ function Placeholder({ label, controller }: { label: string; controller: Spectat
 }
 
 function DockStory({ pair = fullPair }: { pair?: ReplaySession }) {
-  const m = useReplayHost().m;
   const controller = useMemo(createStoryController, []);
   const [distance, setDistance] = useState(300);
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(["spectate-telemetry-panel"]));

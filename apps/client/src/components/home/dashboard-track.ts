@@ -1,4 +1,5 @@
 import type { TrackOutlineData } from "@/components/SessionRecap";
+import { pointBounds } from "@raceiq/shared/racing/tracks/projection";
 
 interface TrackShape {
   /** Points scaled so the longer side is 1000 units. */
@@ -18,14 +19,9 @@ export function trackShape(outline: TrackOutlineData | undefined, landscapeAbove
   const source = (Array.isArray(outline) ? outline : outline?.points ?? []).filter(
     (point) => Number.isFinite(point.x) && Number.isFinite(point.z),
   );
-  if (source.length < 3) return null;
-  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  for (const point of source) {
-    minX = Math.min(minX, point.x);
-    maxX = Math.max(maxX, point.x);
-    minZ = Math.min(minZ, point.z);
-    maxZ = Math.max(maxZ, point.z);
-  }
+  const bounds = source.length < 3 ? null : pointBounds(source);
+  if (!bounds) return null;
+  const { minX, maxX, minZ, maxZ } = bounds;
   const width = maxX - minX;
   const height = maxZ - minZ;
   if (width <= 0 || height <= 0) return null;

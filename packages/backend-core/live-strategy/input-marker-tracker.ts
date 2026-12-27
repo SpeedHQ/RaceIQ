@@ -186,6 +186,10 @@ export class InputMarkerTracker {
     if (lap) this.installFromLap(event, lap);
   }
 
+  referenceLap(reference: InputMarkerReference): MarkerReferenceLap | null {
+    return this.slots[reference]?.lap ?? null;
+  }
+
   /** Retries the racing line after the lap has been persisted, so the build sees the new lap. */
   onLapSaved(): void {
     if (!this.identity || !this.supported || this.racingLine) return;

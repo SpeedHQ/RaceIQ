@@ -2,21 +2,25 @@ import { describe, expect, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { SettingsProvider } from "../../ui/host";
+import { ControlLabelsProvider, type ControlLabels } from "@raceiq/client-ui/control-labels";
+import { m } from "@raceiq/client-platform/messages";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { LaunchOnLoginControl } from "../../ui/settings/general/LaunchOnLoginControl";
 import { GeneralSection } from "../../ui/settings/general/GeneralSection";
 import { StartupStep } from "../../ui/onboarding/steps/StartupStep";
-import { host, m, queryKeys } from "../fixtures/host";
+
+const noText = () => "";
+const controlLabels: ControlLabels = {
+  cancel: noText, clear: noText, close: noText, moreInfo: noText, noData: noText,
+  noResults: noText, notePlaceholder: noText, noteTitle: noText, save: noText, search: noText,
+};
 
 const desktopOwnedText = renderToStaticMarkup(
   createElement(Fragment, null, m.settings_launch_desktop_owned()),
 );
 
 function render(desktopOwned: boolean, supported: boolean, checked = false) {
-  return renderToStaticMarkup(createElement(SettingsProvider, {
-    host,
-    children: createElement(LaunchOnLoginControl, { desktopOwned, supported, checked, onChange: () => {} }),
-  }));
+  return renderToStaticMarkup(createElement(LaunchOnLoginControl, { desktopOwned, supported, checked, onChange: () => {} }));
 }
 
 describe("launch on login control", () => {
@@ -27,7 +31,7 @@ describe("launch on login control", () => {
         isCompiled: true, launchOnLoginOwner: "desktop", launchOnLoginSupported: false, launchOnLogin: true,
       });
       const html = renderToStaticMarkup(
-        createElement(SettingsProvider, { host, children: createElement(QueryClientProvider, { client: queryClient, children: createElement(Component) }) }),
+        createElement(ControlLabelsProvider, { labels: controlLabels, children: createElement(QueryClientProvider, { client: queryClient, children: createElement(Component) }) }),
       );
       expect(html).toContain(desktopOwnedText);
       expect(html).not.toContain('role="switch"');

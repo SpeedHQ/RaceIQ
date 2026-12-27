@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import sharp from "sharp";
 import { writeFile } from "node:fs/promises";
-import { resetPanelLayouts } from "../../support/panel-layouts";
+import { resetPanelLayouts } from "@raceiq/e2e-support/support/panel-layouts";
 import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers"
 
 test.beforeEach(({ request }) => resetPanelLayouts(request));

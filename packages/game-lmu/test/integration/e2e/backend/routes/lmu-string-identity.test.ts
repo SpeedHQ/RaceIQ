@@ -82,6 +82,9 @@ describe("LMU string identity routes", () => {
     const mapResponse = await trackRoutes.request(mapUrl!);
     expect(mapResponse.status).toBe(200);
     expect(mapResponse.headers.get("content-type")).toBe("image/svg+xml");
+    expect(mapResponse.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
+    const staleMapResponse = await trackRoutes.request(mapUrl!.replace(/v=.*/, "v=outdated"));
+    expect(staleMapResponse.headers.get("cache-control")).toBe("private, max-age=3600");
 
     const nameResponse = await trackRoutes.request(`/api/track-name/${encoded}?gameId=lmu`);
     expect(nameResponse.status).toBe(200);

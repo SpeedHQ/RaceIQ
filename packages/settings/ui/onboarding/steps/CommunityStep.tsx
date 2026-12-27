@@ -1,8 +1,7 @@
-import { useSettingsHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
 import { SiDiscord, SiGithub } from "react-icons/si";
 
 export function CommunityStep() {
-  const { m } = useSettingsHost();
   return (
     <div className="flex flex-col items-center justify-center text-center py-6">
       <h2 className="text-2xl font-bold text-app-text mb-2 tracking-tight">{m.ob_community_title()}</h2>

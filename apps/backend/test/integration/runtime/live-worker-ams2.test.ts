@@ -24,7 +24,7 @@ afterEach(() => harness.stopHosts());
 afterAll(() => harness.close());
 
 function replaySource(): LiveWorkerHost {
-  const host = harness.createHost("./live-worker-ams2-entry.ts", null);
+  const host = harness.createHost(new URL("../../support/runtime/live-worker-ams2-entry.ts", import.meta.url), null);
   host.setGames(["ams2"]);
   return host;
 }

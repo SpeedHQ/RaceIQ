@@ -103,7 +103,7 @@ export const comparisonRoutes = new Hono()
     try {
       const start = performance.now();
       const subscription = settings.aiProvider === "chatgpt-subscription";
-      const requestContext = bindLapScope(subscription ? createModelContext(await resolveAi("analysis", settings)) : undefined, [id1, id2], lapA.gameId === lapB.gameId ? lapA.gameId : undefined);
+      const requestContext = bindLapScope(subscription ? createModelContext(await resolveAi("analysis", settings)) : undefined, [id1, id2], lapA.gameId, lapA.trackId);
       const evidence = compareEvidence(
         { ...lapA, gameId: lapA.gameId as GameId }, { ...lapB, gameId: lapB.gameId as GameId },
         trackSegments, settings.unit === "imperial",
@@ -277,7 +277,7 @@ export const comparisonRoutes = new Hono()
     await ensureSystemPrompt(threadId, systemPrompt);
     const turnStartedAt = Date.now();
     try {
-      const requestContext = bindLapScope(undefined, [id1, id2], lapA.gameId === lapB.gameId ? lapA.gameId : undefined);
+      const requestContext = bindLapScope(undefined, [id1, id2], lapA.gameId, lapA.trackId);
       const subscriptionUsage: (ChatGptRequestUsage | null)[] | undefined = chatProvider === "chatgpt-subscription" ? [] : undefined;
       if (subscriptionUsage) createModelContext(await resolveAi("chat", settings, undefined, (usage) => subscriptionUsage.push(usage)), requestContext);
       requestContext.set(CHAT_TURN_CONTEXT_KEY, systemPrompt);

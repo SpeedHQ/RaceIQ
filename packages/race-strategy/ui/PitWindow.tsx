@@ -1,4 +1,4 @@
-import { useRaceStrategyHost } from "./host";
+import { m } from "@raceiq/client-platform/messages";
 import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
 
@@ -32,7 +32,6 @@ function limiterText(pit: LivePitData | null, hasCountdown: boolean, m: RaceStra
 }
 
 export function PitWindow({ pit, showCountdown = true }: PitWindowProps) {
-  const { m } = useRaceStrategyHost();
 
   const pitIn = validLaps(pit?.pitInLaps);
   const fuelLaps = validLaps(pit?.fuelLapsRemaining);

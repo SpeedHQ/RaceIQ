@@ -2,7 +2,13 @@ import { segmentDisplayNames } from "@raceiq/shared/racing/tracks/segment-label"
 import type { GameId } from "@raceiq/shared/games/ids";
 import { formatTrackLengthKm } from "../format-track-length";
 import { useEffect, useRef, useState } from "react";
-import { useTracksCatalogueHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { Button } from "@raceiq/client-ui/button";
+import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
+import { SECTOR_COLOR_VARS, TRACK_CORNER_COLOR_VARS, TRACK_STRAIGHT_COLOR_VARS, VISUALIZATION_COLOR_VARS } from "@raceiq/scene-3d/colors";
+import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
+import { resizeCanvasToRect } from "@raceiq/client-platform/canvas/canvas-size";
 import type { Point, TrackBoundaries, TrackSectors } from "@raceiq/shared/racing/tracks/track-info";
 
 type TrackDebugCanvasProps = {
@@ -32,7 +38,6 @@ export function TrackDebugCanvas({
   corners,
   straights,
 }: TrackDebugCanvasProps) {
-  const { m, Button, SECTOR_COLOR_VARS, TRACK_CORNER_COLOR_VARS, TRACK_STRAIGHT_COLOR_VARS, VISUALIZATION_COLOR_VARS, getSemanticCanvasContext, getLocale, parseUtcTimestamp } = useTracksCatalogueHost();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, z: 0 });
@@ -95,13 +100,7 @@ export function TrackDebugCanvas({
     if (!ctx) return;
 
     const rect = canvas.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = rect.width * dpr;
-    canvas.height = rect.height * dpr;
-    ctx.scale(dpr, dpr);
-    const w = rect.width;
-    const h = rect.height;
-    ctx.clearRect(0, 0, w, h);
+    const { w, h } = resizeCanvasToRect(canvas, ctx, rect);
 
     // Compute bounding box including boundaries
     let minX = Infinity,

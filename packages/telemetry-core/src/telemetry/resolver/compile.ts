@@ -12,7 +12,7 @@ import { TELEMETRY_PARSER_VERSIONS, TELEMETRY_RESOLVER_VERSION } from "@raceiq/s
 
 type RuntimeCatalog = TelemetryCatalogData & { metadata?: RuntimeCatalogMetadata };
 
-const DEFAULT_STALE_MS = {
+export const DEFAULT_STALE_MS = {
   continuous: 1_000,
   "pit-snapshot": 30_000,
   "session-update": 300_000,

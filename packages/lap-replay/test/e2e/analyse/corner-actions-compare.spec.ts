@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import type { CornerAction } from "@raceiq/lap-replay-contracts";
 import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers";
-import { resetPanelLayouts } from "../../support/panel-layouts";
+import { resetPanelLayouts } from "@raceiq/e2e-support/support/panel-layouts";
 
 test.describe.configure({ mode: "serial" });
 test.beforeEach(({ request }) => resetPanelLayouts(request));

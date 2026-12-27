@@ -5,7 +5,11 @@ import { AnalyseButton } from "./AnalyseButton";
 import { analysisSession, type SessionEvent, type SessionRun, type SessionStage } from "./events";
 import { formatDay, formatList, formatPosition, formatTime } from "./format";
 import { sessionCarName, sessionTrackName } from "./helpers";
-import { useSessionsPageHost } from "./host";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { SessionTrackOutline } from "./SessionTrackOutline";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { NoteCell } from "./NoteCell";
 import type { SessionEventListProps } from "./SessionEventList";
 import { SessionLapPanel, type LapTableControls } from "./SessionLapPanel";
@@ -66,7 +70,6 @@ function ListedEvent({ headingId, ...props }: EventContentProps) {
 }
 
 function useEventHeading({ event, names }: Pick<SessionEventCardProps, "event" | "names">, dayStyle: "long" | "short") {
-  const { getLocale } = useSessionsPageHost();
   const first = event.sessions[0]!;
   const startedAt = parseUtcTimestamp(first.createdAt);
   return {
@@ -77,13 +80,11 @@ function useEventHeading({ event, names }: Pick<SessionEventCardProps, "event" |
 }
 
 function EventOutline({ event }: { event: SessionEvent }) {
-  const { TrackOutline } = useSessionsPageHost();
   const { trackId } = event.sessions[0]!;
-  return trackId && <TrackOutline trackId={trackId} className="ses-trk" />;
+  return trackId && <SessionTrackOutline trackId={trackId} className="ses-trk" />;
 }
 
 function MergeButton({ event, changeBoundary }: Pick<SessionEventCardProps, "event" | "changeBoundary">) {
-  const { m } = useSessionsPageHost();
   if (!event.canMergeWithPrevious) return null;
   return <button type="button" className="ses-link ses-merge" onClick={() => changeBoundary(event.sessions[0]!.id, "join")}>{m.sessions_event_merge()}</button>;
 }
@@ -101,7 +102,6 @@ function EventDetails({ event, open, records, gameId, setOpenSessionId, selected
 
 /** One line on how the event went. Only a confirmed result is called a finish; otherwise it is where the recording last saw the car. */
 function useEventSummary(event: SessionEvent): string {
-  const { m } = useSessionsPageHost();
   const lapsSummary = useLapsSummary();
   const raceSummary = useRaceSummary();
   if (event.sessions.every((session) => session.processing.state === "queued" || session.processing.state === "processing")) return m.sessions_event_processing();
@@ -110,7 +110,6 @@ function useEventSummary(event: SessionEvent): string {
 }
 
 function useLapsSummary(): (event: SessionEvent) => string {
-  const { m, getLocale } = useSessionsPageHost();
   const stageLabel = useStageLabel();
   const counts = useCountLabels();
   return (event) => {
@@ -122,7 +121,6 @@ function useLapsSummary(): (event: SessionEvent) => string {
 }
 
 function useRaceSummary(): (race: SessionRun) => string {
-  const { m, getLocale } = useSessionsPageHost();
   const retirementLabel = useRetirementLabel();
   return (race) => {
     const locale = getLocale();
@@ -132,11 +130,11 @@ function useRaceSummary(): (race: SessionRun) => string {
     const retirement = retirementLabel(result);
     if (retirement) return `${retirement}, P${result.finishingPosition}`;
     if (result.resultOutcomeStatus !== "confirmed" || result.resultClassification !== "finished") return m.sessions_event_last_seen({ position });
-    return finishSummary(m, result.finishingPosition, position, result.qualifyingPosition == null ? null : formatPosition(result.qualifyingPosition, locale));
+    return finishSummary(result.finishingPosition, position, result.qualifyingPosition == null ? null : formatPosition(result.qualifyingPosition, locale));
   };
 }
 
-function finishSummary(m: ReturnType<typeof useSessionsPageHost>["m"], place: number, position: string, qualified: string | null): string {
+function finishSummary(place: number, position: string, qualified: string | null): string {
   if (place === 1) {
     if (qualified === null) return m.sessions_event_won();
     return qualified === position ? m.sessions_event_won_held({ qualified }) : m.sessions_event_won_from({ qualified });
@@ -188,7 +186,6 @@ function isRunBlocked(run: SessionRun): boolean {
 type EventPanelProps = Pick<SessionEventCardProps, "event" | "gameId" | "lapTable" | "setOpenSessionId" | "saveSessionNotes" | "analyseSession" | "changeBoundary"> & { id: string; stage: SessionStage; run: SessionRun };
 
 function EventPanel({ id, event, stage, run, gameId, lapTable, setOpenSessionId, saveSessionNotes, analyseSession, changeBoundary }: EventPanelProps) {
-  const { m, Button } = useSessionsPageHost();
   const stageLabel = useStageLabel();
   const first = run.sessions[0]!;
   const noted = run.sessions.filter((session) => session.notes);
@@ -211,7 +208,6 @@ function EventPanel({ id, event, stage, run, gameId, lapTable, setOpenSessionId,
 }
 
 function AttemptPicker({ runs, shown, showRun }: { runs: SessionRun[]; shown: SessionRun; showRun: (run: SessionRun) => void }) {
-  const { m, formatLapTime, getLocale } = useSessionsPageHost();
   const counts = useCountLabels();
   return (
     <div role="group" aria-label={m.sessions_event_attempts()} className="ses-tries">

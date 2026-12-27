@@ -1,9 +1,8 @@
 import { parseAppliedChanges } from "./applied-changes";
-import { useSetupsHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
 
 /** Render normalized setup/drill changes for expanded version rows. */
 export function AppliedChangesList({ json, comment }: { json: string | null; comment?: string | null }) {
-  const { m } = useSetupsHost();
   const changes = parseAppliedChanges(json);
   if (changes.length === 0 && !comment) return null;
   return (

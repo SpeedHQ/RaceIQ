@@ -38,6 +38,7 @@ export function DevStateContent({ server, stores, paused, onTogglePause }: DevSt
 
 export function DevStateViewer() {
   useEffect(() => telemetryStore.actions.acquireDevState(), []);
+  useEffect(() => telemetryStore.actions.acquireLmuLiveContext(), []);
   const devState = useTelemetryStore((s) => s.devState);
   const devStatePaused = useTelemetryStore((s) => s.devStatePaused);
   const telemetry = useTelemetryStore((s) => s);

@@ -26,7 +26,7 @@ afterAll(() => harness.close());
 type Recorded = Awaited<ReturnType<typeof harness.recordedSince>>;
 
 function replaySource(plan: IRacingReplayPlan): LiveWorkerHost {
-  const host = harness.createHost("./live-worker-iracing-entry.ts", plan);
+  const host = harness.createHost(new URL("../../support/runtime/live-worker-iracing-entry.ts", import.meta.url), plan);
   host.setGames(["iracing"]);
   return host;
 }

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 import { completeOnboarding } from "@raceiq/e2e-support/support/tunes";
@@ -10,7 +10,17 @@ import { alignedRequestMatches, ALIGNED_TELEMETRY_ENDPOINT, lapOptionLabel } fro
 const game = SEEDED_GAME_CASES.find((candidate) => candidate.gameId === "fm-2023");
 if (!game) throw new Error("fm-2023 seeded case missing");
 
-test(`${game.name} Compare renders distinct seeded traces and synchronized controls`, async ({ page, request }) => {
+async function selectUniqueLap(page: Page, select: Locator, label: string) {
+  await select.click();
+  const listboxId = await select.getAttribute("aria-controls");
+  expect(listboxId, "lap listbox").not.toBeNull();
+  const option = page.locator(`[id="${listboxId}"]`).getByRole("option", { name: label, exact: true });
+  await expect(option, "lap identity is unique across sessions").toHaveCount(1);
+  await option.click();
+  await expect(select).toHaveValue(label);
+}
+
+test(`${game.name} Compare renders distinct seeded traces, swaps laps in order, and keeps synchronized controls`, async ({ page, request }) => {
   test.setTimeout(60_000);
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await completeOnboarding(page);
@@ -41,6 +51,10 @@ test(`${game.name} Compare renders distinct seeded traces and synchronized contr
     expect((await initialResponse).ok(), `${game.name} initial comparison load`).toBe(true);
     await page.unroute(ALIGNED_TELEMETRY_ENDPOINT);
     await expect(workspace.locator(".uplot").first()).toBeVisible({ timeout: 30_000 });
+    await expect(workspace.getByText("Time Delta")).toBeVisible();
+    const initialParams = new URL(page.url()).searchParams;
+    expect(initialParams.get("lapA"), "lapA from URL query").toBe(String(pair.lapA.id));
+    expect(initialParams.get("lapB"), "lapB from URL query").toBe(String(pair.lapB.id));
 
     const lapB = page.getByRole("combobox", { name: "Lap B", exact: true });
     await lapB.click();
@@ -74,6 +88,18 @@ test(`${game.name} Compare renders distinct seeded traces and synchronized contr
     await followMode.click();
     await expect(followMode).toHaveAttribute("aria-checked", "false");
 
+    const lapA = page.getByRole("combobox", { name: "Lap A", exact: true });
+    const lapALabel = lapOptionLabel(pair.lapA);
+    const lapBLabel = lapOptionLabel(pair.lapB);
+    await selectUniqueLap(page, lapA, lapBLabel);
+    await expect(page.getByText("Select two different laps to compare")).toBeVisible();
+    const swapResponse = page.waitForResponse((response) => alignedRequestMatches(response, pair.lapB.id, pair.lapA.id, 1));
+    await selectUniqueLap(page, lapB, lapALabel);
+    await swapResponse;
+    const swappedParams = new URL(page.url()).searchParams;
+    expect(swappedParams.get("lapA"), "lapA after swap").toBe(String(pair.lapB.id));
+    expect(swappedParams.get("lapB"), "lapB after swap").toBe(String(pair.lapA.id));
+
     const resizeHandle = page.getByRole("separator", { name: "Resize track map" });
     await expect(resizeHandle).toBeVisible();
     const widthBefore = Number(await resizeHandle.getAttribute("aria-valuenow"));
@@ -82,6 +108,10 @@ test(`${game.name} Compare renders distinct seeded traces and synchronized contr
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(workspace.locator(".uplot").first()).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("separator", { name: "Resize track map" })).toHaveAttribute("aria-valuenow", String(widthBefore + 16));
+    await expect(page.getByText("Select two different laps to compare")).toHaveCount(0);
+    await expect(workspace.getByText("Time Delta")).toBeVisible();
+    await expect(lapA).toHaveValue(lapBLabel);
+    await expect(lapB).toHaveValue(lapALabel);
 
     const aiToggle = page.getByRole("button", { name: /AI Analysis/ });
     await expect(aiToggle).toBeVisible();
@@ -93,10 +123,10 @@ test(`${game.name} Compare renders distinct seeded traces and synchronized contr
     const errorBody = JSON.stringify({ error: "Seeded compare failure" });
     await page.route(ALIGNED_TELEMETRY_ENDPOINT, async (route) => {
       const body = route.request().postDataJSON() as { ids?: number[]; step?: number } | null;
-      if (body?.step !== 1 || body.ids?.[0] !== pair.lapA.id || body.ids?.[1] !== pair.lapB.id) return route.continue();
+      if (body?.step !== 1 || body.ids?.[0] !== pair.lapB.id || body.ids?.[1] !== pair.lapA.id) return route.continue();
       await route.fulfill({ status: 503, contentType: "application/json", body: errorBody });
     });
-    const failedResponse = page.waitForResponse((response) => alignedRequestMatches(response, pair.lapA.id, pair.lapB.id, 1));
+    const failedResponse = page.waitForResponse((response) => alignedRequestMatches(response, pair.lapB.id, pair.lapA.id, 1));
     await page.reload({ waitUntil: "domcontentloaded" });
     const failure = await failedResponse;
     expect(failure.status(), `${game.name} injected comparison response`).toBe(503);
@@ -105,7 +135,7 @@ test(`${game.name} Compare renders distinct seeded traces and synchronized contr
     await expect(workspace.locator(".uplot")).toHaveCount(0);
     await page.unroute(ALIGNED_TELEMETRY_ENDPOINT);
 
-    const recoveredResponse = page.waitForResponse((response) => alignedRequestMatches(response, pair.lapA.id, pair.lapB.id, 1));
+    const recoveredResponse = page.waitForResponse((response) => alignedRequestMatches(response, pair.lapB.id, pair.lapA.id, 1));
     await page.reload({ waitUntil: "domcontentloaded" });
     expect((await recoveredResponse).ok(), `${game.name} comparison recovers through real endpoint`).toBe(true);
     await expect(workspace.getByTestId("compare-time-delta")).toBeVisible({ timeout: 30_000 });

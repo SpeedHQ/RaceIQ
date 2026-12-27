@@ -43,6 +43,16 @@ const FIXTURES = [
   ["f1-2025-2026-04-09T21-34-10-190Z.bin.gz", "f1-2025"],
 ] as const;
 
+let firstEvoFrame: Buffer | undefined;
+
+function copyFirstEvoFrame(): Buffer {
+  if (!firstEvoFrame) {
+    const bytes = gunzipSync(readFileSync("packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz"));
+    firstEvoFrame = Buffer.from(iterateSessionFrames(bytes).next().value!);
+  }
+  return Buffer.from(firstEvoFrame);
+}
+
 describe("indexed canonical import oracle", () => {
   test.each(FIXTURES)("%s keeps detector projection equal to full parser", async (name, gameId) => {
     const bytes = gunzipSync(readFileSync(`packages/test-fixtures/artifacts/sessions/${name}`));
@@ -95,9 +105,7 @@ describe("indexed canonical import oracle", () => {
   }, 180000);
 
   test.each([[-1, false], [0, false], [0, true]] as const)("AC EVO import corrects provisional mode %i unless edited (%s)", async (mode, edited) => {
-    const bytes = gunzipSync(readFileSync("packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz"));
-    const first = iterateSessionFrames(bytes).next().value!;
-    const { carOrdinal, trackOrdinal, physics, graphics, staticData } = unpackTriplet(first)!;
+    const { carOrdinal, trackOrdinal, physics, graphics, staticData } = unpackTriplet(copyFirstEvoFrame())!;
     graphics.writeInt32LE(ACEVO_STATUS.AC_LIVE, GRAPHICS_EVO.status.offset);
     const { offset, size } = STATIC_EVO.session_name;
     staticData.fill(0, offset, offset + size);

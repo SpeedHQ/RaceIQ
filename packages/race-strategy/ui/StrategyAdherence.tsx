@@ -7,7 +7,9 @@ import type { RacePlan } from "@raceiq/shared/racing/strategy/race-plan";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { resolveAdherenceCheckpoints, buildStrategyAdherence } from "./strategy-adherence-model";
 import { usePitEstimatePage, useStrategyStints } from "./stint-strategy";
-import { useRaceStrategyHost } from "./host";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts/messages";
 import type { StrategyAdherenceModel, AdherencePoint, AdherenceReason, AdherenceResource, AdaptivePitWindow } from "@raceiq/race-strategy-core/contracts/strategy-adherence";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
@@ -30,9 +32,8 @@ function liveVirtualEnergy(view: LiveTelemetryView | undefined, gameId: GameId):
 }
 
 function useAdherenceEvidence(plan: RacePlan, gameId: GameId, strategy: LiveStrategy | null) {
-  const { useTelemetryState, useSettings } = useRaceStrategyHost();
   const { displaySettings } = useSettings();
-  const liveLaps = useTelemetryState((state) => state.sessionLaps);
+  const liveLaps = useTelemetryStore((state) => state.sessionLaps);
   const sessionId = strategy?.sessionId ?? null;
   const driverKey = strategy?.driverKey ?? null;
   const stintId = strategy?.stintId ?? null;
@@ -216,7 +217,6 @@ function resourceStateClass(resource: AdherenceResource) {
 }
 
 function FuelPlot({ metric, currentLap, stopLaps, window }: { metric: Metric; currentLap: number | null; stopLaps: readonly number[]; window: AdaptivePitWindow }) {
-  const { m } = useRaceStrategyHost();
   const actual = finitePoints(metric.resource.actual).slice(-40).map((point) => ({ ...point, value: point.value * metric.scale }));
   const reference = finitePoints(metric.resource.reference).slice(-40).map((point) => ({ ...point, value: point.value * metric.scale }));
   const latestActual = actual[actual.length - 1];
@@ -247,7 +247,6 @@ function FuelPlot({ metric, currentLap, stopLaps, window }: { metric: Metric; cu
 }
 
 function TireResourceSummary({ metric, index }: { metric: Metric; index: number }) {
-  const { m } = useRaceStrategyHost();
   const actual = finitePoints(metric.resource.actual);
   const latest = actual[actual.length - 1];
   const stateLabel = resourceStateText(metric.resource, m);
@@ -264,7 +263,6 @@ function TireResourceSummary({ metric, index }: { metric: Metric; index: number 
 }
 
 function TirePlot({ metrics, currentLap, stopLaps, window }: { metrics: readonly Metric[]; currentLap: number | null; stopLaps: readonly number[]; window: AdaptivePitWindow }) {
-  const { m } = useRaceStrategyHost();
   const series: PlotSeries[] = [];
   metrics.forEach((metric, index) => {
     const actual = finitePoints(metric.resource.actual).slice(-40).map((point) => ({ ...point, value: point.value * 100 }));
@@ -363,7 +361,6 @@ export function StrategyAdherence({ model, currentLap, currentFuelUnit, historyR
   model: StrategyAdherenceModel; currentLap: number | null; currentFuelUnit: string; historyRecent: boolean; historyWarning: boolean; usesFuel: boolean;
   compact?: boolean; testId?: string; windowTestId?: string; remainingStopLaps?: readonly number[];
 }) {
-  const { m } = useRaceStrategyHost();
   const titleId = useId();
   const nextPlannedStop = remainingStopLaps ? remainingStopLaps[0] ?? null : model.plannedStopLaps.find((lap) => model.currentPosition == null || lap >= model.currentPosition);
   const stopLaps = remainingStopLaps ?? (nextPlannedStop == null ? [] : [nextPlannedStop]);

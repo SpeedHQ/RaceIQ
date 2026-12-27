@@ -1,6 +1,7 @@
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import type { ExperimentVersion } from "../../contracts";
-import { useSetupsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { useExperimentFocusHistory } from "../queries/experiments";
 
 /**
  * The experiment's focus ledger, oldest first — what the driver was working on,
@@ -16,7 +17,6 @@ import { useSetupsHost } from "../host";
  * (see setExperimentFocus), so every row here is a real change of direction.
  */
 export function FocusTimeline({ experimentId, versions = [] }: { experimentId: number; versions?: ExperimentVersion[] }) {
-  const { m, useExperimentFocusHistory } = useSetupsHost();
   const { data: events = [], isLoading } = useExperimentFocusHistory(experimentId);
 
   if (isLoading) return <div className="text-app-compact text-app-text-dim">{m.tunes_loading_focus_history()}</div>;

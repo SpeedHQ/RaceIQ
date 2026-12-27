@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { WidgetStatus } from "../../lib/overlay-widgets/timing-common";
-import { m } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
 
 export const TIMING_PANEL = "min-w-0 max-w-full";
 

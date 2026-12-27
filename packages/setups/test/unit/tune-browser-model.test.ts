@@ -1,9 +1,5 @@
 import { describe, test, expect } from "bun:test";
-import { buildRows as buildRowsWithHost } from "../../ui/tune/browser/buildRows";
-import { m } from "../fixtures/host";
-
-const formatLapTime = (seconds: number) => String(seconds);
-const buildRows = (catalog: Parameters<typeof buildRowsWithHost>[0], user: Parameters<typeof buildRowsWithHost>[1]) => buildRowsWithHost(catalog, user, m, formatLapTime);
+import { buildRows } from "../../ui/tune/browser/buildRows";
 
 const S = { tires:{}, gearing:{}, alignment:{}, antiRollBars:{}, springs:{}, damping:{}, aero:{}, differential:{}, brakes:{} } as any;
 

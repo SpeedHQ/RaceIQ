@@ -1,19 +1,22 @@
-import { Button } from "../bindings";
-import { useSettingsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { client } from "@raceiq/client-platform/rpc/platform-client";
+import { Button } from "@raceiq/client-ui/button";
 import { useEffect, useState } from "react";
+import type { ChatGptConnectResult, ChatGptSignOutResult, ChatGptSubscriptionState } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
+import type { CodexUsage as CodexUsageResult } from "../../contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 const queryKey = ["chatgpt-subscription-account"] as const;
 type Action = { kind: "connect"; id: string | null } | { kind: "cancel" | "activate" | "signOut"; id: string };
 
 function CodexUsage() {
-  const { m, getLocale, client } = useSettingsHost();
   const api = client.api.auth["chatgpt-subscription"];
   const usage = useMutation({
     mutationFn: async () => {
       const res = await api["codex-usage"].$post();
       if (!res.ok) throw new Error("Codex usage unavailable");
-      return res.json();
+      return res.json() as Promise<CodexUsageResult>;
     },
     retry: false,
     gcTime: 0,
@@ -63,7 +66,6 @@ function CodexUsage() {
 }
 
 export function ChatGptAccountSetup() {
-  const { m, client } = useSettingsHost();
   const api = client.api.auth["chatgpt-subscription"];
   const queryClient = useQueryClient();
   const [launch, setLaunch] = useState<{ id: string; url: string } | null>(null);
@@ -74,7 +76,7 @@ export function ChatGptAccountSetup() {
       const res = await api.$get();
       if (res.status === 403) return null;
       if (!res.ok) throw new Error("ChatGPT account state unavailable");
-      return res.json();
+      return res.json() as Promise<ChatGptSubscriptionState>;
     },
     refetchInterval: (query) => query.state.data?.attempt?.status === "pending" ? 1000 : false,
     retry: false,
@@ -86,7 +88,7 @@ export function ChatGptAccountSetup() {
         setLaunch(null);
         const res = await api.connect.$post({ json: { accountId: action.id } });
         if (!res.ok) throw new Error("ChatGPT sign-in unavailable");
-        const data = await res.json();
+        const data = await res.json() as ChatGptConnectResult;
         const url = new URL(data.authorizationUrl);
         if (url.origin !== "https://auth.openai.com" || url.pathname !== "/api/accounts/authorize" || url.username || url.password) {
           throw new Error("Unexpected ChatGPT sign-in destination");
@@ -107,7 +109,7 @@ export function ChatGptAccountSetup() {
       }
       const res = await api.accounts[":accountId"].session.$delete({ param: { accountId: action.id } });
       if (!res.ok) throw new Error("ChatGPT sign-out failed");
-      setRevocationWarning((await res.json()).revocation === "unconfirmed");
+      setRevocationWarning((await res.json() as ChatGptSignOutResult).revocation === "unconfirmed");
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey }),
   });

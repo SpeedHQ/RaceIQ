@@ -6,8 +6,7 @@
     "./tailwind.css": "./tailwind.css",
     "./ui": "./ui/index.ts",
     "./contracts": "./contracts/index.ts",
-    "./server": "./server/index.ts",
-    "./test-support/host": "./test/fixtures/host.ts"
+    "./server": "./server/index.ts"
   },
   "scripts": {
     "lint": "oxlint .",
@@ -15,13 +14,11 @@
     "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/settings",
     "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/settings",
     "test:boundaries": "bun ../tooling/test/check-feature-boundaries.ts settings",
-    "e2e:impact": "bun ../tooling/test/check-feature-boundaries.ts settings",
-    "test:e2e": "cd ../../apps/e2e && E2E_SERVER_MODE=compiled PW_SERVER_SET=seeded PW_SEEDED_E2E_PORT=3170 PW_SEEDED_E2E_CLIENT_PORT=4170 PW_SEEDED_E2E_UDP_PORT=15370 PW_SEEDED_E2E_DATA_DIR=./test-results/test-data-settings bun ../../packages/tooling/test/seeded-database.ts bun ../../packages/tooling/playwright-ci.ts test --config=playwright.config.ts --project=settings --output=test-results/settings"
+    "test:e2e": "bun ../tooling/run-browser-verification.ts e2e --project=settings"
   },
   "dependencies": {
     "@raceiq/client-platform": "workspace:*",
     "react": "^19.3.1",
-    "@base-ui/react": "^1.9.0",
     "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-router": "^1.171.0",
     "lucide-react": "^1.92.0",
@@ -38,7 +35,12 @@
     "@raceiq/game-lmu-metadata": "workspace:*",
     "react-icons": "^5.7.0",
     "react-dom": "^19.3.1",
-    "@raceiq/race-strategy": "workspace:*"
+    "@raceiq/client-ui": "workspace:*",
+    "@raceiq/sessions-page": "workspace:*",
+    "@raceiq/live-engineer": "workspace:*",
+    "qrcode.react": "^4.2.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@raceiq/e2e-support": "workspace:*",

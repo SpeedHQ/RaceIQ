@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
-import { resetPanelLayouts } from "../../support/panel-layouts";
+import { resetPanelLayouts } from "@raceiq/e2e-support/support/panel-layouts";
 
 test.beforeEach(({ request }) => resetPanelLayouts(request));
 test.afterEach(({ request }) => resetPanelLayouts(request));
