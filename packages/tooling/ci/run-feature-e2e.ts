@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 /**
- * Runs the features of one browser runner one after another, each as its own Playwright process with its own
- * server, data directory, output directory and receipt. A failed feature does not stop the ones after it.
+ * Runs the features of one browser runner in a few parallel lanes. Each feature is its own Playwright process with
+ * its own server, data directory, output directory and receipt, and each lane has its own ports. A failed feature
+ * does not stop the others.
  */
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -9,7 +10,13 @@ import { connect } from "node:net";
 import { join, resolve } from "node:path";
 import { selectableProjects } from "./e2e-project-inventory";
 import { receiptFileName, type FeatureReceipt, type ReceiptStatus } from "./e2e-receipt";
-import { unitId, unitName, type RunnerUnit } from "./e2e-runner-plan";
+import { lanesPerRunner, unitId, unitName, type RunnerUnit } from "./e2e-runner-plan";
+
+interface Lane {
+  /** Ports the lane's servers must release before its next feature starts. */
+  ports: readonly number[];
+  env: Record<string, string>;
+}
 
 interface RunOptions {
   units: readonly RunnerUnit[];
@@ -17,13 +24,29 @@ interface RunOptions {
   directory: string;
   /** Command that runs Playwright's `test` with the given arguments. */
   command: readonly string[];
-  /** Ports every feature's servers must release before the next feature starts. */
-  ports: readonly number[];
+  /** One feature at a time runs in each lane, on that lane's ports. */
+  lanes: readonly Lane[];
   portReleaseMs: number;
 }
 
-/** Fresh-install, tunes, seeded, unseeded tunes and the server launcher's readiness port. */
-const serverPorts = [3118, 3119, 3120, 3121, 3139];
+const portVariables = {
+  PW_FRESH_INSTALL_PORT: 3118, PW_TUNES_PORT: 3119, PW_SEEDED_E2E_PORT: 3120, PW_TUNES_UNSEEDED_PORT: 3121,
+  PW_SERVERS_READY_PORT: 3139,
+};
+const udpPortVariables = {
+  PW_FRESH_INSTALL_UDP_PORT: 15318, PW_TUNES_UDP_PORT: 15319, PW_SEEDED_E2E_UDP_PORT: 15320, PW_TUNES_UNSEEDED_UDP_PORT: 15321,
+};
+
+export function createLanes(count: number): Lane[] {
+  return Array.from({ length: count }, (_, lane) => {
+    const shifted = (variables: Record<string, number>) => Object.entries(variables).map(([name, port]) => [name, port + lane * 100] as const);
+    const ports = shifted(portVariables);
+    return {
+      ports: ports.map(([, port]) => port),
+      env: Object.fromEntries([...ports, ...shifted(udpPortVariables)].map(([name, port]) => [name, String(port)])),
+    };
+  });
+}
 const knownFeatures: readonly string[] = selectableProjects;
 
 function isUnit(value: unknown): value is RunnerUnit {
@@ -93,8 +116,28 @@ function killTree(pid: number) {
   }
 }
 
-async function runWithin(command: string[], options: { cwd: string; env: Record<string, string | undefined> }, limitMs: number): Promise<ReceiptStatus> {
-  const child = Bun.spawn(command, { ...options, stdout: "inherit", stderr: "inherit" });
+/** Names the feature on each line, because lanes write at the same time. GitHub reads `::error` only at the start of a line. */
+async function forwardLines(stream: ReadableStream<Uint8Array>, name: string) {
+  const decoder = new TextDecoder();
+  let rest = "";
+  const print = (line: string) => console.log(line.startsWith("::") ? line : `[${name}] ${line}`);
+  for await (const chunk of stream) {
+    const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
+    rest = lines.pop()!;
+    for (const line of lines) print(line);
+  }
+  if (rest) print(rest);
+}
+
+interface SpawnOptions {
+  name: string;
+  cwd: string;
+  env: Record<string, string | undefined>;
+}
+
+async function runWithin(command: string[], { name, ...options }: SpawnOptions, limitMs: number): Promise<ReceiptStatus> {
+  const child = Bun.spawn(command, { ...options, stdout: "pipe", stderr: "pipe" });
+  const forwarded = Promise.all([forwardLines(child.stdout, name), forwardLines(child.stderr, name)]);
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
@@ -102,13 +145,16 @@ async function runWithin(command: string[], options: { cwd: string; env: Record<
   }, limitMs);
   const exitCode = await child.exited;
   clearTimeout(timer);
+  // A server that outlives Playwright keeps the pipes open, so do not wait for their end without a limit.
+  await Promise.race([forwarded, Bun.sleep(2_000)]);
   if (timedOut) return "timed-out";
   return exitCode === 0 ? "passed" : "failed";
 }
 
-function unitEnvironment(unit: RunnerUnit, data: string, report: string) {
+function unitEnvironment(unit: RunnerUnit, lane: Lane, data: string, report: string) {
   return {
     ...process.env,
+    ...lane.env,
     PLAYWRIGHT_PROJECTS: unit.projects.map((project) => `--project=${project}`).join(" "),
     PLAYWRIGHT_SPEC_FILES: JSON.stringify(unit.files),
     PW_SERVER_SET: unit.serverSet,
@@ -122,8 +168,8 @@ function unitEnvironment(unit: RunnerUnit, data: string, report: string) {
 }
 
 /** Lists first, so a project or file filter that matches no test fails the feature. */
-async function runUnit(unit: RunnerUnit, options: RunOptions, data: string, output: string, report: string): Promise<ReceiptStatus> {
-  const spawnOptions = { cwd: options.directory, env: unitEnvironment(unit, data, report) };
+async function runUnit(unit: RunnerUnit, lane: Lane, options: RunOptions, data: string, output: string, report: string): Promise<ReceiptStatus> {
+  const spawnOptions = { name: unitName(unit), cwd: options.directory, env: unitEnvironment(unit, lane, data, report) };
   const deadline = Date.now() + unit.timeLimitSeconds * 1000;
   const listed = await runWithin([...options.command, "--list"], spawnOptions, unit.timeLimitSeconds * 1000);
   if (listed !== "passed") return listed;
@@ -147,14 +193,14 @@ function removeData(data: string, output: string) {
   rmSync(data, { recursive: true, force: true });
 }
 
-async function runFeature(unit: RunnerUnit, options: RunOptions): Promise<FeatureReceipt> {
+async function runFeature(unit: RunnerUnit, lane: Lane, options: RunOptions): Promise<FeatureReceipt> {
   const data = join(options.directory, "test-data-runner", unitId(unit));
   const output = join(options.directory, "test-results", unitId(unit));
   const report = join(output, "e2e-report.json");
   const { feature, part, parts, files } = unit;
   const receipt = (status: ReceiptStatus, seconds: number, counts = { tests: 0, passed: 0 }): FeatureReceipt =>
     ({ feature, part, parts, status, ...counts, seconds, files });
-  const busy = await waitForFreePorts(options.ports, options.portReleaseMs);
+  const busy = await waitForFreePorts(lane.ports, options.portReleaseMs);
   if (busy.length > 0) {
     console.error(`${unitName(unit)}: not started, ports ${busy.join(", ")} are still in use`);
     return receipt("not-started", 0);
@@ -162,7 +208,7 @@ async function runFeature(unit: RunnerUnit, options: RunOptions): Promise<Featur
   rmSync(data, { recursive: true, force: true });
   mkdirSync(data, { recursive: true });
   const started = Date.now();
-  const status = await runUnit(unit, options, data, output, report);
+  const status = await runUnit(unit, lane, options, data, output, report);
   const counts = testCounts(report);
   const result = receipt(status === "passed" && counts.tests === 0 ? "failed" : status, Math.round((Date.now() - started) / 1000), counts);
   removeData(data, output);
@@ -174,13 +220,17 @@ export async function runFeatures(options: RunOptions): Promise<FeatureReceipt[]
   rmSync(receiptDirectory, { recursive: true, force: true });
   mkdirSync(receiptDirectory, { recursive: true });
   const receipts: FeatureReceipt[] = [];
-  for (const unit of options.units) {
-    console.log(`::group::${unitName(unit)}`);
-    const receipt = await runFeature(unit, options);
-    writeFileSync(join(receiptDirectory, receiptFileName(unit)), JSON.stringify(receipt));
-    console.log(`::endgroup::\n${unitName(unit)}: ${receipt.status}, ${receipt.passed}/${receipt.tests} tests, ${receipt.seconds} s`);
-    receipts.push(receipt);
-  }
+  const waiting = [...options.units.entries()];
+  await Promise.all(options.lanes.map(async (lane) => {
+    for (let next = waiting.shift(); next; next = waiting.shift()) {
+      const [index, unit] = next;
+      console.log(`${unitName(unit)}: started`);
+      const receipt = await runFeature(unit, lane, options);
+      writeFileSync(join(receiptDirectory, receiptFileName(unit)), JSON.stringify(receipt));
+      console.log(`${unitName(unit)}: ${receipt.status}, ${receipt.passed}/${receipt.tests} tests, ${receipt.seconds} s`);
+      receipts[index] = receipt;
+    }
+  }));
   return receipts;
 }
 
@@ -190,8 +240,8 @@ if (import.meta.main) {
     units: parseUnits(process.env.E2E_UNITS),
     directory: join(root, "apps", "e2e"),
     command: [process.execPath, join(root, "packages", "tooling", "playwright-ci.ts"), "test"],
-    ports: serverPorts,
+    lanes: createLanes(lanesPerRunner),
     portReleaseMs: 15_000,
   });
-  if (receipts.some(({ status }) => status !== "passed")) process.exitCode = 1;
+  process.exit(receipts.every(({ status }) => status === "passed") ? 0 : 1);
 }

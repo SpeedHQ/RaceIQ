@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { CarsLogbook } from "@/components/logbook/CarsLogbook";
-import { useRequiredGameId } from "@/stores/game";
+import { useRequiredGameId } from "@raceiq/client-platform/stores/game";
 
 function CarsRoute() {
   const gameId = useRequiredGameId();

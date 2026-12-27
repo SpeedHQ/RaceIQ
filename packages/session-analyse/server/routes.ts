@@ -72,3 +72,5 @@ export function createSessionAnalyseRoutes(runLineSpread: ReviewLineSpreadRunner
       }
     });
 }
+
+export type SessionAnalyseRoutes = ReturnType<typeof createSessionAnalyseRoutes>;

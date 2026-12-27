@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { LiveRadarData } from "@raceiq/shared/telemetry/live/radar";
 import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
 import { projectRadar } from "../../../ui/lib/overlay-widgets/radar";
-import { makeFrame, makeSchema } from "./helpers";
+import { makeFrame, makeSchema } from "../../support/overlay-widgets";
 
 const schema = makeSchema(["motion.competitor.position-x"]);
 const radar = (overrides: Partial<LiveRadarData>): LiveRadarData => ({

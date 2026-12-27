@@ -1,7 +1,7 @@
 import { cn } from "@raceiq/frontend-pure/class-names";
 import type { OverlayCompetitor, OverlayData } from "../../lib/streaming-data";
 import { DASH, OverlayNotice, OverlayPanel } from "../overlay-ui";
-import { m } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
 
 const ROW_COLUMNS = {
   gaps: "grid-cols-[2.25rem_minmax(0,1fr)_4.5rem_4.5rem]",

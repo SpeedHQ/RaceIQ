@@ -1,8 +1,9 @@
-import { hasTelemetryGap } from "./telemetry-gap";
+import { hasTelemetryGap } from "../shared/prepare-samples";
 import { resolveBalance } from "@raceiq/analysis-core/racing/analysis/metric-values";
 import { getGame } from "@raceiq/shared/games/registry";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
 import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
+import { isLapComplete } from "./spectate-frames";
 import { spectateSamplePosition } from "./spectate-replay";
 import type { ReplaySession, SpectateSample } from "@raceiq/lap-replay-contracts";
 
@@ -71,6 +72,8 @@ export function availableSpectateFocusModes({ a, b }: ReplaySession): SpectateFo
   return FOCUS_MODES.map(({ mode }) => mode).filter((mode) => {
     if (mode === "ers") return hasSample((sample) => ersDeployMode(sample) !== null);
     if (isEnergyFocus(mode)) return hasSample((sample) => energyFraction(sample, mode) !== null);
+    // Its colours compare each speed with the fastest one of the whole lap.
+    if (mode === "speed") return isLapComplete(a);
     return true;
   });
 }

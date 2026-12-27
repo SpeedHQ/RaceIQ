@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { RefreshCw } from "lucide-react";
-import { m } from "@/paraglide/messages";
-import { useTelemetryStore } from "@/stores/telemetry";
+import { m } from "@raceiq/client-platform/messages";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { ProcessingNoticeCard } from "./ProcessingNoticeCard";
 
 export function BackgroundProcessingNotice() {

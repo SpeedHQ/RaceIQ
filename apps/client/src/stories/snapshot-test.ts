@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { expect, test as base, type Locator, type Page } from "@playwright/test";
-import { DEFAULT_DISPLAY_SETTINGS } from "../stores/telemetry";
+import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 
 const historicalDashboardNames: Record<string, string> = {
   "/api/car-name/42": "F1 2025",
@@ -12,10 +12,10 @@ const historicalDashboardNames: Record<string, string> = {
   "/api/track-name/%5B%22Spa%22%2C%22%22%5D": "Spa-Francorchamps",
 };
 
-// Closed loop through the F1 story fixture's car position (120.5, 340.2) so the overlay track map draws on track.
+// Closed loop through the F1 story fixture's car position (-135.6, -815.1) so the overlay track map draws on track.
 const overlayTrackOutline = Array.from({ length: 96 }, (_, index) => {
   const angle = (index / 96) * Math.PI * 2;
-  return { x: Math.round(Math.cos(angle) * 1850) / 10, z: Math.round((200 + Math.sin(angle) * 185) * 10) / 10 };
+  return { x: Math.round((-256.1 + Math.cos(angle) * 185) * 10) / 10, z: Math.round((-955.3 + Math.sin(angle) * 185) * 10) / 10 };
 });
 
 const jsonGetFixtures: Record<string, unknown> = {
@@ -29,6 +29,10 @@ const jsonGetFixtures: Record<string, unknown> = {
   "/api/overlays/presets": { presets: [] },
   "/api/sessions": [],
   "/api/race-plans/active": { plans: [] },
+  "/api/experiments/run": { run: null },
+  "/api/experiments/42/setup-candidates": { candidates: [] },
+  "/api/experiments/43/setup-candidates": { candidates: [] },
+  "/api/tunes": [],
   "/api/track-outline/7": { points: overlayTrackOutline, closed: true, recorded: true },
   "/api/track-outline/12": { points: overlayTrackOutline, closed: true, recorded: true },
   "/api/track-boundaries/7": null,

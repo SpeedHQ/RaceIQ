@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { carGrouping, type LogbookCar } from "./cars";
 import { CarPhoto, PiTag } from "./parts";
 import { PRESSABLE, SECTION_HEADING } from "./styles";

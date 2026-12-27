@@ -4,7 +4,8 @@ import { resolveBalance, resolveGripDemand } from "@raceiq/analysis-core/racing/
 import { suspensionCompressionBias } from "@raceiq/analysis-core/racing/analysis/laps/physics/vehicle";
 import { getGame } from "@raceiq/shared/games/registry";
 import { isTelemetryVariableId, getTelemetryVariable } from "@raceiq/shared/telemetry/catalog/query";
-import type { ReplaySession, SpectateReading, SpectateSample } from "@raceiq/lap-replay-contracts";
+import type { ReplayPart, ReplaySession, SpectateLap, SpectateReading, SpectateSample } from "@raceiq/lap-replay-contracts";
+import { readableValue } from "./spectate-values";
 
 export interface SpectateChannel {
   id: string;
@@ -18,13 +19,35 @@ export interface SpectateChannel {
 }
 const numeric = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
-function collectNumericIds(samples: readonly SpectateSample[], ids: Set<string>) {
-  for (const sample of samples) {
-    for (const id in sample.values) {
-      if (ids.has(id) || !Object.hasOwn(sample.values, id)) continue;
-      const value = sample.values[id];
-      if (numeric(value) || (Array.isArray(value) && value.some(numeric))) ids.add(id);
+const hasNumber = (value: unknown) => numeric(value) || (Array.isArray(value) && value.some(numeric));
+
+const numericIdsByPart = new WeakMap<ReplayPart, readonly string[]>();
+/** Channels with a number in the part, in the order in which its samples first show one. */
+function partNumericIds(part: ReplayPart): readonly string[] {
+  const known = numericIdsByPart.get(part);
+  if (known) return known;
+  const found: { id: string; first: number }[] = [];
+  for (const channel of part.channels.values()) {
+    const first = part.samples.frame.findIndex((frame) => hasNumber(readableValue(channel.semanticId, channel.valueAt(frame), channel.qualityAt(frame))));
+    if (first >= 0) found.push({ id: channel.semanticId, first });
+  }
+  const ids = found.sort((left, right) => left.first - right.first).map(({ id }) => id);
+  numericIdsByPart.set(part, ids);
+  return ids;
+}
+
+function addRecordedNumericIds(samples: SpectateLap["samples"], ids: Set<string>) {
+  for (const { values } of samples) {
+    for (const id in values) {
+      if (!ids.has(id) && Object.hasOwn(values, id) && hasNumber(values[id])) ids.add(id);
     }
+  }
+}
+
+function collectNumericIds(lap: SpectateLap, ids: Set<string>) {
+  if (!lap.parts) return addRecordedNumericIds(lap.samples, ids);
+  for (const part of lap.parts.source.parts) {
+    if (part) for (const id of partNumericIds(part.data)) ids.add(id);
   }
 }
 function metricHasData(metric: unknown, ids: Set<string>): boolean {
@@ -35,8 +58,8 @@ function metricHasData(metric: unknown, ids: Set<string>): boolean {
 
 export function buildSpectateChannels(pair: ReplaySession): SpectateChannel[] {
   const numericIds = new Set<string>();
-  collectNumericIds(pair.a.samples, numericIds);
-  if (pair.b) collectNumericIds(pair.b.samples, numericIds);
+  collectNumericIds(pair.a, numericIds);
+  if (pair.b) collectNumericIds(pair.b, numericIds);
   const channels: SpectateChannel[] = [];
   for (const id of numericIds) {
     if (!isTelemetryVariableId(id)) continue;

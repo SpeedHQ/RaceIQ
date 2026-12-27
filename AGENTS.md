@@ -52,11 +52,10 @@ bun run dev:server
 bun run dev:client
 
 # Tests (bun run test executes all suites; bun test runs selected files)
-bun run test                        # full suite: unit, tooling, integration, recording E2E, Playwright E2E
-bun run test:affected-replay --commits 50   # compare owner-level vs file-level affected test selection over recent main commits
-bun run test:affected-canary --commits 20   # corrupt each commit's changed files and confirm tests skipped by file-level selection still pass
+bun run test                        # full suite: unit, integration, recording, Playwright E2E
+bun run test:smoke                  # builds the app and runs its nine main journeys against the compiled server (under a minute after the build)
 bun run test:e2e --affected         # Playwright E2E for projects affected since the default-branch merge base (incl. uncommitted); reuses earlier local passes, --force ignores them
-bun test --timeout 60000 apps/backend/test/games/shared/parser.test.ts   # single test file
+bun test --timeout 60000 apps/backend/test/unit/games/shared/parser.test.ts   # single test file
 
 # Database
 bun run db:seed              # populate DATA_DIR with committed real-lap demo data
@@ -257,9 +256,9 @@ ran v39 before the `car`/`driver` rename.
 - `apps/client/src/main.tsx` — App entry point
 - `apps/client/src/routes/__root.tsx` — Root layout with TanStack Router
 - `apps/client/src/routeTree.gen.ts` — Auto-generated route tree (do not edit manually)
-- `apps/client/src/stores/telemetry.ts` — Zustand store for WebSocket connection state, current packet, packets/sec, live history arrays
-- `apps/client/src/stores/game.ts` — Zustand store for active game context (gameId → route mapping)
-- `apps/client/src/stores/ui.ts` — Zustand store for UI state (settings modal, onboarding)
+- `packages/client-platform/src/stores/telemetry.ts` — Zustand store for WebSocket connection state, current packet, packets/sec, live history arrays
+- `packages/client-platform/src/stores/game.ts` — Zustand store for active game context (gameId → route mapping)
+- `packages/client-platform/src/stores/ui.ts` — Zustand store for UI state (settings modal, onboarding)
 - Key components:
   - `LiveTelemetry.tsx` — Real-time telemetry dashboard
   - `LapAnalyse.tsx` — Lap analysis with corner data
@@ -291,15 +290,15 @@ ran v39 before the `car`/`driver` rename.
 - Workspace imports use package names (`@raceiq/shared/...`); `@/*` → `./src/*` is the only path alias (apps/client only)
 - Client proxies `/api` and `/ws` requests to `localhost:3117` via Vite dev server config
 - **In-app navigation must use TanStack Router.** Use `Link` for navigational links and `useNavigate`/`router.navigate` for programmatic navigation. Never use native `<a href>` elements or `window.location.href`/`assign`/`replace` for navigation between app routes; they bypass SPA routing and can reload the entire page. Preserve route params, search params, and fragment targets through router APIs. Native anchors remain appropriate for external URLs, downloads, and intentional new-tab previews; full reloads are reserved for explicit application lifecycle operations such as completing an update.
-- **API calls use Hono RPC**: import `client` from `@/lib/rpc.ts` (typed against `AppType` from `apps/backend/src/routes/index.ts`) — do not use raw `fetch` for API routes
+- **API calls use Hono RPC**: in `apps/client` import `client` from `@/lib/rpc.ts` (typed against `AppType`). In a package, call `createRpcClient<YourRoutes>()` from `@raceiq/client-platform/rpc/client` with the type of that feature's own routes. Do not use raw `fetch` for API routes
 - **gameId travels via `X-Game-Id` header** — not query params or effect-populated stores
 - **Telemetry semantics preserve native channels one-to-one.** Never alias, average, merge, or relabel game output into a different physical concept; use `unavailable` when source lacks a semantic. Consumer projections stay explicit. Follow [telemetry semantic rules](docs/reference/semantics.md).
 - Database file: `<DATA_DIR>/app.db` (SQLite)
 - Settings persisted to: `<DATA_DIR>/settings.json`
-- UI components use shadcn (in `apps/client/src/components/ui/`) with Tailwind CSS v4
-- Prioritise reusing existing components in `apps/client/src/components/`, including shared controls in `apps/client/src/components/ui/`, before creating new components or custom markup.
+- UI components use shadcn (in `packages/client-ui/src/`, imported as `@raceiq/client-ui/<control>`) with Tailwind CSS v4. `shadcn add` in `apps/client` writes there; add the new control to the package's `exports`. Controls read their own text from `ControlLabelsProvider`, never from translations
+- Prioritise reusing existing components in `apps/client/src/components/`, and the shared controls in `packages/client-ui/`, before creating new components or custom markup.
 - **Every new page needs UI diff setup.** When adding a page or routed view under `apps/client/src/routes/`, add it to `RESPONSIVE_PAGES` in `packages/e2e-support/src/support/responsive/cases.ts` in the same change, so PR CI captures it for the "App UI changes" comment. Pages needing seeded IDs or async data also need a path and readiness check in `apps/e2e/ui-screenshots/responsive.spec.ts`. Checks for UI missing on the base revision must go through `expectBranchFeature`, or the base capture fails. Verify with `bun run screenshots --grep <case-name>` and look at the PNG. Redirect-only and layout-only routes are exempt.
-- **Translations:** all user-facing client copy must use Paraglide messages from `apps/client/messages/`; add or update every supported locale before using new text.
+- **Translations:** all user-facing client copy must use Paraglide messages from `packages/client-platform/messages/`; add or update every supported locale before using new text.
 - Client uses TanStack React Query for server state management
 - 3D visualizations use React Three Fiber (Three.js wrapper for React)
 - **Never fall back to "fm-2023"** when gameId is missing — make gameId required
@@ -308,6 +307,7 @@ ran v39 before the `car`/`driver` rename.
 - Write `Features`, `Breaking`, and `Fixes` for customers. Use plain, concise wording that tells users what changed and how it affects them; avoid internal terminology and implementation details.
 - Name the product surface when useful, and describe outcomes at the level users recognize.
 - For breaking changes, state what users must do or what no longer works.
+- For performance improvements, include measured before and after numbers, or the speedup, and say what was measured (for example "F1 25: 0.8 instead of 1.9 seconds in our tests"). Use only numbers from a repeatable benchmark against the PR's target branch; measure before writing the bullet, and never estimate.
 - Keep [unreleased notes](UNRELEASED.md) to the fewest bullets that cover distinct user outcomes versus the PR's target branch. Update an existing PR bullet when related work lands; do not append a bullet per commit, game, or implementation step.
 - Use one short sentence per outcome. Omit PR-only regressions, minor polish, and routine internals; keep separate bullets for distinct outcomes and breaking changes. See the [release-note workflow](.agents/skills/update-release-notes/SKILL.md).
 - Keep section categories accurate. Do not claim behavior broader than shipped.
@@ -423,7 +423,7 @@ bun run tracks:coverage --write
 ```
 
 Signatures live in `packages/shared/data/tracks/verified.json`; edits make signatures stale.
-`apps/backend/test/tracks/track-coverage.test.ts` fails if committed table drifts from repo.
+`packages/tooling-data/test/unit/tracks/track-coverage.test.ts` fails if committed table drifts from repo.
 
 Full write-up: [track curation](docs/contributing/track-curation.md).
 
@@ -472,7 +472,7 @@ Classify each change before editing `UNRELEASED.md`:
 
 Keep ongoing changes in `UNRELEASED.md`, not `CHANGELOG.md`. The release finalization workflow moves those notes into a versioned `CHANGELOG.md` entry and resets `UNRELEASED.md`.
 
-Never put internal mechanics in customer-facing release notes. Run `bun test packages/tooling-release/test/changelog.test.ts --timeout 60000` when changing release notes or release tooling.
+Never put internal mechanics in customer-facing release notes. Run `bun test packages/tooling-release/test/unit/changelog.test.ts --timeout 60000` when changing release notes or release tooling.
 
 ### AI Evaluators
 
@@ -503,7 +503,7 @@ Both commands require `GEMINI_API_KEY` (or `GOOGLE_GENERATIVE_AI_API_KEY`); they
 
 ### Testing
 
-Tests live in each workspace's `test/` folder and use Bun's native test runner (`bun:test` with `describe`/`test`/`expect`). Tests that involve packet parsing must initialize game adapters first:
+Tests live in each workspace's `test/` folder and use Bun's native test runner (`bun:test` with `describe`/`test`/`expect`). [ADR 0030](docs/adr/0030-test-tiers-and-ci-layout.md) sets the test and CI layout; read it before you change test selection, suites or CI jobs. Before you add or move a test, choose its tier with the rules in [Choosing a test tier](docs/contributing/testing.md). Tests that involve packet parsing must initialize game adapters first:
 
 ```typescript
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";

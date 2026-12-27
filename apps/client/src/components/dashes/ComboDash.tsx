@@ -1,13 +1,13 @@
 import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
 import { primaryTireTemperatureC, primaryTireTemperaturesC, type LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { formatGear } from "@raceiq/frontend-pure/gear";
-import { SectorTimes } from "../SectorTimes";
+import { SectorTimes } from "@raceiq/client-ui/sector-times";
 import { TireGrid } from "../telemetry/TireGrid";
 import { DashShell } from "./dash-shell";
 import { FitToViewport } from "./FitToViewport";
 import { RevBar } from "./RevBar";
-import { getLocale } from "@/paraglide/runtime";
-import { m } from "@/paraglide/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { m } from "@raceiq/client-platform/messages";
 import { formatClock } from "@raceiq/overlays/timing-common";
 interface ComboDashProps {
   view?: LiveTelemetryView | null;

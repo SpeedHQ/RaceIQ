@@ -1,5 +1,6 @@
 import type { GameId } from "../../games/ids";
 export interface ReleaseFeatureFlags {
+  readonly experimentOverlayActions: boolean;
   readonly f1Experiments: boolean;
   readonly gameOverlays: boolean;
   readonly gt7: boolean;
@@ -9,6 +10,7 @@ export interface ReleaseFeatureFlags {
 
 export function defaultFeatureFlags(release: boolean): ReleaseFeatureFlags {
   return {
+    experimentOverlayActions: !release,
     f1Experiments: !release,
     gameOverlays: !release,
     gt7: false,

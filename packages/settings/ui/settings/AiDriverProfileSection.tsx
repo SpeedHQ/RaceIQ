@@ -1,12 +1,13 @@
-import { Button, Input, Label } from "../bindings";
-import { useSettingsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { Input } from "@raceiq/client-ui/input";
+import { Label } from "@raceiq/client-ui/label";
 import { RefreshCw } from "lucide-react";
 import { AiModelPicker, AiProviderPicker, AiSubscriptionUsage } from "./AiPickers";
 import type { AiDriverProfileState } from "./ai-state";
 import { GEMINI_THINKING_BUDGET_OPTIONS } from "./ai-state";
 import { defaultModelForProvider } from "./recommended-model";
 export function AiDriverProfileSection({ state }: { state: AiDriverProfileState }) {
-  const { m } = useSettingsHost();
   const {
     driverProfileBackgroundEnabled,
     setDriverProfileBackgroundEnabled,

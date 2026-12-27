@@ -54,7 +54,8 @@ jobs:
         env:
           MODE: ${{ (github.event_name == 'pull_request' || inputs.verification_mode == 'affected') && 'affected' || 'full' }}
           SCOPE: ${{ github.event_name == 'pull_request' && 'pr' || 'non-pr' }}
-          BASE: ${{ github.event.pull_request.base.sha || inputs.base_ref }}
+          # A push to main compares with the previous main commit, only to decide on the desktop jobs.
+          BASE: ${{ github.event.pull_request.base.sha || inputs.base_ref || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || inputs.head_ref }}
         run: bun packages/tooling/ci/affected-verification.ts --mode "$MODE" --scope "$SCOPE" --base "$BASE" --head "$HEAD"
 
@@ -124,8 +125,8 @@ jobs:
         with:
           name: raceiq-paraglide
           path: |
-            apps/client/src/paraglide
-            apps/client/project.inlang/.cache/raceiq-paraglide-build.json
+            packages/client-platform/src/paraglide
+            packages/client-platform/project.inlang/.cache/raceiq-paraglide-build.json
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
@@ -211,13 +212,10 @@ jobs:
     timeout-minutes: 30
     needs: plan
     runs-on:
-      - mars-ubuntu-6vcpu-12gmem
+      - mars-ubuntu-4vcpu-8gmem
       - mars-retry-3
     env:
       BUN_TEST_WORKERS: "1"
-      # Only the integration matrix has legs; elsewhere both stay empty.
-      RACEIQ_TEST_LEG: ${{ matrix.leg && format('{0}/3', matrix.leg) || '' }}
-      RACEIQ_TEST_REPORT_DIR: ${{ matrix.leg && 'test-reports' || '' }}
       TURBO_SCM_BASE: ${{ github.event_name == 'push' && (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || 'origin/main') || fromJSON(needs.plan.outputs.verification).base }}
       TURBO_SCM_HEAD: ${{ fromJSON(needs.plan.outputs.verification).head }}
     steps:
@@ -308,12 +306,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [unit, tooling]
+        suite: [unit]
     runs-on: &suite-runner
-      - mars-ubuntu-6vcpu-12gmem
+      - mars-ubuntu-4vcpu-8gmem
       - mars-retry-3
     env: &suite-env
       BUN_TEST_WORKERS: "1"
+      # Only the integration matrix has legs.
+      RACEIQ_TEST_LEG: ${{ matrix.leg && format('{0}/3', matrix.leg) || '' }}
+      RACEIQ_TEST_REPORT_DIR: test-reports
       TURBO_SCM_BASE: ${{ github.event_name == 'push' && (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || 'origin/main') || fromJSON(needs.plan.outputs.verification).base }}
       TURBO_SCM_HEAD: ${{ fromJSON(needs.plan.outputs.verification).head }}
     steps: &suite-steps
@@ -327,10 +328,15 @@ jobs:
           bun-version: 1.5.0
 
       - uses: actions/setup-node@v7
+        # Only integration tests start Node themselves.
+        if: matrix.suite == 'integration'
         with:
           node-version: 22
 
+      # The build job runs on one CPU type only; three integration jobs make it likely that the other type also gets a saved cache.
       - uses: ./.github/actions/bun-cache
+        with:
+          save: ${{ matrix.suite == 'integration' }}
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
@@ -349,6 +355,10 @@ jobs:
           path: ${{ runner.temp }}/raceiq-fixtures
           key: raceiq-fixtures-tests-${{ matrix.suite }}${{ matrix.leg }}-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
           restore-keys: raceiq-fixtures-tests-${{ matrix.suite }}${{ matrix.leg }}-${{ runner.os }}-
+      # Recording tests flush every file to disk, and a busy runner disk took up to 12 seconds per flush.
+      - name: Keep integration test files in memory
+        if: ${{ matrix.leg }}
+        run: bun packages/tooling/ci/memory-temp-dir.ts
       - name: Run ${{ matrix.suite }} tests
         run: |
           args=("test:$SUITE" --log-order=stream --concurrency=100%)
@@ -438,7 +448,7 @@ jobs:
           key: raceiq-fixtures-tests-recordings-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
           restore-keys: raceiq-fixtures-tests-recordings-${{ runner.os }}-
       - name: Run recording tests
-        run: bun packages/tooling/test/run-turbo.ts test:e2e:recordings --log-order=stream
+        run: bun packages/tooling/test/run-turbo.ts test:recording --log-order=stream
 
   changelog:
     timeout-minutes: 30
@@ -494,25 +504,42 @@ jobs:
         with:
           command: audit
           comment: true
+  # Fast proof that the compiled app starts and its main journeys work. Feature E2E does not wait for it
+  # until it has passed 30 runs in a row.
+  smoke:
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && fromJSON(needs.plan.outputs.verification).expected.smoke }}
+    needs: [plan, build]
+    uses: ./.github/workflows/playwright.yml
+    with:
+      projects: --project=smoke
+      share-dist: true
+      server-set: smoke
+      artifact-name: playwright-smoke
+      diagnostic-artifact-name: server-diagnostics-smoke
+      target-ref: ${{ fromJSON(needs.plan.outputs.verification).head }}
+      dist-artifact-prefix: raceiq-dist
+      dist-platforms: ${{ needs.build.outputs.linux }}
+
+  # Waits for smoke, so smoke never queues behind these long jobs and a broken app stops them early.
   # A failed seed does not stop this job: rows that need no seed still run, and CI result names the seed.
-  # Each E2E row downloads the dist built for its own runner OS and architecture. A row on a
-  # platform the build job did not cover builds locally.
+  # Each E2E row downloads the dist built for its own runner OS and architecture. The build job covers one
+  # platform, and smoke shares its own build when it ran on another. A row on any other platform builds locally.
   playwright-e2e:
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.test.result == 'success' && needs.test-fast.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && fromJSON(needs.plan.outputs.verification).expected['playwright-e2e'] }}
-    needs: [plan, build, test, test-fast, seed-database]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.test.result == 'success' && needs.test-fast.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.smoke.result == 'success' || needs.smoke.result == 'skipped') && fromJSON(needs.plan.outputs.verification).expected['playwright-e2e'] }}
+    needs: [plan, build, test, test-fast, seed-database, smoke]
     uses: ./.github/workflows/playwright-e2e.yml
     with:
       target-ref: ${{ fromJSON(needs.plan.outputs.verification).head }}
       paraglide-artifact: ${{ fromJSON(needs.plan.outputs.verification).artifacts.paraglide }}
       dist-artifact-prefix: ${{ needs.build.result == 'success' && 'raceiq-dist' || '' }}
-      dist-platforms: ${{ needs.build.result == 'success' && needs.build.outputs.linux || '' }}
+      dist-platforms: ${{ needs.build.result == 'success' && format('{0},{1}', needs.build.outputs.linux, needs.smoke.outputs.dist-platform) || '' }}
       seed-ready: ${{ needs.seed-database.result == 'success' }}
       verification-plan: ${{ toJSON(fromJSON(needs.plan.outputs.verification).browser) }}
 
   visual-regression:
     name: visual-regression/compare
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.test.result == 'success' && needs.test-fast.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && fromJSON(needs.plan.outputs.verification).expected['visual-regression'] }}
-    needs: [plan, build, test, test-fast]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.test.result == 'success' && needs.test-fast.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.smoke.result == 'success' || needs.smoke.result == 'skipped') && fromJSON(needs.plan.outputs.verification).expected['visual-regression'] }}
+    needs: [plan, build, test, test-fast, smoke]
     permissions:
       contents: read
       pull-requests: read
@@ -528,7 +555,7 @@ jobs:
   ci-result:
     name: CI result
     if: ${{ always() }}
-    needs: [plan, build, macos-desktop, windows-desktop, test, test-fast, test-integration, test-recordings, seed-database, changelog, fallow, playwright-e2e, visual-regression]
+    needs: [plan, build, macos-desktop, windows-desktop, test, test-fast, test-integration, test-recordings, seed-database, changelog, fallow, smoke, playwright-e2e, visual-regression]
     runs-on: ubuntu-slim
     timeout-minutes: 5
     outputs:

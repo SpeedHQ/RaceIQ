@@ -1,5 +1,5 @@
 import type { LogbookVisit } from "@raceiq/shared/racing/laps/logbook";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { paceGeometry, paceSeries } from "./derive";
 
 const WIDTH = 460;

@@ -1,5 +1,8 @@
-import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { getLiveEngineerCalloutLanguage, loadSettings, subscribeSettingsSaved } from "@raceiq/runtime-config/settings";
+import { onExperimentRunEvent } from "@raceiq/backend-core/experiments/run-events";
+import { createExperimentCallouts } from "@raceiq/live-engineer-core/experiment-callouts";
+import { isLiveEngineerSubsystemEnabled } from "@raceiq/shared/platform/runtime/release-feature-flags";
 import { getSessionLaps } from "@raceiq/backend-core/db/lap-read-queries";
 import { getSessions } from "@raceiq/backend-core/db/session-queries";
 import { getSessionRawFile, getSessionTelemetryReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
@@ -22,10 +25,26 @@ import {
   createLiveEngineerVoicePackRoutes,
   createLiveEngineerVoicePackService,
 } from "@raceiq/live-engineer/server";
+import type { RadioAnswerEnd } from "@raceiq/live-engineer/server/radio";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { isRadioEnabledForAnyGame } from "@raceiq/shared/racing/radio-callouts";
-import { readRecordedTelemetry } from "../session-capture/replay-packets";
+import { isRadioEnabledForAnyGame, radioCalloutsForGame } from "@raceiq/shared/racing/radio-callouts";
+import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
 import { radioWorker } from "./radio";
+
+onExperimentRunEvent((event) => {
+  if (event.kind !== "setup-found") radioWorker.producer.experimentRun({ id: event.run.id, revision: event.run.revision, ended: event.run.state === "ended" });
+});
+onExperimentRunEvent(createExperimentCallouts({
+  emit: (line) => radioWorker.producer.line(line),
+  settings: () => {
+    const settings = loadSettings({ syncLaunchOnLogin: false });
+    return {
+      raceEngineer: isLiveEngineerSubsystemEnabled(featureFlags(), "ac-evo", "race-engineer") && radioCalloutsForGame(settings, "ac-evo").raceEngineer,
+      lapCounted: settings.experimentLapCallouts,
+    };
+  },
+  language: getLiveEngineerCalloutLanguage,
+}));
 
 async function loadSession(gameId: GameId, sessionId: number) {
   const session = (await getSessions(gameId)).find((candidate) => candidate.id === sessionId);
@@ -84,6 +103,8 @@ function playGreeting(): void {
 }
 
 let radioHasListener = false;
+export const hasRadioListener = (): boolean => radioHasListener;
+
 /** Drops speech of an earlier voice, language or engine, and has the first line's speech ready before it is needed. */
 function refreshSpeechEngine(): void {
   if (radioHasListener && featureFlags().liveSpotterEngineer && isRadioEnabledForAnyGame(loadSettings())) liveEngineerTtsEngine.warm();
@@ -102,7 +123,13 @@ export function followRadioSettings(): () => void {
   });
 }
 
-export function startRadio(): void {
+interface RadioAnswerEvents {
+  onCalloutChange(text: string | null): void;
+  onAnswerEnd(id: string, status: RadioAnswerEnd): void;
+  onListenerLost(): void;
+}
+
+export function startRadio(answers: RadioAnswerEvents): void {
   setRadioOutput(radioWorker.producer);
   followRadioSettings();
   radioWorker.launch({
@@ -116,7 +143,10 @@ export function startRadio(): void {
     onListeningChange(listening) {
       radioHasListener = listening;
       refreshSpeechEngine();
+      if (!listening) answers.onListenerLost();
     },
+    onCalloutChange: answers.onCalloutChange,
+    onAnswerEnd: answers.onAnswerEnd,
   });
 }
 

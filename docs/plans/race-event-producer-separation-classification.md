@@ -93,7 +93,7 @@ Renderer-only event specials: `damage-reported` level/component gating `R:390-40
 
 ## 5. Coverage gaps in current replay presets
 
-Presets: 7 (`fm-2023 fuel-shortage-pit-sequence`, `f1-2025 f1-opponent-lap-pace`, `acc`, `ac-evo`, `iracing`, `lmu`, `ams2` multi-lap) `C/engineer-replay-contracts.ts:6-13`. Baseline test pins all trigger and spoken snapshots `apps/backend/test/live-engineer/callout-baselines.test.ts:13-25`.
+Presets: 7 (`fm-2023 fuel-shortage-pit-sequence`, `f1-2025 f1-opponent-lap-pace`, `acc`, `ac-evo`, `iracing`, `lmu`, `ams2` multi-lap) `C/engineer-replay-contracts.ts:6-13`. Baseline test pins all trigger and spoken snapshots `apps/backend/test/integration/live-engineer/callout-baselines.test.ts:13-25`.
 
 Baseline-present event keys (all 7 snapshots): `position-changed`, `green-flag`, `final-lap` (F1), `lap-completed` (LapCounter and LapTimes), `pace-update`, `flag-change`, `fuel-low`, `fuel-critical`, `pit-this-lap`, `pit-pit-pit` (fuel scenario; includes synthetic annotation path), `pit-entry`, `gap-*` variants, `battle-ahead`, `opponent-lap-completed`, `damage-reported`, `race-finished`.
 

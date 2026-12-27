@@ -36,5 +36,5 @@ Derived in the client from `/recap`; no extra request. For each sector, the gap 
 
 - E1 (H1, H2): real app routes with the dashboard responses replaced by the mockups' numbers, captured and compared with the mockups.
 - E2 (H3, H4): seeded database, real server, real routes: `/` and each game home, every period, no console errors.
-- E3 (H5): `apps/backend/test/db/dashboard-queries.test.ts` plus `apps/client/test/dashboard-insights.test.ts` for sector gaps.
+- E3 (H5): `apps/backend/test/integration/db/dashboard-queries.test.ts` plus `apps/client/test/unit/dashboard-insights.test.ts` for sector gaps.
 - E4 (H6): `git diff` shows no change to app shell or nav files.

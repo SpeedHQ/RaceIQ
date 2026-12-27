@@ -22,7 +22,7 @@ This suite owns route-level browser tests and screenshot evidence. It is separat
 | `lap-replay-webgpu` | Package-owned native Spectate camera and transition specs | Seeded app with a WebGPU adapter (hardware or software) |
 | `record-demo` | `recording/demo.spec.ts` | Seeded replay with GPU launch flags |
 
-The names, spec directories and last-run specs live in `packages/tooling/ci/e2e-project-inventory.ts`; `config/projects.ts`, the CI planner and the local runner all read it. Every spec under `tests/seeded/**` must belong to exactly one project (`packages/tooling/test/selection/affected-verification.test.ts` fails otherwise), so a new `tests/seeded/<area>/` directory must be added to `seededAreaDirectories`, to `packages/tooling/ci/e2e-project-timings.json`, and to a `browser:seeded-*:impact` task in `turbo.json` and `apps/e2e/turbo.json`.
+The names, spec directories and last-run specs live in `packages/tooling/ci/e2e-project-inventory.ts`; `config/projects.ts`, the CI planner and the local runner all read it. Every spec under `tests/seeded/**` must belong to exactly one project (`packages/tooling/test/selection/integration/affected-verification.test.ts` fails otherwise), so a new `tests/seeded/<area>/` directory must be added to `seededAreaDirectories`, to `packages/tooling/ci/e2e-project-timings.json`, and to a `browser:seeded-*:impact` task in `turbo.json` and `apps/e2e/turbo.json`.
 `record-demo` waits for the seeded area and route suites and all feature projects to finish before frame capture because they share seeded server state.
 
 From the repository root, `bun run record:demo` builds the app and selects this suite's configuration and seeded server. For a short capture after building, run `E2E_SERVER_MODE=compiled PW_SERVER_SET=seeded DEMO_MAX_FRAMES=3 bunx playwright test --config=apps/e2e/playwright.config.ts --project=seeded-setup --project=record-demo --no-deps --workers=1` from the root. This runs migration setup before capture without the ordinary seeded suites; the one-worker limit preserves their order.
@@ -41,7 +41,7 @@ Root `test:e2e` (including `test:e2e:compiled`), its `fresh`/`tunes`/`seeded` va
 
 ## CI runners
 
-The planner (`packages/tooling/ci/e2e-runner-plan.ts`) splits features longer than the per-runner target and packs features and parts onto runners, using the times in `packages/tooling/ci/e2e-spec-timings.json`. On each runner, `packages/tooling/ci/run-feature-e2e.ts` runs them one after another, each with its own Playwright process, server, database, output directory and time limit (three times its recorded time, at least 5 minutes). A failure does not stop the next feature. Each writes a receipt, and `CI result` fails and names any feature whose receipt is missing or did not pass.
+The planner (`packages/tooling/ci/e2e-runner-plan.ts`) splits features longer than the per-lane target and packs features and parts onto runners with three lanes each, using the times in `packages/tooling/ci/e2e-spec-timings.json`. On each runner, `packages/tooling/ci/run-feature-e2e.ts` runs one feature per lane at a time, each with its own Playwright process, server, ports, database, output directory and time limit (three times its recorded time, at least 5 minutes). A failure does not stop the other features. Every log line starts with the name of its feature. Each writes a receipt, and `CI result` fails and names any feature whose receipt is missing or did not pass.
 
 ## Commands and server modes
 
@@ -103,6 +103,39 @@ Confirmed unresolved coverage gaps live in [Test Coverage Gaps](../../docs/proje
 
 Track catalog checks cover the Debug tab in dev mode and assert its absence in compiled production mode. Cleanup fixtures inspect captures under `<game>/own`; setup deletion teardown removes the setup before deleting its disposable sessions and their laps.
 
+## Race Engineer questions
+
+The scenarios are defined in the [questions contract](../../docs/plans/race-engineer-questions-contract.md#end-to-end-scenarios). `answers` and `callouts` are `tests/seeded/live/race-engineer-*.spec.ts`. They start their own app, send a recorded race to its UDP port and answer with the scripted model in `support/fake-model.ts`, so the tool results in the model's requests are the app's own. Expected values come from the game's bytes in the recording. `voice` is `voice-chat/race-engineer.spec.ts` in the separate voice suite, which installs the speech engine and models on first use:
+
+```bash
+cd apps/e2e && bunx playwright test -c voice-chat.config.ts race-engineer
+```
+
+S18 also runs in the voice suite, with a spoken wake word.
+
+Unless they start with `packages/`, paths in the last column are under `apps/backend/test/`. Those tests use the real live worker or its query code for situations that these recordings do not contain.
+
+| Scenario | Browser test | Also covered by |
+| --- | --- | --- |
+| S1 | `answers` | `live-engineer/race-engineer-conversation.test.ts` |
+| S2 | `callouts` | `live-engineer/race-engineer-conversation.test.ts` |
+| S3 | `answers` | `live-engineer/race-engineer-conversation.test.ts` |
+| S4 | `answers`; a worker that restarts is not covered here | `live-engineer/race-engineer-{conversation,queries}.test.ts` |
+| S5 | `answers`: sector losses and order | Invalid and pit laps, causes: `live-strategy/{segment-lap-history,engineer-queries}.test.ts` |
+| S6 | `answers`: unknown corner, duplicate name, one lap | Track without corners: `live-strategy/segment-lap-history.test.ts` |
+| S7 | `answers`: dropping back | Other catch states, overtakes: `live-strategy/{catch-estimate,gap-lap-history}.test.ts` |
+| S8 | `answers`: qualifying, no rival data | Leading, classes, pitting target, best laps outside a race: `live-strategy/gap-lap-history.test.ts` |
+| S9 | `answers`: long and empty answers | Other providers: `live-engineer/race-engineer-conversation.test.ts`. Hostile name: `packages/assistant/test/live-race-engineer.test.ts`. A scripted model cannot prove a refusal |
+| S10 | `answers` | `live-engineer/race-engineer-conversation.test.ts` |
+| S11 | `voice`; the missing speech model is in `answers` | Callout echo: `live-engineer/race-engineer-conversation.test.ts` |
+| S12 | `answers`: F1 and Forza, limits | Every game: `live-strategy/engineer-session-data-games.test.ts` |
+| S13 | `answers`; joined mid-session in `callouts` | `live-strategy/race-lap-history.test.ts` |
+| S14 | `answers`: unfinished, just started and just ended lap | Unchanged recording, unreadable lap: `session-capture/live-lap-reader.test.ts` |
+| S15 | `answers`: corner, phase and measured range | Patterns, single events, missing slip data: `packages/analysis-core/test/lap-analysis/live-dynamics{,-games}.test.ts` |
+| S16 | `answers`: three corners against the car ahead | AC Evo coordinates: `live-strategy/ac-evo-gaps-pipeline.test.ts` |
+| S17 | `answers`: biggest losses, qualifying | Pit, invalid and incomplete laps, a rival who left, no rival data: `live-strategy/engineer-queries.test.ts` |
+| S18 | voice suite | Waiting for the question, his own voice, languages: `live-engineer/race-engineer-conversation.test.ts` |
+
 ## Data safety and generated output
 
 Launchers create configured E2E data directories and delete only their SQLite database files at startup. They preserve non-database fixture files and do not perform teardown cleanup. Seeded tests share one isolated server per shard; tests that mutate notes, imports, sessions, or settings must restore their own state. CI containers are disposable.
@@ -140,7 +173,7 @@ The `Update E2E timings` workflow runs this every Monday and opens a pull reques
 
 Pull-request screenshot CI renders every responsive screenshot case twice in the same runner environment: once from the PR and once from its current base revision. Both renders use compiled production apps built with both F1 experiments and iRacing adapter flags enabled. Each shard builds its revision before rendering; the base render uses the PR's screenshot spec so renamed selectors do not break baseline capture. The base render is the visual baseline. Screenshot-only menu cases use keyboard activation so overlapping controls in the base revision do not prevent capturing visual differences. Pixel differences at or below the shared 1% tolerance are treated as rendering noise; added, removed, resized, or materially changed screenshots fail the `screenshots` check.
 
-Dashboard render CI uses four shards (`--shard=1/4` through `--shard=4/4`) for both revisions. Each shard captures 23 of the 92 screenshots; the collector merges all four artifacts before comparison.
+Dashboard render CI uses two shards (`--shard=1/2` and `--shard=2/2`) with three workers each for both revisions. Each shard captures half of the screenshots; the collector merges both artifacts before comparison.
 
 Failed comparisons still upload the `pr-screenshot-preview` artifact and publish before/after/diff images in the PR UI-change comment. Review those images before accepting a visual change.
 

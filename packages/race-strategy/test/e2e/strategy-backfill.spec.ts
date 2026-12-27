@@ -4,15 +4,15 @@ import { copyFile, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import { promisify } from "node:util";
 import { RACE_RESULT_PROCESSOR_ID } from "@raceiq/backend-core/race-results/processor";
-import { StintsResponseSchema } from "@raceiq/race-strategy-core/contracts/strategy-schemas";
-import { StrategyRuntime } from "./runtime";
+import { StintsResponseSchema } from "@raceiq/shared/racing/strategy/strategy-schemas";
+import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 import { ingestNativeRun } from "./native-source";
 
 const lapState = "SELECT id,session_id,lap_number,lap_time,is_valid,notes,is_favorite,raw_byte_offset,raw_frame_count FROM laps WHERE session_id=? ORDER BY id";
 
 test("A1-A3 startup backfills missing LMU stints from their recording without changing stored laps", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(300_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-strategy-backfill-lmu"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-strategy-backfill-lmu"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext();
   try {
@@ -74,7 +74,7 @@ test("A1-A3 startup backfills missing LMU stints from their recording without ch
 
 test("A1/A4 backfill skips active and missing recordings while repairing another recorded session", async ({ playwright }, testInfo) => {
   test.setTimeout(240_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-strategy-backfill-isolation"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-strategy-backfill-isolation"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const readStints = async (id: number) => {
     const response = await api.get(`/api/sessions/${id}/stints`, { headers: { "X-Game-Id": "fm-2023" } });
@@ -90,6 +90,9 @@ test("A1/A4 backfill skips active and missing recordings while repairing another
     const measured = sessions.find(session => session.car_id === "642")!;
     const noMeasurements = sessions.find(session => session.car_id === "639")!;
     await expect.poll(async () => (await readStints(measured.id)).reduce((sum, stint) => sum + stint.completedLaps, 0)).toBe(3);
+    // Stints appear before the last lap's recording is published. A clone of an unpublished recording cannot be repaired, because its manifest names the original session's laps.
+    await expect.poll(async () => await runtime.databaseStatement("SELECT lap_number FROM laps WHERE session_id=? AND capture_chunk_id IS NOT NULL ORDER BY lap_number", [measured.id]))
+      .toEqual([{ lap_number: 1 }, { lap_number: 2 }, { lap_number: 3 }]);
     await runtime.crash();
     for (const id of [measured.id, noMeasurements.id]) {
       await runtime.databaseStatement("DELETE FROM strategy_stints WHERE session_id=?", [id], true);

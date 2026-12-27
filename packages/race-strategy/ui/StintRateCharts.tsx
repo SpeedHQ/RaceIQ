@@ -1,7 +1,8 @@
 import { type PointerEvent, useLayoutEffect, useMemo, useState } from "react";
 import type { MetricRate, StrategyLapMetric, StintSummary } from "@raceiq/shared/racing/live/strategy";
-import { useRaceStrategyHost } from "./host";
-import { compoundLabel, useStrategyFormat } from "./strategy-format";
+import { compoundLabel } from "@raceiq/client-platform/format/compound-label";
+import { m } from "@raceiq/client-platform/messages";
+import { useStrategyFormat } from "./strategy-format";
 import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts";
 
 export const wheels = ["FL", "FR", "RL", "RR"] as const;
@@ -115,7 +116,6 @@ type ChartSettings = { axis: LapAxis; showP50: boolean; showP95: boolean; focuse
 export function StintCharts({ stints, laps, hasFuel, population, selectedCompound, showP50, showP95, focusedLapId, onFocusLap }: {
   stints: StintSummary[]; laps: StrategyLapMetric[]; hasFuel: boolean; population: ThermalPopulation; selectedCompound: string; showP50: boolean; showP95: boolean; focusedLapId: number | null; onFocusLap(id: number | null): void;
 }) {
-  const { m } = useRaceStrategyHost();
   const hasTires = hasTireLapData(laps);
   const axis = useMemo(() => buildAxis(stints, laps), [stints, laps]);
   const { fuel, tires, tireDomain } = useMemo(() => {
@@ -136,7 +136,6 @@ export function StintCharts({ stints, laps, hasFuel, population, selectedCompoun
 }
 
 function MetricCell({ label, metric, plots, domain, settings }: { label: string; metric: StintMetric; plots: Plot[]; domain?: Domain; settings: ChartSettings }) {
-  const { m } = useRaceStrategyHost();
   return <section role="group" aria-label={label} className="flex min-w-0 flex-col bg-app-bg">
     {plots.length === 0 && <>
       <h3 className="px-3 pt-2 text-app-label font-semibold text-app-text">{label}</h3>
@@ -179,7 +178,6 @@ function fittingBandLabels(bands: Band[], metric: StintMetric, lapWidth: number,
 function RatePlot({ plot, label, metric, metricLabel, domain, settings: { axis, showP50, showP95, focusedLapId, onFocusLap } }: {
   plot: Plot; label: string; metric: StintMetric; metricLabel: string; domain: Domain; settings: ChartSettings;
 }) {
-  const { m } = useRaceStrategyHost();
   const { strategyRateText } = useStrategyFormat();
   const { ref, width, height } = useElementSize();
   const innerWidth = width - plotLeft - plotRight;

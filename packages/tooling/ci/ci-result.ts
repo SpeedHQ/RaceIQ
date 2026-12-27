@@ -21,8 +21,9 @@ const PREREQUISITES: Record<string, string[]> = {
   "test-integration": ["plan"],
   "test-recordings": ["plan"],
   "seed-database": ["plan"],
-  "playwright-e2e": ["build", "test", "test-fast"],
-  "visual-regression": ["build", "test", "test-fast"],
+  smoke: ["plan", "build"],
+  "playwright-e2e": ["build", "test", "test-fast", "smoke"],
+  "visual-regression": ["build", "test", "test-fast", "smoke"],
 };
 
 function expectedJobs(verification: string | undefined): Record<string, boolean> | null {

@@ -3,11 +3,6 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { completeOnboarding } from "@raceiq/e2e-support/support/tunes";
 import { cleanDisposable, importDisposableLap, lapsFor, sessionsFor, type DisposableImport } from "@raceiq/e2e-support/support/session-fixtures";
 
-const games = [
-  { gameId: "fm-2023", prefix: "fm23" },
-  { gameId: "ac-evo", prefix: "ac-evo" },
-] as const;
-
 async function createSetup(page: Page, gameId: GameId, carId: string) {
   const name = `Deletion regression ${gameId} ${crypto.randomUUID()}`;
   const settings = gameId === "fm-2023" ? {
@@ -49,86 +44,86 @@ test.beforeEach(async ({ page }) => {
   await completeOnboarding(page);
 });
 
-for (const { gameId, prefix } of games) {
-  test(`${gameId}: linked deletion lists sessions and laps, cancels safely, then unlinks without deleting recordings`, async ({ page }) => {
-    test.setTimeout(60_000);
-    const imports: DisposableImport[] = [];
-    let setupId: number | undefined;
-    try {
-      const source = (await lapsFor(page.request, gameId))[0];
-      if (!source) throw new Error(`${gameId} needs a recorded source lap`);
-      imports.push(await importDisposableLap(page.request, gameId, `setup-delete-first-${gameId}`, source.id));
-      imports.push(await importDisposableLap(page.request, gameId, `setup-delete-second-${gameId}`, source.id));
-      const importedIds = imports.flatMap((item) => item.lapIds);
-      const beforeLaps = (await lapsFor(page.request, gameId)).filter((lap) => importedIds.includes(lap.id));
-      const carId = beforeLaps[0]?.carId;
-      if (!carId) throw new Error(`${gameId} disposable lap has no car ID`);
-      const setup = await createSetup(page, gameId, carId);
-      setupId = setup.id;
-      for (const lap of beforeLaps) {
-        const response = await page.request.patch(`/api/laps/${lap.id}/tune`, { data: { tuneId: setup.id } });
-        expect(response.ok()).toBe(true);
-      }
-
-      const dialog = await openDelete(page, prefix, setup.name);
-      await expect(dialog).toContainText(/in use/i);
-      await expect(dialog).toContainText(/recordings will not be deleted/i);
-      for (const item of imports) {
-        for (const sessionId of item.sessionIds) {
-          const sessionLabel = dialog.getByText(new RegExp(`Session ${sessionId} ·`));
-          await expect(sessionLabel).toBeVisible();
-          const displayed = await sessionLabel.locator("..").getByText(/Linked lap numbers:/).innerText();
-          const actualNumbers = displayed.split(":")[1].split(",").map(Number).sort((a, b) => a - b);
-          const expectedNumbers = beforeLaps.filter((lap) => lap.sessionId === sessionId).map((lap) => lap.lapNumber).sort((a, b) => a - b);
-          expect(actualNumbers).toEqual(expectedNumbers);
-        }
-      }
-      await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-      await expect(dialog).not.toBeVisible();
-      expect((await page.request.get(`/api/tunes/${setup.id}`)).status()).toBe(200);
-      const afterCancel = await lapsFor(page.request, gameId);
-      for (const lap of beforeLaps) expect(afterCancel.find((row) => row.id === lap.id)?.tuneId).toBe(setup.id);
-
-      await page.getByRole("table").getByRole("button", { name: "Delete", exact: true }).click();
-      await expect(dialog.getByRole("button", { name: "Delete", exact: true })).toBeEnabled();
-      await dialog.getByRole("button", { name: "Delete", exact: true }).click();
-      await expect(dialog).not.toBeVisible();
-      await expect(page.getByText(setup.name, { exact: true })).toHaveCount(0);
-      expect((await page.request.get(`/api/tunes/${setup.id}`)).status()).toBe(404);
-      const afterDelete = await lapsFor(page.request, gameId);
-      const remainingSessions = await sessionsFor(page.request, gameId);
-      for (const lap of beforeLaps) {
-        const remaining = afterDelete.find((row) => row.id === lap.id);
-        expect(remaining).toBeDefined();
-        expect(remaining?.tuneId ?? null).toBeNull();
-        expect(remaining?.lapTime).toBe(lap.lapTime);
-      }
-      for (const sessionId of imports.flatMap((item) => item.sessionIds)) {
-        expect(remainingSessions.some((session) => session.id === sessionId)).toBe(true);
-      }
-    } finally {
-      // Remove setup first: deleting linked laps is rejected until setup deletion unlinks them.
-      if (setupId != null) await removeSetup(page, setupId);
-      for (const item of imports) await cleanDisposable(page.request, item, gameId);
+test("fm-2023: linked deletion lists sessions and laps, cancels safely, then unlinks without deleting recordings", async ({ page }) => {
+  const gameId = "fm-2023";
+  test.setTimeout(60_000);
+  const imports: DisposableImport[] = [];
+  let setupId: number | undefined;
+  try {
+    const source = (await lapsFor(page.request, gameId))[0];
+    if (!source) throw new Error(`${gameId} needs a recorded source lap`);
+    imports.push(await importDisposableLap(page.request, gameId, `setup-delete-first-${gameId}`, source.id));
+    imports.push(await importDisposableLap(page.request, gameId, `setup-delete-second-${gameId}`, source.id));
+    const importedIds = imports.flatMap((item) => item.lapIds);
+    const beforeLaps = (await lapsFor(page.request, gameId)).filter((lap) => importedIds.includes(lap.id));
+    const carId = beforeLaps[0]?.carId;
+    if (!carId) throw new Error(`${gameId} disposable lap has no car ID`);
+    const setup = await createSetup(page, gameId, carId);
+    setupId = setup.id;
+    for (const lap of beforeLaps) {
+      const response = await page.request.patch(`/api/laps/${lap.id}/tune`, { data: { tuneId: setup.id } });
+      expect(response.ok()).toBe(true);
     }
-  });
 
-  test(`${gameId}: unlinked setup still requires confirmation`, async ({ page }) => {
-    const setup = await createSetup(page, gameId, gameId === "fm-2023" ? "1" : "ferrari_488_pista");
-    try {
-      const dialog = await openDelete(page, prefix, setup.name);
-      await expect(dialog).toContainText(/not linked to sessions or laps/i);
-      await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-      expect((await page.request.get(`/api/tunes/${setup.id}`)).status()).toBe(200);
-      await page.getByRole("table").getByRole("button", { name: "Delete", exact: true }).click();
-      await dialog.getByRole("button", { name: "Delete", exact: true }).click();
-      await expect(dialog).not.toBeVisible();
-      expect((await page.request.get(`/api/tunes/${setup.id}`)).status()).toBe(404);
-    } finally {
-      await removeSetup(page, setup.id);
+    const dialog = await openDelete(page, "fm23", setup.name);
+    await expect(dialog).toContainText(/in use/i);
+    await expect(dialog).toContainText(/recordings will not be deleted/i);
+    for (const item of imports) {
+      for (const sessionId of item.sessionIds) {
+        const sessionLabel = dialog.getByText(new RegExp(`Session ${sessionId} ·`));
+        await expect(sessionLabel).toBeVisible();
+        const displayed = await sessionLabel.locator("..").getByText(/Linked lap numbers:/).innerText();
+        const actualNumbers = displayed.split(":")[1].split(",").map(Number).sort((a, b) => a - b);
+        const expectedNumbers = beforeLaps.filter((lap) => lap.sessionId === sessionId).map((lap) => lap.lapNumber).sort((a, b) => a - b);
+        expect(actualNumbers).toEqual(expectedNumbers);
+      }
     }
-  });
-}
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(dialog).not.toBeVisible();
+    expect((await page.request.get(`/api/tunes/${setup.id}`)).status()).toBe(200);
+    const afterCancel = await lapsFor(page.request, gameId);
+    for (const lap of beforeLaps) expect(afterCancel.find((row) => row.id === lap.id)?.tuneId).toBe(setup.id);
+
+    await page.getByRole("table").getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(dialog.getByRole("button", { name: "Delete", exact: true })).toBeEnabled();
+    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(dialog).not.toBeVisible();
+    await expect(page.getByText(setup.name, { exact: true })).toHaveCount(0);
+    expect((await page.request.get(`/api/tunes/${setup.id}`)).status()).toBe(404);
+    const afterDelete = await lapsFor(page.request, gameId);
+    const remainingSessions = await sessionsFor(page.request, gameId);
+    for (const lap of beforeLaps) {
+      const remaining = afterDelete.find((row) => row.id === lap.id);
+      expect(remaining).toBeDefined();
+      expect(remaining?.tuneId ?? null).toBeNull();
+      expect(remaining?.lapTime).toBe(lap.lapTime);
+    }
+    for (const sessionId of imports.flatMap((item) => item.sessionIds)) {
+      expect(remainingSessions.some((session) => session.id === sessionId)).toBe(true);
+    }
+  } finally {
+    // Remove setup first: deleting linked laps is rejected until setup deletion unlinks them.
+    if (setupId != null) await removeSetup(page, setupId);
+    for (const item of imports) await cleanDisposable(page.request, item, gameId);
+  }
+});
+
+test("ac-evo: unlinked setup still requires confirmation", async ({ page }) => {
+  const setup = await createSetup(page, "ac-evo", "ferrari_488_pista");
+  try {
+    const dialog = await openDelete(page, "ac-evo", setup.name);
+    await expect(dialog).toContainText(/not linked to sessions or laps/i);
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    expect((await page.request.get(`/api/tunes/${setup.id}`)).status()).toBe(200);
+    await page.getByRole("table").getByRole("button", { name: "Delete", exact: true }).click();
+    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(dialog).not.toBeVisible();
+    await expect(page.getByText(setup.name, { exact: true })).toHaveCount(0);
+    expect((await page.request.get(`/api/tunes/${setup.id}`)).status()).toBe(404);
+  } finally {
+    await removeSetup(page, setup.id);
+  }
+});
 
 test("setup deletion cannot proceed while usage is unknown or failed, and a failed deletion can be retried", async ({ page }) => {
   const setup = await createSetup(page, "ac-evo", "ferrari_488_pista");

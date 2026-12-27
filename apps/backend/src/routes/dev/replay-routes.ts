@@ -8,7 +8,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 import { queryLapTelemetryBySemanticId } from "@raceiq/backend-core/telemetry/replay";
 import { encodeLiveFrame, encodeLiveSchema } from "@raceiq/telemetry-core/telemetry/live-wire";
-import { readRecordedTelemetry } from "../../session-capture/replay-packets";
+import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import { SectorTracker } from "@raceiq/backend-core/live-strategy/sector-tracker";

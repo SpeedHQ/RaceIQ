@@ -1,9 +1,9 @@
 import { Navigate } from "@tanstack/react-router";
 import { useOverlayHost } from "../hooks/useOverlayHost";
-import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
+import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { OverlayHostControls } from "./OverlayHostControls";
 import { OverlayLayoutEditor } from "./OverlayLayoutEditor";
-import { m } from "../host";
+import { m } from "@raceiq/client-platform/messages";
 
 const RELEASE_PAGE_URL = "https://github.com/SpeedHQ/RaceIQ/releases/latest";
 

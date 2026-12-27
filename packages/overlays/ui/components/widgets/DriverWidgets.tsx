@@ -2,7 +2,7 @@ import { cn } from "@raceiq/frontend-pure/class-names";
 import type { OverlayConfig } from "../../lib/streaming-config";
 import type { OverlayData } from "../../lib/streaming-data";
 import { DASH, deltaColor, formatOverlayDelta, formatOverlayFixed, formatOverlayLapTime, OverlayLabel, OverlayMeter, OverlayNotice, OverlayPanel, OverlayStat } from "../overlay-ui";
-import { m } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
 
 const SHIFT_LIGHTS = 15;
 const SHIFT_LIGHT_START = 0.6;
@@ -54,7 +54,7 @@ export function DrivingWidget({ data }: { data: OverlayData }) {
             <span className="font-sans text-app-label font-medium text-app-text-muted">{m.streaming_rpm()}</span>
           </div>
         </div>
-        <div className="flex w-52 shrink-0 flex-col justify-center gap-4">
+        <div className="flex w-[30%] max-w-52 shrink-0 flex-col justify-center gap-4">
           <PedalRow label={m.streaming_throttle()} value={data.throttlePct} color="var(--ch-throttle)" />
           <PedalRow label={m.streaming_brake()} value={data.brakePct} color="var(--ch-brake)" />
         </div>

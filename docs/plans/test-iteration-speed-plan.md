@@ -1,6 +1,8 @@
 # Faster iteration: test tiers, CI critical path and test audit
 
-Status: proposed, awaiting approval. Nothing here is implemented.
+Status: approved. Every code step that does not wait for the calendar or a decision is on `main`. [What is measured and what is open](#state-on-2026-12-25) is listed below the criteria.
+
+Decision record: [ADR 0030](../adr/0030-test-tiers-and-ci-layout.md) holds the rules that stay after this plan.
 
 This document holds the evidence, the design and the criteria. The [implementation steps](test-iteration-speed-steps.md) hold the exact files, tasks, checks and rollback for each step, and their order.
 
@@ -35,7 +37,7 @@ The critical path is integration, then E2E. The unit suite is not the bottleneck
 
 ### Findings
 
-1. **CI gives no trustworthy signal.** None of the last 40 `main` runs passed: 30 failed and 10 were cancelled. In all 13 sampled `main` tooling jobs, the same three tests in `packages/tooling/test/selection/affected-selection.test.ts` fail. They pass on pull requests. Reproduced locally: with push-event variables set, exactly these three fail; without them, all ten tests in the file pass. The nested Turborepo inherits the `GITHUB_*` variables.
+1. **CI gives no trustworthy signal.** None of the last 40 `main` runs passed: 30 failed and 10 were cancelled. In all 13 sampled `main` tooling jobs, the same three tests in `packages/tooling/test/selection/integration/affected-selection.test.ts` fail. They pass on pull requests. Reproduced locally: with push-event variables set, exactly these three fail; without them, all ten tests in the file pass. The nested Turborepo inherits the `GITHUB_*` variables.
 2. **Red checks do not block merges.** The active ruleset has an empty `required_status_checks` list.
 3. **57 client test files never run in CI.** `apps/client/test` has no suite manifest, and none of its files appear in any sampled log. A local run on Windows gave 333 passes and 9 failures in 3.2 s.
 4. **E2E rows do not match features.** `race-strategy` runs 80 tests on one worker for 18.6 minutes, while 15 other projects are mixed across up to six `seeded-shard-N` rows. A red shard does not say which feature broke, and features in a shard share one database.
@@ -218,20 +220,7 @@ Today's suites mix purpose with cost. `tooling` is a subject area, not a tier, a
 
 ### Tier criteria
 
-A file goes in the first tier whose rules it meets. Files that mix tiers are split.
-
-||Unit|Integration|Smoke|
-|---|---|---|---|
-|Proves|One module's logic|Real components work together|The shipped app starts and its main journeys work|
-|Runs against|Source, in process|Source, or a real server and browser|The compiled build only|
-|Allowed|Pure code, in-memory fakes, small text fixtures|SQLite, files, sockets, processes, recordings, browser|Everything integration may use|
-|Not allowed|Database, network, processes, recordings, real timers, `mock.module`|Live external services|Edge cases, fault injection, visual comparison|
-|Budget|1 s per file, 90 s in total|30 s per file; more needs the `recording` lane|60 s per scenario, 4 min in total, at most 12 scenarios|
-|Selection|Affected files|Affected files; affected features in the browser lane|Always all|
-
-Integration has three lanes, because their costs differ: `core` (Bun tests), `recording` (whole-session replays) and `browser` (Playwright). A lane decides where a test runs; it is not a fourth tier.
-
-Reading a small text fixture is allowed in unit tests. Creating temporary files is not.
+The tier table, the three integration lanes and one good and one bad example per tier are in [Choosing a test tier](../contributing/testing.md).
 
 ### Smoke set
 
@@ -405,6 +394,58 @@ Steps 1 and 2 bring most of the speed and move no product code. Step 6 can run a
 |AC20|Features import nothing from `apps/*`, and no feature receives shared controls, stores or transport by injection. Passing one whole page into another is allowed where it is documented.|
 |AC21|Every recording test file runs on `main`, or is listed with the reason why it cannot.|
 
+### State on 2026-12-26
+
+The newest `main` run, [51909843985](https://github.com/SpeedHQ/RaceIQ/actions/runs/51909843985), passed every selected job at the first attempt in 17.5 minutes. `main` is not stable yet: the run before it failed.
+
+|Measure|[51904212829](https://github.com/SpeedHQ/RaceIQ/actions/runs/51904212829)|[51909843985](https://github.com/SpeedHQ/RaceIQ/actions/runs/51909843985)|Target|
+|---|---:|---:|---:|
+|Run start to end (min)|27.7|17.5|25 (AC5, pull requests)|
+|Slowest integration job (min)|5.9|5.4|7 (AC7)|
+|Median browser runner (min)|11.5|9.4|12 (AC7)|
+|All browser runners (min)|51|43|100 (AC15)|
+
+Two browser features now share one runner, so a full run starts five browser jobs instead of ten. The two small result jobs that only repeated `CI result` are gone.
+
+Runs that failed on this day:
+
+|Run|Cause|Handling|
+|---|---|---|
+|[51891238752](https://github.com/SpeedHQ/RaceIQ/actions/runs/51891238752)|Two unrelated tests cut off at the same moment on Megavault|Runner freeze, open|
+|[51895087094](https://github.com/SpeedHQ/RaceIQ/actions/runs/51895087094)|A gap of 126 ms between live frames; a Race Engineer question was erased while the previous one was being sent|Gap: cause unknown, the test now prints frame times (#744). Question: product bug, fixed (#745)|
+|[51899199307](https://github.com/SpeedHQ/RaceIQ/actions/runs/51899199307)|LMU index and clean seed tests over their time limits on a slow Megavault|Shorter recordings (#746)|
+|[51899297352](https://github.com/SpeedHQ/RaceIQ/actions/runs/51899297352)|Three unrelated tests cut off while the whole machine froze for 20 s|Runner freeze, open|
+|[51905507098](https://github.com/SpeedHQ/RaceIQ/actions/runs/51905507098)|A database upgrade test ended early; its cleanup hid the reason|Cause unknown, the test now reports the original error (#747)|
+
+Megavault freezes as a whole for up to 40 seconds. The runner maintainers measured this on the host. The cause is not proven: a cache feature enabled there at 01:20 UTC and the disk pool that holds Docker's storage are the two suspects. Jobs of a few seconds also take about 93 seconds on Mars runners; that cause is not known either.
+
+Still open: AC1 has one green run in a row. The other criteria wait for the same things as in the list below.
+
+### State on 2026-12-25
+
+`main` is green. Run [51848717474](https://github.com/SpeedHQ/RaceIQ/actions/runs/51848717474) passed every job at the first attempt.
+
+|Measure|[51818353368](https://github.com/SpeedHQ/RaceIQ/actions/runs/51818353368)|[51826709824](https://github.com/SpeedHQ/RaceIQ/actions/runs/51826709824)|[51848717474](https://github.com/SpeedHQ/RaceIQ/actions/runs/51848717474)|Target|
+|---|---:|---:|---:|---:|
+|Run start to `CI result` (min)|66.4|59.5|35.8|25 (AC5, pull requests)|
+|Unit result (min)|8.8|5.3|4.8|8 (AC6)|
+|Static result (min)|21.3|18.1|6.6|8 (AC6)|
+|Smoke result (min)|8.6|18.8|35.5|8 (AC6)|
+|Slowest integration job (min)|13.5|12.1|5.2|7 (AC7)|
+|Median browser runner (min)|8.3|9.0|9.1|12 (AC7)|
+|All browser runners (min)|79|81|81|100 (AC15)|
+
+The third run is the first one in which each integration job runs only its own part. The first run needed a second attempt for the macOS job, because GitHub had no machine for it. Smoke needs 2 to 4 minutes itself; in the third run it waited 26 minutes for a free runner.
+
+Still open:
+
+|Criterion|Waits for|
+|---|---|
+|AC1|Five `main` runs in a row; one so far|
+|AC2|An admin who makes `CI result` a required check|
+|AC5, AC6, AC15|20 finished pull request runs. Free runners decide the smoke time, so AC6 is at risk|
+|AC7|Ten runs with real integration parts; one so far|
+
 AC5 to AC7 are targets estimated from measured job times, not promises. For AC5 the estimate is about 23 min: 8 min for the fast checks, 3.5 min in the queue, 11 min for the slowest runner and the result job. Queue time is the largest risk.
 
 ## Edge cases
@@ -421,7 +462,7 @@ AC5 to AC7 are targets estimated from measured job times, not promises. For AC5 
 |E8|Shared or global input changes, or the diff base is missing|Run the whole owner, as today|AC12|
 |E9|Trimming a recording hides warm-up behavior|Compare events in the retained window with the full replay|AC10|
 |E10|Test passes on Linux but fails on Windows|Unit tier stays runnable on both; platform-only tests state why|AC1, AC8|
-|E11|Shared code changes and every feature is selected|This is the normal case; about nine runners start and AC15 tracks the cost. If the queue grows, raise the 450 s target so fewer runners are needed|AC5, AC15|
+|E11|Shared code changes and every feature is selected|This is the normal case; about five runners start and AC15 tracks the cost. If the queue grows, raise the 450 s target so fewer runners are needed|AC5, AC15|
 |E12|One spec file is longer than the 450 s target|Planner gives it its own part and reports it; split the file by scenario|AC7, AC16|
 |E13|A spec changes shared seeded data|It runs last and alone within its feature; no other feature uses that database copy|AC1, AC13|
 |E14|A spec covers two features|The owner is the feature whose behavior it asserts; split it if it asserts both|AC4, AC13|
@@ -473,6 +514,24 @@ The entry point here is the CI pipeline, so scenarios run through real pull requ
 |S27|With the compiled build, record live packets, force-stop the app, restart, let the recording split, and replay it; also open a recording made before the change|All data is recovered and replayed|AC11|
 
 Results are recorded here. A workstream is complete only when its scenarios have run and passed.
+
+### Pilot report for step 5.2
+
+`session-analyse` was selected with the old list and with the package graph, on the same code. Changed files of the last 40 `main` commits were mapped to their current paths; 169 of 2,263 files no longer exist and were left out. The replay checks selection only. It ran no tests, so it contains no known failing test and only the deliberate faults count as evidence of safety.
+
+|Question|Result|
+|---|---|
+|Is it safe?|All seven faults in the feature or its dependencies select it. The old list missed one of them: `SectorMap`, which the feature renders but `setups` owned|
+|Is it more accurate?|No. Both select it for 38 of 40 commits|
+|Is it simpler?|The host, its files and the `e2e:impact` task are gone. `LapAnalyse` is still injected, and `browser:seed:impact` still lists harness, seed and backend inputs|
+|What does it cost?|120 files, 456 lines added and 695 removed|
+|Did it break anything?|Not known yet. The week after merging has not started|
+
+Of the three faults chosen as unrelated, `setups` and `tracks-catalogue` pages do not select it. A `race-strategy` page does, correctly: the session debrief renders race strategy stints.
+
+Sixteen of the 40 commits ran every suite, 11 of them only because a document or tool config such as `README.md` or `.fallowrc.json` had no owner. With those files ignored, full runs drop to 8 and both versions select the feature for 33 of 40 commits.
+
+**Recommended outcome:** safe but not more accurate, so stop converting. Most commits touch `shared`, `backend-core` or the backend, which every feature depends on. Step 6.4 would have to reduce that before more conversions pay off. The user decides.
 
 ## Decisions made
 

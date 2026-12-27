@@ -1,8 +1,8 @@
 import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
-import { useSessionsPageHost } from "./host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
 
 export function AnalyseButton({ session, primary, analyseSession }: { session: SessionMeta; primary?: boolean; analyseSession: (session: SessionMeta) => void }) {
-  const { m, Button } = useSessionsPageHost();
   const isRemoved = session.telemetryAvailable === false;
   return (
     <Button

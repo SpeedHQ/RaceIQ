@@ -4,7 +4,7 @@ import { projectFlags } from "../../lib/overlay-widgets/flags";
 import type { WidgetStatus } from "../../lib/overlay-widgets/timing-common";
 import { useWidgetFeed } from "../../lib/overlay-widgets/timing-feed";
 import { TIMING_PANEL, TimingWidgetFrame } from "./TimingWidgetFrame";
-import { m } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
 
 const FLAG_LABEL: Record<FlagId, () => string> = {
   red: () => m.overlays_car_flag_red(),

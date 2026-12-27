@@ -3,7 +3,7 @@ import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strate
 import { useMemo } from "react";
 import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts/messages";
 import type { RacePlannerFuelUnit } from "@raceiq/race-strategy-core/contracts/race-planner-state";
-import { useRaceStrategyHost } from "./host";
+import { m } from "@raceiq/client-platform/messages";
 
 const pad = (value: number, width: number) => String(value).padStart(width, "0");
 
@@ -41,38 +41,11 @@ export function formatSessionClock(seconds: number): string {
   return `${Math.floor(total / 3600)}:${pad(Math.floor(total / 60) % 60, 2)}:${pad(total % 60, 2)}`;
 }
 
-const compoundMessages: Partial<Record<string, Extract<keyof RaceStrategyMessages, `strategy_compound_${string}`>>> = {
-  default: "strategy_compound_default",
-  soft: "strategy_compound_soft",
-  medium: "strategy_compound_medium",
-  hard: "strategy_compound_hard",
-  inter: "strategy_compound_inter",
-  intermediate: "strategy_compound_inter",
-  wet: "strategy_compound_wet",
-  wet_compound: "strategy_compound_wet",
-  dry: "strategy_compound_dry",
-  dry_compound: "strategy_compound_dry",
-  stock: "strategy_compound_stock",
-  street: "strategy_compound_street",
-  sport: "strategy_compound_sport",
-  drag: "strategy_compound_drag",
-};
-
-type CompoundLabelMessages = Pick<RaceStrategyMessages, "strategy_unknown" | Extract<keyof RaceStrategyMessages, `strategy_compound_${string}`>>;
-
-/** Localized compound name; unrecognized native names are game-facing text and shown as reported. */
-export function compoundLabel(compound: string | null, m: CompoundLabelMessages): string {
-  if (compound == null || compound.trim() === "") return m.strategy_unknown();
-  const key = compoundMessages[compound.trim().toLowerCase()];
-  return key ? m[key]() : compound;
-}
-
 export function setupText(setupKey: string | null, m: RaceStrategyMessages): string {
   return setupKey == null || setupKey === "unknown-setup-key" ? m.strategy_setup_uncertain() : m.strategy_setup_recorded();
 }
 
 export function useStrategyFormat() {
-  const { m } = useRaceStrategyHost();
   return useMemo(() => {
 const reasonLabels: Record<string, () => string> = {
   unsupported: m.strategy_reason_unsupported,
@@ -144,5 +117,5 @@ function strategyFuelUsedText(value: number | null, unit: "L" | "tankFraction"):
     }
 
     return { strategyReasonText, strategyRateText, strategyFuelUsedText, weatherText, stintStatusText };
-  }, [m]);
+  }, []);
 }

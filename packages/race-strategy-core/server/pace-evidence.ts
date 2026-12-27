@@ -3,7 +3,7 @@ import { isPaceLap, type LapClassification } from "@raceiq/shared/racing/lap-cla
 import type { GameId } from "@raceiq/shared/games/ids";
 import { readClient } from "@raceiq/db";
 import { loadSettings } from "@raceiq/runtime-config/settings";
-import { WetnessBucketSchema, type PaceCell, type PaceEvidence, type PitTimeModel, type WetnessBucket } from "../contracts/race-time-strategy";
+import { WetnessBucketSchema, type PaceCell, type PaceEvidence, type PitTimeModel, type WetnessBucket } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { supportsRaceRefueling, wetnessRank } from "../contracts/race-rules";
 import { getLapConditionsBackfillProgress } from "./lap-conditions-queries";
 

@@ -15,7 +15,8 @@ import { cn } from "@raceiq/frontend-pure/class-names";
 import { EditComposer } from "./thread-composer";
 import { RegenerateContext, ThreadComponentsContext } from "./thread-context";
 import { ReasoningGroupFallback, ReasoningPart, ReasoningTimeLabel } from "./thread-reasoning";
-import { useAssistantUiHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { localizeChatGptRecovery } from "@raceiq/client-platform/settings/chatgpt-recovery";
 
 
 
@@ -29,7 +30,6 @@ export const ThreadMessage: FC = () => {
 };
 
 const MessageError: FC = () => {
-  const { m, localizeChatGptRecovery } = useAssistantUiHost();
   const error = useAuiState((s) => {
     const status = s.message.status as { type?: string; reason?: string; error?: unknown } | undefined;
     if (status?.type !== "incomplete" || status.reason !== "error") return "";
@@ -50,7 +50,6 @@ const MessageError: FC = () => {
 const RETIRED_CORNER_TOOL = "corner_actions";
 
 const AssistantMessage: FC = () => {
-  const { m } = useAssistantUiHost();
   const { Text: TextComponent, ToolFallback: ToolFallbackComponent = ToolFallback, ToolGroup, ReasoningGroup } = useContext(ThreadComponentsContext);
   const message = useAuiState((state) => state.message);
   const ACTION_BAR_PT = "pt-1.5";
@@ -125,7 +124,6 @@ const AssistantMessage: FC = () => {
 };
 
 const AssistantActionBar: FC = () => {
-  const { m } = useAssistantUiHost();
   return (
     <ActionBarPrimitive.Root hideWhenRunning autohide="not-last" className="aui-assistant-action-bar-root text-muted-foreground animate-in fade-in col-start-3 row-start-2 -ms-1 flex gap-1 duration-200">
       <ActionBarPrimitive.Copy render={<TooltipIconButton tooltip={m.ai_chat_copy()} />}>
@@ -165,7 +163,6 @@ const AssistantActionBar: FC = () => {
 };
 
 const PlayReplyButton: FC = () => {
-  const { m } = useAssistantUiHost();
   const voice = useVoiceControls();
   const id = useAuiState((s) => s.message.id);
   const text = useAuiState((s) => s.message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n\n"));
@@ -207,7 +204,6 @@ const UserMessage: FC = () => (
 
 
 const UserActionBar: FC = () => {
-  const { m } = useAssistantUiHost();
   const onRegenerate = useContext(RegenerateContext);
   const message = useAuiState((s) => s.message);
   const prompt = message.content
@@ -229,7 +225,6 @@ const UserActionBar: FC = () => {
 };
 
 const BranchPicker: FC<BranchPickerPrimitive.Root.Props> = ({ className, ...rest }) => {
-  const { m } = useAssistantUiHost();
   return (
     <BranchPickerPrimitive.Root hideWhenSingleBranch className={cn("aui-branch-picker-root text-muted-foreground -ms-2 me-2 inline-flex items-center text-xs", className)} {...rest}>
       <BranchPickerPrimitive.Previous render={<TooltipIconButton tooltip={m.ai_chat_previous()} />}>

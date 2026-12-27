@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { syncCanvasSize } from "../../lib/rendering/canvas-size";
+import { syncCanvasSize } from "@raceiq/client-platform/canvas/canvas-size";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 
 const TELEMETRY_GAP_SECONDS = 0.1;

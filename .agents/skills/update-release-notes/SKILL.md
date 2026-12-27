@@ -18,7 +18,7 @@ Use this skill on the PR branch before opening or updating a pull request.
 3. Preserve the section order `Breaking`, `Features`, `Fixes`, `Internal`. Create a missing subsection only when needed.
 4. Keep `### Fixes` and `### Internal` headings even when they have no bullets. Do not add an `## Unreleased` heading; the filename identifies ongoing notes.
 5. Keep `CHANGELOG.md` for released versions only. Do not edit a released version section or duplicate an existing bullet. Release finalization moves ongoing notes into a versioned changelog entry and resets `UNRELEASED.md`.
-6. Run `bun test packages/tooling-release/test/changelog.test.ts --timeout 60000` and report the changed files.
+6. Run `bun test packages/tooling-release/test/unit/changelog.test.ts --timeout 60000` and report the changed files.
 
 ## Writing rules
 

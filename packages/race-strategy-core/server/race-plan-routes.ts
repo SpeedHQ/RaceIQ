@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import { zValidator } from "@hono/zod-validator";
-import { RacePlanGenerationEvidenceResponseSchema, RacePlanInputSchema, RacePlanRecalculationInputSchema, RacePlanSummariesResponseSchema, RacePlanWeatherSchema, SetActiveRacePlanInputSchema } from "../contracts/race-plan";
-import { KeepRacePlanRequestSchema } from "../contracts/auto-race-plan";
+import { RacePlanGenerationEvidenceResponseSchema, RacePlanInputSchema, RacePlanRecalculationInputSchema, RacePlanSummariesResponseSchema, RacePlanWeatherSchema, SetActiveRacePlanInputSchema } from "@raceiq/shared/racing/strategy/race-plan";
+import { KeepRacePlanRequestSchema } from "@raceiq/shared/racing/strategy/auto-race-plan";
 import { z } from "zod";
 import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";

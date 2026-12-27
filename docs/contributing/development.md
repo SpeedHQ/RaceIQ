@@ -63,9 +63,9 @@ SDK retains strict game boundaries; the child declares cross-layer test
 dependencies. Existing commands remain:
 
 ```sh
-bun run --cwd packages/game-lmu test:unit
-bun run --cwd packages/game-lmu test:integration
-bun run --cwd packages/game-lmu test:e2e:recordings
+bun run --cwd packages/game-lmu/test test:unit
+bun run --cwd packages/game-lmu/test test:integration
+bun run --cwd packages/game-lmu/test test:recording
 ```
 
 Direct owner-runner selection uses `--package @raceiq/game-lmu-tests`.

@@ -27,7 +27,7 @@ const CURSOR_POLL: Duration = Duration::from_millis(30);
 
 /// Widgets that take clicks while the overlay is locked. Mirrors `INTERACTIVE_OVERLAY_WIDGETS` in
 /// packages/overlays/contracts/layout.ts.
-const INTERACTIVE_WIDGETS: &[&str] = &["menu"];
+const INTERACTIVE_WIDGETS: &[&str] = &["menu", "experiment"];
 
 #[derive(Default)]
 pub struct Overlay {
@@ -106,6 +106,9 @@ pub struct OverlayRecord {
     editing: bool,
     #[serde(default)]
     menu_open: bool,
+    /// The experiment widget has buttons: the release flag is on and a run is open.
+    #[serde(default)]
+    experiment_actions: bool,
     #[serde(default)]
     game_processes: Vec<String>,
     #[serde(default)]
@@ -135,11 +138,15 @@ struct Placement {
 /// Screen-coordinate rectangles of enabled interactive placements. Placement coordinates are
 /// physical pixels relative to the origin of their monitor (primary when `null` or unknown).
 #[cfg_attr(not(windows), allow(dead_code))]
-fn interactive_rects(placements: &[Placement], monitors: &[MonitorInfo]) -> Vec<Rect> {
+fn interactive_rects(placements: &[Placement], monitors: &[MonitorInfo], experiment_actions: bool) -> Vec<Rect> {
     let primary = monitors.iter().find(|monitor| monitor.primary).or_else(|| monitors.first());
     placements
         .iter()
-        .filter(|placement| placement.enabled && INTERACTIVE_WIDGETS.contains(&placement.widget.as_str()))
+        .filter(|placement| {
+            placement.enabled
+                && INTERACTIVE_WIDGETS.contains(&placement.widget.as_str())
+                && (experiment_actions || placement.widget != "experiment")
+        })
         .filter_map(|placement| {
             let monitor = placement
                 .monitor
@@ -193,8 +200,19 @@ fn menu_transition(was_active: bool, is_active: bool) -> MenuTransition {
     }
 }
 
-/// Parses one stdout line. `None` for anything that is not a supported `apply` record.
-pub fn parse_record(line: &str) -> Option<OverlayRecord> {
+pub enum HostRecord {
+    Overlay(OverlayRecord),
+    TalkKey(crate::talk_key::TalkKeyRecord),
+}
+
+/// Parses one stdout line. `None` for anything that is not a supported record.
+pub fn parse_record(line: &str) -> Option<HostRecord> {
+    parse_apply(line)
+        .map(HostRecord::Overlay)
+        .or_else(|| crate::talk_key::parse_record(line).map(HostRecord::TalkKey))
+}
+
+fn parse_apply(line: &str) -> Option<OverlayRecord> {
     let record: OverlayRecord = serde_json::from_str(line).ok()?;
     (record.kind == "raceiq-overlay" && record.protocol_version == 1 && record.command == "apply")
         .then_some(record)
@@ -600,8 +618,14 @@ fn set_no_activate(window: &WebviewWindow, no_activate: bool) -> Result<(), Stri
     Ok(())
 }
 
-/// Destroys the overlay window. `destroy` skips close-requested handling on purpose.
+/// Ends everything the host holds for the backend: the overlay window and the talk key.
 pub fn close_all(app: &AppHandle) {
+    crate::talk_key::close(app);
+    close_canvas(app);
+}
+
+/// Destroys the overlay window. `destroy` skips close-requested handling on purpose.
+fn close_canvas(app: &AppHandle) {
     #[cfg(windows)]
     let released = {
         let mut inner = lock(app);
@@ -628,7 +652,14 @@ pub fn close_all(app: &AppHandle) {
     }
 }
 
-pub fn handle_record(app: &AppHandle, record: OverlayRecord) {
+pub fn handle_record(app: &AppHandle, record: HostRecord) {
+    match record {
+        HostRecord::Overlay(record) => apply_record(app, record),
+        HostRecord::TalkKey(record) => crate::talk_key::handle_record(app, record),
+    }
+}
+
+fn apply_record(app: &AppHandle, record: OverlayRecord) {
     if app.state::<crate::backend::Backend>().shutdown.is_started() {
         if record.running {
             send(
@@ -646,7 +677,7 @@ pub fn handle_record(app: &AppHandle, record: OverlayRecord) {
         }
         Err(message) => {
             eprintln!("RaceIQ overlay: {message}");
-            close_all(app);
+            close_canvas(app);
             send(
                 app,
                 &json!({ "type": "overlay-error", "code": "window-error", "message": message }),
@@ -664,7 +695,7 @@ fn place(window: &WebviewWindow, area: Rect) -> Result<(), String> {
 fn reconcile(app: &AppHandle, record: &OverlayRecord) -> Result<Vec<MonitorInfo>, String> {
     let monitors = list_monitors(app)?;
     if !record.running {
-        close_all(app);
+        close_canvas(app);
         return Ok(monitors);
     }
     let origin = crate::backend::origin(app).ok_or("Backend origin unavailable")?;
@@ -701,7 +732,7 @@ fn reconcile(app: &AppHandle, record: &OverlayRecord) -> Result<Vec<MonitorInfo>
         inner.has_widgets = record.layout.placements.iter().any(|placement| placement.enabled);
         #[cfg(windows)]
         {
-            inner.interactive_rects = interactive_rects(&record.layout.placements, &monitors);
+            inner.interactive_rects = interactive_rects(&record.layout.placements, &monitors, record.experiment_actions);
             inner.click_through = canvas_passive(record.editing, record.menu_open);
         }
         inner.game_processes = record.game_processes.clone();
@@ -950,7 +981,7 @@ mod tests {
 
     #[test]
     fn parses_apply_record() {
-        let record = parse_record(APPLY).expect("record");
+        let record = parse_apply(APPLY).expect("record");
         assert!(record.running && !record.editing);
         assert!(record.layout.placements[0].enabled);
     }
@@ -970,14 +1001,28 @@ mod tests {
             placement("menu", true, Some("gone"), 5, 6, 7, 8),
         ];
         assert_eq!(
-            interactive_rects(&placements, &monitors),
+            interactive_rects(&placements, &monitors, false),
             vec![
                 Rect { x: -1820, y: 50, width: 300, height: 200 },
                 Rect { x: 10, y: 20, width: 30, height: 40 },
                 Rect { x: 5, y: 6, width: 7, height: 8 },
             ]
         );
-        assert!(interactive_rects(&[placement("menu", true, None, 0, 0, 1, 1)], &[]).is_empty());
+        assert!(interactive_rects(&[placement("menu", true, None, 0, 0, 1, 1)], &[], false).is_empty());
+    }
+
+    #[test]
+    fn experiment_widget_takes_clicks_only_while_it_has_actions() {
+        let monitors = [monitor("P", true, 0, 0, 2560, 1440)];
+        let placements = [placement("experiment", true, None, 10, 20, 420, 210)];
+        assert!(interactive_rects(&placements, &monitors, false).is_empty());
+        assert_eq!(
+            interactive_rects(&placements, &monitors, true),
+            vec![Rect { x: 10, y: 20, width: 420, height: 210 }]
+        );
+        assert!(!parse_apply(APPLY).unwrap().experiment_actions);
+        let on = APPLY.replace("\"editing\":false", "\"editing\":false,\"experimentActions\":true");
+        assert!(parse_apply(&on).unwrap().experiment_actions);
     }
 
     #[test]
@@ -994,16 +1039,16 @@ mod tests {
 
     #[test]
     fn parses_placement_geometry() {
-        let record = parse_record(APPLY).expect("record");
+        let record = parse_apply(APPLY).expect("record");
         assert_eq!(record.layout.placements[0], placement("relative", true, None, 40, 620, 420, 260));
     }
 
     #[test]
     fn rejects_other_lines() {
-        assert!(parse_record("not json").is_none());
-        assert!(parse_record(&APPLY.replace("raceiq-overlay", "raceiq-ready")).is_none());
-        assert!(parse_record(&APPLY.replace("\"protocolVersion\":1", "\"protocolVersion\":2")).is_none());
-        assert!(parse_record(&APPLY.replace("\"apply\"", "\"other\"")).is_none());
+        assert!(parse_apply("not json").is_none());
+        assert!(parse_apply(&APPLY.replace("raceiq-overlay", "raceiq-ready")).is_none());
+        assert!(parse_apply(&APPLY.replace("\"protocolVersion\":1", "\"protocolVersion\":2")).is_none());
+        assert!(parse_apply(&APPLY.replace("\"apply\"", "\"other\"")).is_none());
     }
 
     #[test]
@@ -1061,9 +1106,9 @@ mod tests {
 
     #[test]
     fn menu_open_defaults_to_false_and_parses() {
-        assert!(!parse_record(APPLY).unwrap().menu_open);
+        assert!(!parse_apply(APPLY).unwrap().menu_open);
         let open = APPLY.replace("\"editing\":false", "\"editing\":false,\"menuOpen\":true");
-        assert!(parse_record(&open).unwrap().menu_open);
+        assert!(parse_apply(&open).unwrap().menu_open);
     }
 
     #[test]
@@ -1106,9 +1151,9 @@ mod tests {
 
     #[test]
     fn hide_hotkey_is_optional_in_records() {
-        assert_eq!(parse_record(APPLY).unwrap().hide_hotkey, None);
+        assert_eq!(parse_apply(APPLY).unwrap().hide_hotkey, None);
         let with = APPLY.replace("\"editing\":false", "\"editing\":false,\"hideHotkey\":\"Alt+1\"");
-        assert_eq!(parse_record(&with).unwrap().hide_hotkey.as_deref(), Some("Alt+1"));
+        assert_eq!(parse_apply(&with).unwrap().hide_hotkey.as_deref(), Some("Alt+1"));
     }
 
     #[test]
@@ -1136,8 +1181,16 @@ mod tests {
     #[test]
     fn game_processes_default_to_empty() {
         let line = r#"{"type":"raceiq-overlay","protocolVersion":1,"command":"apply","running":true,"editing":false,"layout":{"version":1,"unit":"metric","placements":[]}}"#;
-        assert!(parse_record(line).unwrap().game_processes.is_empty());
+        assert!(parse_apply(line).unwrap().game_processes.is_empty());
         let line = r#"{"type":"raceiq-overlay","protocolVersion":1,"command":"apply","running":true,"editing":false,"gameProcesses":["f1_25"],"layout":{"version":1,"unit":"metric","placements":[]}}"#;
-        assert_eq!(parse_record(line).unwrap().game_processes, vec!["f1_25"]);
+        assert_eq!(parse_apply(line).unwrap().game_processes, vec!["f1_25"]);
+    }
+
+    #[test]
+    fn host_records_route_by_type() {
+        assert!(matches!(parse_record(APPLY), Some(HostRecord::Overlay(_))));
+        let talk_key = r#"{"type":"raceiq-talk-key","protocolVersion":1,"hotkey":"F13"}"#;
+        assert!(matches!(parse_record(talk_key), Some(HostRecord::TalkKey(_))));
+        assert!(parse_record(r#"{"type":"raceiq-other","protocolVersion":1}"#).is_none());
     }
 }

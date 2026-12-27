@@ -1,4 +1,4 @@
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 export type TrackSectorBounds = { s1End: number; s2End: number } | null;
 

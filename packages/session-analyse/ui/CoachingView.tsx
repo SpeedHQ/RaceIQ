@@ -3,14 +3,17 @@ import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { RacingLineMapOverlay } from "@raceiq/shared/racing/tracks/racing-line-overlay";
 import { useEffect, useMemo, useState } from "react";
 import { RACING_LINE_GAMES } from "../contracts/racing-line";
-import { useSessionAnalyseHost } from "./host";
 import { RacingLineTrendPanel, racingLineCornerLabel } from "./RacingLineTrendPanel";
 import type { LapReview } from "./useLapReview";
+import { CoachingTraceChart } from "./review/track-focus/CoachingTraceChart";
+import { CoachingTrackMap } from "./review/track-focus/CoachingTrackMap";
+import { useLapRacingLines, usePersonalRacingLine } from "@raceiq/client-platform/hooks/racing-line";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
+import { m } from "@raceiq/client-platform/messages";
 
 export const supportsCoaching = (gameId: GameId) => (RACING_LINE_GAMES as readonly string[]).includes(gameId);
 
 export function CoachingView({ review, focusLap }: { review: LapReview; focusLap: LapMeta }) {
-  const { m, CoachingTrackMap, CoachingTraceChart, useUnits, usePersonalRacingLine, useLapRacingLines } = useSessionAnalyseHost();
   const { gameId, aligned, displayedLaps, primaryLapId } = review;
   const units = useUnits(gameId);
   const [selectedCorner, setSelectedCorner] = useState<number | null>(null);

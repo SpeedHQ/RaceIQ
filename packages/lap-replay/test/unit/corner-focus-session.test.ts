@@ -7,44 +7,7 @@ import {
 } from "../../ui/corner-focus";
 import { resolveTurnReference } from "@raceiq/lap-replay-contracts";
 import type { SpectateLap, SpectateSegment } from "@raceiq/lap-replay-contracts";
-import type { SpectateController, SpectateSnapshot } from "@raceiq/lap-replay-contracts";
-
-function fakeController(aDistance = 0, bDistance = 0) {
-  const calls: string[] = [];
-  let a = aDistance;
-  let b = bDistance;
-  let seeking = false;
-  let generation = 0;
-  const listeners = new Set<() => void>();
-  const snapshot = (): SpectateSnapshot =>
-    ({
-      time: 0, duration: 0, playing: true, speed: 1, positionLock: false, canLock: false,
-      seeking, generation: 0, seekGeneration: generation,
-      a: { time: 0, distance: a, pose: null, values: {} },
-      b: { time: 0, distance: b, pose: null, values: {} },
-    }) as SpectateSnapshot;
-  const controller: SpectateController = {
-    getSnapshot: snapshot,
-    getFrameSnapshot: snapshot,
-    subscribe: (listener) => { listeners.add(listener); return () => listeners.delete(listener); },
-    play: () => calls.push("play"),
-    pause: () => calls.push("pause"),
-    scrub: () => {},
-    seekDistance: (value) => { generation++; calls.push(`seek:${value}`); a = value; seeking = true; listeners.forEach((l) => l()); setTimeout(() => { seeking = false; listeners.forEach((l) => l()); }, 0); },
-    seekFrame: () => {},
-    setSpeed: () => {},
-    setPositionLock: () => {},
-    setActive: () => {},
-    dispose: () => {},
-    sample: () => ({ a: null, b: null }),
-  };
-  return {
-    controller,
-    calls,
-    externalSeek(nextA: number) { generation++; a = nextA; listeners.forEach((listener) => listener()); },
-    drive(nextA: number, nextB: number) { a = nextA; b = nextB; listeners.forEach((listener) => listener()); },
-  };
-}
+import { fakeController } from "../support/corner-focus-session";
 
 const segments: SpectateSegment[] = [
   { name: "TGR Corner", type: "corner", startFrac: 0.1, endFrac: 0.2, number: 1 },
@@ -143,42 +106,6 @@ describe("session corner focus resolution", () => {
       ...scales(),
       coverage: { a: { distance: 1000, hasProgress: true }, b: { distance: 650, hasProgress: true } },
     })).toBeNull();
-  });
-});
-
-describe("linked corner focus playback", () => {
-  test("keeps playing until A and B each pass their own exit", async () => {
-    const fake = fakeController(100, 120);
-    const handle = startCornerFocus(fake.controller, {
-      ranges: [{ start: 100, end: 200 }, { start: 120, end: 260 }],
-      loop: false,
-      primary: "a",
-      primaryExit: 200,
-      exits: [{ side: "b", distance: 260 }],
-    });
-    expect(handle?.entry).toBe(100);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    fake.drive(250, 250);
-    expect(fake.calls).not.toContain("pause");
-    fake.drive(199, 270);
-    expect(fake.calls).not.toContain("pause");
-    fake.drive(200, 260);
-    expect(fake.calls).toContain("pause");
-  });
-
-  test("B exit controls a B-only focus", async () => {
-    const fake = fakeController(100, 120);
-    startCornerFocus(fake.controller, {
-      ranges: [{ start: 600, end: 700 }],
-      loop: false,
-      primary: "b",
-      primaryExit: 700,
-    });
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    fake.drive(700, 699);
-    expect(fake.calls).not.toContain("pause");
-    fake.drive(700, 700);
-    expect(fake.calls).toContain("pause");
   });
 });
 

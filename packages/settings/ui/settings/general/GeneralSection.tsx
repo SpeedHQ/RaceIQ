@@ -1,11 +1,14 @@
-import { Label, SearchSelect, Switch, useSaveSettings, useSettings } from "../../bindings";
-import { useSettingsHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { applyLocale } from "@raceiq/client-platform/format/locale";
+import { Label } from "@raceiq/client-ui/label";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { Switch } from "@raceiq/client-ui/switch";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import { LOCALES } from "@raceiq/shared/platform/i18n/locales";
 import { useState } from "react";
 import { LaunchOnLoginControl } from "./LaunchOnLoginControl";
 
 export function GeneralSection() {
-  const { m, applyLocale } = useSettingsHost();
   const { displaySettings } = useSettings();
   const saveSettings = useSaveSettings();
   const [languageError, setLanguageError] = useState("");

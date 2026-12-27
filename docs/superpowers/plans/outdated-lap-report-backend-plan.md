@@ -12,7 +12,7 @@ Serve sanitized saved lap reports whose `evidenceVersion` differs from `lapEvide
 - `apps/backend/src/routes/laps/analysis-routes.ts` (non-regenerate return condition)
 - `apps/backend/src/routes/laps/chat-routes.ts` (system-prompt report selection)
 - `packages/assistant/src/mastra/tools/lap-analysis.ts` (`parseCachedLapAnalysis` / `get_lap_analysis`)
-- Tests: `apps/backend/test/ai/tools/generate-lap-analysis.test.ts`, `apps/backend/test/routes/lap-analysis-route.test.ts`, `apps/backend/test/ai/tools/lap-analysis-tool.test.ts`, `apps/backend/test/ai/chat/chat-route-context.test.ts`
+- Tests: `apps/backend/test/unit/ai/tools/generate-lap-analysis.test.ts`, `apps/backend/test/integration/routes/lap-analysis-route.test.ts`, `apps/backend/test/unit/ai/tools/lap-analysis-tool.test.ts`, `apps/backend/test/integration/ai/chat/chat-route-context.test.ts`
 
 ## Tasks
 
@@ -46,7 +46,7 @@ Serve sanitized saved lap reports whose `evidenceVersion` differs from `lapEvide
 ## Verification (main session, after freeze)
 
 ```bash
-bun test apps/backend/test/ai/tools/generate-lap-analysis.test.ts apps/backend/test/routes/lap-analysis-route.test.ts apps/backend/test/ai/tools/lap-analysis-tool.test.ts apps/backend/test/ai/chat/chat-route-context.test.ts
+bun test apps/backend/test/unit/ai/tools/generate-lap-analysis.test.ts apps/backend/test/integration/routes/lap-analysis-route.test.ts apps/backend/test/unit/ai/tools/lap-analysis-tool.test.ts apps/backend/test/integration/ai/chat/chat-route-context.test.ts
 bun run typecheck
 ```
 

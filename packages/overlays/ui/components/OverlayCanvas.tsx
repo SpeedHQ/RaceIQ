@@ -1,8 +1,10 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type PointerEvent } from "react";
+import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { DEFAULT_MENU_WINDOW_SIZE, OVERLAY_MAX_OPACITY, OVERLAY_MIN_OPACITY, hasTrackMapZoom, type OverlayPlacement, type TrackMapZoom } from "../../contracts/layout";
+import { useVisibleExperimentRun } from "../hooks/useExperimentPanel";
 import { useOverlayData } from "../hooks/useOverlayData";
 import { useOverlayHost } from "../hooks/useOverlayHost";
-import { useOverlayLayoutDraft } from "../hooks/useOverlayLayout";
+import { useDisplayedOverlayDocument, useOverlayLayoutDraft } from "../hooks/useOverlayLayout";
 import { boundsFromRect, centerRect, placementRect, rectJoins, resizeRect, snapRect, type CanvasMonitor, type CanvasRect, type RectJoins, type ResizeEdges, type SnapGuide } from "../lib/overlay-canvas";
 import { bringPlacementToFront, removePlacement, setPlacementMapZoom, setPlacementMapZoomLevel, setPlacementMenuWindow, updatePlacement, updatePlacements } from "../lib/overlay-layout-edit";
 import { OverlayEditToolbar } from "./OverlayEditToolbar";
@@ -11,7 +13,9 @@ import { MenuButton } from "./widgets/MenuWidget";
 import { overlayWidgetCopy } from "./overlay-widget-copy";
 import { StreamOverlay } from "./StreamOverlay";
 import { TrackMapZoomSelect } from "./TrackMapZoomSelect";
-import { ContextMenu, client, m } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { ContextMenu } from "@raceiq/client-ui/DropdownMenu";
+import { client } from "../rpc";
 
 /** Smallest size, in physical pixels, a resize gesture previews; the stored value is clamped on commit. */
 const MIN_PREVIEW_SIZE = 40;
@@ -98,7 +102,10 @@ function PlacementBox({ placement, unit, base, snapTargets, joins, dpr, editing,
   const config = { widget: placement.widget, unit, opacity: placement.opacity };
   const data = useOverlayData(config);
   const title = windowTitle ?? overlayWidgetCopy(placement.widget).title;
-  const sample = editing && data.status !== "live";
+  const experimentActions = useFeatureFlag("experimentOverlayActions");
+  const experiment = useVisibleExperimentRun();
+  const isExperiment = placement.widget === "experiment";
+  const sample = editing && (isExperiment ? !experiment : data.status !== "live");
   const [preview, setPreview] = useState<CanvasRect | null>(null);
   const [guides, setGuides] = useState<SnapGuide[]>([]);
   const gesture = useRef<Gesture | null>(null);
@@ -186,7 +193,8 @@ function PlacementBox({ placement, unit, base, snapTargets, joins, dpr, editing,
     else commit({ ...base, x: base.x + delta[0], y: base.y + delta[1] });
   }
 
-  if (!editing && data.status !== "live" && placement.widget !== "menu") return null;
+  if (!editing && data.status !== "live" && placement.widget !== "menu" && !isExperiment) return null;
+  if (!editing && isExperiment && !experiment) return null;
 
   const style: CSSProperties = { left: rect.x / dpr, top: rect.y / dpr, width: rect.width / dpr, height: rect.height / dpr };
   const gestureProps: HTMLAttributes<HTMLElement> = { onPointerMove: move, onPointerUp: end, onPointerCancel: end };
@@ -206,7 +214,7 @@ function PlacementBox({ placement, unit, base, snapTargets, joins, dpr, editing,
         ? <div aria-hidden="true" className="size-full border border-app-border bg-app-surface/40" />
         : placement.widget === "menu" && !editing
           ? <MenuButton onOpen={onOpenMenu} />
-          : <StreamOverlay config={config} data={data} sample={sample} editing={editing} reference={placement.reference} audibleCountdown={placement.audibleCountdown === true} mapZoom={placement.mapZoom ?? "full"} mapZoomLevel={placement.mapZoomLevel} />}
+          : <StreamOverlay interactive={!editing && experimentActions} config={config} data={data} sample={sample} editing={editing} reference={placement.reference} audibleCountdown={placement.audibleCountdown === true} mapZoom={placement.mapZoom ?? "full"} mapZoomLevel={placement.mapZoomLevel} />}
 
       {editing ? <>
         <span aria-hidden="true" className="pointer-events-none absolute left-1 top-1 rounded bg-app-surface/90 px-1 text-app-caption font-medium text-app-accent">{sample ? `${title} · ${m.streaming_sample_data()}` : title}</span>
@@ -264,11 +272,51 @@ function menuWindowRect(placement: OverlayPlacement, monitor: CanvasMonitor, mon
   return placementRect({ monitor: monitor.id, ...window }, monitors) ?? { ...window, x: monitor.x + window.x, y: monitor.y + window.y };
 }
 
+function initialToolbarPosition(primary: CanvasMonitor | undefined, dpr: number): { x: number; y: number } {
+  return primary
+    ? { x: (primary.x + primary.width / 2) / dpr - TOOLBAR_WIDTH / 2, y: primary.y / dpr + TOOLBAR_MARGIN }
+    : { x: TOOLBAR_MARGIN, y: TOOLBAR_MARGIN };
+}
+
+function toolbarHeightLimit(toolbar: { x: number; y: number }, monitors: readonly CanvasMonitor[], primary: CanvasMonitor | undefined, dpr: number): number {
+  const toolbarCentreX = (toolbar.x + TOOLBAR_WIDTH / 2) * dpr;
+  const toolbarTopY = toolbar.y * dpr;
+  const toolbarMonitor = monitors.find((monitor) => toolbarCentreX >= monitor.x && toolbarCentreX < monitor.x + monitor.width
+    && toolbarTopY >= monitor.y && toolbarTopY < monitor.y + monitor.height) ?? primary;
+  const screenBottom = toolbarMonitor ? Math.min(window.innerHeight, (toolbarMonitor.y + toolbarMonitor.height) / dpr) : window.innerHeight;
+  return Math.max(TOOLBAR_MIN_HEIGHT, screenBottom - toolbar.y - TOOLBAR_MARGIN);
+}
+
+function useDraggableToolbar(monitors: readonly CanvasMonitor[], dpr: number) {
+  const primary = monitors.find((monitor) => monitor.primary) ?? monitors[0];
+  const [toolbarPos, setToolbarPos] = useState<{ x: number; y: number } | null>(null);
+  const toolbarDrag = useRef<{ pointerId: number; startX: number; startY: number; origin: { x: number; y: number } } | null>(null);
+  const toolbar = toolbarPos ?? initialToolbarPosition(primary, dpr);
+  const toolbarMaxHeight = toolbarHeightLimit(toolbar, monitors, primary, dpr);
+  const headerProps: HTMLAttributes<HTMLElement> = {
+    className: "cursor-move select-none touch-none",
+    onPointerDown: (event) => {
+      if (event.button !== 0) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      toolbarDrag.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, origin: toolbar };
+    },
+    onPointerMove: (event) => {
+      const active = toolbarDrag.current;
+      if (!active || active.pointerId !== event.pointerId) return;
+      setToolbarPos({ x: active.origin.x + event.clientX - active.startX, y: active.origin.y + event.clientY - active.startY });
+    },
+    onPointerUp: () => { toolbarDrag.current = null; },
+    onPointerCancel: () => { toolbarDrag.current = null; },
+  };
+  return { primary, toolbar, toolbarMaxHeight, headerProps };
+}
+
 export function OverlayCanvas({ monitors }: { monitors: CanvasMonitor[] }) {
   const host = useOverlayHost({ pollMs: 1000 });
-  const draft = useOverlayLayoutDraft();
   const dpr = useDevicePixelRatio();
   const editing = host.status?.editing === true;
+  const displayed = useDisplayedOverlayDocument(editing);
+  const draft = useOverlayLayoutDraft(displayed.document);
   const { hasDraft, discard, layout, edit } = draft;
   const [selection, setSelection] = useState<ReadonlySet<string>>(() => new Set());
   const [groupPreview, setGroupPreview] = useState<ReadonlyMap<string, CanvasRect> | null>(null);
@@ -310,34 +358,7 @@ export function OverlayCanvas({ monitors }: { monitors: CanvasMonitor[] }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [selection.size]);
 
-  const primary = monitors.find((monitor) => monitor.primary) ?? monitors[0];
-  const [toolbarPos, setToolbarPos] = useState<{ x: number; y: number } | null>(null);
-  const toolbarDrag = useRef<{ pointerId: number; startX: number; startY: number; origin: { x: number; y: number } } | null>(null);
-  const initial = primary
-    ? { x: (primary.x + primary.width / 2) / dpr - TOOLBAR_WIDTH / 2, y: primary.y / dpr + TOOLBAR_MARGIN }
-    : { x: TOOLBAR_MARGIN, y: TOOLBAR_MARGIN };
-  const toolbar = toolbarPos ?? initial;
-  const toolbarCentreX = (toolbar.x + TOOLBAR_WIDTH / 2) * dpr;
-  const toolbarTopY = toolbar.y * dpr;
-  const toolbarMonitor = monitors.find((monitor) => toolbarCentreX >= monitor.x && toolbarCentreX < monitor.x + monitor.width
-    && toolbarTopY >= monitor.y && toolbarTopY < monitor.y + monitor.height) ?? primary;
-  const screenBottom = toolbarMonitor ? Math.min(window.innerHeight, (toolbarMonitor.y + toolbarMonitor.height) / dpr) : window.innerHeight;
-  const toolbarMaxHeight = Math.max(TOOLBAR_MIN_HEIGHT, screenBottom - toolbar.y - TOOLBAR_MARGIN);
-  const headerProps: HTMLAttributes<HTMLElement> = {
-    className: "cursor-move select-none touch-none",
-    onPointerDown: (event) => {
-      if (event.button !== 0) return;
-      event.currentTarget.setPointerCapture(event.pointerId);
-      toolbarDrag.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, origin: toolbar };
-    },
-    onPointerMove: (event) => {
-      const active = toolbarDrag.current;
-      if (!active || active.pointerId !== event.pointerId) return;
-      setToolbarPos({ x: active.origin.x + event.clientX - active.startX, y: active.origin.y + event.clientY - active.startY });
-    },
-    onPointerUp: () => { toolbarDrag.current = null; },
-    onPointerCancel: () => { toolbarDrag.current = null; },
-  };
+  const { primary, toolbar, toolbarMaxHeight, headerProps } = useDraggableToolbar(monitors, dpr);
 
   const placed = layout.placements.flatMap((placement) => {
     if (!placement.enabled) return [];
@@ -437,7 +458,7 @@ export function OverlayCanvas({ monitors }: { monitors: CanvasMonitor[] }) {
         );
       })}
       {menuRect ? <OverlayMenu rect={menuRect} dpr={dpr} unit={layout.unit} onClose={closeMenu} /> : null}
-      {editing ? <OverlayEditToolbar draft={draft} host={host} style={{ left: toolbar.x, top: toolbar.y }} maxHeight={toolbarMaxHeight} headerProps={headerProps} /> : null}
+      {editing ? <OverlayEditToolbar draft={draft} loadState={displayed.query.isPending ? "loading" : displayed.query.isError ? "failed" : "loaded"} host={host} style={{ left: toolbar.x, top: toolbar.y }} maxHeight={toolbarMaxHeight} headerProps={headerProps} /> : null}
     </div>
   );
 }

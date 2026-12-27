@@ -69,6 +69,6 @@ For an active plan with `raceLength.mode === "time"` and a live `raceLapsRemaini
 
 ## Verification outcomes
 
-- E1: pass — `apps/backend/test/live-strategy/race-time-left-pipeline.test.ts`.
+- E1: pass — `apps/backend/test/integration/live-strategy/race-time-left-pipeline.test.ts`.
 - E2: pass — `packages/race-strategy/test/integration/race-plan-execution-live.test.ts` (live clock shorter/longer, stops kept but skipped past the live finish, replacement and adopt carry the live finish).
 - E3: partial — Storybook AC Evo dashboard shows `25:12` for a 1 512 000 ms clock at 1365 px and 390 px with no overflow, plus laps to go and fuel to finish; ACC story without a clock hides the readout. Not run against live game telemetry: the repo has no live replay into the dev server and no game was available.

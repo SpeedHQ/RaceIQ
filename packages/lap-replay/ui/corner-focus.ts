@@ -1,4 +1,4 @@
-import type { CornerAction, SpectateController, SpectateLap, SpectateSegment, TurnIdentity } from "@raceiq/lap-replay-contracts";
+import type { CornerAction, DistanceRange, SpectateController, SpectateLap, SpectateSegment, TurnIdentity } from "@raceiq/lap-replay-contracts";
 import { normalizeTurnToken, resolveCornerKey, resolveTurnReference } from "@raceiq/lap-replay-contracts";
 import { cornerPromptLabel } from "@raceiq/shared/racing/tracks/segment-label";
 
@@ -8,8 +8,6 @@ import { cornerPromptLabel } from "@raceiq/shared/racing/tracks/segment-label";
  * Reuses the same fraction → distance conversion as the track overview so the
  * AI path never introduces a second navigation system or frame indices.
  */
-
-export type DistanceRange = { start: number; end: number };
 
 export type DistanceScale = {
   /** Authoritative lap length in metres. */

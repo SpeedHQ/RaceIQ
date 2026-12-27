@@ -1,9 +1,9 @@
+import type { PeriodKey } from "@raceiq/client-platform/hooks/dashboard";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { DashboardEntityTotal, DashboardRecentSession, DashboardResponse } from "@raceiq/shared/racing/sessions/dashboard";
 import type { ProcessingMetadata, SessionRecap } from "@raceiq/shared/racing/sessions/types";
 import type { TrackOutlineData } from "@/components/SessionRecap";
 
-export type PeriodKey = "today" | "week" | "month" | "year";
 export type DashboardState = "loading" | "error" | "ready";
 
 /** The newest session, whatever period is selected. */

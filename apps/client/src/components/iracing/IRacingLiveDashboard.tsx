@@ -1,17 +1,17 @@
 import { useEffect, useState } from "react";
 
-import { m } from "@/paraglide/messages";
-import { useCarName } from "../../hooks/catalog-queries";
-import { useTrackName } from "../../hooks/track-queries";
-import { formatLapTime } from "../../lib/format";
+import { m } from "@raceiq/client-platform/messages";
+import { useCarName } from "@raceiq/client-platform/hooks/catalog-queries";
+import { useTrackName } from "@raceiq/client-platform/hooks/track-queries";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { formatClock } from "@raceiq/overlays/timing-common";
 import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
-import { useUnits } from "../../hooks/useUnits";
-import { useTelemetryStore } from "../../stores/telemetry";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { selectFreshIRacingLiveView } from "./live-state";
 
-import { LapPacePanel } from "../LapPacePanel";
-import { SectorTimes } from "../SectorTimes";
+import { LapPacePanel } from "@raceiq/overlays/lap-pace-panel";
+import { SectorTimes } from "@raceiq/client-ui/sector-times";
 import { getGame } from "@raceiq/shared/games/registry";
 import { getFuelAmount } from "@raceiq/shared/games/telemetry";
 

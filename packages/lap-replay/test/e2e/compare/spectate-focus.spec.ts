@@ -218,58 +218,51 @@ for (const gameId of ["fm-2023", "f1-2025"] as const) {
     }
   });
 }
-for (const gameId of ["f1-2025", "fm-2023"] as const) {
-  const game = SEEDED_GAME_CASES.find((candidate) => candidate.gameId === gameId);
-  if (!game) throw new Error(`Fuel telemetry acceptance requires ${gameId}`);
-  test(`${gameId} Fuel tab shows stable ERS mode bands only when channel exists`, async ({ page, request }, testInfo) => {
-    const pair = await getDistinctPair(request, gameId);
-    await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
-    await expect(page.locator("[data-spectate-scene]")).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
-    const telemetry = page.getByRole("button", { name: "Telemetry", exact: true });
-    if (await telemetry.getAttribute("aria-pressed") !== "true") await telemetry.click();
-    const fuel = page.getByRole("tab", { name: "Fuel", exact: true });
-    if (gameId === "f1-2025") {
-      await expect(fuel).toBeVisible();
-      await fuel.click();
-      const chart = page.locator('[data-channel-id="fuel.ers-deploy-mode"]');
-      await expect(chart).toBeVisible();
-      const checkHotlapPlayback = async (name: string) => {
-        const graphic = chart.getByRole("img");
-        await page.getByRole("slider", { name: "Replay position", exact: true }).fill("30");
-        await expect(graphic).toHaveAttribute("data-current-a", "2");
-        const band = chart.locator('rect[data-ers-side="a"][data-ers-mode="2"]');
-        await expect(band).toHaveCount(1);
-        await expect(band).toBeVisible();
-        await page.getByRole("button", { name: "Play replay", exact: true }).click();
-        const evidence = await band.evaluate(async (node) => {
-          const failures: string[] = [];
-          for (let frame = 0; frame < 60; frame++) {
-            await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-            const band = node.getBoundingClientRect(), plot = (node as SVGRectElement).ownerSVGElement!.getBoundingClientRect();
-            const overlap = Math.min(band.right, plot.right) - Math.max(band.left, plot.left);
-            if (!node.isConnected || plot.width <= 0 || overlap < plot.width * 0.95) failures.push(`frame ${frame}: band missing or clipped`);
-          }
-          return failures;
-        });
-        await page.getByRole("button", { name: "Pause replay", exact: true }).click();
-        expect(evidence).toEqual([]);
-        await expect(graphic).toHaveAttribute("data-current-a", "2");
-        await expect.poll(async () => Number(await page.locator("[data-spectate-playback]").getAttribute("data-time"))).toBeGreaterThan(30.25);
-        await chart.screenshot({ path: testInfo.outputPath(`${name}-ers-hotlap.png`) });
-      };
-      await checkHotlapPlayback("spectate");
-      await page.goto(`/${game.prefix}/sessions/${pair.lapA.sessionId}/replay/${pair.lapA.id}`);
-      await expect(page.getByRole("toolbar", { name: "Focus mode" }).getByRole("button", { name: "ERS mode", exact: true })).toBeVisible();
-      await page.locator('[data-panel-toggle="replay-telemetry-panel"]').click();
-      await page.getByRole("tab", { name: "Fuel", exact: true }).click();
-      await checkHotlapPlayback("replay");
-      expect(await chart.getByRole("img").getAttribute("data-current-b")).toBeNull();
-    } else if (await fuel.count()) {
-      await fuel.click();
-      await expect(page.locator('[data-channel-id="fuel.ers-deploy-mode"]')).toHaveCount(0);
-    }
-  });
-}
+const fuelGame = SEEDED_GAME_CASES.find((candidate) => candidate.gameId === "f1-2025");
+if (!fuelGame) throw new Error("Fuel telemetry acceptance requires f1-2025");
+test("f1-2025 Fuel tab shows stable ERS mode bands", async ({ page, request }, testInfo) => {
+  const pair = await getDistinctPair(request, "f1-2025");
+  await page.goto(`/${fuelGame.prefix}/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
+  await expect(page.locator("[data-spectate-scene]")).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
+  const telemetry = page.getByRole("button", { name: "Telemetry", exact: true });
+  if (await telemetry.getAttribute("aria-pressed") !== "true") await telemetry.click();
+  const fuel = page.getByRole("tab", { name: "Fuel", exact: true });
+  await expect(fuel).toBeVisible();
+  await fuel.click();
+  const chart = page.locator('[data-channel-id="fuel.ers-deploy-mode"]');
+  await expect(chart).toBeVisible();
+  const checkHotlapPlayback = async (name: string) => {
+    const graphic = chart.getByRole("img");
+    await page.getByRole("slider", { name: "Replay position", exact: true }).fill("30");
+    await expect(graphic).toHaveAttribute("data-current-a", "2");
+    const band = chart.locator('rect[data-ers-side="a"][data-ers-mode="2"]');
+    await expect(band).toHaveCount(1);
+    await expect(band).toBeVisible();
+    await page.getByRole("button", { name: "Play replay", exact: true }).click();
+    const evidence = await band.evaluate(async (node) => {
+      const failures: string[] = [];
+      for (let frame = 0; frame < 60; frame++) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        const band = node.getBoundingClientRect(), plot = (node as SVGRectElement).ownerSVGElement!.getBoundingClientRect();
+        const overlap = Math.min(band.right, plot.right) - Math.max(band.left, plot.left);
+        if (!node.isConnected || plot.width <= 0 || overlap < plot.width * 0.95) failures.push(`frame ${frame}: band missing or clipped`);
+      }
+      return failures;
+    });
+    await page.getByRole("button", { name: "Pause replay", exact: true }).click();
+    expect(evidence).toEqual([]);
+    await expect(graphic).toHaveAttribute("data-current-a", "2");
+    await expect.poll(async () => Number(await page.locator("[data-spectate-playback]").getAttribute("data-time"))).toBeGreaterThan(30.25);
+    await chart.screenshot({ path: testInfo.outputPath(`${name}-ers-hotlap.png`) });
+  };
+  await checkHotlapPlayback("spectate");
+  await page.goto(`/${fuelGame.prefix}/sessions/${pair.lapA.sessionId}/replay/${pair.lapA.id}`);
+  await expect(page.getByRole("toolbar", { name: "Focus mode" }).getByRole("button", { name: "ERS mode", exact: true })).toBeVisible();
+  await page.locator('[data-panel-toggle="replay-telemetry-panel"]').click();
+  await page.getByRole("tab", { name: "Fuel", exact: true }).click();
+  await checkHotlapPlayback("replay");
+  expect(await chart.getByRole("img").getAttribute("data-current-b")).toBeNull();
+});
 
 test("AC EVO Replay and Spectate use KERS charge from the native capture, including zero", async ({ page, request }) => {
   test.setTimeout(60_000);

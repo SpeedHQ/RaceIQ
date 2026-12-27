@@ -2,6 +2,7 @@ import { stat } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { and, eq, inArray, lte } from "drizzle-orm";
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { ClassificationMigrationStatus } from "@raceiq/shared/racing/laps/classification-migration";
 import { client, readDb } from "@raceiq/db";
 import { withDatabaseTransaction } from "@raceiq/db/write-coordination";
 import { classificationMigrationMeta, classificationMigrationRecordings, laps, sessions } from "@raceiq/db/schema";
@@ -284,6 +285,25 @@ async function finish(
   });
 }
 
+const IDLE_POLL_MS = 5_000;
+const MAX_IDLE_POLLS_BETWEEN_SCANS = 12;
+
+export function createInventoryScanBackoff() {
+  let polls = 0;
+  let pollsPerScan = 1;
+  return {
+    poll: () => ++polls >= pollsPerScan,
+    scanned(changed: boolean) {
+      polls = 0;
+      pollsPerScan = changed ? 1 : Math.min(pollsPerScan * 2, MAX_IDLE_POLLS_BETWEEN_SCANS);
+    },
+    reset() {
+      polls = 0;
+      pollsPerScan = 1;
+    },
+  };
+}
+
 export interface ClassificationMigrationWorkerHandle {
   stop(): Promise<void>;
 }
@@ -293,10 +313,36 @@ export function startClassificationMigrationWorker(options: { resetInterrupted?:
   let stopped = false;
   let timer: NodeJS.Timeout | undefined;
   let activeRun: Promise<void>;
+  let sourceSweepPending = false;
+  let published: ClassificationMigrationStatus | undefined;
+  const scanBackoff = createInventoryScanBackoff();
+  const publishStatus = async (): Promise<boolean> => {
+    const status = await getClassificationMigrationStatus();
+    const changed = status.revision !== published?.revision || status.aggregatesPending !== published.aggregatesPending;
+    wsManager.setClassificationMigrationStatusNotification({ type: "classification-migration-status", ...status });
+    published = status;
+    return changed;
+  };
   const schedule = (delayMs: number) => {
     if (stopped) return;
     timer = setTimeout(() => { activeRun = run(); }, delayMs);
     timer.unref?.();
+  };
+  const reconcileStartupInventory = async (): Promise<void> => {
+    await withSessionCaptureMaintenanceLock(() => reconcileClassificationMigrationInventory({ resetInterrupted: options.resetInterrupted }));
+    inventoryReconciled = true;
+    sourceSweepPending = await invalidateStaleCompletedClassificationSources(isSessionActive);
+    await publishStatus();
+  };
+  const checkIdleInventory = async (): Promise<void> => {
+    const scanDue = scanBackoff.poll();
+    if (scanDue) await withSessionCaptureMaintenanceLock(() => reconcileClassificationMigrationInventory());
+    const sweepDue = scanDue || sourceSweepPending;
+    if (sweepDue) sourceSweepPending = await invalidateStaleCompletedClassificationSources(isSessionActive);
+    if (!sweepDue && !published?.aggregatesPending) return;
+    const changed = await publishStatus();
+    if (scanDue) scanBackoff.scanned(changed);
+    else if (changed) scanBackoff.reset();
   };
   const run = async (): Promise<void> => {
     if (isSessionActive()) {
@@ -305,28 +351,19 @@ export function startClassificationMigrationWorker(options: { resetInterrupted?:
     }
     try {
       if (!inventoryReconciled) {
-        await withSessionCaptureMaintenanceLock(() => reconcileClassificationMigrationInventory({ resetInterrupted: options.resetInterrupted }));
-        inventoryReconciled = true;
-        await invalidateStaleCompletedClassificationSources(isSessionActive);
-        const status = await getClassificationMigrationStatus();
-        wsManager.setClassificationMigrationStatusNotification({ type: "classification-migration-status", ...status });
-        schedule(5_000);
-        return;
-      }
-      if (await processNextClassificationRecording()) {
-        const status = await getClassificationMigrationStatus();
-        wsManager.setClassificationMigrationStatusNotification({ type: "classification-migration-status", ...status });
+        await reconcileStartupInventory();
+        schedule(IDLE_POLL_MS);
+      } else if (await processNextClassificationRecording()) {
+        scanBackoff.reset();
+        await publishStatus();
         schedule(0);
       } else {
-        await withSessionCaptureMaintenanceLock(() => reconcileClassificationMigrationInventory());
-        await invalidateStaleCompletedClassificationSources(isSessionActive);
-        const status = await getClassificationMigrationStatus();
-        wsManager.setClassificationMigrationStatusNotification({ type: "classification-migration-status", ...status });
-        schedule(5_000);
+        await checkIdleInventory();
+        schedule(IDLE_POLL_MS);
       }
     } catch (error) {
       console.error("[ClassificationMigration] Worker attempt failed:", error);
-      schedule(5_000);
+      schedule(IDLE_POLL_MS);
     }
   };
   activeRun = run();

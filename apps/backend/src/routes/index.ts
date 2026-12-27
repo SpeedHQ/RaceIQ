@@ -43,12 +43,13 @@ import { overlaysHostRoutes, overlaysLayoutRoutes, overlaysPresetsRoutes } from 
 import { eventRoutes } from "@raceiq/event-pipeline/routes";
 import { racePlanRoutes } from "@raceiq/race-strategy-core/server";
 import { racePlanChatRoutes } from "./race-plan-chat-routes";
+import { raceEngineerAskRoutes } from "./race-engineer-ask-routes";
 const app = new Hono()
   .use("/*", async (c, next) => {
     const denied = await httpAccess.authorize(c.req.raw);
     if (denied) return denied;
-    if (httpAccess.usesSessions) c.header("Cache-Control", "no-store");
     await next();
+    if (httpAccess.usesSessions && !c.res.headers.has("Cache-Control")) c.header("Cache-Control", "no-store");
   })
   .use(
     "/*",
@@ -86,6 +87,7 @@ const app = new Hono()
   .route("/", chatRunRoutes)
   .route("/", dashboardRoutes)
   .route("/", logbookRoutes)
+  .route("/", raceEngineerAskRoutes)
   .route("/", racePlanChatRoutes)
   .route("/", racePlanRoutes)
   .route("/", eventRoutes)

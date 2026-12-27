@@ -1,7 +1,8 @@
-import type { Point, ReplayLineSpread as LineSpreadTrace } from "../contracts/host";
+import type { ReplayLineSpread as LineSpreadTrace } from "../contracts/host";
+import type { Point } from "@raceiq/shared/racing/tracks/track-info";
 import type { SpectateLap } from "@raceiq/lap-replay-contracts";
 import { projectFocusCenterline } from "./spectate-focus-lanes";
-import { hasTelemetryGap } from "./telemetry-gap";
+import { hasTelemetryGap } from "../shared/prepare-samples";
 
 export type RaceLineSpread = { times: number[]; spreadM: number[] };
 

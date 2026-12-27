@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import { ingestNativeRun } from "./native-source";
-import { StrategyRuntime } from "./runtime";
-import { ingestF1Laps } from "./f1-source";
+import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
+import { ingestF1Laps } from "@raceiq/e2e-support/server/f1-laps";
 
 test("tire thresholds persist, reject invalid updates and change live native projections without restart", async ({ browser, playwright }, testInfo) => {
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-threshold-runtime"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-threshold-runtime"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();

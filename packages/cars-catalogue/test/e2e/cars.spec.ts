@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LogbookResponse, LogbookVisit } from "@raceiq/shared/racing/laps/logbook";
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { assertHealthySeededRoute } from "@raceiq/e2e-support/support/route-health";
 import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
 import type { Car } from "../../contracts";
 
@@ -52,6 +53,8 @@ for (const game of SEEDED_GAME_CASES) {
 
     const driven = strip(page).getByRole("button");
     await expect(driven).toHaveCount(carIds.length, { timeout: 20_000 });
+    await expect(page.getByRole("heading", { name: "Your cars", exact: true })).toBeVisible();
+    await assertHealthySeededRoute(page);
     await expect(page.getByTestId(`logbook-film-${carIds[0]}`)).toHaveAttribute("aria-pressed", "true");
     const last = driven.last();
     await last.click();

@@ -1,5 +1,5 @@
 import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts/messages";
-import type { OffPlanReason, PitLaneEntry, StrategyEvent, TyreVerdict } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import type { OffPlanReason, PitLaneEntry, StrategyEvent, TyreVerdict } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
 export interface LiveStrategyMessages extends RaceStrategyMessages {
   race_plan_live_stint: (inputs: { ordinal: string | number; total: string | number }) => string;

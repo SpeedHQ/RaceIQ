@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { OverlayData } from "../lib/streaming-data";
 import { DASH, OverlayLabel, OverlayPanel } from "./overlay-ui";
-import { m } from "../host";
+import { m } from "@raceiq/client-platform/messages";
 
 type Sample = { time: number; values: readonly (number | undefined)[] };
 type Series = { label: string; value: number | undefined; color: string };

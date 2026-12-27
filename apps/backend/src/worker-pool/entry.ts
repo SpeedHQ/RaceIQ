@@ -8,7 +8,7 @@ import { injectDiscoveredAMS2Identity } from "@raceiq/game-ams2-metadata/index";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { injectDiscoveredIRacingIdentity } from "@raceiq/game-iracing-metadata/index";
 import { injectDiscoveredLMUIdentity } from "@raceiq/game-lmu-metadata/index";
-import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { serveWorkerJobs } from "@raceiq/worker-pool/serve";
 import { initServerGameAdapters } from "../games/init";
 import { initMotecTargets } from "../games/motec-init";

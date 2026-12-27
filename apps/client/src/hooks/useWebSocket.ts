@@ -1,31 +1,32 @@
-import { publishPipelineEvent } from "../stores/pipeline-events";
+import { publishPipelineEvent } from "@raceiq/client-platform/stores/pipeline-events";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { useEffect, useRef } from "react";
-import { queryClient } from "../lib/queryClient";
+import { queryClient } from "@raceiq/client-platform/query/queryClient";
 import { client } from "../lib/rpc";
 import { probeMessage } from "../lib/stall-probe";
 import { isLiveSocketAdvertisementMessageV1, type LiveSocketAttachmentMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import { createLiveSocketClient, isSupersededFrame, type LiveSocketClient } from "./live-socket";
 import { handleWebSocketMessage } from "../lib/websocket-messages";
 import { isLiveEngineerRadioStateMessageV1 } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
-import type { VersionInfo } from "@raceiq/settings/contracts";
-import type { ServerStatus } from "../stores/telemetry";
-import { telemetryStore } from "../stores/telemetry";
+import type { VersionInfo } from "@raceiq/shared/platform/runtime/version-info";
+import type { ServerStatus } from "@raceiq/client-platform/stores/telemetry";
+import { telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
-import { devTelemetryStore } from "../stores/dev-telemetry";
-import { devEventsStore } from "../stores/dev-events";
-import { useLiveEngineerStore } from "@raceiq/live-engineer/ui";
-import { queryKeys } from "./query-keys";
-import { buildWebSocketUrl, type DevWebSocketTarget } from "./websocket-url";
-import { invalidateDashboardQueries as invalidateDashboard } from "./dashboard";
+import { devTelemetryStore } from "@raceiq/client-platform/stores/dev-telemetry";
+import { devEventsStore, isEngineerConversationV1, useLiveEngineerStore } from "@raceiq/live-engineer/ui";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
+import { applyExperimentRun, experimentRunKey } from "@raceiq/setups/queries/experiments";
+import { EXPERIMENT_RUN_UPDATED, type ExperimentRunView } from "@raceiq/shared/racing/experiments/run";
+import { buildWebSocketUrl, type DevWebSocketTarget } from "@raceiq/client-platform/transport/websocket-url";
+import { invalidateDashboardQueries as invalidateDashboard } from "@raceiq/client-platform/hooks/dashboard";
 import { noteStrategyHistoryRevision } from "@raceiq/race-strategy/ui";
 import type { StrategyEstimatesClearedMessage, StrategyHistoryUpdatedMessage } from "@raceiq/shared/racing/live/strategy";
-import { refreshClassificationMigration, acceptClassificationMigrationSnapshot } from "@/lib/classification-migration";
+import { refreshClassificationMigration, acceptClassificationMigrationSnapshot } from "@raceiq/sessions-page/ui";
 import type { ClassificationMigrationStatus } from "@raceiq/shared/racing/laps/classification-migration";
 import { isLapReprocessProgressNotification } from "@raceiq/shared/racing/laps/lap-reprocess";
 import { isBackgroundProcessingNotification } from "@raceiq/shared/platform/runtime/background-processing";
-import { RaceStrategySnapshotSchema } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import { RaceStrategySnapshotSchema } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
 declare const __RACEIQ_DEV_WS_TARGET__: DevWebSocketTarget;
 
@@ -179,10 +180,11 @@ function applyStrategyMessage(data: Record<string, unknown>): boolean {
   return true;
 }
 
-/** Returns true when the message was the radio state. */
-function applyRadioStateMessage(data: Record<string, unknown>): boolean {
-  if (!isLiveEngineerRadioStateMessageV1(data)) return false;
-  useLiveEngineerStore.setState({ speaking: data.speaking });
+/** Returns true when the message was the radio state or the question and answer. */
+export function applyLiveEngineerMessage(data: Record<string, unknown>): boolean {
+  if (isLiveEngineerRadioStateMessageV1(data)) useLiveEngineerStore.setState({ speaking: data.speaking });
+  else if (isEngineerConversationV1(data)) useLiveEngineerStore.setState({ conversation: data });
+  else return false;
   return true;
 }
 
@@ -241,7 +243,7 @@ function applyLapMessage(data: Record<string, unknown>): boolean {
   return true;
 }
 
-/** Returns true when the message only marks cached queries as outdated. */
+/** Returns true when the message changed cached queries. */
 function applyInvalidationMessage(data: Record<string, unknown>): boolean {
   if (data.type === "live-engineer-package-update") {
     queryClient.invalidateQueries({ queryKey: ["live-engineer-voice-pack"] });
@@ -254,6 +256,8 @@ function applyInvalidationMessage(data: Record<string, unknown>): boolean {
     const sid = data.sessionId as number;
     queryClient.invalidateQueries({ queryKey: ["experiment-tests", sid] });
     queryClient.invalidateQueries({ queryKey: ["experiment", sid] });
+  } else if (data.type === EXPERIMENT_RUN_UPDATED) {
+    applyExperimentRun(queryClient, data.run as ExperimentRunView);
   } else return false;
   return true;
 }
@@ -357,9 +361,11 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
         captureSnapshots.clear();
         telemetryStore.actions.setConnected(true);
 
+        queryClient.invalidateQueries({ queryKey: ["overlays"] });
         queryClient.invalidateQueries({ queryKey: ["strategy-stints"] });
         queryClient.invalidateQueries({ queryKey: ["strategy-estimates"] });
         queryClient.invalidateQueries({ queryKey: ["strategy-baseline"] });
+        queryClient.invalidateQueries({ queryKey: experimentRunKey });
         startVersionRequest();
         void refreshClassificationMigration();
         queryClient.invalidateQueries({ queryKey: ["track-laps"] });
@@ -377,6 +383,9 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
         const telemetry = telemetryStore.get();
         if (telemetry.devStateConsumers > 0 && !telemetry.devStatePaused) {
           ws.send(JSON.stringify({ type: "subscribe", channel: "dev-state" }));
+        }
+        if (telemetry.lmuContextConsumers > 0) {
+          ws.send(JSON.stringify({ type: "subscribe", channel: "lmu-context" }));
         }
       };
 
@@ -401,7 +410,7 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
             }
             flushPendingFrame();
           }
-          if (applyRadioStateMessage(data) || applyStrategyMessage(data) || applyCaptureMessage(data) || applyLapMessage(data) || applyInvalidationMessage(data)) return;
+          if (applyLiveEngineerMessage(data) || applyStrategyMessage(data) || applyCaptureMessage(data) || applyLapMessage(data) || applyInvalidationMessage(data)) return;
           if (applyTelemetryStatusMessage(data)) return;
           if (data.type === "update-available") {
             telemetryStore.actions.setUpdateAvailable(data.version as string);
@@ -435,7 +444,7 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
         telemetryStore.actions.setBackgroundProcessing(false);
         devTelemetryStore.actions.clear();
         devEventsStore.actions.reset();
-        useLiveEngineerStore.setState({ speaking: false });
+        useLiveEngineerStore.setState({ speaking: false, conversation: null });
         // If update was in progress, transition to reconnecting stage
         // Covers both "installing" and "downloading" (race: server may exit before WS "installing" message arrives)
         const stage = s.updateProgress?.stage;
@@ -482,6 +491,16 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
         ws.send(JSON.stringify({ type: wanted ? "subscribe" : "unsubscribe", channel: "dev-state" }));
       }
     });
+    let previousLmuContextWanted = telemetry.lmuContextConsumers > 0;
+    const unsubscribeLmuContext = telemetryStore.subscribe((state) => {
+      const wanted = state.lmuContextConsumers > 0;
+      if (wanted === previousLmuContextWanted) return;
+      previousLmuContextWanted = wanted;
+      const ws = wsRef.current;
+      if (ws?.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: wanted ? "subscribe" : "unsubscribe", channel: "lmu-context" }));
+      }
+    });
 
     connect();
 
@@ -496,12 +515,13 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
       unsubscribeDev.unsubscribe();
       unsubscribeDevEvents.unsubscribe();
       unsubscribeDevState.unsubscribe();
+      unsubscribeLmuContext.unsubscribe();
       clearInterval(interval);
       clearTimeout(reconnectTimeoutRef.current);
       abortVersionRequest();
       devTelemetryStore.actions.clear();
       devEventsStore.actions.reset();
-      useLiveEngineerStore.setState({ speaking: false });
+      useLiveEngineerStore.setState({ speaking: false, conversation: null });
       if (wsRef.current) {
         wsRef.current.onclose = null;
         wsRef.current.close();

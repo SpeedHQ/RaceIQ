@@ -1,6 +1,7 @@
 import type { MessagePort } from "node:worker_threads";
 import type { RadioOutput } from "@raceiq/backend-core/telemetry/live-pipeline";
 import type { LiveEngineerDeliveryStatusV3, LiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
+import type { RadioExperimentRun } from "@raceiq/live-engineer/server/radio";
 import type { RadioProducerMessage, RadioStatusMessage } from "./protocol";
 
 /** Sends one thread's lines and beeps to the radio worker, and answers for lines a lost worker cannot finish. */
@@ -41,6 +42,11 @@ export class RadioProducer implements RadioOutput {
     }
     this.unfinished.add(line.deliveryId);
     this.send({ type: "line", line });
+  }
+
+  // fallow-ignore-next-line unused-class-member -- called through radioWorker.producer in runtime/live-engineer.ts
+  experimentRun(run: RadioExperimentRun): void {
+    this.send?.({ type: "experiment-run", run });
   }
 
   beep(pan: number, volume: number): void {

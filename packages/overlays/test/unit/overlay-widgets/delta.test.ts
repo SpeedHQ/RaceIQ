@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { DELTA_BAR_RANGE_S, deltaBarFraction, projectDelta } from "../../../ui/lib/overlay-widgets/delta";
 import { formatSignedSeconds } from "../../../ui/lib/overlay-widgets/timing-common";
-import { makeFrame, makeSchema } from "./helpers";
+import { makeFrame, makeSchema } from "../../support/overlay-widgets";
 
 const schema = makeSchema(["timing.current-lap"]);
 const sectors = (overrides: Record<string, number>) => ({ estimatedLap: 90, bestLapTime: 88, deltaToBest: 0, ...overrides }) as never;

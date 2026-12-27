@@ -24,7 +24,7 @@ const config: StorybookConfig = {
       plugins: [gameImagesPlugin()],
       resolve: {
         alias: [
-          paraglideAlias(path.resolve(__dirname, "../src/paraglide")),
+          paraglideAlias(path.resolve(__dirname, "../../../packages/client-platform/src/paraglide")),
           { find: "@", replacement: path.resolve(__dirname, "../src") },
           { find: "@shared", replacement: path.resolve(__dirname, "../../../packages/shared") },
         ],

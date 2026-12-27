@@ -1,16 +1,17 @@
 import type { SessionRecap } from "@raceiq/shared/racing/sessions/types";
-import type { SessionAnalyseMessages } from "../../contracts/messages";
-import { useSessionAnalyseHost } from "../host";
+import { useCarImage } from "../useCarImage";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { m } from "@raceiq/client-platform/messages";
 
 const STUDIO_CAR_IMAGE_CLASS = "object-cover object-[50%_52%] [mask-image:linear-gradient(to_right,transparent,black_35%),linear-gradient(to_bottom,black_75%,transparent)] [mask-composite:intersect]";
 
-function weatherText(m: SessionAnalyseMessages, weather: SessionRecap["weather"]): string[] {
+function weatherText(weather: SessionRecap["weather"]): string[] {
   const { kind, rainPercent } = weather ?? {};
   const conditions = [m.f1live_weather_clear, m.f1live_weather_light_cloud, m.f1live_weather_overcast, m.f1live_weather_light_rain, m.f1live_weather_heavy_rain, m.f1live_weather_storm];
   return [kind == null ? undefined : conditions[kind]?.(), rainPercent ? `${m.f1weather_rain_label()} ${rainPercent}%` : undefined].filter((text) => text != null);
 }
 
-function personalBestText(m: SessionAnalyseMessages, recap: SessionRecap): string | null {
+function personalBestText(recap: SessionRecap): string | null {
   const { personalBest, bestLapSec } = recap;
   if (!personalBest || bestLapSec == null) return null;
   if (personalBest.previousBestSec == null) return m.review_debrief_pb_first();
@@ -24,10 +25,9 @@ function formatMinutes(seconds: number): string {
 }
 
 export function KpiStrip({ recap }: { recap: SessionRecap }) {
-  const { m, formatLapTime, useCarImage } = useSessionAnalyseHost();
   const carImage = useCarImage(recap.gameId, recap.carId);
-  const personalBest = personalBestText(m, recap);
-  const weather = weatherText(m, recap.weather);
+  const personalBest = personalBestText(recap);
+  const weather = weatherText(recap.weather);
   const { theoretical, consistency } = recap;
   const facts = [
     { label: m.recap_theoretical_best(), value: theoretical ? formatLapTime(theoretical.sumSec) : "—", sub: theoretical ? `${theoretical.deltaToBestSec.toFixed(3)} s ${m.recap_left_on_table()}` : null },

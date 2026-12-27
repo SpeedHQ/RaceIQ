@@ -7,7 +7,7 @@ Do not use it for short requests that only need a disabled button, tasks that re
 ## Implementation map
 
 - [`CaptureMigration`](../../apps/client/src/components/CaptureMigration.tsx): centered confirmation, bottom-right progress/result, and inline maintenance view.
-- [`CaptureMigrationState` and store actions](../../apps/client/src/stores/telemetry.ts): operation status and counters shared across views.
+- [`CaptureMigrationState` and store actions](../../packages/client-platform/src/stores/telemetry.ts): operation status and counters shared across views.
 - [`useWebSocket`](../../apps/client/src/hooks/useWebSocket.ts): status restoration on connection and migration events.
 - [`AppShell`](../../apps/client/src/routes/__root.tsx): root-level mounting and recording-layout migration precedence.
 - [`ProcessingMaintenance`](../../apps/client/src/components/ProcessingMaintenance.tsx): the inline `<CaptureMigration compact />` consumer.

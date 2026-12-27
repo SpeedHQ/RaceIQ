@@ -1,4 +1,5 @@
 import { createClient as createSqliteClient, type Client } from "@libsql/client/sqlite3";
+import { channel } from "node:diagnostics_channel";
 import { drizzle, type LibSQLDatabase } from "drizzle-orm/libsql";
 import * as schema from "./schema";
 import { existsSync, mkdirSync, renameSync } from "node:fs";
@@ -59,8 +60,15 @@ if (!disabled && !IN_MEMORY && process.env.RACEIQ_TEST_MODE !== "1") {
 // Only the backend/main entry point can install the local permit owner.
 if (!disabled && isMainThread) installDatabaseWriteAuthority();
 
+const turnedOff = channel("raceiq:database-turned-off");
+
 function unavailable<T extends object>(): T {
-  return new Proxy({} as T, { get() { throw new Error("Database access during recording conversion"); } });
+  return new Proxy({} as T, {
+    get() {
+      turnedOff.publish(undefined);
+      throw new Error("The database is turned off in this process");
+    },
+  });
 }
 
 // Application reads use a separate connection so they never enter another

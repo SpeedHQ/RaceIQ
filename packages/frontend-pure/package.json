@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./f1-teams": "./src/f1-teams.ts",
+    "./replay-scenery": "./src/replay-scenery.ts",
     "./speed": "./src/speed.ts",
     "./temperature": "./src/temperature.ts",
     "./parse-lap-time": "./src/parse-lap-time.ts",

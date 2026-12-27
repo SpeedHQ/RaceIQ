@@ -2,14 +2,14 @@ import { useEffect, useState } from "react";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { OpponentLapSummary, OpponentSessionSummary } from "@raceiq/lap-replay-contracts";
 import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
-import { SearchSelect } from "@/components/ui/SearchSelect";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { ComparisonLapSelect } from "./ComparisonLapSelect";
-import { m } from "@/paraglide/messages";
-import { getLocale } from "@/paraglide/runtime";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
-import { formatLapTime } from "@/lib/format";
-import { Button } from "@/components/ui/button";
-import { useResolveNames } from "@/hooks/catalog-queries";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { Button } from "@raceiq/client-ui/button";
+import { useResolveNames } from "@raceiq/client-platform/hooks/catalog-queries";
 
 type TrackGroup = { trackId: string; trackName: string; laps: LapMeta[] };
 

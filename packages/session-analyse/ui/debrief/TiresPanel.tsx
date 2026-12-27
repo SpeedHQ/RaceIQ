@@ -1,8 +1,10 @@
 import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
-import type { CornerKey } from "../../contracts/ui";
-import { useSessionAnalyseHost } from "../host";
+import type { CornerKey } from "../review/SectorRangeBreakdown";
 import type { FocusLapDetail } from "../useFocusLapDetail";
 import { PANEL_CLASS, PanelHeader } from "./shared";
+import { CornerBars } from "../review/SectorRangeBreakdown";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
 
 interface TiresPanelProps {
   detail: FocusLapDetail;
@@ -13,7 +15,6 @@ interface TiresPanelProps {
 }
 
 export function TiresPanel({ detail: { sectorCount, ranges, metrics, metric, metricKey, setMetricKey }, loading, temperature, cursorSector, cursor }: TiresPanelProps) {
-  const { m, Button, CornerBars } = useSessionAnalyseHost();
   return (
     <section aria-label={m.label_tires()} data-testid="debrief-tires" className={PANEL_CLASS}>
       <PanelHeader title={m.label_tires()}>

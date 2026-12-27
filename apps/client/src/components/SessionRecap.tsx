@@ -2,16 +2,17 @@ import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { ProcessingMetadata, SessionRecap as SessionRecapDto } from "@raceiq/shared/racing/sessions/types";
-import { indexProcessingById, useSessionRecapWithEvidence, useSessions } from "../hooks/session-queries";
-import { ProcessingStatus } from "./ProcessingStatus";
-import { m } from "@/paraglide/messages";
-import { useTrackOutline, useTrackSectorBoundaries } from "../hooks/track-queries";
+import { indexProcessingById, useSessionRecapWithEvidence, useSessions } from "@raceiq/client-platform/hooks/session-queries";
+import { ProcessingStatus } from "@raceiq/client-ui/ProcessingStatus";
+import { m } from "@raceiq/client-platform/messages";
+import { useTrackOutline, useTrackSectorBoundaries } from "@raceiq/client-platform/hooks/track-queries";
 import { NEUTRAL_SECTOR_COLOR, resolveSectorStarts, SECTOR_COLORS, sectorLabel, type TrackSectorBounds } from "./sector-status";
-import { drawTrack, type PitLine } from "../lib/canvas/draw-track";
-import { formatLapTime } from "../lib/format";
-import { getGameRoute, useGameId } from "../stores/game";
-import { Button } from "./ui/button";
-import { getLocale } from "@/paraglide/runtime";
+import { drawTrack } from "@raceiq/client-platform/canvas/draw-track";
+import type { PitLine } from "@raceiq/shared/racing/tracks/track-info";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { getGameRoute, useGameId } from "@raceiq/client-platform/stores/game";
+import { Button } from "@raceiq/client-ui/button";
+import { getLocale } from "@raceiq/client-platform/runtime";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import { buildRecapText } from "../lib/session-recap-text";
 
@@ -53,7 +54,7 @@ function SectorTrackMap({
   const canDraw = !!points && points.length >= 3 && !!sectorStarts;
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canDraw || !canvas || !points || !sectorStarts) return;
+    if (!canDraw || !canvas) return;
     let cancelled = false;
     const tryDraw = () => {
       if (cancelled) return;
@@ -114,30 +115,6 @@ function formatDuration(sec: number): string {
   const h = Math.floor(totalMin / 60);
   const min = totalMin % 60;
   return `${h}h ${min}m`;
-}
-function compactTrackPoints(outlineData: TrackOutlineData | undefined, padding: number): { points: { x: number; z: number }[]; viewBox: string } | null {
-  const points = (Array.isArray(outlineData) ? outlineData : outlineData?.points ?? []).filter(
-    (point) => Number.isFinite(point.x) && Number.isFinite(point.z),
-  );
-  if (points.length < 3) return null;
-  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  for (const point of points) {
-    minX = Math.min(minX, point.x); maxX = Math.max(maxX, point.x);
-    minZ = Math.min(minZ, point.z); maxZ = Math.max(maxZ, point.z);
-  }
-  if (maxX <= minX || maxZ <= minZ) return null;
-  const pad = Math.max(maxX - minX, maxZ - minZ) * padding;
-  return { points, viewBox: `${minX - pad} ${minZ - pad} ${maxX - minX + pad * 2} ${maxZ - minZ + pad * 2}` };
-}
-
-export function CompactTrackOutline({ outlineData, className = "h-12 w-16 shrink-0 text-app-text", padding = 0 }: { outlineData?: TrackOutlineData; className?: string; padding?: number }) {
-  const track = compactTrackPoints(outlineData, padding);
-  if (!track) return null;
-  return (
-    <svg aria-hidden="true" viewBox={track.viewBox} preserveAspectRatio="xMidYMid meet" className={`overflow-visible ${className}`}>
-      <polyline points={track.points.map((point) => `${point.x},${point.z}`).join(" ")} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-    </svg>
-  );
 }
 
 function Sparkline({ laps }: { laps: SessionRecapDto["sparkline"] }) {
@@ -281,7 +258,7 @@ export function SessionRecap({ sessionId, gameId: gameIdProp, linkToAnalyse = fa
     });
   };
   const analyse = () => {
-    if (recap.bestLapId == null || processingLoading || processing?.state !== "ready") return;
+    if (recap.bestLapId == null || !processingReady) return;
     void navigate({
       to: `${getGameRoute(recap.gameId)}/sessions/${recap.sessionId}/replay/${recap.bestLapId}` as never,
     });

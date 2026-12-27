@@ -76,11 +76,11 @@ jobs:
           key: raceiq-fixtures-iracing-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
           restore-keys: raceiq-fixtures-iracing-${{ runner.os }}-
       - name: Pull database upgrade fixtures
-        run: bun packages/test-support/src/data/pull-fixtures-for.ts apps/backend/test/db/database-path.test.ts
+        run: bun packages/test-support/src/data/pull-fixtures-for.ts apps/backend/test/integration/db/database-path.test.ts
       - name: Verify database upgrade startup
         env:
           RACEIQ_DB_UPGRADE_TESTS: "1"
-        run: bun test ./apps/backend/test/db/database-path.test.ts --timeout 120000
+        run: bun test ./apps/backend/test/integration/db/database-path.test.ts --timeout 120000
 
       - name: Generate release note artifact
         run: bun packages/tooling-release/src/release/generate-release-note.ts "${{ needs.compute-version.outputs.version }}"

@@ -1,25 +1,25 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { useState } from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
-import { SortableTableHead } from "@/components/ui/sortable-table-head";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { AppInput } from "../components/ui/AppInput";
-import { Avatar, AvatarBadge, AvatarFallback, AvatarGroup, AvatarGroupCount, AvatarImage } from "../components/ui/avatar";
-import { Badge } from "../components/ui/badge";
-import { Button } from "../components/ui/button";
-import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "../components/ui/card";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../components/ui/collapsible";
-import { DropdownMenu } from "../components/ui/DropdownMenu";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "../components/ui/dialog";
-import { InfoTooltip, Tooltip as InfoHoverTooltip } from "../components/ui/InfoTooltip";
-import { Input } from "../components/ui/input";
-import { Label } from "../components/ui/label";
-import { NoteModal } from "../components/ui/NoteModal";
-import { PanelSectionHeader } from "../components/ui/panel-section-header";
-import { SearchMultiSelect } from "../components/ui/SearchMultiSelect";
-import { SearchSelect } from "../components/ui/SearchSelect";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../components/ui/tooltip";
+import { SortableTableHead } from "@raceiq/client-ui/sortable-table-head";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
+import { AppInput } from "@raceiq/client-ui/AppInput";
+import { Avatar, AvatarBadge, AvatarFallback, AvatarGroup, AvatarGroupCount, AvatarImage } from "@raceiq/client-ui/avatar";
+import { Badge } from "@raceiq/client-ui/badge";
+import { Button } from "@raceiq/client-ui/button";
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@raceiq/client-ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@raceiq/client-ui/collapsible";
+import { DropdownMenu } from "@raceiq/client-ui/DropdownMenu";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@raceiq/client-ui/dialog";
+import { InfoTooltip, Tooltip as InfoHoverTooltip } from "@raceiq/client-ui/InfoTooltip";
+import { Input } from "@raceiq/client-ui/input";
+import { Label } from "@raceiq/client-ui/label";
+import { NoteModal } from "@raceiq/client-ui/NoteModal";
+import { PanelSectionHeader } from "@raceiq/client-ui/panel-section-header";
+import { SearchMultiSelect } from "@raceiq/client-ui/SearchMultiSelect";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@raceiq/client-ui/tooltip";
 
 const meta = {
   title: "UI/Reusable primitives",

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseCsvLine } from "@raceiq/shared/core/csv";
 import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
+import offsets from "../segment-offsets.json";
 
 export interface IRacingCatalogTrack {
   ordinal: number;
@@ -28,6 +29,7 @@ export interface IRacingCatalogTrack {
   timeZone: string;
 }
 
+const segmentOffsets = new Map<string, number>(Object.entries(offsets));
 const tracks = readFileSync(resolve(gameCatalogDir("iracing"), "tracks.csv"), "utf-8")
   .split(/\r?\n/)
   .slice(1)
@@ -93,6 +95,11 @@ export function getIRacingTrackName(ordinal: number): string {
 
 export function getIRacingSharedTrackName(ordinal: number): string | undefined {
   return getIRacingTrack(ordinal)?.commonTrackName || undefined;
+}
+
+/** Where the lap start of the shared segment geometry falls on this layout's lap. */
+export function getIRacingSegmentOffset(ordinal: number): number {
+  return segmentOffsets.get(String(ordinal)) ?? 0;
 }
 
 export function getIRacingTrackOrdinalByName(name: string): number | undefined {

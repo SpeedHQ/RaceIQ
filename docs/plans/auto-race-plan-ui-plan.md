@@ -45,7 +45,7 @@ The UI reads `snapshot.autoPlan` as-is. It never derives eligibility, lock or re
 
 Playwright `race-strategy` project, run against the compiled server. Add a synthetic AC Evo race capture
 builder (graphics, physics and static pages from `@raceiq/capture-formats` structs, following
-`packages/game-ac-evo/test/ac-evo-session-lifecycle.test.ts`). Set session type, `isTimedRace`,
+`packages/game-ac-evo/test/integration/ac-evo-session-lifecycle.test.ts`). Set session type, `isTimedRace`,
 total laps or time left, `FuelCapacity`, and per-lap fuel and wear. Replay it through the real
 pipeline (the existing dev replay or segmented-capture ingest). Data comes from fresh fixtures only.
 

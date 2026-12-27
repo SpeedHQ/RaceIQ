@@ -65,13 +65,8 @@ test("settings sections expose accessible controls and state changes", async ({ 
 
     await page.getByRole("button", { name: "Wheel" }).click();
     await expect(page.getByRole("heading", { name: "Steering Wheel" })).toBeVisible();
-    const wheelOptions = page.locator("button").filter({ has: page.locator("img") });
-    if (await wheelOptions.count()) {
-      await wheelOptions.first().click();
-      await expect.poll(() => page.evaluate(() => localStorage.getItem("forza-wheel-style"))).not.toBeNull();
-    } else {
-      await expect(page.getByText("No wheel images found in apps/client/public/wheels/")).toBeVisible();
-    }
+    await page.locator("button").filter({ has: page.locator('img[src^="/wheels/"]') }).first().click();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("forza-wheel-style"))).not.toBeNull();
     const steerLock = page.getByLabel("Steering Wheel Rotation (degrees)");
     await steerLock.fill("540");
     await expect.poll(() => page.evaluate(() => localStorage.getItem("forza-steer-lock"))).toBe("540");

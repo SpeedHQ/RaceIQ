@@ -1,5 +1,0 @@
-packages/sessions-page/test/unit/opponents.test.ts
-packages/sessions-page/test/unit/session-events.test.ts
-packages/sessions-page/test/unit/sessions-export.test.ts
-packages/sessions-page/test/unit/sessions-ownership.test.ts
-packages/sessions-page/test/unit/sessions-toolbar.test.tsx

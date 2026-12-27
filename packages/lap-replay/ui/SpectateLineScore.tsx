@@ -1,6 +1,6 @@
 import { severityRangeColor } from "@raceiq/scene-3d/colors";
 import type { ReplayLineSpread as LineSpreadTrace } from "../contracts/host"
-import { useMessages } from "./host"
+import { m } from "@raceiq/client-platform/messages";
 import { useSyncExternalStore } from "react";
 import type { SpectateController, ReplaySession } from "@raceiq/lap-replay-contracts";
 import { meanLineSpread, windowLineSpread, type RaceLineSpread } from "./spectate-line-spread";
@@ -10,7 +10,7 @@ type LineScoreProps = { pair: ReplaySession; controller: SpectateController } & 
   | { trace?: never; raceLine: RaceLineSpread }
 );
 
-export function SpectateLineScore({ trace, raceLine, pair, controller }: LineScoreProps) { const m = useMessages(); const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+export function SpectateLineScore({ trace, raceLine, pair, controller }: LineScoreProps) { const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
 const startTime = Math.max(0, snapshot.time - 1);
 const start = raceLine ? null : controller.sample(startTime).a?.distance;
 const end = snapshot.a?.distance;

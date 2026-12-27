@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { useTracksCatalogueHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
 import type { TimeAttackRouteResponse } from "../../../contracts/time-attack";
 import { InlineTrackMap } from "../InlineTrackMap";
 
@@ -27,7 +28,6 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 /** A route's road map with its generated facts: length, corners, per-leg figures and the corner/straight segments. */
 export function TimeAttackRouteInfo({ route, mapUrl, mapAlt }: { route: TimeAttackRouteResponse["route"]; mapUrl: string; mapAlt: string }) {
-  const { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, m } = useTracksCatalogueHost();
   /** Inclusive `path` index range of the hovered segment or leg, drawn over the route line. */
   const [hovered, setHovered] = useState<{ startIndex: number; endIndex: number } | null>(null);
   const { path, gates, segments, legs } = route;

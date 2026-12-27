@@ -1,10 +1,9 @@
 import { expect, test } from "bun:test";
-import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
-import { BaselineResponseSchema, PitEstimatePageSchema, StintsResponseSchema } from "@raceiq/race-strategy-core/contracts/strategy-schemas";
+import { BaselineResponseSchema, PitEstimatePageSchema, StintsResponseSchema } from "@raceiq/shared/racing/strategy/strategy-schemas";
 import { ingestNativeRun, type NativeLap, type NativeRun } from "../e2e/native-source";
-import type { StrategyRuntime } from "../e2e/runtime";
-import { apiRequest, withStrategyServer } from "../support/server";
+import type { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
+import { apiRequest, eventually, withStrategyServer } from "../support/server";
 
 const headers = { "X-Game-Id": "fm-2023" };
 const laps: NativeLap[] = Array.from({ length: 3 }, () => ({ fuelUsed: 0.03, wear: [0.006, 0.009, 0.012, 0.015] }));
@@ -32,7 +31,7 @@ async function estimates(apiURL: string, id: number) {
   expect(response.ok, response.text).toBe(true);
   return PitEstimatePageSchema.parse(JSON.parse(response.text)).estimates;
 }
-async function pulse(runtime: StrategyRuntime, carId: number, timestampMs: number, source: Pick<NativeRun, "firstLap" | "initialFuel" | "initialWear"> = {}) {
+async function pulse(runtime: IsolatedServer, carId: number, timestampMs: number, source: Pick<NativeRun, "firstLap" | "initialFuel" | "initialWear"> = {}) {
   await ingestNativeRun({ carId, timestampMs, laps: [], ...source }, runtime.udpPort);
 }
 async function sessionFromStatus(apiURL: string) {
@@ -41,20 +40,6 @@ async function sessionFromStatus(apiURL: string) {
   const session = statusSchema.parse(JSON.parse(response.text)).currentSession;
   expect(session).not.toBeNull();
   return session!;
-}
-
-async function eventually<T>(read: () => T | Promise<T>, check: (value: T) => void): Promise<void> {
-  const deadline = Date.now() + 15_000;
-  for (;;) {
-    const value = await read();
-    try {
-      check(value);
-      return;
-    } catch (error) {
-      if (Date.now() >= deadline) throw error;
-    }
-    await delay(100);
-  }
 }
 
 // E3/E4/E7: real native ingestion, strategy APIs and post-commit namespace notifications.

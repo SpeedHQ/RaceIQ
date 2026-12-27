@@ -6,22 +6,22 @@ use tauri::AppHandle;
 const FALLBACK: &str = "en";
 
 const LOCALES: &[(&str, &str)] = &[
-    ("de", include_str!("../../../client/messages/de.json")),
-    ("en", include_str!("../../../client/messages/en.json")),
-    ("es", include_str!("../../../client/messages/es.json")),
-    ("fi", include_str!("../../../client/messages/fi.json")),
-    ("fr", include_str!("../../../client/messages/fr.json")),
-    ("hi", include_str!("../../../client/messages/hi.json")),
-    ("it", include_str!("../../../client/messages/it.json")),
-    ("ja", include_str!("../../../client/messages/ja.json")),
-    ("ko", include_str!("../../../client/messages/ko.json")),
-    ("nl", include_str!("../../../client/messages/nl.json")),
-    ("pl", include_str!("../../../client/messages/pl.json")),
-    ("pt-BR", include_str!("../../../client/messages/pt-BR.json")),
-    ("pt-PT", include_str!("../../../client/messages/pt-PT.json")),
-    ("ru", include_str!("../../../client/messages/ru.json")),
-    ("uk", include_str!("../../../client/messages/uk.json")),
-    ("zh-CN", include_str!("../../../client/messages/zh-CN.json")),
+    ("de", include_str!("../../../../packages/client-platform/messages/de.json")),
+    ("en", include_str!("../../../../packages/client-platform/messages/en.json")),
+    ("es", include_str!("../../../../packages/client-platform/messages/es.json")),
+    ("fi", include_str!("../../../../packages/client-platform/messages/fi.json")),
+    ("fr", include_str!("../../../../packages/client-platform/messages/fr.json")),
+    ("hi", include_str!("../../../../packages/client-platform/messages/hi.json")),
+    ("it", include_str!("../../../../packages/client-platform/messages/it.json")),
+    ("ja", include_str!("../../../../packages/client-platform/messages/ja.json")),
+    ("ko", include_str!("../../../../packages/client-platform/messages/ko.json")),
+    ("nl", include_str!("../../../../packages/client-platform/messages/nl.json")),
+    ("pl", include_str!("../../../../packages/client-platform/messages/pl.json")),
+    ("pt-BR", include_str!("../../../../packages/client-platform/messages/pt-BR.json")),
+    ("pt-PT", include_str!("../../../../packages/client-platform/messages/pt-PT.json")),
+    ("ru", include_str!("../../../../packages/client-platform/messages/ru.json")),
+    ("uk", include_str!("../../../../packages/client-platform/messages/uk.json")),
+    ("zh-CN", include_str!("../../../../packages/client-platform/messages/zh-CN.json")),
 ];
 
 pub fn language(app: &AppHandle) -> String {

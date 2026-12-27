@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { StrategyRuntime } from "./runtime";
+import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 
 
 
 test("R7 save locks draft edits and navigation until real API request settles", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(180_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-planner-review"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-planner-review"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
@@ -69,7 +69,7 @@ test("R7 save locks draft edits and navigation until real API request settles", 
 });
 
 test("Add pit stop splits eligible stints and disables after every stint reaches one lap", async ({ browser, playwright }, testInfo) => {
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-planner-stop-splitting"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-planner-stop-splitting"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();

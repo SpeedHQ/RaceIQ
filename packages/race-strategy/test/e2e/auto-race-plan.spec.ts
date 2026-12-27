@@ -1,9 +1,9 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { z } from "zod";
-import { RacePlanSchema, RacePlansResponseSchema } from "@raceiq/race-strategy-core/contracts/race-plan";
-import { RaceStrategySnapshotSchema } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import { RacePlanSchema, RacePlansResponseSchema } from "@raceiq/shared/racing/strategy/race-plan";
+import { RaceStrategySnapshotSchema } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { ingestAcEvoRace, type AcEvoRaceOptions } from "./ac-evo-source";
-import { StrategyRuntime } from "./runtime";
+import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 
 const headers = { "X-Game-Id": "ac-evo" };
 const sessionsSchema = z.array(z.object({ id: z.number().int(), carId: z.string(), trackId: z.string() }));
@@ -32,18 +32,18 @@ async function planLibrary(api: APIRequestContext) {
   return RacePlansResponseSchema.parse(await response.json()).plans;
 }
 
-async function openLiveCard(page: Page, runtime: StrategyRuntime) {
+async function openLiveCard(page: Page, runtime: IsolatedServer) {
   await page.goto(`${runtime.baseURL}/live/pit`, { waitUntil: "domcontentloaded" });
 }
 
 async function start(browser: Parameters<Parameters<typeof test>[2]>[0]["browser"], playwright: Parameters<Parameters<typeof test>[2]>[0]["playwright"], dataDir: string) {
-  const runtime = await StrategyRuntime.start(dataDir);
+  const runtime = await IsolatedServer.start(dataDir);
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL, extraHTTPHeaders: headers });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   return { runtime, api, context, page: await context.newPage() };
 }
 
-async function race(runtime: StrategyRuntime, options: AcEvoRaceOptions) {
+async function race(runtime: IsolatedServer, options: AcEvoRaceOptions) {
   await ingestAcEvoRace(runtime.udpPort, { totalLaps: 10, ...options });
 }
 

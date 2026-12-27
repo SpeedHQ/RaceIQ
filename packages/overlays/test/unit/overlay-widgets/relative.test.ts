@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { LiveTelemetryFrameMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import type { LiveGapTrendData, LiveRiskyCar } from "@raceiq/shared/telemetry/live/gap-trend";
 import { projectRelative, trendOutcome } from "../../../ui/lib/overlay-widgets/relative";
-import { makeFrame, makeSchema } from "./helpers";
+import { makeFrame, makeSchema } from "../../support/overlay-widgets";
 
 describe("relative projection", () => {
   it("is unsupported when no native gap channel is defined", () => {

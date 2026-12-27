@@ -3,7 +3,8 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { ClippingGroup, WebGPURenderer } from "three/webgpu";
 import { createRibbonPool, updateRibbonPool, disposeRibbonPool, type RibbonPool, type RibbonRun } from "@raceiq/scene-3d/wireframe/LineResources";
 import type { ReplaySession, SpectateController, SpectatePose, SpectateReading, SpectateSample, SpectateSnapshot } from "@raceiq/lap-replay-contracts";
-import type { TrackMapBoundaries, Point } from "../contracts/host"
+import type { TrackMapBoundaries } from "../contracts/host"
+import type { Point } from "@raceiq/shared/racing/tracks/track-info";
 import type { ReplayModelResources } from "../contracts/host";
 import { createCarBody, type CarBodyInstance } from "@raceiq/scene-3d/wireframe/CarBody";
 import type { CarModelEnrichment } from "@raceiq/scene-3d/model-types";
@@ -28,14 +29,18 @@ import { chassisAttitude, replaySpringTravel, resolveLapSuspension, SCENE_ATTITU
 import { buildSpectateFocus, inputChannelFraction, inputFocusColor, type SpectateFocus } from "./spectate-focus";
 import { createInputWall, disposeInputWall, updateInputWall, type InputWall } from "./input-wall";
 import { focusLaneWidth, focusZoomBlend, offsetFocusLane, projectFocusCenterline, sampleFocusLane, smallestAvailableModelLength, zoomIndicatorPosition, type FocusCenterPoint, type TimedFocusPoint } from "./spectate-focus-lanes";
+import { isLapComplete, lapFrame, lapFramePose } from "./spectate-frames";
 import { sampleMotion, spectateSamplePosition } from "./spectate-replay";
 import { liftTrackLine, recordedTrackElevation, replayElevationAtTime, replayElevations, type TrackPoint3 } from "./spectate-elevation";
 const color = (name: string) => resolveCssColor(`var(${name})`);
-import { hasTelemetryGap } from "./telemetry-gap";
+import { hasTelemetryGap } from "../shared/prepare-samples";
 import { buildRaceLineSpread, type RaceLineSpread } from "./spectate-line-spread";
 import { venueSky } from "@raceiq/scene-3d/rendering/venue-sky";
-import { loadReplaySceneryVenue, replaySceneryFailure, replayScenerySource, sceneApis, type ReplaySceneryFailure, type ReplaySceneryPreload } from "./replay-scenery-source";
+import { loadInstalledVenue, sceneApis, venueSource } from "@raceiq/scene-3d/rendering/venue-source";
+import { replaySceneryFailure, type ReplaySceneryFailure, type ReplaySceneryPreload } from "./replay-scenery-source";
 import type { PersonalLineMarker, PersonalLineScene, SpectateSceneFetch } from "./spectate-scene-worker-protocol";
+import type { FieldUpdate } from "./replay-field";
+import { ReplayFieldCars } from "./replay-field-cars";
 
 const PERSONAL_PHASE_INDEX = { brake: 0, corner: 1, throttle: 2, full: 3 } as const;
 const PERSONAL_PHASE_COLORS = [0xef4444, 0xf59e0b, 0x22c55e, 0x38bdf8].map((hex) => new THREE.Color(hex));
@@ -459,12 +464,10 @@ export class SpectateSceneRuntime {
     markers.sort((a, b) => a.index - b.index);
   }
   private placeExcursionFrames(excursion: PersonalLineScene["excursions"][number], data: PersonalLineData): boolean {
-    const { frameScenePoses } = this.pair.a;
-    const envelopes = this.pair.a.replay.envelopes;
     const scale = excursion.maxWheelsOut === 4 ? EXCURSION_FULL_SCALE : EXCURSION_PARTIAL_SCALE;
     let drawn = false;
     for (let frame = excursion.startFrame; frame <= excursion.endFrame; frame++) {
-      const pose = envelopes[frame] ? frameScenePoses?.get(envelopes[frame]!) : null;
+      const pose = lapFramePose(this.pair.a, frame);
       if (!pose) continue;
       data.specials.push({ offset: data.specialPositions.length, scale, color: EXCURSION_COLOR });
       data.specialPositions.push(pose.x - this.origin.x, pose.y - this.origin.y + PERSONAL_LINE_LIFT, pose.z - this.origin.z);
@@ -673,8 +676,27 @@ export class SpectateSceneRuntime {
   private nativeEdgeHeights = false;
   private schematicLinesActive = false;
   private focus: SpectateFocus | null = null;
+  private field: ReplayFieldCars | null = null;
+  setField(update: FieldUpdate | null) {
+    if (this.disposed) return;
+    if (this.field && this.field.lapCount !== update?.lapCount) {
+      this.scene.remove(this.field.mesh);
+      this.field.dispose();
+      this.field = null;
+      this.canvas.dataset.fieldCarCount = "";
+    }
+    if (update?.lapCount) {
+      if (!this.field) {
+        this.field = new ReplayFieldCars(update.lapCount, this.pair.a, color("--app-text-muted"));
+        this.scene.add(this.field.mesh);
+      }
+      this.field.setWindows(update.windows);
+    }
+    this.wake();
+  }
   updateTelemetry(pair: ReplaySession) {
     this.pair = pair;
+    this.field?.setLap(pair.a);
     if (this.focus) this.focus = buildSpectateFocus(pair, this.focus.mode);
     if (this.outlineSource !== undefined) this.rebuildTrackGeometry();
     else this.wake();
@@ -947,6 +969,7 @@ export class SpectateSceneRuntime {
     this.repaintMarkers();
     for (const slot of this.personalBanners) if (slot.marker) this.paintPersonalBanner(slot);
     for (const slot of this.slots) slot.body?.refreshTheme();
+    this.field?.mesh.material.color.set(color("--app-text-muted"));
     this.evoScene?.stream?.refreshTheme();
     this.tireInfoGeneration++;
     this.rebuildTrackGeometry();
@@ -957,7 +980,7 @@ export class SpectateSceneRuntime {
     return renderer;
   }
   startEvoScene(trackId: string, style: VenueStyle, request: SpectateSceneFetch, onState: ActiveEvoScene["onState"], preload?: ReplaySceneryPreload) {
-    const source = replayScenerySource(this.pair.gameId, trackId);
+    const source = venueSource(this.pair.gameId, trackId);
     if (this.disposed || !source) return;
     this.stopEvoScene();
     const active: ActiveEvoScene = {
@@ -973,7 +996,7 @@ export class SpectateSceneRuntime {
       return;
     }
     const { signal } = active.abort;
-    const loading = preload ?? loadReplaySceneryVenue(source, signal, request);
+    const loading = preload ?? loadInstalledVenue(source, signal, request);
     void Promise.resolve(loading).then(({ venue, resourceBase }) => {
       signal.throwIfAborted();
       active.stream = streamVenue(this.evoSceneRoot, venue, {
@@ -1166,7 +1189,9 @@ export class SpectateSceneRuntime {
     // These endpoints already return game-world metres. Fitting their centerline
     // to a driven lap moves the track toward the car and changes its scale.
     const worldBoundaries = displayBoundaries?.coordSystem === "forza" || displayBoundaries?.coordSystem === "f1-2025" || displayBoundaries?.coordSystem === "acc" || displayBoundaries?.coordSystem === "ac-evo" || displayBoundaries?.coordSystem === "lmu-world" || displayBoundaries?.coordSystem === "ams2-world" || displayBoundaries?.coordSystem === "iracing-replay" || displayBoundaries?.coordSystem === "iracing-map";
-    let boundaryAlignment: TrackAlignment | null = worldBoundaries ? WORLD_ALIGNMENT : displayBoundaries && displayBoundaries.centerLine.length >= 5 ? computeAlignment(displayBoundaries.centerLine, native) : null;
+    // Fitting a map to part of a lap can turn or mirror it, so maps in another frame wait for the whole lap.
+    const lapComplete = isLapComplete(this.pair.a);
+    let boundaryAlignment: TrackAlignment | null = worldBoundaries ? WORLD_ALIGNMENT : lapComplete && displayBoundaries && displayBoundaries.centerLine.length >= 5 ? computeAlignment(displayBoundaries.centerLine, native) : null;
     const validAlignment = (source: readonly TrackPoint[], alignment: TrackAlignment | null) => {
       if (!alignment || source.length < 5 || native.length < 5) return false;
       let minX = Infinity,
@@ -1266,7 +1291,7 @@ export class SpectateSceneRuntime {
     else if (this.pair.gameId !== "iracing" && outline && outline.length > 1) {
       // ACC and LMU outlines are already oriented; fitting to a partial lap can mirror them.
       const worldOutline = this.pair.gameId === "acc" || this.pair.gameId === "lmu";
-      const alignment = worldOutline ? WORLD_ALIGNMENT : computeAlignment([...outline], native);
+      const alignment = worldOutline ? WORLD_ALIGNMENT : lapComplete ? computeAlignment([...outline], native) : null;
       if (alignment && (worldOutline || validAlignment(outline, alignment))) {
         drawEdge(aligned(outline, alignment), calibratedRuns, false);
         source = "calibrated-outline";
@@ -1941,6 +1966,9 @@ export class SpectateSceneRuntime {
         const pose = spectateSamplePosition(sample);
         if (pose) box.expandByPoint(point.set(pose.x - this.origin.x, -this.origin.y, pose.z - this.origin.z));
       }
+    if (!isLapComplete(this.pair.a)) {
+      for (const run of this.edgeRuns) for (const edge of run) box.expandByPoint(point.set(edge.x, -this.origin.y, edge.z));
+    }
     if (box.isEmpty()) return;
     box.getCenter(this.centerScratch);
     box.getSize(this.sizeScratch);
@@ -2052,7 +2080,7 @@ export class SpectateSceneRuntime {
   requestFrame(index: number): Promise<void> {
     if (this.disposed) return Promise.reject(new Error("Scene runtime disposed"));
     if (this.frameError) return Promise.reject(this.frameError);
-    if (!Number.isInteger(index) || index < 0 || !this.pair.a.replay.envelopes[index]) return Promise.reject(new Error("Replay frame unavailable"));
+    if (!Number.isInteger(index) || index < 0 || !lapFrame(this.pair.a, index)) return Promise.reject(new Error("Replay frame unavailable"));
     if (!this.pendingFrames.length && this.controller.getSnapshot().playing) {
       this.resumePlaybackAfterFrames = true;
       this.controller.pause();
@@ -2386,6 +2414,10 @@ export class SpectateSceneRuntime {
         this.selectTrackGeometry(this.evoSceneRoot.visible);
         this.groups[0].visible = !showLabels && !!first;
         this.groups[1].visible = !showLabels && !!second;
+        if (this.field) {
+          const drawn = this.field.update(snapshot, this.origin, worldPerPixel * this.sphericalScratch.radius);
+          this.canvas.dataset.fieldCarCount = String(drawn);
+        }
         for (let side = 0; side < this.slots.length; side++) {
           const slot = this.slots[side];
           for (const spring of slot.springs) spring.spring.group.visible = spring.rod.group.visible = nativeViewVisible && this.groups[side].visible;
@@ -2667,6 +2699,7 @@ export class SpectateSceneRuntime {
       slot.wheelInfo = null;
       slot.config = null;
     }
+    this.field?.dispose();
     this.releaseCaptureTarget();
     this.captureCanvas = null;
     this.captureImageData = null;

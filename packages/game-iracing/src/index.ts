@@ -16,7 +16,7 @@ import {
 } from "./normalizer";
 
 import { iterateIbtSource } from "./ibt-source";
-import { buildIRacingLiveNativeValues } from "./live-native-values";
+import { buildIRacingLiveNativeValues, readIRacingNativeValues } from "./live-native-values";
 const IRACING_SYSTEM_PROMPT = `You are an expert iRacing driver coach and race engineer.
 
 Analyze the supplied lap telemetry and give specific, data-grounded advice.
@@ -70,6 +70,9 @@ export const iracingServerAdapter: ServerGameAdapter = {
   },
   liveNativeValues(state) {
     return buildIRacingLiveNativeValues(state as IRacingParserState);
+  },
+  readNativeValues(state) {
+    return readIRacingNativeValues(state as IRacingParserState);
   },
   primeParserState(buf, state) {
     iracingParser.primeParserState(buf, state as never);

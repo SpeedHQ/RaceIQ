@@ -1,9 +1,8 @@
-import { useSaveSettings, useSettings } from "../../bindings";
-import { useSettingsHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import { LaunchOnLoginControl } from "../../settings/general/LaunchOnLoginControl";
 
 export function StartupStep() {
-  const { m } = useSettingsHost();
   const { displaySettings } = useSettings();
   const saveSettings = useSaveSettings();
   const desktopOwned = displaySettings.launchOnLoginOwner === "desktop";

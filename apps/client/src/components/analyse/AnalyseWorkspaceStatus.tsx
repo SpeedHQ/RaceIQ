@@ -1,4 +1,4 @@
-import { m } from "../../paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 interface AnalyseWorkspaceStatusProps {
   loading: boolean;

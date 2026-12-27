@@ -1,6 +1,6 @@
 import { lapWrappedSegmentGroup, segmentDisplayNames } from "@raceiq/shared/racing/tracks/segment-label";
 import { memo, useMemo } from "react";
-import { useMessages } from "./host";
+import { m } from "@raceiq/client-platform/messages";
 import { semanticNumber, type SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 
 
@@ -137,7 +137,6 @@ function areSegmentListPropsEqual(previous: SegmentListProps, next: SegmentListP
 }
 
 export const AnalyseSegmentList = memo(function AnalyseSegmentList({ telemetry, segments, cursorIdx, trackLengthM }: SegmentListProps) {
-  const m = useMessages();
   const segmentData = useMemo(() => (segments ? buildSegmentData(telemetry, segments, trackLengthM) : null), [segments, telemetry, trackLengthM]);
 
   // Derive cursor-dependent active/completed state cheaply

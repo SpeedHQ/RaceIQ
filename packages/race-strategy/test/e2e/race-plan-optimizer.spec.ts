@@ -10,10 +10,10 @@ import { promisify } from "node:util";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { z } from "zod";
 import { F1_HEADER_SIZE, F1_PACKET_IDS } from "@raceiq/capture-formats/f1-2025/f1-wire";
-import { RacePlanGenerationEvidenceResponseSchema, RacePlanSchema } from "@raceiq/race-strategy-core/contracts/race-plan";
-import { StintsResponseSchema } from "@raceiq/race-strategy-core/contracts/strategy-schemas";
+import { RacePlanGenerationEvidenceResponseSchema, RacePlanSchema } from "@raceiq/shared/racing/strategy/race-plan";
+import { StintsResponseSchema } from "@raceiq/shared/racing/strategy/strategy-schemas";
 import { ingestAccLaps } from "./acc-source";
-import { StrategyRuntime } from "./runtime";
+import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 
@@ -164,7 +164,7 @@ async function ingestF1WithForecast(port: number, laps: number, samples: readonl
   }
 }
 
-async function prepareTwoCompoundAccEvidence(runtime: StrategyRuntime, api: APIRequestContext, laps: number) {
+async function prepareTwoCompoundAccEvidence(runtime: IsolatedServer, api: APIRequestContext, laps: number) {
   await ingestAccLaps(runtime.udpPort, laps);
   const sessionId = await latestSessionId(api, "acc");
   await expect.poll(async () => {
@@ -204,77 +204,87 @@ async function prepareTwoCompoundAccEvidence(runtime: StrategyRuntime, api: APIR
   const lapRows = await runtime.databaseStatement("SELECT lap_id FROM lap_conditions WHERE session_id = ? ORDER BY lap_id", [sessionId]) as { lap_id: number }[];
   expect(lapRows.length).toBe(laps);
   const split = Math.floor(laps / 2);
-  for (let index = 0; index < lapRows.length; index++) {
+  const updates = lapRows.map(({ lap_id }, index) => {
     const soft = index >= split;
-    const compound = soft ? "soft" : "dry_compound";
-    const wearBase = soft ? 0.12 + (index - split) * 0.04 : 0.12 + index * 0.01;
-    await runtime.databaseStatement(
-      "UPDATE lap_conditions SET lap_seconds = ?, compounds = ?, wetness = 'dry', wear_start = ?, wear_end = ?, status = 'ok', damaged = 0 WHERE lap_id = ?",
-      [soft ? 59.5 : 60.5, JSON.stringify([compound, compound, compound, compound]), JSON.stringify([wearBase, wearBase, wearBase, wearBase]),
-        JSON.stringify([wearBase + 0.01, wearBase + 0.01, wearBase + 0.01, wearBase + 0.01]), lapRows[index]!.lap_id],
-      true,
-    );
-  }
+    const wear = soft ? 0.12 + (index - split) * 0.04 : 0.12 + index * 0.01;
+    const wheels = (value: string | number) => JSON.stringify([value, value, value, value]);
+    return { lapId: lap_id, lapSeconds: soft ? 59.5 : 60.5, compounds: wheels(soft ? "soft" : "dry_compound"), wearStart: wheels(wear), wearEnd: wheels(wear + 0.01) };
+  });
+  // One statement for all laps: every statement starts a Bun process.
+  await runtime.databaseStatement(
+    `UPDATE lap_conditions SET lap_seconds = u.value ->> 'lapSeconds', compounds = u.value ->> 'compounds', wetness = 'dry',
+      wear_start = u.value ->> 'wearStart', wear_end = u.value ->> 'wearEnd', status = 'ok', damaged = 0
+      FROM json_each(?) AS u WHERE lap_id = u.value ->> 'lapId'`,
+    [JSON.stringify(updates)],
+    true,
+  );
   await runtime.restart();
 }
 
-test("E2 fresh DATA_DIR Generate shows a low-confidence fewest-stops plan with default conditions", async ({ browser, playwright }, testInfo) => {
-  test.setTimeout(120_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-optimizer-cold-start"));
-  const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  const page = await context.newPage();
-  try {
-    const plan = await createManualPlan(api, { "X-Game-Id": "acc" }, "acc", "Cold start strategy");
-    await page.goto(`${runtime.baseURL}/acc/strategy`);
-    await page.getByRole("button", { name: plan.name, exact: true }).click();
-    const planner = page.getByTestId("race-strategy-planner");
-    await expect(planner).toBeVisible();
-    await expect(planner.getByLabel("Expected conditions").first()).toHaveValue("");
-    const capacity = planner.getByLabel(/^Fuel tank capacity/);
-    await expect(capacity).toHaveAttribute("aria-invalid", "true");
-    await expect(planner.getByRole("button", { name: "Generate race plan", exact: true })).toBeDisabled();
-    await capacity.fill("100");
-    await expect(capacity).not.toHaveAttribute("aria-invalid", "true");
-    await planner.getByRole("button", { name: "Generate race plan", exact: true }).click();
-    const options = planner.getByTestId("race-plan-options");
-    await expect(options).toBeVisible({ timeout: 30_000 });
-    await expect(options.getByTestId("race-plan-option").first()).toContainText("Pace not yet learned");
-    await expect(options.getByTestId("race-plan-option").first()).toContainText("Total race time is not estimated yet");
-    await expect(options.getByTestId("race-plan-option").first()).toContainText("Pit time from settings");
-    await expect(options.getByRole("button", { name: /Choose strategy/ }).first()).toHaveAttribute("aria-pressed", "true");
-  } finally {
-    await context.close();
-    await runtime.stop();
-  }
-});
+test.describe("planner without recorded evidence", () => {
+  // `fullyParallel` would give each test its own worker, and so its own server.
+  test.describe.configure({ mode: "default" });
+  let runtime: IsolatedServer;
+  // oxlint-disable-next-line no-empty-pattern -- Playwright requires a destructured first argument
+  test.beforeAll(async ({}, testInfo) => { runtime = await IsolatedServer.start(testInfo.outputPath("test-data-optimizer-no-evidence")); });
+  test.afterAll(async () => { await runtime?.stop(); });
 
-test("E21 planner refuses minimum above maximum and blocks Generate and save", async ({ browser, playwright }, testInfo) => {
-  test.setTimeout(120_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-optimizer-pit-limits"));
-  const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  const page = await context.newPage();
-  try {
-    const plan = await createManualPlan(api, { "X-Game-Id": "acc" }, "acc", "Limited stops strategy");
-    await page.goto(`${runtime.baseURL}/acc/strategy`);
-    await page.getByRole("button", { name: plan.name, exact: true }).click();
-    const planner = page.getByTestId("race-strategy-planner");
-    await planner.getByLabel("Minimum pit stops").fill("2");
-    await planner.getByLabel("Maximum pit stops").fill("1");
-    await expect(planner.getByText("Minimum pit stops cannot exceed maximum pit stops")).toBeVisible();
-    await expect(planner.getByRole("button", { name: "Generate race plan", exact: true })).toBeDisabled();
-    await expect(planner.getByRole("button", { name: /^Save (?:plan|changes)$/ })).toBeDisabled();
-    await expect(planner.getByLabel("Minimum pit stops")).toHaveAttribute("aria-invalid", "true");
-  } finally {
-    await context.close();
-    await runtime.stop();
-  }
+  test("E2 fresh DATA_DIR Generate shows a low-confidence fewest-stops plan with default conditions", async ({ browser, playwright }) => {
+    test.setTimeout(120_000);
+    const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const page = await context.newPage();
+    try {
+      const plan = await createManualPlan(api, { "X-Game-Id": "acc" }, "acc", "Cold start strategy");
+      await page.goto(`${runtime.baseURL}/acc/strategy`);
+      await page.getByRole("button", { name: plan.name, exact: true }).click();
+      const planner = page.getByTestId("race-strategy-planner");
+      await expect(planner).toBeVisible();
+      await expect(planner.getByLabel("Expected conditions").first()).toHaveValue("");
+      const capacity = planner.getByLabel(/^Fuel tank capacity/);
+      await expect(capacity).toHaveAttribute("aria-invalid", "true");
+      await expect(planner.getByRole("button", { name: "Generate race plan", exact: true })).toBeDisabled();
+      await capacity.fill("100");
+      await expect(capacity).not.toHaveAttribute("aria-invalid", "true");
+      await planner.getByRole("button", { name: "Generate race plan", exact: true }).click();
+      const options = planner.getByTestId("race-plan-options");
+      await expect(options).toBeVisible({ timeout: 30_000 });
+      await expect(options.getByTestId("race-plan-option").first()).toContainText("Pace not yet learned");
+      await expect(options.getByTestId("race-plan-option").first()).toContainText("Total race time is not estimated yet");
+      await expect(options.getByTestId("race-plan-option").first()).toContainText("Pit time from settings");
+      await expect(options.getByRole("button", { name: /Choose strategy/ }).first()).toHaveAttribute("aria-pressed", "true");
+    } finally {
+      await context.close();
+      await api.dispose();
+    }
+  });
+
+  test("E21 planner refuses minimum above maximum and blocks Generate and save", async ({ browser, playwright }) => {
+    test.setTimeout(120_000);
+    const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const page = await context.newPage();
+    try {
+      const plan = await createManualPlan(api, { "X-Game-Id": "acc" }, "acc", "Limited stops strategy");
+      await page.goto(`${runtime.baseURL}/acc/strategy`);
+      await page.getByRole("button", { name: plan.name, exact: true }).click();
+      const planner = page.getByTestId("race-strategy-planner");
+      await planner.getByLabel("Minimum pit stops").fill("2");
+      await planner.getByLabel("Maximum pit stops").fill("1");
+      await expect(planner.getByText("Minimum pit stops cannot exceed maximum pit stops")).toBeVisible();
+      await expect(planner.getByRole("button", { name: "Generate race plan", exact: true })).toBeDisabled();
+      await expect(planner.getByRole("button", { name: /^Save (?:plan|changes)$/ })).toBeDisabled();
+      await expect(planner.getByLabel("Minimum pit stops")).toHaveAttribute("aria-invalid", "true");
+    } finally {
+      await context.close();
+      await api.dispose();
+    }
+  });
 });
 
 test("E1 ACC measured evidence lists both compounds and loads a chosen ranked option", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(240_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-optimizer-acc-evidence"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-optimizer-acc-evidence"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1360, height: 900 } });
   const page = await context.newPage();
@@ -320,7 +330,7 @@ test("E1 ACC measured evidence lists both compounds and loads a chosen ranked op
 
 test("E3 F1 forecast plan uses two dry compounds and marks forecast conditions", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(240_000);
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-optimizer-f1-forecast"));
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-optimizer-f1-forecast"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
@@ -422,8 +432,9 @@ test("E3 LMU wet REST forecast switches stints to wets and keeps a driver-set st
     "packages/capture-formats/src/session/source-writer-worker.ts", "packages/lap-replay/server/scene-worker.ts",
     "apps/backend/src/worker-pool/entry.ts", "apps/backend/src/session-capture/live-worker-entry.ts",
     "packages/backend-core/session-capture/lmu-opponent-index-worker.ts", "--outfile", binary], { cwd: root });
-  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-optimizer-lmu-forecast"), binary, {
-    LMU_REST_BASE_URL: `http://127.0.0.1:${restPort}`,
+  const runtime = await IsolatedServer.start(testInfo.outputPath("test-data-optimizer-lmu-forecast"), {
+    binaryPath: binary,
+    env: { LMU_REST_BASE_URL: `http://127.0.0.1:${restPort}` },
   });
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });

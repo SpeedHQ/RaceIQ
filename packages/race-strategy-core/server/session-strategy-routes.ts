@@ -8,7 +8,7 @@ import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { getStrategyStints, getStrategyStint, getStrategyLapMetrics, getPitEstimatePage, strategySessionExists, InvalidStrategyCursorError } from "./strategy-queries";
 import { getStrategyBaseline } from "./strategy-baseline-queries";
 import { getSessionRaceStrategy } from "./session-race-plan-queries";
-import { SessionRaceStrategyResponseSchema } from "../contracts/race-plan";
+import { SessionRaceStrategyResponseSchema } from "@raceiq/shared/racing/strategy/race-plan";
 import { getRacePlanExecution } from "./race-plan-execution";
 
 const strategyValidation = (result: { success: boolean }, c: Context) => {

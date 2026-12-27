@@ -1,4 +1,4 @@
-import type { PitStopMeasurement } from "../contracts/race-time-strategy";
+import type { PitStopMeasurement } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
 export interface MeasurePitStopInput {
   inLapSeconds: number | null | undefined;

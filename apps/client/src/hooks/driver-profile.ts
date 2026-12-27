@@ -5,9 +5,9 @@ import type { DriverFingerprint } from "@raceiq/backend/driver-profile/fingerpri
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { DriverProfileOverview } from "@raceiq/shared/racing/driver-profile/overview";
 import { client } from "../lib/rpc";
-import { rpcJson } from "../lib/rpc-json";
-import { useGameId } from "../stores/game";
-import { queryKeys } from "./query-keys";
+import { rpcJson } from "@raceiq/client-platform/rpc/rpc-json";
+import { useGameId } from "@raceiq/client-platform/stores/game";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 
 export interface DriverProfileResponse {
   fingerprint: DriverFingerprint;

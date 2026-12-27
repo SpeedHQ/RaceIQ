@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { independentProjects, selectableProjects, seededKindProjects, seededProjects, webgpuProject } from "./ci/e2e-project-inventory";
+import { independentProjects, selectableProjects, seededKindProjects, seededProjects, smokeProject, webgpuProject } from "./ci/e2e-project-inventory";
 import { type ProjectHash, partitionByReceipts, receiptDirectory, recordReceipts } from "./test/e2e-receipts";
 import { pullSpecFixtures, seededDatabase } from "./test/seeded-database";
 
@@ -21,6 +21,7 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
 const projectArgs = (names: readonly string[]) => names.map((name) => `--project=${name}`);
 const projects: Record<string, string[]> = {
   e2e: projectArgs(selectableProjects),
+  smoke: [...projectArgs([smokeProject]), "--max-failures=1"],
   fresh: [...projectArgs(["fresh-install"]), "--max-failures=1"],
   tunes: [...projectArgs(["tunes"]), "--max-failures=1"],
   seeded: [...projectArgs(seededKindProjects), "--max-failures=1"],
@@ -29,8 +30,8 @@ if (kind !== "screenshots" && (!kind || !projects[kind])) throw new Error(`Unkno
 
 const run = (command: string[], env: Record<string, string>) =>
   Bun.spawnSync(command, { cwd: root, env: { ...process.env, ...env }, stdout: "inherit", stderr: "inherit" }).exitCode ?? 1;
-// The fresh-install server is unseeded; every other kind starts a seeded server.
-const seed = kind === "fresh" ? undefined : seededDatabase();
+// Smoke and fresh-install servers are unseeded; every other kind starts a seeded server.
+const seed = kind === "fresh" || kind === "smoke" ? undefined : seededDatabase();
 
 // Selection comes from the same Turbo impact tasks CI uses, compared with the working tree.
 function selectAffected() {
@@ -44,7 +45,7 @@ function selectAffected() {
 }
 
 async function prepare(): Promise<number> {
-  await pullSpecFixtures(kind === "fresh" ? ["apps/e2e/tests/fresh-install"] : undefined);
+  if (kind !== "smoke") await pullSpecFixtures(kind === "fresh" ? ["apps/e2e/tests/fresh-install"] : undefined);
   const exitCode = run(["bun", "run", "build:browser"], {});
   return exitCode !== 0 || !seed ? exitCode : seed.prepare();
 }

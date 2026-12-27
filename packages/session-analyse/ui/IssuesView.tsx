@@ -1,10 +1,10 @@
 import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
-import { useSessionAnalyseHost } from "./host";
 import { groupIssuesBySector } from "./issue-groups";
 import type { FocusLapDetail } from "./useFocusLapDetail";
+import { IssuePill } from "./review/ReviewIssues";
+import { m } from "@raceiq/client-platform/messages";
 
 export function IssuesView({ detail: { issues, sectorCount, sectorTimes, telemetry } }: { detail: FocusLapDetail }) {
-  const { m, IssuePill } = useSessionAnalyseHost();
   const issueGroups = groupIssuesBySector(issues, sectorTimes, telemetry.length);
   return (
     <div className="border-b border-app-border">

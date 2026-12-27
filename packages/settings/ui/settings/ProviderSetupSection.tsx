@@ -1,5 +1,7 @@
-import { Button, Input, Label } from "../bindings";
-import { useSettingsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { Input } from "@raceiq/client-ui/input";
+import { Label } from "@raceiq/client-ui/label";
 import { endpointRequiresApiKey } from "@raceiq/shared/integrations/ai/providers";
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
@@ -8,7 +10,6 @@ import { PROVIDER_KEY_LABELS, PROVIDER_KEY_MAP } from "./ai-state";
 import { ChatGptAccountSetup } from "./ChatGptAccountSetup";
 
 export function ProviderSetupSection({ state }: { state: ProviderSetupState }) {
-  const { m } = useSettingsHost();
   const [expanded, setExpanded] = useState<string | null>(null);
   const [endpoint, setEndpoint] = useState(state.localEndpoint);
   useEffect(() => setEndpoint(state.localEndpoint), [state.localEndpoint]);

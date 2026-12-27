@@ -1,5 +1,5 @@
 import type { LmuLiveContextWire } from "@raceiq/shared/telemetry/lmu-context";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 const CHANNEL_LABELS: Readonly<Record<string, () => string>> = {
   "race.competitor.time-behind-next": m.lmu_channel_timing_gap_place_ahead,

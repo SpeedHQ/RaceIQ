@@ -3,7 +3,7 @@ import { accTrackGeometry } from "./track-geometry";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { accAdapter } from "@raceiq/game-acc-metadata/index";
-import { getAccCarName } from "@raceiq/game-acc-metadata/racing/cars/acc"
+import { getAccCarByModel, getAccCarName, getAllAccCars } from "@raceiq/game-acc-metadata/racing/cars/acc"
 import { getAccTrackName, getAccSharedTrackName, getAccTrackByName, getAccTrackBySetupFolder } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc"
 import { LapDetectorAcc } from "./lap-detector"
 import { ACC_LAP_DETECTOR_POLICY } from "./lap-policy"
@@ -77,6 +77,11 @@ export const accServerAdapter: ServerGameAdapter = {
 
   getSharedTrackName(trackId: string): string | undefined {
     return getAccSharedTrackName(Number(trackId));
+  },
+
+  getCarIdByName(name: string): string | undefined {
+    const car = getAccCarByModel(name) ?? getAllAccCars().find((item) => item.name.toLowerCase() === name.trim().toLowerCase());
+    return car ? String(car.id) : undefined;
   },
 
   getTrackIdByName(name: string): string | undefined {

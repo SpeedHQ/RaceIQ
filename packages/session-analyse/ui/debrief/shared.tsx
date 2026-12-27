@@ -2,7 +2,8 @@ import type { LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insi
 import type { SessionRecap } from "@raceiq/shared/racing/sessions/types";
 import type { TuneIssue, TuneIssueSeverity } from "@raceiq/shared/racing/tuning/issues";
 import type { ReactNode } from "react";
-import { useSessionAnalyseHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
 
 export type Sectors = NonNullable<SessionRecap["sectors"]>;
 
@@ -43,7 +44,6 @@ export function PanelHeader({ title, children }: { title: string; children?: Rea
 }
 
 export function SectionStatus({ isError, onRetry }: { isError: boolean; onRetry: () => void }) {
-  const { m, Button } = useSessionAnalyseHost();
   if (!isError) return <p role="status" className="text-app-subtext text-app-text-muted">{m.review_loading()}</p>;
   return (
     <div role="alert" className="flex flex-wrap items-center gap-3 text-app-subtext text-status-danger">

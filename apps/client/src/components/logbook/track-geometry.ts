@@ -1,5 +1,5 @@
 import { formatTurnNumbers, turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";
-import type { Point, TrackSegment } from "@raceiq/tracks-catalogue/contracts";
+import type { Point, TrackSegment } from "@raceiq/shared/racing/tracks/track-info";
 
 /** Longest side of a normalised outline, in SVG units. */
 const OUTLINE_SIZE = 2000;

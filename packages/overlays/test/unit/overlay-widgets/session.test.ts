@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { projectSession } from "../../../ui/lib/overlay-widgets/session";
 import { formatClock } from "../../../ui/lib/overlay-widgets/timing-common";
-import { makeFrame, makeSchema } from "./helpers";
+import { makeFrame, makeSchema } from "../../support/overlay-widgets";
 
 describe("session projection", () => {
   it("is unsupported when no remaining-time or laps channel is defined", () => {
