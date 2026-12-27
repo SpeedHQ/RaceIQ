@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
 // CI runs this file itself in one leg of the integration suite, and the fixture suites must not inherit that.
-const ownEnv = { ...process.env, RACEIQ_TEST_LEG: undefined, RACEIQ_TEST_REPORT_DIR: undefined, RACEIQ_TEST_SELECTION: undefined };
+const ownEnv = { ...process.env, RACEIQ_TEST_LEG: undefined, RACEIQ_TEST_REPORT_DIR: undefined };
 
 test.each(["flat", "nested"] as const)("%s owner suites load declared preloads and isolate writable paths from inherited data", (layout) => {
   const root = mkdtempSync(resolve(tmpdir(), "raceiq-owner-runner-"));

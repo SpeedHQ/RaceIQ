@@ -1,6 +1,8 @@
 import {
   LAP_TIME_LEAD_SEGMENT,
+  experimentVoiceSessionId,
   isRaceEngineerDamageSegment,
+  isRaceEngineerExperimentSegment,
   isRaceEngineerFlagSegment,
   isRaceEngineerHazardSegment,
   type LiveEngineerDeliveryStatusV3,
@@ -9,6 +11,13 @@ import {
 
 type VoiceLine = LiveEngineerVoiceLineMessageV3;
 export type ScheduledRadioLine = VoiceLine & { playbackDeadlineMs: number; chained?: boolean };
+
+/** The latest state of an experiment run; lines about an earlier revision are outdated. */
+export interface RadioExperimentRun {
+  id: number;
+  revision: number;
+  ended: boolean;
+}
 
 interface RadioLineQueueOptions {
   /** Monotonic milliseconds, used for playback deadlines. */
@@ -22,12 +31,13 @@ const isDamageLine = (line: VoiceLine): boolean => line.segmentIds.some(isRaceEn
 const isHazardLine = (line: VoiceLine): boolean => line.segmentIds.some(isRaceEngineerHazardSegment);
 const isFlagLine = (line: VoiceLine): boolean => line.segmentIds.some(isRaceEngineerFlagSegment);
 const isLapTimeLine = (line: VoiceLine): boolean => line.segmentIds.includes(LAP_TIME_LEAD_SEGMENT);
+const isExperimentLine = (line: VoiceLine): boolean => line.segmentIds.some(isRaceEngineerExperimentSegment);
 const isHoldableLine = (line: VoiceLine): boolean =>
   line.family === "race-engineer" && (isLapTimeLine(line) || isFlagLine(line) || isDamageLine(line));
 
 /** A newer flag says nothing about a waiting lap time, and the other way round, so each replaces only its own kind. */
 function replacesWaitingLine(line: VoiceLine, waiting: VoiceLine): boolean {
-  if (isDamageLine(waiting)) return false;
+  if (isDamageLine(waiting) || isExperimentLine(waiting)) return false;
   if (isDamageLine(line)) return true;
   return !isHazardLine(waiting)
     && (isFlagLine(line) || !isFlagLine(waiting))
@@ -82,6 +92,12 @@ export class RadioLineQueue {
     for (const line of expired) this.options.report(deliveryStatus(line.deliveryId, "failed", "expired"));
   }
 
+  /** Drops waiting lines the run has moved past. */
+  dropOutdatedExperimentLines(run: RadioExperimentRun): void {
+    const sessionId = experimentVoiceSessionId(run.id);
+    this.supersede(this.takeWaiting((line) => isExperimentLine(line) && line.sessionId === sessionId && (run.ended || line.timelineEpoch < run.revision)));
+  }
+
   clear(): void {
     this.current = null;
     this.waiting = [];
@@ -93,6 +109,8 @@ export class RadioLineQueue {
   }
 
   private contend(current: ScheduledRadioLine, line: ScheduledRadioLine): void {
+    if (isExperimentLine(line)) return this.holdExperimentLine(line);
+    if (isExperimentLine(current)) return this.yieldExperimentLine(current, line);
     const hazard = isHazardLine(line);
     if (hazard && (current.family === "spotter" || isHazardLine(current))) {
       const outdated = this.takeWaiting(isHazardLine);
@@ -103,11 +121,30 @@ export class RadioLineQueue {
       this.options.report(deliveryStatus(current.deliveryId, "preempted", "superseded"));
     } else if (isHoldableLine(line)) {
       const outdated = this.takeWaiting((waiting) => replacesWaitingLine(line, waiting));
-      this.waiting.push(line);
+      this.waitBeforeExperimentLines(line);
       this.supersede(outdated);
     } else {
       this.supersede([line]);
     }
+  }
+
+  private holdExperimentLine(line: ScheduledRadioLine): void {
+    const outdated = this.takeWaiting((waiting) => isExperimentLine(waiting) && waiting.sessionId === line.sessionId);
+    this.waiting.push(line);
+    this.supersede(outdated);
+  }
+
+  private yieldExperimentLine(current: ScheduledRadioLine, line: ScheduledRadioLine): void {
+    if (isHazardLine(line) || line.family === "spotter") {
+      this.current = line;
+      this.waiting.push(current);
+    } else this.waitBeforeExperimentLines(line);
+  }
+
+  /** Experiment lines give way to every other line, so they stay at the back. */
+  private waitBeforeExperimentLines(line: ScheduledRadioLine): void {
+    const firstExperiment = this.waiting.findIndex(isExperimentLine);
+    this.waiting.splice(firstExperiment === -1 ? this.waiting.length : firstExperiment, 0, line);
   }
 
   private takeWaiting(matches: (line: ScheduledRadioLine) => boolean): ScheduledRadioLine[] {

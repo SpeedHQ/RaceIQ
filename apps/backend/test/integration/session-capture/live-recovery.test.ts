@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { FileStreamingSplitterHost, LiveArchiveMemberSchema, openLiveCaptureMember, updateNativeRecordDigest, type StreamingMemberDescriptor } from "@raceiq/capture-splitting";
-import { afterAll, expect, spyOn, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { appendFile, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
@@ -12,11 +12,11 @@ import { beginLiveCapture, bindLiveCaptureSourceIdentity, commitLiveCaptureMembe
 import { encodeFrameLength, encodeMetaFrame, decompressIfGzipSync, iterateSessionCaptureRecords, type SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { recoverLiveCaptureStorage, registerLiveCaptureRecoveryReplay } from "@raceiq/backend-core/session-capture/live-recovery";
-import { LiveCanonicalSourceReader } from "../../../src/session-capture/live-source-reader";
-import { replayLiveCaptureTail } from "../../../src/session-capture/live-recovery";
+import { LiveCanonicalSourceReader } from "@raceiq/backend-core/session-capture/live-source-reader";
+import { replayLiveCaptureTail } from "@raceiq/backend-core/session-capture/live-recovery-replay";
 import { createLiveGameParserCodec, ParserTelemetryDigest, replayLiveParserStage } from "../../../src/session-capture/live-game-codecs";
 
-import * as liveWorkerFactory from "../../../src/session-capture/live-worker-factory";
+import { createLiveCaptureWorker } from "../../../src/session-capture/live-worker-factory";
 
 const root = await mkdtemp(join(tmpdir(), "raceiq-live-recovery-"));
 const sessionIds: number[] = [];
@@ -68,7 +68,7 @@ test("restart recovery replays durable source prefix through pinned reader and r
   const replayed = read.records.filter((record): record is Extract<SessionCaptureRecord, { kind: "frame" }> => record.kind === "frame");
   expect(replayed.map((record) => record.frame)).toEqual(frames);
   expect(replayed.map((record) => record.frameTimeMs)).toEqual(frames.map((_, index) => index * 10));
-  await replayLiveCaptureTail(identity.captureEpoch);
+  await replayLiveCaptureTail(identity.captureEpoch, createLiveCaptureWorker);
 
   const state = await db.select({ status: liveCaptures.status, generation: liveCaptures.generation,
     sourceRecordCount: liveCaptures.sourceRecordCount, sourceDurableWatermark: liveCaptures.sourceDurableWatermark,
@@ -87,7 +87,7 @@ test("restart recovery replays durable source prefix through pinned reader and r
   expect(nativeRecords.map((record) => record.frame)).toEqual(frames);
   expect(nativeRecords.map((record) => record.frameTimeMs)).toEqual(frames.map((_, index) => index * 10));
   expect(await stat(sourcePath).then((value) => value.size)).toBe(sourceLengthAfterCrash);
-  registerLiveCaptureRecoveryReplay(replayLiveCaptureTail);
+  registerLiveCaptureRecoveryReplay((captureEpoch) => replayLiveCaptureTail(captureEpoch, createLiveCaptureWorker));
   await recoverLiveCaptureStorage();
   const repeated = await db.select({ status: liveCaptures.status, generation: liveCaptures.generation })
     .from(liveCaptures).where(eq(liveCaptures.captureEpoch, identity.captureEpoch)).get();
@@ -174,7 +174,7 @@ test("restart retains committed lap snapshots, recovers delayed windows, and con
   const oldArchive = await openLiveCaptureMember(old.archivePath, old.snapshot);
   const oldBytes = await oldArchive.readEntryBuffer(old.snapshot.member.entryName, 64 * 1024);
   await appendFile(archivePath, Buffer.from("uncommitted archive suffix"));
-  registerLiveCaptureRecoveryReplay(replayLiveCaptureTail);
+  registerLiveCaptureRecoveryReplay((captureEpoch) => replayLiveCaptureTail(captureEpoch, createLiveCaptureWorker));
   await recoverLiveCaptureStorage();
   const result = await db.select({ status: liveCaptures.status, generation: liveCaptures.generation,
     metadata: liveCaptures.metadataDurableWatermark }).from(liveCaptures)
@@ -205,7 +205,7 @@ test("restart retains committed lap snapshots, recovers delayed windows, and con
     sourceByteEnd: Number(info.size), payload: JSON.stringify(window(lapRows[0]!.id, 0, 1)) }).run();
   await db.update(liveCaptures).set({ status: "recovering", durableSequence: 6 })
     .where(eq(liveCaptures.captureEpoch, identity.captureEpoch)).run();
-  await replayLiveCaptureTail(identity.captureEpoch);
+  await replayLiveCaptureTail(identity.captureEpoch, createLiveCaptureWorker);
   expect(await db.select({ generation: liveCaptures.generation, status: liveCaptures.status }).from(liveCaptures)
     .where(eq(liveCaptures.captureEpoch, identity.captureEpoch)).get()).toEqual({ generation, status: "sealed" });
   expect(await (await openLiveCaptureMember(old.archivePath, old.snapshot)).readEntryBuffer(old.snapshot.member.entryName, 64 * 1024)).toEqual(oldBytes);
@@ -273,7 +273,7 @@ test(`restart streams historical windows with trim ${trimmedPrefixFrames}, commi
     committedPrefix = await readFile(archivePath);
   }
   await setLiveCaptureStatus(identity, "recovering");
-  await replayLiveCaptureTail(identity.captureEpoch);
+  await replayLiveCaptureTail(identity.captureEpoch, createLiveCaptureWorker);
   const state = await db.select({ status: liveCaptures.status, generation: liveCaptures.generation }).from(liveCaptures)
     .where(eq(liveCaptures.captureEpoch, identity.captureEpoch)).get();
   expect(state?.status).toBe("sealed");
@@ -304,7 +304,7 @@ test("restart refuses to absorb a persisted unpublished lap without durable auth
   await persistLiveCaptureProgress(identity, { sequence: 0, sourceByteLength: Number(info.size), sourceRecordCount: 16,
     sourceDurableWatermark: Number(info.size), metadataDurableWatermark: Number(info.size) }, []);
   await setLiveCaptureStatus(identity, "recovering");
-  await expect(replayLiveCaptureTail(identity.captureEpoch)).rejects.toThrow();
+  await expect(replayLiveCaptureTail(identity.captureEpoch, createLiveCaptureWorker)).rejects.toThrow();
   expect(await getLiveLapCaptureSnapshot(session.id, lap.id)).toBeNull();
   expect(await db.select({ generation: liveCaptureMembers.generation }).from(liveCaptureMembers)
     .where(eq(liveCaptureMembers.captureEpoch, identity.captureEpoch)).all()).toEqual([]);
@@ -325,17 +325,12 @@ test("restart rejects when recovery worker exits before live-started and release
     sourceDurableWatermark: Number(info.size), metadataDurableWatermark: Number(info.size) }, []);
   await setLiveCaptureStatus(identity, "recovering");
 
-  const createWorker = liveWorkerFactory.createLiveCaptureWorker;
-  const createWorkerSpy = spyOn(liveWorkerFactory, "createLiveCaptureWorker").mockImplementation((gameId) => {
-    const worker = createWorker(gameId);
+  const createTerminatingWorker: typeof createLiveCaptureWorker = (gameId) => {
+    const worker = createLiveCaptureWorker(gameId);
     queueMicrotask(() => { void worker.terminate(); });
     return worker;
-  });
-  try {
-    await expect(replayLiveCaptureTail(identity.captureEpoch)).rejects.toThrow();
-    expect(await db.select({ status: liveCaptures.status }).from(liveCaptures)
-      .where(eq(liveCaptures.captureEpoch, identity.captureEpoch)).get()).toEqual({ status: "failed" });
-  } finally {
-    createWorkerSpy.mockRestore();
-  }
+  };
+  await expect(replayLiveCaptureTail(identity.captureEpoch, createTerminatingWorker)).rejects.toThrow();
+  expect(await db.select({ status: liveCaptures.status }).from(liveCaptures)
+    .where(eq(liveCaptures.captureEpoch, identity.captureEpoch)).get()).toEqual({ status: "failed" });
 }, 30_000);

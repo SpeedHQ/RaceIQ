@@ -18,6 +18,12 @@ Implementation lives in `packages/backend-core/db/lap-read-queries.ts` and `pack
 frames and caches successful output. `getLapsByIds()` groups misses by session
 file, decodes each session in one forward pass, and warms every resolved lap.
 
+## Partial reads
+
+`readLapRange()` returns the packets of one part of a lap. It uses a cached whole lap when there is one;
+otherwise it decodes only the slices the range touches and leaves the whole-lap cache alone. Use it when a
+caller needs a corner, a zoomed window or a replay window, and `getLapById()` when it needs the whole lap.
+
 ## LRU and budget
 
 Cache uses insertion order of a `Map<number, CacheEntry>`. A hit removes and

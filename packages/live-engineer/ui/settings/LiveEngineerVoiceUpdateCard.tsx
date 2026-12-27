@@ -1,12 +1,13 @@
 import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { AlertTriangle, ArrowUpCircle, Loader2 } from "lucide-react";
 import { useEffect } from "react";
-import { Button, useMessages, useSettings } from "../bindings";
+import { Button } from "@raceiq/client-ui/button";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
 import { VoicePackDownloadProgress } from "./VoicePackDownloadProgress";
 import { useLiveEngineerVoicePackCheckAll, useLiveEngineerVoicePackUpdateAll, useLiveEngineerVoicePacks } from "../voice-pack";
 
 export function LiveEngineerVoiceUpdateCard({ checkRequest = 0 }: { checkRequest?: number }) {
-  const m = useMessages();
   const enabled = useFeatureFlag("liveSpotterEngineer");
   const collection = useLiveEngineerVoicePacks(enabled);
   const checkAll = useLiveEngineerVoicePackCheckAll();

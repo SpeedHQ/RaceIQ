@@ -1,3 +1,4 @@
+import type { GameId } from "@raceiq/shared/games/ids";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getAllGames } from "@raceiq/shared/games/registry";
@@ -5,7 +6,8 @@ import { starterKindOf, type ActiveOverlayLayout, type OverlayLayoutSelection } 
 import type { OverlayHostMonitor, OverlayLayoutV1 } from "../../contracts/layout";
 import { starterPresetLayout, type OverlayScreenSize } from "../../contracts/overlay-starter-presets";
 import type { OverlayPresetV1 } from "../../contracts/presets";
-import { useGameStore, useSettings } from "../host";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { useGameStore } from "@raceiq/client-platform/stores/game";
 import { documentName } from "../lib/overlay-layout-copy";
 import type { OverlayLayoutDocument } from "../lib/overlay-layout-document";
 import { activeOverlayLayoutQuery, displayedOverlayLayoutQuery } from "./overlay-layout-queries";
@@ -27,33 +29,45 @@ function pageDocument(active: ActiveOverlayLayout, presets: readonly OverlayPres
   return { ...active, name: documentName(active.selection, presets), active: true };
 }
 
+function followedGame(displayedGameId: GameId | null | undefined, selectedGameId: GameId | null): GameId | null {
+  return displayedGameId ?? selectedGameId ?? getAllGames()[0]?.id ?? null;
+}
+
+function pickedStarterKind(selection: OverlayLayoutSelection | null) {
+  return selection === null ? null : starterKindOf(selection);
+}
+
+function loadedDocument(active: ActiveOverlayLayout | undefined, presets: ReturnType<typeof useOverlayPresetList>, picked: OverlayLayoutSelection | null, starterLayout: OverlayLayoutV1 | null): OverlayLayoutDocument | null {
+  return active && !presets.isPending ? pageDocument(active, presets.data ?? [], picked, starterLayout) : null;
+}
+
 /** The game and layout shown on the Game overlay page. It follows the displayed game until one is picked. */
 export function useOverlayPageDocument(monitors: readonly OverlayHostMonitor[]) {
   const displayed = useQuery(displayedOverlayLayoutQuery);
   const selectedGameId = useGameStore((state) => state.gameId);
   const { unit } = useSettings().displaySettings;
-  const [picked, setPicked] = useState<{ gameId: string; selection: OverlayLayoutSelection | null } | null>(null);
-  const followedGameId = displayed.isPending ? null : displayed.data?.gameId ?? selectedGameId ?? getAllGames()[0]?.id ?? null;
+  const [picked, setPicked] = useState<{ gameId: GameId; selection: OverlayLayoutSelection | null } | null>(null);
+  const followedGameId = displayed.isPending ? null : followedGame(displayed.data?.gameId, selectedGameId);
   const gameId = picked?.gameId ?? followedGameId;
   const active = useQuery({ ...activeOverlayLayoutQuery(gameId ?? ""), enabled: gameId !== null });
   const presets = useOverlayPresetList(gameId);
 
   const selection = picked?.selection ?? null;
-  const starterKind = selection === null ? null : starterKindOf(selection);
+  const starterKind = pickedStarterKind(selection);
   const { width, height } = primaryScreenSize(monitors);
   const starterLayout = useMemo(
     () => gameId !== null && starterKind !== null ? starterPresetLayout(starterKind, gameId, unit, { width, height }) : null,
     [gameId, starterKind, unit, width, height],
   );
 
-  const document = active.data && !presets.isPending ? pageDocument(active.data, presets.data ?? [], selection, starterLayout) : null;
+  const document = loadedDocument(active.data, presets, selection, starterLayout);
   return {
     gameId,
     document,
     activeSelection: active.data?.selection ?? null,
     presets,
     loadFailed: active.isError && !active.data,
-    pick: (nextGameId: string, nextSelection: OverlayLayoutSelection | null) => setPicked({ gameId: nextGameId, selection: nextSelection }),
+    pick: (nextGameId: GameId, nextSelection: OverlayLayoutSelection | null) => setPicked({ gameId: nextGameId, selection: nextSelection }),
   };
 }
 

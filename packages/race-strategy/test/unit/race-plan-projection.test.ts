@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { RacePlan, RacePlanStintInput } from "@raceiq/shared/racing/strategy/race-plan";
 import type { StintSummary } from "@raceiq/shared/racing/live/strategy";
-import { projectRacePlan, racePlanProgress } from "../../ui/race-plan-projection";
+import { isRacePlanApplicable, projectRacePlan, racePlanProgress } from "../../ui/race-plan-projection";
 
 const rate = (value: number, unit: "L/lap" | "wearFraction/lap") => ({ value, unit, eligibleLaps: 10, source: "history" as const, provisional: false, unavailableReason: null });
 const evidence: StintSummary = {
@@ -57,5 +57,15 @@ describe("racePlanProgress", () => {
   test("lap 0 is not a valid lap; the lap after the finish is complete", () => {
     expect(racePlanProgress(plan, 0)).toMatchObject({ index: -1, currentStint: null, finished: false });
     expect(racePlanProgress(plan, 21)).toMatchObject({ index: -1, currentStint: null, finished: true });
+  });
+});
+
+describe("isRacePlanApplicable", () => {
+  const plan = { gameId: "fm-2023", carId: "639", trackId: "5", pi: 800 } as RacePlan;
+  const live = { gameId: "fm-2023" as const, carId: "639", trackId: "5", pi: 800 };
+  test("S2 applies only to the plan's own car and track", () => {
+    expect(isRacePlanApplicable(plan, live)).toBe(true);
+    expect(isRacePlanApplicable(plan, { ...live, carId: "642" })).toBe(false);
+    expect(isRacePlanApplicable(plan, { ...live, trackId: "6" })).toBe(false);
   });
 });

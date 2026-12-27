@@ -2,7 +2,7 @@ import { tryGetGame } from "@raceiq/shared/games/registry";
 import { isCarriedOverLayout, starterKindOf, type OverlayLayoutSelection } from "../../contracts/active-layout";
 import type { OverlayStarterKind } from "../../contracts/overlay-starter-presets";
 import { MAX_OVERLAY_PRESETS_PER_GAME, type OverlayPresetV1 } from "../../contracts/presets";
-import { m } from "../host";
+import { m } from "@raceiq/client-platform/messages";
 
 export function overlayGameName(gameId: string): string {
   return tryGetGame(gameId)?.displayName ?? gameId;

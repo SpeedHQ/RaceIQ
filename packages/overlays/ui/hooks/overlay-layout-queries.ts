@@ -1,10 +1,11 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { ActiveOverlayLayout, DisplayedOverlayLayout, OverlayLayoutSelection } from "../../contracts/active-layout";
 import { compareOverlayPresets, type OverlayPresetInput, type OverlayPresetV1 } from "../../contracts/presets";
-import { client, errorFromResponse } from "../host";
+import { errorFromResponse } from "@raceiq/client-platform/rpc/rpc-error";
+import { client } from "../rpc";
 
 /** Prefix of every layout query: the `overlay-layout-updated` notification refreshes all of them. */
-export const OVERLAY_LAYOUT_QUERY_KEY = ["overlays", "layout"] as const;
+const OVERLAY_LAYOUT_QUERY_KEY = ["overlays", "layout"] as const;
 export const OVERLAY_DISPLAYED_LAYOUT_QUERY_KEY = [...OVERLAY_LAYOUT_QUERY_KEY, "displayed"] as const;
 export const overlayActiveLayoutQueryKey = (gameId: string) => [...OVERLAY_LAYOUT_QUERY_KEY, "active", gameId] as const;
 export const overlayPresetsQueryKey = (gameId: string) => ["overlays", "presets", gameId] as const;

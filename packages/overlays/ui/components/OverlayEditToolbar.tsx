@@ -11,7 +11,10 @@ import { InputMarkerReferenceSelect } from "./InputMarkerReferenceSelect";
 import { overlayWidgetAvailability, overlayWidgetCopy } from "./overlay-widget-copy";
 import { OverlaySaveStatus } from "./OverlaySaveStatus";
 import { OverlayWidgetPreview } from "./OverlayWidgetPreview";
-import { Button, Input, Switch, m } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { Input } from "@raceiq/client-ui/input";
+import { Switch } from "@raceiq/client-ui/switch";
 
 const TOOLBAR_LIST_MAX_HEIGHT = 560;
 

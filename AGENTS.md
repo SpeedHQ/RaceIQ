@@ -53,8 +53,6 @@ bun run dev:client
 
 # Tests (bun run test executes all suites; bun test runs selected files)
 bun run test                        # full suite: unit, integration, recording, Playwright E2E
-bun run test:affected-replay --commits 50   # compare owner-level vs file-level affected test selection over recent main commits
-bun run test:affected-canary --commits 20   # corrupt each commit's changed files and confirm tests skipped by file-level selection still pass
 bun run test:smoke                  # builds the app and runs its nine main journeys against the compiled server (under a minute after the build)
 bun run test:e2e --affected         # Playwright E2E for projects affected since the default-branch merge base (incl. uncommitted); reuses earlier local passes, --force ignores them
 bun test --timeout 60000 apps/backend/test/unit/games/shared/parser.test.ts   # single test file
@@ -309,6 +307,7 @@ ran v39 before the `car`/`driver` rename.
 - Write `Features`, `Breaking`, and `Fixes` for customers. Use plain, concise wording that tells users what changed and how it affects them; avoid internal terminology and implementation details.
 - Name the product surface when useful, and describe outcomes at the level users recognize.
 - For breaking changes, state what users must do or what no longer works.
+- For performance improvements, include measured before and after numbers, or the speedup, and say what was measured (for example "F1 25: 0.8 instead of 1.9 seconds in our tests"). Use only numbers from a repeatable benchmark against the PR's target branch; measure before writing the bullet, and never estimate.
 - Keep [unreleased notes](UNRELEASED.md) to the fewest bullets that cover distinct user outcomes versus the PR's target branch. Update an existing PR bullet when related work lands; do not append a bullet per commit, game, or implementation step.
 - Use one short sentence per outcome. Omit PR-only regressions, minor polish, and routine internals; keep separate bullets for distinct outcomes and breaking changes. See the [release-note workflow](.agents/skills/update-release-notes/SKILL.md).
 - Keep section categories accurate. Do not claim behavior broader than shipped.
@@ -424,7 +423,7 @@ bun run tracks:coverage --write
 ```
 
 Signatures live in `packages/shared/data/tracks/verified.json`; edits make signatures stale.
-`apps/backend/test/unit/tracks/track-coverage.test.ts` fails if committed table drifts from repo.
+`packages/tooling-data/test/unit/tracks/track-coverage.test.ts` fails if committed table drifts from repo.
 
 Full write-up: [track curation](docs/contributing/track-curation.md).
 
@@ -504,7 +503,7 @@ Both commands require `GEMINI_API_KEY` (or `GOOGLE_GENERATIVE_AI_API_KEY`); they
 
 ### Testing
 
-Tests live in each workspace's `test/` folder and use Bun's native test runner (`bun:test` with `describe`/`test`/`expect`). Before you add or move a test, choose its tier with the rules in [Choosing a test tier](docs/contributing/testing.md). Tests that involve packet parsing must initialize game adapters first:
+Tests live in each workspace's `test/` folder and use Bun's native test runner (`bun:test` with `describe`/`test`/`expect`). [ADR 0030](docs/adr/0030-test-tiers-and-ci-layout.md) sets the test and CI layout; read it before you change test selection, suites or CI jobs. Before you add or move a test, choose its tier with the rules in [Choosing a test tier](docs/contributing/testing.md). Tests that involve packet parsing must initialize game adapters first:
 
 ```typescript
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";

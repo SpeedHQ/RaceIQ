@@ -1,6 +1,16 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { useSessionsPageHost } from "./host";
-import type { SessionsPageHost } from "../contracts";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
+import { importLapsZip } from "@raceiq/client-platform/media/lap-export";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { SessionIdentityDialog } from "./import/SessionIdentityDialog";
+import { MotecImportModal } from "./import/MotecImportModal";
+import { OwnershipChoice } from "./import/OwnershipChoice";
+import { IbtImportPreviewModal } from "./import/IbtImportPreviewModal";
+import { useAnalyseImports } from "./import/useAnalyseImports";
+import type { SetupImport } from "./types";
 import type { GameId } from "@raceiq/shared/games/ids";
 
 type DetectedFormat = "zip" | "bin" | "duckdb" | "ibt" | "motec" | "unknown";
@@ -26,7 +36,7 @@ type ImportResult = {
   packetCount?: number;
 };
 
-function formatLabel(format: DetectedFormat, m: SessionsPageHost["m"]): string {
+function formatLabel(format: DetectedFormat): string {
   switch (format) {
     case "zip": return m.session_format_zip();
     case "bin": return m.session_format_bin();
@@ -37,22 +47,9 @@ function formatLabel(format: DetectedFormat, m: SessionsPageHost["m"]): string {
   }
 }
 
-function AcEvoSetupImport({ file, onClose }: { file: File; onClose: () => void }) {
-  const { m, useAcEvoCars, Dialog, DialogContent, DialogHeader, DialogTitle, ImportSetupFile } = useSessionsPageHost();
-  const { data: cars = [] } = useAcEvoCars();
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent size="lg" layout="scrollable" showCloseButton={false}>
-        <DialogHeader><DialogTitle variant="import">{m.import_import_setup()}</DialogTitle></DialogHeader>
-        <ImportSetupFile gameId="ac-evo" routePrefix="/ac-evo" gameLabel="AC EVO" cars={cars} initialFile={file} onClose={onClose} />
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-export function SessionImportModal({ gameId, onClose, onImported }: { gameId?: GameId | null; onClose: () => void; onImported?: (result: ImportResult) => void }) {
-  const { m, Button, authenticatedFetch, importLapsZip, Dialog, DialogContent, DialogHeader, DialogTitle, SessionIdentityDialog, MotecImportModal, OwnershipChoice, IbtImportPreviewModal, useIbtImport } = useSessionsPageHost();
-  const ibtImport = useIbtImport();
+export function SessionImportModal({ gameId, SetupImport, onClose, onImported }: { gameId?: GameId | null; SetupImport: SetupImport; onClose: () => void; onImported?: (result: ImportResult) => void }) {
+  const queryClient = useQueryClient();
+  const ibtImport = useAnalyseImports({ queryClient });
   const { ownership, setOwnership } = ibtImport;
   const inputRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
@@ -193,7 +190,7 @@ export function SessionImportModal({ gameId, onClose, onImported }: { gameId?: G
     );
   }
   if (gameId === "ac-evo" && file?.name.toLowerCase().endsWith(".carsetup")) {
-    return <AcEvoSetupImport file={file} onClose={onClose} />;
+    return <SetupImport file={file} onClose={onClose} />;
   }
   if (detected?.format === "motec" && file) {
     return (
@@ -272,7 +269,7 @@ export function SessionImportModal({ gameId, onClose, onImported }: { gameId?: G
                 <div className="rounded border border-app-border bg-app-surface-alt/40 p-3 text-app-text-dim">
                   {detecting ? <span>{m.session_reading()}</span> : detected ? (
                     <>
-                      <div>{m.session_detected({ format: formatLabel(detected.format, m) })}{detected.gameIds.length > 0 && <span className="text-app-text"> ({detected.gameIds.join(", ")})</span>}</div>
+                      <div>{m.session_detected({ format: formatLabel(detected.format) })}{detected.gameIds.length > 0 && <span className="text-app-text"> ({detected.gameIds.join(", ")})</span>}</div>
                       {!detected.supported && detected.format !== "ibt" && <p className="mt-1 text-status-warning">{detected.message ?? m.session_unsupported()}</p>}
                       {detected.supported && detected.format === "bin" && <p className="mt-1">{m.session_game_detected()}</p>}
                       {detected.supported && detected.format === "duckdb" && <p className="mt-1">{m.session_duckdb_conversion_hint()}</p>}

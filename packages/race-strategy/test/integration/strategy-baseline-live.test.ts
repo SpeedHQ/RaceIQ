@@ -1,10 +1,9 @@
 import { expect, test } from "bun:test";
-import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { BaselineResponseSchema, PitEstimatePageSchema, StintsResponseSchema } from "@raceiq/shared/racing/strategy/strategy-schemas";
 import { ingestNativeRun, type NativeLap, type NativeRun } from "../e2e/native-source";
 import type { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
-import { apiRequest, withStrategyServer } from "../support/server";
+import { apiRequest, eventually, withStrategyServer } from "../support/server";
 
 const headers = { "X-Game-Id": "fm-2023" };
 const laps: NativeLap[] = Array.from({ length: 3 }, () => ({ fuelUsed: 0.03, wear: [0.006, 0.009, 0.012, 0.015] }));
@@ -41,20 +40,6 @@ async function sessionFromStatus(apiURL: string) {
   const session = statusSchema.parse(JSON.parse(response.text)).currentSession;
   expect(session).not.toBeNull();
   return session!;
-}
-
-async function eventually<T>(read: () => T | Promise<T>, check: (value: T) => void): Promise<void> {
-  const deadline = Date.now() + 15_000;
-  for (;;) {
-    const value = await read();
-    try {
-      check(value);
-      return;
-    } catch (error) {
-      if (Date.now() >= deadline) throw error;
-    }
-    await delay(100);
-  }
 }
 
 // E3/E4/E7: real native ingestion, strategy APIs and post-commit namespace notifications.

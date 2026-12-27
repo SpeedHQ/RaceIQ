@@ -1,5 +1,8 @@
 import { useMemo } from "react";
-import { useTracksCatalogueHost } from "../host";
+import { useLaptimes } from "@raceiq/client-platform/hooks/tunes";
+import { m } from "@raceiq/client-platform/messages";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
+import { tracksMatch } from "./track-match";
 
 // Parse a "M:SS.mmm" / "MM:SS.mmm" lap time into seconds for sorting.
 // Returns Infinity for unparseable strings so they sink to the bottom.
@@ -24,7 +27,6 @@ function normalizeCarName(name: string): string {
  * own empty state so it can drop straight into the laps-tab leaderboard panel.
  */
 export function CommunityLeaderboard({ trackName, trackVariant, selectedCarNames }: { trackName: string; trackVariant: string; selectedCarNames: string[] }) {
-  const { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, useLaptimes, tracksMatch, m } = useTracksCatalogueHost();
   const { data: laptimes = [] } = useLaptimes();
 
   const rows = useMemo(() => {

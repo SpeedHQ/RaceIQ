@@ -57,12 +57,29 @@ function scanRewindFixture(): RewindScan {
   return rewindScan;
 }
 
+async function replayStoredLap(id: number) {
+  const [raw] = await getLapsByIds([id]);
+  expect(raw!.parseError).toBeFalsy();
+  const response = await replayRoutes.request(`/api/laps/${id}/semantic-telemetry`, {
+    headers: { "X-Game-Id": "f1-2025", Accept: SEMANTIC_REPLAY_MEDIA_TYPE },
+  });
+  expect(response.status).toBe(200);
+  const body = decodeSemanticLapTelemetry(await response.json());
+  const times = body.envelopes.map((frame) => Number(frame.values.find((v) => v.semanticId === "timing.current-lap")!.value));
+  expect(times.every((time, i) => !i || time >= times[i - 1]!)).toBe(true);
+  return {
+    telemetry: raw!.telemetry,
+    times,
+    duration: prepareSpectateLap(body).duration,
+    timestampsGoBack: raw!.telemetry.some((p, i, all) => i > 0 && p.TimestampMS < all[i - 1]!.TimestampMS),
+  };
+}
+
 beforeAll(() => runWorkerJobsInline(lapWorkerJobs));
 afterAll(() => runWorkerJobsInline(null));
 
 test.each([
-  { scenario: "uninterrupted lap", rewindTo: 25, quit: false, reason: null },
-  { scenario: "long flashback", rewindTo: 10, quit: false, reason: "rewind" },
+  { scenario: "long flashback between uninterrupted laps", rewindTo: 10, quit: false, reason: "rewind" },
   { scenario: "quit after flashback", rewindTo: 24, quit: true, reason: "incomplete" },
 ])("live F1 capture and replay: $scenario", async ({ rewindTo, quit, reason }) => {
   initServerGameAdapters();
@@ -77,7 +94,7 @@ test.each([
   }
   expect(resume).toBeGreaterThanOrEqual(0);
   // Qualifying precedes the race, so every scenario also proves the live pipeline switches sessions before the rewind.
-  const frames = reason === null ? original.slice(0, end) : original.slice(0, target).concat(original.slice(resume, stop));
+  const frames = original.slice(0, target).concat(original.slice(resume, stop));
   resetParserState("f1-2025");
   const before = new Set((await db.select({ id: sessions.id }).from(sessions).all()).map((row) => row.id));
   const recorder = new DirectSessionRecorderAdapter("others");
@@ -107,26 +124,25 @@ test.each([
     const qualifying = created.filter((row) => row.id !== affected!.sessionId);
     expect(qualifying.length).toBeGreaterThan(0);
     expect(qualifying.every((row) => row.id < affected!.sessionId)).toBe(true);
-    const [raw] = await getLapsByIds([affected!.id]);
-    expect(raw!.parseError).toBeFalsy();
-    expect(raw!.telemetry.some((p, i, all) => i > 0 && p.TimestampMS < all[i - 1]!.TimestampMS)).toBe(reason !== null);
-    const response = await replayRoutes.request(`/api/laps/${affected!.id}/semantic-telemetry`, {
-      headers: { "X-Game-Id": "f1-2025", Accept: SEMANTIC_REPLAY_MEDIA_TYPE },
-    });
-    expect(response.status).toBe(200);
-    const body = decodeSemanticLapTelemetry(await response.json());
-    const times = body.envelopes.map((frame) => Number(frame.values.find((v) => v.semanticId === "timing.current-lap")!.value));
-    expect(times[0]).toBe(0);
-    expect(times.every((time, i) => !i || time >= times[i - 1]!)).toBe(true);
-    expect(prepareSpectateLap(body).duration).toBeCloseTo(quit ? 31.967 : 87.316, 3);
-    if (reason === null) expect(times).toEqual(raw!.telemetry.map((p) => p.CurrentLap));
+    const interrupted = await replayStoredLap(affected!.id);
+    expect(interrupted.timestampsGoBack).toBe(true);
+    expect(interrupted.times[0]).toBe(0);
+    expect(interrupted.duration).toBeCloseTo(quit ? 31.967 : 87.316, 3);
     if (!quit) {
-      const later = stored.find((lap) => lap.sessionId === affected!.sessionId && lap.lapNumber === 3 && lap.isValid);
-      expect(later).toBeDefined();
-      const [replayed] = await getLapsByIds([later!.id]);
-      expect(replayed!.parseError).toBeFalsy();
-      expect(replayed!.telemetry.length).toBeGreaterThan(30);
-      expect(replayed!.telemetry.every((packet) => packet.LapNumber === 3)).toBe(true);
+      for (const { lapNumber, start, duration } of [
+        { lapNumber: 1, start: 0, duration: 87.857 },
+        { lapNumber: 3, start: 0.016, duration: 86.824 },
+      ]) {
+        const uninterrupted = stored.find((lap) => lap.sessionId === affected!.sessionId && lap.lapNumber === lapNumber && lap.isValid && lap.invalidReason === null);
+        expect(uninterrupted).toBeDefined();
+        const replayed = await replayStoredLap(uninterrupted!.id);
+        expect(replayed.timestampsGoBack).toBe(false);
+        expect(replayed.times[0]).toBeCloseTo(start, 3);
+        expect(replayed.duration).toBeCloseTo(duration, 3);
+        expect(replayed.times).toEqual(replayed.telemetry.map((p) => p.CurrentLap));
+        expect(replayed.telemetry.length).toBeGreaterThan(30);
+        expect(replayed.telemetry.every((packet) => packet.LapNumber === lapNumber)).toBe(true);
+      }
     }
   } finally {
     unsubscribe();

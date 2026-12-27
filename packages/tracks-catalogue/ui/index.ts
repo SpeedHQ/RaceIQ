@@ -8,4 +8,5 @@ export { InlineTrackMap } from "./track/InlineTrackMap";
 export { CommunityLeaderboard } from "./track/CommunityLeaderboard";
 export { CatalogTrackSetups } from "./track/CatalogTrackSetups";
 export { TrackDebugPanel } from "./track/debug/TrackDebugPanel";
-export { TracksCatalogueProvider, useTracksCatalogueHost } from "./host";
+export { detectPlatform, PLATFORM_LABEL, PlatformIcon } from "./track/acc/acc-links";
+export { F125SetupValues } from "./track/f1/f125-setup-groups";

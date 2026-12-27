@@ -40,6 +40,12 @@ export interface DisplaySettings {
   aiChatVoiceMode: VoiceChatMode;
   autoTuneProvider: AiProvider | "";
   autoTuneModel: string;
+  /** Empty uses the AI Chat provider and model. */
+  raceEngineerProvider: AiProvider | "";
+  raceEngineerModel: string;
+  raceEngineerTalkKey: string;
+  /** Applies while the voice mode is hands-free. */
+  raceEngineerWakeWord: boolean;
   localEndpoint: string;
   wsRefreshRate: string;
   /** Max 3D Canvas render rate for the analyse wireframe (15–120 fps). */
@@ -115,4 +121,6 @@ export interface DisplaySettings {
   pitRepairSeconds?: number | null;
   /** Create a race plan automatically during races when none is selected. */
   autoRacePlanEnabled?: boolean;
+  experimentLapCallouts: boolean;
+  experimentWidgetOfferDismissed?: boolean;
 }

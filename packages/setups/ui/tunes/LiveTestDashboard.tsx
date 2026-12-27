@@ -1,12 +1,17 @@
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
-import { useEffect, useMemo, useState } from "react";
+import { type ComponentType, useEffect, useMemo, useState } from "react";
 import { convertTemp } from "@raceiq/frontend-pure/temperature";
 import { semanticTuneSampleFromView } from "@raceiq/session-analyse/ui";
 import { CurrentLapTireStrip } from "./CurrentLapTireStrip";
 import { LiveLapCards } from "./LiveLapCards";
 import { LiveLapInfo } from "./LiveLapInfo";
-import type { TrackMapBoundaries, LiveTelemetryView, ExperimentGameId, Point, PitLine, SetupsMessages } from "../../contracts";
-import { useSetupsHost } from "../host";
+import type { TrackPanelProps } from "./track-panel";
+import type { TrackMapBoundaries, LiveTelemetryView, ExperimentGameId, Point, PitLine } from "../../contracts";
+import { isPitLine } from "@raceiq/client-platform/canvas/draw-track";
+import { DEFAULT_TRACK_OVERLAYS } from "@raceiq/client-platform/canvas/track-overlays";
+import { useTrackBoundaries, useTrackOutline } from "@raceiq/client-platform/hooks/track-queries";
+import { m } from "@raceiq/client-platform/messages";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 
 function viewToSemanticFrame(view: LiveTelemetryView): SemanticAnalysisFrame {
   return {
@@ -39,25 +44,24 @@ function viewToSemanticFrame(view: LiveTelemetryView): SemanticAnalysisFrame {
 
 const MAX_LIVE_TRACE = 5000;
 
-const WEATHER_LABEL_KEYS: Record<number, (m: SetupsMessages) => string> = {
-  0: (m) => m.tunes_weather_clear(),
-  1: (m) => m.tunes_weather_light_cloud(),
-  2: (m) => m.tunes_weather_overcast(),
-  3: (m) => m.tunes_weather_light_rain(),
-  4: (m) => m.tunes_weather_heavy_rain(),
-  5: (m) => m.tunes_weather_storm(),
+const WEATHER_LABEL_KEYS: Record<number, () => string> = {
+  0: () => m.tunes_weather_clear(),
+  1: () => m.tunes_weather_light_cloud(),
+  2: () => m.tunes_weather_overcast(),
+  3: () => m.tunes_weather_light_rain(),
+  4: () => m.tunes_weather_heavy_rain(),
+  5: () => m.tunes_weather_storm(),
 };
 
 /** Top-level track conditions from catalog-resolved semantic telemetry. */
 export function LiveTrackConditions({ view }: { view: LiveTelemetryView | null | undefined }) {
-  const { m, useTelemetryStore } = useSetupsHost();
   const temperatureUnit = useTelemetryStore((state) => state.temperatureUnit);
   if (!view) return null;
   const weather = view.weather;
   if (weather.kind == null && weather.trackTemperatureC == null && weather.airTemperatureC == null) return null;
   return (
     <div className="absolute bottom-2 right-2 bg-app-surface-alt/80 backdrop-blur border border-app-border-input/50 rounded-lg px-2.5 py-1.5 text-app-caption space-y-0.5">
-      {weather.kind != null && <div className="text-app-text font-medium">{WEATHER_LABEL_KEYS[weather.kind]?.(m) ?? m.common_unknown()}</div>}
+      {weather.kind != null && <div className="text-app-text font-medium">{WEATHER_LABEL_KEYS[weather.kind]?.() ?? m.common_unknown()}</div>}
       {(weather.trackTemperatureC != null || weather.airTemperatureC != null) && (
         <div className="flex gap-3 text-app-text-muted">
           {weather.trackTemperatureC != null && <span>{m.tunes_track_temperature({ temperature: convertTemp(weather.trackTemperatureC, temperatureUnit, "C").toFixed(0), unit: temperatureUnit })}</span>}
@@ -76,16 +80,17 @@ export function LiveTrackConditions({ view }: { view: LiveTelemetryView | null |
  * Start/End Test buttons.
  */
 export function LiveTestDashboard({
+  TrackPanel,
   gameId,
   trackId,
   initialViews,
 }: {
+  TrackPanel: ComponentType<TrackPanelProps>;
   gameId: ExperimentGameId;
   trackId: string | null;
   /** Story-only canonical trace for immediate rendering. */
   initialViews?: LiveTelemetryView[];
 }) {
-  const { AnalyseTrackPanel, DEFAULT_TRACK_OVERLAYS, isPitLine, m, useTelemetryStore, useTrackBoundaries, useTrackOutline } = useSetupsHost();
   const telemetryView = useTelemetryStore((state) => state.telemetryView);
   const initialGameViews = useMemo(() => (initialViews ?? []).filter((view) => view.simulator === gameId), [gameId, initialViews]);
   const liveView = telemetryView?.simulator === gameId ? telemetryView : null;
@@ -150,7 +155,7 @@ export function LiveTestDashboard({
         <div className="flex flex-col border-app-border @5xl/workspace:border-r">
           <div className="px-3 pt-2 pb-1 text-app-compact font-semibold text-app-text-muted uppercase tracking-wider">{m.tunes_track_position()}</div>
           <div className="relative h-[22.5rem]">
-            <AnalyseTrackPanel
+            <TrackPanel
               gameId={gameId}
               telemetry={semanticTrace}
               cursorIdx={semanticTrace.length - 1}

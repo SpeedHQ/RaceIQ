@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { GameId } from "@raceiq/shared/games/ids";
 import type { OverlayHostStatus } from "../../contracts/layout";
-import { client } from "../host";
+import { client } from "../rpc";
 
 export const OVERLAY_HOST_QUERY_KEY = ["overlays", "host"] as const;
 
@@ -11,7 +12,7 @@ export interface OverlayHost {
   start: () => void;
   stop: () => void;
   /** `gameId` names the game whose layout to edit; without it the displayed game is edited. */
-  setEditing: (editing: boolean, gameId?: string) => void;
+  setEditing: (editing: boolean, gameId?: GameId) => void;
   setHideHotkey: (hotkey: string) => void;
   suspendHideHotkey: (suspended: boolean) => void;
   hideHotkeyRejected: boolean;
@@ -55,7 +56,7 @@ export function useOverlayHost(options: { pollMs?: number } = {}): OverlayHost {
     onError: refresh,
   });
   const editing = useMutation({
-    mutationFn: async (value: { editing: boolean; gameId?: string }): Promise<OverlayHostStatus> => {
+    mutationFn: async (value: { editing: boolean; gameId?: GameId }): Promise<OverlayHostStatus> => {
       const res = await client.api.overlays.host.editing.$post({ json: value });
       if (!res.ok) throw new Error(`overlay host editing ${res.status}`);
       return await res.json() as OverlayHostStatus;

@@ -13,7 +13,7 @@ import {
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { DEFAULT_GAMES } from "@raceiq/test-support/data/seed-db-options";
 import { initServerGameAdapters } from "../../src/games/init";
-import { runSessionCaptureSplitQueueOnce } from "../../src/session-capture/split-manager";
+import { runSessionCaptureSplitQueueOnce } from "@raceiq/backend-core/session-capture/split-manager";
 
 async function verifySplitFixtures(): Promise<void> {
   const fixtures = await readDb.select().from(sessions).all();

@@ -6,7 +6,11 @@ import { TuneSetupChat } from "../TuneSetupChat";
 import { mergeExperimentLaps } from "../experiment-laps";
 import { ExperimentReviewDashboard } from "@raceiq/session-analyse/ui";
 import type { ExperimentGameId } from "../../../contracts";
-import { useSetupsHost } from "../../host";
+import { useLaps } from "@raceiq/client-platform/hooks/laps";
+import { m } from "@raceiq/client-platform/messages";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { Button } from "@raceiq/client-ui/button";
+import { useExperiment, useExperimentVersions, useLineSpread } from "../../queries/experiments";
 
 /**
  * TestReviewPage — the post-test review dashboard as its own route
@@ -18,7 +22,6 @@ import { useSetupsHost } from "../../host";
  * where the explicit list scopes the view to just the current run.
  */
 export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { gameId: ExperimentGameId; experimentId: number; lapIds?: number[]; versionId?: number }) {
-  const { Button, m, useExperiment, useExperimentVersions, useLaps, useLineSpread, useTelemetryStore } = useSetupsHost();
   const { view, tab = "consistency" } = useSearch({ strict: false }) as { view?: string; tab?: string };
   const lineSpread = useLineSpread(view === "track" && tab === "consistency" ? experimentId : null);
   const navigate = useNavigate();

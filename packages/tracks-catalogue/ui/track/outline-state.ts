@@ -1,4 +1,4 @@
-import type { TrackOutline } from "../../contracts/host";
+import type { TrackOutline } from "../../contracts/tracks";
 import type { PitLine } from "@raceiq/shared/racing/tracks/track-info";
 import type { Point } from "@raceiq/shared/racing/tracks/track-info";
 

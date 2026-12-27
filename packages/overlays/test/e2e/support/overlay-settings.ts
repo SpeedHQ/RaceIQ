@@ -7,18 +7,18 @@ import { expect, type APIRequestContext, type Locator, type Page } from "@playwr
  * server re-reads on every request, so tests write the state on disk and restore it after.
  */
 
-export const HOST_STOPPED = { state: "stopped", editing: false, monitors: [], hideHotkey: "Alt+1", hideHotkeyRegistered: true };
+export const HOST_STOPPED = { state: "stopped", editing: false, monitors: [], hideHotkey: "Alt+1", hideHotkeyRegistered: true, talkKey: null, talkKeyRegistered: null };
 /** Game whose layout is displayed after `setActiveLayout`. */
 export const DISPLAYED_GAME = "acc";
 const ACTIVE_LAYOUT_ID = "e2e-active-layout";
 
-const OVERLAY_KEYS = ["overlayLayout", "overlayPresets", "overlayActiveLayouts", "overlayLastGameId"] as const;
+const OVERLAY_KEYS = ["overlayLayout", "overlayPresets", "overlayActiveLayouts", "overlayLastGameId", "experimentWidgetOfferDismissed"] as const;
 type OverlayState = Partial<Record<(typeof OVERLAY_KEYS)[number], unknown>>;
 
 export type StoredPlacement = { id: string; widget: string; x: number; y: number; width: number; height: number; [key: string]: unknown };
 export type StoredLayout = { version: 1; unit: "metric" | "imperial"; placements: StoredPlacement[] };
 export type StoredPreset = { id: string; gameId: string; name: string; layout: StoredLayout; updatedAt: string };
-export type ActiveLayout = { gameId: string; selection: string; layout: StoredLayout };
+type ActiveLayout = { gameId: string; selection: string; layout: StoredLayout };
 
 export function placement(widget: string, x: number, y: number, width = 420, height = 260): StoredPlacement {
   return { id: `e2e-${widget}`, widget, enabled: true, monitor: null, x, y, width, height, opacity: 1 };

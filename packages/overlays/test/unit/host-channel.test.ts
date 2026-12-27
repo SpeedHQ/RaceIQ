@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import type { ExperimentRunView } from "@raceiq/shared/racing/experiments/run";
+import { SAMPLE_EXPERIMENT_RUN } from "../../ui/lib/experiment-run";
 import { EMPTY_OVERLAY_LAYOUT, type OverlayHostStatus, type OverlayLayoutV1 } from "../../contracts/layout";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { createOverlayHostChannel, type OverlayHostChannelDeps } from "../../server/host-channel";
 
-function harness(overrides: Partial<Pick<OverlayHostChannelDeps, "platform" | "env" | "featureEnabled">> & { remembered?: boolean; layout?: OverlayLayoutV1; running?: GameId | null; lastSeen?: GameId | null } = {}) {
+function harness(overrides: Partial<Pick<OverlayHostChannelDeps, "platform" | "env" | "featureEnabled">> & { remembered?: boolean; layout?: OverlayLayoutV1; running?: GameId | null; lastSeen?: GameId | null; experimentClicks?: boolean } = {}) {
   const lines: Record<string, unknown>[] = [];
   const broadcasts: OverlayHostStatus[] = [];
   const listeners = new Set<() => void>();
@@ -17,6 +19,7 @@ function harness(overrides: Partial<Pick<OverlayHostChannelDeps, "platform" | "e
   let layout = overrides.layout ?? EMPTY_OVERLAY_LAYOUT;
   let timer: (() => void) | null = null;
   let timerCancelled = false;
+  let publishRun: (run: ExperimentRunView) => void = () => {};
   const channel = createOverlayHostChannel({
     platform: overrides.platform ?? "win32",
     env: overrides.env ?? { RACEIQ_DESKTOP_OVERLAYS: "1" },
@@ -28,6 +31,11 @@ function harness(overrides: Partial<Pick<OverlayHostChannelDeps, "platform" | "e
     },
     setTimer: (fn) => { timer = fn; timerCancelled = false; return () => { timerCancelled = true; timer = null; }; },
     applyTimeoutMs: 10_000,
+    experimentClicks: {
+      enabled: overrides.experimentClicks ?? false,
+      load: async () => null,
+      onRunChanged: (listener) => { publishRun = listener; return () => {}; },
+    },
     gameProcesses: () => ["f1_25"],
     games: {
       running: () => running,
@@ -53,22 +61,23 @@ function harness(overrides: Partial<Pick<OverlayHostChannelDeps, "platform" | "e
     setRunning: (gameId: GameId | null) => { running = gameId; for (const fn of gameListeners) fn(gameId); },
     lastSeen: () => lastSeen,
     layoutUpdates: () => layoutUpdates,
+    publishRun: (run: ExperimentRunView) => publishRun(run),
     remembered: () => remembered,
     fireTimer: () => timer?.(),
     timerArmed: () => timer !== null && !timerCancelled,
   };
 }
 
-const HK = { monitors: [], hideHotkey: "Alt+1", hideHotkeyRegistered: true };
+const HK = { monitors: [], hideHotkey: "Alt+1", hideHotkeyRegistered: true, talkKey: null, talkKeyRegistered: true };
 
 describe("overlay host status", () => {
   test.each([
-    [{ platform: "darwin" }, "platform"],
-    [{ featureEnabled: false }, "feature-disabled"],
-    [{ env: {} }, "no-desktop-host"],
-  ] as const)("unsupported %j -> %s", (override, reason) => {
+    [{ platform: "darwin" }, "platform", null],
+    [{ featureEnabled: false }, "feature-disabled", true],
+    [{ env: {} }, "no-desktop-host", null],
+  ] as const)("unsupported %j -> %s", (override, reason, talkKeyRegistered) => {
     const h = harness(override);
-    expect(h.channel.getStatus()).toEqual({ state: "unsupported", reason, editing: false, ...HK });
+    expect(h.channel.getStatus()).toEqual({ state: "unsupported", reason, editing: false, ...HK, talkKeyRegistered });
     expect(h.channel.start().state).toBe("unsupported");
     expect(h.lines).toHaveLength(0);
     expect(h.channel.setEditing(true)).toBeNull();
@@ -84,7 +93,7 @@ describe("overlay host status", () => {
     expect(h.channel.getStatus()).toEqual({ state: "stopped", editing: false, ...HK });
     expect(h.channel.start()).toEqual({ state: "starting", editing: false, ...HK });
     expect(h.remembered()).toBe(true);
-    expect(h.lines).toEqual([{ type: "raceiq-overlay", protocolVersion: 1, command: "apply", running: true, editing: false, menuOpen: false, gameProcesses: ["f1_25"], hideHotkey: "Alt+1", layout: EMPTY_OVERLAY_LAYOUT }]);
+    expect(h.lines).toEqual([{ type: "raceiq-overlay", protocolVersion: 1, command: "apply", running: true, editing: false, menuOpen: false, experimentActions: false, gameProcesses: ["f1_25"], hideHotkey: "Alt+1", layout: EMPTY_OVERLAY_LAYOUT }]);
     expect(h.channel.start().state).toBe("starting");
     expect(h.lines).toHaveLength(1);
     h.channel.handleMessage({ type: "overlay-applied", monitors: [{ id: "m1", width: 1920, height: 1080, primary: true }] });
@@ -178,12 +187,12 @@ describe("overlay host status", () => {
 
   test("HK1: default status reports Alt+1 registered, also when unsupported", () => {
     expect(harness().channel.getStatus()).toMatchObject(HK);
-    expect(harness({ platform: "darwin" }).channel.getStatus()).toMatchObject(HK);
+    expect(harness({ platform: "darwin" }).channel.getStatus()).toMatchObject({ ...HK, talkKeyRegistered: null });
   });
 
   test("HK2: setHideHotkey persists, broadcasts, re-applies only while active", () => {
     const h = harness();
-    expect(h.channel.setHideHotkey("Ctrl+Shift+H")).toEqual({ state: "stopped", editing: false, monitors: [], hideHotkey: "Ctrl+Shift+H", hideHotkeyRegistered: true });
+    expect(h.channel.setHideHotkey("Ctrl+Shift+H")).toEqual({ state: "stopped", editing: false, ...HK, hideHotkey: "Ctrl+Shift+H" });
     expect(h.broadcasts.at(-1)?.hideHotkey).toBe("Ctrl+Shift+H");
     expect(h.lines).toHaveLength(0);
     h.channel.start();
@@ -412,5 +421,30 @@ describe("displayed game", () => {
     h.channel.handleMessage({ type: "overlay-applied", monitors });
     expect(h.lines).toHaveLength(before + 1);
     expect(h.layoutUpdates()).toBe(1);
+  });
+});
+
+describe("experiment widget click area", () => {
+  const run = (state: ExperimentRunView["state"]) => ({ ...SAMPLE_EXPERIMENT_RUN, state });
+
+  test("takes clicks only while a run is open", () => {
+    const h = harness({ experimentClicks: true });
+    h.channel.init();
+    h.channel.start();
+    h.publishRun(run("waiting-setup"));
+    expect(h.lines.at(-1)?.experimentActions).toBe(true);
+    h.publishRun(run("recording"));
+    expect(h.lines).toHaveLength(2);
+    h.publishRun(run("ended"));
+    expect(h.lines.at(-1)?.experimentActions).toBe(false);
+  });
+
+  test("never takes clicks while the actions flag is off", () => {
+    const h = harness();
+    h.channel.init();
+    h.channel.start();
+    h.publishRun(run("recording"));
+    expect(h.lines).toHaveLength(1);
+    expect(h.lines[0].experimentActions).toBe(false);
   });
 });

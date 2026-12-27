@@ -33,3 +33,13 @@ export function syncCanvasSize(canvas: HTMLCanvasElement, width: number, height:
   if (canvas.width !== backingWidth) canvas.width = backingWidth;
   if (canvas.height !== backingHeight) canvas.height = backingHeight;
 }
+
+export function resizeCanvasToRect(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, rect: Pick<DOMRect, "width" | "height">): { w: number; h: number } {
+  const dpr = window.devicePixelRatio || 1;
+  const { width: w, height: h } = rect;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+  return { w, h };
+}

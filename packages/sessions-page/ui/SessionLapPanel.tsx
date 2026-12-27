@@ -1,7 +1,7 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import type { ReactNode } from "react";
-import { useSessionsPageHost } from "./host";
+import { RaceResultLedger } from "./RaceResultLedger";
 import { SessionLapTable } from "./SessionLapTable";
 import { SessionOpponentRecords } from "./SessionOpponentRecords";
 import type { SessionLapTableProps } from "./types";
@@ -20,7 +20,6 @@ type SessionLapPanelProps = {
 };
 
 export function SessionLapPanel({ sessions, bestLapTime, laps, gameId, controls, children }: SessionLapPanelProps) {
-  const { RaceResultLedger } = useSessionsPageHost();
   const lapsOf = (session: SessionMeta) => laps.filter((lap) => lap.sessionId === session.id);
   return (
     <div className="min-w-0">

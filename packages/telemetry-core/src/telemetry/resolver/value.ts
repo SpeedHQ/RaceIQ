@@ -10,18 +10,42 @@ export function readPath(value: unknown, path: readonly string[]): unknown {
   }
   return value;
 }
-export function readCollectionPath(value: unknown, path: readonly string[]): unknown {
-  if (path.length === 0) return value;
-  const [key, ...rest] = path;
-  if (key.endsWith("[]")) {
-    const collectionKey = key.slice(0, -2);
+interface CollectionPathSegment { readonly key: string; readonly collection: boolean }
+export interface CompiledSource {
+  readonly channel: string;
+  readonly packetPath: readonly CollectionPathSegment[];
+  readonly native?: { readonly flatKey: string; readonly path: readonly CollectionPathSegment[] };
+}
+function compileCollectionPath(keys: readonly string[]): readonly CollectionPathSegment[] {
+  return keys.map((key) => (key.endsWith("[]") ? { key: key.slice(0, -2), collection: true } : { key, collection: false }));
+}
+export function compileSource(channel: string): CompiledSource {
+  if (channel.startsWith("TelemetryPacket.")) return { channel, packetPath: compileCollectionPath(channel.slice(16).split(".")) };
+  const keys = channel.split(".");
+  const nativeKeys = keys.slice(1);
+  return { channel, packetPath: compileCollectionPath(keys), native: { flatKey: nativeKeys.join("."), path: compileCollectionPath(nativeKeys) } };
+}
+function readCollectionPath(value: unknown, path: readonly CollectionPathSegment[], start = 0): unknown {
+  for (let index = start; index < path.length; index += 1) {
     if (value === null || typeof value !== "object") return undefined;
-    const collection = (value as NativeObject)[collectionKey];
-    if (!Array.isArray(collection)) return undefined;
-    return collection.map((item) => readCollectionPath(item, rest));
+    const segment = path[index];
+    const child = (value as NativeObject)[segment.key];
+    if (segment.collection) {
+      if (!Array.isArray(child)) return undefined;
+      const next = index + 1;
+      return child.map((item) => readCollectionPath(item, path, next));
+    }
+    value = child;
   }
-  if (value === null || typeof value !== "object") return undefined;
-  return readCollectionPath((value as NativeObject)[key], rest);
+  return value;
+}
+export function readSource(frame: NativeObject, source: CompiledSource): unknown {
+  const packetValue = readCollectionPath(frame.packet ?? frame, source.packetPath);
+  if (packetValue !== undefined || source.native === undefined) return packetValue;
+  if (frame.nativeValues === null || typeof frame.nativeValues !== "object") return undefined;
+  const nativeValues = frame.nativeValues as NativeObject;
+  const { flatKey, path } = source.native;
+  return flatKey in nativeValues ? nativeValues[flatKey] : readCollectionPath(nativeValues, path);
 }
 export const INVALID_VALUE = Symbol("invalid telemetry value");
 export function packetField(frame: NativeObject, field: keyof TelemetryPacket): unknown {

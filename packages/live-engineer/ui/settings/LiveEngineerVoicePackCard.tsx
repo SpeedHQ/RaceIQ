@@ -3,7 +3,9 @@ import { LIVE_ENGINEER_CALLOUT_LANGUAGES, type LiveEngineerCalloutLanguage } fro
 import type { LiveEngineerVoicePackStatus } from "@raceiq/live-engineer-core/audio-package";
 import { AlertTriangle, ArrowUpCircle, AudioLines, CheckCircle2, ChevronRight, Download, Loader2 } from "lucide-react";
 import { useState } from "react";
-import { Button, useMessages, useSettings } from "../bindings";
+import { Button } from "@raceiq/client-ui/button";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { m } from "@raceiq/client-platform/messages";
 import { RemoveVoicePackDialog } from "./RemoveVoicePackDialog";
 import { formatVoicePackBytes, VoicePackDownloadProgress } from "./VoicePackDownloadProgress";
 import { useLiveEngineerCalloutLanguage } from "../voices";
@@ -18,7 +20,6 @@ import {
 type Phase = "installing" | "checking" | "missing" | "outdated" | "update" | "ready";
 
 export function LiveEngineerVoicePackCard({ allLanguages = false }: { allLanguages?: boolean }) {
-  const m = useMessages();
   const enabled = useFeatureFlag("liveSpotterEngineer");
   const collection = useLiveEngineerVoicePacks(enabled);
   const checkAll = useLiveEngineerVoicePackCheckAll();
@@ -39,7 +40,7 @@ export function LiveEngineerVoicePackCard({ allLanguages = false }: { allLanguag
   if (!enabled) return null;
   const languageName = (language: string) => new Intl.DisplayNames([locale], { type: "language" }).of(language) ?? language;
   const phase = overallPhase(packs, installed, activeLanguage, updateAll.isPending || packs.some((pack) => pack.installing), checking);
-  const badge = badgeFor(m, phase);
+  const badge = badgeFor(phase);
   const installedVersion = lowestInstalledVersion(installed);
   const latestVersion = data?.latestVersion ?? null;
   const version = installedVersion ?? latestVersion;
@@ -124,7 +125,7 @@ function overallPhase(packs: LiveEngineerVoicePackStatus[], installed: LiveEngin
   return "ready";
 }
 
-function badgeFor(m: ReturnType<typeof useMessages>, phase: Phase) {
+function badgeFor(phase: Phase) {
   return {
     installing: { label: m.live_engineer_package_installing(), tone: "border-app-accent/30 bg-app-accent/10 text-app-accent", Icon: Loader2 },
     checking: { label: m.live_engineer_package_status_checking(), tone: "border-app-border bg-app-surface-alt text-app-text-muted", Icon: Loader2 },

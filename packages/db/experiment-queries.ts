@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import { db, readDb } from "./index"
 import { withDatabaseWrite } from "./write-coordination";
 import { experimentFocusEvents, experiments } from "./schema";
@@ -61,7 +61,13 @@ export async function listExperiments(
 ) {
   const conds = [eq(experiments.gameId, gameId)];
   if (!opts.includeArchived) conds.push(eq(experiments.status, "active"));
-  return await readDb.select()
+  return await readDb.select({
+    ...getTableColumns(experiments),
+    baseSetupPath: sql<string | null>`COALESCE(${experiments.baseSetupPath}, (
+      SELECT v.setup_path FROM experiment_versions v
+      WHERE v.experiment_id = experiments.id AND v.parent_version_id IS NULL AND v.setup_path IS NOT NULL AND v.status <> 'deleted'
+      ORDER BY v.version LIMIT 1))`,
+  })
     .from(experiments)
     .where(and(...conds))
     .orderBy(desc(experiments.updatedAt))

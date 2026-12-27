@@ -9,7 +9,7 @@ import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import { usePendingMetadataRefetchInterval } from "@raceiq/client-platform/hooks/session-queries";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
 import { Button } from "@raceiq/client-ui/button";
-import { ProcessingStatus } from "./ProcessingStatus";
+import { ProcessingStatus } from "@raceiq/client-ui/ProcessingStatus";
 
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";

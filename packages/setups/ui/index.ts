@@ -1,4 +1,3 @@
-export { SetupsProvider, useSetupsHost } from "./host";
 export { ExperimentWorkspace } from "./tunes/ExperimentWorkspace";
 export { ExperimentList } from "./tunes/experiment/ExperimentList";
 export { TestReviewPage } from "./tunes/review/TestReviewPage";
@@ -9,7 +8,9 @@ export { Fm23TuneBrowser } from "./tune/fm23/Fm23TuneBrowser";
 export { SetupBrowser } from "./tune/browser/SetupBrowser";
 export type { SourceTab, TuneRow } from "./tune/browser/types";
 export { SetupTuneForm } from "./setup-tune/SetupTuneForm";
+export type { SetupPart, SetupStageProps } from "./setup-tune/setup-parts";
 export { SetupTuneBrowser } from "./setup-tune/SetupTuneBrowser";
 export { SetupSettingsPanel } from "./setup-tune/SetupSettingsPanel";
+export { F1SetupModal } from "./setup-tune/F1SetupModal";
 export { ImportSetupFile } from "./setup-tune/ImportSetupFile";
 export { useAccCars, useAcEvoCars } from "./setup-tune/use-game-cars";

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import type { ReactNode } from "react";
+import { Hono } from "hono";
 import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
@@ -10,17 +11,18 @@ import type { RacePlan, RacePlanStintInput } from "@raceiq/shared/racing/strateg
 import type { DamageState, PitStopRecord, RacePlanExecution, RaceStrategySnapshot, RankedPlan, StrategyEvent } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { RacePlanOptions, plannerMessages } from "@raceiq/race-strategy/ui";
 import type { HistoricalBaseline, MetricRate, PitEstimateRecord, StintSummary, StrategyLapMetric } from "@raceiq/shared/racing/live/strategy";
-import type { RaceStrategyHost } from "@raceiq/race-strategy/contracts";
 import type { AutoRacePlanStatus } from "@raceiq/shared/racing/strategy/auto-race-plan";
 import type { AdherenceResource, StrategyAdherenceModel } from "@raceiq/race-strategy-core/contracts/strategy-adherence";
-import { AutoPlanStatusText, PitEstimate, CompactRaceStrategy, LiveDamageSection, LiveRacePlanPanel, LiveRaceStrategy, PitWindow, RacePlanExecutionReview, RaceStatusPanel, RaceStrategyProvider, SessionRaceStrategy, StrategyEventList, StrategyHistory, StrategyStints, deriveRacePlannerState, useRaceStrategyHost, type RaceStatusPanelProps } from "@raceiq/race-strategy/ui";
-import { RaceStrategyHostProvider } from "../features/race-strategy-host";
+import { AutoPlanStatusText, PitEstimate, CompactRaceStrategy, LiveDamageSection, LiveRacePlanPanel, LiveRaceStrategy, PitWindow, RacePlanExecutionReview, RaceStatusPanel, SessionRaceStrategy, StrategyEventList, StrategyHistory, StrategyStints, deriveRacePlannerState, type RaceStatusPanelProps } from "@raceiq/race-strategy/ui";
+import { m } from "@raceiq/client-platform/messages";
 import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 import { userEvent, within, expect } from "storybook/test";
 import type { LiveStrategy } from "@raceiq/shared/racing/live/strategy";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { fakeAccPacket, fakeFuelOnlyPit, fakePit } from "./fakeData";
+import { fakePit } from "@raceiq/overlays/sample-telemetry";
+import { fakeAccPacket, fakeFuelOnlyPit } from "./fakeData";
 import { GameStoryScope } from "./GameStoryScope";
+import { useStoryApi } from "./story-api";
 
 const gameId: GameId = "acc";
 const carId = "porsche_992_gt3_r";
@@ -144,32 +146,29 @@ interface Fixture { stints: StintSummary[]; laps: StrategyLapMetric[]; estimates
 
 const fullFixture = (): Fixture => ({ stints, laps: lapMetrics(stintSpecs), estimates: pitEstimates(), activePlans: [activePlan], snapshot: null });
 
-function FixtureHost({ fixture, children }: { fixture: Fixture; children: ReactNode }) {
-  const host = useRaceStrategyHost();
-  const [storyHost] = useState<RaceStrategyHost>(() => ({
-    ...host,
-    api: {
-      ...host.api,
-      stints: async () => ({ stints: fixture.stints }),
-      lapMetrics: async () => ({ laps: fixture.laps }),
-      estimates: async (_game, _session, driver) => ({ estimates: fixture.estimates.filter((estimate) => !driver || estimate.driverKey === driver), nextCursor: null }),
-      baseline: async () => ({ baseline }),
-      clearEstimates: async () => ({ cleared: fixture.estimates.length }),
-      activePlans: async () => ({ plans: fixture.activePlans }),
-      sessionStrategy: async () => ({ strategy: fixture.activePlans[0] ? { plan: fixture.activePlans[0], driverKey } : null }),
-      strategySnapshot: async () => { if (!fixture.snapshot) throw new Error("Storybook snapshot fixture unavailable"); return fixture.snapshot; },
-      racePlanExecution: async () => fixture.snapshot?.execution ?? null,
-      adoptRecalculated: async () => ({ ok: false, status: 409, body: null }),
-      listPipelineEvents: async () => (fixture.events ?? []).map((event) => ({
-        id: String(event.id), type: event.eventKey, source: "race-strategy", sessionId: event.sessionId, lap: event.lap, createdAt: event.at,
-        payload: { severity: event.severity, payload: event.payload },
-      })),
-    },
-  }));
-  return <RaceStrategyProvider value={storyHost}>{children}</RaceStrategyProvider>;
+function createFixtureApi(fixture: Fixture) {
+  return new Hono()
+    .get("/api/race-plans/active", (c) => c.json({ plans: fixture.activePlans }))
+    .post("/api/race-plans/:id/adopt-recalculated", (c) => c.json(null, 409))
+    .get("/api/race-strategy/snapshot", (c) => fixture.snapshot ? c.json(fixture.snapshot) : c.json({ error: "Storybook snapshot fixture unavailable" }, 503))
+    .get("/api/sessions/:id/race-strategy", (c) => c.json({ strategy: fixture.activePlans[0] ? { plan: fixture.activePlans[0], driverKey } : null }))
+    .get("/api/sessions/:id/race-plan-execution", (c) => c.json(fixture.snapshot?.execution ?? null))
+    .get("/api/sessions/:id/stints", (c) => c.json({ stints: fixture.stints }))
+    .get("/api/sessions/:id/stint-lap-metrics", (c) => c.json({ laps: fixture.laps }))
+    .get("/api/sessions/:id/pit-estimates", (c) => {
+      const driver = c.req.query("driverKey");
+      return c.json({ estimates: fixture.estimates.filter((estimate) => !driver || estimate.driverKey === driver), nextCursor: null });
+    })
+    .delete("/api/sessions/:id/pit-estimates", (c) => c.json({ cleared: fixture.estimates.length }))
+    .get("/api/sessions/:id/strategy-baseline", (c) => c.json({ baseline }))
+    .get("/api/events", (c) => c.json((fixture.events ?? []).map((event) => ({
+      id: String(event.id), type: event.eventKey, source: "race-strategy", sessionId: event.sessionId, lap: event.lap, createdAt: event.at,
+      payload: { severity: event.severity, payload: event.payload },
+    }))));
 }
 
 function Harness({ fixture, children }: { fixture: Fixture; children: ReactNode }) {
+  useStoryApi(() => createFixtureApi(fixture));
   const [queryClient] = useState(() => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     client.setQueryData(["sessions", gameId], sessions);
@@ -183,11 +182,7 @@ function Harness({ fixture, children }: { fixture: Fixture; children: ReactNode 
   return (
     <GameStoryScope gameId={gameId}>
       <QueryClientProvider client={queryClient}>
-        <RaceStrategyHostProvider>
-          <FixtureHost fixture={fixture}>
-            <div className="min-h-screen bg-app-bg p-4 text-app-text"><RouterProvider router={router} /></div>
-          </FixtureHost>
-        </RaceStrategyHostProvider>
+        <div className="min-h-screen bg-app-bg p-4 text-app-text"><RouterProvider router={router} /></div>
       </QueryClientProvider>
     </GameStoryScope>
   );
@@ -278,7 +273,6 @@ function raceStatus(window: StrategyAdherenceModel["window"]) {
 }
 
 function RaceStatusStoryCards() {
-  const { m } = useRaceStrategyHost();
   return <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
     <div className="rounded-xl border border-app-border bg-app-surface p-3">
       <RaceStatusPanel pit={fakePit} status={raceStatus({
@@ -344,7 +338,6 @@ function OptionsStateStory({ options, timed = false, pitTimeSource = "measured",
 }
 
 function OptionLimitErrorStory() {
-  const { m } = useRaceStrategyHost();
   const pm = plannerMessages(m);
   return <div className="max-w-xl space-y-3 p-4">
     <p role="alert" data-testid="planner-generate-error" className="text-app-detail text-status-danger">{pm.race_plan_error_max_pit_stops()}</p>
@@ -442,7 +435,6 @@ function eventFixture(id: number, lap: number, eventKey: StrategyEvent["eventKey
 }
 
 function LiveExecutionFixture({ snapshot }: { snapshot: RaceStrategySnapshot }) {
-  const { m } = useRaceStrategyHost();
   const plan = snapshot.plan ?? activePlan;
   return <div className="max-w-2xl space-y-3">
     <div className="rounded-xl border border-app-border bg-app-surface p-3">

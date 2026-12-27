@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
-import { useSessionsPageHost } from "./host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { useOpponentLapCatalog } from "@raceiq/client-platform/hooks/opponents";
 import { OpponentHeading, SessionOpponentTable } from "./SessionOpponentTable";
 
 export function SessionOpponentRecords({ session, laps, enabled }: { session: SessionMeta; laps: readonly LapMeta[]; enabled: boolean }) {
-  const { m, Button, useOpponentLapCatalog } = useSessionsPageHost();
   const returnStateKey = `opponent-replay-return:${session.id}`;
   const [expandedOpponents, setExpandedOpponents] = useState<ReadonlySet<string>>(() => {
     try {

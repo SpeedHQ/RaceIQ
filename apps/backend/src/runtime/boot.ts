@@ -22,6 +22,7 @@ import { isFirstRun, loadSettings } from "@raceiq/runtime-config/settings";
 import { setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 import { wsManager, type WSData } from "@raceiq/backend-core/runtime/websocket-manager";
 import { setDumpOnlyTelemetryRouting } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { initExperimentRuns } from "./experiment-runs";
 import { udpListener } from "./udp-listener";
 import { LiveWorkerHost } from "../live-worker/host";
 import { setLiveWorker } from "./live-readers";
@@ -32,7 +33,7 @@ import { clearHttpPort, startHttpServer } from "./http-server";
 import { startNativeSourceSupervisor, type NativeSourceSupervisor } from "./native-sources";
 import { iracingCaptureManager } from "./iracing-capture";
 import { installShutdown } from "./shutdown";
-import { handleOverlayHostMessage, startOverlayHostChannel } from "@raceiq/overlays/server";
+import { handleOverlayHostClosed, handleOverlayHostMessage, startOverlayHostChannel } from "@raceiq/overlays/server";
 import { applyDesktopWindowHostMessage } from "@raceiq/runtime-config/platform/desktop-window";
 import { startStartupWorker, type StartupWorkerHandle } from "./startup-worker";
 import { startMaintenanceJobs, startSyncAndSplitJobs } from "./startup-jobs";
@@ -62,6 +63,7 @@ import { buildRacingLineOnPool } from "@raceiq/lap-replay/server/racing-line-job
 
 import { subscribe as subscribePipelineEvents } from "@raceiq/event-pipeline";
 import { liveEngineerTtsEngine, liveEngineerVoicePack, startRadio } from "./live-engineer";
+import { raceEngineerRadioEvents } from "./race-engineer";
 import { radioWorker } from "./radio";
 export interface BootOptions {
   httpPort?: number;
@@ -129,6 +131,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
 
   await initDb();
   await interruptActiveStrategyStints();
+  await initExperimentRuns();
   subscribeStrategyHistory((event) => wsManager.broadcastNotification({ ...event }));
   subscribePipelineEvents({ durable: true }, (event) => wsManager.broadcastNotification({ type: "pipeline-event", event }));
   subscribePipelineEvents({}, (event) => wsManager.broadcastDevEvent(event));
@@ -232,7 +235,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
 
   const udpPort = options.udpPort ?? (Number(process.env.RACEIQ_DEV_UDP_PORT) || settings.udpPort || Number(process.env.UDP_PORT) || 5301);
   setDumpOnlyTelemetryRouting(dumpMode);
-  startRadio();
+  startRadio(raceEngineerRadioEvents);
   if (usesLiveWorker(recordingGameId, dumpMode)) {
     liveWorker = new LiveWorkerHost({ radio: radioWorker });
     setLiveWorker(liveWorker);
@@ -270,7 +273,10 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   if (desktop) {
     // Unadorned machine-readable stdout, independent of diagnostic log formatting.
     writeStdout(`${JSON.stringify({ type: "raceiq-ready", protocolVersion: 1, url: `http://${desktop.hostname}:${boundHttpPort}`, udpPort, udpListening })}\n`);
-    startDesktopUpdateChannel(() => requestShutdown("SIGTERM"), (message) => {
+    startDesktopUpdateChannel(() => {
+      handleOverlayHostClosed();
+      requestShutdown("SIGTERM");
+    }, (message) => {
       if (!applyDesktopWindowHostMessage(message)) handleOverlayHostMessage(message);
     });
   }

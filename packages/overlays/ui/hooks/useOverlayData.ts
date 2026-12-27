@@ -3,7 +3,7 @@ import { projectOverlayData, type OverlayData } from "../lib/streaming-data";
 import type { OverlayConfig } from "../lib/streaming-config";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
-import { useTelemetryStore } from "../host";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 
 function sessionIdentityOf(frame: LiveTelemetryFrameMessageV1 | null): string {
   return frame ? `${frame.streamId}\u0000${frame.sessionId ?? "null"}` : "";

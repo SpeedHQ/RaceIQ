@@ -253,7 +253,7 @@ Run real-game conservation, independent offline detector, semantic replay, early
 
 ```sh
 bun apps/backend/test/benchmarks/live-lossless-release.bench.ts --trials=1 --rate-scale=1 --output=.omp/evidence/live-lossless/behavioral.json
-bun test apps/backend/test/integration/session-capture/live-worker-catchup.test.ts apps/backend/test/integration/session-capture/live-recovery.test.ts apps/backend/test/integration/session-capture/live-source-reader.test.ts
+bun test apps/backend/test/integration/session-capture/live-worker-catchup.test.ts apps/backend/test/integration/session-capture/live-recovery.test.ts packages/backend-core/test/integration/session-capture/live-source-reader.test.ts
 ```
 
 Prepared handover has separate deterministic file-backed coverage:

@@ -42,6 +42,14 @@ export function useLapRacingLine(gameId: GameId, lapId: number | undefined, pers
   return useQuery(lapRacingLineOptions(gameId, lapId, personalLapSetHash));
 }
 
+/** Disabled until the personal line is ready: a comparison requested earlier only polls and is refetched under the new hash. */
+export function lapRacingLinesOptions(gameId: GameId, lapIds: readonly number[], personalLapSetHash: string | undefined) {
+  return lapIds.map((lapId) => {
+    const options = lapRacingLineOptions(gameId, lapId, personalLapSetHash);
+    return { ...options, enabled: options.enabled && personalLapSetHash !== undefined };
+  });
+}
+
 export function useLapRacingLines(gameId: GameId, lapIds: readonly number[], personalLapSetHash?: string): UseQueryResult<LapRacingLineComparison>[] {
-  return useQueries({ queries: lapIds.map((lapId) => lapRacingLineOptions(gameId, lapId, personalLapSetHash)) });
+  return useQueries({ queries: lapRacingLinesOptions(gameId, lapIds, personalLapSetHash) });
 }

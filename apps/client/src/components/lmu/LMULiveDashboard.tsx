@@ -1,15 +1,17 @@
+import { useEffect } from "react";
 import { useCarName } from "@raceiq/client-platform/hooks/catalog-queries";
 import { useTrackName } from "@raceiq/client-platform/hooks/track-queries";
-import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { telemetryStore, useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { LapTimeChart } from "@raceiq/client-ui/lap-time-chart";
 import { NoDataView } from "../NoDataView";
-import { RaceInfo } from "../RaceInfo";
+import { RaceInfo } from "@raceiq/overlays/race-info";
 import { RecordedLaps } from "../RecordedLaps";
 import { PitEstimate } from "@raceiq/race-strategy/ui";
 import { LmuLiveOpponents, LmuPlayerData } from "./LmuPlayerData";
 
 
 export function LMULiveDashboard() {
+  useEffect(() => telemetryStore.actions.acquireLmuLiveContext(), []);
   const view = useTelemetryStore((state) => state.telemetryView);
   const lmuLiveContext = useTelemetryStore((state) => state.lmuLiveContext);
   const sessionLaps = useTelemetryStore((state) => state.sessionLaps);

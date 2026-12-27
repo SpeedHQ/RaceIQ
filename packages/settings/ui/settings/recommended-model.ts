@@ -6,9 +6,17 @@ export function isRecommendedModel(modelId: string): boolean {
   return modelId === RECOMMENDED_CLAUDE_MODEL || modelId.startsWith(`${RECOMMENDED_CLAUDE_MODEL}-`);
 }
 
+/** Providers name their quick, small models with one of these words. */
+const FAST_TIER = /(?:^|[-_/.])(?:flash|haiku|instant|lite|mini|nano)(?:$|[-_/.:])/i;
+
+/** Suggested where the answer has to arrive quickly, such as the Race Engineer. */
+export function isFastModel(modelId: string): boolean {
+  return isRecommendedModel(modelId) || FAST_TIER.test(modelId);
+}
+
 /** Move recommended models to the top; the rest keep the provider's order. */
-export function recommendedFirst<T extends { id: string }>(models: T[]): T[] {
-  return [...models.filter((model) => isRecommendedModel(model.id)), ...models.filter((model) => !isRecommendedModel(model.id))];
+export function recommendedFirst<T extends { id: string }>(models: T[], recommends: (modelId: string) => boolean = isRecommendedModel): T[] {
+  return [...models.filter((model) => recommends(model.id)), ...models.filter((model) => !recommends(model.id))];
 }
 
 /** DeepSeek model suggested for RaceIQ: the fast chat model. */

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import type { RoadChartIndex } from "../../contracts/host";
-import { useTracksCatalogueHost } from "../host";
+import type { RoadChartIndex } from "../../contracts/tracks";
+import { fetchRoadChartIndex } from "../rpc";
 import type { MapProjection } from "./InlineTrackMap";
 
 /** The map's SVG frame in map units and the unzoomed layer's size in CSS pixels. */
@@ -32,13 +32,12 @@ export function RoadChartLayer({ endpoint, frame, project, zoom, pan, onReady }:
   pan: { x: number; y: number };
   onReady: (ready: boolean) => void;
 }) {
-  const { operations } = useTracksCatalogueHost();
   const [index, setIndex] = useState<RoadChartIndex | null>(null);
   const map = new URL(endpoint, "http://localhost").searchParams.get("map");
 
   useEffect(() => {
     let cancelled = false;
-    void (map ? operations.roadChartIndex(map) : Promise.reject(new Error("Road chart endpoint has no map")))
+    void (map ? fetchRoadChartIndex(map) : Promise.reject(new Error("Road chart endpoint has no map")))
       .then((next) => {
         if (cancelled) return;
         setIndex(next);
@@ -52,7 +51,7 @@ export function RoadChartLayer({ endpoint, frame, project, zoom, pan, onReady }:
     return () => {
       cancelled = true;
     };
-  }, [map, operations, onReady]);
+  }, [map, onReady]);
 
   if (!index) return null;
 

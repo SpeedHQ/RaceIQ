@@ -186,8 +186,11 @@ test.describe("active overlay layout per game", () => {
     await expect(menu).toBeVisible({ timeout: 60_000 });
 
     settings.write({});
+    const canvas = page.url();
+    // A late request of the page being left would otherwise be taken for the new page's request.
+    await page.goto("about:blank");
     const displayed = page.waitForResponse((response) => response.url().endsWith("/api/overlays/displayed-layout"));
-    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.goto(canvas, { waitUntil: "domcontentloaded" });
     expect(await (await displayed).json()).toEqual({ gameId: null, selection: null, layout: null });
     await expect(menu).toHaveCount(0);
   });

@@ -4,3 +4,6 @@
  * validate against one definition (Issue #515).
  */
 export * from "@raceiq/shared/integrations/ai/corner-action";
+
+/** Distance along one lap, in metres. */
+export type DistanceRange = { start: number; end: number };

@@ -29,7 +29,27 @@ export interface TrackProjection {
   project: (p: Pt) => { x: number; y: number };
   /** SVG units per world unit. */
   scale: number;
-  bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  bounds: PointBounds;
+}
+
+interface PointBounds {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+/** Extent of the finite points, or null when there are none. */
+export function pointBounds(points: Iterable<Pt>): PointBounds | null {
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const { x, z } of points) {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    minZ = Math.min(minZ, z);
+    maxZ = Math.max(maxZ, z);
+  }
+  return minX === Infinity ? null : { minX, maxX, minZ, maxZ };
 }
 
 /**
@@ -42,20 +62,9 @@ export interface TrackProjection {
  * Returns null when the points are empty or degenerate (zero span).
  */
 export function makeTrackProjection(points: Iterable<Pt>, opts: ProjectionOptions): TrackProjection | null {
-  let minX = Number.POSITIVE_INFINITY;
-  let maxX = Number.NEGATIVE_INFINITY;
-  let minZ = Number.POSITIVE_INFINITY;
-  let maxZ = Number.NEGATIVE_INFINITY;
-  let count = 0;
-  for (const p of points) {
-    if (!Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
-    if (p.x < minX) minX = p.x;
-    if (p.x > maxX) maxX = p.x;
-    if (p.z < minZ) minZ = p.z;
-    if (p.z > maxZ) maxZ = p.z;
-    count++;
-  }
-  if (count === 0) return null;
+  const bounds = pointBounds(points);
+  if (!bounds) return null;
+  const { minX, maxX, minZ, maxZ } = bounds;
 
   let spanX = maxX - minX;
   let spanZ = maxZ - minZ;
@@ -84,7 +93,7 @@ export function makeTrackProjection(points: Iterable<Pt>, opts: ProjectionOption
 
   return {
     scale,
-    bounds: { minX, maxX, minZ, maxZ },
+    bounds,
     project: (p: Pt) => ({
       x: offX + (p.x - minX) * scale,
       y: offZ + (p.z - minZ) * scale,

@@ -7,7 +7,7 @@ import { isDesktopStartupOwned, isLaunchOnLoginEnabled } from "./platform/launch
 import { LOCALE_CODES } from "@raceiq/shared/platform/i18n/locales";
 import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
 import { FLAG_CALLOUT_MODES, type FlagCalloutMode } from "@raceiq/shared/racing/flag-sector-scope";
-import { radioCalloutsForGame } from "@raceiq/shared/racing/radio-callouts";
+import { radioCalloutsForGame, type RadioGameCallouts } from "@raceiq/shared/racing/radio-callouts";
 import type { TireThresholdOverrides } from "@raceiq/shared/racing/live/tire-thresholds";
 import { DEFAULT_RECORDING_FREQUENCY_HZ, isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { DEFAULT_RADAR_SENSITIVITY, DEFAULT_BEEP_MAX_FREQUENCY_HZ, RADAR_SENSITIVITY_MIN, RADAR_SENSITIVITY_MAX, BEEP_MAX_FREQUENCY_HZ_MIN, BEEP_MAX_FREQUENCY_HZ_MAX } from "@raceiq/shared/telemetry/live/radar";
@@ -68,6 +68,11 @@ const AppSettingsSchema = z.object({
   driverProfileModel: z.string().default(""),
   driverProfileThinkingBudget: z.number().int().min(0).nullable().default(null),
   driverProfileMaxOutputTokens: z.number().int().min(512).max(32768).default(5000),
+  // An empty provider uses the AI Chat provider and model.
+  raceEngineerProvider: AiProviderSchema.default(""),
+  raceEngineerModel: z.string().default(""),
+  raceEngineerTalkKey: z.string().default(""),
+  raceEngineerWakeWord: z.boolean().default(false),
   localEndpoint: z.string().default("http://localhost:1234/v1"),
   wsRefreshRate: z.enum(["60", "50", "40", "30"]).default("60"),
   // Max render rate for the 3D wireframe Canvas. Throttles gl.render
@@ -142,6 +147,8 @@ const AppSettingsSchema = z.object({
   // Last game seen running; its overlay layout stays displayed after the game exits.
   overlayLastGameId: GameIdSchema.nullable().default(null).catch(null),
   // Whether overlay windows were running when the app last closed.
+  experimentWidgetOfferDismissed: z.boolean().default(false),
+  experimentLapCallouts: z.boolean().default(false),
   overlayHostRunning: z.boolean().default(false),
   // Global hotkey that hides game overlays while they run. Invalid stored values reset to the default.
   overlayHideHotkey: z.string().refine(isOverlayHideHotkey).catch(DEFAULT_OVERLAY_HIDE_HOTKEY),
@@ -175,7 +182,17 @@ export function getProximityBeepSettings(): { volume: number; sensitivity: numbe
 
 /** In-memory flag for keeping race engineer callouts running while the player car is stationary; never performs filesystem I/O. */
 export function getStationaryCalloutsEnabled(gameId: GameId): boolean {
-  return radioCalloutsForGame(cachedSettings, gameId).stationaryCallouts;
+  return getRadioCallouts(gameId).stationaryCallouts;
+}
+
+/** In-memory radio callout choices for a game; never performs filesystem I/O. */
+export function getRadioCallouts(gameId: GameId): Required<RadioGameCallouts> {
+  return radioCalloutsForGame(cachedSettings, gameId);
+}
+
+/** Race Engineer questions use their own provider, else the AI Chat one; without either nothing can answer. Never performs filesystem I/O. */
+export function hasRaceEngineerProvider(): boolean {
+  return cachedSettings.raceEngineerProvider !== "" || cachedSettings.chatProvider !== "";
 }
 
 /** In-memory flag callout mode for a game; never performs filesystem I/O. */

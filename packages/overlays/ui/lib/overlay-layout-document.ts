@@ -1,10 +1,11 @@
+import type { GameId } from "@raceiq/shared/games/ids";
 import type { OverlayLayoutSelection } from "../../contracts/active-layout";
 import type { OverlayLayoutV1 } from "../../contracts/layout";
 import { OVERLAY_PRESET_NAME_MAX_LENGTH, overlayPresetNamesEqual, type OverlayPresetV1 } from "../../contracts/presets";
 
 /** One layout of one game, as shown in an editor. Edits always save back to this game and selection. */
 export interface OverlayLayoutDocument {
-  gameId: string;
+  gameId: GameId;
   selection: OverlayLayoutSelection;
   /** Name it is stored under, or the starter's label; null while a saved layout's name is not loaded. */
   name: string | null;

@@ -10,8 +10,8 @@ import { useMotecTargets, type MotecTargetInfo } from "@raceiq/client-platform/h
 import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
-import { FavoriteToggleButton } from "../FavoriteToggleButton";
-import { ProcessingStatus } from "../ProcessingStatus";
+import { FavoriteToggleButton, MotecBadge, MotecImportModal, OwnershipChoice } from "@raceiq/sessions-page/ui";
+import { ProcessingStatus } from "@raceiq/client-ui/ProcessingStatus";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 
 function buildAnalyseLapOption(lap: LapMeta, locale?: "en" | "de") {
@@ -23,9 +23,6 @@ function buildAnalyseLapOption(lap: LapMeta, locale?: "en" | "de") {
 import { DropdownMenu } from "@raceiq/client-ui/DropdownMenu";
 import { NoteModal } from "@raceiq/client-ui/NoteModal";
 import { DataGuideModal } from "./DataGuideModal";
-import { MotecImportModal } from "./MotecImportModal";
-import { MotecBadge } from "@raceiq/sessions-page/ui";
-import { OwnershipChoice } from "../import/OwnershipChoice";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 interface Props {
   gameId: GameId;

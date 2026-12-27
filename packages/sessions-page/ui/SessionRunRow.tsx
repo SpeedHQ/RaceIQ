@@ -7,7 +7,15 @@ import type { SessionNames } from "../contracts";
 import { lapRecordKey } from "./events";
 import { rowType, sessionCarName, sessionTrackName } from "./helpers";
 import { formatDay, formatTime } from "./format";
-import { useSessionsPageHost } from "./host";
+import { m } from "@raceiq/client-platform/messages";
+import { SessionTrackOutline } from "./SessionTrackOutline";
+import { FavoriteToggleButton } from "./FavoriteToggleButton";
+import { Button } from "@raceiq/client-ui/button";
+import { useGameRoute } from "@raceiq/client-platform/stores/game";
+import { patchLapNotes } from "./rpc";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { getLocale } from "@raceiq/client-platform/runtime";
 import { LapPaceBars } from "./LapPaceBars";
 import { NoteCell } from "./NoteCell";
 import { RecordGap } from "./RecordGap";
@@ -18,7 +26,7 @@ import { SessionType } from "./SessionType";
 import { useCountLabels } from "./useCountLabels";
 
 /** One AC EVO free-roam run: a lap of a free-roam visit, listed on its own. */
-export type SessionRunProps = {
+type SessionRunProps = {
   session: SessionMeta;
   lap: LapMeta;
   names: SessionNames;
@@ -27,7 +35,7 @@ export type SessionRunProps = {
 };
 
 function useRunRoutePath({ session, lap }: Pick<SessionRunProps, "session" | "lap">): string | null {
-  const gameRoute = useSessionsPageHost().useGameRoute();
+  const gameRoute = useGameRoute();
   const run = lap.freeRoamRun;
   return run ? `${gameRoute}/tracks/${encodeURIComponent(session.trackId)}/${run.kind}/${encodeURIComponent(run.routeId)}` : null;
 }
@@ -49,37 +57,31 @@ function useRun({ session, lap, records }: SessionRunProps) {
 
 /** The run's route, linked to its page on the Tracks catalogue. */
 function RunRoute(props: Pick<SessionRunProps, "session" | "lap">) {
-  const { m } = useSessionsPageHost();
   const path = useRunRoutePath(props);
   if (!path) return m.sessions_run_no_route();
   return <Link to={path as never} className="hover:text-app-accent hover:underline" onClick={(event) => event.stopPropagation()}>{props.lap.freeRoamRun!.routeName}</Link>;
 }
 
 function RunOutline({ session, lap }: Pick<SessionRunProps, "session" | "lap">) {
-  const { TrackOutline } = useSessionsPageHost();
-  return session.trackId && <TrackOutline trackId={session.trackId} routeId={lap.freeRoamRun?.routeId} className="ses-trk" />;
+  return session.trackId && <SessionTrackOutline trackId={session.trackId} routeId={lap.freeRoamRun?.routeId} className="ses-trk" />;
 }
 
 function RunInvalid({ lap }: { lap: LapMeta }) {
-  const { m } = useSessionsPageHost();
   return !lap.isValid && <small title={lap.invalidReason}>{m.sessions_lap_invalid()}</small>;
 }
 
 function RunType({ session, lap }: { session: SessionMeta; lap: LapMeta }) {
-  const { m } = useSessionsPageHost();
   const kind = lap.freeRoamRun?.kind;
   const label = kind === "time-attack" ? m.sessions_activity_time_attack() : kind === "sprint-race" ? m.sessions_activity_sprint_race() : undefined;
   return <SessionType type={rowType({ kind: "run", session, lap })} label={label} />;
 }
 
 function RunFavorite({ lap }: { lap: LapMeta }) {
-  const { FavoriteToggleButton } = useSessionsPageHost();
   return <span className="ses-star"><FavoriteToggleButton target="lap" id={lap.id} isFavorite={Boolean(lap.isFavorite)} /></span>;
 }
 
 /** A run is one lap, so it opens in replay where a session opens its analysis. */
 function RunReplayButton({ lap }: { lap: LapMeta }) {
-  const { m, Button, useGameRoute } = useSessionsPageHost();
   const gameRoute = useGameRoute();
   const navigate = useNavigate();
   return (
@@ -98,7 +100,6 @@ function RunReplayButton({ lap }: { lap: LapMeta }) {
 }
 
 function RunSelect({ session, lap, names, lapTable }: Pick<SessionRunProps, "session" | "lap" | "names" | "lapTable">) {
-  const { m } = useSessionsPageHost();
   const label = `${m.sessions_event_select()} ${lap.freeRoamRun?.routeName ?? sessionTrackName(session, names)}`;
   return <input type="checkbox" aria-label={label} checked={lapTable.selectedLaps.has(lap.id)} onClick={(event) => event.stopPropagation()} onChange={() => lapTable.toggleLapSelection(lap.id)} />;
 }
@@ -108,7 +109,6 @@ function RunLaps({ session, lap, lapTable, best }: Pick<SessionRunProps, "sessio
 }
 
 function RunNotes({ lap }: { lap: LapMeta }) {
-  const { patchLapNotes, queryKeys } = useSessionsPageHost();
   const queryClient = useQueryClient();
   return (
     <NoteCell
@@ -124,7 +124,6 @@ function RunNotes({ lap }: { lap: LapMeta }) {
 /** A run as a list row, laid out like a session row. */
 export function SessionRunRow(props: SessionRunProps & { /** Rows outside a day group name their day. */ showDay: boolean }) {
   const { session, lap, names, lapTable, showDay } = props;
-  const { Button, formatLapTime, getLocale } = useSessionsPageHost();
   const counts = useCountLabels();
   const { isBlocked, isBusy, isOpen, toggle, best, record } = useRun(props);
   const path = useRunRoutePath(props);
@@ -162,7 +161,6 @@ export function SessionRunRow(props: SessionRunProps & { /** Rows outside a day 
 /** A run as an event card, laid out like a session event with one stage. */
 export function SessionRunCard(props: SessionRunProps & { highlighted: boolean }) {
   const { session, lap, names, highlighted } = props;
-  const { getLocale } = useSessionsPageHost();
   const headingId = useId();
   const startedAt = parseUtcTimestamp(lap.createdAt);
   const when = `${formatDay(startedAt, getLocale(), highlighted ? "long" : "short")}, ${formatTime(startedAt, getLocale())}`;
@@ -197,7 +195,6 @@ export function SessionRunCard(props: SessionRunProps & { highlighted: boolean }
 
 function RunStage(props: SessionRunProps) {
   const { session, lap, lapTable } = props;
-  const { m, formatLapTime } = useSessionsPageHost();
   const counts = useCountLabels();
   const panelId = useId();
   const { isBlocked, isBusy, isOpen, toggle, best, record } = useRun(props);

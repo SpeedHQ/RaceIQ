@@ -1,6 +1,6 @@
 import type { AnalysisStaleReason } from "@raceiq/shared/racing/laps/lap-reprocess";
-import { Button } from "../host-components";
-import { useAssistantUiHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
 
 export function OutdatedReportNotice({
   onRegenerate,
@@ -13,7 +13,6 @@ export function OutdatedReportNotice({
   reason?: AnalysisStaleReason;
   className?: string;
 }) {
-  const { m } = useAssistantUiHost();
   const message = reason === "lap-redetected" ? m.aipanel_outdated_report_lap_redetected() : m.aipanel_outdated_report();
   return (
     <div role="status" className={`flex flex-wrap items-center gap-2 rounded-md border border-status-warning/30 bg-status-warning/5 px-2.5 py-1.5 ${className}`}>

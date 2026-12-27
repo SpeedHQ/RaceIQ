@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { newMigratedClient, runMigrations } from "@raceiq/test-support/db/migrations";
+import { newMigratedClient, runMigrations } from "@raceiq/db/test-support/migrations";
 import { getSessions, insertSession } from "@raceiq/backend-core/db/session-queries";
 import { RealDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { LapDetector } from "@raceiq/game-sdk/lap-detection/detector";

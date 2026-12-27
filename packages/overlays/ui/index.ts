@@ -1,5 +1,5 @@
-export { installOverlaysHost } from "./host";
 export { GameOverlayPage } from "./components/GameOverlayPage";
+export { ExperimentWidgetOffer } from "./components/ExperimentWidgetOffer";
 export { OverlayCanvas } from "./components/OverlayCanvas";
 export { StreamOverlay } from "./components/StreamOverlay";
 export { StreamingPage } from "./components/StreamingPage";

@@ -3,7 +3,7 @@ import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types"
 import { buildSessionEvents, trackRecords } from "./events";
 import type { SessionNames } from "../contracts";
 import { buildEventItems, buildSessionRows, filterSessionRows, isEmptySessionRow, sortSessionRows } from "./helpers";
-import { useSessionsPageHost } from "./host";
+import { m } from "@raceiq/client-platform/messages";
 import type { SessionsEmptyState } from "./SessionsEmpty";
 import type { SessionsActivity, SessionsTab, SortDir, SortKey } from "./types";
 
@@ -17,7 +17,7 @@ type SessionListInput = {
   setPage: (page: number) => void;
 };
 
-function sessionsEmptyMessage(m: ReturnType<typeof useSessionsPageHost>["m"], onlyEmptySessions: boolean, tab: SessionsTab): string {
+function sessionsEmptyMessage(onlyEmptySessions: boolean, tab: SessionsTab): string {
   if (onlyEmptySessions) return m.sessions_only_empty();
   return tab === "others" ? m.sessions_none_others() : m.sessions_none();
 }
@@ -55,7 +55,6 @@ function useSessionFilters(setPage: (page: number) => void) {
 }
 
 export function useSessionList({ sessions, allLaps, lapsBySession, names, tab, activity, setPage }: SessionListInput) {
-  const { m } = useSessionsPageHost();
   const { sortKey, sortDir, toggleSort } = useSessionSort();
   const { search, setSearch, favoriteOnly, chooseFavoriteOnly, showEmpty, setShowEmpty, clearFilters } = useSessionFilters(setPage);
   const allRows = useMemo(() => buildSessionRows(sessions, lapsBySession), [sessions, lapsBySession]);
@@ -67,7 +66,7 @@ export function useSessionList({ sessions, allLaps, lapsBySession, names, tab, a
   const eventItems = useMemo(() => buildEventItems(events, filtered), [events, filtered]);
   const listedSessions = useMemo(() => rows.filter((row) => (row.session.ownership ?? "mine") === tab).length, [rows, tab]);
   const empty: SessionsEmptyState = {
-    message: sessionsEmptyMessage(m, allRows.length > rows.length && listedSessions === 0, tab),
+    message: sessionsEmptyMessage(allRows.length > rows.length && listedSessions === 0, tab),
     clearFilters,
   };
   return { sortKey, sortDir, toggleSort, search, setSearch, favoriteOnly, chooseFavoriteOnly, showEmpty, setShowEmpty, sorted, filtered, records, eventItems, empty };

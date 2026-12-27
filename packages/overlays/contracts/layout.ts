@@ -33,6 +33,7 @@ export const OVERLAY_WIDGETS = [
   "tiregauges",
   "pitwindow",
   "race",
+  "experiment",
   "menu",
 ] as const;
 
@@ -73,7 +74,7 @@ export function hasTrackMapZoom(widget: string): boolean {
 export type OverlayWidget = (typeof OVERLAY_WIDGETS)[number];
 
 /** Widgets that accept mouse input in the locked in-game overlay. */
-export const INTERACTIVE_OVERLAY_WIDGETS: readonly OverlayWidget[] = ["menu"];
+export const INTERACTIVE_OVERLAY_WIDGETS: readonly OverlayWidget[] = ["menu", "experiment"];
 
 export const OVERLAY_WIDGET_SIZES: Record<OverlayWidget, { width: number; height: number }> = {
   driving: { width: 640, height: 200 },
@@ -108,6 +109,7 @@ export const OVERLAY_WIDGET_SIZES: Record<OverlayWidget, { width: number; height
   tiregauges: { width: 420, height: 260 },
   pitwindow: { width: 420, height: 360 },
   race: { width: 480, height: 410 },
+  experiment: { width: 420, height: 210 },
   menu: { width: 56, height: 56 },
 };
 
@@ -200,6 +202,10 @@ export interface OverlayHostStatus {
   hideHotkey: string;
   /** False only while the desktop host reports it could not register `hideHotkey`. */
   hideHotkeyRegistered: boolean;
+  /** Global talk key a listening session currently wants; null when none does. */
+  talkKey: string | null;
+  /** False only while `talkKey` could not be registered; null without a desktop host. */
+  talkKeyRegistered: boolean | null;
 }
 
 const WIDGET_IDS: ReadonlySet<string> = new Set(OVERLAY_WIDGETS);

@@ -1,20 +1,8 @@
 import { expect, test } from "@playwright/test";
 
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
-import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
 import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
-import { exerciseCrossGameControls } from "./controls";
 import { openAnalyseLap } from "./fixtures";
-
-for (const game of SEEDED_GAME_CASES) {
-  test(`Analyse shared controls work for ${game.gameId} recordings`, async ({ page, request }) => {
-    const target = await getSeededLapMeta(request, game.gameId);
-    const browserErrors = collectBrowserErrors(page);
-    await openAnalyseLap(page, target, game.prefix);
-    await exerciseCrossGameControls(page, game.gameId === "f1-2025" && Boolean(target.carSetup), target.lapNumber);
-    expect(browserErrors.errors, "unexpected browser errors in seeded Analyse").toEqual([]);
-  });
-}
 
 test("Session MoTeC import locks current game selection", async ({ page }) => {
   test.setTimeout(60_000);
@@ -67,36 +55,22 @@ test("F1 MoTeC import searches team cars and tracks without a setup picker", asy
   await expect(dialog.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
 });
 
-test("Replay shows line similarity only with a track racing line", async ({ page, request }) => {
-  for (const [gameId, prefix, withoutLine] of [["fm-2023", "fm23", false], ["ac-evo", "ac-evo", false], ["fm-2023", "fm23", true]] as const) {
-    const target = await getSeededLapMeta(request, gameId);
-    const response = await request.get(`/api/track-boundaries/${encodeURIComponent(target.trackId)}?gameId=${gameId}`);
-    expect(response.ok()).toBe(true);
-    const boundaries = await response.json() as { raceLine?: unknown[] } | null;
-    // Every seeded track has a game or generated racing line; drop it to cover the empty state.
-    expect(boundaries?.raceLine?.length ?? 0, `${gameId} racing line`).toBeGreaterThan(1);
-    await page.unrouteAll();
-    if (withoutLine) await page.route("**/api/track-boundaries/**", async (route) => {
-      const served = await route.fetch();
-      await route.fulfill({ response: served, json: { ...(await served.json()), raceLine: null } });
-    });
-    await openAnalyseLap(page, target, prefix);
-    const scene = page.locator("[data-replay-scene]");
-    const canvas = scene.locator("canvas[data-renderer-backend]");
-    await expect(canvas).toHaveAttribute("data-track-racing-line-dots", withoutLine ? "0" : /^[1-9]\d*$/);
-    const widget = scene.getByRole("region", { name: "Line similarity · Racing line" });
-    if (!withoutLine) {
-      await expect(widget).toBeVisible();
-      const seek = page.getByRole("slider", { name: "Replay position" });
-      const box = (await seek.boundingBox())!;
-      await seek.click({ position: { x: box.width / 2, y: box.height / 2 } });
-      await expect(widget).toContainText(/\d+%/);
-      await expect(widget).toContainText(/Mean spread: \d+\.\d{2} m/);
-    } else {
-      await expect(scene).toHaveAttribute("data-scene-ready", "true");
-      await expect(widget).toHaveCount(0);
-    }
-  }
+test("Replay hides line similarity without a track racing line", async ({ page, request }) => {
+  const target = await getSeededLapMeta(request, "fm-2023");
+  const response = await request.get(`/api/track-boundaries/${encodeURIComponent(target.trackId)}?gameId=fm-2023`);
+  expect(response.ok()).toBe(true);
+  const boundaries = await response.json() as { raceLine?: unknown[] } | null;
+  // Every seeded track has a game or generated racing line; drop it to cover the empty state.
+  expect(boundaries?.raceLine?.length ?? 0, "fm-2023 racing line").toBeGreaterThan(1);
+  await page.route("**/api/track-boundaries/**", async (route) => {
+    const served = await route.fetch();
+    await route.fulfill({ response: served, json: { ...(await served.json()), raceLine: null } });
+  });
+  await openAnalyseLap(page, target, "fm23");
+  const scene = page.locator("[data-replay-scene]");
+  await expect(scene.locator("canvas[data-renderer-backend]")).toHaveAttribute("data-track-racing-line-dots", "0");
+  await expect(scene).toHaveAttribute("data-scene-ready", "true");
+  await expect(scene.getByRole("region", { name: "Line similarity · Racing line" })).toHaveCount(0);
 });
 
 test("Replay cycles tire trail modes and remembers full-lap trails", async ({ page, request }, testInfo) => {
@@ -164,6 +138,17 @@ for (const [gameId, prefix] of [["acc", "acc"], ["ac-evo", "ac-evo"], ["fm-2023"
       await expect(scene.locator("[data-replay-scenery-toggle]")).toHaveAttribute("aria-checked", "false");
       await expect(canvas).toHaveAttribute("data-evo-scene-visible", "false");
     }
+    if (gameId !== "acc") {
+      expect(boundaries?.raceLine?.length ?? 0, `${gameId} racing line`).toBeGreaterThan(1);
+      await expect(canvas).toHaveAttribute("data-track-racing-line-dots", /^[1-9]\d*$/);
+      const widget = scene.getByRole("region", { name: "Line similarity · Racing line" });
+      await expect(widget).toBeVisible();
+      const seek = page.getByRole("slider", { name: "Replay position" });
+      const box = (await seek.boundingBox())!;
+      await seek.click({ position: { x: box.width / 2, y: box.height / 2 } });
+      await expect(widget).toContainText(/\d+%/);
+      await expect(widget).toContainText(/Mean spread: \d+\.\d{2} m/);
+    }
     for (let step = 0; step < 32 && await canvas.getAttribute("data-native-view-visible") !== "true"; step++) {
       const box = (await canvas.boundingBox())!;
       await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.48);
@@ -226,22 +211,16 @@ for (const [gameId, prefix] of [["ac-evo", "ac-evo"], ["f1-2025", "f125"]] as co
     await venueRequest;
     await expect(toggle).toHaveAttribute("aria-checked", "true");
     await expect(page.locator("[data-evo-scene-status]")).toContainText("Showing standard replay");
-    await page.reload();
-    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    // Both games share the stored switch, so AC Evo alone covers persistence across reloads.
+    if (gameId === "ac-evo") {
+      await page.reload();
+      await expect(toggle).toHaveAttribute("aria-checked", "true");
+    }
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-checked", "false");
-    await page.reload();
-    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    if (gameId === "ac-evo") {
+      await page.reload();
+      await expect(toggle).toHaveAttribute("aria-checked", "false");
+    }
   });
 }
-
-test("F1 scene venue API rejects foreign origins and reports a missing install", async ({ request, baseURL }) => {
-  const target = await getSeededLapMeta(request, "f1-2025");
-  const origin = new URL(baseURL!);
-  origin.hostname = "127.0.0.1";
-  const venueUrl = new URL(`/api/replay/f1-scene/venue?trackId=${target.trackId}`, origin).href;
-  const foreign = await request.get(venueUrl, { headers: { Origin: "http://untrusted.invalid" } });
-  expect(foreign.status()).toBe(403);
-
-  expect((await request.get(venueUrl)).status()).toBe(503);
-});

@@ -9,7 +9,7 @@ This guide covers implementation, recording fixtures, fixture preparation, and v
 - Add the stable game ID in `packages/shared/games/ids.ts`.
 - Add `packages/game-<id>/` for the telemetry source, parser, backend adapter, lap detector, and recording/replay support. Implement `ServerGameAdapter` from `packages/backend-core/games/types.ts`, including full parsing, lap-index parsing, and parser-state priming.
 - Add `packages/game-<id>-metadata/` for the browser-safe `GameAdapter` from `packages/shared/games/types.ts`, car/track metadata, coordinate conventions, and telemetry capabilities. Keep Node catalog leaves separate from browser-safe exports.
-- Register metadata in `packages/game-catalogs/src/games/init.ts` and the backend adapter in `apps/backend/src/games/init.ts`; wire workspace dependencies/exports using existing game packages as examples. Respect release flags when registering or exposing the game.
+- Register metadata in `packages/game-catalogs/src/games/init.ts` and the backend adapter in `packages/game-servers/src/index.ts`; wire workspace dependencies/exports using existing game packages as examples. Respect release flags when registering or exposing the game.
 - Wire native sources in `apps/backend/src/runtime/native-sources.ts` and `apps/backend/src/runtime/live-readers.ts`. For UDP sources, integrate with `apps/backend/src/runtime/udp-listener.ts` and registered parser dispatch in `packages/backend-core/games/packet-dispatch.ts`.
 - Connect the source to the existing live pipeline in `packages/backend-core/telemetry/live-pipeline.ts`. Keep game-specific behavior in the adapter; do not add another game's fallback.
 

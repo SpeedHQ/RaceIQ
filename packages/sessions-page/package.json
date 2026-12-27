@@ -5,24 +5,20 @@
   "exports": {
     "./tailwind.css": "./tailwind.css",
     "./ui": "./ui/index.ts",
-    "./ui/*": "./ui/*.tsx",
     "./server": "./server/index.ts",
-    "./contracts": "./contracts/index.ts",
-    "./test-support/host": "./test/fixtures/host.ts"
+    "./contracts": "./contracts/index.ts"
   },
   "scripts": {
     "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.ui.json && bun check --project tsconfig.server.json",
     "test:boundaries": "bun ../tooling/test/check-feature-boundaries.ts sessions-page",
-    "e2e:impact": "bun ../tooling/test/check-feature-boundaries.ts sessions-page",
+    "test:e2e": "bun ../tooling/run-browser-verification.ts e2e --project=sessions-page",
     "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/sessions-page",
-    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/sessions-page",
-    "test:e2e": "cd ../../apps/e2e && E2E_SERVER_MODE=compiled PW_SERVER_SET=seeded PW_SEEDED_E2E_PORT=3166 PW_SEEDED_E2E_CLIENT_PORT=4166 PW_SEEDED_E2E_UDP_PORT=15366 PW_SEEDED_E2E_DATA_DIR=./test-results/test-data-sessions-page bun ../../packages/tooling/test/seeded-database.ts bun ../../packages/tooling/playwright-ci.ts test --config=playwright.config.ts --project=sessions-page --output=test-results/sessions-page"
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/sessions-page"
   },
   "dependencies": {
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "@base-ui/react": "^1.9.0",
     "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-router": "^1.171.0",
     "hono": "5.0.3",
@@ -39,7 +35,12 @@
     "@raceiq/game-iracing": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/db": "workspace:*",
-    "@raceiq/race-strategy-core": "workspace:*"
+    "@raceiq/race-strategy-core": "workspace:*",
+    "@raceiq/client-ui": "workspace:*",
+    "@raceiq/client-platform": "workspace:*",
+    "@raceiq/scene-3d": "workspace:*",
+    "@tanstack/react-store": "0.11.4",
+    "lucide-react": "^1.92.0"
   },
   "devDependencies": {
     "@raceiq/e2e-support": "workspace:*",

@@ -1,8 +1,19 @@
 import { segmentDisplayNames } from "@raceiq/shared/racing/tracks/segment-label";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useTracksCatalogueHost } from "../host";
-import { CatalogTrackSetups } from "./CatalogTrackSetups";
+import { drawTrack } from "@raceiq/client-platform/canvas/draw-track";
+import { m } from "@raceiq/client-platform/messages";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
+import { useGameId } from "@raceiq/client-platform/stores/game";
+import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { Button } from "@raceiq/client-ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
+import { isDevelopment } from "../env";
+import { fetchSectorBounds, fetchTrackBoundaries, fetchTrackLaps, fetchTrackOutline, fetchTrackSectors } from "../rpc";
+import { AccTrackGuide, AccTrackSetups } from "./acc/AccTrackSetups";
+import { F125TrackGuide } from "./f1/F125TrackGuide";
+import { F125SetupsWithGuide } from "./f1/F125TrackSetups";
+import { CatalogTrackSetups, type SetupSettingsPanelComponent } from "./CatalogTrackSetups";
 import { TrackDebugPanel } from "./debug/TrackDebugPanel";
 import { TrackLaps } from "./detail/TrackLaps";
 import { TrackCanvasPanel } from "./detail/TrackCanvasPanel";
@@ -24,6 +35,7 @@ export function TrackDetail({
   onTabChange,
   layouts,
   onLayoutChange,
+  SetupSettingsPanel,
 }: {
   track: TrackInfo;
   onBack: () => void;
@@ -34,8 +46,8 @@ export function TrackDetail({
   /** Every layout of this venue, including the open one. */
   layouts: TrackInfo[];
   onLayoutChange: (trackId: string) => void;
+  SetupSettingsPanel: SetupSettingsPanelComponent;
 }) {
-  const { AccTrackGuide, AccTrackSetups, F125TrackGuide, F125SetupsWithGuide, Button, SearchSelect, Tabs, TabsList, TabsTrigger, queryKeys, drawTrack, m, useGameId, operations, isDevelopment } = useTracksCatalogueHost();
   const gameId = useGameId();
   const gid = gameId ?? undefined;
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -107,21 +119,21 @@ export function TrackDetail({
 
   const { data: sectorData, isFetched: sectorsFetched } = useQuery({
     queryKey: [...queryKeys.trackSectors(trackKey), gameId ?? null],
-    queryFn: () => operations.sectors(trackKey, gid),
+    queryFn: () => fetchTrackSectors(trackKey, gid),
     enabled: !!gameId,
     staleTime: 5 * 60 * 1000,
   });
 
   const { data: boundsData, isFetched: boundsFetched } = useQuery({
     queryKey: [...queryKeys.trackSectorBoundaries(trackKey), gameId ?? null],
-    queryFn: () => operations.sectorBounds(trackKey, gid),
+    queryFn: () => fetchSectorBounds(trackKey, gid),
     enabled: !!gameId,
     staleTime: 5 * 60 * 1000,
   });
 
   const { data: outlineData } = useQuery({
     queryKey: [...queryKeys.trackOutline(trackKey), gameId ?? null],
-    queryFn: () => operations.outline(trackKey, gid),
+    queryFn: () => fetchTrackOutline(trackKey, gid),
     // Return lightweight facts before cold outline alignment can block the server.
     enabled: !!gameId && (track.hasOutline || !!track.hasMap) && sectorsFetched && boundsFetched,
     staleTime: 5 * 60 * 1000,
@@ -131,7 +143,7 @@ export function TrackDetail({
 
   const { data: boundaries } = useQuery({
     queryKey: ["track-boundaries", trackKey, gameId ?? null],
-    queryFn: () => operations.boundaries(trackKey, gid).catch(() => null),
+    queryFn: () => fetchTrackBoundaries(trackKey, gid).catch(() => null),
     enabled: !!gameId && !!outlineData,
     staleTime: 5 * 60 * 1000,
   });
@@ -159,7 +171,7 @@ export function TrackDetail({
   // Fetch all laps for this track
   const { data: trackLaps = [], refetch: refetchLaps } = useQuery<TrackLap[]>({
     queryKey: ["track-laps", trackKey, gameId ?? null],
-    queryFn: () => operations.laps(trackKey, gid).then((data) => data ?? []),
+    queryFn: () => fetchTrackLaps(trackKey, gid).then((data) => data ?? []),
     staleTime: 30 * 1000,
   });
 
@@ -357,7 +369,7 @@ export function TrackDetail({
                 <div className="flex-1 min-h-0">
                   {isF125 && <F125SetupsWithGuide trackId={track.id} trackName={track.name} />}
                   {isAcc && <AccTrackSetups trackId={track.id} />}
-                  {hasCatalogSetups && gameId && <CatalogTrackSetups gameId={gameId} trackName={track.name} trackVariant={track.variant} trackId={track.id} />}
+                  {hasCatalogSetups && gameId && <CatalogTrackSetups gameId={gameId} trackName={track.name} trackVariant={track.variant} trackId={track.id} SetupSettingsPanel={SetupSettingsPanel} />}
                 </div>
               )}
 

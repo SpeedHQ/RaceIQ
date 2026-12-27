@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { parseIRacingLiveSessionChannels } from "@raceiq/capture-formats/iracing/session-info";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { buildIRacingLiveNativeValues } from "../../src/live-native-values";
+import { buildIRacingLiveNativeValues, readIRacingNativeValues } from "../../src/live-native-values";
 import { createIRacingParserState } from "../../src/normalizer";
 
 // Driver list in driver order with gaps in CarIdx (1, 3 and 4 are empty).
@@ -87,5 +87,23 @@ describe("live iRacing frame", () => {
     const live = resolve(true);
     expect(live.state).toBeUndefined();
     expect(live.value).toEqual([0.011, 0.012, 0.013, 0.014]);
+  });
+});
+
+test("on-demand values include channels and setup that live frames leave out", () => {
+  const state = createIRacingParserState();
+  expect(readIRacingNativeValues(state)).toBeUndefined();
+  state.source.session = { sessionNum: 1 } as never;
+  state.source.sessionInfo = SESSION_INFO.replace("...", [
+    "CarSetup:", " UpdateCount: 3", " Chassis:", "  BrakesInCar:", "   BrakePressureBias: 54.5%", "  LeftFront:", "   ColdPressure: 152 kPa", " TiresAero:", "  LeftFront:", "   StartingPressure: 140 kPa", "...",
+  ].join("\n"));
+  state.source.values = { dcBrakeBias: 54.5, Speed: 40 };
+  expect(readIRacingNativeValues(state)).toMatchObject({
+    dcBrakeBias: 54.5,
+    Speed: 40,
+    "SessionInfo.CarSetup.UpdateCount": "3",
+    "SessionInfo.CarSetup.Chassis.BrakesInCar.BrakePressureBias": "54.5%",
+    "SessionInfo.CarSetup.Chassis.LeftFront.ColdPressure": "152 kPa",
+    "SessionInfo.CarSetup.TiresAero.LeftFront.StartingPressure": "140 kPa",
   });
 });

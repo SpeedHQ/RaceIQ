@@ -67,6 +67,8 @@ test.describe("Setup Engineer experiments", () => {
         data: {
           gameId,
           name: `E2E ${gameId} API setup-seeded experiment`,
+          carId: "e2e-car",
+          trackId: gameId === "ac-evo" ? JSON.stringify(["Monza", "GP"]) : "e2e-track",
           carName: "e2e-car",
           trackName: "e2e-track",
           baseSetupPath: setupFiles.files[0]!.absolutePath,

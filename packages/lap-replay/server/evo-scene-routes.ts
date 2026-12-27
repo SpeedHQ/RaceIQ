@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { acEvoCarImageModel } from "@raceiq/game-ac-evo-metadata/car-images";
 import { getAcEvoCarByDisplayName } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
 import { getAcEvoFreeRoamRoutes, getAllAcEvoFreeRoamRoutes } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
 import type { TimeAttackRoute } from "@raceiq/game-ac-evo-metadata/racing/free-roam/types";
@@ -55,7 +56,8 @@ const noInstalledCar = () => sceneError(404, "No installed EVO car for this reco
 function requestedCarModel(archive: EvoSceneArchive, ids: string[] | undefined): string | Response {
   const id = ids?.[0];
   if (ids?.length !== 1 || !id?.trim() || id.length > 512) return sceneError(400, "Expected one EVO car ID");
-  const model = installedEvoCarModel(archive, id) ?? getAcEvoCarByDisplayName(id)?.model;
+  const listed = getAcEvoCarByDisplayName(id)?.model;
+  const model = installedEvoCarModel(archive, id) ?? (listed && acEvoCarImageModel(listed));
   return model && /^[a-z0-9_]+$/.test(model) ? model : noInstalledCar();
 }
 
@@ -149,7 +151,7 @@ export const evoSceneRoutes = new Hono()
       if (!install) return noInstalledCar();
       const car = requestedCarModel(install.archive, c.req.queries("carId"));
       if (car instanceof Response) return car;
-      const glb = evoCarGlb(install.archive, car);
+      const glb = evoCarGlb(install.archive, car, c.req.query("detail") === "full");
       return glb
         ? new Response(glb, { headers: { ...sceneHeaders, "Content-Type": "model/gltf-binary" } })
         : noInstalledCar();

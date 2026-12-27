@@ -8,7 +8,7 @@ import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { LapTimeChart } from "@raceiq/client-ui/lap-time-chart";
 import { type DashboardMode, LiveTelemetry } from "./LiveTelemetry";
 import { NoDataView } from "./NoDataView";
-import { RaceInfo } from "./RaceInfo";
+import { RaceInfo } from "@raceiq/overlays/race-info";
 import { RecordedLaps } from "./RecordedLaps";
 import { Button } from "@raceiq/client-ui/button";
 

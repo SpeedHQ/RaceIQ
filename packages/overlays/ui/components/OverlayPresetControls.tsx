@@ -1,3 +1,4 @@
+import type { GameId } from "@raceiq/shared/games/ids";
 import { useState } from "react";
 import { getAllGames } from "@raceiq/shared/games/registry";
 import { starterSelection, type OverlayLayoutSelection } from "../../contracts/active-layout";
@@ -8,17 +9,20 @@ import type { OverlayPageDocument } from "../hooks/useOverlayPageDocument";
 import { useOverlayPresetMutations } from "../hooks/useOverlayPresets";
 import { layoutFailureMessage, layoutLabel, overlayGameName, starterLabel } from "../lib/overlay-layout-copy";
 import type { OverlayLayoutDocument } from "../lib/overlay-layout-document";
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, m } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
+import { Input } from "@raceiq/client-ui/input";
 
 const SELECT_CLASS = "mt-1 block w-full rounded-md border border-app-border bg-app-surface px-2 py-1.5 text-sm";
 
 function LayoutSelectors({ gameId, document, activeSelection, presets, busy, onGameChange, onLayoutChange }: {
-  gameId: string;
+  gameId: GameId;
   document: OverlayLayoutDocument | null;
   activeSelection: OverlayLayoutSelection | null;
   presets: readonly OverlayPresetV1[];
   busy: boolean;
-  onGameChange: (gameId: string) => void;
+  onGameChange: (gameId: GameId) => void;
   onLayoutChange: (selection: OverlayLayoutSelection) => void;
 }) {
   const option = (selection: OverlayLayoutSelection, name: string | null) => {
@@ -29,7 +33,7 @@ function LayoutSelectors({ gameId, document, activeSelection, presets, busy, onG
   const unlisted = document && !starters.some((selection) => selection === document.selection) && !presets.some((preset) => preset.id === document.selection) ? document : null;
   return <div className="grid grid-cols-2 gap-2">
     <label className="block text-xs font-medium">{m.overlays_presets_game()}
-      <select aria-label={m.overlays_presets_game()} className={SELECT_CLASS} disabled={busy} value={gameId} onChange={(event) => onGameChange(event.target.value)}>
+      <select aria-label={m.overlays_presets_game()} className={SELECT_CLASS} disabled={busy} value={gameId} onChange={(event) => onGameChange(event.target.value as GameId)}>
         {getAllGames().map((game) => <option key={game.id} value={game.id}>{game.displayName}</option>)}
       </select>
     </label>
@@ -108,14 +112,14 @@ function UnsavedDialog({ open, label, starterGame, onStay, onDiscard, onSave }: 
   </Dialog>;
 }
 
-export function OverlayPresetControls({ page, gameId, draft }: { page: OverlayPageDocument; gameId: string; draft: OverlayLayoutDraft }) {
+export function OverlayPresetControls({ page, gameId, draft }: { page: OverlayPageDocument; gameId: GameId; draft: OverlayLayoutDraft }) {
   const { document, dirty } = draft;
   const presets = page.presets.data ?? [];
   const { save: saveCopy, remove } = useOverlayPresetMutations(gameId);
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [leavingFor, setLeavingFor] = useState<{ gameId: string; selection: OverlayLayoutSelection | null } | null>(null);
+  const [leavingFor, setLeavingFor] = useState<{ gameId: GameId; selection: OverlayLayoutSelection | null } | null>(null);
 
   const busy = draft.save.isPending || draft.activate.isPending || saveCopy.isPending || remove.isPending;
   const label = document ? layoutLabel(document.selection, document.name) : "";
@@ -127,16 +131,16 @@ export function OverlayPresetControls({ page, gameId, draft }: { page: OverlayPa
     setName("");
     saveCopy.reset();
   }
-  function show(nextGameId: string, selection: OverlayLayoutSelection | null) {
+  function show(nextGameId: GameId, selection: OverlayLayoutSelection | null) {
     closeNaming();
     remove.reset();
     page.pick(nextGameId, selection);
   }
-  function discardAndShow(nextGameId: string, selection: OverlayLayoutSelection | null) {
+  function discardAndShow(nextGameId: GameId, selection: OverlayLayoutSelection | null) {
     draft.discard();
     show(nextGameId, selection);
   }
-  function requestShow(nextGameId: string, selection: OverlayLayoutSelection | null) {
+  function requestShow(nextGameId: GameId, selection: OverlayLayoutSelection | null) {
     if (dirty) setLeavingFor({ gameId: nextGameId, selection });
     else discardAndShow(nextGameId, selection);
   }

@@ -11,6 +11,7 @@ import {
   encodeSegmentContextEndFrame, encodeSegmentContextFrame, iterateSessionCaptureRecordsAsync,
   PARSER_ANCHOR_INTERVAL, PARSER_BOOTSTRAP_VERSION, type SessionCaptureRecord,
 } from "@raceiq/capture-formats/session/framing";
+import { readStoredFile, storedFileHasDecodedLength } from "@raceiq/capture-formats/session/stored-file";
 import { SparseCaptureEncoder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { MAX_CAPTURE_MANIFEST_BYTES, MAX_CANDIDATE_SUFFIX_FRAMES, TRAILING_CONTEXT_GAME_IDS, ChunkSchema, ManifestSchema, PublishedManifestSchema, type Chunk, type PublishedManifest, type GameId, type LapWindow, type Progress } from "./contract";
 import { openCaptureArchive } from "./archive";
@@ -433,7 +434,7 @@ export const verifyManifest = (
         }
         if (chunk.firstOrdinal !== expectedOrdinal) throw new SplitFailure("VERIFY", `ordinal gap or overlap at ${expectedOrdinal}`);
         const outputPath = manifest.version === 4 ? join(outputDirectory, manifest.archiveFile) : join(outputDirectory, chunkPath);
-        const outputStream = archive ? Readable.from(archive.readEntry(chunkPath)) : createReadStream(outputPath);
+        const outputStream = archive ? Readable.from(archive.readEntry(chunkPath)) : Readable.from(readStoredFile(outputPath));
         const outputIterator = iterateSessionCaptureRecordsAsync(outputStream, { strict: true })[Symbol.asyncIterator]();
         try {
           let outputNext = await outputIterator.next();
@@ -526,7 +527,7 @@ export const verifyManifest = (
         } finally {
           await outputIterator.return?.(0);
         }
-        if (manifest.version === 3 && (await stat(outputPath)).size !== chunk.byteLength) {
+        if (manifest.version === 3 && !await storedFileHasDecodedLength(outputPath, chunk.byteLength)) {
           throw new SplitFailure("VERIFY", `byte length mismatch: ${chunkPath}`);
         }
       }

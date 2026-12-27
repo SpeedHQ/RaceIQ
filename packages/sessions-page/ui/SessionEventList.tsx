@@ -3,7 +3,7 @@ import type { SessionEventBoundary, SessionMeta } from "@raceiq/shared/racing/se
 import type { SessionNames } from "../contracts";
 import { findOpenRun, type SessionRun } from "./events";
 import { sessionRowKey, type SessionListItem } from "./helpers";
-import { useSessionsPageHost } from "./host";
+import { m } from "@raceiq/client-platform/messages";
 import { SessionEventCard } from "./SessionEventCard";
 import type { LapTableControls } from "./SessionLapPanel";
 import { SessionRunCard } from "./SessionRunRow";
@@ -30,7 +30,6 @@ export type SessionEventListProps = {
 };
 
 export function SessionEventList({ items, names, isLoading, sessionsError, empty, highlightFirst, openSessionId, lapTable, ...card }: SessionEventListProps) {
-  const { m } = useSessionsPageHost();
   if (sessionsError) return null;
   if (isLoading) return <div className="ses-empty">{m.common_loading()}</div>;
   if (items.length === 0) return <SessionsEmpty {...empty} />;

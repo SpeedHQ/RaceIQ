@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import type { RacePlanBaseline } from "@raceiq/shared/racing/strategy/race-plan";
+import { planningRate } from "@raceiq/race-strategy-core/contracts/planning-rate";
 import type { StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { generateRacePlanStints } from "@raceiq/race-strategy-core/contracts/generate-race-plan";
 import { StintMetricAccumulator, type StintIdentity } from "@raceiq/race-strategy-core/server/stint-accumulator";
@@ -36,6 +38,30 @@ describe("generateRacePlanStints planning rate", () => {
     const stints = generateRacePlanStints(stintSource(4), 60, 50, 2, thresholds)!;
     expect(Math.max(...stints.map((stint, index) => stint.endLap - (stints[index - 1]?.endLap ?? 0)))).toBeLessThanOrEqual(24);
     expect(stints[0]!.startFuel).toBeCloseTo((stints[0]!.endLap) * 2 + 2);
+  });
+});
+
+describe("generateRacePlanStints on an aggregate baseline", () => {
+  const mean = 2.35;
+  const stint = stintSource(8);
+  const baseline = {
+    gameId: "fm-2023", fuelUnit: "L", compounds: stint.compounds, tires: stint.tires,
+    fuel: { ...stint.fuel, value: mean },
+    sources: [{ ...stint, fuel: { ...stint.fuel, value: mean }, rateStatistics: { ...stint.rateStatistics!, fuel: { p50: mean, p95: 3.2 } } }],
+  } as unknown as RacePlanBaseline;
+
+  test("AF8 stint length is bounded by the p95 fuel rate times one plus the safety margin", () => {
+    const reserve = 2;
+    const defaultRate = planningRate(baseline, "fuel", 0.03)!;
+    expect(defaultRate, "spread makes p95 exceed the mean").toBeGreaterThan(mean * 1.03);
+    const capacity = Number((reserve + defaultRate * 4.2).toFixed(3));
+    const boundLaps = (rate: number) => Math.floor((capacity - reserve) / rate);
+    expect(boundLaps(mean * 1.03)).toBeGreaterThan(boundLaps(defaultRate));
+    expect(boundLaps(defaultRate)).toBe(4);
+    expect(boundLaps(planningRate(baseline, "fuel", 0.1)!)).toBe(3);
+    const endLaps = (margin: number) => generateRacePlanStints(baseline, 12, capacity, reserve, thresholds, 0, margin)!.map((item) => item.endLap);
+    expect(endLaps(0.03)).toEqual([4, 8, 12]);
+    expect(endLaps(0.1)).toEqual([3, 6, 9, 12]);
   });
 });
 

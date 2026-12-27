@@ -95,6 +95,7 @@
         "$TURBO_ROOT$/packages/tooling/quality/run-bench-ci.ts",
         "$TURBO_ROOT$/packages/backend-core/db/{lap-read-queries,telemetry-replay-storage}.ts",
         "$TURBO_ROOT$/packages/db/{index,migrations,schema}.ts",
+        "$TURBO_ROOT$/packages/game-servers/src/**",
         "$TURBO_ROOT$/packages/backend-core/games/registry.ts",
         "$TURBO_ROOT$/packages/runtime-config/**",
         "$TURBO_ROOT$/packages/backend-core/session-capture/frame-time.ts",

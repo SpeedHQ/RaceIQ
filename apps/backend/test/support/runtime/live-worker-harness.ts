@@ -27,10 +27,10 @@ export async function startLiveWorkerHarness(gameId: GameId) {
   return {
     errors,
     /** Runs a replay entry from this folder. `plan` reaches it through `workerData.plan`. */
-    createHost(entry: string, plan: unknown): LiveWorkerHost {
+    createHost(entry: URL, plan: unknown): LiveWorkerHost {
       const host = new LiveWorkerHost({
         mainHttpPort: server.port!,
-        createWorker: (data) => new Worker(new URL(entry, import.meta.url), { workerData: { ...data, plan } }),
+        createWorker: (data) => new Worker(entry, { workerData: { ...data, plan } }),
       });
       hosts.push(host);
       return host;

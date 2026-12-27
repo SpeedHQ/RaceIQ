@@ -31,22 +31,19 @@ const stories: StoryCase[] = [
     name: "list (both variants)",
     id: "dashboards-experiments-flow--list-both-variants",
     expectText: "Spa — rear stability on entry",
-    forbidText: ["No experiments yet", "Varying"],
+    forbidText: ["Find out which change makes you faster", "Varying"],
   },
   {
     name: "list (empty)",
     id: "dashboards-experiments-flow--list-empty",
-    expectText: "No experiments yet",
+    expectText: "Find out which change makes you faster",
   },
   {
-    // The story's play function drops a setup file into the new-experiment
-    // modal. `Found in Setups` is the pinned card's status pill; the forbidden
-    // strings are the two prose lines it replaced, which used to appear
-    // together and contradict each other.
-    name: "new experiment (dropped setup card)",
+    // The story's play function gives the new-experiment modal a setup file;
+    // the file name only shows once the file was read and accepted.
+    name: "new experiment (dropped setup file)",
     id: "dashboards-experiments-flow--new-experiment-dropped-setup",
-    expectText: "Found in Setups",
-    forbidText: ["is already in your Setups folder", "isn't in your Setups folder yet"],
+    expectText: "quali_low_fuel.json",
   },
   {
     name: "workspace (car focus)",

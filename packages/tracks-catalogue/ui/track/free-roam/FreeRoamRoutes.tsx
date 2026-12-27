@@ -1,5 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { useTracksCatalogueHost } from "../../host";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { m } from "@raceiq/client-platform/messages";
+import { trackRoutePath } from "@raceiq/client-platform/routes/track-routes";
+import { useGameId } from "@raceiq/client-platform/stores/game";
+import { Button } from "@raceiq/client-ui/button";
+import { useNavigate } from "@tanstack/react-router";
+import { fetchFreeRoamRoutes } from "../../rpc";
 import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
 import type { FreeRoamRouteKind, TimeAttackRouteSummary } from "../../../contracts/time-attack";
 import { TRACK_CARD_GRID_CLASS, TRACK_CARD_SHELL_CLASS, TrackCardVisual } from "../TrackCard";
@@ -32,7 +38,6 @@ function RouteOutline({ outline }: { outline: TimeAttackRouteSummary["outline"] 
  * best run and recording count. Sprint races are not recorded, so their cards carry no times.
  */
 export function FreeRoamRoutes({ track, kind }: { track: TrackInfo; kind: FreeRoamRouteKind }) {
-  const { Button, formatLapTime, m, operations, useGameId, useNavigate, trackRoutePath } = useTracksCatalogueHost();
   const { search, sortKey } = useTrackListControls();
   const gameId = useGameId();
   const navigate = useNavigate();
@@ -40,7 +45,7 @@ export function FreeRoamRoutes({ track, kind }: { track: TrackInfo; kind: FreeRo
   const map = track.name.toLowerCase();
   const { data, isLoading } = useQuery({
     queryKey: ["free-roam-routes", map, kind],
-    queryFn: () => operations.freeRoamRoutes(map, kind),
+    queryFn: () => fetchFreeRoamRoutes(map, kind),
   });
 
   if (isLoading) return <div className="p-4 text-app-text-dim">{m.trackviewer_loading()}</div>;
@@ -60,7 +65,7 @@ export function FreeRoamRoutes({ track, kind }: { track: TrackInfo; kind: FreeRo
           data-testid={`free-roam-route-${route.id}`}
           className={`${TRACK_CARD_SHELL_CLASS} text-left cursor-pointer transition-all hover:border-app-border-hover hover:bg-app-surface-hover/50`}
           onClick={() => {
-            if (gameId) void navigate({ to: `${trackRoutePath(gameId, track.id, kind)}/${route.id}` });
+            if (gameId) void navigate({ to: `${trackRoutePath(gameId, track.id, kind)}/${route.id}` as never });
           }}
         >
           <TrackCardVisual

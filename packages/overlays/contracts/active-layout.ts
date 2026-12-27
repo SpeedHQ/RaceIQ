@@ -1,3 +1,4 @@
+import type { GameId } from "@raceiq/shared/games/ids";
 import { isRecord, type OverlayLayoutV1 } from "./layout";
 import { OVERLAY_STARTER_KINDS, type OverlayStarterKind } from "./overlay-starter-presets";
 
@@ -13,7 +14,7 @@ export const DEFAULT_OVERLAY_SELECTION: OverlayStarterSelection = "starter:race"
 const CARRIED_OVER_PREFIX = "carried-over:";
 
 export interface ActiveOverlayLayout {
-  gameId: string;
+  gameId: GameId;
   selection: OverlayLayoutSelection;
   layout: OverlayLayoutV1;
 }

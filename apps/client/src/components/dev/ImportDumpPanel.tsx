@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
-import { OwnershipChoice } from "../import/OwnershipChoice";
+import { OwnershipChoice } from "@raceiq/sessions-page/ui";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";

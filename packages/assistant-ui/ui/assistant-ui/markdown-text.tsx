@@ -11,9 +11,9 @@ import remarkGfm from "remark-gfm";
 
 import { rehypeDeltaTables } from "./delta-table";
 import { TooltipIconButton } from "./tooltip-icon-button";
-import { Table, TableCell, TableHead, TableRow } from "../host-components";
+import { m } from "@raceiq/client-platform/messages";
+import { Table, TableCell, TableHead, TableRow } from "@raceiq/client-ui/table";
 import { cn } from "@raceiq/frontend-pure/class-names";
-import { useAssistantUiHost } from "../host";
 
 type DeltaProps = { "data-delta"?: "loss" | "gain"; "data-delta-share"?: number | string };
 const DELTA_TEXT = { loss: "text-status-danger", gain: "text-status-success" };
@@ -29,7 +29,6 @@ const MarkdownTextImpl = () => {
 export const MarkdownText = memo(MarkdownTextImpl);
 
 const CodeHeader: FC<CodeHeaderProps> = ({ language, code }) => {
-  const { m } = useAssistantUiHost();
   const { isCopied, copyToClipboard } = useCopyToClipboard();
   const onCopy = () => {
     if (!code || isCopied) return;

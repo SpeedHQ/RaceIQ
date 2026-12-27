@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { ComparisonData } from "@raceiq/shared/racing/comparison/types";
 import type { SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
 import { createSpectateController, placeIRacingSpectateLaps, prepareSpectateLap, sampleLap, vehicleSideslipDegrees } from "@raceiq/lap-replay/ui";
-import type { SpectateLap, SpectateSample } from "@raceiq/lap-replay-contracts";
+import type { RecordedSpectateLap, SpectateLap, SpectateSample } from "@raceiq/lap-replay-contracts";
 import { channelValue } from "@raceiq/lap-replay/ui";
 import type { SpectateChannel } from "../../ui/spectate-channels";
 import { estimateWheelSlipAngles, resolveWheelSlipGeometry, sampleMotion, spectateSamplePosition, AMS2_POLO_APPROXIMATE_GEOMETRY, AMS2_POLO_GEOMETRY_DISCLOSURE } from "../../ui/spectate-replay";
@@ -72,7 +72,7 @@ test("opponent distance alignment preserves exact samples around missing distanc
   expect(x.player[3]!.value).toBe(30);
 });
 
-function lap(duration: number, distanceAt: (time: number) => number): SpectateLap {
+function lap(duration: number, distanceAt: (time: number) => number): RecordedSpectateLap {
   const samples: SpectateSample[] = Array.from({ length: Math.round(duration * 20) + 1 }, (_, index) => {
     const time = index / 20;
     return {
@@ -92,7 +92,7 @@ function lap(duration: number, distanceAt: (time: number) => number): SpectateLa
   return { samples, duration, distance: distanceAt(duration), hasProgress: true, replay: { lapId: 1, envelopes: [], requestedSemanticIds: [] } };
 }
 
-function recordedLap(duration: number, distanceAt: (time: number) => number): SpectateLap {
+function recordedLap(duration: number, distanceAt: (time: number) => number): RecordedSpectateLap {
   const result = lap(duration, distanceAt);
   result.replay.envelopes = result.samples.map((sample, index) => {
     const frame = {

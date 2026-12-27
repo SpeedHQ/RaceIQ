@@ -11,7 +11,7 @@ import {
 } from "./overlay-widget-semantics";
 
 /** A list needs one mapped id; `allOf` needs one mapped id from every group. */
-type WidgetRequirement = readonly string[] | "context" | { allOf: readonly (readonly string[])[] };
+type WidgetRequirement = readonly string[] | "context" | { allOf: readonly (readonly string[])[] } | { games: readonly string[] };
 
 /**
  * Required semantic ids per widget that depends on game-specific channels, from the overlay contract's widget
@@ -21,6 +21,7 @@ type WidgetRequirement = readonly string[] | "context" | { allOf: readonly (read
  * game produces, so they are available for every game.
  */
 export const OVERLAY_WIDGET_REQUIRED_SEMANTICS: Partial<Record<OverlayWidget, WidgetRequirement>> = {
+  experiment: { games: ["ac-evo"] },
   // race.race-position alone is not enough: FM 2023 reports it but no competitor timing.
   relative: [
     "race.competitor.position",
@@ -58,6 +59,7 @@ export const OVERLAY_WIDGET_REQUIRED_SEMANTICS: Partial<Record<OverlayWidget, Wi
 export function isWidgetAvailableForGame(widget: OverlayWidget, gameId: string): boolean {
   const required = OVERLAY_WIDGET_REQUIRED_SEMANTICS[widget];
   if (required === undefined || required === "context") return true;
+  if ("games" in required) return required.games.includes(gameId);
   if ("allOf" in required) return areSemanticGroupsMappedForGame(required.allOf, gameId);
   return required.some((id) => isSemanticMappedForGame(id, gameId));
 }

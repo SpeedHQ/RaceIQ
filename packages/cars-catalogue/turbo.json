@@ -1,21 +1,31 @@
 {
   "$schema": "https://turbo.build/schema.json",
-  "extends": ["//"],
-  "tags": ["feature"],
+  "extends": [
+    "//"
+  ],
+  "tags": [
+    "feature"
+  ],
   "tasks": {
     "transit": {
-      "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!test/**"]
-    },
-    "e2e:impact": {
-      "dependsOn": ["transit", "raceiq-e2e#browser:seed:impact", "raceiq-e2e#browser:ui-shared:impact", "raceiq-e2e#browser:area-cars:impact"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/client/src/features/cars-catalogue-host.tsx",
-        "$TURBO_ROOT$/apps/client/src/routes/$gameid/cars.tsx",
-        "$TURBO_ROOT$/apps/client/src/routes/fm23/cars_.$carId.tsx",
-        "$TURBO_ROOT$/packages/db/{discovered-cars,index,migration-plan,migrations,schema,worker-sql,write-coordination}.ts",
-        "$TURBO_ROOT$/packages/backend-core/games/registry.ts",
-        "$TURBO_ROOT$/packages/runtime-config/**"
+        "!**/*.md",
+        "!test/**"
+      ]
+    },
+    "test:e2e": {
+      "dependsOn": [
+        "transit",
+        "raceiq-e2e#browser:seed:impact",
+        "raceiq-e2e#browser:area-cars:impact", "@raceiq/client-ui#transit", "@raceiq/client-platform#transit", "@raceiq/scene-3d#transit", "@raceiq/frontend-pure#transit", "@raceiq/tracks-catalogue#transit"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "!test/unit/**",
+        "!test/integration/**",
+        "$TURBO_ROOT$/apps/client/src/components/{CarWireframe.tsx,logbook/**}"
       ]
     }
   }

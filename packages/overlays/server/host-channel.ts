@@ -1,7 +1,11 @@
 import { EMPTY_OVERLAY_LAYOUT, type OverlayHostMonitor, type OverlayHostReason, type OverlayHostStatus, type OverlayLayoutV1 } from "../contracts/layout";
 import { writeStdout } from "@raceiq/backend-core/runtime/stdout";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
+import { onExperimentRunEvent } from "@raceiq/backend-core/experiments/run-events";
+import { getOpenRunView } from "@raceiq/backend-core/experiments/run-service";
+import type { ExperimentRunView } from "@raceiq/shared/racing/experiments/run";
 import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
+import { OVERLAY_EDIT_HOTKEY } from "@raceiq/runtime-config/overlay-hide-hotkey";
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import { getRunningGame, subscribeRunningGame } from "@raceiq/backend-core/games/running-game";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -19,6 +23,12 @@ export interface OverlayHostChannelDeps {
   broadcast(message: { type: "overlay-host-status"; status: OverlayHostStatus } | { type: "overlay-layout-updated" }): void;
   setTimer(fn: () => void, ms: number): () => void;
   applyTimeoutMs: number;
+  /** Whether the experiment widget currently has buttons to click. */
+  experimentClicks: {
+    enabled: boolean;
+    load(): Promise<ExperimentRunView | null>;
+    onRunChanged(listener: (run: ExperimentRunView) => void): () => void;
+  };
   /** Lower-case executable names without `.exe`; overlays show only while one of them is in front. */
   gameProcesses(): string[];
   games: {
@@ -57,7 +67,13 @@ interface OverlayHostChannel {
   setHideHotkey(hotkey: string): OverlayHostStatus;
   /** Releases the hide hotkey while the dashboard records a new one; cleared by stop and setHideHotkey. */
   suspendHideHotkey(suspended: boolean): void;
+  /** The global key to hold for talking, or null to give it back to the game. Independent of overlays running. */
+  setTalkKeyWanted(key: string | null): void;
+  /** Reports each change of the hold; any end of the registration while held reports false. */
+  subscribeTalkKey(listener: (held: boolean) => void): () => void;
   handleMessage(message: unknown): void;
+  /** The desktop host closed its channel; no further messages will arrive. */
+  handleHostClosed(): void;
 }
 
 function unsupportedReason(deps: OverlayHostChannelDeps): OverlayHostReason | null {
@@ -96,6 +112,14 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
   let monitors: OverlayHostMonitor[] = [];
   let cancelTimer: (() => void) | null = null;
   let unsubscribe: (() => void) | null = null;
+  let talkHost = deps.platform === "win32" && deps.env.RACEIQ_DESKTOP_OVERLAYS === "1";
+  let talkKey: string | null = null;
+  let sentTalkKey: string | null = null;
+  let talkKeyRegistered = true;
+  let talkKeyHeld = false;
+  const talkKeyListeners = new Set<(held: boolean) => void>();
+  let unsubscribeRun: (() => void) | null = null;
+  let experimentOpen = false;
 
   const displayedGameId = () => (editedGame ? editedGame.gameId : deps.games.running() ?? deps.games.lastSeen());
 
@@ -118,9 +142,8 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
 
   const status = (): OverlayHostStatus => {
     const hideHotkey = deps.hostStore.getHideHotkey();
-    return reason
-      ? { state, reason, editing, monitors, hideHotkey, hideHotkeyRegistered }
-      : { state, editing, monitors, hideHotkey, hideHotkeyRegistered };
+    const common = { editing, monitors, hideHotkey, hideHotkeyRegistered, talkKey, talkKeyRegistered: talkHost ? talkKeyRegistered : null };
+    return reason ? { state, reason, ...common } : { state, ...common };
   };
 
   const clearTimer = () => { cancelTimer?.(); cancelTimer = null; };
@@ -152,7 +175,7 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
     const layout = displayedLayout();
     if (!running || editing || !layout.placements.some((p) => p.widget === "menu" && p.enabled)) menuOpen = false;
     try {
-      deps.write(`${JSON.stringify({ type: "raceiq-overlay", protocolVersion: 1, command: "apply", running, editing, menuOpen, gameProcesses: deps.gameProcesses(), hideHotkey: hideHotkeySuspended ? undefined : deps.hostStore.getHideHotkey(), layout })}\n`);
+      deps.write(`${JSON.stringify({ type: "raceiq-overlay", protocolVersion: 1, command: "apply", running, editing, menuOpen, experimentActions: experimentOpen, gameProcesses: deps.gameProcesses(), hideHotkey: hideHotkeySuspended ? undefined : deps.hostStore.getHideHotkey(), layout })}\n`);
     } catch (error) {
       console.error("[Overlays] Could not reach desktop host:", error);
       if (running) fail();
@@ -164,7 +187,64 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
     }
   };
 
+  const setTalkKeyHeld = (held: boolean) => {
+    if (held === talkKeyHeld) return;
+    talkKeyHeld = held;
+    for (const listener of talkKeyListeners) listener(held);
+  };
+
+  const setTalkKeyRegistered = (registered: boolean) => {
+    if (registered !== talkKeyRegistered) {
+      talkKeyRegistered = registered;
+      deps.broadcast({ type: "overlay-host-status", status: status() });
+    }
+    if (!registered) setTalkKeyHeld(false);
+  };
+
+  /** Sends the wanted key to the host, or none while it conflicts with an overlay hotkey. */
+  const syncTalkKey = () => {
+    if (!talkHost) return;
+    const conflict = talkKey !== null && (talkKey === OVERLAY_EDIT_HOTKEY || talkKey === deps.hostStore.getHideHotkey());
+    const next = conflict ? null : talkKey;
+    const changed = next !== sentTalkKey;
+    let registered = !conflict;
+    if (changed || (next !== null && !talkKeyRegistered)) {
+      sentTalkKey = next;
+      try {
+        deps.write(`${JSON.stringify({ type: "raceiq-talk-key", protocolVersion: 1, hotkey: next })}\n`);
+      } catch (error) {
+        console.error("[Overlays] Could not send the talk key to the desktop host:", error);
+        sentTalkKey = null;
+        registered = talkKey === null;
+      }
+    }
+    setTalkKeyRegistered(registered);
+    // Last, because a listener may ask for another key.
+    if (changed) setTalkKeyHeld(false);
+  };
+
   const active = () => state === "starting" || state === "running";
+
+  const trackExperimentRun = (run: ExperimentRunView | null) => {
+    const open = run !== null && run.gameId === "ac-evo" && run.state !== "ended";
+    if (open === experimentOpen) return;
+    experimentOpen = open;
+    if (active()) emitApply(true);
+  };
+
+  const watchExperimentRun = () => {
+    if (!deps.experimentClicks.enabled) return;
+    let changed = false;
+    unsubscribeRun?.();
+    unsubscribeRun = deps.experimentClicks.onRunChanged((run) => {
+      changed = true;
+      trackExperimentRun(run);
+    });
+    deps.experimentClicks.load().then(
+      (run) => { if (!changed) trackExperimentRun(run); },
+      (error: unknown) => console.error("[Overlays] Could not read the open experiment run:", error),
+    );
+  };
 
   const start = (): OverlayHostStatus => {
     if (state === "unsupported" || active()) return status();
@@ -226,6 +306,19 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
     deps.broadcast({ type: "overlay-host-status", status: status() });
   };
 
+  const onTalkKey = (message: Record<string, unknown>) => {
+    if (typeof message.held === "boolean" && sentTalkKey !== null && message.hotkey === sentTalkKey) setTalkKeyHeld(message.held);
+  };
+
+  const onTalkKeyRegistered = (message: Record<string, unknown>) => {
+    if (typeof message.registered === "boolean" && sentTalkKey !== null && message.hotkey === sentTalkKey) setTalkKeyRegistered(message.registered);
+  };
+
+  const talkKeyHandlers = new Map<string, (message: Record<string, unknown>) => void>([
+    ["talk-key", onTalkKey],
+    ["talk-key-registered", onTalkKeyRegistered],
+  ]);
+
   const messageHandlers = new Map<string, (message: Record<string, unknown>) => void>([
     ["overlay-applied", onApplied],
     ["overlay-editing", onEditing],
@@ -251,6 +344,7 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
       unsubscribe = () => { unsubscribeGames(); unsubscribeLayouts(); };
       if (state === "unsupported") return;
       if (deps.hostStore.getRemembered()) start();
+      watchExperimentRun();
     },
     start,
     stop,
@@ -270,7 +364,10 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
       hideHotkeyRegistered = true;
       hideHotkeySuspended = false;
       deps.broadcast({ type: "overlay-host-status", status: status() });
+      // The host must drop a key from its old use before it registers the key for its new one.
+      if (hotkey === talkKey) syncTalkKey();
       if (active()) emitApply(true);
+      if (hotkey !== talkKey) syncTalkKey();
       return status();
     },
     suspendHideHotkey(suspended) {
@@ -278,9 +375,28 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
       hideHotkeySuspended = suspended;
       if (active()) emitApply(true);
     },
+    setTalkKeyWanted(key) {
+      const next = key || null;
+      const changed = next !== talkKey;
+      talkKey = next;
+      if (changed) deps.broadcast({ type: "overlay-host-status", status: status() });
+      syncTalkKey();
+    },
+    subscribeTalkKey(listener) {
+      talkKeyListeners.add(listener);
+      return () => { talkKeyListeners.delete(listener); };
+    },
     handleMessage(message) {
-      if (!isRecord(message) || typeof message.type !== "string" || state === "unsupported") return;
-      messageHandlers.get(message.type)?.(message);
+      if (!isRecord(message) || typeof message.type !== "string") return;
+      if (talkHost) talkKeyHandlers.get(message.type)?.(message);
+      if (state !== "unsupported") messageHandlers.get(message.type)?.(message);
+    },
+    handleHostClosed() {
+      if (!talkHost) return;
+      talkHost = false;
+      sentTalkKey = null;
+      setTalkKeyHeld(false);
+      deps.broadcast({ type: "overlay-host-status", status: status() });
     },
   };
 }
@@ -296,6 +412,11 @@ export const overlayHostChannel = createOverlayHostChannel({
     return () => clearTimeout(handle);
   },
   applyTimeoutMs: OVERLAY_APPLY_TIMEOUT_MS,
+  experimentClicks: {
+    enabled: featureFlags().experimentOverlayActions,
+    load: getOpenRunView,
+    onRunChanged: (listener) => onExperimentRunEvent((event) => { if (event.kind !== "setup-found") listener(event.run); }),
+  },
   gameProcesses: () => [...new Set(getAllServerGames().flatMap((game) => game.processNames ?? []).map((name) => name.replace(/\.exe$/i, "").toLowerCase()))],
   games: {
     running: () => getRunningGame()?.id ?? null,
@@ -322,4 +443,16 @@ export function startOverlayHostChannel(): void {
 
 export function handleOverlayHostMessage(message: unknown): void {
   overlayHostChannel.handleMessage(message);
+}
+
+export function handleOverlayHostClosed(): void {
+  overlayHostChannel.handleHostClosed();
+}
+
+export function setTalkKeyWanted(key: string | null): void {
+  overlayHostChannel.setTalkKeyWanted(key);
+}
+
+export function subscribeTalkKey(listener: (held: boolean) => void): () => void {
+  return overlayHostChannel.subscribeTalkKey(listener);
 }

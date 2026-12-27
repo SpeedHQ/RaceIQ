@@ -30,6 +30,9 @@ function damageLinesFor(component: DamageLineComponent): readonly string[] {
 const damageLines = Object.fromEntries(DAMAGE_LINE_COMPONENTS.map((component) => [component, damageLinesFor(component)] as const)) as Record<DamageLineComponent, readonly string[]>;
 const damageParts = Object.fromEntries(DAMAGE_PARTS.map((part) => [part, part])) as Record<DamagePart, string>;
 
+const COUNT_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"];
+const word = (count: number): string => COUNT_WORDS[count] ?? String(count);
+
 export const en: CalloutLocale = {
   integerWords,
   digitWords: DIGITS,
@@ -75,6 +78,17 @@ export const en: CalloutLocale = {
   },
   radioCheck: "Radio check.",
   greeting: ["Hey, it's your engineer. I'll be on the radio with you. Let's go racing.", "Radio's live, I've got you. Let's have a good one."],
+  engineerQuestion: {
+    checking: ["Checking.", "Let me check.", "Stand by, checking now."],
+    failures: {
+      "no-live-session": "I've got no live data right now.",
+      "missing-provider": "I need an AI model first. Pick one in settings.",
+      "provider-failed": "Sorry, I couldn't get an answer. Ask me again.",
+      timeout: "That took too long. Ask me again.",
+      cancelled: "Okay, never mind.",
+      "session-changed": "The session changed. Ask me again.",
+    },
+  },
   previewLines: PREVIEW_LINES,
   spotter: {
     clear: "Clear.",
@@ -328,5 +342,24 @@ export const en: CalloutLocale = {
       ]),
     },
     lines: damageLines,
+  },
+  experiment: {
+    version: (label) => {
+      const number = /^v(\d+)$/i.exec(label)?.[1];
+      return number === undefined ? `${label}.` : `Version ${number}.`;
+    },
+    cleanLaps: (count) => `${capitalize(word(count))} clean laps.`,
+    rejected: {
+      "track-limits": "That one doesn't count. Track limits.",
+      "car-reset": "That one doesn't count. The car was reset.",
+      "incomplete": "That one doesn't count. The lap wasn't complete.",
+      "game-invalid": "That one doesn't count. The game marked it invalid.",
+      "pit-lap": "That one doesn't count. Pit lap.",
+      "session-type": "That one doesn't count. Wrong session type.",
+      "unknown": "That lap doesn't count.",
+    },
+    targetReached: (count) => `That's ${word(count)}. Box when you're ready.`,
+    setupFound: "Setup found.",
+    lapCounted: (count, target) => `Lap counted. ${capitalize(word(count))} of ${word(target)}.`,
   },
 };

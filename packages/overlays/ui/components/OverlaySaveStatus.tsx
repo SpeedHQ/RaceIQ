@@ -1,6 +1,6 @@
 import type { OverlayLayoutDraft } from "../hooks/useOverlayLayout";
 import { layoutFailureMessage, layoutLabel, overlayGameName } from "../lib/overlay-layout-copy";
-import { m } from "../host";
+import { m } from "@raceiq/client-platform/messages";
 
 /** What saving will do to a starter, and why the last save did not fully succeed. */
 export function OverlaySaveStatus({ draft }: { draft: OverlayLayoutDraft }) {

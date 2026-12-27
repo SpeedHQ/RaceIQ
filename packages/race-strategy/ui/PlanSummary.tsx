@@ -1,4 +1,4 @@
-import { useRaceStrategyHost } from "./host";
+import { m } from "@raceiq/client-platform/messages";
 import type { PlanOverview } from "./plan-overview";
 import { plannerMessages } from "./planner-messages";
 import { AutoPlanBadge } from "./AutoPlanBadge";
@@ -13,7 +13,6 @@ function Stat({ label, value, detail }: { label: string; value: string; detail?:
 }
 
 export function PitTimeTotal({ pitSeconds, source }: { pitSeconds: number; source: "measured" | "settings" }) {
-  const { m } = useRaceStrategyHost();
   const pm = plannerMessages(m);
   return <span data-testid="plan-pit-time" className="tabular-nums text-app-detail text-app-text-muted">
     {pm.race_plan_pit_total({ time: `${pitSeconds.toFixed(3)} s` })} · {source === "measured" ? pm.race_plan_pit_time_measured() : pm.race_plan_pit_time_settings()}
@@ -21,7 +20,6 @@ export function PitTimeTotal({ pitSeconds, source }: { pitSeconds: number; sourc
 }
 
 export function PlanSummary({ overview, timed, fuelText, auto = false }: { overview: PlanOverview; timed: boolean; fuelText(value: number): string; auto?: boolean }) {
-  const { m } = useRaceStrategyHost();
   const { stops, totalLaps, fuelTotal, lowestFuel, worstTire } = overview;
   return <div role="group" aria-label={m.race_plan_summary_label()} data-testid="race-plan-summary">
     {auto && <div className="mb-2"><AutoPlanBadge /></div>}

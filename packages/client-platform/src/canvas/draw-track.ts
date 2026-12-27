@@ -2,6 +2,7 @@ import { segmentDisplayNames, segmentGroupLabels } from "@raceiq/shared/racing/t
 import type { DrawTrackOptions, PitLine, Point } from "@raceiq/shared/racing/tracks/track-info";
 import { SECTOR_COLOR_VARS, TRACK_CORNER_COLOR_VARS, TRACK_STRAIGHT_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
+import { resizeCanvasToRect } from "./canvas-size";
 
 export function isPitLine(value: unknown): value is PitLine {
   if (!value || typeof value !== "object" || !("kind" in value) || !("points" in value)) return false;
@@ -133,13 +134,7 @@ export function drawTrack(canvas: HTMLCanvasElement, outline: Point[], large: bo
   if (!ctx || outline.length < 2) return;
 
   const rect = canvas.getBoundingClientRect();
-  const dpr = window.devicePixelRatio || 1;
-  canvas.width = rect.width * dpr;
-  canvas.height = rect.height * dpr;
-  ctx.scale(dpr, dpr);
-  const w = rect.width;
-  const h = rect.height;
-  ctx.clearRect(0, 0, w, h);
+  const { w, h } = resizeCanvasToRect(canvas, ctx, rect);
 
   let minX = Infinity,
     maxX = -Infinity,

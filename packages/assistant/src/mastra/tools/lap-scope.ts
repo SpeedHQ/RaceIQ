@@ -3,11 +3,12 @@ import { RequestContext } from "@mastra/core/request-context";
 const scopes = new WeakMap<object, readonly number[]>();
 const referenceLaps = new WeakMap<object, Set<number>>();
 
-export function bindLapScope(context: RequestContext | undefined, lapIds: readonly number[], gameId?: string | null) {
+export function bindLapScope(context: RequestContext | undefined, lapIds: readonly number[], gameId?: string | null, trackId?: string | null) {
   const bound = context ?? new RequestContext();
   scopes.set(bound, [...new Set(lapIds)]);
   referenceLaps.delete(bound);
   bound.set("lapScopeGameId", gameId);
+  bound.set("lapScopeTrackId", trackId);
   return bound;
 }
 
@@ -19,6 +20,10 @@ export function allowReferenceLap(context: object, lapId: number) {
 
 export function lapScopeGameId(context?: { get(key: string): unknown }) {
   return context?.get("lapScopeGameId");
+}
+
+export function lapScopeTrackId(context?: { get(key: string): unknown }) {
+  return context?.get("lapScopeTrackId");
 }
 
 export function resolveScopedLap(context: object | undefined, requested?: number, { allowReference = true } = {}) {

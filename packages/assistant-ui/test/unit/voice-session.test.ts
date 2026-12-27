@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { AssistantRuntime } from "@assistant-ui/react";
-import type { AssistantUiVoiceHost } from "../../contracts";
+import { openCapture } from "@raceiq/voice-input";
+import type { VoiceIo } from "../../ui/ai-chat/voice/voice-io";
 import { VoiceSession } from "../../ui/ai-chat/voice/voice-session";
 
 const SAMPLE_RATE = 48_000;
@@ -75,13 +76,13 @@ function chat(cancelServerRun: () => Promise<void> = async () => {}) {
   const spoken: string[] = [];
   const playedOut = Promise.withResolvers<void>();
   const engine = { status: 200, started: Promise.resolve() };
-  const host = {
+  const io = {
     workletUrl: "",
     listenUrl: () => "",
     createPlayer: () => ({ unlock: async () => {}, stop() {}, dispose() {}, play: () => ({ received: Promise.resolve(), started: engine.started, ended: playedOut.promise, cancel() {} }) }),
     synthesize: async (text: string) => { spoken.push(text); return engine.status === 200 ? new Response("wav") : Response.json({ reason: "executable-missing" }, { status: engine.status }); },
-  } as unknown as AssistantUiVoiceHost;
-  const session = new VoiceSession(host, thread as unknown as AssistantRuntime["thread"], () => [], cancelServerRun);
+  } as unknown as VoiceIo;
+  const session = new VoiceSession(io, thread as unknown as AssistantRuntime["thread"], () => [], cancelServerRun);
   return { session, thread, spoken, playedOut, engine };
 }
 
@@ -371,5 +372,59 @@ describe("voice session", () => {
     expect(session.getSnapshot()).toMatchObject({ replayId: null, preparing: false, notice: "tts-missing" });
     session.stop();
     expect(session.getSnapshot().notice).toBeNull();
+  });
+
+  test("a callout over a reply restarts the cut sentence", async () => {
+    const { session, thread, spoken } = chat();
+    thread.change(finished);
+    session.replay("1", ["One.", "Two."]);
+    await settle();
+    expect(spoken).toEqual(["One.", "Two."]);
+    session.setCallout(true);
+    await settle();
+    expect(spoken).toHaveLength(2);
+    session.setCallout(false);
+    await settle();
+    expect(spoken).toEqual(["One.", "Two.", "One.", "Two."]);
+  });
+
+  test("starting voice elsewhere stops this one", async () => {
+    const first = chat().session;
+    const second = chat().session;
+    await listening(first);
+    await listening(second);
+    expect(first.getSnapshot()).toMatchObject({ phase: "off", error: null });
+    expect(second.getSnapshot().phase).toBe("listening");
+    await listening(first);
+    expect(second.getSnapshot().phase).toBe("off");
+    expect(first.getSnapshot().phase).toBe("listening");
+  });
+
+  test("another feature opening the microphone stops voice, and is told when voice takes it back", async () => {
+    const { session } = chat();
+    await listening(session);
+    const controller = new AbortController();
+    let taken = 0;
+    const open = () => openCapture({ workletUrl: "", signal: controller.signal, onFrame() {}, onEnded() {}, onTaken() { taken++; } });
+    const closed = await open();
+    expect(session.getSnapshot().phase).toBe("off");
+    closed.close();
+    await listening(session);
+    expect(taken).toBe(0);
+    await open();
+    await listening(session);
+    expect(taken).toBe(1);
+    expect(session.getSnapshot().phase).toBe("listening");
+  });
+
+  test("changing mode while the microphone is still opening keeps voice on", async () => {
+    const { session } = chat();
+    session.start("auto");
+    session.setMode("push-to-talk");
+    await settle();
+    sockets.at(-1)?.onopen?.();
+    receive({ type: "ready" });
+    expect(sockets).toHaveLength(1);
+    expect(session.getSnapshot()).toMatchObject({ phase: "listening", mode: "push-to-talk" });
   });
 });

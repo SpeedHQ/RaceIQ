@@ -5,7 +5,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { BrainIcon, ChevronDownIcon } from "lucide-react";
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MarkdownText } from "./markdown-text";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../host-components";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@raceiq/client-ui/collapsible";
 import { cn } from "@raceiq/frontend-pure/class-names";
 
 const ANIMATION_DURATION = 200;

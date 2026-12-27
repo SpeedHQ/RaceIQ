@@ -30,6 +30,7 @@ import {
   SPARSE_CAPTURE_FORMAT_MAGIC,
   SPARSE_CAPTURE_FORMAT_VERSION,
 } from "@raceiq/capture-formats/session/framing";
+import { storedFileHasDecodedLength } from "@raceiq/capture-formats/session/stored-file";
 import { decodeLmuSparseFrame, isLmuSparseFrame, lmuSparseSourceIdentity } from "@raceiq/capture-formats/session/lmu-sparse";
 import { decodeKunosSparseFrame, isKunosSparseFrame, kunosSourceMagic } from "@raceiq/capture-formats/session/kunos-sparse";
 import { decodeGenericSparseFrame, genericFrameIdentity, isGenericSparseFrame } from "@raceiq/capture-formats/session/generic-sparse";
@@ -344,8 +345,7 @@ async function* iterateStandaloneManifest(
     if (isAbsolute(chunk.path) || pathWithinDirectory === ".." || pathWithinDirectory.startsWith(`..${sep}`) || isAbsolute(pathWithinDirectory)) {
       throw new Error("Manifest chunk path escapes capture directory");
     }
-    const chunkInfo = await stat(resolvedPath);
-    if (chunkInfo.size !== chunk.byteLength) throw new Error(`Manifest chunk ${chunk.id} byte length mismatch`);
+    if (!await storedFileHasDecodedLength(resolvedPath, chunk.byteLength)) throw new Error(`Manifest chunk ${chunk.id} byte length mismatch`);
     if (chunk.recordCount === 0) {
       if (chunk.sourceByteEnd !== chunk.sourceByteStart) throw new Error(`Manifest chunk ${chunk.id} has bytes without source records`);
       ordinal = chunk.sourceEnd;
@@ -770,7 +770,7 @@ export async function resolveLapCaptureArtifact(manifestPath: string, chunkId: s
   const [realManifestDir, realChunkPath] = await Promise.all([realpath(dirname(absoluteManifest)), realpath(path)]);
   const realRelative = relative(realManifestDir, realChunkPath);
   if (realRelative === ".." || realRelative.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`) || isAbsolute(realRelative)) throw new Error(`Capture chunk path escapes manifest directory: ${legacy.path}`);
-  if (file.size !== legacy.byteLength) throw new Error(`Capture chunk ${chunkId} size mismatch: expected ${legacy.byteLength}, got ${file.size}`);
+  if (!await storedFileHasDecodedLength(path, legacy.byteLength)) throw new Error(`Capture chunk ${chunkId} size mismatch: expected ${legacy.byteLength} decoded bytes, stored ${file.size}`);
   return { path, manifest, chunk, publicationIdentity: `${manifestIdentity}\0${path}:${file.size}:${file.lastModified}` };
 }
 export async function loadSessionCapture(source: SessionCaptureSource): Promise<Buffer> {
