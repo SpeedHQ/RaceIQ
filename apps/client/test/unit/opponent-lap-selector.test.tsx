@@ -18,7 +18,7 @@ function openSelector(laps: OpponentLapSummary[]) {
   return { ...view, onChange };
 }
 
-test("only comparable laps are offered, partial and timing-only ones included, and a choice waits for Lap compare", async () => {
+test("only comparable laps are offered, partial and timing-only ones included, and a choice waits for Compare this lap", async () => {
   const { user, onChange } = openSelector(LAPS);
   expect(await optionsOf(user, "Driver")).toEqual(["Controlled opponent", "Timing-only opponent"]);
   await choose(user, "Driver", "Controlled opponent");

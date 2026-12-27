@@ -113,13 +113,11 @@ test("comparing with a lap that is still queued says so and reads no telemetry",
 
 test("exporting while comparing asks for the player lap with the chosen opponent lap, and shows a refusal", async () => {
   const catalog = catalogOf({ laps: [opponentLap("full", { mode: "timing-only" })] });
-  const alert = spyOn(window, "alert").mockImplementation(() => {});
   const { user, exports } = openComparison(catalog, { search: { opponentLap: "full", opponentRevision: "r1" } });
   const button = await screen.findByRole<HTMLButtonElement>("button", { name: "Export" });
   await waitFor(() => expect(button.disabled).toBe(false));
   await user.click(button);
-  await waitFor(() => expect(alert).toHaveBeenCalledWith("Export refused"));
-  alert.mockRestore();
+  await screen.findByText("Export refused");
   expect(exports).toEqual([{ ids: "7", opponentLap: "full", opponentRevision: "r1" }]);
 });
 

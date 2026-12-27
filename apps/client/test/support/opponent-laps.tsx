@@ -22,7 +22,7 @@ export const playerLap = (extra: Partial<LapMeta> = {}): LapMeta =>
   ({ id: 7, sessionId: 3, gameId: "lmu", trackId: "bahrain", carId: "499p", lapNumber: 1, lapTime: 12, isValid: true, processing: { state: "ready", stage: null, error: null }, ...extra }) as LapMeta;
 
 export const select = (name: "Sessions" | "Driver" | "Recorded opponent lap") => screen.getByRole<HTMLInputElement>("combobox", { name });
-export const compareButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "Lap compare" });
+export const compareButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "Compare this lap" });
 
 /** Opens a select and returns the text of its options. */
 export async function optionsOf(user: User, name: Parameters<typeof select>[0]): Promise<string[]> {
