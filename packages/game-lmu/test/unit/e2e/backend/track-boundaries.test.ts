@@ -68,3 +68,13 @@ describe("LMU track boundaries", () => {
     expect(lateralOffset(outside, boundaries.rightEdge)).toBeGreaterThan(20);
   });
 });
+
+test("track limits carry road heights matched to their own points", () => {
+  const { leftEdge, rightEdge, centerLine } = getLMUTrackBoundaries("spa_2023/spawec")! as Record<"leftEdge" | "rightEdge" | "centerLine", { x: number; y?: number; z: number }[]>;
+  const heights = centerLine.map(({ y }) => y!);
+  expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(95);
+  // The two edges are stored in opposite directions; a height list applied to the wrong one would tilt the road by tens of metres.
+  for (const index of [100, 500, 900, 1300]) {
+    for (const edge of [leftEdge, rightEdge]) expect(Math.abs(edge[index]!.y! - centerLine[index]!.y!)).toBeLessThan(1.5);
+  }
+});
