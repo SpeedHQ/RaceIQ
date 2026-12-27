@@ -4,6 +4,7 @@ import type { CornerAction, ReplaySession, SpectateController, SpectateSegment, 
 import {
   cornerTurnsFromSegments,
   distanceScaleForLap,
+  replaysSameLaps,
   resolveSessionCornerFocus,
   startCornerFocus,
   type CornerFocusHandle,
@@ -36,8 +37,7 @@ export function useCornerFocus(
       },
     };
   }, [pair, segments]);
-  // A lap that loads in parts grows in place, so a running focus goes on.
-  const recording = pair?.a.parts?.source.list ?? pair;
+  const focusedPair = useRef(pair);
   const handleRef = useRef<CornerFocusHandle | null>(null);
   const [active, setActive] = useState<CornerFocusActive | null>(null);
   const [running, setRunning] = useState(false);
@@ -48,11 +48,6 @@ export function useCornerFocus(
   }, []);
 
   useEffect(() => () => stop(), [stop]);
-  useEffect(() => {
-    stop();
-    setActive(null);
-    setRunning(false);
-  }, [recording, segments, controller, stop]);
 
   const focus = useCallback(
     (action: CornerAction, options: { loop: boolean }) => {
@@ -90,6 +85,13 @@ export function useCornerFocus(
     setActive(null);
     setRunning(false);
   }, [stop]);
+
+  useEffect(() => clear(), [segments, controller, clear]);
+  useEffect(() => {
+    const previous = focusedPair.current;
+    focusedPair.current = pair;
+    if (!replaysSameLaps(previous, pair)) clear();
+  }, [pair, clear]);
 
   const turns = context?.turns ?? NO_TURNS;
   const target = pair?.b ? "linked" : "solo";

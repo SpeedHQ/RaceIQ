@@ -139,8 +139,9 @@ function projectPoint(px: number, pz: number, ax: number, az: number, bx: number
 
 function projectedDistances(packets: TelemetryPacket[], referencePackets: TelemetryPacket[], nominalSpan: number): number[] | null {
   const path = lapPath(referencePackets);
+  const recorded = rawDistances(referencePackets);
   const points = path.x
-    .map((x, index) => ({ x, z: path.z[index] }))
+    .map((x, index) => ({ x, z: path.z[index], recorded: recorded[index]! }))
     .filter((point) => Number.isFinite(point.x) && Number.isFinite(point.z) && (point.x !== 0 || point.z !== 0));
   if (points.length < 20) return null;
   const cumulative = [0];
@@ -150,6 +151,15 @@ function projectedDistances(packets: TelemetryPacket[], referencePackets: Teleme
   const total = cumulative.at(-1) ?? 0;
   if (!(total > 0)) return null;
 
+  // Uniformly scaled path length drifts from the distance the game records, which segments and corners are measured in.
+  const hasRecorded = recorded.at(-1)! > 0;
+  const recordedAt = (progress: number) => {
+    if (!hasRecorded) return progress;
+    const upper = Math.min(points.length - 1, Math.max(1, lowerBound(cumulative, progress)));
+    const span = cumulative[upper] - cumulative[upper - 1];
+    const share = span > 0 ? (progress - cumulative[upper - 1]) / span : 0;
+    return points[upper - 1].recorded + share * (points[upper].recorded - points[upper - 1].recorded);
+  };
   const raw = rawDistances(packets);
   const projected: number[] = [];
   let previous = 0;
@@ -179,10 +189,11 @@ function projectedDistances(packets: TelemetryPacket[], referencePackets: Teleme
     previous = Math.max(previous, Math.min(high, bestProgress));
     projected.push(previous);
   }
-  const start = projected[0] ?? 0;
-  const end = projected.at(-1) ?? start;
+  const distances = projected.map(recordedAt);
+  const start = distances[0] ?? 0;
+  const end = distances.at(-1) ?? start;
   if (!(end > start)) return null;
-  return projected.map((value) => ((value - start) / (end - start)) * nominalSpan);
+  return distances.map((value) => ((value - start) / (end - start)) * nominalSpan);
 }
 
 function chooseReferenceIndex(packetsA: TelemetryPacket[], packetsB: TelemetryPacket[], options: ComparisonOptions): 0 | 1 {

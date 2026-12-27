@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { resetPanelLayouts, seedDock } from "@raceiq/e2e-support/support/panel-layouts";
 import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases"
 import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers"
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -7,6 +8,9 @@ import { ACEVO_PACKED_MAGIC, unpackTriplet } from "@raceiq/capture-formats/kunos
 import { encodeFrameLength, encodeMetaFrame, encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
 import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
 import { cleanDisposable, importDisposableLap, lapsFor, type DisposableImport } from "@raceiq/e2e-support/support/session-fixtures";
+
+test.beforeEach(({ request }) => resetPanelLayouts(request));
+test.afterEach(({ request }) => resetPanelLayouts(request));
 
 for (const gameId of ["fm-2023", "f1-2025"] as const) {
   const game = SEEDED_GAME_CASES.find((candidate) => candidate.gameId === gameId);
@@ -17,13 +21,10 @@ for (const gameId of ["fm-2023", "f1-2025"] as const) {
     page.on("pageerror", (error) => errors.push(error.message));
     await page.addInitScript(() => localStorage.setItem("spectate-track-overview", "true"));
     const pair = await getDistinctPair(request, gameId);
+    await seedDock(request, "spectate-panel-width", []);
     await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
     const scene = page.locator("[data-spectate-scene]");
     await expect(scene).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
-    for (const name of ["Telemetry", "Car layout"]) {
-      const panel = page.getByRole("button", { name, exact: true });
-      if (await panel.getAttribute("aria-pressed") === "true") await panel.click();
-    }
     const canvas = scene.locator("canvas").first();
     const modelToggle = scene.locator("[data-spectate-car-model-toggle]");
     await expect(modelToggle).toHaveCount(1);
@@ -189,14 +190,7 @@ for (const gameId of ["fm-2023", "f1-2025"] as const) {
     await expect.poll(async () => Number(await clock.getAttribute("data-a-distance"))).toBeCloseTo(distance, 1);
     await page.screenshot({ path: testInfo.outputPath(`${gameId}-focus-desktop.png`), animations: "disabled" });
     await page.setViewportSize({ width: 600, height: 900 });
-    await expect(page.locator("[data-mobile-panel-tabs]")).toBeVisible();
-    const carPanel = page.getByRole("button", { name: "Car layout", exact: true });
-    if ((await carPanel.getAttribute("aria-pressed")) === "true") await carPanel.click();
-    await carPanel.focus();
-    await carPanel.press("Enter");
-    await expect(carPanel).toHaveAttribute("aria-pressed", "true");
-    await carPanel.click();
-    await expect(carPanel).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("[data-panel-rail]")).toBeVisible();
     await toolbar.getByRole("button", { name: "Speed", exact: true }).click();
     await expect(toolbar.getByRole("button", { name: "Speed", exact: true })).toHaveAttribute("aria-pressed", "true");
     for (const { label: name } of scenarios) {
@@ -222,10 +216,10 @@ const fuelGame = SEEDED_GAME_CASES.find((candidate) => candidate.gameId === "f1-
 if (!fuelGame) throw new Error("Fuel telemetry acceptance requires f1-2025");
 test("f1-2025 Fuel tab shows stable ERS mode bands", async ({ page, request }, testInfo) => {
   const pair = await getDistinctPair(request, "f1-2025");
+  await seedDock(request, "spectate-panel-width", ["spectate-telemetry-panel"]);
   await page.goto(`/${fuelGame.prefix}/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
   await expect(page.locator("[data-spectate-scene]")).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
-  const telemetry = page.getByRole("button", { name: "Telemetry", exact: true });
-  if (await telemetry.getAttribute("aria-pressed") !== "true") await telemetry.click();
+  await expect(page.locator("#spectate-telemetry-panel")).toBeVisible();
   const fuel = page.getByRole("tab", { name: "Fuel", exact: true });
   await expect(fuel).toBeVisible();
   await fuel.click();
@@ -256,9 +250,10 @@ test("f1-2025 Fuel tab shows stable ERS mode bands", async ({ page, request }, t
     await chart.screenshot({ path: testInfo.outputPath(`${name}-ers-hotlap.png`) });
   };
   await checkHotlapPlayback("spectate");
+  await seedDock(request, "replay-panel-width", ["replay-telemetry-panel"]);
   await page.goto(`/${fuelGame.prefix}/sessions/${pair.lapA.sessionId}/replay/${pair.lapA.id}`);
   await expect(page.getByRole("toolbar", { name: "Focus mode" }).getByRole("button", { name: "ERS mode", exact: true })).toBeVisible();
-  await page.locator('[data-panel-toggle="replay-telemetry-panel"]').click();
+  await expect(page.locator("#replay-telemetry-panel")).toBeVisible();
   await page.getByRole("tab", { name: "Fuel", exact: true }).click();
   await checkHotlapPlayback("replay");
   expect(await chart.getByRole("img").getAttribute("data-current-b")).toBeNull();

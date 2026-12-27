@@ -1,10 +1,12 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { SEEDED_GAME_CASES, type SeededGame } from "@raceiq/e2e-support/support/seeded/cases";
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 import { getSeededLapTarget } from "@raceiq/e2e-support/support/seeded/laps";
 import { metricRowText, setAnalyseFrame } from "@raceiq/e2e-support/support/seeded/analyse";
 import { exerciseCrossGameControls } from "./controls";
+
+const dataPanel = (page: Page) => page.locator("#replay-data-panel");
 
 const COMMON_DYNAMIC_FIELDS = [
   { label: "Speed", sourceField: "Speed", minimumRange: 1 },
@@ -93,9 +95,9 @@ for (const game of SEEDED_GAME_CASES) {
         expect(extremes.maximumFrame, `${game.gameId} lap ${lap.id} ${field.sourceField} maximum frame`).toBeGreaterThanOrEqual(0);
         expect(extremes.maximum - extremes.minimum, `${game.gameId} lap ${lap.id} ${field.sourceField} source range`).toBeGreaterThan(field.minimumRange);
         await setAnalyseFrame(page, extremes.minimumFrame);
-        const minimumText = await metricRowText(page, field.label);
+        const minimumText = await metricRowText(dataPanel(page), field.label);
         await setAnalyseFrame(page, extremes.maximumFrame);
-        const maximumText = await metricRowText(page, field.label);
+        const maximumText = await metricRowText(dataPanel(page), field.label);
         expect(maximumText, `${game.gameId} lap ${lap.id} ${field.label} must change when source telemetry changes`).not.toBe(minimumText);
       });
     }
@@ -105,9 +107,9 @@ for (const game of SEEDED_GAME_CASES) {
         expect(extremes.minimumFrame, `${game.gameId} ${row.label} source minimum`).toBeGreaterThanOrEqual(0);
         expect(extremes.maximumFrame, `${game.gameId} ${row.label} source maximum`).toBeGreaterThanOrEqual(0);
         await setAnalyseFrame(page, extremes.minimumFrame);
-        const minimumText = await metricRowText(page, row.label);
+        const minimumText = await metricRowText(dataPanel(page), row.label);
         await setAnalyseFrame(page, extremes.maximumFrame);
-        const maximumText = await metricRowText(page, row.label);
+        const maximumText = await metricRowText(dataPanel(page), row.label);
         expect(minimumText).not.toContain("—");
         expect(maximumText).not.toContain("—");
         if (row.vary !== false) expect(maximumText).not.toBe(minimumText);
@@ -119,17 +121,17 @@ for (const game of SEEDED_GAME_CASES) {
     const parityPacket = lap.telemetry[parityFrame]!;
     if (game.gameId === "acc") {
       expect(typeof parityPacket.acc?.brakeBias, "seeded ACC brake bias source").toBe("number");
-      expect(await metricRowText(page, "Brake Bias")).toContain(`${(parityPacket.acc!.brakeBias * 100).toFixed(1)}%`);
+      expect(await metricRowText(dataPanel(page), "Brake Bias")).toContain(`${(parityPacket.acc!.brakeBias * 100).toFixed(1)}%`);
     }
     if (game.gameId === "f1-2025") {
       const ersModes = ["None", "Medium", "Hotlap", "Overtake"] as const;
       const ersMode = parityPacket.ErsDeployMode;
       expect(ersMode, "seeded F1 ERS deployment mode").toBeDefined();
-      expect(await metricRowText(page, "ERS Store")).toContain(`${(((parityPacket.ErsStoreEnergy ?? 0) / 4_000_000) * 100).toFixed(1)}%`);
-      expect(await metricRowText(page, "Deployed")).toContain(`${(((parityPacket.ErsDeployed ?? 0) / 4_000_000) * 100).toFixed(1)}%`);
-      expect(await metricRowText(page, "Harvested")).toContain(`${(((parityPacket.ErsHarvested ?? 0) / 4_000_000) * 100).toFixed(1)}%`);
-      expect((await metricRowText(page, "Mode")).toLowerCase()).toContain((ersModes[ersMode!] ?? "Unknown").toLowerCase());
-      expect(await metricRowText(page, "Fuel")).toContain(
+      expect(await metricRowText(dataPanel(page), "ERS Store")).toContain(`${(((parityPacket.ErsStoreEnergy ?? 0) / 4_000_000) * 100).toFixed(1)}%`);
+      expect(await metricRowText(dataPanel(page), "Deployed")).toContain(`${(((parityPacket.ErsDeployed ?? 0) / 4_000_000) * 100).toFixed(1)}%`);
+      expect(await metricRowText(dataPanel(page), "Harvested")).toContain(`${(((parityPacket.ErsHarvested ?? 0) / 4_000_000) * 100).toFixed(1)}%`);
+      expect((await metricRowText(dataPanel(page), "Mode")).toLowerCase()).toContain((ersModes[ersMode!] ?? "Unknown").toLowerCase());
+      expect(await metricRowText(dataPanel(page), "Fuel")).toContain(
         `${((lap.telemetry[0]!.Fuel - parityPacket.Fuel) * 100).toFixed(1)}% used ${(parityPacket.Fuel * 100).toFixed(1)}% left`,
       );
     }

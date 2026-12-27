@@ -11,9 +11,11 @@ import type { OpponentLapCatalog, OpponentSemanticLapTelemetry } from "@raceiq/l
 import { startOpponentColdLoadServer, type OpponentColdLoadServer } from "../../../support/opponent-cold-load-server";
 import { removeProcessDirectory } from "@raceiq/backend/test-support/process";
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { resetPanelLayouts, seedDock } from "@raceiq/e2e-support/support/panel-layouts";
 import { useSessionsListView } from "@raceiq/e2e-support/support/session-fixtures";
 
 test.beforeEach(({ context }) => useSessionsListView(context));
+test.afterEach(({ request }) => resetPanelLayouts(request));
 
 interface ImportedLap { lapId: number; sessionId: number }
 interface ImportedCapture { laps?: ImportedLap[] }
@@ -203,7 +205,7 @@ function disableOpponentActions(page: Page) {
   return Promise.all([
     expect(page.locator("#compare-opponent-driver")).toBeDisabled(),
     expect(page.locator("#compare-opponent-lap")).toBeDisabled(),
-    expect(page.getByRole("button", { name: "Lap compare", exact: true })).toBeDisabled(),
+    expect(page.getByRole("button", { name: "Compare this lap", exact: true })).toBeDisabled(),
     expect(page.locator("[data-opponent-replay]")).toHaveCount(0),
     expect(page.getByTestId("opponent-comparison")).toHaveCount(0),
   ]);
@@ -254,7 +256,7 @@ async function selectRecordedOpponentLap(page: Page, { fixture: { lap }, catalog
   await opponentSelect.fill(`Lap ${candidate.lapNumber} ·`);
   await opponentSelect.press("ArrowDown");
   await opponentSelect.press("Enter");
-  await page.getByRole("button", { name: "Lap compare", exact: true }).click();
+  await page.getByRole("button", { name: "Compare this lap", exact: true }).click();
   await expect(page.getByTestId("opponent-comparison")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("opponent-comparison")).toContainText("Controlled opponent");
   await expect.poll(() => new URL(page.url()).searchParams.get("opponentLap")).toBe(candidate.opponentLapId);
@@ -484,6 +486,7 @@ async function exerciseRealOpponentSessions(page: Page, request: APIRequestConte
   await page.screenshot({ path: test.info().outputPath("recorded-opponent-sessions.png"), fullPage: true });
   const replayRequests: string[] = [];
   page.on("request", (requestEvent) => replayRequests.push(requestEvent.url()));
+  await seedDock(request, "replay-panel-width", ["replay-telemetry-panel", "replay-time-loss-panel"]);
   await opponentLap.getByRole("button", { name: /Replay/i }).click();
   await expect(page.getByTestId("opponent-lap-replay")).toHaveAttribute("data-opponent-state", "ready", { timeout: 60_000 });
   const replayHeight = await page.getByTestId("opponent-lap-replay").evaluate((element) => ({
@@ -508,9 +511,8 @@ async function exerciseRealOpponentSessions(page: Page, request: APIRequestConte
   const speedGauge = inputs.locator('svg[role="img"]').first();
   await expect(speedGauge).toBeVisible();
   await expect(inputs.locator('[data-pedal="inputs.brake"]')).toHaveAttribute("aria-label", /—/);
-  await expect(page.locator('[data-panel-toggle$="time-loss-panel"]')).toHaveCount(0);
-  const telemetryToggle = page.locator('[data-panel-toggle="replay-telemetry-panel"]');
-  if ((await telemetryToggle.getAttribute("aria-expanded")) !== "true") await telemetryToggle.click();
+  await expect(page.locator("#replay-telemetry-panel")).toBeVisible();
+  await expect(page.locator("#replay-time-loss-panel")).toHaveCount(0);
   await page.getByRole("tab", { name: "Dynamics", exact: true }).click();
   const speedChannel = page.locator('[data-channel-id="motion.speed"]');
   await expect(speedChannel).toBeVisible();
@@ -671,8 +673,7 @@ test.describe("LMU real opponent recording", () => {
     const inputs = page.locator("section").filter({ has: page.locator('[data-pedal="inputs.brake"]') });
     await expect(inputs.locator('svg[role="img"]').first()).toBeVisible();
     await expect(inputs.locator('[data-pedal="inputs.brake"]')).toHaveAttribute("aria-label", /—/);
-    const telemetryToggle = page.locator('[data-panel-toggle="replay-telemetry-panel"]');
-    if ((await telemetryToggle.getAttribute("aria-expanded")) !== "true") await telemetryToggle.click();
+    await expect(page.locator("#replay-telemetry-panel")).toBeVisible();
     await page.getByRole("tab", { name: "Dynamics", exact: true }).click();
     const speedChannel = page.locator('[data-channel-id="motion.speed"]');
     await expect(speedChannel).toBeVisible();
@@ -780,8 +781,6 @@ test("OS-E4 renders native 200 ms opponent cadence and preserves real source gap
     await expect(canvas).toHaveAttribute("data-a-rendered-car-world-y", "0.36");
     await expect(canvas).toHaveAttribute("data-a-rendered-path-world-y", "0");
     const speedChannel = page.locator('[data-channel-id="motion.speed"]');
-    const telemetryToggle = page.locator('[data-panel-toggle="replay-telemetry-panel"]');
-    if ((await telemetryToggle.getAttribute("aria-expanded")) !== "true") await telemetryToggle.click();
     await page.getByRole("tab", { name: "Dynamics", exact: true }).click();
     await expect(speedChannel).toBeVisible();
     const speedValue = speedChannel.locator("canvas[data-current-a]");
@@ -969,7 +968,7 @@ test("[E7] U4 drives real opponent index states, visible polling, readiness, and
     await page.getByRole("option").filter({ hasText: "Controlled opponent" }).first().click();
     await page.locator("#compare-opponent-lap").click();
     await page.getByRole("option").first().click();
-    await page.getByRole("button", { name: "Lap compare", exact: true }).click();
+    await page.getByRole("button", { name: "Compare this lap", exact: true }).click();
     await expect(page.getByTestId("opponent-comparison")).toBeVisible({ timeout: 60_000 });
     await expect(page.locator("[data-opponent-replay]")).toBeVisible({ timeout: 60_000 });
     await expect(page.locator("[data-spectate-scene]")).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
@@ -1058,7 +1057,7 @@ test("OS-E4 lists only comparable opponent laps and retains timing-only drivers"
     const partialOption = page.getByRole("option", { name: new RegExp(`· Lap ${partial!.lapNumber} ·`) });
     await expect(partialOption).toBeVisible();
     await partialOption.click();
-    await page.getByRole("button", { name: "Lap compare", exact: true }).click();
+    await page.getByRole("button", { name: "Compare this lap", exact: true }).click();
     await expect(page.getByTestId("opponent-comparison")).toContainText("Controlled opponent");
     await expect.poll(() => new URL(page.url()).searchParams.get("opponentLap")).toBe(partial!.opponentLapId);
     await expect(page.getByTestId("opponent-comparison")).toContainText("Partial");
@@ -1125,7 +1124,7 @@ test("Opponent replay picker applies alternate lap and Sessions restores session
     await expect(replay).toHaveAttribute("data-opponent-lap-id", alternateLap!.opponentLapId);
     await expect(replay).toHaveAttribute("data-opponent-state", "ready");
     await expect(picker).toHaveValue(new RegExp(`· Lap ${alternateLap!.lapNumber} ·`));
-    await expect(replay.getByRole("button", { name: "Lap compare", exact: true })).toHaveCount(0);
+    await expect(replay.getByRole("button", { name: "Compare this lap", exact: true })).toHaveCount(0);
     await expect(replay.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
     const driverPicker = replay.locator("header").getByRole("combobox", { name: "Driver" });
     await driverPicker.fill("Me");
@@ -1223,7 +1222,7 @@ test.describe("LMU real grid recording", () => {
     await page.getByRole("option").first().click();
     await page.locator("#compare-opponent-lap").click();
     await page.getByRole("option").first().click();
-    await expect(page.getByRole("button", { name: "Lap compare", exact: true })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Compare this lap", exact: true })).toBeEnabled();
     await page.screenshot({ path: test.info().outputPath("native-grid-comparable-opponents.png"), fullPage: true });
   });
 });
@@ -1243,7 +1242,7 @@ test("OS-E4 disables comparison when native opponent channels have no comparable
     await page.getByRole("button", { name: "Opponents", exact: true }).click();
     await expect(page.locator("#compare-opponent-driver")).toBeDisabled();
     await expect(page.locator("#compare-opponent-lap")).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Lap compare", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Compare this lap", exact: true })).toBeDisabled();
     const sessionSelect = page.getByRole("combobox", { name: "Sessions", exact: true });
     // The catalog loads after the controls render and closes a popup opened before it arrives; reopen until it lists the session.
     await expect(async () => {
@@ -1255,7 +1254,7 @@ test("OS-E4 disables comparison when native opponent channels have no comparable
     await page.getByRole("option", { name: "Session 1", exact: true }).click();
     await expect(page.locator("#compare-opponent-driver")).toBeDisabled();
     await expect(page.locator("#compare-opponent-lap")).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Lap compare", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Compare this lap", exact: true })).toBeDisabled();
     await expect(page.getByTestId("opponent-comparison")).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath("no-comparable-opponents.png"), fullPage: true });
   } finally {

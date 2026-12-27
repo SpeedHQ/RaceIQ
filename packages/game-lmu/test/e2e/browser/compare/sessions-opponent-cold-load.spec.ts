@@ -330,9 +330,7 @@ opponentColdLoadTest("[E9] session and lap opening stays blocked through queued,
     await page.getByRole("option", { name: trackLabel, exact: true }).click();
     await assignment.getByRole("button", { name: "Save", exact: true }).click();
     await expect(assignment).toBeHidden();
-    const dataToggle = page.locator('[data-panel-toggle="replay-data-panel"]');
-    await expect(dataToggle).toBeVisible();
-    if (await dataToggle.getAttribute("aria-expanded") !== "true") await dataToggle.click();
+    await expect(page.locator("#replay-data-panel")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Metrics at Cursor" })).toBeVisible({ timeout: 60_000 });
     await expect.poll(() => heavyReads.some((path) => /\/replay-parts\/\d+$/.test(path)), {
       timeout: 30_000,

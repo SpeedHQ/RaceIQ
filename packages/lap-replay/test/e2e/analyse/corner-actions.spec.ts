@@ -120,13 +120,16 @@ async function mockAnalysis(
   });
 }
 
+/** The background classification notice is a dialog too. */
+const analysisDialog = (page: Page) => page.getByRole("dialog", { name: "AI Analysis" });
+
 async function openAnalysis(page: Page): Promise<void> {
   const aiToggle = page.locator('[data-panel-toggle="replay-ai-panel"]');
   if (await aiToggle.getAttribute("aria-expanded") !== "true") await aiToggle.click();
   const panel = page.locator("#replay-ai-panel");
   await expect(panel.getByRole("button").filter({ hasText: "View" }).first()).toBeVisible({ timeout: 30_000 });
   await panel.getByRole("button").filter({ hasText: "View" }).first().click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(analysisDialog(page)).toBeVisible();
 }
 
 function focusMap(page: Page) {
@@ -160,13 +163,11 @@ test("solo analysis and chat actions highlight the focused segment and play entr
   try {
     await mockAnalysis(page, lap.id, fixture, segments);
     await page.goto(`/fm23/sessions/${lap.sessionId}/replay/${lap.id}`);
-    const telemetryToggle = page.locator('[data-panel-toggle="replay-telemetry-panel"]');
-    if (await telemetryToggle.getAttribute("aria-expanded") !== "true") await telemetryToggle.click();
     await expect(page.locator("#replay-telemetry-panel")).toBeVisible();
     await page.getByRole("combobox", { name: "Playback speed", exact: true }).selectOption("4");
     await openAnalysis(page);
 
-    const dialog = page.getByRole("dialog");
+    const dialog = analysisDialog(page);
     const action = dialog.locator('[data-corner-action="a-verdict"]');
     await expect(action).toBeVisible();
     await expect(action).toHaveText(/T1/);
@@ -189,7 +190,7 @@ test("solo analysis and chat actions highlight the focused segment and play entr
     await page.keyboard.press("Escape");
     await expect(page.locator("[data-corner-focus-label]")).toHaveCount(0);
     await openAnalysis(page);
-    const cardDialog = page.getByRole("dialog");
+    const cardDialog = analysisDialog(page);
     await expect(cardDialog.locator('[data-corner-action="a-orphan"]')).toHaveCount(0);
     await cardDialog.locator("[data-corner-card]").first().click();
     await expect(focusMap(page)).toBeVisible();
@@ -225,7 +226,7 @@ test("solo analysis and chat actions highlight the focused segment and play entr
     await expect(focusMap(page)).toHaveCount(0);
 
     await openAnalysis(page);
-    const enterDialog = page.getByRole("dialog");
+    const enterDialog = analysisDialog(page);
     await enterDialog.locator('[data-corner-action="a-verdict"]').focus();
     await page.keyboard.press("Enter");
     await expect(focusMap(page)).toBeVisible();
@@ -236,7 +237,7 @@ test("solo analysis and chat actions highlight the focused segment and play entr
     await expect(focusMap(page)).toHaveCount(0);
 
     await openAnalysis(page);
-    const reopened = page.getByRole("dialog");
+    const reopened = analysisDialog(page);
     const keyboardAction = reopened.locator('[data-corner-action="a-verdict"]');
     await keyboardAction.focus();
     await page.keyboard.down("Shift");
@@ -320,7 +321,7 @@ test("stale analysis from another lap exposes no action and cannot seek", async 
     await mockAnalysis(page, lap.id, fixture, segments);
     await page.goto(`/fm23/sessions/${lap.sessionId}/replay/${lap.id}`);
     await openAnalysis(page);
-    const dialog = page.getByRole("dialog");
+    const dialog = analysisDialog(page);
     await expect(dialog.locator("[data-corner-action]")).toHaveCount(0);
     await expect(dialog.locator("[data-corner-card]")).toHaveCount(0);
     await expect(page.locator("[data-corner-focus-active='true']")).toHaveCount(0);

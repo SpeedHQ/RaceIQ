@@ -8,6 +8,7 @@ for (const resource of ["aligned", "semantic"] as const) {
     const calls: string[] = [];
     const failed: string[] = [];
     let parts: string[] = [];
+    let partsBeforeLeaving = 0;
     const matches = (url: string) => resource === "aligned"
       ? url.endsWith("/api/laps/aligned-telemetry")
       : /\/api\/laps\/\d+\/semantic-telemetry$/.test(url);
@@ -32,6 +33,7 @@ for (const resource of ["aligned", "semantic"] as const) {
       // Detach every observer, then return while the original responses are pending.
       await page.locator('a[href="/acc/sessions"]').first().click();
       await expect(page).toHaveURL(/\/acc\/sessions/);
+      partsBeforeLeaving = parts.length;
       parts = [];
       await page.goBack();
       await expect(page.locator("#compare-tab-compare")).toHaveAttribute("aria-selected", "true");
@@ -46,7 +48,7 @@ for (const resource of ["aligned", "semantic"] as const) {
       expect(failed).toEqual([]);
       await expect.poll(() => calls.length).toBe(resource === "aligned" ? 1 : 2);
       expect(new Set(calls).size).toBe(calls.length);
-      expect(parts.length).toBeGreaterThan(0);
+      expect(partsBeforeLeaving + parts.length, "both laps load in parts").toBeGreaterThan(1);
       expect(new Set(parts).size, "switching views downloads no part twice").toBe(parts.length);
     } finally {
       release();
