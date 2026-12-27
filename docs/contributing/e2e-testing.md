@@ -205,27 +205,27 @@ and must restore any note/import/delete mutation in `finally`.
 
 ### Which browser projects a change selects
 
-Every Playwright project has a Turbo impact task (`browser:<project>:impact`, or `@raceiq/<package>#e2e:impact` for feature packages), except `session-analyse`. That feature imports everything it uses, so its `test:e2e` task and the package graph select it, with no hand-written inputs apart from the seeded server (`browser:seed:impact`). Its `test:e2e` task must not depend on the app build, because every app change would then select it. CI and `bun run test:e2e --affected` both select projects from those tasks, so a source edit runs only the projects that exercise it.
+Package dependencies decide, for CI and for `bun run test:e2e --affected`. No task lists product files by hand.
 
-| Impact task | Inputs | Selects |
-| --- | --- | --- |
-| `browser:runtime:impact` | Playwright config/support, build scripts, Vite config, app shell (`main.tsx`, root and game layout routes, router/styles), backend boot/runtime and every backend module not owned by an area, `packages/backend-core/`, `packages/shared/`, and the shared workspace packages | every project |
-| `browser:ui-shared:impact` | `apps/client/src/**` not owned by an area (shared components, replay/session hosts), `packages/client-ui`, `packages/client-platform`, `sessions-page` UI/contracts | every UI project |
-| `browser:area-{replay,home,live,setups,experiments,tracks,cars}:impact` | Routes, components and backend route modules only that area renders | projects that visit the area |
-| `browser:seed:impact` | Seeded-database fixtures and importers | every seeded project and `tunes` |
+| Change | Projects that run |
+| --- | --- |
+| A feature package, or a package it imports | That feature, every feature that depends on it, and the app projects |
+| `apps/client` or `apps/backend` | Every project |
+| Playwright config, `apps/e2e/support`, seed data or its importers | Every project |
+| One spec in `apps/e2e/tests` | Its own project |
 
-Residual set that still selects everything: runtime inputs, shared UI inputs, `packages/e2e-support/**`, and any new client or backend file that no area claims. When ownership is unclear, keep the file in the shared set. Area-owned globs are listed in `apps/e2e/turbo.json`; a tooling test fails if an area glob matches no file.
+The app projects are the ones whose specs live in `apps/e2e`: fresh install, tunes and the `seeded-*` areas. In `apps/e2e/turbo.json`, `browser:harness` holds the test setup and the app's own files, `browser:app` adds everything the app imports, and each `browser:<project>` task adds its own spec folder. When a feature's specs open a page of a feature that it does not import, add that package's `transit` task to `dependsOn` of its `test:e2e` task. `bun run test:shards` fails for a browser task that lists files of other workspaces.
 
 CI plans browser runners from the times per spec file in `packages/tooling/ci/e2e-spec-timings.json`; a weekly workflow proposes new times. Each feature (or part of a long one) runs as its own Playwright process with its own server and database, and `CI result` reports each by name. A file without a recorded time counts as the median of its feature and still runs. Pushes to `main` run every feature; a failing run opens or updates one issue with the failed features and the commits since the last pass.
 
-For local runs, `bun run test:e2e --affected` compares the working tree (tracked edits and untracked files) with the merge base of the default branch, runs the selected projects, and stores a pass receipt per project keyed by its impact task hash under `.turbo/e2e-receipts/`. A later `--affected` run skips projects whose hash already has a receipt; `--force` ignores receipts and plain `bun run test:e2e` runs everything. Receipts are never used in CI.
+For local runs, `bun run test:e2e --affected` compares the working tree (tracked edits and untracked files) with the merge base of the default branch, runs the selected projects, and stores a pass receipt per project keyed by its Turbo task hash under `.turbo/e2e-receipts/`. A later `--affected` run skips projects whose hash already has a receipt; `--force` ignores receipts and plain `bun run test:e2e` runs everything. Receipts are never used in CI.
 
 ### Feature-owned catalogue E2Es
 
 Tracks and cars specs live in `packages/{tracks,cars}-catalogue/test/e2e/`, with one corresponding Playwright project each. Central configuration retains their seeded setup dependency and single-worker stateful flows. Race-strategy specs and native-recording helpers live in `packages/race-strategy/test/e2e/`; each scenario owns complete compiled-app processes, disposable data, dynamic ports, restarts, and failure injection. Full browser runs include all three projects.
 
 Run the complete feature-owned compiled-app suites from the repository root:
-The Cars project also owns the Le Mans Ultimate catalogue journey. The `game-lmu` project retains the LMU recording policy, import, analysis and replay journeys. Its impact task follows those sources and shared boot, fixture, and database inputs rather than the whole client and backend workspaces.
+The Cars project also owns the Le Mans Ultimate catalogue journey. The `game-lmu` project retains the LMU recording policy, import, analysis and replay journeys. Its `test:e2e` task depends on the packages whose pages it opens.
 Run both real compiled-app suites from the repository root:
 
 ```sh

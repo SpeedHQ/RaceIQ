@@ -20,6 +20,7 @@
 - AI chats: larger, clearer text, a roomier message box, a one-line lap analysis bar that leaves more space for the conversation, starter questions in an empty chat, and time gained or lost per corner shown as a table in Replay and Compare.
 - The home page and each game's home are redesigned: they open on your latest session, show how far each sector was from your best, and add distance, new personal bests, 16 weeks of activity and, per game, your best laps and most-driven cars.
 - Overlays: Standings and Nearby in race order now also work in Assetto Corsa Competizione, iRacing and Le Mans Ultimate.
+- Overlays: each game keeps its own active on-screen layout and RaceIQ switches to it automatically when you start the game, with Race starter as the default.
 - Overlays: the Race starter preset is now a ready-made layout for each game that replaces the game's own on-screen display and fits your monitor, including ultrawides.
 - Overlays: the Tires widget is larger and easier to read, and Speed and gear, Race, Weather and the zoomed track map stay clear in small sizes.
 - Replay: laps open 1.3 to 2.5 times faster (F1 25: 0.8 instead of 1.9 seconds in our tests) and can be played while the rest loads, with the loaded stretch shown on the timeline.
@@ -33,6 +34,7 @@
 
 ### Fixes
 
+- Race Engineer now warns about low fuel when the fuel-per-lap estimate only becomes available after you start driving.
 - Assetto Corsa EVO: BMW M4 GT3 Evo setups can be imported again and show the car's adjustment ranges.
 - Importing a setup shows only files the game can load and fills in the car from the setup.
 - Race Engineer: a question you type while the previous one is still being sent is no longer erased.
@@ -74,6 +76,9 @@
 
 ### Internal
 
+- Package dependencies now select every browser test; the hand-written input lists are gone.
+- The F1 25 replay comparison test needs 2.2 GB of memory instead of 3.9 GB, so CI runners no longer run out.
+- The test for radio audio during a blocked main thread now waits for the packets instead of a clock, so a busy CI runner cannot fail it.
 - An architecture decision record now holds the rules for test tiers, test selection and CI jobs, and the test shard check rejects new hand-written browser test input lists.
 - Four lap replay browser tests were merged into tests that already open the same page, with the same checks.
 - The database upgrade check compares a pull request with the commit it started from, so a new migration on `main` no longer fails other pull requests.

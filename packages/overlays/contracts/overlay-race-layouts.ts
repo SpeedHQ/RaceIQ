@@ -1,5 +1,5 @@
 import type { GameId } from "@raceiq/shared/games/ids";
-import type { OverlayPlacement } from "../../contracts/layout";
+import type { OverlayPlacement } from "./layout";
 
 export type RaceLayoutPlacement = Omit<OverlayPlacement, "id" | "monitor">;
 

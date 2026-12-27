@@ -20,20 +20,19 @@ const utilities = {
 const browserTask = (name: string) => `raceiq-e2e#${name}`;
 const jobs = {
   build: browserTask("verify:build:impact"),
-  smoke: browserTask("browser:smoke:impact"),
+  smoke: browserTask("browser:smoke"),
   desktop: browserTask("verify:desktop:impact"),
   responsive: browserTask("visual:responsive:impact"),
   storybook: browserTask("visual:storybook:impact"),
 } as const;
-// Features import what they use, so the package graph selects their specs. A game package has no page; it lists its inputs in `e2e:impact`.
-const inputListedProjects: readonly string[] = ["game-lmu"];
+// The package graph selects every project: feature specs through their package, app specs through `client` and `@raceiq/backend`.
 const projectTasks = new Map<string, string>([
   ["race-strategy", "@raceiq/race-strategy#test:e2e"],
-  ...featureProjects.map((name) => [name, `@raceiq/${name}#${inputListedProjects.includes(name) ? "e2e:impact" : "test:e2e"}`] as const),
+  [webgpuProject, "@raceiq/lap-replay#test:e2e"],
+  ...featureProjects.map((name) => [name, `@raceiq/${name}#test:e2e`] as const),
   ...[
-    ...independent.filter(([project]) => project !== "race-strategy").map(([project, server]) => [project, `browser:${server}:impact`] as const),
-    ...[...seededAreaProjects, "seeded-routes"].map((name) => [name, `browser:${name}:impact`] as const),
-    [webgpuProject, "browser:webgpu:impact"] as const,
+    ...independent.filter(([project]) => project !== "race-strategy").map(([project, server]) => [project, `browser:${server}`] as const),
+    ...[...seededAreaProjects, "seeded-routes"].map((name) => [name, `browser:${name}`] as const),
   ].map(([project, task]) => [project, browserTask(task)] as const),
 ]);
 const benchmarkTask = "@raceiq/backend#bench:replay";

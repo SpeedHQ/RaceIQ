@@ -244,13 +244,13 @@ describe("HTTP access policy", () => {
   });
 
   test("stream overlay reads need no sign-in; writes and other data still do", async () => {
-    for (const path of ["/ws", "/api/overlays/layout", "/api/overlays/host", "/api/sessions", "/api/sessions/12/recap", "/api/track-outline/7", "/api/track-boundaries/7", "/api/track-sector-boundaries/7"]) {
+    for (const path of ["/ws", "/api/overlays/displayed-layout", "/api/overlays/host", "/api/sessions", "/api/sessions/12/recap", "/api/track-outline/7", "/api/track-boundaries/7", "/api/track-sector-boundaries/7"]) {
       expect(await lan.authorize(request(path))).toBeUndefined();
     }
-    for (const path of ["/api/settings", "/api/sessions/12", "/api/sessions/12/laps", "/api/overlays/layout/extra", "/api/laps"]) {
+    for (const path of ["/api/settings", "/api/sessions/12", "/api/sessions/12/laps", "/api/overlays/layout", "/api/overlays/displayed-layout/extra", "/api/overlays/active-layout", "/api/overlays/presets", "/api/overlays/presets/saved", "/api/laps"]) {
       expect((await lan.authorize(request(path)))?.status).toBe(401);
     }
-    for (const [method, path] of [["PUT", "/api/overlays/layout"], ["POST", "/api/overlays/host/start"], ["POST", "/api/overlays/host/editing"], ["DELETE", "/api/track-outline/7"]] as const) {
+    for (const [method, path] of [["PUT", "/api/overlays/active-layout"], ["PUT", "/api/overlays/presets/saved"], ["DELETE", "/api/overlays/presets/saved"], ["POST", "/api/overlays/host/start"], ["POST", "/api/overlays/host/editing"], ["DELETE", "/api/track-outline/7"]] as const) {
       expect((await lan.authorize(new Request(`http://localhost:3117${path}`, { method })))?.status).toBe(401);
     }
     expect((await lan.authorize(request("/ws", { origin: "https://attacker.example" })))?.status).toBe(403);
@@ -270,13 +270,19 @@ describe("HTTP access policy", () => {
       beginRequestAuthorization(req, peer);
       return desktop.authorize(req);
     };
-    expect(await local("PUT", "/api/overlays/layout", "http://127.0.0.1:3117")).toBeUndefined();
+    const layoutWrites = ["/api/overlays/active-layout", "/api/overlays/presets/saved", "/api/overlays/presets/carried-over%3Aacc"];
+    for (const path of layoutWrites) expect(await local("PUT", path, "http://127.0.0.1:3117")).toBeUndefined();
     expect(await local("POST", "/api/overlays/host/editing", "http://127.0.0.1:3117")).toBeUndefined();
+    for (const path of ["/api/overlays/active-layout", "/api/overlays/presets"]) expect(await local("GET", path, null)).toBeUndefined();
     // Other overlay writes, a missing Origin and LAN peers still need sign-in.
     expect((await local("POST", "/api/overlays/host/start", "http://127.0.0.1:3117"))?.status).toBe(401);
-    expect((await local("PUT", "/api/overlays/layout", null))?.status).toBe(401);
+    for (const [method, path] of [["DELETE", "/api/overlays/presets/saved"], ["PUT", "/api/overlays/displayed-layout"], ["PUT", "/api/overlays/presets"], ["PUT", "/api/overlays/presets/saved/extra"]] as const) {
+      expect((await local(method, path, "http://127.0.0.1:3117"))?.status).toBe(401);
+    }
+    for (const path of layoutWrites) expect((await local("PUT", path, null))?.status).toBe(401);
     const lanPeer = { port: 3117, requestIP: () => ({ address: "192.168.1.20", family: "IPv4" as const, port: 50000 }) };
-    expect((await local("PUT", "/api/overlays/layout", "http://127.0.0.1:3117", lanPeer))?.status).toBe(401);
+    for (const path of layoutWrites) expect((await local("PUT", path, "http://127.0.0.1:3117", lanPeer))?.status).toBe(401);
+    for (const path of ["/api/overlays/active-layout", "/api/overlays/presets"]) expect((await local("GET", path, null, lanPeer))?.status).toBe(401);
   });
 
   test("permits trusted credentialless preflight but not the subsequent unauthenticated write", async () => {
