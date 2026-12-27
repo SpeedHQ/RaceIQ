@@ -13,8 +13,7 @@
     "typecheck": "bun check --project tsconfig.ui.json && bun check --project tsconfig.server.json",
     "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/settings",
     "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/settings",
-    "test:boundaries": "bun ../tooling/test/check-feature-boundaries.ts settings",
-    "test:e2e": "bun ../tooling/run-browser-verification.ts e2e --project=settings"
+    "test:boundaries": "bun ../tooling/test/check-feature-boundaries.ts settings"
   },
   "dependencies": {
     "@raceiq/client-platform": "workspace:*",
@@ -43,9 +42,8 @@
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
-    "@raceiq/e2e-support": "workspace:*",
+    "@raceiq/test-dom": "workspace:*",
     "@types/react": "^19.3.4",
-    "@playwright/test": "1.66.0",
     "@types/react-dom": "^19.3.0"
   },
   "raceiq": {

@@ -6,7 +6,6 @@ import { setTimeout as delay } from "node:timers/promises";
 import { availablePorts } from "./available-ports";
 
 export interface IsolatedServerOptions {
-  binaryPath?: string;
   env?: Record<string, string>;
   sourceEntry?: string;
   /** `disabled` answers the password question before the first start, `new-install` leaves it open for the wizard, `older-release` leaves the database untouched. */
@@ -19,10 +18,6 @@ export class IsolatedServer {
   private backend: ChildProcess | null = null;
   private readonly logs: string[] = [];
   private backendLogStart = 0;
-  private inputSequence = 0;
-  private inflightInputs = 0;
-  private keepAlive: NodeJS.Timeout | null = null;
-  private heldInput: { scoringLagSeconds?: number; inPits?: boolean } = {};
   private constructor(readonly root: string, readonly dataDir: string, readonly backendPort: number, readonly udpPort: number, private readonly options: IsolatedServerOptions) {}
   private get accessPending(): boolean { return (this.options.dashboardAccess ?? "disabled") !== "disabled"; }
   get baseURL(): string { return this.apiURL; }
@@ -31,8 +26,8 @@ export class IsolatedServer {
   private env(): NodeJS.ProcessEnv {
     return { ...process.env, ...this.options.env, DATA_DIR: this.dataDir, SERVER_PORT: String(this.backendPort), UDP_PORT: String(this.udpPort), NODE_ENV: "test", RACEIQ_E2E: "1", PW_ACCESS_MODE: this.accessPending ? "pending" : "disabled", RACEIQ_SETUP_HOME: resolve(this.dataDir, "setup-home") };
   }
-  private launch(args: string[], cwd = this.root, env = this.env(), command = "bun", input = false): ChildProcess {
-    const child = spawn(command, args, { cwd, env, stdio: [input ? "pipe" : "ignore", "pipe", "pipe"] });
+  private launch(args: string[], cwd = this.root, env = this.env(), command = "bun"): ChildProcess {
+    const child = spawn(command, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
     child.stdout?.on("data", (chunk: Buffer) => this.logs.push(chunk.toString()));
     child.stderr?.on("data", (chunk: Buffer) => this.logs.push(chunk.toString()));
     child.on("error", (error) => this.logs.push(String(error)));
@@ -86,37 +81,9 @@ export class IsolatedServer {
     await this.waitReady(`${this.apiURL}${this.accessPending ? "/" : "/api/status"}`, this.backend);
   }
   private async launchBinary(env: NodeJS.ProcessEnv): Promise<ChildProcess> {
-    const binary = this.options.binaryPath ?? process.env.PW_COMPILED_BINARY ?? resolve(this.root, "dist", process.platform === "win32" ? "raceiq.exe" : "raceiq");
+    const binary = process.env.PW_COMPILED_BINARY ?? resolve(this.root, "dist", process.platform === "win32" ? "raceiq.exe" : "raceiq");
     await access(binary);
-    return this.launch([], resolve(binary, ".."), env, binary, this.options.binaryPath != null);
-  }
-  /** Drive a runner-owned native-source fixture over stdin, not a production HTTP endpoint. A native source polls continuously in production, and the backend expires frames after 5s of silence, so idle gaps are filled with no-op polls. */
-  async nativeInput(input: unknown): Promise<void> {
-    const { scoringLagSeconds, inPits } = input as { scoringLagSeconds?: number; inPits?: boolean };
-    this.heldInput = { scoringLagSeconds, inPits };
-    this.keepAlive ??= setInterval(() => {
-      if (this.inflightInputs === 0) void this.deliverNativeInput({ laps: 0, ...this.heldInput }).catch(() => undefined);
-    }, 2_000);
-    this.inflightInputs++;
-    try { await this.deliverNativeInput(input); } finally { this.inflightInputs--; }
-  }
-  private async deliverNativeInput(input: unknown): Promise<void> {
-    const backend = this.backend;
-    if (!backend?.stdin || !backend.stdout) throw new Error("Native fixture runtime is not running");
-    const sequence = ++this.inputSequence;
-    await new Promise<void>((accept, reject) => {
-      let output = "";
-      const cleanup = () => { clearTimeout(timer); backend.stdout!.off("data", received); backend.off("exit", exited); };
-      const received = (chunk: Buffer) => {
-        output = (output + chunk.toString()).slice(-4096);
-        if (output.includes(`LMU_TEST_ACK:${sequence}\n`)) { cleanup(); accept(); }
-      };
-      const exited = () => { cleanup(); reject(new Error(`Native fixture exited: ${this.logs.slice(-12).join("")}`)); };
-      const timer = setTimeout(() => { cleanup(); reject(new Error(`Native fixture command ${sequence} timed out: ${this.logs.slice(-12).join("")}`)); }, 60_000);
-      backend.stdout!.on("data", received);
-      backend.once("exit", exited);
-      backend.stdin!.write(`${JSON.stringify({ sequence, input })}\n`);
-    });
+    return this.launch([], resolve(binary, ".."), env, binary);
   }
   async waitForStrategyBackfill(): Promise<void> {
     const deadline = Date.now() + 90_000;
@@ -155,8 +122,6 @@ export class IsolatedServer {
     return JSON.parse(stdout);
   }
   async stop(): Promise<void> {
-    clearInterval(this.keepAlive ?? undefined);
-    this.keepAlive = null;
     await this.stopChild(this.backend);
     this.backend = null;
     await writeFile(resolve(this.dataDir, "runtime.log"), this.logs.join(""));

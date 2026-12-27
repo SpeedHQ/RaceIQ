@@ -10,11 +10,6 @@ export type SeededGame = {
   unsupportedFeatures: readonly SeededFeature[];
 };
 
-export interface SeededGlobalRouteCase {
-  readonly label: string;
-  readonly path: string;
-}
-
 export type SeededRouteCase = {
   game: SeededGame;
   feature: SeededFeature;
@@ -117,13 +112,3 @@ export const SEEDED_ROUTE_CASES: readonly SeededRouteCase[] = SEEDED_GAME_CASES.
     ...routeFor(game, feature),
   })),
 );
-
-export const SEEDED_GLOBAL_ROUTE_CASES: readonly SeededGlobalRouteCase[] = [
-  { label: "home", path: "/" },
-  { label: "live", path: "/live" },
-  { label: "overlays dashboards", path: "/overlays/dashboards" },
-  { label: "overlays combo 1", path: "/overlays/combo-1" },
-  { label: "overlays combo 2", path: "/overlays/combo-2" },
-  { label: "overlays streaming", path: "/overlays/streaming" },
-  { label: "developer tools", path: "/dev" },
-];

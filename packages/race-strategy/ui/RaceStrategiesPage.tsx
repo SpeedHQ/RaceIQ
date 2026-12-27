@@ -271,7 +271,7 @@ function generatorReadiness(catalog: Record<"sessions" | "trackCatalog" | "carCa
   };
 }
 
-function clearsCapacity(patch: Partial<Conditions>, carId: string, trackId: string) {
+export function clearsCapacity(patch: Partial<Conditions>, carId: string, trackId: string) {
   const carChanged = patch.carId != null && patch.carId !== carId;
   const trackChanged = patch.trackId != null && patch.trackId !== trackId;
   return carChanged || trackChanged;

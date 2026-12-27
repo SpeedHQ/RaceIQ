@@ -3,18 +3,19 @@ import { SparseSplitMigration } from "../components/SparseSplitMigration";
 import { useCallback, useEffect, useLayoutEffect, useState, type ComponentProps } from "react";
 import { getAllGames } from "@raceiq/shared/games/registry"
 import { QueryClientProvider } from "@tanstack/react-query";
-import { createRootRoute, ErrorComponent, Link, Outlet, redirect, useRouter, useRouterState } from "@tanstack/react-router";
+import { createRootRoute, ErrorComponent, Link, Outlet, useRouter } from "@tanstack/react-router";
 import { Menu } from "lucide-react";
 import { OnboardingModal, RecordingLayoutMigration, Settings, type SectionId } from "@raceiq/settings/ui";
 import type { VersionInfo } from "@raceiq/shared/platform/runtime/version-info";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { FeatureHostsProvider } from "../features/feature-hosts";
 import { DashboardAuthUnavailable, loadDashboardAuth, navigationAuth, refreshDashboardAuth } from "@raceiq/client-platform/rpc/dashboard-auth";
-import type { AuthStatus } from "@raceiq/client-platform/rpc/platform-routes";
 import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { applyLocale } from "@raceiq/client-platform/format/locale";
 import { m } from "@raceiq/client-platform/messages";
 import { getLocale, isLocale } from "@raceiq/client-platform/runtime";
+import { redirectForAuth } from "../lib/auth-redirect";
+import { useRenderedPathname } from "../lib/rendered-pathname";
 import { AppSidebar } from "../components/AppSidebar";
 import { ResponsiveWorkspace } from "../components/ResponsiveWorkspace";
 import { LapReprocessProgress } from "../components/LapReprocessProgress";
@@ -103,12 +104,6 @@ function MobileNavDrawer({ sidebarProps, onClose }: { sidebarProps: ShellSidebar
 }
 
 type ShellSidebarProps = Omit<ComponentProps<typeof AppSidebar>, "mobile" | "collapsed">;
-
-// Async root beforeLoad keeps the previous page mounted while `location` already
-// points at the next URL; game context must follow the page actually rendered.
-function useRenderedPathname(): string {
-  return useRouterState({ select: (state) => (state.resolvedLocation ?? state.location).pathname });
-}
 
 function useGameFromRoute(pathname: string, routeGameId: GameId | null) {
   useLayoutEffect(() => {
@@ -222,7 +217,6 @@ function AppShell() {
     return <div className="h-screen bg-app-bg" />;
   }
 
-
   if (isHudDashboard) {
     return (
       <div className="h-screen bg-app-bg text-app-text">
@@ -318,25 +312,6 @@ function RootLayout() {
       </FeatureHostsProvider>
     </QueryClientProvider>
   );
-}
-
-function redirectForAuth(
-  auth: AuthStatus,
-  location: { pathname: string; href: string; searchStr: string },
-): void {
-  const { pathname, href } = location;
-  if (auth.pending) {
-    if (pathname !== "/onboarding") throw redirect({ to: "/onboarding", search: { redirect: href, welcome: undefined } });
-    return;
-  }
-  if (!auth.authenticated) {
-    if (pathname !== "/login") throw redirect({ to: "/login", search: { redirect: href } });
-    return;
-  }
-  const onAuthPage = pathname === "/login" || pathname === "/onboarding";
-  if (!onAuthPage && (!auth.onboardingComplete || new URLSearchParams(location.searchStr).has("welcome"))) {
-    throw redirect({ to: "/onboarding", search: { redirect: href, welcome: true } });
-  }
 }
 
 export const Route = createRootRoute({

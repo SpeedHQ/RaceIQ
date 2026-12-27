@@ -22,6 +22,7 @@ import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
 import { encodeLmuContext, encodeLmuResolvedValue } from "@raceiq/shared/telemetry/lmu-context";
 import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";
 import { makeLmuOpponentCapture } from "@raceiq/game-lmu/test-support/opponents";
+import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { getLmuOpponentLapForExport, readLmuOpponentCaptureFrames, indexLmuOpponentLaps } from "@raceiq/backend-core/lap-analysis/lmu-opponent-laps";
 import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/lmu-companion";
 import { reconcileLmuOpponentIndexes } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
@@ -195,8 +196,7 @@ describe("LMU lap export/import round-trip", () => {
       expect(restored.lapTime).toBe(player.lapTime);
       const restoredCatalogResponse = await replayRoutes.request(`/api/laps/${restored.lapId}/opponent-laps`, { headers: { "X-Game-Id": "lmu" } });
       expect(restoredCatalogResponse.status).toBe(200);
-      const restoredCatalog = await restoredCatalogResponse.json() as { laps: unknown[]; sessions: unknown[] };
-      expect(restoredCatalog.laps).toEqual([]);
+      expect(await restoredCatalogResponse.json()).toMatchObject({ opponentRetention, opponentAvailability: null, indexState: "not-required", laps: [] });
       const restoredSession = await db.select().from(sessions).where(eq(sessions.id, restored.sessionId)).get();
       expect(restoredSession?.rawFile).toBeTruthy();
       const restoredSource = { rawFile: restoredSession!.captureManifestFile ?? restoredSession!.rawFile!, source: restoredSession!.source, gameId: "lmu" as const, carId: restoredSession!.carId ?? "", trackId: restoredSession!.trackId ?? "" };
@@ -257,6 +257,22 @@ describe("LMU lap export/import round-trip", () => {
     expect(importedOpponent!.frames.length).toBeGreaterThan(1);
     expect(importedOpponent!.frames[0]!.captureSequence).toBe(importedOpponent!.startSequence);
     expect(importedOpponent!.frames.at(-1)!.captureSequence).toBe(importedOpponent!.endSequence!);
+  }, 120_000);
+
+  test("importing a recording keeps its opponents while opponent recording is off", async () => {
+    const original = loadSettings({ syncLaunchOnLogin: false });
+    saveSettings({ ...original, recordLmuOpponents: false });
+    try {
+      const imported = await importSessionBin(makeLmuOpponentCapture(), "lmu", { notifyDriverProfile: false });
+      createdSessions.push(...new Set(imported.laps.map((lap) => lap.sessionId)));
+      await reconcileLmuOpponentIndexes({ awaitPreparation: true });
+      const response = await replayRoutes.request(`/api/laps/${imported.laps[0]!.lapId}/opponent-laps`, { headers: { "X-Game-Id": "lmu" } });
+      const catalog = await response.json() as { laps: LmuOpponentLapSummary[] };
+      expect(catalog).toMatchObject({ opponentRetention: "retained", indexState: "ready" });
+      expect(catalog.laps.some((lap) => lap.mode === "telemetry" && lap.coverage === "complete")).toBe(true);
+    } finally {
+      saveSettings(original);
+    }
   }, 120_000);
 
   test("LMU changing supplemental values and original nanoseconds survive selected-lap export, import and historical replay", async () => {

@@ -41,11 +41,11 @@ async function playwrightPortEnv(): Promise<Record<string, string>> {
   };
 
   await reserve(
-    ["PW_FRESH_INSTALL_PORT", "PW_TUNES_PORT", "PW_TUNES_UNSEEDED_PORT", "PW_SEEDED_E2E_PORT"],
+    ["PW_TUNES_PORT", "PW_SEEDED_E2E_PORT"],
     availableTcpPort,
   );
   await reserve(
-    ["PW_FRESH_INSTALL_UDP_PORT", "PW_TUNES_UDP_PORT", "PW_TUNES_UNSEEDED_UDP_PORT", "PW_SEEDED_E2E_UDP_PORT"],
+    ["PW_TUNES_UDP_PORT", "PW_SEEDED_E2E_UDP_PORT"],
     availableUdpPort,
   );
   return env;

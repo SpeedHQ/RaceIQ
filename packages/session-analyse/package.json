@@ -46,6 +46,7 @@
     "@raceiq/e2e-support": "workspace:*",
     "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
+    "@raceiq/test-dom": "workspace:*",
     "@types/react": "^19.3.4",
     "@types/three": "^0.187.0"
   },

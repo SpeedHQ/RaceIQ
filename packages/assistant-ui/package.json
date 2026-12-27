@@ -39,7 +39,8 @@
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
-    "@types/react": "^19.3.4",
-    "@playwright/test": "1.66.0"
+    "@playwright/test": "1.66.0",
+    "@raceiq/test-dom": "workspace:*",
+    "@types/react": "^19.3.4"
   }
 }

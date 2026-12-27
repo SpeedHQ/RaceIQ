@@ -18,6 +18,7 @@ import { TrackDebugPanel } from "./debug/TrackDebugPanel";
 import { TrackLaps } from "./detail/TrackLaps";
 import { TrackCanvasPanel } from "./detail/TrackCanvasPanel";
 import { TrackDebugSidebar } from "./detail/TrackDebugSidebar";
+import { trackDetailTabs, type TrackDetailTab } from "./detail/tabs";
 import type { TrackLap } from "../../contracts/laps";
 import { useTrackSegmentEditor } from "./detail/useTrackSegmentEditor";
 import { TrackInfoPanel } from "./TrackInfoPanel";
@@ -98,19 +99,10 @@ export function TrackDetail({
     setEditingSectors,
     setSavingSectors,
   });
-  // "info" leads: reference data and index route for unfamiliar tracks.
-  const allTabs = hasCatalogSetups
-    ? (["info", "laps", "setups", "debug"] as const)
-    : isF125
-      ? (["info", "laps", "setups", "guide", "debug"] as const)
-      : isAcc
-        ? (["info", "laps", "setups", "guide", "debug"] as const)
-        : (["info", "laps", "debug"] as const);
-  type Tab = (typeof allTabs)[number];
-  const validTabs = isDevelopment ? allTabs : allTabs.filter((tab) => tab !== "debug");
+  const validTabs = trackDetailTabs(gameId, isDevelopment);
   // The tab is the route — the URL owns it, not this component. A tab the
   // current game doesn't have falls back to info rather than rendering blank.
-  const activeTab: Tab = (validTabs as readonly string[]).includes(tab) ? (tab as Tab) : "info";
+  const activeTab: TrackDetailTab = (validTabs as readonly string[]).includes(tab) ? (tab as TrackDetailTab) : "info";
 
   useEffect(() => {
     setHoveredSegments(null);

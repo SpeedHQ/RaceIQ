@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { f1SceneRoutes } from "../../server/f1-scene-routes";
+import { gameInstallRoutes } from "../../server/game-install-routes";
 import { sceneRoutes } from "../../server/scene-host";
 import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import { sceneWorkerJobs } from "../../server/scene-worker-jobs";
@@ -106,6 +107,24 @@ async function resourceBase(reply: Response | Promise<Response>) {
   expect(directory.resourceBase).toMatch(/^\/api\/replay\/f1-scene\/resources\//);
   return directory.resourceBase;
 }
+
+test("a game folder chosen in Settings is the one the 3D scene reads", () => (
+  withF1Install(async () => {
+    const chosen = mkdtempSync(join(tmpdir(), "raceiq-f1-chosen-"));
+    const choose = (directory: string | null) => gameInstallRoutes.request("/api/replay/game-installs/f1-2025", {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ directory }),
+    });
+    try {
+      installTracks(chosen);
+      expect((await venue("trackId=7")).status).toBe(503);
+      expect((await choose(chosen)).status).toBe(200);
+      await resourceBase(venue("trackId=7"));
+    } finally {
+      await choose(null);
+      rmSync(chosen, { recursive: true, force: true });
+    }
+  })
+));
 
 test.each(["venue", "resource"] as const)("evicts by successful %s access rather than insertion order", access => (
   withF1Install(async root => {

@@ -11,7 +11,7 @@ Pull request CI took a median of 44.5 minutes and `main` was often red. The caus
 
 ### Where a test lives
 
-1. A test lives in the workspace of the code it checks. Its folder decides its tier and its job: `test/unit`, `test/integration`, `test/recording` or `test/e2e`. The [tier rules](../contributing/testing.md) decide which folder.
+1. A test lives in the workspace of the code it checks. Its folder decides its tier and its job: `test/unit`, `test/integration`, `test/recording` or `test/e2e`. The [tier rules](../contributing/tests.md) decide which folder.
 2. A check goes in the cheapest tier that can catch the fault. A browser test covers only the happy path of a main user journey. Regressions, edge cases and error paths are unit tests, or integration tests when the fault needs real parts connected.
 3. The smoke suite has at most 12 scenarios and runs against the compiled app.
 4. A new feature is a workspace with its own `test/e2e`. `apps/e2e` gets no new feature specs.

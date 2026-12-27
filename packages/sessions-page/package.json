@@ -43,11 +43,12 @@
     "lucide-react": "^1.92.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.0",
     "@raceiq/e2e-support": "workspace:*",
+    "@raceiq/test-dom": "workspace:*",
     "@raceiq/test-fixtures": "workspace:*",
     "@types/react": "^19.3.4",
-    "@types/react-dom": "^19.3.0",
-    "@playwright/test": "1.66.0"
+    "@types/react-dom": "^19.3.0"
   },
   "raceiq": {
     "testPreloads": {

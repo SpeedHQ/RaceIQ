@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 
-export interface ToolCall {
+interface ToolCall {
   name: string;
   args?: Record<string, unknown>;
 }
@@ -10,7 +10,6 @@ export interface ToolCall {
 export type Reply = { thinkingMs?: number } & (
   | { text: string; chunkMs?: number }
   | { toolCalls: readonly ToolCall[] }
-  | { errorStatus: number }
 );
 
 interface ModelMessage {
@@ -34,7 +33,6 @@ export interface ModelCall {
   receivedAt: number;
   firstSentenceAt: number | null;
   finishedAt: number | null;
-  cancelledAt: number | null;
 }
 
 export interface FakeModel {
@@ -54,11 +52,6 @@ function messageText({ content }: ModelMessage): string {
   return Array.isArray(content) ? content.map((part: { text?: string }) => part.text ?? "").join("") : "";
 }
 
-/** What the app told the model before the conversation. */
-export function systemPrompt({ request }: ModelCall): string {
-  return request.messages.filter(({ role }) => role === "system").map(messageText).join("\n");
-}
-
 /** The question or message this request answers. */
 export function lastUserText({ request }: ModelCall): string {
   const last = request.messages.findLast(({ role }) => role === "user");
@@ -76,13 +69,6 @@ function chunk(delta: object, finishReason: string | null = null): string {
 }
 
 async function stream(response: ServerResponse, call: ModelCall, reply: Reply): Promise<void> {
-  if ("errorStatus" in reply) {
-    await delay(reply.thinkingMs ?? 0);
-    response.writeHead(reply.errorStatus, { "content-type": "application/json" });
-    response.end(JSON.stringify({ error: { message: "Scripted failure", type: "server_error" } }));
-    call.finishedAt = Date.now();
-    return;
-  }
   response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
   response.flushHeaders();
   await delay(reply.thinkingMs ?? 0);
@@ -133,11 +119,8 @@ export async function startFakeModel(replyFor: (turn: number, call: ModelCall) =
       }
       return;
     }
-    const call: ModelCall = { body, request: parsed, receivedAt: Date.now(), firstSentenceAt: null, finishedAt: null, cancelledAt: null };
+    const call: ModelCall = { body, request: parsed, receivedAt: Date.now(), firstSentenceAt: null, finishedAt: null };
     calls.push(call);
-    response.on("close", () => {
-      if (call.finishedAt === null) call.cancelledAt = Date.now();
-    });
     await stream(response, call, replyFor(calls.length - 1, call));
   });
   const listening = Promise.withResolvers<void>();

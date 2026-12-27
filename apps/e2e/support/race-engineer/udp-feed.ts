@@ -17,13 +17,12 @@ export class UdpFeed {
   private readonly socket: Socket = createSocket("udp4");
   private readonly recording: UdpRecording;
   private readonly port: number;
-  private next: number;
+  private next = 0;
   private holding: NodeJS.Timeout | null = null;
 
-  constructor(recording: UdpRecording, port: number, from = 0) {
+  constructor(recording: UdpRecording, port: number) {
     this.recording = recording;
     this.port = port;
-    this.next = from;
   }
 
   /** Plays up to the end of these datagrams, then repeats them so the session stays live. */

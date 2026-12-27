@@ -210,6 +210,18 @@ describe("WebSocketManager controls", () => {
     manager.removeClient(late);
   });
 
+  test("a simulated server restart closes every client with its reason", () => {
+    const manager = new WebSocketManager();
+    const closed: unknown[][] = [];
+    for (let client = 0; client < 2; client++) {
+      const ws = socket();
+      ws.close = (...reason: unknown[]) => { closed.push(reason); };
+      manager.addClient(ws);
+    }
+    manager.disconnectClients();
+    expect(closed).toEqual([[1012, "Server restart simulation"], [1012, "Server restart simulation"]]);
+  });
+
   test("ignores duplicate disconnect callbacks", () => {
     const manager = new WebSocketManager();
     const ws = socket();

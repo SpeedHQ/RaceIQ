@@ -1,5 +1,4 @@
 import { describe, expect, test, vi } from "bun:test";
-import { typedArrayToBase64 } from "@raceiq/analysis-core/racing/laps/alignment/codec";
 import type { ReplayWindowAxis, ReplayWindowRequest, ReplayWindowResponse, SpectateLap } from "@raceiq/lap-replay-contracts";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import * as THREE from "three";
@@ -7,20 +6,9 @@ import { decodeFieldWindow, lapFraction, ReplayFieldView } from "../../ui/replay
 import { ReplayFieldCars } from "../../ui/replay-field-cars";
 import { selectFieldLaps } from "../../ui/replay-field-laps";
 import { createReplayFieldStore, type ReplayFieldCursor } from "../../ui/replay-field-store";
+import { lapWindow, type FieldSample } from "../support/field-window";
 
-interface Sample { t: number; f?: number; x?: number; z?: number; yaw?: number; speed?: number }
-
-function lapWindow(lapId: number, samples: readonly Sample[], lapTime = 100): ReplayWindowResponse["laps"][number] {
-  const channel = (read: (sample: Sample) => number) => typedArrayToBase64(Float32Array.from(samples, read));
-  const bytes = typedArrayToBase64(new Uint8Array(samples.length));
-  return { lapId, status: "ready", lapTime, count: samples.length, channels: {
-    timeS: channel((sample) => sample.t), fraction: channel((sample) => sample.f ?? sample.t / 100),
-    x: channel((sample) => sample.x ?? sample.t), y: channel(() => 2), z: channel((sample) => sample.z ?? 0),
-    yaw: channel((sample) => sample.yaw ?? 0), speed: channel((sample) => sample.speed ?? 10), throttle: bytes, brake: bytes,
-  } };
-}
-
-function decode(axis: ReplayWindowAxis, samples: readonly Sample[], { lapTime = 100, held = false, start = 0, end = 5 } = {}) {
+function decode(axis: ReplayWindowAxis, samples: readonly FieldSample[], { lapTime = 100, held = false, start = 0, end = 5 } = {}) {
   return decodeFieldWindow({ axis, start, end, laps: [lapWindow(1, samples, lapTime)] }, [1], start, end, held);
 }
 

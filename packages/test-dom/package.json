@@ -1,0 +1,26 @@
+{
+  "name": "@raceiq/test-dom",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.tsx"
+  },
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "bun check --project tsconfig.json",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/test-dom"
+  },
+  "dependencies": {
+    "@happy-dom/global-registrator": "21.0.4",
+    "@tanstack/react-query": "^5.108.7",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.15",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0"
+  }
+}

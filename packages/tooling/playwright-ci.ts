@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 
-import { specFileFilters, unmatchedFilters } from "./ci/e2e-runner-plan";
+import { projectsWithoutTests } from "./ci/e2e-project-inventory";
 import { pullSpecFixtures } from "./test/seeded-database";
 
 const [command, ...commandArgs] = Bun.argv.slice(2);
@@ -11,8 +11,7 @@ if (!command) {
   process.exit(2);
 }
 
-const fileFilters = command === "test" ? specFileFilters(Bun.env.PLAYWRIGHT_SPEC_FILES) : [];
-const playwrightArgs = [command, ...fileFilters, ...commandArgs, ...projectArgs];
+const playwrightArgs = [command, ...commandArgs, ...projectArgs];
 const playwrightCli = Bun.resolveSync("@playwright/test/cli", process.cwd());
 const nodeExecutable = Bun.which("node");
 
@@ -55,9 +54,9 @@ if (command === "test" && commandArgs.includes("--list")) {
     console.error(`No Playwright tests discovered for ${projectArgs.join(" ")}`);
     process.exit(1);
   }
-  const unmatched = unmatchedFilters(stdout, fileFilters);
-  if (unmatched.length > 0) {
-    console.error(`No Playwright tests discovered for: ${unmatched.join(", ")}`);
+  const empty = projectsWithoutTests(stdout, projectArgs.map((arg) => arg.replace(/^--project=/, "")));
+  if (empty.length > 0) {
+    console.error(`No Playwright tests discovered for: ${empty.join(", ")}`);
     process.exit(1);
   }
 }

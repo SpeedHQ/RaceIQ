@@ -57,9 +57,11 @@ test("E1/E2/E6/E7/E8/E9 native ingestion persists stint metrics and estimate his
   expect(ledger.nextCursor).not.toBeNull();
   const next = await estimates(apiURL, session.id, `?limit=1&before=${encodeURIComponent(ledger.nextCursor!)}`);
   expect(next.estimates[0]?.id).not.toBe(ledger.estimates[0]?.id);
-  const invalid = await apiRequest(apiURL, `/api/sessions/${session.id}/pit-estimates?limit=0`, { headers });
-  expect(invalid.status).toBe(400);
-  expect(JSON.parse(invalid.text).code).toBe("INVALID_STRATEGY_REQUEST");
+  for (const path of ["pit-estimates?limit=0", "pit-estimates?before=garbage", "stints?driverKey=", "strategy-baseline?stintId="]) {
+    const invalid = await apiRequest(apiURL, `/api/sessions/${session.id}/${path}`, { headers });
+    expect(invalid.status, path).toBe(400);
+    expect(JSON.parse(invalid.text).code).toBe("INVALID_STRATEGY_REQUEST");
+  }
   const wrongGame = await apiRequest(apiURL, `/api/sessions/${session.id}/stints`, { headers: { "X-Game-Id": "acc" } });
   expect(wrongGame.status).toBe(404);
 
