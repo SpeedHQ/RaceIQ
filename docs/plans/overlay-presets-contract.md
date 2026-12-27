@@ -2,6 +2,8 @@
 
 Status: agreed. Extends the [game overlays contract](game-overlays-contract.md).
 
+The [active layout per game contract](overlay-active-layout-contract.md) replaces **Load** and the single active layout described here.
+
 Plans: [Backend](overlay-presets-backend-plan.md), [UI](overlay-presets-ui-plan.md).
 
 ## Outcome

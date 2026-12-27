@@ -6,7 +6,7 @@ import {
   type OverlayPlacement,
   type OverlayUnit,
   type OverlayWidget,
-} from "../../contracts/layout";
+} from "./layout";
 import { RACE_LAYOUT_SCREEN, RACE_LAYOUTS, type RaceLayoutPlacement } from "./overlay-race-layouts";
 import { isWidgetAvailableForGame } from "./overlay-widget-availability";
 
@@ -50,7 +50,7 @@ function practiceLayout(gameId: string, unit: OverlayUnit): OverlayLayoutV1 {
     }
     const width = Math.min(size.width, SCREEN_WIDTH - MARGIN - columnX);
     const height = Math.max(OVERLAY_MIN_HEIGHT, Math.min(size.height, bottom - y));
-    placements.push({ id: crypto.randomUUID(), widget, enabled: true, monitor: null, x: columnX, y, width, height, opacity: 1 });
+    placements.push({ id: `starter-practice-${widget}`, widget, enabled: true, monitor: null, x: columnX, y, width, height, opacity: 1 });
     columnWidth = Math.max(columnWidth, width);
     y += height + GAP;
   }
@@ -82,10 +82,10 @@ function raceLayout(gameId: string, unit: OverlayUnit, screen: OverlayScreenSize
   return {
     version: 1,
     unit,
-    placements: (layouts[gameId] ?? []).map((placement) => {
+    placements: (layouts[gameId] ?? []).map((placement, index) => {
       const scaled = scaleRect(placement, screen);
       if (placement.menuWindow) scaled.menuWindow = scaleRect(placement.menuWindow, screen);
-      return { ...scaled, id: crypto.randomUUID(), monitor: null };
+      return { ...scaled, id: `starter-race-${index}`, monitor: null };
     }),
   };
 }

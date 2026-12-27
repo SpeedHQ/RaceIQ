@@ -17,13 +17,13 @@ function harness(overrides: Partial<Pick<OverlayHostChannelDeps, "platform" | "e
       if (!writable) throw new Error("closed pipe");
       lines.push(JSON.parse(line));
     },
-    broadcast: (message) => broadcasts.push(message.status),
+    broadcast: (message) => { if (message.type === "overlay-host-status") broadcasts.push(message.status); },
     setTimer: () => () => {},
     applyTimeoutMs: 10_000,
     gameProcesses: () => [],
-    layoutStore: {
-      getLayout: () => EMPTY_OVERLAY_LAYOUT,
-      onChanged: () => () => {},
+    games: { running: () => null, onRunningChanged: () => () => {}, lastSeen: () => null, remember: () => {} },
+    layouts: { getActive: () => EMPTY_OVERLAY_LAYOUT, onChanged: () => () => {} },
+    hostStore: {
       getRemembered: () => false,
       setRemembered: () => {},
       getHideHotkey: () => hideHotkey,

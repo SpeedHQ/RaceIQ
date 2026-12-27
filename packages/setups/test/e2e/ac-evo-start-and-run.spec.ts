@@ -210,8 +210,8 @@ test("E14: the overlay widget confirms the setup, asks before ending and reports
 
   const monitors = [{ id: "m1", primary: true, x: 0, y: 0, width: 1280, height: 720 }];
   await page.route("**/api/overlays/host", (route) => route.fulfill({ json: { state: "running", editing: false, monitors, hideHotkey: "Alt+1", hideHotkeyRegistered: true } }));
-  await page.route("**/api/overlays/layout", (route) => route.fulfill({
-    json: { version: 1, unit: "metric", placements: [{ id: "run", widget: "experiment", enabled: true, monitor: null, x: 40, y: 40, width: 420, height: 210, opacity: 1 }] },
+  await page.route("**/api/overlays/displayed-layout", (route) => route.fulfill({
+    json: { gameId: "ac-evo", selection: "e2e-experiment", layout: { version: 1, unit: "metric", placements: [{ id: "run", widget: "experiment", enabled: true, monitor: null, x: 40, y: 40, width: 420, height: 210, opacity: 1 }] } },
   }));
   await page.goto(`/overlay?monitors=${encodeURIComponent(JSON.stringify(monitors))}`, { waitUntil: "domcontentloaded" });
   const widget = page.getByRole("region", { name: "Experiment" });
