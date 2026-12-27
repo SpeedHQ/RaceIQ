@@ -1,8 +1,8 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { evaluateReceipts, receiptFileName } from "@raceiq/tooling/ci/e2e-receipt";
 import type { RunnerUnit } from "@raceiq/tooling/ci/e2e-runner-plan";
-import { parseUnits, runFeatures } from "@raceiq/tooling/ci/run-feature-e2e";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createLanes, parseUnits, runFeatures } from "@raceiq/tooling/ci/run-feature-e2e";
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -24,8 +24,8 @@ afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 const unit = (feature: string, timeLimitSeconds = 30): RunnerUnit =>
   ({ feature, part: 1, parts: 1, serverSet: "seeded", projects: [feature], files: [], timeLimitSeconds });
-const run = (units: RunnerUnit[], ports: number[] = []) =>
-  runFeatures({ units, directory, command: [process.execPath, fake], ports, portReleaseMs: 100 });
+const run = (units: RunnerUnit[], lanes = [{ ports: [] as number[], env: {} }]) =>
+  runFeatures({ units, directory, command: [process.execPath, fake], lanes, portReleaseMs: 100 });
 
 describe("feature runner", () => {
   test("continues after a failure and a timeout and writes a receipt for each feature", async () => {
@@ -44,11 +44,27 @@ describe("feature runner", () => {
     const server = createServer();
     await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
     try {
-      const receipts = await run([unit("settings")], [(server.address() as { port: number }).port]);
+      const receipts = await run([unit("settings")], [{ ports: [(server.address() as { port: number }).port], env: {} }]);
       expect(receipts.map(({ status }) => status)).toEqual(["not-started"]);
     } finally {
       server.close();
     }
+  });
+
+  test("runs a feature in each lane at the same time and keeps the planned order", async () => {
+    const units = [unit("setups", 3), unit("settings"), unit("tunes")];
+    const started = Date.now();
+    const receipts = await run(units, createLanes(2).map(({ env }) => ({ ports: [], env })));
+    expect(receipts.map(({ feature, status }) => [feature, status])).toEqual([["setups", "timed-out"], ["settings", "passed"], ["tunes", "failed"]]);
+    const finished = (feature: string) => statSync(join(directory, "test-results", "receipts", receiptFileName(unit(feature)))).mtimeMs;
+    expect(finished("tunes")).toBeLessThan(finished("setups"));
+    expect(finished("tunes")).toBeGreaterThanOrEqual(started);
+  });
+
+  test("gives every lane its own server ports", () => {
+    const ports = createLanes(3).flatMap(({ env }) => Object.values(env));
+    expect(ports).toHaveLength(27);
+    expect(new Set(ports).size).toBe(27);
   });
 
   test("a planned feature without a receipt is reported by name", async () => {

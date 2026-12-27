@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
+@import "@fontsource-variable/jetbrains-mono";
 @import "tw-shimmer";
 @import "./styles/theme.css";
 @import "./styles/branding.css";
@@ -18,6 +19,7 @@
 @import "@raceiq/assistant-ui/tailwind.css";
 @import "@raceiq/settings/tailwind.css";
 @import "@raceiq/live-engineer/tailwind.css";
+@import "@raceiq/voice-input/tailwind.css";
 
 @keyframes drawLine {
   to {

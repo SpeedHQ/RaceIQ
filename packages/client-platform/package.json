@@ -22,6 +22,7 @@
     "./hooks/laps": "./src/hooks/laps.ts",
     "./hooks/opponents": "./src/hooks/opponents.ts",
     "./hooks/racing-line": "./src/hooks/racing-line.ts",
+    "./hooks/replay-parts": "./src/hooks/replay-parts.ts",
     "./hooks/session-queries": "./src/hooks/session-queries.ts",
     "./hooks/settings": "./src/hooks/settings.ts",
     "./hooks/track-queries": "./src/hooks/track-queries.ts",

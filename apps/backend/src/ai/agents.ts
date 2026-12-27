@@ -32,6 +32,7 @@ import { setupEngineerAgent as rawSetupEngineerAgent } from "../mastra/agents/se
 import { driverProfilerAgent as rawDriverProfilerAgent } from "@raceiq/assistant/mastra/agents/driver-profiler";
 import { driverCoachAgent as rawDriverCoachAgent } from "../mastra/agents/driver-coach";
 import { raceStrategistAgent as rawRaceStrategistAgent } from "../mastra/agents/race-strategist";
+import { liveRaceEngineerAgent as rawLiveRaceEngineerAgent } from "../mastra/agents/live-race-engineer";
 
 type LapAnalystAgent = typeof rawLapAnalystAgent;
 type LapChatAgent = typeof rawLapChatAgent;
@@ -41,6 +42,7 @@ type SetupEngineerAgent = typeof rawSetupEngineerAgent;
 type DriverProfilerAgent = typeof rawDriverProfilerAgent;
 type DriverCoachAgent = typeof rawDriverCoachAgent;
 type RaceStrategistAgent = typeof rawRaceStrategistAgent;
+type LiveRaceEngineerAgent = typeof rawLiveRaceEngineerAgent;
 
 export function isMastraSignalMigrationRequiredError(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
@@ -58,6 +60,7 @@ let setupEngineerAgent: SetupEngineerAgent = rawSetupEngineerAgent;
 let driverProfilerAgent: DriverProfilerAgent = rawDriverProfilerAgent;
 let driverCoachAgent: DriverCoachAgent = rawDriverCoachAgent;
 let raceStrategistAgent: RaceStrategistAgent = rawRaceStrategistAgent;
+let liveRaceEngineerAgent: LiveRaceEngineerAgent = rawLiveRaceEngineerAgent;
 export function shouldUseMastraRuntime(
   nodeEnv = process.env.NODE_ENV,
   argv = process.argv,
@@ -77,6 +80,7 @@ if (process.env.NODE_ENV !== "production" && process.env.NODE_ENV !== "test" && 
     driverProfilerAgent = mastra.getAgent("driver-profiler") as unknown as DriverProfilerAgent;
     driverCoachAgent = mastra.getAgent("driver-coach") as unknown as DriverCoachAgent;
     raceStrategistAgent = mastra.getAgent("race-strategist") as unknown as RaceStrategistAgent;
+    liveRaceEngineerAgent = mastra.getAgent("live-race-engineer") as unknown as LiveRaceEngineerAgent;
   } catch (err) {
     if (isMastraSignalMigrationRequiredError(err)) {
       const dataDir = process.env.DATA_DIR ?? resolve(process.cwd(), "data");
@@ -108,4 +112,5 @@ export {
   compareChatAgent,
   driverProfilerAgent,
   raceStrategistAgent as raceStrategistRuntimeAgent,
+  liveRaceEngineerAgent as liveRaceEngineerRuntimeAgent,
 };

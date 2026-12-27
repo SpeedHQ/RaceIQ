@@ -28,22 +28,13 @@
     "test:e2e": {
       "dependsOn": [
         "transit",
-        "raceiq-e2e#browser:seed:impact"
+        "raceiq-e2e#browser:harness"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "!**/*.md",
         "!test/unit/**",
-        "!test/integration/**",
-        "$TURBO_ROOT$/apps/client/src/routes/{live,live.index,live.pit}.tsx",
-        "$TURBO_ROOT$/apps/client/src/routes/iracing/live.tsx",
-        "$TURBO_ROOT$/apps/client/src/routes/$gameid/strategy.tsx",
-        "$TURBO_ROOT$/apps/client/src/hooks/useWebSocket.ts",
-        "$TURBO_ROOT$/apps/client/src/components/{LiveDashboardPage,LiveTelemetry,ForzaLiveDashboard}.tsx",
-        "$TURBO_ROOT$/apps/client/src/components/{acc,f1,lmu}/**",
-        "$TURBO_ROOT$/apps/backend/test/support/lmu-live-entry.ts",
-        "$TURBO_ROOT$/apps/backend/test/support/lmu-live-source.ts",
-        "$TURBO_ROOT$/apps/backend/test/support/convert-lmu-fixture.ts"
+        "!test/integration/**"
       ]
     }
   }

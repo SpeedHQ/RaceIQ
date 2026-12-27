@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -213,4 +214,47 @@ describe("listen socket", () => {
     expect(client.messages).toEqual([{ type: "error", code: "engine-failed" }]);
     expect(client.closed()).toBe(true);
   });
+});
+
+test("a race engineer socket asks in the context it was opened in and follows the talk key", () => {
+  const worker: RecognitionWorker = { postMessage() {}, terminate() {}, onmessage: null, onerror: null };
+  let session = 0;
+  worker.postMessage = (command) => { if (command.type === "start") session = command.id; };
+  const recognizer = createRecognizer({ spawn: () => worker });
+  const access = new AsyncLocalStorage<string>();
+  const heard: unknown[] = [];
+  const pushToTalk: boolean[] = [];
+  const talkKey = new Set<(held: boolean) => void>();
+  let clock = 0;
+  const handlers = createListenSocketHandlers(recognizer, { installed: () => ({ directory: "m", vad: "v", runtime: "r" }) } as never, () => clock, {
+    heard: (speech) => heard.push({ ...speech, access: access.getStore() }),
+    subscribeTalkKey: (listener) => { talkKey.add(listener); return () => { talkKey.delete(listener); }; },
+    pushToTalkActive: (active) => pushToTalk.push(active),
+  });
+  const deliver = (message: VoiceChatServerMessage) => worker.onmessage?.({ data: { type: "message", id: session, message } } as never);
+  const speak = () => {
+    deliver({ type: "speech-start", utterance: 1 });
+    clock += 700;
+    deliver({ type: "final", utterance: 1, text: "gap ahead" });
+  };
+
+  const engineer = socket();
+  access.run("local", () => handlers.open(engineer.value));
+  handlers.message(engineer.value, JSON.stringify({ type: "start", mode: "push-to-talk", keyTerms: [], purpose: "race-engineer" }));
+  speak();
+  expect(heard).toEqual([{ text: "gap ahead", startedAgoMs: 700, mode: "push-to-talk", access: "local" }]);
+  for (const listener of talkKey) listener(true);
+  expect(engineer.messages.at(-1)).toEqual({ type: "talk", held: true });
+  handlers.close(engineer.value);
+  expect(talkKey.size).toBe(0);
+  expect(pushToTalk).toEqual([true, false]);
+
+  const chat = socket();
+  handlers.open(chat.value);
+  handlers.message(chat.value, JSON.stringify({ type: "start", mode: "push-to-talk", keyTerms: [] }));
+  speak();
+  expect(heard).toHaveLength(1);
+  expect(talkKey.size).toBe(0);
+  handlers.close(chat.value);
+  recognizer.dispose();
 });

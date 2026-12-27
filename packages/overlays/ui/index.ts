@@ -6,7 +6,7 @@ export { StreamingPage } from "./components/StreamingPage";
 export { overlayWidgetCopy } from "./components/overlay-widget-copy";
 export { getF1OverlayFixture, type LiveFixture } from "./components/overlay-sample";
 export { OVERLAY_HOST_QUERY_KEY, useOverlayHost } from "./hooks/useOverlayHost";
-export { OVERLAY_LAYOUT_QUERY_KEY } from "./hooks/useOverlayLayout";
+export { OVERLAY_DISPLAYED_LAYOUT_QUERY_KEY, overlayActiveLayoutQueryKey, overlayPresetsQueryKey } from "./hooks/overlay-layout-queries";
 export { useOverlayData } from "./hooks/useOverlayData";
 export { parseCanvasMonitors, type CanvasMonitor } from "./lib/overlay-canvas";
 export { parseInputMarkerReference } from "./lib/overlay-widgets/input-markers";

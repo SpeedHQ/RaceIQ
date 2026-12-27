@@ -6,6 +6,8 @@ import { Hono } from "hono";
 import { publishExperimentRunEvent } from "@raceiq/backend-core/experiments/run-events";
 import { getExperiment } from "@raceiq/db/experiment-queries";
 import { listExperimentVersions } from "@raceiq/db/experiment-version-queries";
+import { acEvoCarImageModel } from "@raceiq/game-ac-evo-metadata/car-images";
+import { getAcEvoCarByFolder } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
 import { carSlugFromPresetId } from "@raceiq/game-ac-evo/carsetup";
 import { parseCarSetup } from "@raceiq/game-ac-evo/carsetup-wire";
 import { matchAcEvoSetupFolder } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
@@ -36,18 +38,27 @@ interface SetupCandidate {
 
 const observations = new Map<number, Map<string, Observation>>();
 
+function accCarFolders(identity: string): string[] {
+  const car = getAllAccCars().find((candidate) => String(candidate.id) === identity || candidate.name === identity || candidate.model === identity);
+  return car ? [car.model] : [];
+}
+
+function acEvoCarFolders(identity: string): string[] {
+  const car = findAcEvoCar(identity);
+  if (!car) return [];
+  const names = [car.name.trim(), car.model];
+  if (!car.model) return names;
+  const installed = acEvoCarImageModel(car.model);
+  return [...names, installed, getAcEvoCarByFolder(installed)?.name.trim() ?? installed];
+}
+
 function carFolders(experiment: Experiment): Set<string> {
+  const knownFolders = experiment.gameId === "acc" ? accCarFolders : acEvoCarFolders;
   const folders = new Set<string>();
   for (const identity of [experiment.carId, experiment.carName]) {
     if (!identity) continue;
     folders.add(identity.trim());
-    if (experiment.gameId === "acc") {
-      const car = getAllAccCars().find((candidate) => String(candidate.id) === identity || candidate.name === identity || candidate.model === identity);
-      if (car) folders.add(car.model);
-    } else {
-      const car = findAcEvoCar(identity);
-      if (car) folders.add(car.name.trim()).add(car.model);
-    }
+    for (const folder of knownFolders(identity)) folders.add(folder);
   }
   return folders;
 }
@@ -70,8 +81,7 @@ function isAcEvoSetupFor(bytes: Buffer, folders: Set<string>): boolean {
     const decoded = parseCarSetup(bytes);
     if (!decoded || decoded.raw.length === 0) return false;
     const slug = carSlugFromPresetId(decoded.presetId);
-    const car = slug ? findAcEvoCar(slug) : undefined;
-    return !car || folders.has(car.name.trim()) || folders.has(car.model);
+    return !slug || !getAcEvoCarByFolder(slug) || folders.has(slug);
   } catch {
     return false;
   }
@@ -179,7 +189,7 @@ export const createSetupCandidateRoutes = ({ getSetupsBaseDir }: Pick<SetupsServ
         now: Date.now(),
       };
 
-      for (const file of listSetupFiles(scan.realBase)) {
+      for (const file of listSetupFiles(gameId, scan.realBase)) {
         const candidate = scanFile(scan, file);
         if (candidate) candidates.push(candidate);
       }

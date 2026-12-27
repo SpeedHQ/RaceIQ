@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { loadTrackSegments, trackSegmentOffset } from "@raceiq/game-sdk/tracks/segments";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { IS_DEV } from "@raceiq/runtime-config/env";
@@ -176,7 +177,9 @@ export const trackSectorBoundaryRoutes = new Hono()
         saveTrackGeometry(slug, gameId, {
           ...(geometry?.override !== undefined ? { override: geometry.override } : {}),
           sectors: { s1End, s2End },
-          segments: geometry?.segments ?? [],
+          segments: trackSegmentOffset(slug, gameId, trackId)
+            ? splitSegments(loadTrackSegments(slug, gameId, trackId)).geometry
+            : geometry?.segments ?? [],
         });
       }
 

@@ -78,6 +78,17 @@ export const en: CalloutLocale = {
   },
   radioCheck: "Radio check.",
   greeting: ["Hey, it's your engineer. I'll be on the radio with you. Let's go racing.", "Radio's live, I've got you. Let's have a good one."],
+  engineerQuestion: {
+    checking: ["Checking.", "Let me check.", "Stand by, checking now."],
+    failures: {
+      "no-live-session": "I've got no live data right now.",
+      "missing-provider": "I need an AI model first. Pick one in settings.",
+      "provider-failed": "Sorry, I couldn't get an answer. Ask me again.",
+      timeout: "That took too long. Ask me again.",
+      cancelled: "Okay, never mind.",
+      "session-changed": "The session changed. Ask me again.",
+    },
+  },
   previewLines: PREVIEW_LINES,
   spotter: {
     clear: "Clear.",

@@ -1,4 +1,5 @@
-import { VOICE_CHAT_MAX_KEY_TERMS, VOICE_CHAT_SAMPLE_RATE, type VoiceChatErrorCode, type VoiceChatServerMessage } from "@raceiq/shared/platform/voice-chat/protocol";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { VOICE_CHAT_MAX_KEY_TERMS, VOICE_CHAT_SAMPLE_RATE, type VoiceChatErrorCode, type VoiceChatMode, type VoiceChatServerMessage } from "@raceiq/shared/platform/voice-chat/protocol";
 import { Effect, Fiber } from "effect";
 import { z } from "zod";
 import type { SpeechModelService } from "./model-installer";
@@ -13,7 +14,7 @@ const MAX_AUDIO_SPEEDUP = 4;
 const AUDIO_BURST_SECONDS = 10;
 
 const clientMessage = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("start"), mode: z.enum(["auto", "push-to-talk"]), keyTerms: z.array(z.string().max(100)).max(VOICE_CHAT_MAX_KEY_TERMS) }),
+  z.object({ type: z.literal("start"), mode: z.enum(["auto", "push-to-talk"]), keyTerms: z.array(z.string().max(100)).max(VOICE_CHAT_MAX_KEY_TERMS), purpose: z.literal("race-engineer").optional() }),
   z.object({ type: z.literal("end") }),
 ]);
 
@@ -28,15 +29,33 @@ export interface ListenSocketHandlers {
   close(socket: ListenSocket): void;
 }
 
+export interface HeardSpeech {
+  text: string;
+  /** How long ago the driver started speaking. */
+  startedAgoMs: number;
+  mode: VoiceChatMode;
+}
+
+/** What the app does with a socket whose purpose is the Race Engineer. */
+export interface RaceEngineerListening {
+  heard(speech: HeardSpeech): void;
+  subscribeTalkKey(listener: (held: boolean) => void): () => void;
+  pushToTalkActive(active: boolean): void;
+}
+
 interface Connection {
   session: RecognitionSession;
   startTimeout: Fiber.Fiber<void>;
   started: boolean;
   readyAt?: number;
   audioBytes: number;
+  /** Restores the context the socket was opened in, which recognition results lose. */
+  inContext: <Result>(run: () => Result) => Result;
+  speechStartedAt: Map<number, number>;
+  raceEngineer?: { mode: VoiceChatMode; stop: () => void };
 }
 
-export function createListenSocketHandlers(recognizer: Recognizer, models: SpeechModelService, now: () => number = () => performance.now()): ListenSocketHandlers {
+export function createListenSocketHandlers(recognizer: Recognizer, models: SpeechModelService, now: () => number = () => performance.now(), raceEngineer?: RaceEngineerListening): ListenSocketHandlers {
   const connections = new WeakMap<ListenSocket, Connection>();
 
   const send = (socket: ListenSocket, message: VoiceChatServerMessage) => socket.send(JSON.stringify(message));
@@ -46,7 +65,30 @@ export function createListenSocketHandlers(recognizer: Recognizer, models: Speec
     if (!connection) return;
     connections.delete(socket);
     Effect.runFork(Fiber.interrupt(connection.startTimeout));
+    connection.raceEngineer?.stop();
     connection.session.close();
+  }
+
+  function startRaceEngineer(socket: ListenSocket, connection: Connection, engineer: RaceEngineerListening, mode: VoiceChatMode) {
+    const unsubscribe = engineer.subscribeTalkKey((held) => send(socket, { type: "talk", held }));
+    if (mode === "push-to-talk") engineer.pushToTalkActive(true);
+    connection.raceEngineer = {
+      mode,
+      stop: () => {
+        unsubscribe();
+        if (mode === "push-to-talk") engineer.pushToTalkActive(false);
+      },
+    };
+  }
+
+  function deliverSpeech(connection: Connection, message: VoiceChatServerMessage) {
+    if (!connection.raceEngineer) return;
+    const { mode } = connection.raceEngineer;
+    if (message.type === "speech-start") connection.speechStartedAt.set(message.utterance, now());
+    if (message.type !== "final") return;
+    const startedAt = connection.speechStartedAt.get(message.utterance) ?? now();
+    connection.speechStartedAt.delete(message.utterance);
+    connection.inContext(() => raceEngineer?.heard({ text: message.text, startedAgoMs: now() - startedAt, mode }));
   }
 
   function fail(socket: ListenSocket, code: VoiceChatErrorCode) {
@@ -74,6 +116,7 @@ export function createListenSocketHandlers(recognizer: Recognizer, models: Speec
         if (message.type === "error") return fail(socket, message.code);
         const connection = connections.get(socket);
         if (message.type === "ready" && connection) connection.readyAt = now();
+        if (connection) deliverSpeech(connection, message);
         send(socket, message);
       });
       if (!session) {
@@ -84,7 +127,7 @@ export function createListenSocketHandlers(recognizer: Recognizer, models: Speec
       const startTimeout = Effect.runFork(
         Effect.sleep(START_TIMEOUT_MS).pipe(Effect.andThen(Effect.sync(() => reject(socket, "start-timeout")))),
       );
-      connections.set(socket, { session, startTimeout, started: false, audioBytes: 0 });
+      connections.set(socket, { session, startTimeout, started: false, audioBytes: 0, inContext: AsyncLocalStorage.snapshot(), speechStartedAt: new Map() });
     },
     message(socket, message) {
       const connection = connections.get(socket);
@@ -102,6 +145,7 @@ export function createListenSocketHandlers(recognizer: Recognizer, models: Speec
       Effect.runFork(Fiber.interrupt(connection.startTimeout));
       const model = models.installed();
       if (!model) return fail(socket, "model-missing");
+      if (parsed.data.purpose && raceEngineer) startRaceEngineer(socket, connection, raceEngineer, parsed.data.mode);
       connection.session.start({ model, mode: parsed.data.mode, keyTerms: parsed.data.keyTerms });
     },
     close: release,

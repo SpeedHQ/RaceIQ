@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { Worker } from "node:worker_threads";
-import { RADIO_AUDIO_CLIENT_TARGET_MS, RADIO_AUDIO_DIRECT_PATH, RADIO_AUDIO_PACKET_BYTES, RADIO_AUDIO_PACKET_MS } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
+import { RADIO_AUDIO_CLIENT_TARGET_MS, RADIO_AUDIO_DIRECT_PATH, RADIO_AUDIO_PACKET_BYTES } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
 import { RadioProducer } from "../../../src/radio-worker/producer";
 import { radioWorker } from "../../../src/runtime/radio";
-import { blockThisThread } from "../../support/runtime/live-worker-harness";
+import { blockThisThreadUntil } from "../../support/runtime/live-worker-harness";
 import { audioUrl } from "../../support/radio-worker/audio-client";
 import { spotterLine, startRadioHarness, type RadioHarness } from "../../support/radio-worker/radio-harness";
 import { toneWav } from "../../support/radio-worker/tone";
@@ -96,26 +96,22 @@ test("one client gets the audio: a ready desktop first, else the longest-connect
   expect(radio.statuses.find(({ deliveryId }) => deliveryId === unheard.deliveryId)?.reason).toBe("audio-blocked");
 });
 
-test("a cached line plays without gaps while the main thread is blocked", async () => {
+test("a cached line plays to its end while the main thread is blocked", async () => {
   const text = "Car right.";
+  const PACKETS_IN_LINE = 60;
   radio.prewarm(text, toneWav(1_200));
+  const arrived = new Int32Array(new SharedArrayBuffer(4));
   const client = new Worker(new URL("../../support/radio-worker/arrival-client.ts", import.meta.url), {
-    workerData: { url: audioUrl(await radio.directPort(), RADIO_AUDIO_DIRECT_PATH, "browser") },
+    workerData: { url: audioUrl(await radio.directPort(), RADIO_AUDIO_DIRECT_PATH, "browser"), arrived },
   });
   try {
     await radio.waitForListening(true);
     const line = spotterLine(text);
     radioWorker.producer.line(line);
     await radio.waitForStatus(line.deliveryId, "started");
-    blockThisThread(500);
+    // Packet timing is covered with a fake clock in packages/live-engineer/test/unit/server/radio/station.test.ts.
+    expect(blockThisThreadUntil(arrived, PACKETS_IN_LINE, 10_000)).toBeGreaterThanOrEqual(PACKETS_IN_LINE);
     await radio.waitForStatus(line.deliveryId, "completed");
-    const arrivals = await new Promise<number[]>((resolve) => {
-      client.once("message", resolve);
-      client.postMessage("report");
-    });
-    expect(arrivals.length).toBeGreaterThanOrEqual(60);
-    const worstLatenessMs = Math.max(...arrivals.map((at, index) => at - arrivals[0] - index * RADIO_AUDIO_PACKET_MS));
-    expect(worstLatenessMs).toBeLessThan(RADIO_AUDIO_CLIENT_TARGET_MS);
   } finally {
     await client.terminate();
     await radio.waitForListening(false);

@@ -56,14 +56,14 @@ test("2026 cars resolve wide team IDs without replacing existing 2025 identities
   expect(hasF1CarOrdinal(487)).toBe(false);
 });
 
-test("Madrid is discoverable under its native ID without a fabricated length or geometry alias", () => {
+test("Madrid is discoverable under its native ID without a fabricated length", () => {
   expect(getF1TrackName(42)).toBe("Madrid");
   expect(getF1Tracks().has(42)).toBe(true);
   expect(getF1TrackInfo(42)).toMatchObject({
     name: "Madrid",
     country: "ESP",
     lengthKm: 0, // Existing catalog sentinel: consumers hide unknown lengths.
-    commonTrackName: "",
+    commonTrackName: "madrid",
   });
   expect(getF1TrackName(19)).toBe("Autodromo Hermanos Rodriguez");
   expect(getF1TrackInfo(19)?.lengthKm).toBe(4.304);

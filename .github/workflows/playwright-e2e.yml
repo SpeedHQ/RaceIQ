@@ -25,7 +25,7 @@ on:
         description: "JSON list of runner labels for the E2E matrix"
         required: false
         type: string
-        default: '["mars-ubuntu-2vcpu-7gmem", "mars-retry-3"]'
+        default: '["mars-ubuntu-4vcpu-8gmem", "mars-retry-3"]'
       seed-runner:
         description: "Runner label for the seed database job"
         required: false
@@ -113,9 +113,11 @@ jobs:
       dist-artifact-prefix: ${{ inputs.dist-artifact-prefix }}
       dist-platforms: ${{ inputs.dist-platforms }}
 
+  # With a verification plan, CI result makes the same checks, and this job would only delay it: a Mars job takes at
+  # least 90 seconds, however little it does.
   browser-results:
     name: Browser verification results
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && inputs.verification-plan == '' }}
     needs: [prepare, seed-database, playwright, playwright-webgpu]
     runs-on:
       - mars-ubuntu-1vcpu-1g

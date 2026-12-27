@@ -265,7 +265,7 @@ return async function generateLapAnalysis(
       (ai.provider === "chatgpt-subscription" ? streamSubscription : generateDefault);
     const runStructured = deps.runAiStructured ?? runAiStructured;
     const result = await runStructured(ai, input, (requestContext) =>
-      generate(prompt, { ...generationOptions, requestContext: bindReportLap(bindLapScope(requestContext, [lapId], lap.gameId), lap, metrics?.insights ?? []) }),
+      generate(prompt, { ...generationOptions, requestContext: bindReportLap(bindLapScope(requestContext, [lapId], lap.gameId, lap.trackId), lap, metrics?.insights ?? []) }),
     );
     const parsed = sanitizeAnalystOutput(result.analysis, setupContext);
     const report = parsed.success ? attachMeasuredFindings(parsed.data, evidence, lapId) : null;
