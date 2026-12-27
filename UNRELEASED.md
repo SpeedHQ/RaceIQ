@@ -39,6 +39,7 @@
 ### Fixes
 
 - A slow disk or busy database no longer splits one session into two recordings.
+- Race strategy no longer shows too low fuel use after a lap whose end was not received.
 - Zooming in Compare no longer crashes when a lap has no tire wear data.
 - Compare still draws the track map when the track edges cannot be loaded.
 - The lap classification notice no longer takes the keyboard away from a replay.
