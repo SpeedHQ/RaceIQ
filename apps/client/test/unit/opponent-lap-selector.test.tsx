@@ -33,7 +33,7 @@ test("without comparable laps nothing can be chosen, also after picking a sessio
   const { user } = openSelector([unavailableLap("a"), unavailableLap("b", { lapNumber: 2 })]);
   const usable = () => [select("Driver"), select("Recorded opponent lap"), compareButton()].filter((control) => !control.disabled);
   expect(usable()).toEqual([]);
-  expect(await optionsOf(user, "Sessions")).toEqual(["Sessions", "Session 1"]);
+  expect(await optionsOf(user, "Sessions")).toEqual(["All sessions", "Session 1"]);
   await choose(user, "Sessions", "Session 1");
   expect(usable()).toEqual([]);
 });
