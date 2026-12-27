@@ -166,7 +166,8 @@ the previous and current consumers, or falls back to full when either
 inventory is untrustworthy. Changes limited to unconsumed Markdown under
 `docs/` can select no build, desktop, browser, or visual jobs. A push to `main`
 runs everything except the desktop jobs, which run only when the push changes
-the desktop app or its build inputs.
+the desktop app or its build inputs. A `bun.lock` change selects them only when
+a Tauri package changes; `package.json` files outside `apps/desktop/` never do.
 
 The visual comparison job combines only the selected responsive or Storybook
 artifacts and checks their PR and base commit. Neither selected means no

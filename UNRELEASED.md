@@ -79,6 +79,7 @@
 
 - `GET /api/laps/:id` no longer runs out of memory on Le Mans Ultimate laps: it streams, lists the extra readings in `lmuReadings` only when they change, and leaves other cars to the opponent routes.
 - Package dependencies now select every browser test; the hand-written input lists are gone.
+- `package.json` and `bun.lock` changes start the macOS and Windows desktop CI jobs only when Tauri changes.
 - The F1 25 replay comparison test needs 2.2 GB of memory instead of 3.9 GB, so CI runners no longer run out.
 - The test for radio audio during a blocked main thread now waits for the packets instead of a clock, so a busy CI runner cannot fail it.
 - An architecture decision record now holds the rules for test tiers, test selection and CI jobs, and the test shard check rejects new hand-written browser test input lists.
