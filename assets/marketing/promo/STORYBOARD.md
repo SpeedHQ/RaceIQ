@@ -20,7 +20,7 @@ Captions are written from [FEATURES.md](FEATURES.md), which records what each pa
 
 ## Song
 
-"Heart on Red", one beat is 0.51 s. Plays in one unbroken piece from 48.795 s in the song, never cut or rearranged. Second drop 0:38.76, quiet from 0:48.96, biggest drop 1:21.60, ending 1:54.24.
+"Heart on Red", one beat is 0.51 s. Plays in one unbroken piece from 48.795 s in the song, never cut or rearranged. Second drop 0:38.76, quiet from 0:48.96, biggest drop 1:21.60, ending 1:54.24. Redline follows the same order on its own faster beat, with lap compare, overlays and the end card cut exactly on its drops at 0:36.17, 1:17.17 and 1:51.97.
 
 ## Scenes
 

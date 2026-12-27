@@ -9,7 +9,10 @@ export const round = (x, digits = 3) => Number(x.toFixed(digits));
 // Times are written for "Heart on Red"; cuts move to Redline's faster beat, footage keeps its filmed speed.
 export const R = redline ? 0.4807 / 0.51 : 1;
 // Redline's last drop comes eight beats later, so its finale runs longer and the end card lands on it.
-const beat = t => (redline && t >= 114.24 ? t + 4.08 : t) * R;
+// Its three big hits fall off the even beat grid, so those cuts use the time measured in the song. The starts of the
+// setup and finale takes move with them because their footage has no spare length.
+const HITS = redline ? { 38.76: 36.167, 63.24: 59.7, 81.6: 77.167, 105.06: 99.2, 114.24: 111.967 } : {};
+const beat = t => HITS[t] ?? (redline && t >= 114.24 ? t + 4.08 : t) * R;
 export const END = Math.round(beat(119.34) * 30) / 30;
 
 // id, clip, start, end, skip into clip, speed, camera [time, x, y, scale, ease], fade-in, anchor y
@@ -57,7 +60,7 @@ export const shotEnd = shot => {
 // "left" and "width" locate the panel in the filmed app page; stops are [time, panel width on screen, first page row shown].
 export const SPLIT = { car: "spn", panel: "data", left: 1344, width: 576, slide: [inside(9.7), inside(10.4)], grow: [inside(10.4), inside(14.28)], from: [620, 77], to: [960, 390] };
 
-export const OVERLAYS_AT = 81.6 * R, OVERLAYS_END = 88.74 * R;
+export const OVERLAYS_AT = beat(81.6), OVERLAYS_END = beat(88.74);
 // id, seconds after OVERLAYS_AT, x, y, width
 const widgets = [["radar",.51,740,240,440],["brakepoints",1.02,40,40,500],["delta",1.53,680,40,560],["standings",2.04,40,258,460],["trackzoom",2.55,1540,40,340],["pitwindow",3.06,1560,404,320],["damage",3.57,1500,714,380],["tiregauges",4.08,40,711,460],["segments",4.59,720,128,480],["inputs",5.10,720,845,480]];
 export const WIDGETS = widgets.map(([id, delay, x, y, w]) => [id, round(OVERLAYS_AT + delay * R), x, y, w]);
