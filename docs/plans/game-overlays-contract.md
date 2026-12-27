@@ -2,6 +2,8 @@
 
 Status: agreed. Overlays live in the existing Tauri desktop host (`apps/desktop/`), shipped on Windows as a new download beside the unchanged standalone `raceiq.exe`; see [options](game-overlays-options.md#packaging-decision).
 
+The [active layout per game contract](overlay-active-layout-contract.md) replaces the single stored layout and `/api/overlays/layout` described here.
+
 Plans: [Backend and host](game-overlays-backend-plan.md), [UI](game-overlays-ui-plan.md).
 
 ## Outcome

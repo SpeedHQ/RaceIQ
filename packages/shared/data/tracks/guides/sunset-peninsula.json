@@ -1,40 +1,74 @@
 {
   "id": "sunset-peninsula",
   "locale": "en",
-  "character": "Fictional Florida-set circuit returning from earlier Forza titles, run along a coastal peninsula. Flowing, medium-speed corners dominate with few heavy braking zones; no individual corners have established community names.",
-  "notes": "Community knowledge (no formal corner-name guide available). Character based on official Forza track-list description; no individual corners have established community names.",
+  "character": "Original Forza circuit, in the series since the first Forza Motorsport (2005) and back in Forza Motorsport (2023) with Update 13. The 4.5 km clockwise Full layout joins a banked tri-oval to a technical, flat infield.",
+  "sources": "https://forza.net/news/forza-motorsport-20th-anniversary; https://forza.net/news/forza-motorsport-update-13",
+  "notes": "No corner names or driving guide are published, so corners use turn numbers. Directions, angles and distances are measured on the Full layout's bundled centerline. Angles are rounded.",
   "corners": [
     {
-      "key": "turn-1",
-      "name": "Turn 1",
-      "numbers": [1],
-      "type": "medium-speed corner off the front straight",
-      "technique": "Firm braking, late apex",
-      "trap": "Running wide compromises the run into the following section"
+      "key": "turn-1-2",
+      "name": "Turn 1-2",
+      "numbers": [1, 2],
+      "type": "long right on the oval banking, about 220 degrees in total",
+      "technique": "One wide, even arc; Turn 2 does most of the turning",
+      "trap": "Tightening the line late and scrubbing speed"
     },
     {
-      "key": "turn-6",
-      "name": "Turn 6",
-      "numbers": [6],
-      "type": "fast, coastal sweeper",
-      "technique": "Commit with smooth steering, carry speed through the corner",
-      "trap": "Lifting unnecessarily costs momentum through the fast section"
+      "key": "turn-3-5",
+      "name": "Turn 3-5",
+      "numbers": [3, 4, 5],
+      "type": "right-left-left infield entry, less than 50 degrees each",
+      "technique": "Slow the car before the infield, then keep the direction changes small",
+      "trap": "Carrying oval speed onto the flat infield"
     },
     {
-      "key": "turn-10",
-      "name": "Turn 10",
-      "numbers": [10],
-      "type": "tight, technical corner",
-      "technique": "Patient braking, low-speed precision, prioritise a clean exit",
-      "trap": "Carrying too much speed in and running out of track"
+      "key": "turn-6-7",
+      "name": "Turn 6-7",
+      "numbers": [6, 7],
+      "type": "left, about 160 degrees in total, after a short straight",
+      "technique": "Brake straight, then hold one arc through both",
+      "trap": "Apexing Turn 6 too early and running wide at Turn 7"
     },
     {
-      "key": "final-corner",
-      "name": "Final Corner",
-      "type": "corner onto the front straight",
-      "technique": "Late apex, clean exit is critical — feeds the front straight",
-      "trap": "Compromised exit costs time down the entire straight"
+      "key": "turn-8-9",
+      "name": "Turn 8-9",
+      "numbers": [8, 9],
+      "type": "right-left direction change",
+      "technique": "Smooth and quick; finish placed for Turn 10",
+      "trap": "Over-driving Turn 8 and arriving at Turn 10 offline"
+    },
+    {
+      "key": "turn-10-11",
+      "name": "Turn 10-11",
+      "numbers": [10, 11],
+      "type": "double right, about 220 degrees in total",
+      "technique": "Patient through the middle, late second apex",
+      "trap": "Early throttle between the two pushes the car wide"
+    },
+    {
+      "key": "turn-12",
+      "name": "Turn 12",
+      "numbers": [12],
+      "type": "left onto the infield straight, about 45 degrees",
+      "technique": "Open the steering early and get to full throttle",
+      "trap": "Compromised exit costs time down the straight"
+    },
+    {
+      "key": "turn-13",
+      "name": "Turn 13",
+      "numbers": [13],
+      "type": "left at the end of the infield straight, about 50 degrees",
+      "technique": "Brake straight; leave room to open up Turn 14",
+      "trap": "Running wide and tightening Turn 14"
+    },
+    {
+      "key": "turn-14-15",
+      "name": "Turn 14-15",
+      "numbers": [14, 15],
+      "type": "right back onto the oval, about 115 degrees in total",
+      "technique": "Exit first: about 1.1 km of oval and front straight follows",
+      "trap": "Any lift on exit costs time all the way to the line"
     }
   ],
-  "priorityCorners": ["turn-6","final-corner"]
+  "priorityCorners": ["turn-14-15", "turn-12"]
 }

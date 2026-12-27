@@ -5,7 +5,7 @@ Ask about your race while you drive and hear a short answer on the radio. Callou
 ## Before you start
 
 - [Set up an AI provider](openai-compatible-ai.md).
-- To hear answers, enable **Spoken answers** in the radio panel (independent of automatic callouts) and install the speech engine: **Settings** → **Race Engineer** → **Language** → **Install Pocket TTS**. Without them, answers appear as text.
+- To hear answers, keep **Spoken answers** on under **Settings** → **Race Engineer** → **Features** (independent of automatic callouts) and install the speech engine: **Settings** → **Race Engineer** → **Language** → **Install Pocket TTS**. Without them, answers appear as text.
 - Start a live session.
 
 ## Choose a fast model

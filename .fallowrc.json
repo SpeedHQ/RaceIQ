@@ -11,6 +11,8 @@
     "apps/e2e/voice-chat/support/setup.ts",
     // Spawned by path from Playwright specs, so no module imports them.
     "apps/backend/test/support/lmu-live-entry.ts",
+    "apps/backend/test/support/running-game-entry.ts",
+    "apps/backend/test/benchmarks/replay-page-laps.ts",
     "packages/backend-core/test/support/fast-maintenance-clock.ts",
     // Started by path from a compiled executable and from the live worker test.
     "apps/backend/src/live-worker/entry.ts",

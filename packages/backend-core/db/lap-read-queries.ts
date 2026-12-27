@@ -1,4 +1,4 @@
-import { cacheGet, cacheSet, LapParseError, parseRawLapFrames, parseSessionLapsBatched } from "./telemetry-replay-storage";
+import { cacheGet, cacheSet, companionPublicationIdentity, LapParseError, parseRawLapFrames, parseSessionLapsBatched } from "./telemetry-replay-storage";
 import { resolveLapCaptureArtifact } from "../session-capture/source-loader";
 import { decodeGameId, mergeLapProcessingMetadata, toLapMeta } from "@raceiq/db/lap-meta";
 import { eq, desc, and, sql, inArray } from "drizzle-orm";
@@ -336,7 +336,7 @@ export async function getLapSummariesByTrack(trackId: string, gameId?: GameId): 
     }));
 }
 
-type LapMetadataRow = FreeRoamRunRow & {
+export type LapMetadataRow = FreeRoamRunRow & {
   id: number;
   sessionId: number;
   lapNumber: number;
@@ -375,7 +375,7 @@ type LapMetadataRow = FreeRoamRunRow & {
   standaloneCaptureReady?: boolean | number | null;
 };
 
-async function getLapMetadataRow(id: number): Promise<LapMetadataRow | undefined> {
+export async function getLapMetadataRow(id: number): Promise<LapMetadataRow | undefined> {
   return readDb.select({
     id: laps.id, sessionId: laps.sessionId, lapNumber: laps.lapNumber, lapTime: laps.lapTime,
     isValid: laps.isValid, invalidReason: laps.invalidReason, classification: laps.classification, isFavorite: laps.isFavorite, createdAt: laps.createdAt, rawByteOffset: laps.rawByteOffset,
@@ -501,7 +501,7 @@ export async function getLapById(
         }
       }
       publicationIdentity = companionComplete
-        ? `${resolved.publicationIdentity}\0companion:${companionRevision}`
+        ? companionPublicationIdentity(resolved.publicationIdentity, companionRevision)
         : resolved.publicationIdentity;
       const publishedCached = cacheGet(id, publicationIdentity);
       if (publishedCached) return buildLapResult(row, publishedCached);
@@ -574,7 +574,7 @@ type LapResultRow = FreeRoamRunRow & {
 
 export type LapWithTelemetry = LapMeta & { gameId: GameId; telemetry: TelemetryPacket[]; parseError?: string };
 
-function buildLapResult(
+export function buildLapResult(
   row: LapResultRow,
   telemetry: TelemetryPacket[]
 ): LapWithTelemetry {

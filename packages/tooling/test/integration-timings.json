@@ -316,7 +316,6 @@
     "packages/tooling/test/integration/bench-compare.test.ts": 0.76,
     "packages/tooling/test/integration/dev-dashboard-network.test.ts": 1.79,
     "packages/tooling/test/integration/feature-boundaries.test.ts": 0.58,
-    "packages/tooling/test/integration/file-selection.test.ts": 0.77,
     "packages/tooling/test/integration/owner-runner.test.ts": 1.27,
     "packages/tooling/test/integration/paraglide-cache.test.ts": 9.05,
     "packages/tooling/test/integration/paraglide-declarations.test.ts": 1.42,

@@ -62,6 +62,8 @@ const TRACK_KEYWORDS: [string[], string][] = [
   [["jeddah"], "jeddah"],
   [["melbourne", "albert park"], "melbourne"],
   [["shanghai"], "shanghai"],
+  // "Homestead-Miami Speedway" contains "miami", the street circuit.
+  [["homestead"], "homestead"],
   [["miami"], "miami"],
   [["monaco", "monte carlo"], "monaco"],
   [["gilles villeneuve", "montreal"], "montreal"],
@@ -96,7 +98,6 @@ const TRACK_KEYWORDS: [string[], string][] = [
   [["sebring"], "sebring"],
   [["le mans", "sarthe"], "le-mans"],
   [["lime rock"], "lime-rock"],
-  [["homestead"], "homestead"],
   [["hockenheim"], "hockenheim"],
   [["maple valley"], "maple-valley"],
   [["fujimi"], "fujimi-kaido"],
@@ -131,12 +132,10 @@ const LAYOUT_KEYWORDS: [RegExp, string][] = [
   [/silverstone national/, "silverstone-national"],
 ];
 
-/** Layouts with no sourced guide. They must not borrow the main circuit's corners. */
-const LAYOUTS_WITHOUT_GUIDE = new Set([
-  "austin-club",
-  "nurburgring-mullenbachschleife",
-  "nurburgring-oldtimer",
-  "spielberg-national",
+/** Layouts without their own guide whose corners are the main circuit's. */
+const LAYOUTS_SHARING_MAIN_GUIDE = new Map([
+  ["paul-ricard-1c-v2", "paul-ricard"],
+  ["watkins-glen-inner-loop", "watkins-glen"],
 ]);
 
 interface GuideMatch {
@@ -151,8 +150,7 @@ function matchGuide(trackName: string, opts: TrackGuideOptions): GuideMatch | nu
     const guide = loadTrackGuide(layout[1]);
     return guide && { guide, labels: metaLabelsByTurn(layout[1]) };
   }
-  if (opts.slug && LAYOUTS_WITHOUT_GUIDE.has(opts.slug)) return null;
-  const guide = findGuide(opts.slug ?? trackName);
+  const guide = opts.slug ? loadTrackGuide(LAYOUTS_SHARING_MAIN_GUIDE.get(opts.slug) ?? opts.slug) : findGuide(trackName);
   return guide && { guide, labels: opts.slug ? metaLabelsByTurn(opts.slug) : new Map() };
 }
 
@@ -164,14 +162,12 @@ function findGuide(trackNameOrId: string): TrackGuideFile | null {
   const direct = loadTrackGuide(norm) ?? loadTrackGuide(trackNameOrId);
   if (direct) return direct;
 
-  // Keyword search against display name
-  for (const [keywords, id] of TRACK_KEYWORDS) {
-    if (keywords.some((kw) => norm.includes(kw))) {
-      return loadTrackGuide(id);
-    }
-  }
+  const venue = venueGuideId(norm);
+  return venue ? loadTrackGuide(venue) : null;
+}
 
-  return null;
+function venueGuideId(normalisedName: string): string | undefined {
+  return TRACK_KEYWORDS.find(([keywords]) => keywords.some((kw) => normalisedName.includes(kw)))?.[1];
 }
 
 interface TrackGuideOptions {
@@ -254,6 +250,32 @@ export function getTrackGuide(trackName: string, opts: TrackGuideOptions = {}): 
       priority: entries.some(isPriority),
     })),
   };
+}
+
+interface CurrentTrack {
+  name: string;
+  slug: string;
+}
+
+/** Whether a name means the current track, rather than another track or a named sibling layout. */
+function namesCurrentTrack(requested: string, current: CurrentTrack): boolean {
+  const norm = normalise(requested);
+  const currentNames = [normalise(current.name), normalise(current.slug)];
+  if (currentNames.includes(norm)) return true;
+  const venue = venueGuideId(norm);
+  return venue !== undefined
+    && currentNames.some((name) => venueGuideId(name) === venue)
+    && matchGuide(requested, {})?.guide.id === venue;
+}
+
+/**
+ * Guide context for a track the model named. Venue names do not identify a
+ * layout, so a name for the current venue resolves to the layout being driven.
+ */
+export function buildRequestedTrackGuideContext(requested: string, current?: CurrentTrack): string {
+  return current && namesCurrentTrack(requested, current)
+    ? buildTrackGuideContext(current.name, { slug: current.slug })
+    : buildTrackGuideContext(requested);
 }
 
 /** The corner labels a guide will actually emit for this track. */

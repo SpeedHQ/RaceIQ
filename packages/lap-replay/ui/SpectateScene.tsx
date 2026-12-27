@@ -11,6 +11,7 @@ import { m } from "@raceiq/client-platform/messages";
 import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
 import { getLocale } from "@raceiq/client-platform/runtime";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@raceiq/client-ui/tooltip";
+import { isLapComplete, lapFrameCount, recordedLapClock } from "./spectate-frames";
 import { SpectateSceneWorker } from "./SpectateSceneWorker";
 import { RACING_LINE_GAMES, type LapRacingLineComparison, type PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import type { PersonalLineScene } from "./spectate-scene-worker-protocol";
@@ -27,6 +28,8 @@ import { replaySceneryStyleSetting } from "./replay-scenery-source";
 import { replayScenerySetting } from "@raceiq/frontend-pure/replay-scenery";
 import { VENUE_STYLES, type VenueStyle } from "@raceiq/scene-3d/rendering/venue-stream";
 import { cancelReplaySceneryPreload } from "./useReplaySceneryPreload";
+import type { FieldWindow } from "./replay-field";
+import type { ReplayFieldStore } from "./replay-field-store";
 
 const CAR_MODEL_MODES: readonly CarModelMode[] = ["solid", "hidden", "wire"];
 const TIRE_TRAIL_MODES: readonly TireTrailMode[] = ["off", "short", "full"];
@@ -75,6 +78,7 @@ export interface SpectateSceneProps {
   trackBoundaries?: TrackMapBoundaries | null;
   trackProjection?: TrackProjection | null;
   onSceneSettled?: () => void;
+  fieldStore?: ReplayFieldStore | null;
 }
 
 function useToolbarToggle(key: string, defaultValue: boolean) {
@@ -90,7 +94,7 @@ function useToolbarToggle(key: string, defaultValue: boolean) {
 }
 
 /** Canvas owner for one recorded replay, optionally paired for comparison. */
-export function SpectateScene({ pair, controller, outline, trackProjection, trackBoundaries: projectionBoundaries, overview, focus, inputWall, onSceneSettled }: SpectateSceneProps) { const { displaySettings } = useSettings();
+export function SpectateScene({ pair, controller, outline, trackProjection, trackBoundaries: projectionBoundaries, overview, focus, inputWall, onSceneSettled, fieldStore }: SpectateSceneProps) { const { displaySettings } = useSettings();
 const lapA = pair.comparison.lapA;
 const trackId = lapA.trackId;
 // Free-roam runs share their map's track id; the boundary is the run's route.
@@ -170,7 +174,18 @@ const [error, setError] = useState<string | null>(null);
 const [sideAState, setSideAState] = useState("loading");
 const [sideBState, setSideBState] = useState("loading");
 const [workerRevision, setWorkerRevision] = useState(0);
-const key = `${pair.gameId}:${pair.comparison.lapA.id}:${pair.comparison.lapB?.id ?? "single"}:${workerRevision}`;
+// Starting the renderer blocks the page, so the timeline and panels are drawn first.
+const [painted, setPainted] = useState(false);
+useEffect(() => {
+  let timer: number | undefined;
+  const frame = requestAnimationFrame(() => { timer = window.setTimeout(() => setPainted(true)); });
+  return () => {
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+  };
+}, []);
+const key = painted ? `${pair.gameId}:${pair.comparison.lapA.id}:${pair.comparison.lapB?.id ?? "single"}:${workerRevision}` : null;
+const lapComplete = isLapComplete(pair.a);
 const retry = () => {
   if (!runtime.current?.retry()) setWorkerRevision(revision => revision + 1);
 };
@@ -183,9 +198,9 @@ useEffect(() => {
   setTrackRacingLine(null);
   if (zoomIndicator.current) zoomIndicator.current.style.display = "none";
   const node = host.current;
-  if (!node) return;
+  if (!node || key === null) return;
   let mounted = true;
-  const current = new SpectateSceneWorker(node, pair, controller, {
+  const current = new SpectateSceneWorker(node, pair, trackProjection ?? null, controller, {
     ready(value, canvas) {
       if (mounted) {
         setReady(value);
@@ -222,12 +237,29 @@ useEffect(() => {
 }, [key, controller, displaySettings.renderFpsCap]);
 useEffect(() => {
   const current = runtime.current;
-  if (!showEvoScene || !ready || current?.canvas.dataset.sceneRendered !== "true") return;
+  // Scenery keeps the ground under the driven path, which is only known once the whole lap is loaded.
+  if (!showEvoScene || !ready || !lapComplete || current?.canvas.dataset.sceneRendered !== "true") return;
   return current.startEvoScene(trackId, sceneryStyle, setEvoSceneState);
-}, [showEvoScene, sceneryStyle, ready, trackId, key, controller, displaySettings.renderFpsCap]);
+}, [showEvoScene, sceneryStyle, ready, lapComplete, trackId, key, controller, displaySettings.renderFpsCap]);
 useEffect(() => {
-  runtime.current?.updateTelemetry(pair);
-}, [pair]);
+  runtime.current?.updateTelemetry(pair, trackProjection ?? null);
+}, [pair, trackProjection]);
+useEffect(() => {
+  if (!fieldStore) return;
+  let sent: readonly FieldWindow[] | null = null;
+  const send = () => {
+    const windows = fieldStore.getWindows();
+    if (windows === sent) return;
+    sent = windows;
+    runtime.current?.setField({ lapCount: fieldStore.lapIds.length, windows });
+  };
+  send();
+  const unsubscribe = fieldStore.subscribe(send);
+  return () => {
+    unsubscribe();
+    runtime.current?.setField(null);
+  };
+}, [fieldStore, key, controller, displaySettings.renderFpsCap]);
 useEffect(() => {
   runtime.current?.setFocus(focus.mode);
 }, [focus.mode, key, controller, displaySettings.renderFpsCap]);
@@ -279,16 +311,9 @@ useEffect(() => {
     __frameTimes?: number[];
     __captureSceneBitmap?: () => Promise<ImageBitmap>;
   };
-  if (!target.__recording || pair.b) return;
-  target.__totalFrames = pair.a.replay.envelopes.length;
-  target.__frameTimes = pair.a.replay.envelopes.map((frame) => {
-    const clock = frame.values.find((entry) => entry.semanticId === "timing.current-lap");
-    return clock && typeof clock.value === "number"
-      && (clock.state == null || clock.state === "ok")
-      && (clock.freshness == null || clock.freshness === "fresh")
-      ? clock.value
-      : Number.NaN;
-  });
+  if (!target.__recording || pair.b || key === null || !lapComplete) return;
+  target.__totalFrames = lapFrameCount(pair.a);
+  target.__frameTimes = recordedLapClock(pair.a);
   target.__setFrame = (index) => {
     const current = runtime.current;
     return current ? current.requestFrame(index) : Promise.reject(new Error("Replay scene unavailable"));
@@ -302,7 +327,7 @@ useEffect(() => {
     delete target.__frameTimes;
     delete target.__captureSceneBitmap;
   };
-}, [pair, key]);
+}, [pair, key, lapComplete]);
 return (
   <div
     className="absolute inset-0 min-h-0 w-full overflow-hidden bg-app-bg"
@@ -356,7 +381,7 @@ return (
         <div className="absolute left-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-app-bg bg-app-text" style={{ top: "var(--zoom-position)" }} />
       </div>
     </div>
-    {!pair.b && ready && trackRacingLine?.spread && <SpectateLineScore raceLine={trackRacingLine.spread} pair={pair} controller={controller} />}
+    {!pair.b && ready && lapComplete && trackRacingLine?.spread && <SpectateLineScore raceLine={trackRacingLine.spread} pair={pair} controller={controller} />}
     {overviewVisible && <div className="contents max-sm:absolute max-sm:bottom-[calc(var(--spectate-inputs-height,8rem)+1.5rem)] max-sm:left-3 max-sm:right-3 max-sm:z-20 max-sm:block max-sm:max-w-[360px]">{overview}
       <button type="button" aria-label={`${m.common_close()} ${m.spectate_overview()}`} onClick={() => setOverviewVisible(false)}
         className="absolute right-2 top-2 z-[60] flex size-11 items-center justify-center rounded-sm text-app-text focus-visible:outline-2 focus-visible:outline-app-accent sm:hidden">

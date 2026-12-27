@@ -76,7 +76,7 @@ return async function consultLapAnalystForSession(
 
   const hideTools = provider === "openai-compatible";
   const result = await generate(prompt, {
-    requestContext: bindLapScope(provider === "chatgpt-subscription" ? createModelContext(await resolveAi("analysis", settings)) : undefined, [lap.id], lap.gameId),
+    requestContext: bindLapScope(provider === "chatgpt-subscription" ? createModelContext(await resolveAi("analysis", settings)) : undefined, [lap.id], lap.gameId, lap.trackId),
     maxSteps: 5,
     ...(hideTools ? { activeTools: ["get_lap_window" as const] } : {}),
     modelSettings: { maxOutputTokens: 4096, temperature: 0 },

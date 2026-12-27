@@ -11,7 +11,7 @@ const openAnalyse = async (page: Page) => {
   await viewLink(page, "Analyse").click();
   await page.getByRole("dialog", { name: "Choose laps to analyse" }).getByRole("button", { name: "Analyse", exact: true }).click();
 };
-const viewLink = (page: Page, name: "Debrief" | "Analyse" | "Coaching") =>
+const viewLink = (page: Page, name: "Debrief" | "Analyse" | "Coaching" | "Time loss") =>
   page.getByRole("navigation", { name: "Analyse", exact: true }).getByRole("link", { name, exact: true });
 
 function alignedBody(request: Request): { ids: number[]; step: number; start?: number; end?: number } | null {
@@ -56,11 +56,11 @@ for (const game of REVIEW_GAMES) {
     if (sessionId == null) throw new Error(`${game.gameId} seeded data has no reviewable session`);
 
     const alignedRequests: Array<{ ids: number[]; step: number; start?: number; end?: number }> = [];
-    let semanticRequests = 0;
+    let replayRequests = 0;
     page.on("request", (candidate) => {
       const body = alignedBody(candidate);
       if (body) alignedRequests.push(body);
-      if (candidate.method() === "GET" && new URL(candidate.url()).pathname.endsWith("/semantic-telemetry")) semanticRequests += 1;
+      if (candidate.method() === "GET" && /\/(?:semantic-telemetry|replay-parts(?:\/\d+)?)$/.test(new URL(candidate.url()).pathname)) replayRequests += 1;
     });
 
     const baseResponse = page.waitForResponse((response) => alignedBody(response.request())?.step === 1);
@@ -72,7 +72,7 @@ for (const game of REVIEW_GAMES) {
     const baseRequests = alignedRequests.filter((entry) => entry.step === 1);
     expect(baseRequests.length).toBeGreaterThan(0);
     expect(baseRequests.every((entry) => [...entry.ids].sort((a, b) => a - b).join(",") === [...expectedIds].sort((a, b) => a - b).join(","))).toBe(true);
-    expect(semanticRequests).toBe(0);
+    expect(replayRequests).toBe(0);
 
     await expect(page.getByRole("button", { name: /^Sector \d+$/ })).toHaveCount(0);
     await expect(page.getByTestId("stint-analysis")).toHaveCount(0);
@@ -87,7 +87,7 @@ for (const game of REVIEW_GAMES) {
     const baseRequestsAfterInteraction = alignedRequests.filter((entry) => entry.step === 1);
     expect(baseRequestsAfterInteraction.length).toBeGreaterThan(0);
     expect(baseRequestsAfterInteraction.every((entry) => [...entry.ids].sort((a, b) => a - b).join(",") === [...expectedIds].sort((a, b) => a - b).join(","))).toBe(true);
-    expect(semanticRequests).toBe(0);
+    expect(replayRequests).toBe(0);
 
     const detailResponse = page.waitForResponse((response) => alignedBody(response.request())?.step === 0.1);
     await dragTelemetryLane(page);
@@ -99,7 +99,7 @@ for (const game of REVIEW_GAMES) {
     const baseRequestsAtEnd = alignedRequests.filter((entry) => entry.step === 1);
     expect(baseRequestsAtEnd.length).toBeGreaterThan(0);
     expect(baseRequestsAtEnd.every((entry) => [...entry.ids].sort((a, b) => a - b).join(",") === [...expectedIds].sort((a, b) => a - b).join(","))).toBe(true);
-    expect(semanticRequests).toBe(0);
+    expect(replayRequests).toBe(0);
     expect(browserErrors.errors, `unexpected browser errors for ${game.gameId} review`).toEqual([]);
   });
 }
@@ -511,7 +511,7 @@ test("Session Analyse tabs share one row on a phone and keep the active tab visi
   const nav = page.getByRole("navigation", { name: "Analyse", exact: true });
   await expect(viewLink(page, "Coaching")).toHaveAttribute("aria-current", "page", { timeout: 30_000 });
   const tops = await nav.getByRole("link").evaluateAll((links) => links.map((link) => Math.round(link.getBoundingClientRect().top)));
-  expect(tops).toHaveLength(3);
+  expect(tops).toHaveLength(4);
   expect(new Set(tops).size).toBe(1);
   const activeOverflow = () => nav.evaluate((element) => {
     const bounds = element.getBoundingClientRect();
@@ -533,8 +533,8 @@ test("Session Analyse views are deep-linkable routes and only Analyse carries a 
   const hasSelection = () => ["laps", "primary"].map((key) => new URL(page.url()).searchParams.has(key));
   expect(hasSelection()).toEqual([false, false]);
   const links = page.getByRole("navigation", { name: "Analyse", exact: true }).getByRole("link");
-  await expect(links).toHaveText(["Debrief", "Coaching", "Analyse"]);
-  for (const [path, name] of [["/track", "Analyse"], ["/coaching", "Coaching"], ["/debrief", "Debrief"]] as const) {
+  await expect(links).toHaveText(["Debrief", "Coaching", "Time loss", "Analyse"]);
+  for (const [path, name] of [["/track", "Analyse"], ["/time-loss", "Time loss"], ["/coaching", "Coaching"], ["/debrief", "Debrief"]] as const) {
     if (name === "Analyse") await openAnalyse(page);
     else await viewLink(page, name).click();
     await expect.poll(() => new URL(page.url()).pathname).toBe(`${base}${path}`);

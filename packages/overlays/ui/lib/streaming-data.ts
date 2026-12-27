@@ -9,7 +9,7 @@ import { indexTelemetrySchema, readIndexedValue } from "@raceiq/frontend-pure/li
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { carDamageFromView, hasDamageReading, type CarDamage } from "@raceiq/frontend-pure/car-damage";
 import { hasSemantic } from "./overlay-widgets/timing-common";
-import { FUEL_WIDGET_SEMANTICS, RACE_ORDER_WIDGET_SEMANTICS, TIRES_WIDGET_SEMANTICS } from "./overlay-widget-semantics";
+import { FUEL_WIDGET_SEMANTICS, RACE_ORDER_WIDGET_SEMANTICS, TIRES_WIDGET_SEMANTICS } from "../../contracts/overlay-widget-semantics";
 import type { OverlayConfig } from "./streaming-config";
 
 export interface OverlayCompetitor {

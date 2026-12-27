@@ -23,19 +23,14 @@
     "test:e2e": {
       "dependsOn": [
         "transit",
-        "raceiq-e2e#browser:seed:impact",
-        "raceiq-e2e#browser:area-replay:impact"
+        "raceiq-e2e#browser:harness",
+        "@raceiq/assistant-ui#transit"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "!**/*.md",
         "!test/unit/**",
-        "!test/integration/**",
-        "!test/e2e/compare/spectate-native-camera.spec.ts",
-        "!test/e2e/compare/spectate-transition.spec.ts",
-        "$TURBO_ROOT$/apps/client/src/components/{analyse,comparison}/**",
-        "$TURBO_ROOT$/apps/client/src/features/lap-replay-host.tsx",
-        "$TURBO_ROOT$/packages/assistant-ui/{ui,contracts}/**"
+        "!test/integration/**"
       ]
     }
   }
