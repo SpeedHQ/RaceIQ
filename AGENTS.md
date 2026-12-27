@@ -503,7 +503,15 @@ Both commands require `GEMINI_API_KEY` (or `GOOGLE_GENERATIVE_AI_API_KEY`); they
 
 ### Testing
 
-Tests live in each workspace's `test/` folder and use Bun's native test runner (`bun:test` with `describe`/`test`/`expect`). Browser tests are smoke tests: one happy path per main user journey. Regressions, edge cases and error paths go in unit tests, never in a new or longer browser test. [ADR 0030](docs/adr/0030-test-tiers-and-ci-layout.md) sets the test and CI layout; read it before you change test selection, suites or CI jobs. Before you add or move a test, choose its tier with the rules in [Choosing a test tier](docs/contributing/testing.md). Tests that involve packet parsing must initialize game adapters first:
+**Read [Tests](docs/contributing/tests.md) before you write, move or delete a test.** It says how to write one and where it goes. In short:
+
+- Regressions, edge cases, error paths and component behavior are unit tests in the package that owns the code.
+- Browser tests are smoke tests: one happy path per main user journey. Never add a browser test for a regression, and never make an existing one longer.
+- See every new test fail without the behavior it checks.
+
+Read [ADR 0030](docs/adr/0030-test-tiers-and-ci-layout.md) before you change test selection, suites or CI jobs.
+
+Tests live in each workspace's `test/` folder and use Bun's native test runner (`bun:test` with `describe`/`test`/`expect`). Tests that involve packet parsing must initialize game adapters first:
 
 ```typescript
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";

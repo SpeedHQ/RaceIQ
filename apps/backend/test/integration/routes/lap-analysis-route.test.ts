@@ -302,7 +302,7 @@ describe("POST /api/laps/:id/analyse", () => {
       },
     });
     const post = (query = "") => lapRoutes.request(`/api/laps/${id}/analyse${query}`, { method: "POST" });
-    const readCacheOnly = async () => (await post("?cacheOnly=true")).json() as Promise<{ analysis: string | null; cached: boolean; outdated?: boolean; usage?: { model: string } }>;
+    const readCacheOnly = async () => (await post("?cacheOnly=true")).json() as Promise<{ analysis: string | null; cached: boolean; outdated?: boolean; staleReason?: string; usage?: { model: string } }>;
     const rewriteStored = async (rewrite: (report: Record<string, unknown>) => Record<string, unknown>) => {
       const row = await db.select({ analysis: lapAnalyses.analysis }).from(lapAnalyses).where(eq(lapAnalyses.lapId, id)).get();
       await db.update(lapAnalyses).set({ analysis: JSON.stringify(rewrite(JSON.parse(row!.analysis))) }).where(eq(lapAnalyses.lapId, id));
@@ -321,6 +321,8 @@ describe("POST /api/laps/:id/analyse", () => {
 
       await rewriteStored(({ evidenceVersion: _version, ...report }) => report);
       expect(await readCacheOnly()).toMatchObject({ cached: true, outdated: true });
+      await db.update(lapAnalyses).set({ staleReason: "lap-redetected" }).where(eq(lapAnalyses.lapId, id));
+      expect(await readCacheOnly()).toMatchObject({ cached: true, outdated: true, staleReason: "lap-redetected" });
       expect(requests).toBe(generated);
 
       failUpstream = true;
@@ -340,6 +342,7 @@ describe("POST /api/laps/:id/analyse", () => {
       const current = await readCacheOnly();
       expect(current.cached).toBe(true);
       expect(current).not.toHaveProperty("outdated");
+      expect(current).not.toHaveProperty("staleReason");
       expect(JSON.parse(current.analysis!).verdict).toBe("Recorded 61 seconds again");
 
       const afterReplace = requests;

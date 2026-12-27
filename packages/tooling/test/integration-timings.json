@@ -329,7 +329,6 @@
     "packages/tooling/test/selection/integration/affected-selection.test.ts": 2.64,
     "packages/tooling/test/selection/integration/affected-verification.test.ts": 89.33,
     "packages/tooling/test/selection/integration/e2e-receipts.test.ts": 0.01,
-    "packages/tooling/test/selection/integration/run-feature-e2e.test.ts": 1.29,
     "packages/tooling/test/selection/integration/run-turbo.test.ts": 0.94,
     "packages/tracks-catalogue/test/integration/iracing-calibration.test.ts": 0.59,
     "packages/tracks-catalogue/test/integration/tracks/model/ac-evo-free-roam-catalog.test.ts": 0.94,

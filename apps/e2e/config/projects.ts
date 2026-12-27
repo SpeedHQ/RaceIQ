@@ -1,6 +1,6 @@
 import type { PlaywrightTestConfig } from "@playwright/test";
 import { resolve } from "node:path";
-import { featureProjects, lastProject, lastSpecs, nativeGpuSpecs, seededAreaDirectories, seededAreaProjects, smokeProject, webgpuProject } from "@raceiq/tooling/ci/e2e-project-inventory";
+import { featureProjects, seededAreaDirectories, seededAreaProjects, smokeProject } from "@raceiq/tooling/ci/e2e-project-inventory";
 import type { E2ERuntime } from "@raceiq/e2e-support/config/runtime";
 
 // Playwright discovers feature-package specs by directory; those packages are not dependencies of this workspace.
@@ -13,7 +13,6 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
   // The startup gate must wait on every worker's seeded server, not only its own.
   const seededServerURLs = runtime.seededLanes.map((lane) => runtime.devServer ? `http://localhost:${lane.clientPort}` : `http://127.0.0.1:${lane.port}`);
   const tunesBaseURL = `http://localhost:${runtime.devServer ? runtime.tunes.clientPort : runtime.tunes.port}`;
-  const seededAreaTimeout = 100_000;
 
   const startupSpec = "setup/seeded-startup.spec.ts";
 
@@ -46,23 +45,9 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
       metadata: { serverURLs: seededServerURLs },
       use: { baseURL: seededBaseURL, viewport: { width: 1440, height: 900 } },
     },
-    {
-      name: "lap-replay-webgpu",
-      testDir: resolve(repoRoot, "packages/lap-replay/test/e2e"),
-      dependencies: ["seeded-setup"],
-      testMatch: nativeGpuSpecs,
-      workers: 1,
-      use: {
-        channel: process.platform === "win32" ? "chromium" : undefined,
-        baseURL: seededBaseURL,
-        viewport: { width: 1440, height: 900 },
-        launchOptions: { args: ["--enable-unsafe-webgpu", ...(process.platform === "darwin" ? ["--use-angle=metal"] : process.platform === "win32" ? ["--use-angle=d3d11"] : [])] },
-      },
-    },
     ...featureProjects.map((name) => ({
       name,
       testDir: resolve(repoRoot, "packages", name, "test/e2e"),
-      testIgnore: name === "lap-replay" ? nativeGpuSpecs : [],
       // Its package also keeps backend and recording tests under `test/e2e`.
       ...(name === "game-lmu" ? { testMatch: "browser/**/*.spec.ts" } : {}),
       dependencies: ["seeded-setup"],
@@ -88,25 +73,16 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
       timeout: 120_000,
       use: { baseURL: seededBaseURL, viewport: { width: 1440, height: 900 } },
     },
-    ...seededAreaProjects.flatMap((name) => {
-      const area = {
-        name,
-        dependencies: ["seeded-setup"],
-        testMatch: seededAreaDirectories[name].map((directory) => `seeded/${directory}/**/*.spec.ts`),
-        fullyParallel: true,
-        timeout: seededAreaTimeout,
-        use: { baseURL: seededBaseURL, viewport: { width: 1440, height: 900 } },
-      };
-      const last = lastSpecs[name];
-      if (!last) return [area];
-      return [
-        { ...area, teardown: lastProject(name), testIgnore: last },
-        // A teardown project cannot declare dependencies. No timeout: these specs have always had the default.
-        { name: lastProject(name), testMatch: last, use: area.use },
-      ];
-    }),
+    ...seededAreaProjects.map((name) => ({
+      name,
+      dependencies: ["seeded-setup"],
+      testMatch: seededAreaDirectories[name].map((directory) => `seeded/${directory}/**/*.spec.ts`),
+      fullyParallel: true,
+      timeout: 100_000,
+      use: { baseURL: seededBaseURL, viewport: { width: 1440, height: 900 } },
+    })),
     {
-      dependencies: ["seeded-routes", ...seededAreaProjects, webgpuProject, ...featureProjects, "race-strategy"],
+      dependencies: ["seeded-routes", ...seededAreaProjects, ...featureProjects, "race-strategy"],
       fullyParallel: true,
       name: "record-demo",
       testMatch: "recording/demo.spec.ts",

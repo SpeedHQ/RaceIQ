@@ -77,12 +77,9 @@ describe("affected verification selector", () => {
     expect(process.exitCode).toBe(0);
     const selection = JSON.parse(process.stdout.toString());
     expect(selection.mode).toBe("full");
-    const names = selection.browserMatrix.map((row: { name: string }) => row.name);
-    expect(new Set(names).size).toBe(names.length);
-    const features = selection.browserMatrix.flatMap((row: { units: { projects: string[] }[] }) => row.units.flatMap((unit) => unit.projects));
-    expect([...new Set(features)].sort()).toEqual(selectableProjects.filter((name) => name !== "lap-replay-webgpu").sort());
+    expect(selection.browserProjects.toSorted()).toEqual(selectableProjects.toSorted());
+    expect(selection.browser).toEqual({ projects: selection.browserProjects.map((name: string) => `--project=${name}`).join(" "), serverSet: "all", seedDatabase: true });
     expect(selection.seedDatabase).toBe(true);
-    expect(selection.nativeWebgpu).toBe(true);
     expect(selection.responsive).toBe(true);
     expect(selection.storybook).toBe(true);
     expect(selection.benchmark).toBe(true);
@@ -90,33 +87,13 @@ describe("affected verification selector", () => {
     expect(nonPr.benchmark).toBe(false);
     expect(nonPr.expected.test).toBe(true);
     expect(nonPr.expected["seed-database"]).toBe(true);
-    expect(nonPr.browserMatrix).toEqual(selection.browserMatrix);
-    expect([nonPr.nativeWebgpu, nonPr.responsive, nonPr.storybook]).toEqual([false, false, false]);
+    expect(nonPr.browser).toEqual(selection.browser);
+    expect([nonPr.responsive, nonPr.storybook]).toEqual([false, false]);
     const { jobs } = Bun.YAML.parse(readFileSync(resolve(root, ".github/workflows/build-test.yml"), "utf8")) as { jobs: Record<string, unknown> };
     expect(Object.keys(nonPr.expected).sort()).toEqual(Object.keys(jobs).filter((job) => !["plan", "ci-result", "main-failure-issue"].includes(job)).sort());
     const pr = JSON.parse(run("--mode", "full", "--scope", "pr").stdout.toString());
     expect(pr.expected["seed-database"]).toBe(true);
-    expect(pr.nativeWebgpu).toBe(false);
-    expect(pr.browserMatrix.length).toBeGreaterThan(0);
-  });
-
-  test("split features together run every spec file exactly once", () => {
-    const { browserMatrix } = JSON.parse(run("--mode", "full", "--scope", "pr").stdout.toString()) as {
-      browserMatrix: { units: { feature: string; part: number; parts: number; files: string[] }[] }[];
-    };
-    const units = browserMatrix.flatMap((row) => row.units);
-    const splitFeatures = new Set(units.filter((unit) => unit.parts > 1).map(({ feature }) => feature));
-    expect([...splitFeatures]).toContain("lap-replay");
-    for (const feature of splitFeatures) {
-      const parts = units.filter((unit) => unit.feature === feature).sort((a, b) => a.part - b.part);
-      expect(parts.length, feature).toBeGreaterThan(1);
-      expect(parts.map((unit) => [unit.part, unit.parts])).toEqual(parts.map((_, index) => [index + 1, parts.length]));
-      const specs = [...new Bun.Glob(`packages/${feature}/test/e2e/**/*.spec.ts`).scanSync({ cwd: root })]
-        .map((path) => path.replaceAll("\\", "/"))
-        .filter((path) => !/spectate-(?:native-camera|transition)\.spec\.ts$/.test(path));
-      expect(parts.flatMap(({ files }) => files).sort()).toEqual(specs.sort());
-    }
-    expect(units.filter((unit) => unit.parts === 1).flatMap(({ files }) => files)).toEqual([]);
+    expect(pr.browser).toEqual(selection.browser);
   });
 
   test("missing and invalid ranges fall back to full with diagnostics", () => {
@@ -149,9 +126,8 @@ describe("affected verification selector", () => {
       expect(process.exitCode).toBe(0);
       const selection = JSON.parse(process.stdout.toString());
       expect(selection.mode).toBe("full");
-      expect(selection.browserMatrix).toEqual(fullSelection.browserMatrix);
+      expect(selection.browserProjects).toEqual(fullSelection.browserProjects);
       expect(selection.seedDatabase).toBe(fullSelection.seedDatabase);
-      expect(selection.nativeWebgpu).toBe(fullSelection.nativeWebgpu);
       expect(selection.responsive).toBe(fullSelection.responsive);
       expect(selection.storybook).toBe(fullSelection.storybook);
       expect(process.stderr.toString()).toContain("affected mode requires both refs; selecting full inventory");
@@ -239,8 +215,7 @@ describe("affected verification selector", () => {
         () => writeFileSync(target, original),
       );
     };
-    const projects = (selection: { browserMatrix: { units: { projects: string[] }[] }[] }) =>
-      new Set(selection.browserMatrix.flatMap((row) => row.units.flatMap((unit) => unit.projects)));
+    const projects = (selection: { browserProjects: string[] }) => new Set(selection.browserProjects);
     const assertAffected = (selection: { mode: string; reason: string }) => expect(selection.mode, selection.reason).toBe("affected");
 
     beforeAll(() => {
@@ -303,8 +278,6 @@ describe("affected verification selector", () => {
         "apps/client/src/components/README.md",
         "apps/backend/src/routes/dev/index.ts",
         "packages/tooling/ci/e2e-project-inventory.ts",
-        "packages/tooling/ci/e2e-runner-plan.ts",
-        "packages/tooling/ci/e2e-spec-timings.json",
         "packages/race-strategy/test/e2e/race-strategist.spec.ts",
         "bun.lock",
         "packages/tooling/ci/affected-verification.ts",
@@ -312,7 +285,7 @@ describe("affected verification selector", () => {
         "packages/e2e-support/src/config/runtime.ts",
         "packages/tracks-catalogue/ui/track/TrackCard.tsx",
         "packages/tracks-catalogue/test/e2e/tracks.spec.ts",
-        "packages/lap-replay/test/e2e/compare/spectate-transition.spec.ts",
+        "packages/lap-replay/test/e2e/compare/spectate.spec.ts",
         "apps/e2e/tests/tunes/ac-evo.spec.ts",
         "apps/e2e/ui-screenshots/responsive.spec.ts",
         "packages/tooling/i18n/check-message-keys.ts",
@@ -375,8 +348,8 @@ describe("affected verification selector", () => {
     scenario("docs and policy notes run only the test check", () => {
       const docs = select("docs/adr/0016-task-level-affected-verification.md");
       assertAffected(docs);
-      expect(docs.browserMatrix).toHaveLength(0);
-      expect(docs.seedDatabase || docs.nativeWebgpu || docs.responsive || docs.storybook || docs.build || docs.desktop).toBe(false);
+      expect(docs.browserProjects).toHaveLength(0);
+      expect(docs.seedDatabase || docs.responsive || docs.storybook || docs.build || docs.desktop).toBe(false);
       expect(docs.expected.test).toBe(true);
       expect(docs.expected["seed-database"]).toBe(false);
       expect(docs.expected.smoke).toBe(false);
@@ -403,7 +376,7 @@ describe("affected verification selector", () => {
       const withLockfile = editLockfile(addCaptureFormatsZod);
       assertAffected(withLockfile);
       const manifestOnly = editLockfile((lock) => lock);
-      const selectedWork = ({ browserMatrix, responsive, storybook, build, desktop }: Record<string, unknown>) => ({ browserMatrix, responsive, storybook, build, desktop });
+      const selectedWork = ({ browserProjects, responsive, storybook, build, desktop }: Record<string, unknown>) => ({ browserProjects, responsive, storybook, build, desktop });
       expect(selectedWork(withLockfile)).toEqual(selectedWork(manifestOnly));
       expect(withLockfile.desktop).toBe(false);
     });
@@ -511,7 +484,7 @@ describe("affected verification selector", () => {
       for (const path of ["README.md", ".fallowrc.json", "docs/mockups/home-dashboard.html", ".agents/skills/update-release-notes/SKILL.md"]) {
         const selection = select(path);
         assertAffected(selection);
-        expect(selection.browserMatrix, path).toHaveLength(0);
+        expect(selection.browserProjects, path).toHaveLength(0);
         expect(selection.build, path).toBe(false);
       }
       expect(select("lefthook.yml").reason).toBe("no verification task covers changed input: lefthook.yml");
@@ -520,34 +493,30 @@ describe("affected verification selector", () => {
     scenario("a package markdown edit does not select browser or build work", () => {
       const markdown = select("apps/client/src/components/README.md");
       assertAffected(markdown);
-      expect(markdown.browserMatrix).toHaveLength(0);
+      expect(markdown.browserProjects).toHaveLength(0);
       expect(markdown.build).toBe(false);
     });
 
-    const units = (selection: { browserMatrix: { units: object[] }[] }) => selection.browserMatrix.flatMap((row) => row.units);
-
-    scenario("an area spec edit selects only that area on one runner", () => {
+    scenario("an area spec edit selects only that area", () => {
       const area = select("apps/e2e/tests/seeded/live/race-engineer-answers.spec.ts");
       assertAffected(area);
       expect([...projects(area)]).toEqual(["seeded-live"]);
-      expect(area.browserMatrix).toEqual([expect.objectContaining({ name: "runner-1", label: "seeded-live", seed: true })]);
-      expect(units(area)).toEqual([expect.objectContaining({ feature: "seeded-live", serverSet: "seeded", part: 1, parts: 1, files: [] })]);
+      expect(area.browser).toEqual({ projects: "--project=seeded-live", serverSet: "seeded", seedDatabase: true });
       expect(area.build).toBe(true);
       expect(area.expected.build).toBe(true);
       expect(area.expected.smoke).toBe(true);
     });
 
-    scenario("a small feature project selects one runner", () => {
+    scenario("a feature spec edit selects only its own project", () => {
       const cars = select("packages/cars-catalogue/test/e2e/cars.spec.ts");
       assertAffected(cars);
-      expect(cars.browserMatrix).toHaveLength(1);
       expect([...projects(cars)]).toEqual(["cars-catalogue"]);
     });
 
     scenario("a change to the app itself selects every browser project", () => {
       for (const path of ["apps/client/src/components/driver/DriverProfileView.tsx", "apps/backend/src/routes/dev/index.ts"]) {
         const found = projects(select(path));
-        for (const project of selectableProjects.filter((name) => name !== "lap-replay-webgpu")) expect(found.has(project), `${path}: ${project}`).toBe(true);
+        for (const project of selectableProjects) expect(found.has(project), `${path}: ${project}`).toBe(true);
       }
     });
 
@@ -609,16 +578,16 @@ describe("affected verification selector", () => {
     scenario("shared UI sources still select every UI project and the full fan-out", () => {
       const shared = select("packages/client-ui/src/table.tsx");
       assertAffected(shared);
-      for (const project of selectableProjects.filter((name) => name !== "lap-replay-webgpu")) {
+      for (const project of selectableProjects) {
         expect(projects(shared).has(project), project).toBe(true);
       }
-      expect(shared.nativeWebgpu).toBe(true);
     });
 
-    scenario("a feature that fits in one part keeps its plain name and runs the whole project", () => {
-      const planned = JSON.parse(command([process.execPath, resolve(fixture, "packages/tooling/ci/affected-verification.ts"), "--mode", "full"]));
-      expect(units(planned).filter((unit) => (unit as { feature: string }).feature === "race-strategy"))
-        .toEqual([expect.objectContaining({ part: 1, parts: 1, files: [] })]);
+    scenario("a journey that starts its own app needs no seeded database", () => {
+      const strategist = select("packages/race-strategy/test/e2e/race-strategist.spec.ts");
+      assertAffected(strategist);
+      expect(strategist.browser).toEqual({ projects: "--project=race-strategy", serverSet: "isolated", seedDatabase: false });
+      expect(strategist.expected["seed-database"]).toBe(false);
     });
 
     scenario("local mode selects dirty and untracked edits and hashes them", () => {
@@ -712,7 +681,7 @@ describe("visual preview publication", () => {
 });
 
 describe("required workflow conclusions", () => {
-  test("rejects failed, cancelled, and missing selected jobs or matrix rows", () => {
+  test("rejects failed, cancelled, and missing selected jobs", () => {
     const workflow = (file: string, job: string, step: string) => {
       const path = resolve(root, `.github/workflows/${file}.yml`);
       const { jobs } = Bun.YAML.parse(readFileSync(path, "utf8")) as {
@@ -723,25 +692,15 @@ describe("required workflow conclusions", () => {
       return new Function("process", "require", script) as (process: { env: Record<string, string> }, load: NodeJS.Require) => void;
     };
     const browser = workflow("playwright-e2e", "browser-results", "Verify selected browser jobs");
-    const receipts = mkdtempSync(resolve(tmpdir(), "raceiq-browser-receipts-"));
-    try {
-      const env = {
-        PLAN: JSON.stringify({ matrix: [{ name: "runner-1", seed: false, units: [{ feature: "tunes", part: 1 }] }], nativeWebgpu: false, seedDatabase: false }),
-        PREPARE: "skipped", STANDALONE: "false", SEED: "skipped", MATRIX: "success",
-        WEBGPU: "skipped", ENABLE_WEBGPU: "true", RECEIPTS: receipts,
-      };
-      expect(() => browser({ env }, require)).toThrow("tunes-1.json");
-      writeFileSync(resolve(receipts, "tunes-1.json"), JSON.stringify({ status: "timed-out" }));
-      expect(() => browser({ env }, require)).toThrow("Feature did not pass: tunes-1.json");
-      writeFileSync(resolve(receipts, "tunes-1.json"), JSON.stringify({ status: "passed" }));
-      expect(() => browser({ env }, require)).not.toThrow();
-      expect(() => browser({ env: { ...env, MATRIX: "skipped" } }, require)).toThrow("MATRIX: unexpected skipped");
-      const seeded = { ...env, PLAN: JSON.stringify({ matrix: [{ name: "runner-1", seed: true, units: [{ feature: "tunes", part: 1 }] }], nativeWebgpu: false, seedDatabase: true }) };
-      expect(() => browser({ env: { ...seeded, SEED: "success" } }, require)).not.toThrow();
-      expect(() => browser({ env: seeded }, require)).toThrow("SEED: unexpected skipped");
-    } finally {
-      rmSync(receipts, { recursive: true, force: true });
+    const env = { PLAN: JSON.stringify({ projects: "--project=race-strategy", seedDatabase: false }), PREPARE: "skipped", STANDALONE: "false", SEED: "skipped", JOURNEYS: "success" };
+    expect(() => browser({ env }, require)).not.toThrow();
+    for (const result of ["failure", "cancelled", "skipped", ""]) {
+      expect(() => browser({ env: { ...env, JOURNEYS: result } }, require)).toThrow(`JOURNEYS: unexpected ${result}`);
     }
+    const seeded = { ...env, PLAN: JSON.stringify({ projects: "--project=tunes", seedDatabase: true }) };
+    expect(() => browser({ env: { ...seeded, SEED: "success" } }, require)).not.toThrow();
+    expect(() => browser({ env: seeded }, require)).toThrow("SEED: unexpected skipped");
+    expect(() => browser({ env: { ...env, PLAN: "{}" } }, require)).toThrow("Invalid browser plan");
   });
 });
 

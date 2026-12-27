@@ -6,7 +6,7 @@ Status: approved, in progress. Every browser test has a line in the [checklists]
 
 RaceIQ has 461 browser tests that take about 68 minutes of runner time. Most of them check one detail: a calculation, an error message, a saved setting or a combination of options. They are slow to run, slow to write and fail for reasons that have nothing to do with the detail they check.
 
-The [test tier guide](../contributing/testing.md#browser-tests-are-smoke-tests) now says that a browser test covers only the happy path of one main user journey. This plan brings the existing tests in line with it.
+The [test tier guide](../contributing/tests.md#browser-tests-are-smoke-tests) now says that a browser test covers only the happy path of one main user journey. This plan brings the existing tests in line with it.
 
 ## Outcome
 
@@ -112,7 +112,7 @@ Step 0 comes first: the DOM package, the list of journeys and its check. The tes
 |2|[Spectate scene](browser-smoke-only/SpectateScene.md)|3D scene, cars, cameras, field, analytics|
 |2|[Analyse pages](browser-smoke-only/AnalysePages.md)|Analyse and Compare pages in the app|
 
-Sessions ran with wave 1, because #593 does not change its specs. Replay and Compare start when #593 is merged. The last step removes unused helpers and browser projects, regroups the CI browser jobs and measures AC5.
+All groups are done. The last step removed unused helpers and browser projects and put the journeys in one CI job. AC5 is measured in the first CI run of that job.
 
 Within a step, work spec by spec:
 

@@ -5,78 +5,78 @@ One line per browser test. Tick a line only when the old test is gone or kept, a
 
 ## `apps/e2e/tests/seeded/analyse/core-flow.spec.ts`
 
-- [ ] 9: Analyse supports selection, playback, and notes →
+- [x] 9: Analyse supports selection, playback, and notes → unit `apps/client/test/unit/analyse-page.test.tsx` "a lap opened from its session offers only that session's laps, and choosing one opens it at its start" (breaks: requested lap not kept for the address; track and car selectors always shown), "a tune chosen for the lap and its notes are saved on that lap" (breaks: `tuneId: null`; `notes: null`), "the guide explains the data panel and closes again" (breaks: guide `onClose` does nothing; no insight group heading), "the balance row explains the decision it shows" (break: one decimal in the tooltip), "without an AI provider the AI panel leads to the AI settings" (break: `configureAi` does nothing), "%s: the car panel shows the temperature of each tire and has no 3D tab" for all five games (breaks: every wheel reads the front-left tire; a 3D tab is added); covered `packages/lap-replay/test/unit/workspace-replay.test.tsx` "the clock plays, pauses and changes speed, and a second lap starts from zero" and "arrow keys step one recorded frame and stop at both ends of the lap", `packages/lap-replay/test/unit/preferences-scene.test.tsx` "scene choices made in Replay return after a reload and carry over to Spectate and back"; drawn telemetry canvas dropped (D2)
 
 ## `apps/e2e/tests/seeded/analyse/cross-game.spec.ts`
 
-- [ ] 7: Session MoTeC import locks current game selection →
-- [ ] 30: F1 MoTeC import searches team cars and tracks without a setup picker →
-- [ ] 58: Replay hides line similarity without a track racing line →
-- [ ] 76: Replay cycles tire trail modes and remembers full-lap trails →
-- [ ] 119: Replay model modes preserve wheels and racing-line overlays follow seeded availability for ${gameId} →
-- [ ] 200: Replay remembers the scenery switch and keeps the recorded replay without ${gameId} installed →
+- [x] 7: Session MoTeC import locks current game selection → unit `packages/sessions-page/test/unit/motec-import.test.tsx` "a MoTeC log dropped on ACC sessions stays an ACC import, and picking a car opens its setups" (breaks: Game choice always shown; Import enabled without its marker file)
+- [x] 30: F1 MoTeC import searches team cars and tracks without a setup picker → unit `packages/sessions-page/test/unit/motec-import.test.tsx` "a MoTeC log on F1 sessions searches cars and tracks without setups, and cannot be imported" (breaks: setup field always shown; Import enabled without a target); covered `packages/game-f1-2025/test/unit/f1-season-catalog.test.ts` "2026 cars resolve wide team IDs without replacing existing 2025 identities" (F1 World is in the catalog)
+- [x] 58: Replay hides line similarity without a track racing line → unit `packages/lap-replay/test/unit/scene-toolbar.test.tsx` "line similarity shows only on a track with a racing line" (break: score never shown); racing line dots in the picture dropped (D2)
+- [x] 76: Replay cycles tire trail modes and remembers full-lap trails → unit `packages/lap-replay/test/unit/scene-toolbar.test.tsx` "a trail choice saved by an older version under %s still counts" (break: old key not read), "a battery focus saved for another game falls back to Inputs in Forza" (break: ERS always available), "the car model, tire info, trail and line buttons change the 3D scene"; covered `packages/lap-replay/test/unit/preferences-scene.test.tsx` "tire trails go from off to short to the whole lap and back" and "scene choices made in Replay return after a reload and carry over to Spectate and back"; `packages/lap-replay/test/unit/spectate-trails.test.ts` "full-lap tire trails retain distant wheel contacts without joining recorded gaps"; trail counts in the picture and screenshots dropped (D2)
+- [x] 119: Replay model modes preserve wheels and racing-line overlays follow seeded availability for ${gameId} → unit `packages/lap-replay/test/unit/scene-toolbar.test.tsx` "the car model, tire info, trail and line buttons change the 3D scene" (breaks: model always solid; racing line always off) and "line similarity shows only on a track with a racing line"; covered `packages/lap-replay/test/unit/preferences-scene.test.tsx` "scene choices made in Replay return after a reload and carry over to Spectate and back"; visible wheels, chassis and tire labels in the picture, wheel zoom and screenshots dropped (D2)
+- [x] 200: Replay remembers the scenery switch and keeps the recorded replay without ${gameId} installed → unit `packages/lap-replay/test/unit/scene-toolbar.test.tsx` "%s keeps its track scene off until chosen, and remembers the choice" (breaks: on by default; choice not stored; no message when the scene is not found); covered `packages/lap-replay/test/unit/spectate-scene-view.test.tsx` "… falls back when it cannot be read"
 
 ## `apps/e2e/tests/seeded/analyse/outdated-report.spec.ts`
 
-- [ ] 145: outdated report shows a notice and Regenerate replaces it with a current report →
-- [ ] 177: re-detected lap keeps its report and shows the reason-specific notice →
-- [ ] 193: failed regeneration keeps the outdated report and notice →
+- [x] 145: outdated report shows a notice and Regenerate replaces it with a current report → unit `packages/assistant-ui/test/unit/lap-report.test.tsx` "an outdated report says so in the panel and in the report, and regenerating replaces it" (breaks: no notice in the report; notice stays after a new report); covered `apps/backend/test/integration/routes/lap-analysis-route.test.ts` "serves an outdated saved report to cache-only reads until a successful regeneration replaces it"
+- [x] 177: re-detected lap keeps its report and shows the reason-specific notice → unit `packages/assistant-ui/test/unit/lap-report.test.tsx` "a report of a lap that was detected again is kept and gives that reason" (break: reason not kept); integration `apps/backend/test/integration/routes/lap-analysis-route.test.ts` "serves an outdated saved report to cache-only reads until a successful regeneration replaces it" (break: `staleReason` left out of the answer)
+- [x] 193: failed regeneration keeps the outdated report and notice → unit `packages/assistant-ui/test/unit/lap-report.test.tsx` "a failed regeneration keeps the outdated report and its notice, and offers to retry" (breaks: no notice in the panel; a failure clears the report); covered `apps/backend/test/integration/routes/lap-analysis-route.test.ts` "serves an outdated saved report to cache-only reads until a successful regeneration replaces it" (the server keeps the saved report after a failed run)
 
 ## `apps/e2e/tests/seeded/analyse/qwen-ai.spec.ts`
 
-- [ ] 35: Analyse calls Qwen through frontend and returns structured output →
-- [ ] 58: Analyse lap chat calls Qwen through frontend →
-- [ ] 91: Compare chat calls Qwen through frontend →
-- [ ] 118: Experiment setup chat calls Qwen through frontend →
+- [x] 35: Analyse calls Qwen through frontend and returns structured output → covered `apps/backend/test/integration/routes/lap-analysis-route.test.ts` "sends evidence without source rows and reuses the generated %s report" (model answer parsed as a structured report with a fixture model); the real local model stays an opt-in check in `packages/assistant/test/integration/ai/providers/lm-studio-e2e.test.ts` "LM Studio loads a Qwen model and completes an OpenAI-compatible request" and `apps/backend/test/ai/evals/analyse-chat-tools.ai-eval.ts` "fetches and quotes cached lap verdict with internal lap id" (`LM_STUDIO_E2E=1`)
+- [x] 58: Analyse lap chat calls Qwen through frontend → unit `packages/assistant-ui/test/unit/lap-report.test.tsx` "the lap chat works without a report, and a failed analysis leaves the chat as it was" (break: a failure starts the chat over); covered `apps/backend/test/integration/ai/chat/chat-route-context.test.ts` "streams OpenAI-compatible chat with reasoning off and a bounded output budget" (lap chat route)
+- [x] 91: Compare chat calls Qwen through frontend → unit `apps/client/test/unit/compare-page.test.tsx` "the comparison chat answers without offering or starting a report of one lap" (breaks: an "Analyse Lap" button in the panel; the panel asks for a lap report) and "the AI panel keeps its controls in the header, stays open across the views, and closes from its button"; integration `apps/backend/test/integration/ai/chat/chat-route-context.test.ts` "a message to the comparison chat gets the model's reply, both are kept, and no report of one lap is made" (breaks: message not passed to the agent; route saves a lap report)
+- [x] 118: Experiment setup chat calls Qwen through frontend → integration `apps/backend/test/integration/experiments/chat-branch-context.test.ts` "a message to an experiment gets the engineer's reply, and both are kept in its chat" (break: chat memory not passed to the agent); covered `packages/assistant-ui/test/unit/chat-panel.test.tsx` "a sent prompt gets its streamed reply with thinking time, tokens and cost, and compacting starts a fresh chat"
 
 ## `apps/e2e/tests/seeded/analyse/racing-line.spec.ts`
 
-- [ ] 49: AC Evo lap: overlay toggles personal line, brake markers and target speed series →
-- [ ] 90: AC Evo lap: computing state precedes ready corner targets and grip envelope →
-- [ ] 117: AC Evo lap: corner target row seeks replay to that corner →
-- [ ] 149: AC Evo track-limits lap shows excursion segments with overlay on →
-- [ ] 164: ACC demo laps build a personal line with corner targets →
-- [ ] 176: AC Evo lap: generated racing line toggle appears for game lines and persists across reload →
-- [ ] 198: F1 lap exposes the racing line panel and button, and skips the generated line mode without a game racing line →
+- [x] 49: AC Evo lap: overlay toggles personal line, brake markers and target speed series → unit `packages/lap-replay/test/unit/scene-toolbar.test.tsx` "a personal line reaches the scene with its brake and throttle marks only while it is chosen" (breaks: line sent while off; brake mark at the apex); `packages/lap-replay/test/unit/replay-panels.test.tsx` "the speed chart adds the target speed only when the personal line is known" (break: label always shown); the banner drawn in the picture dropped (D2)
+- [x] 90: AC Evo lap: computing state precedes ready corner targets and grip envelope → unit `packages/lap-replay/test/unit/replay-panels.test.tsx` "the Racing line page switches to the personal line and shows progress until the targets are ready" (breaks: page does not switch the line; no progress state); covered `apps/backend/test/integration/racing-line/racing-line-routes.test.ts` "first request for an uncached key is computing, then serves the ready line"
+- [x] 117: AC Evo lap: corner target row seeks replay to that corner → unit `packages/lap-replay/test/unit/replay-panels.test.tsx` "a corner target jumps to that corner and says how much time and how much trust it carries" (breaks: seeks to the brake point; potential not summed); covered `apps/backend/test/integration/racing-line/racing-line-routes.test.ts` "every corner target on the wire carries high or low confidence"
+- [x] 149: AC Evo track-limits lap shows excursion segments with overlay on → unit `packages/lap-replay/test/unit/scene-toolbar.test.tsx` "a lap that left the track sends those stretches with the personal line, without one-wheel slips" (break: one wheel counts too)
+- [x] 164: ACC demo laps build a personal line with corner targets → integration `apps/backend/test/integration/racing-line/racing-line-acc.test.ts` "recorded ACC laps build a personal line whose corner targets pair with the driven lap" (break: ACC removed from `RACING_LINE_GAMES`)
+- [x] 176: AC Evo lap: generated racing line toggle appears for game lines and persists across reload → unit `packages/lap-replay/test/unit/scene-toolbar.test.tsx` "the generated line is offered beside the game's own line and is still chosen on the next visit" (break: scene keeps the game line)
+- [x] 198: F1 lap exposes the racing line panel and button, and skips the generated line mode without a game racing line → unit `packages/lap-replay/test/unit/scene-toolbar.test.tsx` "F1 starts without a line and skips the generated choice when the game brings no line of its own" (break: generated line offered on every track)
 
 ## `apps/e2e/tests/seeded/analyse/states.spec.ts`
 
-- [ ] 6: Analyse exposes loading and parse-error states →
+- [x] 6: Analyse exposes loading and parse-error states → unit `apps/client/test/unit/analyse-page.test.tsx` "the page says it is loading until the lap arrives" (break: loading state never shown) and "a recording that cannot be read shows the reason instead of a replay" (break: reason not shown)
 
 ## `apps/e2e/tests/seeded/analyse/telemetry.spec.ts`
 
-- [ ] 70: ${game.name} Analyse renders changing values over one seeded lap →
+- [x] 70: ${game.name} Analyse renders changing values over one seeded lap → unit `apps/client/test/unit/analyse-page.test.tsx` "%s: the data panel follows the cursor through the lap" for all five games (break: RPM fixed), "ACC shows the brake bias, F1 its energy, mode and fuel at the cursor" (break: wrong battery size), "an F1 lap opens the car setup it was driven with" (break: saved setup not used), "%s: the car panel shows the temperature of each tire and has no 3D tab" for all five games (breaks: every wheel reads the front-left tire; a 3D tab is added); covered `packages/lap-replay/test/unit/spectate-scene-view.test.tsx` "iRacing says its track comes from measured GPS and numbers the corners of the map"
 
 ## `apps/e2e/tests/seeded/analyse/wheels-off-track.spec.ts`
 
-- [ ] 6: Analyse names the corner where a track-limits lap left the track →
+- [x] 6: Analyse names the corner where a track-limits lap left the track → unit `packages/analysis-core/test/unit/lap-analysis/track-limits.test.ts` "a lap that leaves the track names the corner, or how far into the lap it was" (break: section never named) and "two wheels over the edge are told apart from leaving the track, and a clean lap has no finding" (break: two wheels count as off track); recording `packages/game-ac-evo/test/recording/ac-evo-recording.test.ts` "the insights of a track-limits lap name the corners where the car left the track" (recorded AC Evo lap, "Paddock Hill Bend"; break: section never named); covered `packages/lap-replay/test/unit/workspace-replay.test.tsx` "an insight moves the replay to its frame, and the next event moves it on"
 
 ## `apps/e2e/tests/seeded/compare/ai-panel-design.spec.ts`
 
-- [ ] 7: Focus View AI panel shares Spectate header controls and panel styling →
+- [x] 7: Focus View AI panel shares Spectate header controls and panel styling → unit `apps/client/test/unit/compare-page.test.tsx` "the AI panel keeps its controls in the header, stays open across the views, and closes from its button" (break: collapse button never offered); panel colors and borders dropped (D2)
 
 ## `apps/e2e/tests/seeded/compare/base-flow.spec.ts`
 
-- [ ] 9: Compare restores bookmarked cursor on cached SPA navigation and resets it on lap selection →
+- [x] 9: Compare restores bookmarked cursor on cached SPA navigation and resets it on lap selection → unit `apps/client/test/unit/compare-page.test.tsx` "a linked cursor is back on the map after a return with cached data, and another lap clears it" (breaks: first cursor not applied; cursor kept for another lap), "the map width set with the keyboard and an open AI panel are still there on the next visit" (break: width not changed) and "a failed comparison shows the error without charts, and the next visit loads it" (break: error hidden)
 
 ## `apps/e2e/tests/seeded/compare/channels.spec.ts`
 
-- [ ] 7: compare exposes recorded telemetry categories with per-wheel A/B charts →
-- [ ] 45: Spectate, Focus View and Time loss keep their order and Home/End follow visual order →
+- [x] 7: compare exposes recorded telemetry categories with per-wheel A/B charts → unit `apps/client/test/unit/compare-page.test.tsx` "channels come in categories, one chart per wheel with both laps, and the keyboard moves between categories" (break: Home key does nothing); sticky and scrolled positions dropped (D2)
+- [x] 45: Spectate, Focus View and Time loss keep their order and Home/End follow visual order → unit `apps/client/test/unit/compare-page.test.tsx` "the views are Spectate, Focus View and Time loss, and the keyboard opens and focuses them" (break: focus stays on the old tab)
 
 ## `apps/e2e/tests/seeded/compare/chart-zoom.spec.ts`
 
-- [ ] 123: Compare chart zoom: consecutive zooms, double-click steps back, click keeps range, hover markers stay aligned →
+- [x] 123: Compare chart zoom: consecutive zooms, double-click steps back, click keeps range, hover markers stay aligned → unit `apps/client/test/unit/compare-page.test.tsx` "each zoom narrows every chart, a double-click goes back one step, and a click changes nothing" (break: double-click clears every zoom); covered `apps/client/test/unit/telemetry-chart-cursor.test.ts` "centers 6 px marker on rounded coordinates (%p, %p)" (marker geometry); drawn markers under a real pointer dropped (D2)
 
 ## `apps/e2e/tests/seeded/compare/game-cases.spec.ts`
 
-- [ ] 8: ${game.name} compare supports seeded pair when available →
-- [ ] 24: Compare ignores a stale URL lap, shows the incomplete selection state, then compares after picking another F1 lap →
+- [x] 8: ${game.name} compare supports seeded pair when available → unit `apps/client/test/unit/compare-page.test.tsx` "%s opens a pair of laps in every view" for all five games (breaks: chosen lap ignored; Time loss left empty for iRacing)
+- [x] 24: Compare ignores a stale URL lap, shows the incomplete selection state, then compares after picking another F1 lap → unit `apps/client/test/unit/compare-page.test.tsx` "a linked lap the game does not have leaves Lap A empty, and choosing one compares" (break: missing lap kept as Lap A)
 
 ## `apps/e2e/tests/seeded/compare/interactions.spec.ts`
 
-- [ ] 23: ${game.name} Compare renders distinct seeded traces, swaps laps in order, and keeps synchronized controls →
+- [x] 23: ${game.name} Compare renders distinct seeded traces, swaps laps in order, and keeps synchronized controls → unit `apps/client/test/unit/compare-page.test.tsx` "a comparison says it is loading, then shows the time delta, both maps and the channels of both laps" (break: no loading state), "the same lap twice asks for another one, and swapped laps are compared in the new order" (break: lap IDs sorted), "the zoomed map turns with the car only while its switch is on" (breaks: drawn map never turns; always turns), "pointing at one chart moves the cars on the map to that place, and every chart shares the pointer" (break: chart does not report its place), "a failed comparison shows the error without charts, and the next visit loads it", "the lap list tells laps with the same number and time apart" (break: no lap ID in the label)
 
 ## `apps/e2e/tests/seeded/compare/stale-report.spec.ts`
 
-- [ ] 11: re-detected lap keeps its compare report and shows the reason-specific notice →
+- [x] 11: re-detected lap keeps its compare report and shows the reason-specific notice → unit `apps/client/test/unit/compare-page.test.tsx` "an outdated comparison report says the lap was detected again, and regenerating replaces it" (breaks: notice stays; reason dropped); covered `apps/backend/test/integration/routes/e2e-migrated-compare-api.test.ts` "serves a re-detected comparison report as outdated with its reason" (the compare answer carries the reason)

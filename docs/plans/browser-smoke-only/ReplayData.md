@@ -5,44 +5,44 @@ One line per browser test. Tick a line only when the old test is gone or kept, a
 
 ## `packages/lap-replay/test/e2e/analyse/time-loss.spec.ts`
 
-- [ ] 54: Time loss agrees between session analysis, replay and Compare →
-- [ ] 82: Time loss fits the page and shows every lap's line through a selected corner →
-- [ ] 106: Experiments review shows the time loss of its laps →
-- [ ] 134: Time loss marker follows playback and corners move the replay →
-- [ ] 155: Time loss explains a session without a second valid lap →
-- [ ] 164: Time loss keeps its lap list when a lap has no other lap on its route →
-- [ ] 177: Time loss shows the whole lap when a track has no corner data →
-- [ ] 189: Time loss recovers from a telemetry failure →
-- [ ] 205: Laps from different tracks never open a Time loss comparison →
-- [ ] 219: Time loss is translated and fits a phone →
+- [x] 54: Time loss agrees between session analysis, replay and Compare → unit `packages/session-analyse/test/unit/time-loss-view.test.tsx` "the session view opens on the lap behind the best one, and Compare shows the same loss or its opposite" (break: `PairTimeLoss` read the reference lap); replay: `packages/session-analyse/test/unit/time-loss-panel.test.tsx` "the replayed lap loses time to the fastest other lap of its session, or to the lap it is compared with" (break: ignored the compared lap); laps handed to the panel: unit `packages/lap-replay/test/unit/time-loss-laps.test.tsx` "the comparison shows the time loss of lap A against lap B", "a single replay shows the time loss of its own lap and names no lap to compare with" (break: laps swapped in `SpectateView.tsx`; reference missing; reference given in a single replay); corner sums covered by `packages/analysis-core/test/unit/lap-analysis/corner-loss.test.ts` "corner losses add up to the lap gap and land on the slow corner"
+- [x] 82: Time loss fits the page and shows every lap's line through a selected corner → unit `packages/session-analyse/test/unit/time-loss-view.test.tsx` "a selected corner shows the line of every other lap, and selecting it again hides them" (break: a second click kept the corner); page fit: dropped (D2)
+- [x] 106: Experiments review shows the time loss of its laps → unit `packages/session-analyse/test/unit/time-loss-view.test.tsx` "an experiment review opens the time loss of its laps and keeps it in the address" (break: the view stayed on the overview); map height and viewport: dropped (D2)
+- [x] 134: Time loss marker follows playback and corners move the replay → unit `packages/session-analyse/test/unit/time-loss-panel.test.tsx` "the map marker and current corner follow playback, and a corner moves the replay to its start" (break: no playback subscription; wrong seek target)
+- [x] 155: Time loss explains a session without a second valid lap → unit `packages/session-analyse/test/unit/time-loss-view.test.tsx` and `packages/session-analyse/test/unit/time-loss-panel.test.tsx` "a session with one valid lap says that time loss needs a second" (break: invalid laps counted)
+- [x] 164: Time loss keeps its lap list when a lap has no other lap on its route → unit `packages/session-analyse/test/unit/time-loss-view.test.tsx` "a lap without another lap on its route keeps the lap list" (break: routes not compared)
+- [x] 177: Time loss shows the whole lap when a track has no corner data → unit `packages/session-analyse/test/unit/time-loss-view.test.tsx` "a track without corner data shows the loss of the whole lap" and `packages/session-analyse/test/unit/time-loss-panel.test.tsx` "a track without corner data shows the map and the loss of the whole lap" (break: note condition removed)
+- [x] 189: Time loss recovers from a telemetry failure → unit `packages/session-analyse/test/unit/time-loss-view.test.tsx` and `packages/session-analyse/test/unit/time-loss-panel.test.tsx` "a telemetry failure offers Retry, which shows the loss" (break: Retry did nothing)
+- [x] 205: Laps from different tracks never open a Time loss comparison → unit `apps/client/test/unit/time-loss-tracks.test.tsx` "laps of different tracks are never compared, so there is no time loss between them" (break: track check removed in `LapComparison.tsx`)
+- [x] 219: Time loss is translated and fits a phone → unit `packages/session-analyse/test/unit/time-loss-view.test.tsx` "in German the view has no English words left" and `packages/session-analyse/test/unit/time-loss-panel.test.tsx` "in German the panel has no English words left" (break: "Slowest" hard coded); phone width: dropped (D2)
 
 ## `packages/lap-replay/test/e2e/analyse/progressive-replay.spec.ts`
 
-- [ ] 103: S1: is usable with only the part under the cursor →
-- [ ] 119: S2: waits at the edge of what is loaded and goes on by itself →
-- [ ] 151: S3: loads the last position of several fast jumps first →
-- [ ] 171: S4: a part that fails leaves the rest usable and loads again on Retry →
-- [ ] 187: S5: recovers at the same position when the recording changes while it loads →
-- [ ] 200: S6 and S7: a lap without slices loads whole and shows what the loaded parts showed →
-- [ ] 213: S8: a lap deleted while it loads shows that it was not found →
+- [x] 103: S1: is usable with only the part under the cursor → unit `packages/lap-replay/test/unit/replay-parts-page.test.tsx` "the lap plays with only its first part; what needs the whole lap waits for the others" (break: segments shown at once); load order covered by `packages/client-platform/test/unit/replay-parts.test.ts` "loads from the cursor to the end, then backwards, then the findings"
+- [x] 119: S2: waits at the edge of what is loaded and goes on by itself → covered `packages/lap-replay/test/unit/replay-parts-lap.test.ts` "waits and goes on without a jump when the next part arrives", "stays paused when the user paused while it waited"
+- [x] 151: S3: loads the last position of several fast jumps first → covered `packages/client-platform/test/unit/replay-parts.test.ts` "a jump asks for the new position first and drops what is no longer next"
+- [x] 171: S4: a part that fails leaves the rest usable and loads again on Retry → unit `packages/lap-replay/test/unit/replay-parts-page.test.tsx` "a part that does not load names its stretch, and Retry loads it" (break: Retry did nothing); rest of the lap covered by `packages/client-platform/test/unit/replay-parts.test.ts` "a part that keeps failing leaves the others and loads again on request"
+- [x] 187: S5: recovers at the same position when the recording changes while it loads → unit `packages/lap-replay/test/unit/replay-parts-page.test.tsx` "a changed recording is read again without losing the position" (break: cursor dropped); requests covered by `packages/client-platform/test/unit/replay-parts.test.ts` "after a change of the recording, the old parts stay until the part under the moved cursor arrives"
+- [x] 200: S6 and S7: a lap without slices loads whole and shows what the loaded parts showed → covered `packages/lap-replay/test/unit/replay-parts-lap.test.ts` "equals the whole recording once every part has arrived, in any order"; server: `apps/backend/test/recording/session-capture/replay-parts.test.ts` "parts joined together equal the whole lap", "E1 a lap without an index comes as one part, and a new index changes the revision"
+- [x] 213: S8: a lap deleted while it loads shows that it was not found → unit `packages/lap-replay/test/unit/replay-parts-page.test.tsx` "a lap deleted while it loads says so and stops the replay" (break: `isMissingLap` ignored); page: unit `apps/client/test/unit/replay-deleted-lap.test.tsx` "a lap deleted before its replay loads says that it was not found" (break: error dropped in `useAnalyseSelections.ts`; not passed on in `LapAnalyse.tsx`); server answer covered by `packages/lap-replay/test/integration/replay-api-errors.test.ts`
 
 ## `packages/lap-replay/test/e2e/analyse/corner-actions.spec.ts`
 
-- [ ] 155: solo analysis and chat actions highlight the focused segment and play entry to exit →
-- [ ] 260: Space on the focused chat reference moves the playhead to the corner entry instead of toggling playback →
-- [ ] 312: stale analysis from another lap exposes no action and cannot seek →
+- [x] 155: solo analysis and chat actions highlight the focused segment and play entry to exit → unit `packages/lap-replay/test/unit/corner-replay.test.tsx` "a corner link marks the corner on map and charts and plays it once, from entry to exit", "Shift repeats the corner until Escape ends it and removes the marks" (break: marks not cleared; `loop: false`), "Escape inside a dialog belongs to the dialog" (break: dialog check removed); links: `packages/assistant-ui/test/unit/corner-action-links.test.tsx` "a corner named in an analysis is a link, a corner it does not name is not: a click plays it once, Shift repeats it", "the keyboard opens an analysis link: Enter once, Shift+Space repeating", "the card of a problem corner plays that corner", "a corner named in a chat answer is a link with the same keys" (break: `loop: false`; card did not focus)
+- [x] 260: Space on the focused chat reference moves the playhead to the corner entry instead of toggling playback → unit `packages/lap-replay/test/unit/corner-replay.test.tsx` "the keyboard opens a corner link without starting or stopping the replay" (break: `INTERACTIVE_SPACE_TARGETS` check removed), "Space on an empty surface plays and pauses" (break: never paused)
+- [x] 312: stale analysis from another lap exposes no action and cannot seek → unit `packages/assistant-ui/test/unit/corner-action-links.test.tsx` "the analysis of another lap has no links and no playable cards" (break: `staleAnalysis` always false)
 
 ## `packages/lap-replay/test/e2e/analyse/corner-actions-compare.spec.ts`
 
-- [ ] 103: compare linked A/B focus highlights both bounds and targets each lap →
+- [x] 103: compare linked A/B focus highlights both bounds and targets each lap → unit `packages/lap-replay/test/unit/corner-replay.test.tsx` "in a comparison a corner link marks lap A, lap B, or both at their own times" (break: lap B used the ranges of lap A); links of the report: unit `apps/client/test/unit/corner-comparison-report.test.tsx` "each link of a comparison report plays its corner on lap A, lap B, or both" (break: verdict, segment and coaching links not matched; turn numbers and card not matched to both laps), "a report about another pair of laps has no links" (break: `stale` always false; text of a stale report still linked); exits per lap covered by `packages/lap-replay/test/integration/corner-focus-session.test.ts`
 
 ## `packages/lap-replay/test/e2e/analyse/spectate-cold-frame.spec.ts`
 
-- [ ] 19: recording frame request waits for initialization and renders requested frame →
-- [ ] 56: recording frame request rejects when scene unmounts before initialization →
+- [x] 19: recording frame request waits for initialization and renders requested frame → unit `packages/lap-replay/test/unit/replay-parts-recording.test.tsx` "the recorder waits until the scene has drawn the frame it asked for" (break: `requestFrame` did not wait); queue before start covered by `packages/lap-replay/test/unit/spectate-runtime.test.ts` "frame requests queue before initialization and settle only after matching rendered time"; real drawn pixels: dropped (D2)
+- [x] 56: recording frame request rejects when scene unmounts before initialization → unit `packages/lap-replay/test/unit/replay-parts-recording.test.tsx` "a frame still waiting when the replay closes fails, and the page takes no more recorder calls" (break: page hook not removed; other error)
 
 ## `packages/lap-replay/test/e2e/compare/spectate-focus.spec.ts`
 
-- [ ] 18: ${gameId} focus colors both surfaces without changing replay →
-- [ ] 217: f1-2025 Fuel tab shows stable ERS mode bands →
-- [ ] 262: AC EVO Replay and Spectate use KERS charge from the native capture, including zero →
+- [x] 18: ${gameId} focus colors both surfaces without changing replay → unit `packages/lap-replay/test/unit/focus-replay.test.tsx` "a focus mode colors both laps on the map and in the 3D scene and leaves the clock alone" (break: mode not sent to the scene), "a game without ERS offers no ERS mode, and a focus button names itself in a tooltip" (break: ERS always offered; `title` added), "Enter on a segment of the map moves the replay to its start" (break: Enter ignored); zoom: covered `packages/lap-replay/test/unit/scene-camera.test.ts` "zooming moves smoothly between cars and badges and never shows both"; car models and tire info: covered `packages/lap-replay/test/unit/scene-toolbar.test.tsx` "the car model, tire info, trail and line buttons change the 3D scene"; lane rules: covered `packages/lap-replay/test/unit/spectate-focus-lanes.test.ts`; toolbar layout, phone size and drawn pixels: dropped (D2)
+- [x] 217: f1-2025 Fuel tab shows stable ERS mode bands → unit `packages/lap-replay/test/unit/focus-replay.test.tsx` "the fuel charts show the ERS mode of both laps as unbroken bands while the replay plays" (break: equal modes not merged), "a single replay shows one ERS lap" (break: lap B label always shown)
+- [x] 262: AC EVO Replay and Spectate use KERS charge from the native capture, including zero → integration `packages/lap-replay/test/integration/focus-kers-charge.test.ts` "the KERS charge in Evo packets reaches the battery focus, an empty battery included" (break: channel not requested; zero counted as missing), "Evo packets without a KERS charge give no battery focus" (break: battery always offered); page: unit `packages/lap-replay/test/unit/focus-replay.test.tsx` "a saved battery focus waits for a lap that recorded the charge" (break: fallback overwrote the saved mode); native bytes covered by `packages/game-ac-evo/test/unit/ac-evo-parser-fallback.test.ts` "KERS flag %s and native charge %s yield %s"

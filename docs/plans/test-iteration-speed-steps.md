@@ -1242,7 +1242,7 @@ bun packages/tooling/ci/affected-verification.ts --mode full --scope non-pr
 
 |File|Change|
 |---|---|
-|`docs/contributing/testing.md` **(new)**|The tier table from the plan, with one good and one bad example per tier|
+|`docs/contributing/tests.md` **(new)**|The tier table from the plan, with one good and one bad example per tier|
 |`AGENTS.md`, section Testing; `docs/README.md`|Link to it|
 |`docs/plans/test-tier-ledger.csv` **(new)**|One row per test file|
 |`packages/tooling/test/tier-scan.ts` **(new)**|Suggests a tier from imports and API use, to fill the ledger|
@@ -1280,7 +1280,7 @@ bun packages/tooling/test/tier-scan.ts --write docs/plans/test-tier-ledger.csv
 - `3.1-a`: each tracked test file has exactly one ledger row.
 - `3.1-b`: no row has an empty `target_tier`, `target_owner` or `reason`.
 
-**Result.** The tier rules live in `docs/contributing/testing.md`, and the plan links to them. The ledger covers all 952 test files: 500 have target unit, 287 integration `core`, 39 `recording` and 126 `browser`. 29 files mix tiers and are marked `split`. No existing file moves to smoke as a whole. Lanes of replay files without a measured time stay provisional until step 3.3.
+**Result.** The tier rules live in `docs/contributing/tests.md`, and the plan links to them. The ledger covers all 952 test files: 500 have target unit, 287 integration `core`, 39 `recording` and 126 `browser`. 29 files mix tiers and are marked `split`. No existing file moves to smoke as a whole. Lanes of replay files without a measured time stay provisional until step 3.3.
 
 **Validation.** Compare the ledger with the file list from step 1.5.
 
@@ -1441,7 +1441,7 @@ bun packages/tooling/test/run-suite.ts integration --package <workspace>
 |`packages/tooling/test/unit-guard.ts` **(new)**|Bun preload that replaces the forbidden calls with an error|
 |`packages/tooling/test/run-suite.ts`, `runFiles`|Load the guard for unit runs, before the package's own preloads|
 |`packages/backend-core/runtime/test-preload.ts` and `test-data-dir.ts`|Keep skipping database setup when `RACEIQ_UNIT_TESTS` is `1`|
-|`docs/contributing/testing.md`|Explain the error and what to do|
+|`docs/contributing/tests.md`|Explain the error and what to do|
 
 **Forbidden in unit tests:** `Bun.serve`, `Bun.listen`, `Bun.connect`, `Bun.udpSocket`, `Bun.spawn`, `Bun.spawnSync`, `node:child_process`, `node:net` and `node:dgram` servers, `fetch` to a real address, opening SQLite or libSQL, and writing files.
 
@@ -2507,7 +2507,7 @@ bun run test:e2e --affected
 3. Unit files that check source text, wiring or default values.
 4. The rest, only while working on that area for another reason. Unit tests take 65 s in total, so deleting them saves almost nothing.
 
-**Files and symbols.** The test files, the ledger, both timing files, `docs/contributing/testing.md`.
+**Files and symbols.** The test files, the ledger, both timing files, `docs/contributing/tests.md`.
 
 **Tasks.** As in 7.1. In addition:
 
