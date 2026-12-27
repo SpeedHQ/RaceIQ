@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from "@
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import deMessages from "@raceiq/client-platform/test-support/messages/de" with { type: "json" };
 import { compareQuery } from "@raceiq/e2e-support/compare/interaction-helpers";
+import { resetPanelLayouts, seedDock } from "@raceiq/e2e-support/support/panel-layouts";
 import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
 
 interface Target { prefix: string; lap: LapMeta; best: LapMeta }
@@ -26,13 +27,12 @@ async function findTarget(request: APIRequestContext, games = SEEDED_GAME_CASES)
   throw new Error("Seed data needs a session with two valid laps and corner data");
 }
 
-async function openPanel(page: Page, url: string) {
-  await page.addInitScript(() => {
-    for (const mode of ["replay", "spectate"]) {
-      localStorage.setItem(`${mode}-time-loss-open`, "true");
-      for (const other of ["data", "insights", "segments", "racing-line"]) localStorage.setItem(`${mode}-${other}-open`, "false");
-    }
-  });
+const dockPanel = (request: APIRequestContext, mode: "replay" | "spectate") => seedDock(request, `${mode}-panel-width`, [`${mode}-time-loss-panel`]);
+
+test.afterEach(({ request }) => resetPanelLayouts(request));
+
+async function openPanel(page: Page, request: APIRequestContext, url: string) {
+  await dockPanel(request, "replay");
   await page.goto(url);
   await expect(panel(page)).toBeVisible({ timeout: 60_000 });
 }
@@ -63,14 +63,15 @@ test("Time loss agrees between session analysis, replay and Compare", async ({ p
   const missing = await unrecorded.count() ? Number((await unrecorded.innerText()).match(/\d+\.\d/)![0]) : 0;
   expect(Math.abs(target.lap.lapTime - target.best.lapTime - Number(session.gap) - missing)).toBeLessThan(0.55);
 
-  await openPanel(page, replayUrl(target));
+  await openPanel(page, request, replayUrl(target));
   expect(await readLoss(panel(page))).toEqual(session);
   await expect(page.getByTestId("time-loss-reference")).toContainText(`Lap ${target.best.lapNumber} `);
 
+  await dockPanel(request, "spectate");
   await page.goto(`/${target.prefix}/compare?${compareQuery({ lapA: target.lap, lapB: target.best } as Parameters<typeof compareQuery>[0])}&view=spectate`);
   expect(await readLoss(panel(page))).toEqual(session);
 
-  await page.getByRole("tab", { name: "Time loss", exact: true }).click();
+  await page.getByRole("tablist", { name: "Comparison views" }).getByRole("tab", { name: "Time loss", exact: true }).click();
   expect(await readLoss(page.getByRole("tabpanel", { name: "Time loss" }))).toEqual(session);
 
   await page.goto(`/${target.prefix}/compare?${compareQuery({ lapA: target.best, lapB: target.lap } as Parameters<typeof compareQuery>[0])}&view=spectate`);
@@ -131,7 +132,7 @@ test("Experiments review shows the time loss of its laps", async ({ page, reques
 });
 
 test("Time loss marker follows playback and corners move the replay", async ({ page, request }) => {
-  await openPanel(page, replayUrl(await findTarget(request)));
+  await openPanel(page, request, replayUrl(await findTarget(request)));
   const marker = page.getByTestId("map-playhead");
   const clock = page.locator("[data-spectate-playback]");
   await expect(marker).toHaveAttribute("cx", /\d/, { timeout: 60_000 });
@@ -154,7 +155,7 @@ test("Time loss marker follows playback and corners move the replay", async ({ p
 test("Time loss explains a session without a second valid lap", async ({ page, request }) => {
   const target = await findTarget(request);
   await keepOneValidLap(page, target.lap.id);
-  await openPanel(page, replayUrl(target));
+  await openPanel(page, request, replayUrl(target));
   await expect(panel(page)).toHaveText("Time loss needs a second valid lap in this session.", { timeout: 30_000 });
   await page.goto(sessionUrl(target));
   await expect(page.getByText("Time loss needs a second valid lap in this session.")).toBeVisible({ timeout: 30_000 });
@@ -179,7 +180,7 @@ test("Time loss shows the whole lap when a track has no corner data", async ({ p
   await page.goto(sessionUrl(target));
   await expect(sessionView(page).getByTestId("time-loss-no-corners")).toBeVisible({ timeout: 60_000 });
   await expect(sessionView(page).getByTestId("time-loss-gap")).toHaveText(/^\+\d/);
-  await openPanel(page, replayUrl(target));
+  await openPanel(page, request, replayUrl(target));
   await expect(panel(page).getByTestId("time-loss-no-corners")).toBeVisible({ timeout: 60_000 });
   await expect(panel(page).getByTestId("time-loss-map")).toBeVisible();
   await expect(rows(panel(page))).toHaveCount(0);
@@ -191,7 +192,7 @@ test("Time loss recovers from a telemetry failure", async ({ page, request }) =>
   await page.route("**/api/laps/aligned-telemetry**", (route) => failing ? route.fulfill({ status: 500, json: { error: "unavailable" } }) : route.continue());
   for (const [url, scope] of [[sessionUrl(target), sessionView(page)], [replayUrl(target), panel(page)]] as const) {
     failing = true;
-    if (url === replayUrl(target)) await openPanel(page, url);
+    if (url === replayUrl(target)) await openPanel(page, request, url);
     else await page.goto(url);
     const alert = scope.getByRole("alert");
     await expect(alert).toContainText("Could not load telemetry for these laps.", { timeout: 60_000 });
@@ -208,9 +209,10 @@ test("Laps from different tracks never open a Time loss comparison", async ({ pa
     const laps = await response.json() as LapMeta[];
     await route.fulfill({ response, json: laps.map((lap) => lap.id === target.best.id ? { ...lap, trackId: "another-track" } : lap) });
   });
+  await dockPanel(request, "spectate");
   await page.goto(`/${target.prefix}/compare?${compareQuery({ lapA: target.lap, lapB: target.best } as Parameters<typeof compareQuery>[0])}&view=spectate`);
   await expect(page.getByText("Select two laps above to compare", { exact: true })).toBeVisible({ timeout: 60_000 });
-  await expect(page.locator('[data-panel-toggle="spectate-time-loss-panel"]')).toHaveCount(0);
+  await expect(page.locator("#spectate-time-loss-panel")).toHaveCount(0);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
@@ -230,7 +232,7 @@ test("Time loss is translated and fits a phone", async ({ page, request }) => {
   await expect(sessionView(page)).not.toContainText(/\b(against|Corners|Slowest|Reference|Metres|invalid|best)\b/);
   expect(await fits()).toBe(true);
 
-  await openPanel(page, replayUrl(target));
+  await openPanel(page, request, replayUrl(target));
   await readLoss(panel(page));
   await expect(panel(page)).toContainText(deMessages.time_loss_against);
   await expect(panel(page)).not.toContainText(/\b(against|Corners|Slowest|Reference)\b/);

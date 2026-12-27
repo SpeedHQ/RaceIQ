@@ -18,3 +18,13 @@ export async function savedPanelLayout(request: APIRequestContext, key: string):
   const layouts = settings.panelLayouts;
   return layouts && typeof layouts === "object" && key in layouts ? Object.getOwnPropertyDescriptor(layouts, key)?.value : undefined;
 }
+
+export const KNOWN_PRESETS = ["classic", "basics", "current", "corners", "car", "braking", "traction", "hybrid", "racing-line"];
+
+/** Opens the workspace on one dock page that holds exactly these panels. */
+export async function seedDock(request: APIRequestContext, key: "replay-panel-width" | "spectate-panel-width", docked: readonly string[]) {
+  const response = await request.put(`/api/settings/panel-layouts/${key}`, {
+    data: { widths: {}, railWidth: null, docked, order: docked, knownPresets: KNOWN_PRESETS, pages: [], activePage: 0 },
+  });
+  expect(response.ok()).toBe(true);
+}

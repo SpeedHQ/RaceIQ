@@ -81,15 +81,15 @@ test.describe("Replay that loads in parts", () => {
     await server.databaseStatement("DELETE FROM lap_slice_indexes WHERE lap_id = ?", [lapId], true);
   }
 
-  async function openPanel(page: Page, id: string) {
-    const toggle = page.locator(`[data-panel-toggle="${id}"]`);
-    if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
-    return page.locator(`#${id}`);
+  async function dockedPanel(page: Page, id: string) {
+    const panel = page.locator(`#${id}`);
+    await expect(panel).toBeVisible();
+    return panel;
   }
 
   async function pageState(page: Page) {
-    const data = await openPanel(page, "replay-data-panel");
-    const segments = await openPanel(page, "replay-segments-panel");
+    const data = await dockedPanel(page, "replay-data-panel");
+    const segments = await dockedPanel(page, "replay-segments-panel");
     await slider(page).fill(String(LAP_SECONDS / 2));
     return {
       reading: await playback(page).evaluate((element) => ["data-time", "data-duration", "data-a-time", "data-a-distance"].map((name) => element.getAttribute(name))),
@@ -105,8 +105,8 @@ test.describe("Replay that loads in parts", () => {
     await open(page);
     await expect(playback(page)).toHaveAttribute("data-lap-complete", "false");
     await expect(playback(page)).toHaveAttribute("data-waiting", "false");
-    await expect((await openPanel(page, "replay-data-panel")).locator("[data-packet-number]")).toHaveAttribute("data-packet-number", /^[1-9]/);
-    await expect((await openPanel(page, "replay-segments-panel")).getByText("Available once the whole lap has loaded.", { exact: true })).toBeVisible();
+    await expect((await dockedPanel(page, "replay-data-panel")).locator("[data-packet-number]")).toHaveAttribute("data-packet-number", /^[1-9]/);
+    await expect((await dockedPanel(page, "replay-segments-panel")).getByText("Available once the whole lap has loaded.", { exact: true })).toBeVisible();
     await expect(page.locator('[data-spectate-scene][data-scene-ready="true"]')).toBeVisible({ timeout: 60_000 });
     await page.getByRole("button", { name: "Play replay", exact: true }).click();
     await expect.poll(() => time(page)).toBeGreaterThan(0.2);

@@ -93,7 +93,7 @@ Specs without a package are under `apps/e2e/tests/seeded`, except `tunes/`, whic
 
 ## Steps
 
-Step 0 comes first: the DOM package, the list of journeys and its check. The tests are then split into ten groups with one owner each. Groups in a wave run at the same time, and each wave is one pull request. Shared files (`packages/e2e-support`, `apps/e2e/config`, the CI plan and the browser timings) belong to the coordinator.
+Step 0 comes first: the DOM package, the list of journeys and its check. The tests are then split into twelve groups with one owner each. Groups in a wave run at the same time, and each wave is one pull request. Shared files (`packages/e2e-support`, `apps/e2e/config`, the CI plan and the browser timings) belong to the coordinator.
 
 ### Checklists
 
@@ -106,9 +106,11 @@ Step 0 comes first: the DOM package, the list of journeys and its check. The tes
 |1|[LMU, cars, tracks](browser-smoke-only/LmuCarsTracks.md)|LMU, car and track catalogues|
 |1|[App shell](browser-smoke-only/AppShell.md)|First start, home, driver, landing, routes, recording|
 |1|[App tools](browser-smoke-only/AppTools.md)|Chats, dev tools, raw telemetry, live|
-|2|[Replay](browser-smoke-only/Replay.md)|Lap analysis|
-|2|[Compare](browser-smoke-only/Compare.md)|Lap comparison and Spectate|
 |1|[Sessions](browser-smoke-only/Sessions.md)|Session review and session lists|
+|2|[Replay dock](browser-smoke-only/ReplayDock.md)|Dock editing, panel layout, phone layout, preferences|
+|2|[Replay data](browser-smoke-only/ReplayData.md)|Time loss, progressive loading, corner actions, focus|
+|2|[Spectate scene](browser-smoke-only/SpectateScene.md)|3D scene, cars, cameras, field, analytics|
+|2|[Analyse pages](browser-smoke-only/AnalysePages.md)|Analyse and Compare pages in the app|
 
 Sessions ran with wave 1, because #593 does not change its specs. Replay and Compare start when #593 is merged. The last step removes unused helpers and browser projects, regroups the CI browser jobs and measures AC5.
 

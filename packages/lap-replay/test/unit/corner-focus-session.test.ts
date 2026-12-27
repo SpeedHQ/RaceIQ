@@ -2,11 +2,12 @@ import { describe, expect, test } from "bun:test";
 import {
   cornerTurnsFromSegments,
   distanceScaleForLap,
+  replaysSameLaps,
   resolveSessionCornerFocus,
   startCornerFocus,
 } from "../../ui/corner-focus";
 import { resolveTurnReference } from "@raceiq/lap-replay-contracts";
-import type { SpectateLap, SpectateSegment } from "@raceiq/lap-replay-contracts";
+import type { ReplaySession, SpectateLap, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import { fakeController } from "../support/corner-focus-session";
 
 const segments: SpectateSegment[] = [
@@ -123,6 +124,38 @@ describe("distance scale for a replay lap", () => {
     const lap = { distance: 500, samples: [] } as unknown as SpectateLap;
     expect(distanceScaleForLap(lap, 900)).toEqual({ maximum: 900, distanceOrigin: 0 });
     expect(distanceScaleForLap(lap)).toEqual({ maximum: 500, distanceOrigin: 0 });
+  });
+});
+
+describe("a running focus while the laps change", () => {
+  const motion = () => ({ samples: [] }) as unknown as SpectateLap;
+  const inParts = (list: object) => ({ samples: [], parts: { source: { list } } }) as unknown as SpectateLap;
+  const session = (a: SpectateLap, b: SpectateLap | null, ids: [number, number | null] = [3, 2]) => ({
+    gameId: "fm-2023", a, b, comparison: { lapA: { id: ids[0] }, lapB: ids[1] === null ? null : { id: ids[1] } },
+  }) as unknown as ReplaySession;
+
+  test("goes on when the details of the same two laps replace their motion", () => {
+    expect(replaysSameLaps(session(motion(), motion()), session(inParts({}), inParts({})))).toBe(true);
+  });
+
+  test("goes on when another part of the same recording arrives", () => {
+    const list = {};
+    expect(replaysSameLaps(session(inParts(list), null, [3, null]), session(inParts(list), null, [3, null]))).toBe(true);
+  });
+
+  test("ends when either lap is another lap", () => {
+    const before = session(motion(), motion());
+    expect(replaysSameLaps(before, session(motion(), motion(), [4, 2]))).toBe(false);
+    expect(replaysSameLaps(before, session(motion(), motion(), [3, 5]))).toBe(false);
+    expect(replaysSameLaps(before, session(motion(), null, [3, null]))).toBe(false);
+    expect(replaysSameLaps(before, null)).toBe(false);
+  });
+
+  test("ends when either lap was recorded anew", () => {
+    const list = {};
+    const before = session(inParts(list), inParts(list));
+    expect(replaysSameLaps(before, session(inParts({}), inParts(list)))).toBe(false);
+    expect(replaysSameLaps(before, session(inParts(list), inParts({})))).toBe(false);
   });
 });
 

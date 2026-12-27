@@ -24,15 +24,15 @@ test("Focus View AI panel shares Spectate header controls and panel styling", as
     return { width: value.width, background: value.backgroundColor, border: value.borderLeftColor };
   });
   const telemetryStyle = await style("#compare-ai-panel");
-  const telemetryHeader = await style('[data-panel-header="compare-ai-panel"]');
+  const telemetryToggle = await style('[data-panel-toggle="compare-ai-panel"]');
   await page.locator("#compare-tab-spectate").click();
   const spectateToggle = page.locator('[data-panel-toggle="spectate-ai-panel"]');
   await expect(spectateToggle).toBeVisible({ timeout: 30_000 });
   await expect(spectateToggle).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#spectate-ai-panel")).toBeVisible();
   expect(await style("#spectate-ai-panel")).toEqual(telemetryStyle);
-  expect(await style('[data-panel-header="spectate-ai-panel"]')).toEqual(telemetryHeader);
-  await expect(page.locator('[data-panel-header="spectate-ai-panel"]').getByRole("button", { name: "Collapse AI Analysis", exact: true })).toBeVisible();
+  expect(await style('[data-panel-toggle="spectate-ai-panel"]')).toEqual(telemetryToggle);
+  await expect(page.locator('[data-panel-titlebar="spectate-ai-panel"]').getByRole("button", { name: "Collapse AI Analysis", exact: true })).toBeVisible();
   await page.locator("#compare-tab-compare").click();
   await expect(page.getByRole("tab", { name: "Focus View", exact: true })).toHaveAttribute("aria-selected", "true", { timeout: 30_000 });
   const restoredToggle = page.getByRole("button", { name: "AI Analysis", exact: true });

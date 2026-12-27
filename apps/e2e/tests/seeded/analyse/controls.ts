@@ -50,18 +50,12 @@ export async function exercisePlaybackControls(page: Page, frames: SemanticFrame
   await expect(clock).toHaveAttribute("data-time", "0");
   await slider.press("ArrowRight");
   await expect.poll(async () => Number(await clock.getAttribute("data-time"))).toBeGreaterThan(0);
-  const toggle = page.locator('[data-panel-toggle="replay-telemetry-panel"]');
-  await toggle.click();
   await expect(page.locator('#replay-telemetry-panel [role="tablist"]')).toBeVisible();
   await expect(page.locator('#replay-telemetry-panel canvas').first()).toBeVisible();
-  await toggle.click();
 }
 
 export async function exerciseInsightsAndMap(page: Page): Promise<void> {
-  const toggle = page.locator('[data-panel-toggle="replay-insights-panel"]');
-  await toggle.click();
   await expect(page.locator("#replay-insights-panel").getByRole("heading", { name: "Suspension" })).toBeVisible();
-  await toggle.click();
   const overview = page.getByRole("region", { name: "Circuit overview", exact: true });
   await expect(overview).toBeVisible();
   const mapToggle = page.getByRole("switch", { name: "Circuit overview", exact: true });
@@ -81,12 +75,9 @@ export async function exercise3dGuide(page: Page, assertClosed = true): Promise<
     await expect(page.locator("[data-iracing-replay-data]").locator("dt", { hasText: /^Speed$/ })).toBeVisible();
     await expect(page.locator("[data-iracing-replay-data]").locator("dt", { hasText: /^RPM$/ })).toBeVisible();
   } else {
-    const tires = page.locator('[data-panel-toggle="replay-car-panel"]');
-    await tires.click();
     const panel = page.locator("#replay-car-panel");
     await expect(panel.getByRole("img", { name: /^FL (?:surface|core|carcass):/ })).toBeVisible();
     await expect(panel.getByRole("img", { name: /^RR (?:surface|core|carcass):/ })).toBeVisible();
-    await tires.click();
   }
   await page.getByRole("button", { name: "Guide", exact: true }).click();
   const guide = page.getByRole("dialog", { name: "Data Panel Guide" });
