@@ -24,6 +24,7 @@
 - Overlays: the Tires widget is larger and easier to read, and Speed and gear, Race, Weather and the zoomed track map stay clear in small sizes.
 - Replay: laps open 1.3 to 2.5 times faster (F1 25: 0.8 instead of 1.9 seconds in our tests) and can be played while the rest loads, with the loaded stretch shown on the timeline.
 - Replay and Compare: the game's own track scene now has a daytime sky with clouds instead of a black background.
+- Replay and Compare: show your installed Le Mans Ultimate track around the cars, in simplified colors, and see hills and banking on Le Mans Ultimate tracks even without it.
 - Add a macOS installation guide to the user documentation.
 - Track guides now cover Madrid in F1 25 and 26 alternate layouts, mostly in Assetto Corsa Evo and Le Mans Ultimate, instead of showing the main circuit's corners or nothing.
 - Race Engineer in iRacing now calls faster and slower classes around you, rain, debris, your pace-car row, time remaining, fuel to the finish, and when you are close to the incident limit.
@@ -75,6 +76,7 @@
 
 ### Internal
 
+- `GET /api/laps/:id` no longer runs out of memory on Le Mans Ultimate laps: it streams, lists the extra readings in `lmuReadings` only when they change, and leaves other cars to the opponent routes.
 - Package dependencies now select every browser test; the hand-written input lists are gone.
 - The F1 25 replay comparison test needs 2.2 GB of memory instead of 3.9 GB, so CI runners no longer run out.
 - The test for radio audio during a blocked main thread now waits for the packets instead of a clock, so a busy CI runner cannot fail it.

@@ -1,7 +1,7 @@
 import { loadVenue, type Venue, type VenueRequest } from "./venue-stream";
 
 /** Scene API prefix per game with an installed track scene. A game joins the 3D venue stream by adding its entry. */
-export const sceneApis = { "ac-evo": "/api/replay/evo-scene", "f1-2025": "/api/replay/f1-scene", "fm-2023": "/api/replay/fm-scene" } as const;
+export const sceneApis = { "ac-evo": "/api/replay/evo-scene", "f1-2025": "/api/replay/f1-scene", "fm-2023": "/api/replay/fm-scene", lmu: "/api/replay/lmu-scene" } as const;
 
 export interface VenueSource {
   path: string;

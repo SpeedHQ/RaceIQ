@@ -182,13 +182,13 @@ function freezeOwned<T>(value: T, seen = new WeakSet<object>()): T {
   }
   return value;
 }
-function encodeObservation(entry: LmuSupplementalObservation): LmuObservationWire {
+export function encodeLmuObservation(entry: LmuSupplementalObservation): LmuObservationWire {
   const p = entry.observation.provenance;
   const { sourceObservation, ...provenance } = p;
   return { ...entry, acquiredAt: encodeTimestamp(entry.acquiredAt), observation: { ...entry.observation, provenance: { ...provenance, observedAt: encodeTimestamp(p.observedAt), ...(sourceObservation ? { sourceObservation: { timestamp: encodeTimestamp(sourceObservation.timestamp), updateSequence: sourceObservation.updateSequence.toString() } } : {}) } } };
 }
 export function encodeLmuContext(value: LmuLiveContext): LmuLiveContextWire {
-  const supplemental = value.supplemental.map(encodeObservation);
+  const supplemental = value.supplemental.map(encodeLmuObservation);
   const { competitors, ...context } = value;
   const wire: LmuLiveContextWire = { ...context, key: { ...value.key, frameTime: encodeTimestamp(value.key.frameTime) }, supplemental, ...(competitors ? { competitors: competitors.map(encodeLmuCompetitor) } : {}) };
   if (!isLmuLiveContextWire(wire)) throw new TypeError("Invalid LMU live context");
@@ -245,7 +245,7 @@ export function encodeLmuContextBytes(value: LmuLiveContext): Buffer {
     competitorJson.set(competitors, cached);
   }
   lastEncodedCompetitors = cached;
-  const wire: LmuLiveContextWire = { ...rest, key: { ...value.key, frameTime: encodeTimestamp(value.key.frameTime) }, supplemental: value.supplemental.map(encodeObservation) };
+  const wire: LmuLiveContextWire = { ...rest, key: { ...value.key, frameTime: encodeTimestamp(value.key.frameTime) }, supplemental: value.supplemental.map(encodeLmuObservation) };
   if (!isContextHead(wire, value.playerVehicleId)) throw new TypeError("Invalid LMU live context");
   return Buffer.concat([Buffer.from(`${JSON.stringify(wire).slice(0, -1)},"competitors":`, "utf8"), cached.json, Buffer.from("}")]);
 }
@@ -285,7 +285,7 @@ export function createLmuContextEncoder(): (context: LmuLiveContext) => LmuLiveC
     if (!immutableSupplemental.has(value.supplemental)) return encodeLmuContext(value);
     let supplemental = supplementalCache.get(value.supplemental);
     if (!supplemental) {
-      supplemental = freezeOwned(value.supplemental.map(encodeObservation));
+      supplemental = freezeOwned(value.supplemental.map(encodeLmuObservation));
       supplementalCache.set(value.supplemental, supplemental);
     }
     const { competitors, ...context } = value;
