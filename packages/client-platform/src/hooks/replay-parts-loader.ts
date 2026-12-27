@@ -128,7 +128,12 @@ export class ReplayPartsLoader {
       apply();
       if (!this.stopped) this.fill();
     };
-    void fetch(controller.signal).then((value) => finish(() => loaded(value)), (reason: unknown) => {
+    const { signal } = controller;
+    const fetchTwice = () => fetch(signal).catch((reason: unknown) => {
+      if (signal.aborted || (reason instanceof Error && (isMissingLap(reason) || OUTDATED_CODES.includes(errorCode(reason))))) throw reason;
+      return fetch(signal);
+    });
+    void fetchTwice().then((value) => finish(() => loaded(value)), (reason: unknown) => {
       const error = reason instanceof Error ? reason : new Error(String(reason));
       finish(() => {
         if (isMissingLap(error)) {
