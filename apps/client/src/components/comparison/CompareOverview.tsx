@@ -3,9 +3,10 @@ import { CircleGauge, Fuel, Thermometer, Timer, Zap } from "lucide-react";
 import type { ComparisonData } from "@raceiq/shared/racing/comparison/types";
 import { getGame } from "@raceiq/shared/games/registry";
 import { getFuelAmount } from "@raceiq/shared/games/telemetry";
-import { useCompareLineSpread, useLapSemanticTelemetry } from "@raceiq/client-platform/hooks/laps";
+import { useCompareLineSpread } from "@raceiq/client-platform/hooks/laps";
+import type { LapReplayParts } from "@raceiq/client-platform/hooks/replay-parts";
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
-import { summarizeLapOverview } from "@/lib/lap-overview";
+import { isReplayComplete, summarizeLapOverview } from "@/lib/lap-overview";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { m } from "@raceiq/client-platform/messages";
 import { LoadingIndicator } from "@raceiq/client-ui/loading-indicator";
@@ -23,16 +24,22 @@ function comparisonColor(best: "a" | "b" | null | undefined, side: "a" | "b") {
   return best == null ? undefined : best === side ? "var(--status-success)" : "var(--status-danger)";
 }
 
+function replayStatus({ source, loading, error, isLoading }: LapReplayParts) {
+  const complete = isReplayComplete(source);
+  const isError = !complete && (error !== null || loading.failedParts.length > 0);
+  return { isError, isLoading: !complete && !isError && (isLoading || source !== null) };
+}
+
 /** Whole-recording summaries stay independent of chart zoom and replay cursor. */
-export function CompareOverview({ comparison, pickerA, pickerB, selectionStatus }: { comparison: ComparisonData | undefined; pickerA: ReactNode; pickerB: ReactNode; selectionStatus: ReactNode }) {
-  const replayA = useLapSemanticTelemetry(comparison?.lapA.id ?? null);
-  const replayB = useLapSemanticTelemetry(comparison?.lapB.id ?? null);
+export function CompareOverview({ comparison, replays, pickerA, pickerB, selectionStatus }: { comparison: ComparisonData | undefined; replays: { a: LapReplayParts; b: LapReplayParts }; pickerA: ReactNode; pickerB: ReactNode; selectionStatus: ReactNode }) {
+  const replayA = replayStatus(replays.a);
+  const replayB = replayStatus(replays.b);
   const gameId = useRequiredGameId();
   const lineSpread = useCompareLineSpread(gameId, comparison ? [comparison.lapA.id, comparison.lapB.id] : []);
   const trace = lineSpread.data;
   const hasLineSpread = trace != null && trace.lapCount >= 2 && Number.isFinite(trace.consistencyScore) && Number.isFinite(trace.overallSpreadM);
-  const a = useMemo(() => summarizeLapOverview(replayA.data), [replayA.data]);
-  const b = useMemo(() => summarizeLapOverview(replayB.data), [replayB.data]);
+  const a = useMemo(() => summarizeLapOverview(replays.a.source), [replays.a.source]);
+  const b = useMemo(() => summarizeLapOverview(replays.b.source), [replays.b.source]);
   const units = useUnits();
   const number = (value: number | null, unit: string, convert = (n: number) => n, digits = 2) =>
     value === null ? null : `${convert(value).toFixed(digits)} ${unit}`;

@@ -7,11 +7,13 @@ for (const resource of ["aligned", "semantic"] as const) {
     const query = compareQuery(pair);
     const calls: string[] = [];
     const failed: string[] = [];
+    let parts: string[] = [];
     const matches = (url: string) => resource === "aligned"
       ? url.endsWith("/api/laps/aligned-telemetry")
       : /\/api\/laps\/\d+\/semantic-telemetry$/.test(url);
     let release!: () => void;
     const pending = new Promise<void>((resolve) => { release = resolve; });
+    page.on("request", (sent) => { if (/\/replay-parts\/\d+$/.test(new URL(sent.url()).pathname)) parts.push(sent.url()); });
     page.on("requestfailed", (req) => { if (matches(req.url())) failed.push(req.url()); });
     await page.route(resource === "aligned" ? "**/api/laps/aligned-telemetry" : "**/api/laps/*/semantic-telemetry", async (route) => {
       calls.push(`${route.request().url()} ${route.request().headers().accept}`);
@@ -30,6 +32,7 @@ for (const resource of ["aligned", "semantic"] as const) {
       // Detach every observer, then return while the original responses are pending.
       await page.locator('a[href="/acc/sessions"]').first().click();
       await expect(page).toHaveURL(/\/acc\/sessions/);
+      parts = [];
       await page.goBack();
       await expect(page.locator("#compare-tab-compare")).toHaveAttribute("aria-selected", "true");
       release();
@@ -41,8 +44,10 @@ for (const resource of ["aligned", "semantic"] as const) {
       await page.locator("#compare-tab-spectate").click();
       await expect(page.locator("[data-spectate-playback]")).toBeVisible();
       expect(failed).toEqual([]);
-      await expect.poll(() => calls.length).toBe(resource === "aligned" ? 1 : 4);
+      await expect.poll(() => calls.length).toBe(resource === "aligned" ? 1 : 2);
       expect(new Set(calls).size).toBe(calls.length);
+      expect(parts.length).toBeGreaterThan(0);
+      expect(new Set(parts).size, "switching views downloads no part twice").toBe(parts.length);
     } finally {
       release();
     }
