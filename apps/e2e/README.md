@@ -6,23 +6,21 @@ This suite owns route-level browser tests and screenshot evidence. It is separat
 
 | Project | Match | Server/data |
 | --- | --- | --- |
-| `fresh-install` | `fresh-install/**/*.spec.ts` | Fresh compiled or dev app |
 | `tunes` | `tunes/**/*.spec.ts` | Tunes app |
 | `seeded-analyse` | `seeded/analyse/**` | Seeded app |
 | `seeded-compare` | `seeded/compare/**` | Seeded app |
-| `seeded-live` | `seeded/{live,raw,dash,dev-tools}/**` | Seeded app |
+| `seeded-live` | `seeded/{live,dash}/**` | Seeded app |
 | `seeded-experiments` | `seeded/chats/**` | Seeded app |
-| `seeded-home` | `seeded/{landing,driver}/**` | Seeded app |
+| `seeded-home` | `seeded/driver/**` | Seeded app |
 | `seeded-routes` | `seeded/routes/**` | Seeded app |
 | `game-lmu` | `packages/game-lmu/test/e2e/browser/**` | Seeded app |
-| `seeded-analyse-last`, `seeded-live-last` | `analyse/core-flow` and `dev-tools/server-import`; Playwright teardown projects, so they run after the rest of their area and with it | Seeded app |
+| `seeded-analyse-last` | `analyse/core-flow`; a Playwright teardown project, so it runs after the rest of its area and with it | Seeded app |
 | `lap-replay` | `packages/lap-replay/test/e2e/**/*.spec.ts`, excluding native GPU specs | Seeded app |
-| `settings` | `packages/settings/test/e2e/**/*.spec.ts` | Seeded app |
 | `setups` | `packages/setups/test/e2e/**/*.spec.ts` | Seeded app |
 | `lap-replay-webgpu` | Package-owned native Spectate camera and transition specs | Seeded app with a WebGPU adapter (hardware or software) |
 | `record-demo` | `recording/demo.spec.ts` | Seeded replay with GPU launch flags |
 
-The names, spec directories and last-run specs live in `packages/tooling/ci/e2e-project-inventory.ts`; `config/projects.ts`, the CI planner and the local runner all read it. Every spec under `tests/seeded/**` must belong to exactly one project (`packages/tooling/test/selection/integration/affected-verification.test.ts` fails otherwise), so a new `tests/seeded/<area>/` directory must be added to `seededAreaDirectories`, to `packages/tooling/ci/e2e-project-timings.json`, and to a `browser:seeded-*:impact` task in `turbo.json` and `apps/e2e/turbo.json`.
+The names, spec directories and last-run specs live in `packages/tooling/ci/e2e-project-inventory.ts`; `config/projects.ts`, the CI planner and the local runner all read it. Every spec under `tests/seeded/**` must belong to exactly one project (`packages/tooling/test/selection/integration/affected-verification.test.ts` fails otherwise), so a new `tests/seeded/<area>/` directory must be added to `seededAreaDirectories`, to `packages/tooling/ci/e2e-spec-timings.json`, and to a `browser:seeded-*:impact` task in `turbo.json` and `apps/e2e/turbo.json`.
 `record-demo` waits for the seeded area and route suites and all feature projects to finish before frame capture because they share seeded server state.
 
 From the repository root, `bun run record:demo` builds the app and selects this suite's configuration and seeded server. For a short capture after building, run `E2E_SERVER_MODE=compiled PW_SERVER_SET=seeded DEMO_MAX_FRAMES=3 bunx playwright test --config=apps/e2e/playwright.config.ts --project=seeded-setup --project=record-demo --no-deps --workers=1` from the root. This runs migration setup before capture without the ordinary seeded suites; the one-worker limit preserves their order.
@@ -35,7 +33,7 @@ The `lap-replay-webgpu` project requires a WebGPU adapter and fails rather than 
 
 CI schedules this project only on `mars-macos-2vcpu-6g`. The Ubuntu runner's software adapter can initialize successfully and then lose the device during close-zoom rendering. The other browser projects keep their existing runner selection.
 
-Root `test:e2e` (including `test:e2e:compiled`), its `fresh`/`tunes`/`seeded` variants, and root `screenshots` use `packages/tooling/run-browser-verification.ts`: this cross-platform runner builds the production app with both F1 experiments and iRacing adapter flags, then starts compiled-server verification. Outside CI it keeps the seeded snapshot in `apps/e2e/test-data-seed-cache/`, keyed by the same seed inputs as the CI cache (fixtures, importer and migration code, `apps/e2e/support/`, `bun.lock`, including uncommitted edits), and reseeds only when that key changes. `build:browser` exposes the feature-enabled build alone; ordinary `build` and release builds retain default feature settings. `ui:diff` builds both compared revisions with those flags before compiled responsive captures; `ui:diff:storybook` remains Storybook-only. The general `bun run test` sequence also performs a feature-enabled browser build immediately before Playwright E2E.
+Root `test:e2e` (including `test:e2e:compiled`), its `tunes`/`seeded` variants, and root `screenshots` use `packages/tooling/run-browser-verification.ts`: this cross-platform runner builds the production app with both F1 experiments and iRacing adapter flags, then starts compiled-server verification. Outside CI it keeps the seeded snapshot in `apps/e2e/test-data-seed-cache/`, keyed by the same seed inputs as the CI cache (fixtures, importer and migration code, `apps/e2e/support/`, `bun.lock`, including uncommitted edits), and reseeds only when that key changes. `build:browser` exposes the feature-enabled build alone; ordinary `build` and release builds retain default feature settings. `ui:diff` builds both compared revisions with those flags before compiled responsive captures; `ui:diff:storybook` remains Storybook-only. The general `bun run test` sequence also performs a feature-enabled browser build immediately before Playwright E2E.
 
 `bun run test:e2e --affected` runs only the projects whose Turbo impact task changed against the merge base with the default branch, counting uncommitted and untracked edits. After a project passes, the runner stores a receipt keyed by that impact task's hash in `.turbo/e2e-receipts/`; a later `--affected` run skips projects whose current hash already has a receipt. Add `--force` to ignore receipts. Plain `bun run test:e2e` always runs every project. Receipts are local only: they are never read or written when `CI` is set, when extra Playwright arguments narrow the run, or for flaky or partially run projects. Deleted files and `package.json`/`turbo.json` edits select every project.
 
@@ -52,10 +50,10 @@ bun run typecheck
 bun run build
 bun run test                         # build, then full Playwright run
 bunx playwright test --project=seeded-analyse
-E2E_SERVER_MODE=dev PW_SERVER_SET=fresh bunx playwright test --project=fresh-install # direct dev-mode diagnostic only
+E2E_SERVER_MODE=dev PW_SERVER_SET=tunes bunx playwright test --project=tunes # direct dev-mode diagnostic only
 ```
 
-`E2E_SERVER_MODE` is `compiled` by default and accepts `dev` or `compiled`; canonical verification commands use compiled production binaries. Compiled mode launches `dist/raceiq` (`raceiq.exe` on Windows); build first. Dev mode launches Bun server and Vite client and is for deliberate developer diagnostics, not canonical visual verification. `PW_SERVER_SET` accepts `all`, `fresh`, `tunes`, or `seeded` and limits web-server instances. `PW_SCREENSHOT_ONLY=1` omits tunes server; pair with `PW_SEED_SCREENSHOTS=1` for read-only parallel screenshot capture. Port and data overrides are `PW_FRESH_INSTALL_*`, `PW_TUNES_*`, and `PW_SEEDED_E2E_*` (`PORT`, `CLIENT_PORT`, `UDP_PORT`, `DATA_DIR`). `RACEIQ_APP_ROOT` overrides repository root for dev launcher subprocesses. `CI` controls retry/reporter defaults; `PW_SCREENSHOT_WORKERS` controls screenshot worker count.
+`E2E_SERVER_MODE` is `compiled` by default and accepts `dev` or `compiled`; canonical verification commands use compiled production binaries. Compiled mode launches `dist/raceiq` (`raceiq.exe` on Windows); build first. Dev mode launches Bun server and Vite client and is for deliberate developer diagnostics, not canonical visual verification. `PW_SERVER_SET` accepts `all`, `tunes`, `seeded`, `isolated`, or `smoke` and limits web-server instances. `PW_SCREENSHOT_ONLY=1` omits tunes server; pair with `PW_SEED_SCREENSHOTS=1` for read-only parallel screenshot capture. Port and data overrides are `PW_TUNES_*`, and `PW_SEEDED_E2E_*` (`PORT`, `CLIENT_PORT`, `UDP_PORT`, `DATA_DIR`). `RACEIQ_APP_ROOT` overrides repository root for dev launcher subprocesses. `CI` controls retry/reporter defaults; `PW_SCREENSHOT_WORKERS` controls screenshot worker count.
 
 Generate marketing images in `assets/screenshots/` with `E2E_SERVER_MODE=dev PW_SERVER_SET=seeded PW_SCREENSHOT_ONLY=1 PW_SEED_SCREENSHOTS=1 bun run screenshots` from `apps/e2e/`. To refresh Home only, append `--grep 'screenshot: home$'`. The `compare-spectate` capture renders the installed F1 25 track scene, so set `F1_25_DIR` to the F1 25 install directory when capturing it; it fails without it. The Home capture waits for dashboard metadata and loading panels to finish; it fails instead of saving a loading or error state. This screenshot-capture runner is separate from E2E projects. The root-level `bun run screenshots` command generates responsive evidence, not these marketing assets.
 Storybook screenshot tests create missing baselines on first run and compare them on later runs.
@@ -63,7 +61,6 @@ Storybook screenshot tests create missing baselines on first run and compare the
 Launchers and screenshot database seeding live together in `support/server/`. They resolve repository root from their deeper location before starting application processes.
 
 Seed scripts decode checked-in source fixtures and store sparse captures before seeded E2E servers start. Legacy full-frame recordings are rejected by `POST /api/laps/import`; disposable import tests use sparse captures exported from the seeded database.
-Fresh-install wizard attempts reset both `settings.json` and the isolated database's dashboard access state, including login sessions and the configured-access marker. Resetting settings alone does not restore the pending password choice after a completed attempt. The persisted-settings assertion uses the fixture's explicit IPv4 loopback listener instead of relying on `localhost` address selection.
 
 Specs that validate analyst output import the pure schema from `@raceiq/backend-core/ai/output-schema`. The server's `ai/schemas` module also owns setup-catalog validation and must not be loaded by the Node-based Playwright discovery process.
 
@@ -71,12 +68,6 @@ Seeded Analyse readiness checks use the lap timeline rather than data-panel head
 
 Comparison routes default to Spectate. Track-catalog navigation checks wait for its named time-delta status; saved Compare chat checks assert the expanded AI Analysis control and visible panel rather than the former AI Compare heading.
 
-
-Recording-location migration coverage lives in `tests/fresh-install/recording-location-migration.spec.ts`. It verifies that an empty recording folder reports no files to organize and shows no migration dialog.
-
-```sh
-E2E_SERVER_MODE=dev PW_SERVER_SET=fresh bunx playwright test tests/fresh-install/recording-location-migration.spec.ts --project=fresh-install --workers=1
-```
 
 ## Release-tag to main upgrade smoke
 
@@ -101,11 +92,11 @@ CI runs this test only in the release workflow, in a dedicated Ubuntu job. Draft
 
 Confirmed unresolved coverage gaps live in [Test Coverage Gaps](../../docs/project-status/test-gaps.md), including AC Evo valid-session telemetry reuse. The seeded AC Evo invalid-session check remains active; no case is skipped for that fixture limitation.
 
-Track catalog checks cover the Debug tab in dev mode and assert its absence in compiled production mode. Cleanup fixtures inspect captures under `<game>/own`; setup deletion teardown removes the setup before deleting its disposable sessions and their laps.
+Cleanup fixtures inspect captures under `<game>/own`; setup deletion teardown removes the setup before deleting its disposable sessions and their laps.
 
 ## Race Engineer questions
 
-The scenarios are defined in the [questions contract](../../docs/plans/race-engineer-questions-contract.md#end-to-end-scenarios). `answers` and `callouts` are `tests/seeded/live/race-engineer-*.spec.ts`. They start their own app, send a recorded race to its UDP port and answer with the scripted model in `support/fake-model.ts`, so the tool results in the model's requests are the app's own. Expected values come from the game's bytes in the recording. `voice` is `voice-chat/race-engineer.spec.ts` in the separate voice suite, which installs the speech engine and models on first use:
+The scenarios are defined in the [questions contract](../../docs/plans/race-engineer-questions-contract.md#end-to-end-scenarios). `answers` is the journey `tests/seeded/live/race-engineer-answers.spec.ts`. It starts its own app, sends a recorded race to its UDP port and answers with the scripted model in `support/fake-model.ts`. `recorded` is `live-engineer/race-engineer-recorded-answers.test.ts`, which asks the same questions without a browser. Expected values come from the game's bytes in the recording. `voice` is `voice-chat/race-engineer.spec.ts` in the separate voice suite, which installs the speech engine and models on first use:
 
 ```bash
 cd apps/e2e && bunx playwright test -c voice-chat.config.ts race-engineer
@@ -113,28 +104,26 @@ cd apps/e2e && bunx playwright test -c voice-chat.config.ts race-engineer
 
 S18 also runs in the voice suite, with a spoken wake word.
 
-Unless they start with `packages/`, paths in the last column are under `apps/backend/test/`. Those tests use the real live worker or its query code for situations that these recordings do not contain.
+Everything except one answered question is covered below the browser. Unless they start with `packages/`, paths in the last column are under `apps/backend/test/integration/`; those that start with `unit/` are under `apps/backend/test/`. `conversation` is `live-engineer/race-engineer-conversation.test.ts`.
 
-| Scenario | Browser test | Also covered by |
+| Scenario | Browser test | Covered by |
 | --- | --- | --- |
-| S1 | `answers` | `live-engineer/race-engineer-conversation.test.ts` |
-| S2 | `callouts` | `live-engineer/race-engineer-conversation.test.ts` |
-| S3 | `answers` | `live-engineer/race-engineer-conversation.test.ts` |
-| S4 | `answers`; a worker that restarts is not covered here | `live-engineer/race-engineer-{conversation,queries}.test.ts` |
-| S5 | `answers`: sector losses and order | Invalid and pit laps, causes: `live-strategy/{segment-lap-history,engineer-queries}.test.ts` |
-| S6 | `answers`: unknown corner, duplicate name, one lap | Track without corners: `live-strategy/segment-lap-history.test.ts` |
-| S7 | `answers`: dropping back | Other catch states, overtakes: `live-strategy/{catch-estimate,gap-lap-history}.test.ts` |
-| S8 | `answers`: qualifying, no rival data | Leading, classes, pitting target, best laps outside a race: `live-strategy/gap-lap-history.test.ts` |
-| S9 | `answers`: long and empty answers | Other providers: `live-engineer/race-engineer-conversation.test.ts`. Hostile name: `packages/assistant/test/live-race-engineer.test.ts`. A scripted model cannot prove a refusal |
-| S10 | `answers` | `live-engineer/race-engineer-conversation.test.ts` |
-| S11 | `voice`; the missing speech model is in `answers` | Callout echo: `live-engineer/race-engineer-conversation.test.ts` |
-| S12 | `answers`: F1 and Forza, limits | Every game: `live-strategy/engineer-session-data-games.test.ts` |
-| S13 | `answers`; joined mid-session in `callouts` | `live-strategy/race-lap-history.test.ts` |
-| S14 | `answers`: unfinished, just started and just ended lap | Unchanged recording, unreadable lap: `session-capture/live-lap-reader.test.ts` |
-| S15 | `answers`: corner, phase and measured range | Patterns, single events, missing slip data: `packages/analysis-core/test/lap-analysis/live-dynamics{,-games}.test.ts` |
-| S16 | `answers`: three corners against the car ahead | AC Evo coordinates: `live-strategy/ac-evo-gaps-pipeline.test.ts` |
-| S17 | `answers`: biggest losses, qualifying | Pit, invalid and incomplete laps, a rival who left, no rival data: `live-strategy/engineer-queries.test.ts` |
-| S18 | voice suite | Waiting for the question, his own voice, languages: `live-engineer/race-engineer-conversation.test.ts` |
+| S1 | `answers` | `conversation` |
+| S2, S3, S10 | None | `conversation` |
+| S4 | None | `conversation`, `live-engineer/race-engineer-queries.test.ts` |
+| S5 | None | `recorded`: sector losses and order. Invalid and pit laps, causes: `unit/live-strategy/{segment-lap-history,engineer-queries}.test.ts` |
+| S6 | None | `recorded`: unknown corner, one lap. Track without corners: `unit/live-strategy/segment-lap-history.test.ts` |
+| S7 | None | `unit/live-strategy/{catch-estimate,gap-lap-history}.test.ts` |
+| S8 | None | `recorded`: qualifying, no rival data. Leading, classes, pitting target, best laps outside a race: `unit/live-strategy/gap-lap-history.test.ts` |
+| S9 | None | `conversation`. Hostile name: `packages/assistant/test/unit/live-race-engineer.test.ts`. A scripted model cannot prove a refusal |
+| S11 | `voice` | Callout echo: `conversation`. Missing speech model: `packages/live-engineer/test/unit/ui/ask-engineer-panel.test.tsx` |
+| S12 | None | Every game: `live-strategy/engineer-session-data-games.test.ts` |
+| S13 | None | `live-strategy/race-lap-history.test.ts` |
+| S14 | None | `recorded`: just started and just ended lap. Unchanged recording, unreadable lap: `session-capture/live-lap-reader.test.ts` |
+| S15 | None | `recorded`: corner and phase. Patterns, single events, missing slip data: `packages/analysis-core/test/unit/lap-analysis/live-dynamics{,-games}.test.ts` |
+| S16 | None | `recorded`: a corner against a rival. AC Evo coordinates: `live-strategy/ac-evo-gaps-pipeline.test.ts` |
+| S17 | None | `unit/live-strategy/engineer-queries.test.ts` |
+| S18 | `voice` | Waiting for the question, his own voice, languages: `conversation` |
 
 ## Data safety and generated output
 

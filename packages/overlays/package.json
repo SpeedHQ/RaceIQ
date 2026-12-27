@@ -51,6 +51,7 @@
     "@raceiq/e2e-support": "workspace:*",
     "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/settings": "workspace:*",
+    "@raceiq/test-dom": "workspace:*",
     "@types/react": "^19.3.4"
   },
   "raceiq": {

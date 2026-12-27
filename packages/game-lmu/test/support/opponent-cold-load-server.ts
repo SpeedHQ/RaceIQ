@@ -101,7 +101,7 @@ export interface StartOpponentColdLoadServerOptions {
   publicDir?: string;
 }
 
-export interface OpponentColdLoadServer extends OpponentColdLoadControls {
+interface OpponentColdLoadServer extends OpponentColdLoadControls {
   baseURL: string;
   apiURL: string;
   executionMode: "source-runtime+dist-public-static-proxy";
@@ -301,10 +301,6 @@ function readSeededLmuPlayerIdentities(dataDir: string): SeededLmuOpponentIdenti
   } finally {
     database.close();
   }
-}
-
-export function readSeededLmuPlayerIdentity(dataDir: string): SeededLmuOpponentIdentity {
-  return readSeededLmuPlayerIdentities(dataDir)[0]!;
 }
 
 export async function readLmuOpponentColdLoadIdentity(dataDir: string): Promise<LmuOpponentColdLoadIdentity> {

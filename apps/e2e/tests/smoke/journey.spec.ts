@@ -59,7 +59,7 @@ test("a lap in its session opens in Analyse and returns to the session review", 
   await expect(page.getByRole("slider", { name: "Replay position", exact: true })).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: "Actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Analyse Session", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/f125/sessions/${lap.sessionId}/analyse/debrief`));
+  await expect(page).toHaveURL(new RegExp(`/f125/sessions/${lap.sessionId}/analyse/debrief$`));
   await expect(page.getByTestId("session-debrief")).toBeVisible();
 });
 

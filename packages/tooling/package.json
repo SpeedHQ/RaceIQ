@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./test/check-shards": "./test/check-shards.ts",
+    "./test/count-browser-tests": "./test/count-browser-tests.ts",
     "./ci/ci-result": "./ci/ci-result.ts",
     "./ci/e2e-project-inventory": "./ci/e2e-project-inventory.ts",
     "./ci/e2e-receipt": "./ci/e2e-receipt.ts",

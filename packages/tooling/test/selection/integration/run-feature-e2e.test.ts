@@ -29,12 +29,12 @@ const run = (units: RunnerUnit[], lanes = [{ ports: [] as number[], env: {} }]) 
 
 describe("feature runner", () => {
   test("continues after a failure and a timeout and writes a receipt for each feature", async () => {
-    const units = [unit("tunes"), unit("setups", 1), unit("settings")];
+    const units = [unit("tunes"), unit("setups", 1), unit("overlays")];
     const receipts = await run(units);
     expect(receipts.map(({ feature, status, tests, passed }) => ({ feature, status, tests, passed }))).toEqual([
       { feature: "tunes", status: "failed", tests: 2, passed: 1 },
       { feature: "setups", status: "timed-out", tests: 0, passed: 0 },
-      { feature: "settings", status: "passed", tests: 2, passed: 2 },
+      { feature: "overlays", status: "passed", tests: 2, passed: 2 },
     ]);
     const stored = units.map((planned) => JSON.parse(readFileSync(join(directory, "test-results", "receipts", receiptFileName(planned)), "utf8")));
     expect(stored).toEqual(receipts);
@@ -44,7 +44,7 @@ describe("feature runner", () => {
     const server = createServer();
     await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
     try {
-      const receipts = await run([unit("settings")], [{ ports: [(server.address() as { port: number }).port], env: {} }]);
+      const receipts = await run([unit("overlays")], [{ ports: [(server.address() as { port: number }).port], env: {} }]);
       expect(receipts.map(({ status }) => status)).toEqual(["not-started"]);
     } finally {
       server.close();
@@ -52,10 +52,10 @@ describe("feature runner", () => {
   });
 
   test("runs a feature in each lane at the same time and keeps the planned order", async () => {
-    const units = [unit("setups", 3), unit("settings"), unit("tunes")];
+    const units = [unit("setups", 3), unit("overlays"), unit("tunes")];
     const started = Date.now();
     const receipts = await run(units, createLanes(2).map(({ env }) => ({ ports: [], env })));
-    expect(receipts.map(({ feature, status }) => [feature, status])).toEqual([["setups", "timed-out"], ["settings", "passed"], ["tunes", "failed"]]);
+    expect(receipts.map(({ feature, status }) => [feature, status])).toEqual([["setups", "timed-out"], ["overlays", "passed"], ["tunes", "failed"]]);
     const finished = (feature: string) => statSync(join(directory, "test-results", "receipts", receiptFileName(unit(feature)))).mtimeMs;
     expect(finished("tunes")).toBeLessThan(finished("setups"));
     expect(finished("tunes")).toBeGreaterThanOrEqual(started);
@@ -63,22 +63,22 @@ describe("feature runner", () => {
 
   test("gives every lane its own server ports", () => {
     const ports = createLanes(3).flatMap(({ env }) => Object.values(env));
-    expect(ports).toHaveLength(27);
-    expect(new Set(ports).size).toBe(27);
+    expect(ports).toHaveLength(15);
+    expect(new Set(ports).size).toBe(15);
   });
 
   test("a planned feature without a receipt is reported by name", async () => {
-    await run([unit("settings")]);
+    await run([unit("overlays")]);
     const missing = { ...unit("lap-replay"), part: 2, parts: 2 };
-    const { problems, summary } = evaluateReceipts([unit("settings"), missing], join(directory, "test-results", "receipts"));
+    const { problems, summary } = evaluateReceipts([unit("overlays"), missing], join(directory, "test-results", "receipts"));
     expect(problems).toEqual(["lap-replay 2/2: no receipt"]);
     expect(summary).toHaveLength(1);
   });
 
   test("rejects a bare or unknown project before it can become a file filter", () => {
-    for (const projects of [["--project=settings"], ["setting"], []]) {
-      expect(() => parseUnits(JSON.stringify([{ ...unit("settings"), projects }]))).toThrow("E2E_UNITS");
+    for (const projects of [["--project=overlays"], ["overlay"], []]) {
+      expect(() => parseUnits(JSON.stringify([{ ...unit("overlays"), projects }]))).toThrow("E2E_UNITS");
     }
-    expect(parseUnits(JSON.stringify([unit("settings")]))).toHaveLength(1);
+    expect(parseUnits(JSON.stringify([unit("overlays")]))).toHaveLength(1);
   });
 });

@@ -30,11 +30,10 @@ interface RunOptions {
 }
 
 const portVariables = {
-  PW_FRESH_INSTALL_PORT: 3118, PW_TUNES_PORT: 3119, PW_SEEDED_E2E_PORT: 3120, PW_TUNES_UNSEEDED_PORT: 3121,
-  PW_SERVERS_READY_PORT: 3139,
+  PW_TUNES_PORT: 3119, PW_SEEDED_E2E_PORT: 3120, PW_SERVERS_READY_PORT: 3139,
 };
 const udpPortVariables = {
-  PW_FRESH_INSTALL_UDP_PORT: 15318, PW_TUNES_UDP_PORT: 15319, PW_SEEDED_E2E_UDP_PORT: 15320, PW_TUNES_UNSEEDED_UDP_PORT: 15321,
+  PW_TUNES_UDP_PORT: 15319, PW_SEEDED_E2E_UDP_PORT: 15320,
 };
 
 export function createLanes(count: number): Lane[] {
@@ -161,8 +160,6 @@ function unitEnvironment(unit: RunnerUnit, lane: Lane, data: string, report: str
     PW_WORKERS: "1",
     PW_SEEDED_E2E_DATA_DIR: join(data, "seeded"),
     PW_TUNES_DATA_DIR: join(data, "tunes"),
-    PW_TUNES_UNSEEDED_DATA_DIR: join(data, "tunes-unseeded"),
-    PW_FRESH_INSTALL_DATA_DIR: join(data, "fresh"),
     E2E_REPORT_FILE: report,
   };
 }

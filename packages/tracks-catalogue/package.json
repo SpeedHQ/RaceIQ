@@ -51,6 +51,7 @@
   "devDependencies": {
     "@playwright/test": "1.66.0",
     "@raceiq/e2e-support": "workspace:*",
+    "@raceiq/test-dom": "workspace:*",
     "@raceiq/test-support": "workspace:*",
     "@types/react": "^19.3.4",
     "drizzle-orm": "^0.45.4"

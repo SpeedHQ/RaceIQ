@@ -78,7 +78,7 @@ describe("updateTimings", () => {
 
   test("ignores runs with a failed test, a failed job, a missing shard or no report", () => {
     const { timings, used, ignored } = update([
-      { id: "test", conclusion: "success", reports: [failedReport(), report("tunes", "apps/e2e/tests/tunes/acc.spec.ts", 9)] },
+      { id: "test", conclusion: "success", reports: [failedReport(), report("tunes", "apps/e2e/tests/tunes/ac-evo.spec.ts", 9)] },
       { id: "job", conclusion: "failure", reports: [passedReport()] },
       { id: "shard", conclusion: "success", reports: [report("race-strategy", raceSpec, 9, { current: 1, total: 2 })] },
       { id: "empty", conclusion: "success", reports: [] },

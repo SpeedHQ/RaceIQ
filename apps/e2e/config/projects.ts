@@ -7,30 +7,17 @@ import type { E2ERuntime } from "@raceiq/e2e-support/config/runtime";
 const repoRoot = resolve(import.meta.dirname, "..", "..", "..");
 
 export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestConfig["projects"]> {
-  const freshBaseURL = `http://localhost:${runtime.devServer ? runtime.freshInstall.clientPort : runtime.freshInstall.port}`;
   const seededBaseURL = runtime.devServer
     ? `http://localhost:${runtime.seeded.clientPort}`
     : `http://127.0.0.1:${runtime.seeded.port}`;
   // The startup gate must wait on every worker's seeded server, not only its own.
   const seededServerURLs = runtime.seededLanes.map((lane) => runtime.devServer ? `http://localhost:${lane.clientPort}` : `http://127.0.0.1:${lane.port}`);
   const tunesBaseURL = `http://localhost:${runtime.devServer ? runtime.tunes.clientPort : runtime.tunes.port}`;
-  const tunesUnseededBaseURL = `http://localhost:${runtime.devServer ? runtime.tunesUnseeded.clientPort : runtime.tunesUnseeded.port}`;
   const seededAreaTimeout = 100_000;
 
   const startupSpec = "setup/seeded-startup.spec.ts";
-  // Not a data dependency: Playwright starts dependent projects only after every root project
-  // finishes, so a root serial project idles the other workers. Rows without a seeded server
-  // (CI fresh/tunes-unseeded rows) cannot run seeded-setup, so they stay root projects.
-  const afterSeededSetup = runtime.needsSeededServer ? ["seeded-setup"] : [];
 
   return [
-    {
-      name: "fresh-install",
-      dependencies: afterSeededSetup,
-      testMatch: "fresh-install/**/*.spec.ts",
-      workers: 1,
-      use: { baseURL: freshBaseURL, viewport: { width: 1280, height: 900 } },
-    },
     {
       name: smokeProject,
       testMatch: "smoke/**/*.spec.ts",
@@ -49,17 +36,8 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
       name: "tunes",
       dependencies: ["tunes-setup"],
       testMatch: "tunes/**/*.spec.ts",
-      grepInvert: /import page renders empty state when Documents folder absent/,
       workers: 1,
       use: { baseURL: tunesBaseURL, viewport: { width: 1440, height: 900 } },
-    },
-    {
-      name: "tunes-unseeded",
-      dependencies: afterSeededSetup,
-      testMatch: ["tunes/ac-evo.spec.ts", "tunes/acc.spec.ts"],
-      grep: /import page renders empty state when Documents folder absent/,
-      workers: 1,
-      use: { baseURL: tunesUnseededBaseURL, viewport: { width: 1440, height: 900 } },
     },
     {
       name: "seeded-setup",
@@ -90,8 +68,8 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
       dependencies: ["seeded-setup"],
       // Each worker owns its seeded server; order-dependent files opt into `describe.configure({ mode: "serial" })`.
       fullyParallel: true,
-      // Slowest measured test per project x4 (CI: 2 vCPU, one worker, tracing); sessions-page covers catalogue.spec pagination (36s).
-      timeout: { "tracks-catalogue": 60_000, "cars-catalogue": 60_000, "lap-replay": 140_000, "sessions-page": 160_000, "session-analyse": 200_000, settings: 100_000, setups: 120_000, overlays: 100_000, "game-lmu": 50_000 }[name],
+      // Slowest measured test per project x4 (CI: 2 vCPU, one worker, tracing), at least 50s.
+      timeout: { "tracks-catalogue": 60_000, "cars-catalogue": 60_000, "lap-replay": 140_000, "sessions-page": 60_000, "session-analyse": 200_000, setups: 120_000, overlays: 100_000, "game-lmu": 50_000 }[name],
       use: { baseURL: seededBaseURL, viewport: { width: 1440, height: 900 } },
     })),
     {

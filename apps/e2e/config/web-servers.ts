@@ -43,7 +43,7 @@ function baseServerEnv(runtime: E2ERuntime, ports: ServerPorts): Record<string, 
     SERVER_PORT: ports.port,
     UDP_PORT: ports.udpPort,
     NODE_ENV: runtime.devServer ? "test" : "production",
-    PW_ACCESS_MODE: ports === runtime.freshInstall ? "pending" : "disabled",
+    PW_ACCESS_MODE: "disabled",
     RACEIQ_SETUP_HOME: resolve(ports.dataDir, "setup-home"),
     RACEIQ_DISABLE_INSTALL_DISCOVERY: "1",
     // Marketing screenshots render real scenery only from an explicitly named install.
@@ -62,13 +62,11 @@ function tunesLaunches(runtime: E2ERuntime): ServerLaunch[] {
   if (runtime.screenshotOnly) return [];
   const launches: ServerLaunch[] = [];
   if (runtime.needsTunesServer) launches.push(serverLaunch(runtime, runtime.tunes, true, true));
-  if (runtime.needsTunesUnseededServer) launches.push(serverLaunch(runtime, runtime.tunesUnseeded, false));
   return launches;
 }
 
 function collectLaunches(runtime: E2ERuntime): ServerLaunch[] {
   const launches: ServerLaunch[] = [];
-  if (runtime.needsFreshServer) launches.push(serverLaunch(runtime, runtime.freshInstall, false));
   launches.push(...tunesLaunches(runtime));
   if (runtime.needsSeededServer) launches.push(...runtime.seededLanes.map((lane) => serverLaunch(runtime, lane, true)));
   return launches;

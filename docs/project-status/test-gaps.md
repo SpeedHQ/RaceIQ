@@ -16,7 +16,7 @@ Each entry must name the missing behavior, evidence or blocker, coverage that re
 
 None qualifies for `/api/laps/review`. Other checked-in AC Evo recordings also yielded no valid complete laps during investigation. Do not bypass validity filtering or relabel invalid telemetry to satisfy the test.
 
-**Existing coverage:** [`group-review.spec.ts`](../../apps/e2e/tests/seeded/analyse/group-review.spec.ts) actively verifies AC Evo invalid-session status, exclusion from valid review selection, the dashboard's invalid-lap indicator, and lap-header navigation back to session review. ACC exercises base-telemetry reuse, sector/view interactions, and detail-range requests. No case is skipped for this fixture limitation; ACC coverage does not establish AC Evo parity.
+**Existing coverage:** [`analyse-route.test.tsx`](../../packages/session-analyse/test/unit/analyse-route.test.tsx) verifies invalid-session status, exclusion from the default review selection, and the toolbar's invalid-lap mark for explicitly opened AC Evo laps. [`journey.spec.ts`](../../apps/e2e/tests/smoke/journey.spec.ts) covers the return from a lap to session review with F1 25. [`session-debrief.test.tsx`](../../packages/session-analyse/test/unit/session-debrief.test.tsx) covers base-telemetry reuse and [`session-coaching.test.tsx`](../../packages/session-analyse/test/unit/session-coaching.test.tsx) covers detail-range requests with ACC. None of these establishes AC Evo telemetry reuse.
 
 **Close when:**
 

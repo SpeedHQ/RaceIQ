@@ -1,0 +1,278 @@
+import { act, answerRequests, fireEvent, screen, waitFor, within } from "@raceiq/test-dom";
+import { afterEach, beforeEach, expect, mock, test } from "bun:test";
+import type { SessionEventBoundary } from "@raceiq/shared/racing/sessions/types";
+import { lapMeta, openSessions, sessionMeta, sessionRoutes } from "../support/sessions-page";
+
+beforeEach(() => { localStorage.setItem("raceiq:sessions-view", "list"); });
+afterEach(() => { mock.restore(); localStorage.clear(); });
+
+const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
+const rows = () => [...document.querySelectorAll<HTMLElement>("[data-session-row]")];
+const events = () => [...document.querySelectorAll<HTMLElement>("[data-session-event]")];
+const stage = (id: number, kind: string) => document.querySelector<HTMLElement>(`[data-session-event="${id}"] [data-session-stage="${kind}"]`)!;
+const panels = () => document.querySelectorAll("[data-session-panel]").length;
+
+test("sessions come 25 to a page, and a new search starts again at the first page", async () => {
+  const sessions = Array.from({ length: 26 }, (_, index) => sessionMeta(index + 1, { notes: "wet" }));
+  answerRequests(sessionRoutes(sessions, sessions.map(({ id }) => lapMeta(id + 100, id))));
+  const { user } = await openSessions("/fm23/sessions");
+  expect(await screen.findByText("Showing 1–25 of 26")).toBeDefined();
+  expect(rows()).toHaveLength(25);
+  button("Next").focus();
+  await user.keyboard("{Enter}");
+  expect(screen.getByText("Showing 26–26 of 26")).toBeDefined();
+  expect(rows()).toHaveLength(1);
+  expect(button("Next").disabled).toBe(true);
+  expect(button("Prev").disabled).toBe(false);
+
+  const search = screen.getByPlaceholderText("Search track, car or note");
+  await user.type(search, "zz");
+  expect(screen.getByText("No sessions match")).toBeDefined();
+  await user.clear(search);
+  expect(screen.getByText("Showing 1–25 of 26")).toBeDefined();
+});
+
+test("a row's track name and outline open the track, the rest of the row opens its laps", async () => {
+  answerRequests(sessionRoutes([sessionMeta(1)], [lapMeta(101, 1)]));
+  const { user, router, address } = await openSessions("/fm23/sessions");
+  await screen.findByRole("link", { name: "Fixture Ring" });
+  for (const link of [0, 1]) {
+    fireEvent.click(rows()[0]!.querySelectorAll("a")[link]!, { ctrlKey: true });
+    expect(rows()[0]!.dataset.state).toBeUndefined();
+    await user.click(rows()[0]!.querySelectorAll("a")[link]!);
+    expect(address()).toBe("/fm23/tracks/2");
+    act(() => router.history.back());
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(rows()[0]!.dataset.state).toBeUndefined();
+  }
+  await user.click(rows()[0]!);
+  expect(rows()[0]!.dataset.state).toBe("selected");
+});
+
+test("a note is saved for its session, and a cancelled deletion deletes nothing", async () => {
+  const calls = answerRequests({ ...sessionRoutes([sessionMeta(1), sessionMeta(2, { createdAt: "2026-11-01T12:00:00Z" })], [lapMeta(101, 1), lapMeta(102, 2)]), "PATCH /api/sessions/1/notes": { success: true } });
+  const { user } = await openSessions("/fm23/sessions");
+  await screen.findAllByRole("link", { name: "Fixture Ring" });
+  await user.click(rows()[0]!.querySelector(".ses-note")!);
+  const note = within(await screen.findByRole("dialog"));
+  await user.type(note.getByRole("textbox"), "new tyres");
+  await user.click(note.getByRole("button", { name: "Save" }));
+  expect(calls.filter(({ method }) => method === "PATCH")).toMatchObject([{ path: "/api/sessions/1/notes", body: { notes: "new tyres" } }]);
+
+  await user.click(within(rows()[0]!).getByRole("checkbox"));
+  await user.click(button("Delete"));
+  expect(screen.getByText("This cannot be undone.")).toBeDefined();
+  await user.click(button("Cancel"));
+  expect(button("Delete")).toBeDefined();
+  expect(calls.some(({ path }) => path.endsWith("bulk-delete"))).toBe(false);
+});
+
+test("the ownership tabs follow the address and say when they list nothing", async () => {
+  answerRequests(sessionRoutes([sessionMeta(1)], [lapMeta(101, 1)]));
+  const { user, address } = await openSessions("/ac-evo/sessions?tab=others", "ac-evo");
+  expect(await screen.findByText("No sessions from other drivers yet")).toBeDefined();
+  expect(button("Others").getAttribute("aria-pressed")).toBe("true");
+  await user.click(button("Mine"));
+  expect(address()).toBe("/ac-evo/sessions");
+  expect(button("Mine").getAttribute("aria-pressed")).toBe("true");
+  expect(rows()).toHaveLength(1);
+});
+
+test("the page says that sessions load, and reports a failed list", async () => {
+  const list = Promise.withResolvers<Response>();
+  answerRequests({ "GET /api/laps": [], "GET /api/sessions": () => list.promise });
+  await openSessions("/fm23/sessions");
+  expect(await screen.findByText("Loading...")).toBeDefined();
+  expect(screen.queryByRole("alert")).toBeNull();
+  await act(async () => list.resolve(Response.json({ error: "outage" }, { status: 503 })));
+  expect((await screen.findByRole("alert")).textContent).toContain("Error");
+  expect(screen.queryByText("Loading...")).toBeNull();
+});
+
+test("the chosen view is remembered, and an unknown open recording opens nothing", async () => {
+  localStorage.clear();
+  answerRequests(sessionRoutes([sessionMeta(1)], [lapMeta(101, 1)]));
+  const first = await openSessions("/fm23/sessions?open=999999999");
+  await waitFor(() => expect(events()).toHaveLength(1));
+  expect(panels()).toBe(0);
+  await first.user.click(button("List"));
+  expect([rows().length, events().length]).toEqual([1, 0]);
+  first.unmount();
+
+  const { user } = await openSessions("/fm23/sessions");
+  await waitFor(() => expect(rows()).toHaveLength(1));
+  await user.click(button("Events"));
+  await waitFor(() => expect(events()).toHaveLength(1));
+});
+
+/** One evening: practice, qualifying, race; an hour later another race and an empty one. */
+function evening() {
+  const at = (minute: number) => new Date(Date.UTC(2026, 11, 1, 18, minute)).toISOString();
+  const sessions = [
+    sessionMeta(1, { sessionType: "practice", createdAt: at(0) }), sessionMeta(2, { sessionType: "qualifying", createdAt: at(10) }), sessionMeta(3, { sessionType: "race", createdAt: at(20) }),
+    sessionMeta(4, { sessionType: "race", createdAt: at(90) }), sessionMeta(5, { sessionType: "race", createdAt: at(200), lapCount: 0 }),
+  ];
+  return { sessions, laps: [1, 2, 3, 4].map((id) => lapMeta(100 + id, id, { createdAt: sessions[id - 1]!.createdAt })) };
+}
+
+test("a driver opens, switches and closes the stages of an event, and finds the open one again", async () => {
+  localStorage.clear();
+  const { sessions, laps } = evening();
+  answerRequests(sessionRoutes(sessions, laps));
+  const { user, router, address } = await openSessions("/fm23/sessions");
+  await waitFor(() => expect(events()).toHaveLength(2));
+  expect(events()[1]!.querySelectorAll("[data-session-stage]")).toHaveLength(3);
+  await user.click(button("Show empty"));
+  expect(events()).toHaveLength(3);
+  await user.click(button("Show empty"));
+
+  const practiceLaps = within(stage(1, "practice")).getByRole("button", { name: /lap/ });
+  practiceLaps.focus();
+  await user.keyboard("{Enter}");
+  expect(practiceLaps.getAttribute("aria-expanded")).toBe("true");
+  expect(address()).toBe("/fm23/sessions?open=1");
+  expect(screen.getByRole("columnheader", { name: "Time" })).toBeDefined();
+  await user.click(stage(1, "qualifying"));
+  expect(address()).toBe("/fm23/sessions?open=2");
+  expect([stage(1, "practice").dataset.state, panels()]).toEqual(["closed", 1]);
+  await user.click(stage(1, "qualifying"));
+  expect(panels()).toBe(0);
+
+  await user.click(stage(1, "race"));
+  await user.click(within(stage(1, "race")).getByRole("button", { name: "Analyse Session" }));
+  expect(address()).toBe("/fm23/sessions/3/analyse/debrief");
+  act(() => router.history.back());
+  await waitFor(() => expect(stage(1, "race").dataset.state).toBe("open"));
+});
+
+test("selecting a stage opens nothing, and select all takes every stage", async () => {
+  localStorage.clear();
+  const { sessions, laps } = evening();
+  answerRequests(sessionRoutes(sessions, laps));
+  const { user } = await openSessions("/fm23/sessions");
+  await waitFor(() => expect(events()).toHaveLength(2));
+  const checked = () => [1, 2, 3, 4].map((id) => (within(stage(id === 4 ? 4 : 1, ["practice", "qualifying", "race", "race"][id - 1]!)).getByRole<HTMLInputElement>("checkbox")).checked);
+  expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+  await user.click(within(stage(1, "qualifying")).getByRole("checkbox"));
+  expect([checked(), panels()]).toEqual([[false, true, false, false], 0]);
+  await user.click(button("Clear"));
+  expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+  await user.click(screen.getByRole("checkbox", { name: "Select all" }));
+  expect(checked()).toEqual([true, true, true, true]);
+  await user.click(screen.getByRole("checkbox", { name: "Select all" }));
+  expect(checked()).toEqual([false, false, false, false]);
+});
+
+test("a failed split is undone with an alert; saved splits and merges move the stages", async () => {
+  localStorage.clear();
+  const { sessions, laps } = evening();
+  let failing = true;
+  const boundary = (id: number) => ({ body }: { body: unknown }) => {
+    if (failing) return Response.json({}, { status: 404 });
+    sessions[id - 1]!.eventBoundary = (body as { boundary: SessionEventBoundary }).boundary;
+    return { success: true };
+  };
+  answerRequests({ ...sessionRoutes(sessions, laps), "PATCH /api/sessions/3/event-boundary": boundary(3), "PATCH /api/sessions/4/event-boundary": boundary(4) });
+  const { user, address } = await openSessions("/fm23/sessions");
+  await waitFor(() => expect(events()).toHaveLength(2));
+  await user.click(stage(1, "race"));
+  await user.click(button("Split into new event from here"));
+  expect((await screen.findByRole("alert")).textContent).toContain("Could not change the event");
+  expect(events()).toHaveLength(2);
+
+  failing = false;
+  await user.click(button("Split into new event from here"));
+  await waitFor(() => expect(events()).toHaveLength(3));
+  expect(screen.queryByRole("alert")).toBeNull();
+  const merge = async (id: number) => user.click(within(events().find((event) => event.dataset.sessionEvent === String(id))!).getByRole("button", { name: "Merge with previous" }));
+  await merge(3);
+  await waitFor(() => expect(events()).toHaveLength(2));
+  await merge(4);
+  await waitFor(() => expect(events()).toHaveLength(1));
+  expect(sessions.map((session) => session.eventBoundary)).toEqual([undefined, undefined, "join", "join", undefined]);
+  await user.click(button(/^Attempt 2/));
+  expect(address()).toBe("/fm23/sessions?open=4");
+});
+
+const preview = (extra: object) => ({ candidateSessionIds: [], protectedSessionIds: [], unavailableSessionIds: [], fileCount: 0, reclaimableBytes: 0, games: [], ...extra });
+
+async function openCleanup(answer: ReturnType<typeof preview>) {
+  const calls = answerRequests({
+    ...sessionRoutes([sessionMeta(1)], [lapMeta(101, 1)]), "POST /api/storage/session-cleanup/preview": answer,
+    "POST /api/storage/session-cleanup": { ...answer, cleanedSessionIds: answer.candidateSessionIds, deletedFiles: 0, freedBytes: 0, failed: [] },
+  });
+  const { user } = await openSessions("/fm23/sessions");
+  await waitFor(() => expect(rows()).toHaveLength(1));
+  await user.click(within(rows()[0]!).getByRole("checkbox"));
+  await user.click(button("Free up space"));
+  const dialog = within(await screen.findByRole("dialog", { name: "Free space" }));
+  await dialog.findByText("Protected sessions");
+  return { user, dialog, confirm: dialog.getByRole<HTMLButtonElement>("button", { name: "Remove raw telemetry" }), removals: () => calls.filter(({ path }) => path === "/api/storage/session-cleanup").map(({ body }) => body) };
+}
+
+test.each([
+  ["with its recording", { candidateSessionIds: [1], fileCount: 1, reclaimableBytes: 4096 }],
+  ["whose recording is already gone", { candidateSessionIds: [1] }],
+])("cleaning up a session %s waits for confirmation", async (_, answer) => {
+  const { user, dialog, confirm, removals } = await openCleanup(preview(answer));
+  expect(dialog.getByText("Removes .bin recording files to free disk space. Session and lap details remain, and favorite sessions and laps are protected.")).toBeDefined();
+  expect(removals()).toEqual([]);
+  await user.click(confirm);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(removals()).toEqual([{ mode: "selected", sessionIds: [1] }]);
+});
+
+test("a cancelled cleanup removes nothing", async () => {
+  const { user, dialog, removals } = await openCleanup(preview({ candidateSessionIds: [1] }));
+  await user.click(dialog.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(removals()).toEqual([]);
+});
+
+test("cleanup of protected sessions only cannot be confirmed", async () => {
+  const { confirm } = await openCleanup(preview({ protectedSessionIds: [1] }));
+  expect(confirm.disabled).toBe(true);
+});
+
+async function openLaps(extra: Parameters<typeof lapMeta>[2][], routes: Parameters<typeof answerRequests>[0] = {}) {
+  const calls = answerRequests({ ...sessionRoutes([sessionMeta(1, { lapCount: extra.length })], extra.map((lap, index) => lapMeta(101 + index, 1, { lapNumber: index + 1, sectorTimes: [30, 30, 30], ...lap }))), ...routes });
+  const page = await openSessions("/fm23/sessions");
+  await waitFor(() => expect(rows()).toHaveLength(1));
+  await page.user.click(rows()[0]!);
+  const lapRows = () => within(document.querySelector<HTMLElement>("[data-session-laps]")!).getAllByRole("row").slice(1);
+  return { ...page, calls, lapRows };
+}
+
+test("laps sort by keyboard, and two chosen laps open in Compare", async () => {
+  const { user, router, lapRows } = await openLaps([{}, {}]);
+  const numbers = () => lapRows().map((row) => within(row).getAllByRole("cell")[1]!.textContent);
+  expect(screen.queryByRole("columnheader", { name: "Tires" })).toBeNull();
+  expect(screen.getByRole("columnheader", { name: "S3" })).toBeDefined();
+  const before = numbers();
+  within(screen.getByRole("columnheader", { name: "Lap" })).getByRole("button").focus();
+  await user.keyboard("{Enter}");
+  expect(numbers()).toEqual(before.toReversed());
+  expect(screen.getByRole("columnheader", { name: "Lap" }).getAttribute("aria-sort")).toBe("descending");
+  for (const row of lapRows()) await user.click(within(row).getByRole("checkbox"));
+  await user.click(button("Compare laps"));
+  expect(router.state.location).toMatchObject({ pathname: "/fm23/compare", search: { track: "2", carA: "1", carB: "1", lapA: 102, lapB: 101 } });
+});
+
+test("laps show the tyre compound the game recorded and open their replay", async () => {
+  const { user, address, lapRows } = await openLaps([{ tyreCompound: "soft" }]);
+  expect(screen.getByRole("columnheader", { name: "Tires" })).toBeDefined();
+  expect(screen.getByRole("cell", { name: "Soft" })).toBeDefined();
+  await user.click(within(lapRows()[0]!).getByRole("button", { name: "Replay" }));
+  expect(address()).toBe("/fm23/sessions/1/replay/101");
+});
+
+test("the menu of a lap rechecks its validity and reloads the laps", async () => {
+  const { user, calls, lapRows } = await openLaps([{}], { "POST /api/laps/101/recheck": { id: 101, valid: false } });
+  const reads = () => calls.filter(({ path }) => path === "/api/laps").length;
+  const before = reads();
+  fireEvent.contextMenu(lapRows()[0]!);
+  await user.click(button("Recheck validity"));
+  await waitFor(() => expect(reads()).toBeGreaterThan(before));
+  expect(calls.filter(({ path }) => path === "/api/laps/101/recheck").map(({ method }) => method)).toEqual(["POST"]);
+  expect(screen.queryByRole("button", { name: "Recheck validity" })).toBeNull();
+});

@@ -236,9 +236,7 @@
   "tasks": {
     "browser:harness": {},
     "browser:app": {},
-    "browser:fresh": {},
     "browser:tunes": {},
-    "browser:tunes-unseeded": {},
     "browser:seeded-analyse": {},
     "browser:seeded-compare": {},
     "browser:seeded-live": {},

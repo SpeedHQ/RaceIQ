@@ -34,7 +34,7 @@ export function seedScreenshotData(repoDir: string, dataDir: string): void {
  * database when CI (or a local run) provides one, otherwise seed from scratch. Callers run this
  * in setup, never inside a test body, so seeding cost stays out of test timing.
  */
-export function provisionSeededData(repoDir: string, dataDir: string): void {
+function provisionSeededData(repoDir: string, dataDir: string): void {
   if (process.env.PW_SEEDED_DATABASE) {
     restoreSeededDatabase(repoDir, dataDir, process.env.PW_SEEDED_DATABASE);
   } else {

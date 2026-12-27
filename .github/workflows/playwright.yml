@@ -17,7 +17,7 @@ on:
         description: "Playwright project flags passed to the gate"
         required: false
         type: string
-        default: "--project=fresh-install --project=tunes --project=tunes-unseeded --project=seeded-analyse --project=seeded-compare --project=seeded-live --project=seeded-experiments --project=seeded-home --project=seeded-routes --project=game-lmu"
+        default: "--project=tunes --project=seeded-analyse --project=seeded-compare --project=seeded-live --project=seeded-experiments --project=seeded-home --project=seeded-routes --project=game-lmu"
       units:
         description: "JSON list of planned feature units; each runs as its own Playwright process. Replaces `projects`, `server-set` and `workers`."
         required: false
@@ -29,7 +29,7 @@ on:
         type: number
         default: 1
       server-set:
-        description: "Playwright server set: all, fresh, tunes, tunes-unseeded, or seeded"
+        description: "Playwright server set: all, tunes, or seeded"
         required: false
         type: string
         default: all

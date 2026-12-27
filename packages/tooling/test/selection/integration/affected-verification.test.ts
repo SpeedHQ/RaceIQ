@@ -10,7 +10,7 @@ const queryInventory = {
   tasks: [
     ...Object.keys(JSON.parse(readFileSync(resolve(root, "apps/e2e/turbo.json"), "utf8")).tasks as object)
       .map((task) => `raceiq-e2e#${task}`),
-    ...["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse", "settings", "setups", "overlays", "race-strategy", "game-lmu"].map((owner) => `@raceiq/${owner}#test:e2e`),
+    ...["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse", "setups", "overlays", "race-strategy", "game-lmu"].map((owner) => `@raceiq/${owner}#test:e2e`),
     "@raceiq/backend#bench:replay",
   ].map((taskId) => ({ taskId, directory: ".", inputs: { "packages/tooling/i18n/check-message-keys.ts": "hash" }, dependencies: [] })),
 };
@@ -105,7 +105,9 @@ describe("affected verification selector", () => {
       browserMatrix: { units: { feature: string; part: number; parts: number; files: string[] }[] }[];
     };
     const units = browserMatrix.flatMap((row) => row.units);
-    for (const feature of ["race-strategy", "lap-replay"]) {
+    const splitFeatures = new Set(units.filter((unit) => unit.parts > 1).map(({ feature }) => feature));
+    expect([...splitFeatures]).toContain("lap-replay");
+    for (const feature of splitFeatures) {
       const parts = units.filter((unit) => unit.feature === feature).sort((a, b) => a.part - b.part);
       expect(parts.length, feature).toBeGreaterThan(1);
       expect(parts.map((unit) => [unit.part, unit.parts])).toEqual(parts.map((_, index) => [index + 1, parts.length]));
@@ -277,7 +279,7 @@ describe("affected verification selector", () => {
         "apps/client/src/routes/$gameid/experiments.$experimentId.tsx",
         "apps/client/src/routes/$gameid/cars.tsx",
         "apps/client/src/routes/$gameid/tracks.index.tsx",
-        "packages/cars-catalogue/test/e2e/lmu-cars.spec.ts",
+        "packages/cars-catalogue/test/e2e/cars.spec.ts",
         "packages/cars-catalogue/server/car-routes.ts",
         "packages/tracks-catalogue/server/catalog-routes.ts",
         "packages/db/discovered-cars.ts",
@@ -294,10 +296,8 @@ describe("affected verification selector", () => {
         "packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z/fixture.json",
         "packages/backend-core/session-capture/direct-recorder.ts",
         "apps/backend/test/integration/session-capture/direct-recorder.test.ts",
-        "packages/game-lmu/test/e2e/browser/settings/lmu-recording-policy.spec.ts",
-        "packages/settings/test/e2e/storage.spec.ts",
-        "apps/e2e/tests/seeded/live/channels.spec.ts",
-        "packages/cars-catalogue/test/e2e/lmu-cars.spec.ts",
+        "packages/game-lmu/test/e2e/browser/compare/lmu-opponents.spec.ts",
+        "apps/e2e/tests/seeded/live/race-engineer-answers.spec.ts",
         "apps/client/src/components/driver/DriverProfileView.tsx",
         "packages/overlays/ui/live-track/LiveTrackMap.tsx",
         "apps/client/src/components/README.md",
@@ -305,7 +305,7 @@ describe("affected verification selector", () => {
         "packages/tooling/ci/e2e-project-inventory.ts",
         "packages/tooling/ci/e2e-runner-plan.ts",
         "packages/tooling/ci/e2e-spec-timings.json",
-        "packages/race-strategy/test/e2e/dialog.spec.ts",
+        "packages/race-strategy/test/e2e/race-strategist.spec.ts",
         "bun.lock",
         "packages/tooling/ci/affected-verification.ts",
         "apps/e2e/config/projects.ts",
@@ -313,7 +313,7 @@ describe("affected verification selector", () => {
         "packages/tracks-catalogue/ui/track/TrackCard.tsx",
         "packages/tracks-catalogue/test/e2e/tracks.spec.ts",
         "packages/lap-replay/test/e2e/compare/spectate-transition.spec.ts",
-        "apps/e2e/tests/tunes/fm23.spec.ts",
+        "apps/e2e/tests/tunes/ac-evo.spec.ts",
         "apps/e2e/ui-screenshots/responsive.spec.ts",
         "packages/tooling/i18n/check-message-keys.ts",
         "packages/shared/racing/tracks/track-info.ts",
@@ -321,7 +321,6 @@ describe("affected verification selector", () => {
         "apps/client/.storybook/main.ts",
         "apps/e2e/tests/setup/seeded-startup.spec.ts",
         "docs/adr/0016-task-level-affected-verification.md",
-        "apps/e2e/tests/fresh-install/fresh-install.spec.ts",
         "packages/session-analyse/ui/OverviewView.tsx",
         "packages/session-analyse/server/review-laps.ts",
         "packages/session-analyse/test/e2e/group-review.spec.ts",
@@ -366,7 +365,7 @@ describe("affected verification selector", () => {
       expect(projects(feature).has("setups")).toBe(true);
       expect(projects(feature).has("cars-catalogue")).toBe(true);
       expect(projects(feature).has("sessions-page")).toBe(false);
-      expect(projects(feature).has("settings")).toBe(false);
+      expect(projects(feature).has("session-analyse")).toBe(false);
       const contract = select("packages/shared/racing/tracks/track-info.ts");
       assertAffected(contract);
       expect(projects(contract).has("tracks-catalogue")).toBe(true);
@@ -528,7 +527,7 @@ describe("affected verification selector", () => {
     const units = (selection: { browserMatrix: { units: object[] }[] }) => selection.browserMatrix.flatMap((row) => row.units);
 
     scenario("an area spec edit selects only that area on one runner", () => {
-      const area = select("apps/e2e/tests/seeded/live/channels.spec.ts");
+      const area = select("apps/e2e/tests/seeded/live/race-engineer-answers.spec.ts");
       assertAffected(area);
       expect([...projects(area)]).toEqual(["seeded-live"]);
       expect(area.browserMatrix).toEqual([expect.objectContaining({ name: "runner-1", label: "seeded-live", seed: true })]);
@@ -539,7 +538,7 @@ describe("affected verification selector", () => {
     });
 
     scenario("a small feature project selects one runner", () => {
-      const cars = select("packages/cars-catalogue/test/e2e/lmu-cars.spec.ts");
+      const cars = select("packages/cars-catalogue/test/e2e/cars.spec.ts");
       assertAffected(cars);
       expect(cars.browserMatrix).toHaveLength(1);
       expect([...projects(cars)]).toEqual(["cars-catalogue"]);
@@ -554,7 +553,7 @@ describe("affected verification selector", () => {
 
     scenario("a feature change selects the app specs but no unrelated feature", () => {
       const found = projects(select("packages/overlays/ui/live-track/LiveTrackMap.tsx"));
-      for (const project of ["overlays", "seeded-live", "seeded-home", "fresh-install"]) expect(found.has(project), project).toBe(true);
+      for (const project of ["overlays", "seeded-live", "seeded-home", "tunes"]) expect(found.has(project), project).toBe(true);
       for (const project of ["tracks-catalogue", "setups", "session-analyse"]) expect(found.has(project), project).toBe(false);
     });
 
@@ -588,9 +587,9 @@ describe("affected verification selector", () => {
     scenario("a feature's own files, its app pages and the packages it shows select its specs", () => {
       for (const [path, features] of [
         ["packages/setups/ui/tunes/AddBaseModal.tsx", ["setups", "tunes", "seeded-experiments"]],
-        ["packages/settings/ui/security/AccessSection.tsx", ["settings"]],
-        ["packages/sessions-page/ui/SessionCleanupDialog.tsx", ["sessions-page", "settings", "seeded-home"]],
-        ["packages/live-engineer/ui/audio/RadioAudio.tsx", ["settings", "seeded-live", "fresh-install"]],
+        ["packages/settings/ui/security/AccessSection.tsx", ["seeded-home", "tunes"]],
+        ["packages/sessions-page/ui/SessionCleanupDialog.tsx", ["sessions-page", "seeded-home"]],
+        ["packages/live-engineer/ui/audio/RadioAudio.tsx", ["seeded-live", "tunes"]],
         ["packages/race-strategy/ui/index.ts", ["race-strategy", "overlays", "seeded-live"]],
         ["packages/tracks-catalogue/ui/index.ts", ["tracks-catalogue", "cars-catalogue", "seeded-routes"]],
         ["packages/overlays/ui/live-track/LiveTrackMap.tsx", ["overlays", "seeded-live"]],
@@ -626,7 +625,7 @@ describe("affected verification selector", () => {
       git("read-tree", base);
       git("update-ref", "refs/heads/main", base);
       git("symbolic-ref", "HEAD", "refs/heads/main");
-      const modified = resolve(fixture, "apps/e2e/tests/seeded/live/channels.spec.ts");
+      const modified = resolve(fixture, "apps/e2e/tests/seeded/live/race-engineer-answers.spec.ts");
       const created = resolve(fixture, "apps/e2e/tests/seeded/live/zz-local.spec.ts");
       const original = readFileSync(modified);
       const local = () => JSON.parse(command([process.execPath, resolve(fixture, "packages/tooling/ci/affected-verification.ts"), "--mode", "local", "--base", base]));
@@ -727,17 +726,17 @@ describe("required workflow conclusions", () => {
     const receipts = mkdtempSync(resolve(tmpdir(), "raceiq-browser-receipts-"));
     try {
       const env = {
-        PLAN: JSON.stringify({ matrix: [{ name: "runner-1", seed: false, units: [{ feature: "fresh-install", part: 1 }] }], nativeWebgpu: false, seedDatabase: false }),
+        PLAN: JSON.stringify({ matrix: [{ name: "runner-1", seed: false, units: [{ feature: "tunes", part: 1 }] }], nativeWebgpu: false, seedDatabase: false }),
         PREPARE: "skipped", STANDALONE: "false", SEED: "skipped", MATRIX: "success",
         WEBGPU: "skipped", ENABLE_WEBGPU: "true", RECEIPTS: receipts,
       };
-      expect(() => browser({ env }, require)).toThrow("fresh-install-1.json");
-      writeFileSync(resolve(receipts, "fresh-install-1.json"), JSON.stringify({ status: "timed-out" }));
-      expect(() => browser({ env }, require)).toThrow("Feature did not pass: fresh-install-1.json");
-      writeFileSync(resolve(receipts, "fresh-install-1.json"), JSON.stringify({ status: "passed" }));
+      expect(() => browser({ env }, require)).toThrow("tunes-1.json");
+      writeFileSync(resolve(receipts, "tunes-1.json"), JSON.stringify({ status: "timed-out" }));
+      expect(() => browser({ env }, require)).toThrow("Feature did not pass: tunes-1.json");
+      writeFileSync(resolve(receipts, "tunes-1.json"), JSON.stringify({ status: "passed" }));
       expect(() => browser({ env }, require)).not.toThrow();
       expect(() => browser({ env: { ...env, MATRIX: "skipped" } }, require)).toThrow("MATRIX: unexpected skipped");
-      const seeded = { ...env, PLAN: JSON.stringify({ matrix: [{ name: "runner-1", seed: true, units: [{ feature: "fresh-install", part: 1 }] }], nativeWebgpu: false, seedDatabase: true }) };
+      const seeded = { ...env, PLAN: JSON.stringify({ matrix: [{ name: "runner-1", seed: true, units: [{ feature: "tunes", part: 1 }] }], nativeWebgpu: false, seedDatabase: true }) };
       expect(() => browser({ env: { ...seeded, SEED: "success" } }, require)).not.toThrow();
       expect(() => browser({ env: seeded }, require)).toThrow("SEED: unexpected skipped");
     } finally {

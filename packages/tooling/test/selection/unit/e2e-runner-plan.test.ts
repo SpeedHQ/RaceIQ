@@ -1,11 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { planRunners, specFileFilters, splitFeature, unmatchedFilters, unitName, type FeatureSelection, type SpecTimings } from "@raceiq/tooling/ci/e2e-runner-plan";
 
-const raceStrategy = {
-  "auto-race-plan": 32, baseline: 11, contract: 48, dialog: 4, "fuel-units": 54, "generation-evidence": 2,
-  "live-quick-plan": 12, "lmu-live-strategy": 53, "planner-review-fixes": 8, "race-plan": 126, "race-plan-live": 162,
-  "race-plan-optimizer": 77, "race-strategist": 25, "settings-ui": 5, "stint-strategy": 354, "storage-failure": 44,
-  "strategy-backfill": 17, "strategy-recalculation": 94, "tire-thresholds": 17,
+// Recorded times of one long feature; two files share 17 s.
+const longFeature = {
+  a: 32, b: 11, c: 48, d: 4, e: 54, f: 2, g: 12, h: 53, i: 8, j: 126, k: 162, l: 77, m: 25, n: 5, o: 354, p: 44, q: 17, r: 94, s: 17,
 };
 
 const timings: SpecTimings = {
@@ -18,7 +16,7 @@ const selection: FeatureSelection[] = [
   { feature: "split", serverSet: "isolated", specs: ["a", "b", "c"] },
   { feature: "small", serverSet: "seeded" },
   { feature: "long", serverSet: "seeded" },
-  { feature: "medium", serverSet: "fresh" },
+  { feature: "medium", serverSet: "tunes" },
 ];
 
 describe("planRunners", () => {
@@ -52,11 +50,11 @@ describe("planRunners", () => {
 });
 
 describe("splitFeature", () => {
-  test("balances race strategy over three parts with every file once", () => {
-    const files = Object.keys(raceStrategy);
-    const parts = splitFeature(files, { "race-strategy": raceStrategy }, 450, "race-strategy");
+  test("balances a long feature over three parts with every file once", () => {
+    const files = Object.keys(longFeature);
+    const parts = splitFeature(files, { long: longFeature }, 450, "long");
     expect(parts.map(({ seconds }) => seconds)).toEqual([382, 382, 381]);
-    expect(parts[0]!.files).toEqual(["stint-strategy", "strategy-backfill", "baseline"]);
+    expect(parts[0]!.files).toEqual(["o", "q", "b"]);
     expect(parts.flatMap((part) => part.files).sort()).toEqual([...files].sort());
   });
 
@@ -96,11 +94,11 @@ describe("splitFeature", () => {
 });
 
 describe("spec file filters", () => {
-  const files = ["packages/race-strategy/test/e2e/race-plan.spec.ts", "packages/race-strategy/test/e2e/race-plan-live.spec.ts"];
+  const files = ["packages/overlays/test/e2e/overlay-layout.spec.ts", "packages/overlays/test/e2e/overlay-widgets.spec.ts"];
 
   test("each filter matches only its own file", () => {
     const filters = specFileFilters(JSON.stringify(files));
-    const paths = [...files, "packages/other/race-plan.spec.ts", "packages/race-strategy/test/e2e/race-planxspec.ts", `${files[0]}x`];
+    const paths = [...files, "packages/other/overlay-layout.spec.ts", "packages/overlays/test/e2e/overlay-layoutxspec.ts", "packages/overlays/test/e2e/overlay-layout-live.spec.ts", `${files[0]}x`];
     for (const [index, filter] of filters.entries()) {
       expect(paths.filter((path) => new RegExp(filter, "gi").test(`/work/${path}`))).toEqual([files[index]!]);
     }
@@ -113,8 +111,8 @@ describe("spec file filters", () => {
 
   test("reports a requested file that Playwright does not list", () => {
     const filters = specFileFilters(JSON.stringify(files));
-    const unix = `  [race-strategy] › ../../../${files[0]}:7:1 › saves a plan`;
-    const windows = `  [race-strategy] › ..\\..\\..\\${files[1]!.replaceAll("/", "\\")}:9:3 › group › follows live data`;
+    const unix = `  [overlays] › ../../../${files[0]}:7:1 › saves a plan`;
+    const windows = `  [overlays] › ..\\..\\..\\${files[1]!.replaceAll("/", "\\")}:9:3 › group › follows live data`;
     expect(unmatchedFilters(`${unix}\n${windows}\nTotal: 2 tests in 2 files`, filters)).toEqual([]);
     expect(unmatchedFilters(unix, filters)).toEqual([filters[1]!]);
   });

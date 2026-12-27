@@ -78,6 +78,7 @@
 
 ### Internal
 
+- Browser tests now walk only the main user journeys: 317 checks moved to unit and integration tests or were dropped, and the shard check rejects new browser tests outside the journey list.
 - Browser tests send simulated telemetry faster, so race strategy tests finish in less than half the time.
 - `bun run db:seed` imports fewer LMU and iRacing laps and takes about 27 seconds instead of 78 on a lightly loaded developer machine.
 - Test servers get a UDP port that Windows allows them to open.

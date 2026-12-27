@@ -41,7 +41,31 @@ Everything else is a unit test: regressions, edge cases, error messages, validat
 
 Moving a slow setup out of the browser does not make it fast. Feeding a whole session through a server costs the same without a page, so give the unit test only the values it needs.
 
-Many existing browser tests predate this rule and are being moved.
+Add the test to the package that owns the code it checks, not to the package whose page shows it.
+
+`apps/e2e/config/journeys.ts` lists the journeys, and `bun run test:shards` rejects any other browser test. Many existing browser tests predate this rule; the same file lists how many tests each may still hold while they are [being moved](../plans/browser-smoke-only-plan.md).
+
+### Clicking and typing in a unit test
+
+`@raceiq/test-dom` renders a component into a simulated page:
+
+```tsx
+import { renderWithQueries, screen, testQueryClient } from "@raceiq/test-dom";
+import { expect, test } from "bun:test";
+import { LapList } from "../../src/LapList";
+
+test("filters laps by driver", async () => {
+  const queryClient = testQueryClient();
+  queryClient.setQueryData(["laps"], laps);
+  const { user } = renderWithQueries(<LapList />, queryClient);
+  await user.type(screen.getByRole("searchbox"), "Ada");
+  expect(screen.getAllByRole("row")).toHaveLength(1);
+});
+```
+
+`answerRequests` from the same package answers a component's requests in memory, and `controlLabels` holds the text for `ControlLabelsProvider`.
+
+Import `@raceiq/test-dom` first, because UI libraries look for a page when they load. The simulated page has no layout: sizes and positions are zero. When you run several of these files by hand, pass `--parallel` to `bun test`, as the unit suite does; otherwise they share one page.
 
 ### The unit guard
 

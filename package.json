@@ -98,7 +98,6 @@
     "screenshots": "bun packages/tooling/run-browser-verification.ts screenshots",
     "test:e2e": "bun packages/tooling/run-browser-verification.ts e2e",
     "test:smoke": "bun packages/tooling/run-browser-verification.ts smoke",
-    "test:e2e:fresh": "bun packages/tooling/run-browser-verification.ts fresh",
     "test:e2e:tunes": "bun packages/tooling/run-browser-verification.ts tunes",
     "test:e2e:seeded": "bun packages/tooling/run-browser-verification.ts seeded",
     "test:e2e:compiled": "bun run test:e2e",

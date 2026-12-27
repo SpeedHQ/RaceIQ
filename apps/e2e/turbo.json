@@ -73,23 +73,7 @@
         "package.json"
       ]
     },
-    "browser:fresh": {
-      "dependsOn": [
-        "browser:app"
-      ],
-      "inputs": [
-        "tests/fresh-install/**"
-      ]
-    },
     "browser:tunes": {
-      "dependsOn": [
-        "browser:app"
-      ],
-      "inputs": [
-        "tests/tunes/**"
-      ]
-    },
-    "browser:tunes-unseeded": {
       "dependsOn": [
         "browser:app"
       ],
@@ -119,9 +103,7 @@
       ],
       "inputs": [
         "tests/seeded/live/**",
-        "tests/seeded/raw/**",
-        "tests/seeded/dash/**",
-        "tests/seeded/dev-tools/**"
+        "tests/seeded/dash/**"
       ]
     },
     "browser:seeded-experiments": {
@@ -137,7 +119,6 @@
         "browser:app"
       ],
       "inputs": [
-        "tests/seeded/landing/**",
         "tests/seeded/driver/**"
       ]
     },

@@ -50,6 +50,7 @@
   "devDependencies": {
     "@playwright/test": "1.66.0",
     "@raceiq/e2e-support": "workspace:*",
+    "@raceiq/test-dom": "workspace:*",
     "@types/react": "^19.3.4"
   },
   "raceiq": {
