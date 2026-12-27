@@ -74,6 +74,9 @@
 
 ### Internal
 
+- Browser tests send simulated telemetry faster, so race strategy tests finish in less than half the time.
+- `bun run db:seed` imports fewer LMU and iRacing laps and takes about 27 seconds instead of 78 on a lightly loaded developer machine.
+- Test servers get a UDP port that Windows allows them to open.
 - Package dependencies now select every browser test; the hand-written input lists are gone.
 - The F1 25 replay comparison test needs 2.2 GB of memory instead of 3.9 GB, so CI runners no longer run out.
 - The test for radio audio during a blocked main thread now waits for the packets instead of a clock, so a busy CI runner cannot fail it.

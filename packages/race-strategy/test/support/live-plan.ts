@@ -1,6 +1,6 @@
 import { createSocket } from "node:dgram";
-import { setTimeout as delay } from "node:timers/promises";
 import { nativeRunFrames, type NativeRun } from "../e2e/native-source";
+import { telemetryPace } from "@raceiq/e2e-support/server/telemetry-pace";
 
 const dryStint = { startFuel: 40, compounds: ["dry_compound", "dry_compound", "dry_compound", "dry_compound"], sourceSessionId: null, sourceStintId: null };
 
@@ -15,10 +15,11 @@ export async function ingestFmFrames(port: number, run: NativeRun, stationaryFra
   const socket = createSocket("udp4");
   try {
     let index = 0;
+    const pace = telemetryPace(2);
     for (const packet of nativeRunFrames(run)) {
       if (index < stationaryFrames) packet.writeFloatLE(0, 244);
       await new Promise<void>((accept, reject) => socket.send(packet, port, "127.0.0.1", (error) => error ? reject(error) : accept()));
-      await delay(6);
+      await pace();
       index++;
     }
   } finally { socket.close(); }

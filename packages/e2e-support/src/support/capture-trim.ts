@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
+import { navarraIbt } from "@raceiq/test-support/data/navarra-ibt";
 
 const SESSIONS = resolve(import.meta.dirname, "../../../test-fixtures/artifacts/sessions");
 
@@ -27,15 +28,5 @@ export function fmOneLapDump(): TrimmedCapture {
 
 /** Records 6,400–14,400 of the Navarra IBT: the end of lap 0 and all of lap 1. */
 export function iracingOneLapIbt(): TrimmedCapture {
-  const source = readFileSync(resolve(SESSIONS, "iracing-navarra-mx5-2026-10-19.ibt"));
-  const [first, last] = [6_400, 14_400];
-  const rowLength = source.readInt32LE(36);
-  const dataOffset = source.readInt32LE(20) + source.readInt32LE(16);
-  const buffer = Buffer.concat([
-    source.subarray(0, dataOffset),
-    source.subarray(dataOffset + first * rowLength, dataOffset + last * rowLength),
-  ]);
-  buffer.writeInt32LE(1, 136);
-  buffer.writeInt32LE(last - first, 140);
-  return { name: "iracing-navarra-mx5-one-lap.ibt", mimeType: "application/octet-stream", buffer };
+  return { name: "iracing-navarra-mx5-one-lap.ibt", mimeType: "application/octet-stream", buffer: navarraIbt(resolve(SESSIONS, "../../../.."), "one") };
 }

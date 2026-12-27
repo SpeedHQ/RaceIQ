@@ -13,7 +13,7 @@ import { UdpFeed } from "../../../support/race-engineer/udp-feed";
 test.use({ launchOptions: { args: ["--autoplay-policy=no-user-gesture-required"] } });
 test.describe.configure({ mode: "serial", timeout: 180_000 });
 
-const FAST = 5;
+const FAST = 10;
 // Datagrams of a Forza race: the green light, and a moment later in the first lap.
 const FORZA_RACE_START = 8_127;
 const FORZA_FRAME = 9_500;
@@ -313,7 +313,7 @@ test("S3 S8 a new session cancels the question; qualifying has no gaps", async (
   await expect(panel.status).toHaveText("Checking");
   feed.close();
   feed = new UdpFeed(qualifying, app.server.udpPort);
-  const driving = feed.driveTo(range, FAST);
+  const driving = feed.driveTo(range, 5);
   await expect(panel.alert).toHaveText("The session changed before the answer was ready. Ask again.");
   await driving;
   await caughtUp(panel, qualifying.lapData(frame));

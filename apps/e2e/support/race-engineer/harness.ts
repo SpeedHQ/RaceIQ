@@ -1,8 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
-import type { AddressInfo } from "node:net";
 import { delimiter, join, resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
+import { availablePorts } from "@raceiq/e2e-support/server/available-ports";
 import type { EngineerConversationV1, EngineerToolArgs, EngineerToolData, EngineerToolName, EngineerToolResult } from "@raceiq/shared/racing/live/engineer-questions";
 import { lastUserText, startFakeModel, toolResults, type FakeModel, type ModelCall, type Reply, type ToolCall } from "../fake-model";
 import { startIsolatedServer, type IsolatedServer } from "../server/isolated-server";
@@ -26,18 +25,6 @@ function recordRadio(page: Page): RadioFrame[] {
 
 export function conversations(frames: readonly RadioFrame[]): EngineerConversationV1[] {
   return frames.flatMap(({ message }) => message.type === "race-engineer-conversation" ? [message as unknown as EngineerConversationV1] : []);
-}
-
-async function freePort(): Promise<number> {
-  const server = createServer();
-  const listening = Promise.withResolvers<void>();
-  server.listen(0, "127.0.0.1", listening.resolve);
-  await listening.promise;
-  const { port } = server.address() as AddressInfo;
-  const closed = Promise.withResolvers<void>();
-  server.close(() => closed.resolve());
-  await closed.promise;
-  return port;
 }
 
 /** Puts the scripted speech engine where the app looks for one on the PATH. */
@@ -70,8 +57,9 @@ export class EngineerApp {
     const bin = join(dir, "bin");
     const speechLog = join(dir, "speech.jsonl");
     installSpeechEngine(bin, speechLog);
+    const [port, udpPort] = await availablePorts("tcp", "udp");
     const server = await startIsolatedServer({
-      name, port: await freePort(), udpPort: await freePort(), dataDir: join(dir, "test-data"), logPath: join(dir, "server.log"),
+      name, port, udpPort, dataDir: join(dir, "test-data"), logPath: join(dir, "server.log"),
       // The seeded suite reads games on the main thread; questions must go through the live worker as they do for drivers.
       env: { RACEIQ_LIVE_WORKER: "1", RACEIQ_LIVE_ENGINEER_DIR: join(dir, "no-engine"), PATH: `${bin}${delimiter}${process.env.PATH}`, RACEIQ_VOICE_CHAT_MODEL_DIR: join(dir, "speech-models"), ...env },
     });

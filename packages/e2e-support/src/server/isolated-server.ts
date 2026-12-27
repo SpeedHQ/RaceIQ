@@ -1,30 +1,9 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { createSocket } from "node:dgram";
-import { once } from "node:events";
 import { access, mkdir, writeFile } from "node:fs/promises";
-import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
-
-async function availablePort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((accept, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", accept); });
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("Expected allocated TCP port");
-  await new Promise<void>((accept, reject) => server.close((error) => error ? reject(error) : accept()));
-  return address.port;
-}
-
-async function availableUdpPort(): Promise<number> {
-  const socket = createSocket("udp4");
-  socket.bind(0, "127.0.0.1");
-  await once(socket, "listening");
-  const { port } = socket.address();
-  socket.close();
-  await once(socket, "close");
-  return port;
-}
+import { availablePorts } from "./available-ports";
 
 export interface IsolatedServerOptions {
   binaryPath?: string;
@@ -84,7 +63,8 @@ export class IsolatedServer {
   }
   static async start(dataDir: string, options: IsolatedServerOptions = {}): Promise<IsolatedServer> {
     const root = fileURLToPath(new URL("../../../../", import.meta.url));
-    const runtime = new IsolatedServer(root, dataDir, await availablePort(), await availableUdpPort(), options);
+    const [backendPort, udpPort] = await availablePorts("tcp", "udp");
+    const runtime = new IsolatedServer(root, dataDir, backendPort, udpPort, options);
     await mkdir(dataDir, { recursive: true });
     await writeFile(resolve(dataDir, "settings.json"), JSON.stringify({ onboardingComplete: options.onboardingComplete ?? true, udpPort: runtime.udpPort }));
     if (options.dashboardAccess !== "older-release") await runtime.initializeAccess();
