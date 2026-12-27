@@ -1,5 +1,6 @@
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
+import { isGzipFile } from "@raceiq/capture-formats/session/stored-file";
 import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
 import { getLayoutMigrationStatus, startLayoutMigration } from "@raceiq/backend-core/session-capture/layout-migration";
 import { getRecordingDirectoryMoveStatus, preflightRecordingDirectoryMove, startRecordingDirectoryMove } from "@raceiq/backend-core/session-capture/relocate-recordings";
@@ -26,6 +27,21 @@ interface GameStorageStats {
   gzCount: number;
   binBytes: number;
   gzBytes: number;
+}
+
+interface StorageEntry {
+  gameId: string;
+  name: string;
+  path: string;
+}
+
+const STORAGE_SCAN_CONCURRENCY = 32;
+
+async function forEachBounded<T>(items: readonly T[], visit: (item: T) => Promise<void>): Promise<void> {
+  const pending = items.values();
+  await Promise.all(Array.from({ length: STORAGE_SCAN_CONCURRENCY }, async () => {
+    for (const item of pending) await visit(item);
+  }));
 }
 
 const sessionCleanupRequestSchema: z.ZodType<SessionCleanupRequest> = z.union([
@@ -125,18 +141,18 @@ export const storageRoutes = new Hono()
       binBytes = 0,
       gzBytes = 0;
 
-    function tally(gameId: string, file: string, size: number) {
+    function tally(gameId: string, compressed: boolean, size: number) {
       let g = byGame[gameId];
       if (!g) {
         g = { binCount: 0, gzCount: 0, binBytes: 0, gzBytes: 0 };
         byGame[gameId] = g;
       }
-      if (file.endsWith(".bin.gz")) {
+      if (compressed) {
         gzCount++;
         gzBytes += size;
         g.gzCount++;
         g.gzBytes += size;
-      } else if (file.endsWith(".bin")) {
+      } else {
         binCount++;
         binBytes += size;
         g.binCount++;
@@ -150,36 +166,38 @@ export const storageRoutes = new Hono()
     } catch {
       games = [];
     }
-    await Promise.all(games.map(async (game) => {
-      if (!game.isDirectory() || game.name === "own" || game.name === "others") return;
-      const gameId = game.name;
-      const gamePath = join(sessionsDir, gameId);
-      let entries;
+    const captureFiles: StorageEntry[] = [];
+    const scan = async (directories: StorageEntry[]): Promise<StorageEntry[]> => {
+      const children: StorageEntry[] = [];
+      await forEachBounded(directories, async ({ gameId, path }) => {
+        let entries: Dirent[];
+        try {
+          entries = await readdir(path, { withFileTypes: true });
+        } catch {
+          return;
+        }
+        for (const entry of entries) {
+          const child = { gameId, name: entry.name, path: join(path, entry.name) };
+          if (entry.isDirectory()) children.push(child);
+          else if (entry.isFile() && (entry.name.endsWith(".bin") || entry.name.endsWith(".bin.gz"))) captureFiles.push(child);
+        }
+      });
+      return children;
+    };
+    const gameDirectories = games
+      .filter((game) => game.isDirectory() && game.name !== "own" && game.name !== "others")
+      .map((game) => ({ gameId: game.name, name: game.name, path: join(sessionsDir, game.name) }));
+    const ownershipDirectories = (await scan(gameDirectories)).filter(({ name }) => name === "own" || name === "others");
+    const bundleDirectories = (await scan(ownershipDirectories)).filter(({ name }) => !name.endsWith(".opponent-index"));
+    await scan(bundleDirectories);
+    await forEachBounded(captureFiles, async ({ gameId, name, path }) => {
       try {
-        entries = await readdir(gamePath, { withFileTypes: true });
+        const { size } = await lstat(path);
+        tally(gameId, name.endsWith(".bin.gz") || await isGzipFile(path), size);
       } catch {
-        return;
+        /* skip */
       }
-      const captureDirectories = [{ path: gamePath, files: entries.filter((entry) => entry.isFile()) }];
-      for (const ownership of entries) {
-        if (!ownership.isDirectory() || (ownership.name !== "own" && ownership.name !== "others")) continue;
-        const ownershipPath = join(gamePath, ownership.name);
-        try {
-          const files = await readdir(ownershipPath, { withFileTypes: true });
-          captureDirectories.push({ path: ownershipPath, files: files.filter((file) => file.isFile()) });
-        } catch {
-          /* skip */
-        }
-      }
-      await Promise.all(captureDirectories.flatMap(({ path, files }) => files.map(async (file) => {
-        try {
-          const { size } = await lstat(join(path, file.name));
-          tally(gameId, file.name, size);
-        } catch {
-          /* skip */
-        }
-      })));
-    }));
+    });
 
     let diskTotal = 0,
       diskFree = 0;

@@ -2,6 +2,7 @@ import { installRendererTheme } from "@raceiq/scene-3d/rendering/css-values";
 import type { ReplayModelResources } from "../contracts/host";
 import type { ReplaySession, SpectatePlaybackUpdate } from "@raceiq/lap-replay-contracts";
 import { createWarmSceneryRequest, type WarmSceneryRequest } from "./replay-scenery-assets";
+import { ScenePartsReceiver } from "./spectate-scene-parts";
 import { SpectateSceneRuntime, type SpectateRendererController } from "./SpectateSceneRuntime";
 import { buildSpectateFocus } from "./spectate-focus";
 import { createSpectateSampler, spectateTimeAt } from "./spectate-replay";
@@ -42,7 +43,7 @@ export function createRendererPlayback(pair: Pick<ReplaySession, "a" | "b">, ini
     getSnapshot: () => snapshot,
     getFrameSnapshot: (now) => {
       if (playback) return snapshot;
-      const time = spectateTimeAt(now + pageTimeOffset, snapshot.time, snapshot.duration, snapshot.speed, latest.frameAnchor, latest.transition);
+      const time = spectateTimeAt(now + pageTimeOffset, snapshot.time, latest.playableUntil, snapshot.speed, latest.frameAnchor, latest.transition);
       return readFrame(snapshot, time, latest.selectedFrame);
     },
     subscribe(listener) {
@@ -106,6 +107,7 @@ export function startSpectateSceneWorker(modelResources: (request: SpectateScene
     return response;
   };
 
+  const parts = new ScenePartsReceiver();
   let scene: {
     pair: ReplaySession;
     runtime: SpectateSceneRuntime;
@@ -163,7 +165,8 @@ export function startSpectateSceneWorker(modelResources: (request: SpectateScene
         installRendererTheme(data.theme);
         const orbit = new SpectateSceneOrbitSurface((pointerId, capture) => send({ type: "pointer-capture", pointerId, capture }));
         orbit.resize(data.viewport);
-        const playback = createRendererPlayback(data.pair, data.playback, performance.timeOrigin - data.timeOrigin, send);
+        const pair = parts.receive(data.pair);
+        const playback = createRendererPlayback(pair, data.playback, performance.timeOrigin - data.timeOrigin, send);
         const runtime = new SpectateSceneRuntime({
           canvas: data.canvas,
           orbitElement: orbit.element,
@@ -172,12 +175,12 @@ export function startSpectateSceneWorker(modelResources: (request: SpectateScene
             if (!scenery) return;
             send({ type: "measure", id: scenery.id, name: measure.name, start: performance.timeOrigin + measure.startTime, duration: measure.duration, detail: measure.detail });
           },
-        }, data.pair, playback.controller,
+        }, pair, playback.controller,
         ready => send({ type: "ready", ready }), message => send({ type: "error", message }),
         (position, available) => send({ type: "zoom", position, available }),
-        data.forceWebGL, data.fpsCap, modelResources(request, data.pair.gameId),
+        data.forceWebGL, data.fpsCap, modelResources(request, pair.gameId),
         (available, spread) => send({ type: "racing-line", available, spread }));
-        scene = { pair: data.pair, runtime, orbit, playback };
+        scene = { pair, runtime, orbit, playback };
         runtime.resize(data.viewport.width, data.viewport.height, data.viewport.dpr);
         runtime.setVisible(data.visible);
         return;
@@ -190,9 +193,9 @@ export function startSpectateSceneWorker(modelResources: (request: SpectateScene
         case "visibility": runtime.setVisible(data.visible); break;
         case "theme": installRendererTheme(data.theme); runtime.refreshTheme(); break;
         case "telemetry":
-          scene.pair = data.pair;
-          playback.updateTelemetry(data.pair);
-          runtime.updateTelemetry(data.pair);
+          scene.pair = parts.receive(data.pair);
+          playback.updateTelemetry(scene.pair);
+          runtime.updateTelemetry(scene.pair);
           break;
         case "snapshot": playback.update(data.playback); break;
         case "controller-ack": playback.acknowledge(data.id, data.playback, data.error); break;
@@ -205,6 +208,7 @@ export function startSpectateSceneWorker(modelResources: (request: SpectateScene
           else runtime.setRacingLine(data.enabled);
           break;
         case "personal-line": runtime.setPersonalLineScene(data.scene); break;
+        case "field": runtime.setField(data.field); break;
         case "tire-trail-mode": runtime.setTireTrailMode(data.mode); break;
         case "car-model-mode": runtime.setCarModelMode(data.mode); break;
         case "tire-info": {

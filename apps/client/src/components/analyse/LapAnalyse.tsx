@@ -19,6 +19,7 @@ import { SessionIdentityDialog, useAnalyseImports } from "@raceiq/sessions-page/
 import { useAnalyseSelections } from "./useAnalyseSelections";
 import { useCarsForGame, useTracksForGame } from "@raceiq/client-platform/hooks/catalog-queries";
 import { useSessions } from "@raceiq/client-platform/hooks/session-queries";
+import { fetchLapSemanticTelemetry } from "@raceiq/client-platform/hooks/laps";
 import { buildExportCsv } from "@raceiq/client-platform/media/lap-export";
 import { semanticValues } from "@raceiq/scene-3d/semantic-frame";
 
@@ -42,7 +43,8 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
     selectedLapReady,
     selectedLapProcessingLoading,
     refreshProcessing,
-    semanticReplay,
+    replay,
+    replayLoading,
     selectedTrack,
     selectedCar,
     selectedLapId,
@@ -63,7 +65,7 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
     handleTrackChange,
     handleCarChange,
   } = useAnalyseSelections(initialLapId == null ? search : { ...search, lap: initialLapId }, gameId, sessionId);
-  const hasTelemetry = (semanticReplay?.envelopes.length ?? 0) > 0;
+  const hasTelemetry = replay != null;
   const identitySessionId = sessionId ?? selectedLap?.sessionId;
   const { data: sessions = [], isLoading: sessionsLoading, refetch: refetchSessions } = useSessions();
   const identitySession = sessions.find((session) => session.id === identitySessionId);
@@ -143,6 +145,7 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
       queryClient.invalidateQueries({ queryKey: queryKeys.userTunes });
       // Replay reads the linked setup's suspension stops (AC EVO).
       queryClient.invalidateQueries({ queryKey: queryKeys.lapSemanticTelemetry(selectedLapId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.lapReplayParts(selectedLapId) });
     },
   });
 
@@ -194,6 +197,14 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
   const { exportingBin, importingBin, ownership, setOwnership, importResult, ibtPreview, handleExportBin, handleImportBin, handleCancelIbt, handleCommitIbt, setImportResult } = useAnalyseImports({
     queryClient,
   });
+  // The file lists every channel, including those the replay does not load.
+  const exportCsv = useMutation({
+    mutationFn: (lapId: number) => fetchLapSemanticTelemetry(lapId, gameId),
+    onSuccess: (telemetry, lapId) => {
+      buildExportCsv(telemetry.envelopes.map((frame) => semanticValues(frame.values)), carName, trackName, selectedLap, lapId);
+    },
+    onError: (error) => window.alert(error.message),
+  });
 
   const handleBackToSessions = useCallback(() => {
     const routePrefix = routePrefixForGameId(gameId);
@@ -220,15 +231,9 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
         sessionFocused={sessionId != null}
         panelHeaderRef={setPanelHeaderTarget}
         onAnalyseSession={analyseSessionProcessing?.state === "ready" ? handleAnalyseSession : undefined}
-        onExport={() =>
-          buildExportCsv(
-            semanticReplay?.envelopes.map((frame) => semanticValues(frame.values)) ?? [],
-            carName,
-            trackName,
-            selectedLap,
-            selectedLapId,
-          )
-        }
+        onExport={() => {
+          if (selectedLapId != null) exportCsv.mutate(selectedLapId);
+        }}
         onExportBin={() => handleExportBin(selectedLapId)}
         selectedTrack={selectedTrack}
         selectedCar={selectedCar}
@@ -255,7 +260,7 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
         onViewTune={setViewingTuneId}
         onShowSetup={handleShowSetup}
         onImportBin={handleImportBin}
-        exportingBin={exportingBin}
+        exportingBin={exportingBin || exportCsv.isPending}
         importingBin={importingBin}
         ownership={ownership}
         onOwnershipChange={setOwnership}
@@ -265,12 +270,13 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
 
       {!hasTelemetry && (selectedLapId == null || selectedLapReady) && <AnalyseWorkspaceStatus loading={loading} lapError={lapError} parseError={parseError} selectedLapId={selectedLapId} />}
 
-      {semanticReplay && selectedLap && hasTelemetry && (
+      {replay && selectedLap && (
         <SingleReplaySession
           key={selectedLap.id}
           gameId={gameId}
           lap={selectedLap}
-          replay={semanticReplay}
+          replay={replay}
+          loading={replayLoading}
           outline={outline}
           trackProjection={trackProjection}
           segments={segments ?? []}
@@ -288,7 +294,7 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
               segments={segments}
               aiPanelRef={aiPanelRef}
               onJumpToFrac={(frac) => {
-                replayController.current?.seekFrame("a", Math.round(frac * (semanticReplay.envelopes.length - 1)));
+                replayController.current?.seekFrame("a", Math.round(frac * (replay.list.frameCount - 1)));
               }}
             />
           ) : null}

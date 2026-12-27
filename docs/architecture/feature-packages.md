@@ -35,7 +35,7 @@ packages/tracks-catalogue/
 
 Do not add an intermediate `src/` directory or nested workspace manifests for `ui/`, `server/` or `contracts/`. Do not create packages per page by default. Foundation packages shared by independent features remain appropriate when they have a coherent responsibility.
 
-A feature without server behavior of its own is UI-only: it has no `server/` directory or `./server` export. `@raceiq/assistant-ui` (analysis and chat panels, the assistant thread renderer) is UI-only, because its routes live in `@raceiq/assistant` and the backend. It exposes its entry components through `./ui`. Its seeded E2Es stay central because every chat spec also exercises Setups, Chats or Compare; it registers no Playwright project, while `browser:ui-shared:impact` includes its `ui` and `contracts` files.
+A feature without server behavior of its own is UI-only: it has no `server/` directory or `./server` export. `@raceiq/assistant-ui` (analysis and chat panels, the assistant thread renderer) is UI-only, because its routes live in `@raceiq/assistant` and the backend. It exposes its entry components through `./ui`. Its seeded E2Es stay central because every chat spec also exercises Setups, Chats or Compare; it registers no Playwright project, and the features that import it run its code in their specs.
 
 ## Public entry points
 
@@ -109,7 +109,7 @@ Keep genuinely shared DTOs authoritative in their existing shared location. Put 
 
 Each feature owns its unit, integration and E2E suites. Browser E2Es live inside the feature and exercise the **complete real compiled application**, its real server/API and affected persistence/transport integrations—not a feature-only mock server.
 
-Every feature package registers `test:e2e`. The package graph selects it: the task depends on `transit`, so a change in the feature or in a package it imports runs its specs. It also lists the app pages that its specs open (`raceiq-e2e#browser:area-*:impact`). `@raceiq/game-lmu` has no page, so it keeps an `e2e:impact` input list.
+Every feature package registers `test:e2e`. The package graph selects it: the task depends on `transit`, so a change in the feature or in a package it imports runs its specs. It also depends on `raceiq-e2e#browser:harness`, which holds the test setup and the app's own files. `@raceiq/game-lmu` has no page, so its task names the feature packages whose pages its specs open.
 
 - Changes to either `ui/` or `server/` intentionally select the feature's E2Es. One workspace means feature-level invalidation; subpath exports do not promise independent Turbo package graphs.
 - Impact inputs include feature code, contracts, specs, fixtures, setup and actual shared dependency closure.
@@ -134,16 +134,16 @@ Turbo discovers workspace dependencies and uses package files as default inputs;
   "tasks": {
     "transit": { "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!test/**"] },
     "test:e2e": {
-      "dependsOn": ["transit", "raceiq-e2e#browser:seed:impact", "raceiq-e2e#browser:area-tracks:impact"],
+      "dependsOn": ["transit", "raceiq-e2e#browser:harness"],
       "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!test/unit/**", "!test/integration/**"]
     }
   }
 }
 ```
 
-Default package inputs capture new or changed UI, server, contract and spec files without maintaining file lists. Excluding tests from dependency transit prevents an owned spec from invalidating unrelated consumers; the owner's `test:e2e` still includes them. The `browser:area-tracks:impact` task lists the app routes that show the feature. Update shared root inputs only when the actual shared boundary changes.
+Default package inputs capture new or changed UI, server, contract and spec files without maintaining file lists. Excluding tests from dependency transit prevents an owned spec from invalidating unrelated consumers; the owner's `test:e2e` still includes them. Update shared root inputs only when the actual shared boundary changes.
 
-The app shell also shows features: `browser:ui-shared:impact` and the `browser:area-*:impact` tasks list the `ui/` folders of the features that app-side specs see. When the app starts to show another feature, add its `ui/` there. `packages/tooling/test/selection/integration/affected-verification.test.ts` checks one example per feature.
+Specs that stay in `apps/e2e` run when `client`, `@raceiq/backend` or a package they import changes, so a new feature needs no entry there. `packages/tooling/test/selection/integration/affected-verification.test.ts` checks one example per feature.
 
 See Turbo's [default inputs](https://turborepo.dev/docs/crafting-your-repository/configuring-tasks#specifying-inputs), [array inheritance](https://turborepo.dev/docs/reference/package-configurations#extending-arrays-with-turbo_extends) and [affected selection](https://turborepo.dev/docs/reference/run#--affected). This pattern was verified against the installed Turbo 2.11.7.
 

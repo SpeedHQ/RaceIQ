@@ -37,7 +37,7 @@ const savedReport = `{
 }`;
 
 const raceSpec = "packages/race-strategy/test/e2e/a.spec.ts";
-const previous: SpecTimings = { source: "", targetSecondsPerRunner: 450, featureOverheadSeconds: 20, seconds: {} };
+const previous: SpecTimings = { source: "", targetSecondsPerLane: 450, featureOverheadSeconds: 20, seconds: {} };
 
 function failedReport(): Report {
   return JSON.parse(savedReport);
@@ -73,7 +73,7 @@ describe("updateTimings", () => {
     expect(used).toEqual(["1", "2", "3"]);
     expect(timings.seconds).toEqual({ "race-strategy": { "a.spec.ts": 60 } });
     expect(timings.source).toBe("Median of 3 runs, 2026-12-24 (Build & Test 1, 2, 3)");
-    expect(timings.targetSecondsPerRunner).toBe(450);
+    expect(timings.targetSecondsPerLane).toBe(450);
   });
 
   test("ignores runs with a failed test, a failed job, a missing shard or no report", () => {

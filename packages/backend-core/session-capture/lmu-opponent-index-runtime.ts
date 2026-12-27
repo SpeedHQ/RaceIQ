@@ -37,6 +37,8 @@ import {
   cleanupLmuOpponentIndexStaging,
   describeLmuOpponentSource,
   invalidateLmuOpponentIndex,
+  LmuOpponentIndexError,
+  rebindLmuOpponentIndex,
   validateLmuOpponentIndex,
 } from "../lap-analysis/lmu-opponent-index";
 import type {
@@ -270,14 +272,16 @@ async function writeDurableState(indexRoot: string, state: DurableState): Promis
   await syncDirectory(indexRoot);
 }
 
+function dependencyKey(dependency: LmuOpponentIndexSourceDependency): string {
+  return `${dependency.role}\0${dependency.path}\0${dependency.dev}\0${dependency.ino}\0${dependency.size}\0${dependency.mtimeMs}\0${dependency.ctimeMs}`;
+}
+
 function dependenciesEqual(
   left: readonly LmuOpponentIndexSourceDependency[],
   right: readonly LmuOpponentIndexSourceDependency[],
 ): boolean {
-  const key = (dependency: LmuOpponentIndexSourceDependency) =>
-    `${dependency.role}\0${dependency.path}\0${dependency.dev}\0${dependency.ino}\0${dependency.size}\0${dependency.mtimeMs}\0${dependency.ctimeMs}`;
-  const a = left.map(key).sort();
-  const b = right.map(key).sort();
+  const a = left.map(dependencyKey).sort();
+  const b = right.map(dependencyKey).sort();
   return a.length === b.length && a.every((value, index) => value === b[index]);
 }
 
@@ -496,9 +500,11 @@ async function assessSource(
         sourceDependencies: description.sourceDependencies, publicationPath: state.publicationPath,
         error: null, requiresPreparation: false,
       };
-    } catch {
+    } catch (error) {
       // Invalid publication remains non-authoritative until background repair.
-      if (state.publicationPath) await reportLmuOpponentIndexReadFailure(source, state.publicationPath);
+      // Files replaced since they were described say nothing about the publication itself.
+      const sourceMoved = error instanceof LmuOpponentIndexError && error.code === "SOURCE_CHANGED";
+      if (!sourceMoved) await reportLmuOpponentIndexReadFailure(source, state.publicationPath);
     }
   }
   const windows = lapRows.map(playerWindow).filter((value): value is PlayerLapWindow => value !== null);
@@ -964,6 +970,15 @@ async function sessionAdmissionStillCurrent(candidate: SourceCandidate): Promise
   return !liveStatuses.some((status) => ["recording", "finalizing", "recovering"].includes(status));
 }
 
+/** Discovery can queue a source while compression replaces its files; the rebound index then needs no build. */
+async function hasReadyIndex(candidate: SourceCandidate): Promise<boolean> {
+  const state = await readDurableState(candidate.indexRoot);
+  if (state?.indexState !== "ready") return false;
+  const description = await describeLmuOpponentSource(candidate.source);
+  const publicationPath = currentPublicationPath(candidate.indexRoot, state, description);
+  return publicationPath !== null && await isPublicationValid(publicationPath, description);
+}
+
 /** A queued source can change before its turn, so the build uses the identity read here, not the queued one. */
 async function admitCandidate(queued: SourceCandidate): Promise<SourceCandidate | null> {
   if (runtimeStopping || recordingOrDraining() || invalidatedRoots.has(queued.indexRoot) ||
@@ -1179,6 +1194,7 @@ async function runCandidate(queued: SourceCandidate): Promise<JobOutcome> {
       if (!maintenanceAdmitted) return "pending";
       try {
         await cleanupLmuOpponentIndexStaging(candidate.indexRoot);
+        if (await hasReadyIndex(queued)) return "ready";
         const admitted = await admitCandidate(queued);
         if (!admitted) return "pending";
         candidate = admitted;
@@ -1445,6 +1461,67 @@ export async function revokeLmuOpponentIndex(sourcePath: string): Promise<void> 
       queuedCandidates.delete(indexRoot);
     });
   } finally { release(); }
+}
+
+function onlyReplacedFilesDiffer(
+  before: readonly LmuOpponentIndexSourceDependency[],
+  after: readonly LmuOpponentIndexSourceDependency[],
+  replacedPaths: ReadonlySet<string>,
+): boolean {
+  const previousByRole = new Map(before.map((dependency) => [dependency.role, dependency]));
+  return before.length === after.length && previousByRole.size === before.length && after.every((dependency) => {
+    const previous = previousByRole.get(dependency.role);
+    return previous !== undefined && previous.path === dependency.path &&
+      (replacedPaths.has(dependency.path) || dependencyKey(previous) === dependencyKey(dependency));
+  });
+}
+
+async function rebindIndexState(
+  indexRoot: string,
+  source: SessionCaptureSource,
+  before: LmuOpponentSourceDescription,
+  replacedPaths: ReadonlySet<string>,
+): Promise<void> {
+  const after = await describeLmuOpponentSource(source);
+  if (after.sourceRevision !== before.sourceRevision ||
+      !onlyReplacedFilesDiffer(before.sourceDependencies, after.sourceDependencies, replacedPaths)) return;
+  const { sourceDependencies } = after;
+  const localFailure = memoryFailures.get(indexRoot);
+  if (stateMatchesSource(localFailure, before)) memoryFailures.set(indexRoot, { ...localFailure, sourceDependencies });
+  const state = await readDurableState(indexRoot);
+  if (!stateMatchesSource(state, before)) return;
+  if (state.indexState === "ready") {
+    const publicationPath = currentPublicationPath(indexRoot, state, before);
+    if (!publicationPath) return;
+    // Index first: a crash before the state write leaves the two disagreeing, which only causes a rebuild.
+    await rebindLmuOpponentIndex(publicationPath, before, sourceDependencies);
+  } else if (state.indexState !== "failed") return;
+  await writeDurableState(indexRoot, { ...state, sourceDependencies });
+}
+
+/**
+ * Runs `replaceFiles`, which swaps bundle files for other encodings of the same bytes and returns the real
+ * paths it swapped, then keeps an index built from the old files valid. Call under the maintenance lock.
+ * Returns false without running it while the index is building.
+ */
+export async function preserveLmuOpponentIndex(
+  manifestPath: string,
+  replaceFiles: () => Promise<readonly string[]>,
+): Promise<boolean> {
+  const sourcePath = await canonicalSourcePath(manifestPath);
+  const indexRoot = indexRootFor(sourcePath);
+  if (activeWorkerRoots.has(indexRoot) || runningCandidateRoots.has(indexRoot) || isActiveLmuOpponentSource(sourcePath)) return false;
+  const source: SessionCaptureSource = { rawFile: sourcePath, source: null, gameId: "lmu", carId: "", trackId: "" };
+  // An undescribable source has no usable index to keep.
+  const before = await describeLmuOpponentSource(source).catch(() => null);
+  const replacedPaths = new Set(await replaceFiles());
+  if (!before || replacedPaths.size === 0) return true;
+  try {
+    await rebindIndexState(indexRoot, source, before, replacedPaths);
+  } catch (error) {
+    console.error(`[LMUOpponentIndex] Index will be rebuilt for ${sourcePath}:`, error);
+  }
+  return true;
 }
 
 export async function invalidateLmuOpponentIndexUnderFence(sourcePath: string): Promise<void> {

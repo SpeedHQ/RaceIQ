@@ -28,6 +28,7 @@
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",
     "@raceiq/shared": "workspace:*",
+    "@raceiq/voice-input": "workspace:*",
     "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-router": "^1.171.0",
     "@tanstack/react-store": "0.11.4",

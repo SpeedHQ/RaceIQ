@@ -106,6 +106,7 @@
         "@assistant-ui/tap": "0.9.28",
         "@base-ui/react": "^1.9.0",
         "@fontsource-variable/geist": "^5.3.1",
+        "@fontsource-variable/jetbrains-mono": "^5.3.0",
         "@raceiq/analysis-core": "workspace:*",
         "@raceiq/assistant-ui": "workspace:*",
         "@raceiq/cars-catalogue": "workspace:*",
@@ -127,6 +128,7 @@
         "@raceiq/setups": "workspace:*",
         "@raceiq/telemetry-core": "workspace:*",
         "@raceiq/tracks-catalogue": "workspace:*",
+        "@raceiq/voice-input": "workspace:*",
         "@tailwindcss/typography": "^0.5.20",
         "@tailwindcss/vite": "^4.3.5",
         "@tanstack/react-query": "^5.108.7",
@@ -223,8 +225,14 @@
         "@raceiq/shared": "workspace:*",
       },
       "devDependencies": {
+        "@raceiq/game-ac-evo-metadata": "workspace:*",
         "@raceiq/game-acc-metadata": "workspace:*",
+        "@raceiq/game-ams2-metadata": "workspace:*",
+        "@raceiq/game-f1-2025-metadata": "workspace:*",
         "@raceiq/game-fm-2023-metadata": "workspace:*",
+        "@raceiq/game-gt7-metadata": "workspace:*",
+        "@raceiq/game-iracing-metadata": "workspace:*",
+        "@raceiq/game-lmu-metadata": "workspace:*",
       },
     },
     "packages/assistant": {
@@ -266,13 +274,12 @@
         "@raceiq/client-platform": "workspace:*",
         "@raceiq/client-ui": "workspace:*",
         "@raceiq/frontend-pure": "workspace:*",
-        "@raceiq/lap-replay": "workspace:*",
         "@raceiq/lap-replay-contracts": "workspace:*",
         "@raceiq/live-engineer": "workspace:*",
         "@raceiq/scene-3d": "workspace:*",
         "@raceiq/settings": "workspace:*",
         "@raceiq/shared": "workspace:*",
-        "@raceiq/voice-chat": "workspace:*",
+        "@raceiq/voice-input": "workspace:*",
         "@tanstack/react-query": "^5.108.7",
         "@tanstack/react-router": "^1.171.0",
         "ai": "7.1.5",
@@ -309,6 +316,7 @@
         "@raceiq/runtime-config": "workspace:*",
         "@raceiq/shared": "workspace:*",
         "@raceiq/telemetry-core": "workspace:*",
+        "@raceiq/worker-pool": "workspace:*",
         "drizzle-orm": "^0.45.4",
         "effect": "4.2.1",
         "hono": "5.0.3",
@@ -861,6 +869,7 @@
         "@raceiq/runtime-config": "workspace:*",
         "@raceiq/scene-3d": "workspace:*",
         "@raceiq/shared": "workspace:*",
+        "@raceiq/voice-input": "workspace:*",
         "@tanstack/react-query": "^5.108.7",
         "@tanstack/react-router": "^1.171.0",
         "@tanstack/react-store": "0.11.4",
@@ -1393,6 +1402,19 @@
         "zod": "^4.6.7",
       },
     },
+    "packages/voice-input": {
+      "name": "@raceiq/voice-input",
+      "dependencies": {
+        "@raceiq/client-platform": "workspace:*",
+        "@raceiq/client-ui": "workspace:*",
+        "@raceiq/shared": "workspace:*",
+        "@tanstack/react-query": "^5.108.7",
+        "react": "^19.3.1",
+      },
+      "devDependencies": {
+        "@types/react": "^19.3.4",
+      },
+    },
     "packages/worker-pool": {
       "name": "@raceiq/worker-pool",
       "dependencies": {
@@ -1671,6 +1693,8 @@
     "@floating-ui/utils": ["@floating-ui/utils@0.2.12", "", {}, "sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww=="],
 
     "@fontsource-variable/geist": ["@fontsource-variable/geist@5.3.1", "", {}, "sha512-s87HOQJ5W0CjbcUleorSPFCZHs/P8i/a3Pl/OWU6U0LAKJAY01HuwVe2JRshu0agZCQnuf8SYDZDp0RuBWN38w=="],
+
+    "@fontsource-variable/jetbrains-mono": ["@fontsource-variable/jetbrains-mono@5.3.1", "", {}, "sha512-vMT6GZLekHGSS+WxmiIcIiA7rStudDPKVMNezDVonS/8cVB12vyF0bhGAHWWBJuTq4c8VYf36/N+eMLhlPsQBg=="],
 
     "@formatjs/fast-memoize": ["@formatjs/fast-memoize@3.1.8", "", {}, "sha512-Y9YFFfeBDkAWmLWD3LVNHbHlyELsP2lYRNoY6+QhtPh1/ujCiX5QYBzAqe0cWdkCxKVezHLt0qjWz1veEUV7UA=="],
 
@@ -2193,6 +2217,8 @@
     "@raceiq/tracks-catalogue": ["@raceiq/tracks-catalogue@workspace:packages/tracks-catalogue"],
 
     "@raceiq/voice-chat": ["@raceiq/voice-chat@workspace:packages/voice-chat"],
+
+    "@raceiq/voice-input": ["@raceiq/voice-input@workspace:packages/voice-input"],
 
     "@raceiq/worker-pool": ["@raceiq/worker-pool@workspace:packages/worker-pool"],
 

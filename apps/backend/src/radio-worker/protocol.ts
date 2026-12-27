@@ -1,7 +1,7 @@
 import type { MessagePort } from "node:worker_threads";
 import type { LiveEngineerDeliveryStatusV3, LiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import type { RadioAudioClient } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
-import type { RadioExperimentRun, RadioStationSettings } from "@raceiq/live-engineer/server/radio";
+import type { RadioAnswerEnd, RadioExperimentRun, RadioStationSettings } from "@raceiq/live-engineer/server/radio";
 import type { LogLevel } from "../live-worker/protocol";
 
 export interface RadioWorkerData {
@@ -35,6 +35,8 @@ export type MainToRadio =
   | { type: "live-port"; port: MessagePort }
   | { type: "settings"; settings: RadioStationSettings }
   | { type: "announcement"; text: string; volume: number }
+  | { type: "answer"; id: string; wav: ArrayBuffer }
+  | { type: "answer-stop"; id: string }
   | { type: "speech"; id: number; wav: ArrayBuffer }
   | { type: "speech-failed"; id: number; error: string }
   | { type: "prewarmed"; text: string; wav: ArrayBuffer }
@@ -50,6 +52,8 @@ export type RadioToMain =
   | RadioStatusMessage
   | { type: "ready"; socketPort: number | null }
   | { type: "speaking"; speaking: boolean }
+  | { type: "callout"; text: string | null }
+  | { type: "answer-end"; id: string; status: RadioAnswerEnd }
   | { type: "listening"; listening: boolean }
   | { type: "synthesize"; id: number; text: string }
   | { type: "synthesize-abort"; id: number }

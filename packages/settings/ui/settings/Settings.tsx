@@ -3,6 +3,7 @@ import { uiStore } from "@raceiq/client-platform/stores/ui";
 import { m } from "@raceiq/client-platform/messages";
 import { AccessSection } from "../security/AccessSection";
 import { Button } from "@raceiq/client-ui/button";
+import { EngineerModelSetting } from "./EngineerModelSetting";
 import { LiveEngineerSection } from "@raceiq/live-engineer/ui";
 import { Menu, X } from "lucide-react";
 import { useState } from "react";
@@ -97,7 +98,7 @@ export function Settings({ initialSection, onClose }: { initialSection?: Section
         {activeSection === "ai" && <AiSection />}
         {activeSection === "diagnostics" && <DiagnosticsSection />}
         {activeSection === "updates" && <UpdatesSection />}
-        {activeSection === "live-engineer" && <LiveEngineerSection />}
+        {activeSection === "live-engineer" && <LiveEngineerSection modelSetting={<EngineerModelSetting title={m.race_engineer_settings_model_title()} titleClassName="font-medium" />} />}
         {activeSection === "about" && <AboutSection />}
       </div>
     </div>

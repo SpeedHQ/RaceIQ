@@ -1,6 +1,6 @@
 # Faster iteration: implementation steps
 
-Status: approved, in progress. Steps 1.1 to 1.6 are implemented. The first `main` run after the merge ([51570689326](https://github.com/SpeedHQ/RaceIQ/actions/runs/51570689326)) meets `1.1-c` (tooling suites pass), `1.2-a` (57 client files, 342 tests, no failure) and `1.3-a` (all 40 recording files ran; one test failed, see step 1.6). Conditions `1.2-c` and `1.6-a` need a pull request with a deliberate failure, `1.6-b` a documentation-only pull request, and `1.6-c` five passing `main` runs. An admin must still require `CI result`.
+Status: approved. The code steps are on `main`, except 5.4 and the `lap-replay` part of 7.1. See the [measured state](test-iteration-speed-plan.md#state-on-2026-12-25). Steps 1.1 to 1.6 are implemented. The first `main` run after the merge ([51570689326](https://github.com/SpeedHQ/RaceIQ/actions/runs/51570689326)) meets `1.1-c` (tooling suites pass), `1.2-a` (57 client files, 342 tests, no failure) and `1.3-a` (all 40 recording files ran; one test failed, see step 1.6). Conditions `1.2-c` and `1.6-a` need a pull request with a deliberate failure, `1.6-b` a documentation-only pull request, and `1.6-c` five passing `main` runs. An admin must still require `CI result`.
 
 This document says how to carry out the [test iteration speed plan](test-iteration-speed-plan.md). The plan holds the evidence, the acceptance criteria (AC), the edge cases (E) and the validation scenarios (S). This document refers to them by ID and adds step-level criteria such as `1.1-a`.
 
@@ -1063,6 +1063,8 @@ bun run test:integration
 
 **Rollback.** Set the matrix back to one leg.
 
+**Correction.** Until 2026-12-25 the workflow set `RACEIQ_TEST_LEG` and `RACEIQ_TEST_REPORT_DIR` on the static check job instead of the suite jobs. Every leg ran the whole integration suite, and no run stored test times. In the first green `main` run ([51818353368](https://github.com/SpeedHQ/RaceIQ/actions/runs/51818353368)) the legs took 11.0, 13.5 and 13.4 minutes. The variables are now on the suite jobs, and a test checks that every leg gets its part. In the first run with it ([51827068805](https://github.com/SpeedHQ/RaceIQ/actions/runs/51827068805)) the legs took 5.5, 5.1 and 3.7 minutes and together ran 2,292 tests: the 2,291 from before and the new check. All 335 files now have a measured time from that run. Criteria `2.7-a` to `2.7-c` count from that change.
+
 **Move on when** all three criteria hold.
 
 ## 2.8 Cut fixed setup time
@@ -2120,7 +2122,16 @@ bun run test:tooling
 
 **Rollback.** Until task 4, switch back to the old decision. Afterwards, revert the deletion.
 
-**Result so far.** Task 1 is done: the part of the import graph that finds fixtures lives in `test-support` and does not depend on the selection code. Tasks 2 to 4 wait for the calendar: two weeks of side-by-side reports, then one more week before the old code goes.
+**Result so far.** Task 1 is done: the part of the import graph that finds fixtures lives in `test-support` and does not depend on the selection code. The package graph already decides in CI for all ten feature packages.
+
+What the old code still does:
+
+- It picks the browser projects whose specs still live in `apps/e2e`, and `game-lmu`, which lists its inputs.
+- It picks single test files on a developer machine. A replay of 40 `main` commits selected 226 test files per commit on average with it, and 446 without it.
+
+**Decided on 2026-12-26:** the Turbo cache is enough for local runs, so file selection is deleted instead of kept or compared for two weeks. Its 2,300 lines, the replay and the canary command are gone. On Windows, the unit tests of all 47 selected packages take 49 s the first time and 3 s when repeated.
+
+The input lists of the browser tests are deleted too. They saved almost nothing: over the last 40 `main` commits, running the app specs whenever `client` changes would have added 2.5% browser time. So the specs in `apps/e2e` stay there and depend on the whole app. Features depend on their own packages and on the app's own files. `bun run test:shards` rejects a new list.
 
 **Move on when** all three criteria hold.
 
@@ -2479,7 +2490,7 @@ bun run test:e2e --affected
 
 **Rollback.** Per file.
 
-**Result so far.** Every race strategy browser check has a verdict and a reason in `docs/plans/test-e2e-verdicts.csv`. Checks that never open a page now run as four new integration files, and the remaining specs share servers. `lap-replay` waits for pull request 593, which rewrites its specs.
+**Result so far.** Every race strategy browser check has a verdict and a reason in `docs/plans/test-e2e-verdicts.csv`. Checks that never open a page now run as four new integration files, and the remaining specs share servers. Every `lap-replay` browser test has a verdict too. Four tests were merged into others that already open the same page; the rest check what only a page shows. The four faults were put into the product, and the remaining tests caught them. Pull request 593 has to add verdicts for the specs it changes.
 
 **Move on when** all three criteria hold.
 

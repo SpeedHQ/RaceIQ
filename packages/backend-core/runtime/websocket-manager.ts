@@ -29,6 +29,7 @@ import {
   type DevTelemetryPacketMessageV1,
   type DevTelemetrySubscriptionMessageV1,
 } from "@raceiq/shared/telemetry/live/contracts";
+import type { EngineerConversationV1 } from "@raceiq/shared/racing/live/engineer-questions";
 import type { LiveEngineerRadioStateMessageV1 } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
 import type { PipelineEvent } from "@raceiq/event-pipeline";
 import { encodeLmuContext, encodeLmuPacket } from "@raceiq/shared/telemetry/lmu-context";
@@ -37,6 +38,8 @@ import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
 export interface WSData {
   createdAt: number;
   devTelemetrySubscribed: boolean;
+  /** `/ws` is public for overlays; only signed-in clients may read what the driver asks. */
+  conversationAccess?: boolean;
   /** Live-worker socket: carries schema, frames and idle messages only. */
   telemetryOnly?: boolean;
   /** The client reads worker telemetry from the live socket, so `/ws` must not repeat it. */
@@ -186,6 +189,7 @@ export class WebSocketManager {
   private remoteTelemetry = false;
   private liveSocketPort: number | null = null;
   private radioSpeaking = false;
+  private engineerConversation: EngineerConversationV1 | null = null;
 
   setForwarder(forwarder: LiveTelemetryForwarder | null): void {
     this.forwarder = forwarder;
@@ -206,6 +210,16 @@ export class WebSocketManager {
 
   private radioState() {
     return { type: "live-engineer-radio-state", speaking: this.radioSpeaking } satisfies LiveEngineerRadioStateMessageV1;
+  }
+
+  /** The latest question and answer; a client that connects later gets it too. */
+  setEngineerConversation(conversation: EngineerConversationV1): void {
+    this.engineerConversation = conversation;
+    const payload = JSON.stringify(conversation);
+    for (const client of this.clients) {
+      if (!client.data.conversationAccess || client.data.telemetryOnly) continue;
+      try { client.send(payload); } catch { this.dropClient(client); }
+    }
   }
 
   private liveSocketAdvertisement() {
@@ -343,21 +357,20 @@ export class WebSocketManager {
 
   /** Returns true when a send failed. */
   private sendConnectState(ws: ServerWebSocket<WSData>): boolean {
+    const laps = this._getSessionLaps?.() ?? [];
+    const messages = [
+      this.liveSocketPort === null ? null : JSON.stringify(this.liveSocketAdvertisement()),
+      JSON.stringify(this.radioState()),
+      ws.data.devTelemetrySubscribed ? this.lastDevPacketJson : null,
+      // Recorded laps survive a refresh.
+      laps.length > 0 ? JSON.stringify({ type: "session-laps", laps }) : null,
+      ws.data.conversationAccess && this.engineerConversation ? JSON.stringify(this.engineerConversation) : null,
+    ];
     let sendFailed = false;
-    if (this.liveSocketPort !== null) { try { ws.send(JSON.stringify(this.liveSocketAdvertisement())); } catch { sendFailed = true; } }
-    try { ws.send(JSON.stringify(this.radioState())); } catch { sendFailed = true; }
-    if (this.lastDevPacketJson && ws.data.devTelemetrySubscribed) { try { ws.send(this.lastDevPacketJson); } catch { sendFailed = true; } }
-    if (this.sendSessionLaps(ws)) sendFailed = true;
-    if (this.sendPendingNotifications(ws)) sendFailed = true;
-    return sendFailed;
-  }
-
-  /** Sends current session laps so recorded laps survive refresh. Returns true when a send failed. */
-  private sendSessionLaps(ws: ServerWebSocket<WSData>): boolean {
-    const laps = this._getSessionLaps?.();
-    if (!laps || laps.length === 0) return false;
-    try { ws.send(JSON.stringify({ type: "session-laps", laps })); } catch { return true; }
-    return false;
+    for (const message of messages) {
+      if (message) { try { ws.send(message); } catch { sendFailed = true; } }
+    }
+    return this.sendPendingNotifications(ws) || sendFailed;
   }
 
   /** Returns true when a send failed. */

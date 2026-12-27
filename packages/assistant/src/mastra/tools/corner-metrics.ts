@@ -133,7 +133,7 @@ export function createCornerMetricsTool(resolveLapCorners: ResolveLapCorners) {
     }
 
     const speedUnit: "mph" | "kmh" = loadSettings().unit === "metric" ? "kmh" : "mph";
-    const metrics = computeCornerMetrics(lap.telemetry, corners, speedUnit,
+    const metrics = computeCornerMetrics(lap.telemetry, corners, speedUnit, undefined,
       (corner) => cornerId === undefined || cornerMatchesId(corner, cornerId));
 
     if (metrics.length === 0) {

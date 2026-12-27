@@ -20,7 +20,11 @@ test.describe("AC EVO tunes", () => {
       await waitForTunesList(page);
 
       await page.getByRole("button", { name: /\+ New Setup/i }).click();
-      await expect(page.getByRole("heading", { name: /create new ac evo tune/i })).toBeVisible();
+      const settings = page.getByRole("dialog", { name: "Settings" });
+      await expect(page.getByTestId("setup-editor")).toBeVisible();
+      await expect(settings).toBeVisible();
+      // Software graphics on CI need seconds for the first picture of the car.
+      await expect(page.locator('[data-testid="setup-car-stage"][data-ready]')).toBeVisible({ timeout: 30_000 });
 
       await page.getByLabel("Name").fill("E2E EVO Tune");
       await page.getByLabel("Description").fill("Playwright-created");
@@ -29,20 +33,26 @@ test.describe("AC EVO tunes", () => {
       await page.getByLabel("Category").click();
       await page.getByRole("listbox").getByRole("option", { name: "Track Day", exact: true }).click();
 
-      await page.getByRole("spinbutton", { name: /Front left Tyre pressure/ }).fill("28");
-      await page.getByRole("spinbutton", { name: "Rear left Toe", exact: true }).fill("0");
-      await page.getByRole("button", { name: /save setup/i }).click();
+      await settings.getByRole("button", { name: "Close", exact: true }).click();
+
+      const pressure = page.getByRole("spinbutton", { name: "Pressure, front left", exact: true });
+      const toe = page.getByRole("spinbutton", { name: "Toe, rear", exact: true });
+      await pressure.fill("28");
+      await toe.fill("0");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
       await waitForTunesList(page);
       await page.getByRole("button", { name: /^yours$/i }).click();
       await expect(page.getByText("E2E EVO Tune")).toBeVisible({ timeout: 10_000 });
 
       await page.getByText("E2E EVO Tune").first().click();
       await page.getByRole("button", { name: /^edit$/i }).click();
-      await expect(page.getByRole("heading", { name: /edit: e2e evo tune/i })).toBeVisible();
-      await expect(page.getByRole("spinbutton", { name: /Front left Tyre pressure/ })).toHaveValue("28");
-      await expect(page.getByRole("spinbutton", { name: "Rear left Toe", exact: true })).toHaveValue("0");
-      await page.getByLabel("Name").fill("E2E EVO Edited");
-      await page.getByRole("button", { name: /save setup/i }).click();
+      await expect(page.getByTestId("setup-editor")).toContainText("E2E EVO Tune");
+      await expect(pressure).toHaveValue("28");
+      await expect(toe).toHaveValue("0");
+      await page.getByTestId("setup-editor").getByRole("button", { name: "Settings", exact: true }).click();
+      await settings.getByLabel("Name").fill("E2E EVO Edited");
+      await settings.getByRole("button", { name: "Close", exact: true }).click();
+      await page.getByRole("button", { name: "Save", exact: true }).click();
       await page.waitForURL(/\/ac-evo\/setups\/?$/);
       await page.getByRole("button", { name: /^yours$/i }).click();
       await expect(page.getByText("E2E EVO Edited")).toBeVisible();

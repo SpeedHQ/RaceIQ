@@ -38,7 +38,7 @@ afterEach(() => harness.stopHosts());
 afterAll(() => harness.close());
 
 function replaySource(plan: LmuReplayPlan): LiveWorkerHost {
-  const host = harness.createHost("./live-worker-lmu-entry.ts", plan);
+  const host = harness.createHost(new URL("../../support/runtime/live-worker-lmu-entry.ts", import.meta.url), plan);
   host.setGames(["lmu"]);
   return host;
 }

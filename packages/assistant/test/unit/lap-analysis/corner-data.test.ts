@@ -150,7 +150,7 @@ describe("computeCornerMetrics", () => {
     const metrics = computeCornerMetrics(packets, [previous, next]);
     expect(metrics[0].brakeOnsetDistanceM).toBe(-50);
     expect(metrics[1].brakeOnsetDistanceM).toBeNull();
-    const filtered = computeCornerMetrics(packets, [previous, next], "mph", (definition) => definition.index === next.index);
+    const filtered = computeCornerMetrics(packets, [previous, next], "mph", undefined, (definition) => definition.index === next.index);
     expect(filtered).toEqual([metrics[1]]);
   });
 

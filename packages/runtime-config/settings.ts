@@ -68,6 +68,11 @@ const AppSettingsSchema = z.object({
   driverProfileModel: z.string().default(""),
   driverProfileThinkingBudget: z.number().int().min(0).nullable().default(null),
   driverProfileMaxOutputTokens: z.number().int().min(512).max(32768).default(5000),
+  // An empty provider uses the AI Chat provider and model.
+  raceEngineerProvider: AiProviderSchema.default(""),
+  raceEngineerModel: z.string().default(""),
+  raceEngineerTalkKey: z.string().default(""),
+  raceEngineerWakeWord: z.boolean().default(false),
   localEndpoint: z.string().default("http://localhost:1234/v1"),
   wsRefreshRate: z.enum(["60", "50", "40", "30"]).default("60"),
   // Max render rate for the 3D wireframe Canvas. Throttles gl.render
@@ -130,12 +135,17 @@ const AppSettingsSchema = z.object({
   // Keyed by workspace (`replay-panel-width`, `spectate-panel-width`). A malformed
   // entry resets layouts instead of failing the whole settings file.
   panelLayouts: z.record(PanelLayoutKeySchema, PanelLayoutSchema).catch({}),
-  // Game instrument overlays. The layout is stored raw and validated leniently on read
-  // (packages/overlays/server/layout-store.ts), so an unknown value never fails the file.
+  // The single overlay layout from before layouts were per game. Never written; kept as a backup
+  // after its carry-over (packages/overlays/server/overlay-settings.ts).
   overlayLayout: z.unknown().default(null),
   // Named layout presets, stored raw and validated leniently on read
   // (packages/overlays/server/preset-store.ts).
   overlayPresets: z.unknown().default(null),
+  // Active layout per game, stored raw and validated leniently on read
+  // (packages/overlays/server/layout-store.ts). Null until the carry-over has run.
+  overlayActiveLayouts: z.unknown().default(null),
+  // Last game seen running; its overlay layout stays displayed after the game exits.
+  overlayLastGameId: GameIdSchema.nullable().default(null).catch(null),
   // Whether overlay windows were running when the app last closed.
   experimentWidgetOfferDismissed: z.boolean().default(false),
   experimentLapCallouts: z.boolean().default(false),
@@ -149,6 +159,12 @@ const DEFAULTS: AppSettings = AppSettingsSchema.parse({});
 export type AppSettings = z.infer<typeof AppSettingsSchema>;
 
 let cachedSettings = DEFAULTS;
+let loadFailed = false;
+
+/** True when the last load fell back to defaults because the file was unreadable; saving then would overwrite it. */
+export function didSettingsLoadFail(): boolean {
+  return loadFailed;
+}
 
 /** In-memory settings view for live consumers; never performs filesystem I/O. */
 export function getTireThresholdOverrides(): TireThresholdOverrides {
@@ -172,6 +188,11 @@ export function getStationaryCalloutsEnabled(gameId: GameId): boolean {
 /** In-memory radio callout choices for a game; never performs filesystem I/O. */
 export function getRadioCallouts(gameId: GameId): Required<RadioGameCallouts> {
   return radioCalloutsForGame(cachedSettings, gameId);
+}
+
+/** Race Engineer questions use their own provider, else the AI Chat one; without either nothing can answer. Never performs filesystem I/O. */
+export function hasRaceEngineerProvider(): boolean {
+  return cachedSettings.raceEngineerProvider !== "" || cachedSettings.chatProvider !== "";
 }
 
 /** In-memory flag callout mode for a game; never performs filesystem I/O. */
@@ -282,10 +303,12 @@ export function loadSettings(options: { syncLaunchOnLogin?: boolean } = {}): App
       result.launchOnLogin = isLaunchOnLoginEnabled();
     }
     cachedSettings = result;
+    loadFailed = false;
     return result;
   } catch (err) {
     console.error(`[Settings] Failed to load ${SETTINGS_PATH}:`, err instanceof Error ? err.message : err);
     cachedSettings = { ...DEFAULTS };
+    loadFailed = true;
     return { ...DEFAULTS };
   }
 }
@@ -309,6 +332,7 @@ export function saveSettings(settings: AppSettings): void {
   writeFileSync(tmpPath, `${JSON.stringify(validated, null, 2)}\n`);
   renameSync(tmpPath, SETTINGS_PATH);
   cachedSettings = validated;
+  loadFailed = false;
   for (const listener of settingsSavedListeners) listener();
 }
 
@@ -334,7 +358,7 @@ export function setCommunityTunesSyncState(version: string): void {
 
 /**
  * Schema for partial updates from the API. Overlay fields are omitted (and so stripped):
- * only /api/overlays/layout, /api/overlays/presets, /api/overlays/host/hide-hotkey and the overlay stores may write them.
+ * only /api/overlays/active-layout, /api/overlays/presets, /api/overlays/host/hide-hotkey and the overlay stores may write them.
  */
-export const PartialSettingsSchema = AppSettingsSchema.omit({ overlayLayout: true, overlayPresets: true, overlayHostRunning: true, overlayHideHotkey: true }).partial().extend({ keepRunningWhenClosed: z.boolean().optional() });
+export const PartialSettingsSchema = AppSettingsSchema.omit({ overlayLayout: true, overlayPresets: true, overlayActiveLayouts: true, overlayLastGameId: true, overlayHostRunning: true, overlayHideHotkey: true }).partial().extend({ keepRunningWhenClosed: z.boolean().optional() });
 export type PartialSettings = z.infer<typeof PartialSettingsSchema>;

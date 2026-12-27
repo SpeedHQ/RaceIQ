@@ -11,6 +11,8 @@ export const PHRASES = {
   stop: "Stop there and tell me about the first sector.",
   gear: "Which gear should I use in the slow corner?",
   speed: "Compare my top speed with the reference lap.",
+  stray: "Yeah.",
+  wake: "Engineer, how is my pace?",
 } as const;
 
 export type Phrase = keyof typeof PHRASES;

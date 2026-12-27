@@ -27,7 +27,7 @@ function packetSpeed(p: TelemetryPacket, factor: number): number {
   return Math.sqrt(p.VelocityX ** 2 + p.VelocityY ** 2 + p.VelocityZ ** 2) * factor;
 }
 
-const BRAKE_ONSET_THRESHOLD = 13; // ~5% of normalized 0..255 pedal travel
+export const BRAKE_ONSET_THRESHOLD = 13; // ~5% of normalized 0..255 pedal travel
 const BRAKE_SIGNIFICANT_THRESHOLD = 50; // retain the historical meaningful-braking threshold
 const BRAKE_ZONE_END_MS = 300; // same gap as live-strategy braking zones
 
@@ -93,12 +93,12 @@ function mostCommonGear(packets: TelemetryPacket[]): number {
   return gear;
 }
 
-function brakeOnsetOffset(brakeOnsets: readonly number[], corner: CornerDef, corners: CornerDef[]): number | null {
+function brakeOnsetOffset(brakeOnsets: readonly number[], corner: CornerDef, corners: CornerDef[], approachMetres: number): number | null {
   // Only consider approach after the prior corner, including when the caller
   // asks for a single corner. A flat-out corner must not inherit earlier braking.
   const precedingEnd = corners.reduce((end, candidate) => candidate.distanceStart < corner.distanceStart
     ? Math.max(end, candidate.distanceEnd) : end, -Infinity);
-  const approachStart = Math.max(corner.distanceStart - 300, precedingEnd);
+  const approachStart = Math.max(corner.distanceStart - approachMetres, precedingEnd);
   let nearest: number | null = null;
   for (const onset of brakeOnsets) {
     if (onset < approachStart || onset > corner.distanceEnd) continue;
@@ -132,14 +132,15 @@ export function computeCornerMetrics(
   packets: TelemetryPacket[],
   corners: CornerDef[],
   speedUnit: "mph" | "kmh" = "mph",
+  distanceOrigin = packets[0]?.DistanceTraveled,
   includeCorner: (corner: CornerDef) => boolean = () => true,
+  approachMetres = 300,
 ): CornerMetrics[] {
   if (corners.length === 0 || packets.length === 0) return [];
 
   const speedFactor = speedUnit === "kmh" ? 3.6 : 2.237;
   // Corner definitions use metres from lap start; telemetry may retain a
   // nonzero absolute distance origin on later laps.
-  const distanceOrigin = packets[0].DistanceTraveled;
   const metrics: CornerMetrics[] = [];
   const brakeOnsets = significantBrakeOnsets(packets, distanceOrigin);
 
@@ -157,7 +158,7 @@ export function computeCornerMetrics(
     const exitSpeed = speeds[speeds.length - 1];
 
     const gear = mostCommonGear(cornerPackets);
-    const brakeOnsetDistanceM = brakeOnsetOffset(brakeOnsets, corner, corners);
+    const brakeOnsetDistanceM = brakeOnsetOffset(brakeOnsets, corner, corners, approachMetres);
     const timeInCorner = cornerPackets.length / 60;
     const avgThrottle = cornerPackets.reduce((s, p) => s + p.Accel / 255, 0) / cornerPackets.length * 100;
     const avgBrake = cornerPackets.reduce((s, p) => s + p.Brake / 255, 0) / cornerPackets.length * 100;

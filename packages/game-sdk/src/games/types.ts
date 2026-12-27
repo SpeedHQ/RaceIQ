@@ -67,6 +67,9 @@ export interface ServerGameAdapter extends GameAdapter {
    */
   liveNativeValues?(state: unknown): Readonly<Record<string, unknown>> | undefined;
 
+  /** Every native source channel of the newest frame, for occasional queries rather than each packet. */
+  readNativeValues?(state: unknown): Readonly<Record<string, unknown>> | undefined;
+
   /** Advance state without constructing a full live telemetry packet. */
   primeParserState(buf: Buffer, state: unknown): void;
 
@@ -162,6 +165,8 @@ export interface TrackGeometryProvider {
   referenceOutline?(trackId: string): Point[] | null;
   /** Authoritative lap length for catalogue-shared segment fractions. */
   sharedSegmentLengthMeters?(trackId: string): number | null;
+  /** Lap fraction where the lap start of the catalogue-shared segments falls on this track; 0 when absent. */
+  sharedSegmentOffset?(trackId: string): number;
   /** Game-published sector split fractions and lap length; `null` when the catalogue does not know the track. */
   sectorBoundaries?(trackId: string): { s1End: number; s2End: number; trackLength: number } | null;
   /** Corner/straight segments of a game-defined route on this map; `undefined` when the track has no routes. */

@@ -22,6 +22,7 @@ Owns RaceIQ raw-session persistence: length-prefixed frame recording, gzip stora
 - Gzip changes storage encoding only. Identity hashes, parsing, and reprocessing operate on decompressed bytes.
 - Original-format imports retain their source representation. IBT source files remain byte-identical `.ibt` recordings; lap offsets address decoded packet indices, not BIN byte offsets. Capture splitting and downsampling must not rewrite original-format import sources.
 - Compression streams through a temporary gzip file and publishes it only after successful completion. The database path changes before the raw source is removed; failures preserve the source.
+- Background compression starts 30 minutes after a recording finishes. Live bundle `.bin` files are swapped for verified gzip bytes under the same name, without manifest or database changes. Manifest `byteLength`, `sha256`, and offsets describe decoded bytes; detect the encoding from gzip magic through `@raceiq/capture-formats/session/stored-file`, never from the file name. LMU opponent index dependencies are rebound after the swap. Older app versions cannot read compressed bundle laps.
 - Compression, capture cleanup, downsampling, reprocessing, and session/lap favourite updates share the maintenance lock. A cleanup/downsample plan rechecks references and favorites before changing a file; orphan cleanup acquires the same lock per file.
 - Automatic deletion and downsampling are off by default. When enabled together, deletion age must be strictly greater than downsample age. Downsampling protects favorite-shared files, excludes unsupported formats and unreliable timebases, and records an established target cap to avoid repeating equal/lower-rate work.
 - Historical reconciliation recomputes source-detected car/track identity, lap numbering, boundaries, times, validity, and sectors. It includes AC Evo Tourist timed attempts; it does not keep obsolete closed-circuit detections or infer missing layouts.
@@ -74,6 +75,12 @@ Storage maintenance remains excluded while active or retiring captures drain. Or
 `direct-capture-repair.ts` runs before destructive idle maintenance. It prefers a schema-valid primary, otherwise validates the recovery snapshot against complete chunk framing, source coordinates, parser bootstrap hashes, available companion integrity, and existing lap ownership. It restores missing session/lap publication fields without changing lap IDs, timing, notes, favorites, or capture bytes. Source references and raw lap bindings are rechecked under database write admission; deleted or repointed sessions are never recreated. Repeat passes skip already published manifests. Unchanged verified or permanently failed captures are skipped until their files, manifest, or lap rows change.
 
 Repair does not infer ownership from orphan files, reconstruct unsnapshotted tails, merge sessions, or recover bytes never written. Missing/unsafe/truncated files, incomplete companion evidence, and ownership conflicts remain failures with their files preserved. Referenced recovery snapshots are protected; controlled orphan snapshots become eligible for cleanup once no session references their manifest.
+
+### Reading a lap before it is published
+
+`DirectSessionRecorderAdapter.lapSnapshots()` describes the lap being recorded and the last lap that ended. It only reads state: no flush, wait or lock. `writtenBytes` counts bytes the writer has confirmed, not queued ones. The ended lap stays available until its recording is published. The snapshots are empty before the first lap and after the session ends.
+
+`live-lap-reader.ts` opens the file read-only, reads exactly those bytes and decodes them with the parser state stored at the start of the file. It ignores a partly written last frame, frames before the lap's first own frame, and frames that belong or may belong to the next lap. It returns `unavailable` when the file is missing, or when the game needs a starting parser state and the file has none.
 
 ## Lossless per-lap capture splitting
 

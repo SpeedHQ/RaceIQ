@@ -1,18 +1,18 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
 import { runtime } from "@raceiq/e2e-support/config/runtime";
 
 import { RECORDING_BY_GAME } from "@raceiq/e2e-support/support/seeded/recordings";
 
+import { DISPLAYED_GAME, getDisplayedLayout, openGameOverlay, overlaySettings } from "./support/overlay-settings";
+
 /**
- * Practice overlays E1-E4 and E6, E5 lives in test/integration/layout-routes.test.ts (docs/plans/practice-overlays-ui-plan.md, "End-to-end").
+ * Practice overlays E1-E4 and E6, E5 lives in test/integration/preset-routes.test.ts (docs/plans/practice-overlays-ui-plan.md, "End-to-end").
  * Real backend replaying committed recordings plus the real layout API. E1/E3/E4 read
  * `frame.context.inputMarkers` and `frame.context.pit` produced by the server pipeline.
  */
 
-const SETTINGS_PATH = resolve(runtime.seeded.dataDir, "settings.json");
+const settings = overlaySettings(runtime.seeded.dataDir);
 // Widgets render nothing until a frame arrives and `Telemetry is stale` once frames stop: both are non-live.
 function notLive(page: Page) {
   return page.locator("#root:empty").or(page.getByRole("status").filter({ hasText: /^Telemetry is stale$/ }));
@@ -25,17 +25,6 @@ const LAST_CORNER = /Last corner\s+(\d+) m (?:earlier|later)/i;
 const MAX_PLAUSIBLE_DELTA = 40;
 const SHORT_REPLAY_QUERY = "packets=400&intervalMs=40";
 const CARD_REPLAY_QUERY = "packets=200&intervalMs=40";
-
-function readSettings(): Record<string, unknown> {
-  return JSON.parse(readFileSync(SETTINGS_PATH, "utf-8")) as Record<string, unknown>;
-}
-
-function setStoredLayout(layout: unknown): void {
-  const settings = readSettings();
-  if (layout === undefined) delete settings.overlayLayout;
-  else settings.overlayLayout = layout;
-  writeFileSync(SETTINGS_PATH, JSON.stringify(settings, null, 2));
-}
 
 async function openWidget(browser: Browser, query: string): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext({ baseURL: test.info().project.use.baseURL });
@@ -53,14 +42,10 @@ test.describe.configure({ mode: "serial" });
 
 test.describe("practice overlay widgets", () => {
   test.setTimeout(180_000);
-  let original: unknown;
+  let original: ReturnType<typeof settings.read>;
 
-  test.beforeAll(() => {
-    original = readSettings().overlayLayout;
-  });
-  test.afterEach(() => {
-    setStoredLayout(original);
-  });
+  test.beforeAll(() => { original = settings.read(); });
+  test.afterEach(() => settings.write(original));
 
   // E1 (PW1, UB1): countdown before a braking zone of the previous lap and a result tag after it.
   test("E1 F1 25 replay: brake points shows a countdown, reference label and result tag", async ({ browser, request }) => {
@@ -83,14 +68,9 @@ test.describe("practice overlay widgets", () => {
   });
 
   // E2 (PW2, UB2): the editor's reference select saves through the real layout API.
-  test("E2 editor reference select saves the reference through PUT /api/overlays/layout", async ({ page, request }) => {
-    setStoredLayout({ version: 1, unit: "metric", placements: [placement("brakepoints", { reference: "last" })] });
-    await page.route("**/api/overlays/host", (route) => route.fulfill({ json: { state: "stopped", editing: false, monitors: [], hideHotkey: "Alt+1", hideHotkeyRegistered: true } }));
-    await page.goto("/overlays/game", { waitUntil: "domcontentloaded" });
-    const editor = page.locator("section").filter({ has: page.getByRole("heading", { name: "Overlay layout", exact: true }) });
-    await expect(editor).toBeVisible({ timeout: 30_000 });
-    await expect(editor.getByText("Loading overlay layout…")).toBeHidden({ timeout: 15_000 });
-
+  test("E2 editor reference select saves the reference with the layout", async ({ page, request }) => {
+    settings.setActiveLayout({ version: 1, unit: "metric", placements: [placement("brakepoints", { reference: "last" })] });
+    const { editor } = await openGameOverlay(page);
     await expect(editor.getByRole("button", { name: "Add widget" })).toHaveCount(0);
     const brakeBox = editor.getByRole("group", { name: "Layout preview", exact: true }).getByRole("button", { name: "Brake points", exact: true });
     await brakeBox.click();
@@ -100,7 +80,7 @@ test.describe("practice overlay widgets", () => {
     await editor.getByRole("button", { name: "Save layout", exact: true }).click();
     await expect(editor.getByText("Unsaved changes")).toBeHidden();
 
-    const stored = (await (await request.get("/api/overlays/layout")).json()) as { placements: Record<string, unknown>[] };
+    const stored = await getDisplayedLayout(request);
     expect(stored.placements).toHaveLength(1);
     expect(stored.placements[0]).toMatchObject({ widget: "brakepoints", reference: "all-time-best" });
 

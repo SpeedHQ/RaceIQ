@@ -9,7 +9,18 @@
  */
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
-import { buildTrackGuideContext, getAvailableTrackGuides } from "@raceiq/assistant/ai/track-guides";
+import { resolveTrack } from "@raceiq/backend-core/tracks/info";
+import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
+import { buildRequestedTrackGuideContext, getAvailableTrackGuides } from "@raceiq/assistant/ai/track-guides";
+import { lapScopeGameId, lapScopeTrackId } from "./lap-scope";
+
+function currentTrack(context?: { get(key: string): unknown }) {
+  const gameId = lapScopeGameId(context);
+  const trackId = lapScopeTrackId(context);
+  if (typeof gameId !== "string" || typeof trackId !== "string") return undefined;
+  const { slug } = resolveTrack(gameId, trackId);
+  return slug ? { name: resolveTrackName(trackId, gameId), slug } : undefined;
+}
 
 export const getTrackGuideTool = createTool({
   id: "get-track-guide",
@@ -27,10 +38,10 @@ export const getTrackGuideTool = createTool({
   }),
   outputSchema: z.object({
     guide: z.string().describe("Formatted track guide text, or empty string if no guide is available"),
-    available: z.boolean().describe("Whether a guide was found for this track"),
+    available: z.boolean().describe("Whether a guide was found for this track and layout"),
   }),
-  execute: async (inputData) => {
-    const guide = buildTrackGuideContext(inputData.trackName);
+  execute: async (inputData, context) => {
+    const guide = buildRequestedTrackGuideContext(inputData.trackName, currentTrack(context?.requestContext));
     return {
       guide,
       available: guide.length > 0,
