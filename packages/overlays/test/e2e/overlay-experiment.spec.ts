@@ -1,5 +1,9 @@
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
 
+import { runtime } from "@raceiq/e2e-support/config/runtime";
+
+import { HOST_STOPPED, getActiveLayout, overlaySettings } from "./support/overlay-settings";
+
 /** Experiment widget on the desktop overlay canvas (docs/plans/ac-evo-experiments-contract.md E14, without the native click area). */
 
 const MONITORS = [{ id: "m1", primary: true, x: 0, y: 0, width: 1280, height: 720 }];
@@ -9,6 +13,7 @@ const LAYOUT = {
   unit: "metric",
   placements: [{ id: "e2e-experiment", widget: "experiment", enabled: true, monitor: null, x: 40, y: 40, width: 420, height: 210, opacity: 1 }],
 };
+const settings = overlaySettings(runtime.seeded.dataDir);
 const RUN = {
   id: 7,
   revision: 3,
@@ -35,7 +40,7 @@ async function openCanvas(page: Page, run: Record<string, unknown> | null) {
   const state = { run, posts: [] as string[], failing: false, socket: undefined as WebSocketRoute | undefined };
   await page.routeWebSocket(/\/ws(\?.*)?$/, (socket) => { state.socket = socket; });
   await page.route("**/api/overlays/host", (route) => route.fulfill({ json: { state: "running", editing: false, monitors: MONITORS, hideHotkey: "Alt+1", hideHotkeyRegistered: true } }));
-  await page.route("**/api/overlays/layout", (route) => route.fulfill({ json: LAYOUT }));
+  await page.route("**/api/overlays/displayed-layout", (route) => route.fulfill({ json: { gameId: "ac-evo", selection: "e2e-experiment", layout: LAYOUT } }));
   await page.route("**/api/experiments/run", (route) => route.fulfill({ json: { run: state.run } }));
   await page.route("**/api/experiments/runs/**", (route) => {
     const action = route.request().url().split("/").at(-1) ?? "";
@@ -102,5 +107,28 @@ test.describe("experiment overlay widget", () => {
     await openCanvas(page, null);
     await loaded;
     await expect(widget(page)).toHaveCount(0);
+  });
+});
+
+test.describe("experiment widget offer", () => {
+  let previous: ReturnType<typeof settings.read>;
+  test.beforeEach(() => {
+    previous = settings.read();
+    settings.write({});
+  });
+  test.afterEach(() => settings.write(previous));
+
+  test("adds the widget to a copy of the starter layout used for Assetto Corsa Evo", async ({ page, request }) => {
+    const starter = await getActiveLayout(request, "ac-evo");
+    await page.route("**/api/overlays/host", (route) => route.fulfill({ json: HOST_STOPPED }));
+    await page.route("**/api/experiments/run", (route) => route.fulfill({ json: { run: RUN } }));
+    await page.goto("/overlays/game", { waitUntil: "domcontentloaded" });
+    const offer = page.getByRole("complementary", { name: "See your run in game" });
+    await offer.getByRole("button", { name: "Add", exact: true }).click({ timeout: 30_000 });
+    await expect(offer).toHaveCount(0);
+
+    const active = await getActiveLayout(request, "ac-evo");
+    expect(active.selection).not.toBe(starter.selection);
+    expect(active.layout.placements.map((placement) => placement.widget)).toEqual([...starter.layout.placements.map((placement) => placement.widget), "experiment"]);
   });
 });

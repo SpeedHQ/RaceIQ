@@ -72,7 +72,7 @@ export const createTuneResourceRoutes = ({ getSetupsBaseDir }: Pick<SetupsServer
         if (!hashes) {
           hashes = new Set();
           const baseDir = await getSetupsBaseDir(row.gameId);
-          for (const file of baseDir ? listSetupFiles(baseDir) : []) {
+          for (const file of baseDir ? listSetupFiles(row.gameId, baseDir) : []) {
             try { hashes.add(sha256(readFileSync(file.absolutePath))); }
             catch { continue; }
           }

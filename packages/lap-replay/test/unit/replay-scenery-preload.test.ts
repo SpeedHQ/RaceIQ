@@ -1,4 +1,4 @@
-import { sceneApis } from "../../ui/replay-scenery-source";
+import { sceneApis } from "@raceiq/scene-3d/rendering/venue-source";
 import { LOCAL_SCENE_PATH } from "@raceiq/shared/platform/http/local-scene-path";
 import { expect, test } from "bun:test";
 import { createWarmSceneryRequest } from "../../ui/replay-scenery-assets";

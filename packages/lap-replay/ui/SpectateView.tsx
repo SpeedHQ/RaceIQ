@@ -70,7 +70,7 @@ export function SpectateView({
   /** Present when the lap loads in parts. */
   loading?: ReplayPartsLoading;
 }) {
-const { CompareAiPanel } = useReplayHost(); const single = pair.b === null;
+const { CompareAiPanel, TimeLossPanel } = useReplayHost(); const single = pair.b === null;
 const playerLapA = pair.comparison.lapA && !("kind" in pair.comparison.lapA) ? pair.comparison.lapA : null;
 const playerLapB = pair.comparison.lapB && !("kind" in pair.comparison.lapB) ? pair.comparison.lapB : null;
 const opponentPair = pair.comparison.lapA !== null && "kind" in pair.comparison.lapA || pair.comparison.lapB !== null && "kind" in pair.comparison.lapB;
@@ -87,6 +87,9 @@ const [insightsOpen, setInsightsOpen] = useLocalStorage(single ? "replay-insight
 const [segmentsOpen, setSegmentsOpen] = useLocalStorage("replay-segments-open", false);
 const [racingLineOpen, setRacingLineOpen] = useLocalStorage("replay-racing-line-open", false);
 const racingLineSupported = single && !opponentPair && (RACING_LINE_GAMES as readonly string[]).includes(pair.gameId);
+const [timeLossOpen, setTimeLossOpen] = useLocalStorage(single ? "replay-time-loss-open" : "spectate-time-loss-open", false);
+const timeLossLap = opponentPair ? null : playerLapA;
+const playback = useMemo(() => ({ getTime: () => controller.getSnapshot().a?.time ?? null, subscribe: controller.subscribe, seek: controller.scrub }), [controller]);
 const view = useRef<HTMLDivElement>(null);
 useLayoutEffect(() => {
   const root = view.current;
@@ -129,6 +132,8 @@ return (
       content: <ReplaySegmentsPanel lap={pair.a} controller={controller} segments={segments} /> }] : []),
     ...(racingLineSupported ? [{ id: "replay-racing-line-panel", label: m.overlay_racing_line(), open: racingLineOpen, width: 416, closedWidth: 88, toggle: setRacingLineOpen,
       content: <RacingLinePanel pair={pair} controller={controller} segments={segments} /> }] : []),
+    ...(timeLossLap ? [{ id: single ? "replay-time-loss-panel" : "spectate-time-loss-panel", label: m.time_loss_title(), open: timeLossOpen, width: 416, closedWidth: 88, toggle: setTimeLossOpen,
+      content: <TimeLossPanel gameId={pair.gameId} lap={timeLossLap} reference={playerLapB} playback={playback} /> }] : []),
     ...(!opponentPair ? [{ id: single ? "replay-insights-panel" : "spectate-insights-panel", label: m.analyse_tab_insights(), open: insightsOpen, width: 384, closedWidth: 88, toggle: setInsightsOpen,
       content: <SpectateInsightsPanel pair={pair} controller={controller} loading={loading} /> }] : []),
     ...(!opponentPair ? [{ id: single ? "replay-ai-panel" : "spectate-ai-panel", label: m.label_ai_analysis(), open: aiOpen, closedWidth: 112, toggle: onAiOpenChange,

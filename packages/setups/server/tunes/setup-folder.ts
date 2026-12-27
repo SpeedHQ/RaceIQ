@@ -7,15 +7,17 @@ import { carSetupToKnobValues } from "@raceiq/game-ac-evo/carsetup";
 import { carSlugFromPresetId } from "@raceiq/game-ac-evo/carsetup";
 import { parseCarSetup } from "@raceiq/game-ac-evo/carsetup-wire";
 import { patchCarSetup, WRITABLE_CARSETUP_KNOBS } from "@raceiq/game-ac-evo/carsetup-writer";
-import { getAllAcEvoCars } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
+import { acEvoCarImageModel } from "@raceiq/game-ac-evo-metadata/car-images";
+import { getAcEvoCarByFolder, getAllAcEvoCars } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
 import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { AccSetupJsonSchema, setupFileFormat } from "@raceiq/shared/racing/setups/file-formats";
 import type { AccGameId } from "../services";
+import { isSetupFileNameForGame } from "@raceiq/shared/racing/setups/file-formats";
 import { sanitisePathSegment } from "../tune-shared";
 
 interface SetupFileListing { carModel: string; trackName: string; fileName: string; absolutePath: string; modifiedAt: string; }
 
-export function listSetupFiles(baseDir: string): SetupFileListing[] {
+export function listSetupFiles(gameId: AccGameId, baseDir: string): SetupFileListing[] {
   const out: SetupFileListing[] = [];
   const directories = (dir: string) => {
     try { return readdirSync(dir).filter((name) => statSync(resolve(dir, name)).isDirectory()); }
@@ -25,7 +27,7 @@ export function listSetupFiles(baseDir: string): SetupFileListing[] {
     for (const trackName of directories(resolve(baseDir, carModel))) {
       const trackPath = resolve(baseDir, carModel, trackName);
       let files: string[];
-      try { files = readdirSync(trackPath).filter((f) => /\.(json|carsetup)$/i.test(f)); }
+      try { files = readdirSync(trackPath).filter((f) => isSetupFileNameForGame(gameId, f)); }
       catch { continue; }
       for (const fileName of files) {
         const absolutePath = resolve(trackPath, fileName);
@@ -91,17 +93,27 @@ export function findAcEvoCar(identity: string) {
   return getAllAcEvoCars().find((car) => car.id === needle || car.name.trim() === needle || car.model === needle);
 }
 
-/** The car an AC Evo setup names, when it is a different one from `identity`. */
+/** The car a setup's preset id names, when it is a different one from `identity`. Several catalog rows can name one car. */
+export function otherAcEvoCar(presetId: string | null | undefined, identity: string | null | undefined): string | null {
+  const slug = carSlugFromPresetId(presetId);
+  const setupCar = slug ? getAcEvoCarByFolder(slug) : undefined;
+  const wanted = identity ? findAcEvoCar(identity) : undefined;
+  return setupCar && wanted?.model && acEvoCarImageModel(wanted.model) !== slug ? setupCar.name : null;
+}
+
 export function otherAcEvoCarIn(setupPath: string, identity: string | null | undefined): string | null {
-  let slug: string | null | undefined;
   try {
-    slug = carSlugFromPresetId(parseCarSetup(readFileSync(setupPath))?.presetId);
+    return otherAcEvoCar(parseCarSetup(readFileSync(setupPath))?.presetId, identity);
   } catch {
     return null;
   }
-  const setupCar = slug ? findAcEvoCar(slug) : undefined;
-  const wanted = identity ? findAcEvoCar(identity) : undefined;
-  return setupCar && wanted && setupCar.id !== wanted.id ? setupCar.name : null;
+}
+
+/** Folder under `Car Setups/` that the game reads for a car. */
+function acEvoSetupFolder(identity: string): string {
+  const car = findAcEvoCar(identity);
+  const named = car?.model ? getAcEvoCarByFolder(acEvoCarImageModel(car.model)) : undefined;
+  return (named ?? car)?.name ?? identity;
 }
 
 type TuneExport =
@@ -134,7 +146,7 @@ export function exportTuneSetup(
   const original = Buffer.from(carSetupBase64, "base64");
   const decoded = parseCarSetup(original);
   if (!decoded || decoded.raw.length === 0) return noSource;
-  const carFolder = sanitisePathSegment(findAcEvoCar(tune.carId)?.name ?? tune.carId);
+  const carFolder = sanitisePathSegment(acEvoSetupFolder(tune.carId));
   const found = { ok: true, carFolder, fileName } as const;
   if (useOriginal) return { ...found, bytes: original };
 

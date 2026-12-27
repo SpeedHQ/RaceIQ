@@ -74,7 +74,7 @@ To add a game's track scene:
 2. In its venue route, validate the request, then call `venues.serve(install => ({ key, build, buildError }))`. `build` returns the venue's `SceneResources` and any extra manifest fields. Mount `venues.routes` for the asset requests.
 3. Register CPU-bound decoding as a `SceneDecoder` in `scene-engine/decoders.ts` and call it with `decodeSceneOnPool`. Decoders must not keep state the scene worker depends on; any pool worker may run any job.
 4. Mount the game's routes in `packages/lap-replay/server/scene-worker.ts` under an `/api/replay/<name>-scene` prefix.
-5. Add the game's prefix to `sceneApis` in `packages/lap-replay/ui/replay-scenery-source.ts`.
+5. Add the game's prefix to `sceneApis` in `packages/scene-3d/src/rendering/venue-source.ts`.
 
 The viewer needs no per-game code while the game serves the shared packet layout.
 

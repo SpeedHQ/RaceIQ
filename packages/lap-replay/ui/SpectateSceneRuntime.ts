@@ -36,7 +36,8 @@ const color = (name: string) => resolveCssColor(`var(${name})`);
 import { hasTelemetryGap } from "../shared/prepare-samples";
 import { buildRaceLineSpread, type RaceLineSpread } from "./spectate-line-spread";
 import { venueSky } from "@raceiq/scene-3d/rendering/venue-sky";
-import { loadReplaySceneryVenue, replaySceneryFailure, replayScenerySource, sceneApis, type ReplaySceneryFailure, type ReplaySceneryPreload } from "./replay-scenery-source";
+import { loadInstalledVenue, sceneApis, venueSource } from "@raceiq/scene-3d/rendering/venue-source";
+import { replaySceneryFailure, type ReplaySceneryFailure, type ReplaySceneryPreload } from "./replay-scenery-source";
 import type { PersonalLineMarker, PersonalLineScene, SpectateSceneFetch } from "./spectate-scene-worker-protocol";
 import type { FieldUpdate } from "./replay-field";
 import { ReplayFieldCars } from "./replay-field-cars";
@@ -979,7 +980,7 @@ export class SpectateSceneRuntime {
     return renderer;
   }
   startEvoScene(trackId: string, style: VenueStyle, request: SpectateSceneFetch, onState: ActiveEvoScene["onState"], preload?: ReplaySceneryPreload) {
-    const source = replayScenerySource(this.pair.gameId, trackId);
+    const source = venueSource(this.pair.gameId, trackId);
     if (this.disposed || !source) return;
     this.stopEvoScene();
     const active: ActiveEvoScene = {
@@ -995,7 +996,7 @@ export class SpectateSceneRuntime {
       return;
     }
     const { signal } = active.abort;
-    const loading = preload ?? loadReplaySceneryVenue(source, signal, request);
+    const loading = preload ?? loadInstalledVenue(source, signal, request);
     void Promise.resolve(loading).then(({ venue, resourceBase }) => {
       signal.throwIfAborted();
       active.stream = streamVenue(this.evoSceneRoot, venue, {

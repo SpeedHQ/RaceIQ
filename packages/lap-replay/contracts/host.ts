@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import type { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import type { CarModelEnrichment } from "@raceiq/scene-3d/model-types";
 import type { TrackBoundaries, Point } from "@raceiq/shared/racing/tracks/track-info";
@@ -37,8 +38,16 @@ export interface ReplayComparisonAiProps {
   onJumpToFrac?: (fraction: number) => void;
   keyTerms?: string[];
 }
+export interface ReplayTimeLossProps {
+  gameId: GameId;
+  lap: LapMeta;
+  /** Lap to compare with; null picks the fastest other valid lap of the session. */
+  reference: LapMeta | null;
+  playback: { getTime: () => number | null; subscribe: (listener: () => void) => () => void; seek: (time: number) => void };
+}
 /** Analyse and Compare parts that stay in the app and are composed into the replay. */
 export interface ReplayHost {
   DataContent: ComponentType<ReplayDataProps>;
   CompareAiPanel: ComponentType<ReplayComparisonAiProps>;
+  TimeLossPanel: ComponentType<ReplayTimeLossProps>;
 }
