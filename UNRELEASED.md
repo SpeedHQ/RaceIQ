@@ -41,6 +41,7 @@
 - Resizing Spectate and Replay panels quickly, such as by holding an arrow key, no longer loses the new sizes on reload.
 - Swiping sideways on a trackpad no longer navigates back or forward out of the current page.
 - Compare now measures corners and brake points at the same track position as Replay, instead of up to about 20 m off.
+- Compare: playing a corner from an AI comparison no longer loses its highlight, or runs past the corner, when the replay finishes loading.
 - Race Engineer now warns about low fuel when the fuel-per-lap estimate only becomes available after you start driving.
 - Assetto Corsa EVO: BMW M4 GT3 Evo setups can be imported again and show the car's adjustment ranges.
 - Importing a setup shows only files the game can load and fills in the car from the setup.
