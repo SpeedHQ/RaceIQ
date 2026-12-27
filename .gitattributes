@@ -8,3 +8,4 @@ test/artifacts/sessions/*.bin.gz.part* -text
 test/artifacts/sessions/**/*.bin.gz.part* -text
 *.riqdump.gz -text
 *.riqdump.gz.part* -text
+packages/game-lmu-metadata/test/fixtures/*.svm -text

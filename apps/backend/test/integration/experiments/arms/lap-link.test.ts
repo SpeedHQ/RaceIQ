@@ -100,6 +100,38 @@ describe("lap ↔ experiment explicit link", () => {
     expect(await response.json()).toEqual([{ lapId, fuelPerLap: 2.7, tyreWear: 20 }]);
   });
 
+  test("LMU history uses canonical string identities instead of matching every car and track", async () => {
+    const experimentId = await createExperiment({
+      gameId: "lmu",
+      name: "LMU history",
+      carId: "bmw_m_hybrid_v8_2023",
+      trackId: "monza_2023/monzawec",
+      carName: "BMW M Hybrid V8 2023",
+      trackName: "Autodromo Nazionale Monza",
+    });
+    createdExperimentIds.push(experimentId);
+    const ids: number[] = [];
+    for (const [carId, trackId] of [
+      ["bmw_m_hybrid_v8_2023", "monza_2023/monzawec"],
+      ["other-car", "monza_2023/monzawec"],
+      ["bmw_m_hybrid_v8_2023", "monza_2023/monzawec_grande"],
+    ]) {
+      const sessionId = await insertSession(carId, trackId, "lmu");
+      createdSessionIds.push(sessionId);
+      ids.push(await insertLap(sessionId, 1, 90, true, null, 0, null, null, null, null, null));
+    }
+    const response = await setupsRoutes.request(`/api/experiments/${experimentId}/importable-laps`);
+    expect(response.status).toBe(200);
+    expect((await response.json() as { id: number }[]).map((lap) => lap.id)).toEqual([ids[0]!]);
+    const refused = await setupsRoutes.request(`/api/experiments/${experimentId}/import-laps`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ lapIds: [ids[1]!] }),
+    });
+    expect(refused.status).toBe(409);
+    expect(await getLapsForExperiment(experimentId)).toEqual([]);
+  });
+
   test("a session with no laps recorded while active returns an empty pool", async () => {
     const tsId = await createExperiment({ gameId: "ac-evo", name: "Empty" });
     createdExperimentIds.push(tsId);

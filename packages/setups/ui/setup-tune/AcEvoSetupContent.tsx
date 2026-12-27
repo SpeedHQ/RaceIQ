@@ -3,6 +3,7 @@ import { type ComponentType, useMemo } from "react";
 import { summarizeAcEvoKnobs } from "@raceiq/shared/racing/setups/ac-evo-content";
 import { SetupSections } from "../tunes/SetupSections";
 import { SetupEditor, type SetupEditorFrame } from "./SetupEditor";
+import type { SetupEditorAdapter } from "./setup-editor-adapter";
 import type { SetupStageProps } from "./setup-parts";
 import { m } from "@raceiq/client-platform/messages";
 import { useInspectCarSetup } from "../queries/setup-files";
@@ -12,7 +13,7 @@ export function AcEvoSetupContent({ settings, carId, editor, onChange }: {
   settings: Record<string, unknown>;
   carId?: string | null;
   /** Edit in the full-page editor around the app's 3D car instead of plain sections. */
-  editor?: SetupEditorFrame & { stage: ComponentType<SetupStageProps> };
+  editor?: SetupEditorFrame & { adapter: SetupEditorAdapter; stage: ComponentType<SetupStageProps> };
   onChange?: (knob: string, value: number | undefined) => void;
 }) {
   const { mutateAsync: inspect } = useInspectCarSetup();

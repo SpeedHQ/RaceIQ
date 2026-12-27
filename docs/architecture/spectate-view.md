@@ -53,9 +53,13 @@ Zooming out shows the full circuit without the distant city backdrop. Terrain an
 
 The driving surface and supported apex kerbs load together and stay visible while nearby scenery streams. RaceIQ prioritizes their installed textures over trackside detail. Unsupported materials use a flat color; unsupported debris and skid overlays are omitted rather than covering the asphalt. The replay does not reproduce the game's full lighting or layered shaders. Unsupported layouts and missing or unreadable circuit files leave the standard replay available. The scenery switch shares its saved preference with AC EVO.
 
+### Installed Le Mans Ultimate track scene
+
+The LMU scene is the collision mesh from the installed layout, tinted by surface: LMU protects its detailed meshes, textures and cars, and RaceIQ does not open those files. Barriers are cut to a normal height because the game's collision walls rise far above them. Set `LMU_DIR` for a nonstandard installation. Bundled LMU track maps carry road heights from the same mesh; after replacing the maps, run `bun run --cwd packages/lap-replay scene:lmu-heights`. `scene:lmu-audit` decodes every installed layout.
+
 ### Shared track scene engine
 
-AC EVO and F1 25 scenes run on one engine, so another game joins by supplying only what is specific to its installed files.
+AC EVO, F1 25, Forza Motorsport and LMU scenes run on one engine, so another game joins by supplying only what is specific to its installed files.
 
 | Part | Location | Owns |
 |---|---|---|
@@ -70,7 +74,7 @@ To add a game's track scene:
 2. In its venue route, validate the request, then call `venues.serve(install => ({ key, build, buildError }))`. `build` returns the venue's `SceneResources` and any extra manifest fields. Mount `venues.routes` for the asset requests.
 3. Register CPU-bound decoding as a `SceneDecoder` in `scene-engine/decoders.ts` and call it with `decodeSceneOnPool`. Decoders must not keep state the scene worker depends on; any pool worker may run any job.
 4. Mount the game's routes in `packages/lap-replay/server/scene-worker.ts` under an `/api/replay/<name>-scene` prefix.
-5. Add the game's prefix to `sceneApis` in `packages/lap-replay/ui/replay-scenery-source.ts`.
+5. Add the game's prefix to `sceneApis` in `packages/scene-3d/src/rendering/venue-source.ts`.
 
 The viewer needs no per-game code while the game serves the shared packet layout.
 

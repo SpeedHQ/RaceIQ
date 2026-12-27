@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { SetupsServerServices } from "../services";
-import { experimentDetailRoutes, experimentLifecycleRoutes } from "./lifecycle-routes";
+import { createExperimentDetailRoutes, createExperimentLifecycleRoutes } from "./lifecycle-routes";
 import { createExperimentVersionRoutes, experimentHeadRoutes } from "./version-routes";
 import { createExperimentLapAnalysisRoutes, experimentLapRoutes } from "./lap-routes";
 import { syncOpenRun } from "@raceiq/backend-core/experiments/run-service";
@@ -16,11 +16,11 @@ export const createExperimentRoutes = (services: SetupsServerServices) => new Ho
   })
   .route("/", experimentRunRoutes)
   .route("/", createSetupCandidateRoutes(services))
-  .route("/", experimentLifecycleRoutes)
+  .route("/", createExperimentLifecycleRoutes(services))
   .route("/", createExperimentVersionRoutes(services))
   .route("/", experimentLapRoutes)
   .route("/", experimentHeadRoutes)
   .route("/", experimentHistoryRoutes)
   .route("/", createExperimentLapAnalysisRoutes(services))
   .route("/", createExperimentComparisonRoutes(services))
-  .route("/", experimentDetailRoutes);
+  .route("/", createExperimentDetailRoutes(services));

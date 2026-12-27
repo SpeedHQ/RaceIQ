@@ -99,7 +99,10 @@ function usePartsLoader(list: ReplayPartsResponse | undefined, refetch: ReturnTy
     cursor.current = { lapId: current.lapId, seconds };
     current.parts.focus(partIndexAt(current.list, seconds));
   }, []);
-  const retry = useCallback(() => loader.current?.parts.retry(), []);
+  const retry = useCallback(() => {
+    if (loader.current) loader.current.parts.retry();
+    else void refetch();
+  }, [refetch]);
   return { held, onCursor, retry };
 }
 
@@ -117,6 +120,10 @@ export function useLapReplayParts(lapId: number | null, sessionId?: number, init
     source: shown.source,
     loading,
     error: failure,
+    /** What keeps the whole lap from being shown; playback of the parts that did load only needs `error`. */
+    wholeLapError: failure ?? state?.error ?? null,
     isLoading: blocked ? !lapsError : lapId != null && !shown.source && !failure && list?.frameCount !== 0,
   };
 }
+
+export type LapReplayParts = ReturnType<typeof useLapReplayParts>;

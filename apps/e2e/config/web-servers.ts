@@ -25,12 +25,13 @@ function devServerEnv(runtime: E2ERuntime, ports: ServerPorts): Record<string, s
 }
 
 function seededEnv(runtime: E2ERuntime, seedSetups: boolean): Record<string, string> {
+  const needsSetups = runtime.screenshotOnly || seedSetups;
   return {
-    ...(runtime.screenshotOnly || seedSetups ? { COMMUNITY_TUNES_URL: pathToFileURL(resolve(import.meta.dirname, "../fixtures/community-tunes")).href } : {}),
+    ...(needsSetups ? { COMMUNITY_TUNES_URL: pathToFileURL(resolve(import.meta.dirname, "../fixtures/community-tunes")).href } : {}),
     PW_SKIP_STARTUP_SPLIT_MIGRATION: "1",
     PW_SEED_SCREENSHOTS: "1",
     PW_SEED_GAMES: DEFAULT_GAMES.join(","),
-    ...(seedSetups ? { PW_SEED_SETUP_DATA: "1" } : {}),
+    ...(needsSetups ? { PW_SEED_SETUP_DATA: "1" } : {}),
   };
 }
 

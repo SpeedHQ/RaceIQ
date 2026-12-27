@@ -54,6 +54,7 @@ import { Route as IracingLiveRouteImport } from './routes/iracing/live'
 import { Route as LiveIndexRouteImport } from './routes/live.index'
 import { Route as LivePitRouteImport } from './routes/live.pit'
 import { Route as LmuIndexRouteImport } from './routes/lmu/index'
+import { Route as LmuSetupsRouteImport } from './routes/lmu/setups'
 import { Route as OverlaysIndexRouteImport } from './routes/overlays.index'
 import { Route as OverlaysCombo1RouteImport } from './routes/overlays.combo-1'
 import { Route as OverlaysCombo2RouteImport } from './routes/overlays.combo-2'
@@ -81,6 +82,8 @@ import { Route as Fm23CarsCarIdRouteImport } from './routes/fm23/cars_.$carId'
 import { Route as Fm23SetupsIndexRouteImport } from './routes/fm23/setups/index'
 import { Route as Fm23SetupsCatalogRouteImport } from './routes/fm23/setups/catalog'
 import { Route as Fm23SetupsNewRouteImport } from './routes/fm23/setups/new'
+import { Route as LmuSetupsIndexRouteImport } from './routes/lmu/setups/index'
+import { Route as LmuSetupsEditRouteImport } from './routes/lmu/setups/edit'
 import { Route as GameidExperimentsExperimentIdReviewRouteImport } from './routes/$gameid/experiments.$experimentId_.review'
 import { Route as GameidSessionsSessionIdAnalyseRouteImport } from './routes/$gameid/sessions/$sessionId/analyse'
 import { Route as GameidTracksTrackIdIndexRouteImport } from './routes/$gameid/tracks.$trackId.index'
@@ -91,6 +94,7 @@ import { Route as GameidTracksListTimeAttackRouteImport } from './routes/$gameid
 import { Route as AcEvoSetupsEditTuneIdRouteImport } from './routes/ac-evo/setups/edit.$tuneId'
 import { Route as AccSetupsEditTuneIdRouteImport } from './routes/acc/setups/edit.$tuneId'
 import { Route as Fm23SetupsEditTuneIdRouteImport } from './routes/fm23/setups/edit.$tuneId'
+import { Route as LmuSetupsGuidesIndexRouteImport } from './routes/lmu/setups/guides/index'
 import { Route as GameidSessionsSessionIdAnalyseIndexRouteImport } from './routes/$gameid/sessions/$sessionId/analyse/index'
 import { Route as GameidSessionsSessionIdAnalyseCoachingRouteImport } from './routes/$gameid/sessions/$sessionId/analyse/coaching'
 import { Route as GameidSessionsSessionIdAnalyseDebriefRouteImport } from './routes/$gameid/sessions/$sessionId/analyse/debrief'
@@ -328,6 +332,11 @@ const LmuIndexRoute = LmuIndexRouteImport.update({
   path: '/',
   getParentRoute: () => LmuRoute,
 } as any)
+const LmuSetupsRoute = LmuSetupsRouteImport.update({
+  id: '/setups',
+  path: '/setups',
+  getParentRoute: () => LmuRoute,
+} as any)
 const OverlaysIndexRoute = OverlaysIndexRouteImport.update({
   id: '/overlays/',
   path: '/overlays/',
@@ -463,6 +472,16 @@ const Fm23SetupsNewRoute = Fm23SetupsNewRouteImport.update({
   path: '/new',
   getParentRoute: () => Fm23SetupsRoute,
 } as any)
+const LmuSetupsIndexRoute = LmuSetupsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => LmuSetupsRoute,
+} as any)
+const LmuSetupsEditRoute = LmuSetupsEditRouteImport.update({
+  id: '/edit',
+  path: '/edit',
+  getParentRoute: () => LmuSetupsRoute,
+} as any)
 const GameidExperimentsExperimentIdReviewRoute =
   GameidExperimentsExperimentIdReviewRouteImport.update({
     id: '/$experimentId_/review',
@@ -517,6 +536,11 @@ const Fm23SetupsEditTuneIdRoute = Fm23SetupsEditTuneIdRouteImport.update({
   id: '/edit/$tuneId',
   path: '/edit/$tuneId',
   getParentRoute: () => Fm23SetupsRoute,
+} as any)
+const LmuSetupsGuidesIndexRoute = LmuSetupsGuidesIndexRouteImport.update({
+  id: '/guides/',
+  path: '/guides/',
+  getParentRoute: () => LmuSetupsRoute,
 } as any)
 const GameidSessionsSessionIdAnalyseIndexRoute =
   GameidSessionsSessionIdAnalyseIndexRouteImport.update({
@@ -623,6 +647,7 @@ export interface FileRoutesByFullPath {
   '/fm23/setups': typeof Fm23SetupsRouteWithChildren
   '/iracing/live': typeof IracingLiveRoute
   '/live/pit': typeof LivePitRoute
+  '/lmu/setups': typeof LmuSetupsRouteWithChildren
   '/overlays/combo-1': typeof OverlaysCombo1Route
   '/overlays/combo-2': typeof OverlaysCombo2Route
   '/overlays/dashboards': typeof OverlaysDashboardsRoute
@@ -650,6 +675,7 @@ export interface FileRoutesByFullPath {
   '/fm23/cars/$carId': typeof Fm23CarsCarIdRoute
   '/fm23/setups/catalog': typeof Fm23SetupsCatalogRoute
   '/fm23/setups/new': typeof Fm23SetupsNewRoute
+  '/lmu/setups/edit': typeof LmuSetupsEditRoute
   '/$gameid/experiments/': typeof GameidExperimentsIndexRoute
   '/$gameid/sessions/': typeof GameidSessionsIndexRoute
   '/ac-evo/setups/': typeof AcEvoSetupsIndexRoute
@@ -657,6 +683,7 @@ export interface FileRoutesByFullPath {
   '/f125/setups/': typeof F125SetupsIndexRoute
   '/f125/tunes/': typeof F125TunesIndexRoute
   '/fm23/setups/': typeof Fm23SetupsIndexRoute
+  '/lmu/setups/': typeof LmuSetupsIndexRoute
   '/$gameid/experiments/$experimentId/review': typeof GameidExperimentsExperimentIdReviewRoute
   '/$gameid/sessions/$sessionId/analyse': typeof GameidSessionsSessionIdAnalyseRouteWithChildren
   '/$gameid/tracks/$trackId/$tab': typeof GameidTracksTrackIdTabRoute
@@ -667,6 +694,7 @@ export interface FileRoutesByFullPath {
   '/fm23/setups/edit/$tuneId': typeof Fm23SetupsEditTuneIdRoute
   '/$gameid/tracks/$trackId/': typeof GameidTracksTrackIdIndexRoute
   '/$gameid/tracks/': typeof GameidTracksListIndexRoute
+  '/lmu/setups/guides/': typeof LmuSetupsGuidesIndexRoute
   '/$gameid/sessions/$sessionId/analyse/coaching': typeof GameidSessionsSessionIdAnalyseCoachingRoute
   '/$gameid/sessions/$sessionId/analyse/debrief': typeof GameidSessionsSessionIdAnalyseDebriefRoute
   '/$gameid/sessions/$sessionId/analyse/issues': typeof GameidSessionsSessionIdAnalyseIssuesRoute
@@ -729,6 +757,7 @@ export interface FileRoutesByTo {
   '/fm23/cars/$carId': typeof Fm23CarsCarIdRoute
   '/fm23/setups/catalog': typeof Fm23SetupsCatalogRoute
   '/fm23/setups/new': typeof Fm23SetupsNewRoute
+  '/lmu/setups/edit': typeof LmuSetupsEditRoute
   '/$gameid/experiments': typeof GameidExperimentsIndexRoute
   '/$gameid/sessions': typeof GameidSessionsIndexRoute
   '/ac-evo/setups': typeof AcEvoSetupsIndexRoute
@@ -736,6 +765,7 @@ export interface FileRoutesByTo {
   '/f125/setups': typeof F125SetupsIndexRoute
   '/f125/tunes': typeof F125TunesIndexRoute
   '/fm23/setups': typeof Fm23SetupsIndexRoute
+  '/lmu/setups': typeof LmuSetupsIndexRoute
   '/$gameid/experiments/$experimentId/review': typeof GameidExperimentsExperimentIdReviewRoute
   '/$gameid/tracks/$trackId/$tab': typeof GameidTracksTrackIdTabRoute
   '/$gameid/tracks/sprint-race': typeof GameidTracksListSprintRaceRoute
@@ -744,6 +774,7 @@ export interface FileRoutesByTo {
   '/acc/setups/edit/$tuneId': typeof AccSetupsEditTuneIdRoute
   '/fm23/setups/edit/$tuneId': typeof Fm23SetupsEditTuneIdRoute
   '/$gameid/tracks/$trackId': typeof GameidTracksTrackIdIndexRoute
+  '/lmu/setups/guides': typeof LmuSetupsGuidesIndexRoute
   '/$gameid/sessions/$sessionId/analyse/coaching': typeof GameidSessionsSessionIdAnalyseCoachingRoute
   '/$gameid/sessions/$sessionId/analyse/debrief': typeof GameidSessionsSessionIdAnalyseDebriefRoute
   '/$gameid/sessions/$sessionId/analyse/issues': typeof GameidSessionsSessionIdAnalyseIssuesRoute
@@ -795,6 +826,7 @@ export interface FileRoutesById {
   '/fm23/setups': typeof Fm23SetupsRouteWithChildren
   '/iracing/live': typeof IracingLiveRoute
   '/live/pit': typeof LivePitRoute
+  '/lmu/setups': typeof LmuSetupsRouteWithChildren
   '/overlays/combo-1': typeof OverlaysCombo1Route
   '/overlays/combo-2': typeof OverlaysCombo2Route
   '/overlays/dashboards': typeof OverlaysDashboardsRoute
@@ -823,6 +855,7 @@ export interface FileRoutesById {
   '/fm23/cars_/$carId': typeof Fm23CarsCarIdRoute
   '/fm23/setups/catalog': typeof Fm23SetupsCatalogRoute
   '/fm23/setups/new': typeof Fm23SetupsNewRoute
+  '/lmu/setups/edit': typeof LmuSetupsEditRoute
   '/$gameid/experiments/': typeof GameidExperimentsIndexRoute
   '/$gameid/sessions/': typeof GameidSessionsIndexRoute
   '/ac-evo/setups/': typeof AcEvoSetupsIndexRoute
@@ -830,6 +863,7 @@ export interface FileRoutesById {
   '/f125/setups/': typeof F125SetupsIndexRoute
   '/f125/tunes/': typeof F125TunesIndexRoute
   '/fm23/setups/': typeof Fm23SetupsIndexRoute
+  '/lmu/setups/': typeof LmuSetupsIndexRoute
   '/$gameid/experiments/$experimentId_/review': typeof GameidExperimentsExperimentIdReviewRoute
   '/$gameid/sessions/$sessionId/analyse': typeof GameidSessionsSessionIdAnalyseRouteWithChildren
   '/$gameid/tracks/$trackId/$tab': typeof GameidTracksTrackIdTabRoute
@@ -840,6 +874,7 @@ export interface FileRoutesById {
   '/fm23/setups/edit/$tuneId': typeof Fm23SetupsEditTuneIdRoute
   '/$gameid/tracks/$trackId/': typeof GameidTracksTrackIdIndexRoute
   '/$gameid/tracks/_list/': typeof GameidTracksListIndexRoute
+  '/lmu/setups/guides/': typeof LmuSetupsGuidesIndexRoute
   '/$gameid/sessions/$sessionId/analyse/coaching': typeof GameidSessionsSessionIdAnalyseCoachingRoute
   '/$gameid/sessions/$sessionId/analyse/debrief': typeof GameidSessionsSessionIdAnalyseDebriefRoute
   '/$gameid/sessions/$sessionId/analyse/issues': typeof GameidSessionsSessionIdAnalyseIssuesRoute
@@ -892,6 +927,7 @@ export interface FileRouteTypes {
     | '/fm23/setups'
     | '/iracing/live'
     | '/live/pit'
+    | '/lmu/setups'
     | '/overlays/combo-1'
     | '/overlays/combo-2'
     | '/overlays/dashboards'
@@ -919,6 +955,7 @@ export interface FileRouteTypes {
     | '/fm23/cars/$carId'
     | '/fm23/setups/catalog'
     | '/fm23/setups/new'
+    | '/lmu/setups/edit'
     | '/$gameid/experiments/'
     | '/$gameid/sessions/'
     | '/ac-evo/setups/'
@@ -926,6 +963,7 @@ export interface FileRouteTypes {
     | '/f125/setups/'
     | '/f125/tunes/'
     | '/fm23/setups/'
+    | '/lmu/setups/'
     | '/$gameid/experiments/$experimentId/review'
     | '/$gameid/sessions/$sessionId/analyse'
     | '/$gameid/tracks/$trackId/$tab'
@@ -936,6 +974,7 @@ export interface FileRouteTypes {
     | '/fm23/setups/edit/$tuneId'
     | '/$gameid/tracks/$trackId/'
     | '/$gameid/tracks/'
+    | '/lmu/setups/guides/'
     | '/$gameid/sessions/$sessionId/analyse/coaching'
     | '/$gameid/sessions/$sessionId/analyse/debrief'
     | '/$gameid/sessions/$sessionId/analyse/issues'
@@ -998,6 +1037,7 @@ export interface FileRouteTypes {
     | '/fm23/cars/$carId'
     | '/fm23/setups/catalog'
     | '/fm23/setups/new'
+    | '/lmu/setups/edit'
     | '/$gameid/experiments'
     | '/$gameid/sessions'
     | '/ac-evo/setups'
@@ -1005,6 +1045,7 @@ export interface FileRouteTypes {
     | '/f125/setups'
     | '/f125/tunes'
     | '/fm23/setups'
+    | '/lmu/setups'
     | '/$gameid/experiments/$experimentId/review'
     | '/$gameid/tracks/$trackId/$tab'
     | '/$gameid/tracks/sprint-race'
@@ -1013,6 +1054,7 @@ export interface FileRouteTypes {
     | '/acc/setups/edit/$tuneId'
     | '/fm23/setups/edit/$tuneId'
     | '/$gameid/tracks/$trackId'
+    | '/lmu/setups/guides'
     | '/$gameid/sessions/$sessionId/analyse/coaching'
     | '/$gameid/sessions/$sessionId/analyse/debrief'
     | '/$gameid/sessions/$sessionId/analyse/issues'
@@ -1063,6 +1105,7 @@ export interface FileRouteTypes {
     | '/fm23/setups'
     | '/iracing/live'
     | '/live/pit'
+    | '/lmu/setups'
     | '/overlays/combo-1'
     | '/overlays/combo-2'
     | '/overlays/dashboards'
@@ -1091,6 +1134,7 @@ export interface FileRouteTypes {
     | '/fm23/cars_/$carId'
     | '/fm23/setups/catalog'
     | '/fm23/setups/new'
+    | '/lmu/setups/edit'
     | '/$gameid/experiments/'
     | '/$gameid/sessions/'
     | '/ac-evo/setups/'
@@ -1098,6 +1142,7 @@ export interface FileRouteTypes {
     | '/f125/setups/'
     | '/f125/tunes/'
     | '/fm23/setups/'
+    | '/lmu/setups/'
     | '/$gameid/experiments/$experimentId_/review'
     | '/$gameid/sessions/$sessionId/analyse'
     | '/$gameid/tracks/$trackId/$tab'
@@ -1108,6 +1153,7 @@ export interface FileRouteTypes {
     | '/fm23/setups/edit/$tuneId'
     | '/$gameid/tracks/$trackId/'
     | '/$gameid/tracks/_list/'
+    | '/lmu/setups/guides/'
     | '/$gameid/sessions/$sessionId/analyse/coaching'
     | '/$gameid/sessions/$sessionId/analyse/debrief'
     | '/$gameid/sessions/$sessionId/analyse/issues'
@@ -1461,6 +1507,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LmuIndexRouteImport
       parentRoute: typeof LmuRoute
     }
+    '/lmu/setups': {
+      id: '/lmu/setups'
+      path: '/setups'
+      fullPath: '/lmu/setups'
+      preLoaderRoute: typeof LmuSetupsRouteImport
+      parentRoute: typeof LmuRoute
+    }
     '/overlays/': {
       id: '/overlays/'
       path: '/overlays'
@@ -1650,6 +1703,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Fm23SetupsNewRouteImport
       parentRoute: typeof Fm23SetupsRoute
     }
+    '/lmu/setups/': {
+      id: '/lmu/setups/'
+      path: '/'
+      fullPath: '/lmu/setups/'
+      preLoaderRoute: typeof LmuSetupsIndexRouteImport
+      parentRoute: typeof LmuSetupsRoute
+    }
+    '/lmu/setups/edit': {
+      id: '/lmu/setups/edit'
+      path: '/edit'
+      fullPath: '/lmu/setups/edit'
+      preLoaderRoute: typeof LmuSetupsEditRouteImport
+      parentRoute: typeof LmuSetupsRoute
+    }
     '/$gameid/experiments/$experimentId_/review': {
       id: '/$gameid/experiments/$experimentId_/review'
       path: '/$experimentId/review'
@@ -1719,6 +1786,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/fm23/setups/edit/$tuneId'
       preLoaderRoute: typeof Fm23SetupsEditTuneIdRouteImport
       parentRoute: typeof Fm23SetupsRoute
+    }
+    '/lmu/setups/guides/': {
+      id: '/lmu/setups/guides/'
+      path: '/guides'
+      fullPath: '/lmu/setups/guides/'
+      preLoaderRoute: typeof LmuSetupsGuidesIndexRouteImport
+      parentRoute: typeof LmuSetupsRoute
     }
     '/$gameid/sessions/$sessionId/analyse/': {
       id: '/$gameid/sessions/$sessionId/analyse/'
@@ -2141,11 +2215,29 @@ const LiveRouteChildren: LiveRouteChildren = {
 
 const LiveRouteWithChildren = LiveRoute._addFileChildren(LiveRouteChildren)
 
+interface LmuSetupsRouteChildren {
+  LmuSetupsEditRoute: typeof LmuSetupsEditRoute
+  LmuSetupsIndexRoute: typeof LmuSetupsIndexRoute
+  LmuSetupsGuidesIndexRoute: typeof LmuSetupsGuidesIndexRoute
+}
+
+const LmuSetupsRouteChildren: LmuSetupsRouteChildren = {
+  LmuSetupsEditRoute: LmuSetupsEditRoute,
+  LmuSetupsIndexRoute: LmuSetupsIndexRoute,
+  LmuSetupsGuidesIndexRoute: LmuSetupsGuidesIndexRoute,
+}
+
+const LmuSetupsRouteWithChildren = LmuSetupsRoute._addFileChildren(
+  LmuSetupsRouteChildren,
+)
+
 interface LmuRouteChildren {
+  LmuSetupsRoute: typeof LmuSetupsRouteWithChildren
   LmuIndexRoute: typeof LmuIndexRoute
 }
 
 const LmuRouteChildren: LmuRouteChildren = {
+  LmuSetupsRoute: LmuSetupsRouteWithChildren,
   LmuIndexRoute: LmuIndexRoute,
 }
 

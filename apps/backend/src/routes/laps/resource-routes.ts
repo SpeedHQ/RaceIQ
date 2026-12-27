@@ -7,12 +7,14 @@ import { replayRoutes } from "@raceiq/lap-replay/server";
 import { createSessionAnalyseRoutes } from "@raceiq/session-analyse/server";
 import { lapClockSeconds } from "@raceiq/analysis-core/racing/laps/lap-clock";
 import { isTrustedLocalRequest } from "../../runtime/http-access";
+import { streamLapJson } from "./lap-json-stream";
+import { lmuLapPacket } from "./lmu-lap-packet";
+import { lmuReadingChanges } from "./lmu-reading-changes";
 
 import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { getGame, tryGetGame } from "@raceiq/shared/games/registry";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
-import { encodeLmuPacket } from "@raceiq/shared/telemetry/lmu-context";
 import { backfillLapInsights, getOrComputeLapInsights } from "@raceiq/backend-core/lap-analysis/metrics-store";
 import { alignLapSetOnPool } from "@raceiq/lap-replay/server/aligned-lap-set-job";
 import { getLaps, getLapById, getLapsByIds, getLapsRaw, getSessionLaps, getLapMetaById, getLapProcessingByIds } from "@raceiq/backend-core/db/lap-read-queries";
@@ -50,7 +52,7 @@ function processingFailure(processing: readonly ProcessingMetadata[]) {
 }
 
 export const resourceRoutes = new Hono()
-  .use("/api/replay/:source{(?:(?:f1|evo)-scene|game-installs)}/*", async (c, next) => isTrustedLocalRequest(c.req.raw, c.req.method === "PUT")
+  .use("/api/replay/:source{(?:[a-z0-9]+-scene|game-installs)}/*", async (c, next) => isTrustedLocalRequest(c.req.raw, c.req.method === "PUT")
     ? next()
     : c.json({ error: "Installed track scenes are available only on the local RaceIQ dashboard." }, 403, { "Cache-Control": "no-store" }))
   .route("/", replayRoutes)
@@ -217,7 +219,11 @@ export const resourceRoutes = new Hono()
     // initial fetch instead of re-deriving on every render
     const insights = await getOrComputeLapInsights(id) ?? [];
 
-    return c.json({ ...lap, telemetry: gameId === "lmu" ? lap.telemetry.map(encodeLmuPacket) : lap.telemetry, sectorTimes, insights });
+    // LMU repeats its whole session context on each packet, so its readings are sent only when they change and other cars are left out.
+    const { telemetry, ...details } = lap;
+    const lmuReadings = gameId === "lmu" ? lmuReadingChanges(telemetry) : undefined;
+    const body = streamLapJson({ ...details, sectorTimes, insights, lmuReadings }, telemetry, lmuLapPacket);
+    return c.body(body, 200, { "Content-Type": "application/json" });
   })
 
   .get("/api/laps/:id/export", zValidator("param", IdParamSchema), async (c) => {
