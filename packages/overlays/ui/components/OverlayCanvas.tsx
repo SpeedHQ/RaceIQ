@@ -272,6 +272,45 @@ function menuWindowRect(placement: OverlayPlacement, monitor: CanvasMonitor, mon
   return placementRect({ monitor: monitor.id, ...window }, monitors) ?? { ...window, x: monitor.x + window.x, y: monitor.y + window.y };
 }
 
+function initialToolbarPosition(primary: CanvasMonitor | undefined, dpr: number): { x: number; y: number } {
+  return primary
+    ? { x: (primary.x + primary.width / 2) / dpr - TOOLBAR_WIDTH / 2, y: primary.y / dpr + TOOLBAR_MARGIN }
+    : { x: TOOLBAR_MARGIN, y: TOOLBAR_MARGIN };
+}
+
+function toolbarHeightLimit(toolbar: { x: number; y: number }, monitors: readonly CanvasMonitor[], primary: CanvasMonitor | undefined, dpr: number): number {
+  const toolbarCentreX = (toolbar.x + TOOLBAR_WIDTH / 2) * dpr;
+  const toolbarTopY = toolbar.y * dpr;
+  const toolbarMonitor = monitors.find((monitor) => toolbarCentreX >= monitor.x && toolbarCentreX < monitor.x + monitor.width
+    && toolbarTopY >= monitor.y && toolbarTopY < monitor.y + monitor.height) ?? primary;
+  const screenBottom = toolbarMonitor ? Math.min(window.innerHeight, (toolbarMonitor.y + toolbarMonitor.height) / dpr) : window.innerHeight;
+  return Math.max(TOOLBAR_MIN_HEIGHT, screenBottom - toolbar.y - TOOLBAR_MARGIN);
+}
+
+function useDraggableToolbar(monitors: readonly CanvasMonitor[], dpr: number) {
+  const primary = monitors.find((monitor) => monitor.primary) ?? monitors[0];
+  const [toolbarPos, setToolbarPos] = useState<{ x: number; y: number } | null>(null);
+  const toolbarDrag = useRef<{ pointerId: number; startX: number; startY: number; origin: { x: number; y: number } } | null>(null);
+  const toolbar = toolbarPos ?? initialToolbarPosition(primary, dpr);
+  const toolbarMaxHeight = toolbarHeightLimit(toolbar, monitors, primary, dpr);
+  const headerProps: HTMLAttributes<HTMLElement> = {
+    className: "cursor-move select-none touch-none",
+    onPointerDown: (event) => {
+      if (event.button !== 0) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      toolbarDrag.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, origin: toolbar };
+    },
+    onPointerMove: (event) => {
+      const active = toolbarDrag.current;
+      if (!active || active.pointerId !== event.pointerId) return;
+      setToolbarPos({ x: active.origin.x + event.clientX - active.startX, y: active.origin.y + event.clientY - active.startY });
+    },
+    onPointerUp: () => { toolbarDrag.current = null; },
+    onPointerCancel: () => { toolbarDrag.current = null; },
+  };
+  return { primary, toolbar, toolbarMaxHeight, headerProps };
+}
+
 export function OverlayCanvas({ monitors }: { monitors: CanvasMonitor[] }) {
   const host = useOverlayHost({ pollMs: 1000 });
   const dpr = useDevicePixelRatio();
@@ -319,34 +358,7 @@ export function OverlayCanvas({ monitors }: { monitors: CanvasMonitor[] }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [selection.size]);
 
-  const primary = monitors.find((monitor) => monitor.primary) ?? monitors[0];
-  const [toolbarPos, setToolbarPos] = useState<{ x: number; y: number } | null>(null);
-  const toolbarDrag = useRef<{ pointerId: number; startX: number; startY: number; origin: { x: number; y: number } } | null>(null);
-  const initial = primary
-    ? { x: (primary.x + primary.width / 2) / dpr - TOOLBAR_WIDTH / 2, y: primary.y / dpr + TOOLBAR_MARGIN }
-    : { x: TOOLBAR_MARGIN, y: TOOLBAR_MARGIN };
-  const toolbar = toolbarPos ?? initial;
-  const toolbarCentreX = (toolbar.x + TOOLBAR_WIDTH / 2) * dpr;
-  const toolbarTopY = toolbar.y * dpr;
-  const toolbarMonitor = monitors.find((monitor) => toolbarCentreX >= monitor.x && toolbarCentreX < monitor.x + monitor.width
-    && toolbarTopY >= monitor.y && toolbarTopY < monitor.y + monitor.height) ?? primary;
-  const screenBottom = toolbarMonitor ? Math.min(window.innerHeight, (toolbarMonitor.y + toolbarMonitor.height) / dpr) : window.innerHeight;
-  const toolbarMaxHeight = Math.max(TOOLBAR_MIN_HEIGHT, screenBottom - toolbar.y - TOOLBAR_MARGIN);
-  const headerProps: HTMLAttributes<HTMLElement> = {
-    className: "cursor-move select-none touch-none",
-    onPointerDown: (event) => {
-      if (event.button !== 0) return;
-      event.currentTarget.setPointerCapture(event.pointerId);
-      toolbarDrag.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, origin: toolbar };
-    },
-    onPointerMove: (event) => {
-      const active = toolbarDrag.current;
-      if (!active || active.pointerId !== event.pointerId) return;
-      setToolbarPos({ x: active.origin.x + event.clientX - active.startX, y: active.origin.y + event.clientY - active.startY });
-    },
-    onPointerUp: () => { toolbarDrag.current = null; },
-    onPointerCancel: () => { toolbarDrag.current = null; },
-  };
+  const { primary, toolbar, toolbarMaxHeight, headerProps } = useDraggableToolbar(monitors, dpr);
 
   const placed = layout.placements.flatMap((placement) => {
     if (!placement.enabled) return [];
