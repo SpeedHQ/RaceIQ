@@ -404,28 +404,21 @@ describe("affected verification selector", () => {
       const withLockfile = editLockfile(addCaptureFormatsZod);
       assertAffected(withLockfile);
       const manifestOnly = editLockfile((lock) => lock);
-      // Desktop packaging hashes bun.lock directly, so only the desktop job may differ.
-      const browserWork = ({ browserMatrix, responsive, storybook, build }: Record<string, unknown>) => ({ browserMatrix, responsive, storybook, build });
-      expect(browserWork(withLockfile)).toEqual(browserWork(manifestOnly));
-      expect(withLockfile.desktop).toBe(true);
+      const selectedWork = ({ browserMatrix, responsive, storybook, build, desktop }: Record<string, unknown>) => ({ browserMatrix, responsive, storybook, build, desktop });
+      expect(selectedWork(withLockfile)).toEqual(selectedWork(manifestOnly));
+      expect(withLockfile.desktop).toBe(false);
     });
 
-    scenario("test and typecheck script edits do not select desktop verification", () => {
+    scenario("package script edits do not select desktop verification", () => {
       const manifestPath = resolve(fixture, "packages/capture-formats/package.json");
       const original = readFileSync(manifestPath, "utf8");
-      const cases: [Record<string, string>, boolean][] = [
-        [{ test: "bun test", "test:unit": "bun test", typecheck: "tsc" }, false],
-        [{ build: "bun build" }, true],
-      ];
-      for (const [scripts, desktop] of cases) {
-        const manifest = JSON.parse(original);
-        manifest.scripts = { ...manifest.scripts, ...scripts };
-        const selected = selectChanges(
-          () => writeFileSync(manifestPath, JSON.stringify(manifest, null, 2)),
-          () => writeFileSync(manifestPath, original),
-        );
-        expect(selected.desktop).toBe(desktop);
-      }
+      const manifest = JSON.parse(original);
+      manifest.scripts = { ...manifest.scripts, build: "bun build" };
+      const selected = selectChanges(
+        () => writeFileSync(manifestPath, JSON.stringify(manifest, null, 2)),
+        () => writeFileSync(manifestPath, original),
+      );
+      expect(selected.desktop).toBe(false);
     });
 
     scenario("full runs keep desktop jobs only when the compared range changes desktop inputs", () => {
@@ -476,7 +469,19 @@ describe("affected verification selector", () => {
     };
 
     scenario("an upgrade installed only for workspaces whose manifests changed stays affected", () => {
-      assertAffected(editDesktopLockfile(/("@tauri-apps\/cli": \["@tauri-apps\/cli@[^"]+", [^\n]*?"sha512-)/));
+      const selected = editDesktopLockfile(/("@tauri-apps\/cli": \["@tauri-apps\/cli@[^"]+", [^\n]*?"sha512-)/);
+      assertAffected(selected);
+      expect(selected.desktop).toBe(true);
+    });
+
+    scenario("a lockfile-only Tauri upgrade selects desktop verification", () => {
+      const lockPath = resolve(fixture, "bun.lock");
+      const lock = readFileSync(lockPath, "utf8");
+      const selected = selectChanges(
+        () => writeFileSync(lockPath, lock.replace(/("@tauri-apps\/cli": \["@tauri-apps\/cli@[^"]+", [^\n]*?"sha512-)/, "$1X")),
+        () => writeFileSync(lockPath, lock),
+      );
+      expect(selected.desktop).toBe(true);
     });
 
     scenario("an upgrade of a package other workspaces also install selects the full inventory", () => {
