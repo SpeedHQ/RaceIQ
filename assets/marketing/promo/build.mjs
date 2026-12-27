@@ -46,7 +46,7 @@ const artSections = [...scenes.sections.filter(([id]) => ART.some(a => a[0] === 
 
 const span = (a, b) => `data-start="${round(a)}" data-duration="${round(b - a)}"`;
 const widgetHtml = end => WIDGETS.map(([id, a, x, y, w], j) => `<div id="w${id}" class="wid" style="left:${x}px;top:${y}px;width:${w}px;height:${Math.round(w * WIDGET_SIZE[id][1] / WIDGET_SIZE[id][0])}px"><div class="${id === "radar" ? "see" : "full"}"><video id="vw${id}" class="clip" src="assets/w-${id}.mp4" ${span(a, end)} data-track-index="${10 + j}" muted playsinline></video></div></div>`).join("");
-const footage = SHOTS.map((s, k) => `<div id="L${s[0]}" class="layer"><div id="C${s[0]}" class="cam"><video id="v${s[0]}" class="clip" src="assets/${s[0]}.mp4" ${span(s[2], shotEnd(s))} data-track-index="${s[0] === SPLIT.panel ? 5 : k % 2}" muted playsinline></video>${s[0] === "ovl" ? widgetHtml(OVERLAYS_END + JOINS.trk.time) : ""}</div></div>`).join("\n");
+const footage = SHOTS.map((s, k) => `<div id="L${s[0]}" class="layer"><div id="C${s[0]}" class="cam"><video id="v${s[0]}" class="clip" src="assets/${s[0]}.mp4" ${span(s[2], shotEnd(s))} data-track-index="${s[0] === SPLIT.panel ? 5 : k % 2}" muted playsinline></video>${s[0] === "ovl" ? widgetHtml(OVERLAYS_END + JOINS.home.time) : ""}</div></div>`).join("\n");
 const art = artSections.map(([id, body], k) => {
   const [, a, b, , fadeOut] = ART.find(x => x[0] === id);
   return `<div id="A${id}" class="clip layer artwrap" ${span(a, b + fadeOut)} data-track-index="${40 + k % 2}"><section id="${id}">${body}</section></div>`;

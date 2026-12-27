@@ -26,13 +26,13 @@ const shots = [
 ["ses", "sess97", 32.64, 38.76, 3.6, 1, [[32.64, 0.413, 0.425, 1.34], [38.76, 0.464, 0.476, 1.18, "sine.inOut"]], 0, 540],
 ["gp", "gap", 38.76, 48.96, 0.1333, 1, [[38.76, 0.5, 0.5, 1], [48.96, 0.5, 0.5, 1]], 0, 540],
 ["voice", "voice96", 48.96, 59.16, 0, 1, [[48.96, 0.84, 0.8, 2.4], [51.25, 0.84, 0.8, 2.45], [51.95, 0.84, 0.42, 2.45, "power2.inOut"], [54.5, 0.84, 0.42, 2.5], [55.4, 0.36, 0.47, 1.4, "power2.inOut"], [59.16, 0.35, 0.47, 1.46]], 0, 540],
+["trk", "track96", 59.16, 63.24, 0.2, 1, [[59.16, 0.24, 0.32, 1.5], [59.9, 0.24, 0.32, 1.5], [63.24, 0.27, 0.6, 1.6, "sine.inOut"]], 0, 540],
 ["set", "setup", 63.24, 81.6, 0, 1, [[63.24, 0.5, 0.5, 1], [81.6, 0.5, 0.5, 1]], 0, 540],
 ["ovl", "rl", 81.6, 88.74, 0.1, 1, [[81.6, 0.5, 0.5, 1], [88.74, 0.5, 0.5, 1]], 0, 540],
-["trk", "track96", 88.74, 91.8, 0.2, 1, [[88.74, 0.24, 0.32, 1.5], [91.8, 0.27, 0.6, 1.6, "sine.inOut"]], 0, 540],
-["home", "home96", 91.8, 95.37, 0.2, 1, [[91.8, 0.3, 0.2, 2.2], [92.9, 0.55, 0.2, 2.2, "sine.inOut"], [94.1, 0.5, 0.5, 1.0, "power2.inOut"], [95.37, 0.5, 0.5, 1.0]], 0, 540],
-["pace", "pace98", 95.37, 99.45, 0.2, 1, [[95.37, 0.5, 0.42, 1], [96.1, 0.5, 0.42, 1], [97.1, 0.37, 0.42, 1.22, "sine.inOut"], [97.7, 0.38, 0.42, 1.22], [98.6, 0.64, 0.42, 1.22, "sine.inOut"], [99.45, 0.64, 0.42, 1.24]], 0, 540],
-["d1", "drv80", 99.45, 102.51, 0.2, 1, [[99.45, 0.5, 0.58, 1.15], [102.51, 0.5, 0.56, 1.35, "sine.inOut"]], 0, 540],
-["car", "car96", 102.51, 105.06, 0.2, 1, [[102.51, 0.5, 0.5, 1], [103.1, 0.5, 0.5, 1], [105.06, 0.56, 0.4, 1.12, "sine.inOut"]], 0, 540],
+["home", "home96", 88.74, 91.8, 0.2, 1, [[88.74, 0.3, 0.2, 2.2], [89.7, 0.55, 0.2, 2.2, "sine.inOut"], [90.75, 0.5, 0.5, 1.0, "power2.inOut"], [91.8, 0.5, 0.5, 1.0]], 0, 540],
+["pace", "pace98", 91.8, 95.37, 0.2, 1, [[91.8, 0.5, 0.42, 1], [92.4, 0.5, 0.42, 1], [93.3, 0.37, 0.42, 1.22, "sine.inOut"], [93.8, 0.38, 0.42, 1.22], [94.65, 0.64, 0.42, 1.22, "sine.inOut"], [95.37, 0.64, 0.42, 1.24]], 0, 540],
+["d1", "drv80", 95.37, 98.43, 0.2, 1, [[95.37, 0.5, 0.58, 1.15], [98.43, 0.5, 0.56, 1.35, "sine.inOut"]], 0, 540],
+["car", "car96", 98.43, 100.98, 0.2, 1, [[98.43, 0.5, 0.5, 1], [99.02, 0.5, 0.5, 1], [100.98, 0.56, 0.4, 1.12, "sine.inOut"]], 0, 540],
 ["fin", "fh", 105.06, 114.24, 0.1, 1, [[105.06, 0.5, 0.5, 1], [114.24, 0.5, 0.5, 1]], 0, 540]];
 
 const cuts = [...new Set([0, ...shots.flatMap(([, , a, b]) => [a, b]), 67.32, 70.38, 73.95, 76.5, 119.34])].sort((a, b) => a - b);
@@ -48,7 +48,7 @@ export const SHOTS = shots.map(([id, clip, a, b, skip, speed, cam, fade, anchor]
 // "sweep" follows a playhead across the frame, "push" slides both screens along. Each starts on the beat; the shot before keeps running underneath.
 export const JOINS = {
   sus: { kind: "grow", from: [1665, 880, 255, 90], time: 0.55 }, ol: { kind: "push", x: 1, y: 0, time: 0.5 }, ses: { kind: "sweep", time: 0.6 },
-  trk: { kind: "grow", from: [1540, 40, 340, 340], time: 0.55 }, home: { kind: "push", x: 0, y: 1, time: 0.5 }, pace: { kind: "push", x: 1, y: 0, time: 0.5 }, d1: { kind: "push", x: 0, y: 1, time: 0.5 }, car: { kind: "push", x: 1, y: 0, time: 0.5 }, fin: { kind: "grow", from: [0, 288, 930, 558], time: 0.55 },
+  trk: { kind: "grow", from: [128, 27, 472, 318], time: 0.55 }, home: { kind: "push", x: 0, y: 1, time: 0.5 }, pace: { kind: "push", x: 1, y: 0, time: 0.5 }, d1: { kind: "push", x: 0, y: 1, time: 0.5 }, car: { kind: "push", x: 1, y: 0, time: 0.5 },
 };
 export const shotEnd = shot => {
   const next = SHOTS[SHOTS.indexOf(shot) + 1], join = JOINS[next?.[0]];
@@ -68,7 +68,7 @@ export const WIDGET_SIZE = {"pitwindow":[1680,1440],"segments":[2560,480],"damag
 
 // section id, start, end, fade-in, fade-out
 export const ART = [
-  ["art-open", 0, 4.08, 0, 0], ["art-sig", 14.28, 18.36, 0, 0], ["art-gap", 38.76, 48.96, 0, 0], ["art-flow", 59.16, 63.24, 0, 0], ["art-ask", 63.24, 67.32, 0, 0], ["art-change", 67.32, 70.38, 0, 0.3], ["art-wing", 73.95, 76.5, 0.2, 0.3], ["art-end", 114.24, 119.34, 0, 0],
+  ["art-open", 0, 4.08, 0, 0], ["art-sig", 14.28, 18.36, 0, 0], ["art-gap", 38.76, 48.96, 0, 0], ["art-ask", 63.24, 67.32, 0, 0], ["art-change", 67.32, 70.38, 0, 0.3], ["art-wing", 73.95, 76.5, 0.2, 0.3], ["art-flow", 100.98, 105.06, 0, 0], ["art-end", 114.24, 119.34, 0, 0],
 ].map(([id, a, b, fadeIn, fadeOut]) => [id, round(beat(a)), id === "art-end" ? END : round(beat(b)), fadeIn, fadeOut]);
 // How much faster than drawn an illustration plays.
 // These follow footage or a voice, so they keep real time in both versions.
@@ -78,11 +78,11 @@ export const CAPTIONS = [
   ["RaceIQ. <em>Sim racing telemetry.</em>", 4.25, 6.5, "b"], ["Your lap, reconstructed.", 6.65, 9.1, "b"], ["The numbers<br>behind the slide.", 9.35, 14.1, "b"], ["Click a detected insight. <em>See it.</em>", 18.5, 23.3, "b"],
   ["Watch the suspension work.", 23.6, 27.4, "b"], ["See the better line.", 27.75, 32.5, "b"], ["Analyse your whole session.", 32.82, 35.55, "b"], ["See where your laps differ.", 35.75, 38.61, "b"],
   ["Compare two laps. <em>Find the time.</em>", 39, 43.7, "b"], ["0.4 seconds, <em>lost in this corner.</em>", 44, 48.8, "b"], ["Ask your AI coach out loud.", 49.1, 51.5, "t"], ["Checks your data. <em>Answers out loud.</em>", 51.9, 54.6, "b"], ["Click a corner. <em>See it on track.</em>", 55, 59, "b"],
-  ["AI suggests. <em>You apply.</em>", 64.63, 67.18, "b"], ["Softer front bar. <em>More front grip.</em>", 67.48, 70.23, "b"], ["Change it. <em>Drive it.</em>", 70.68, 73.78, "b"], ["More wing. <em>More rear grip.</em>", 74.08, 81.45, "b"],
-  ["Overlays while you race.", 82.1, 85.5, "c"], ["Corner-by-corner track guides.", 88.89, 91.7, "b"], ["All your sims. <em>One dashboard.</em>", 91.97, 95.25, "b"], ["Track your pace and consistency.", 95.55, 99.33, "b"], ["Your driving. <em>Scored.</em>", 99.62, 102.4, "t"], ["Your history with each car.", 102.66, 104.95, "b"], ["Throttle in <em class=\"go\">green</em>. Brakes in <em class=\"stop\">red</em>.", 105.4, 108.5, "b"], ["Taller wall. <em>More pedal.</em>", 108.7, 111.7, "b"],
+  ["Corner-by-corner track guides.", 59.4, 63.09, "b"], ["AI suggests. <em>You apply.</em>", 64.63, 67.18, "b"], ["Softer front bar. <em>More front grip.</em>", 67.48, 70.23, "b"], ["Change it. <em>Drive it.</em>", 70.68, 73.78, "b"], ["More wing. <em>More rear grip.</em>", 74.08, 81.45, "b"],
+  ["Overlays while you race.", 82.1, 85.5, "c"], ["All your sims. <em>One dashboard.</em>", 88.91, 91.65, "b"], ["Track your pace and consistency.", 91.98, 95.25, "b"], ["Your driving. <em>Scored.</em>", 95.54, 98.32, "t"], ["Your history with each car.", 98.58, 100.87, "b"], ["Throttle in <em class=\"go\">green</em>. Brakes in <em class=\"stop\">red</em>.", 105.4, 108.5, "b"], ["Taller wall. <em>More pedal.</em>", 108.7, 111.7, "b"],
 ].map(([text, a, b, place]) => [text, inside(a), inside(b), place]);
 export const SHADES = [
-  [4.08, 14.28, "b"], [18.36, 38.7, "b"], [43.9, 48.9, "b"], [48.96, 51.7, "t"], [51.85, 59.1, "b"], [70.58, 81.48, "b"], [81.9, 85.6, "b"], [88.74, 95.3, "b"], [99.45, 102.4, "t"], [102.51, 112.8, "b"],
+  [4.08, 14.28, "b"], [18.36, 38.7, "b"], [43.9, 48.9, "b"], [48.96, 51.7, "t"], [51.85, 63.1, "b"], [70.58, 81.48, "b"], [81.9, 85.6, "b"], [88.74, 91.73, "b"], [95.37, 98.32, "t"], [98.43, 100.9, "b"], [105.2, 112.8, "b"],
 ].map(([a, b, place]) => [inside(a), inside(b), place]);
 
-export const VOICES = [["driver", 49.627], ["answer", 52.513], ["caution", 60.61]].map(([id, at]) => [id, inside(at)]);
+export const VOICES = [["driver", 49.627], ["answer", 52.513], ["caution", 102.43]].map(([id, at]) => [id, inside(at)]);
