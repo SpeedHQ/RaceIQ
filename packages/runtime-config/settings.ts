@@ -7,7 +7,7 @@ import { isDesktopStartupOwned, isLaunchOnLoginEnabled } from "./platform/launch
 import { LOCALE_CODES } from "@raceiq/shared/platform/i18n/locales";
 import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
 import { FLAG_CALLOUT_MODES, type FlagCalloutMode } from "@raceiq/shared/racing/flag-sector-scope";
-import { radioCalloutsForGame, type RadioGameCallouts } from "@raceiq/shared/racing/radio-callouts";
+import { hasRaceEngineerProvider as hasConfiguredRaceEngineerProvider, radioCalloutsForGame, type RadioGameCallouts } from "@raceiq/shared/racing/radio-callouts";
 import type { TireThresholdOverrides } from "@raceiq/shared/racing/live/tire-thresholds";
 import { DEFAULT_RECORDING_FREQUENCY_HZ, isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { DEFAULT_RADAR_SENSITIVITY, DEFAULT_BEEP_MAX_FREQUENCY_HZ, RADAR_SENSITIVITY_MIN, RADAR_SENSITIVITY_MAX, BEEP_MAX_FREQUENCY_HZ_MIN, BEEP_MAX_FREQUENCY_HZ_MAX } from "@raceiq/shared/telemetry/live/radar";
@@ -193,7 +193,7 @@ export function getRadioCallouts(gameId: GameId): Required<RadioGameCallouts> {
 
 /** Race Engineer questions use their own provider, else the AI Chat one; without either nothing can answer. Never performs filesystem I/O. */
 export function hasRaceEngineerProvider(): boolean {
-  return cachedSettings.raceEngineerProvider !== "" || cachedSettings.chatProvider !== "";
+  return hasConfiguredRaceEngineerProvider(cachedSettings);
 }
 
 /** In-memory flag callout mode for a game; never performs filesystem I/O. */
