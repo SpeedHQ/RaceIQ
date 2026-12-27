@@ -61,7 +61,7 @@ test("Basics page docks its widgets under one section header and follows the cur
   const pair = await getDistinctPair(request, "fm-2023");
   await page.goto(`/fm23/compare?${compareQuery(pair)}&view=spectate`);
   await expect(page.locator("[data-spectate-workspace]")).toBeVisible();
-  await page.getByRole("button", { name: "Time loss", exact: true }).click();
+  await page.getByRole("button", { name: "Where time goes", exact: true }).click();
   for (const widget of ["coach", "pedals", "gain-loss", "grip-gauge"]) await expect(page.locator(`[data-dock-basics-widget="${widget}"]`)).toBeVisible();
 
   const scope = page.locator("[data-dock-scope]");

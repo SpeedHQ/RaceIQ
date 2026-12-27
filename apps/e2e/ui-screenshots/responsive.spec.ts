@@ -142,7 +142,7 @@ async function waitForScreenshotData(page: Page, name: string) {
   } else if (name === "fm23-cars") {
     // Base revisions before the logbook page show car cards with a compare checkbox.
     await expect(workspace.getByTestId("logbook-shelves").or(workspace.getByRole("checkbox").first())).toBeVisible();
-  } else if (name === "ac-evo-setup-editor") {
+  } else if (name === "ac-evo-setup-editor" || name === "lmu-setup-editor") {
     await expectBranchFeature(workspace.locator('[data-testid="setup-car-stage"][data-ready]'));
     await page.waitForLoadState("networkidle");
   } else if (name === "fm23-track-detail") {
@@ -295,7 +295,9 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
         if (page.liveGameId) await mockLiveScreenshotTelemetry(p, request, page.liveGameId);
         const path = page.sessionView ? page.path.replace("{sessionId}", String((await accBrandsHatchLap(request)).sessionId)) : page.path;
         await p.goto(path, { waitUntil: "domcontentloaded" });
-        await expect(p.locator("[data-responsive-workspace]")).toBeVisible();
+        const workspace = p.locator("[data-responsive-workspace]");
+        if (page.name === "lmu-experiments") await expectBranchFeature(workspace);
+        else await expect(workspace).toBeVisible();
         if (page.liveGameId) {
           await expect(p.locator("[data-live-dashboard-layout]")).toBeVisible();
         }

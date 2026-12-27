@@ -8,7 +8,7 @@ import type { SpectateReading, SpectateSample } from "@raceiq/lap-replay-contrac
 
 initGameAdapters();
 
-type TrailProbe = { updateTrail(side: 0 | 1, reading: SpectateReading | null): void; trails: [TireTrailResource | null, TireTrailResource | null]; slots: { contactDrop?: number }[] };
+type TrailProbe = { updateTrail(side: 0 | 1, reading: SpectateReading | null): void; trails: [TireTrailResource | null, TireTrailResource | null]; slots: { groundLift?: number }[]; nativeEdgeHeights?: boolean; pair: { gameId: string } };
 const sample = (time: number, x: number, run = 0): SpectateSample => ({ time, distance: x, run, values: {
   "motion.position-x": x, "motion.position-y": 0, "motion.position-z": 0, "motion.yaw": Math.PI / 2,
 } });
@@ -133,8 +133,11 @@ test("Spectate trail follows a crest through the interpolated downhill segment a
     };
     heights(0.42);
     // A catalogue car lifted onto the recorded-height track leaves its trail on that track.
-    runtime.slots[0]!.contactDrop = 0;
+    runtime.slots[0]!.groundLift = 0.33;
     heights(0);
+    // LMU records the chassis, so a road with its own height sits below the recorded path.
+    Object.assign(runtime, { pair: { ...runtime.pair, gameId: "lmu" }, nativeEdgeHeights: true });
+    heights(0.42);
   } finally { for (const trail of runtime.trails) if (trail) disposeTireTrailResource(trail); }
 });
 

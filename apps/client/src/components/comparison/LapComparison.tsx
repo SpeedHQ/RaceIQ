@@ -3,6 +3,7 @@ import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { Sparkles } from "lucide-react";
 import type { SpectateSegment } from "@raceiq/lap-replay-contracts";
 import { useLapComparison, useLapComparisonRange, useLaps } from "@raceiq/client-platform/hooks/laps";
+import { useLapReplayParts } from "@raceiq/client-platform/hooks/replay-parts";
 import { useNavigate } from "@tanstack/react-router";
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePrefetchReplayTrackBoundaries, useTrackOutline, useTrackSectors } from "@raceiq/client-platform/hooks/track-queries";
@@ -298,6 +299,17 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
   const [comparisonLayoutWidth, setComparisonLayoutWidth] = useState(0);
   const [savedMapWidth, setSavedMapWidth] = useLocalStorage("compare-left-column-width", COMPARE_MAP_DEFAULT_WIDTH);
   const [overviewOpen, setOverviewOpen] = useState(false);
+  const [replaysRequested, setReplaysRequested] = useState(false);
+  const requestReplays = useCallback(() => setReplaysRequested(true), []);
+  const needsReplays = replaysRequested || (comparisonLapAId !== null && comparisonLapBId !== null && (overviewOpen || compareActive));
+  // Once asked for, a loaded lap stays for every view, also when only the other lap changes.
+  useEffect(() => {
+    if (needsReplays) requestReplays();
+  }, [needsReplays, requestReplays]);
+  const replays = {
+    a: useLapReplayParts(needsReplays ? comparisonLapAId : null),
+    b: useLapReplayParts(needsReplays ? comparisonLapBId : null),
+  };
   const [aiPanelOpen, setAiPanelOpen] = useState<boolean>(() => {
     if (search.ai === 1) return true;
     try {
@@ -661,6 +673,7 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
                 </DialogHeader>
                 <div data-overview-scroll="" className="min-h-0 overflow-y-auto">
                   <CompareOverview
+                    replays={replays}
                     comparison={visibleLapAId && visibleLapBId && visibleLapAId !== visibleLapBId ? comparison : undefined}
                     selectionStatus={comparison && visibleLapAId && visibleLapBId && visibleLapAId !== visibleLapBId ? null : processingLap ? lapProcessingMessage(processingLap) : loading ? <LoadingIndicator label={m.compare_loading()} /> : error ? error : visibleLapAId != null && visibleLapAId === visibleLapBId ? m.compare_select_different_laps() : m.compare_select_two_laps()}
                     pickerA={<CompareOverviewPicker side="a" cars={trackCars} carNames={carNames} carId={carAId} lapId={visibleLapAId} laps={carALaps} onCarChange={setCarAId} onLapChange={setLapAId} />}
@@ -726,7 +739,7 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
       </div>
       {comparison?.traces.distance.length && gameId && visibleLapAId && visibleLapBId && visibleLapAId !== visibleLapBId ? (
         <div id="compare-body-spectate" role="tabpanel" aria-labelledby="compare-tab-spectate" hidden={!spectateActive} className={spectateActive ? "flex min-h-[32rem] flex-1 flex-col @5xl/workspace:min-h-0" : "hidden"}>
-          <SpectateSession chatKeyTerms={chatKeyTerms} key={`${gameId}:${visibleLapAId}:${visibleLapBId}`} gameId={gameId} comparison={comparison} active={spectateActive} outline={trackOutline} trackProjection={trackProjection} segments={trackSegments ?? []} distanceRef={spectateDistanceRef} onDistanceChange={receiveSpectateDistance} aiOpen={aiPanelOpen} telemetryOpen={spectateTelemetryOpen} carPanelOpen={spectateCarPanelOpen} onTelemetryOpenChange={setSpectateTelemetryOpen} onCarPanelOpenChange={setSpectateCarPanelOpen} onAiOpenChange={toggleAiPanel} panelHeaderTarget={spectatePanelHeader} cursor={search.lapA === visibleLapAId && search.lapB === visibleLapBId ? search.cursor : undefined} />
+          <SpectateSession chatKeyTerms={chatKeyTerms} key={`${gameId}:${visibleLapAId}:${visibleLapBId}`} gameId={gameId} comparison={comparison} replays={replays} onReplaysNeeded={requestReplays} active={spectateActive} outline={trackOutline} trackProjection={trackProjection} segments={trackSegments ?? []} distanceRef={spectateDistanceRef} onDistanceChange={receiveSpectateDistance} aiOpen={aiPanelOpen} telemetryOpen={spectateTelemetryOpen} carPanelOpen={spectateCarPanelOpen} onTelemetryOpenChange={setSpectateTelemetryOpen} onCarPanelOpenChange={setSpectateCarPanelOpen} onAiOpenChange={toggleAiPanel} panelHeaderTarget={spectatePanelHeader} cursor={search.lapA === visibleLapAId && search.lapB === visibleLapBId ? search.cursor : undefined} />
         </div>
       ) : null}
       {bodyView === "time-loss" && gameId && selectedPlayerLap && selectedPlayerLapB && playerComparisonReady && selectedPlayerLap.id !== selectedPlayerLapB.id && (
@@ -808,6 +821,7 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
             onPointerCancel={() => { mapResizeRef.current = null; }}
           />
           <ComparisonCharts
+            replays={replays}
             comparison={chartComparison ?? comparison}
             units={units}
             onCursorMove={handleCursorMove}

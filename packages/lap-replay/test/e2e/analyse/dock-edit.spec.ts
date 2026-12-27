@@ -9,7 +9,7 @@ test.afterEach(({ request }) => resetPanelLayouts(request));
 const KEY = "spectate-panel-width";
 const braking = "spectate-analytics-braking", throttle = "spectate-analytics-throttle", grip = "spectate-analytics-grip";
 const telemetry = "spectate-telemetry-panel", insights = "spectate-insights-panel", ai = "spectate-ai-panel";
-const BUILTIN = ["Overview", "Time loss", "Car now", "Corner phases", "Balance", "Braking", "Traction"];
+const BUILTIN = ["Overview", "Where time goes", "Car now", "Corner phases", "Balance", "Braking", "Traction"];
 const LIMIT_REASON = "The dock holds up to 20 pages. Delete a page to add another.";
 const NARROW_REASON = "Widen the window to edit pages.";
 const KNOWN_PRESETS = ["classic", "basics", "current", "corners", "car", "braking", "traction", "hybrid"];
@@ -309,7 +309,7 @@ test("Built-in pages cannot be renamed; copies are renamed, edited alone, and de
   expect(cornersPanels.length).toBeGreaterThan(1);
 
   await runAction(page, /^Duplicate page/);
-  await expect(tabs).toHaveText(["Overview", "Time loss", "Car now", "Corner phases", "Corner phases copy", "Balance", "Braking", "Traction"]);
+  await expect(tabs).toHaveText(["Overview", "Where time goes", "Car now", "Corner phases", "Corner phases copy", "Balance", "Braking", "Traction"]);
   await expect(pageButton(page, 4)).toHaveAttribute("aria-pressed", "true");
   await expect(drawer(page)).toHaveCount(0);
   await startEdit(page);
@@ -323,7 +323,7 @@ test("Built-in pages cannot be renamed; copies are renamed, edited alone, and de
   await rename.fill("My corners");
   await rename.press("Enter");
   await expect(rename).toHaveCount(0);
-  await expect(tabs).toHaveText(["Overview", "Time loss", "Car now", "Corner phases", "My corners", "Balance", "Braking", "Traction"]);
+  await expect(tabs).toHaveText(["Overview", "Where time goes", "Car now", "Corner phases", "My corners", "Balance", "Braking", "Traction"]);
   await expect(pageButton(page, 4)).toHaveAttribute("aria-pressed", "true");
   await expect(aiToggle(page)).toBeVisible();
   await expect.poll(async () => ((await savedPanelLayout(request, KEY)) as Saved).pages?.[3]?.name).toBe("My corners");
@@ -335,11 +335,11 @@ test("Built-in pages cannot be renamed; copies are renamed, edited alone, and de
   await expect(section(page, cornersPanels[0]!)).toBeVisible();
 
   await runAction(page, /^Delete page/);
-  await expect(tabs).toHaveText(["Overview", "Time loss", "Car now", "My corners", "Balance", "Braking", "Traction"]);
+  await expect(tabs).toHaveText(["Overview", "Where time goes", "Car now", "My corners", "Balance", "Braking", "Traction"]);
   await expect.poll(async () => (await presetsSaved())?.includes("corners")).toBe(false);
 
   await page.reload();
-  await expect(tabs).toHaveText(["Overview", "Time loss", "Car now", "My corners", "Balance", "Braking", "Traction"]);
+  await expect(tabs).toHaveText(["Overview", "Where time goes", "Car now", "My corners", "Balance", "Braking", "Traction"]);
   await runAction(page, /^Restore built-in pages/);
   await expect(tabs).toHaveCount(8);
   await expect(tabs.filter({ hasText: "Corner phases" })).toHaveCount(1);
@@ -795,12 +795,12 @@ test("E8-4: a deleted page can be undone from a floating notice and restored fro
   const [stripBefore, actionsBefore] = [await box(strip), await box(actionsMenu(page))];
   await runAction(page, /^Delete page/);
   await expect(undoNotice(page)).toBeVisible();
-  await expect(undoNotice(page)).toContainText("Time loss");
+  await expect(undoNotice(page)).toContainText("Where time goes");
   const [stripWhile, actionsWhile, notice] = [await box(strip), await box(actionsMenu(page)), await box(undoNotice(page))];
   expect([stripWhile.y, stripWhile.height]).toEqual([stripBefore.y, stripBefore.height]);
   expect([actionsWhile.y, actionsWhile.height]).toEqual([actionsBefore.y, actionsBefore.height]);
   expect(notice.y).toBeGreaterThan(stripWhile.y + stripWhile.height);
-  await expect(tabs).toHaveText(BUILTIN.filter((name) => name !== "Time loss"));
+  await expect(tabs).toHaveText(BUILTIN.filter((name) => name !== "Where time goes"));
 
   await page.locator("[data-dock-page-undo-action]").click();
   await expect(undoNotice(page)).toHaveCount(0);

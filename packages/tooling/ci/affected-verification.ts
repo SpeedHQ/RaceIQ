@@ -300,11 +300,10 @@ function desktopPackagingChanged(paths: string[], base: string, head: string) {
     const glob = new Bun.Glob(input.slice("$TURBO_ROOT$/".length));
     return paths.some(path => glob.match(path));
   })) return true;
-  const packagingScripts = (ref: string, path: string) => {
-    const scripts: Record<string, string> = JSON.parse(command(["git", "show", `${ref}:${path}`])).scripts ?? {};
-    return JSON.stringify(Object.entries(scripts).filter(([name]) => !/^(?:test|typecheck)(?::|$)/.test(name)));
-  };
-  return paths.some(path => /(?:^|\/)package\.json$/.test(path) && packagingScripts(base, path) !== packagingScripts(head, path));
+  if (!paths.includes("bun.lock")) return false;
+  const [before, after] = [base, head].map((ref) =>
+    command(["git", "show", `${ref}:bun.lock`]).split("\n").filter((line) => line.includes('"@tauri-apps/')).join("\n"));
+  return before !== after;
 }
 
 // Without a usable base there is nothing to compare, so a full run keeps the desktop jobs.
@@ -416,6 +415,7 @@ function verificationContractFiles(refs: string[]) {
 }
 
 function select(base: string | undefined, head: string | undefined, checkout: string, scope: Scope) {
+  let desktop = scope !== "pr";
   try {
     if (command(["git", "rev-parse", "--is-shallow-repository"]).trim() !== "false") throw new Error("shallow repository");
     if (!base || !head) throw new Error("affected mode requires both refs");
@@ -430,7 +430,7 @@ function select(base: string | undefined, head: string | undefined, checkout: st
     const mergeBase = mergeBases[0];
     const diff = command(["git", "diff", "--name-status", "--no-renames", "-z", mergeBase, headCommit]).split("\0");
     const diffPaths = diff.filter((_, i) => i % 2 === 1);
-    const desktop = desktopPackagingChanged(diffPaths, mergeBase, headCommit);
+    desktop = desktopPackagingChanged(diffPaths, mergeBase, headCommit);
     const current: string[] = [];
     const previous: string[] = [];
     let inContract: ((path: string) => boolean) | undefined;
@@ -451,7 +451,7 @@ function select(base: string | undefined, head: string | undefined, checkout: st
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     console.error(`Affected verification: ${reason}; selecting full inventory`);
-    return plan("full", reason, mapped, scope, checkout, "", scope !== "pr");
+    return plan("full", reason, mapped, scope, checkout, "", desktop);
   }
 }
 

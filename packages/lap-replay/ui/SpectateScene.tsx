@@ -35,7 +35,7 @@ const CAR_MODEL_MODES: readonly CarModelMode[] = ["solid", "hidden", "wire"];
 const TIRE_TRAIL_MODES: readonly TireTrailMode[] = ["off", "short", "full"];
 type RacingLineMode = "off" | "track" | "generated" | "personal";
 const RACING_LINE_MODES: readonly RacingLineMode[] = ["off", "track", "generated", "personal"];
-const sceneGameLabels = { "ac-evo": "AC EVO", "f1-2025": "F1 25", "fm-2023": "Forza Motorsport" } as const;
+const sceneGameLabels = { "ac-evo": "AC EVO", "f1-2025": "F1 25", "fm-2023": "Forza Motorsport", lmu: "Le Mans Ultimate" } as const;
 
 function personalLineStatus(line: PersonalRacingLine | undefined): string {
   if (!line || line.status === "computing") return m.racing_line_status_computing();

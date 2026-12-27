@@ -212,8 +212,7 @@
         "$TURBO_ROOT$/apps/desktop/**",
         "$TURBO_ROOT$/packages/tooling/desktop/**",
         "$TURBO_ROOT$/packages/tooling/build-browser.ts",
-        "$TURBO_ROOT$/.github/workflows/build-test.yml",
-        "$TURBO_ROOT$/bun.lock"
+        "$TURBO_ROOT$/.github/workflows/build-test.yml"
       ]
     },
     "ci:check-shards": {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { StartCar } from "../../contracts/start";
 import { m } from "@raceiq/client-platform/messages";
 import { AppInput } from "@raceiq/client-ui/AppInput";
@@ -40,7 +40,7 @@ function AddErrorNotice({ message }: { message: string | null }) {
   );
 }
 
-function useAddBaseSubmit({ sessionId, base, blocked, onClose, onAdded }: { sessionId: number; base: BaseSetup; blocked: boolean; onClose: () => void; onAdded?: (versionId: number) => void }) {
+export function useAddBaseSubmit({ sessionId, base, blocked, onClose, onAdded }: { sessionId: number; base: Pick<BaseSetup, "pending" | "resolve">; blocked: boolean; onClose: () => void; onAdded?: (versionId: number) => void }) {
   const addBase = useAddBase();
   const [label, setLabel] = useState("");
   const [setHead, setSetHead] = useState(true);
@@ -66,6 +66,43 @@ function useAddBaseSubmit({ sessionId, base, blocked, onClose, onAdded }: { sess
   };
 
   return { label, setLabel, setHead, setSetHead, submitting, addError, busy, submit };
+}
+
+/** Everything around the choice of setup: label, head switch and the submit row. */
+export function AddBaseDialog({ form, missing, onClose, children }: { form: ReturnType<typeof useAddBaseSubmit>; missing: string | null; onClose: () => void; children: ReactNode }) {
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent size="lg" showCloseButton={false} overlayClassName="bg-app-bg/60" className="flex max-h-[90vh] max-w-[94vw] flex-col overflow-hidden">
+        <DialogHeader>
+          <DialogTitle className="text-sm font-semibold text-app-text">{m.tunes_add_base_title()}</DialogTitle>
+          <DialogDescription className="text-xs text-app-text-dim">{m.tunes_add_base_description()}</DialogDescription>
+        </DialogHeader>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto">
+          {children}
+          <label className="flex flex-col gap-1">
+            <span className="text-app-compact uppercase tracking-wider text-app-text-muted">{m.tunes_optional_label()}</span>
+            <AppInput value={form.label} onChange={(e) => form.setLabel(e.target.value)} placeholder={m.tunes_base_placeholder()} maxLength={200} className="text-xs" />
+          </label>
+          <label className="flex items-center gap-2 text-xs text-app-text-dim">
+            <input type="checkbox" checked={form.setHead} onChange={(e) => form.setSetHead(e.target.checked)} />
+            {m.tunes_switch_to_current_head()}
+          </label>
+          <AddErrorNotice message={form.addError} />
+        </div>
+        <DialogFooter className="-mx-0 -mb-0 flex-row flex-wrap items-center justify-end gap-2 border-0 bg-transparent p-0">
+          <p aria-live="polite" className="mr-auto min-w-0 text-app-compact text-app-text-dim">
+            {missing}
+          </p>
+          <Button variant="app-outline" size="app-sm" onClick={onClose}>
+            {m.common_cancel()}
+          </Button>
+          <Button variant="app-primary" size="app-sm" onClick={() => void form.submit()} disabled={form.busy || missing != null}>
+            {form.submitting ? m.tunes_adding_base() : m.tunes_add_base_title()}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 /**
@@ -105,54 +142,25 @@ export function AddBaseModal({
     acceptFileCar: (fileCar) => acceptCar(car, fileCar, setCarKey),
   });
   const missing = missingField(car, track, base.missing);
-  const submitLabel = m.tunes_add_base_title();
-  const { label, setLabel, setHead, setSetHead, submitting, addError, busy, submit } = useAddBaseSubmit({ sessionId, base, blocked: Boolean(missing), onClose, onAdded });
+  const form = useAddBaseSubmit({ sessionId, base, blocked: Boolean(missing), onClose, onAdded });
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent size="lg" showCloseButton={false} overlayClassName="bg-app-bg/60" className="flex max-h-[90vh] max-w-[94vw] flex-col overflow-hidden">
-        <DialogHeader>
-          <DialogTitle className="text-sm font-semibold text-app-text">{m.tunes_add_base_title()}</DialogTitle>
-          <DialogDescription className="text-xs text-app-text-dim">{m.tunes_add_base_description()}</DialogDescription>
-        </DialogHeader>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto">
-          <CarTrackFields
-            data={data}
-            car={car}
-            trackId={trackId}
-            lockedCar={lockedCar != null}
-            onCar={(value) => {
-              setCarKey(value);
-              base.forget("car");
-            }}
-            onTrack={(value) => {
-              setPickedTrack(value);
-              base.forget("track");
-            }}
-          />
-          <BaseSetupStep gameId={gameId} base={base} car={car} track={track} trackOptions={trackOptions} allowLater={false} submitLabel={submitLabel} onUseOriginal={() => void submit(true)} />
-          <label className="flex flex-col gap-1">
-            <span className="text-app-compact uppercase tracking-wider text-app-text-muted">{m.tunes_optional_label()}</span>
-            <AppInput value={label} onChange={(e) => setLabel(e.target.value)} placeholder={m.tunes_base_placeholder()} maxLength={200} className="text-xs" />
-          </label>
-          <label className="flex items-center gap-2 text-xs text-app-text-dim">
-            <input type="checkbox" checked={setHead} onChange={(e) => setSetHead(e.target.checked)} />
-            {m.tunes_switch_to_current_head()}
-          </label>
-          <AddErrorNotice message={addError} />
-        </div>
-        <DialogFooter className="-mx-0 -mb-0 flex-row flex-wrap items-center justify-end gap-2 border-0 bg-transparent p-0">
-          <p aria-live="polite" className="mr-auto min-w-0 text-app-compact text-app-text-dim">
-            {missing}
-          </p>
-          <Button variant="app-outline" size="app-sm" onClick={onClose}>
-            {m.common_cancel()}
-          </Button>
-          <Button variant="app-primary" size="app-sm" onClick={() => void submit()} disabled={busy || missing != null}>
-            {submitting ? m.tunes_adding_base() : submitLabel}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <AddBaseDialog form={form} missing={missing} onClose={onClose}>
+      <CarTrackFields
+        data={data}
+        car={car}
+        trackId={trackId}
+        lockedCar={lockedCar != null}
+        onCar={(value) => {
+          setCarKey(value);
+          base.forget("car");
+        }}
+        onTrack={(value) => {
+          setPickedTrack(value);
+          base.forget("track");
+        }}
+      />
+      <BaseSetupStep gameId={gameId} base={base} car={car} track={track} trackOptions={trackOptions} allowLater={false} submitLabel={m.tunes_add_base_title()} onUseOriginal={() => void form.submit(true)} />
+    </AddBaseDialog>
   );
 }

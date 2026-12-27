@@ -4,7 +4,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { createCarBody, forgetCarBodyModel, loadCarBodyModel } from "@raceiq/scene-3d/wireframe/CarBody";
 import { resolveCssColor } from "@raceiq/scene-3d/rendering/css-values";
 import { DEMO_CAR } from "@raceiq/client-platform/models/car-models";
-import type { SetupPart } from "@raceiq/setups/ui";
+import type { SetupCarSource, SetupPart } from "@raceiq/setups/ui";
 import { carPieces, createPartShape, regionBlock, regionTriangles, type PartShape } from "./part-shapes";
 
 interface Model {
@@ -84,9 +84,9 @@ function loadInstalledModel(path: string) {
   return loadCarBodyModel(path);
 }
 
-/** The car from the player's own AC Evo install, with its materials, rims and tyres. */
-async function loadInstalledCar(carId: string): Promise<StageCar> {
-  const { scene } = await loadInstalledModel(`/api/replay/evo-scene/car.glb?detail=full&carId=${encodeURIComponent(carId)}`);
+/** The car from the player's own game install, with its materials, rims and tyres. */
+async function loadInstalledCar(url: string): Promise<StageCar> {
+  const { scene } = await loadInstalledModel(url);
   const chassis = scene.userData.installedChassis as Partial<Model & { frontTireRadius: number }> | undefined;
   if (!chassis?.halfWheelbase || !chassis.halfFrontTrack || !chassis.halfRearTrack || !chassis.frontTireRadius) throw new Error("Installed car has no chassis dimensions");
   // Geometry and materials stay owned by the model cache.
@@ -102,7 +102,7 @@ function standInReason(error: unknown): StandInReason {
   return response?.status === 404 ? "missing" : "failed";
 }
 
-async function loadBundledCar(standIn: StandInReason): Promise<StageCar> {
+async function loadBundledCar(standIn: StandInReason | null): Promise<StageCar> {
   const solid = await createCarBody(DEMO_CAR, "solid", 0, false, { preserveNativeWheels: true });
   const paint = new THREE.MeshStandardMaterial({ color: 0x5b5e63, metalness: 0.55, roughness: 0.42, side: THREE.DoubleSide });
   solid.root.traverse((child) => {
@@ -111,10 +111,11 @@ async function loadBundledCar(standIn: StandInReason): Promise<StageCar> {
   return { model: DEMO_CAR, body: solid.root, standIn, dispose() { paint.dispose(); solid.dispose(); } };
 }
 
-/** The game's own files come first; the bundled body only stands in when they cannot be used. */
-async function loadCar(carId: string | null): Promise<StageCar> {
+/** An installed game's own files come first; the bundled body then only stands in when they cannot be used. */
+async function loadCar(carId: string | null, source: SetupCarSource): Promise<StageCar> {
+  if (source.kind === "generic") return loadBundledCar(null);
   if (!carId) return loadBundledCar("no-car");
-  return loadInstalledCar(carId).catch((error: unknown) => loadBundledCar(standInReason(error)));
+  return loadInstalledCar(source.url(carId)).catch((error: unknown) => loadBundledCar(standInReason(error)));
 }
 
 /** Keeps textures sharp on panels seen at a shallow angle. */
@@ -179,8 +180,8 @@ async function drawingDone(renderer: THREE.WebGLRenderer): Promise<void> {
 }
 
 /** Mounts the car in `host` and keeps `lead` and `dot` pointing at the highlighted part. */
-export async function createSetupStage(host: HTMLElement, lead: SVGPathElement, dot: SVGCircleElement, carId: string | null, cancelled: () => boolean): Promise<SetupStage | null> {
-  const car = await loadCar(carId);
+export async function createSetupStage(host: HTMLElement, lead: SVGPathElement, dot: SVGCircleElement, carId: string | null, carSource: SetupCarSource, cancelled: () => boolean): Promise<SetupStage | null> {
+  const car = await loadCar(carId, carSource);
   if (cancelled()) {
     car.dispose();
     return null;

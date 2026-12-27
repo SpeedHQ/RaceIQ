@@ -245,7 +245,7 @@ const DOCK_PRESETS_BY_GAME: Partial<Record<GameId, readonly GameDockPreset[]>> =
   // Is energy deployed where it pays: what was deployed, section by section, on the left; the delta, throttle and gears that spend it on the right.
   "f1-2025": [...DEFAULT_DOCK_PRESETS, { id: "hybrid", columns: [["stats:ers", "basics:energy-sections"], ["stats:delta", "stats:throttle", "live:engine"]] }],
 };
-/** Time loss answers a question about two laps, so a single lap does not offer it. */
+/** Where time goes answers a question about two laps, so a single lap does not offer it. */
 export const dockPresetsForGame = (gameId: GameId, comparing = true): readonly GameDockPreset[] => (DOCK_PRESETS_BY_GAME[gameId] ?? DEFAULT_DOCK_PRESETS).filter((preset) => comparing || preset.id !== "basics");
 
 export function dockPresetLabels(m: ReplayMessages): Record<DockPresetId, string> {

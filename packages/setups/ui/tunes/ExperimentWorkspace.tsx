@@ -5,6 +5,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { type ComponentType, useEffect, useMemo, useRef, useState } from "react";
 import { groupExperimentLaps, mergeExperimentLaps } from "./experiment-laps";
 import { AddBaseModal } from "./AddBaseModal";
+import { LmuAddBaseModal } from "./LmuAddBaseModal";
 import { BackButton } from "./BackButton";
 import { ArmComparisonPanel } from "./experiment/ArmComparisonPanel";
 import { VersionGraph } from "./experiment/VersionGraph";
@@ -168,7 +169,7 @@ export function ExperimentWorkspace({ TrackPanel, gameId, experimentId }: { Trac
   const subtitle = [carLabel, trackLabel].filter(Boolean).join(" · ");
   const hasBase = session.baseSetupPath != null || tests.some((t) => t.kind === "setup" && t.setupPath != null);
   const needsBase = gameId !== "f1-2025" && !loadingVersions && !hasBase;
-  const showChecklist = needsBase && session.focus === "car";
+  const showChecklist = needsBase && gameId !== "lmu" && session.focus === "car";
 
   return (
     <div className="h-full flex flex-col overflow-y-auto @5xl/workspace:overflow-hidden p-3 gap-3">
@@ -284,7 +285,8 @@ export function ExperimentWorkspace({ TrackPanel, gameId, experimentId }: { Trac
                   </div>
                 )}
                 {tests.length >= 2 && <ArmComparisonPanel sessionId={session.id} tests={tests} />}
-                {showAddBase && gameId !== "f1-2025" && <AddBaseModal gameId={gameId} sessionId={session.id} lockedCar={session.carName ?? undefined} onClose={() => setShowAddBase(false)} />}
+                {showAddBase && gameId === "lmu" && <LmuAddBaseModal sessionId={session.id} onClose={() => setShowAddBase(false)} />}
+                {showAddBase && gameId !== "f1-2025" && gameId !== "lmu" && <AddBaseModal gameId={gameId} sessionId={session.id} lockedCar={session.carName ?? undefined} onClose={() => setShowAddBase(false)} />}
                 {showImportLaps && <ImportLapsModal gameId={gameId} sessionId={session.id} tests={tests} onClose={() => setShowImportLaps(false)} />}
                 {showHistory && <HistoryPanel sessionId={session.id} onClose={() => setShowHistory(false)} />}
               </>

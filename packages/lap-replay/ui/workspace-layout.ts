@@ -36,7 +36,7 @@ export interface WorkspacePagePreset extends DockPagePreset {
 }
 
 export const EMPTY_LAYOUT: ReplayPanelLayout = { widths: {}, railWidth: null, preset: CLASSIC_PRESET };
-/** Two laps open on Time loss, the page after Overview, until the driver picks another. */
+/** Two laps open on Where time goes, the page after Overview, until the driver picks another. */
 export const COMPARE_LAYOUT: ReplayPanelLayout = { ...EMPTY_LAYOUT, activePage: 1 };
 
 export function clampWidth(value: number, available: number) {

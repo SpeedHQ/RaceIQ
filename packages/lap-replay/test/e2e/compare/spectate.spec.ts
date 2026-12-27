@@ -6,6 +6,7 @@ import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases"
 import { getSeededLaps } from "@raceiq/e2e-support/compare/helpers"
 import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers"
 import { KNOWN_PRESETS, resetPanelLayouts } from "@raceiq/e2e-support/support/panel-layouts";
+import { MOTION_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay-contracts";
 
 test.beforeEach(({ request }) => resetPanelLayouts(request));
 test.afterEach(({ request }) => resetPanelLayouts(request));
@@ -43,6 +44,13 @@ for (const gameId of requiredGames) {
       },
     });
     expect(seeded.ok()).toBe(true);
+    const fullLapRequests: string[] = [], partRequests: string[] = [];
+    page.on("request", (sent) => {
+      const [, lapId, resource] = /\/api\/laps\/(\d+)\/(semantic-telemetry|replay-parts\/\d+)$/.exec(new URL(sent.url()).pathname) ?? [];
+      if (!resource || ![pair.lapA.id, pair.lapB.id].includes(Number(lapId))) return;
+      if (resource !== "semantic-telemetry") partRequests.push(lapId!);
+      else if (sent.headers().accept !== MOTION_REPLAY_MEDIA_TYPE) fullLapRequests.push(sent.url());
+    });
     const [replays] = await Promise.all([
       Promise.all([pair.lapA, pair.lapB].map(async (lap) => {
         const found = laps.find((candidate) => candidate.id === lap.id);
@@ -240,6 +248,8 @@ for (const gameId of requiredGames) {
     await expect(page.locator("#spectate-telemetry-panel")).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`${game.gameId}-spectate-narrow.png`), fullPage: true, animations: "disabled" });
 
+    await expect.poll(() => new Set(partRequests).size, "both laps load their details in parts").toBe(2);
+    expect(fullLapRequests, "whole laps are only read for motion").toEqual([]);
     expect(browserErrors.errors).toEqual([]);
 
     await page.route("**/api/laps/*/semantic-telemetry", (route) => route.abort("failed").catch(() => undefined));
