@@ -25,6 +25,7 @@ Documentation is organized by audience. Users start with the [user documentation
 - [Overview](architecture/overview.md) — service boundaries, five game adapters, ports, and telemetry flow.
 - [Feature packages](architecture/feature-packages.md) — agreed target pattern: one feature workspace with `ui/`, `server/`, `contracts/` and colocated E2Es; import boundaries, host composition and Turbo selection.
 - [Race results](architecture/race-results.md) — persisted results, pit events, provenance, and reconciliation.
+- [AI system](architecture/ai-system.md) — agents, experiment focus, Mastra setup, and evaluators.
 - [Setup Engineer](architecture/setup-engineer.md) — tuning experiment and agent boundaries.
 - [Telemetry recording](architecture/telemetry-recording.md) — raw capture, replay, and reprocessing formats.
 - [Lap telemetry cache](architecture/lap-cache.md) — in-memory cache policy and invalidation.
