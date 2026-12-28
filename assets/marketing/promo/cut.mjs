@@ -29,10 +29,10 @@ const shots = [
 ["trk", "track96", 59.16, 63.24, 0.2, 1, [[59.16, 0.24, 0.32, 1.5], [59.9, 0.24, 0.32, 1.5], [63.24, 0.27, 0.6, 1.6, "sine.inOut"]], 0, 540],
 ["set", "setup", 63.24, 81.6, 0, 1, [[63.24, 0.5, 0.5, 1], [81.6, 0.5, 0.5, 1]], 0, 540],
 ["ovl", "rl", 81.6, 88.74, 0.1, 1, [[81.6, 0.5, 0.5, 1], [88.74, 0.5, 0.5, 1]], 0, 540],
-["home", "home96", 88.74, 91.8, 0.2, 1, [[88.74, 0.3, 0.2, 2.2], [89.7, 0.55, 0.2, 2.2, "sine.inOut"], [90.75, 0.5, 0.5, 1.0, "power2.inOut"], [91.8, 0.5, 0.5, 1.0]], 0, 540],
-["pace", "pace98", 91.8, 95.37, 0.2, 1, [[91.8, 0.5, 0.42, 1], [92.4, 0.5, 0.42, 1], [93.3, 0.37, 0.42, 1.22, "sine.inOut"], [93.8, 0.38, 0.42, 1.22], [94.65, 0.64, 0.42, 1.22, "sine.inOut"], [95.37, 0.64, 0.42, 1.24]], 0, 540],
-["d1", "drv80", 95.37, 98.43, 0.2, 1, [[95.37, 0.5, 0.58, 1.15], [98.43, 0.5, 0.56, 1.35, "sine.inOut"]], 0, 540],
-["car", "car96", 98.43, 100.98, 0.2, 1, [[98.43, 0.5, 0.5, 1], [99.02, 0.5, 0.5, 1], [100.98, 0.56, 0.4, 1.12, "sine.inOut"]], 0, 540],
+["home", "home99", 88.74, 91.8, 0.2, 1, [[88.74, 0.4, 0.33, 1.5], [89.15, 0.42, 0.33, 1.5], [89.95, 0.5, 0.5, 1.0, "power2.inOut"], [91.8, 0.5, 0.5, 1.0]], 0, 540],
+["pace", "pace99", 91.8, 95.37, 0.2, 1, [[91.8, 0.36, 0.34, 1.45], [92.9, 0.37, 0.34, 1.45], [93.75, 0.5, 0.52, 1.04, "power2.inOut"], [95.37, 0.5, 0.52, 1.04]], 0, 540],
+["d1", "drv99", 95.37, 98.43, 0.2, 1, [[95.37, 0.5, 0.465, 1.08], [96.7, 0.5, 0.465, 1.08], [97.7, 0.6, 0.5, 1.28, "power2.inOut"], [98.43, 0.6, 0.5, 1.3]], 0, 540],
+["car", "car99", 98.43, 100.98, 0.2, 1, [[98.43, 0.5, 0.5, 1], [100.98, 0.5, 0.5, 1]], 0, 540],
 ["fin", "fh", 105.06, 114.24, 0.1, 1, [[105.06, 0.5, 0.5, 1], [114.24, 0.5, 0.5, 1]], 0, 540]];
 
 const cuts = [...new Set([0, ...shots.flatMap(([, , a, b]) => [a, b]), 67.32, 70.38, 73.95, 76.5, 119.34])].sort((a, b) => a - b);
@@ -79,10 +79,10 @@ export const CAPTIONS = [
   ["Watch the suspension work.", 23.6, 27.4, "b"], ["See the better line.", 27.75, 32.5, "b"], ["Analyse your whole session.", 32.82, 35.55, "b"], ["See where your laps differ.", 35.75, 38.61, "b"],
   ["Compare two laps. <em>Find the time.</em>", 39, 43.7, "b"], ["0.4 seconds, <em>lost in this corner.</em>", 44, 48.8, "b"], ["Ask your AI coach out loud.", 49.1, 51.5, "t"], ["Checks your data. <em>Answers out loud.</em>", 51.9, 54.6, "b"], ["Click a corner. <em>See it on track.</em>", 55, 59, "b"],
   ["Corner-by-corner track guides.", 59.4, 63.09, "b"], ["AI suggests. <em>You apply.</em>", 64.63, 67.18, "b"], ["Softer front bar. <em>More front grip.</em>", 67.48, 70.23, "b"], ["Change it. <em>Drive it.</em>", 70.68, 73.78, "b"], ["More wing. <em>More rear grip.</em>", 74.08, 81.45, "b"],
-  ["Overlays while you race.", 82.1, 85.5, "c"], ["All your sims. <em>One dashboard.</em>", 88.91, 91.65, "b"], ["Track your pace and consistency.", 91.98, 95.25, "b"], ["Your driving. <em>Scored.</em>", 95.54, 98.32, "t"], ["Your history with each car.", 98.58, 100.87, "b"], ["Throttle in <em class=\"go\">green</em>. Brakes in <em class=\"stop\">red</em>.", 105.4, 108.5, "b"], ["Taller wall. <em>More pedal.</em>", 108.7, 111.7, "b"],
+  ["Overlays while you race.", 82.1, 85.5, "c"], ["All your sims. <em>One dashboard.</em>", 88.91, 91.65, "b"], ["Track your pace and consistency.", 91.98, 95.25, "b"], ["Your driving. <em>Scored.</em>", 95.54, 97.3, "b"], ["Your history with each car.", 98.58, 100.87, "b"], ["Throttle in <em class=\"go\">green</em>. Brakes in <em class=\"stop\">red</em>.", 105.4, 108.5, "b"], ["Taller wall. <em>More pedal.</em>", 108.7, 111.7, "b"],
 ].map(([text, a, b, place]) => [text, inside(a), inside(b), place]);
 export const SHADES = [
-  [4.08, 14.28, "b"], [18.36, 38.7, "b"], [43.9, 48.9, "b"], [48.96, 51.7, "t"], [51.85, 63.1, "b"], [70.58, 81.48, "b"], [81.9, 85.6, "b"], [88.74, 91.73, "b"], [95.37, 98.32, "t"], [98.43, 100.9, "b"], [105.2, 112.8, "b"],
+  [4.08, 14.28, "b"], [18.36, 38.7, "b"], [43.9, 48.9, "b"], [48.96, 51.7, "t"], [51.85, 63.1, "b"], [70.58, 81.48, "b"], [81.9, 85.6, "b"], [88.74, 100.9, "b"], [105.2, 112.8, "b"],
 ].map(([a, b, place]) => [inside(a), inside(b), place]);
 
 export const VOICES = [["driver", 49.627], ["answer", 52.513], ["caution", 102.43]].map(([id, at]) => [id, inside(at)]);
