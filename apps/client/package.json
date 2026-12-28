@@ -37,7 +37,6 @@
     "snapshot:test:docker": "bun ../../packages/tooling-ui/src/ui/run-snapshot-in-docker.ts"
   },
   "dependencies": {
-    "@ai-sdk/react": "4.0.201",
     "@assistant-ui/core": "0.3.41",
     "@assistant-ui/react": "0.15.40",
     "@assistant-ui/react-ai-sdk": "1.4.26",

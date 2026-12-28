@@ -5,6 +5,7 @@ import { ChartSpread, type TooltipDisplayMode } from "./ChartTooltip";
 import { nearestCornerLabel } from "./detect-corners";
 import { Lane } from "./Lane";
 import type { TrackCorner } from "@raceiq/client-platform/hooks/track-queries";
+import { sampleSeries } from "@raceiq/analysis-core/racing/laps/trace/sample";
 import type { LapTrace } from "@raceiq/analysis-core/racing/laps/trace/types";
 
 interface BalanceLanesProps {
@@ -24,28 +25,6 @@ interface BalanceLanesProps {
 function verdict(deg: number): string {
   if (Math.abs(deg) < 0.5) return "neutral";
   return deg > 0 ? "understeer" : "oversteer";
-}
-
-/** Linear-interpolate a trace's `balance` channel at fraction `f`. */
-function balanceAt(t: LapTrace, f: number): number {
-  const arr = t.balance!;
-  const fr = t.frac;
-  const n = arr.length;
-  if (n === 0) return 0;
-  if (n === 1) return arr[0];
-  const target = Math.max(0, Math.min(1, f));
-  if (target <= fr[0]) return arr[0];
-  if (target >= fr[n - 1]) return arr[n - 1];
-  let lo = 0;
-  let hi = n - 1;
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1;
-    if (fr[mid] <= target) lo = mid;
-    else hi = mid;
-  }
-  const span = fr[hi] - fr[lo];
-  const t2 = span > 0 ? (target - fr[lo]) / span : 0;
-  return arr[lo] + (arr[hi] - arr[lo]) * t2;
 }
 
 /**
@@ -109,7 +88,7 @@ export function BalanceLanes({ traces, primaryLapId, cornerFracs, corners = [], 
         series={series}
         tooltip={(f) => {
           const cornerLabel = nearestCornerLabel(corners, cornerFracs, f);
-          const samples = withBalance.map((lap) => ({ lap, value: balanceAt(lap, f) }));
+          const samples = withBalance.map((lap) => ({ lap, value: sampleSeries(lap.frac, lap.balance!, f) }));
           if (tooltipMode === "per-lap") {
             return <div className="space-y-0.5 font-mono tabular-nums"><ChartSpread values={samples.map((sample) => sample.value)} format={(value) => `${value >= 0 ? "+" : ""}${value.toFixed(1)}°`} />{samples.sort((a, b) => Math.abs(a.value) - Math.abs(b.value)).map(({ lap, value }) => <div key={lap.lapId}><span className={lap.lapId === primaryLapId ? "text-app-accent" : "text-app-text-muted"}>L{lap.lapNumber}</span>: <span style={{ color: signedBalanceColor(value, 0.5) }}>{value >= 0 ? "+" : ""}{value.toFixed(1)}° {verdict(value)}</span></div>)}</div>;
           }

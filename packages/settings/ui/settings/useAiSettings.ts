@@ -19,7 +19,7 @@ type DriverProfileSettings = {
   driverProfileMaxOutputTokens?: number;
 };
 
-export interface AiSettingsState {
+interface AiSettingsState {
   settingsLoaded: boolean;
   providerSetup: ProviderSetupState;
   analysis: AiAnalysisState;

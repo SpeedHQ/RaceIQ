@@ -226,6 +226,7 @@ export const resourceRoutes = new Hono()
     return c.body(body, 200, { "Content-Type": "application/json" });
   })
 
+  // fallow-ignore-next-line code-duplication -- each handler keeps its own 404 return so Hono infers the typed RPC response
   .get("/api/laps/:id/export", zValidator("param", IdParamSchema), async (c) => {
     const { id } = c.req.valid("param");
     const lap = await getLapById(id);

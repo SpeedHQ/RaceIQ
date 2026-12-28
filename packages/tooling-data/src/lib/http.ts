@@ -1,4 +1,4 @@
-export interface FetchTextOptions {
+interface FetchTextOptions {
   headers?: Record<string, string>;
   retries?: number;
   retryDelayMs?: number | ((attempt: number) => number);

@@ -4,7 +4,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { RaceStrategy, TuneSettings } from "@raceiq/shared/racing/tuning/types";
 
 
-export interface CatalogTune {
+interface CatalogTune {
   id: string;
   name: string;
   author: string;

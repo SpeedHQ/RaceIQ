@@ -19,7 +19,7 @@ export interface ChatGeneration {
   active: boolean;
 }
 
-export interface ChatGenerationsResponse {
+interface ChatGenerationsResponse {
   activeThreadId: string;
   generations: ChatGeneration[];
 }

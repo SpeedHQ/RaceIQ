@@ -12,7 +12,6 @@ import type {
   ValueType,
 } from "./model";
 
-export
 function canonicalize(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalize);
   if (!value || typeof value !== "object") return value;

@@ -1,3 +1,4 @@
+import { pointBounds } from "@raceiq/shared/racing/tracks/projection";
 import { segmentDisplayNames, segmentGroupLabels } from "@raceiq/shared/racing/tracks/segment-label";
 import type { DrawTrackOptions, PitLine, Point } from "@raceiq/shared/racing/tracks/track-info";
 import { SECTOR_COLOR_VARS, TRACK_CORNER_COLOR_VARS, TRACK_STRAIGHT_COLOR_VARS } from "@raceiq/scene-3d/colors";
@@ -136,16 +137,9 @@ export function drawTrack(canvas: HTMLCanvasElement, outline: Point[], large: bo
   const rect = canvas.getBoundingClientRect();
   const { w, h } = resizeCanvasToRect(canvas, ctx, rect);
 
-  let minX = Infinity,
-    maxX = -Infinity,
-    minZ = Infinity,
-    maxZ = -Infinity;
-  for (const p of outline) {
-    minX = Math.min(minX, p.x);
-    maxX = Math.max(maxX, p.x);
-    minZ = Math.min(minZ, p.z);
-    maxZ = Math.max(maxZ, p.z);
-  }
+  const bounds = pointBounds(outline);
+  if (!bounds) return;
+  const { minX, maxX, minZ, maxZ } = bounds;
 
   const rangeX = maxX - minX || 1;
   const rangeZ = maxZ - minZ || 1;

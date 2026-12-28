@@ -7,7 +7,7 @@ interface Props {
   packet: TelemetryPacket | null;
 }
 
-export type RawTelemetryCategory = "dynamic" | "static" | "event" | "unsupported";
+type RawTelemetryCategory = "dynamic" | "static" | "event" | "unsupported";
 
 interface RawTelemetryMetadata {
   readonly variable: TelemetryVariableDefinition;

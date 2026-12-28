@@ -1,4 +1,4 @@
-import type { TrackOutlineData } from "@/components/SessionRecap";
+import type { TrackOutlineData } from "./types";
 import { pointBounds } from "@raceiq/shared/racing/tracks/projection";
 
 interface TrackShape {

@@ -161,21 +161,26 @@ export async function enqueueSessionCaptureSplit(sessionId: number): Promise<boo
   });
 }
 
+function splitAttemptHasStatus(work: SessionCaptureSplitWork, status: typeof sessionCaptureSplitJobs.$inferSelect.status) {
+  return and(
+    eq(sessionCaptureSplitJobs.sessionId, work.sessionId),
+    eq(sessionCaptureSplitJobs.jobId, work.jobId),
+    eq(sessionCaptureSplitJobs.attemptId, work.attemptId),
+    eq(sessionCaptureSplitJobs.pendingSourceRevision, work.sourceRevision),
+    eq(sessionCaptureSplitJobs.status, status),
+  );
+}
+
 export async function claimSessionCaptureSplitJob(work: SessionCaptureSplitWork): Promise<boolean> {
   const result = await withDatabaseWrite(() => db.update(sessionCaptureSplitJobs).set({
     status: "splitting", sequence: sql`${sessionCaptureSplitJobs.sequence} + 1`, updatedAt: new Date().toISOString(),
-  }).where(and(eq(sessionCaptureSplitJobs.sessionId, work.sessionId), eq(sessionCaptureSplitJobs.jobId, work.jobId),
-    eq(sessionCaptureSplitJobs.attemptId, work.attemptId), eq(sessionCaptureSplitJobs.pendingSourceRevision, work.sourceRevision),
-    eq(sessionCaptureSplitJobs.status, "queued"))).run());
+  }).where(splitAttemptHasStatus(work, "queued")).run());
   if (result.rowsAffected === 1) await notifySessionCaptureSplitStatus(work.sessionId);
   return result.rowsAffected === 1;
 }
 
 export async function setSessionCaptureSplitStagingPath(work: SessionCaptureSplitWork, stagingPath: string): Promise<boolean> {
-  const result = await withDatabaseWrite(() => db.update(sessionCaptureSplitJobs).set({ stagingPath }).where(and(
-    eq(sessionCaptureSplitJobs.sessionId, work.sessionId), eq(sessionCaptureSplitJobs.jobId, work.jobId),
-    eq(sessionCaptureSplitJobs.attemptId, work.attemptId), eq(sessionCaptureSplitJobs.pendingSourceRevision, work.sourceRevision),
-    eq(sessionCaptureSplitJobs.status, "splitting"))).run());
+  const result = await withDatabaseWrite(() => db.update(sessionCaptureSplitJobs).set({ stagingPath }).where(splitAttemptHasStatus(work, "splitting")).run());
   return result.rowsAffected === 1;
 }
 
@@ -232,12 +237,7 @@ export async function publishSessionCaptureSplit(
   if (!sourceInfo.isFile() || getSessionCaptureSourceRevision(sourceInfo, work.windows, work.gameId) !== work.sourceRevision) return false;
   signal?.throwIfAborted();
   const published = await withDatabaseWrite(() => db.transaction(async (tx) => {
-    const job = await tx.select({ status: sessionCaptureSplitJobs.status }).from(sessionCaptureSplitJobs).where(and(
-      eq(sessionCaptureSplitJobs.sessionId, work.sessionId), eq(sessionCaptureSplitJobs.jobId, work.jobId),
-      eq(sessionCaptureSplitJobs.attemptId, work.attemptId),
-      eq(sessionCaptureSplitJobs.pendingSourceRevision, work.sourceRevision),
-      eq(sessionCaptureSplitJobs.status, "publishing"),
-    )).get();
+    const job = await tx.select({ status: sessionCaptureSplitJobs.status }).from(sessionCaptureSplitJobs).where(splitAttemptHasStatus(work, "publishing")).get();
     const session = await tx.select({
       rawFile: sessions.rawFile, gameId: sessions.gameId, captureLayoutVersion: sessions.captureLayoutVersion,
       captureManifestFile: sessions.captureManifestFile, captureArchiveFile: sessions.captureArchiveFile,
@@ -276,12 +276,7 @@ export async function publishSessionCaptureSplit(
     if (sessionUpdated.rowsAffected !== 1) throw new Error("Session source changed during split publication");
     const jobUpdated = await tx.update(sessionCaptureSplitJobs).set({
       status: "ready", sequence: sql`${sessionCaptureSplitJobs.sequence} + 1`, stagingPath: null, completedLapArtifacts: lapChunks.length,
-    }).where(and(
-      eq(sessionCaptureSplitJobs.sessionId, work.sessionId), eq(sessionCaptureSplitJobs.jobId, work.jobId),
-      eq(sessionCaptureSplitJobs.attemptId, work.attemptId),
-      eq(sessionCaptureSplitJobs.pendingSourceRevision, work.sourceRevision),
-      eq(sessionCaptureSplitJobs.status, "publishing"),
-    )).run();
+    }).where(splitAttemptHasStatus(work, "publishing")).run();
     if (jobUpdated.rowsAffected !== 1) throw new Error("Split job attempt changed during publication");
     signal?.throwIfAborted();
     return true;

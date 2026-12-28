@@ -5,7 +5,7 @@ import { SiDropbox, SiGoogledrive, SiMega, SiYoutube } from "react-icons/si";
 // track-detail setups page and the top-level ACC Setups browser so the
 // download button looks identical in both.
 
-export type LinkPlatform = "youtube" | "google-drive" | "onedrive" | "dropbox" | "mega" | "generic";
+type LinkPlatform = "youtube" | "google-drive" | "onedrive" | "dropbox" | "mega" | "generic";
 
 export function detectPlatform(url: string): LinkPlatform {
   try {

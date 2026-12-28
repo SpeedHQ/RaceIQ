@@ -68,7 +68,7 @@ export const liveEngineerVoicePack = createLiveEngineerVoicePackService({
     queueMicrotask(refreshSpeechEngine);
   },
 });
-export const liveEngineerEngine = createLiveEngineerEngineService();
+const liveEngineerEngine = createLiveEngineerEngineService();
 export const liveEngineerEngineRoutes = createLiveEngineerEngineRoutes(liveEngineerEngine);
 export const liveEngineerVoicePackRoutes = createLiveEngineerVoicePackRoutes(liveEngineerVoicePack);
 export const liveEngineerRadioRoutes = createLiveEngineerRadioRoutes({

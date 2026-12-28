@@ -7,7 +7,7 @@ import { client } from "@raceiq/client-platform/rpc/platform-client";
 import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
 import type { IbtImportPreview } from "../../contracts";
 
-export interface ImportedLap {
+interface ImportedLap {
   lapId: number;
   sessionId: number;
   lapNumber: number;

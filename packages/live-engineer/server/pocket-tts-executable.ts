@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 
-export type PocketTtsExecutableSource = "configured" | "installed" | "path";
+type PocketTtsExecutableSource = "configured" | "installed" | "path";
 
 export function resolvePocketTtsExecutable(
   configured: string,

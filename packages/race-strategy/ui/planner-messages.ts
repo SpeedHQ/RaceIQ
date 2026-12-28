@@ -1,7 +1,7 @@
 import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts/messages";
 import type { WetnessBucket } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
-export interface PlannerMessages extends RaceStrategyMessages {
+interface PlannerMessages extends RaceStrategyMessages {
   race_plan_optimize_failed: () => string;
   race_plan_min_pit_stops: () => string;
   race_plan_max_pit_stops: () => string;

@@ -372,7 +372,7 @@ import type {
   CatalogVariable,
   GameLink,
 } from "./model";
-import { buildTelemetryCatalog } from "./generate-telemetry-catalog";
+import { buildTelemetryCatalog } from "./builder";
 export {
   verifyArtifacts,
   readBaselineCatalog,

@@ -30,6 +30,7 @@ export const experimentLapRoutes = new Hono()
   // GET /api/experiments/:id/importable-laps — "Add laps from history"
   // (design Phase 6): laps matching this session's game + car + track that
   // aren't already stamped to any tuning session.
+  // fallow-ignore-next-line code-duplication -- each handler keeps its own 404 return so Hono infers the typed RPC response
   .get("/api/experiments/:id/importable-laps",
     zValidator("param", IdParamSchema),
     async (c) => {
@@ -73,6 +74,7 @@ export const experimentLapRoutes = new Hono()
   // chat ack so the agent picks the newly attached laps up on reload.
   .post("/api/experiments/:id/import-laps",
     zValidator("param", IdParamSchema),
+    // fallow-ignore-next-line code-duplication -- each handler keeps its own 404 return so Hono infers the typed RPC response
     zValidator("json", ImportLapsSchema),
     async (c) => {
       const { id } = c.req.valid("param");
@@ -240,6 +242,7 @@ export const createExperimentLapAnalysisRoutes = ({ resolveLapCorners, selectCle
   // dumps. Legacy laps with no stored telemetry omit their metric (never 0).
   // Tyre wear is the worst-tyre % worn at lap end, derived from the game's per-
   // tyre wear channel (see packages/backend-core/lap-analysis/metrics.ts); omitted when absent.
+  // fallow-ignore-next-line code-duplication -- each handler keeps its own 404 return so Hono infers the typed RPC response
   .get("/api/experiments/:id/lap-metrics",
     zValidator("param", IdParamSchema),
     async (c) => {

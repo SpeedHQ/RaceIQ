@@ -2,7 +2,7 @@ import type { NamedSegment as LegacyNamedSegment } from "@raceiq/shared/racing/t
 import { cornerKey, straightKey } from "@raceiq/shared/racing/tracks/keys";
 
 /** `T1`, `T10-11`, `S3` are generated placeholders, not authored names. */
-export function isPlaceholderName(name: string): boolean {
+function isPlaceholderName(name: string): boolean {
   const n = name.trim();
   if (!n) return true;
   return /^T\d+(?:[-/]\d+)*$/i.test(n) || /^S\d*\??$/i.test(n);

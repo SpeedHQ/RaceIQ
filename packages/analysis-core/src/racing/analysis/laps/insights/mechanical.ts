@@ -1,7 +1,7 @@
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { TelemetryModel } from "@raceiq/shared/games/types";
 import { appendInsights, INSIGHT_ORDER, insightAt, type LapInsight, type OrderedInsight, eventDurations, midFrame } from "./types";
-import { runSelectedInsightScan, type InsightAccumulator } from "./scan";
+import { runSelectedInsightScan, type InsightAccumulator } from "./accumulator";
 
 interface EventRun {
   observe(index: number, seconds: number, flag: boolean, minimum: number): void;

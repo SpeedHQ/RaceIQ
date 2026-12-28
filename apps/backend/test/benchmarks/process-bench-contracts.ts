@@ -2,7 +2,7 @@ import type { RetainedHeapChildReport, TimingChildReport } from "./process-bench
 
 export type { RetainedHeapChildReport, TimingChildReport } from "./process-bench-runtime";
 
-export type TimingChildConfig = {
+type TimingChildConfig = {
   readonly command: string[];
   readonly cwd?: string;
   readonly env?: Record<string, string>;
@@ -10,14 +10,14 @@ export type TimingChildConfig = {
   readonly expectedSamples: { min: number; max: number };
 };
 
-export type RetainedHeapChildConfig = {
+type RetainedHeapChildConfig = {
   readonly command: string[];
   readonly cwd?: string;
   readonly env?: Record<string, string>;
   readonly kind: "retainedHeap";
 };
 
-export type ChildBenchmarkConfig = TimingChildConfig | RetainedHeapChildConfig;
+type ChildBenchmarkConfig = TimingChildConfig | RetainedHeapChildConfig;
 
 export type ProcessBenchmarkConfig = {
   processes: number;

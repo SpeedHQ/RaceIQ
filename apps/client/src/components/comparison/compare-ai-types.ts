@@ -1,7 +1,7 @@
 import type { UIMessage } from "ai";
 import type { CornerAction } from "@raceiq/lap-replay-contracts";
 
-export interface LapHeader {
+interface LapHeader {
   id: number;
   label: string;
   lapTime: number;
@@ -18,7 +18,7 @@ export interface CompareAiPanelProps {
   onJumpToFrac?: (frac: number) => void;
 }
 
-export interface InputsSegment {
+interface InputsSegment {
   name: string;
   type?: "corner" | "straight";
   deltaSeconds?: number;

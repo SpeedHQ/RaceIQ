@@ -58,7 +58,7 @@ function useAdherenceEvidence(plan: RacePlan, gameId: GameId, strategy: LiveStra
   };
 }
 
-export interface StrategyAdherencePanelProps {
+interface StrategyAdherencePanelProps {
   plan: RacePlan;
   gameId: GameId;
   currentLap: number | null;

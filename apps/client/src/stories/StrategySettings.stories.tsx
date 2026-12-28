@@ -192,13 +192,18 @@ export const PitFallbacksInvalid: Story = {
   },
 };
 
+async function savePitFallback(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement);
+  await userEvent.type(await canvas.findByLabelText(m.pit_fallback_lane_loss()), "20");
+  await userEvent.click(canvas.getByRole("button", { name: m.pit_fallback_save() }));
+  return canvas;
+}
+
 /** Save request in flight: fields locked and button shows the saving label. */
 export const PitFallbacksSaving: Story = {
   args: { control: "pit", saveMode: "pending" },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.type(await canvas.findByLabelText(m.pit_fallback_lane_loss()), "20");
-    await userEvent.click(canvas.getByRole("button", { name: m.pit_fallback_save() }));
+    const canvas = await savePitFallback(canvasElement);
     await expect(await canvas.findByRole("button", { name: m.common_saving() })).toBeDisabled();
     await expect(canvas.getByLabelText(m.pit_fallback_lane_loss())).toBeDisabled();
   },
@@ -208,9 +213,7 @@ export const PitFallbacksSaving: Story = {
 export const PitFallbacksSaveFailed: Story = {
   args: { control: "pit", saveMode: "fails" },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.type(await canvas.findByLabelText(m.pit_fallback_lane_loss()), "20");
-    await userEvent.click(canvas.getByRole("button", { name: m.pit_fallback_save() }));
+    const canvas = await savePitFallback(canvasElement);
     await expect(await canvas.findByText(m.pit_fallback_save_failed())).toBeVisible();
   },
 };
@@ -219,9 +222,7 @@ export const PitFallbacksSaveFailed: Story = {
 export const PitFallbacksSavedSuccess: Story = {
   args: { control: "pit" },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.type(await canvas.findByLabelText(m.pit_fallback_lane_loss()), "20");
-    await userEvent.click(canvas.getByRole("button", { name: m.pit_fallback_save() }));
+    const canvas = await savePitFallback(canvasElement);
     await expect(await canvas.findByText(m.pit_fallback_saved())).toBeVisible();
   },
 };

@@ -1,3 +1,4 @@
+import { restoreParserBootstrap } from "../session-capture/parser-bootstrap";
 import { eq, and } from "drizzle-orm";
 import { readDb as db } from "@raceiq/db";
 import { sessions, laps } from "@raceiq/db/schema";
@@ -630,11 +631,7 @@ export async function* iterateSessionTelemetry(sessionId: number, gameId: GameId
 if (record.kind === "segment-context") { inContext = true; continue; }
     if (record.kind === "segment-context-end") { inContext = false; continue; }
     if (record.kind === "parser-bootstrap") {
-      if (record.gameId !== gameId || record.formatVersion !== PARSER_BOOTSTRAP_VERSION) {
-        throw new Error("Parser bootstrap does not match replay game");
-      }
-      if (!serverGame.restoreParserCheckpoint) throw new Error(`Parser checkpoint restore unavailable for ${gameId}`);
-      state = serverGame.restoreParserCheckpoint(state, record.payload);
+      state = restoreParserBootstrap(serverGame, gameId, state, record, "replay");
       inContext = false;
       continue;
     }

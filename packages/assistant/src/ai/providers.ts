@@ -57,6 +57,13 @@ export type ModelListResult = {
 
 
 
+async function modelListFailure(res: Response, provider: string): Promise<ModelListResult> {
+  const body = await res.text().catch(() => "");
+  const message = `${provider} models request failed (${res.status} ${res.statusText})${body ? `: ${body.slice(0, 240)}` : ""}`;
+  console.warn(`[AI] ${message}`);
+  return { models: [], error: message };
+}
+
 /** Fetch available Gemini models from the API. Filters to generateContent-capable models. */
 export async function getGeminiModelsDetailed(apiKey: string): Promise<ModelListResult> {
   try {
@@ -66,10 +73,7 @@ export async function getGeminiModelsDetailed(apiKey: string): Promise<ModelList
     // model lists already use.
     const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
     if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      const message = `Gemini models request failed (${res.status} ${res.statusText})${body ? `: ${body.slice(0, 240)}` : ""}`;
-      console.warn(`[AI] ${message}`);
-      return { models: [], error: message };
+      return modelListFailure(res, "Gemini");
     }
     console.info(`[AI] ${res.status} ${res.statusText} ${url}`);
     const data = await res.json() as any;
@@ -506,10 +510,7 @@ export async function getOpenAiModelsDetailed(apiKey: string): Promise<ModelList
     });
     console.info(`[AI] ${res.status} ${res.statusText} ${url}`);
     if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      const message = `OpenAI models request failed (${res.status} ${res.statusText})${body ? `: ${body.slice(0, 240)}` : ""}`;
-      console.warn(`[AI] ${message}`);
-      return { models: [], error: message };
+      return modelListFailure(res, "OpenAI");
     }
     const data = await res.json() as { data?: Array<{ id?: unknown }> };
     const models = (data.data ?? [])
@@ -538,10 +539,7 @@ export async function getAnthropicModelsDetailed(apiKey: string): Promise<ModelL
     });
     console.info(`[AI] ${res.status} ${res.statusText} ${url}`);
     if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      const message = `Anthropic models request failed (${res.status} ${res.statusText})${body ? `: ${body.slice(0, 240)}` : ""}`;
-      console.warn(`[AI] ${message}`);
-      return { models: [], error: message };
+      return modelListFailure(res, "Anthropic");
     }
     const data = await res.json() as { data?: Array<{ id?: unknown; display_name?: unknown }> };
     // Anthropic lists newest first; keep that order so current models sit at the top.
@@ -607,10 +605,7 @@ export async function getOpenAiCompatibleModelsDetailed(endpoint: string, apiKey
     const res = await fetch(url, { headers, signal: AbortSignal.timeout(3000) });
     console.info(`[AI] ${res.status} ${res.statusText} ${url}`);
     if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      const message = `OpenAI-compatible models request failed (${res.status} ${res.statusText})${body ? `: ${body.slice(0, 240)}` : ""}`;
-      console.warn(`[AI] ${message}`);
-      return { models: [], error: message };
+      return modelListFailure(res, "OpenAI-compatible");
     }
     const data = await res.json() as any;
     const contextByModel = anthropic ? new Map<string, number>() : await getLmStudioContextLengths(endpoint, apiKey);

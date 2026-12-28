@@ -2,7 +2,6 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { DashboardCarTotal, DashboardTrackBest } from "@raceiq/shared/racing/sessions/dashboard";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import type { TrackOutlineData } from "@/components/SessionRecap";
 import { useDashboardCar } from "@raceiq/client-platform/hooks/dashboard-cars";
 import { useTrackOutline } from "@raceiq/client-platform/hooks/track-queries";
 import { trackRoutePath } from "@raceiq/client-platform/routes/track-routes";
@@ -14,7 +13,7 @@ import { CarArt } from "./CarArt";
 import { ActivityPanel, CleanLapsPanel, ConsistencyPanel, FavouriteTrackPanel, Panel, PanelEmpty, PanelTitle, PeriodSwitch, PodiumPanel, SessionTimePanel, TotalsStrip, TrackTimePanel } from "./panels";
 import { LatestActivityPanel } from "./LatestActivityPanel";
 import { RecentSessionsPanel } from "./RecentSessionsPanel";
-import type { GameHomeProps } from "./types";
+import type { GameHomeProps, TrackOutlineData } from "./types";
 import { useHomeDashboard } from "./use-home-dashboard";
 import "./game-home-page.css";
 

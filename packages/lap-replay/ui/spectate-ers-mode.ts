@@ -13,7 +13,7 @@ export function readERSDeployMode(reading: Pick<SpectateReading, "values"> | nul
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 3 ? value : null;
 }
 
-export interface ERSModeRun { start: number; end: number; mode: number }
+interface ERSModeRun { start: number; end: number; mode: number }
 /** Merge contiguous recorded modes without extending them through unavailable intervals. */
 export function buildERSModeRuns(points: readonly { time: number; a: SpectateReading | null; b: SpectateReading | null }[], side: "a" | "b"): ERSModeRun[] {
   const runs: ERSModeRun[] = [];

@@ -8,8 +8,8 @@ const TRACK_SLUGS = ["australia", "china", "japan", "bahrain", "saudi_arabia", "
 const F1LAPS = "https://www.f1laps.com";
 const OUT_DIR = resolve(ROOT_DIR, "packages/shared/data/tunes/f1-25/f1laps");
 const HEADERS = { "User-Agent": "RaceIQ-LeaderboardScraper/1.0" };
-export interface LeaderboardEntry { rank: number; date: string; lapTime: string; player: string; team: string; sessionType: string; }
-export function parseLeaderboard(html: string): LeaderboardEntry[] {
+interface LeaderboardEntry { rank: number; date: string; lapTime: string; player: string; team: string; sessionType: string; }
+function parseLeaderboard(html: string): LeaderboardEntry[] {
   const entries: LeaderboardEntry[] = [];
   const rowRe = /<tr class="[^"]*hover[^"]*">([\s\S]*?)<\/tr>/gi;
   while (true) {

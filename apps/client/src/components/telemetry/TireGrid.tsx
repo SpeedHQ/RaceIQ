@@ -4,7 +4,7 @@ import { m } from "@raceiq/client-platform/messages";
 
 const PAD_NEW_MM = 29; // ACC: pads start at 29mm when new
 
-export interface WheelData {
+interface WheelData {
   tempC?: number; // always °C when available — caller normalises
   coreTempC?: number; // optional core temperature in °C
   carcassTempC?: number; // optional average carcass temperature in °C

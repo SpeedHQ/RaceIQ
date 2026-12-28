@@ -23,7 +23,7 @@ export interface SetupTuneData {
   settings: Record<string, unknown>;
 }
 
-export interface CategoryOption {
+interface CategoryOption {
   value: string;
   label: string;
 }

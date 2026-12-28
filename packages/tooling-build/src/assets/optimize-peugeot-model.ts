@@ -1,11 +1,11 @@
 import { ROOT_DIR as REPO_ROOT } from "../root";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { NodeIO } from "@gltf-transform/core";
 import { EXTMeshoptCompression, KHRONOS_EXTENSIONS } from "@gltf-transform/extensions";
-import { dedup, meshopt, prune } from "@gltf-transform/functions";
 import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
+import { writeGeometryModel } from "./write-geometry-model";
 import { pullRemoteFixtures } from "@raceiq/test-support/data/remote-fixtures";
 
 export const PEUGEOT_SOURCE_SHA256 = "5d3bfc73e3b071f3ba0cb5ce8ca52cfc38fa52d6320859ee6940f9bad6467e10";
@@ -24,7 +24,7 @@ const REMOVED_NODE_PREFIXES = [
   "GEO_RIM_BLUR_",
 ] as const;
 
-export interface PeugeotOptimizationReport {
+interface PeugeotOptimizationReport {
   sourceBytes: number;
   outputBytes: number;
   sourceNodeCount: number;
@@ -69,30 +69,14 @@ export async function optimizePeugeotModel(inputPath: string, outputPath: string
     }
   }
 
-  for (const primitive of root.listMeshes().flatMap((mesh) => mesh.listPrimitives())) {
-    primitive.setMaterial(null);
-    for (const semantic of primitive.listSemantics()) {
-      if (semantic === "POSITION" || semantic === "NORMAL" || semantic === "JOINTS_0" || semantic === "WEIGHTS_0") continue;
-      primitive.setAttribute(semantic, null);
-    }
-  }
-
-  await document.transform(dedup(), prune(), meshopt({ encoder: MeshoptEncoder, level: "medium", quantizePosition: 16 }));
-  document.createExtension(EXTMeshoptCompression).setRequired(true);
-  await mkdir(dirname(output), { recursive: true });
-  const encoded = await io.writeBinary(document);
-  await writeFile(output, encoded);
-  const outputStat = await stat(output);
+  const geometry = await writeGeometryModel(io, document, output);
 
   return {
     sourceBytes: sourceBytes.byteLength,
-    outputBytes: outputStat.size,
+    ...geometry,
     sourceNodeCount,
     outputNodeCount: root.listNodes().length,
     removedNodeNames,
-    materialCount: root.listMaterials().length,
-    textureCount: root.listTextures().length,
-    imageCount: root.listTextures().filter((texture) => texture.getImage() !== null).length,
   };
 }
 

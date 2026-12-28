@@ -12,6 +12,7 @@
  * applies to that flow.
  */
 import { z } from "zod";
+import { extractJsonObjectText } from "@raceiq/shared/integrations/ai/json-object-text";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { AnalystOutputSchema, AnalystModelOutputSchema, AnalystSetupItemSchema, type AnalystOutput, type AnalystSetupProvenance } from "./output-schema";
 import { getAcEvoCarRanges, getRuleTable, getSetupCapabilities } from "../setups/rules/catalog";
@@ -177,19 +178,8 @@ function normalizeAnalystInput(raw: unknown): unknown {
 export function parseAnalystOutput(raw: unknown): AnalystOutputParseResult {
   if (typeof raw !== "string") return AnalystOutputSchema.safeParse(normalizeAnalystInput(raw));
 
-  const trimmed = raw.trim();
-  const fenceStripped = trimmed
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```\s*$/i, "");
-  const firstBrace = fenceStripped.indexOf("{");
-  const lastBrace = fenceStripped.lastIndexOf("}");
-  const jsonSlice =
-    firstBrace >= 0 && lastBrace > firstBrace
-      ? fenceStripped.slice(firstBrace, lastBrace + 1)
-      : fenceStripped;
-
   try {
-    return AnalystOutputSchema.safeParse(normalizeAnalystInput(JSON.parse(jsonSlice)));
+    return AnalystOutputSchema.safeParse(normalizeAnalystInput(JSON.parse(extractJsonObjectText(raw))));
   } catch (_e) {
     return AnalystOutputSchema.safeParse(raw);
   }
@@ -241,20 +231,8 @@ export function getTuneIntentJsonSchema(): Record<string, unknown> {
 export function parseTuneIntents(raw: unknown): ReturnType<typeof TuneIntentsSchema.safeParse> {
   if (typeof raw !== "string") return TuneIntentsSchema.safeParse(raw);
 
-  const trimmed = raw.trim();
-  const fenceStripped = trimmed
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```\s*$/i, "");
-
-  const firstBrace = fenceStripped.indexOf("{");
-  const lastBrace = fenceStripped.lastIndexOf("}");
-  const jsonSlice =
-    firstBrace >= 0 && lastBrace > firstBrace
-      ? fenceStripped.slice(firstBrace, lastBrace + 1)
-      : fenceStripped;
-
   try {
-    return TuneIntentsSchema.safeParse(JSON.parse(jsonSlice));
+    return TuneIntentsSchema.safeParse(JSON.parse(extractJsonObjectText(raw)));
   } catch {
     return TuneIntentsSchema.safeParse(raw);
   }

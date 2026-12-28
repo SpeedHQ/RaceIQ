@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
+import { readManifestChunks } from "./capture-manifest-chunks";
 import { initServerGameAdapters } from "../src/games/init";
 import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
@@ -15,10 +15,7 @@ initServerGameAdapters();
 const dir = process.argv[2]!;
 const focusFrom = Number(process.argv[3] ?? Number.NaN);
 const focusTo = Number(process.argv[4] ?? Number.NaN);
-const manifest = JSON.parse(readFileSync(resolve(dir, "capture-manifest.json"), "utf8")) as {
-  chunks: { path: string; firstOrdinal: number }[];
-};
-const chunks = [...manifest.chunks].sort((a, b) => a.firstOrdinal - b.firstOrdinal);
+const chunks = readManifestChunks(dir);
 const projector = new LiveTelemetryProjector();
 const tracker = new GapTrendTracker();
 const detector = new RaceEventDetector({ allowUnsupportedGame: true });

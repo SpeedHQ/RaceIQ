@@ -16,7 +16,7 @@ const FASTEST_PRESET = 5;
 const SEARCH_THRESHOLD = 15;
 const QUIET_REASONS: ReadonlySet<EvaluationReason> = new Set(["chosen", "auto", "slower-than-cap"]);
 
-export interface SessionLapSelectionDialogProps {
+interface SessionLapSelectionDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   laps: readonly LapMeta[];

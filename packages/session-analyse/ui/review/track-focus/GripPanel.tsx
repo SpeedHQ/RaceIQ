@@ -1,18 +1,16 @@
 import { useMemo } from "react";
 import type { ReactNode } from "react";
 import { ChartSpread, ChartTooltip, LapTooltip, type TooltipDisplayMode } from "./ChartTooltip";
-import { nearestCornerLabel } from "./detect-corners";
 import type { AnnotationMarker, LaneSeries } from "./Lane";
 import { GgScatter } from "./GgScatter";
 import { Lane } from "./Lane";
-import type { TrackCorner } from "@raceiq/client-platform/hooks/track-queries";
+import { sampleSeries } from "@raceiq/analysis-core/racing/laps/trace/sample";
 import type { LapTrace } from "@raceiq/analysis-core/racing/laps/trace/types";
 
 interface GripPanelProps {
   traces: LapTrace[];
   primaryLapId: number | null;
   cornerFracs: number[];
-  corners?: TrackCorner[];
   cursorFrac: number | null;
   onCursorFrac: (f: number | null) => void;
   annotationMarkers?: AnnotationMarker[];
@@ -22,28 +20,6 @@ interface GripPanelProps {
   tooltipMode?: TooltipDisplayMode;
 }
 
-
-/** Linear-interpolate an arbitrary per-frame value series at fraction `f`,
- *  using the trace's own (monotonic, unevenly-spaced) `frac` bins. */
-function valueAt(t: LapTrace, arr: Float32Array, f: number): number {
-  const fr = t.frac;
-  const n = arr.length;
-  if (n === 0) return 0;
-  if (n === 1) return arr[0];
-  const target = Math.max(0, Math.min(1, f));
-  if (target <= fr[0]) return arr[0];
-  if (target >= fr[n - 1]) return arr[n - 1];
-  let lo = 0;
-  let hi = n - 1;
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1;
-    if (fr[mid] <= target) lo = mid;
-    else hi = mid;
-  }
-  const span = fr[hi] - fr[lo];
-  const t2 = span > 0 ? (target - fr[lo]) / span : 0;
-  return arr[lo] + (arr[hi] - arr[lo]) * t2;
-}
 
 function gDomain(traces: LapTrace[], sel: (t: LapTrace) => Float32Array | null): [number, number] {
   let min = Number.POSITIVE_INFINITY;
@@ -69,7 +45,7 @@ function gTooltip(traces: LapTrace[], primaryLapId: number | null, frac: number,
  * Grip tab: latG + longG lanes (track position) and the G-G friction-circle
  * scatter. Every lap stays visible; primary lap receives accent treatment.
  */
-export function GripPanel({ traces, primaryLapId, cornerFracs, corners = [], annotationMarkers, cursorFrac, onCursorFrac, visibleRange = null, onRangeSelect, onZoomOut, tooltipMode = "per-lap" }: GripPanelProps) {
+export function GripPanel({ traces, primaryLapId, cornerFracs, annotationMarkers, cursorFrac, onCursorFrac, visibleRange = null, onRangeSelect, onZoomOut, tooltipMode = "per-lap" }: GripPanelProps) {
   const withLatG = useMemo(() => traces.filter((t) => t.latG != null), [traces]);
   const withLongG = useMemo(() => traces.filter((t) => t.longG != null), [traces]);
 
@@ -116,8 +92,8 @@ export function GripPanel({ traces, primaryLapId, cornerFracs, corners = [], ann
             series={latSeries}
             tooltip={(f) => (
               <div className="space-y-1">
-                <ChartTooltip frac={f} cornerLabel={nearestCornerLabel(corners, cornerFracs, f)} rows={[]} />
-                {gTooltip(withLatG, primaryLapId, f, (trace, frac) => valueAt(trace, trace.latG!, frac), tooltipMode, "g")}
+                <ChartTooltip rows={[]} />
+                {gTooltip(withLatG, primaryLapId, f, (trace, frac) => sampleSeries(trace.frac, trace.latG!, frac), tooltipMode, "g")}
               </div>
             )}
           />
@@ -146,8 +122,8 @@ export function GripPanel({ traces, primaryLapId, cornerFracs, corners = [], ann
             series={longSeries}
             tooltip={(f) => (
               <div className="space-y-1">
-                <ChartTooltip frac={f} cornerLabel={nearestCornerLabel(corners, cornerFracs, f)} rows={[]} />
-                {gTooltip(withLongG, primaryLapId, f, (trace, frac) => valueAt(trace, trace.longG!, frac), tooltipMode, "g")}
+                <ChartTooltip rows={[]} />
+                {gTooltip(withLongG, primaryLapId, f, (trace, frac) => sampleSeries(trace.frac, trace.longG!, frac), tooltipMode, "g")}
               </div>
             )}
           />

@@ -3,7 +3,7 @@ import type { IRacingRecorder } from "./recorder";
 
 type CapturedFrame = Buffer | { rawFrame: Buffer; frameTimeMs: number };
 /** Processor that may halt downstream handling by returning false. */
-export interface IRacingFrameProcessor extends AsyncProcessor<CapturedFrame> {}
+interface IRacingFrameProcessor extends AsyncProcessor<CapturedFrame> {}
 
 /**
  * Writes canonical iRacing source frames to the game-specific recorder.

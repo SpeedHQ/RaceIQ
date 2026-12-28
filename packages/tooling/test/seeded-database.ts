@@ -11,7 +11,7 @@ const completeMarker = ".complete";
 // Switching between a few branches should not re-seed each time.
 const keptSnapshots = 3;
 
-export type SeededDatabase = { env: Record<string, string>; prepare(): Promise<number>; cleanup(): void };
+type SeededDatabase = { env: Record<string, string>; prepare(): Promise<number>; cleanup(): void };
 
 /** Downloads what the Playwright specs under the given directories read. */
 export async function pullSpecFixtures(directories: string[] = ["apps/e2e", "packages"]): Promise<void> {

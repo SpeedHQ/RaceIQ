@@ -67,6 +67,7 @@ export class SceneBuilder {
     this.extendBounds(x, y);
     this.extendBounds(x + width, y + height);
   }
+  // fallow-ignore-next-line unused-class-member -- drawPitLines calls this through its CanvasRenderingContext2D parameter type
   setLineDash(dash: number[]): void {
     this.dash = dash;
   }

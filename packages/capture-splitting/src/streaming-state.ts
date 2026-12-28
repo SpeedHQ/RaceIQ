@@ -86,12 +86,6 @@ export class StreamingCaptureSplitter {
     this.watermark = sourceByteOffset;
   }
 
-  addWindow(window: LapWindow): void {
-    this.startCandidate(window.lapId, window.lapNumber, window.startByteOffset, window.parserCheckpoint ?? new Uint8Array());
-    this.bindCandidate(window.lapId, window.lapId);
-    this.finalizeCandidate(window.lapId, window, 0);
-  }
-
   startCandidate(candidateId: string, lapNumber: number, startByteOffset: number, parserCheckpoint: Uint8Array, preparationOnly = false): void {
     this.assertLive();
     if (!candidateId || this.candidates.has(candidateId) || !Number.isSafeInteger(lapNumber) || lapNumber < 0 ||

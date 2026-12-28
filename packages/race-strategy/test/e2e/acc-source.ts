@@ -4,7 +4,7 @@ import { ACC_PACKED_MAGIC, packTriplet } from "@raceiq/capture-formats/kunos/pac
 import { telemetryPace } from "@raceiq/e2e-support/server/telemetry-pace";
 
 /** One scripted visit to the pit lane, entered on the lap after `completedLaps` laps. */
-export interface AccPitVisit {
+interface AccPitVisit {
   completedLaps: number;
   kind: "service" | "drive-through";
   addFuel?: number;
@@ -13,7 +13,7 @@ export interface AccPitVisit {
 }
 
 /** Wing damage written from `afterLap` completed laps on; every lap finished while damaged is `extraLapMs` slower. */
-export interface AccDamage {
+interface AccDamage {
   afterLap: number;
   extraLapMs: number;
   front?: number;

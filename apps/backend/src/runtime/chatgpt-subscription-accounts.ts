@@ -16,6 +16,7 @@ const account = z.object({ id: z.uuid(), label: z.string(), registration: z.obje
 const record = z.object({ hostId: z.string(), activeAccountId: z.uuid().nullable(), accounts: z.array(account) });
 type RecordState = z.infer<typeof record>;
 
+// fallow-ignore-next-line unused-type -- declaration emit of an exported signature names this type
 export interface ChatGptMacAccounts extends ChatGptAccountService {
   bindActive(): Promise<ChatGptAccountBinding>;
 }

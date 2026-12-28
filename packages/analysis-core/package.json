@@ -12,6 +12,7 @@
     "./racing/analysis/laps/insights/trail-brake-detail": "./src/racing/analysis/laps/insights/trail-brake-detail.ts",
     "./racing/analysis/laps/insights/analyze": "./src/racing/analysis/laps/insights/analyze.ts",
     "./racing/analysis/laps/insights/process": "./src/racing/analysis/laps/insights/process.ts",
+    "./racing/analysis/laps/insights/accumulator": "./src/racing/analysis/laps/insights/accumulator.ts",
     "./racing/analysis/laps/insights/scan": "./src/racing/analysis/laps/insights/scan.ts",
     "./racing/analysis/laps/insights/buffered-detectors": "./src/racing/analysis/laps/insights/buffered-detectors.ts",
     "./racing/analysis/laps/insights/driving-core": "./src/racing/analysis/laps/insights/driving-core.ts",

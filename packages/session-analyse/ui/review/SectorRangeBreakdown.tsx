@@ -92,13 +92,14 @@ export function tuneMetricValue(sample: SemanticTuneSample, metric: MetricDef, i
   return value === undefined || metric.key !== "wear" ? value : value * 100;
 }
 
-export interface Range {
+interface Range {
   min: number;
   avg: number;
   max: number;
   n: number;
 }
 
+// fallow-ignore-next-line unused-type -- declaration emit of an exported signature names this type
 export interface SectorRangeModel {
   /** Per-sector corner ranges in source-defined order. */
   sectors: Record<CornerKey, Range>[];

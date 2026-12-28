@@ -1,3 +1,4 @@
+import { restoreParserBootstrap } from "@raceiq/backend-core/session-capture/parser-bootstrap";
 import { hasAMS2DumpMagic, readAMS2DumpFramesFromBuffer } from "@raceiq/capture-formats/ams2/dump";
 import { readFileSync } from "node:fs";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -16,7 +17,6 @@ import {
   decompressIfGzipSync,
   iterateSessionCaptureRecords,
   iterateSessionFrames,
-  PARSER_BOOTSTRAP_VERSION,
 } from "@raceiq/capture-formats/session/framing";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { applyFrameTime } from "@raceiq/backend-core/session-capture/frame-time";
@@ -41,20 +41,12 @@ function readFramedPackets(gameId: GameId, bytes: Buffer): TelemetryPacket[] {
       inContext = false;
       continue;
     }
-    if (record.kind === "segment-context") {
-      inContext = true;
-      continue;
-    }
-    if (record.kind === "segment-context-end") {
-      inContext = false;
+    if (record.kind === "segment-context" || record.kind === "segment-context-end") {
+      inContext = record.kind === "segment-context";
       continue;
     }
     if (record.kind === "parser-bootstrap") {
-      if (record.gameId !== gameId || record.formatVersion !== PARSER_BOOTSTRAP_VERSION) {
-        throw new Error("Parser bootstrap does not match recording game");
-      }
-      if (!game.restoreParserCheckpoint) throw new Error(`Parser checkpoint restore unavailable for ${gameId}`);
-      parserState = game.restoreParserCheckpoint(parserState, record.payload);
+      parserState = restoreParserBootstrap(game, gameId, parserState, record, "recording");
       inContext = false;
       continue;
     }
@@ -68,23 +60,53 @@ function readFramedPackets(gameId: GameId, bytes: Buffer): TelemetryPacket[] {
   return packets;
 }
 
+type KunosFrame = ReturnType<typeof readKunosFrames>[number];
+
+interface AccSessionIdentity {
+  readonly carModel: string | null;
+  readonly trackName: string | null;
+  readonly carOrdinal: number;
+  readonly trackOrdinal: number;
+}
+
+export interface AccFrameTelemetry extends AccSessionIdentity {
+  readonly frame: KunosFrame;
+  readonly packet: TelemetryPacket | null;
+}
+
+function resolveAccIdentity(staticData: KunosFrame["staticData"], known: AccSessionIdentity): AccSessionIdentity {
+  const car = readWString(staticData, STATIC.carModel.offset, STATIC.carModel.size);
+  const track = readWString(staticData, STATIC.track.offset, STATIC.track.size);
+  return {
+    carModel: car || known.carModel,
+    trackName: track || known.trackName,
+    carOrdinal: car ? (getAccCarByModel(car)?.id ?? 0) : known.carOrdinal,
+    trackOrdinal: track ? (getAccTrackByName(track)?.id ?? 0) : known.trackOrdinal,
+  };
+}
+
+/** Parses ACC frames in order and resolves car and track ids from the first static page that names them. */
+export function* parseAccFrames(frames: Iterable<KunosFrame>): Generator<AccFrameTelemetry> {
+  let identity: AccSessionIdentity = { carModel: null, trackName: null, carOrdinal: 0, trackOrdinal: 0 };
+  for (const frame of frames) {
+    if (identity.carOrdinal === 0 || identity.trackOrdinal === 0) identity = resolveAccIdentity(frame.staticData, identity);
+    const packet = parseAccBuffers(frame.physics, frame.graphics, frame.staticData, {
+      carId: identity.carOrdinal ? String(identity.carOrdinal) : "",
+      trackId: identity.trackOrdinal ? String(identity.trackOrdinal) : "",
+    });
+    yield { frame, packet, ...identity };
+  }
+}
+
 function readAccRawPackets(recordingPath: string): RecordedTelemetry {
   const frames = readKunosFrames(recordingPath);
   if (frames.length === 0) return { packets: readFramedPackets("acc", decompressIfGzipSync(readFileSync(recordingPath))), carModel: null, trackName: null };
   let carModel: string | null = null, trackName: string | null = null;
-  let carOrdinal = 0, trackOrdinal = 0;
   const packets: TelemetryPacket[] = [];
-  for (const frame of frames) {
-    if (carOrdinal === 0 || trackOrdinal === 0) {
-      const nextCar = readWString(frame.staticData, STATIC.carModel.offset, STATIC.carModel.size);
-      const nextTrack = readWString(frame.staticData, STATIC.track.offset, STATIC.track.size);
-      if (nextCar) { carModel = nextCar; carOrdinal = getAccCarByModel(nextCar)?.id ?? 0; }
-      if (nextTrack) { trackName = nextTrack; trackOrdinal = getAccTrackByName(nextTrack)?.id ?? 0; }
-    }
-    const packet = parseAccBuffers(frame.physics, frame.graphics, frame.staticData, {
-      carId: carOrdinal ? String(carOrdinal) : "", trackId: trackOrdinal ? String(trackOrdinal) : "",
-    });
-    if (packet) packets.push(packet);
+  for (const parsed of parseAccFrames(frames)) {
+    carModel = parsed.carModel;
+    trackName = parsed.trackName;
+    if (parsed.packet) packets.push(parsed.packet);
   }
   return { packets, carModel, trackName };
 }

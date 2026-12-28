@@ -4,7 +4,7 @@ import { sampleAt } from "@raceiq/analysis-core/racing/laps/trace/sample";
 export const BRAKE_ACTIVE_THRESHOLD = 0.05;
 export const THROTTLE_PICKUP_THRESHOLD = 0.3;
 const FULL_THROTTLE_THRESHOLD = 0.95;
-export interface CornerInputMetric {
+interface CornerInputMetric {
   corner: TrackCorner;
   frac: number;
   brakeOnsetFrac: number | null;

@@ -3,7 +3,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { reportableLoss, accelDeficitLoss, speedDeficitLoss, sumLosses } from "../time-loss";
 import type { AllWheelStates } from "../physics/vehicle";
 import { appendInsights, INSIGHT_ORDER, insightAt, type LapInsight, type LowPedalWindowMeasure, type OrderedInsight, type SpeedUnitSystem, eventDurations, midFrame, EventRun, type TimeLossCtx } from "./types";
-import { runSelectedInsightScan, type InsightAccumulator } from "./scan";
+import { runSelectedInsightScan, type InsightAccumulator } from "./accumulator";
 
 const MIN_LOW_PEDAL_WINDOW_SECONDS = 0.5;
 

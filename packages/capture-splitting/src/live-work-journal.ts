@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import { deserialize, serialize } from "node:v8";
 
 const HEADER_BYTES = 4;
-export interface LiveWorkJournalLimits {
+interface LiveWorkJournalLimits {
   readonly maxPendingBytes: number;
   readonly maxPendingRecords: number;
   readonly maxRecordBytes: number;
