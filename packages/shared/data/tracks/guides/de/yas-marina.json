@@ -1,0 +1,45 @@
+{
+  "id": "yas-marina",
+  "locale": "de",
+  "character": "Moderne Strecke, die lange Geraden, einen technischen Marina-Abschnitt und eine Kurvenfolge am Hotel kombiniert. Breiter, glatter Belag mit gutem Gripniveau; der letzte Sektor belohnt Präzision für einen starken Run bis zur Linie.",
+  "corners": [
+    {
+      "key": "turn-1",
+      "name": "Turn 1",
+      "numbers": [1],
+      "type": "Linkskurve mit harter Bremszone",
+      "technique": "Brems von der Start-Ziel-Geraden kommend hart, später Scheitelpunkt, um die folgende Passage zu öffnen",
+      "trap": "Zu starkes Bremsen und Schwungverlust in die folgenden Kurven"
+    },
+    {
+      "key": "turn-5-7",
+      "name": "Turn 5-7",
+      "numbers": [5, 6, 7],
+      "type": "Links-Haarnadel auf die Gegengerade, dann eine enge Links-rechts-Schikane",
+      "technique": "Später Scheitelpunkt in Kurve 5 für viel Tempo auf der Gegengeraden; brems hart und gerade für die Schikane in Kurve 6-7",
+      "trap": "Ein früher Scheitelpunkt in Kurve 5 kostet Tempo bis hin zu Kurve 6"
+    },
+    {
+      "key": "turn-9",
+      "name": "Turn 9",
+      "numbers": [9],
+      "type": "mittelschnelle Kurve, die zum Hotel-Abschnitt führt",
+      "technique": "Später Scheitelpunkt, priorisiere einen starken Ausgang",
+      "trap": "Früher Scheitelpunkt kostet Tempo in den folgenden Kurven"
+    },
+    {
+      "key": "hotel-corners",
+      "name": "Hotel Corners",
+      "type": "technische Passage unter dem Yas Viceroy Hotel",
+      "technique": "Geduldige, präzise Eingaben im enger werdenden, optisch ablenkenden Abschnitt",
+      "trap": "Unter dem Hotel die Konzentration verlieren und Brems- oder Einlenkpunkte verpassen"
+    },
+    {
+      "key": "marina-section",
+      "name": "Marina Section",
+      "type": "enge, technische Kurven im letzten Sektor",
+      "technique": "Priorisiere saubere Präzision bei niedrigem Tempo statt maximaler Attacke",
+      "trap": "Zu viel Tempo in den Marina-Abschnitt mitnehmen und weit hinausgetragen werden"
+    }
+  ]
+}

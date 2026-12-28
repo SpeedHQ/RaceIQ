@@ -1,0 +1,21 @@
+{
+  "id": "suzuka-west",
+  "locale": "de",
+  "character": "Hintere Hälfte von Suzuka: 130R, eine Verbindung zu Degner, die Hairpin und Spoon, mit Start auf der Gegengeraden.",
+  "corners": [
+    {
+      "key": "hairpin",
+      "name": "Hairpin",
+      "type": "enge, langsame Linkskurve",
+      "technique": "Brems in die Kurve hinein, sei geduldig am Gas und gib der Traktion Vorrang",
+      "trap": "Durchdrehende Räder am Ausgang kosten Tempo auf dem Weg zu Spoon"
+    },
+    {
+      "key": "spoon-curve",
+      "name": "Spoon Curve",
+      "type": "Linkskurve mit doppeltem Scheitelpunkt",
+      "technique": "Brems präzise, roll am ersten Scheitelpunkt vorbei und schütze den Ausgang aus dem zweiten",
+      "trap": "Ein schlechter Ausgang kostet Tempo auf der gesamten Gegengeraden"
+    }
+  ]
+}

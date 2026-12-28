@@ -1,0 +1,47 @@
+{
+  "id": "donington",
+  "locale": "de",
+  "character": "Historische, wellige britische Strecke mit dramatischen Höhenunterschieden durch die Craner Curves. Technisch und flüssig zugleich — belohnt Präzision und Vertrauen über blinde Kuppen.",
+  "corners": [
+    {
+      "key": "redgate",
+      "name": "Redgate",
+      "numbers": [1],
+      "type": "mittelschnelle Rechtskurve (T1)",
+      "technique": "Brems am Ende der Start-Ziel-Geraden kräftig, später Scheitelpunkt zur Vorbereitung der Bergabpassage",
+      "trap": "Weit hinausgetragen zu werden beeinträchtigt die Einfahrt in die Craner Curves"
+    },
+    {
+      "key": "craner-curves",
+      "name": "Craner Curves",
+      "numbers": [2],
+      "type": "schnelle, geschwungene Kurvenfolge bergab",
+      "technique": "Fahr entschlossen durch die S-Kurven bergab, mit sanften, minimalen Lenkbewegungen",
+      "trap": "Bremsen oder Lupfen mitten in der Kurvenfolge bringt das Auto auf der abschüssigen Fahrbahnneigung aus der Ruhe"
+    },
+    {
+      "key": "old-hairpin",
+      "name": "Old Hairpin",
+      "numbers": [4],
+      "type": "mittelschnelle Rechtskurve am Fuß des Hügels",
+      "technique": "Brems nach den Craner Curves in gerader Linie, dann nimm Tempo Richtung Starkey's Bridge mit",
+      "trap": "Zu viel Tempo aus den Craner Curves mitnehmen und den Bremspunkt verpassen"
+    },
+    {
+      "key": "mcleans",
+      "name": "McLeans",
+      "numbers": [7],
+      "type": "Rechtskurve bergauf",
+      "technique": "Fahr entschlossen durch die Bergaufkurve, lenk sanft",
+      "trap": "Lupfen in der Einfahrt bergauf kostet Tempo am Ausgang"
+    },
+    {
+      "key": "coppice",
+      "name": "Coppice",
+      "numbers": [8],
+      "type": "mittelschnelle Rechtskurve auf Starkey's Straight",
+      "technique": "Später Scheitelpunkt, ein sauberer Ausgang ist entscheidend — er führt auf die schnellste Gerade der Runde",
+      "trap": "Ein schlechter Ausgang kostet hier Zeit auf der gesamten Geraden"
+    }
+  ]
+}
