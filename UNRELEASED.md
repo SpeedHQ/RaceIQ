@@ -97,6 +97,7 @@
 
 ### Internal
 
+- Pull request visual comparisons no longer wait for the smoke tests and use one job less, and replaying a session for the Race Engineer looks up telemetry values faster.
 - Upgrade tests copy the old database as one snapshot, and the live recording, live dashboard, race radio and race plan tests no longer depend on how fast the machine is.
 - Integration and recording tests may take 60 seconds each instead of 20, because many of them normally need more than half of the old limit.
 - Experiment runs treat an Assetto Corsa EVO car as the same car when only the punctuation or capitals in its name differ, such as Ferrari SF25 and Ferrari SF-25.
