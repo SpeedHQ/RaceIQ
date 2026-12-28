@@ -45,9 +45,9 @@ import { getRacePlanGenerationEvidence, getRacePlan, RacePlanNotFoundError } fro
 import { publishRacePlansChanged } from "./race-plan-events";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import type { PitServiceEvidence } from "./strategy-context";
-import { strategyPitState } from "./strategy-context";
-import { tyresChanged, stationaryInLap } from "./lap-conditions-backfill";
-import { getSessionRaceStrategy } from "./session-race-plan-queries";
+import { strategyPitState, tyresChanged } from "./strategy-context";
+import { stationaryInLap } from "./lap-conditions-backfill";
+import { getSessionRaceStrategy, loadActiveRacePlan } from "./session-race-plan-queries";
 import { advanceAutoRacePlan, autoPlanSnapshotStatus, AUTO_PLAN_DRIVER_KEY, saveAutoPlanInTransaction, supportsAutoRacePlan, type StoredAutoPlan } from "./auto-race-plan";
 import { advanceDamageTrack, lapDamage, repairAdvice, toDamageState, type DamageTrack } from "./damage-cost";
 import type { EventExecutor as DbExecutor, PipelineEvent } from "@raceiq/event-pipeline";
@@ -1584,14 +1584,8 @@ export async function reanchorPlanOnSwitch(plan: RacePlan, execution: RacePlanEx
 }
 
 export async function switchSessionPlanOnActiveChange(scope: { sessionId: number; driverKey: string; gameId: GameId; carId: string; trackId: string; pi: number | null }): Promise<boolean> {
-  const active = await client.execute({
-    sql: `SELECT p.payload FROM active_race_plans a JOIN race_plans p ON p.id = a.plan_id
-      WHERE a.game_id = ? AND a.car_id = ? AND a.track_id = ?`,
-    args: [scope.gameId, scope.carId, scope.trackId],
-  });
-  const row = active.rows[0];
-  if (!row) return false;
-  const plan = RacePlanSchema.parse(JSON.parse(String(row.payload)));
+  const plan = await loadActiveRacePlan(scope);
+  if (!plan) return false;
   if (plan.gameId !== scope.gameId || plan.carId !== scope.carId || plan.trackId !== scope.trackId) return false;
   if (scope.gameId === "fm-2023" && scope.pi != null && plan.pi !== scope.pi) return false;
   const current = await client.execute({ sql: "SELECT plan_id FROM session_race_plans WHERE session_id = ?", args: [scope.sessionId] });

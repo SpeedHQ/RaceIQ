@@ -226,7 +226,7 @@ export interface PitServiceEvidence {
   pitSignal: boolean;
 }
 
-function serviceTyresChanged(before: TelemetryPacket, after: TelemetryPacket, beforeCompounds: FourWheels<string | null>, afterCompounds: FourWheels<string | null>): FourWheels<boolean | null> {
+export function tyresChanged(before: TelemetryPacket, after: TelemetryPacket, beforeCompounds: FourWheels<string | null>, afterCompounds: FourWheels<string | null>): FourWheels<boolean | null> {
   return [0, 1, 2, 3].map((wheel) => {
     const channel = wearChannels[wheel]!;
     const beforeWear = Number.isFinite(before[channel]) && before[channel] >= 0 && before[channel] <= 1 ? before[channel] : null;
@@ -269,7 +269,7 @@ function buildPitService(entryLap: number, before: TelemetryPacket, after: Telem
   return {
     entryLap,
     fuelAdded,
-    tyresChanged: serviceTyresChanged(before, after, beforeContext.compounds, afterContext.compounds),
+    tyresChanged: tyresChanged(before, after, beforeContext.compounds, afterContext.compounds),
     compounds: afterContext.compounds,
     energyAdded,
     stationarySeconds,

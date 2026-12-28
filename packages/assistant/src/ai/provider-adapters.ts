@@ -30,6 +30,40 @@ function promptFor(input: TextRequest): string {
   return input.system ? `${input.system}\n\n${input.prompt}` : input.prompt;
 }
 
+function runCompatibleText(
+  input: TextRequest,
+  model: string,
+  endpoint: string,
+  apiKey: string | undefined,
+): Promise<AiResult> {
+  return runOpenAiCompatible({
+    prompt: promptFor(input),
+    apiKey,
+    endpoint,
+    model,
+    temperature: input.temperature,
+    maxOutputTokens: input.maxOutputTokens,
+  });
+}
+
+function runCompatibleStructured<T>(
+  input: StructuredRequest<T>,
+  model: string,
+  endpoint: string,
+  apiKey: string | undefined,
+): Promise<AiResult> {
+  return runOpenAiCompatible({
+    prompt: promptFor(input),
+    apiKey,
+    endpoint,
+    model,
+    schema: input.schema as unknown as object,
+    schemaName: input.schemaName,
+    temperature: input.temperature,
+    maxOutputTokens: input.maxOutputTokens,
+  });
+}
+
 export class GeminiProviderAdapter {
   readonly feature: AiFeature;
   readonly provider: AiProvider = "gemini";
@@ -141,28 +175,12 @@ export class OpenAiCompatibleProviderAdapter {
   }
 
   generateText(input: TextRequest): Promise<AiResult> {
-    return runOpenAiCompatible({
-      prompt: promptFor(input),
-      apiKey: this.#apiKey,
-      endpoint: this.#endpoint,
-      model: this.model,
-      temperature: input.temperature,
-      maxOutputTokens: input.maxOutputTokens,
-    });
+    return runCompatibleText(input, this.model, this.#endpoint, this.#apiKey);
   }
 
   // fallow-ignore-next-line unused-class-member -- provider-adapters.ts calls this through the resolved AI adapter
   generateStructured<T>(input: StructuredRequest<T>): Promise<AiResult> {
-    return runOpenAiCompatible({
-      prompt: promptFor(input),
-      apiKey: this.#apiKey,
-      endpoint: this.#endpoint,
-      model: this.model,
-      schema: input.schema as unknown as object,
-      schemaName: input.schemaName,
-      temperature: input.temperature,
-      maxOutputTokens: input.maxOutputTokens,
-    });
+    return runCompatibleStructured(input, this.model, this.#endpoint, this.#apiKey);
   }
 }
 
@@ -271,27 +289,11 @@ export class DeepSeekProviderAdapter {
   }
 
   generateText(input: TextRequest): Promise<AiResult> {
-    return runOpenAiCompatible({
-      prompt: promptFor(input),
-      apiKey: this.#apiKey,
-      endpoint: this.#endpoint,
-      model: this.model,
-      temperature: input.temperature,
-      maxOutputTokens: input.maxOutputTokens,
-    });
+    return runCompatibleText(input, this.model, this.#endpoint, this.#apiKey);
   }
 
   generateStructured<T>(input: StructuredRequest<T>): Promise<AiResult> {
-    return runOpenAiCompatible({
-      prompt: promptFor(input),
-      apiKey: this.#apiKey,
-      endpoint: this.#endpoint,
-      model: this.model,
-      schema: input.schema as unknown as object,
-      schemaName: input.schemaName,
-      temperature: input.temperature,
-      maxOutputTokens: input.maxOutputTokens,
-    });
+    return runCompatibleStructured(input, this.model, this.#endpoint, this.#apiKey);
   }
 }
 

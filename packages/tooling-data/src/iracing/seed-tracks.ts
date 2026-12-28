@@ -1,14 +1,17 @@
 import { ROOT_DIR } from "../root";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import type { IRacingCatalogTrack } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing";
 import { optionValue } from "../lib/cli";
 import { csvCell } from "../lib/csv";
+import { readJsonSource } from "./read-json-source";
 
 const DEFAULT_TRACKS_SOURCE =
   "https://raw.githubusercontent.com/jasondilworth56/iracingdataapi/main/tests/mock_return_data/get_tracks.json";
 const DEFAULT_ASSETS_SOURCE =
   "https://raw.githubusercontent.com/jasondilworth56/iracingdataapi/main/tests/mock_return_data/get_tracks_assets.json";
 const DEFAULT_OUTPUT = resolve(ROOT_DIR, "packages/game-iracing-metadata/src/tracks.csv");
+const USER_AGENT = "RaceIQ iRacing track catalog seed";
 const MILES_TO_KM = 1.609344;
 
 /**
@@ -120,52 +123,8 @@ interface IRacingDataApiTrackAsset {
   };
 }
 
-interface SeedTrack {
-  ordinal: number;
-  name: string;
-  location: string;
-  country: string;
-  variant: string;
-  lengthKm: number;
-  commonTrackName: string;
-  category: string;
-  path: string;
-  mapUrl: string;
-  pitMapUrl: string;
-  startFinishMapUrl: string;
-  turnsMapUrl: string;
-  cornersPerLap: number;
-  pitRoadSpeedLimitMph: number | null;
-  numberPitStalls: number;
-  maxCars: number;
-  nightLighting: boolean;
-  rainEnabled: boolean;
-  latitude: number;
-  longitude: number;
-  timeZone: string;
+interface SeedTrack extends IRacingCatalogTrack {
   retired: boolean;
-}
-
-
-
-async function readSource(source: string): Promise<unknown> {
-  if (/^https?:\/\//i.test(source)) {
-    const response = await fetch(source, {
-      headers: { "User-Agent": "RaceIQ iRacing track catalog seed" },
-    });
-    if (!response.ok) {
-      throw new Error(
-        `Could not download ${source}: ${response.status} ${response.statusText}`,
-      );
-    }
-    return response.json();
-  }
-
-  const sourcePath = resolve(source);
-  if (!existsSync(sourcePath)) {
-    throw new Error(`Seed source does not exist: ${sourcePath}`);
-  }
-  return JSON.parse(readFileSync(sourcePath, "utf-8"));
 }
 
 function parseAssets(payload: unknown): Map<number, IRacingDataApiTrackAsset> {
@@ -357,8 +316,8 @@ const assetsSource =
 const output = resolve(optionValue("--output") ?? DEFAULT_OUTPUT);
 const includeRetired = process.argv.includes("--include-retired");
 const [tracksPayload, assetsPayload] = await Promise.all([
-  readSource(tracksSource),
-  readSource(assetsSource),
+  readJsonSource(tracksSource, USER_AGENT),
+  readJsonSource(assetsSource, USER_AGENT),
 ]);
 const tracks = parseTracks(
   tracksPayload,

@@ -5,6 +5,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { SpotterObservationV1 } from "./race-events/contracts";
 import { SPOTTER_IDLE, SPOTTER_RESET, SpotterObserver, type SpotterObserverOptions } from "./race-events/spotter-observer";
 import { CAUTION_SEMANTIC_IDS, isCautionStatus, isFormationPhase, isPitStatus } from "./race-events/status";
+import { syncSlotIndex } from "./slot-index";
 
 const RADAR_PLAYER_WIDTH_M = 1.8;
 const RADAR_PLAYER_LENGTH_M = 4.8;
@@ -92,21 +93,11 @@ export class ProximityRadar {
       this.reset();
       return { radar: waiting(frame.simulator === "iracing" ? "native-side" : "positions", sensitivity), spotter: SPOTTER_RESET };
     }
-    this.syncSlots(frame.ids);
+    syncSlotIndex(this.slots, this.slotIds, frame.ids);
+    this.slotIds = frame.ids;
     if (frame.simulator === "iracing") return this.feedNative(frame, sessionTimeMs, sensitivity);
     if (POSITION_GAMES[frame.simulator]) return this.feedPositions(frame, sessionTimeMs, sensitivity);
     return { radar: null, spotter: null };
-  }
-
-  private syncSlots(ids: readonly string[]): void {
-    const cached = this.slotIds;
-    if (cached === ids) return;
-    let same = cached !== null && cached.length === ids.length;
-    for (let index = 0; same && index < ids.length; index += 1) same = cached![index] === ids[index];
-    this.slotIds = ids;
-    if (same) return;
-    this.slots.clear();
-    for (let index = 0; index < ids.length; index += 1) this.slots.set(ids[index]!, index);
   }
 
   private fresh(frame: LiveResolvedSemanticFrame, id: string): unknown {

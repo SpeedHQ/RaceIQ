@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./replace-globals": "./src/replace-globals.ts",
     ".": "./src/index.tsx"
   },
   "scripts": {

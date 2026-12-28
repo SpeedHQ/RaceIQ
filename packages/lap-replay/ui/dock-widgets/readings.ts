@@ -1,12 +1,10 @@
 import type { AnalysisTelemetryMetric } from "@raceiq/shared/games/types";
 import type { TireState } from "@raceiq/scene-3d/vehicle-dynamics";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { getGame } from "@raceiq/shared/games/registry";
-import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
 import { resolveBalance } from "@raceiq/analysis-core/racing/analysis/metric-values";
 import type { SpectateLap, SpectateSample, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import {
-  AMS2_BALANCE_METRIC, analyticsWindows, apexBand, buildLapAnalytics, COAST_MIN_SPEED, combinedG, contains, CORNERING_G, ENVELOPE_PERCENTILE, G, lapDistanceOrigin, PEDAL_OFF, PEDAL_SCALE, scalar, slowestIndex, wheels, windowStats,
+  analyticsWindows, apexBand, buildLapAnalytics, COAST_MIN_SPEED, combinedG, contains, CORNERING_G, G, lapReferences, PEDAL_OFF, PEDAL_SCALE, scalar, slowestIndex, wheels, windowStats,
   type AnalyticsWindow, type LapAnalytics, type WindowStats,
 } from "../spectate-analytics";
 
@@ -32,18 +30,7 @@ export function orderedWindowSamples(lap: SpectateLap, windows: readonly Analyti
 }
 
 export function buildLapReadings(lap: SpectateLap, windows: readonly AnalyticsWindow[], gameId: GameId): LapReadings {
-  const balanceMetric = gameId === "ams2" ? AMS2_BALANCE_METRIC : resolveAnalysisTelemetry(getGame(gameId)).balance;
-  const origin = lapDistanceOrigin(lap);
-  const gValues: number[] = [];
-  let maxRpm: number | null = null;
-  for (const sample of lap.samples) {
-    const g = combinedG(sample);
-    if (g !== null) gValues.push(g);
-    const limit = scalar(sample, "engine.engine-max-rpm");
-    if (limit !== null && limit > 0) maxRpm = Math.max(maxRpm ?? 0, limit);
-  }
-  gValues.sort((a, b) => a - b);
-  const lapPeakG = gValues.length ? gValues[Math.min(gValues.length - 1, Math.floor(gValues.length * ENVELOPE_PERCENTILE))]! : null;
+  const { balanceMetric, origin, lapPeakG, maxRpm } = lapReferences(lap, gameId);
   const ordered = orderedWindowSamples(lap, windows, origin);
   return { ...buildLapAnalytics(lap, windows, gameId), ordered, samples: lap.samples, lapPeakG, maxRpm, balanceMetric, origin };
 }

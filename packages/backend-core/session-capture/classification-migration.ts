@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { stat as statFile } from "node:fs/promises";
 import type { Stats } from "node:fs";
+import type { Transaction } from "@libsql/client";
 import { z } from "zod";
 import { client, readClient } from "@raceiq/db";
 import { withDatabaseTransaction } from "@raceiq/db/write-coordination";
@@ -246,21 +247,31 @@ function migrationStatusFrom(
   return { version: CLASSIFICATION_MIGRATION_VERSION, revision, status, total, pending, running, completed, limited, failed, aggregatesPending };
 }
 
+async function recordingStateCounts(tx: Transaction): Promise<{ state: unknown; count: unknown }[]> {
+  const counts = await tx.execute({
+    sql: "SELECT state, COUNT(*) AS count FROM classification_migration_recordings WHERE version=? GROUP BY state",
+    args: [CLASSIFICATION_MIGRATION_VERSION],
+  });
+  return counts.rows.map((row) => ({ state: row.state, count: row.count }));
+}
+
+async function dashboardAggregatesPending(tx: Transaction): Promise<boolean> {
+  const dirty = await tx.execute(`SELECT 1 FROM dashboard_summary_state st LEFT JOIN sessions s ON s.id=st.session_id
+    WHERE s.ownership='mine' AND s.id<=(SELECT cutoff_session_id FROM classification_migration_meta WHERE id=1)
+      AND coalesce(s.source,'')!='motec' AND (st.metadata_dirty=1 OR st.capture_dirty=1) LIMIT 1`);
+  return dirty.rows.length > 0;
+}
+
 export async function getClassificationMigrationStatus(): Promise<ClassificationMigrationStatus> {
   const tx = await readClient.transaction("read");
   try {
-    const counts = await tx.execute({
-      sql: "SELECT state, COUNT(*) AS count FROM classification_migration_recordings WHERE version=? GROUP BY state",
-      args: [CLASSIFICATION_MIGRATION_VERSION],
-    });
+    const counts = await recordingStateCounts(tx);
     const meta = await tx.execute("SELECT revision FROM classification_migration_meta WHERE id=1");
-    const dirty = await tx.execute(`SELECT 1 FROM dashboard_summary_state st LEFT JOIN sessions s ON s.id=st.session_id
-      WHERE s.ownership='mine' AND s.id<=(SELECT cutoff_session_id FROM classification_migration_meta WHERE id=1)
-        AND coalesce(s.source,'')!='motec' AND (st.metadata_dirty=1 OR st.capture_dirty=1) LIMIT 1`);
+    const aggregatesPending = await dashboardAggregatesPending(tx);
     const result = migrationStatusFrom(
-      counts.rows.map((row) => ({ state: row.state, count: row.count })),
+      counts,
       Number(meta.rows[0]?.revision ?? 0),
-      dirty.rows.length > 0,
+      aggregatesPending,
     );
     await tx.commit();
     return result;
@@ -276,19 +287,14 @@ type MigrationCursor = z.infer<typeof ClassificationMigrationCursorSchema>;
 export async function listClassificationMigrationRecordings(limit: number, cursor?: string): Promise<{ revision: number; recordings: ClassificationMigrationRecording[]; nextCursor: string | null } | null> {
   const tx = await readClient.transaction("read");
   try {
-    const counts = await tx.execute({
-      sql: "SELECT state, COUNT(*) AS count FROM classification_migration_recordings WHERE version=? GROUP BY state",
-      args: [CLASSIFICATION_MIGRATION_VERSION],
-    });
+    const counts = await recordingStateCounts(tx);
     const meta = await tx.execute("SELECT revision,cutoff_session_id FROM classification_migration_meta WHERE id=1");
     const cutoff = Number(meta.rows[0]?.cutoff_session_id ?? 0);
-    const dirty = await tx.execute(`SELECT 1 FROM dashboard_summary_state st LEFT JOIN sessions s ON s.id=st.session_id
-      WHERE s.ownership='mine' AND s.id<=(SELECT cutoff_session_id FROM classification_migration_meta WHERE id=1)
-        AND coalesce(s.source,'')!='motec' AND (st.metadata_dirty=1 OR st.capture_dirty=1) LIMIT 1`);
+    const aggregatesPending = await dashboardAggregatesPending(tx);
     const status = migrationStatusFrom(
-      counts.rows.map((row) => ({ state: row.state, count: row.count })),
+      counts,
       Number(meta.rows[0]?.revision ?? 0),
-      dirty.rows.length > 0,
+      aggregatesPending,
     );
     let after = "";
     if (cursor) {

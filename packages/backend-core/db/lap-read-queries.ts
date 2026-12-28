@@ -4,6 +4,7 @@ import { decodeGameId, mergeLapProcessingMetadata, toLapMeta } from "@raceiq/db/
 import { eq, desc, and, sql, inArray } from "drizzle-orm";
 import { db, readDb } from "@raceiq/db";
 import { sessions, laps, tunes, sessionCaptureSplitJobs, timeAttackRuns } from "@raceiq/db/schema";
+import { lapMetaSelection, lapVersionSelection } from "@raceiq/db/lap-selections";
 import { findAcEvoFreeRoamRoute, runSectorTimes } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { FreeRoamRunMeta, LapMeta, ProcessingMetadata, SessionCaptureSplitPhase } from "@raceiq/shared/racing/sessions/types";
@@ -16,6 +17,8 @@ import { readLmuOpponentRetention } from "../session-capture/lmu-companion";
 const inFlightSessionDecodes = new Map<string, Promise<void>>();
 
 const READY_PROCESSING: ProcessingMetadata = { state: "ready", stage: null, error: null };
+
+const standaloneCaptureReady = sql<boolean>`(${sessions.captureLayoutVersion} IS NULL AND ${sessions.rawFile} IS NOT NULL AND substr(${sessions.rawFile}, -13) <> 'manifest.json' AND ${laps.rawByteOffset} IS NOT NULL AND ${laps.rawFrameCount} > 0) OR (${sessions.captureLayoutVersion} = 1 AND ${sessions.captureManifestFile} IS NOT NULL AND ${laps.captureChunkId} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 2 AND ${sessions.captureManifestFile} IS NOT NULL AND ${sessions.captureArchiveFile} IS NOT NULL AND ${laps.captureChunkId} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 3 AND ${laps.captureChunkId} IS NOT NULL AND EXISTS (SELECT 1 FROM live_capture_members m JOIN live_captures c ON c.capture_epoch = m.capture_epoch WHERE m.lap_id = ${laps.id} AND c.session_id = ${sessions.id} AND json_extract(m.descriptor, '$.id') = ${laps.captureChunkId}))`;
 
 export async function withLapProcessingMetadata<T extends {
   id: number;
@@ -120,48 +123,12 @@ function resolveFreeRoamRun({ runMap, runRouteId, runSplitsMs }: FreeRoamRunRow)
 
 export async function getLaps(gameId?: GameId, limit: number = 200, sessionId?: number): Promise<LapMeta[]> {
   const query = readDb.select({
-    id: laps.id,
-    sessionId: laps.sessionId,
-    lapNumber: laps.lapNumber,
-    lapTime: laps.lapTime,
-    isValid: laps.isValid,
-    classification: laps.classification,
-    invalidReason: laps.invalidReason,
-    notes: laps.notes,
-    pi: laps.pi,
-    carSetup: laps.carSetup,
-    createdAt: laps.createdAt,
-    carId: sessions.carId,
-    trackId: sessions.trackId,
-    tuneId: laps.tuneId,
-    tuneName: tunes.name,
-    gameId: sessions.gameId,
-    sectorTimes: laps.sectorTimes,
-    isFavorite: laps.isFavorite,
-    rawByteOffset: laps.rawByteOffset,
-    rawFrameCount: laps.rawFrameCount,
-    rawFile: sessions.rawFile,
-    captureManifestFile: sessions.captureManifestFile,
-    capturePhase: sessionCaptureSplitJobs.status,
-    ownership: sessions.ownership,
-    source: sessions.source,
-    experimentId: laps.experimentId,
-    experimentVersionId: laps.experimentVersionId,
-    experimentExcluded: laps.experimentExcluded,
-    experimentExcludedSource: laps.experimentExcludedSource,
-    fuelPerLap: laps.fuelPerLap,
-    tyreWear: laps.tyreWear,
-    tyreCompound: laps.tyreCompound,
-    catalogVersion: laps.catalogVersion,
-    catalogHash: laps.catalogHash,
-    catalogSchemaVersion: laps.catalogSchemaVersion,
-    parserVersion: laps.parserVersion,
-    resolverVersion: laps.resolverVersion,
-    derivationVersion: laps.derivationVersion,
+    ...lapMetaSelection,
+    ...lapVersionSelection,
     runMap: timeAttackRuns.map,
     runRouteId: timeAttackRuns.routeId,
     runSplitsMs: timeAttackRuns.splitsMs,
-    standaloneCaptureReady: sql<boolean>`(${sessions.captureLayoutVersion} IS NULL AND ${sessions.rawFile} IS NOT NULL AND substr(${sessions.rawFile}, -13) <> 'manifest.json' AND ${laps.rawByteOffset} IS NOT NULL AND ${laps.rawFrameCount} > 0) OR (${sessions.captureLayoutVersion} = 1 AND ${sessions.captureManifestFile} IS NOT NULL AND ${laps.captureChunkId} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 2 AND ${sessions.captureManifestFile} IS NOT NULL AND ${sessions.captureArchiveFile} IS NOT NULL AND ${laps.captureChunkId} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 3 AND ${laps.captureChunkId} IS NOT NULL AND EXISTS (SELECT 1 FROM live_capture_members m JOIN live_captures c ON c.capture_epoch = m.capture_epoch WHERE m.lap_id = ${laps.id} AND c.session_id = ${sessions.id} AND json_extract(m.descriptor, '$.id') = ${laps.captureChunkId}))`,
+    standaloneCaptureReady,
   })
     .from(laps)
     .innerJoin(sessions, eq(laps.sessionId, sessions.id))
@@ -208,39 +175,8 @@ export async function getLapMetaForProfileScope(gameId: GameId, carId?: string, 
 
   const rows = await db
     .select({
-      id: laps.id,
-      sessionId: laps.sessionId,
-      lapNumber: laps.lapNumber,
-      lapTime: laps.lapTime,
-      isValid: laps.isValid,
-      classification: laps.classification,
-      invalidReason: laps.invalidReason,
-      notes: laps.notes,
-      pi: laps.pi,
-      carSetup: laps.carSetup,
-      createdAt: laps.createdAt,
-      carId: sessions.carId,
-      trackId: sessions.trackId,
-      tuneId: laps.tuneId,
-      tuneName: tunes.name,
-      gameId: sessions.gameId,
-      sectorTimes: laps.sectorTimes,
-      isFavorite: laps.isFavorite,
-      rawByteOffset: laps.rawByteOffset,
-      rawFrameCount: laps.rawFrameCount,
-      rawFile: sessions.rawFile,
-      captureManifestFile: sessions.captureManifestFile,
-      capturePhase: sessionCaptureSplitJobs.status,
-      ownership: sessions.ownership,
-      source: sessions.source,
-      experimentId: laps.experimentId,
-      experimentVersionId: laps.experimentVersionId,
-      experimentExcluded: laps.experimentExcluded,
-      experimentExcludedSource: laps.experimentExcludedSource,
-      fuelPerLap: laps.fuelPerLap,
-      tyreWear: laps.tyreWear,
-      tyreCompound: laps.tyreCompound,
-      standaloneCaptureReady: sql<boolean>`(${sessions.captureLayoutVersion} IS NULL AND ${sessions.rawFile} IS NOT NULL AND substr(${sessions.rawFile}, -13) <> 'manifest.json' AND ${laps.rawByteOffset} IS NOT NULL AND ${laps.rawFrameCount} > 0) OR (${sessions.captureLayoutVersion} = 1 AND ${sessions.captureManifestFile} IS NOT NULL AND ${laps.captureChunkId} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 2 AND ${sessions.captureManifestFile} IS NOT NULL AND ${sessions.captureArchiveFile} IS NOT NULL AND ${laps.captureChunkId} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 3 AND ${laps.captureChunkId} IS NOT NULL AND EXISTS (SELECT 1 FROM live_capture_members m JOIN live_captures c ON c.capture_epoch = m.capture_epoch WHERE m.lap_id = ${laps.id} AND c.session_id = ${sessions.id} AND json_extract(m.descriptor, '$.id') = ${laps.captureChunkId}))`,
+      ...lapMetaSelection,
+      standaloneCaptureReady,
     // fallow-ignore-next-line code-duplication -- Drizzle infers the row type from each select, so the shared joins stay in the query
     })
     .from(laps)
@@ -389,11 +325,9 @@ export async function getLapMetadataRow(id: number): Promise<LapMetadataRow | un
     tuneId: laps.tuneId, tuneName: tunes.name, gameId: sessions.gameId,
     experimentId: laps.experimentId, experimentVersionId: laps.experimentVersionId,
     ownership: sessions.ownership, carSetup: laps.carSetup,
-    sectorTimes: laps.sectorTimes, catalogVersion: laps.catalogVersion, catalogHash: laps.catalogHash,
-    catalogSchemaVersion: laps.catalogSchemaVersion, parserVersion: laps.parserVersion,
-    resolverVersion: laps.resolverVersion, derivationVersion: laps.derivationVersion,
+    sectorTimes: laps.sectorTimes, ...lapVersionSelection,
     runMap: timeAttackRuns.map, runRouteId: timeAttackRuns.routeId, runSplitsMs: timeAttackRuns.splitsMs,
-    standaloneCaptureReady: sql<boolean>`(${sessions.captureLayoutVersion} IS NULL AND ${sessions.rawFile} IS NOT NULL AND substr(${sessions.rawFile}, -13) <> 'manifest.json' AND ${laps.rawByteOffset} IS NOT NULL AND ${laps.rawFrameCount} > 0) OR (${sessions.captureLayoutVersion} = 1 AND ${sessions.captureManifestFile} IS NOT NULL AND ${laps.captureChunkId} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 2 AND ${sessions.captureManifestFile} IS NOT NULL AND ${sessions.captureArchiveFile} IS NOT NULL AND ${laps.captureChunkId} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 3 AND ${laps.captureChunkId} IS NOT NULL AND EXISTS (SELECT 1 FROM live_capture_members m JOIN live_captures c ON c.capture_epoch = m.capture_epoch WHERE m.lap_id = ${laps.id} AND c.session_id = ${sessions.id} AND json_extract(m.descriptor, '$.id') = ${laps.captureChunkId}))`,
+    standaloneCaptureReady,
   })
     .from(laps).innerJoin(sessions, eq(laps.sessionId, sessions.id)).leftJoin(tunes, eq(laps.tuneId, tunes.id))
     .leftJoin(sessionCaptureSplitJobs, eq(sessionCaptureSplitJobs.sessionId, sessions.id))
@@ -662,13 +596,8 @@ export async function getLapsByIds(
       ownership: sessions.ownership,
       carSetup: laps.carSetup,
       sectorTimes: laps.sectorTimes,
-      catalogVersion: laps.catalogVersion,
-      catalogHash: laps.catalogHash,
-      catalogSchemaVersion: laps.catalogSchemaVersion,
-      parserVersion: laps.parserVersion,
-      resolverVersion: laps.resolverVersion,
-      derivationVersion: laps.derivationVersion,
-      standaloneCaptureReady: sql<boolean>`(${sessions.captureLayoutVersion} IS NULL AND ${sessions.rawFile} IS NOT NULL AND substr(${sessions.rawFile}, -13) <> 'manifest.json' AND ${laps.rawByteOffset} IS NOT NULL AND ${laps.rawFrameCount} > 0) OR (${sessions.captureLayoutVersion} = 1 AND ${sessions.captureManifestFile} IS NOT NULL AND ${laps.captureChunkId} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 2 AND ${sessions.captureManifestFile} IS NOT NULL AND ${sessions.captureArchiveFile} IS NOT NULL AND ${laps.captureChunkId} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 3 AND ${laps.captureChunkId} IS NOT NULL AND EXISTS (SELECT 1 FROM live_capture_members m JOIN live_captures c ON c.capture_epoch = m.capture_epoch WHERE m.lap_id = ${laps.id} AND c.session_id = ${sessions.id} AND json_extract(m.descriptor, '$.id') = ${laps.captureChunkId}))`,
+      ...lapVersionSelection,
+      standaloneCaptureReady,
     })
     .from(laps)
     .innerJoin(sessions, eq(laps.sessionId, sessions.id))
@@ -839,12 +768,7 @@ export async function getLapsRaw(ids?: number[]) {
     trackId: sessions.trackId,
     gameId: sessions.gameId,
     captureFormatVersion: sessions.captureFormatVersion,
-    catalogVersion: laps.catalogVersion,
-    catalogHash: laps.catalogHash,
-    catalogSchemaVersion: laps.catalogSchemaVersion,
-    parserVersion: laps.parserVersion,
-    resolverVersion: laps.resolverVersion,
-    derivationVersion: laps.derivationVersion,
+    ...lapVersionSelection,
   })
     .from(laps)
     .innerJoin(sessions, eq(laps.sessionId, sessions.id));

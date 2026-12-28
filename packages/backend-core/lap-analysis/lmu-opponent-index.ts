@@ -25,14 +25,13 @@ import {
   type LmuOpponentLapIndexRecord,
   type LmuOpponentLapInterval,
 } from "./lmu-opponent-laps";
+import type { OpponentLapSummary, OpponentSessionSummary } from "@raceiq/shared/racing/sessions/opponent-laps";
 import {
   createLmuOpponentSummaryFacts,
   groupLmuOpponentSessions,
   sortLmuOpponentSummaryFacts,
   summarizeLmuOpponentSummaryFacts,
-  type LmuOpponentSessionSummary,
   type LmuOpponentSummaryFacts,
-  type LmuOpponentLapSummary,
 } from "./lmu-opponent-summary";
 import {
   LMU_OPPONENT_INDEX_ALGORITHM_VERSION,
@@ -964,7 +963,7 @@ export async function rebindLmuOpponentIndex(
 export function readLmuOpponentCatalogSummary(
   index: LmuOpponentIndex,
   playerLapId: number,
-): { laps: LmuOpponentLapSummary[]; sessions: LmuOpponentSessionSummary[] } {
+): { laps: OpponentLapSummary[]; sessions: OpponentSessionSummary[] } {
   const playerFacts = index.manifest.playerLapFacts.find((facts) => facts.playerLapId === playerLapId);
   if (!playerFacts) throw new LmuOpponentIndexError("PLAYER_FACTS_NOT_FOUND", "Opponent index has no facts for this player lap");
   const laps = sortLmuOpponentSummaryFacts(index.manifest.summaries)

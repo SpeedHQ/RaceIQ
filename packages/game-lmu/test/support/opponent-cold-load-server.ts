@@ -12,6 +12,10 @@ import { parseLmuOpponentIndexManifest } from "@raceiq/backend-core/lap-analysis
 import { summarizeLmuOpponentSummaryFacts } from "@raceiq/backend-core/lap-analysis/lmu-opponent-summary";
 import type { LmuOpponentIndexManifest } from "@raceiq/backend-core/lap-analysis/lmu-opponent-index-schema";
 import type { LmuOpponentIndexInstrumentation } from "@raceiq/backend-core/session-capture/test-instrumentation";
+import type { ChildProcess } from "node:child_process";
+import type { MessagePort } from "node:worker_threads";
+import type * as DirectRecorder from "@raceiq/backend-core/session-capture/direct-recorder";
+import type * as OpponentIndexRuntime from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
 import type { WSData } from "@raceiq/backend-core/runtime/websocket-manager";
 import type { SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -201,6 +205,111 @@ function runtimeEventWaiter(
   });
 }
 
+
+interface ChildControlState {
+  barrierQueues: Map<string, OpponentColdLoadBarrier[]>;
+  barrierWaiters: Map<string, { sourcePath?: string; resolve(barrier: OpponentColdLoadBarrier): void; reject(error: Error): void }[]>;
+  runtimeEventQueues: Map<string, OpponentColdLoadRuntimeEvent[]>;
+  runtimeEventWaiters: Map<string, RuntimeEventWaiter[]>;
+  pendingCommands: Map<string, { resolve(value: unknown): void; reject(error: Error): void }>;
+}
+
+function createChildControlState(): ChildControlState {
+  return {
+    barrierQueues: new Map(),
+    barrierWaiters: new Map(),
+    runtimeEventQueues: new Map(),
+    runtimeEventWaiters: new Map(),
+    pendingCommands: new Map(),
+  };
+}
+
+function deliverChildEvent(state: ChildControlState, message: Record<string, unknown>): boolean {
+  const { barrierQueues, barrierWaiters, runtimeEventQueues, runtimeEventWaiters } = state;
+  if (message.event === "barrier") {
+    const barrier = message.barrier as OpponentColdLoadBarrier;
+    const waiters = barrierWaiters.get(barrier.name);
+    const waiterIndex = waiters?.findIndex((waiter) => waiter.sourcePath === undefined || waiter.sourcePath === barrier.sourcePath) ?? -1;
+    if (waiterIndex >= 0) {
+      const [waiter] = waiters!.splice(waiterIndex, 1);
+      waiter!.resolve(barrier);
+      if (!waiters!.length) barrierWaiters.delete(barrier.name);
+    } else {
+      const queue = barrierQueues.get(barrier.name) ?? [];
+      queue.push(barrier);
+      barrierQueues.set(barrier.name, queue);
+    }
+    return true;
+  }
+  if (message.event === "runtime") {
+    const runtimeEvent = message.runtimeEvent as OpponentColdLoadRuntimeEvent;
+    const waiters = runtimeEventWaiters.get(runtimeEvent.type);
+    const waiterIndex = waiters?.findIndex((waiter) => waiter.sourcePath === undefined || waiter.sourcePath === runtimeEvent.sourcePath) ?? -1;
+    if (waiterIndex >= 0) {
+      const [waiter] = waiters!.splice(waiterIndex, 1);
+      waiter!.resolve(runtimeEvent);
+      if (!waiters!.length) runtimeEventWaiters.delete(runtimeEvent.type);
+    } else {
+      const queue = runtimeEventQueues.get(runtimeEvent.type) ?? [];
+      queue.push(runtimeEvent);
+      runtimeEventQueues.set(runtimeEvent.type, queue);
+    }
+    return true;
+  }
+  return false;
+}
+
+function rejectChildWaiters({ pendingCommands, barrierWaiters, runtimeEventWaiters }: ChildControlState, error: Error): void {
+  for (const pending of pendingCommands.values()) pending.reject(error);
+  pendingCommands.clear();
+  for (const waiters of barrierWaiters.values()) {
+    for (const waiter of waiters) waiter.reject(error);
+  }
+  barrierWaiters.clear();
+  for (const waiters of runtimeEventWaiters.values()) {
+    for (const waiter of waiters) waiter.reject(error);
+  }
+  runtimeEventWaiters.clear();
+}
+
+function sendChildCommand<T>(
+  proc: ChildProcess,
+  pendingCommands: ChildControlState["pendingCommands"],
+  id: string,
+  op: string,
+  args: Record<string, unknown>,
+): Promise<T> {
+  return new Promise<T>((resolveCommand, rejectCommand) => {
+    pendingCommands.set(id, { resolve: resolveCommand as (value: unknown) => void, reject: rejectCommand });
+    proc.stdin!.write(`${JSON.stringify({ id, op, ...args })}\n`, (error) => {
+      if (error) {
+        pendingCommands.delete(id);
+        rejectCommand(error);
+      }
+    });
+  });
+}
+
+function childControls(
+  command: <T>(op: string, args?: Record<string, unknown>) => Promise<T>,
+  state: ChildControlState,
+): Omit<OpponentColdLoadControls, "startLmuOpponentCapture"> {
+  return {
+    holdAt: async (name, options = {}) => { await command("hold", { name, sourcePath: options.sourcePath }); },
+    releaseHold: async (name) => { await command("releaseHold", { name }); },
+    waitForBarrier: (name, options = {}) => barrierWaiter(name, state.barrierQueues, state.barrierWaiters, options),
+    waitForRuntimeEvent: (type, options = {}) => runtimeEventWaiter(type, state.runtimeEventQueues, state.runtimeEventWaiters, options),
+    releaseBarrier: async (idOrName) => { await command("release", { idOrName }); },
+    failBarrier: async (idOrName) => { await command("fail", { idOrName }); },
+    indexStatus: (sourcePath) => command("indexStatus", { sourcePath }),
+    indexStatusForSession: (sessionId) => command("indexStatusForSession", { sessionId }),
+    feedLmuOpponentFrames: (count) => command("feedLmuOpponentFrames", { count }),
+    getLmuOpponentCaptureState: () => command("getLmuOpponentCaptureState"),
+    getLmuOpponentSessionSourcePath: (sessionId) => command("getLmuOpponentSessionSourcePath", { sessionId }),
+    isSessionActive: () => command("isSessionActive"),
+    finalizeLmuOpponentCapture: () => command("finalizeLmuOpponentCapture"),
+  };
+}
 
 interface SeedLmuOpponentColdLoadResult {
   elapsedMs: number;
@@ -441,11 +550,8 @@ export async function startOpponentColdLoadServer(
     stdio: ["pipe", "pipe", "pipe"],
   });
 
-  const barrierQueues = new Map<string, OpponentColdLoadBarrier[]>();
-  const barrierWaiters = new Map<string, { sourcePath?: string; resolve(barrier: OpponentColdLoadBarrier): void; reject(error: Error): void }[]>();
-  const runtimeEventQueues = new Map<string, OpponentColdLoadRuntimeEvent[]>();
-  const runtimeEventWaiters = new Map<string, RuntimeEventWaiter[]>();
-  const pendingCommands = new Map<string, { resolve(value: unknown): void; reject(error: Error): void }>();
+  const controlState = createChildControlState();
+  const { pendingCommands } = controlState;
   const recentOutput: string[] = [];
   const startupReconciled = Promise.withResolvers<void>();
   let startupReconciliationComplete = false;
@@ -463,36 +569,7 @@ export async function startOpponentColdLoadServer(
     let message: Record<string, unknown>;
     try { message = JSON.parse(line.slice(CHILD_MARKER.length)) as Record<string, unknown>; }
     catch { childOutput("Malformed cold-load child message"); return; }
-    if (message.event === "barrier") {
-      const barrier = message.barrier as OpponentColdLoadBarrier;
-      const waiters = barrierWaiters.get(barrier.name);
-      const waiterIndex = waiters?.findIndex((waiter) => waiter.sourcePath === undefined || waiter.sourcePath === barrier.sourcePath) ?? -1;
-      if (waiterIndex >= 0) {
-        const [waiter] = waiters!.splice(waiterIndex, 1);
-        waiter!.resolve(barrier);
-        if (!waiters!.length) barrierWaiters.delete(barrier.name);
-      } else {
-        const queue = barrierQueues.get(barrier.name) ?? [];
-        queue.push(barrier);
-        barrierQueues.set(barrier.name, queue);
-      }
-      return;
-    }
-    if (message.event === "runtime") {
-      const runtimeEvent = message.runtimeEvent as OpponentColdLoadRuntimeEvent;
-      const waiters = runtimeEventWaiters.get(runtimeEvent.type);
-      const waiterIndex = waiters?.findIndex((waiter) => waiter.sourcePath === undefined || waiter.sourcePath === runtimeEvent.sourcePath) ?? -1;
-      if (waiterIndex >= 0) {
-        const [waiter] = waiters!.splice(waiterIndex, 1);
-        waiter!.resolve(runtimeEvent);
-        if (!waiters!.length) runtimeEventWaiters.delete(runtimeEvent.type);
-      } else {
-        const queue = runtimeEventQueues.get(runtimeEvent.type) ?? [];
-        queue.push(runtimeEvent);
-        runtimeEventQueues.set(runtimeEvent.type, queue);
-      }
-      return;
-    }
+    if (deliverChildEvent(controlState, message)) return;
     if (message.event === "ready") {
       readyResolve(message as unknown as ChildReady);
       return;
@@ -520,31 +597,13 @@ export async function startOpponentColdLoadServer(
   proc.once("exit", (code, signal) => {
     const error = new Error(`cold-load backend exited (${signal ?? code}); output=${recentOutput.slice(-12).join(" | ")}`);
     readyReject(error);
-    for (const pending of pendingCommands.values()) pending.reject(error);
-    pendingCommands.clear();
-    for (const waiters of barrierWaiters.values()) {
-      for (const waiter of waiters) waiter.reject(error);
-    }
-    barrierWaiters.clear();
-    for (const waiters of runtimeEventWaiters.values()) {
-      for (const waiter of waiters) waiter.reject(error);
-    }
-    runtimeEventWaiters.clear();
+    rejectChildWaiters(controlState, error);
   });
 
   let commandSequence = 0;
   const command = <T>(op: string, args: Record<string, unknown> = {}): Promise<T> => {
     if (proc.exitCode !== null || proc.signalCode !== null) return Promise.reject(new Error("cold-load backend is not running"));
-    const id = `cold-${++commandSequence}`;
-    return new Promise<T>((resolveCommand, rejectCommand) => {
-      pendingCommands.set(id, { resolve: resolveCommand, reject: rejectCommand });
-      proc.stdin!.write(`${JSON.stringify({ id, op, ...args })}\n`, (error) => {
-        if (error) {
-          pendingCommands.delete(id);
-          rejectCommand(error);
-        }
-      });
-    });
+    return sendChildCommand<T>(proc, pendingCommands, `cold-${++commandSequence}`, op, args);
   };
 
   let ready: ChildReady;
@@ -559,23 +618,11 @@ export async function startOpponentColdLoadServer(
     baseURL: ready.baseURL,
     apiURL: ready.apiURL,
     executionMode: "source-runtime+dist-public-static-proxy",
-    holdAt: async (name, options = {}) => { await command("hold", { name, sourcePath: options.sourcePath }); },
-    releaseHold: async (name) => { await command("releaseHold", { name }); },
-    waitForBarrier: (name, options = {}) => barrierWaiter(name, barrierQueues, barrierWaiters, options),
-    waitForRuntimeEvent: (type, eventOptions = {}) => runtimeEventWaiter(type, runtimeEventQueues, runtimeEventWaiters, eventOptions),
-    releaseBarrier: async (idOrName) => { await command("release", { idOrName }); },
-    failBarrier: async (idOrName) => { await command("fail", { idOrName }); },
-    indexStatus: (sourcePath) => command("indexStatus", { sourcePath }),
-    indexStatusForSession: (sessionId) => command("indexStatusForSession", { sessionId }),
+    ...childControls(command, controlState),
     startLmuOpponentCapture: async (identity, options) => {
       await withTimeout(startupReconciled.promise, 120_000, "startup session reconciliation did not complete");
       await command("startLmuOpponentCapture", { identity, options });
     },
-    feedLmuOpponentFrames: (count) => command("feedLmuOpponentFrames", { count }),
-    getLmuOpponentCaptureState: () => command("getLmuOpponentCaptureState"),
-    getLmuOpponentSessionSourcePath: (sessionId) => command("getLmuOpponentSessionSourcePath", { sessionId }),
-    isSessionActive: () => command("isSessionActive"),
-    finalizeLmuOpponentCapture: () => command("finalizeLmuOpponentCapture"),
     reconcile: () => command("reconcile"),
     resetMetrics: () => command("resetMetrics"),
     snapshotMetrics: () => command("snapshotMetrics"),
@@ -613,11 +660,8 @@ export async function startOpponentColdLoadSeedProcess(
     },
     stdio: ["pipe", "pipe", "pipe"],
   });
-  const barrierQueues = new Map<string, OpponentColdLoadBarrier[]>();
-  const barrierWaiters = new Map<string, { sourcePath?: string; resolve(barrier: OpponentColdLoadBarrier): void; reject(error: Error): void }[]>();
-  const runtimeEventQueues = new Map<string, OpponentColdLoadRuntimeEvent[]>();
-  const runtimeEventWaiters = new Map<string, RuntimeEventWaiter[]>();
-  const pendingCommands = new Map<string, { resolve(value: unknown): void; reject(error: Error): void }>();
+  const controlState = createChildControlState();
+  const { pendingCommands } = controlState;
   const readyResult = Promise.withResolvers<void>();
   const exitResult = Promise.withResolvers<{ code: number | null; signal: NodeJS.Signals | null }>();
   const stdoutLines: string[] = [];
@@ -637,36 +681,7 @@ export async function startOpponentColdLoadSeedProcess(
       readyResult.resolve();
       return;
     }
-    if (message.event === "barrier") {
-      const barrier = message.barrier as OpponentColdLoadBarrier;
-      const waiters = barrierWaiters.get(barrier.name);
-      const waiterIndex = waiters?.findIndex((waiter) => waiter.sourcePath === undefined || waiter.sourcePath === barrier.sourcePath) ?? -1;
-      if (waiterIndex >= 0) {
-        const [waiter] = waiters!.splice(waiterIndex, 1);
-        waiter!.resolve(barrier);
-        if (!waiters!.length) barrierWaiters.delete(barrier.name);
-      } else {
-        const queue = barrierQueues.get(barrier.name) ?? [];
-        queue.push(barrier);
-        barrierQueues.set(barrier.name, queue);
-      }
-      return;
-    }
-    if (message.event === "runtime") {
-      const runtimeEvent = message.runtimeEvent as OpponentColdLoadRuntimeEvent;
-      const waiters = runtimeEventWaiters.get(runtimeEvent.type);
-      const waiterIndex = waiters?.findIndex((waiter) => waiter.sourcePath === undefined || waiter.sourcePath === runtimeEvent.sourcePath) ?? -1;
-      if (waiterIndex >= 0) {
-        const [waiter] = waiters!.splice(waiterIndex, 1);
-        waiter!.resolve(runtimeEvent);
-        if (!waiters!.length) runtimeEventWaiters.delete(runtimeEvent.type);
-      } else {
-        const queue = runtimeEventQueues.get(runtimeEvent.type) ?? [];
-        queue.push(runtimeEvent);
-        runtimeEventQueues.set(runtimeEvent.type, queue);
-      }
-      return;
-    }
+    if (deliverChildEvent(controlState, message)) return;
     if (message.event === "fatal") {
       readyResult.reject(new Error(String(message.error ?? "seed child failed")));
       return;
@@ -690,32 +705,14 @@ export async function startOpponentColdLoadSeedProcess(
   proc.once("exit", (code, signal) => {
     const error = new Error(`seed child exited (${signal ?? code})`);
     readyResult.reject(error);
-    for (const pending of pendingCommands.values()) pending.reject(error);
-    pendingCommands.clear();
-    for (const waiters of barrierWaiters.values()) {
-      for (const waiter of waiters) waiter.reject(error);
-    }
-    barrierWaiters.clear();
-    for (const waiters of runtimeEventWaiters.values()) {
-      for (const waiter of waiters) waiter.reject(error);
-    }
-    runtimeEventWaiters.clear();
+    rejectChildWaiters(controlState, error);
     exitResult.resolve({ code, signal });
   });
 
   let commandSequence = 0;
   const command = <T>(op: string, args: Record<string, unknown> = {}): Promise<T> => {
     if (proc.exitCode !== null || proc.signalCode !== null) return Promise.reject(new Error("seed child is not running"));
-    const id = `seed-${++commandSequence}`;
-    return new Promise<T>((resolveCommand, rejectCommand) => {
-      pendingCommands.set(id, { resolve: resolveCommand, reject: rejectCommand });
-      proc.stdin!.write(`${JSON.stringify({ id, op, ...args })}\n`, (error) => {
-        if (error) {
-          pendingCommands.delete(id);
-          rejectCommand(error);
-        }
-      });
-    });
+    return sendChildCommand<T>(proc, pendingCommands, `seed-${++commandSequence}`, op, args);
   };
 
   try {
@@ -729,20 +726,8 @@ export async function startOpponentColdLoadSeedProcess(
     stdout: stdoutResult.promise,
     stderr: stderrResult.promise,
     exit: exitResult.promise,
-    holdAt: async (name, options = {}) => { await command("hold", { name, sourcePath: options.sourcePath }); },
-    releaseHold: async (name) => { await command("releaseHold", { name }); },
-    waitForBarrier: (name, barrierOptions = {}) => barrierWaiter(name, barrierQueues, barrierWaiters, barrierOptions),
-    waitForRuntimeEvent: (type, eventOptions = {}) => runtimeEventWaiter(type, runtimeEventQueues, runtimeEventWaiters, eventOptions),
-    releaseBarrier: async (idOrName) => { await command("release", { idOrName }); },
-    failBarrier: async (idOrName) => { await command("fail", { idOrName }); },
-    indexStatus: (sourcePath) => command("indexStatus", { sourcePath }),
-    indexStatusForSession: (sessionId) => command("indexStatusForSession", { sessionId }),
+    ...childControls(command, controlState),
     startLmuOpponentCapture: (identity, captureOptions) => command("startLmuOpponentCapture", { identity, options: captureOptions }),
-    feedLmuOpponentFrames: (count) => command("feedLmuOpponentFrames", { count }),
-    getLmuOpponentCaptureState: () => command("getLmuOpponentCaptureState"),
-    getLmuOpponentSessionSourcePath: (sessionId) => command("getLmuOpponentSessionSourcePath", { sessionId }),
-    isSessionActive: () => command("isSessionActive"),
-    finalizeLmuOpponentCapture: () => command("finalizeLmuOpponentCapture"),
     stop: async () => {
       proc.stdin?.end();
       await killAndWait(proc, "SIGTERM", 120_000);
@@ -801,21 +786,144 @@ function emitChild(message: Record<string, unknown>): void {
   process.stdout.write(`${CHILD_MARKER}${JSON.stringify(message)}\n`);
 }
 
+interface HeldBarriers {
+  names: Map<string, string | undefined>;
+  barriers: Map<string, { name: string; sourcePath?: string; release(fail: boolean): void }>;
+  emit(barrier: OpponentColdLoadBarrier, release: (fail: boolean) => void): void;
+}
+
+interface ChildCommandMessage {
+  id?: string;
+  op?: string;
+  name?: string;
+  idOrName?: string;
+  sourcePath?: string;
+  sessionId?: number;
+  identity?: string;
+  options?: { opponents?: boolean };
+  count?: number;
+}
+
+function createHeldBarriers(): HeldBarriers {
+  const names: HeldBarriers["names"] = new Map((JSON.parse(process.env.RACEIQ_COLD_LOAD_INITIAL_HOLDS ?? "[]") as string[]).map((name) => [name, undefined]));
+  const barriers: HeldBarriers["barriers"] = new Map();
+  return {
+    names,
+    barriers,
+    emit(barrier, release) {
+      if (!names.has(barrier.name) || (names.get(barrier.name) !== undefined && names.get(barrier.name) !== barrier.sourcePath)) { release(false); return; }
+      barriers.set(barrier.id, { name: barrier.name, sourcePath: barrier.sourcePath, release });
+      emitChild({ event: "barrier", barrier });
+    },
+  };
+}
+
+function installDirectCaptureBarrier(directCapture: typeof DirectRecorder, held: HeldBarriers): () => void {
+  return directCapture.setDirectCaptureStopTestBarrierForTest(async (point) => {
+    const name = `direct-capture:${point}`;
+    const id = crypto.randomUUID();
+    await new Promise<void>((resolveBarrier, rejectBarrier) => {
+      held.emit({ id, name }, (fail) => fail ? rejectBarrier(new Error(`direct capture test barrier failed: ${point}`)) : resolveBarrier());
+    });
+  });
+}
+
+function forwardIndexPortMessages(port: MessagePort, held: HeldBarriers): void {
+  port.on("message", (message: { type?: string; id?: string; name?: string; sourcePath?: string; blockIndex?: number; metrics?: unknown }) => {
+    if (message.type === "barrier" && message.id && message.name) {
+      held.emit({
+        id: message.id,
+        name: message.name,
+        ...(message.sourcePath ? { sourcePath: message.sourcePath } : {}),
+        ...(message.blockIndex === undefined ? {} : { blockIndex: message.blockIndex }),
+      }, (fail) => port.postMessage({ type: fail ? "fail" : "release", id: message.id }));
+    } else if (message.type) {
+      emitChild({ event: "runtime", runtimeEvent: message });
+    }
+  });
+}
+
+function runBarrierCommand(
+  held: HeldBarriers,
+  op: "hold" | "releaseHold" | "release" | "fail",
+  message: ChildCommandMessage,
+): boolean | number {
+  switch (op) {
+    case "hold": {
+      if (!message.name) throw new Error("hold requires name");
+      held.names.set(message.name, message.sourcePath);
+      for (const [barrierId, barrier] of held.barriers) {
+        if (barrier.name === message.name && message.sourcePath !== undefined && barrier.sourcePath !== message.sourcePath) {
+          held.barriers.delete(barrierId);
+          barrier.release(false);
+        }
+      }
+      return true;
+    }
+    case "releaseHold": {
+      if (!message.name) throw new Error("releaseHold requires name");
+      held.names.delete(message.name);
+      for (const [barrierId, barrier] of held.barriers) {
+        if (barrier.name === message.name) {
+          held.barriers.delete(barrierId);
+          barrier.release(false);
+        }
+      }
+      return true;
+    }
+    case "release":
+    case "fail": {
+      if (!message.idOrName) throw new Error(`${op} requires idOrName`);
+      const matches = [...held.barriers].filter(([barrierId, barrier]) => barrierId === message.idOrName || barrier.name === message.idOrName);
+      if (!matches.length) throw new Error(`no held barrier matches ${message.idOrName}`);
+      for (const [barrierId, barrier] of matches) {
+        held.barriers.delete(barrierId);
+        barrier.release(op === "fail");
+      }
+      return matches.length;
+    }
+  }
+}
+
+async function runIndexCommand(
+  runtime: typeof OpponentIndexRuntime,
+  dataDir: string,
+  op: "indexStatus" | "indexStatusForSession" | "getLmuOpponentSessionSourcePath",
+  message: ChildCommandMessage,
+): Promise<unknown> {
+  switch (op) {
+    case "indexStatus": {
+      if (!message.sourcePath) throw new Error("indexStatus requires sourcePath");
+      const source = readLmuOpponentSessionSourceByPath(dataDir, message.sourcePath);
+      if (!source) throw new Error(`No LMU session references opponent source ${message.sourcePath}`);
+      return await runtime.getLmuOpponentIndexStatus(source);
+    }
+    case "indexStatusForSession": {
+      if (!Number.isSafeInteger(message.sessionId)) throw new Error("indexStatusForSession requires sessionId");
+      const source = readLmuOpponentSessionSource(dataDir, message.sessionId!);
+      if (!source) throw new Error(`No source path for LMU session ${message.sessionId}`);
+      return await runtime.getLmuOpponentIndexStatus(source);
+    }
+    case "getLmuOpponentSessionSourcePath":
+      if (!Number.isSafeInteger(message.sessionId)) throw new Error("getLmuOpponentSessionSourcePath requires sessionId");
+      return readLmuOpponentSessionSourcePath(dataDir, message.sessionId!);
+  }
+}
+
+function exitWithFatal(error: unknown): void {
+  emitChild({ event: "fatal", error: error instanceof Error ? error.stack ?? error.message : String(error) });
+  process.exit(1);
+}
+
 async function runColdLoadChild(): Promise<void> {
   const dataDir = resolve(process.env.DATA_DIR!);
   const publicDir = resolve(process.env.RACEIQ_COLD_LOAD_PUBLIC_DIR!);
-  const heldNames = new Map<string, string | undefined>((JSON.parse(process.env.RACEIQ_COLD_LOAD_INITIAL_HOLDS ?? "[]") as string[]).map((name) => [name, undefined]));
-  const heldBarriers = new Map<string, { name: string; sourcePath?: string; release(fail: boolean): void }>();
+  const held = createHeldBarriers();
   let currentMetrics: ChildMetricsState | null = null;
   let ingress: OpponentIngressDriver | null = null;
   let apiURL: string | null = null;
   let apiServer: { httpServer: { port?: number; stop(closeActiveConnections?: boolean): void }; httpPort: number } | null = null;
   let adapter: Bun.Server<WSData> | null = null;
-  const emitHeldBarrier = (barrier: OpponentColdLoadBarrier, release: (fail: boolean) => void) => {
-    if (!heldNames.has(barrier.name) || (heldNames.get(barrier.name) !== undefined && heldNames.get(barrier.name) !== barrier.sourcePath)) { release(false); return; }
-    heldBarriers.set(barrier.id, { name: barrier.name, sourcePath: barrier.sourcePath, release });
-    emitChild({ event: "barrier", barrier });
-  };
   const { MessageChannel } = await import("node:worker_threads");
   const { port1, port2 } = new MessageChannel();
   const metrics = await import("@raceiq/backend-core/session-capture/test-instrumentation");
@@ -825,25 +933,8 @@ async function runColdLoadChild(): Promise<void> {
   const runtime = await import("@raceiq/backend-core/session-capture/lmu-opponent-index-runtime");
   runtime.setLmuOpponentIndexTestPortForTest(port1);
   const directCapture = await import("@raceiq/backend-core/session-capture/direct-recorder");
-  directCapture.setDirectCaptureStopTestBarrierForTest(async (point) => {
-    const name = `direct-capture:${point}`;
-    const id = crypto.randomUUID();
-    await new Promise<void>((resolveBarrier, rejectBarrier) => {
-      emitHeldBarrier({ id, name }, (fail) => fail ? rejectBarrier(new Error(`direct capture test barrier failed: ${point}`)) : resolveBarrier());
-    });
-  });
-  port2.on("message", (message: { type?: string; id?: string; name?: string; sourcePath?: string; blockIndex?: number; metrics?: unknown }) => {
-    if (message.type === "barrier" && message.id && message.name) {
-      emitHeldBarrier({
-        id: message.id,
-        name: message.name,
-        ...(message.sourcePath ? { sourcePath: message.sourcePath } : {}),
-        ...(message.blockIndex === undefined ? {} : { blockIndex: message.blockIndex }),
-      }, (fail) => port2.postMessage({ type: fail ? "fail" : "release", id: message.id }));
-    } else if (message.type) {
-      emitChild({ event: "runtime", runtimeEvent: message });
-    }
-  });
+  installDirectCaptureBarrier(directCapture, held);
+  forwardIndexPortMessages(port2, held);
   port2.start();
 
   const { wsManager } = await import("@raceiq/backend-core/runtime/websocket-manager");
@@ -940,68 +1031,29 @@ async function runColdLoadChild(): Promise<void> {
 
     const lines = createInterface({ input: process.stdin });
     lines.on("line", (line) => {
-      let message: { id?: string; op?: string; name?: string; idOrName?: string; sourcePath?: string; sessionId?: number; identity?: string; options?: { opponents?: boolean }; count?: number };
-      try { message = JSON.parse(line) as typeof message; }
+      let message: ChildCommandMessage;
+      try { message = JSON.parse(line) as ChildCommandMessage; }
       catch { return; }
       const id = message.id;
       if (!id) return;
       void (async () => {
         switch (message.op) {
-          case "hold": {
-            if (!message.name) throw new Error("hold requires name");
-            heldNames.set(message.name, message.sourcePath);
-            for (const [barrierId, barrier] of heldBarriers) {
-              if (barrier.name === message.name && message.sourcePath !== undefined && barrier.sourcePath !== message.sourcePath) {
-                heldBarriers.delete(barrierId);
-                barrier.release(false);
-              }
-            }
-            return true;
-          }
-          case "releaseHold": {
-            if (!message.name) throw new Error("releaseHold requires name");
-            heldNames.delete(message.name);
-            for (const [barrierId, barrier] of heldBarriers) {
-              if (barrier.name === message.name) {
-                heldBarriers.delete(barrierId);
-                barrier.release(false);
-              }
-            }
-            return true;
-          }
-          case "releaseAllBarriers": {
-            heldNames.clear();
-            const held = [...heldBarriers.values()];
-            heldBarriers.clear();
-            for (const barrier of held) barrier.release(false);
-            return held.length;
-          }
+          case "hold":
+          case "releaseHold":
           case "release":
-          case "fail": {
-            if (!message.idOrName) throw new Error(`${message.op} requires idOrName`);
-            const matches = [...heldBarriers].filter(([barrierId, barrier]) => barrierId === message.idOrName || barrier.name === message.idOrName);
-            if (!matches.length) throw new Error(`no held barrier matches ${message.idOrName}`);
-            for (const [barrierId, barrier] of matches) {
-              heldBarriers.delete(barrierId);
-              barrier.release(message.op === "fail");
-            }
-            return matches.length;
+          case "fail":
+            return runBarrierCommand(held, message.op, message);
+          case "releaseAllBarriers": {
+            held.names.clear();
+            const released = [...held.barriers.values()];
+            held.barriers.clear();
+            for (const barrier of released) barrier.release(false);
+            return released.length;
           }
-          case "indexStatus": {
-            if (!message.sourcePath) throw new Error("indexStatus requires sourcePath");
-            const source = readLmuOpponentSessionSourceByPath(dataDir, message.sourcePath);
-            if (!source) throw new Error(`No LMU session references opponent source ${message.sourcePath}`);
-            return await runtime.getLmuOpponentIndexStatus(source);
-          }
-          case "indexStatusForSession": {
-            if (!Number.isSafeInteger(message.sessionId)) throw new Error("indexStatusForSession requires sessionId");
-            const source = readLmuOpponentSessionSource(dataDir, message.sessionId!);
-            if (!source) throw new Error(`No source path for LMU session ${message.sessionId}`);
-            return await runtime.getLmuOpponentIndexStatus(source);
-          }
+          case "indexStatus":
+          case "indexStatusForSession":
           case "getLmuOpponentSessionSourcePath":
-            if (!Number.isSafeInteger(message.sessionId)) throw new Error("getLmuOpponentSessionSourcePath requires sessionId");
-            return readLmuOpponentSessionSourcePath(dataDir, message.sessionId!);
+            return await runIndexCommand(runtime, dataDir, message.op, message);
           case "reconcile":
             await runtime.reconcileLmuOpponentIndexes({ awaitPreparation: true });
             return true;
@@ -1063,8 +1115,7 @@ async function runColdLoadChild(): Promise<void> {
 }
 
 async function runColdLoadSeedChild(): Promise<void> {
-  const heldNames = new Map<string, string | undefined>((JSON.parse(process.env.RACEIQ_COLD_LOAD_INITIAL_HOLDS ?? "[]") as string[]).map((name) => [name, undefined]));
-  const heldBarriers = new Map<string, { name: string; sourcePath?: string; release(fail: boolean): void }>();
+  const held = createHeldBarriers();
   const metrics = await import("@raceiq/backend-core/session-capture/test-instrumentation");
   metrics.enableParserInstrumentation();
   metrics.enableLmuOpponentIndexInstrumentation();
@@ -1074,91 +1125,29 @@ async function runColdLoadSeedChild(): Promise<void> {
   const runtime = await import("@raceiq/backend-core/session-capture/lmu-opponent-index-runtime");
   const directCapture = await import("@raceiq/backend-core/session-capture/direct-recorder");
   const restoreRuntimeTestPort = runtime.setLmuOpponentIndexTestPortForTest(port1);
-  let restoreDirectCaptureBarrier: (() => void) | undefined;
-  const emitHeldBarrier = (barrier: OpponentColdLoadBarrier, release: (fail: boolean) => void) => {
-    if (!heldNames.has(barrier.name) || (heldNames.get(barrier.name) !== undefined && heldNames.get(barrier.name) !== barrier.sourcePath)) { release(false); return; }
-    heldBarriers.set(barrier.id, { name: barrier.name, sourcePath: barrier.sourcePath, release });
-    emitChild({ event: "barrier", barrier });
-  };
-  restoreDirectCaptureBarrier = directCapture.setDirectCaptureStopTestBarrierForTest(async (point) => {
-    const name = `direct-capture:${point}`;
-    const id = crypto.randomUUID();
-    await new Promise<void>((resolveBarrier, rejectBarrier) => {
-      emitHeldBarrier({ id, name }, (fail) => fail ? rejectBarrier(new Error(`direct capture test barrier failed: ${point}`)) : resolveBarrier());
-    });
-  });
-  port2.on("message", (message: { type?: string; id?: string; name?: string; sourcePath?: string; blockIndex?: number; metrics?: unknown }) => {
-    if (message.type === "barrier" && message.id && message.name) {
-      emitHeldBarrier({
-        id: message.id,
-        name: message.name,
-        ...(message.sourcePath ? { sourcePath: message.sourcePath } : {}),
-        ...(message.blockIndex === undefined ? {} : { blockIndex: message.blockIndex }),
-      }, (fail) => port2.postMessage({ type: fail ? "fail" : "release", id: message.id }));
-    } else if (message.type) {
-      emitChild({ event: "runtime", runtimeEvent: message });
-    }
-  });
+  const restoreDirectCaptureBarrier = installDirectCaptureBarrier(directCapture, held);
+  forwardIndexPortMessages(port2, held);
   port2.start();
 
   let ingress: OpponentIngressDriver | null = null;
   const lines = createInterface({ input: process.stdin });
   lines.on("line", (line) => {
-    let message: { id?: string; op?: string; name?: string; idOrName?: string; sourcePath?: string; sessionId?: number; identity?: string; options?: { opponents?: boolean }; count?: number };
-    try { message = JSON.parse(line) as typeof message; }
+    let message: ChildCommandMessage;
+    try { message = JSON.parse(line) as ChildCommandMessage; }
     catch { return; }
     const id = message.id;
     if (!id) return;
     void (async () => {
       switch (message.op) {
-        case "hold": {
-          if (!message.name) throw new Error("hold requires name");
-          heldNames.set(message.name, message.sourcePath);
-          for (const [barrierId, barrier] of heldBarriers) {
-            if (barrier.name === message.name && message.sourcePath !== undefined && barrier.sourcePath !== message.sourcePath) {
-              heldBarriers.delete(barrierId);
-              barrier.release(false);
-            }
-          }
-          return true;
-        }
-        case "releaseHold": {
-          if (!message.name) throw new Error("releaseHold requires name");
-          heldNames.delete(message.name);
-          for (const [barrierId, barrier] of heldBarriers) {
-            if (barrier.name === message.name) {
-              heldBarriers.delete(barrierId);
-              barrier.release(false);
-            }
-          }
-          return true;
-        }
+        case "hold":
+        case "releaseHold":
         case "release":
-        case "fail": {
-          if (!message.idOrName) throw new Error(`${message.op} requires idOrName`);
-          const matches = [...heldBarriers].filter(([barrierId, barrier]) => barrierId === message.idOrName || barrier.name === message.idOrName);
-          if (!matches.length) throw new Error(`no held barrier matches ${message.idOrName}`);
-          for (const [barrierId, barrier] of matches) {
-            heldBarriers.delete(barrierId);
-            barrier.release(message.op === "fail");
-          }
-          return matches.length;
-        }
-        case "indexStatus": {
-          if (!message.sourcePath) throw new Error("indexStatus requires sourcePath");
-          const source = readLmuOpponentSessionSourceByPath(resolve(process.env.DATA_DIR!), message.sourcePath);
-          if (!source) throw new Error(`No LMU session references opponent source ${message.sourcePath}`);
-          return await runtime.getLmuOpponentIndexStatus(source);
-        }
-        case "indexStatusForSession": {
-          if (!Number.isSafeInteger(message.sessionId)) throw new Error("indexStatusForSession requires sessionId");
-          const source = readLmuOpponentSessionSource(resolve(process.env.DATA_DIR!), message.sessionId!);
-          if (!source) throw new Error(`No source path for LMU session ${message.sessionId}`);
-          return await runtime.getLmuOpponentIndexStatus(source);
-        }
+        case "fail":
+          return runBarrierCommand(held, message.op, message);
+        case "indexStatus":
+        case "indexStatusForSession":
         case "getLmuOpponentSessionSourcePath":
-          if (!Number.isSafeInteger(message.sessionId)) throw new Error("getLmuOpponentSessionSourcePath requires sessionId");
-          return readLmuOpponentSessionSourcePath(resolve(process.env.DATA_DIR!), message.sessionId!);
+          return await runIndexCommand(runtime, resolve(process.env.DATA_DIR!), message.op, message);
         case "startLmuOpponentCapture":
           if (typeof message.identity !== "string") throw new Error("startLmuOpponentCapture requires identity");
           ingress ??= await import("./opponent-ingress");
@@ -1193,25 +1182,19 @@ async function runColdLoadSeedChild(): Promise<void> {
     await import("@raceiq/backend/test-support/seed-db");
     emitChild({ event: "seed-complete" });
   } finally {
-    for (const { release } of heldBarriers.values()) release(false);
-    heldBarriers.clear();
+    for (const { release } of held.barriers.values()) release(false);
+    held.barriers.clear();
     lines.close();
     process.stdin.pause();
     port1.close();
     port2.close();
-    restoreDirectCaptureBarrier?.();
+    restoreDirectCaptureBarrier();
     restoreRuntimeTestPort();
   }
 }
 
 if (process.argv.includes("--opponent-cold-load-seed-child")) {
-  void runColdLoadSeedChild().catch((error: unknown) => {
-    emitChild({ event: "fatal", error: error instanceof Error ? error.stack ?? error.message : String(error) });
-    process.exit(1);
-  });
+  void runColdLoadSeedChild().catch(exitWithFatal);
 } else if (process.argv.includes("--opponent-cold-load-child")) {
-  void runColdLoadChild().catch((error: unknown) => {
-    emitChild({ event: "fatal", error: error instanceof Error ? error.stack ?? error.message : String(error) });
-    process.exit(1);
-  });
+  void runColdLoadChild().catch(exitWithFatal);
 }

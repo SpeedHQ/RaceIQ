@@ -57,7 +57,8 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { type EvaluableLap, type EvaluationReason, REVIEW_LAP_CAP, selectEvaluationLaps } from "@raceiq/analysis-core/racing/laps/review-selection";
 import type { Corner } from "@raceiq/backend-core/lap-analysis/corners";
 import { computeLapConsistencyDelta, computeLineSpreadTrace } from "@raceiq/backend-core/lap-analysis/consistency";
-import { medianSorted, percentileSorted } from "../statistics";
+import { percentileSorted } from "@raceiq/analysis-core/racing/laps/percentile";
+import { medianSorted } from "../statistics";
 import { MIN_TELEMETRY_FRAMES } from "../lap-policy";
 
 /** Which way is better for a metric. Never used to judge an arm — only to say

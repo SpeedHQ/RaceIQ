@@ -2,42 +2,12 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseCsvLine } from "@raceiq/shared/core/csv";
 import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
+import type { FmCarSpecs } from "./fm-specs";
 
 interface FmCarInfo {
   year: number;
   make: string;
   model: string;
-}
-
-export interface FmCarSpecs {
-  hp: number;
-  torque: number;
-  weightLbs: number;
-  weightKg: number;
-  displacement: number;
-  engine: string;
-  drivetrain: string;
-  gears: number;
-  aspiration: string;
-  frontWeightPct: number;
-  pi: number;
-  speedRating: number;
-  brakingRating: number;
-  handlingRating: number;
-  accelRating: number;
-  price: number;
-  division: string;
-  topSpeedMph: number;
-  quarterMile: number;
-  zeroToSixty: number;
-  zeroToHundred: number;
-  braking60: number;
-  braking100: number;
-  lateralG60: number;
-  lateralG120: number;
-  imageUrl: string;
-  wikiUrl: string;
-  synopsis: string;
 }
 
 export const fmCarCatalog = new Map<number, FmCarInfo>();

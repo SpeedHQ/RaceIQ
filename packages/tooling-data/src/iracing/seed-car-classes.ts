@@ -1,8 +1,9 @@
 import { ROOT_DIR } from "../root";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { optionValue } from "../lib/cli";
 import { csvCell } from "../lib/csv";
+import { readJsonSource } from "./read-json-source";
 
 const DEFAULT_OUTPUT = resolve(ROOT_DIR, "packages/game-iracing-metadata/src/car-classes.csv");
 
@@ -24,16 +25,6 @@ interface SeedCarClass {
   carIds: number[];
 }
 
-async function readSource(source: string): Promise<unknown> {
-  if (/^https?:\/\//i.test(source)) {
-    const response = await fetch(source, { headers: { "User-Agent": "RaceIQ iRacing car class seed" } });
-    if (!response.ok) throw new Error(`Could not download ${source}: ${response.status} ${response.statusText}`);
-    return response.json();
-  }
-  const sourcePath = resolve(source);
-  if (!existsSync(sourcePath)) throw new Error(`Seed source does not exist: ${sourcePath}`);
-  return JSON.parse(readFileSync(sourcePath, "utf-8"));
-}
 function parseCarClasses(payload: unknown): SeedCarClass[] {
   if (!Array.isArray(payload)) throw new Error("Expected an array from the iRacing /data/carclass/get response");
   const classes = payload.map((value, index): SeedCarClass => {
@@ -73,7 +64,7 @@ function writeCatalog(output: string, classes: SeedCarClass[]): void {
 const source = optionValue("--source");
 if (!source) throw new Error("Missing --source for an exported iRacing /data/carclass/get JSON file");
 const output = resolve(optionValue("--output") ?? DEFAULT_OUTPUT);
-const classes = parseCarClasses(await readSource(source));
+const classes = parseCarClasses(await readJsonSource(source, "RaceIQ iRacing car class seed"));
 writeCatalog(output, classes);
 console.log(`[iRacing Car Classes] Seeded ${classes.length} classes to ${output}`);
 console.log(`[iRacing Car Classes] Source: ${source}`);

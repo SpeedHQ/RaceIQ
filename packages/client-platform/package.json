@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./format/racing-line-status": "./src/format/racing-line-status.ts",
+    "./test-support/auth-status": "./test/support/auth-status.ts",
     "./canvas/canvas-size": "./src/canvas/canvas-size.ts",
     "./canvas/draw-track": "./src/canvas/draw-track.ts",
     "./format/country-names": "./src/format/country-names.ts",
@@ -26,7 +28,6 @@
     "./hooks/session-queries": "./src/hooks/session-queries.ts",
     "./hooks/settings": "./src/hooks/settings.ts",
     "./hooks/track-queries": "./src/hooks/track-queries.ts",
-    "./hooks/tune-catalog": "./src/hooks/tune-catalog.ts",
     "./hooks/tunes": "./src/hooks/tunes.ts",
     "./hooks/useLocalStorage": "./src/hooks/useLocalStorage.ts",
     "./hooks/useUnits": "./src/hooks/useUnits.ts",

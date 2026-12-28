@@ -93,16 +93,7 @@ export function loadBundledPointCsvByName(
     bundledPointCache.set(key, native);
     return native;
   }
-  const content = readDataFile(resolve(bundledTrackDir(gameId === "ac-evo" ? "acc" : gameId), `${name}-${suffix}.csv`));
-  if (!content) {
-    bundledPointCache.set(key, null);
-    return null;
-  }
-  const points = content.split(/\r?\n/).slice(1).filter(Boolean).map((line) => {
-    const [x, z] = line.split(",").map(Number);
-    return { x, z };
-  });
-  const result = points.length > 10 ? points : null;
+  const result = parsePointCsv(readDataFile(resolve(bundledTrackDir(gameId === "ac-evo" ? "acc" : gameId), `${name}-${suffix}.csv`)));
   bundledPointCache.set(key, result);
   return result;
 }

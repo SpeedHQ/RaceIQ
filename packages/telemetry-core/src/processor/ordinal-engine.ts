@@ -37,7 +37,7 @@ interface OrdinalSession {
   sessionUID?: string;
 }
 interface OrdinalFuelData { lap: number; fuelStart: number; fuelEnd: number; fuelUsed: number }
-interface OrdinalTireWearData {
+export interface OrdinalTireWearData {
   lap: number;
   start: { fl: number; fr: number; rl: number; rr: number };
   end: { fl: number; fr: number; rl: number; rr: number };

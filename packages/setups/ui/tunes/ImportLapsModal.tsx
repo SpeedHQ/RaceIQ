@@ -7,6 +7,8 @@ import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { useImportLaps, useImportableLaps } from "../queries/experiments";
+import { toggled } from "./toggled";
+
 function fmtLapTime(ms: number | null | undefined): string {
   if (ms == null || ms <= 0) return "—";
   const totalSec = ms / 1000;
@@ -58,12 +60,7 @@ export function ImportLapsModal({ gameId, sessionId, tests, onClose }: { gameId:
   }, [isF1, laps]);
 
   const toggle = (id: number) => {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    setSelected((prev) => toggled(prev, id));
   };
 
   const toggleAll = () => {

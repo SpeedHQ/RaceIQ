@@ -28,6 +28,7 @@ import type { TraceLogger } from "../runtime/trace-logger";
 import {
   OrdinalDetectorEngine,
   type OrdinalEngineState,
+  type OrdinalTireWearData,
 } from "@raceiq/telemetry-core/processor/ordinal-engine";
 
 function sourceEventIdOf(packet: TelemetryPacket): string | null {
@@ -53,12 +54,7 @@ export interface LapFuelData {
   fuelUsed: number;
 }
 
-export interface LapTireWearData {
-  lap: number;
-  start: { fl: number; fr: number; rl: number; rr: number };
-  end: { fl: number; fr: number; rl: number; rr: number };
-  worn: { fl: number; fr: number; rl: number; rr: number };
-}
+export type LapTireWearData = OrdinalTireWearData;
 
 export interface LapSavedEvent {
   sessionId: number;
@@ -136,7 +132,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
   private get _fuelHistory() { return this.state.fuelHistory as LapFuelData[]; }
   private get tireWearAtLapStart() { return this.state.tireWearAtLapStart; }
   private set tireWearAtLapStart(v: {fl:number;fr:number;rl:number;rr:number}) { this.state.tireWearAtLapStart = v; }
-  private get _tireWearHistory() { return this.state.tireWearHistory as LapTireWearData[]; }
+  private get _tireWearHistory() { return this.state.tireWearHistory; }
   private get _lapByteOffset() { return this.state.lapByteOffset; }
   private set _lapByteOffset(v: number | null) { this.state.lapByteOffset = v; }
   private get _lapFrameCount() { return this.state.lapFrameCount; }

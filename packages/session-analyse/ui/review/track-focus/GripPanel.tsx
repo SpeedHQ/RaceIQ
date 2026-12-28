@@ -1,25 +1,12 @@
 import { useMemo } from "react";
 import type { ReactNode } from "react";
 import { ChartSpread, ChartTooltip, LapTooltip, type TooltipDisplayMode } from "./ChartTooltip";
-import type { AnnotationMarker, LaneSeries } from "./Lane";
+import type { LaneSeries } from "./Lane";
+import type { LanePanelProps } from "./panel-props";
 import { GgScatter } from "./GgScatter";
 import { Lane } from "./Lane";
 import { sampleSeries } from "@raceiq/analysis-core/racing/laps/trace/sample";
 import type { LapTrace } from "@raceiq/analysis-core/racing/laps/trace/types";
-
-interface GripPanelProps {
-  traces: LapTrace[];
-  primaryLapId: number | null;
-  cornerFracs: number[];
-  cursorFrac: number | null;
-  onCursorFrac: (f: number | null) => void;
-  annotationMarkers?: AnnotationMarker[];
-  visibleRange?: { start: number; end: number } | null;
-  onRangeSelect?: (startFrac: number, endFrac: number) => void;
-  onZoomOut?: () => void;
-  tooltipMode?: TooltipDisplayMode;
-}
-
 
 function gDomain(traces: LapTrace[], sel: (t: LapTrace) => Float32Array | null): [number, number] {
   let min = Number.POSITIVE_INFINITY;
@@ -45,7 +32,7 @@ function gTooltip(traces: LapTrace[], primaryLapId: number | null, frac: number,
  * Grip tab: latG + longG lanes (track position) and the G-G friction-circle
  * scatter. Every lap stays visible; primary lap receives accent treatment.
  */
-export function GripPanel({ traces, primaryLapId, cornerFracs, annotationMarkers, cursorFrac, onCursorFrac, visibleRange = null, onRangeSelect, onZoomOut, tooltipMode = "per-lap" }: GripPanelProps) {
+export function GripPanel({ traces, primaryLapId, cornerFracs, annotationMarkers, cursorFrac, onCursorFrac, visibleRange = null, onRangeSelect, onZoomOut, tooltipMode = "per-lap" }: LanePanelProps) {
   const withLatG = useMemo(() => traces.filter((t) => t.latG != null), [traces]);
   const withLongG = useMemo(() => traces.filter((t) => t.longG != null), [traces]);
 

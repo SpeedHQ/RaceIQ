@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { WebGPURenderer } from "three/webgpu";
+import { roadRibbonGeometry } from "@raceiq/scene-3d/rendering/road-ribbon";
 import { loadVenue, streamVenue, VenueHttpError, type VenueStream } from "@raceiq/scene-3d/rendering/venue-stream";
 
 type FreeRoamSceneState = "loading" | "ready" | "not-found" | "unavailable" | "error";
@@ -36,12 +37,7 @@ function roadRibbon(leftEdge: RoadEdge, rightEdge: RoadEdge): THREE.Group {
     const left = leftEdge[i]!, right = rightEdge[i]!;
     positions.set([left.x, left.y, left.z, right.x, right.y, right.z], i * 6);
   }
-  const indices: number[] = [];
-  for (let i = 0; i + 1 < count; i++) indices.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
-  const surface = new THREE.BufferGeometry();
-  surface.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  surface.setIndex(indices);
-  surface.computeVertexNormals();
+  const surface = roadRibbonGeometry(positions);
   const group = new THREE.Group();
   group.add(new THREE.Mesh(surface, new THREE.MeshLambertMaterial({ color: 0x4b5563, side: THREE.DoubleSide })));
   const edgeMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });

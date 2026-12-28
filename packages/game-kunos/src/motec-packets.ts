@@ -2,8 +2,9 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { KunosExtendedData } from "@raceiq/shared/telemetry/kunos";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { PreparedKunosMotecCapture } from "./motec-synthesis";
-import { MOTEC_STEER_LOCK_DEG } from "./motec-synthesis";
-import type { MotecCarTrack } from "@raceiq/game-sdk/motec/types";
+import { MOTEC_STEER_LOCK_DEG, prepareKunosMotecCapture } from "./motec-synthesis";
+import type { LdLog } from "@raceiq/game-sdk/motec/ld";
+import type { MotecCarTrack, MotecConversionResult } from "@raceiq/game-sdk/motec/types";
 import { parseAcEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
 
 type KunosGameId = Extract<GameId, "acc" | "ac-evo">;
@@ -93,7 +94,7 @@ function kunosExtension(
   };
 }
 
-export function convertPreparedKunosMotecPackets(
+function convertPreparedKunosMotecPackets(
   prepared: PreparedKunosMotecCapture,
   carTrack: MotecCarTrack,
   profile: KunosMotecPacketProfile,
@@ -255,4 +256,29 @@ export function convertPreparedKunosMotecPackets(
   }
 
   return packets;
+}
+
+export function convertKunosMotecToPackets(
+  log: LdLog,
+  beacons: number[],
+  carTrack: MotecCarTrack,
+  profile: KunosMotecPacketProfile,
+): MotecConversionResult {
+  const prepared = prepareKunosMotecCapture(log, beacons, {
+    gameId: profile.gameId,
+    trackId: carTrack.trackId,
+  });
+  const packets = convertPreparedKunosMotecPackets(prepared, carTrack, profile);
+  return {
+    packets,
+    frameCount: prepared.frameCount,
+    lapCount: prepared.windows.length,
+    carTrack,
+    missingChannels: prepared.missingChannels,
+    sampleRates: log.channels.map((channel) => ({
+      name: channel.name,
+      hz: channel.effectiveFreq,
+    })),
+    yawFromLateralG: prepared.path.yawFromLateralG,
+  };
 }

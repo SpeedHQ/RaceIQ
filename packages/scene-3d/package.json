@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./rendering/road-ribbon": "./src/rendering/road-ribbon.ts",
     "./wireframe-utils": "./src/wireframe-utils.ts",
     "./wireframe-data": "./src/wireframe-data.ts",
     "./suspension": "./src/suspension.ts",

@@ -147,12 +147,7 @@ export class WorkerSessionRecorder {
       (this.markerWritten ? 0 : SPARSE_MARKER_FRAME_BYTES) + (this.metaPending && !this.headerWritten ? META_FRAME_BYTES : 0);
     const transportBytes = worstCaseBytes + (this.ownsWorker ? 0 : frame.byteLength) + RECORD_TRANSPORT_OVERHEAD_BYTES;
     const chargeBytes = transportBytes + (this.listeners.size ? frame.byteLength : 0);
-    if (transportBytes > this.options.maxBatchBytes || this.inFlightBytes + chargeBytes > this.options.maxInFlightBytes) {
-      this.flushBatch();
-      const error = new Error(`Source recording capacity exhausted at sequence ${this.sequence}`);
-      this.fail(error);
-      throw error;
-    }
+    if (transportBytes > this.options.maxBatchBytes || this.inFlightBytes + chargeBytes > this.options.maxInFlightBytes) this.failCapacity();
     const encoded = this.encoder.encode(frame, this.offset);
     const frameBytes = Buffer.concat([encodeFrameLength(encoded.length, frameTimeMs), encoded]);
     const addMarker = !this.markerWritten;
@@ -324,12 +319,7 @@ export class WorkerSessionRecorder {
     const transportBytes = full.byteLength + (this.ownsWorker ? 0 : source.byteLength) + RECORD_TRANSPORT_OVERHEAD_BYTES;
     const chargeBytes = transportBytes + (this.listeners.size ? source.byteLength : 0);
     if (transportBytes > this.options.maxBatchBytes ||
-      this.inFlightBytes + chargeBytes > this.options.maxInFlightBytes) {
-      this.flushBatch();
-      const error = new Error(`Source recording capacity exhausted at sequence ${this.sequence}`);
-      this.fail(error);
-      throw error;
-    }
+      this.inFlightBytes + chargeBytes > this.options.maxInFlightBytes) this.failCapacity();
     if (this.batchBytes + transportBytes > this.options.maxBatchBytes ||
       this.batch.length >= this.options.maxBatchRecords) this.flushBatch();
     const nextCount = this.count + countDelta;
@@ -455,6 +445,12 @@ export class WorkerSessionRecorder {
     if (!this.active) throw new Error("WorkerSessionRecorder is not recording");
     if (!this.pathValue) throw new Error("WorkerSessionRecorder.start() required");
     if (this.stateValue === "failed") throw this.failure;
+  }
+  private failCapacity(): never {
+    this.flushBatch();
+    const error = new Error(`Source recording capacity exhausted at sequence ${this.sequence}`);
+    this.fail(error);
+    throw error;
   }
   private fail(error: Error, writerFailed = false): void {
     if (this.stateValue === "closed") return;

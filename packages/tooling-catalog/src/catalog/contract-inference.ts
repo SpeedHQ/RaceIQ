@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { GAME_IDS } from "./model";
 import { slug } from "./ast-discovery";
 import type {
+  AvailableLink,
   CatalogVariable,
   SourceVariable,
   StructuredFieldSchema,
@@ -195,6 +196,10 @@ export function valueTypeFor(
     : variable.valueType ?? scalarValueTypeFor(variable, sourceVariables);
 }
 
+export function linkedSources(sources: AvailableLink["sources"]): string[] {
+  return Array.isArray(sources) ? sources : Object.values(sources).flat();
+}
+
 function structuredSchemaFor(
   variable: CatalogVariable,
   sourceVariables: readonly SourceVariable[],
@@ -202,9 +207,7 @@ function structuredSchemaFor(
   const mappingSources = GAME_IDS.flatMap((gameId) => {
     const mapping = variable.games[gameId];
     if (mapping.kind === "unavailable") return [];
-    return Array.isArray(mapping.sources)
-      ? mapping.sources
-      : Object.values(mapping.sources).flat();
+    return linkedSources(mapping.sources);
   });
   const sourceMax = Math.max(
     0,

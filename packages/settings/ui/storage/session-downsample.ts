@@ -4,6 +4,11 @@ import { useEffect } from "react";
 import { client } from "@raceiq/client-platform/rpc/platform-client";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 
+async function downsampleError(response: Pick<Response, "status" | "statusText" | "json">): Promise<Error> {
+  const body = (await response.json().catch(() => null)) as { error?: string } | null;
+  return new Error(body?.error ?? `${response.status} ${response.statusText}`);
+}
+
 async function readStatus(): Promise<SessionDownsampleStatus> {
   const response = await client.api.storage["session-downsample"].$get();
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
@@ -40,10 +45,7 @@ export function useStartSessionDownsample() {
   return useMutation({
     mutationFn: async (request: SessionDownsampleRequest) => {
       const response = await client.api.storage["session-downsample"].$post({ json: request });
-      if (!response.ok) {
-        const body = (await response.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(body?.error ?? `${response.status} ${response.statusText}`);
-      }
+      if (!response.ok) throw await downsampleError(response);
       return response.json() as Promise<{ accepted: true }>;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.sessionDownsampleStatus }),
@@ -52,9 +54,6 @@ export function useStartSessionDownsample() {
 
 export async function previewSessionDownsample(request: SessionDownsampleRequest) {
   const response = await client.api.storage["session-downsample"].preview.$post({ json: request });
-  if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { error?: string } | null;
-    throw new Error(body?.error ?? `${response.status} ${response.statusText}`);
-  }
+  if (!response.ok) throw await downsampleError(response);
   return response.json() as Promise<SessionDownsamplePreview>;
 }

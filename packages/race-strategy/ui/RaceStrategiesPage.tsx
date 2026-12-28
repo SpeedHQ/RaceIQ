@@ -23,7 +23,7 @@ import { NativeSelect } from "@raceiq/client-ui/native-select";
 import { raceStrategyApi } from "./rpc";
 import { racePlanKeys, OptimizeRacePlansResponseSchema, useActiveRacePlans, useDeleteRacePlan, useFetchRacePlan, useRacePlanSummaries, useRecalculateRacePlan, useSetActiveRacePlan } from "./race-plans";
 import type { RankedPlan } from "@raceiq/shared/racing/strategy/race-time-strategy";
-import { plannerMessages } from "./planner-messages";
+import { optimizeErrorText, plannerMessages } from "./planner-messages";
 import { PaceEvidencePanel } from "./PaceEvidencePanel";
 import { useLiveSessionId } from "./live-session";
 import { RaceStrategyPlanner, useStableOptions } from "./RaceStrategyPlanner";
@@ -331,11 +331,7 @@ export function useGeneratorSubmission({ gameId, sessionId, source, fractional, 
       try {
         const result = await raceStrategyApi.optimizeRacePlan(gameId, { input, sessionId: liveSessionId ?? undefined });
         if (!result.ok) {
-          setOptimizeError(result.body?.limit === "maxPitStops"
-            ? pm.race_plan_error_max_pit_stops()
-            : result.body?.field === "minPitStops" && result.body.error?.toLowerCase().includes("minimum")
-              ? pm.race_plan_error_min_above_max()
-              : result.body?.error ?? pm.race_plan_optimize_failed());
+          setOptimizeError(optimizeErrorText(result.body, pm));
           return;
         }
         const parsed = OptimizeRacePlansResponseSchema.safeParse(result.data);

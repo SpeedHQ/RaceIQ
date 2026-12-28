@@ -1,25 +1,14 @@
 import { useMemo } from "react";
-import type { AnnotationMarker } from "./Lane";
 import { signedBalanceColor } from "@raceiq/scene-3d/colors";
-import { ChartSpread, type TooltipDisplayMode } from "./ChartTooltip";
+import { ChartSpread } from "./ChartTooltip";
 import { nearestCornerLabel } from "./detect-corners";
 import { Lane } from "./Lane";
+import type { LanePanelProps } from "./panel-props";
 import type { TrackCorner } from "@raceiq/client-platform/hooks/track-queries";
 import { sampleSeries } from "@raceiq/analysis-core/racing/laps/trace/sample";
-import type { LapTrace } from "@raceiq/analysis-core/racing/laps/trace/types";
 
-interface BalanceLanesProps {
-  traces: LapTrace[];
-  primaryLapId: number | null;
-  cornerFracs: number[];
+interface BalanceLanesProps extends LanePanelProps {
   corners?: TrackCorner[];
-  cursorFrac: number | null;
-  onCursorFrac: (f: number | null) => void;
-  annotationMarkers?: AnnotationMarker[];
-  visibleRange?: { start: number; end: number } | null;
-  onRangeSelect?: (startFrac: number, endFrac: number) => void;
-  onZoomOut?: () => void;
-  tooltipMode?: TooltipDisplayMode;
 }
 
 function verdict(deg: number): string {

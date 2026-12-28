@@ -29,7 +29,6 @@ import {
   listLapFixtures,
   listComparePairFixtures,
   loadLapPackets,
-  type LapFixture,
   type ComparePairFixture,
 } from "@raceiq/assistant/mastra/evals/fixtures";
 import {
@@ -40,6 +39,7 @@ import {
   SCORER_THRESHOLDS,
   type ScoreResult,
 } from "@raceiq/assistant/mastra/evals/index";
+import { comparePromptWithSummaries, deriveCornerDefs } from "../../../scripts/quality/eval-prompts";
 
 const evalApiKey = await getEvalApiKey();
 const describeIf = evalApiKey ? describe : describe.skip;
@@ -119,12 +119,7 @@ describeIf("AI quality — Lap Analyst", () => {
         scorers.map((s) => scoreOutput(s, output, groundTruth)),
       );
 
-      reportScores(fx.id, results);
-      for (const r of results) {
-        expect(r.score, `${fx.id} · ${r.id} — ${r.reason}`).toBeGreaterThanOrEqual(
-          SCORER_THRESHOLDS[r.id] ?? 0.5,
-        );
-      }
+      expectScores(fx.id, results);
     }, 180_000);
   }
 });
@@ -157,31 +152,10 @@ describeIf("AI quality — Compare Engineer", () => {
         compareScorers.map((s) => scoreOutput(s, output, groundTruth)),
       );
 
-      reportScores(fx.id, results);
-      for (const r of results) {
-        expect(r.score, `${fx.id} · ${r.id} — ${r.reason}`).toBeGreaterThanOrEqual(
-          SCORER_THRESHOLDS[r.id] ?? 0.5,
-        );
-      }
+      expectScores(fx.id, results);
     }, 180_000);
   }
 });
-
-/**
- * Derive minimal CornerDef[] for the analyst prompt from the fixture's
- * trackCorners list. Distances are synthetic (evenly spaced) — good enough
- * for labeling; the real distances come from the per-track corner index
- * which is out of scope for Phase 1 evals.
- */
-function deriveCornerDefs(fx: LapFixture) {
-  const corners = fx.expected.trackCorners;
-  return corners.map((label, i) => ({
-    index: i,
-    label,
-    distanceStart: (i / corners.length) * 1000,
-    distanceEnd: ((i + 1) / corners.length) * 1000,
-  }));
-}
 
 function buildMinimalComparePrompt(
   fx: ComparePairFixture,
@@ -193,24 +167,15 @@ function buildMinimalComparePrompt(
   const carB = resolveCarName(fx.lapB.carId, fx.game);
   const finalDelta = fx.lapA.lapTime - fx.lapB.lapTime;
   const header = compareLapHeader(trackName, carA, carB, fx.lapA, fx.lapB, finalDelta);
-
-  const inputSummary = (pkts: typeof packetsA, label: string) => {
-    const avgThrottle = pkts.reduce((s, p) => s + (p.Accel ?? 0), 0) / pkts.length;
-    const avgBrake = pkts.reduce((s, p) => s + (p.Brake ?? 0), 0) / pkts.length;
-    const topSpeed = Math.max(...pkts.map((p) => p.Speed ?? 0));
-    return `${label}: avg throttle ${avgThrottle.toFixed(1)}, avg brake ${avgBrake.toFixed(1)}, top speed ${topSpeed.toFixed(1)}`;
-  };
-
-  return `${header}
-
---- LAP SUMMARY ---
-${inputSummary(packetsA, "Lap A")}
-${inputSummary(packetsB, "Lap B")}
-
-Which lap is faster, and where is time being gained? Coach the slower lap.`;
+  return comparePromptWithSummaries(header, packetsA, packetsB);
 }
 
-function reportScores(fixtureId: string, results: ScoreResult[]) {
+function expectScores(fixtureId: string, results: ScoreResult[]): void {
   const row = results.map((r) => `${r.id}=${r.score.toFixed(2)}`).join("  ");
   console.log(`  [eval] ${fixtureId}  ${row}`);
+  for (const r of results) {
+    expect(r.score, `${fixtureId} · ${r.id} — ${r.reason}`).toBeGreaterThanOrEqual(
+      SCORER_THRESHOLDS[r.id] ?? 0.5,
+    );
+  }
 }

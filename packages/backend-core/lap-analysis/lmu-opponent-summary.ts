@@ -1,41 +1,9 @@
 import { createHash } from "node:crypto";
+import type { OpponentLapSummary, OpponentSessionSummary } from "@raceiq/shared/racing/sessions/opponent-laps";
 import { encodeLmuResolvedValue, type LmuResolvedValueWire } from "@raceiq/shared/telemetry/lmu-context";
 import type { LmuCompetitor } from "@raceiq/shared/telemetry/lmu";
 import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
 import type { LmuOpponentLapInterval } from "./lmu-opponent-laps";
-
-export interface LmuOpponentLapSummary {
-  opponentLapId: string;
-  sessionKey: string;
-  vehicleId: number;
-  incarnation: number;
-  driverName: string | null;
-  carName: string | null;
-  className: string | null;
-  lapNumber: number | null;
-  coverage: "complete" | "partial";
-  validity: "valid" | "invalid" | "unknown";
-  lapTime: LmuResolvedValueWire<number>;
-  sectors: readonly { semanticId: string; duration: LmuResolvedValueWire<number> }[];
-  comparableSemanticIds: readonly string[];
-  mode: "timing-only" | "telemetry" | "unavailable";
-  reasons: readonly LmuOpponentLapReason[];
-}
-
-export interface LmuOpponentSessionSummary {
-  opponentSessionId: string;
-  sessionKey: string;
-  vehicleId: number;
-  incarnation: number;
-  driverName: string | null;
-  carName: string | null;
-  className: string | null;
-  lapIds: readonly string[];
-}
-
-type LmuOpponentLapReason =
-  | "partial-lap" | "invalid-lap" | "unknown-validity" | "restricted-channels"
-  | "missing-timing" | "missing-distance" | "missing-position" | "no-comparable-data";
 
 interface LmuOpponentSummaryInput {
   opponentLapId: string;
@@ -59,7 +27,7 @@ export interface LmuOpponentSummaryFacts extends Omit<LmuOpponentSummaryInput, "
   opponentNumericChannelIds: readonly string[];
 }
 
-interface LmuOpponentDomainSummary extends Omit<LmuOpponentLapSummary, "lapTime" | "sectors"> {
+interface LmuOpponentDomainSummary extends Omit<OpponentLapSummary, "lapTime" | "sectors"> {
   lapTime: ResolvedValue<number>;
   sectors: readonly { semanticId: string; duration: ResolvedValue<number> }[];
 }
@@ -158,7 +126,7 @@ export function createLmuOpponentSummaryFacts(input: LmuOpponentSummaryInput): L
 export function summarizeLmuOpponentSummaryFacts(
   facts: LmuOpponentSummaryFacts,
   playerComparableChannelIds: Iterable<string>,
-): LmuOpponentLapSummary {
+): OpponentLapSummary {
   const fields = comparableFields(facts, playerComparableChannelIds instanceof Set
     ? playerComparableChannelIds : new Set(playerComparableChannelIds));
   return fields;
@@ -196,16 +164,16 @@ export function sortLmuOpponentSummaryFacts(facts: readonly LmuOpponentSummaryFa
     a.opponentLapId.localeCompare(b.opponentLapId));
 }
 
-export function sortLmuOpponentLapSummaries(laps: readonly LmuOpponentLapSummary[]): LmuOpponentLapSummary[] {
+export function sortLmuOpponentLapSummaries(laps: readonly OpponentLapSummary[]): OpponentLapSummary[] {
   return [...laps].sort((a, b) => (a.driverName ?? "").localeCompare(b.driverName ?? "") ||
     a.vehicleId - b.vehicleId || a.incarnation - b.incarnation || (a.lapNumber ?? 0) - (b.lapNumber ?? 0) ||
     a.opponentLapId.localeCompare(b.opponentLapId));
 }
 
-export function groupLmuOpponentSessions(laps: readonly LmuOpponentLapSummary[]): LmuOpponentSessionSummary[] {
+export function groupLmuOpponentSessions(laps: readonly OpponentLapSummary[]): OpponentSessionSummary[] {
   const sessionsByIdentity = new Map<string, {
-    summary: Omit<LmuOpponentSessionSummary, "lapIds">;
-    laps: LmuOpponentLapSummary[];
+    summary: Omit<OpponentSessionSummary, "lapIds">;
+    laps: OpponentLapSummary[];
   }>();
   for (const lap of laps) {
     const identity = JSON.stringify([lap.sessionKey, lap.vehicleId, lap.incarnation]);

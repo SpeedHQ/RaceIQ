@@ -37,6 +37,7 @@ import {
 import { configureAiProviderEnvironment } from "@raceiq/assistant/ai/openai-compatible-provider";
 import { CHAT_TURN_CONTEXT_KEY, CHAT_TURN_MESSAGES_KEY } from "@raceiq/assistant/ai/chat-message-context";
 import { ChatBodySchema } from "./support";
+import { deleteThreadGenerations } from "../chat-threads";
 import { parseTuneRow } from "@raceiq/setups/server";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { createModelContext } from "@raceiq/assistant/ai/model-provider";
@@ -265,14 +266,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
   .delete("/api/laps/:id/chat", zValidator("param", IdParamSchema), async (c) => {
     const { id } = c.req.valid("param");
     try {
-      const memory = memoryProvider();
-      const base = chatThreadId(id);
-      const gens = await listThreadGenerations(base);
-      const ids = new Set(gens.map((g) => g.threadId));
-      ids.add(base);
-      for (const threadId of ids) {
-        await memory.deleteThread(threadId);
-      }
+      await deleteThreadGenerations(memoryProvider(), chatThreadId(id));
     } catch (error: unknown) {
       console.error("[Chat] Failed to clear thread:", error instanceof Error ? error.message : "Unknown memory error");
       return c.json({ error: "Could not clear chat history. Retry." }, 500);

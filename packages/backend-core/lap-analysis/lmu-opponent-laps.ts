@@ -248,6 +248,29 @@ function createActiveInterval(lapNumber: number | null, startSequence: string, n
   };
 }
 
+function toIndexRecord(
+  identity: string,
+  current: ActiveInterval,
+  endSequence: string | null,
+  coverage: LmuOpponentLapIndexRecord["coverage"],
+): LmuOpponentLapIndexRecord {
+  const [sessionKey, vehicleId, incarnation] = identityParts(identity);
+  return {
+    opponentLapId: lapId(sessionKey, vehicleId, incarnation, current.startSequence),
+    sessionKey, vehicleId, incarnation,
+    lapNumber: current.lapNumber, startSequence: current.startSequence, endSequence,
+    coverage, validity: "unknown",
+    locators: current.locators.map((segment) => ({
+      blockIndex: segment.blockIndex,
+      firstFrameIndex: segment.firstFrameIndex,
+      lastFrameIndex: segment.lastFrameIndex,
+      repeatedFrames: [...segment.repeatedFrames].map(([frameIndex, extraCount]) => ({ frameIndex, extraCount })),
+    })),
+    lastCompetitor: current.lastCompetitor,
+    opponentNumericChannelIds: [...current.opponentNumericChannelIds],
+  };
+}
+
 /** Incremental wrap detector. Retains bounded active state plus compressed block locators. */
 export class LmuOpponentLapIndexer {
   private readonly active = new Map<string, ActiveInterval>();
@@ -270,21 +293,7 @@ export class LmuOpponentLapIndexer {
       this.locatorSegmentCount++;
     };
     const finish = (identity: string, current: ActiveInterval, endSequence: string | null, complete: boolean) => {
-      const [sessionKey, vehicleId, incarnation] = identityParts(identity);
-      completed.push({
-        opponentLapId: lapId(sessionKey, vehicleId, incarnation, current.startSequence),
-        sessionKey, vehicleId, incarnation,
-        lapNumber: current.lapNumber, startSequence: current.startSequence, endSequence,
-        coverage: complete ? "complete" : "partial", validity: "unknown",
-        locators: current.locators.map((segment) => ({
-          blockIndex: segment.blockIndex,
-          firstFrameIndex: segment.firstFrameIndex,
-          lastFrameIndex: segment.lastFrameIndex,
-          repeatedFrames: [...segment.repeatedFrames].map(([frameIndex, extraCount]) => ({ frameIndex, extraCount })),
-        })),
-        lastCompetitor: current.lastCompetitor,
-        opponentNumericChannelIds: [...current.opponentNumericChannelIds],
-      });
+      completed.push(toIndexRecord(identity, current, endSequence, complete ? "complete" : "partial"));
     };
     const inFrame = new Set<string>();
     for (const competitor of frame.competitors) {
@@ -347,23 +356,7 @@ export class LmuOpponentLapIndexer {
   finish(): LmuOpponentLapIndexRecord[] {
     const completed: LmuOpponentLapIndexRecord[] = [];
     for (const [identity, current] of this.active) {
-      if (current.sampleCount > 1) {
-        const [sessionKey, vehicleId, incarnation] = identityParts(identity);
-        completed.push({
-          opponentLapId: lapId(sessionKey, vehicleId, incarnation, current.startSequence),
-          sessionKey, vehicleId, incarnation,
-          lapNumber: current.lapNumber, startSequence: current.startSequence, endSequence: null,
-          coverage: "partial", validity: "unknown",
-          locators: current.locators.map((segment) => ({
-            blockIndex: segment.blockIndex,
-            firstFrameIndex: segment.firstFrameIndex,
-            lastFrameIndex: segment.lastFrameIndex,
-            repeatedFrames: [...segment.repeatedFrames].map(([frameIndex, extraCount]) => ({ frameIndex, extraCount })),
-          })),
-          lastCompetitor: current.lastCompetitor,
-          opponentNumericChannelIds: [...current.opponentNumericChannelIds],
-        });
-      }
+      if (current.sampleCount > 1) completed.push(toIndexRecord(identity, current, null, "partial"));
     }
     this.active.clear();
     this.present.clear();

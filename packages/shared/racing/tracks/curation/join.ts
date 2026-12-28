@@ -95,6 +95,24 @@ interface SplitSegments {
 }
 
 /**
+ * Nearest numbered corner at or before each entry, wrapping the lap once so
+ * the segments before the first corner attach to the last one.
+ */
+export function precedingTurns(ordered: readonly NamedSegment[]): (number | null)[] {
+  const n = ordered.length;
+  const precedingTurn = new Array<number | null>(n).fill(null);
+  let last: number | null = null;
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < n; i++) {
+      const s = ordered[i];
+      if (s.type === "corner" && s.number != null) last = s.number;
+      else if (pass === 1) precedingTurn[i] = last;
+    }
+  }
+  return precedingTurn;
+}
+
+/**
  * Inverse of `joinSegments`: split an edited labelled list back into shared
  * facts and this game's geometry.
  *
@@ -105,19 +123,7 @@ interface SplitSegments {
  */
 export function splitSegments(segments: NamedSegment[]): SplitSegments {
   const ordered = [...segments].sort((a, b) => a.startFrac - b.startFrac);
-  const n = ordered.length;
-
-  // Nearest numbered corner at or before each entry, wrapping the lap once so
-  // the segments before the first corner attach to the last one.
-  const precedingTurn = new Array<number | null>(n).fill(null);
-  let last: number | null = null;
-  for (let pass = 0; pass < 2; pass++) {
-    for (let i = 0; i < n; i++) {
-      const s = ordered[i];
-      if (s.type === "corner" && s.number != null) last = s.number;
-      else if (pass === 1) precedingTurn[i] = last;
-    }
-  }
+  const precedingTurn = precedingTurns(ordered);
 
   const corners: CornerFact[] = [];
   const straights: StraightFact[] = [];

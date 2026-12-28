@@ -2,9 +2,9 @@ import { z } from "zod";
 import type { FourWheels } from "../live/strategy";
 import { RacePlanSchema, RacePlanStintInputSchema, type RacePlan, type RacePlanStintInput } from "./race-plan";
 import { AutoRacePlanStatusSchema, type AutoRacePlanStatus } from "./auto-race-plan";
+import { OffPlanReasonSchema, PlanProjectionSchema, WetnessBucketSchema, type OffPlanReason, type PlanProjection, type WetnessBucket } from "./race-strategy-primitives";
 
-export type WetnessBucket = "dry" | "damp" | "wet" | "very-wet" | "unknown";
-export const WetnessBucketSchema = z.enum(["dry", "damp", "wet", "very-wet", "unknown"]);
+export { PlanProjectionSchema, WetnessBucketSchema, type OffPlanReason, type PlanProjection, type WetnessBucket };
 
 export interface ForecastSample {
   minutesFromNow: number;
@@ -43,28 +43,6 @@ export interface PaceEvidence {
   asOf: string;
   backfill: { pending: number; done: boolean };
 }
-
-export type OffPlanReason = "early-stop" | "late-stop" | "skipped-stop" | "extra-stop" | "tyres" | "infeasible";
-const OffPlanReasonSchema = z.enum(["early-stop", "late-stop", "skipped-stop", "extra-stop", "tyres", "infeasible"]);
-
-export interface PlanProjection {
-  raceSeconds: number | null;
-  laps: number;
-  stops: number;
-  pitSeconds: number;
-  marginSeconds: number;
-  confidence: "measured" | "low";
-  basis: "race-time" | "fewest-stops";
-}
-export const PlanProjectionSchema: z.ZodType<PlanProjection> = z.object({
-  raceSeconds: z.number().nullable(),
-  laps: z.number().int().nonnegative(),
-  stops: z.number().int().nonnegative(),
-  pitSeconds: z.number(),
-  marginSeconds: z.number(),
-  confidence: z.enum(["measured", "low"]),
-  basis: z.enum(["race-time", "fewest-stops"]),
-}).strict();
 
 export interface RankedPlan {
   stints: RacePlanStintInput[];
@@ -263,14 +241,14 @@ const PitTimeModelSchema: z.ZodType<PitTimeModel> = z.object({
   source: z.enum(["measured", "settings"]),
 }).strict();
 
-const PaceEvidenceSchema: z.ZodType<PaceEvidence> = z.object({
+export const PaceEvidenceSchema: z.ZodType<PaceEvidence> = z.object({
   cells: z.array(PaceCellSchema).max(400),
   pitTime: PitTimeModelSchema,
   asOf: z.string(),
   backfill: z.object({ pending: z.number().int().nonnegative(), done: z.boolean() }).strict(),
 }).strict();
 
-const RankedPlanSchema = z.object({
+export const RankedPlanSchema = z.object({
   stints: z.array(RacePlanStintInputSchema).min(1).max(100),
   conditionsSource: z.array(z.enum(["forecast", "driver", "default"])),
   projection: PlanProjectionSchema,

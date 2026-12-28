@@ -10,6 +10,7 @@ import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import type { LineSpreadTrace } from "@raceiq/analysis-core/racing/laps/consistency-types";
 import type { CreateExperimentInput, Experiment, ExperimentArmComparison, ExperimentFocusEvent, ExperimentGameId, ExperimentLapMetric, ExperimentVersion, ImportableLap, StartExperimentRunInput } from "../../contracts";
 import { client } from "../rpc";
+import { invalidateExperimentVersions } from "./invalidate-experiment-versions";
 
 export function useExperiments(gameId: ExperimentGameId) {
   return useQuery({
@@ -143,11 +144,7 @@ export function useCaptureSetup() {
       if (!res.ok) throw await errorFromResponse(res);
       return (await res.json()) as ExperimentVersion;
     },
-    onSuccess: (t) => {
-      qc.invalidateQueries({ queryKey: ["experiment", t.experimentId] });
-      qc.invalidateQueries({ queryKey: ["experiment-tests", t.experimentId] });
-      qc.invalidateQueries({ queryKey: ["experiment-chat-history", t.experimentId] });
-    },
+    onSuccess: (t) => invalidateExperimentVersions(qc, t.experimentId),
   });
 }
 

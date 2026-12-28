@@ -1,4 +1,5 @@
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { percentileSorted } from "@raceiq/analysis-core/racing/laps/percentile";
 import { lapPath } from "@raceiq/shared/racing/tracks/path";
 import type { Corner } from "./corners";
 import { populationVariance } from "./stats";
@@ -198,17 +199,6 @@ function lateralDistancesPerBin(resampled: ResampledLap[], signed = false): numb
   return out;
 }
 
-/** Linear-interpolation percentile of an already-sorted-ascending array; 0 when empty. */
-function percentile(sortedAsc: number[], p: number): number {
-  const n = sortedAsc.length;
-  if (n === 0) return 0;
-  const idx = (n - 1) * p;
-  const lo = Math.floor(idx);
-  const hi = Math.ceil(idx);
-  if (lo === hi) return sortedAsc[lo];
-  return sortedAsc[lo] + (sortedAsc[hi] - sortedAsc[lo]) * (idx - lo);
-}
-
 const MIN_LINE_SPREAD_LAPS = 2;
 
 /**
@@ -227,7 +217,7 @@ export function computeLineSpreadTrace(laps: TelemetryPacket[][], lapIds: number
     // Preserve the signed bundle width; unsigned distances cancel symmetric
     // lines. Two laps have no outliers to trim, so retain their full separation.
     const dev = offsets[i].slice().sort((a, b) => a - b);
-    spreadM.push(dev.length === 2 ? dev[1] - dev[0] : percentile(dev, 0.9) - percentile(dev, 0.1));
+    spreadM.push(dev.length === 2 ? dev[1] - dev[0] : percentileSorted(dev, 0.9) - percentileSorted(dev, 0.1));
   }
 
   // Median lap length keeps corner fractions aligned to resampled bins.

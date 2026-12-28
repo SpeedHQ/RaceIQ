@@ -123,7 +123,7 @@ export const LiveArchiveMemberSchema = Schema.Struct({
   generation: PositiveInt,
 });
 export type LiveArchiveMember = typeof LiveArchiveMemberSchema.Type;
-export const LiveArchiveIndexSchema = Schema.Struct({
+const liveArchiveHeaderFields = {
   version: Schema.Literal(LiveArchiveVersion),
   gameId: GameId,
   captureEpoch: Schema.String,
@@ -137,23 +137,14 @@ export const LiveArchiveIndexSchema = Schema.Struct({
   sourceRecordCount: NonNegativeInt,
   archiveFile: Schema.Literal("capture.bin.gz"),
   sealed: Schema.Boolean,
+};
+export const LiveArchiveIndexSchema = Schema.Struct({
+  ...liveArchiveHeaderFields,
   members: Schema.Array(LiveArchiveMemberSchema),
 });
 export type LiveArchiveIndex = typeof LiveArchiveIndexSchema.Type;
 export const LiveArchiveSnapshotSchema = Schema.Struct({
-  version: Schema.Literal(LiveArchiveVersion),
-  gameId: GameId,
-  captureEpoch: Schema.String,
-  attempt: Schema.String,
-  generation: NonNegativeInt,
-  committedArchiveLength: NonNegativeInt,
-  sourceDurableWatermark: NonNegativeInt,
-  metadataDurableWatermark: NonNegativeInt,
-  sourceRevision: Schema.String,
-  sourceByteLength: NonNegativeInt,
-  sourceRecordCount: NonNegativeInt,
-  archiveFile: Schema.Literal("capture.bin.gz"),
-  sealed: Schema.Boolean,
+  ...liveArchiveHeaderFields,
   member: LiveArchiveMemberSchema,
 });
 export type LiveArchiveSnapshot = typeof LiveArchiveSnapshotSchema.Type;

@@ -1,6 +1,6 @@
 import type { ExperimentFocus, VersionKind } from "@raceiq/shared/racing/experiments/focus";
 import type { GameId } from "@raceiq/shared/games/ids";
-import type { RaceStrategy, TuneSettings } from "@raceiq/shared/racing/tuning/types";
+export type { CatalogTune } from "@raceiq/shared/racing/tuning/catalog-tune";
 
 export type ExperimentGameId = "acc" | "ac-evo" | "lmu" | "f1-2025";
 
@@ -103,24 +103,6 @@ export interface CreateExperimentInput {
   baseSetupPath?: string | null;
   notes?: string | null;
   focus?: ExperimentFocus;
-}
-
-export interface CatalogTune {
-  id: string;
-  name: string;
-  author: string;
-  carId: string;
-  category: "circuit" | "wet" | "low-drag" | "stable" | "track-specific";
-  trackId?: string;
-  description: string;
-  strengths: string[];
-  weaknesses: string[];
-  bestTracks?: string[];
-  strategies?: RaceStrategy[];
-  settings: TuneSettings;
-  source: "community";
-  sourceName: string;
-  gameId: string;
 }
 
 export interface TuneUsage {

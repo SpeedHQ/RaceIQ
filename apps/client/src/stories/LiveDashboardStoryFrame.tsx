@@ -5,7 +5,8 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { Hono } from "hono";
 import { type ComponentType, useState } from "react";
 import { ResponsiveWorkspace } from "../components/ResponsiveWorkspace";
-import { emptyPaceEvidence, summaryOf } from "./race-strategy-fixtures";
+import { racePlanSummary } from "@raceiq/shared/test-support/race-plan-summary";
+import { emptyPaceEvidence } from "./race-strategy-fixtures";
 import { useStoryApi } from "./story-api";
 
 interface LiveDashboardStoryFrameProps {
@@ -42,7 +43,7 @@ function createOfflineApi(plans: RacePlan[], evidence: LiveDashboardStoryFramePr
     .get("/api/race-strategy/pace-evidence", (c) => c.json(emptyPaceEvidence))
     .get("/api/race-strategy/snapshot", (c) => c.json({ error: "Storybook snapshot fixture unavailable" }, 503))
     .get("/api/race-plans", (c) => c.json({ plans }))
-    .get("/api/race-plans/summaries", (c) => c.json({ plans: plans.map(summaryOf) }))
+    .get("/api/race-plans/summaries", (c) => c.json({ plans: plans.map(racePlanSummary) }))
     .get("/api/race-plans/active", (c) => c.json({ plans }))
     .get("/api/race-plans/:id", (c) => {
       const plan = plans.find((candidate) => candidate.id === c.req.param("id"));

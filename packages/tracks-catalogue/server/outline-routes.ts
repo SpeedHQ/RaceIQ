@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { zValidator } from "@hono/zod-validator";
+import { recordingProcessingHttpError } from "@raceiq/shared/platform/http/recording-processing";
 import { TrackIdParamSchema, GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
 import { getLaps, getLapById, getLapSummariesByTrack } from "@raceiq/backend-core/db/lap-read-queries";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -8,10 +9,7 @@ import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";
 import { getTrackGeometry } from "./track-geometry";
-import {
-  recordingProcessingHttpError,
-  resolveTrackOutline,
-} from "./support";
+import { resolveTrackOutline } from "./support";
 
 export const trackLapSectorRoutes = new Hono()
 

@@ -347,6 +347,18 @@ function seededClient() {
   return qc;
 }
 
+function withClient(Story: React.ComponentType, qc: QueryClient) {
+  const Comp = () => (
+    <QueryClientProvider client={qc}>
+      <div style={{ height: "100vh", background: "var(--app-bg)" }}>
+        <Story />
+      </div>
+    </QueryClientProvider>
+  );
+  const rootRoute = createRootRoute({ component: Comp });
+  return <RouterProvider router={createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ["/"] }) })} />;
+}
+
 function withProviders(Story: React.ComponentType) {
   const qc = seededClient();
   const Comp = () => (
@@ -390,15 +402,7 @@ export const ListEmpty: StoryObj = {
       const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
       qc.setQueryData(["experiments", "acc"], []);
       qc.setQueryData(["settings"], DEFAULT_DISPLAY_SETTINGS);
-      const Comp = () => (
-        <QueryClientProvider client={qc}>
-          <div style={{ height: "100vh", background: "var(--app-bg)" }}>
-            <Story />
-          </div>
-        </QueryClientProvider>
-      );
-      const rootRoute = createRootRoute({ component: Comp });
-      return <RouterProvider router={createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ["/"] }) })} />;
+      return withClient(Story, qc);
     },
   ],
 };
@@ -438,15 +442,7 @@ export const NewExperimentDroppedSetup: StoryObj = {
         ],
         cars: [{ model: "huracan_gt3_evo2", name: "Huracan GT3", carId: "huracan_gt3_evo2" }],
       });
-      const Comp = () => (
-        <QueryClientProvider client={qc}>
-          <div style={{ height: "100vh", background: "var(--app-bg)" }}>
-            <Story />
-          </div>
-        </QueryClientProvider>
-      );
-      const rootRoute = createRootRoute({ component: Comp });
-      return <RouterProvider router={createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ["/"] }) })} />;
+      return withClient(Story, qc);
     },
   ],
   play: async ({ canvasElement }) => {

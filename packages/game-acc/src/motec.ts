@@ -1,10 +1,9 @@
 import { getAccCarByModel, getAccCarName } from "@raceiq/game-acc-metadata/racing/cars/acc";
 import { getAccTrackByName, getAccTrackBySetupFolder } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc";
 import {
-  convertPreparedKunosMotecPackets,
+  convertKunosMotecToPackets,
   type KunosMotecPacketProfile,
 } from "@raceiq/game-kunos/motec-packets";
-import { prepareKunosMotecCapture } from "@raceiq/game-kunos/motec-synthesis";
 import type { LdLog } from "@raceiq/game-sdk/motec/ld";
 import type { MotecCarTrack, MotecCarTrackOverride, MotecConversionResult } from "@raceiq/game-sdk/motec/types";
 
@@ -32,25 +31,5 @@ const ACC_MOTEC_PACKET_PROFILE = {
   includeUnknownCarModel: false,
 } satisfies KunosMotecPacketProfile;
 export function convertAccMotecToPackets(log: LdLog, beacons: number[], carTrack: MotecCarTrack): MotecConversionResult {
-  const prepared = prepareKunosMotecCapture(log, beacons, {
-    gameId: "acc",
-    trackId: carTrack.trackId,
-  });
-  const packets = convertPreparedKunosMotecPackets(
-    prepared,
-    carTrack,
-    ACC_MOTEC_PACKET_PROFILE,
-  );
-  return {
-    packets,
-    frameCount: prepared.frameCount,
-    lapCount: prepared.windows.length,
-    carTrack,
-    missingChannels: prepared.missingChannels,
-    sampleRates: log.channels.map((channel) => ({
-      name: channel.name,
-      hz: channel.effectiveFreq,
-    })),
-    yawFromLateralG: prepared.path.yawFromLateralG,
-  };
+  return convertKunosMotecToPackets(log, beacons, carTrack, ACC_MOTEC_PACKET_PROFILE);
 }

@@ -290,16 +290,20 @@ export async function runOpenAiCompatible(options: OpenAiRequestOptions): Promis
 }
 
 
+async function fetchBearerModelList(url: string, apiKey: string): Promise<Response> {
+  console.info(`[AI] GET ${url}`);
+  const res = await fetch(url, {
+    headers: { Authorization: `Bearer ${apiKey}` },
+    signal: AbortSignal.timeout(5000),
+  });
+  console.info(`[AI] ${res.status} ${res.statusText} ${url}`);
+  return res;
+}
+
 /** Fetch models available to an OpenAI API key. */
 export async function getOpenAiModelsDetailed(apiKey: string): Promise<ModelListResult> {
   try {
-    const url = "https://api.openai.com/v1/models";
-    console.info(`[AI] GET ${url}`);
-    const res = await fetch(url, {
-      headers: { Authorization: `Bearer ${apiKey}` },
-      signal: AbortSignal.timeout(5000),
-    });
-    console.info(`[AI] ${res.status} ${res.statusText} ${url}`);
+    const res = await fetchBearerModelList("https://api.openai.com/v1/models", apiKey);
     if (!res.ok) {
       return modelListFailure(res, "OpenAI");
     }
@@ -430,12 +434,7 @@ export async function getDeepSeekModelsDetailed(apiKey: string): Promise<ModelLi
   const base = baseUrlFor("deepseek") ?? "https://api.deepseek.com";
   const url = `${base.replace(/\/+$/, "")}/models`;
   try {
-    console.info(`[AI] GET ${url}`);
-    const res = await fetch(url, {
-      headers: { Authorization: `Bearer ${apiKey}` },
-      signal: AbortSignal.timeout(5000),
-    });
-    console.info(`[AI] ${res.status} ${res.statusText} ${url}`);
+    const res = await fetchBearerModelList(url, apiKey);
     if (!res.ok) {
       return { models: [], error: `DeepSeek models request failed (${res.status} ${res.statusText})` };
     }

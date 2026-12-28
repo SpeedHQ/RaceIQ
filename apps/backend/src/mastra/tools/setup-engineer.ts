@@ -38,6 +38,7 @@ import {
   computeSessionTrackConditions,
 } from "../../experiments/representative-lap";
 import { formatTrackConditions } from "@raceiq/backend-core/ai/track-conditions";
+import type { ExperimentChatBranchContext } from "../../experiments/chat-branch-context";
 import { gameHasSetupFile } from "../../experiments/setup-lineage";
 import { readActiveSetup, writeAppliedSetup, type SetupWriteResult } from "../../setups/io";
 import { readSetupEngineerContext } from "./setup-engineer-request-context";
@@ -67,6 +68,11 @@ async function branchHeadIsCurrent(sessionId: number, headVersionId: number | nu
   return session != null && session.headVersionId === headVersionId;
 }
 const NoInput = z.object({});
+const NoteWriteResult = z.object({
+  ok: z.boolean(),
+  error: z.string().optional(),
+  version: z.number().optional(),
+});
 
 const AppliedChangeShape = z.object({
   component: z.string(),
@@ -107,6 +113,19 @@ function discardArtifact(gameId: string, written: SetupWriteResult): void {
   if (!written.artifactPath) return;
   try { unlinkSync(written.artifactPath); } catch { return; }
   if (gameId === "lmu") wsManager.broadcastNotification({ type: "lmu-setups-updated" });
+}
+
+function resolveNoteTarget(
+  branch: ExperimentChatBranchContext,
+  version: number | undefined,
+): { id: number; version: number } | { error: string } {
+  if (version != null) {
+    const match = branch.versions.find((candidate) => candidate.version === version);
+    if (!match) return { error: `No version ${version} in this session.` };
+    return { id: match.id, version: match.version };
+  }
+  if (branch.activeVersion) return { id: branch.activeVersion.id, version: branch.activeVersion.version };
+  return { error: "No version exists yet to attach a note to." };
 }
 
 function buildSetupEngineerTools() {
@@ -541,24 +560,12 @@ function buildSetupEngineerTools() {
         .describe("Version number to annotate. Omit to note the current (head) version."),
       note: z.string().max(4000).describe("The note text. Empty string clears the note."),
     }),
-    outputSchema: z.object({
-      ok: z.boolean(),
-      error: z.string().optional(),
-      version: z.number().optional(),
-    }),
+    outputSchema: NoteWriteResult,
     execute: async (inputData, execCtx) => {
       const { sessionId, branch } = readSetupEngineerContext(execCtx?.requestContext);
 
-      let target: { id: number; version: number } | undefined;
-      if (inputData.version != null) {
-        const t = branch.versions.find((candidate) => candidate.version === inputData.version);
-        if (!t) return { ok: false, error: `No version ${inputData.version} in this session.` };
-        target = { id: t.id, version: t.version };
-      } else if (branch.activeVersion) {
-        target = { id: branch.activeVersion.id, version: branch.activeVersion.version };
-      } else {
-        return { ok: false, error: "No version exists yet to attach a note to." };
-      }
+      const target = resolveNoteTarget(branch, inputData.version);
+      if ("error" in target) return { ok: false, error: target.error };
       const note = inputData.note.trim() === "" ? null : inputData.note;
       const saved = await setExperimentVersionNotesGuarded(target.id, note, sessionId, branch.headVersionId, {
         kind: "edit-test-notes", inversePayload: { versionId: target.id },
@@ -597,11 +604,7 @@ function buildSetupEngineerTools() {
           "true ONLY if the driver explicitly approved this exact note text in a message AFTER you read it back to them. false if you have not yet shown them the wording.",
         ),
     }),
-    outputSchema: z.object({
-      ok: z.boolean(),
-      error: z.string().optional(),
-      version: z.number().optional(),
-    }),
+    outputSchema: NoteWriteResult,
     execute: async (inputData, execCtx) => {
       const { sessionId, branch } = readSetupEngineerContext(execCtx?.requestContext);
 
@@ -615,16 +618,8 @@ function buildSetupEngineerTools() {
         };
       }
 
-      let target: { id: number; version: number } | undefined;
-      if (inputData.version != null) {
-        const t = branch.versions.find((candidate) => candidate.version === inputData.version);
-        if (!t) return { ok: false, error: `No version ${inputData.version} in this session.` };
-        target = { id: t.id, version: t.version };
-      } else if (branch.activeVersion) {
-        target = { id: branch.activeVersion.id, version: branch.activeVersion.version };
-      } else {
-        return { ok: false, error: "No version exists yet to attach a note to." };
-      }
+      const target = resolveNoteTarget(branch, inputData.version);
+      if ("error" in target) return { ok: false, error: target.error };
       const note = inputData.note.trim() === "" ? null : inputData.note;
       const saved = await setExperimentVersionNoteGuarded(target.id, note, sessionId, branch.headVersionId, {
         kind: "edit-test-note", inversePayload: { versionId: target.id },
@@ -765,16 +760,19 @@ function buildSetupEngineerTools() {
       if (!lap) return { ok: false, error: `Lap ${inputData.lapId} not found.` };
 
       const telemetry = lap.telemetry;
+      const lapSummary = {
+        ok: true,
+        lapNumber: meta.lapNumber,
+        lapTime: meta.lapTime,
+        isValid: meta.isValid,
+        excluded: Boolean(meta.experimentExcluded),
+        s1Time: meta.sectorTimes?.[0] ?? null,
+        s2Time: meta.sectorTimes?.[1] ?? null,
+        s3Time: meta.sectorTimes?.[2] ?? null,
+      };
       if (telemetry.length === 0) {
         return {
-          ok: true,
-          lapNumber: meta.lapNumber,
-          lapTime: meta.lapTime,
-          isValid: meta.isValid,
-          excluded: Boolean(meta.experimentExcluded),
-          s1Time: meta.sectorTimes?.[0] ?? null,
-          s2Time: meta.sectorTimes?.[1] ?? null,
-          s3Time: meta.sectorTimes?.[2] ?? null,
+          ...lapSummary,
           corners: [],
           tires: null,
           metrics: null,
@@ -786,14 +784,7 @@ function buildSetupEngineerTools() {
       const avg = (sel: (p: TelemetryPacket) => number) => telemetry.reduce((s, p) => s + sel(p), 0) / telemetry.length;
 
       return {
-        ok: true,
-        lapNumber: meta.lapNumber,
-        lapTime: meta.lapTime,
-        isValid: meta.isValid,
-        excluded: Boolean(meta.experimentExcluded),
-        s1Time: meta.sectorTimes?.[0] ?? null,
-        s2Time: meta.sectorTimes?.[1] ?? null,
-        s3Time: meta.sectorTimes?.[2] ?? null,
+        ...lapSummary,
         corners,
         tires: tireSnapshot(telemetry),
         metrics: {

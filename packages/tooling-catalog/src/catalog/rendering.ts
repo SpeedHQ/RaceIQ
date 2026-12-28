@@ -129,9 +129,7 @@ function renderCatalogTypes(catalog: BuiltTelemetryCatalog): string {
           catalog.variables.flatMap((variable) => {
             const mapping = variable.games[gameId];
             if (mapping.kind === "unavailable") return [];
-            return Array.isArray(mapping.sources)
-              ? mapping.sources
-              : Object.values(mapping.sources).flat();
+            return linkedSources(mapping.sources);
           }),
         ),
       ].sort(),
@@ -373,6 +371,7 @@ import type {
   GameLink,
 } from "./model";
 import { buildTelemetryCatalog } from "./builder";
+import { linkedSources } from "./contract-inference";
 export {
   verifyArtifacts,
   readBaselineCatalog,

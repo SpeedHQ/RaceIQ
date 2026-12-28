@@ -1,16 +1,9 @@
 import { renderSettings } from "./settings-page";
 import type { AuthStatus } from "@raceiq/client-platform/rpc/platform-routes";
-import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
+import { authStatus } from "@raceiq/client-platform/test-support/auth-status";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { spyOn } from "bun:test";
 import type { ComponentType } from "react";
-
-function authStatus(overrides: Partial<AuthStatus> = {}): AuthStatus {
-  return {
-    pending: false, protected: false, authenticated: true, csrf: null, upgrade: false, overrides: [], language: "en", onboardingComplete: true,
-    features: featureFlags(), network: null, interfaces: [], activeHosts: ["127.0.0.1"], port: 3117, allowedOriginsOverride: null, ...overrides,
-  };
-}
 
 /** Renders a page that reads the access status; `auth` is asked again whenever the page refreshes it. */
 export async function renderAccessPage(Page: ComponentType, auth: () => Partial<AuthStatus> = () => ({}), settings: Record<string, unknown> = {}) {

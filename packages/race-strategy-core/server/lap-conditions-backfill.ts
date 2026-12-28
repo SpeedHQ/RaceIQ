@@ -1,6 +1,5 @@
 import { and, asc, desc, eq, exists, inArray, isNull, notExists, sql } from "drizzle-orm";
 import type { GameId } from "@raceiq/shared/games/ids";
-import type { FourWheels } from "@raceiq/shared/racing/live/strategy";
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { readDb } from "@raceiq/db";
@@ -20,7 +19,7 @@ import {
 } from "./lap-conditions-queries";
 import { measurePitStop } from "./pit-stop-measurement";
 import { clearPaceEvidenceCache, getPaceEvidence, paceModelLapSeconds, type PaceLapQuery } from "./pace-evidence";
-import { strategyBoundary, StrategyBoundary, strategyContext, strategyPitState } from "./strategy-context";
+import { strategyBoundary, StrategyBoundary, strategyContext, strategyPitState, tyresChanged } from "./strategy-context";
 
 interface LapConditionsBackfillCounts {
   scanned: number;
@@ -127,26 +126,6 @@ function detectPitVisit(inLap: SessionLap, outLap: SessionLap): boolean {
 
 function positiveFinite(value: number | undefined): number | null {
   return value != null && Number.isFinite(value) && value >= 0 ? value : null;
-}
-
-function wearValue(packet: TelemetryPacket, wheel: number): number | null {
-  const channel = (["TireWearFL", "TireWearFR", "TireWearRL", "TireWearRR"] as const)[wheel]!;
-  const value = positiveFinite(packet[channel]);
-  return value != null && value <= 1 ? value : null;
-}
-
-export function tyresChanged(before: TelemetryPacket, after: TelemetryPacket, beforeCompounds: FourWheels<string | null>, afterCompounds: FourWheels<string | null>): FourWheels<boolean | null> {
-  return [0, 1, 2, 3].map((wheel) => {
-    const beforeWear = wearValue(before, wheel);
-    const afterWear = wearValue(after, wheel);
-    const compoundChanged = beforeCompounds[wheel] != null && afterCompounds[wheel] != null && beforeCompounds[wheel] !== afterCompounds[wheel];
-    if (compoundChanged) return true;
-    if (beforeWear != null && afterWear != null) {
-      if (beforeWear - afterWear >= 0.005) return true;
-      if (beforeWear >= 0.005) return false;
-    }
-    return null;
-  }) as FourWheels<boolean | null>;
 }
 
 function chooseLapClock(packets: TelemetryPacket[], lapTime: number): (index: number) => number {

@@ -32,7 +32,7 @@ import { lapWorkerJobs } from "@raceiq/lap-replay/server/lap-worker-jobs";
 import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import { decodeSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay-contracts";
 import { buildLmuOpponentSemanticFrames } from "@raceiq/lap-replay/test-support/opponents";
-import type { LmuOpponentLapSummary, LmuOpponentSessionSummary } from "@raceiq/backend-core/lap-analysis/lmu-opponent-summary";
+import type { OpponentLapSummary, OpponentSessionSummary } from "@raceiq/shared/racing/sessions/opponent-laps";
 import { iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
 import { resolveLapCaptureArtifact } from "@raceiq/backend-core/session-capture/source-loader";
 import { buildLmuOpponentIndex, describeLmuOpponentSource } from "@raceiq/backend-core/lap-analysis/lmu-opponent-index";
@@ -139,8 +139,8 @@ describe("LMU lap export/import round-trip", () => {
     expect(sourceCatalogResponse.status).toBe(200);
     const sourceCatalog = await sourceCatalogResponse.json() as {
       indexState: string;
-      sessions: LmuOpponentSessionSummary[];
-      laps: LmuOpponentLapSummary[];
+      sessions: OpponentSessionSummary[];
+      laps: OpponentLapSummary[];
     };
     expect(sourceCatalog.indexState).toBe("ready");
     const ordinary = await buildLapsZip([player.lapId]);
@@ -267,7 +267,7 @@ describe("LMU lap export/import round-trip", () => {
       createdSessions.push(...new Set(imported.laps.map((lap) => lap.sessionId)));
       await reconcileLmuOpponentIndexes({ awaitPreparation: true });
       const response = await replayRoutes.request(`/api/laps/${imported.laps[0]!.lapId}/opponent-laps`, { headers: { "X-Game-Id": "lmu" } });
-      const catalog = await response.json() as { laps: LmuOpponentLapSummary[] };
+      const catalog = await response.json() as { laps: OpponentLapSummary[] };
       expect(catalog).toMatchObject({ opponentRetention: "retained", indexState: "ready" });
       expect(catalog.laps.some((lap) => lap.mode === "telemetry" && lap.coverage === "complete")).toBe(true);
     } finally {

@@ -67,6 +67,14 @@ function getAccSourceDirs(): { slug: string; meta: AccSourceMeta; dir: string }[
     }));
 }
 
+function appendTrackSetups(all: AccSetup[], sourceSlug: string, sourceDir: string, trackDir: string): void {
+  const carFiles = readdirSync(resolve(sourceDir, trackDir)).filter((f) => f.endsWith(".json"));
+  for (const cf of carFiles) {
+    const setups: Omit<AccSetup, "source">[] = JSON.parse(readFileSync(resolve(sourceDir, trackDir, cf), "utf-8"));
+    all.push(...setups.map((s) => ({ ...s, source: sourceSlug })));
+  }
+}
+
 /** Load setups for a specific track across all sources */
 function loadAccSetupsByTrack(trackSlug: string): AccSetup[] {
   const needle = norm(trackSlug);
@@ -77,12 +85,7 @@ function loadAccSetupsByTrack(trackSlug: string): AccSetup[] {
     try { trackDirs = readdirSync(sourceDir).filter((d) => statSync(resolve(sourceDir, d)).isDirectory()); } catch { continue; }
     for (const td of trackDirs) {
       if (norm(td) !== needle && !norm(td).includes(needle) && !needle.includes(norm(td))) continue;
-      // Load all car files in this track dir
-      const carFiles = readdirSync(resolve(sourceDir, td)).filter((f) => f.endsWith(".json"));
-      for (const cf of carFiles) {
-        const setups: Omit<AccSetup, "source">[] = JSON.parse(readFileSync(resolve(sourceDir, td, cf), "utf-8"));
-        all.push(...setups.map((s) => ({ ...s, source: sourceSlug })));
-      }
+      appendTrackSetups(all, sourceSlug, sourceDir, td);
     }
   }
   return all;
@@ -94,13 +97,7 @@ function loadAllAccSetups(): AccSetup[] {
   for (const { slug: sourceSlug, dir: sourceDir } of getAccSourceDirs()) {
     let trackDirs: string[];
     try { trackDirs = readdirSync(sourceDir).filter((d) => statSync(resolve(sourceDir, d)).isDirectory()); } catch { continue; }
-    for (const td of trackDirs) {
-      const carFiles = readdirSync(resolve(sourceDir, td)).filter((f) => f.endsWith(".json"));
-      for (const cf of carFiles) {
-        const setups: Omit<AccSetup, "source">[] = JSON.parse(readFileSync(resolve(sourceDir, td, cf), "utf-8"));
-        all.push(...setups.map((s) => ({ ...s, source: sourceSlug })));
-      }
-    }
+    for (const td of trackDirs) appendTrackSetups(all, sourceSlug, sourceDir, td);
   }
   return all;
 }
