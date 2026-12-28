@@ -47,14 +47,14 @@ async guide80(){const s=await session("guide80",{width:1440,height:810},{}),p=s.
  await s.run(1.6,async t=>{await s.scroll(330*ease(t,.05,2.3)+20*t);const[x,y]=path(t,[[0,b.x+b.width*.62,b.y+b.height*.18],[.8,b.x+b.width*.66,b.y+b.height*.4],[2.1,b.x+b.width*.52,b.y+b.height*.74]]);await s.cursor(x,y)})},
 async home99(){const s=await session("home99",W,{pointer:false}),p=s.p;await fake(p);await s.go("/",p=>p.waitForTimeout(12000));await p.getByText("This month",{exact:true}).first().click();await p.waitForTimeout(3000);const [[,h,full]]=await s.mark(),end=full-h;await s.scroll(0);await p.mouse.move(2,400);await p.waitForTimeout(500);console.log("home",h,full);
  await s.run(4.2,async t=>{await s.scroll(end*ease(t,.9,3.1))})},
-async pace99(){const s=await session("pace99",W,{pointer:false}),p=s.p;await fake(p);await s.go("/acc/tracks/2",txt("Druids (2)"));await p.waitForTimeout(3500);
+async pace99(){const s=await session("pace99",{width:1440,height:810},{pointer:false}),p=s.p;await fake(p);await s.go("/acc/tracks/2",txt("Druids (2)"));await p.waitForTimeout(3500);
  await p.locator("button",{hasText:/^Laps \(/}).first().click();const chart=p.getByTestId("pace-chart").filter({visible:true}).first();await chart.waitFor();await p.waitForTimeout(4000);
  // Left out: the developer tab, the demo lap count, and an unfinished 18-second lap that sorts to the top of the list.
  await p.evaluate(()=>{for(const b of document.querySelectorAll("button,a"))if(b.textContent.trim()==="Debug")b.style.display="none";for(const e of document.querySelectorAll('[data-testid="pace-scope"]'))e.style.visibility="hidden";for(const r of document.querySelectorAll("tr,[role=row]"))if(/\b0:\d\d\.\d{3}\s*[✗×]?\s*-/.test(r.textContent))r.style.display="none"});
- await s.mark();await s.scroll(0);await p.waitForTimeout(300);const box=await chart.boundingBox(),cards=await p.getByText("Theoretical best").filter({visible:true}).first().boundingBox(),list=await p.getByText("Gap to best",{exact:true}).filter({visible:true}).last().boundingBox();console.log(JSON.stringify([box,cards,list]));
- const toCards=Math.max(0,cards.y-150),toList=Math.max(toCards,list.y-430);
- await s.run(4.2,async t=>{if(t<1.55){const[x,y]=path(t,[[0,box.x+box.width*.12,box.y+box.height*.5],[1.55,box.x+box.width*.95,box.y+box.height*.8]]);await s.cursor(x,y)}else await p.mouse.move(2,400);
-  await s.scroll(toCards*ease(t,1.5,2.4)+(toList-toCards)*ease(t,2.7,3.6));await p.waitForTimeout(15)})},
+ await s.mark();await s.scroll(0);await p.waitForTimeout(300);const box=await chart.boundingBox(),list=await p.getByText("Gap to best",{exact:true}).filter({visible:true}).last().boundingBox();console.log(JSON.stringify([box,list]));
+ const end=Math.max(0,list.y-440);
+ await s.run(4.2,async t=>{if(t<1.55){const[x,y]=path(t,[[0,box.x+box.width*.12,box.y+box.height*.5],[1.55,box.x+box.width*.95,box.y+box.height*.8]]);await s.cursor(x,y)}else await p.mouse.move(2,560);
+  await s.scroll(end*ease(t,2.4,3.7));await p.waitForTimeout(15)})},
 async track96(){const s=await session("track96",{width:1440,height:810},{pointer:false}),p=s.p;await fake(p);await s.go("/acc/tracks/2",txt("Druids (2)"));await p.waitForTimeout(3500);const hd=()=>p.evaluate(()=>{for(const b of document.querySelectorAll("button,a"))if(b.textContent.trim()==="Debug")b.style.display="none"});await hd();await s.mark();
  const cv=await p.locator("canvas").first().boundingBox(),q=(x,y)=>[cv.x+cv.width*x,cv.y+cv.height*y];await s.ev("map",p.locator("canvas").first());
  await s.run(4.2,async t=>{const[x,y]=path(t,[[0,...q(.3,.2)],[1.5,...q(.62,.3)],[3,...q(.4,.5)],[4.7,...q(.66,.68)]]);await s.cursor(x,y)})},
