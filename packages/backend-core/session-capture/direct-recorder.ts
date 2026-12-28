@@ -7,6 +7,7 @@ import { PreopenedFileWriter, type PreopenedFileInfo, type PreopenedFileWriterOp
 import { persistCaptureManifest } from "./manifest-persistence";
 import { SparseCaptureEncoder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { getLMUPartitionSourceLength, LMUPartitionContextCache, partitionLMUSourceFrame } from "@raceiq/capture-formats/lmu/partition";
+import { omitF1MotionPlatformChannels } from "@raceiq/capture-formats/f1-2025/stored-frame";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import type { DetectorOwnershipTransition } from "@raceiq/telemetry-core/processor/ordinal-engine";
@@ -362,6 +363,9 @@ export class DirectCaptureRecording {
   }
 
   writeMetaFrame(): void {}
+  withoutUnstoredChannels(frame: Buffer): Buffer {
+    return this.gameId === "f1-2025" ? omitF1MotionPlatformChannels(frame) : frame;
+  }
   writeRecord(frame: Buffer, timestamp?: number): void {
     const version = this.gameId === "lmu" && frame.length >= 10 ? frame.readUInt16LE(8) : 0;
     const partition = this.gameId === "lmu" ? partitionLMUSourceFrame(frame, this.recordLmuOpponents && !this.companionFailure, this.partitionCache) : null;
@@ -375,13 +379,13 @@ export class DirectCaptureRecording {
       this.fail(error);
       throw error;
     }
-    const storedFrame = partition?.primary ?? frame;
+    const storedFrame = partition?.primary ?? this.withoutUnstoredChannels(frame);
     if (this.recordLmuOpponents && partition?.companion) this.appendCompanionFrame(partition.companion, partition.frameKey, timestamp);
     const start = this.sourceBytes;
     const localOffset = this.current.localOffset;
     const encoded = this.current.encoder!.encode(storedFrame, localOffset);
     this.append(Buffer.concat([encodeFrameLength(encoded.length, timestamp), encoded]));
-    const sourceLength = getLMUPartitionSourceLength(storedFrame) ?? frame.length;
+    const sourceLength = getLMUPartitionSourceLength(storedFrame) ?? storedFrame.length;
     const end = start + encodeFrameLength(sourceLength, timestamp).length + sourceLength;
     const ordinal = this.nativeFrameCount++;
     this.sourceRecordCount++; this.current.records++; this.current.sourceEnd = end;
@@ -609,7 +613,7 @@ export class DirectCaptureRecording {
           const version = this.gameId === "lmu" && record.frame.length >= 10 ? record.frame.readUInt16LE(8) : 0;
           const partition = this.gameId === "lmu" ? partitionLMUSourceFrame(record.frame, false) : null;
           if (this.gameId === "lmu" && (version === 2 || version === 3) && !partition) throw new Error("LMU parser context cannot be safely partitioned");
-          const contextFrame = partition?.primary ?? record.frame;
+          const contextFrame = partition?.primary ?? this.withoutUnstoredChannels(record.frame);
           const bytes = Buffer.concat([encodeFrameLength(contextFrame.length, record.timestampMs), contextFrame]);
           next.prefixBytes += bytes.length; this.append(bytes);
         }
