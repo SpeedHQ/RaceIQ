@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@raceiq/capture-formats": "workspace:*",
-    "effect": "4.2.1"
+    "effect": "4.2.2"
   },
   "scripts": {
     "lint": "oxlint .",

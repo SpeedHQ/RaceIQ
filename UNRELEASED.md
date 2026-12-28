@@ -98,6 +98,7 @@
 ### Internal
 
 - The Assetto Corsa Competizione and Assetto Corsa EVO parsers, lap detectors and setup readers are split into smaller functions, with new tests for behavior that had none.
+- Dependencies are updated to their latest compatible versions, including Mastra, the AI SDK, Effect, Hono, Three.js, Storybook and TypeScript.
 - Fallow is now version 4, and unused code, copied code and import cycles are cleaned up across the repository; existing complexity findings are recorded in a baseline, so only new ones fail the check.
 - Pull request visual comparisons no longer wait for the smoke tests and use one job less, and replaying a session for the Race Engineer looks up telemetry values faster.
 - Upgrade tests copy the old database as one snapshot, and the live recording, live dashboard, race radio and race plan tests no longer depend on how fast the machine is.

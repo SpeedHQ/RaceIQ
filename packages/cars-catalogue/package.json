@@ -15,8 +15,8 @@
     "test:e2e": "bun ../tooling/run-browser-verification.ts e2e --project=cars-catalogue"
   },
   "dependencies": {
-    "hono": "5.0.3",
-    "@hono/zod-validator": "0.9.1",
+    "hono": "5.0.6",
+    "@hono/zod-validator": "0.9.3",
     "zod": "^4.6.7",
     "@raceiq/shared": "workspace:*",
     "@raceiq/game-catalogs": "workspace:*",
@@ -31,6 +31,6 @@
   },
   "devDependencies": {
     "@raceiq/e2e-support": "workspace:*",
-    "@playwright/test": "1.66.0"
+    "@playwright/test": "1.66.1"
   }
 }

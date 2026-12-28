@@ -6,7 +6,7 @@
     "@raceiq/game-acc-metadata": "workspace:*",
     "@raceiq/game-iracing-metadata": "workspace:*",
     "@raceiq/shared": "workspace:*",
-    "effect": "4.2.1"
+    "effect": "4.2.2"
   },
   "exports": {
     "./session/slice-plan": "./src/session/slice-plan.ts",
