@@ -56,6 +56,7 @@ const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").r
 function getAccSourceDirs(): { slug: string; meta: AccSourceMeta; dir: string }[] {
   if (!existsSync(ACC_TUNES_DIR)) return [];
   return readdirSync(ACC_TUNES_DIR)
+    .sort()
     .filter((d) => {
       const p = resolve(ACC_TUNES_DIR, d);
       return statSync(p).isDirectory() && d !== "files" && existsSync(resolve(p, "_source.json"));
@@ -68,7 +69,7 @@ function getAccSourceDirs(): { slug: string; meta: AccSourceMeta; dir: string }[
 }
 
 function appendTrackSetups(all: AccSetup[], sourceSlug: string, sourceDir: string, trackDir: string): void {
-  const carFiles = readdirSync(resolve(sourceDir, trackDir)).filter((f) => f.endsWith(".json"));
+  const carFiles = readdirSync(resolve(sourceDir, trackDir)).filter((f) => f.endsWith(".json")).sort();
   for (const cf of carFiles) {
     const setups: Omit<AccSetup, "source">[] = JSON.parse(readFileSync(resolve(sourceDir, trackDir, cf), "utf-8"));
     all.push(...setups.map((s) => ({ ...s, source: sourceSlug })));
@@ -82,7 +83,7 @@ function loadAccSetupsByTrack(trackSlug: string): AccSetup[] {
   for (const { slug: sourceSlug, dir: sourceDir } of getAccSourceDirs()) {
     // Find matching track directory
     let trackDirs: string[];
-    try { trackDirs = readdirSync(sourceDir).filter((d) => statSync(resolve(sourceDir, d)).isDirectory()); } catch { continue; }
+    try { trackDirs = readdirSync(sourceDir).filter((d) => statSync(resolve(sourceDir, d)).isDirectory()).sort(); } catch { continue; }
     for (const td of trackDirs) {
       if (norm(td) !== needle && !norm(td).includes(needle) && !needle.includes(norm(td))) continue;
       appendTrackSetups(all, sourceSlug, sourceDir, td);
@@ -96,7 +97,7 @@ function loadAllAccSetups(): AccSetup[] {
   const all: AccSetup[] = [];
   for (const { slug: sourceSlug, dir: sourceDir } of getAccSourceDirs()) {
     let trackDirs: string[];
-    try { trackDirs = readdirSync(sourceDir).filter((d) => statSync(resolve(sourceDir, d)).isDirectory()); } catch { continue; }
+    try { trackDirs = readdirSync(sourceDir).filter((d) => statSync(resolve(sourceDir, d)).isDirectory()).sort(); } catch { continue; }
     for (const td of trackDirs) appendTrackSetups(all, sourceSlug, sourceDir, td);
   }
   return all;

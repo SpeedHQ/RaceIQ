@@ -1,4 +1,4 @@
-import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
+import { type APIRequestContext, expect, type Locator, type Page, type Request, test } from "@playwright/test";
 import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers";
 import { mockLiveScreenshotTelemetry } from "@raceiq/e2e-support/support/responsive/live-screenshot";
 import { RESPONSIVE_INTERACTION_CASES, RESPONSIVE_PAGES, RESPONSIVE_VIEWPORTS, type SessionView } from "@raceiq/e2e-support/support/responsive/cases";
@@ -97,7 +97,29 @@ async function dismissTransientNotification(page: Page) {
   });
 }
 
-async function waitForScreenshotData(page: Page, name: string) {
+function trackPendingOutlines(page: Page): ReadonlySet<Request> {
+  const pending = new Set<Request>();
+  page.on("request", (request) => {
+    if (request.url().includes("/api/track-outline/")) pending.add(request);
+  });
+  page.on("requestfinished", (request) => pending.delete(request));
+  page.on("requestfailed", (request) => pending.delete(request));
+  return pending;
+}
+
+async function waitForRender(page: Page) {
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+}
+
+// Dashboard maps have no busy state and change the page height when they arrive.
+// Landing pages keep polling, so "networkidle" never settles there.
+async function waitForTrackOutlines(page: Page, pending: ReadonlySet<Request>) {
+  await waitForRender(page);
+  await expect.poll(() => pending.size, { timeout: 30_000 }).toBe(0);
+  await waitForRender(page);
+}
+
+async function waitForScreenshotData(page: Page, name: string, pendingOutlines: ReadonlySet<Request>) {
   const workspace = page.locator("[data-responsive-workspace]");
   if (name === "fm23-setups") {
     await expect(workspace.getByRole("row", { name: /Road America Circuit/ })).toBeVisible();
@@ -150,6 +172,7 @@ async function waitForScreenshotData(page: Page, name: string) {
   } else if (name === "home" || name.endsWith("-landing")) {
     await expect(workspace.getByRole("heading", { name: /^Recent (activity|sessions)$/ })).toBeVisible();
     await expect(workspace.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+    await waitForTrackOutlines(page, pendingOutlines);
     await expect(workspace.getByRole("alert")).toHaveCount(0);
   } else {
     await page.waitForLoadState("networkidle");
@@ -294,6 +317,7 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
         if (page.sessionView) test.setTimeout(180_000);
         if (page.liveGameId) await mockLiveScreenshotTelemetry(p, request, page.liveGameId);
         const path = page.sessionView ? page.path.replace("{sessionId}", String((await accBrandsHatchLap(request)).sessionId)) : page.path;
+        const pendingOutlines = trackPendingOutlines(p);
         await p.goto(path, { waitUntil: "domcontentloaded" });
         const workspace = p.locator("[data-responsive-workspace]");
         if (page.name === "lmu-experiments") await expectBranchFeature(workspace);
@@ -308,7 +332,7 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
           await expect(p.getByText(page.seedReadyText, { exact: false }).first()).toBeVisible();
         }
         if (page.sessionView) await waitForSessionView(p, page.sessionView);
-        else await waitForScreenshotData(p, page.name);
+        else await waitForScreenshotData(p, page.name, pendingOutlines);
         await dismissTransientNotification(p);
         if (page.sessionView) await fitViewportToWorkspace(p, viewport);
         await p.screenshot({
