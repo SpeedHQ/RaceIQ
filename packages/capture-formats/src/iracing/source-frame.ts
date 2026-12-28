@@ -7,7 +7,6 @@ import {
   hasValidSourcePayloadLength,
   isSourceValueCompatible,
   readSourceFrameHeader,
-  SOURCE_FRAME_MAGIC,
   SOURCE_FRAME_MAX_SIZE,
   SOURCE_FRAME_SCHEMA_V2,
   SOURCE_FRAME_SCHEMA_V3,
@@ -17,7 +16,6 @@ import {
   type SourceFrameVariableDefinition,
 } from "./source-frame-codec";
 
-export const IRACING_SOURCE_MAGIC = SOURCE_FRAME_MAGIC;
 export const IRACING_SOURCE_SCHEMA_VERSION = SOURCE_FRAME_SCHEMA_V2;
 export const IRACING_SOURCE_SCHEMA_VERSION_V3 = SOURCE_FRAME_SCHEMA_V3;
 export const IRACING_MAX_SOURCE_FRAME_SIZE = SOURCE_FRAME_MAX_SIZE;

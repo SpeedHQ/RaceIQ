@@ -8,7 +8,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { runLiveEngineerSessionReplay, type LiveEngineerSessionReplayInput } from "@raceiq/live-engineer-core/live-engineer-replay";
 import { ENGINEER_REPLAY_PRESETS } from "@raceiq/live-engineer-core/contracts/engineer-replay-contracts";
 
-export interface LiveEngineerReplaySources {
+interface LiveEngineerReplaySources {
   readRecording(gameId: GameId, path: string): { packets: readonly TelemetryPacket[] };
   /** Loads a persisted session; throws `LiveEngineerReplaySourceError` for missing or unreplayable sessions. */
   loadSession(gameId: GameId, sessionId: number): Promise<Omit<LiveEngineerSessionReplayInput, "scenario" | "compactTimeline">>;

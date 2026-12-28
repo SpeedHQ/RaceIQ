@@ -75,7 +75,7 @@ type Aggregate = {
     lineSpread: LineSpreadTrace | null;
   };
 };
-export interface SetupEngineerTurnDependencies {
+interface SetupEngineerTurnDependencies {
   readSetupEngineerContext: (context: RequestContextLike | undefined) => { branch: Branch };
   loadCleanLapAggregate: (sessionId: number, options: { versionId: number | null; lapIds: readonly number[]; strictBranch: boolean }) => Promise<Aggregate>;
 }

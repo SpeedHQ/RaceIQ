@@ -63,9 +63,9 @@ const DEFAULT_BOOTSTRAP = 2000;
 const DEFAULT_SEED = 0x5eed_1a9;
 
 /** Statistical description of the measured difference. Never a judgement. */
-export type Significance = "significant" | "not-significant" | "inconclusive";
+type Significance = "significant" | "not-significant" | "inconclusive";
 
-export interface ArmSummary {
+interface ArmSummary {
   label: string | null;
   /** Samples the metric actually produced (not the raw lap count). */
   n: number;
@@ -225,7 +225,7 @@ function incompleteBeta(x: number, a: number, b: number): number {
   return 1 - (bt * betaContinuedFraction(b, a, 1 - x)) / b;
 }
 
-export interface WelchResult {
+interface WelchResult {
   t: number;
   df: number;
   /** Two-sided p. */

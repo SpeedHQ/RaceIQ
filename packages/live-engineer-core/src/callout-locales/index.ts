@@ -9,4 +9,3 @@ import { pt } from "./pt";
 import type { CalloutLocale } from "./types";
 
 export const CALLOUT_LOCALES: Readonly<Record<LiveEngineerCalloutLanguage, CalloutLocale>> = { en, de, fr, it, es, pt, nl };
-export type { CalloutLocale, PreviewLineId } from "./types";

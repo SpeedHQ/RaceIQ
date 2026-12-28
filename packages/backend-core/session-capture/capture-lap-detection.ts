@@ -15,7 +15,7 @@ interface CaptureReplayObserver {
   observe(packet: TelemetryPacket): void;
 }
 
-export interface CaptureLapDetectionOptions {
+interface CaptureLapDetectionOptions {
   callbacks?: LapDetectorCallbacks;
   observer?: CaptureReplayObserver;
   /**
@@ -33,7 +33,7 @@ export interface CaptureLapDetectionOptions {
   onOwnedPacket?: (packet: TelemetryPacket) => void;
 }
 
-export interface CaptureLapDetection {
+interface CaptureLapDetection {
   detectorId: string;
   /**
    * Laps closed by the owned frame directly after their last frame. Releases before ordinal-fed

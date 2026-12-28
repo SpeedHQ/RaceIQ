@@ -121,6 +121,7 @@ export class AccBroadcastState {
   }
 
   hasEntry(carIndex: number): boolean { return this.entries.has(carIndex); }
+  // fallow-ignore-next-line unused-class-member -- called through the state parameter in game-acc broadcast-client.ts
   needsEntryList(): boolean {
     if (this.malformedReason || !this.membership) return true;
     for (const index of this.membership) if (!this.entries.has(index)) return true;

@@ -35,6 +35,7 @@ export class RawSectionTap {
   }
 
   /** Mapped region size in bytes; 0 while not connected. */
+  // fallow-ignore-next-line unused-class-member -- required by the IRacingRawMemoryTap interface
   get size(): number {
     return this._size;
   }

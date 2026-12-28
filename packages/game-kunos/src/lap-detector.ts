@@ -77,6 +77,7 @@ export class KunosLapDetector implements ILapDetector {
     });
   }
   get session(): SessionState | null { return this.currentSession; }
+  // fallow-ignore-next-line unused-class-member -- required by the LapOwnershipSource interface
   getOwnershipState(): DetectorOwnershipState { return this.engine.getOwnershipState(); }
   subscribeOwnership(listener: (transition: DetectorOwnershipTransition) => void): () => void {
     return this.engine.subscribeOwnership(listener);

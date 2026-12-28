@@ -7,12 +7,12 @@
  * grows towards the driver's right and is converted here; AC Evo converts in its parser.
  * The backend world-frame test checks every game against recordings.
  */
-export interface PlanarDirection {
+interface PlanarDirection {
   x: number;
   z: number;
 }
 
-export interface VehicleOffset {
+interface VehicleOffset {
   forwardM: number;
   /** Positive on the driver's right. */
   rightM: number;

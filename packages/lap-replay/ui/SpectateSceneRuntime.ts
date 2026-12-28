@@ -343,7 +343,7 @@ interface CarAttitude {
   chassis: { pitch: number; roll: number };
 }
 
-export interface SpectateRendererSurface {
+interface SpectateRendererSurface {
   canvas: OffscreenCanvas;
   orbitElement: NonNullable<ConstructorParameters<typeof OrbitControls>[1]>;
   publishDataset(changed: Record<string, string>): void;
@@ -772,9 +772,6 @@ export class SpectateSceneRuntime {
   private controller: SpectateRendererController;
   private genericModels: [boolean, boolean] = [false, false];
   private installedF1CarUnavailable = false;
-  get hasGenericModel() {
-    return this.genericModels[0] || (!!this.pair.b && this.genericModels[1]);
-  }
   private origin = new THREE.Vector3();
   private fitRadius = 120;
   private settleFrames = 0;

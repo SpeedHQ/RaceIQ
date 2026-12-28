@@ -1,10 +1,10 @@
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
 import { semanticWheelNumbers, type SemanticAnalysisFrame } from "./semantic-frame";
 
-export type TireSurfaceBand = "inner" | "middle" | "outer";
-export type TireTemperatureKind = TireSurfaceBand | "surface" | "core" | "carcass";
+type TireSurfaceBand = "inner" | "middle" | "outer";
+type TireTemperatureKind = TireSurfaceBand | "surface" | "core" | "carcass";
 export interface TireTemperatureReading { kind: TireTemperatureKind; value: number | null }
-export interface TireTemperatureProfile {
+interface TireTemperatureProfile {
   representative: number | null;
   inner: number | null;
   middle: number | null;

@@ -29,7 +29,7 @@ import { ACC_PACKED_MAGIC, packTriplet } from "@raceiq/capture-formats/kunos/pac
 import { isLiveStatus, ParsingProcessor, StatusCheckProcessor } from "./processors";
 import { GRAPHICS, PHYSICS, STATIC } from "@raceiq/capture-formats/acc/structs";
 
-export interface AccSharedMemoryReaderOptions {
+interface AccSharedMemoryReaderOptions {
   recordingEnabled?: boolean;
   memoryReader?: IRealtimeKunosMemoryReader;
   recorder?: KunosRecorder;
@@ -109,14 +109,6 @@ export class AccSharedMemoryReader {
       const recordPath = this._recorder.start(this._recordingDir);
       console.log(`[ACC] Recording mode: bin file created at ${recordPath}`);
     }
-  }
-
-  get connected(): boolean {
-    return this._connected;
-  }
-
-  get running(): boolean {
-    return this._running;
   }
 
   /** Read current raw buffers for debugging. Returns null if not connected. */

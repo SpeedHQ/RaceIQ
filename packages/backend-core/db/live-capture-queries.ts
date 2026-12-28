@@ -8,7 +8,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { cacheDelete } from "./telemetry-replay-storage";
 
 export interface LiveCaptureIdentity { sessionId: number; captureEpoch: string; attempt: string; }
-export interface LiveCaptureProgress {
+interface LiveCaptureProgress {
   sequence: number;
   sourceByteLength: number;
   sourceRecordCount: number;
@@ -128,7 +128,7 @@ export interface LiveMemberVerification {
   };
 }
 
-export interface LiveMemberCommit {
+interface LiveMemberCommit {
   identity: LiveCaptureIdentity;
   priorGeneration: number;
   member: LiveArchiveMember;

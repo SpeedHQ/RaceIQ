@@ -2,7 +2,7 @@ import { client } from "@raceiq/db";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { RacePlanSchema, type RacePlan, type SessionRaceStrategy } from "@raceiq/shared/racing/strategy/race-plan";
 
-export interface SessionRacePlanScope {
+interface SessionRacePlanScope {
   sessionId: number;
   driverKey: string;
   gameId: GameId;

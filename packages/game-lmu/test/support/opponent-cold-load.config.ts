@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 const repoRoot = resolve(process.cwd());
 const tsconfig = resolve(repoRoot, "apps/e2e/tsconfig.json");
 
+// fallow-ignore-next-line unused-export -- Playwright loads the default export of the config file passed with --config
 export default defineConfig({
   testDir: repoRoot,
   testMatch: [

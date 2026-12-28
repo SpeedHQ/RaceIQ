@@ -4,7 +4,7 @@ import {
   convertPreparedKunosMotecPackets,
   type KunosMotecPacketProfile,
 } from "@raceiq/game-kunos/motec-packets";
-import { prepareKunosMotecCapture, MOTEC_IMPORT_LIMITATIONS } from "@raceiq/game-kunos/motec-synthesis";
+import { prepareKunosMotecCapture } from "@raceiq/game-kunos/motec-synthesis";
 import type { LdLog } from "@raceiq/game-sdk/motec/ld";
 import type { MotecCarTrack, MotecCarTrackOverride, MotecConversionResult } from "@raceiq/game-sdk/motec/types";
 
@@ -20,7 +20,6 @@ export function resolveAccMotecCarTrack(log: LdLog, override?: MotecCarTrackOver
     trackName: override?.trackName ?? track?.name ?? log.venue,
   };
 }
-export { MOTEC_IMPORT_LIMITATIONS };
 const ACC_MOTEC_PACKET_PROFILE = {
   gameId: "acc",
   drivetrainType: 0,

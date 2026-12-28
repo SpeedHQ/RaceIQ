@@ -158,7 +158,7 @@ export interface LmuOpponentFrameLocator {
   frameIndex: number;
 }
 
-export interface LmuOpponentIntervalLocator {
+interface LmuOpponentIntervalLocator {
   blockIndex: number;
   firstFrameIndex: number;
   lastFrameIndex: number;
@@ -394,7 +394,7 @@ export function indexLmuOpponentLaps<Frame extends LmuOpponentFrame>(frames: rea
   });
 }
 
-export type LmuOpponentLapReadErrorCode =
+type LmuOpponentLapReadErrorCode =
   | "LAP_NOT_FOUND"
   | "INVALID_OPPONENT_COMPARISON"
   | "SOURCE_CHANGED"
@@ -402,7 +402,7 @@ export type LmuOpponentLapReadErrorCode =
   | "OPPONENT_DATA_UNAVAILABLE"
   | "OPPONENT_LAP_NOT_FOUND";
 
-export class LmuOpponentLapReadError extends Error {
+class LmuOpponentLapReadError extends Error {
   readonly code: LmuOpponentLapReadErrorCode;
   constructor(code: LmuOpponentLapReadErrorCode, message: string) {
     super(message);

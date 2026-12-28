@@ -198,7 +198,7 @@ export function buildInputsComparePrompt(
   segments: PromptSegment[] | null,
   /** Pre-fetched track guide text. When provided, skips internal lookup. */
   externalTrackGuide?: string,
-  /** Per-lap precomputed insight blocks (see buildCompareInsightsBlock). */
+  /** Per-lap precomputed insight blocks. */
   precomputedInsights?: string,
 ): string {
   const carA = getPromptCarName(lapA.carId, lapA.gameId);

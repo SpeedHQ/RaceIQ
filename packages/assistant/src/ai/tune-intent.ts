@@ -57,7 +57,7 @@ ${cornerLines || "  (no corners detected)"}`;
 }
 
 /** Build the structured prompt embedding the symptom report + allowed knobs. */
-export function buildTunePrompt(
+function buildTunePrompt(
   gameId: GameId,
   symptoms: TuneSymptoms,
   trackName?: string,

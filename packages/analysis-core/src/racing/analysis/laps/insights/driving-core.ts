@@ -430,18 +430,9 @@ function wheelSlipping(ws: AllWheelStates | undefined): boolean {
     ws.rl.state === "spin" || ws.rr.state === "spin");
 }
 
-export function detectRevLimiter(telemetry: TelemetryPacket[], ctx?: TimeLossCtx): LapInsight | null {
-  const durations = ctx?.dt ?? eventDurations(telemetry);
-  return insightAt(runSelectedInsightScan(telemetry, createCoreDrivingScan(telemetry, ctx), { durations, wheelStates: ctx?.wheelStates, ref: ctx?.ref }), INSIGHT_ORDER.revLimiter);
-}
-
 export function detectCoasting(telemetry: TelemetryPacket[], ctx?: TimeLossCtx): LapInsight | null {
   const durations = ctx?.dt ?? eventDurations(telemetry);
   return insightAt(runSelectedInsightScan(telemetry, createCoreDrivingScan(telemetry, ctx), { durations, wheelStates: ctx?.wheelStates, ref: ctx?.ref }), INSIGHT_ORDER.coasting);
-}
-
-export function detectTrailBraking(telemetry: TelemetryPacket[]): LapInsight | null {
-  return insightAt(runSelectedInsightScan(telemetry, createCoreDrivingScan(telemetry)), INSIGHT_ORDER.trailBraking);
 }
 
 export function detectEarlyBraking(telemetry: TelemetryPacket[]): LapInsight | null {

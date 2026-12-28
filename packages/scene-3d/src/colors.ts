@@ -18,8 +18,6 @@ export const VISUALIZATION_COLOR_VARS = [
 
 export const DELTA_COLOR_VARS = ["var(--delta-gain)", "var(--delta-loss)"] as const;
 
-export const TRACK_SPEED_COLOR_VARS = ["var(--track-speed-low)", "var(--track-speed-mid)", "var(--track-speed-high)"] as const;
-
 export const TRACK_CORNER_COLOR_VARS = ["var(--track-corner-series-1)", "var(--track-corner-series-2)", "var(--track-corner-series-3)", "var(--track-corner-series-4)"] as const;
 
 export const TRACK_STRAIGHT_COLOR_VARS = ["var(--track-straight-series-1)", "var(--track-straight-series-2)", "var(--track-straight-series-3)", "var(--track-straight-series-4)"] as const;
@@ -52,11 +50,6 @@ export function operatingRangeColor(value: number, thresholds: readonly number[]
 
 export function deltaColor(value: number): string {
   return DELTA_COLOR_VARS[value <= 0 ? 0 : 1];
-}
-
-export function brakeBarColor(brake: number): string {
-  const position = Math.min(1, Math.max(0, brake / 255));
-  return `color-mix(in srgb, var(--brake-warm) ${(1 - position) * 100}%, var(--brake-hot))`;
 }
 
 export function lapPaceColor(isBest: boolean, isOnTarget: boolean): string {

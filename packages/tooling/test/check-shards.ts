@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { listTestFiles } from "./list-test-files";
 import { discoverTestOwners, hasSuite, ownerTestRoot, readSuiteFiles, SUITES, testFilesUnder, type Suite } from "./owners";
 
-export interface ShardCoverage {
+interface ShardCoverage {
   suiteCounts: Record<Suite, number>;
   testCount: number;
 }

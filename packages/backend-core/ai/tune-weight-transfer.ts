@@ -38,7 +38,8 @@ interface CornerLoad {
   peakLatG: number;
 }
 
-interface WeightTransferSymptoms {
+// fallow-ignore-next-line unused-type -- declaration files name this type
+export interface WeightTransferSymptoms {
   /** Mean front share of lateral load transfer across loaded frames (0..1);
    *  null when wheelLoad is absent. >0.5 = front roll stiffness bias. */
   lltdFront: number | null;

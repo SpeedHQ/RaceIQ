@@ -56,13 +56,13 @@ export interface OverviewLapScan {
   unavailableDetectors: readonly string[];
 }
 
-export interface OverviewPaceBest {
+interface OverviewPaceBest {
   carId: string | null;
   trackId: string | null;
   lapTime: number;
 }
 
-export interface OverviewRace {
+interface OverviewRace {
   createdAt: string;
   finishingPosition: number;
   gridPosition: number;

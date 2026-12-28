@@ -1,4 +1,4 @@
-export interface ReleaseInfo {
+interface ReleaseInfo {
   version: string;
   notes: string;
   date: string;

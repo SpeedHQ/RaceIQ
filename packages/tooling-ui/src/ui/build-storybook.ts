@@ -146,7 +146,7 @@ async function matchesCache(metadataPath: string, outputPath: string, key: strin
   }
 }
 
-export async function ensureStorybookBuild(clientRoot: string): Promise<void> {
+async function ensureStorybookBuild(clientRoot: string): Promise<void> {
   const root = path.resolve(clientRoot);
   const key = await getStorybookBuildKey(root);
   const metadataPath = path.join(root, METADATA_RELATIVE);

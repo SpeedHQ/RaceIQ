@@ -14,7 +14,7 @@ import { SceneOverlays } from "./SceneOverlays";
 import type { Point } from "./ScenePlacement";
 import type { ScenePose } from "./ScenePlacement";
 
-export type SceneTrackBoundaries = {
+type SceneTrackBoundaries = {
   leftEdge: Point[];
   rightEdge: Point[];
   raceLine?: Point[] | null;
@@ -23,7 +23,7 @@ export type SceneTrackBoundaries = {
 
 type Ref<T> = { current: T };
 
-export interface SceneGpuSnapshot {
+interface SceneGpuSnapshot {
   memory: { geometries: number; textures: number };
   programs: { length: number } | null;
   render: { calls: number; triangles: number };
@@ -106,9 +106,6 @@ export class SceneRuntime {
   private readonly pointer = new THREE.Vector2();
   private overlays: SceneOverlays | null = null;
   private labelGeneration = 0;
-  private captureTarget: THREE.RenderTarget | null = null;
-  private captureCanvas: OffscreenCanvas | null = null;
-  private captureImageData: ImageData | null = null;
   private readonly onModelDoubleClick = (event: MouseEvent) => {
     if (!this.body) return;
     const rect = this.canvas.getBoundingClientRect();
@@ -179,6 +176,7 @@ export class SceneRuntime {
     }
   }
 
+  // fallow-ignore-next-line unused-class-member -- called through the runtime ref in CarWireframe.tsx
   setSource(source: SceneSource): void {
     if (source.seekGeneration !== this.lastSeekGeneration) {
       this.lastSeekGeneration = source.seekGeneration;
@@ -190,6 +188,7 @@ export class SceneRuntime {
     this.wake();
   }
 
+  // fallow-ignore-next-line unused-class-member -- called through the runtime ref in CarWireframe.tsx
   updateConfig(config: SceneRuntimeConfig): void {
     const previous = this.config;
     this.config = config;
@@ -223,43 +222,6 @@ export class SceneRuntime {
       this.pending.push({ generation, resolve, reject });
       this.wake();
     });
-  }
-  /** Native WebGPU canvas bitmaps can be empty after present; read a separate render target. */
-  async captureBitmap(): Promise<ImageBitmap> {
-    if (this.disposed) throw new Error("Scene runtime disposed");
-    if (!this.ready) await this.requestFrame();
-    const width = this.canvas.width;
-    const height = this.canvas.height;
-    if (!width || !height) throw new Error("Scene canvas has no dimensions");
-    if (!this.captureTarget || this.captureTarget.width !== width || this.captureTarget.height !== height) {
-      this.captureTarget?.dispose();
-      this.captureTarget = new THREE.RenderTarget(width, height, { format: THREE.RGBAFormat, type: THREE.UnsignedByteType });
-    }
-    if (!this.captureCanvas || this.captureCanvas.width !== width || this.captureCanvas.height !== height) {
-      this.captureCanvas = new OffscreenCanvas(width, height);
-      this.captureImageData = new ImageData(width, height);
-    }
-    const target = this.captureTarget;
-    this.renderer.setRenderTarget(target);
-    try {
-      this.renderer.render(this.scene, this.camera);
-    } finally {
-      this.renderer.setRenderTarget(null);
-    }
-    const pixels = await this.renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
-    if (this.disposed) throw new Error("Scene runtime disposed");
-    const context = this.captureCanvas.getContext("2d");
-    if (!context || !this.captureImageData) throw new Error("Unable to create scene capture canvas");
-    const rowBytes = width * 4;
-    const stride = pixels.length === rowBytes * height ? rowBytes : Math.ceil(rowBytes / 256) * 256;
-    const destination = this.captureImageData.data;
-    const topFirst = this.canvas.dataset.rendererBackend === "webgpu";
-    for (let y = 0; y < height; y++) {
-      const destY = topFirst ? y : height - 1 - y;
-      destination.set(pixels.subarray(y * stride, y * stride + rowBytes), destY * rowBytes);
-    }
-    context.putImageData(this.captureImageData, 0, 0);
-    return createImageBitmap(this.captureCanvas);
   }
 
   private resize(container: HTMLElement): void {
@@ -418,10 +380,6 @@ export class SceneRuntime {
     this.controls.dispose();
     for (const item of this.pending) item.reject(new Error("Scene runtime disposed"));
     this.pending = [];
-    this.captureTarget?.dispose();
-    this.captureTarget = null;
-    this.captureCanvas = null;
-    this.captureImageData = null;
     this.renderer.dispose();
     this.canvas.remove();
   }

@@ -4,7 +4,7 @@ import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import {
   getLapAnalysisToolFor,
   parseCachedLapAnalysis,
-} from "../../../../src/mastra/tools/lap-analysis";
+} from "@raceiq/assistant/mastra/tools/lap-analysis";
 import { buildCompareChatSystemPrompt } from "@raceiq/assistant/ai/compare-chat-prompt";
 import { lapEvidenceVersion } from "@raceiq/assistant/ai/lap-evidence";
 import { setupContextForLap } from "@raceiq/assistant/ai/lap-setup-context";

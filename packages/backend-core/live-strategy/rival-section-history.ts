@@ -13,7 +13,7 @@ const LAP_END_FRACTION = 1 - 1e-9;
 const LAPS_KEPT = 6;
 const PLAYER = "player";
 
-export type RivalLapKind = "last" | "best";
+type RivalLapKind = "last" | "best";
 
 export interface RivalLap {
   /** The car's own lap counter during that lap; null when the game does not report it. */

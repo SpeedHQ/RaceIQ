@@ -47,11 +47,11 @@ const CORNER_GAIN_TRIALS = [0, 0.5, 1, 2] as const;
 const MIN_LAP_TIME_IMPROVEMENT = 0.005;
 const MAX_EXIT_GAIN_SOLVES = 12;
 
-export const CONFIDENCE_MIN_CLEAN_PASSES = 2;
+const CONFIDENCE_MIN_CLEAN_PASSES = 2;
 export const CONFIDENCE_ABSOLUTE_TOLERANCE_SECONDS = 0.05;
 export const CONFIDENCE_RELATIVE_TOLERANCE = 0.02;
 
-export type CornerConfidence = NonNullable<CornerTarget["confidence"]>;
+type CornerConfidence = NonNullable<CornerTarget["confidence"]>;
 
 export interface ZonePassFrame {
   distance: number;
@@ -59,7 +59,7 @@ export interface ZonePassFrame {
   masked: boolean;
 }
 
-export interface ZonePass {
+interface ZonePass {
   clean: boolean;
   time: number | null;
 }

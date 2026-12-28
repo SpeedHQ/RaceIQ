@@ -13,7 +13,7 @@ export function rawCaptureObjectId(sessionId: number): string {
   return `session:${sessionId}:raw-capture`;
 }
 
-export function sha256ContentHash(bytes: Uint8Array): string {
+function sha256ContentHash(bytes: Uint8Array): string {
   return `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
 }
 

@@ -6,7 +6,7 @@ import { populationVariance } from "./stats";
 export const LINE_SPREAD_THRESHOLD_M = 1.5;
 /** Mean lateral spread (metres) at which the line-consistency score hits 0.
  *  ~1.5m reads ~70, ~3m ~40 — a car-width of scatter is already poor. */
-export const LINE_SPREAD_FULL_SCALE_M = 5;
+const LINE_SPREAD_FULL_SCALE_M = 5;
 export const INPUT_VAR_THRESHOLD = 0.02;
 
 export interface CornerConsistency {
@@ -17,14 +17,14 @@ export interface CornerConsistency {
   lowTrust: boolean; // any channel over its threshold
 }
 
-export interface LapConsistencyDelta {
+interface LapConsistencyDelta {
   perCorner: CornerConsistency[];
   overall: { lateralSpreadM: number; brakeVar: number; throttleVar: number; lowTrust: boolean };
 }
 
 /** Per-corner racing-line spread: full width for two laps, otherwise p10–p90,
  *  plus the full per-bin trace for charting. */
-export interface CornerLineSpread {
+interface CornerLineSpread {
   corner: string; // Corner.label
   lateralSpreadM: number; // racing-line bundle width, metres
   lowTrust: boolean;

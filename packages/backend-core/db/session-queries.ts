@@ -479,7 +479,7 @@ export async function updateSessionRawFile(
   }
   await invalidateClassificationMigrationSource(rawFile);
 }
-export interface SessionCaptureSplitProgressUpdate {
+interface SessionCaptureSplitProgressUpdate {
   sessionId: number;
   jobId: string;
   attemptId: number;
@@ -531,7 +531,7 @@ export async function updateSessionCaptureSplitProgress(update: SessionCaptureSp
  */
 
 /** Games whose telemetry carries a tyre compound channel. */
-export const COMPOUND_GAMES: GameId[] = ["f1-2025", "acc", "ac-evo", "lmu"];
+const COMPOUND_GAMES: GameId[] = ["f1-2025", "acc", "ac-evo", "lmu"];
 
 /**
  * A session needs a full replay when any derived output is missing or outdated:
@@ -539,7 +539,7 @@ export const COMPOUND_GAMES: GameId[] = ["f1-2025", "acc", "ac-evo", "lmu"];
  * Identity is not a staleness signal: a capture that lacks it would be replayed on every startup.
  * Historical captures below the classification cutoff are never stale.
  */
-export function staleSessionCondition(currentDetectorIds: string | string[], reprocessableGameIds: GameId[]) {
+function staleSessionCondition(currentDetectorIds: string | string[], reprocessableGameIds: GameId[]) {
   const ids = Array.isArray(currentDetectorIds) ? currentDetectorIds : [currentDetectorIds];
   return and(
     gt(sessions.id, sql`coalesce((select ${classificationMigrationMeta.cutoffSessionId} from ${classificationMigrationMeta} where ${classificationMigrationMeta.id}=1), 0)`),

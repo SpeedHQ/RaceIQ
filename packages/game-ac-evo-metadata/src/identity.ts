@@ -1,4 +1,4 @@
-export interface AcEvoTrackIdentity {
+interface AcEvoTrackIdentity {
   trackName: string;
   trackConfiguration: string;
 }

@@ -22,9 +22,9 @@ export const LMU_OPPONENT_INDEX_MAX_STORED_BLOCK_BYTES = LMU_OPPONENT_INDEX_MAX_
 export const LMU_OPPONENT_INDEX_MAX_METADATA_BYTES = 1024 * 1024 * 1024;
 export const LMU_OPPONENT_INDEX_MAX_BLOCKS = 1_000_000;
 export const LMU_OPPONENT_INDEX_MAX_INTERVALS = 100_000;
-export const LMU_OPPONENT_INDEX_MAX_PLAYER_LAPS = 100_000;
+const LMU_OPPONENT_INDEX_MAX_PLAYER_LAPS = 100_000;
 export const LMU_OPPONENT_INDEX_MAX_LOCATOR_SEGMENTS = 1_000_000;
-export const LMU_OPPONENT_INDEX_MAX_CHANNELS = 256;
+const LMU_OPPONENT_INDEX_MAX_CHANNELS = 256;
 
 export interface LmuOpponentIndexSourceDependency {
   role: string;
@@ -57,12 +57,12 @@ export interface LmuOpponentIndexBlockDescriptor {
   lastSequence: string;
 }
 
-export interface LmuOpponentIntervalRepeat {
+interface LmuOpponentIntervalRepeat {
   frameIndex: number;
   extraCount: number;
 }
 
-export interface LmuOpponentIntervalLocator {
+interface LmuOpponentIntervalLocator {
   blockIndex: number;
   firstFrameIndex: number;
   lastFrameIndex: number;

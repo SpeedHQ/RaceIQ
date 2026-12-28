@@ -72,7 +72,7 @@ async function withDatabaseTransaction<T>(work: (tx: Transaction) => Promise<T>)
 const EMPTY_WEAR: FourWheels<number | null> = [null, null, null, null];
 const EMPTY_COMPOUNDS: FourWheels<string | null> = [null, null, null, null];
 
-export interface SnapshotCurrent {
+interface SnapshotCurrent {
   fuel: number | null;
   wear: FourWheels<number | null>;
   fittedCompounds: FourWheels<string | null>;
@@ -316,7 +316,7 @@ export function skippedStopAt(remainingStopLaps: readonly number[], lap: number)
   return remainingStopLaps.length > 0 && remainingStopLaps[0]! < lap;
 }
 
-export interface StopScheduleMatch {
+interface StopScheduleMatch {
   plannedLap: number | null;
   diff: number | null;
   nextIndex: number;
@@ -1274,7 +1274,7 @@ async function processLiveLapInternal(input: LiveLapInput, latest: boolean): Pro
   return optimization;
 }
 
-export interface LapTaskQueue<T> {
+interface LapTaskQueue<T> {
   push(item: T): Promise<void>;
   flush(): Promise<void>;
 }

@@ -15,7 +15,7 @@ const CAPTURE_BASELINE_FIELDS = [
 ] as const;
 const CAPTURE_BASELINE_SQL = `json_array(${CAPTURE_BASELINE_FIELDS.map((field) => `p.${field}`).join(",")})`;
 
-export type EvidenceStatus = "available" | "unavailable" | "pending";
+type EvidenceStatus = "available" | "unavailable" | "pending";
 export interface DashboardCaptureFacts {
   sourceRevision: number;
   captureRevision: string;
@@ -426,17 +426,4 @@ export async function publishDashboardSession(
   if (published) await hooks.afterCommit?.(sessionId);
   if (published) dashboardPublicationNotifier?.();
   return published;
-}
-
-export async function publishNextDashboardSession(): Promise<number | null> {
-  const result = await readClient.execute({ sql: `SELECT st.session_id FROM dashboard_summary_state st
-    LEFT JOIN dashboard_session_summaries p ON p.session_id=st.session_id
-    WHERE (st.metadata_dirty=1 OR st.capture_dirty=1 OR st.processor_version!=? OR st.published_revision!=st.source_revision OR (st.deleted=0 AND p.session_id IS NULL))
-      AND (st.next_retry_at IS NULL OR st.next_retry_at<=datetime('now'))
-      AND (st.deleted=1 OR EXISTS(SELECT 1 FROM sessions s WHERE s.id=st.session_id AND s.ownership='mine') OR p.session_id IS NOT NULL)
-    ORDER BY st.session_id LIMIT 1`, args: [DASHBOARD_PROCESSOR_VERSION] });
-  if (!result.rows.length) return null;
-  const id = number((result.rows[0] as DbRow).session_id);
-  const candidate = await prepareDashboardPublicationCandidate(id);
-  return candidate && await publishDashboardSession(candidate) ? id : null;
 }

@@ -24,7 +24,7 @@ export type DownsampleRecordingInput = {
   lapIndexes: readonly DownsampleLapIndex[];
   appendsDelayedFinishFrame?: boolean;
 };
-export type DownsampleRecordingErrorReason = "unsupported-format" | "unreliable-time";
+type DownsampleRecordingErrorReason = "unsupported-format" | "unreliable-time";
 export class DownsampleRecordingError extends Error {
   readonly reason: DownsampleRecordingErrorReason;
   constructor(reason: DownsampleRecordingErrorReason, message: string) {
@@ -34,7 +34,7 @@ export class DownsampleRecordingError extends Error {
   }
 }
 type TelemetryPoint = { ordinal: number; timeMs: number };
-export type DownsampleLapWindow = {
+type DownsampleLapWindow = {
   lapId: number;
   startOrdinal: number;
   endOrdinal: number;
@@ -46,7 +46,7 @@ export type DownsampleLapWindow = {
   lastTelemetry: TelemetryPoint;
   f1EndpointTelemetry: readonly { first: TelemetryPoint; last: TelemetryPoint }[];
 };
-export type DownsampleStreamPlan = { segment: number; stream: string; clock: "recorder" | "fm-timestamp" | "f1-session-time"; firstTelemetry: TelemetryPoint; lastTelemetry: TelemetryPoint; sampleRateHz: number | null };
+type DownsampleStreamPlan = { segment: number; stream: string; clock: "recorder" | "fm-timestamp" | "f1-session-time"; firstTelemetry: TelemetryPoint; lastTelemetry: TelemetryPoint; sampleRateHz: number | null };
 export type DownsampleRecordingInspection = {
   gameId: GameId;
   frameCount: number;
@@ -313,7 +313,7 @@ export async function inspectDownsampleRecording(input: DownsampleRecordingInput
   return { gameId: input.gameId, frameCount: ordinal, segmentCount: segment + 1, contextRanges: contexts, markers, streams: streamPlans, laps, f1TelemetryCounts };
 }
 
-export type DownsampleRecordingRewrite = {
+type DownsampleRecordingRewrite = {
   outputPath: string;
   sourceFrameCount: number;
   frameCount: number;
@@ -327,7 +327,7 @@ export type DownsampleRecordingRewrite = {
   }[];
   validationDigest: string;
 };
-export type DownsampleRecordingRewriteOptions = { targetHz: RecordingFrequencyHz; outputPath: string; gzip: boolean };
+type DownsampleRecordingRewriteOptions = { targetHz: RecordingFrequencyHz; outputPath: string; gzip: boolean };
 function writeAll(fd: number, buf: Buffer, position?: number): void {
   let offset = 0;
   while (offset < buf.length) {

@@ -43,7 +43,7 @@ import { getF1CompoundName } from "@raceiq/game-f1-2025-metadata/racing/compound
  * rates. This accumulator orders decoded updates, maintains session caches,
  * and assembles a unified TelemetryPacket snapshot.
  */
-export interface F1ParserCheckpointV1 {
+interface F1ParserCheckpointV1 {
   format: "raceiq:f1-2025-parser";
   version: 1;
   packetFormat?: F1PacketFormat;

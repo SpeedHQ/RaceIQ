@@ -16,7 +16,7 @@
 import { ARB_CLICK_BY_KNM, carSetupToKnobValues } from "./carsetup";
 import { parseCarSetup, type WireField } from "./carsetup-wire";
 
-export interface CarSetupEdit {
+interface CarSetupEdit {
   knob: string;
   value: number;
 }

@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { parseCsvLine } from "@raceiq/shared/core/csv";
 import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
 
-export interface FmCarInfo {
+interface FmCarInfo {
   year: number;
   make: string;
   model: string;

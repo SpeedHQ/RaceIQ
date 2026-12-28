@@ -6,7 +6,7 @@ import { liveCaptures } from "@raceiq/db/schema";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 
 /** Host-bound replay implementation must be registered before restart recovery can publish catch-up work. */
-export type LiveCaptureRecoveryReplay = (captureEpoch: string) => Promise<void>;
+type LiveCaptureRecoveryReplay = (captureEpoch: string) => Promise<void>;
 let replayUnpublished: LiveCaptureRecoveryReplay | null = null;
 // Process-local fencing only. Deployment must ensure one recovery owner per DB; DB status is not a cross-process file lease.
 const activeCaptureEpochs = new Map<string, number>();

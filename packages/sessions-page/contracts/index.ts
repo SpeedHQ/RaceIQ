@@ -1,7 +1,6 @@
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 
 export { validateSessionsSearch } from "./search";
-export type { SessionsTab, SessionsSearch, SessionsView } from "./search";
 export type SessionNames = { trackNames: Record<string, string>; carNames: Record<string, string> };
 export interface IbtImportPreview {
   gameId: "iracing";

@@ -55,7 +55,8 @@ interface DamperCornerSymptom {
   damperBias: DamperBias;
 }
 
-interface DamperSymptoms {
+// fallow-ignore-next-line unused-type -- declaration files name this type
+export interface DamperSymptoms {
   corners: DamperCornerSymptom[];
   /** Mean working-band front axle − rear axle, percent. +ve = fronts busier. */
   frontMinusRearRangePct: number;

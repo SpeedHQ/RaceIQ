@@ -1,13 +1,13 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 
-export const LIVE_CORE_SEMANTIC_IDS = [
+const LIVE_CORE_SEMANTIC_IDS = [
   "brakes.brake-temp", "engine.boost", "engine.current-engine-rpm", "engine.engine-idle-rpm", "engine.engine-max-rpm", "engine.power", "engine.torque",
   "fuel.fuel", "fuel.fuel-capacity", "identity.car-class", "identity.car-id", "identity.car-performance-index", "identity.drivetrain-type", "identity.track-id",
   "inputs.accel", "inputs.brake", "inputs.gear", "inputs.steer", "motion.acceleration-x", "motion.acceleration-z", "motion.pitch", "motion.position-x", "motion.position-z", "motion.roll", "motion.speed", "motion.yaw",
   "race.race-position", "suspension.norm-suspension-travel", "timing.best-lap", "timing.current-lap", "timing.distance-traveled", "timing.lap-number", "timing.last-lap", "tire.temperature.surface.representative", "tire.temperature.core", "tire.temperature.carcass.representative", "tires.tire-combined-slip", "tires.tire-pressure", "tires.tire-slip-angle", "tires.tire-slip-ratio", "tires.tire-wear", "tires.wheel-in-puddle-depth", "tires.wheel-on-rumble-strip", "tires.wheel-rotation-speed", "weather.air-temp", "weather.track-temp", "weather.weather-type",
 ] as const;
 
-export const LIVE_GAME_SEMANTIC_IDS = {
+const LIVE_GAME_SEMANTIC_IDS = {
   gt7: [],
   "fm-2023": ["tire.temperature.surface.representative"],
   ams2: ["race.on-pit-road", "session.session-type", "timing.track-length"],
@@ -45,12 +45,8 @@ export const LIVE_GAME_SEMANTIC_IDS = {
   ],
   "f1-2025": ["aero.active-aero-activation-distance", "aero.active-aero-available", "aero.active-aero-mode", "aero.drs-active", "aero.drs-available", "damage.brakes-damage", "damage.diffuser-damage", "damage.drs-fault", "damage.engine-damage", "damage.ers-fault", "damage.floor-damage", "damage.front-left-wing-damage", "damage.front-right-wing-damage", "damage.rear-wing-damage", "damage.sidepod-damage", "damage.tyres-damage", "diagnostics.vehicle-fia-flags", "electronics.overtake-activation-distance", "electronics.overtake-active", "electronics.overtake-available", "fuel.ers-deploy-mode", "fuel.ers-deployed", "fuel.ers-harvested", "fuel.ers-store-energy", "race.competitor.driver-name", "race.competitor.pit-status", "race.competitor.pit-stops", "race.competitor.position", "race.safety-car-status", "session.session-type", "timing.competitor.gap-to-ahead", "timing.competitor.gap-to-leader", "timing.lap-fraction", "timing.sector.competitor-last.s1", "timing.sector.competitor-last.s2", "timing.sector.competitor-last.s3", "timing.session-time-left-ms", "timing.total-laps", "tires.competitor.age", "tires.competitor.compound", "tires.tire-compound", "weather.rain-percent"],
 } as const;
-export const LIVE_ENGINEER_GAME_IDS = ["acc", "iracing"] as const;
 
-export function isLiveEngineerGameId(gameId: GameId): gameId is (typeof LIVE_ENGINEER_GAME_IDS)[number] {
-  return (LIVE_ENGINEER_GAME_IDS as readonly string[]).includes(gameId);
-}
-export const ENGINEER_SUPPORTED_GAME_IDS = ["fm-2023", "f1-2025", "acc", "ac-evo", "iracing", "lmu", "ams2"] as const;
+const ENGINEER_SUPPORTED_GAME_IDS = ["fm-2023", "f1-2025", "acc", "ac-evo", "iracing", "lmu", "ams2"] as const;
 export function isEngineerSupportedGameId(gameId: GameId): gameId is (typeof ENGINEER_SUPPORTED_GAME_IDS)[number] {
   return (ENGINEER_SUPPORTED_GAME_IDS as readonly string[]).includes(gameId);
 }

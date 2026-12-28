@@ -6,7 +6,7 @@ import { createWorkerSqlClient, createWorkerSqlHost, type WorkerSqlOperation, ty
 
 export type WriteLeaseRequest = { type: "write-lease-acquire"; requestId: number; operation?: string } | { type: "write-lease-cancel"; requestId: number } | { type: "write-lease-release"; leaseId: string } | { type: "write-lease-stop" } | WorkerSqlRequest;
 export type WriteLeaseResponse = { type: "write-lease-granted"; requestId: number; leaseId: string } | { type: "write-lease-rejected"; requestId: number; reason: string } | { type: "write-lease-released"; leaseId: string } | { type: "write-lease-drained" } | { type: "write-lease-channel-closed"; reason: string } | WorkerSqlResponse;
-export type WriteLeaseTransport = { request(message: WriteLeaseRequest): void; subscribe(listener: (message: WriteLeaseResponse) => void): () => void };
+type WriteLeaseTransport = { request(message: WriteLeaseRequest): void; subscribe(listener: (message: WriteLeaseResponse) => void): () => void };
 type Lease = { release(): void | Promise<void>; sql?: WorkerSqlSender };
 const leaseContext = new AsyncLocalStorage<Lease>();
 let localAcquire: ((operation?: string, origin?: Error, label?: string) => Promise<Lease>) | null = null;

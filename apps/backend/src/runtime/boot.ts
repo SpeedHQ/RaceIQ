@@ -65,14 +65,14 @@ import { subscribe as subscribePipelineEvents } from "@raceiq/event-pipeline";
 import { liveEngineerTtsEngine, liveEngineerVoicePack, startRadio } from "./live-engineer";
 import { raceEngineerRadioEvents } from "./race-engineer";
 import { radioWorker } from "./radio";
-export interface BootOptions {
+interface BootOptions {
   httpPort?: number;
   udpPort?: number;
   recordingGameId?: string | null;
   testDependencies?: { workerPort: MessagePort };
 }
 
-export interface RunningServer {
+interface RunningServer {
   httpServer: Bun.Server<WSData>;
   httpPort: number;
   udpPort: number;

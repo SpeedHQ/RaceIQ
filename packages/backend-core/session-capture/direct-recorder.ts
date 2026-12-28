@@ -23,7 +23,7 @@ import { loadSettings } from "@raceiq/runtime-config/settings";
 import { registerActiveLmuOpponentSource } from "./storage-activity";
 import { getRemoteLivePipeline } from "../telemetry/remote-live-pipeline";
 
-export interface DirectCaptureRecordingOptions {
+interface DirectCaptureRecordingOptions {
   writerOptions?: PreopenedFileWriterOptions;
   recordLmuOpponents?: boolean;
   opponentRetentionOverride?: "retained" | "removed" | "not-recorded";
@@ -106,6 +106,7 @@ export class DirectCaptureRecording {
   private sealed = false;
   get queuedBytes(): number { return this.writer.queuedBytes + (this.companionWriter?.queuedBytes ?? 0); }
   get standbyReady(): boolean { return this.writer.standbyReady; }
+  // fallow-ignore-next-line unused-class-member -- called through directCapture in telemetry/live-pipeline.ts
   async waitForStandby(): Promise<void> { await this.writer.standbyOpened; }
   async drainWrites(): Promise<void> {
     await Promise.all([
@@ -770,6 +771,7 @@ export class DirectSessionRecorderAdapter extends SparseSessionRecorderAdapter {
   override get epoch(): number { return this.directEpoch; }
   override get sourceOrdinal(): number | undefined { return this.directCapture?.sourceOrdinal; }
   override get workerRecorder(): null { return null; }
+  // fallow-ignore-next-line unused-class-member -- part of release-gated live capture; docs/contributing/telemetry-recordings.md keeps it out of production boot
   override get supportsLiveSplitting(): false { return false; }
   get capture(): DirectCaptureRecording | null { return this.directCapture; }
   override lapSnapshots(): LiveLapSnapshots { return this.directCapture?.lapSnapshots() ?? NO_LAP_SNAPSHOTS; }
@@ -782,11 +784,7 @@ export class DirectSessionRecorderAdapter extends SparseSessionRecorderAdapter {
     });
     this.directEpoch++;
   }
-  attachSession(sessionId: number, sourceRegistered: Promise<void>, notify: (event: Record<string, unknown>) => void): void { this.directCapture?.attachSession(sessionId, sourceRegistered, notify); }
   detachCapture(): DirectCaptureRecording | null { const capture = this.directCapture; this.directCapture = null; if (capture) capture.retiring = true; return capture; }
-  bindLap(binding: PersistedLapBinding): void { this.directCapture?.bindLap(binding); }
-  invalidateLap(lapId: number): void { this.directCapture?.invalidateLap(lapId); }
-  processTransitions(transitions: readonly DetectorOwnershipTransition[], locator: ParserReplayLocator | null): void { this.directCapture?.processTransitions(transitions, locator); }
   override writeMetaFrame(): void { this.directCapture?.writeMetaFrame(); }
   override writeRecord(buf: Buffer, frameTimeMs?: number): void { this.directCapture?.writeRecord(buf, frameTimeMs); }
   writePrefixedRecord(frame: Buffer, timestamp: number | undefined, prefixes: readonly Buffer[], context?: () => readonly Buffer[]): number {

@@ -5,8 +5,8 @@ import type { LmuSupplementalObservation } from "./lmu-supplemental";
 import type { ResolutionProvenance, ResolvedValue, TelemetryTimestamp } from "./resolver/contracts";
 import type { TelemetryPacket } from "./types";
 
-export type LmuTimestampWire = Exclude<TelemetryTimestamp, { domain: "monotonic" }> | { readonly domain: "monotonic"; readonly nanoseconds: string };
-export interface LmuProvenanceWire extends Omit<ResolutionProvenance, "observedAt" | "sourceObservation"> {
+type LmuTimestampWire = Exclude<TelemetryTimestamp, { domain: "monotonic" }> | { readonly domain: "monotonic"; readonly nanoseconds: string };
+interface LmuProvenanceWire extends Omit<ResolutionProvenance, "observedAt" | "sourceObservation"> {
   observedAt: LmuTimestampWire;
   sourceObservation?: { timestamp: LmuTimestampWire; updateSequence: string };
 }
@@ -204,7 +204,7 @@ function isContextHead(wire: unknown, playerVehicleId: number | null): wire is L
     isLmuLiveContextWire(playerVehicleId === null ? { ...wire, competitors: [] } : wire);
 }
 
-export interface KnownCompetitorContext {
+interface KnownCompetitorContext {
   /** The context JSON without its trailing `competitors` property. */
   head: Buffer;
   wire: LmuLiveContextWire;

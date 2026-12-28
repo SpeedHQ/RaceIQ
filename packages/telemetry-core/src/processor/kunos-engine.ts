@@ -42,7 +42,7 @@ export interface KunosLapCapture {
   invalidReason?: string;
 }
 
-export interface KunosEngineOptions {
+interface KunosEngineOptions {
   createSession(packet: TelemetryPacket): Promise<void>;
   onSessionStarted?(packet: TelemetryPacket): void | Promise<void>;
   backfillSessionIdentifiers(packet: TelemetryPacket): void | Promise<void>;

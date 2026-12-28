@@ -2,7 +2,6 @@ import { createReadStream } from "node:fs";
 import { createGunzip } from "node:zlib";
 
 export const AMS2_DUMP_MAGIC = Buffer.from("AMS2DMP1", "ascii");
-export const AMS2_DUMP_HEADER_SIZE = 16;
 export const AMS2_MAX_MEMORY_BYTES = 1024 * 1024;
 const MAX_FRAME_BYTES = AMS2_MAX_MEMORY_BYTES + 24;
 

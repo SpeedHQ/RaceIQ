@@ -1,7 +1,7 @@
 export type AiFeature = "analysis" | "chat" | "autoTune" | "driverProfile" | "raceEngineer" | "compaction";
 export { AI_PROVIDERS, type AiProvider } from "@raceiq/shared/integrations/ai/providers";
 
-export type AiFeatureConfig = {
+type AiFeatureConfig = {
   providerSetting: "aiProvider" | "chatProvider" | "autoTuneProvider" | "driverProfileProvider" | "raceEngineerProvider";
   modelSetting: "aiModel" | "chatModel" | "autoTuneModel" | "driverProfileModel" | "raceEngineerModel";
   thinkingBudgetSetting: "aiThinkingBudget" | "chatThinkingBudget" | "driverProfileThinkingBudget";

@@ -41,7 +41,7 @@ export interface LapFixture {
   __file: string;
 }
 
-export interface LapExpected {
+interface LapExpected {
   /** Top-N slowest corners the analyst should flag. */
   slowestCorners: string[];
   /** All corner names on the track (superset of slowestCorners). */
@@ -62,7 +62,7 @@ export interface ComparePairFixture {
   __file: string;
 }
 
-export interface CompareExpected {
+interface CompareExpected {
   fasterLap: "A" | "B";
   trackCorners: string[];
   /** Optional: which sector (1-based) is the faster lap gaining most in. */

@@ -3,7 +3,7 @@ import { IS_COMPILED } from "@raceiq/shared/platform/runtime/data-paths";
 import { encodeFrameLength, encodeMetaFrame, encodeSegmentBoundaryFrame, META_FRAME_BYTES, encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords } from "./framing";
 import { SparseCaptureEncoder } from "./sparse-recorder";
 
-export type WorkerRecorderState = "recording" | "closing" | "closed" | "failed";
+type WorkerRecorderState = "recording" | "closing" | "closed" | "failed";
 export interface WorkerRecorderOptions {
   maxInFlightBytes?: number;
   maxBatchBytes?: number;
@@ -119,10 +119,6 @@ export class WorkerSessionRecorder {
   get sourceRecordCount(): number { return this.logicalCount; }
   get path(): string | null { return this.pathValue; }
   get state(): WorkerRecorderState { return this.stateValue; }
-  get acceptedSequence(): number { return this.sequence; }
-  get writtenSequence(): number { return this.acknowledgedSequence; }
-  get durableSequenceValue(): number { return this.durableSequence; }
-  get writtenProgressValue(): WorkerDurabilityAcknowledgement { return this.writtenProgress; }
   get durableProgressValue(): WorkerDurabilityAcknowledgement { return this.durableProgress; }
   get error(): Error | null { return this.failure; }
   get inFlightByteCount(): number { return this.inFlightBytes; }

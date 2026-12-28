@@ -7,7 +7,7 @@ import { withStallDeadline } from "./stream-deadline";
 import type { ChatGptRequestUsage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 
 // The stall deadline is part of this module's contract for callers and tests.
-export { STREAM_STALL_LIMITS, withStallDeadline } from "./stream-deadline";
+export { withStallDeadline } from "./stream-deadline";
 
 /**
  * Route-agnostic bridge from a Mastra agent stream to an AI SDK v5 UI-message
@@ -39,7 +39,7 @@ interface AgentTurnMemory {
   saveMessages(args: { messages: unknown[] }): Promise<unknown>;
 }
 
-export interface StreamAgentTurnOptions {
+interface StreamAgentTurnOptions {
   /** Result of an agent's `.stream()` call. */
   agentStream: AgentStream;
   /** UI messages passed through for stream reconstruction. */

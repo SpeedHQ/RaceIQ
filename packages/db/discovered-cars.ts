@@ -3,7 +3,7 @@ import { db, readDb } from "./index"
 import { discoveredCars } from "./schema";
 import { withDatabaseWrite } from "./write-coordination";
 
-export interface DiscoveredCarRow {
+interface DiscoveredCarRow {
   id: number;
   gameId: string;
   carId: string;

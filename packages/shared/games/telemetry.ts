@@ -3,7 +3,7 @@ import type { TelemetryModel } from "./types";
 
 export const WATTS_PER_HORSEPOWER = 745.7;
 
-export interface FuelAmount {
+interface FuelAmount {
   amount: number;
   unit: "%" | "L";
 }

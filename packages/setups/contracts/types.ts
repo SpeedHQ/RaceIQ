@@ -171,7 +171,7 @@ export interface TrackMapBoundaries {
   additionalSections?: { leftEdge: Point[]; rightEdge: Point[] }[];
 }
 
-export type WheelValues<T> = Readonly<{ fl: T; fr: T; rl: T; rr: T }>;
+type WheelValues<T> = Readonly<{ fl: T; fr: T; rl: T; rr: T }>;
 
 /** The slice of the live telemetry view the setups experience reads. */
 export interface LiveTelemetryView {

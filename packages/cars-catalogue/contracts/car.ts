@@ -1,4 +1,4 @@
-export interface CarSpecs {
+interface CarSpecs {
   hp: number;
   torque: number;
   weightLbs: number;

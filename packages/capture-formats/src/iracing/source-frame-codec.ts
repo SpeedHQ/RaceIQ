@@ -10,7 +10,7 @@ export const SOURCE_FRAME_SCHEMA_V3 = 3;
 export const SOURCE_FRAME_HEADER_SIZE = 12;
 export const SOURCE_FRAME_MAX_SIZE = 16 * 1024 * 1024;
 export const SOURCE_FRAME_SESSION_TYPE = 1;
-export const SOURCE_FRAME_DELTA_TYPE = 2;
+const SOURCE_FRAME_DELTA_TYPE = 2;
 
 /**
  * Wire format:
@@ -44,13 +44,13 @@ export interface SourceFrameVariableDefinition {
   type: ValueType;
 }
 
-export interface SourceFrameHeader {
+interface SourceFrameHeader {
   schemaVersion: 2 | 3;
   frameType: 1 | 2;
   payloadLength: number;
 }
 
-export interface DecodedSourceSession {
+interface DecodedSourceSession {
   session: IRacingSessionSnapshot;
   variables: SourceFrameVariableDefinition[];
   values: Record<string, IRacingValue>;
@@ -58,7 +58,7 @@ export interface DecodedSourceSession {
   sessionInfoUpdate?: number;
 }
 
-export interface DecodedSourceDelta {
+interface DecodedSourceDelta {
   updates: Array<{ name: string; value: IRacingValue }>;
 }
 

@@ -82,7 +82,7 @@ import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { commitStagedIbt, stageIbtUpload } from "../imports/iracing-ibt";
 export const LAPS_ZIP_VERSION = 4;
 
-export interface ManifestLap {
+interface ManifestLap {
   lapNumber: number;
   lapTime: number;
   isValid: boolean;
@@ -90,7 +90,7 @@ export interface ManifestLap {
   sectorTimes?: number[] | null;
 }
 
-export interface ManifestEntry {
+interface ManifestEntry {
   /** Session source bytes: gzip'd frame slice, MoTeC archive, or original IBT. */
   file: string;
   gameId: GameId;
@@ -305,7 +305,7 @@ function parseCaptureGameId(
   );
   return gameId && KNOWN_GAME_IDS.includes(gameId) ? gameId : null;
 }
-export interface MissingMotecIdentity {
+interface MissingMotecIdentity {
   file: string;
   gameId: GameId | null;
   carId: string | null;
@@ -313,7 +313,7 @@ export interface MissingMotecIdentity {
   unsupported: boolean;
 }
 
-export interface LapsZipDetection {
+interface LapsZipDetection {
   isRaceIqArchive: boolean;
   captureCount: number;
   gameIds: GameId[];
@@ -1084,7 +1084,7 @@ export function lapsZipFilename(manifest: LapsZipManifest): string {
   return `raceiq-${trackPart}${lapCount}lap${lapCount === 1 ? "" : "s"}-${date}.zip`;
 }
 
-export interface ImportZipResult {
+interface ImportZipResult {
   imported: number;
   skipped: number;
   laps: ImportedLap[];

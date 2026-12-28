@@ -91,7 +91,7 @@ export const ARB_CLICK_BY_KNM: Record<number, number> = { 16: 1, 22: 2, 28: 3 };
  * Map an ARB stiffness (kN/m) to a click number, tolerating float noise and
  * small per-car offsets: nearest table key within ±1 kN/m, else null.
  */
-export function arbClickFromKnm(kNm: number): number | null {
+function arbClickFromKnm(kNm: number): number | null {
   let best: number | null = null;
   let bestDiff = Infinity;
   for (const [key, click] of Object.entries(ARB_CLICK_BY_KNM)) {

@@ -6,9 +6,7 @@ export interface TelemetryCatalogView {
   readonly variables: readonly { readonly id: string; readonly games: Readonly<Record<string, { readonly kind: string }>> }[];
 }
 
-export type MatrixStatus = "supported" | "partial" | "no-data" | "not-built";
-
-export type MatrixVariant =
+type MatrixVariant =
   | { status: "supported" }
   | { status: "no-data"; missing: string[] }
   | { status: "not-built"; reasonCode: NotBuiltReason; why: string };

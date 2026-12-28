@@ -40,7 +40,7 @@ export function workerPoolSize(override: string | undefined, onInvalidOverride: 
   return Math.min(4, Math.max(1, parallelism - 2));
 }
 
-export interface WorkerPoolLimits {
+interface WorkerPoolLimits {
   perType(type: WorkerJobType): number;
   /** Most workers all background types may use together. */
   readonly background: number;

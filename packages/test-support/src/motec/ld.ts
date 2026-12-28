@@ -47,7 +47,7 @@ const CHANNEL_BLOCK_SIZE = 124;
 /** Where the channel-meta list starts. Comfortably past the header strings. */
 const META_PTR = 1024;
 
-export interface LdChannelSpec {
+interface LdChannelSpec {
   name: string;
   unit?: string;
   /** Declared sample rate written into the block. */

@@ -55,7 +55,7 @@ export function getSharedTrackName(trackId: string, gameId?: string): string | u
   return adapter?.getSharedTrackName?.(trackId);
 }
 
-export interface TrackProjectionGeometry {
+interface TrackProjectionGeometry {
   points: { x: number; z: number }[];
   /** Edges of the published map ribbon, in the same frame as projected positions. */
   boundaries: {

@@ -4,7 +4,7 @@ import { TRACK_NAME_BY_ORDINAL } from "./generated-sector-ordinal-map";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { TrackSectors } from "@raceiq/shared/racing/tracks/sectors";
 
-export interface NativeSectorTimeline {
+interface NativeSectorTimeline {
   sectorCount: number;
   times: number[];
   boundaryIndices: number[];
@@ -75,7 +75,7 @@ export interface SectorComputationOptions {
 }
 
 /** Resolve the legacy FM ordinal catalog without loading runtime catalog files. */
-export function getPackagedTrackSectorsByOrdinal(ordinal: number): TrackSectors {
+function getPackagedTrackSectorsByOrdinal(ordinal: number): TrackSectors {
   const trackName = TRACK_NAME_BY_ORDINAL[ordinal];
   return trackName ? getTrackSectorsByName(trackName) : DEFAULT_SECTORS;
 }

@@ -9,7 +9,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { segmentTelemetryLaps, type RecordingGameSupport, type TelemetryLapSegment } from "../recordings/parse-dump";
 import { parseDumpOnce } from "../recordings/parse-dump-once";
 
-export interface RecordedSemanticExpectation {
+interface RecordedSemanticExpectation {
   readonly semanticId: string;
   readonly mappingStatus: Exclude<TelemetryLinkKind, "unavailable">;
   readonly unit: string | null;
@@ -18,7 +18,7 @@ export interface RecordedSemanticExpectation {
   readonly minimumRange?: number;
 }
 
-export interface RecordedLapDynamicsExpectation {
+interface RecordedLapDynamicsExpectation {
   readonly name: string;
   readonly read: (packet: TelemetryPacket) => number | undefined;
   readonly minimumRange?: number;
@@ -34,7 +34,7 @@ export function changingPacketFields(fields: readonly (keyof TelemetryPacket)[])
   }));
 }
 
-export interface RecordedCatalogCoverage {
+interface RecordedCatalogCoverage {
   readonly game: RecordingGameSupport;
   readonly gameId: GameId;
   readonly recording: string;

@@ -34,7 +34,7 @@ export interface ParserReplayLocator {
   /** Anchor payload plus preceding raw delta bytes; target frame excluded. */
   readonly byteCost: number;
 }
-export interface ParserInitializationReplayPlan {
+interface ParserInitializationReplayPlan {
   gameId: string;
   sequence: number;
   anchorSequence: number;

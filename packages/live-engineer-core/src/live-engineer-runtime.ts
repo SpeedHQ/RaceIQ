@@ -8,8 +8,8 @@ export interface LiveEngineerRuntimeCandidate extends LiveEngineerCandidateV1 {
   createdSessionTimeMs: number;
   expiresSessionTimeMs: number;
 }
-export interface LiveEngineerDecisionV1 { candidateId: string; decisionId: string; reason: LiveEngineerDecisionReasonV1; decidedSessionTimeMs: number; }
-export interface LiveEngineerRuntimeOptionsV1 {
+interface LiveEngineerDecisionV1 { candidateId: string; decisionId: string; reason: LiveEngineerDecisionReasonV1; decidedSessionTimeMs: number; }
+interface LiveEngineerRuntimeOptionsV1 {
   now?: () => number;
   maxQueue?: number;
   cooldownMs?: number;

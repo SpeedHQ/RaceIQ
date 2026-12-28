@@ -10,7 +10,7 @@ type DatagramSocket = {
   close(callback?: () => void): void;
 };
 
-export interface AccBroadcastClientOptions {
+interface AccBroadcastClientOptions {
   host?: string;
   port?: number;
   displayName?: string;

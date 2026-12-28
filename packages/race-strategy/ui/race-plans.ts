@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ActiveRacePlansResponseSchema, ActiveRacePlanResponseSchema, RacePlanRecalculationResponseSchema, RacePlanSchema, RacePlanStintInputSchema, RacePlanSummariesResponseSchema, RacePlansResponseSchema, SessionRaceStrategyResponseSchema } from "@raceiq/shared/racing/strategy/race-plan";
+import { ActiveRacePlansResponseSchema, ActiveRacePlanResponseSchema, RacePlanRecalculationResponseSchema, RacePlanSchema, RacePlanStintInputSchema, RacePlanSummariesResponseSchema, SessionRaceStrategyResponseSchema } from "@raceiq/shared/racing/strategy/race-plan";
 import { PlanProjectionSchema, WetnessBucketSchema, type PaceEvidence, type RankedPlan } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { RacePlanGeneration, RacePlanInput, SetActiveRacePlanInput } from "@raceiq/shared/racing/strategy/race-plan";
@@ -78,14 +78,6 @@ export function usePaceEvidence(gameId: GameId, carId: string, trackId: string, 
     enabled: !!(gameId && carId && trackId),
     queryFn: async () => PaceEvidenceSchema.parse(await raceStrategyApi.getPaceEvidence(gameId, { carId, trackId, pi })),
     refetchInterval: (query) => query.state.data?.backfill.pending ? 2000 : false,
-  });
-}
-
-export function useRacePlans(gameId: GameId | null) {
-  return useQuery({
-    queryKey: racePlanKeys.all(gameId),
-    enabled: gameId != null,
-    queryFn: async ({ signal }) => RacePlansResponseSchema.parse(await raceStrategyApi.listPlans(gameId!, signal)),
   });
 }
 

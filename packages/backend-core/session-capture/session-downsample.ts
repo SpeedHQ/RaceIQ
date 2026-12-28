@@ -246,7 +246,7 @@ export function runScheduledSessionDownsampleEffect(request: SessionDownsampleRe
   }).pipe(Effect.ensuring(Ref.update(runtime.state, (current) => (current === "downsample" ? "maintenance" : current))));
 }
 
-export type SessionDownsampleRow = {
+type SessionDownsampleRow = {
   id: number;
   gameId: GameId;
   source: string | null;
@@ -258,14 +258,14 @@ export type SessionDownsampleRow = {
   carId: string;
   trackId: string;
 };
-export type SessionDownsampleGroup = {
+type SessionDownsampleGroup = {
   path: string;
   rows: SessionDownsampleRow[];
   source: { rawFile: string; source: string | null; gameId: GameId; carId: string; trackId: string };
   inspection: DownsampleRecordingInspection;
   size: number;
 };
-export type SessionDownsamplePlan = { preview: SessionDownsamplePreview; groups: SessionDownsampleGroup[] };
+type SessionDownsamplePlan = { preview: SessionDownsamplePreview; groups: SessionDownsampleGroup[] };
 
 const DAY_MS = 86_400_000;
 const MOTEC_SOURCE = "motec";
@@ -417,7 +417,7 @@ export async function previewSessionDownsample(request: SessionDownsampleRequest
   return plan.preview;
 }
 
-export function createSessionDownsampleRecordingInput(source: SessionDownsampleGroup["source"], lapIndexes: readonly DownsampleLapIndex[]): DownsampleRecordingInput {
+function createSessionDownsampleRecordingInput(source: SessionDownsampleGroup["source"], lapIndexes: readonly DownsampleLapIndex[]): DownsampleRecordingInput {
   const game = getServerGame(source.gameId);
   return {
     gameId: source.gameId,
@@ -436,7 +436,7 @@ export function createSessionDownsampleRecordingInput(source: SessionDownsampleG
   };
 }
 
-export type SessionDownsampleGroupResult =
+type SessionDownsampleGroupResult =
   | { kind: "converted"; sessionIds: number[]; freedBytes: number; warning: string | null }
   | { kind: "cap-only"; sessionIds: number[] }
   | { kind: "skipped"; skip: SessionDownsampleSkip };

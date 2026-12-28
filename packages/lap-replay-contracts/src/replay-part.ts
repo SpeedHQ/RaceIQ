@@ -42,7 +42,7 @@ export interface ReplayPartSamples {
   continuesRun: boolean;
 }
 
-export interface ReplayPartChannel {
+interface ReplayPartChannel {
   readonly semanticId: string;
   readonly unit: string | null | undefined;
   valueAt(frame: number): unknown;

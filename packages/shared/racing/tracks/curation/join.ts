@@ -88,7 +88,7 @@ export function stripTurnToken(name: string): string {
 }
 
 /** What one game's labelled segment list decomposes into. */
-export interface SplitSegments {
+interface SplitSegments {
   corners: CornerFact[];
   straights: StraightFact[];
   geometry: GeometrySegment[];
@@ -164,7 +164,7 @@ export function splitSegments(segments: NamedSegment[]): SplitSegments {
 }
 
 /** Minimum shape the editor's numbering helpers touch. */
-export interface NumberedEntry {
+interface NumberedEntry {
   type: string;
   number?: number;
   covers?: number[];
@@ -220,7 +220,7 @@ export function unnumberCorner<T extends NumberedEntry>(segments: T[], idx: numb
 
 // ── Invariant check (the test gate) ──────────────────────────────────────
 
-export interface KeyMismatch {
+interface KeyMismatch {
   gameId: string;
   /** Keys the geometry has that the facts file doesn't define. */
   unknown: string[];

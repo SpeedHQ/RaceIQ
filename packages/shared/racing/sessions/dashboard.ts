@@ -24,7 +24,7 @@ export interface DashboardMetricTotals {
   /** Track and car combinations whose best valid lap in the interval beats every earlier one. */
   newPersonalBests: number;
 }
-export interface DashboardCoverage {
+interface DashboardCoverage {
   status: "complete" | "pending" | "unavailable";
   /** False only when exact metadata aggregates could not be computed. */
   metadataComplete: boolean;
@@ -51,7 +51,7 @@ export interface DashboardEntityTotal {
   /** Set when the entry is one AC EVO free-roam route rather than a whole track; `identity` stays the free-roam map's track. */
   route?: Pick<FreeRoamRunMeta, "kind" | "map" | "routeId" | "routeName">;
 }
-export interface DashboardDistribution {
+interface DashboardDistribution {
   totalSeconds: number;
   topFive: DashboardEntityTotal[];
   othersSeconds: number;
@@ -79,7 +79,7 @@ export interface DashboardConsistency {
   deviations: number[];
 }
 export type DashboardSessionType = "practice" | "qualifying" | "race" | "unknown";
-export interface DashboardSessionTypeShare { kind: DashboardSessionType; seconds: number; share: number }
+interface DashboardSessionTypeShare { kind: DashboardSessionType; seconds: number; share: number }
 /** Allow-listed display DTO. Never expose generic source rows or capture fields. */
 export interface DashboardSessionLap { seconds: number; isValid: boolean }
 export interface DashboardRecentSession {
@@ -130,6 +130,7 @@ export interface DashboardCarTotal {
   /** Fraction of the interval's driven time in this game. */
   share: number;
 }
+// fallow-ignore-next-line unused-type -- declaration files name this type
 export interface DashboardGameDetail {
   /** All time, most driven tracks first. */
   personalBests: DashboardTrackBest[];
@@ -165,7 +166,7 @@ export interface DashboardResponse {
   /** Per-game detail; null when the request spans all games. */
   game: DashboardGameDetail | null;
 }
-export interface DashboardReductionInput {
+interface DashboardReductionInput {
   revision?: number;
   coverage?: DashboardCoverage;
   carNames?: Readonly<Record<string, string>>;
@@ -176,7 +177,7 @@ export interface DashboardReductionInput {
   routeLengthsMeters?: Readonly<Record<string, number>>;
 }
 type DashboardLengths = Pick<DashboardReductionInput, "trackLengthsMeters" | "routeLengthsMeters">;
-export interface DashboardRecapIdentity {
+interface DashboardRecapIdentity {
   sessionId: number;
   gameId: GameId;
   carId: string | null;
@@ -184,7 +185,7 @@ export interface DashboardRecapIdentity {
   sectorLayoutKey: string | null;
   sectorCount: number;
 }
-export interface DashboardRecapHistory {
+interface DashboardRecapHistory {
   bestLapSeconds: number | null;
   bestSectorSeconds: Array<number | null> | null;
 }

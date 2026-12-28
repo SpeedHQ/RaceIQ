@@ -1,10 +1,10 @@
 import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
 import { toVehicleOffset } from "@raceiq/shared/telemetry/world-frame";
 
-export type CorridorSide = "left" | "centre" | "right";
-export type CorridorClearSide = CorridorSide | "none";
+type CorridorSide = "left" | "centre" | "right";
+type CorridorClearSide = CorridorSide | "none";
 
-export interface CorridorFix {
+interface CorridorFix {
   /** 0 at the data's left edge, 1 at its right edge. */
   t: number;
   widthM: number;
@@ -23,7 +23,7 @@ export interface StoppedCar {
   headZ: number;
 }
 
-export interface ClusterReading {
+interface ClusterReading {
   side: CorridorSide;
   blocking: boolean;
   anyBlocking: boolean;

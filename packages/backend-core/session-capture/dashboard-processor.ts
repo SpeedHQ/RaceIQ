@@ -280,7 +280,7 @@ export async function processDashboardSession(id: number, hooks: DashboardPublic
   return publishDashboardSession(afterRead, evidence, {}, hooks);
 }
 
-export type DashboardCheckpointExecutor = Pick<typeof client, "execute">;
+type DashboardCheckpointExecutor = Pick<typeof client, "execute">;
 
 export async function markDashboardCaptureCheckpoint(
   sessionId: number,

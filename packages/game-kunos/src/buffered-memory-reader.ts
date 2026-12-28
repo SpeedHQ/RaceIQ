@@ -26,7 +26,7 @@ const MEMORY_BASIC_INFORMATION_REGION_SIZE_OFFSET = 24;
  * Kunos game. ACC and AC Evo use the same transport with distinct mappings
  * and layouts.
  */
-export interface BufferedReaderOptions {
+interface BufferedReaderOptions {
   physicsSize: number;
   graphicsSize: number;
   staticSize: number;

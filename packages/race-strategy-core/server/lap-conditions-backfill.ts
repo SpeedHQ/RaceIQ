@@ -22,7 +22,7 @@ import { measurePitStop } from "./pit-stop-measurement";
 import { clearPaceEvidenceCache, getPaceEvidence, paceModelLapSeconds, type PaceLapQuery } from "./pace-evidence";
 import { strategyBoundary, StrategyBoundary, strategyContext, strategyPitState } from "./strategy-context";
 
-export interface LapConditionsBackfillCounts {
+interface LapConditionsBackfillCounts {
   scanned: number;
   written: number;
   unavailable: number;
@@ -211,7 +211,7 @@ export function stationaryInLap(
   return { seconds: total, label };
 }
 
-export function cleanStintLapSeconds(records: readonly LapSummary[], stopIndex: number, stopOutLapIndexes: Set<number>): number[] {
+function cleanStintLapSeconds(records: readonly LapSummary[], stopIndex: number, stopOutLapIndexes: Set<number>): number[] {
   const result: number[] = [];
   for (let index = stopIndex - 1; index >= 0; index--) {
     if (stopOutLapIndexes.has(index)) break;

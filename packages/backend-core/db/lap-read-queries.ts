@@ -413,7 +413,7 @@ export async function getLapIdentitiesByIds(ids: readonly number[]): Promise<Lap
   return rows.map((row) => ({ ...row, gameId: decodeGameId(row.gameId) }));
 }
 
-export type LapProcessingIdentity = LapIdentity & { processing: ProcessingMetadata };
+type LapProcessingIdentity = LapIdentity & { processing: ProcessingMetadata };
 
 export async function getLapProcessingByIds(ids: readonly number[]): Promise<LapProcessingIdentity[]> {
   if (ids.length === 0) return [];

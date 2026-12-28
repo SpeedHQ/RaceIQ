@@ -18,7 +18,7 @@ export interface DriverProfileScopeKey {
  * from literal IDs, while giving SQLite a non-null unique key.
  */
 
-export function driverProfileScopeKey(scope: DriverProfileScopeKey): string {
+function driverProfileScopeKey(scope: DriverProfileScopeKey): string {
   return JSON.stringify([scope.gameId, scope.carId ?? null, scope.trackId ?? null]);
 }
 

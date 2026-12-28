@@ -11,7 +11,7 @@ import type { StintIdentity } from "./stint-accumulator";
 
 import type { WetnessBucket } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
-export type WeatherCategory = "dry" | "wet";
+type WeatherCategory = "dry" | "wet";
 type WetnessRank = 0 | 1 | 2 | 3;
 const wetnessRank: Record<Exclude<WetnessBucket, "unknown">, WetnessRank> = {
   dry: 0, damp: 1, wet: 2, "very-wet": 3,

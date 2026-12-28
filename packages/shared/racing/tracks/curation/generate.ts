@@ -29,7 +29,7 @@ import { loadAccSvgBoundaryByName } from "../geometry/acc-svg";
 import { loadNativeSvgBoundary } from "../geometry/native-svg";
 import { AC_EVO_TRACK_DIR, loadAcEvoCenterLineByName } from "../geometry/ac-evo-svg";
 
-export const TRACK_META_DIR = resolve(SHARED_DIR, "tracks", "meta");
+const TRACK_META_DIR = resolve(SHARED_DIR, "tracks", "meta");
 const NO_CENTERLINE_DIR = null;
 const GAME_DIRS: Record<GameId, string | typeof NO_CENTERLINE_DIR> = {
   "f1-2025": resolve(gameAssetsDir("f1-2025"), "tracks"),
@@ -99,7 +99,7 @@ export function findCenterlines(slug: string, gameFilter?: string): { gameId: Ga
   return found;
 }
 
-export interface GameAlignment {
+interface GameAlignment {
   gameId: GameId;
   file: string;
   segments: NamedSegment[];
@@ -108,7 +108,7 @@ export interface GameAlignment {
   cost: number;
 }
 
-export interface TrackOutcome {
+interface TrackOutcome {
   slug: string;
   gameId: string;
   ok: boolean;
@@ -117,7 +117,7 @@ export interface TrackOutcome {
   detail: string;
 }
 
-export interface GenerationResult {
+interface GenerationResult {
   outcomes: TrackOutcome[];
   aligned: GameAlignment[];
 }
@@ -217,7 +217,7 @@ export function writableAlignments(aligned: GameAlignment[], allowFuzzy = false)
 }
 
 /** The two halves a regeneration produces: shared facts, geometry per game. */
-export interface GeneratedMeta {
+interface GeneratedMeta {
   facts: TrackFacts;
   geometry: Record<string, TrackGeometry>;
 }

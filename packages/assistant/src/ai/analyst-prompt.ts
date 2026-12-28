@@ -42,7 +42,7 @@ interface CornerDef {
  * collapse into a no-op on this path while it still fired in `track-guides.ts`,
  * so the model was handed two different label sets for the same corners.
  */
-export interface PromptSegment {
+interface PromptSegment {
   type: string;
   name: string;
   startFrac: number;

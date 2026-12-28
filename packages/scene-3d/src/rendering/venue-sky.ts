@@ -5,7 +5,7 @@ const ZENITH = 0x2f6fb5;
 const HORIZON = 0xc3d9e8;
 const CLOUD = 0xf7f9fb;
 
-export type VenueSky = THREE.Node<"vec3">;
+type VenueSky = THREE.Node<"vec3">;
 
 /**
  * Daylight sky for a textured venue, as a scene background node. Steep downward views fade to

@@ -20,7 +20,7 @@ import { DEFAULT_RETRY_POLICY, isRetryableStatus, parseRetryAfter, retryDelayMs 
 import { setResolvedAiInternals } from "./resolved-ai-internals";
 import type { ChatGptSubscriptionAdapter } from "./chatgpt-subscription-adapter";
 
-export type ProviderAdapterConfig = {
+type ProviderAdapterConfig = {
   feature: AiFeature;
   model: string;
   thinkingBudget?: number | null;
@@ -50,6 +50,7 @@ export class GeminiProviderAdapter {
     });
   }
 
+  // fallow-ignore-next-line unused-class-member -- provider-adapters.ts calls this through the resolved AI adapter
   generateText(input: TextRequest): Promise<AiResult> {
     return runGeminiRequest({
       prompt: promptFor(input),
@@ -61,6 +62,7 @@ export class GeminiProviderAdapter {
     });
   }
 
+  // fallow-ignore-next-line unused-class-member -- provider-adapters.ts calls this through the resolved AI adapter
   generateStructured<T>(input: StructuredRequest<T>): Promise<AiResult> {
     return runGeminiRequest({
       prompt: promptFor(input),
@@ -92,6 +94,7 @@ export class OpenAiProviderAdapter {
     });
   }
 
+  // fallow-ignore-next-line unused-class-member -- provider-adapters.ts calls this through the resolved AI adapter
   generateText(input: TextRequest): Promise<AiResult> {
     return runOpenAiCompatible({
       prompt: promptFor(input),
@@ -102,6 +105,7 @@ export class OpenAiProviderAdapter {
     });
   }
 
+  // fallow-ignore-next-line unused-class-member -- provider-adapters.ts calls this through the resolved AI adapter
   generateStructured<T>(input: StructuredRequest<T>): Promise<AiResult> {
     return runOpenAiCompatible({
       prompt: promptFor(input),
@@ -147,6 +151,7 @@ export class OpenAiCompatibleProviderAdapter {
     });
   }
 
+  // fallow-ignore-next-line unused-class-member -- provider-adapters.ts calls this through the resolved AI adapter
   generateStructured<T>(input: StructuredRequest<T>): Promise<AiResult> {
     return runOpenAiCompatible({
       prompt: promptFor(input),
@@ -290,7 +295,7 @@ export class DeepSeekProviderAdapter {
   }
 }
 
-export type AnyProviderAdapter =
+type AnyProviderAdapter =
   | GeminiProviderAdapter
   | OpenAiProviderAdapter
   | AnthropicProviderAdapter
@@ -309,10 +314,4 @@ export function resolvedAiFromAdapter(adapter: AnyProviderAdapter): ResolvedAi {
   const modelAdapter: { readonly mastraModel: BoundMastraModel } = adapter;
   setResolvedAiInternals(resolved, { model: modelAdapter.mastraModel });
   return resolved;
-}
-export function unsupportedAiOperation(feature: AiFeature, provider: AiProvider, operation: string): never {
-  throw new AiProviderError(
-    `${operation} is not supported for ${provider} provider on ${feature} feature.`,
-    { code: "unsupported-operation", provider },
-  );
 }

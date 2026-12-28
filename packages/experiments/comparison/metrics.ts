@@ -248,7 +248,7 @@ export interface ArmLap {
 }
 
 /** An arm's curated laps plus the track geometry frame-based metrics need. */
-export interface MetricInput {
+interface MetricInput {
   laps: ArmLap[];
   corners?: Corner[];
 }
@@ -277,7 +277,7 @@ export interface MetadataOutcomeMetric extends OutcomeMetricBase {
 }
 
 /** One lap measured against the arm's reference lap. */
-export interface PairwiseReduceInput {
+interface PairwiseReduceInput {
   lap: EvaluableLap;
   telemetry: TelemetryPacket[];
   /** The arm's reference lap's frames (its median-lap-time lap). */

@@ -3,8 +3,6 @@ import { encodeLmuResolvedValue, type LmuResolvedValueWire } from "@raceiq/share
 import type { LmuCompetitor } from "@raceiq/shared/telemetry/lmu";
 import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
 import type { LmuOpponentLapInterval } from "./lmu-opponent-laps";
-import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { LmuOpponentPlayerLapFacts } from "./lmu-opponent-index-schema";
 
 export interface LmuOpponentLapSummary {
   opponentLapId: string;
@@ -35,11 +33,11 @@ export interface LmuOpponentSessionSummary {
   lapIds: readonly string[];
 }
 
-export type LmuOpponentLapReason =
+type LmuOpponentLapReason =
   | "partial-lap" | "invalid-lap" | "unknown-validity" | "restricted-channels"
   | "missing-timing" | "missing-distance" | "missing-position" | "no-comparable-data";
 
-export interface LmuOpponentSummaryInput {
+interface LmuOpponentSummaryInput {
   opponentLapId: string;
   sessionKey: string;
   vehicleId: number;
@@ -61,7 +59,7 @@ export interface LmuOpponentSummaryFacts extends Omit<LmuOpponentSummaryInput, "
   opponentNumericChannelIds: readonly string[];
 }
 
-export interface LmuOpponentDomainSummary extends Omit<LmuOpponentLapSummary, "lapTime" | "sectors"> {
+interface LmuOpponentDomainSummary extends Omit<LmuOpponentLapSummary, "lapTime" | "sectors"> {
   lapTime: ResolvedValue<number>;
   sectors: readonly { semanticId: string; duration: ResolvedValue<number> }[];
 }
@@ -69,19 +67,6 @@ export interface LmuOpponentDomainSummary extends Omit<LmuOpponentLapSummary, "l
 const numeric = (value: ResolvedValue<unknown> | undefined): value is ResolvedValue<number> =>
   value?.state === "ok" && value.freshness === "fresh" &&
   typeof value.value === "number" && Number.isFinite(value.value);
-export function createLmuOpponentPlayerLapFacts(
-  playerLapId: number,
-  packets: readonly TelemetryPacket[],
-): LmuOpponentPlayerLapFacts {
-  const comparableChannelIds = new Set<string>();
-  for (const packet of packets) {
-    const player = packet.lmuContext?.competitors?.find((competitor) => competitor.isPlayer);
-    for (const [semanticId, value] of Object.entries(player?.channels ?? {})) {
-      if (numeric(value)) comparableChannelIds.add(semanticId);
-    }
-  }
-  return { playerLapId, comparableChannelIds: [...comparableChannelIds].sort() };
-}
 
 function baseSummary(input: LmuOpponentSummaryInput) {
   const competitor = input.lastCompetitor;

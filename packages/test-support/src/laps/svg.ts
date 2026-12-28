@@ -9,7 +9,7 @@ function formatLapTime(seconds: number): string {
   return `${mins}:${secs}`;
 }
 
-export interface LapSvgMeta {
+interface LapSvgMeta {
   lapTime?: number;
   isValid?: boolean;
   invalidReason?: string | null;

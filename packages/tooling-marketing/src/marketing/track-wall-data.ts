@@ -36,7 +36,7 @@ const GAME_META: Record<GameId, { label: string; tag: string }> = {
 
 type MapKind = "inline-svg" | "none";
 
-export interface MarketingTrackRecord {
+interface MarketingTrackRecord {
   key: string;
   gameId: GameId;
   gameLabel: string;
@@ -54,7 +54,7 @@ export interface MarketingTrackRecord {
   mapKind: MapKind;
 }
 
-export interface MarketingTrackWallFixture {
+interface MarketingTrackWallFixture {
   schemaVersion: 1;
   synthetic: true;
   games: Array<{ gameId: GameId; label: string; tag: string; count: number }>;

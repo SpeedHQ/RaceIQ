@@ -14,7 +14,7 @@ const MIN_VALID_LAPS_FOR_CONFIDENCE = 5;
 const INVALID_WEIGHT = 0.3;
 const LIVE_SESSION_CLEAN_LAPS_FOR_FULL_WEIGHT = 5;
 
-export interface PaceEvidenceKey {
+interface PaceEvidenceKey {
   gameId: GameId;
   carId: string;
   trackId: string;
@@ -833,7 +833,7 @@ function normalizedCompound(compound: string | null): string | null {
   return compound?.trim().toLowerCase() ?? null;
 }
 
-export function fittedCompoundOf(compounds: FourWheels<string | null> | null): string | null {
+function fittedCompoundOf(compounds: FourWheels<string | null> | null): string | null {
   return uniformCompound(compounds)?.compound ?? null;
 }
 

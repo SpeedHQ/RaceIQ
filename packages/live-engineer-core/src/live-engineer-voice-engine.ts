@@ -24,11 +24,11 @@ import { strategyEventPriority, strategyEventToRaceEvent, type StrategyEventInpu
 import { policyFor, strategyRule, type CalloutPriority, type CalloutRule, type PolicySpotterCallout, type RaceEnginePolicy, type SpotterTiming } from "./race-engineer/policy";
 import { CAUTION_SEMANTIC_IDS, isCautionStatus, isPitStatus } from "./race-events/status";
 
-export type LiveEngineerVoiceLineOptions =
+type LiveEngineerVoiceLineOptions =
   | { mode: "automatic" }
   | { mode: "exact-response"; requestId: string };
 
-export interface LiveEngineerVoiceEngineOptions {
+interface LiveEngineerVoiceEngineOptions {
   emit: (message: LiveEngineerCalloutMessageV3 | LiveEngineerVoiceLineMessageV3) => void;
   allowUnsupportedGame?: boolean;
   isEnabled?: () => boolean;
@@ -64,7 +64,7 @@ const finite = (value: unknown): value is number => typeof value === "number" &&
 const finitePositive = (value: unknown): value is number => finite(value) && value > 0;
 const observedMs = (timestamp: LiveResolvedSemanticFrame["observedAt"]): number => "milliseconds" in timestamp ? timestamp.milliseconds : Number(timestamp.nanoseconds / 1_000_000n);
 
-export function createLiveEngineerVoiceLine(
+function createLiveEngineerVoiceLine(
   callout: LiveEngineerCalloutMessageV3,
   segmentIds: readonly string[],
   text: string,

@@ -19,7 +19,8 @@ interface TireCornerTemp {
   thermal: ThermalState;
 }
 
-interface TireTempSymptoms {
+// fallow-ignore-next-line unused-type -- declaration files name this type
+export interface TireTempSymptoms {
   corners: TireCornerTemp[];
   /** Mean core temp front axle − rear axle, °C. +ve = fronts hotter. */
   frontMinusRearC: number;

@@ -10,7 +10,7 @@ import { getF1TrackInfo } from "@raceiq/game-f1-2025-metadata/racing/tracks/cata
 import { getFmBundledTrackName, getFmTrackName } from "@raceiq/game-fm-2023-metadata/racing/tracks/catalogs/fm";
 import { getIRacingSharedTrackName } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing";
 
-export interface TrackPoint {
+interface TrackPoint {
   x: number;
   z: number;
 }
@@ -59,7 +59,7 @@ export function getBundledTrackName(gameId: string, ordinal: number): string | u
   return undefined;
 }
 
-export function bundledTrackDir(gameId: string): string {
+function bundledTrackDir(gameId: string): string {
   return resolve(SHARED_DIR, "tracks", gameId);
 }
 

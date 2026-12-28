@@ -129,7 +129,7 @@ function str(v: unknown): string | null {
  * plain code. Unlike `validateFacts` (which collects issues for a report) this
  * throws on the first problem: there is no partial-credit rendering of a guide.
  */
-export function validateTrackGuide(raw: unknown, slug: string): TrackGuideFile {
+function validateTrackGuide(raw: unknown, slug: string): TrackGuideFile {
   const bad = (msg: string): never => {
     throw new Error(`track guide ${slug}: ${msg}`);
   };

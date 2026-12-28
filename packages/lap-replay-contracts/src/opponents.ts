@@ -6,7 +6,7 @@ export type OpponentLapReference =
   | { kind: "player"; lapId: number }
   | { kind: "opponent"; playerLapId: number; opponentLapId: string; sourceRevision: string };
 
-export type OpponentLapReason =
+type OpponentLapReason =
   | "partial-lap" | "invalid-lap" | "unknown-validity" | "restricted-channels"
   | "missing-timing" | "missing-distance" | "missing-position" | "no-comparable-data";
 
@@ -74,10 +74,6 @@ export type OpponentDataErrorCode =
   | "INVALID_OPPONENT_COMPARISON" | "LAP_NOT_FOUND" | "OPPONENT_LAP_NOT_FOUND"
   | "SOURCE_CHANGED" | "OPPONENT_DATA_REMOVED" | "OPPONENT_DATA_UNAVAILABLE"
   | "OPPONENT_INDEX_NOT_READY" | "OPPONENT_INDEX_FAILED" | "STORAGE_IO_ERROR";
-export interface OpponentDataError {
-  code: OpponentDataErrorCode;
-  error: string;
-}
 
 export type OpponentSemanticLapTelemetry = Omit<SemanticLapTelemetry, "lapId" | "envelopes"> & {
   opponentLapId: string;

@@ -7,9 +7,9 @@ import { cloneReleaseData } from "./clone-release-data";
 import { ROOT, command, upgradeEnvironment } from "./upgrade-server";
 import Database from "libsql";
 
-export const CLASSIFICATION_BASELINE = "v0.19.2";
+const CLASSIFICATION_BASELINE = "v0.19.2";
 
-export interface ReleaseFixture {
+interface ReleaseFixture {
   gameId: string;
   paths: string[];
 }

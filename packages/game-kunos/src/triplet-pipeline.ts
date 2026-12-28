@@ -16,7 +16,7 @@ export interface Triplet {
 /** Processor that may halt downstream handling by returning false. */
 export interface TripletProcessor extends AsyncProcessor<Triplet> {}
 
-export interface TripletRecorder {
+interface TripletRecorder {
   writePhysics(buffer: Buffer): void;
   writeGraphics(buffer: Buffer): void;
   writeStatic(buffer: Buffer): void;
@@ -25,7 +25,7 @@ export interface TripletRecorder {
 /**
  * DumpToBinProcessor: writes raw buffers to .bin file (recording mode).
  */
-export class DumpToBinProcessor implements TripletProcessor {
+class DumpToBinProcessor implements TripletProcessor {
   private readonly recorder: TripletRecorder;
 
   constructor(recorder: TripletRecorder) {
@@ -46,7 +46,7 @@ export class TripletPipeline extends AsyncProcessorPipeline<
   TripletProcessor
 > {}
 
-export interface KunosTripletPipelineOptions {
+interface KunosTripletPipelineOptions {
   recordingEnabled: boolean;
   recorder: TripletRecorder;
   parser: TripletProcessor;

@@ -65,7 +65,6 @@ export function createAcEvoParserCache(): AcEvoParserCache {
     distanceState: createAcEvoDistanceState(),
   };
 }
-export type AcEvoParserCheckpointBytes = Uint8Array;
 
 interface AcEvoParserCheckpointV1 {
   format: "raceiq:ac-evo-parser";

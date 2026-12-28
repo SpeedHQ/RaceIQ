@@ -14,10 +14,10 @@ import { tireTempSymptoms } from "./tune-tire-symptoms";
 import { damperSymptoms } from "./tune-damper-symptoms";
 import { weightTransferSymptoms, cornerWeightTransfer } from "./tune-weight-transfer";
 
-export type TireTempSymptoms = NonNullable<ReturnType<typeof tireTempSymptoms>>;
-export type DamperSymptoms = NonNullable<ReturnType<typeof damperSymptoms>>;
-export type CornerLoad = ReturnType<typeof cornerWeightTransfer>;
-export type WeightTransferSymptoms = NonNullable<ReturnType<typeof weightTransferSymptoms>>;
+type TireTempSymptoms = NonNullable<ReturnType<typeof tireTempSymptoms>>;
+type DamperSymptoms = NonNullable<ReturnType<typeof damperSymptoms>>;
+type CornerLoad = ReturnType<typeof cornerWeightTransfer>;
+type WeightTransferSymptoms = NonNullable<ReturnType<typeof weightTransferSymptoms>>;
 
 export type Balance = "oversteer" | "understeer" | "neutral";
 export type Phase = "entry" | "mid" | "exit";

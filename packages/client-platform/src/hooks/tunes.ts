@@ -24,7 +24,7 @@ export function useCatalogTunes() {
   });
 }
 
-export interface LaptimeEntry {
+interface LaptimeEntry {
   track: string;
   carClass: string;
   car: string;

@@ -10,7 +10,7 @@ Shared tuning model and tuning-issue contracts for setup workflows and AI advice
 ## Key modules
 - `types.ts`
   - `TuneCategory`, `TuneSettings`
-  - `Tune`, `RaceStrategy`, `TuneAssignment`
+  - `Tune`, `RaceStrategy`
 - `issues.ts`
   - `TuneIssueKind`
   - `TuneIssueSeverity`
