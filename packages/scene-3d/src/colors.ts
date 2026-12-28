@@ -63,6 +63,6 @@ export function signedBalanceColor(value: number, deadzone: number): string {
   return "var(--balance-neutral)";
 }
 
-export function suspColor(norm: number, thresholds: number[]): string {
+export function suspColor(norm: number, thresholds: readonly number[]): string {
   return operatingRangeColor(norm * 100, thresholds);
 }

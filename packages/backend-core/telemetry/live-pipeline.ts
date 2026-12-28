@@ -15,6 +15,7 @@ import type { ILapDetector, LapCompleteEvent, LapDetectorCallbacks, SessionState
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
+import { SuspensionIdleTracker, type SuspensionIdlePacket } from "@raceiq/shared/telemetry/suspension-idle";
 import { resolveTrackBoundaryReference } from "../lap-analysis/insights";
 import { SectorTracker } from "../live-strategy/sector-tracker";
 import { SegmentTracker } from "../live-strategy/segment-tracker";
@@ -194,6 +195,7 @@ export class LiveTelemetryPipeline {
   private readonly _experimentRuns: boolean;
   /** `performance.now()` of the last live packet, 0 once the game counts as lost. */
   private _lastRunPacketAt = 0;
+  private _suspensionIdle: { sessionId: number; tracker: SuspensionIdleTracker } | null = null;
   /** `performance.now()` when packets could last continue after they had been held up. */
   private _heldUpUntil = -Infinity;
   private _finalizedResultSessions = new Set<number>();
@@ -1286,6 +1288,7 @@ export class LiveTelemetryPipeline {
     this.strategyInput = packet;
     this.strategy?.beginFrame(packet);
     await detector.feed(packet, rawByteOffset, rawOrdinal);
+    if (adapter.suspensionThresholds.calibrateFromIdle) await this._observeSuspensionIdle(detector.session?.sessionId, packet);
     if (this._experimentRuns) {
       this._lastRunPacketAt = performance.now();
       const session = detector.session;
@@ -1389,6 +1392,18 @@ export class LiveTelemetryPipeline {
     }
   }
 
+  private async _observeSuspensionIdle(sessionId: number | undefined, packet: SuspensionIdlePacket): Promise<void> {
+    if (sessionId === undefined) return;
+    if (this._suspensionIdle?.sessionId !== sessionId) this._suspensionIdle = { sessionId, tracker: new SuspensionIdleTracker() };
+    const idle = this._suspensionIdle.tracker.observe(packet);
+    if (!idle) return;
+    try {
+      await this.db.saveSuspensionIdle?.(sessionId, idle);
+    } catch (error) {
+      logger.error({ err: error, sessionId }, "Saving the parked suspension height failed");
+    }
+  }
+
   /**
    * Metadata-only canonical import path. Records and feeds lap detection,
    * while avoiding live-only trackers, projection, publication, and issues.
@@ -1429,6 +1444,7 @@ export class LiveTelemetryPipeline {
         detector.observeSourceRecord?.(rawByteOffset, this.recorder.getCurrentByteOffset(), rawOrdinal);
       }
       await detector.feed(telemetryPacket, rawByteOffset, rawOrdinal);
+      if (adapter.suspensionThresholds.calibrateFromIdle) await this._observeSuspensionIdle(detector.session?.sessionId, packet);
       if (source && this.recorder.active && this.recorder.epoch !== epochBefore) {
         if (this._processingNativeFrame) this._writeProcessingTrigger();
         else if ("rawOffset" in source) detector.setCurrentLapByteOffset?.(source.rawOffset);

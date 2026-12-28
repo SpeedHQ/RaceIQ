@@ -213,7 +213,7 @@ export class SceneOverlays {
         if (!this.springs[index]) this.springs[index] = createSuspensionSpringResource(this.scene);
         const inboard = z > 0 ? z - 0.35 : z + 0.35;
         const drop = -(Number(suspension[index]) - 0.5) * stroke;
-        updateSuspensionSpringResource(this.springs[index], this.camera, [x, 0.23 + drop, inboard], [x, 0, inboard], Number(suspension[index]), config.suspThresholds, viewportHeight);
+        updateSuspensionSpringResource(this.springs[index], this.camera, [x, 0.23 + drop, inboard], [x, 0, inboard], Number(suspension[index]), config.suspThresholds[index]!, viewportHeight);
         this.springs[index].spring.group.visible = true; this.springs[index].rod.group.visible = true;
       } else if (this.springs[index]) { this.springs[index].spring.group.visible = false; this.springs[index].rod.group.visible = false; }
     }

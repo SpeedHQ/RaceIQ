@@ -96,6 +96,7 @@
 - iRacing maps for Miami, Misano and 27 other layouts now start at the real start-finish line. Corner names now appear at the right corners on Miami, Misano, Silverstone, Spa, Circuit of the Americas, Imola, VIR, Fuji, both Nürburgring circuits and more.
 - iRacing maps and corner positions are now correct on Suzuka, Monza, Oran Park, Lucas Oil dirt road and Mount Washington, where the line ran out and back, and on Spa Classic Pits, Algarve with chicanes, Cadwell Park Moto and Woodlands, and Oran Park North B, where the lap ran backwards.
 - Assetto Corsa Competizione setups are now listed in the same order on every computer.
+- Assetto Corsa EVO: the suspension bars and springs in Spectate are now green on every corner when the car is parked, and change color as a corner compresses or extends from there.
 
 ### Internal
 

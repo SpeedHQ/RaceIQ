@@ -6,6 +6,7 @@ import { db, readDb } from "@raceiq/db";
 import { sessions, laps, tunes, sessionCaptureSplitJobs, timeAttackRuns } from "@raceiq/db/schema";
 import { lapMetaSelection, lapVersionSelection } from "@raceiq/db/lap-selections";
 import { findAcEvoFreeRoamRoute, runSectorTimes } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
+import type { SuspensionIdle } from "@raceiq/shared/telemetry/suspension-idle";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { FreeRoamRunMeta, LapMeta, ProcessingMetadata, SessionCaptureSplitPhase } from "@raceiq/shared/racing/sessions/types";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -310,6 +311,7 @@ export type LapMetadataRow = FreeRoamRunRow & {
   resolverVersion: string | null;
   derivationVersion: string | null;
   standaloneCaptureReady?: boolean | number | null;
+  suspensionIdle?: SuspensionIdle | null;
 };
 
 export async function getLapMetadataRow(id: number): Promise<LapMetadataRow | undefined> {
@@ -321,7 +323,7 @@ export async function getLapMetadataRow(id: number): Promise<LapMetadataRow | un
     captureManifestFile: sessions.captureManifestFile, captureLayoutVersion: sessions.captureLayoutVersion, captureChunkId: laps.captureChunkId,
     capturePhase: sessionCaptureSplitJobs.status,
     captureFormatVersion: sessions.captureFormatVersion,
-    captureArchiveFile: sessions.captureArchiveFile,
+    captureArchiveFile: sessions.captureArchiveFile, suspensionIdle: sessions.suspensionIdle,
     tuneId: laps.tuneId, tuneName: tunes.name, gameId: sessions.gameId,
     experimentId: laps.experimentId, experimentVersionId: laps.experimentVersionId,
     ownership: sessions.ownership, carSetup: laps.carSetup,
@@ -376,13 +378,13 @@ export async function getLapProcessingByIds(ids: readonly number[]): Promise<Lap
 export async function getLapMetaById(
   id: number,
   knownProcessing?: ProcessingMetadata,
-): Promise<(LapMeta & { telemetry: TelemetryPacket[]; rawFile: string | null; source: "motec" | null; rawByteOffset: number | null; rawFrameCount: number | null; captureFormatVersion: number | null }) | null> {
+): Promise<(LapMeta & { telemetry: TelemetryPacket[]; rawFile: string | null; source: "motec" | null; rawByteOffset: number | null; rawFrameCount: number | null; captureFormatVersion: number | null; suspensionIdle: SuspensionIdle | null }) | null> {
   const row = await getLapMetadataRow(id);
   if (!row) return null;
   const [projected] = knownProcessing
     ? [{ ...row, processing: knownProcessing }]
     : await withLapProcessingMetadata([row]);
-  return { ...buildLapResult(projected!, []), invalidReason: row.invalidReason ?? undefined, rawFile: row.rawFile ?? null, source: row.source === "motec" ? "motec" : null, rawByteOffset: row.rawByteOffset, rawFrameCount: row.rawFrameCount, captureFormatVersion: row.captureFormatVersion, experimentId: row.experimentId, experimentVersionId: row.experimentVersionId };
+  return { ...buildLapResult(projected!, []), invalidReason: row.invalidReason ?? undefined, rawFile: row.rawFile ?? null, source: row.source === "motec" ? "motec" : null, rawByteOffset: row.rawByteOffset, rawFrameCount: row.rawFrameCount, captureFormatVersion: row.captureFormatVersion, experimentId: row.experimentId, experimentVersionId: row.experimentVersionId, suspensionIdle: row.suspensionIdle ?? null };
 }
 
 export async function getLapById(
