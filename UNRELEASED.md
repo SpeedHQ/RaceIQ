@@ -96,7 +96,7 @@
 
 ### Internal
 
-- Upgrade tests copy the old database as one snapshot, and the live recording, LMU recording move and live dashboard tests no longer depend on how fast the machine is.
+- Upgrade tests copy the old database as one snapshot, and the live recording, LMU recording move, live dashboard, race radio and race plan tests no longer depend on how fast the machine is.
 - Experiment runs treat an Assetto Corsa EVO car as the same car when only the punctuation or capitals in its name differ, such as Ferrari SF25 and Ferrari SF-25.
 - The CI job that every other job waits for installs only Turbo instead of all packages.
 - A merge to `main` cancels the older `main` CI run; checks compare with the last commit that passed.
