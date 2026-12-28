@@ -4,6 +4,7 @@ import { rpcJson } from "@raceiq/client-platform/rpc/rpc-json";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import type { ExperimentActionRow, ExperimentVersion } from "../../contracts";
 import { client } from "../rpc";
+import { invalidateExperimentVersions } from "./invalidate-experiment-versions";
 
 export function useDeletedExperimentVersions(id: number | null | undefined, enabled: boolean) {
   return useQuery({
@@ -26,11 +27,7 @@ export function useDeleteVersion() {
       if (!res.ok) throw await errorFromResponse(res);
       return await res.json();
     },
-    onSuccess: (_data, { sessionId }) => {
-      qc.invalidateQueries({ queryKey: ["experiment", sessionId] });
-      qc.invalidateQueries({ queryKey: ["experiment-tests", sessionId] });
-      qc.invalidateQueries({ queryKey: ["experiment-chat-history", sessionId] });
-    },
+    onSuccess: (_data, { sessionId }) => invalidateExperimentVersions(qc, sessionId),
   });
 }
 
@@ -70,10 +67,6 @@ export function useRestoreVersion() {
       if (!res.ok) throw await errorFromResponse(res);
       return await res.json();
     },
-    onSuccess: (_data, { sessionId }) => {
-      qc.invalidateQueries({ queryKey: ["experiment", sessionId] });
-      qc.invalidateQueries({ queryKey: ["experiment-tests", sessionId] });
-      qc.invalidateQueries({ queryKey: ["experiment-chat-history", sessionId] });
-    },
+    onSuccess: (_data, { sessionId }) => invalidateExperimentVersions(qc, sessionId),
   });
 }

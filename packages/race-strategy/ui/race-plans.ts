@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { ActiveRacePlansResponseSchema, ActiveRacePlanResponseSchema, RacePlanRecalculationResponseSchema, RacePlanSchema, RacePlanStintInputSchema, RacePlanSummariesResponseSchema, RacePlansResponseSchema, SessionRaceStrategyResponseSchema } from "@raceiq/shared/racing/strategy/race-plan";
-import { PlanProjectionSchema, WetnessBucketSchema, type PaceEvidence, type RankedPlan } from "@raceiq/shared/racing/strategy/race-time-strategy";
+import { ActiveRacePlansResponseSchema, ActiveRacePlanResponseSchema, RacePlanRecalculationResponseSchema, RacePlanSchema, RacePlanSummariesResponseSchema, SessionRaceStrategyResponseSchema } from "@raceiq/shared/racing/strategy/race-plan";
+import { PaceEvidenceSchema, RankedPlanSchema } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { RacePlanGeneration, RacePlanInput, SetActiveRacePlanInput } from "@raceiq/shared/racing/strategy/race-plan";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -8,54 +8,6 @@ import { telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { raceStrategyApi } from "./rpc";
 import { liveStrategyKeys } from "./live-strategy-queries";
 import { RaceStrategySnapshotSchema } from "@raceiq/shared/racing/strategy/race-time-strategy";
-
-const PaceCellSchema = z.object({
-  compound: z.string().nullable(),
-  wetness: WetnessBucketSchema,
-  baseLapSeconds: z.number().finite(),
-  wearSlope: z.number().finite().nullable(),
-  fuelSlope: z.number().finite().nullable(),
-  laps: z.number().int().nonnegative(),
-  validLaps: z.number().int().nonnegative(),
-  standardError: z.number().finite().nonnegative(),
-  confidence: z.enum(["measured", "low"]),
-}).strict();
-
-const PitTimeModelSchema = z.object({
-  inLapLossSeconds: z.number().finite(),
-  outLapLossSeconds: z.number().finite(),
-  laneLossSeconds: z.number().finite(),
-  serviceBaseSeconds: z.number().finite(),
-  fuelSecondsPerUnit: z.number().finite(),
-  tyreChangeSeconds: z.number().finite(),
-  energySecondsPerFraction: z.number().finite(),
-  serviceComposition: z.enum(["sum", "max"]),
-  standardError: z.number().finite(),
-  stops: z.number().int().nonnegative(),
-  source: z.enum(["measured", "settings"]),
-}).strict();
-
-const PaceEvidenceSchema = z.object({
-  cells: z.array(PaceCellSchema).max(400),
-  pitTime: PitTimeModelSchema,
-  asOf: z.string(),
-  backfill: z.object({ pending: z.number().int().nonnegative(), done: z.boolean() }).strict(),
-}).strict() satisfies z.ZodType<PaceEvidence>;
-
-const RankedPlanSchema = z.object({
-  stints: z.array(RacePlanStintInputSchema).min(1).max(100),
-  conditionsSource: z.array(z.enum(["forecast", "driver", "default"])),
-  projection: PlanProjectionSchema,
-  deltaSeconds: z.number().finite(),
-  label: z.string(),
-  tags: z.array(z.enum(["recommended", "fastest", "fewest-stops"])),
-  stopWindows: z.array(z.object({ earliest: z.number().int(), ideal: z.number().int(), latest: z.number().int() }).strict()),
-  repairAtStop: z.array(z.boolean()),
-}).strict().superRefine((plan, context) => {
-  if (plan.conditionsSource.length !== plan.stints.length) {
-    context.addIssue({ code: "custom", message: "conditionsSource must match stints", path: ["conditionsSource"] });
-  }
-}) satisfies z.ZodType<RankedPlan>;
 
 export const OptimizeRacePlansResponseSchema = z.object({
   plans: z.array(RankedPlanSchema).max(4),
@@ -78,14 +30,6 @@ export function usePaceEvidence(gameId: GameId, carId: string, trackId: string, 
     enabled: !!(gameId && carId && trackId),
     queryFn: async () => PaceEvidenceSchema.parse(await raceStrategyApi.getPaceEvidence(gameId, { carId, trackId, pi })),
     refetchInterval: (query) => query.state.data?.backfill.pending ? 2000 : false,
-  });
-}
-
-export function useRacePlans(gameId: GameId | null) {
-  return useQuery({
-    queryKey: racePlanKeys.all(gameId),
-    enabled: gameId != null,
-    queryFn: async ({ signal }) => RacePlansResponseSchema.parse(await raceStrategyApi.listPlans(gameId!, signal)),
   });
 }
 

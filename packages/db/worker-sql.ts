@@ -10,9 +10,9 @@ export type WorkerSqlOperation =
   | { type: "begin"; mode?: TransactionMode }
   | { type: "commit" | "rollback" | "close"; transactionId: number };
 
-export type WorkerSqlValue = undefined | null | boolean | number | string | bigint | ArrayBuffer | Uint8Array | WorkerSqlWireResult | WorkerSqlValue[] | { [key: string]: WorkerSqlValue };
+type WorkerSqlValue = undefined | null | boolean | number | string | bigint | ArrayBuffer | Uint8Array | WorkerSqlWireResult | WorkerSqlValue[] | { [key: string]: WorkerSqlValue };
 export type WorkerSqlRequest = { type: "write-lease-sql"; leaseId: string; operationId: number; operation: WorkerSqlOperation };
-export type WorkerSqlError = { name: string; message: string; code?: string | number; extendedCode?: string | number; rawCode?: string | number; cause?: WorkerSqlError | WorkerSqlValue };
+type WorkerSqlError = { name: string; message: string; code?: string | number; extendedCode?: string | number; rawCode?: string | number; cause?: WorkerSqlError | WorkerSqlValue };
 export type WorkerSqlResponse =
   | { type: "write-lease-sql-result"; operationId: number; value: WorkerSqlValue }
   | { type: "write-lease-sql-error"; operationId: number; error: WorkerSqlError };

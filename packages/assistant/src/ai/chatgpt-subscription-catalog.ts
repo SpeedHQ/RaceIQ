@@ -8,7 +8,7 @@ const catalogTtl = 5 * 60_000;
 const gpt6OrNewer = /^gpt-(?:[6-9]|[1-9]\d+)(?=$|[.-])/;
 const subscriptionFeatures = ["analysis", "chat", "autoTune", "driverProfile"] as const;
 
-export interface ChatGptCatalogModel {
+interface ChatGptCatalogModel {
   id: string;
   name: string;
   features: Exclude<AiFeature, "compaction">[];

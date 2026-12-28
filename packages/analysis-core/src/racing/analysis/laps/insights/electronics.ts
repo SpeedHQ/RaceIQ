@@ -6,7 +6,7 @@ import { appendInsights, INSIGHT_ORDER, insightAt, type LapInsight, type Ordered
 
 type Aid = "ABS" | "Traction Control";
 
-export interface AidDetectionOptions {
+interface AidDetectionOptions {
   nativeChannelAvailable: boolean;
   /** True only for an explicit game-provided aid-active flag. */
   nativeChannelExplicit: boolean;

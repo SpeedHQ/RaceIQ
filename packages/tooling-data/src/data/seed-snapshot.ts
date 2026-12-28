@@ -12,7 +12,7 @@ const keptSnapshots = 2;
 
 const removeDirectory = (path: string): void => rmSync(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 
-export interface SeedSnapshot {
+interface SeedSnapshot {
   /** Places the cached seed in the data directory; false when none is usable and the fixtures must be imported. */
   restore(): boolean;
   /** Caches the data directory's freshly imported seed for later runs. */

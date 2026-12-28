@@ -13,7 +13,8 @@ import type { RacePlan, RacePlanBaseline, RacePlanGeneration, RacePlanInput, Set
 import { RaceStrategiesPage } from "@raceiq/race-strategy/ui";
 import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 import { GameStoryScope } from "./GameStoryScope";
-import { emptyPaceEvidence, summaryOf } from "./race-strategy-fixtures";
+import { racePlanSummary } from "@raceiq/shared/test-support/race-plan-summary";
+import { emptyPaceEvidence } from "./race-strategy-fixtures";
 import { useStoryApi } from "./story-api";
 
 const gameId: GameId = "acc";
@@ -158,7 +159,7 @@ function createStrategyApi({ plans: initialPlans, hasEvidence, saveNeverResolves
     .get("/api/race-strategy/snapshot", (c) => c.json({ error: "Storybook snapshot fixture unavailable" }, 503))
     .get("/api/race-plans", (c) => c.json({ plans: [...plans.values()] }))
     .post("/api/race-plans", async (c) => c.json(await store(await c.req.json<RacePlanInput>())))
-    .get("/api/race-plans/summaries", (c) => c.json({ plans: [...plans.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(summaryOf) }))
+    .get("/api/race-plans/summaries", (c) => c.json({ plans: [...plans.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(racePlanSummary) }))
     .get("/api/race-plans/active", (c) => c.json({ plans: [...active].flatMap((id) => plans.get(id) ?? []) }))
     .put("/api/race-plans/active", async (c) => {
       const { carId: car, trackId: track, planId } = await c.req.json<SetActiveRacePlanInput>();

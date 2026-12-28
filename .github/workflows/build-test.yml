@@ -519,6 +519,17 @@ jobs:
         with:
           command: audit
           comment: true
+      # The audit only warns about new copies.
+      - name: New duplicated code
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          bunx fallow audit --base "$BASE_SHA" --format json --quiet > fallow-audit.json
+          introduced=$(jq -e '.attribution.duplication_introduced' fallow-audit.json)
+          if [ "$introduced" -gt 0 ]; then
+            echo "::error::This change adds $introduced copied code block(s). Share the code, or suppress a copy that must stay separate. Run 'fallow audit' to see it."
+            exit 1
+          fi
   # Fast proof that the compiled app starts and its main journeys work. Feature E2E does not wait for it
   # until it has passed 30 runs in a row.
   smoke:

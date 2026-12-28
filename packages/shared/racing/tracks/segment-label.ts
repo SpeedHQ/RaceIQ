@@ -24,7 +24,7 @@ type LabelSegment = {
   group?: string;
 };
 
-export interface LapWrappedSegmentGroup {
+interface LapWrappedSegmentGroup {
   group: string;
   firstIndex: number;
   lastIndex: number;
@@ -70,7 +70,7 @@ const UNNAMED_CORNER = /^T\??$/;
  * to `T<cornerNum>` only when it has neither an official number nor a name,
  * a straight always renumbers to `S<straightNum>` unless it has a real name.
  */
-export function segmentDisplayName(seg: LabelSegment, straightNum: number, cornerNum = 0): string {
+function segmentDisplayName(seg: LabelSegment, straightNum: number, cornerNum = 0): string {
   if (seg.type === "straight") {
     return !seg.name || AUTO_STRAIGHT_NAME.test(seg.name) ? `S${straightNum}` : seg.name;
   }

@@ -38,8 +38,8 @@ import { isLMUPartitionCompanion, isLMUPartitionPrimary } from "@raceiq/capture-
 import { getLMUCompanionVersion, getLMUPartitionKey, getLMUPartitionSourceLength, restoreLMUSourceFrame } from "@raceiq/capture-formats/lmu/partition";
 import { LmuOpponentAdmissionError, readLmuOpponentRetention } from "./lmu-companion";
 
-export interface SessionCaptureFrameRecord { readonly offset: number; readonly prefixOffset: number; readonly length: number; readonly frameIndex: number; readonly frame: Buffer; }
-export interface SessionCaptureFrameIndex {
+interface SessionCaptureFrameRecord { readonly offset: number; readonly prefixOffset: number; readonly length: number; readonly frameIndex: number; readonly frame: Buffer; }
+interface SessionCaptureFrameIndex {
   readonly records: readonly SessionCaptureFrameRecord[];
   readonly byOffset: ReadonlyMap<number, SessionCaptureFrameRecord>;
 }
@@ -89,7 +89,7 @@ async function checkSessionCaptureAdmission(admission?: () => Promise<boolean>):
 }
 
 interface CacheEntry { size: number; mtimeMs: number; dev: number; ino: number; loaded: LoadedSessionSource }
-export interface SessionCaptureFile {
+interface SessionCaptureFile {
   readonly size: number;
   readonly lastModified: number;
   slice(start?: number, end?: number): Blob;

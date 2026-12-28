@@ -15,6 +15,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { telemetryToSymptoms } from "@raceiq/backend-core/ai/tune-symptoms";
 import { resolveLapCorners } from "../tracks/corner-resolution";
+import { requestedThreadId } from "./chat-threads";
 import { symptomsToIssues } from "@raceiq/backend-core/ai/tune-issues";
 import { setLiveIssuesEnabled } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { loadSettings } from "@raceiq/runtime-config/settings";
@@ -24,7 +25,6 @@ import {
   CHAT_RESOURCE_ID,
   chatMemoryOptions,
   resolveActiveThread,
-  generationThreadId,
   buildChatExport,
   chatMemoryMessagesToUiMessages,
   getChatSystemPrompt,
@@ -112,11 +112,7 @@ export const tuneChatRoutes = new Hono()
       const { id } = c.req.valid("param");
       try {
         const memory = getChatMemory();
-        const base = tuneSessionThreadId(id);
-        const genParam = Number(c.req.query("gen"));
-        const threadId = Number.isInteger(genParam) && genParam >= 1
-          ? generationThreadId(base, genParam)
-          : await resolveActiveThread(base);
+        const threadId = await requestedThreadId(tuneSessionThreadId(id), c.req.query("gen"));
         const thread = await memory.getThreadById({ threadId });
         if (!thread) return c.json({ messages: [] });
         const raw = (await memory.recall({ threadId })).messages ?? [];

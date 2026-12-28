@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
 
-export type IRacingTrackMapPitLineKind = "pit-road" | "merge-line";
+type IRacingTrackMapPitLineKind = "pit-road" | "merge-line";
 
 export interface IRacingTrackMapFile {
   version: number;

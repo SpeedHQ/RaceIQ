@@ -92,10 +92,3 @@ export interface Tune {
   createdAt: string;
   updatedAt: string;
 }
-
-export interface TuneAssignment {
-  carId: string;
-  trackId: string;
-  tuneId: number;
-  tuneName?: string;
-}

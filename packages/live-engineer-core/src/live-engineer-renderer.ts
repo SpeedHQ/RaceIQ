@@ -1,3 +1,4 @@
+import { fnv1a } from "@raceiq/shared/core/fnv1a";
 import { type LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import { LAP_TIME_LEAD_SEGMENT, type OpponentPaceRenderParametersV1, type OpponentPaceTextKeyV1, type LiveEngineerVoiceModeV1 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import damageCallouts from "@raceiq/live-engineer-core/contracts/damage-callouts.json";
@@ -97,14 +98,6 @@ function paceTail(scope: "class" | "overall", relation: "within-class-pace" | "o
 type SeedOption = string | { seed?: string } | undefined;
 const seedOf = (option: SeedOption): string | undefined => typeof option === "string" ? option : option?.seed;
 
-function fnv1a(value: string): number {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash >>> 0;
-}
 function pickVariant<T>(variants: readonly T[], seed: string | undefined, salt: string): T {
   if (seed === undefined || variants.length < 2) return variants[0]!;
   return variants[fnv1a(`${seed}|${salt}`) % variants.length]!;

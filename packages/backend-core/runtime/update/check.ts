@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
 import { APP_VERSION } from "@raceiq/shared/platform/runtime/app-version";
+import type { ReleaseInfo, VersionInfo } from "@raceiq/shared/platform/runtime/version-info";
 import { writeStdout } from "../stdout";
 import { wsManager } from "../websocket-manager";
 import { isNewer } from "./version";
@@ -46,31 +47,8 @@ export function findServerInstallerAsset<T extends { name: string }>(assets: T[]
   return assets.find((a) => /^RaceIQ-Server-Setup-v.*\.exe$/.test(a.name)) ?? assets.find((a) => /^RaceIQ-Setup-v.*\.exe$/.test(a.name));
 }
 
-interface ReleaseInfo {
-  version: string;
-  notes: string;
-  date: string;
-}
-
-interface UpdateState {
-  current: string;
-  latest: string | null;
-  updateAvailable: boolean;
-  updatesDisabled: boolean;
-  externalUpdateUrl: string | null;
+interface UpdateState extends VersionInfo {
   downloadUrl: string | null;
-  /** All releases newer than current version */
-  newReleases: ReleaseInfo[];
-  /** Deprecated compatibility field; release history now comes from API bodies. */
-  fullReleaseNotes: string | null;
-  currentReleaseNotes: string | null;
-  currentReleaseDate: string | null;
-  lastChecked: string | null;
-  checked: boolean;
-  /** The native desktop host installs updates; the dashboard shows its own update dialog. */
-  desktop: boolean;
-  /** `latest.json` notes for the version the desktop host can install. */
-  desktopRelease: { notes: string | null; date: string | null } | null;
 }
 
 const EXTERNAL_UPDATE_URL = "https://github.com/SpeedHQ/RaceIQ/releases/latest";

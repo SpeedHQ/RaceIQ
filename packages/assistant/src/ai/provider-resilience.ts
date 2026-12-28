@@ -25,14 +25,14 @@
  */
 import { AiProviderError } from "./provider-error";
 
-export type RequestDeadlines = {
+type RequestDeadlines = {
   /** Max time to response headers (DNS + TCP + TLS + time-to-first-byte). */
   headersMs: number;
   /** Hard cap for the whole call, body included, shared by every attempt. */
   totalMs: number;
 };
 
-export const DEFAULT_REQUEST_DEADLINES: RequestDeadlines = {
+const DEFAULT_REQUEST_DEADLINES: RequestDeadlines = {
   // DeepSeek answers a non-streaming completion only once the whole answer is
   // generated, so the header wait is a generation wait, not a handshake wait:
   // 2 minutes covers a 16k-token completion at ~130 tok/s, 3 minutes leaves
@@ -57,25 +57,25 @@ export const DEFAULT_RETRY_POLICY: RetryPolicy = {
   maxRetryAfterMs: 20_000,
 };
 
-export type CircuitPolicy = {
+type CircuitPolicy = {
   /** Consecutive transport failures that open the breaker. */
   failureThreshold: number;
   /** How long the breaker stays open before one half-open probe is allowed. */
   cooldownMs: number;
 };
 
-export const DEFAULT_CIRCUIT_POLICY: CircuitPolicy = {
+const DEFAULT_CIRCUIT_POLICY: CircuitPolicy = {
   failureThreshold: 5,
   cooldownMs: 30_000,
 };
 
-export type ResilienceDeps = {
+type ResilienceDeps = {
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   random?: () => number;
 };
 
-export type ResilientRequestOptions = {
+type ResilientRequestOptions = {
   /** Provider label used in typed errors and as the default breaker bucket. */
   provider: string;
   modelId?: string | null;

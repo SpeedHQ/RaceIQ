@@ -11,7 +11,7 @@ const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const EXPORT_TIMEOUT_MS = 60_000;
 const AUDIO_EXTENSIONS = new Set(["wav", "flac", "mp3", "ogg", "m4a"]);
 
-export interface LiveEngineerVoice {
+interface LiveEngineerVoice {
   voiceId: string;
   displayName: string;
   source: "pack" | "custom";

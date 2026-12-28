@@ -13,7 +13,7 @@ export type SemanticValueBinding = {
   semanticId: TelemetryVariableId;
 };
 
-export type SemanticDerivationBinding = {
+type SemanticDerivationBinding = {
   kind: "derived";
   derivation:
     | "g-force-v1"
@@ -25,7 +25,7 @@ export type SemanticDerivationBinding = {
   requires: readonly TelemetryVariableId[];
 };
 
-export type SemanticGroupBinding = {
+type SemanticGroupBinding = {
   kind: "group";
   required: readonly TelemetryVariableId[];
   optional?: readonly TelemetryVariableId[];
@@ -281,7 +281,7 @@ export function unavailableAnalysisFeatures(
     .filter(({ feature }) => analysisKeys.has(feature))
     .map(({ feature, missingSemanticIds }) => ({ feature: feature as keyof AnalysisTelemetryModel, missingSemanticIds }));
 }
-export interface UnavailableAnalyseFeature {
+interface UnavailableAnalyseFeature {
   feature: string;
   label: string;
   missingSemanticIds: readonly TelemetryVariableId[];

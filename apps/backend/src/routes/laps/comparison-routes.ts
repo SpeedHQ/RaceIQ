@@ -25,15 +25,14 @@ import type { ChatGptRequestUsage } from "@raceiq/shared/integrations/ai/chatgpt
 import {
   CHAT_RESOURCE_ID,
   compareChatThreadId,
-  generationThreadId,
   getChatMemory,
   ensureSystemPrompt,
-  listThreadGenerations,
   resolveActiveThread,
 } from "@raceiq/assistant/ai/chat-agent";
 import { configureAiProviderEnvironment } from "@raceiq/assistant/ai/openai-compatible-provider";
 import { CHAT_TURN_CONTEXT_KEY } from "@raceiq/assistant/ai/chat-message-context";
 import { AnalyseQuerySchema, ChatBodySchema, CompareParamsSchema } from "./support";
+import { deleteThreadGenerations, requestedThreadId } from "../chat-threads";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { createModelContext } from "@raceiq/assistant/ai/model-provider";
 import { consumeMastraGeneration } from "@raceiq/assistant/ai/stream-mastra-generation";
@@ -191,11 +190,7 @@ export const comparisonRoutes = new Hono()
     const { id1, id2 } = c.req.valid("param");
     try {
       const memory = getChatMemory();
-      const base = compareChatThreadId(id1, id2);
-      const genParam = Number(c.req.query("gen"));
-      const threadId = Number.isInteger(genParam) && genParam >= 1
-        ? generationThreadId(base, genParam)
-        : await resolveActiveThread(base);
+      const threadId = await requestedThreadId(compareChatThreadId(id1, id2), c.req.query("gen"));
       const thread = await memory.getThreadById({ threadId });
       if (!thread) return c.json({ messages: [] });
       const result = await memory.recall({ threadId });
@@ -315,14 +310,7 @@ export const comparisonRoutes = new Hono()
   .delete("/api/laps/:id1/compare/:id2/chat", zValidator("param", CompareParamsSchema), async (c) => {
     const { id1, id2 } = c.req.valid("param");
     try {
-      const memory = getChatMemory();
-      const base = compareChatThreadId(id1, id2);
-      const gens = await listThreadGenerations(base);
-      const ids = new Set(gens.map((g) => g.threadId));
-      ids.add(base);
-      for (const threadId of ids) {
-        await memory.deleteThread(threadId);
-      }
+      await deleteThreadGenerations(getChatMemory(), compareChatThreadId(id1, id2));
     } catch (err: any) {
       console.error("[CompareChat] Failed to clear thread:", err.message);
     }

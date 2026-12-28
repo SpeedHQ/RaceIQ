@@ -26,10 +26,10 @@ const wheelValue = (frame: SemanticAnalysisFrame, id: keyof SemanticAnalysisFram
   const values = frame.values[id];
   return Array.isArray(values) && typeof values[index] === "number" && Number.isFinite(values[index]) ? values[index] : 0;
 };
-export type SceneReadingPolicy = "continuous" | "pit-snapshot" | "static";
+type SceneReadingPolicy = "continuous" | "pit-snapshot" | "static";
 
 /** Only snapshot/setup channels may retain an aged observation, with historical labeling. */
-export const validSceneReading = (frame: SemanticAnalysisFrame, id: string, value: number | null, policy: SceneReadingPolicy = "continuous"): number | null => {
+const validSceneReading = (frame: SemanticAnalysisFrame, id: string, value: number | null, policy: SceneReadingPolicy = "continuous"): number | null => {
   const state = frame.states[id], freshness = frame.freshness[id];
   if (value == null || !Number.isFinite(value) || (state !== undefined && state !== "ok" && state !== "stale")) return null;
   if (freshness !== undefined && freshness !== "fresh" && freshness !== "stale") return null;

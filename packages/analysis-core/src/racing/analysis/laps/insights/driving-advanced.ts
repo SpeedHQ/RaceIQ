@@ -8,7 +8,7 @@ import { EventRun, midFrame, type RacingLineReference, type TimeLossCtx } from "
 import type { AccelReference } from "../time-loss";
 import { runSelectedInsightScan, type InsightAccumulator } from "./accumulator";
 
-export interface AdvancedDrivingScanOptions {
+interface AdvancedDrivingScanOptions {
   ctx?: TimeLossCtx;
   physicalSlipAngles?: boolean;
   racingLine?: RacingLineReference;

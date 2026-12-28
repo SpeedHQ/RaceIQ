@@ -1,7 +1,8 @@
 import { LMU_MAX_VEHICLES } from "@raceiq/capture-formats/lmu/layout";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import type { LmuOpponentSessionSummary, LmuOpponentSummaryFacts } from "./lmu-opponent-summary";
+import type { OpponentSessionSummary } from "@raceiq/shared/racing/sessions/opponent-laps";
+import type { LmuOpponentSummaryFacts } from "./lmu-opponent-summary";
 
 /**
  * Version 2 stores every block zstd-compressed, spans blocks up to 1024 frames, and stores intervals
@@ -22,9 +23,9 @@ export const LMU_OPPONENT_INDEX_MAX_STORED_BLOCK_BYTES = LMU_OPPONENT_INDEX_MAX_
 export const LMU_OPPONENT_INDEX_MAX_METADATA_BYTES = 1024 * 1024 * 1024;
 export const LMU_OPPONENT_INDEX_MAX_BLOCKS = 1_000_000;
 export const LMU_OPPONENT_INDEX_MAX_INTERVALS = 100_000;
-export const LMU_OPPONENT_INDEX_MAX_PLAYER_LAPS = 100_000;
+const LMU_OPPONENT_INDEX_MAX_PLAYER_LAPS = 100_000;
 export const LMU_OPPONENT_INDEX_MAX_LOCATOR_SEGMENTS = 1_000_000;
-export const LMU_OPPONENT_INDEX_MAX_CHANNELS = 256;
+const LMU_OPPONENT_INDEX_MAX_CHANNELS = 256;
 
 export interface LmuOpponentIndexSourceDependency {
   role: string;
@@ -57,12 +58,12 @@ export interface LmuOpponentIndexBlockDescriptor {
   lastSequence: string;
 }
 
-export interface LmuOpponentIntervalRepeat {
+interface LmuOpponentIntervalRepeat {
   frameIndex: number;
   extraCount: number;
 }
 
-export interface LmuOpponentIntervalLocator {
+interface LmuOpponentIntervalLocator {
   blockIndex: number;
   firstFrameIndex: number;
   lastFrameIndex: number;
@@ -82,7 +83,7 @@ export interface LmuOpponentIndexManifest {
   sourceDependencies: readonly LmuOpponentIndexSourceDependency[];
   playerLapFacts: readonly LmuOpponentPlayerLapFacts[];
   summaries: readonly LmuOpponentSummaryFacts[];
-  sessions: readonly LmuOpponentSessionSummary[];
+  sessions: readonly OpponentSessionSummary[];
   intervals: readonly LmuOpponentIndexInterval[];
   blocks: readonly LmuOpponentIndexBlockDescriptor[];
 }
@@ -119,14 +120,17 @@ const resolvedNumberWireSchema = z.object({
   schemaVersion: z.string().min(1),
   limitations: z.array(z.string()).max(32),
 }).passthrough();
-const summaryFactsSchema = z.object({
-  opponentLapId: z.string().regex(/^[0-9a-f]{64}$/),
+const opponentIdentityShape = {
   sessionKey: z.string().min(1).max(2048),
   vehicleId: nonNegativeInteger,
   incarnation: nonNegativeInteger,
   driverName: z.string().nullable(),
   carName: z.string().nullable(),
   className: z.string().nullable(),
+};
+const summaryFactsSchema = z.object({
+  opponentLapId: z.string().regex(/^[0-9a-f]{64}$/),
+  ...opponentIdentityShape,
   lapNumber: z.number().finite().nullable(),
   coverage: z.enum(["complete", "partial"]),
   validity: z.enum(["valid", "invalid", "unknown"]),
@@ -178,12 +182,7 @@ const intervalSchema = z.object({
 }).strict();
 const sessionSchema = z.object({
   opponentSessionId: z.string().regex(/^[0-9a-f]{64}$/),
-  sessionKey: z.string().min(1).max(2048),
-  vehicleId: nonNegativeInteger,
-  incarnation: nonNegativeInteger,
-  driverName: z.string().nullable(),
-  carName: z.string().nullable(),
-  className: z.string().nullable(),
+  ...opponentIdentityShape,
   lapIds: z.array(z.string().regex(/^[0-9a-f]{64}$/)).max(LMU_OPPONENT_INDEX_MAX_INTERVALS),
 }).strict();
 

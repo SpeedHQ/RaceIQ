@@ -27,13 +27,3 @@ export interface DrillChange {
 }
 
 export type TestChange = SetupChange | DrillChange;
-
-export type ExperimentVersionKind = TestChange["kind"];
-
-export type ExperimentVersionVerdict =
-  | "better"
-  | "worse"
-  | "neutral"
-  | "inconclusive";
-
-export type ExperimentVersionVerdictSource = "auto" | "manual";

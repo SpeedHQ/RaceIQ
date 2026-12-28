@@ -20,7 +20,7 @@ import { z } from "zod";
 
 export type SetupGameId = "acc" | "ac-evo";
 
-export interface SetupFileFormat {
+interface SetupFileFormat {
   /** The only accepted extension, lowercase, leading dot. */
   extension: string;
   /** Value for an `<input type="file" accept>`. */
@@ -81,5 +81,3 @@ export const AccSetupJsonSchema = z.looseObject({
   basicSetup: z.looseObject({}),
   advancedSetup: z.looseObject({}).optional(),
 });
-
-export type AccSetupJson = z.infer<typeof AccSetupJsonSchema>;

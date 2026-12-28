@@ -2,7 +2,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { CarModelEnrichment } from "@raceiq/scene-3d/model-types";
 import { DEMO_CAR, F1_CAR, getCarModel, getLMUClassCarModel } from "./car-models";
 
-export interface ResolvedCarModel {
+interface ResolvedCarModel {
   model: CarModelEnrichment & { hasModel: boolean };
   label: "exact" | "generic";
 }

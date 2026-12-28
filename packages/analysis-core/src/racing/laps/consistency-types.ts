@@ -1,4 +1,4 @@
-export interface CornerLineSpread {
+interface CornerLineSpread {
   corner: string;
   lateralSpreadM: number;
   lowTrust: boolean;

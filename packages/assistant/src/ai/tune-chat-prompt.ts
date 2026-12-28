@@ -20,9 +20,7 @@ import { aiLanguageInstruction } from "@raceiq/shared/integrations/ai/language";
 import { ADJUSTMENT_FORMAT_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
 import { parseTestChanges } from "@raceiq/shared/racing/experiments/test-changes";
 import type { TuneSymptoms } from "@raceiq/backend-core/ai/tune-symptoms";
-import { formatTireTempSymptoms } from "@raceiq/backend-core/ai/tune-tire-symptoms";
-import { formatDamperSymptoms } from "@raceiq/backend-core/ai/tune-damper-symptoms";
-import { formatWeightTransferSymptoms } from "@raceiq/backend-core/ai/tune-weight-transfer";
+import { formatSymptomReport } from "./symptom-report";
 
 /** The subset of a tuning test the prompt needs to render version history. */
 export interface TuneChatTest {
@@ -102,7 +100,6 @@ export function summariseSetupJson(setup: unknown, maxLines = 60): string | null
 
 /** Render the deterministic symptom report as prose (mirrors tune-intent). */
 export function formatSymptoms(symptoms: TuneSymptoms): string {
-  const agg = symptoms.aggregate;
   const cornerLines = symptoms.corners
     .map((c) => {
       const phases = c.phases
@@ -120,22 +117,7 @@ export function formatSymptoms(symptoms: TuneSymptoms): string {
     })
     .join("\n");
 
-  const pressure = agg.tyrePressure
-    ? `Tyre pressure delta vs target (psi): FL ${agg.tyrePressure.FL.toFixed(1)}, FR ${agg.tyrePressure.FR.toFixed(1)}, RL ${agg.tyrePressure.RL.toFixed(1)}, RR ${agg.tyrePressure.RR.toFixed(1)}`
-    : "Tyre pressure data unavailable for this game.";
-
-  return `Overall balance: ${agg.balance}
-Understeer corners: ${agg.understeerCorners.join(", ") || "none"}
-Oversteer corners: ${agg.oversteerCorners.join(", ") || "none"}
-Brake lockup corners: ${agg.lockupCorners.join(", ") || "none"}
-Suspension bottoming corners: ${agg.bottomingCorners.join(", ") || "none"}
-${pressure}
-${formatTireTempSymptoms(agg.tyreTemp)}
-${formatDamperSymptoms(agg.damper)}
-${formatWeightTransferSymptoms(agg.weightTransfer)}
-
-Per-corner detail:
-${cornerLines || "  (no corners detected)"}`;
+  return formatSymptomReport(symptoms.aggregate, cornerLines);
 }
 
 /** Render the applied-change history across the session's setup versions. */

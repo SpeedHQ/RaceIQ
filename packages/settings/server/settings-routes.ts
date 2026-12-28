@@ -34,7 +34,7 @@ import { selectedAiSettings } from "@raceiq/assistant/ai/ai-runtime";
 import { subscriptionCatalogFeature, type AiFeature } from "@raceiq/assistant/ai/ai-features";
 
 /** App-owned services the settings routes depend on; supplied at the registration site. */
-export interface SettingsRoutesDeps {
+interface SettingsRoutesDeps {
   udpListener: {
     readonly receiving: boolean;
     readonly packetsPerSec: number;

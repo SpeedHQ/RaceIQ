@@ -9,10 +9,6 @@ export const ENGINEER_SENTENCE_TTL_MS = 20_000;
 export const ENGINEER_SLOW_ANSWER_MS = 6_000;
 export const ENGINEER_SLOW_ANSWER_SAMPLES = 3;
 
-export interface EngineerAskRequest {
-  text: string;
-}
-
 export interface EngineerAskAccepted {
   questionId: string;
 }
@@ -43,7 +39,7 @@ export type EngineerToolResult<T> =
   | { status: "unavailable"; reason: string }
   | { status: "ambiguous"; options: string[] };
 
-export type EngineerLapReference = "session-best" | "all-time-best";
+type EngineerLapReference = "session-best" | "all-time-best";
 
 export interface EngineerRaceStatus {
   sessionType: string | null;
@@ -219,7 +215,7 @@ export interface EngineerSessionHistory {
   rows: Record<string, string | number | boolean | null>[];
 }
 
-export type EngineerHistoryKind = "laps" | "stints" | "positions" | "events";
+type EngineerHistoryKind = "laps" | "stints" | "positions" | "events";
 
 export interface EngineerToolArgs {
   get_race_status: Record<string, never>;

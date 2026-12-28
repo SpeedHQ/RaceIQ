@@ -1,4 +1,5 @@
 import type { NamedSegment as LegacyNamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
+import { precedingTurns } from "@raceiq/shared/racing/tracks/curation/join";
 import { cornerKey, straightKey } from "@raceiq/shared/racing/tracks/keys";
 
 /** `T1`, `T10-11`, `S3` are generated placeholders, not authored names. */
@@ -19,16 +20,7 @@ export interface KeyedRow {
 /** Assign each straight the turn it follows, wrapping at start/finish. */
 export function keySegments(segs: LegacyNamedSegment[]): KeyedRow[] {
   const ordered = [...segs].sort((a, b) => a.startFrac - b.startFrac);
-  const n = ordered.length;
-  const precedingTurn = new Array<number | null>(n).fill(null);
-  let last: number | null = null;
-  for (let pass = 0; pass < 2; pass++) {
-    for (let i = 0; i < n; i++) {
-      const segment = ordered[i];
-      if (segment.type === "corner" && segment.number != null) last = segment.number;
-      else if (pass === 1) precedingTurn[i] = last;
-    }
-  }
+  const precedingTurn = precedingTurns(ordered);
 
   return ordered.map((segment, i): KeyedRow => {
     if (segment.type === "corner" && segment.number != null) {

@@ -264,7 +264,7 @@ async function compile(clientRoot: string, key: string): Promise<void> {
   console.log(`[Paraglide] Complete — ${elapsed()}`);
 }
 
-export async function ensureParaglideBuild(clientRoot: string): Promise<void> {
+async function ensureParaglideBuild(clientRoot: string): Promise<void> {
   const root = resolve(clientRoot);
   const pending = inFlight.get(root);
   if (pending) return pending;

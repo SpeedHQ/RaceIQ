@@ -1,6 +1,6 @@
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 
-export interface IRacingMapPoint {
+interface IRacingMapPoint {
   x: number;
   z: number;
 }
@@ -8,13 +8,13 @@ export interface IRacingMapPoint {
 export interface IRacingMapLabel extends IRacingMapPoint {
   text: string;
 }
-export type IRacingPitLineKind = "pit-road" | "merge-line";
+type IRacingPitLineKind = "pit-road" | "merge-line";
 
 export interface IRacingPitLine {
   kind: IRacingPitLineKind;
   points: IRacingMapPoint[];
 }
-export interface IRacingMapEdges {
+interface IRacingMapEdges {
   leftEdge: IRacingMapPoint[];
   rightEdge: IRacingMapPoint[];
 }

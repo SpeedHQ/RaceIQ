@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
-import type { CatalogTune } from "./tune-catalog";
+import type { CatalogTune } from "@raceiq/shared/racing/tuning/catalog-tune";
 import { client } from "../rpc/platform-client";
 import { errorFromResponse } from "../rpc/rpc-error";
 import { rpcJson } from "../rpc/rpc-json";
@@ -24,7 +24,7 @@ export function useCatalogTunes() {
   });
 }
 
-export interface LaptimeEntry {
+interface LaptimeEntry {
   track: string;
   carClass: string;
   car: string;

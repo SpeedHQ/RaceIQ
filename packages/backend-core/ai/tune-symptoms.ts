@@ -10,14 +10,15 @@
 import { tryGetGame } from "@raceiq/shared/games/registry";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { Corner } from "../lap-analysis/corners";
+import { mean } from "./mean";
 import { tireTempSymptoms } from "./tune-tire-symptoms";
 import { damperSymptoms } from "./tune-damper-symptoms";
 import { weightTransferSymptoms, cornerWeightTransfer } from "./tune-weight-transfer";
 
-export type TireTempSymptoms = NonNullable<ReturnType<typeof tireTempSymptoms>>;
-export type DamperSymptoms = NonNullable<ReturnType<typeof damperSymptoms>>;
-export type CornerLoad = ReturnType<typeof cornerWeightTransfer>;
-export type WeightTransferSymptoms = NonNullable<ReturnType<typeof weightTransferSymptoms>>;
+type TireTempSymptoms = NonNullable<ReturnType<typeof tireTempSymptoms>>;
+type DamperSymptoms = NonNullable<ReturnType<typeof damperSymptoms>>;
+type CornerLoad = ReturnType<typeof cornerWeightTransfer>;
+type WeightTransferSymptoms = NonNullable<ReturnType<typeof weightTransferSymptoms>>;
 
 export type Balance = "oversteer" | "understeer" | "neutral";
 export type Phase = "entry" | "mid" | "exit";
@@ -99,13 +100,6 @@ export function classifySpeedBand(minSpeedKph?: number): SpeedBand | undefined {
   if (minSpeedKph < SLOW_CORNER_KPH) return "slow";
   if (minSpeedKph > FAST_CORNER_KPH) return "fast";
   return "medium";
-}
-
-function mean(xs: number[]): number {
-  if (xs.length === 0) return 0;
-  let s = 0;
-  for (const x of xs) s += x;
-  return s / xs.length;
 }
 
 /** Normalise a brake reading that may be 0..1 or 0..255 into 0..1. */

@@ -14,7 +14,7 @@ const gameFailure = (message: string) => new PreparationFailure("GAME", message)
 export type DetectedLapWindow = Pick<LapWindow, "lapId" | "lapNumber" | "startByteOffset" | "frameCount">;
 
 /** Host binds parser lifecycle and opaque checkpoint encoding; package owns scan and window policy. */
-export interface SplitPreparationCodec<State> {
+interface SplitPreparationCodec<State> {
   readonly gameId: GameId;
   readonly appendsDelayedFinishFrame: boolean;
   createState(): State;

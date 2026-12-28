@@ -1,15 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { SessionTypeBadge } from "@raceiq/client-ui/session-type-badge";
 import { ProviderBadge } from "./ProviderBadge";
 import { F125SetupRanges } from "./F125SetupRanges";
 import { setupId } from "./setup-utils";
-import type { F125TrackData, F125TrackSummary } from "./types";
-import { getYouTubeVideoId } from "./video-url";
+import { compareSetupLapTime } from "../compare-setup-lap-time";
+import { useF125TrackData, useF125TrackSlug } from "./use-f125-track-data";
+import { getYouTubeVideoId } from "@raceiq/shared/core/youtube";
 import { SETUP_GROUPS } from "./f125-setup-groups";
 import { Button } from "@raceiq/client-ui/button";
-import { client } from "@raceiq/client-platform/rpc/platform-client";
 import { m } from "@raceiq/client-platform/messages";
 import { useUiStore } from "@raceiq/client-platform/stores/ui";
 
@@ -68,18 +67,8 @@ function F125TrackSetups({ trackId }: { trackId: string }) {
   const [filterWeather, setFilterWeather] = useState<"" | "Dry" | "Wet">("");
   const [mobileView, setMobileView] = useState<"list" | "detail">("list");
 
-  const { data: tracks = [] } = useQuery<F125TrackSummary[]>({
-    queryKey: ["f125-tracks"],
-    queryFn: () => client.api["f1-25"].tracks.$get().then((r) => r.json() as unknown as F125TrackSummary[]),
-  });
-
-  const trackSlug = tracks.find((t) => t.trackId === trackId)?.trackSlug;
-
-  const { data: trackData, isLoading } = useQuery<F125TrackData>({
-    queryKey: ["f125-setups", trackSlug],
-    queryFn: () => client.api["f1-25"].setups.$get({ query: { track: trackSlug! } }).then((r) => r.json() as unknown as F125TrackData),
-    enabled: !!trackSlug,
-  });
+  const trackSlug = useF125TrackSlug(trackId);
+  const { data: trackData, isLoading } = useF125TrackData(trackSlug);
 
   // eslint-disable-next-line react-hooks/preserve-manual-memoization
   const filteredSetups = useMemo(() => {
@@ -87,11 +76,7 @@ function F125TrackSetups({ trackId }: { trackId: string }) {
     let s = trackData.setups;
     if (filterProvider) s = s.filter((x) => (x.provider || "f1laps") === filterProvider);
     if (filterWeather) s = s.filter((x) => x.weather === filterWeather);
-    return [...s].sort((a, b) => {
-      if (!a.lapTime) return 1;
-      if (!b.lapTime) return -1;
-      return a.lapTime.localeCompare(b.lapTime);
-    });
+    return [...s].sort(compareSetupLapTime);
   }, [trackData?.setups, filterProvider, filterWeather]);
 
   // Resolve setup from URL param

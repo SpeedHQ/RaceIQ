@@ -21,7 +21,7 @@ import {
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { applyFrameTime } from "@raceiq/backend-core/session-capture/frame-time";
 
-export interface RecordedTelemetry {
+interface RecordedTelemetry {
   readonly packets: TelemetryPacket[];
   readonly carModel: string | null;
   readonly trackName: string | null;
@@ -69,7 +69,7 @@ interface AccSessionIdentity {
   readonly trackOrdinal: number;
 }
 
-export interface AccFrameTelemetry extends AccSessionIdentity {
+interface AccFrameTelemetry extends AccSessionIdentity {
   readonly frame: KunosFrame;
   readonly packet: TelemetryPacket | null;
 }

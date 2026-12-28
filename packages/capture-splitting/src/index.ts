@@ -20,7 +20,7 @@ import { encodeStreamingFrame, matchesNativeRecord } from "./streaming";
 const STATEFUL_GAME_IDS = new Set<GameId>(["ac-evo", "ams2", "f1-2025", "iracing", "gt7"]);
 const MAX_AUXILIARY_MEMBER_BYTES = 64 * 1024 * 1024;
 
-export interface SplitOptions {
+interface SplitOptions {
   readonly sourcePath: string;
   readonly outputDirectory: string;
   readonly gameId: GameId;
@@ -540,7 +540,7 @@ export const verifyManifest = (
 
 export const splitCapturePromise = (options: SplitOptions): Promise<PublishedManifest> => Effect.runPromise(splitCapture(options));
 export * from "./split-failure";
-export { prepareSplitWindows, type DetectedLapWindow, type SplitPreparationCodec, type SplitPreparationInput } from "./prepare";
+export { prepareSplitWindows, type DetectedLapWindow } from "./prepare";
 export * from "./contract";
 export * from "./archive";
 export * from "./streaming";

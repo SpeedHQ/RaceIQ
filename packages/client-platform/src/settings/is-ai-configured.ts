@@ -1,7 +1,7 @@
 import { endpointRequiresApiKey, type AiProvider as RegisteredAiProvider } from "@raceiq/shared/integrations/ai/providers";
 type AiProvider = "" | RegisteredAiProvider;
 
-export interface AiConfigSettings {
+interface AiConfigSettings {
   aiProvider?: AiProvider;
   geminiApiKeySet?: boolean;
   aiModel?: string;

@@ -24,11 +24,6 @@ function ensureOrdinals() {
   }
 }
 
-export function getTrackNameByOrdinal(ordinal: number): string | undefined {
-  ensureOrdinals();
-  return ordinalToTrackName.get(ordinal);
-}
-
 /** Curated-data slug shared by every layout of a Forza venue (e.g. "silverstone"). */
 export function getForzaCommonTrackName(ordinal: number): string | undefined {
   ensureOrdinals();

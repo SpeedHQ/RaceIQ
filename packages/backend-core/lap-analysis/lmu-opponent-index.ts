@@ -25,14 +25,13 @@ import {
   type LmuOpponentLapIndexRecord,
   type LmuOpponentLapInterval,
 } from "./lmu-opponent-laps";
+import type { OpponentLapSummary, OpponentSessionSummary } from "@raceiq/shared/racing/sessions/opponent-laps";
 import {
   createLmuOpponentSummaryFacts,
   groupLmuOpponentSessions,
   sortLmuOpponentSummaryFacts,
   summarizeLmuOpponentSummaryFacts,
-  type LmuOpponentSessionSummary,
   type LmuOpponentSummaryFacts,
-  type LmuOpponentLapSummary,
 } from "./lmu-opponent-summary";
 import {
   LMU_OPPONENT_INDEX_ALGORITHM_VERSION,
@@ -52,13 +51,7 @@ import {
   type LmuOpponentIndexSourceDependency,
   type LmuOpponentPlayerLapFacts,
 } from "./lmu-opponent-index-schema";
-export type {
-  LmuOpponentIndexBlockDescriptor,
-  LmuOpponentIndexInterval,
-  LmuOpponentIndexManifest,
-  LmuOpponentIndexSourceDependency,
-  LmuOpponentPlayerLapFacts,
-} from "./lmu-opponent-index-schema";
+export type { LmuOpponentIndexSourceDependency } from "./lmu-opponent-index-schema";
 
 
 const BLOCK_HEADER_BYTES = 24;
@@ -71,7 +64,7 @@ const STAGING_PREFIX = ".staging-";
 const PUBLICATION_PREFIX = "publication-";
 const INVALIDATED_PREFIX = ".invalidated-";
 
-export type LmuOpponentIndexErrorCode =
+type LmuOpponentIndexErrorCode =
   | "INDEX_NOT_FOUND"
   | "INDEX_INCOMPATIBLE"
   | "INDEX_CORRUPT"
@@ -99,10 +92,10 @@ export interface LmuOpponentIndexStagedPublication {
   manifest: LmuOpponentIndexManifest;
 }
 
-export type LmuOpponentIndexAdmission = () => Promise<boolean>;
-export type LmuOpponentIndexPublish = (staged: LmuOpponentIndexStagedPublication) => Promise<boolean>;
+type LmuOpponentIndexAdmission = () => Promise<boolean>;
+type LmuOpponentIndexPublish = (staged: LmuOpponentIndexStagedPublication) => Promise<boolean>;
 
-export interface BuildLmuOpponentIndexOptions {
+interface BuildLmuOpponentIndexOptions {
   source: SessionCaptureSource;
   sourceRevision: string;
   sourceDependencies: readonly LmuOpponentIndexSourceDependency[];
@@ -120,7 +113,7 @@ export interface LmuOpponentPlayerLapFactsCollector {
   facts(): readonly LmuOpponentPlayerLapFacts[];
 }
 
-export interface LmuOpponentIndexBuildStats {
+interface LmuOpponentIndexBuildStats {
   sourceFramesScanned: number;
   observations: number;
   competitorRecords: number;
@@ -140,21 +133,21 @@ export interface LmuOpponentIndex {
   manifest: LmuOpponentIndexManifest;
 }
 
-export interface LmuOpponentIntervalReadStats {
+interface LmuOpponentIntervalReadStats {
   blocksRead: number;
   bytesRead: number;
   framesDecoded: number;
 }
 
-export type LmuOpponentLoadedInterval = LmuOpponentLapInterval & { stats: LmuOpponentIntervalReadStats };
+type LmuOpponentLoadedInterval = LmuOpponentLapInterval & { stats: LmuOpponentIntervalReadStats };
 
-export interface LmuOpponentIndexArtifact {
+interface LmuOpponentIndexArtifact {
   path: string;
   kind: "state" | "publication" | "staging" | "invalidated" | "other";
   bytes: number;
 }
 
-export interface LmuOpponentIndexInventory {
+interface LmuOpponentIndexInventory {
   rootPath: string;
   artifacts: readonly LmuOpponentIndexArtifact[];
   totalBytes: number;
@@ -970,7 +963,7 @@ export async function rebindLmuOpponentIndex(
 export function readLmuOpponentCatalogSummary(
   index: LmuOpponentIndex,
   playerLapId: number,
-): { laps: LmuOpponentLapSummary[]; sessions: LmuOpponentSessionSummary[] } {
+): { laps: OpponentLapSummary[]; sessions: OpponentSessionSummary[] } {
   const playerFacts = index.manifest.playerLapFacts.find((facts) => facts.playerLapId === playerLapId);
   if (!playerFacts) throw new LmuOpponentIndexError("PLAYER_FACTS_NOT_FOUND", "Opponent index has no facts for this player lap");
   const laps = sortLmuOpponentSummaryFacts(index.manifest.summaries)
@@ -1460,11 +1453,6 @@ async function collectIndexArtifacts(root: string, directory: string): Promise<L
     }
   }
   return artifacts;
-}
-
-export async function getLmuOpponentIndexDiskUsage(indexRoot: string): Promise<number> {
-  const inventory = await inventoryLmuOpponentIndex(indexRoot);
-  return inventory.totalBytes;
 }
 
 export async function inventoryLmuOpponentIndex(indexRoot: string): Promise<LmuOpponentIndexInventory> {

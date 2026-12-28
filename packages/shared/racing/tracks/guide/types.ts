@@ -5,7 +5,7 @@
  * the server builds it — the server module itself reads from disk, so the
  * client can't import it just for the type.
  */
-export interface ResolvedTrackGuideCorner {
+interface ResolvedTrackGuideCorner {
   /** Meta's label for the corner ("Piscine (14-15)"), not the guide's own name. */
   label: string;
   type: string;

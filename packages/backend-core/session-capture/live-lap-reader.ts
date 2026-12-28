@@ -7,7 +7,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LiveLapSnapshot } from "../telemetry/pipeline-ports";
 import { parseReplayFrame, trimRunningStartPackets } from "../db/telemetry-replay-storage";
 
-export type LiveLapReadResult =
+type LiveLapReadResult =
   | {
     readonly status: "ok";
     readonly packets: TelemetryPacket[];

@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import { ToggleGroup, ToggleGroupItem } from "./toggle-group";
 
-export type ToggleGroup03Option = {
+type ToggleGroup03Option = {
   value: string;
   label: ReactNode;
 };
 
-export type ToggleGroup03Props = {
+type ToggleGroup03Props = {
   ariaLabel: string;
   options: readonly ToggleGroup03Option[];
   value: string;

@@ -8,6 +8,7 @@
  */
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
+import { mean } from "./mean";
 import type { TuneSymptoms } from "./tune-symptoms";
 import {
   BALANCE_THRESHOLD,
@@ -84,13 +85,6 @@ export function symptomsToIssues(symptoms: TuneSymptoms, lapNumber?: number): Tu
   }
 
   return issues;
-}
-
-function mean(xs: number[]): number {
-  if (xs.length === 0) return 0;
-  let s = 0;
-  for (const x of xs) s += x;
-  return s / xs.length;
 }
 
 /**

@@ -6,7 +6,7 @@ import { join } from "node:path";
 // the project last passed. Turbo itself never caches the Playwright run, so a flaky pass cannot be replayed in CI.
 
 export type ProjectHash = { project: string; hash: string };
-export type ProjectResults = Record<string, { tests: number; passed: number }>;
+type ProjectResults = Record<string, { tests: number; passed: number }>;
 
 export const receiptDirectory = (root: string) => join(root, ".turbo", "e2e-receipts");
 const receiptFile = (root: string, project: string) => join(receiptDirectory(root), `${project}.json`);

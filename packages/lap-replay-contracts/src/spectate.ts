@@ -47,7 +47,7 @@ export interface SpectateLapParts {
   /** Placed pose of a frame; undefined when the lap uses its recorded positions. */
   scenePoseAt(index: number): SpectatePose | null | undefined;
 }
-export type ReplayPartsTelemetry = Pick<SemanticLapTelemetry, "sectorTimes" | "sectorStarts"> & Partial<ReplaySummaryResponse> & { requestedSemanticIds: readonly string[] };
+type ReplayPartsTelemetry = Pick<SemanticLapTelemetry, "sectorTimes" | "sectorStarts"> & Partial<ReplaySummaryResponse> & { requestedSemanticIds: readonly string[] };
 export interface SpectateLap {
   /** Maximum interval interpolated within a continuous recorded run. */
   maximumGapSeconds?: number;

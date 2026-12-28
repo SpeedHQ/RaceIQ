@@ -3,8 +3,6 @@ import { resolve } from "node:path";
 import { parseCsvLine } from "@raceiq/shared/core/csv";
 import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
 
-export { getF1CompoundName } from "../compounds";
-
 const teams = new Map<number, string>();
 const raw = readFileSync(resolve(gameCatalogDir("f1-2025"), "teams.csv"), "utf-8");
 for (const line of raw.split(/\r?\n/)) {
@@ -14,7 +12,7 @@ for (const line of raw.split(/\r?\n/)) {
   if (Number.isInteger(id) && fields[1]) teams.set(id, fields.slice(1).join(","));
 }
 
-export function getF1TeamName(teamId: number): string {
+function getF1TeamName(teamId: number): string {
   return teams.get(teamId) ?? `Team ${teamId}`;
 }
 

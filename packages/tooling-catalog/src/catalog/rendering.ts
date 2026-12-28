@@ -129,9 +129,7 @@ function renderCatalogTypes(catalog: BuiltTelemetryCatalog): string {
           catalog.variables.flatMap((variable) => {
             const mapping = variable.games[gameId];
             if (mapping.kind === "unavailable") return [];
-            return Array.isArray(mapping.sources)
-              ? mapping.sources
-              : Object.values(mapping.sources).flat();
+            return linkedSources(mapping.sources);
           }),
         ),
       ].sort(),
@@ -158,15 +156,15 @@ function renderCatalogTypes(catalog: BuiltTelemetryCatalog): string {
     `export type TelemetryVariableId = ${renderTypeUnion(variableIds)};`,
     "export type TelemetryNodeId = TelemetryGroupId | TelemetryVariableId;",
     "",
-    "export type TelemetrySourcePathByGame = {",
+    "type TelemetrySourcePathByGame = {",
     renderPathMap(sourcePaths),
     "};",
     "",
-    "export type TelemetryMappingSourcePathByGame = {",
+    "type TelemetryMappingSourcePathByGame = {",
     renderPathMap(mappingSourcePaths),
     "};",
     "",
-    "export type TelemetryAvailableIdByGame = {",
+    "type TelemetryAvailableIdByGame = {",
     renderPathMap(availableIds),
     "};",
     "",
@@ -373,6 +371,7 @@ import type {
   GameLink,
 } from "./model";
 import { buildTelemetryCatalog } from "./builder";
+import { linkedSources } from "./contract-inference";
 export {
   verifyArtifacts,
   readBaselineCatalog,

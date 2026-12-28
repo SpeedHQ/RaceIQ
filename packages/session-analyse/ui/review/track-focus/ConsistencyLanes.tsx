@@ -4,6 +4,8 @@ import { severityColor, severityRangeColor } from "@raceiq/scene-3d/colors";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import { ChartTooltip } from "./ChartTooltip";
 import { Lane, type LaneSegment, type LaneSeries } from "./Lane";
+import { laneIssueMarkers } from "./issue-markers";
+import { LINE_SPREAD_THRESHOLD_M, spreadAt, spreadColor } from "./line-spread";
 import type { LapTrace } from "@raceiq/analysis-core/racing/laps/trace/types";
 import { consistencyAt, sampleAt } from "@raceiq/analysis-core/racing/laps/trace/sample";
 interface ConsistencyLanesProps {
@@ -22,13 +24,6 @@ interface ConsistencyLanesProps {
   onRangeSelect?: (startFrac: number, endFrac: number) => void;
   onZoomOut?: () => void;
 }
-// Same threshold as packages/backend-core/lap-analysis/consistency.ts LINE_SPREAD_THRESHOLD_M.
-const LINE_SPREAD_THRESHOLD_M = 1.5;
-
-function spreadColor(spreadM: number): string {
-  return spreadM < LINE_SPREAD_THRESHOLD_M ? severityColor(0) : spreadM < LINE_SPREAD_THRESHOLD_M * 2 ? severityColor(1) : severityColor(3);
-}
-
 /** Same theme-owned severity banding as the lap-time consistency readout. */
 function scoreColor(score: number): string {
   return severityRangeColor(100 - score, [20, 40]);
@@ -59,26 +54,6 @@ function spreadSegments(trace: LineSpreadTrace): LaneSegment[] {
     }
   }
   return segments;
-}
-
-/** Linear-interpolate `spreadM` at fraction `f` along the trace's own fracs array. */
-function spreadValueAt(trace: LineSpreadTrace, f: number): number {
-  const { fracs, spreadM } = trace;
-  const n = fracs.length;
-  if (n === 0) return 0;
-  if (n === 1 || f <= fracs[0]) return spreadM[0];
-  if (f >= fracs[n - 1]) return spreadM[n - 1];
-  let lo = 0;
-  let hi = n - 1;
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1;
-    if (fracs[mid] <= f) lo = mid;
-    else hi = mid;
-  }
-  const span = fracs[hi] - fracs[lo];
-  if (span <= 0) return spreadM[lo];
-  const t = (f - fracs[lo]) / span;
-  return spreadM[lo] + (spreadM[hi] - spreadM[lo]) * t;
 }
 
 const CHANNELS = [
@@ -155,15 +130,7 @@ export function ConsistencyLanes({
     const max = Math.max(...lineSpread!.spreadM, LINE_SPREAD_THRESHOLD_M);
     return [0, max * 1.15];
   }, [hasLineSpread, lineSpread]);
-  const issueMarkers = useMemo(() => {
-    const seen = new Set<number>();
-    return issues.flatMap((issue) => {
-      if (issue.distanceFrac == null || seen.has(issue.distanceFrac)) return [];
-      seen.add(issue.distanceFrac);
-      const color = issue.severity === "critical" ? "var(--status-danger)" : issue.severity === "warn" ? "var(--status-warning)" : "var(--status-info)";
-      return [{ frac: issue.distanceFrac, color }];
-    });
-  }, [issues]);
+  const issueMarkers = useMemo(() => laneIssueMarkers(issues), [issues]);
   const channelSeries = useMemo(
     () =>
       Object.fromEntries(
@@ -406,7 +373,7 @@ export function ConsistencyLanes({
               { value: LINE_SPREAD_THRESHOLD_M * 2, color: severityColor(3), opacity: 0.6, dash: [4, 3] },
             ]}
             tooltip={(f) => {
-              const spreadM = spreadValueAt(lineSpread!, f);
+              const spreadM = spreadAt(lineSpread!, f);
               return (
                 <div className="space-y-1">
                   <div className="font-mono tabular-nums text-app-text-dim space-y-0.5">

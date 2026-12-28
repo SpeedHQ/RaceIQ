@@ -13,8 +13,8 @@ export const NetworkSchema = z.object({
   originsEnabled: z.boolean().default(false),
 });
 export type DashboardNetwork = z.output<typeof NetworkSchema>;
-export type DashboardNetworkInput = z.input<typeof NetworkSchema>;
-export interface DashboardInterface {
+type DashboardNetworkInput = z.input<typeof NetworkSchema>;
+interface DashboardInterface {
   name: string;
   address: string;
   tailnet: boolean;
@@ -213,6 +213,7 @@ export class DashboardAuth {
     if ((await this.isPending()) || !(await this.isProtected())) throw new AccessError("not_available", 409);
     return this.issueSession(request, await this.verify(password));
   }
+  // fallow-ignore-next-line unused-class-member -- called through the auth instance in routes/auth-routes.ts
   async logout(request: Request) {
     const token = /(?:^|;\s*)raceiq_session=([a-f0-9]{64})(?:;|$)/.exec(request.headers.get("cookie") ?? "")?.[1];
     if (token) await withDatabaseWrite(() => this.database.execute({ sql: "DELETE FROM dashboard_sessions WHERE token_hash = ?", args: [digest(token)] }));
@@ -234,6 +235,7 @@ export class DashboardAuth {
     markDashboardAccessConfigured(this.path);
     return revision;
   }
+  // fallow-ignore-next-line unused-class-member -- called through the auth instance in routes/auth-routes.ts
   async changePassword(current: string, password: string | null, exposureConfirmed: boolean): Promise<number> {
     if (this.envPassword) throw new AccessError("environment_override", 409);
     const row = await this.read();

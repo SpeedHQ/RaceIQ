@@ -6,7 +6,7 @@
  * captures. Generator validation checks every captured leaf against an exact
  * entry or the explicit fallback for genuinely car/build-specific setup data.
  */
-export type IRacingSessionInfoRetention =
+type IRacingSessionInfoRetention =
   | "exact"
   | "normalized"
   | "not-recorded";

@@ -29,6 +29,7 @@
  */
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { TireCorner } from "./tune-tire-symptoms";
+import { mean } from "./mean";
 
 type TravelUse = "stiff" | "optimal" | "soft";
 type DamperBias = "bump_biased" | "rebound_biased" | "balanced";
@@ -55,7 +56,8 @@ interface DamperCornerSymptom {
   damperBias: DamperBias;
 }
 
-interface DamperSymptoms {
+// fallow-ignore-next-line unused-type -- declaration files name this type
+export interface DamperSymptoms {
   corners: DamperCornerSymptom[];
   /** Mean working-band front axle − rear axle, percent. +ve = fronts busier. */
   frontMinusRearRangePct: number;
@@ -87,13 +89,6 @@ const BUMP_STOP = 0.95;
 const DROOP_STOP = 0.05;
 // Minimum moving frames before a corner's dampers are trusted.
 const MIN_FRAMES = 30;
-
-function mean(xs: number[]): number {
-  if (xs.length === 0) return 0;
-  let s = 0;
-  for (const x of xs) s += x;
-  return s / xs.length;
-}
 
 /** Percentile of an unsorted array (linear interpolation); 0 when empty. */
 function percentile(xs: number[], p: number): number {

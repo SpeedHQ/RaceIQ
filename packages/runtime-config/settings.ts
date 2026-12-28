@@ -44,7 +44,6 @@ export const PanelLayoutSchema = PanelPageSchema.extend({
   activePage: z.number().int().min(0).optional(),
   knownPresets: z.array(z.string()).optional(),
 });
-export type PanelLayoutSetting = z.infer<typeof PanelLayoutSchema>;
 export const PanelLayoutKeySchema = z.string().regex(/^[a-z0-9-]{1,64}$/);
 
 const AppSettingsSchema = z.object({
@@ -373,4 +372,3 @@ export function setCommunityTunesSyncState(version: string): void {
  * only /api/overlays/active-layout, /api/overlays/presets, /api/overlays/host/hide-hotkey and the overlay stores may write them.
  */
 export const PartialSettingsSchema = AppSettingsSchema.omit({ overlayLayout: true, overlayPresets: true, overlayActiveLayouts: true, overlayLastGameId: true, overlayHostRunning: true, overlayHideHotkey: true }).partial().extend({ keepRunningWhenClosed: z.boolean().optional() });
-export type PartialSettings = z.infer<typeof PartialSettingsSchema>;

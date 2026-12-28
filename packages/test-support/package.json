@@ -18,6 +18,7 @@
     "@raceiq/test-fixtures": "workspace:*"
   },
   "exports": {
+    "./recordings/f1-frame-range": "./src/recordings/f1-frame-range.ts",
     "./data/create-recording-fixture": "./src/data/create-recording-fixture.ts",
     "./data/dump-source-frames": "./src/data/dump-source-frames.ts",
     "./data/materialize-recording-fixtures": "./src/data/materialize-recording-fixtures.ts",

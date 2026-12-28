@@ -1,7 +1,7 @@
 import type { AlignedLapSet, AlignedLapTrace } from "./alignment/types";
 import { makeTrackProjection } from "@raceiq/shared/racing/tracks/projection";
 
-export interface CornerZone {
+interface CornerZone {
   index: number;
   label: string;
   distanceStart: number;
@@ -20,7 +20,7 @@ export interface CornerLoss {
   ref: CornerInputs;
 }
 
-export interface CornerInputs {
+interface CornerInputs {
   minSpeedMps: number;
   gear: number;
   brakeBeforeApexM: number | null;
@@ -46,7 +46,7 @@ const POWER_ON = 0.5;
 const POWER_GAP_M = 10;
 const MAX_BRAKE_LOOKBACK_M = 350;
 
-export function lossLevel(secondsPer100M: number): LossLevel {
+function lossLevel(secondsPer100M: number): LossLevel {
   if (secondsPer100M < -0.008) return "gain";
   if (secondsPer100M < 0.008) return "even";
   return secondsPer100M < 0.04 ? "minor" : "major";

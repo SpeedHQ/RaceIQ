@@ -28,14 +28,14 @@ export interface ComparisonResult {
   cornerDeltas: CornerDelta[];
 }
 
-export interface CornerDelta {
+interface CornerDelta {
   label: string;
   deltaSeconds: number;
   timeA: number;
   timeB: number;
 }
 
-export interface ComparisonOptions {
+interface ComparisonOptions {
   lapAIsValid?: boolean;
   lapBIsValid?: boolean;
   trackLengthMeters?: number | null;

@@ -10,7 +10,7 @@ import { getLapSliceIndex } from "./lap-slice-index-queries";
 import { decodeLapSliceBytes, decodeLapSlices, finishLapSlice, readLapSliceBytes, type LapSliceSource } from "./lap-slices";
 import { publishedLapCacheGet, sliceCacheGet, sliceCacheSet } from "./telemetry-replay-storage";
 
-export type LapWithoutTelemetry = Omit<LapWithTelemetry, "telemetry">;
+type LapWithoutTelemetry = Omit<LapWithTelemetry, "telemetry">;
 
 export interface LapRangeResult {
   readonly lap: LapWithoutTelemetry;

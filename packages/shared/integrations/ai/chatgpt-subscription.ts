@@ -13,7 +13,7 @@ export const CHATGPT_SUBSCRIPTION_ERROR_STATUS = {
   storage_failed: 500,
 } as const;
 
-export type ChatGptSubscriptionErrorCode = keyof typeof CHATGPT_SUBSCRIPTION_ERROR_STATUS;
+type ChatGptSubscriptionErrorCode = keyof typeof CHATGPT_SUBSCRIPTION_ERROR_STATUS;
 export const CHATGPT_RECOVERY_MESSAGE = {
   reauth_required: "Reconnect ChatGPT in Settings.",
   usage_limit: "ChatGPT plan usage limit reached. Open ChatGPT usage settings.",
@@ -21,7 +21,7 @@ export const CHATGPT_RECOVERY_MESSAGE = {
   incomplete: "ChatGPT did not complete the request. Try again.",
 } as const;
 
-export type ChatGptRecoveryCode = keyof typeof CHATGPT_RECOVERY_MESSAGE;
+type ChatGptRecoveryCode = keyof typeof CHATGPT_RECOVERY_MESSAGE;
 
 export function chatGptRecoveryCode(error: unknown): ChatGptRecoveryCode | null {
   const message = error instanceof Error ? error.message : typeof error === "string" ? error : "";
@@ -37,7 +37,7 @@ export function chatGptRecoveryMessage(error: unknown): string | null {
   const code = chatGptRecoveryCode(error);
   return code ? CHATGPT_RECOVERY_MESSAGE[code] : null;
 }
-export type ChatGptAttemptError = ChatGptSubscriptionErrorCode | "consent_denied" | "oauth_invalid" | "oauth_timeout";
+type ChatGptAttemptError = ChatGptSubscriptionErrorCode | "consent_denied" | "oauth_invalid" | "oauth_timeout";
 
 export interface ChatGptSubscriptionState {
   availability: "available" | "unavailable";

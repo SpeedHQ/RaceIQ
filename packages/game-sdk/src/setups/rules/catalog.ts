@@ -115,8 +115,8 @@ export function getAcEvoCarRanges(carModel?: string): Record<string, SetupRange>
   return tryGetServerGame("ac-evo")?.setupRanges?.forCar(carModel) ?? null;
 }
 
-export type SetupCapabilityStatus = "adjustable" | "fixed" | "unavailable";
-export interface SetupCapability {
+type SetupCapabilityStatus = "adjustable" | "fixed" | "unavailable";
+interface SetupCapability {
   control: string;
   status: SetupCapabilityStatus;
   unit: string | null;

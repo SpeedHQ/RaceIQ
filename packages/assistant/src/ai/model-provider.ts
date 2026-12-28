@@ -1,14 +1,7 @@
 import { RequestContext } from "@mastra/core/request-context";
 import { ModelRouterLanguageModel } from "@mastra/core/llm";
 
-import type {
-  AiFeature,
-  AiResult,
-  ChatRequest,
-  ResolvedAi,
-  StructuredRequest,
-  TextRequest,
-} from "@raceiq/assistant/ai/ai-types";
+import type { AiFeature, AiResult, ResolvedAi, StructuredRequest } from "@raceiq/assistant/ai/ai-types";
 import { resolveAi } from "./ai-runtime";
 import { AiProviderError } from "@raceiq/assistant/ai/provider-error";
 import {
@@ -115,22 +108,6 @@ function textFor(result: MastraResult): string {
   return "";
 }
 
-export async function runAiChat(
-  ai: ResolvedAi,
-  _input: ChatRequest,
-  runMastra: (context: RequestContext) => Promise<Response>,
-): Promise<Response> {
-
-  const context = createModelContext(ai);
-  if (!context) {
-    throw new AiProviderError(
-      `Chat is not supported for ${ai.provider} provider on ${ai.feature} feature.`,
-      { code: "unsupported-operation", provider: ai.provider, modelId: ai.model },
-    );
-  }
-  return runMastra(context);
-}
-
 
 function normalizeMastraResult(result: MastraResult, model: string): AiResult {
   if (
@@ -147,25 +124,6 @@ function normalizeMastraResult(result: MastraResult, model: string): AiResult {
     analysis: textFor(result),
     usage: usageFor(result.usage, model),
   };
-}
-
-export async function runAiText(
-  ai: ResolvedAi,
-  input: TextRequest,
-  runMastra: (context: RequestContext) => Promise<unknown>,
-): Promise<AiResult> {
-  const internals = getResolvedAiInternals(ai);
-  if (!internals?.model) return ai.generateText(input);
-
-  const context = createModelContext(ai);
-  if (!context) {
-    throw new AiProviderError(
-      `Text generation is not supported for ${ai.provider} provider on ${ai.feature} feature.`,
-      { code: "unsupported-operation", provider: ai.provider, modelId: ai.model },
-    );
-  }
-  const result = await runMastra(context) as MastraResult;
-  return normalizeMastraResult(result, ai.model);
 }
 
 export async function runAiStructured(

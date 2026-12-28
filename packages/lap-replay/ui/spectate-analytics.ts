@@ -69,7 +69,7 @@ export const wheels = (sample: SpectateSample, id: string): readonly [number, nu
 const mean = (values: readonly number[]) => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
 
 // Envelope reference ignores the top 2% so kerb and contact spikes do not define the lap's grip limit.
-export const ENVELOPE_PERCENTILE = 0.98;
+const ENVELOPE_PERCENTILE = 0.98;
 
 /** Offset from replay progress to circuit distance, matching the circuit overview's section placement. */
 export function lapDistanceOrigin(lap: SpectateLap): number {
@@ -313,7 +313,7 @@ export function windowStats(samples: readonly SpectateSample[], window: Analytic
   };
 }
 
-export function buildLapAnalytics(lap: SpectateLap, windows: readonly AnalyticsWindow[], gameId: GameId): LapAnalytics {
+export function lapReferences(lap: SpectateLap, gameId: GameId): { balanceMetric: AnalysisTelemetryMetric; origin: number; lapPeakG: number | null; maxRpm: number | null } {
   const balanceMetric = gameId === "ams2" ? AMS2_BALANCE_METRIC : resolveAnalysisTelemetry(getGame(gameId)).balance;
   const origin = lapDistanceOrigin(lap);
   const gValues: number[] = [];
@@ -326,6 +326,11 @@ export function buildLapAnalytics(lap: SpectateLap, windows: readonly AnalyticsW
   }
   gValues.sort((a, b) => a - b);
   const lapPeakG = gValues.length ? gValues[Math.min(gValues.length - 1, Math.floor(gValues.length * ENVELOPE_PERCENTILE))]! : null;
+  return { balanceMetric, origin, lapPeakG, maxRpm };
+}
+
+export function buildLapAnalytics(lap: SpectateLap, windows: readonly AnalyticsWindow[], gameId: GameId): LapAnalytics {
+  const { balanceMetric, origin, lapPeakG, maxRpm } = lapReferences(lap, gameId);
   const stats = windows.map((window) => {
     if (!Number.isFinite(window.start)) return windowStats(lap.samples, window, lapPeakG, maxRpm, balanceMetric, origin);
     const inside = lap.samples.filter((sample) => Number.isFinite(sample.distance) && contains(window, sample.distance + origin));

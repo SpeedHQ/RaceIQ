@@ -20,4 +20,5 @@ type Mismatch = {
   }[keyof Platform[Path]];
 }[keyof Platform];
 
+// fallow-ignore-next-line unused-export -- tsc checks this route contract at compile time; nothing imports it
 export const mismatches = [] as Mismatch[] satisfies never[];

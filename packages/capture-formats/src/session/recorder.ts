@@ -117,6 +117,7 @@ export class SessionRecorder {
    * count are in sync with what's actually on disk. Otherwise a crash or hard
    * exit strands buffered data and lap records point past the EOF.
    */
+  // fallow-ignore-next-line unused-class-member -- called through the inner recorder union in telemetry/pipeline-ports.ts
   flush(): void {
     if (!this._file) return;
     try {

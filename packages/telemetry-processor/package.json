@@ -3,7 +3,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
     "./parser": "./src/parser.ts",
     "./routing": "./src/routing.ts",
     "./batch": "./src/batch.ts"

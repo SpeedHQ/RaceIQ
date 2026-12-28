@@ -103,7 +103,7 @@ class AcEvoParsingProcessor implements TripletProcessor {
   }
 }
 
-export interface AcEvoSharedMemoryReaderOptions {
+interface AcEvoSharedMemoryReaderOptions {
   recordingEnabled?: boolean;
   memoryReader?: IRealtimeKunosMemoryReader;
   recorder?: KunosRecorder;
@@ -174,15 +174,8 @@ export class AcEvoSharedMemoryReader {
     }
   }
 
-  get connected(): boolean {
-    return this._connected;
-  }
-
-  get running(): boolean {
-    return this._running;
-  }
-
   /** Read current raw buffers for debugging. Returns null if not connected. */
+  // fallow-ignore-next-line unused-class-member -- called through getAcEvoReader in runtime/live-readers.ts
   getDebugBuffers(): { physics: Buffer; graphics: Buffer; staticData: Buffer } | null {
     return this._bufferedReader.getDebugBuffers();
   }

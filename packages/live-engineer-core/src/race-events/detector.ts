@@ -22,11 +22,11 @@ import { familyTrigger, supportedHandlers } from "./dispatch";
 import { SOURCE_IDS } from "./sources";
 import { RaceEventFrame, buildSemanticSlots } from "./frame";
 
-export type CapabilityState = "active" | "partial" | "unavailable";
-export type RaceEngineerImplementationStatus = "implemented" | "detector-not-implemented" | "renderer-unavailable" | "no-game-branch";
-export interface RaceEngineerCapability { state: CapabilityState; reasonCode?: string }
-export interface RaceEventDetectorOptions { allowUnsupportedGame?: boolean }
-export interface RaceEngineerSystemEvaluation {
+type CapabilityState = "active" | "partial" | "unavailable";
+type RaceEngineerImplementationStatus = "implemented" | "detector-not-implemented" | "renderer-unavailable" | "no-game-branch";
+interface RaceEngineerCapability { state: CapabilityState; reasonCode?: string }
+interface RaceEventDetectorOptions { allowUnsupportedGame?: boolean }
+interface RaceEngineerSystemEvaluation {
   lifecycle: "unavailable" | "baseline" | "ready";
   reasonCode: string;
   dependencies: readonly {

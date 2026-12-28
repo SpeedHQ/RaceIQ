@@ -16,10 +16,12 @@ const rainHandler = defineHandler({
   },
 });
 
+// fallow-ignore-next-line unused-export -- tsc checks this callout contract at compile time; nothing imports it
 export const lmuProof: GameCallouts<"lmu"> = {
   ...allNotBuilt("no-game-branch", "proof"),
   "rain-changed": supported(rainHandler),
 };
+// fallow-ignore-next-line unused-export -- tsc checks this callout contract at compile time; nothing imports it
 export const fmProof: GameCallouts<"fm-2023"> = {
   ...allNotBuilt("no-game-branch", "proof"),
   "rain-changed": noData(rainHandler),
@@ -43,12 +45,14 @@ defineHandler({
   },
 });
 
+// fallow-ignore-next-line unused-export -- tsc checks this callout contract at compile time; nothing imports it
 export const cFm: GameCallouts<"fm-2023"> = {
   ...allNotBuilt("no-game-branch", "proof"),
   // @ts-expect-error (c) supported on a game missing a required id
   "rain-changed": supported(rainHandler),
 };
 
+// fallow-ignore-next-line unused-export -- tsc checks this callout contract at compile time; nothing imports it
 export const dLmu: GameCallouts<"lmu"> = {
   ...allNotBuilt("no-game-branch", "proof"),
   // @ts-expect-error (d) noData on a game with every id
@@ -64,6 +68,7 @@ const drsClosed = defineHandler({
   createState: () => ({}), run() {},
 });
 
+// fallow-ignore-next-line unused-export -- tsc checks this callout contract at compile time; nothing imports it
 export const eF1: GameCallouts<"f1-2025"> = {
   ...allNotBuilt("no-game-branch", "proof"),
   // @ts-expect-error (e) supported leaves drs-closed unanswered
@@ -93,12 +98,14 @@ const battle = defineHandler({
   createState: () => ({}),
   run({ context }) { void context.gapTrend; },
 });
+// fallow-ignore-next-line unused-export -- tsc checks this callout contract at compile time; nothing imports it
 export const hFm: GameCallouts<"fm-2023"> = {
   ...allNotBuilt("no-game-branch", "proof"),
   // @ts-expect-error (h) gap-trend source is null for fm-2023
   "battle-ahead": supported(battle),
 };
 
+// fallow-ignore-next-line unused-export -- tsc checks this callout contract at compile time; nothing imports it
 export const iF1: GameCallouts<"f1-2025"> = {
   ...allNotBuilt("no-game-branch", "proof"),
   drs: supported(drsOpen, {

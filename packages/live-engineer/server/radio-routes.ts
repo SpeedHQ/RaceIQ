@@ -4,7 +4,7 @@ import { z } from "zod";
 
 const VolumeBody = z.object({ volume: z.number().min(0).max(1) });
 
-export interface LiveEngineerRadioRouteOptions {
+interface LiveEngineerRadioRouteOptions {
   playRadioCheck(volume: number): void;
   playBeep(volume: number): void;
 }

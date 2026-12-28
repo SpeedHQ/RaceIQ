@@ -3,7 +3,7 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, isRedi
 import { expect, test } from "bun:test";
 import { redirectForAuth } from "../../src/lib/auth-redirect";
 import { useRenderedPathname } from "../../src/lib/rendered-pathname";
-import { authStatus } from "../support/app-page";
+import { authStatus } from "@raceiq/client-platform/test-support/auth-status";
 
 type Status = Parameters<typeof authStatus>[0];
 

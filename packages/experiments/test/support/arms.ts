@@ -1,4 +1,4 @@
-import type { ArmInput } from "@raceiq/experiments/comparison/compare";
+import { mulberry32, type ArmInput } from "@raceiq/experiments/comparison/compare";
 import type { ArmLap } from "@raceiq/experiments/comparison/metrics";
 import type { FrameLapMeta, LapFrameLoader } from "@raceiq/experiments/comparison/stream";
 import type { Corner } from "@raceiq/backend-core/lap-analysis/corners";
@@ -55,21 +55,9 @@ export function metadataArm(lapTimes: number[], labelPrefix = "arm"): { label: s
   return { label: `${labelPrefix}-${laps[0]?.lap.id ?? 0}`, laps };
 }
 
-/** Deterministic PRNG so statistical fixtures stay reproducible. */
-function rng(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 /** Box-Muller normal samples from a seeded stream. */
 export function normals(n: number, meanV: number, sd: number, seed: number): number[] {
-  const rand = rng(seed);
+  const rand = mulberry32(seed);
   const out: number[] = [];
   while (out.length < n) {
     const u1 = Math.max(1e-12, rand());

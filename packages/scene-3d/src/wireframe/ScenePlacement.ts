@@ -5,7 +5,7 @@ import { applyAlignment } from "@raceiq/shared/racing/tracks/geometry/points";
 import { createLapFractionProjector } from "@raceiq/shared/racing/tracks/path";
 import { semanticNumber, type SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 export interface Point { x: number; z: number }
-export interface SceneTrackBoundaries {
+interface SceneTrackBoundaries {
   leftEdge: Point[];
   rightEdge: Point[];
   centerLine: Point[];

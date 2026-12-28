@@ -11,7 +11,7 @@ const G = 9.80665;
 const MIN_SPEED_FOR_CURVATURE_MS = 3;
 const FULL_LAP_TURN_RAD = Math.PI * 2;
 
-export const MOTEC_CHANNELS = {
+const MOTEC_CHANNELS = {
   speed: ["SPEED", "GROUND_SPEED", "Ground Speed"],
   throttle: ["THROTTLE", "Throttle Pos", "THROTTLE_POS"],
   brake: ["BRAKE", "Brake Pos", "BRAKE_POS"],
@@ -32,7 +32,7 @@ export const MOTEC_CHANNELS = {
   wheelSpeed: (c: string) => [`WHEEL_SPEED_${c}`],
 } as const;
 
-export const MOTEC_CORNERS = ["LF", "RF", "LR", "RR"] as const;
+const MOTEC_CORNERS = ["LF", "RF", "LR", "RR"] as const;
 
 export const MOTEC_IMPORT_LIMITATIONS = [
   "Racing line is drawn from an estimated path: speed is integrated using logged yaw rate, with lateral G force as the fallback when yaw is unavailable. It can drift, so use it to compare lap shape — not exact track position.",
@@ -41,7 +41,7 @@ export const MOTEC_IMPORT_LIMITATIONS = [
   "Sector times are recomputed from track geometry, not read from the log.",
 ] as const;
 
-export interface DeadReckonedPath {
+interface DeadReckonedPath {
   x: Float64Array; z: Float64Array; vx: Float64Array; vz: Float64Array;
   heading: Float64Array;
   yawFromLateralG: boolean;

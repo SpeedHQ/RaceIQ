@@ -4,7 +4,7 @@ import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
 import { AC_EVO_FREE_ROAM_MAPS, type AcEvoFreeRoamMap } from "../tracks/catalogs/ac-evo";
 import type { FreeRoamRouteKind, TimeAttackLeg, TimeAttackRoute, TimeAttackSector, TimeAttackSegment } from "./types";
 
-export const FREE_ROAM_ROUTE_KINDS: readonly FreeRoamRouteKind[] = ["time-attack", "sprint-race"];
+const FREE_ROAM_ROUTE_KINDS: readonly FreeRoamRouteKind[] = ["time-attack", "sprint-race"];
 
 const routesByMap = new Map<string, readonly TimeAttackRoute[]>();
 
@@ -44,7 +44,7 @@ export interface TimeAttackPathPoint {
   timeMs: number;
 }
 
-export interface TimeAttackRunMatch {
+interface TimeAttackRunMatch {
   route: TimeAttackRoute;
   /** Run timer at each checkpoint; null when the car never came near it. */
   splitsMs: (number | null)[];
@@ -112,7 +112,7 @@ export function runSectorTimes(route: TimeAttackRoute, splitsMs: readonly (numbe
   });
 }
 
-export interface TimeAttackRouteFacts {
+interface TimeAttackRouteFacts {
   lengthM: number;
   segments: TimeAttackSegment[];
   /** One per gate after the start: start → checkpoint 1, …, last checkpoint → finish. */

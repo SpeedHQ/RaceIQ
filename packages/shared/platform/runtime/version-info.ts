@@ -10,7 +10,9 @@ export interface VersionInfo {
   updateAvailable: boolean;
   updatesDisabled: boolean;
   externalUpdateUrl: string | null;
+  /** All releases newer than current version */
   newReleases: ReleaseInfo[];
+  /** Deprecated compatibility field; release history now comes from API bodies. */
   fullReleaseNotes: string | null;
   currentReleaseNotes: string | null;
   currentReleaseDate: string | null;
@@ -18,6 +20,6 @@ export interface VersionInfo {
   checked: boolean;
   /** The native desktop app installs updates; show the desktop update dialog. */
   desktop: boolean;
-  /** Notes for the version the desktop app can install. */
+  /** `latest.json` notes for the version the desktop app can install. */
   desktopRelease: { notes: string | null; date: string | null } | null;
 }

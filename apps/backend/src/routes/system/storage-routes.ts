@@ -57,6 +57,17 @@ const opponentRemovalRequestSchema: z.ZodType<OpponentRemovalRequest> = z.object
   sessionIds: z.array(z.number().int().safe().positive()).min(1).max(1_000),
 }).strict().refine(({ sessionIds }) => new Set(sessionIds).size === sessionIds.length);
 
+async function readValidBody<T>(request: { json(): Promise<unknown> }, schema: z.ZodType<T>): Promise<T | null> {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return null;
+  }
+  const parsed = schema.safeParse(body);
+  return parsed.success ? parsed.data : null;
+}
+
 
 export const storageRoutes = new Hono()
   .get("/api/storage/split-migration", async (c) => c.json(await getStartupSplitMigrationStatus()))
@@ -232,16 +243,10 @@ export const storageRoutes = new Hono()
     }
   })
   .post("/api/storage/session-downsample/preview", async (c) => {
-    let body: unknown;
+    const request = await readValidBody(c.req, sessionDownsampleRequestSchema);
+    if (!request) return c.json({ error: "Invalid downsample request" }, 400);
     try {
-      body = await c.req.json();
-    } catch {
-      return c.json({ error: "Invalid downsample request" }, 400);
-    }
-    const parsed = sessionDownsampleRequestSchema.safeParse(body);
-    if (!parsed.success) return c.json({ error: "Invalid downsample request" }, 400);
-    try {
-      return c.json(await previewSessionDownsample(parsed.data));
+      return c.json(await previewSessionDownsample(request));
     } catch (error) {
       if (error instanceof RecordingMaintenanceValidationError) return c.json({ code: error._tag, error: error.message }, 400);
       if (error instanceof RecordingMaintenanceBusyError) return c.json({ code: error.code, error: error.message }, 409);
@@ -249,16 +254,10 @@ export const storageRoutes = new Hono()
     }
   })
   .post("/api/storage/session-downsample", async (c) => {
-    let body: unknown;
+    const request = await readValidBody(c.req, sessionDownsampleRequestSchema);
+    if (!request) return c.json({ error: "Invalid downsample request" }, 400);
     try {
-      body = await c.req.json();
-    } catch {
-      return c.json({ error: "Invalid downsample request" }, 400);
-    }
-    const parsed = sessionDownsampleRequestSchema.safeParse(body);
-    if (!parsed.success) return c.json({ error: "Invalid downsample request" }, 400);
-    try {
-      await startSessionDownsample(parsed.data);
+      await startSessionDownsample(request);
       return c.json({ accepted: true }, 202);
     } catch (error) {
       if (error instanceof RecordingMaintenanceValidationError) return c.json({ code: error._tag, error: error.message }, 400);
@@ -268,23 +267,19 @@ export const storageRoutes = new Hono()
   })
   .get("/api/storage/session-downsample", (c) => c.json(getSessionDownsampleStatus()))
   .post("/api/storage/session-opponents/preview", async (c) => {
-    let body: unknown;
-    try { body = await c.req.json(); } catch { body = null; }
-    const parsed = opponentRemovalRequestSchema.safeParse(body);
-    if (!parsed.success) return c.json({ code: "INVALID_OPPONENT_REMOVAL_REQUEST", error: "Expected distinct positive session IDs" }, 400);
-    try { return c.json(await previewSessionOpponentRemoval(parsed.data)); }
+    const request = await readValidBody(c.req, opponentRemovalRequestSchema);
+    if (!request) return c.json({ code: "INVALID_OPPONENT_REMOVAL_REQUEST", error: "Expected distinct positive session IDs" }, 400);
+    try { return c.json(await previewSessionOpponentRemoval(request)); }
     catch (error) {
       if (error instanceof RecordingMaintenanceBusyError) return c.json({ code: "STORAGE_BUSY", error: error.message }, 409);
       return c.json({ code: "STORAGE_IO_ERROR", error: error instanceof Error ? error.message : "Opponent removal preview failed" }, 500);
     }
   })
   .post("/api/storage/session-opponents", async (c) => {
-    let body: unknown;
-    try { body = await c.req.json(); } catch { body = null; }
-    const parsed = opponentRemovalRequestSchema.safeParse(body);
-    if (!parsed.success) return c.json({ code: "INVALID_OPPONENT_REMOVAL_REQUEST", error: "Expected distinct positive session IDs" }, 400);
+    const request = await readValidBody(c.req, opponentRemovalRequestSchema);
+    if (!request) return c.json({ code: "INVALID_OPPONENT_REMOVAL_REQUEST", error: "Expected distinct positive session IDs" }, 400);
     try {
-      await startSessionOpponentRemoval(parsed.data);
+      await startSessionOpponentRemoval(request);
       return c.json({ accepted: true }, 202);
     } catch (error) {
       if (error instanceof RecordingMaintenanceBusyError) return c.json({ code: "STORAGE_BUSY", error: error.message }, 409);

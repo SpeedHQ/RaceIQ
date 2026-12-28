@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { allowReferenceLap, bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 
-import { getGenerateLapAnalysisTool, getLapAnalysisToolFor } from "../../../../src/mastra/tools/lap-analysis";
+import { getGenerateLapAnalysisTool, getLapAnalysisToolFor } from "@raceiq/assistant/mastra/tools/lap-analysis";
 
 const validAnalysis = JSON.stringify({
   verdict: "clean",

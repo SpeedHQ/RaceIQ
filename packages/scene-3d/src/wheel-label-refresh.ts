@@ -1,4 +1,4 @@
-export const WHEEL_LABEL_REFRESH_INTERVAL_MS = 100;
+const WHEEL_LABEL_REFRESH_INTERVAL_MS = 100;
 
 export type WheelLabelRefreshPolicy<T> = {
   update(value: T, now: number, generation?: number): void;

@@ -78,7 +78,7 @@ export function deriveTyreWear(packets: TelemetryPacket[]): number | undefined {
 }
 
 /** Stored when a lap was derived and its source reported no compound. */
-export const TYRE_COMPOUND_NONE = "";
+const TYRE_COMPOUND_NONE = "";
 
 /**
  * Tyre compound as the game names it, from the first frame that carries one.

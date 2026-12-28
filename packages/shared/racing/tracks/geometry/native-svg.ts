@@ -3,7 +3,7 @@ import { gameAssetsDir } from "../../../platform/runtime/data-paths";
 import { readDataFile } from "../storage/files";
 import type { Point, TrackBoundary } from "./types";
 
-export type SvgPoint = { x: number; y: number };
+type SvgPoint = { x: number; y: number };
 
 function findPathData(svg: string, className: string, routeId: string | null = null): string | undefined {
   const paths = [...svg.matchAll(/<path\b([^>]*?)\bd="([^"]*)"([^>]*)>/gs)];

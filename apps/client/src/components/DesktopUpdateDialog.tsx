@@ -3,10 +3,10 @@ import { useState } from "react";
 import { ReleaseNotes } from "@raceiq/settings/ui";
 import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
-import { client } from "@/lib/rpc";
+import { installUpdate } from "./install-update";
 import { m } from "@raceiq/client-platform/messages";
 import { getLocale } from "@raceiq/client-platform/runtime";
-import { telemetryStore, useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 
 const STEPS = ["downloading", "finishing", "restarting"] as const;
 type Step = (typeof STEPS)[number];
@@ -74,21 +74,6 @@ export function DesktopUpdateDialog({ version, currentVersion, release, onClose 
   const step = updateProgress ? stepForStage(updateProgress.stage) : null;
   const percent = updateProgress?.percent ?? 0;
 
-  const handleInstall = async () => {
-    setError(null);
-    telemetryStore.actions.setUpdateProgress({ stage: "downloading", percent: 0 });
-    try {
-      const res = await client.api.update.apply.$post();
-      if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(body?.error ?? `${m.update_failed_status()} (${res.status})`);
-      }
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : m.update_failed());
-      telemetryStore.actions.setUpdateProgress(null);
-    }
-  };
-
   return (
     <Dialog
       open
@@ -126,7 +111,7 @@ export function DesktopUpdateDialog({ version, currentVersion, release, onClose 
                 </div>
               )}
               <div className="flex justify-end gap-3">
-                <Button variant="app-primary" size="app-md" onClick={handleInstall}>
+                <Button variant="app-primary" size="app-md" onClick={() => installUpdate(setError)}>
                   {m.label_install_update()}
                 </Button>
                 <Button variant="app-outline" size="app-md" onClick={onClose}>
@@ -140,7 +125,7 @@ export function DesktopUpdateDialog({ version, currentVersion, release, onClose 
             <>
               <p className="text-sm text-status-danger">{error}</p>
               <div className="flex justify-end gap-3">
-                <Button variant="app-primary" size="app-md" onClick={handleInstall}>
+                <Button variant="app-primary" size="app-md" onClick={() => installUpdate(setError)}>
                   {m.label_retry()}
                 </Button>
                 <Button variant="app-outline" size="app-md" onClick={onClose}>

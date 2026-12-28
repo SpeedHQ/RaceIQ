@@ -6,8 +6,8 @@ export interface IRacingIncidentSample {
   sessionTick: number | null; sessionTimeSec: number | null; incidentPoints: number | null; surface: number | null;
 }
 export type IRacingIncidentInput = IRacingIncidentSample | { kind: "break"; reason: "capture-gap" | "segment-boundary" | "decode-failure"; lapId?: number };
-export type IRacingIncidentEventEvidence = IRacingIncidentEvent & { seekReference: { nativeSessionUid: string; sessionTick: number | null; sessionTimeSec: number } };
-export interface IRacingIncidentEvidence extends Omit<IRacingIncidentReport, "sessionId" | "coverage" | "events"> {
+type IRacingIncidentEventEvidence = IRacingIncidentEvent & { seekReference: { nativeSessionUid: string; sessionTick: number | null; sessionTimeSec: number } };
+interface IRacingIncidentEvidence extends Omit<IRacingIncidentReport, "sessionId" | "coverage" | "events"> {
   incidentStatus: IRacingEvidenceStatus; surfaceStatus: IRacingEvidenceStatus; reasons: IRacingIncidentCoverageReason[]; events: IRacingIncidentEventEvidence[];
 }
 interface LapState {

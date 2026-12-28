@@ -34,7 +34,7 @@ import { derivePlanOverview, stintAlerts, wheels, worstTireOf } from "./plan-ove
 import { validDraft, validStintFuel } from "@raceiq/race-strategy-core/contracts/plan-validation";
 import { draftHolds, emptyStint, withCarriedCompounds, withChangeTires, withFinalEnd, writeDraftChanges, type DraftChange } from "@raceiq/race-strategy-core/contracts/draft-ops";
 import { StrategistPanel, type StrategistBridge, type StrategistEdit } from "./StrategistPanel";
-import { plannerMessages } from "./planner-messages";
+import { optimizeErrorText, plannerMessages } from "./planner-messages";
 import { RacePlanOptions } from "./RacePlanOptions";
 import { PaceEvidencePanel } from "./PaceEvidencePanel";
 import { useLiveSessionId } from "./live-session";
@@ -1143,11 +1143,7 @@ export function RaceStrategyPlanner(props: PlannerProps) {
       delete input.id;
       const result = await raceStrategyApi.optimizeRacePlan(gameId, { input: input as RacePlanInput, sessionId: liveSessionId ?? undefined });
       if (!result.ok) {
-        setGenerateError(result.body?.limit === "maxPitStops"
-          ? pm.race_plan_error_max_pit_stops()
-          : result.body?.field === "minPitStops" && result.body.error?.toLowerCase().includes("minimum")
-            ? pm.race_plan_error_min_above_max()
-            : result.body?.error ?? pm.race_plan_optimize_failed());
+        setGenerateError(optimizeErrorText(result.body, pm));
         return;
       }
       const parsed = OptimizeRacePlansResponseSchema.safeParse(result.data);

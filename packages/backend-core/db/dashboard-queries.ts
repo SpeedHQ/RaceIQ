@@ -43,7 +43,7 @@ export function setDashboardQueryObserver(observer?: DashboardQueryObserver): vo
   dashboardQueryObserver = observer;
 }
 
-export interface DashboardReadCoverage {
+interface DashboardReadCoverage {
   status: "complete" | "pending" | "unavailable";
   metadataComplete: boolean;
   mineSessions: number;

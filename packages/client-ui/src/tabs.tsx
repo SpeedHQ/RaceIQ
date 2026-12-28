@@ -59,5 +59,4 @@ function TabsContent({ className, ...props }: TabsContentProps) {
   return <TabsPrimitive.Panel data-slot="tabs-content" className={cn("outline-none", className)} {...props} />;
 }
 
-export type { TabsContentProps, TabsListProps, TabsProps, TabsTriggerProps };
 export { Tabs, TabsContent, TabsList, TabsTrigger };

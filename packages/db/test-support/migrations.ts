@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migrations } from "../migrations";
 import { pendingMigrations } from "../migration-plan";
+import { applyMigration } from "../apply-migration";
 
 /** On Linux `copyFile` can wait for the source to reach the disk, which took over 20 seconds on a busy CI runner. */
 async function copyDatabase(source: string, target: string): Promise<void> {
@@ -48,25 +49,7 @@ export async function runMigrations(
     for (const migration of pending) {
       // Each write transaction opens a new connection.
       await skipDurability(client);
-      const tx = await client.transaction("write");
-      try {
-        for (const sql of migration.sql) {
-          try {
-            await tx.execute(sql);
-          } catch (stmtErr: unknown) {
-            const msg = stmtErr instanceof Error ? stmtErr.message : String(stmtErr);
-            if (!msg.includes("duplicate column name")) throw stmtErr;
-          }
-        }
-        await tx.execute({
-          sql: "INSERT INTO schema_migrations (version, name) VALUES (?, ?)",
-          args: [migration.version, migration.name],
-        });
-        await tx.commit();
-      } catch (err) {
-        await tx.rollback();
-        throw err;
-      }
+      await applyMigration(client, migration);
     }
   } finally {
     await client.execute("PRAGMA foreign_keys = ON");

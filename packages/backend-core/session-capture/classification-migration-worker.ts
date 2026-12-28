@@ -36,7 +36,7 @@ export function hasKnownClassificationOutcome(lap: {
 }
 
 /** Process one capture then yield before claiming another. */
-export async function processNextClassificationRecording(): Promise<boolean> {
+async function processNextClassificationRecording(): Promise<boolean> {
   if (isSessionActive()) return false;
   const candidate = await readDb.select().from(classificationMigrationRecordings)
     .where(and(

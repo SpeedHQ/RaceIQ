@@ -1,18 +1,14 @@
 import { SceneBuilder } from "./scene";
 import { drawPitLines } from "@raceiq/client-platform/canvas/draw-track";
-import type { PitLine } from "@raceiq/shared/racing/tracks/track-info";
 import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import { syncCanvasSize } from "@raceiq/client-platform/canvas/canvas-size";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 import { projectPointOntoPath } from "./path";
-import type { GameId } from "@raceiq/shared/games/ids";
-import { semanticNumber, type SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
+import { semanticNumber } from "@raceiq/scene-3d/semantic-frame";
 import {
   type Point,
-  type SectorBoundaries,
   type TrackHighlight,
-  type TrackMapBoundaries,
-  type TrackMapLabel,
+  type TrackMapSource,
   type TrackTransform,
   type TrackZoomBehavior,
 } from "./types";
@@ -23,19 +19,10 @@ const HIGHLIGHT_COLORS: Record<TrackHighlight["color"], { stroke: string; width:
   critical: { stroke: "color-mix(in srgb, var(--severity-critical) 70%, transparent)", width: 6 },
 };
 
-interface StaticTrackOptions {
+interface StaticTrackOptions extends TrackMapSource {
   canvas: HTMLCanvasElement;
   previousScene?: SceneBuilder | null;
-  telemetry: SemanticAnalysisFrame[];
-  gameId?: GameId;
   resolvedPositions: Point[];
-  outline: Point[] | null;
-  closed?: boolean;
-  mapLabels?: TrackMapLabel[] | null;
-  boundaries: TrackMapBoundaries | null;
-  pitLines?: PitLine[] | null;
-  sectors: SectorBoundaries | null;
-  segments: { type: string; name: string; startFrac: number; endFrac: number }[] | null;
   highlights?: TrackHighlight[] | null;
   showInputs?: boolean;
   showRaceLine?: boolean;

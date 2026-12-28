@@ -1,8 +1,9 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { detectPlatform, PLATFORM_LABEL, PlatformIcon } from "@raceiq/tracks-catalogue/ui";
-import { SetupBrowser, type SourceTab, type TuneRow } from "@raceiq/setups/ui";
+import { SetupBrowser, type TuneRow } from "@raceiq/setups/ui";
 import { client } from "@/lib/rpc";
+import { carFilterOptions, catalogueSources, parseSetupLap, trackFilterOptions } from "@/lib/setup-catalogue";
 import { m } from "@raceiq/client-platform/messages";
 import { useUiStore } from "@raceiq/client-platform/stores/ui";
 import { Button } from "@raceiq/client-ui/button";
@@ -26,20 +27,6 @@ interface AccSetup {
 interface AccCar {
   model: string;
   name: string;
-}
-
-const SOURCE_KEYS: Pick<SourceTab, "key">[] = [{ key: "all" }];
-
-const SOURCE_LABELS: Record<string, () => string> = {
-  all: m.browser_all,
-};
-
-// "1:23.456" | "83.456" -> seconds
-function parseLap(raw: string | undefined): number | null {
-  if (!raw) return null;
-  const m = raw.match(/^(?:(\d+):)?(\d+(?:\.\d+)?)$/);
-  if (!m) return null;
-  return (m[1] ? Number(m[1]) : 0) * 60 + Number(m[2]);
 }
 
 interface AccSetupFile {
@@ -271,7 +258,7 @@ export function AccSetupBrowser() {
         category: s.hasWet ? "wet" : "dry",
         carId,
         trackId,
-        lapTimeSec: parseLap(s.lapTime),
+        lapTimeSec: parseSetupLap(s.lapTime),
         lapTimeRaw: s.lapTime || null,
         lapTimeTrack: trackId,
         description: s.carClass ?? "",
@@ -281,22 +268,12 @@ export function AccSetupBrowser() {
     return { rows, carNames, trackNames };
   }, [setups, cars]);
 
-  const carOptions = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const row of rows) counts.set(row.carId, (counts.get(row.carId) ?? 0) + 1);
-    const options = [...counts.entries()].map(([id, count]) => ({ value: id, label: carNames[id] ?? id, count })).sort((a, b) => b.count - a.count);
-    return [{ value: "any", label: m.setup_any_car(), count: rows.length }, ...options];
-  }, [rows, carNames, uiLocale]);
+  const carOptions = useMemo(() => carFilterOptions(rows, carNames), [rows, carNames, uiLocale]);
 
-  const trackOptions = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const row of rows) if (row.trackId != null) counts.set(row.trackId, (counts.get(row.trackId) ?? 0) + 1);
-    const options = [...counts.entries()].map(([id, count]) => ({ value: id, label: trackNames[id] ?? id, count })).sort((a, b) => b.count - a.count);
-    return [{ value: "any", label: m.setup_any_track(), count: rows.length }, ...options];
-  }, [rows, trackNames, uiLocale]);
+  const trackOptions = useMemo(() => trackFilterOptions(rows, trackNames), [rows, trackNames, uiLocale]);
 
 
-  const sources: SourceTab[] = useMemo(() => SOURCE_KEYS.map((s) => ({ ...s, label: SOURCE_LABELS[s.key]() })), [uiLocale]);
+  const sources = useMemo(() => catalogueSources(), [uiLocale]);
 
   return (
     <SetupBrowser

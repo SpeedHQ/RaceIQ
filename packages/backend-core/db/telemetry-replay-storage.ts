@@ -2,6 +2,7 @@ import { restoreParserBootstrap } from "../session-capture/parser-bootstrap";
 import { eq, and } from "drizzle-orm";
 import { readDb as db } from "@raceiq/db";
 import { sessions, laps } from "@raceiq/db/schema";
+import { lapVersionSelection } from "@raceiq/db/lap-selections";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
@@ -92,6 +93,17 @@ function touch(key: string, entry: CacheEntry): void {
   telemetryCache.set(key, entry);
 }
 
+function replaceCacheEntry(key: string, entry: CacheEntry): void {
+  const existing = telemetryCache.get(key);
+  if (existing) {
+    cacheBytesUsed -= existing.bytes;
+    telemetryCache.delete(key);
+  }
+  telemetryCache.set(key, entry);
+  cacheBytesUsed += entry.bytes;
+  evictUntilWithinBudget();
+}
+
 export function cacheGet(id: number, publicationIdentity?: string): TelemetryPacket[] | undefined {
   const key = lapKey(id);
   const entry = telemetryCache.get(key);
@@ -105,16 +117,7 @@ export function cacheGet(id: number, publicationIdentity?: string): TelemetryPac
 }
 
 export function cacheSet(id: number, packets: TelemetryPacket[], publicationIdentity?: string): void {
-  const key = lapKey(id);
-  const existing = telemetryCache.get(key);
-  if (existing) {
-    cacheBytesUsed -= existing.bytes;
-    telemetryCache.delete(key);
-  }
-  const bytes = estimateBytes(packets);
-  telemetryCache.set(key, { kind: "telemetry", packets, bytes, publicationIdentity });
-  cacheBytesUsed += bytes;
-  evictUntilWithinBudget();
+  replaceCacheEntry(lapKey(id), { kind: "telemetry", packets, bytes: estimateBytes(packets), publicationIdentity });
 }
 const COMPANION_IDENTITY = "\0companion:";
 
@@ -147,16 +150,7 @@ export function sliceCacheGet(lapId: number, slice: number, publicationIdentity:
 }
 
 export function sliceCacheSet(lapId: number, slice: number, packets: TelemetryPacket[], publicationIdentity: string): void {
-  const key = sliceKey(lapId, slice);
-  const existing = telemetryCache.get(key);
-  if (existing) {
-    cacheBytesUsed -= existing.bytes;
-    telemetryCache.delete(key);
-  }
-  const bytes = estimateBytes(packets);
-  telemetryCache.set(key, { kind: "slice", packets, bytes, publicationIdentity, lapId });
-  cacheBytesUsed += bytes;
-  evictUntilWithinBudget();
+  replaceCacheEntry(sliceKey(lapId, slice), { kind: "slice", packets, bytes: estimateBytes(packets), publicationIdentity, lapId });
 }
 
 function comparisonEntryBytes(body: string | undefined, alignmentIndex: ComparisonAlignmentIndex | undefined): number {
@@ -928,12 +922,7 @@ export async function getLapReplaySource(id: number): Promise<LapReplaySource | 
       captureLayoutVersion: sessions.captureLayoutVersion,
       captureChunkId: laps.captureChunkId,
       captureFormatVersion: sessions.captureFormatVersion,
-      catalogVersion: laps.catalogVersion,
-      catalogHash: laps.catalogHash,
-      catalogSchemaVersion: laps.catalogSchemaVersion,
-      parserVersion: laps.parserVersion,
-      resolverVersion: laps.resolverVersion,
-      derivationVersion: laps.derivationVersion,
+      ...lapVersionSelection,
     })
     .from(laps)
     .innerJoin(sessions, eq(laps.sessionId, sessions.id))

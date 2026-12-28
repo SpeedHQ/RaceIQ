@@ -26,7 +26,7 @@
 import type { SvmDocument } from "./svm";
 import { getSvmFieldDescriptor } from "./fields";
 
-export type SvmArchitecture = "lmdh" | "lmh-front-hybrid" | "lmh-non-hybrid" | "unknown";
+type SvmArchitecture = "lmdh" | "lmh-front-hybrid" | "lmh-non-hybrid" | "unknown";
 
 export interface SvmCapabilities {
   readonly architecture: SvmArchitecture;
@@ -88,7 +88,7 @@ export function getSvmCapabilities(document: SvmDocument): SvmCapabilities {
   return { architecture, hybrid, frontDrive, abs };
 }
 
-export interface SvmFieldAccess {
+interface SvmFieldAccess {
   readonly editable: boolean;
   readonly reason: string | null;
 }

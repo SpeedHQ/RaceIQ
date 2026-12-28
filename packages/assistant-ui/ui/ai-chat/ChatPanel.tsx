@@ -18,7 +18,7 @@ import { resolvedResumableThreadId } from "./resumable-chat";
 import { ChatModelSwitcher } from "./ChatModelSwitcher";
 
 
-export interface ChatPanelProps {
+interface ChatPanelProps {
   kind: ThreadProps["kind"];
   api: string;
   clearChatApi?: string;

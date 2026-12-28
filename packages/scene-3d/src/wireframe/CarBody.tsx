@@ -44,7 +44,7 @@ export interface CarBodyInstance {
 }
 
 /** Clone scene graph only; geometry and original materials remain cache-owned. */
-export interface CarBodyCreationOptions {
+interface CarBodyCreationOptions {
   preserveNativeWheels?: boolean;
   /** The asset is already wheel-free and aligned in car-local meters. */
   prealignedBody?: boolean;

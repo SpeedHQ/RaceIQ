@@ -37,7 +37,7 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-export interface AppliedChange {
+interface AppliedChange {
   component: string;
   /** Every JSON path this knob wrote; symmetric pairs move together. */
   paths: string[];
@@ -47,7 +47,7 @@ export interface AppliedChange {
   reason: string;
 }
 
-export interface ApplyResult<T = unknown> {
+interface ApplyResult<T = unknown> {
   /** Mutated deep clone of input setup. */
   setup: T;
   applied: AppliedChange[];
@@ -214,7 +214,7 @@ export function applyIntents<T>(
   return { setup, applied, skipped };
 }
 
-export interface KnobState {
+interface KnobState {
   component: string;
   /** Current raw value from first path; symmetric pairs share one value. */
   current: number | null;
@@ -239,7 +239,7 @@ export function getAllKnobStates(gameId: GameId, setup: unknown, carModel?: stri
   return Object.entries(table).map(([component, def]) => knobState(component, def, setup));
 }
 
-export interface KnobDescription extends Omit<KnobState, "min" | "max"> {
+interface KnobDescription extends Omit<KnobState, "min" | "max"> {
   /** Null when the game exposes no range. */
   min: number | null;
   max: number | null;
