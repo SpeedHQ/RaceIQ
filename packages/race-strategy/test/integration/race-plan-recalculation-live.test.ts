@@ -42,8 +42,10 @@ async function createPlan(apiURL: string, plan: RacePlanInput): Promise<RacePlan
   expect(created.status, created.text).toBe(201);
   return RacePlanSchema.parse(JSON.parse(created.text));
 }
+const recalculate = (apiURL: string, planId: string, generation: RacePlan["generation"]) =>
+  apiRequest(apiURL, `/api/race-plans/${planId}/recalculate`, { method: "POST", json: { generation } });
 async function proposal(apiURL: string, planId: string, generation: RacePlan["generation"]) {
-  const response = await apiRequest(apiURL, `/api/race-plans/${planId}/recalculate`, { method: "POST", json: { generation } });
+  const response = await recalculate(apiURL, planId, generation);
   expect(response.status, response.text).toBe(200);
   return RacePlanRecalculationResponseSchema.parse(JSON.parse(response.text));
 }
@@ -79,6 +81,8 @@ test("C1/R1-R3/S1 recalculates saved strategy from newer improved sealed driving
 
   await ingestF1Laps(udpPort, 6, 1103n, 0.4, 4, 1, { lapSeconds: 50, fuelPerLap: 1.2 });
   const improved = await sessionAfter(apiURL, oldSession.id);
+  // The older capture is evidence only once it is sealed.
+  await eventually(() => recalculate(apiURL, original.id, generation), (response) => expect(response.status, response.text).toBe(200), 30_000);
   expect((await proposal(apiURL, original.id, generation)).sources.every((item) => item.sessionId !== improved.id)).toBe(true);
   await ingestF1Laps(udpPort, 3, 1104n, 0.1, null, 1, { lapSeconds: 40, fuelPerLap: 0.6, teamId: 2 });
   const incompatible = await sessionAfter(apiURL, improved.id);
