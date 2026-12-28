@@ -69,11 +69,21 @@ function ChatActionStatus({ exportError, compacting, compactError }: { exportErr
   );
 }
 
+function RunningObserver({ onChange }: { onChange: (running: boolean) => void }) {
+  const isRunning = useAuiState((state) => state.thread.isRunning);
+  useEffect(() => {
+    onChange(isRunning);
+    return () => onChange(false);
+  }, [isRunning, onChange]);
+  return null;
+}
+
 export function ChatPanelThread({
   kind,
   api,
   initialMessages,
   onFinish,
+  onRunningChange,
   components,
   className,
   extraBody,
@@ -102,6 +112,7 @@ export function ChatPanelThread({
   api: string;
   initialMessages: UIMessage[];
   onFinish?: () => void;
+  onRunningChange?: (running: boolean) => void;
   components?: ThreadProps["components"];
   className?: string;
   /** A function is read at send time, for bodies that track live editor state. */
@@ -284,6 +295,7 @@ export function ChatPanelThread({
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
+      {onRunningChange && <RunningObserver onChange={onRunningChange} />}
       <TooltipProvider>
         <VoiceProvider
           runtime={runtime}

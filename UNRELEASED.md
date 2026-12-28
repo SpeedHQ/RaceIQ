@@ -39,6 +39,7 @@
 
 ### Fixes
 
+- Experiment chats: a reply that records a drill or applies a setup change no longer disappears while it is still being written.
 - Recording no longer stops while a lap is being saved, which left laps that would not open in Analyse. If a recording does fail, RaceIQ now always tells you.
 - Laps no longer go missing from a recording when your PC is briefly too busy to keep up with the game.
 - Importing an iRacing telemetry file no longer copies the whole file a second time.
