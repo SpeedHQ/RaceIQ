@@ -5,6 +5,7 @@ import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { insertSession, updateSessionRawFile } from "@raceiq/backend-core/db/session-queries";
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
+import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
 
 const FRAMES_PER_SECOND = 30;
 
@@ -12,9 +13,11 @@ export interface RecordedFmLap {
   frames: number;
   /** Frames at the start of the lap with no pedal input; the rest are full throttle. */
   coastFrames: number;
+  /** Canonical car position per frame; without it the car drives straight on. */
+  path?: readonly Point[];
 }
 
-function fmFrame(lapNumber: number, index: number, throttle: number): Buffer {
+function fmFrame(lapNumber: number, index: number, throttle: number, position?: Point): Buffer {
   const frame = Buffer.alloc(331);
   const seconds = index / FRAMES_PER_SECOND;
   frame.writeInt32LE(1, 0);
@@ -24,7 +27,8 @@ function fmFrame(lapNumber: number, index: number, throttle: number): Buffer {
   frame.writeFloatLE(5000, 16);
   frame.writeFloatLE(25, 40);
   frame.writeInt32LE(1, 212);
-  frame.writeFloatLE(25 * seconds, 240);
+  frame.writeFloatLE(position?.x ?? 0, 232);
+  frame.writeFloatLE(position ? -position.z : 25 * seconds, 240);
   frame.writeFloatLE(25, 244);
   frame.writeFloatLE(25 * seconds, 280);
   frame.writeFloatLE(seconds, 292);
@@ -48,7 +52,7 @@ export async function recordFmSession(laps: readonly RecordedFmLap[], trackId = 
   for (const [lapIndex, lap] of laps.entries()) {
     offsets.push(recorder.getCurrentByteOffset());
     for (let index = 0; index < lap.frames; index++) {
-      recorder.writeRecord(fmFrame(lapIndex + 1, index, index < lap.coastFrames ? 0 : 255));
+      recorder.writeRecord(fmFrame(lapIndex + 1, index, index < lap.coastFrames ? 0 : 255, lap.path?.[index]));
     }
   }
   await recorder.stop();

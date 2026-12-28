@@ -4,6 +4,7 @@
 
 ### Features
 
+- The setup wizard asks which games you play, and RaceIQ downloads track maps and car images only for those games, so the installer is smaller. The first launch after each app update downloads them again; see the progress in **Settings → Updates**.
 - Spectate and Replay now have ready-made pages that each answer one driving question, such as **Where time goes**, **Braking** and **Traction**, with values that follow the replay.
 - Arrange your own Spectate and Replay pages: select **Edit dock** in the **Actions** menu to add, remove and move widgets.
 - Le Mans Ultimate setups: browse, compare, import and edit your setup files beside a 3D car, read setup guides, and use them in Experiments and AI advice. Edits save as a new file.
@@ -99,6 +100,7 @@
 
 ### Internal
 
+- Releases build one asset pack per game (`bun run packs:build`) and remove those files from the installers (`bun run packs:trim`); local and Docker builds keep all files.
 - Unused exports in entry files and code copied between two files are now cleaned up as well, and Fallow fails a change that adds new ones.
 - The Assetto Corsa Competizione and Assetto Corsa EVO parsers, lap detectors and setup readers are split into smaller functions, with new tests for behavior that had none.
 - Dependencies are updated to their latest compatible versions, including Mastra, the AI SDK, Effect, Hono, Three.js, Storybook and TypeScript.

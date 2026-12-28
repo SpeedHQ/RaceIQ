@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { getLapRacingLine, importRacingLineFixture, pollRacingLine, type ImportedFixture } from "../../support/racing-line-fixtures";
+import { getLapRacingLine, importRacingLineFixture, pollRacingLine, runRacingLineBuildsInline, type ImportedFixture } from "../../support/racing-line-fixtures";
+
+runRacingLineBuildsInline();
 
 let fixture: ImportedFixture;
 

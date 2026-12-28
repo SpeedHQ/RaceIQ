@@ -22,6 +22,7 @@ import { PARSER_BOOTSTRAP_VERSION, type SessionCaptureRecord } from "@raceiq/cap
 import { iterateImportedPackets, iterateSessionCaptureRecordsFromSource, type SessionCaptureSource } from "./source-loader";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { hasTerminalMigrationCaptureFailure } from "./classification-migration";
+import { captureRevisionWithPackState, requeueCapturesOfInstalledPacks, requeueIfPackArrived } from "./missing-pack-length";
 
 const USES_SESSION_CLOCK: Partial<Record<GameId, true>> = { "fm-2023": true, "f1-2025": true, iracing: true, lmu: true };
 const BATCH_SIZE = 25;
@@ -42,7 +43,13 @@ export async function publishObservedDashboardCaptureFacts(
 ): Promise<boolean> {
   const candidate = await prepareDashboardPublicationCandidate(sessionId);
   if (!candidate || candidate.deleted || !candidate.captureDirty) return false;
-  return publishDashboardSession(candidate, { ...facts, sourceRevision: candidate.sourceRevision });
+  return publishCaptureFacts(candidate, { ...facts, sourceRevision: candidate.sourceRevision });
+}
+
+async function publishCaptureFacts(candidate: DashboardPublicationCandidate, facts: DashboardCaptureFacts, hooks: DashboardPublicationHooks = {}): Promise<boolean> {
+  const published = await publishDashboardSession(candidate, facts, {}, hooks);
+  if (published && candidate.session) await requeueIfPackArrived(facts.captureRevision, candidate.session.game_id as GameId, hooks.signal);
+  return published;
 }
 function persistedTrackConditions(value: unknown): value is TrackConditions {
   if (typeof value !== "object" || value === null) return false;
@@ -325,13 +332,14 @@ async function readCaptureFacts(candidate: DashboardPublicationCandidate): Promi
   }
   facts.clock.finishSegment();
   if (!isSameCapture(initialStat, await readCaptureStat(source.rawFile))) throw new Error("Capture changed during dashboard processing");
+  const trackLengthMeters = captureTrackLength(facts, source);
   return {
     sourceRevision: candidate.sourceRevision,
-    captureRevision: `${hasher.digest("hex")}:${DASHBOARD_PROCESSOR_VERSION}`,
+    captureRevision: captureRevisionWithPackState(`${hasher.digest("hex")}:${DASHBOARD_PROCESSOR_VERSION}`, source.gameId, trackLengthMeters),
     duration: facts.clock.duration(),
     sectorLayout: describeSectorLayout(facts.layout, source.gameId, session.track_id),
     weather: describeWeather(facts.weather.result()),
-    trackLengthMeters: captureTrackLength(facts, source),
+    trackLengthMeters,
     sourceSectorStarts: facts.layout?.starts ?? null,
   };
 }
@@ -366,7 +374,7 @@ export async function processDashboardSession(id: number, hooks: DashboardPublic
   const afterRead = await prepareDashboardPublicationCandidate(id);
   if (!afterRead || afterRead.sourceRevision !== evidence.sourceRevision || !afterRead.captureReady
     || afterRead.publicationBaseline !== candidate.publicationBaseline) return false;
-  return publishDashboardSession(afterRead, evidence, {}, hooks);
+  return publishCaptureFacts(afterRead, evidence, hooks);
 }
 
 type DashboardCheckpointExecutor = Pick<typeof client, "execute">;
@@ -420,6 +428,7 @@ export function startDashboardProcessor(options: { signal?: AbortSignal; idleMs?
     signal.addEventListener("abort", finish, { once: true });
   });
   const run = async () => {
+    await requeueCapturesOfInstalledPacks(signal).catch((error) => { if (!signal.aborted) console.error("[DashboardProcessor] Could not requeue sessions of installed asset packs:", error); });
     const cursorRow = await readClient.execute({ sql: "SELECT last_session_id FROM dashboard_backfill_cursor WHERE id=1" });
     let cursor = Number((cursorRow.rows[0] as Record<string, unknown> | undefined)?.last_session_id ?? 0);
     let visited = 0;

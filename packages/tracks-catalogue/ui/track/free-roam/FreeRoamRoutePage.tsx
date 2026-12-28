@@ -9,6 +9,7 @@ import { getGameRoute, useGameId } from "@raceiq/client-platform/stores/game";
 import { Button } from "@raceiq/client-ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
 import { useNavigate, useParams } from "@tanstack/react-router";
+import { GamePackNotice } from "../../GamePackNotice";
 import { fetchFreeRoamRoute } from "../../rpc";
 import { TrackLaps } from "../detail/TrackLaps";
 import { TimeAttackRouteInfo } from "./TimeAttackRouteInfo";
@@ -57,9 +58,8 @@ type FreeRoamRouteSceneComponent = ComponentType<{
 
 const FREE_ROAM_GAME = "AC EVO";
 
-type LoadedTrack = TrackInfo & { mapUrl: string };
 
-function RouteInfoPane({ FreeRoamRouteScene, scene, map, kind, routeId, route, track }: { FreeRoamRouteScene: FreeRoamRouteSceneComponent; scene: boolean; map: string; kind: FreeRoamRouteKind; routeId: string; route: TimeAttackRouteResponse["route"]; track: LoadedTrack }) {
+function RouteInfoPane({ FreeRoamRouteScene, scene, map, kind, routeId, route, track }: { FreeRoamRouteScene: FreeRoamRouteSceneComponent; scene: boolean; map: string; kind: FreeRoamRouteKind; routeId: string; route: TimeAttackRouteResponse["route"]; track: TrackInfo }) {
   if (scene) {
     return (
       <div className="min-h-[24rem] flex-1">
@@ -80,7 +80,7 @@ function RouteInfoPane({ FreeRoamRouteScene, scene, map, kind, routeId, route, t
       </div>
     );
   }
-  return <TimeAttackRouteInfo route={route} mapUrl={track.mapUrl} mapAlt={m.trackdetail_map_alt({ track: track.name, variant: track.variant })} />;
+  return <TimeAttackRouteInfo route={route} mapUrl={track.mapUrl ?? null} mapAlt={m.trackdetail_map_alt({ track: track.name, variant: track.variant })} />;
 }
 
 function RouteView({
@@ -100,18 +100,20 @@ function RouteView({
   routeId: string;
   tab: "info" | "runs";
   data: TimeAttackRouteResponse;
-  track: LoadedTrack;
+  track: TrackInfo;
   map: string;
   back: ReactNode;
   onTabChange: (value: string) => void;
   onRefresh: () => void;
 }) {
+  const gameId = useGameId();
   const [scene, setScene] = useState(false);
   const { route, laps } = data;
   const showInfo = tab === "info" || kind === "sprint-race";
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col overflow-y-auto p-4 @3xl/workspace:overflow-hidden">
+      <GamePackNotice gameId={gameId} className="mb-4" />
       <div className="mb-4 flex shrink-0 flex-col gap-3 @3xl/workspace:flex-row @3xl/workspace:items-center">
         <div className="flex min-w-0 items-center gap-3">
           {back}
@@ -160,7 +162,7 @@ export function FreeRoamRoutePage({ kind, routeId, tab, FreeRoamRouteScene }: { 
   );
 
   if (tracksLoading || isLoading) return <div className="p-4 text-app-text-dim">{m.trackviewer_loading()}</div>;
-  if (!track?.mapUrl || !data) {
+  if (!track || !data) {
     return (
       <div className="flex flex-col items-start gap-3 p-4">
         {back}
@@ -176,7 +178,7 @@ export function FreeRoamRoutePage({ kind, routeId, tab, FreeRoamRouteScene }: { 
       routeId={routeId}
       tab={tab}
       data={data}
-      track={{ ...track, mapUrl: track.mapUrl }}
+      track={track}
       map={map}
       back={back}
       onTabChange={(value) => {

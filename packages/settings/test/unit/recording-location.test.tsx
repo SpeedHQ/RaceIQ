@@ -10,7 +10,7 @@ import { savedSettings } from "../support/settings-page";
 
 const CURRENT = "C:/RaceIQ/sessions";
 const CHOSEN = "D:/Laps";
-const STORAGE_STEP = featureFlags().liveSpotterEngineer ? 9 : 8;
+const STORAGE_STEP = featureFlags().liveSpotterEngineer ? 10 : 9;
 const MOVE = "/api/storage/recording-directory";
 const PICKER = "/api/storage/select-directory";
 

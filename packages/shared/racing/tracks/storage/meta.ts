@@ -121,6 +121,11 @@ export function trackSegmentsRevision(): number {
   return segmentsRevision;
 }
 
+/** Marks results derived from track files as stale after those files change on disk. */
+export function invalidateTrackSegments(): void {
+  segmentsRevision++;
+}
+
 /** Persist a layout's facts and keep the in-process cache coherent. */
 export function saveTrackFacts(slug: string, facts: TrackFacts): void {
   if (!slug) throw new Error("saveTrackFacts: slug required");
