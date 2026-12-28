@@ -161,10 +161,10 @@ async function build(name: PreparedRecording, key: string, directory: string): P
 }
 
 function removeSupersededEntries(prefix: string, current: string): void {
-  for (const entry of readdirSync(CACHE_ROOT)) {
-    if (!entry.startsWith(prefix) || entry.endsWith(".lock") || entry === current) continue;
-    const usedAt = statSync(join(CACHE_ROOT, entry, "complete.json"), { throwIfNoEntry: false })?.mtimeMs;
-    if (usedAt !== undefined && Date.now() - usedAt > SUPERSEDED_ENTRY_MS) removeDirectory(join(CACHE_ROOT, entry));
+  for (const entry of readdirSync(CACHE_ROOT, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !entry.name.startsWith(prefix) || entry.name === current) continue;
+    const usedAt = statSync(join(CACHE_ROOT, entry.name, "complete.json"), { throwIfNoEntry: false })?.mtimeMs;
+    if (usedAt !== undefined && Date.now() - usedAt > SUPERSEDED_ENTRY_MS) removeDirectory(join(CACHE_ROOT, entry.name));
   }
 }
 
