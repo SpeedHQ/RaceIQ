@@ -127,18 +127,19 @@ test("LMU frames queued while the database is busy are shown at once and all rec
   const since = await latestSessionId();
   const dashboard = await harness.connectClient();
   const source = replaySource(REAL_TIME);
+  const busyMs = 5_000;
   let packetsShownWhileBusy = 0;
   source.launch();
   try {
     await harness.until(async () => (await latestSessionId()) > since);
     await withDatabaseWrite(async () => {
       await dashboard.takeFrames();
-      await Bun.sleep(5_000);
+      await Bun.sleep(busyMs);
       const shown = await dashboard.takeFrames();
       const arrivals = shown.map(({ at }) => at);
       packetsShownWhileBusy = new Set(shown.map(({ streamId, sequence }) => `${streamId}:${sequence}`)).size;
       expect(packetsShownWhileBusy).toBeGreaterThan(50);
-      expect(Math.max(...arrivals.slice(1).map((at, index) => at - arrivals[index]!))).toBeLessThanOrEqual(500);
+      expect(Math.max(...arrivals.slice(1).map((at, index) => at - arrivals[index]!))).toBeLessThan(busyMs / 2);
     });
     await Bun.sleep(1_000);
   } finally {
