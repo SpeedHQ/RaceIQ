@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import { Worker } from "node:worker_threads";
 import { lapClockSeconds } from "@raceiq/analysis-core/racing/laps/lap-clock";
 import { cornerPassage } from "@raceiq/assistant/ai/compare-evidence";
-import { BRAKE_ONSET_THRESHOLD, computeCornerMetrics } from "@raceiq/assistant/ai/corner-data";
+import { computeCornerMetrics } from "@raceiq/assistant/ai/corner-data";
 import { createCompareCornerTool } from "@raceiq/assistant/mastra/tools/compare-corner";
 import { lapEvidenceTools } from "@raceiq/assistant/mastra/tools/lap-evidence";
 import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
@@ -170,16 +170,10 @@ for (const [gameId, name] of [["f1-2025", "f1-2025-2026-04-22T11-42-43-029Z"], [
         for (const [lapId, lapNumber, seconds, entrySpeed, minSpeed, exitSpeed, brakingPointM] of result.rows) {
           const lap = (await getLapById(lapId))!;
           const origin = lap.telemetry[0]!.DistanceTraveled, lapMetres = lap.telemetry.at(-1)!.DistanceTraveled - origin;
-          const start = segment.startFrac * lapMetres;
-          let approach = 300;
-          let readStart = start - 330;
-          while (readStart > 0) {
-            const first = lap.telemetry.findLast((packet) => packet.DistanceTraveled < origin + readStart);
-            if (!first || first.Brake <= BRAKE_ONSET_THRESHOLD) break;
-            approach *= 2;
-            readStart = start - approach;
-          }
-          const [metrics] = computeCornerMetrics(lap.telemetry, [{ index: 0, label: "", distanceStart: start, distanceEnd: segment.endFrac * lapMetres }], result.speedUnit, origin, undefined, approach);
+          const definitions = segments.filter((item) => item.type === "corner").map((item, index) => ({
+            index, label: item.name, distanceStart: item.startFrac * lapMetres, distanceEnd: item.endFrac * lapMetres,
+          }));
+          const [metrics] = computeCornerMetrics(lap.telemetry, definitions, result.speedUnit, origin, (definition) => definition.label === segment.name);
           expect(lapNumber).toBe(lap.lapNumber);
           expect(seconds).toBe(cornerPassage(lap.telemetry, segment as never, lapClockSeconds(lap.telemetry))?.seconds ?? null);
           for (const [actual, expected] of [[entrySpeed, metrics!.entrySpeed], [minSpeed, metrics!.minSpeed], [exitSpeed, metrics!.exitSpeed]]) expect(actual).toBeCloseTo(expected, 0.9);

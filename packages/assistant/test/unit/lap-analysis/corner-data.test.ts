@@ -154,6 +154,21 @@ describe("computeCornerMetrics", () => {
     expect(filtered).toEqual([metrics[1]]);
   });
 
+  test("a brake zone that crosses the boundary of touching corners is available to the next corner", () => {
+    const previous: CornerDef = { index: 1, label: "T1", distanceStart: 800, distanceEnd: 1000 };
+    const next: CornerDef = { index: 2, label: "T2", distanceStart: 1000, distanceEnd: 1100 };
+    const packets = [
+      pkt({ DistanceTraveled: 0, TimestampMS: 0 }),
+      pkt({ DistanceTraveled: 800, TimestampMS: 16_000 }),
+      pkt({ DistanceTraveled: 990, TimestampMS: 19_800, Brake: 150 }),
+      pkt({ DistanceTraveled: 1000, TimestampMS: 20_000, Brake: 150 }),
+      pkt({ DistanceTraveled: 1060, TimestampMS: 21_200, Brake: 75 }),
+      pkt({ DistanceTraveled: 1070, TimestampMS: 21_400 }),
+      pkt({ DistanceTraveled: 1100, TimestampMS: 22_000 }),
+    ];
+    expect(computeCornerMetrics(packets, [previous, next]).map(({ brakeOnsetDistanceM }) => brakeOnsetDistanceM)).toEqual([-190, 10]);
+  });
+
   test("does not infer an onset when recording starts under braking", () => {
     const packets = [
       pkt({ DistanceTraveled: 0, TimestampMS: 0, Brake: 100 }),

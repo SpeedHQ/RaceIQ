@@ -4,7 +4,7 @@ import type { LapRange } from "@raceiq/backend-core/db/lap-range";
 import type { LapRangeResult } from "@raceiq/backend-core/db/lap-range-queries";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { valueAtDistance } from "./compare-evidence";
-import { BRAKE_ONSET_THRESHOLD, computeCornerMetrics } from "./corner-data";
+import { computeCornerMetrics, significantBrakeZones } from "./corner-data";
 
 export interface ComparedCorner {
   readonly label: string;
@@ -12,6 +12,8 @@ export interface ComparedCorner {
   readonly unit: "fraction" | "metres";
   readonly start: number;
   readonly end: number;
+  /** End of the preceding corner, in the same unit as start/end. */
+  readonly previousEnd?: number;
 }
 
 export interface CornerPassParams {
@@ -104,10 +106,12 @@ function cornerBounds({ facts, axisAvailable }: LapRangeResult, corner: Compared
   return { firstDistance, lapMetres, startMetres: corner.start * scale, endMetres: corner.end * scale };
 }
 
-/** Reads further back while the car is already braking at the first packet of the read. */
+/** Reads further back only for an initially clipped braking zone that reaches the relevant approach. */
 async function readCornerWithBraking(firstRead: LapRangeResult, { corner, speedUnit, assumedLapMetres }: CornerPassParams, bounds: CornerBounds, read: RangeReader): Promise<{ found: LapRangeResult; metrics: CornerMetrics }> {
   const { firstDistance, lapMetres, startMetres, endMetres } = bounds;
-  const definition = { index: 0, label: corner.label, distanceStart: startMetres, distanceEnd: endMetres };
+  const previousEnd = corner.previousEnd == null ? -Infinity : corner.previousEnd * (corner.unit === "fraction" ? lapMetres : 1);
+  const approachStart = Math.max(startMetres - BRAKING_SEARCH_METRES, previousEnd);
+  const definition = { index: 0, label: corner.label, distanceStart: startMetres, distanceEnd: endMetres, previousEnd };
   let loaded = cornerPassRange(corner, assumedLapMetres);
   let found = firstRead;
   for (let approach = BRAKING_SEARCH_METRES; ; approach *= 2) {
@@ -116,10 +120,10 @@ async function readCornerWithBraking(firstRead: LapRangeResult, { corner, speedU
       found = await read(needed);
       loaded = needed;
     }
-    const [metrics] = computeCornerMetrics(found.packets, [definition], speedUnit, firstDistance, undefined, approach);
+    const [metrics] = computeCornerMetrics(found.packets, [definition], speedUnit, firstDistance, undefined, BRAKING_SEARCH_METRES);
     if (!metrics) throw new Error("No telemetry recorded in this corner");
-    const first = found.packets[0];
-    const brakingStartsEarlier = first && found.firstPacketIndex !== 0 && first.Brake > BRAKE_ONSET_THRESHOLD;
+    const firstZone = significantBrakeZones(found.packets, firstDistance)[0];
+    const brakingStartsEarlier = found.firstPacketIndex !== 0 && firstZone?.onset === null && firstZone.releaseDistance > approachStart;
     if (!brakingStartsEarlier || needed.start === 0) return { found, metrics };
   }
 }

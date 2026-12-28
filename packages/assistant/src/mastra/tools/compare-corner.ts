@@ -116,7 +116,7 @@ export function createCompareCornerTool(dependencies: CompareCornerDependencies)
     id: "compare-corner-across-laps",
     description:
       "Compare one corner across 1-100 laps of one game and track in a single call. Use this instead of reading laps one by one when the driver asks how a corner varied, which lap took it best or how consistent it was. " +
-      "Each row has seconds from corner start to corner end, entry, minimum and exit speed in speedUnit, brakingPointM (metres before corner start where braking began), throttlePointM (metres after corner start where throttle passed 50% after the slowest point), and clean: true, or why the pass is not clean (reversing, stationary, pit). " +
+      "Each row has seconds from corner start to corner end, entry, minimum and exit speed in speedUnit, brakingPointM (signed metres from corner entry where braking began: positive before entry, negative after), throttlePointM (metres after corner start where throttle passed 50% after the slowest point), and clean: true, or why the pass is not clean (reversing, stationary, pit). " +
       "Best, median and spread (highest minus lowest) use clean passes only. null means not measured; `missing` and `unavailable` say why.",
     inputSchema: z.object({
       corner: z.union([z.string().min(1).max(80), z.number().int().positive()]).describe("Corner name or number, e.g. 4, 'T4' or 'Eau Rouge'"),
@@ -136,7 +136,8 @@ export function createCompareCornerTool(dependencies: CompareCornerDependencies)
         return { available: false as const, reason, corners: (matches.length ? matches : corners).map(displayName) };
       }
       const [{ label, unit, start, end }] = matches as [NamedCorner];
-      const corner: ComparedCorner = { label, unit, start, end };
+      const previousEnd = corners.reduce<number | undefined>((previous, candidate) => candidate.start < start ? Math.max(previous ?? -Infinity, candidate.end) : previous, undefined);
+      const corner: ComparedCorner = { label, unit, start, end, previousEnd };
       const speedUnit = loadSettings().unit === "metric" ? "kmh" as const : "mph" as const;
       const assumedLapMetres = getTrackLengthMeters(gameId, trackId) ?? TYPICAL_LAP_METRES;
       const outcomes = await runLapRangeJob(cornerPassJob, {

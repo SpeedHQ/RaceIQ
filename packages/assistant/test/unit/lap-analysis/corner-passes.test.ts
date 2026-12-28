@@ -18,7 +18,7 @@ function drive(change: (packet: TelemetryPacket, metre: number) => Partial<Telem
   });
 }
 
-function measure(lapPackets: TelemetryPacket[]) {
+function measure(lapPackets: TelemetryPacket[], selectedCorner = corner) {
   const reads: number[] = [];
   const read = async ({ start, end }: { start: number; end: number }) => {
     reads.push(start);
@@ -30,7 +30,7 @@ function measure(lapPackets: TelemetryPacket[]) {
       facts: { packetCount: lapPackets.length, firstDistance: 700, lastDistance: 700 + LAP_METRES, carriedFrames: null }, axisAvailable: true, source: "slices",
     } as unknown as LapRangeResult;
   };
-  return read(cornerPassRange(corner, LAP_METRES)).then((lap) => measureCornerPass(lap, params, read)).then((pass) => ({ pass, reads }));
+  return read(cornerPassRange(selectedCorner, LAP_METRES)).then((lap) => measureCornerPass(lap, { ...params, corner: selectedCorner }, read)).then((pass) => ({ pass, reads }));
 }
 
 test("a clean pass has its values and no flags", async () => {
@@ -47,6 +47,18 @@ test("a clean pass has its values and no flags", async () => {
 test("braking that began before the first read is followed back to where it began", async () => {
   const { pass, reads } = await measure(drive((_, metre) => ({ Brake: metre >= 420 && metre < 990 ? 200 : 0 })));
   expect(pass.brakingPointM).toBe(580);
+  expect(reads.length).toBeGreaterThan(1);
+});
+
+test("a flat-out corner does not inherit an earlier brake zone by widening the read", async () => {
+  const { pass, reads } = await measure(drive((_, metre) => ({ Brake: metre >= 600 && metre < 690 ? 200 : 0 })), { ...corner, previousEnd: 0.35 });
+  expect(pass.brakingPointM).toBeNull();
+  expect(reads).toHaveLength(1);
+});
+
+test("an approach clipped by the initial read is widened if the zone reaches the corner past the preceding end", async () => {
+  const { pass, reads } = await measure(drive((_, metre) => ({ Brake: metre >= 600 && metre < 1040 ? 200 : 0 })), { ...corner, previousEnd: 0.5 });
+  expect(pass.brakingPointM).toBe(400);
   expect(reads.length).toBeGreaterThan(1);
 });
 
