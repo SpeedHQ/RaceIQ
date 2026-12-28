@@ -514,7 +514,7 @@ function addFuelProjections
       "fuel level / capacity * 100 when capacity is positive and both values use the same units",
       "GT7 fuel percentage can be computed from matching level and capacity; no percentage is available when capacity is not reported.",
     );
-    for (const gameId of ["acc", "ac-evo", "lmu", "ams2"] as const) {
+    for (const gameId of ["acc", "ac-evo", "lmu", "ams2", "raceroom"] as const) {
       fuelPercent.games[gameId] = derivedLink(
         "L",
         ["TelemetryPacket.Fuel", "TelemetryPacket.FuelCapacity"],

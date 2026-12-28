@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "825595d90285a16bc2edfd94b4458da55ceae40c2e5ab83f31a55aa0e5d5899a"
+    "contentHash": "c09771bf8573829524f9c315e1e91021d02e3cf6b3d38f7b3fd767f1ace6dc69"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -20573,9 +20573,32 @@
           }
         },
         "raceroom": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "derived",
+          "nativeUnit": "L",
+          "sources": [
+            "TelemetryPacket.Fuel",
+            "TelemetryPacket.FuelCapacity"
+          ],
+          "freshness": "continuous",
+          "normalization": "fuel litres / capacity litres * 100",
+          "description": "RaceIQ derives raceroom fuel percentage from volume and capacity.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-raceroom/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "derivation",
+            "id": "raceroom:fuel.fuel-percent:derived",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "TelemetryPacket.Fuel",
+              "TelemetryPacket.FuelCapacity"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "6c7ac1bc355986594f868e4024f7d6e8a9337708d281a3c0b7161a32813b417c"
+          }
         }
       },
       "valueType": "number",
