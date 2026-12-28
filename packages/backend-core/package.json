@@ -177,8 +177,8 @@
     "@raceiq/telemetry-core": "workspace:*",
     "@raceiq/worker-pool": "workspace:*",
     "drizzle-orm": "^0.45.4",
-    "effect": "4.2.1",
-    "hono": "5.0.3",
+    "effect": "4.2.2",
+    "hono": "5.0.6",
     "libsql": "^0.5.29",
     "pino": "^10.4.0",
     "zod": "^4.6.7"

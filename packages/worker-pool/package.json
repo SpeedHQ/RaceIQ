@@ -12,7 +12,7 @@
     "./serve": "./serve.ts"
   },
   "dependencies": {
-    "effect": "4.2.1"
+    "effect": "4.2.2"
   },
   "scripts": {
     "lint": "oxlint .",

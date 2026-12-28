@@ -8,7 +8,7 @@ import type { ClientRequest, IncomingMessage } from "node:http";
 import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import { devtools } from "@tanstack/devtools-vite";
-import { TanStackRouterVite } from "@tanstack/router-vite-plugin";
+import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { createLogger, defineConfig, type Plugin, type ProxyOptions, type ViteDevServer } from "vite";
 
@@ -151,7 +151,7 @@ const appPlugins = (isBuild: boolean, productionReactServe: boolean) => [
   dashboardPortPlugin(),
   paraglideFullReloadPlugin(),
   ...(productionReactServe ? [] : [devtools()]),
-  TanStackRouterVite({ autoCodeSplitting: isBuild }),
+  tanstackRouter({ autoCodeSplitting: isBuild }),
   react(),
   tailwindcss(),
   gameImagesPlugin(),
