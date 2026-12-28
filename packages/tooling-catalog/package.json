@@ -21,7 +21,7 @@
     "@raceiq/live-engineer-core": "workspace:*"
   },
   "devDependencies": {
-    "@babel/parser": "^8.1.7"
+    "@babel/parser": "^8.1.9"
   },
   "scripts": {
     "lint": "oxlint .",

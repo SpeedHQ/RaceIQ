@@ -82,11 +82,11 @@
     "@raceiq/lap-replay-contracts": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",
     "@raceiq/shared": "workspace:*",
-    "@tanstack/react-query": "^5.108.7",
-    "@tanstack/react-router": "^1.171.0",
+    "@tanstack/react-query": "^5.109.0",
+    "@tanstack/react-router": "^1.172.1",
     "@tanstack/react-store": "0.11.4",
-    "hono": "5.0.3",
+    "hono": "5.0.6",
     "react": "^19.3.1",
-    "zustand": "^5.1.0"
+    "zustand": "^5.1.1"
   }
 }

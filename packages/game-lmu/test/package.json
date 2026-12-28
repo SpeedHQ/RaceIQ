@@ -23,8 +23,8 @@
     "test:recording": "bun ../../tooling/test/run-suite.ts recording --package @raceiq/game-lmu-tests"
   },
   "devDependencies": {
-    "@duckdb/node-api": "2.0.1-r.1",
-    "@playwright/test": "1.66.0",
+    "@duckdb/node-api": "2.0.1-r.2",
+    "@playwright/test": "1.66.1",
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/backend": "workspace:*",
     "@raceiq/backend-core": "workspace:*",
