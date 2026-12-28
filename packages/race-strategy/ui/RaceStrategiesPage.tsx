@@ -99,7 +99,7 @@ function parseConstraints(fractional: boolean, values: ResourceValues): RacePlan
   return parsed.success && (!fractional || parsed.data.fuelCapacity <= 1) ? parsed.data : null;
 }
 
-export function marginFraction(margin: string) {
+function marginFraction(margin: string) {
   const value = margin.trim() === "" ? 0 : Number(margin) / 100;
   return Number.isFinite(value) && value >= 0 && value <= 0.5 ? value : 0;
 }
@@ -170,7 +170,7 @@ export interface GeneratorForm {
   values: ResourceValues;
 }
 
-export type GeneratorErrors = ResourceErrors & { name?: string; evidence?: string; length?: string };
+type GeneratorErrors = ResourceErrors & { name?: string; evidence?: string; length?: string };
 
 export function generatorErrors(m: RaceStrategyMessages, source: RacePlanBaseline | null, form: GeneratorForm, energy: boolean): GeneratorErrors {
   const errors: GeneratorErrors = {};

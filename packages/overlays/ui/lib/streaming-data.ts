@@ -219,7 +219,7 @@ function projectSteer(view: LiveTelemetryView): number | undefined {
   return Math.max(-100, Math.min(100, (steer - adapter.steeringCenter) / adapter.steeringRange * 100));
 }
 
-export interface OverlayElectronics {
+interface OverlayElectronics {
   tcLevel?: number;
   tcCut?: number;
   absLevel?: number;
@@ -230,7 +230,7 @@ export interface OverlayElectronics {
   batteryPct?: number;
 }
 
-export interface OverlayHybrid {
+interface OverlayHybrid {
   batteryPct?: number;
   virtualEnergyPct?: number;
   regenKw?: number;

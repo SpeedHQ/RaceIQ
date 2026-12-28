@@ -14,11 +14,11 @@ import { buildInputsComparePrompt, type PromptSegment } from "@raceiq/assistant/
 import { compareLaps } from "@raceiq/backend-core/lap-analysis/comparison";
 import { computeLapMetrics } from "@raceiq/backend-core/lap-analysis/metrics";
 
-export interface ModelEvalFixtureConfig { id: string; label: string; fixturePath: string; gameId: GameId; units: UnitSystem; temperatureUnit: TemperatureUnit; analystLapNumber: number; compareLapNumbers: readonly [number, number]; }
-export interface ModelEvalTruth { lapNumber?: number; lapTime?: number; metrics?: Pick<LapMetrics, "lapId" | "algoVersion" | "segmentStats">; comparison?: Pick<ComparisonResult, "cornerDeltas">; fasterLap?: "A" | "B"; }
+interface ModelEvalFixtureConfig { id: string; label: string; fixturePath: string; gameId: GameId; units: UnitSystem; temperatureUnit: TemperatureUnit; analystLapNumber: number; compareLapNumbers: readonly [number, number]; }
+interface ModelEvalTruth { lapNumber?: number; lapTime?: number; metrics?: Pick<LapMetrics, "lapId" | "algoVersion" | "segmentStats">; comparison?: Pick<ComparisonResult, "cornerDeltas">; fasterLap?: "A" | "B"; }
 export interface ModelEvalGroundTruth { trackCorners: string[]; slowestCorners?: string[]; fasterLap?: "A" | "B"; units: UnitSystem; sourceContext?: string; truth: ModelEvalTruth; agent: "lap-analyst" | "compare-engineer"; lapIds: readonly number[]; }
-export interface ParsedModelEvalFixture { config: ModelEvalFixtureConfig; carId: string; trackId: string; analystLap: CapturedLapWithPackets; compareLaps: readonly [CapturedLapWithPackets, CapturedLapWithPackets]; }
-export interface ModelEvalDatasetDefinition { id: string; name: string; targetId: "lap-analyst" | "compare-engineer"; scorerIds: readonly string[]; items: readonly DatasetItemPayload[]; }
+interface ParsedModelEvalFixture { config: ModelEvalFixtureConfig; carId: string; trackId: string; analystLap: CapturedLapWithPackets; compareLaps: readonly [CapturedLapWithPackets, CapturedLapWithPackets]; }
+interface ModelEvalDatasetDefinition { id: string; name: string; targetId: "lap-analyst" | "compare-engineer"; scorerIds: readonly string[]; items: readonly DatasetItemPayload[]; }
 
 export const ACC_MODEL_EVAL_CONFIG: ModelEvalFixtureConfig = { id: "acc-brands-hatch-2026-04-10", label: "ACC Brands Hatch fixture", fixturePath: "packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-59-28-972Z.bin.gz", gameId: "acc", units: "metric", temperatureUnit: "C", analystLapNumber: 3, compareLapNumbers: [2, 3] };
 export const MODEL_EVAL_FIXTURES: Readonly<Record<string, ModelEvalFixtureConfig>> = { [ACC_MODEL_EVAL_CONFIG.id]: ACC_MODEL_EVAL_CONFIG };

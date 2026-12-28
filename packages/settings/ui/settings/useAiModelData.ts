@@ -8,8 +8,8 @@ import type { AiProvider } from "@raceiq/shared/integrations/ai/providers";
 export { isAiProvider } from "@raceiq/shared/integrations/ai/providers";
 
 type ProviderId = AiProvider;
-export type ModelInfo = { id: string; name: string; contextLength?: number };
-export type ModelsResponse = {
+type ModelInfo = { id: string; name: string; contextLength?: number };
+type ModelsResponse = {
   gemini: ModelInfo[];
   openai: ModelInfo[];
   anthropic?: ModelInfo[];

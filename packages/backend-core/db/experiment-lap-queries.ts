@@ -171,6 +171,7 @@ export async function getLapsForExperiment(experimentId: number): Promise<LapMet
  */
 
 export async function getLapMetaForExperimentVersion(experimentVersionId: number): Promise<LapMeta[]> {
+  // fallow-ignore-next-line code-duplication -- Drizzle infers the row type from each select, so the shared joins stay in the query
   const rows = await readDb.select({ ...experimentLapSelection, rawFrameCount: laps.rawFrameCount })
     .from(laps)
     .innerJoin(sessions, eq(laps.sessionId, sessions.id))

@@ -80,29 +80,38 @@ export class SpectateSceneWorker {
     }
   }
 
+  // fallow-ignore-next-line unused-class-member -- SpectateScene.tsx calls this through useRef<SpectateSceneWorker | null>().current, which fallow does not resolve
   updateTelemetry(pair: ReplaySession, projection: TrackProjection | null) {
     if (this.pair === pair) return;
     this.pair = pair;
     this.send({ type: "telemetry", pair: this.parts.prepare(pair, projection) });
   }
 
+  // fallow-ignore-next-line unused-class-member -- SpectateScene.tsx calls this through useRef<SpectateSceneWorker | null>().current, which fallow does not resolve
   setOutline(outline: readonly { x: number; z: number }[] | null, boundaries: TrackMapBoundaries | null) {
     this.send({ type: "outline", outline, boundaries });
   }
+  // fallow-ignore-next-line unused-class-member -- SpectateScene.tsx calls this through useRef<SpectateSceneWorker | null>().current, which fallow does not resolve
   setFocus(mode: SpectateFocusMode) { this.send({ type: "focus", mode }); }
+  // fallow-ignore-next-line unused-class-member -- SpectateScene.tsx calls this through useRef<SpectateSceneWorker | null>().current, which fallow does not resolve
   setDirectionLock(enabled: boolean) { this.send({ type: "indicator-setting", setting: "direction-lock", enabled }); }
+  // fallow-ignore-next-line unused-class-member -- SpectateScene.tsx calls this through useRef<SpectateSceneWorker | null>().current, which fallow does not resolve
   setCarModelMode(mode: CarModelMode) { this.send({ type: "car-model-mode", mode }); }
+  // fallow-ignore-next-line unused-class-member -- SpectateScene.tsx calls this through useRef<SpectateSceneWorker | null>().current, which fallow does not resolve
   setTireTrailMode(mode: TireTrailMode) { this.send({ type: "tire-trail-mode", mode }); }
+  // fallow-ignore-next-line unused-class-member -- SpectateScene.tsx calls this through useRef<SpectateSceneWorker | null>().current, which fallow does not resolve
   setTireInfo(enabled: boolean, options: TireInfoSettings) { this.send({ type: "tire-info", enabled, options }); }
+  // fallow-ignore-next-line unused-class-member -- SpectateScene.tsx calls this through useRef<SpectateSceneWorker | null>().current, which fallow does not resolve
   setRacingLine(enabled: boolean) { this.send({ type: "indicator-setting", setting: "racing-line", enabled }); }
-  // SpectateScene.tsx calls these through useRef<SpectateSceneWorker | null>().current, which fallow does not resolve.
-  // fallow-ignore-next-line unused-class-member
+  // fallow-ignore-next-line unused-class-member -- SpectateScene.tsx calls this through useRef<SpectateSceneWorker | null>().current, which fallow does not resolve
   setPersonalLine(enabled: boolean) { this.send({ type: "indicator-setting", setting: "personal-line", enabled }); }
-  // fallow-ignore-next-line unused-class-member
+  // fallow-ignore-next-line unused-class-member -- SpectateScene.tsx calls this through useRef<SpectateSceneWorker | null>().current, which fallow does not resolve
   setPersonalLineScene(scene: PersonalLineScene | null) { this.send({ type: "personal-line", scene }); }
-  // fallow-ignore-next-line unused-class-member
+  // fallow-ignore-next-line unused-class-member -- SpectateScene.tsx calls this through useRef<SpectateSceneWorker | null>().current, which fallow does not resolve
   setField(field: FieldUpdate | null) { this.send({ type: "field", field }); }
+  // fallow-ignore-next-line unused-class-member -- SpectateScene.tsx calls this through useRef<SpectateSceneWorker | null>().current, which fallow does not resolve
   setInputWall(enabled: boolean) { this.send({ type: "indicator-setting", setting: "input-wall", enabled }); }
+  // fallow-ignore-next-line unused-class-member -- SpectateScene.tsx calls this through useRef<SpectateSceneWorker | null>().current, which fallow does not resolve
   startEvoScene(trackId: string, style: VenueStyle, onState: (state: EvoSceneState) => void) {
     if (!this.worker) return;
     const previous = this.scenery;
@@ -142,14 +151,17 @@ export class SpectateSceneWorker {
     };
   }
 
+  // fallow-ignore-next-line unused-class-member -- SpectateScene.tsx calls this through useRef<SpectateSceneWorker | null>().current, which fallow does not resolve
   async requestFrame(index: number): Promise<void> {
     await this.request({ type: "frame", id: ++this.nextId, index });
   }
+  // fallow-ignore-next-line unused-class-member -- SpectateScene.tsx calls this through useRef<SpectateSceneWorker | null>().current, which fallow does not resolve
   async captureBitmap(): Promise<ImageBitmap> {
     const bitmap = await this.request({ type: "bitmap", id: ++this.nextId });
     if (!bitmap) throw new Error("Scene capture unavailable");
     return bitmap;
   }
+  // fallow-ignore-next-line unused-class-member -- SpectateScene.tsx calls this through useRef<SpectateSceneWorker | null>().current, which fallow does not resolve
   retry() {
     if (!this.worker) return false;
     this.send({ type: "retry" });

@@ -34,9 +34,9 @@ const RunsQuerySchema = z.object({
 type Scope = DriverProfileScope;
 
 export const driverRoutes = new Hono()
+  // fallow-ignore-next-line code-duplication -- each handler keeps its own 400 return so Hono infers the typed RPC response
   .get("/api/drivers/profile", zValidator("query", ProfileQuerySchema), async (c) => {
-    const gameId = c.req.header("x-game-id");
-    const parsedGame = GameIdSchema.safeParse(gameId);
+    const parsedGame = GameIdSchema.safeParse(c.req.header("x-game-id"));
     if (!parsedGame.success) return c.json({ error: "Missing or unknown X-Game-Id header" }, 400);
 
     const scope: Scope = { gameId: parsedGame.data };
@@ -55,8 +55,7 @@ export const driverRoutes = new Hono()
     return c.json(await loadDriverProfileOverview({ gameId: parsedGame.data }));
   })
   .get("/api/drivers/profile/runs", zValidator("query", RunsQuerySchema), async (c) => {
-    const gameId = c.req.header("x-game-id");
-    const parsedGame = GameIdSchema.safeParse(gameId);
+    const parsedGame = GameIdSchema.safeParse(c.req.header("x-game-id"));
     if (!parsedGame.success) return c.json({ error: "Missing or unknown X-Game-Id header" }, 400);
 
     const { limit } = c.req.valid("query");
@@ -65,8 +64,7 @@ export const driverRoutes = new Hono()
     return c.json({ scope, gameName, ...(await getDriverProfileRunStatus(scope, limit)) });
   })
   .post("/api/drivers/profile/runs", zValidator("query", RunsQuerySchema), async (c) => {
-    const gameId = c.req.header("x-game-id");
-    const parsedGame = GameIdSchema.safeParse(gameId);
+    const parsedGame = GameIdSchema.safeParse(c.req.header("x-game-id"));
     if (!parsedGame.success) return c.json({ error: "Missing or unknown X-Game-Id header" }, 400);
 
     const { runNow, retry } = c.req.valid("query");

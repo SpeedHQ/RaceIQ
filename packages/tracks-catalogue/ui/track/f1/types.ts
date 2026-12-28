@@ -1,4 +1,4 @@
-export interface F125Setup {
+interface F125Setup {
   team: string;
   author: string;
   lapTime: string;
@@ -11,12 +11,12 @@ export interface F125Setup {
   setup: Record<string, number | null>;
 }
 
-export interface F125GuideSection {
+interface F125GuideSection {
   heading: string;
   body: string;
 }
 
-export interface F125GuideEntry {
+interface F125GuideEntry {
   source: string;
   videoUrl: string;
   sections: F125GuideSection[];

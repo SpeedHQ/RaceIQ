@@ -359,7 +359,7 @@ export function TrackDetail({
               {/* Setups tab — no outer scroll, component handles its own */}
               {activeTab === "setups" && (
                 <div className="flex-1 min-h-0">
-                  {isF125 && <F125SetupsWithGuide trackId={track.id} trackName={track.name} />}
+                  {isF125 && <F125SetupsWithGuide trackId={track.id} />}
                   {isAcc && <AccTrackSetups trackId={track.id} />}
                   {hasCatalogSetups && gameId && <CatalogTrackSetups gameId={gameId} trackName={track.name} trackVariant={track.variant} trackId={track.id} SetupSettingsPanel={SetupSettingsPanel} />}
                 </div>

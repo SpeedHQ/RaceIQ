@@ -4,7 +4,7 @@ import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { getLocale } from "@raceiq/client-platform/runtime";
 
-export interface ImportedLapSummary {
+interface ImportedLapSummary {
   lapId: number;
   lapNumber: number;
   lapTime: number;

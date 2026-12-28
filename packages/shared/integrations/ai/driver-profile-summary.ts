@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { extractJsonObjectText } from "./json-object-text";
 
 // ─── Driver profile trend summary ──────────────────────────────────────────
 
@@ -43,18 +44,8 @@ export function renderDriverProfileSummarySchemaForPrompt(): string {
 export function parseDriverProfileSummary(raw: unknown): DriverProfileSummaryParseResult {
   if (typeof raw !== "string") return DriverProfileSummarySchema.safeParse(raw);
 
-  const fenceStripped = raw
-    .trim()
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```\s*$/i, "");
-
-  const firstBrace = fenceStripped.indexOf("{");
-  const lastBrace = fenceStripped.lastIndexOf("}");
-  const jsonSlice =
-    firstBrace >= 0 && lastBrace > firstBrace ? fenceStripped.slice(firstBrace, lastBrace + 1) : fenceStripped;
-
   try {
-    return DriverProfileSummarySchema.safeParse(JSON.parse(jsonSlice));
+    return DriverProfileSummarySchema.safeParse(JSON.parse(extractJsonObjectText(raw)));
   } catch {
     return DriverProfileSummarySchema.safeParse(raw);
   }

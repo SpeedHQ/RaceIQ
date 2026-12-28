@@ -1,16 +1,11 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
-import { parseAccBuffers } from "@raceiq/game-acc/parser";
-import { readWString } from "@raceiq/game-acc/utils";
-import { STATIC } from "@raceiq/capture-formats/acc/structs";
-import { getAccCarByModel } from "@raceiq/game-acc-metadata/racing/cars/acc";
-import { getAccTrackByName } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc";
 import { type GameId, KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
-import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
+import { parseAccFrames, readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
 import { isRawDumpFileName, RAW_DUMP_EXTENSION } from "@raceiq/capture-formats/raw-dump";
 
-export type E2eRecordingFile = {
+type E2eRecordingFile = {
   name: string;
   path: string;
   size: number;
@@ -25,7 +20,7 @@ export type KunosRecordingFrame = {
   staticData: Buffer;
 };
 
-export type E2eLap = {
+type E2eLap = {
   lapNumber: number;
   startPacketIndex: number;
   endPacketIndex: number;
@@ -33,12 +28,12 @@ export type E2eLap = {
   isValid: boolean;
 };
 
-export interface E2eLapResult {
+interface E2eLapResult {
   laps: E2eLap[];
   totalPackets: number;
 }
 
-export type RecordingPathValidation =
+type RecordingPathValidation =
   | { ok: true; path: string }
   | {
       ok: false;
@@ -89,6 +84,15 @@ export function resolveRecordingGameId(recordingName: string): GameId | null {
   );
 }
 
+/** Finds a recording by name and the game that wrote it. */
+export function resolveRecording(recordingName: string) {
+  const recordingPath = resolveRecordingPath(recordingName);
+  if (!recordingPath.ok) return recordingPath;
+  const gameId = resolveRecordingGameId(recordingName);
+  if (!gameId) return { ok: false as const, error: "Could not determine recording game", status: 400 as const };
+  return { ok: true as const, path: recordingPath.path, gameId };
+}
+
 export function listE2eRecordings(): E2eRecordingFile[] {
   const files: E2eRecordingFile[] = [];
 
@@ -118,27 +122,7 @@ export function readAccRecordingFrames(binPath: string): KunosRecordingFrame[] {
 
 export function parseAccRecordingPoints(frames: KunosRecordingFrame[]): Point2D[] {
   const packets: Point2D[] = [];
-
-  let carOrdinal = 0;
-  let trackOrdinal = 0;
-
-  for (const frame of frames) {
-    if (carOrdinal === 0 || trackOrdinal === 0) {
-      const cm = readWString(frame.staticData, STATIC.carModel.offset, STATIC.carModel.size);
-      const tn = readWString(frame.staticData, STATIC.track.offset, STATIC.track.size);
-      if (cm) {
-        carOrdinal = getAccCarByModel(cm)?.id ?? 0;
-      }
-      if (tn) {
-        trackOrdinal = getAccTrackByName(tn)?.id ?? 0;
-      }
-    }
-
-    const packet = parseAccBuffers(frame.physics, frame.graphics, frame.staticData, {
-      carId: carOrdinal ? String(carOrdinal) : "",
-      trackId: trackOrdinal ? String(trackOrdinal) : "",
-    });
-
+  for (const { packet } of parseAccFrames(frames)) {
     if (packet) {
       packets.push({ x: packet.PositionX, y: packet.PositionZ });
     }
@@ -157,26 +141,7 @@ export function parseUdpRecordingPoints(gameId: GameId, binPath: string): Point2
 export function parseAccRecordingPacketsWithSpeed(frames: KunosRecordingFrame[]): Point3D[] {
   const packets: Point3D[] = [];
 
-  let carOrdinal = 0;
-  let trackOrdinal = 0;
-
-  for (const frame of frames) {
-    if (carOrdinal === 0 || trackOrdinal === 0) {
-      const cm = readWString(frame.staticData, STATIC.carModel.offset, STATIC.carModel.size);
-      const tn = readWString(frame.staticData, STATIC.track.offset, STATIC.track.size);
-      if (cm) {
-        carOrdinal = getAccCarByModel(cm)?.id ?? 0;
-      }
-      if (tn) {
-        trackOrdinal = getAccTrackByName(tn)?.id ?? 0;
-      }
-    }
-
-    const packet = parseAccBuffers(frame.physics, frame.graphics, frame.staticData, {
-      carId: carOrdinal ? String(carOrdinal) : "",
-      trackId: trackOrdinal ? String(trackOrdinal) : "",
-    });
-
+  for (const { packet } of parseAccFrames(frames)) {
     if (packet) {
       packets.push({ x: packet.PositionX, y: packet.PositionZ, speed: packet.Speed });
     }
@@ -200,26 +165,7 @@ export function parseAccRecordingLaps(frames: KunosRecordingFrame[]): E2eLapResu
   const lapRanges = new Map<number, { start: number; end: number; lapTime: number; maxCurrentLap: number }>();
   let packetIndex = 0;
   let currentLap = -1;
-  let carOrdinal = 0;
-  let trackOrdinal = 0;
-
-  for (const frame of frames) {
-    if (carOrdinal === 0 || trackOrdinal === 0) {
-      const cm = readWString(frame.staticData, STATIC.carModel.offset, STATIC.carModel.size);
-      const tn = readWString(frame.staticData, STATIC.track.offset, STATIC.track.size);
-      if (cm) {
-        carOrdinal = getAccCarByModel(cm)?.id ?? 0;
-      }
-      if (tn) {
-        trackOrdinal = getAccTrackByName(tn)?.id ?? 0;
-      }
-    }
-
-    const packet = parseAccBuffers(frame.physics, frame.graphics, frame.staticData, {
-      carId: carOrdinal ? String(carOrdinal) : "",
-      trackId: trackOrdinal ? String(trackOrdinal) : "",
-    });
-
+  for (const { packet } of parseAccFrames(frames)) {
     if (packet && packet.LapNumber !== undefined) {
       if (packet.LapNumber !== currentLap) {
         if (currentLap !== -1) {

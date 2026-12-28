@@ -1,28 +1,31 @@
 import { clamp } from "@raceiq/shared/core/numbers";
 import type { LapTrace } from "./types";
 
-/** Linearly interpolate a trace channel at distance fraction `f` (0..1).
+/** Linearly interpolate `values` at distance fraction `f` (0..1).
  *  Samples are the raw recorded frames, so `frac` is monotonic but not evenly
  *  spaced — locate the bracketing samples by binary search on `frac`. */
-export function sampleAt(trace: LapTrace, channel: "throttle" | "brake" | "steer" | "speedKmh" | "timeS", f: number): number {
-  const arr = trace[channel];
-  const fr = trace.frac;
-  const n = arr.length;
+export function sampleSeries(frac: ArrayLike<number>, values: ArrayLike<number>, f: number): number {
+  const n = values.length;
   if (n === 0) return 0;
-  if (n === 1) return arr[0];
+  if (n === 1) return values[0];
   const target = clamp(f, 0, 1);
-  if (target <= fr[0]) return arr[0];
-  if (target >= fr[n - 1]) return arr[n - 1];
+  if (target <= frac[0]) return values[0];
+  if (target >= frac[n - 1]) return values[n - 1];
   let lo = 0;
   let hi = n - 1;
   while (hi - lo > 1) {
     const mid = (lo + hi) >> 1;
-    if (fr[mid] <= target) lo = mid;
+    if (frac[mid] <= target) lo = mid;
     else hi = mid;
   }
-  const span = fr[hi] - fr[lo];
-  const t = span > 0 ? (target - fr[lo]) / span : 0;
-  return arr[lo] + (arr[hi] - arr[lo]) * t;
+  const span = frac[hi] - frac[lo];
+  const t = span > 0 ? (target - frac[lo]) / span : 0;
+  return values[lo] + (values[hi] - values[lo]) * t;
+}
+
+/** Linearly interpolate a trace channel at distance fraction `f` (0..1). */
+export function sampleAt(trace: LapTrace, channel: "throttle" | "brake" | "steer" | "speedKmh" | "timeS", f: number): number {
+  return sampleSeries(trace.frac, trace[channel], f);
 }
 
 /** Index of the trace frame nearest distance fraction `f` (0..1). Use to read

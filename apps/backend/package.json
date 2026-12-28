@@ -84,7 +84,6 @@
     "@raceiq/setups": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
-    "@raceiq/tooling-catalog": "workspace:*",
     "@raceiq/tooling-data": "workspace:*",
     "@raceiq/tracks-catalogue": "workspace:*",
     "@raceiq/voice-chat": "workspace:*",

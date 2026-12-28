@@ -16,7 +16,7 @@ const SPEECH_LEAD_MARGIN_S = 0.03;
 const SPEECH_TAIL_MARGIN_S = 0.08;
 const STATIC_NOISE = createStaticNoise();
 
-export interface RadioStatics {
+interface RadioStatics {
   keyup: boolean;
   release: boolean;
 }

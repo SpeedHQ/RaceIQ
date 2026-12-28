@@ -2,10 +2,8 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { useCarName } from "@raceiq/client-platform/hooks/catalog-queries";
 import { useTrackName } from "@raceiq/client-platform/hooks/track-queries";
 import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
-import { LapTimeChart } from "@raceiq/client-ui/lap-time-chart";
+import { LiveRacePanel } from "../LiveRacePanel";
 import { NoDataView } from "../NoDataView";
-import { RaceInfo } from "@raceiq/overlays/race-info";
-import { RecordedLaps } from "../RecordedLaps";
 import { PitEstimate } from "@raceiq/race-strategy/ui";
 import { carDamageFromView } from "@raceiq/frontend-pure/car-damage";
 import { m } from "@raceiq/client-platform/messages";
@@ -47,14 +45,7 @@ export function AccLiveDashboard({ gameId = "acc" }: { gameId?: GameId }) {
 
       {/* Right column: Race (with sectors) + Charts + Recorded Laps */}
       <div data-live-dashboard-race className="overflow-auto flex flex-col">
-        <RaceInfo view={view} sectors={sectors} trackName={trackName} carName={carName} sessionType={typeof view.session.type === "string" ? view.session.type : undefined} showTrackMap={false} showSectors={true} />
-        <div className="shrink-0 h-[240px]">
-          <LapTimeChart sessionLaps={sessionLaps} />
-        </div>
-
-        <div className="flex-1 min-h-0 overflow-y-auto">
-          <RecordedLaps laps={sessionLaps} />
-        </div>
+        <LiveRacePanel view={view} sectors={sectors} trackName={trackName} carName={carName} sessionLaps={sessionLaps} />
       </div>
     </div>
   );

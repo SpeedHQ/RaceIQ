@@ -9,7 +9,7 @@ import { raceStrategyApi } from "./rpc";
 import { liveStrategyKeys } from "./live-strategy-queries";
 import { RaceStrategySnapshotSchema } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
-export const PaceCellSchema = z.object({
+const PaceCellSchema = z.object({
   compound: z.string().nullable(),
   wetness: WetnessBucketSchema,
   baseLapSeconds: z.number().finite(),
@@ -21,7 +21,7 @@ export const PaceCellSchema = z.object({
   confidence: z.enum(["measured", "low"]),
 }).strict();
 
-export const PitTimeModelSchema = z.object({
+const PitTimeModelSchema = z.object({
   inLapLossSeconds: z.number().finite(),
   outLapLossSeconds: z.number().finite(),
   laneLossSeconds: z.number().finite(),
@@ -35,14 +35,14 @@ export const PitTimeModelSchema = z.object({
   source: z.enum(["measured", "settings"]),
 }).strict();
 
-export const PaceEvidenceSchema = z.object({
+const PaceEvidenceSchema = z.object({
   cells: z.array(PaceCellSchema).max(400),
   pitTime: PitTimeModelSchema,
   asOf: z.string(),
   backfill: z.object({ pending: z.number().int().nonnegative(), done: z.boolean() }).strict(),
 }).strict() satisfies z.ZodType<PaceEvidence>;
 
-export const RankedPlanSchema = z.object({
+const RankedPlanSchema = z.object({
   stints: z.array(RacePlanStintInputSchema).min(1).max(100),
   conditionsSource: z.array(z.enum(["forecast", "driver", "default"])),
   projection: PlanProjectionSchema,

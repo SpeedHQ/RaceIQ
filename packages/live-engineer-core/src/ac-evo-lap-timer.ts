@@ -10,7 +10,7 @@ const WRAP_LOW = 0.1;
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
-export interface AcEvoLapTimerInputs {
+interface AcEvoLapTimerInputs {
   keys: readonly string[];
   playerRow: number;
   xs: readonly unknown[];
@@ -39,7 +39,7 @@ interface Gate {
   hz: number;
 }
 
-export interface AcEvoDerivedLap {
+interface AcEvoDerivedLap {
   lastLapS: number | null;
   bestLapS: number | null;
 }

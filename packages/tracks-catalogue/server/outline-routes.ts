@@ -16,6 +16,7 @@ import {
 export const trackLapSectorRoutes = new Hono()
 
   // GET /api/tracks/:trackId/lap-sectors — compute sector times for all laps on a track.
+  // fallow-ignore-next-line code-duplication -- Hono infers typed RPC inputs from the validators in each route chain
   .get("/api/tracks/:trackId/lap-sectors",
     zValidator("param", TrackIdParamSchema),
     zValidator("query", GameIdQuerySchema),

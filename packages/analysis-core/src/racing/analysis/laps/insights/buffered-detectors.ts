@@ -1,6 +1,6 @@
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { AllWheelStates } from "../physics/vehicle";
-import { runSelectedInsightScan, type InsightAccumulator } from "./scan";
+import { runSelectedInsightScan, type InsightAccumulator } from "./accumulator";
 import { appendInsights, INSIGHT_ORDER, EventRun, midFrame, type LapInsight, type OrderedInsight } from "./types";
 
 const WHEELS = ["FL", "FR", "RL", "RR"] as const;

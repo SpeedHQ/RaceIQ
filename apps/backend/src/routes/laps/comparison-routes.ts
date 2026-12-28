@@ -16,7 +16,7 @@ import { compareEvidence, compareEvidenceSession, compareEvidenceKey, compareTas
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { resolveLapCorners, resolveLapSegments } from "../../tracks/corner-resolution";
 import { buildCompareChatSystemPrompt } from "@raceiq/assistant/ai/compare-chat-prompt";
-import { compareChatAgent, compareEngineerAgent } from "../../ai/agents";
+import { compareChatRuntimeAgent, compareEngineerRuntimeAgent } from "../../ai/agents";
 import { buildChatStreamOptions } from "@raceiq/assistant/ai/chat-stream-options";
 import { buildCompareEngineerRunOptions } from "@raceiq/assistant/ai/analysis-agent-options";
 import { beginAnalysisRun, finishAnalysisRun, getAnalysisRun } from "@raceiq/assistant/ai/analysis-run-registry";
@@ -124,8 +124,8 @@ export const comparisonRoutes = new Hono()
       const cornersB = await resolveLapCorners(lapB.trackId, lapB.gameId, lapB.telemetry);
       const task = `${compareTask}\nRequested language: ${settings.language}.\nLap A (${id1}):${cornerInputSummary(lapA.telemetry, corners)}\nLap B (${id2}):${cornerInputSummary(lapB.telemetry, cornersB)}`;
       const result = subscription
-        ? await consumeMastraGeneration(compareEngineerAgent.stream(task, options), true)
-        : await compareEngineerAgent.generate(task, options);
+        ? await consumeMastraGeneration(compareEngineerRuntimeAgent.stream(task, options), true)
+        : await compareEngineerRuntimeAgent.generate(task, options);
       const durationMs = Math.round(performance.now() - start);
 
       let object = (result as any).object;
@@ -281,7 +281,7 @@ export const comparisonRoutes = new Hono()
       const subscriptionUsage: (ChatGptRequestUsage | null)[] | undefined = chatProvider === "chatgpt-subscription" ? [] : undefined;
       if (subscriptionUsage) createModelContext(await resolveAi("chat", settings, undefined, (usage) => subscriptionUsage.push(usage)), requestContext);
       requestContext.set(CHAT_TURN_CONTEXT_KEY, systemPrompt);
-      const stream = await compareChatAgent.stream(
+      const stream = await compareChatRuntimeAgent.stream(
         messages,
         {
           requestContext,

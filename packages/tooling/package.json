@@ -26,7 +26,6 @@
     "@raceiq/backend-core": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@babel/parser": "^8.1.9",
-    "@raceiq/tooling-release": "workspace:*",
     "libsql": "^0.5.29",
     "@playwright/test": "1.66.1",
     "@raceiq/runtime-config": "workspace:*",

@@ -1,6 +1,6 @@
 import { API, type WikiCar } from "./types";
 
-export function parseHtmlStats(html: string, car: WikiCar): void {
+function parseHtmlStats(html: string, car: WikiCar): void {
   const num = (pattern: RegExp): number | undefined => { const match = html.match(pattern); return match ? parseFloat(match[1]) : undefined; };
   car.topSpeedMph = num(/Top Speed:\s*([\d.]+)\s*mph/) ?? car.topSpeedMph; car.quarterMile = num(/1\/4 Mile:\s*([\d.]+)\s*secs/) ?? car.quarterMile; car.zeroToSixty = num(/0-60 mph[^:]*:\s*([\d.]+)\s*secs/) ?? car.zeroToSixty; car.zeroToHundred = num(/0-100 mph[^:]*:\s*([\d.]+)\s*secs/) ?? car.zeroToHundred; car.braking60 = num(/60-0 mph[^:]*:\s*([\d.]+)\s*ft/) ?? car.braking60; car.braking100 = num(/100-0 mph[^:]*:\s*([\d.]+)\s*ft/) ?? car.braking100; car.lateralG60 = num(/60 mph[^:]*:\s*([\d.]+)\s*g/) ?? car.lateralG60; car.lateralG120 = num(/120 mph[^:]*:\s*([\d.]+)\s*g/) ?? car.lateralG120;
 }

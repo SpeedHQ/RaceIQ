@@ -4,7 +4,7 @@ import tracks from "./tracks.json" with { type: "json" };
 // Server inventory plus explicit compatibility mappings for recorded identities.
 export const ams2CarCatalog = cars;
 export const ams2TrackCatalog = tracks;
-export type AMS2CatalogTrack = (typeof tracks)[number];
+type AMS2CatalogTrack = (typeof tracks)[number];
 const tracksById = new Map(tracks.map(track => [track.id, track]));
 const tracksByLayout = new Map(tracks.map(track => [track.layout.toLowerCase(), track]));
 // Current stock-cache variations for legacy server catalog rows. Keep recorded IDs unchanged.

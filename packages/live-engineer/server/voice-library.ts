@@ -33,14 +33,14 @@ interface CustomVoiceRecord {
   createdAt: string;
 }
 
-export type AddVoiceResult =
+type AddVoiceResult =
   | { ok: true; voice: LiveEngineerVoice }
   | { ok: false; status: 400; error: "invalid-audio" | "invalid-name" | "too-large" }
   | { ok: false; status: 503; error: "unavailable"; reason: "executable-missing" }
   | { ok: false; status: 422; error: "export-failed"; detail: string };
 
-export type SelectVoiceResult = { ok: true; selectedVoiceId: string } | { ok: false };
-export type RemoveVoiceResult = { ok: true } | { ok: false; status: 400 | 404 };
+type SelectVoiceResult = { ok: true; selectedVoiceId: string } | { ok: false };
+type RemoveVoiceResult = { ok: true } | { ok: false; status: 400 | 404 };
 
 interface VoiceLibrarySettings {
   pocketTtsPath: string;
@@ -49,7 +49,7 @@ interface VoiceLibrarySettings {
   language?: string;
 }
 
-export interface LiveEngineerVoiceLibraryOptions {
+interface LiveEngineerVoiceLibraryOptions {
   dataDir?: string;
   packVoices?: (language: LiveEngineerCalloutLanguage) => PackVoice[];
   loadSettings?: () => VoiceLibrarySettings;

@@ -4,12 +4,12 @@ import { useCarsForGame, useTracksForGame } from "@raceiq/client-platform/hooks/
 import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@raceiq/client-ui/dialog";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
-export interface SessionIdentity {
+interface SessionIdentity {
   carId: string;
   trackId: string;
 }
 
-export interface SessionIdentityDialogProps {
+interface SessionIdentityDialogProps {
   gameId: GameId;
   initialCarId?: string | null;
   initialTrackId?: string | null;

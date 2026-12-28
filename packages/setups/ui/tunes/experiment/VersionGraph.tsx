@@ -55,7 +55,7 @@ function SetupFileModal({ gameId, path, label, onClose }: { gameId: ExperimentGa
  * `POST /api/experiments/:id/head` and invalidates the session/tests/chat
  * queries on success. The HEAD node shows a badge instead of a button.
  */
-export interface VersionGraphProps {
+interface VersionGraphProps {
   sessionId: number;
   gameId: ExperimentGameId | null;
   tests: ExperimentVersion[];

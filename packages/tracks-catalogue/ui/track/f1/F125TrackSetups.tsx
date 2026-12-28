@@ -28,7 +28,7 @@ function SetupVideo({ url }: { url: string }) {
     </div>
   );
 }
-export function F125SetupsWithGuide({ trackId, trackName }: { trackId: string; trackName: string }) {
+export function F125SetupsWithGuide({ trackId }: { trackId: string }) {
   const search = useSearch({ strict: false }) as { subtab?: string };
   const navigate = useNavigate();
   const validSubTabs = ["setups", "ranges"] as const;
@@ -56,11 +56,11 @@ export function F125SetupsWithGuide({ trackId, trackName }: { trackId: string; t
           </Button>
         ))}
       </div>
-      {subTab === "setups" ? <F125TrackSetups trackId={trackId} trackName={trackName} /> : <F125SetupRanges trackId={trackId} />}
+      {subTab === "setups" ? <F125TrackSetups trackId={trackId} /> : <F125SetupRanges trackId={trackId} />}
     </div>
   );
 }
-function F125TrackSetups({ trackId }: { trackId: string; trackName?: string }) {
+function F125TrackSetups({ trackId }: { trackId: string }) {
   const search = useSearch({ strict: false }) as { setup?: string };
   const navigate = useNavigate();
   const [selectedIdx, setSelectedIdx] = useState(0);

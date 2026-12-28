@@ -17,7 +17,7 @@ import { isPathWithinSetupsFolder } from "./path-containment";
 /** Leaves room for the extension and a duplicate suffix inside the 160-character name limit. */
 const MAX_LMU_STEM_LENGTH = 140;
 
-export type SetupReadResult =
+type SetupReadResult =
   | { ok: true; setup: any; baseDir: string | null; realPath: string | null }
   | { ok: false; status: 400 | 404 | 409 | 500; error: string };
 

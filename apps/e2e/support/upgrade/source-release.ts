@@ -8,7 +8,7 @@ import { createSocket } from "node:dgram";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-export interface SourceUpgradeHarness {
+interface SourceUpgradeHarness {
   readonly workspace: string;
   readonly checkoutDir: string;
   readonly dataDir: string;

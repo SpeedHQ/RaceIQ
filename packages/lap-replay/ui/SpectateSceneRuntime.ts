@@ -36,6 +36,7 @@ const color = (name: string) => resolveCssColor(`var(${name})`);
 import { hasTelemetryGap } from "../shared/prepare-samples";
 import { buildRaceLineSpread, type RaceLineSpread } from "./spectate-line-spread";
 import { venueSky } from "@raceiq/scene-3d/rendering/venue-sky";
+import { pointBounds } from "@raceiq/shared/racing/tracks/projection";
 import { loadInstalledVenue, sceneApis, venueSource } from "@raceiq/scene-3d/rendering/venue-source";
 import { replaySceneryFailure, type ReplaySceneryFailure, type ReplaySceneryPreload } from "./replay-scenery-source";
 import type { PersonalLineMarker, PersonalLineScene, SpectateSceneFetch } from "./spectate-scene-worker-protocol";
@@ -1194,16 +1195,9 @@ export class SpectateSceneRuntime {
     let boundaryAlignment: TrackAlignment | null = worldBoundaries ? WORLD_ALIGNMENT : lapComplete && displayBoundaries && displayBoundaries.centerLine.length >= 5 ? computeAlignment(displayBoundaries.centerLine, native) : null;
     const validAlignment = (source: readonly TrackPoint[], alignment: TrackAlignment | null) => {
       if (!alignment || source.length < 5 || native.length < 5) return false;
-      let minX = Infinity,
-        maxX = -Infinity,
-        minZ = Infinity,
-        maxZ = -Infinity;
-      for (const p of native) {
-        minX = Math.min(minX, p.x);
-        maxX = Math.max(maxX, p.x);
-        minZ = Math.min(minZ, p.z);
-        maxZ = Math.max(maxZ, p.z);
-      }
+      const bounds = pointBounds(native);
+      if (!bounds) return false;
+      const { minX, maxX, minZ, maxZ } = bounds;
       let error = 0,
         checks = 0;
       for (let i = 0; i < source.length; i += Math.max(1, Math.floor(source.length / 100))) {

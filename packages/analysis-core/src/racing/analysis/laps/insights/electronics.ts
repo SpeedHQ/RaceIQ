@@ -1,7 +1,7 @@
 import type { F1ExtendedData } from "@raceiq/shared/telemetry/f1-2025";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { AllWheelStates } from "../physics/vehicle";
-import { runSelectedInsightScan, type InsightAccumulator } from "./scan";
+import { runSelectedInsightScan, type InsightAccumulator } from "./accumulator";
 import { appendInsights, INSIGHT_ORDER, insightAt, type LapInsight, type OrderedInsight } from "./types";
 
 type Aid = "ABS" | "Traction Control";

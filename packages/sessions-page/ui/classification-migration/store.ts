@@ -1,14 +1,14 @@
 import { createStore, useSelector } from "@tanstack/react-store";
 import type { ClassificationMigrationRecording, ClassificationMigrationStatus } from "@raceiq/shared/racing/laps/classification-migration";
 
-export type ClassificationMigrationDismissal = {
+type ClassificationMigrationDismissal = {
   dismissedRevision: number | null;
   dismissedTerminalResult: string | null;
   /** Version of the running migration the dismissal covers until it reaches a terminal status. */
   dismissedRunVersion: number | null;
 };
 
-export type ClassificationMigrationState = ClassificationMigrationDismissal & {
+type ClassificationMigrationState = ClassificationMigrationDismissal & {
   status: ClassificationMigrationStatus | null;
   recordings: ClassificationMigrationRecording[];
   recordingsLoaded: boolean;

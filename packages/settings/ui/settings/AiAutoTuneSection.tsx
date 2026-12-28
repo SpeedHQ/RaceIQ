@@ -2,7 +2,7 @@ import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { Label } from "@raceiq/client-ui/label";
 import { RefreshCw } from "lucide-react";
-import { AiModelPicker, AiProviderPicker, AiSubscriptionUsage } from "./AiPickers";
+import { AiModelPicker, AiNoModelsNotice, AiProviderPicker, AiSubscriptionUsage } from "./AiPickers";
 import type { AiAutoTuneState } from "./ai-state";
 import { defaultModelForProvider } from "./recommended-model";
 export function AiAutoTuneSection({ state }: { state: AiAutoTuneState }) {
@@ -76,13 +76,7 @@ export function AiAutoTuneSection({ state }: { state: AiAutoTuneState }) {
         {autoTuneProvider === "chatgpt-subscription" && <AiSubscriptionUsage ready={hasAutoTuneProviderKey} />}
         {autoTuneProvider !== "" && autoTuneProvider !== "chatgpt-subscription" && !hasAutoTuneProviderKey && <p className="text-xs text-app-text-muted">{m.ai_add_key_hint()}</p>}
         {autoTuneProvider !== "" && hasAutoTuneProviderKey && !aiModelsFetching && autoTuneModels.length === 0 && (
-          <div className="flex items-center gap-2 text-xs text-app-text-muted">
-            <span>{m.ai_no_models()}</span>
-            <Button variant="app-ghost" size="app-sm" onClick={() => refreshModels.mutate()} disabled={modelsRefreshing || isSaving}>
-              <RefreshCw className="size-3" />
-              {m.ai_refresh()}
-            </Button>
-          </div>
+          <AiNoModelsNotice onRefresh={() => refreshModels.mutate()} disabled={modelsRefreshing || isSaving} />
         )}
         {autoTuneProvider !== "" && hasAutoTuneProviderKey && (autoTuneProviderModelError || aiModelsError) && (
           <p className="text-xs text-status-danger">{autoTuneProviderModelError || m.ai_load_models_failed()}</p>

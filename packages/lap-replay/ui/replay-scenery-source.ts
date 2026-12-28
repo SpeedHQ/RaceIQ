@@ -11,7 +11,7 @@ export function storedReplaySceneryStyle(): VenueStyle {
   }
 }
 
-export interface ReplaySceneryPayload extends InstalledVenue {
+interface ReplaySceneryPayload extends InstalledVenue {
   base: ArrayBuffer;
 }
 export type ReplaySceneryFailure = "not-found" | "unavailable" | "error";

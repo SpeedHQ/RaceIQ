@@ -6,7 +6,7 @@ import { appendInsights, INSIGHT_ORDER, insightAt, type LapInsight, type Ordered
 import { EventRun, midFrame, type RacingLineReference, type TimeLossCtx } from "./types";
 
 import type { AccelReference } from "../time-loss";
-import { runSelectedInsightScan, type InsightAccumulator } from "./scan";
+import { runSelectedInsightScan, type InsightAccumulator } from "./accumulator";
 
 export interface AdvancedDrivingScanOptions {
   ctx?: TimeLossCtx;

@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./client": "./src/client.ts",
     "./worker": "./src/worker.ts",
     "./live-worker": "./src/live-worker.ts",
     "./protocol": "./src/protocol.ts",

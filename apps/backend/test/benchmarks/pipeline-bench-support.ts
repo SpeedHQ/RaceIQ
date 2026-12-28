@@ -1,4 +1,4 @@
-export interface BenchmarkPipeline {
+interface BenchmarkPipeline {
   processPacket(packet: unknown): Promise<void>;
   flushIncompleteLap(): Promise<void>;
 }

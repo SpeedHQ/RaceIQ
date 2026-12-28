@@ -29,9 +29,9 @@ export class ChatGptOAuthError extends Error {
   }
 }
 
-export type ChatGptRegistration = { clientId: string; subject: string; email: string | null };
-export type ChatGptRenewableSession = { accessToken: string; refreshToken: string; expiresAt: number; scopes: string[] };
-export type ChatGptAuthorizationGrant = {
+type ChatGptRegistration = { clientId: string; subject: string; email: string | null };
+type ChatGptRenewableSession = { accessToken: string; refreshToken: string; expiresAt: number; scopes: string[] };
+type ChatGptAuthorizationGrant = {
   registration: ChatGptRegistration;
   session: ChatGptRenewableSession & { idToken: string };
 };
@@ -102,7 +102,7 @@ function readCallback(transaction: Transaction, url: URL) {
 
 type FetchOAuth = (url: string | URL, init?: RequestInit) => Promise<Response>;
 
-export interface ChatGptOAuthClient {
+interface ChatGptOAuthClient {
   exchange(transaction: Transaction, callback: URL, signal: AbortSignal): Promise<ChatGptAuthorizationGrant>;
   refresh(clientId: string, refreshToken: string, signal: AbortSignal): Promise<ChatGptRenewableSession>;
   revoke(clientId: string, refreshToken: string, signal: AbortSignal): Promise<void>;

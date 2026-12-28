@@ -1,5 +1,7 @@
 import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
+import { RefreshCw } from "lucide-react";
 import type { ModelInfo } from "./ai-state";
 import { isFastModel, isRecommendedModel, recommendedFirst } from "./recommended-model";
 
@@ -72,5 +74,17 @@ export function AiSubscriptionUsage({ ready }: { ready: boolean }) {
       {!ready && <>{m.ai_chatgpt_continue()} · </>}
       <a className="underline" href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">{m.ai_chatgpt_usage()}</a>
     </p>
+  );
+}
+
+export function AiNoModelsNotice({ onRefresh, disabled }: { onRefresh: () => void; disabled: boolean }) {
+  return (
+    <div className="flex items-center gap-2 text-xs text-app-text-muted">
+      <span>{m.ai_no_models()}</span>
+      <Button variant="app-ghost" size="app-sm" onClick={onRefresh} disabled={disabled}>
+        <RefreshCw className="size-3" />
+        {m.ai_refresh()}
+      </Button>
+    </div>
   );
 }

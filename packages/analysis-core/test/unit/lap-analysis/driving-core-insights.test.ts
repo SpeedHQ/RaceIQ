@@ -11,7 +11,7 @@ import {
   detectOverSlowing,
   localizeInsightSpeeds,
 } from "@raceiq/analysis-core/racing/analysis/laps/insights/driving-core";
-import { runSelectedInsightScan } from "@raceiq/analysis-core/racing/analysis/laps/insights/scan";
+import { runSelectedInsightScan } from "@raceiq/analysis-core/racing/analysis/laps/insights/accumulator";
 
 function recording(hz: number, seconds: number, at: (t: number) => Partial<TelemetryPacket>): TelemetryPacket[] {
   return Array.from({ length: Math.round(hz * seconds) }, (_, i) => ({

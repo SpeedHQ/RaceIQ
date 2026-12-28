@@ -3,16 +3,13 @@ import type { LineSpreadTrace } from "@raceiq/analysis-core/racing/laps/consiste
 import { severityColor, severityRangeColor } from "@raceiq/scene-3d/colors";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import { ChartTooltip } from "./ChartTooltip";
-import { nearestCornerLabel } from "./detect-corners";
 import { Lane, type LaneSegment, type LaneSeries } from "./Lane";
-import type { TrackCorner } from "@raceiq/client-platform/hooks/track-queries";
 import type { LapTrace } from "@raceiq/analysis-core/racing/laps/trace/types";
 import { consistencyAt, sampleAt } from "@raceiq/analysis-core/racing/laps/trace/sample";
 interface ConsistencyLanesProps {
   traces: LapTrace[];
   primaryLapId: number | null;
   cornerFracs: number[];
-  corners?: TrackCorner[];
   issues: TuneIssue[];
   cursorFrac: number | null;
   onCursorFrac: (f: number | null) => void;
@@ -101,7 +98,6 @@ export function ConsistencyLanes({
   traces,
   primaryLapId,
   cornerFracs,
-  corners = [],
   issues,
   cursorFrac,
   onCursorFrac,
@@ -236,7 +232,6 @@ export function ConsistencyLanes({
               tooltip={(f) => {
                 const score = consistencyAt(traces, f, ch.key);
                 const scoreColorValue = score == null ? "var(--app-text-dim)" : scoreColor(score);
-                const cornerLabel = nearestCornerLabel(corners, cornerFracs, f);
                 // themselves already show every lap's trace). Aggregate the
                 // valid laps at this fraction instead.
                 const valid = traces.filter((t) => t.isValid);
@@ -258,7 +253,7 @@ export function ConsistencyLanes({
                 const hasSpeed = Number.isFinite(minSpeed) && Number.isFinite(maxSpeed);
                 return (
                   <div className="space-y-1">
-                    <ChartTooltip frac={f} cornerLabel={cornerLabel} rows={[]} />
+                    <ChartTooltip rows={[]} />
                     <div className="font-mono tabular-nums text-app-text-dim space-y-0.5">
                       <div>
                         consistency: <span style={{ color: scoreColorValue }}>{score == null ? "—" : score.toFixed(0)}</span>
@@ -298,7 +293,6 @@ export function ConsistencyLanes({
           tooltip={
             traces.length > 0
               ? (f) => {
-                  const cornerLabel = nearestCornerLabel(corners, cornerFracs, f);
                   const valid = traces.filter((t) => t.isValid);
                   let minSpeed = Number.POSITIVE_INFINITY;
                   let maxSpeed = Number.NEGATIVE_INFINITY;
@@ -311,7 +305,7 @@ export function ConsistencyLanes({
                   const bestSpeed = bestTrace ? sampleAt(bestTrace, "speedKmh", f) : null;
                   return (
                     <div className="space-y-1">
-                      <ChartTooltip frac={f} cornerLabel={cornerLabel} rows={[]} />
+                      <ChartTooltip rows={[]} />
                       <div className="font-mono tabular-nums text-app-text-dim space-y-0.5">
                         <div>
                           primary: <span className="text-app-accent">{bestSpeed != null ? `${bestSpeed.toFixed(0)}km/h` : "—"}</span>
@@ -345,7 +339,6 @@ export function ConsistencyLanes({
           tooltip={(f) => {
             const withDelta = traces.filter((t) => deltas.has(t.lapId) && t.isValid);
             if (withDelta.length === 0 || !bestTrace) return null;
-            const cornerLabel = nearestCornerLabel(corners, cornerFracs, f);
             const bestT = sampleAt(bestTrace, "timeS", f);
             let worst: number | null = null;
             let sum = 0;
@@ -357,7 +350,7 @@ export function ConsistencyLanes({
             const avg = sum / withDelta.length;
             return (
               <div className="space-y-1">
-                <ChartTooltip frac={f} cornerLabel={cornerLabel} rows={[]} />
+                <ChartTooltip rows={[]} />
                 <div className="font-mono tabular-nums text-app-text-dim space-y-0.5">
                   <div>
                     Δ worst:{" "}

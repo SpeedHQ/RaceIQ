@@ -35,7 +35,7 @@ function releaseWorkerSlot(): void {
   else activeWorkers--;
 }
 
-export interface PublishedSeedFixture {
+interface PublishedSeedFixture {
   packetCount: number;
   laps: { lapId: number; isValid: boolean }[];
   sessionIds: number[];

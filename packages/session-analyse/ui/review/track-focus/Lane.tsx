@@ -17,7 +17,7 @@ export interface LaneSeries {
   dash?: number[];
 }
 
-export interface LaneHorizontalLine {
+interface LaneHorizontalLine {
   value: number;
   color: string;
   width?: number;
@@ -35,7 +35,7 @@ export interface LaneSegment {
   opacity?: number;
 }
 
-export interface LaneProps {
+interface LaneProps {
   height?: number;
   domain: [number, number];
   cornerFracs?: number[];

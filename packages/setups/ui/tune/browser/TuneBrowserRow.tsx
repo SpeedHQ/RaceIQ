@@ -21,7 +21,7 @@ const SOURCE_LABEL: Record<TuneRow["source"], () => string> = {
 },
 };
 
-export interface TuneBrowserRowProps {
+interface TuneBrowserRowProps {
   row: TuneRow;
   rank: number;
   showLapTime: boolean;

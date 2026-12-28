@@ -12,8 +12,7 @@ import {
   parseUdpRecordingPacketsWithSpeed,
   parseUdpRecordingPoints,
   readAccRecordingFrames,
-  resolveRecordingGameId,
-  resolveRecordingPath,
+  resolveRecording,
 } from "./recording-support";
 
 export const recordingRoutes = new Hono();
@@ -29,26 +28,19 @@ recordingRoutes.get("/api/dev/e2e-files", (c) => {
   }
 });
 
+// fallow-ignore-next-line code-duplication -- each handler returns its own fallback payload when the recording cannot be parsed
 recordingRoutes.get("/api/dev/e2e-svg/:recordingName", (c) => {
   try {
-    const recordingName = c.req.param("recordingName");
-    const recordingPath = resolveRecordingPath(recordingName);
-
-    if (!recordingPath.ok) {
-      return c.json({ error: recordingPath.error }, recordingPath.status);
-    }
+    const recording = resolveRecording(c.req.param("recordingName"));
+    if (!recording.ok) return c.json({ error: recording.error }, recording.status);
 
     try {
-      const gameId = resolveRecordingGameId(recordingName);
-      if (!gameId) {
-        return c.json({ error: "Could not determine recording game" }, 400);
-      }
       let packets: Point2D[];
 
-      if (gameId === "acc") {
+      if (recording.gameId === "acc") {
         let frames: KunosRecordingFrame[];
         try {
-          frames = readAccRecordingFrames(recordingPath.path);
+          frames = readAccRecordingFrames(recording.path);
         } catch (e) {
           console.error("Failed to read ACC frames:", e);
           return c.json(
@@ -58,7 +50,7 @@ recordingRoutes.get("/api/dev/e2e-svg/:recordingName", (c) => {
         }
         packets = parseAccRecordingPoints(frames);
       } else {
-        packets = parseUdpRecordingPoints(gameId, recordingPath.path);
+        packets = parseUdpRecordingPoints(recording.gameId, recording.path);
       }
 
       if (packets.length === 0) {
@@ -86,23 +78,14 @@ recordingRoutes.get("/api/dev/e2e-svg/:recordingName", (c) => {
 
 recordingRoutes.get("/api/dev/e2e-laps/:recordingName", async (c) => {
   try {
-    const recordingName = c.req.param("recordingName");
-    const recordingPath = resolveRecordingPath(recordingName);
-
-    if (!recordingPath.ok) {
-      return c.json({ error: recordingPath.error }, recordingPath.status);
-    }
+    const recording = resolveRecording(c.req.param("recordingName"));
+    if (!recording.ok) return c.json({ error: recording.error }, recording.status);
 
     try {
-      const gameId = resolveRecordingGameId(recordingName);
-      if (!gameId) {
-        return c.json({ error: "Could not determine recording game" }, 400);
-      }
-
-      if (gameId === "acc") {
+      if (recording.gameId === "acc") {
         let frames: KunosRecordingFrame[];
         try {
-          frames = readAccRecordingFrames(recordingPath.path);
+          frames = readAccRecordingFrames(recording.path);
         } catch (e) {
           console.error("Failed to read ACC frames:", e);
           return c.json({
@@ -113,7 +96,7 @@ recordingRoutes.get("/api/dev/e2e-laps/:recordingName", async (c) => {
         return c.json(parseAccRecordingLaps(frames));
       }
 
-      return c.json(parseUdpRecordingLaps(gameId, recordingPath.path));
+      return c.json(parseUdpRecordingLaps(recording.gameId, recording.path));
     } catch (e) {
       console.error("Failed to detect laps:", e);
       return c.json(
@@ -133,25 +116,17 @@ export const recordingPacketRoutes = new Hono();
 
 recordingPacketRoutes.get("/api/dev/e2e-packets/:recordingName", (c) => {
   try {
-    const recordingName = c.req.param("recordingName");
-    const recordingPath = resolveRecordingPath(recordingName);
-
-    if (!recordingPath.ok) {
-      return c.json({ error: recordingPath.error }, recordingPath.status);
-    }
+    const recording = resolveRecording(c.req.param("recordingName"));
+    if (!recording.ok) return c.json({ error: recording.error }, recording.status);
 
     try {
-      const gameId = resolveRecordingGameId(recordingName);
-      if (!gameId) {
-        return c.json({ error: "Could not determine recording game" }, 400);
-      }
       let packets: Point3D[];
 
-      if (gameId === "acc") {
+      if (recording.gameId === "acc") {
         let frames: KunosRecordingFrame[];
         try {
-          frames = readAccRecordingFrames(recordingPath.path);
-          console.log(`[E2E] Loaded ${frames.length} frames from ${recordingPath.path}`);
+          frames = readAccRecordingFrames(recording.path);
+          console.log(`[E2E] Loaded ${frames.length} frames from ${recording.path}`);
         } catch (e) {
           console.error("Failed to read ACC frames:", e);
           return c.json({
@@ -161,7 +136,7 @@ recordingPacketRoutes.get("/api/dev/e2e-packets/:recordingName", (c) => {
         }
         packets = parseAccRecordingPacketsWithSpeed(frames);
       } else {
-        packets = parseUdpRecordingPacketsWithSpeed(gameId, recordingPath.path);
+        packets = parseUdpRecordingPacketsWithSpeed(recording.gameId, recording.path);
       }
 
       return c.json({

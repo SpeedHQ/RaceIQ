@@ -1,6 +1,6 @@
 import { useSelector } from "@tanstack/react-store";
 
-export type StoreSource<T> = {
+type StoreSource<T> = {
   get: () => T;
   subscribe: (listener: (value: T) => void) => { unsubscribe: () => void };
 };
@@ -9,7 +9,7 @@ export type StoreDescriptor<T> = {
   store: StoreSource<T>;
 };
 
-export type StoreSnapshot = {
+type StoreSnapshot = {
   name: string;
   state: unknown;
 };
