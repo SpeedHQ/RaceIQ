@@ -92,6 +92,15 @@ function encodeTag(no: number, wire: number): Buffer {
   return encodeVarint(BigInt((no << 3) | wire));
 }
 
+const SCALAR_WIRE_TYPES: Partial<Record<WireField["type"], number>> = { varint: 0, fixed64: 1, float: 5 };
+
+function encodeEditedField(field: WireField, value: Buffer): Buffer[] {
+  if (field.type === "bytes") return [encodeTag(field.no, 2), encodeVarint(BigInt(value.length)), value];
+  const wire = SCALAR_WIRE_TYPES[field.type];
+  if (wire === undefined) throw new Error(`patchCarSetup: unsupported edited field type "${field.type}"`);
+  return [encodeTag(field.no, wire), value];
+}
+
 /**
  * Re-serialize `fields` (a message's decoded field list), rewriting only
  * fields present in `edited` (leaf value -> new raw bytes for that field's
@@ -110,17 +119,7 @@ export function rebuildFields(source: Buffer, fields: WireField[], edited: Map<W
   for (const f of fields) {
     const newBytes = edited.get(f);
     if (newBytes) {
-      if (f.type === "varint") {
-        parts.push(encodeTag(f.no, 0), newBytes);
-      } else if (f.type === "float") {
-        parts.push(encodeTag(f.no, 5), newBytes);
-      } else if (f.type === "fixed64") {
-        parts.push(encodeTag(f.no, 1), newBytes);
-      } else if (f.type === "bytes") {
-        parts.push(encodeTag(f.no, 2), encodeVarint(BigInt(newBytes.length)), newBytes);
-      } else {
-        throw new Error(`patchCarSetup: unsupported edited field type "${f.type}"`);
-      }
+      parts.push(...encodeEditedField(f, newBytes));
       continue;
     }
     if (f.type === "message" && containsEdit(f, edited)) {
@@ -143,6 +142,91 @@ function containsEdit(field: WireField, edited: Map<WireField, Buffer>): boolean
   return field.fields.some((child) => containsEdit(child, edited));
 }
 
+const EXPECTED_FIELD: Record<KnobKind, { type: WireField["type"]; label: string }> = {
+  packedFloatBytes: { type: "bytes", label: "packed-floats" },
+  float: { type: "float", label: "float" },
+  fixed64: { type: "fixed64", label: "fixed64" },
+  varint: { type: "varint", label: "varint" },
+};
+
+interface ResolvedEdit {
+  field: WireField;
+  /** Packed-float index; 0 for scalar fields. */
+  slot: number;
+  raw: number;
+}
+
+function resolveEdit(fields: WireField[], { knob, value }: CarSetupEdit): ResolvedEdit {
+  const spec = KNOB_FIELDS[knob];
+  if (!spec) {
+    throw new Error(`patchCarSetup: knob "${knob}" is not writable (not in the AC-EVO tune-rules table)`);
+  }
+  const field = resolvePath(fields, spec.path);
+  if (!field) {
+    throw new Error(`patchCarSetup: could not locate the field for knob "${knob}" in this file`);
+  }
+  const raw = spec.toRaw(value);
+  const expected = EXPECTED_FIELD[spec.kind];
+  const opaqueBytes = field.type === "bytes" && !field.floats;
+  if (field.type !== expected.type || opaqueBytes) {
+    throw new Error(`patchCarSetup: knob "${knob}" — expected a ${expected.label} field, found ${field.type}`);
+  }
+  return { field, slot: spec.floatIndex ?? 0, raw };
+}
+
+/** New payload for `field`; `slots` holds the edited raw values by packed-float index. */
+function encodeFieldValue(field: WireField, slots: Map<number, number>): Buffer {
+  if (field.type === "bytes") {
+    const floats = field.floats!.slice();
+    for (const [slot, raw] of slots) floats[slot] = raw;
+    const packed = Buffer.alloc(floats.length * 4);
+    for (let i = 0; i < floats.length; i++) packed.writeFloatLE(floats[i], i * 4);
+    return packed;
+  }
+  const raw = slots.get(0)!;
+  if (field.type === "varint") return encodeVarint(BigInt(Math.round(raw)));
+  const scalar = Buffer.alloc(field.type === "float" ? 4 : 8);
+  if (field.type === "float") scalar.writeFloatLE(raw, 0);
+  else scalar.writeDoubleLE(raw, 0);
+  return scalar;
+}
+
+function encodeEdits(fields: WireField[], edits: CarSetupEdit[]): Map<WireField, Buffer> {
+  const slotsByField = new Map<WireField, Map<number, number>>();
+  for (const edit of edits) {
+    const { field, slot, raw } = resolveEdit(fields, edit);
+    const slots = slotsByField.get(field);
+    if (slots) slots.set(slot, raw);
+    else slotsByField.set(field, new Map([[slot, raw]]));
+  }
+  const encoded = new Map<WireField, Buffer>();
+  for (const [field, slots] of slotsByField) encoded.set(field, encodeFieldValue(field, slots));
+  return encoded;
+}
+
+/** Throws unless every target reads back as requested and every other knob is unchanged. */
+function verifyPatchedKnobs(
+  originalKnobs: Record<string, number>,
+  newKnobs: Record<string, number>,
+  targetByKnob: Map<string, number>,
+): void {
+  for (const [knob, expected] of targetByKnob) {
+    const got = newKnobs[knob];
+    if (got == null || Math.abs(got - expected) > 1e-3) {
+      throw new Error(
+        `patchCarSetup: verification failed — knob "${knob}" expected ${expected}, read back ${got ?? "undefined"}`,
+      );
+    }
+  }
+  for (const [key, before] of Object.entries(originalKnobs)) {
+    if (targetByKnob.has(key)) continue;
+    const after = newKnobs[key];
+    if (after == null || Math.abs(before - after) > 1e-6) {
+      throw new Error(`patchCarSetup: verification failed — untouched knob "${key}" changed (${before} -> ${after})`);
+    }
+  }
+}
+
 /**
  * Byte-patch a `.carsetup` buffer, applying `edits` (knob name + new value,
  * same units `carSetupToKnobValues` reports) and returning a new buffer.
@@ -163,96 +247,18 @@ export function patchCarSetup(buf: Buffer, edits: CarSetupEdit[]): Buffer {
   if (!original) throw new Error("patchCarSetup: source buffer is not a valid .carsetup wire file");
   const originalKnobs = carSetupToKnobValues(original);
 
-  const targetByKnob = new Map<string, number>();
-  const floatEdits = new Map<WireField, number>();
-  const packedEdits = new Map<WireField, Map<number, number>>();
-
-  for (const { knob, value } of edits) {
-    const spec = KNOB_FIELDS[knob];
-    if (!spec) {
-      throw new Error(`patchCarSetup: knob "${knob}" is not writable (not in the AC-EVO tune-rules table)`);
-    }
-    const field = resolvePath(original.raw, spec.path);
-    if (!field) {
-      throw new Error(`patchCarSetup: could not locate the field for knob "${knob}" in this file`);
-    }
-    const raw = spec.toRaw(value);
-    if (spec.kind === "packedFloatBytes") {
-      if (field.type !== "bytes" || !field.floats) {
-        throw new Error(`patchCarSetup: knob "${knob}" — expected a packed-floats field, found ${field.type}`);
-      }
-      let byIndex = packedEdits.get(field);
-      if (!byIndex) {
-        byIndex = new Map();
-        packedEdits.set(field, byIndex);
-      }
-      byIndex.set(spec.floatIndex!, raw);
-    } else if (spec.kind === "float") {
-      if (field.type !== "float") {
-        throw new Error(`patchCarSetup: knob "${knob}" — expected a float field, found ${field.type}`);
-      }
-      floatEdits.set(field, raw);
-    } else if (spec.kind === "fixed64") {
-      if (field.type !== "fixed64") {
-        throw new Error(`patchCarSetup: knob "${knob}" — expected a fixed64 field, found ${field.type}`);
-      }
-      floatEdits.set(field, raw);
-    } else {
-      if (field.type !== "varint") {
-        throw new Error(`patchCarSetup: knob "${knob}" — expected a varint field, found ${field.type}`);
-      }
-      floatEdits.set(field, raw);
-    }
-    targetByKnob.set(knob, value);
-  }
-
-  const encoded = new Map<WireField, Buffer>();
-  for (const [field, raw] of floatEdits) {
-    if (field.type === "float") {
-      const b = Buffer.alloc(4);
-      b.writeFloatLE(raw, 0);
-      encoded.set(field, b);
-    } else if (field.type === "fixed64") {
-      const b = Buffer.alloc(8);
-      b.writeDoubleLE(raw, 0);
-      encoded.set(field, b);
-    } else if (field.type === "varint") {
-      encoded.set(field, encodeVarint(BigInt(Math.round(raw))));
-    }
-  }
-  for (const [field, byIndex] of packedEdits) {
-    if (field.type !== "bytes" || !field.floats) continue;
-    const floats = field.floats.slice();
-    for (const [idx, v] of byIndex) floats[idx] = v;
-    const b = Buffer.alloc(floats.length * 4);
-    for (let i = 0; i < floats.length; i++) b.writeFloatLE(floats[i], i * 4);
-    encoded.set(field, b);
-  }
-
-  const patched = rebuildFields(buf, original.raw, encoded);
+  const patched = rebuildFields(buf, original.raw, encodeEdits(original.raw, edits));
 
   // Mandatory read-back verification (design §4).
   const reparsed = parseCarSetup(patched);
   if (!reparsed) {
     throw new Error("patchCarSetup: verification failed — patched output did not re-parse as valid wire data");
   }
-  const newKnobs = carSetupToKnobValues(reparsed);
-  for (const [knob, expected] of targetByKnob) {
-    const got = newKnobs[knob];
-    if (got == null || Math.abs(got - expected) > 1e-3) {
-      throw new Error(
-        `patchCarSetup: verification failed — knob "${knob}" expected ${expected}, read back ${got ?? "undefined"}`,
-      );
-    }
-  }
-  for (const key of Object.keys(originalKnobs)) {
-    if (targetByKnob.has(key)) continue;
-    const before = originalKnobs[key]!;
-    const after = newKnobs[key];
-    if (after == null || Math.abs(before - after) > 1e-6) {
-      throw new Error(`patchCarSetup: verification failed — untouched knob "${key}" changed (${before} -> ${after})`);
-    }
-  }
+  verifyPatchedKnobs(
+    originalKnobs,
+    carSetupToKnobValues(reparsed),
+    new Map(edits.map(({ knob, value }) => [knob, value])),
+  );
 
   return patched;
 }

@@ -12,7 +12,7 @@ import { requireHostPort, type GameHostPorts } from "@raceiq/game-sdk/games/host
 import { BufferedKunosMemoryReader } from "@raceiq/game-kunos/buffered-memory-reader";
 import type { IRealtimeKunosMemoryReader } from "@raceiq/game-kunos/memory-reader";
 import { ACEVO_PACKED_MAGIC, packTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
-import { TripletAssembler, type TripletBacklogOptions } from "@raceiq/game-kunos/triplet-assembler";
+import { captureMetricsEnabledByDefault, TripletAssembler, type TripletBacklogOptions } from "@raceiq/game-kunos/triplet-assembler";
 import { withKunosRawDumpTap } from "@raceiq/game-kunos/raw-dump-reader";
 import {
   createKunosTripletPipeline,
@@ -160,8 +160,7 @@ export class AcEvoSharedMemoryReader {
       sessionIdOffset: null,
       logPrefix: "AC Evo",
     }), { physics: "Local\\acevo_pmf_physics", graphics: "Local\\acevo_pmf_graphics", staticData: "Local\\acevo_pmf_static" });
-    const enableMetrics = config.enableMetrics ??
-      (process.env.NODE_ENV !== "production" || process.env.ACC_METRICS === "1");
+    const enableMetrics = config.enableMetrics ?? captureMetricsEnabledByDefault();
     this._tripletAssembler = new TripletAssembler(this._bufferedReader, enableMetrics, "AC Evo", config.ports?.logger, backlogOptions(config));
     this._pipeline = new TripletPipeline();
     this._recorder = config.recorder ?? acEvoRecorder;

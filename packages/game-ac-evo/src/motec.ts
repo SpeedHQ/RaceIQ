@@ -12,11 +12,18 @@ import { getAcEvoCarByModel, getAcEvoCarByDisplayName } from "@raceiq/game-ac-ev
 import { getAcEvoTrackByName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { acEvoCarId, acEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
 
+/** Car the user picked for the import: the typed name first, then a native string id. */
+function overrideCarName(override: MotecCarTrackOverride | undefined): string {
+  const carName = override?.carName?.trim();
+  if (carName) return carName;
+  return typeof override?.carId === "string" ? override.carId.trim() : "";
+}
+
 export function resolveAcEvoMotecCarTrack(
   log: LdLog,
   override?: MotecCarTrackOverride,
 ): MotecCarTrack {
-  const carName = override?.carName?.trim() || (typeof override?.carId === "string" ? override.carId.trim() : "") || log.vehicleId.trim();
+  const carName = overrideCarName(override) || log.vehicleId.trim();
   const nativeCar = getAcEvoCarByDisplayName(carName) ?? getAcEvoCarByModel(carName);
   const trackName = override?.trackName?.trim() || log.venue.trim();
   const trackConfiguration = override?.trackConfiguration?.trim() ?? "";

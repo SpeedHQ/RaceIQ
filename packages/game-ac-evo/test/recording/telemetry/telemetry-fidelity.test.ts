@@ -71,6 +71,37 @@ function splitLaps(packets: P[]): P[][] {
   return laps.filter((lap) => lap.length > 500 && lap[lap.length - 1].DistanceTraveled - lap[0].DistanceTraveled > 3000);
 }
 
+interface CornerLoss {
+  apexKph: number;
+  brakePeakPercent: number;
+  /** Null when the full-rate peak is not physically plausible. */
+  latG: number | null;
+}
+
+/** What a MoTeC-rate sampler misses between two lap distances; null when it lands fewer than two samples there. */
+function measureCornerLoss(lap: P[], hz: number, distanceStart: number, distanceEnd: number): CornerLoss | null {
+  const step = hz / MOTEC_AVG_HZ;
+  const lapStart = lap[0].DistanceTraveled;
+  const i0 = lap.findIndex((p) => p.DistanceTraveled - lapStart >= distanceStart);
+  const i1 = lap.findIndex((p) => p.DistanceTraveled - lapStart >= distanceEnd);
+  if (i0 < 0 || i1 <= i0) return null;
+
+  const full = lap.slice(i0, i1);
+  const low: P[] = [];
+  for (let t = Math.ceil(i0 / step) * step; t < i1; t += step) low.push(lap[Math.round(t)]);
+  if (low.length < 2) return null;
+
+  const minKph = (packets: P[]) => Math.min(...packets.map((p) => p.Speed * 3.6));
+  const maxBrake = (packets: P[]) => Math.max(...packets.map((p) => p.Brake));
+  const maxLatG = (packets: P[]) => Math.max(...packets.map((p) => Math.abs(p.AccelerationX))) / 9.81;
+  const latFull = maxLatG(full);
+  return {
+    apexKph: minKph(low) - minKph(full),
+    brakePeakPercent: ((maxBrake(full) - maxBrake(low)) / 255) * 100,
+    latG: latFull < MAX_PHYSICAL_LAT_G ? latFull - maxLatG(low) : null,
+  };
+}
+
 const allPackets = readSessionPackets(FIXTURE, acEvoServerAdapter) as P[];
 const laps = splitLaps(allPackets);
 const captureHz = mean(laps.map((lap) => lap.length / Math.max(...lap.map((p) => p.CurrentLap))));
@@ -155,25 +186,12 @@ describe("telemetry fidelity vs MoTeC-rate logging", () => {
     const latGLoss: number[] = [];
 
     for (const lap of laps) {
-      const step = captureHz / MOTEC_AVG_HZ;
-      const lapStart = lap[0].DistanceTraveled;
       for (const corner of detectCorners(lap)) {
-        const i0 = lap.findIndex((p) => p.DistanceTraveled - lapStart >= corner.distanceStart);
-        const i1 = lap.findIndex((p) => p.DistanceTraveled - lapStart >= corner.distanceEnd);
-        if (i0 < 0 || i1 <= i0) continue;
-
-        const full = lap.slice(i0, i1);
-        const low: P[] = [];
-        for (let t = Math.ceil(i0 / step) * step; t < i1; t += step) low.push(lap[Math.round(t)]);
-        if (low.length < 2) continue;
-
-        const kph = (p: P) => p.Speed * 3.6;
-        apexErrors.push(Math.min(...low.map(kph)) - Math.min(...full.map(kph)));
-        brakePeakLoss.push(((Math.max(...full.map((p) => p.Brake)) - Math.max(...low.map((p) => p.Brake))) / 255) * 100);
-
-        const latFull = Math.max(...full.map((p) => Math.abs(p.AccelerationX))) / 9.81;
-        const latLow = Math.max(...low.map((p) => Math.abs(p.AccelerationX))) / 9.81;
-        if (latFull < MAX_PHYSICAL_LAT_G) latGLoss.push(latFull - latLow);
+        const loss = measureCornerLoss(lap, captureHz, corner.distanceStart, corner.distanceEnd);
+        if (!loss) continue;
+        apexErrors.push(loss.apexKph);
+        brakePeakLoss.push(loss.brakePeakPercent);
+        if (loss.latG !== null) latGLoss.push(loss.latG);
       }
     }
 

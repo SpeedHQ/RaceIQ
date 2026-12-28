@@ -5713,227 +5713,8 @@
           "count": 1
         }
       },
-      "packages/game-ac-evo/src/carsetup-wire.ts\u0000parseMessage": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "packages/game-ac-evo/src/carsetup-writer.ts\u0000patchCarSetup": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "packages/game-ac-evo/src/carsetup-writer.ts\u0000rebuildFields": {
-        "complexity_moderate": {
-          "count": 1
-        }
-      },
-      "packages/game-ac-evo/src/carsetup.ts\u0000carSetupToKnobValues": {
-        "complexity_high": {
-          "count": 1
-        }
-      },
-      "packages/game-ac-evo/src/carsetup.ts\u0000genericRows": {
-        "complexity_moderate": {
-          "count": 1
-        },
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "packages/game-ac-evo/src/carsetup.ts\u0000summarizeCarSetup": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "packages/game-ac-evo/src/lap-index.ts\u0000parseAcEvoLapIndex": {
-        "complexity_high": {
-          "count": 1
-        }
-      },
-      "packages/game-ac-evo/src/motec.ts\u0000resolveAcEvoMotecCarTrack": {
-        "complexity_moderate": {
-          "count": 1
-        }
-      },
-      "packages/game-ac-evo/src/parser.ts\u0000readAcEvoExtendedData": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "packages/game-ac-evo/src/player-slot.ts\u0000calibratePlayerSlot": {
-        "complexity_high": {
-          "count": 1
-        }
-      },
-      "packages/game-ac-evo/src/shared-memory.ts\u0000constructor": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "packages/game-ac-evo/test/integration/ac-evo-batch-decode.test.ts\u0000test(\"direct AC Evo lap index coordinates matc...\")": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "packages/game-ac-evo/test/integration/ac-evo-session-lifecycle.test.ts\u0000test(\"detector creates a session during LIVE a...\")": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "packages/game-ac-evo/test/integration/ac-evo-session-lifecycle.test.ts\u0000test(\"parser gates all AC_OFF frames, keeps LI...\")": {
-        "complexity_high": {
-          "count": 1
-        },
-        "crap_high": {
-          "count": 1
-        }
-      },
-      "packages/game-ac-evo/test/recording/ac-evo-mid-session.test.ts\u0000replaySessionBin": {
-        "complexity_moderate": {
-          "count": 1
-        },
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "packages/game-ac-evo/test/recording/ac-evo-recording.test.ts\u0000test(\"lap detection: outlap, a thrown-away fly...\")": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "packages/game-ac-evo/test/recording/ac-evo-tourist-recording.test.ts\u0000replay": {
-        "complexity_high": {
-          "count": 1
-        },
-        "crap_high": {
-          "count": 1
-        }
-      },
-      "packages/game-ac-evo/test/recording/ac-evo-tourist-recording.test.ts\u0000replayFullDetector": {
-        "complexity_moderate": {
-          "count": 1
-        },
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "packages/game-ac-evo/test/recording/telemetry/telemetry-fidelity.test.ts\u0000describe(\"what survives decimation to 26.6Hz\")": {
-        "complexity_moderate": {
-          "count": 1
-        }
-      },
       "packages/game-acc-metadata/scripts/generate-parser-data.ts\u0000<arrow>": {
         "crap_high": {
-          "count": 1
-        }
-      },
-      "packages/game-acc/src/broadcast-capture.ts\u0000acknowledge": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "packages/game-acc/src/broadcast-client.ts\u0000constructor": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "packages/game-acc/src/broadcast-client.ts\u0000socket.on(\"message\")": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "packages/game-acc/src/broadcast-client.ts\u0000start": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "packages/game-acc/src/game-parser.ts\u0000tryParse": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "packages/game-acc/src/lap-index.ts\u0000parseAccLapIndex": {
-        "complexity_high": {
-          "count": 1
-        }
-      },
-      "packages/game-acc/src/parser.ts\u0000parseAccBuffers": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "packages/game-acc/src/processors.ts\u0000process": {
-        "complexity_high": {
-          "count": 1
-        },
-        "crap_high": {
-          "count": 1
-        }
-      },
-      "packages/game-acc/src/replay.ts\u0000playFrames": {
-        "complexity_moderate": {
-          "count": 1
-        }
-      },
-      "packages/game-acc/src/shared-memory.ts\u0000constructor": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "packages/game-acc/test/recording/acc-lap-estimation.test.ts\u0000test(\"projects slower following lap delta at m...\")": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "packages/game-acc/test/support/acc-buffers.ts\u0000makePhysicsBuf": {
-        "complexity_moderate": {
-          "count": 1
-        }
-      },
-      "packages/game-acc/test/support/recordings.ts\u0000readPackets": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "packages/game-acc/test/unit/acc-broadcast-client.test.ts\u0000test(\"malformed and overflow evidence request...\")": {
-        "crap_high": {
-          "count": 1
-        }
-      },
-      "packages/game-acc/test/unit/acc-broadcast-client.test.ts\u0000test(\"second recording replays acknowledged ra...\")": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "packages/game-acc/test/unit/acc-broadcast-state.test.ts\u0000test(\"per-car last and best laps are attached...\")": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "packages/game-acc/test/unit/acc-parser.test.ts\u0000test(\"full and compact parsers agree on known,...\")": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
           "count": 1
         }
       },
@@ -6303,63 +6084,6 @@
       },
       "packages/game-iracing/test/unit/iracing-sdk-source-frame.test.ts\u0000test(\"round-trips a self-contained frame throu...\")": {
         "crap_high": {
-          "count": 1
-        }
-      },
-      "packages/game-kunos/src/buffered-memory-reader.ts\u0000_tryConnect": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "packages/game-kunos/src/lap-detector.ts\u0000backfillSessionIdentifiers": {
-        "crap_high": {
-          "count": 1
-        }
-      },
-      "packages/game-kunos/src/lap-detector.ts\u0000createSession": {
-        "crap_high": {
-          "count": 1
-        }
-      },
-      "packages/game-kunos/src/lap-detector.ts\u0000emitLap": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "packages/game-kunos/src/lap-detector.ts\u0000feed": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "packages/game-kunos/src/motec-packets.ts\u0000convertPreparedKunosMotecPackets": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "packages/game-kunos/src/motec-synthesis.ts\u0000deadReckonPath": {
-        "complexity_moderate": {
-          "count": 1
-        }
-      },
-      "packages/game-kunos/src/motec-synthesis.ts\u0000prepareKunosMotecCapture": {
-        "complexity_moderate": {
-          "count": 1
-        }
-      },
-      "packages/game-kunos/src/triplet-assembler.ts\u0000<arrow>": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
           "count": 1
         }
       },
@@ -16785,190 +16509,10 @@
         "cognitive": 15,
         "lines": 22
       },
-      "packages/game-ac-evo/src/carsetup-wire.ts\u0000parseMessage": {
-        "cyclomatic": 18,
-        "cognitive": 40,
-        "lines": 89
-      },
-      "packages/game-ac-evo/src/carsetup-writer.ts\u0000patchCarSetup": {
-        "cyclomatic": 33,
-        "cognitive": 53,
-        "lines": 100
-      },
-      "packages/game-ac-evo/src/carsetup-writer.ts\u0000rebuildFields": {
-        "cyclomatic": 11,
-        "cognitive": 16,
-        "lines": 31
-      },
-      "packages/game-ac-evo/src/carsetup.ts\u0000carSetupToKnobValues": {
-        "cyclomatic": 20,
-        "cognitive": 29,
-        "lines": 79
-      },
-      "packages/game-ac-evo/src/carsetup.ts\u0000genericRows": {
-        "cyclomatic": 12,
-        "cognitive": 23,
-        "lines": 36
-      },
-      "packages/game-ac-evo/src/carsetup.ts\u0000summarizeCarSetup": {
-        "cyclomatic": 40,
-        "cognitive": 75,
-        "lines": 169
-      },
-      "packages/game-ac-evo/src/lap-index.ts\u0000parseAcEvoLapIndex": {
-        "cyclomatic": 25,
-        "cognitive": 28,
-        "lines": 74
-      },
-      "packages/game-ac-evo/src/motec.ts\u0000resolveAcEvoMotecCarTrack": {
-        "cyclomatic": 22,
-        "cognitive": 8,
-        "lines": 17
-      },
-      "packages/game-ac-evo/src/parser.ts\u0000readAcEvoExtendedData": {
-        "cyclomatic": 12,
-        "cognitive": 8,
-        "lines": 117
-      },
-      "packages/game-ac-evo/src/player-slot.ts\u0000calibratePlayerSlot": {
-        "cyclomatic": 21,
-        "cognitive": 25,
-        "lines": 79
-      },
-      "packages/game-ac-evo/src/shared-memory.ts\u0000constructor": {
-        "cyclomatic": 10,
-        "cognitive": 8,
-        "lines": 31
-      },
-      "packages/game-ac-evo/test/integration/ac-evo-batch-decode.test.ts\u0000test(\"direct AC Evo lap index coordinates matc...\")": {
-        "cyclomatic": 10,
-        "cognitive": 13,
-        "lines": 29
-      },
-      "packages/game-ac-evo/test/integration/ac-evo-session-lifecycle.test.ts\u0000test(\"detector creates a session during LIVE a...\")": {
-        "cyclomatic": 10,
-        "cognitive": 13,
-        "lines": 49
-      },
-      "packages/game-ac-evo/test/integration/ac-evo-session-lifecycle.test.ts\u0000test(\"parser gates all AC_OFF frames, keeps LI...\")": {
-        "cyclomatic": 14,
-        "cognitive": 16,
-        "lines": 49
-      },
-      "packages/game-ac-evo/test/recording/ac-evo-mid-session.test.ts\u0000replaySessionBin": {
-        "cyclomatic": 13,
-        "cognitive": 16,
-        "lines": 54
-      },
-      "packages/game-ac-evo/test/recording/ac-evo-recording.test.ts\u0000test(\"lap detection: outlap, a thrown-away fly...\")": {
-        "cyclomatic": 11,
-        "cognitive": 10,
-        "lines": 53
-      },
-      "packages/game-ac-evo/test/recording/ac-evo-tourist-recording.test.ts\u0000replay": {
-        "cyclomatic": 16,
-        "cognitive": 21,
-        "lines": 30
-      },
-      "packages/game-ac-evo/test/recording/ac-evo-tourist-recording.test.ts\u0000replayFullDetector": {
-        "cyclomatic": 11,
-        "cognitive": 17,
-        "lines": 31
-      },
-      "packages/game-ac-evo/test/recording/telemetry/telemetry-fidelity.test.ts\u0000describe(\"what survives decimation to 26.6Hz\")": {
-        "cyclomatic": 8,
-        "cognitive": 16,
-        "lines": 61
-      },
       "packages/game-acc-metadata/scripts/generate-parser-data.ts\u0000<arrow>": {
         "cyclomatic": 9,
         "cognitive": 4,
         "lines": 1
-      },
-      "packages/game-acc/src/broadcast-capture.ts\u0000acknowledge": {
-        "cyclomatic": 12,
-        "cognitive": 11,
-        "lines": 26
-      },
-      "packages/game-acc/src/broadcast-client.ts\u0000constructor": {
-        "cyclomatic": 12,
-        "cognitive": 8,
-        "lines": 14
-      },
-      "packages/game-acc/src/broadcast-client.ts\u0000socket.on(\"message\")": {
-        "cyclomatic": 13,
-        "cognitive": 12,
-        "lines": 37
-      },
-      "packages/game-acc/src/broadcast-client.ts\u0000start": {
-        "cyclomatic": 11,
-        "cognitive": 10,
-        "lines": 89
-      },
-      "packages/game-acc/src/game-parser.ts\u0000tryParse": {
-        "cyclomatic": 11,
-        "cognitive": 12,
-        "lines": 15
-      },
-      "packages/game-acc/src/lap-index.ts\u0000parseAccLapIndex": {
-        "cyclomatic": 25,
-        "cognitive": 28,
-        "lines": 35
-      },
-      "packages/game-acc/src/parser.ts\u0000parseAccBuffers": {
-        "cyclomatic": 54,
-        "cognitive": 54,
-        "lines": 502
-      },
-      "packages/game-acc/src/processors.ts\u0000process": {
-        "cyclomatic": 17,
-        "cognitive": 21,
-        "lines": 47
-      },
-      "packages/game-acc/src/replay.ts\u0000playFrames": {
-        "cyclomatic": 9,
-        "cognitive": 20,
-        "lines": 34
-      },
-      "packages/game-acc/src/shared-memory.ts\u0000constructor": {
-        "cyclomatic": 10,
-        "cognitive": 8,
-        "lines": 38
-      },
-      "packages/game-acc/test/recording/acc-lap-estimation.test.ts\u0000test(\"projects slower following lap delta at m...\")": {
-        "cyclomatic": 12,
-        "cognitive": 13,
-        "lines": 52
-      },
-      "packages/game-acc/test/support/acc-buffers.ts\u0000makePhysicsBuf": {
-        "cyclomatic": 18,
-        "cognitive": 17,
-        "lines": 36
-      },
-      "packages/game-acc/test/support/recordings.ts\u0000readPackets": {
-        "cyclomatic": 27,
-        "cognitive": 51,
-        "lines": 71
-      },
-      "packages/game-acc/test/unit/acc-broadcast-client.test.ts\u0000test(\"malformed and overflow evidence request...\")": {
-        "cyclomatic": 14,
-        "cognitive": 11,
-        "lines": 54
-      },
-      "packages/game-acc/test/unit/acc-broadcast-client.test.ts\u0000test(\"second recording replays acknowledged ra...\")": {
-        "cyclomatic": 22,
-        "cognitive": 29,
-        "lines": 72
-      },
-      "packages/game-acc/test/unit/acc-broadcast-state.test.ts\u0000test(\"per-car last and best laps are attached...\")": {
-        "cyclomatic": 12,
-        "cognitive": 2,
-        "lines": 19
-      },
-      "packages/game-acc/test/unit/acc-parser.test.ts\u0000test(\"full and compact parsers agree on known,...\")": {
-        "cyclomatic": 22,
-        "cognitive": 1,
-        "lines": 19
       },
       "packages/game-ams2/src/game-parser.ts\u0000canNormalize": {
         "cyclomatic": 11,
@@ -17269,51 +16813,6 @@
         "cyclomatic": 18,
         "cognitive": 0,
         "lines": 24
-      },
-      "packages/game-kunos/src/buffered-memory-reader.ts\u0000_tryConnect": {
-        "cyclomatic": 11,
-        "cognitive": 8,
-        "lines": 84
-      },
-      "packages/game-kunos/src/lap-detector.ts\u0000backfillSessionIdentifiers": {
-        "cyclomatic": 15,
-        "cognitive": 15,
-        "lines": 26
-      },
-      "packages/game-kunos/src/lap-detector.ts\u0000createSession": {
-        "cyclomatic": 15,
-        "cognitive": 7,
-        "lines": 12
-      },
-      "packages/game-kunos/src/lap-detector.ts\u0000emitLap": {
-        "cyclomatic": 21,
-        "cognitive": 25,
-        "lines": 35
-      },
-      "packages/game-kunos/src/lap-detector.ts\u0000feed": {
-        "cyclomatic": 25,
-        "cognitive": 18,
-        "lines": 27
-      },
-      "packages/game-kunos/src/motec-packets.ts\u0000convertPreparedKunosMotecPackets": {
-        "cyclomatic": 35,
-        "cognitive": 42,
-        "lines": 163
-      },
-      "packages/game-kunos/src/motec-synthesis.ts\u0000deadReckonPath": {
-        "cyclomatic": 11,
-        "cognitive": 16,
-        "lines": 26
-      },
-      "packages/game-kunos/src/motec-synthesis.ts\u0000prepareKunosMotecCapture": {
-        "cyclomatic": 25,
-        "cognitive": 22,
-        "lines": 59
-      },
-      "packages/game-kunos/src/triplet-assembler.ts\u0000<arrow>": {
-        "cyclomatic": 20,
-        "cognitive": 22,
-        "lines": 66
       },
       "packages/game-lmu-metadata/src/track-boundaries.ts\u0000venueStart": {
         "cyclomatic": 11,
@@ -22205,7 +21704,6 @@
       "packages/race-strategy/ui/race-planner-state.ts:high impact",
       "apps/client/src/components/home/GameHomePage.tsx:high impact",
       "packages/race-strategy/ui/catalog-labels.ts:high impact",
-      "packages/game-acc/test/support/recordings.ts:complexity",
       "packages/shared/telemetry/lmu-context.ts:high impact",
       "packages/lap-replay/ui/spectate-line-spread.ts:high impact",
       "packages/session-analyse/test/support/review-page.tsx:high impact",
@@ -22256,7 +21754,6 @@
       "packages/overlays/ui/components/StreamOverlay.tsx:high impact",
       "packages/race-strategy/ui/StrategyAdherence.tsx:high impact",
       "packages/game-f1-2025/src/lap-policy.ts:high impact",
-      "packages/game-kunos/src/lap-detector.ts:untested risk",
       "packages/lap-replay/ui/dock-widgets/readings.ts:high impact",
       "packages/backend-core/live-strategy/input-marker-tracker.ts:high impact",
       "packages/backend-core/session-capture/layout-migration-journal.ts:high impact",
@@ -22268,15 +21765,14 @@
       "packages/client-platform/src/media/lap-export.ts:high impact",
       "packages/backend-core/lap-analysis/comparison.ts:high impact",
       "packages/lap-replay/ui/SingleReplaySession.tsx:high impact",
+      "packages/backend-core/db/dashboard-summary-queries.ts:high impact",
       "packages/backend-core/session-capture/source-loader.ts:high impact",
       "apps/backend/src/laps/archive.ts:high impact",
-      "packages/backend-core/db/dashboard-summary-queries.ts:high impact",
       "packages/capture-splitting/src/index.ts:high impact",
       "packages/lap-replay/server/evo-scene/car-wheels.ts:untested risk",
       "packages/backend-core/racing-line/build.ts:high impact",
       "packages/lap-replay/ui/spectate-analytics.ts:high impact",
       "packages/sessions-page/ui/helpers.ts:high impact",
-      "packages/game-acc/src/game-parser.ts:high impact",
       "apps/client/src/components/analyse/LapAnalyse.tsx:high impact",
       "packages/backend-core/live-strategy/sector-tracker.ts:high impact",
       "packages/tooling-data/src/scrapers/f1/output.ts:complexity",
@@ -22428,7 +21924,6 @@
       "packages/race-strategy-core/server/lap-conditions-backfill.ts:high impact",
       "packages/backend-core/session-capture/layout-migration.ts:high impact",
       "packages/assistant-ui/ui/ai-chat/ChatPanel.tsx:high impact",
-      "packages/game-kunos/src/motec-synthesis.ts:high impact",
       "packages/test-support/src/telemetry/catalog-e2e.ts:high impact",
       "packages/live-engineer-core/src/race-events/detectors/conditions.ts:high impact",
       "packages/race-strategy-core/server/auto-race-plan.ts:complexity",
@@ -22454,6 +21949,7 @@
       "apps/backend/test/benchmarks/dashboard-contention-child.ts:untested risk",
       "apps/backend/test/integration/session-capture/f1-rewind-live.test.ts:untested risk",
       "packages/assistant-ui/ui/ai-chat/token-usage.tsx:complexity",
+      "packages/game-acc/src/game-parser.ts:high impact",
       "packages/lap-replay/server/replay-request.ts:high impact",
       "packages/worker-pool/pool.ts:high impact",
       "packages/game-iracing/src/game-parser.ts:high impact",
@@ -22487,6 +21983,7 @@
       "packages/session-analyse/ui/useLapReview.ts:high impact",
       "apps/client/src/components/ChatsPage.tsx:untested risk",
       "packages/backend-core/racing-line/service.ts:high impact",
+      "packages/game-kunos/src/motec-synthesis.ts:high impact",
       "packages/setups/ui/lmu/lmu-setup-file.ts:high impact",
       "packages/shared/racing/sessions/dashboard.ts:high impact",
       "apps/client/src/components/analyse/AnalyseLapHeader.tsx:complexity",
@@ -22640,7 +22137,6 @@
       "apps/backend/test/benchmarks/direct-lap-recording.bench.ts:untested risk",
       "apps/client/src/components/analyse/track-map/static-drawing.ts:complexity",
       "apps/client/src/components/home/dashboard-track.ts:high impact",
-      "packages/game-acc/src/broadcast-client.ts:high impact",
       "packages/game-ams2/test/recording/recordings.test.ts:untested risk",
       "packages/race-strategy/ui/RacePlanOptions.tsx:high impact",
       "packages/sessions-page/ui/classification-migration/store.ts:high impact",
@@ -22684,6 +22180,7 @@
       "packages/live-engineer/ui/settings/LiveEngineerVoicePackCard.tsx:untested risk",
       "packages/race-strategy/ui/LiveRaceStrategy.tsx:high impact",
       "packages/client-ui/src/sector-times.tsx:high impact",
+      "packages/game-acc/src/broadcast-client.ts:high impact",
       "packages/capture-formats/src/session/source-writer-worker.ts:high impact",
       "packages/game-f1-2025-metadata/src/racing/cars/f1.ts:high impact",
       "packages/game-iracing/src/track-map.ts:high impact",
@@ -22723,11 +22220,9 @@
       "packages/shared/racing/experiments/test-changes.ts:high impact",
       "packages/tooling-catalog/src/catalog/extension-field-mapping.ts:high impact",
       "apps/client/src/components/analyse/chart-data.ts:complexity",
-      "packages/game-acc/test/unit/acc-broadcast-client.test.ts:untested risk",
       "packages/race-strategy-core/server/strategy-event-detection.ts:complexity",
       "packages/session-analyse/ui/review/track-focus/SegmentLedger.tsx:untested risk",
       "packages/shared/telemetry/catalog/validation.ts:complexity",
-      "packages/game-ac-evo/src/carsetup.ts:high impact",
       "packages/game-acc-metadata/src/racing/cars/acc.ts:high impact",
       "packages/live-engineer-core/src/live-engineer-semantic-input.ts:high impact",
       "packages/overlays/ui/components/StreamingPage.tsx:untested risk",
@@ -22845,7 +22340,6 @@
       "packages/analysis-core/src/racing/analysis/laps/insights/tires.ts:high impact",
       "packages/game-f1-2025/src/f1-state.ts:high impact",
       "packages/lap-replay/ui/workspace-geometry.ts:high impact",
-      "packages/game-ac-evo/src/carsetup-wire.ts:complexity",
       "packages/tooling/ci/affected-verification.ts:complexity",
       "packages/tooling/test/check-feature-boundaries.ts:untested risk",
       "packages/tracks-catalogue/server/iracing-calibration.ts:high impact",
@@ -22873,7 +22367,6 @@
       "apps/client/src/components/logbook/format.ts:high impact",
       "packages/lap-replay/dev/evo-indy/check-lap.ts:complexity",
       "packages/db/lap-meta.ts:complexity",
-      "packages/game-ac-evo/src/carsetup-writer.ts:complexity",
       "packages/voice-chat/server/speech-files.ts:high impact",
       "packages/assistant/src/ai/codex-usage.ts:high impact",
       "packages/capture-splitting/src/live-worker.ts:complexity",
@@ -22900,11 +22393,9 @@
       "packages/lap-replay/server/kspkg.ts:high impact",
       "apps/backend/test/integration/tracks/geometry-handedness.test.ts:untested risk",
       "packages/live-engineer/server/wav-time-stretch.ts:complexity",
-      "packages/game-kunos/src/motec-packets.ts:complexity",
       "apps/backend/src/routes/dev/recording-support.ts:complexity",
       "packages/tooling/test/suite-processes.ts:high impact",
       "packages/settings/ui/settings/useAiSettings.ts:complexity",
-      "packages/game-acc/src/parser.ts:complexity",
       "packages/lap-replay/ui/tires/WheelCard.tsx:complexity",
       "packages/tooling/dev/dashboard-listeners.ts:high impact",
       "apps/backend/test/integration/session-capture/live-worker-catchup.test.ts:untested risk",
