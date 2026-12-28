@@ -11,7 +11,7 @@ import { LiveWorkerHost } from "../../../src/live-worker/host";
 import type { RadioProducerMessage, RadioStatusMessage } from "../../../src/radio-worker/protocol";
 import { radioWorker } from "../../../src/runtime/radio";
 import { REPLAY_CHANNEL } from "../../support/runtime/live-worker-channel";
-import { freeUdpPort, LOOPBACK, startUdpSender } from "../../support/runtime/live-worker-udp-replay";
+import { bindFreeUdpPort, LOOPBACK, startUdpSender } from "../../support/runtime/live-worker-udp-replay";
 import type { AudioClient } from "../../support/radio-worker/audio-client";
 import { startRadioHarness, type RadioHarness } from "../../support/radio-worker/radio-harness";
 import { channelLevels } from "../../support/radio-worker/tone";
@@ -90,7 +90,6 @@ beforeEach(async () => {
   client.packets.length = 0;
   client.arrivals.length = 0;
   tap = new TappedRadio();
-  udpPort = await freeUdpPort();
   host = new LiveWorkerHost({
     mainHttpPort: radio.mainPort,
     createWorker: (data) => new Worker(new URL("../../support/runtime/live-worker-udp-entry.ts", import.meta.url), { workerData: data }),
@@ -98,7 +97,7 @@ beforeEach(async () => {
   });
   host.gameChanged("f1-2025");
   host.launch();
-  await host.start(udpPort, LOOPBACK);
+  udpPort = await bindFreeUdpPort((port) => host.start(port, LOOPBACK));
 });
 afterEach(() => host.shutDown());
 afterAll(async () => {

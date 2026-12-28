@@ -100,7 +100,7 @@
 - A merge to `main` cancels the older `main` CI run; checks compare with the last commit that passed.
 - The desktop CI jobs run only when the desktop app or their own job definitions change, not on every edit to the workflow file.
 - `AGENTS.md` holds only the rules agents need, at a fifth of its old size; details moved to `docs/`, including a new guide for writing tests.
-- Recording tests no longer fail on Linux and macOS when they first build their cached release data or prepared recordings, and the race plan recalculation test waits until the older recording can be used.
+- Recording tests no longer fail on Linux and macOS when they first build their cached release data or prepared recordings, and the race plan recalculation test waits until the older recording can be used. The live worker tests no longer fail when another program takes their UDP port.
 - Browser tests now walk only the main user journeys, in one CI job instead of five. The other checks of 447 browser tests are unit or integration tests, and the shard check rejects new browser tests outside the journey list.
 - Browser tests send simulated telemetry faster, so race strategy tests finish in less than half the time.
 - `bun run db:seed` imports fewer LMU and iRacing laps and takes about 27 seconds instead of 78 on a lightly loaded developer machine.

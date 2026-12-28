@@ -1,6 +1,7 @@
 import { createSocket, type Socket } from "node:dgram";
 import { once } from "node:events";
 import { parentPort, Worker, workerData } from "node:worker_threads";
+import { Effect } from "effect";
 
 export const LOOPBACK = "127.0.0.1";
 const SENDER = "udp-sender";
@@ -28,11 +29,24 @@ export async function closeUdp(socket: Socket): Promise<void> {
   await promise;
 }
 
-export async function freeUdpPort(): Promise<number> {
+async function freeUdpPort(): Promise<number> {
   const socket = await bindUdp(0);
   const { port } = socket.address();
   await closeUdp(socket);
   return port;
+}
+
+/** Another program can take a free port before `bind` does, so a taken port is replaced by a new one. */
+export function bindFreeUdpPort(bind: (port: number) => Promise<unknown>): Promise<number> {
+  const attempt = Effect.tryPromise({
+    try: async () => {
+      const port = await freeUdpPort();
+      await bind(port);
+      return port;
+    },
+    catch: (error) => error,
+  });
+  return Effect.runPromise(Effect.retry(attempt, { times: 4, while: (error) => String(error).includes("EADDRINUSE") }));
 }
 
 /** Sends datagrams from its own thread, so blocking the main thread does not pause the game. */
