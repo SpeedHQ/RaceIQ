@@ -46,7 +46,7 @@ export function startStartupWorker(
     const { promise: exit, resolve: resolveExit, reject: rejectExit } = Promise.withResolvers<void>();
     void exit.catch(() => {});
     let drain: Promise<void> | null = null;
-    const authority = createDatabaseWriteLeaseAuthority((message: WriteLeaseResponse) => worker.postMessage(message), client);
+    const authority = createDatabaseWriteLeaseAuthority((message: WriteLeaseResponse) => worker.postMessage(message), client, "startup worker");
     const removeWriteTestHooks = workerTestPort ? installDatabaseWriteTestHooks({
       waiting: (operation) => workerTestPort.postMessage({ type: "writeWaiting", operation }),
     }) : null;

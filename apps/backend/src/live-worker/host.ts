@@ -81,7 +81,7 @@ class LiveWorkerRun implements WorkerRun {
     this.worker = worker;
     this.onUdpCounters = onUdpCounters;
     this.calls = createCaller<LiveWorkerCalls>((request) => this.post(request));
-    this.authority = createDatabaseWriteLeaseAuthority((message) => this.post(message), client);
+    this.authority = createDatabaseWriteLeaseAuthority((message) => this.post(message), client, "live worker");
     this.unsubscribes = [
       wsManager.subscribeDemand(() => this.postDemand()),
       subscribeSettingsSaved(() => this.post({ type: "settings-saved" })),

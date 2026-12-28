@@ -50,7 +50,7 @@ import { isLiveEngineerEnabled } from "@raceiq/shared/platform/runtime/release-f
 import { SPOTTER_GAMES } from "@raceiq/shared/racing/radio-callouts";
 
 import { enqueueSessionCaptureSplit } from "../db/session-queries";
-import { liveNativeValuesFor, readNativeValuesFor, materializeParserInitializationPlan, subscribeParserSource, type ParserSourceInput, type ParserReplayLocator } from "../games/packet-dispatch";
+import { liveNativeValuesFor, readNativeValuesFor, materializeParserInitializationPlan, RetainedParserHistory, subscribeParserSource, type ParserSourceInput, type ParserReplayLocator } from "../games/packet-dispatch";
 import { DirectSessionRecorderAdapter, type DirectCaptureRecording } from "../session-capture/direct-recorder";
 import { getPacketTireCompound, getTireThresholds, type TireThresholdOverrides, type TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { getProximityBeepSettings, getRadioCallouts, hasRaceEngineerProvider, getStationaryCalloutsEnabled, getFlagCalloutMode, getLiveEngineerCalloutLanguage, getTireThresholdOverrides, loadSettings } from "@raceiq/runtime-config/settings";
@@ -112,8 +112,9 @@ export interface LiveEngineerSession {
   markerLap(reference: "last" | "session-best"): MarkerReferenceLap | null;
 }
 const CURRENT_SESSION_LAP_SNAPSHOT_LIMIT = 500;
-// ~4.5 s of F1 25 traffic (~420 packets/s); covers multi-second disk stalls at lap and session boundaries.
-export const LIVE_INGRESS_QUEUE_BYTES = 32 * 1024 * 1024;
+// Both queues hold a lap save that is blocked for 15 s at 1,000 packets/s of the largest F1 packet (1,470 bytes).
+export const LIVE_INGRESS_QUEUE_BYTES = 288 * 1024 * 1024;
+export const DIRECT_SOURCE_QUEUE_BYTES = 64 * 1024 * 1024;
 const GAME_LOST_AFTER_MS = 10_000;
 /** Longer than any packet takes unless the database or disk holds it up. */
 const PACKETS_HELD_UP_MS = 1_000;
@@ -200,14 +201,17 @@ export class LiveTelemetryPipeline {
   private _activePacketProcessing = new Set<Promise<void>>();
   private _packetQueue = Promise.resolve();
   private _queuedPacketBytes = 0;
+  private readonly _queuedPacketHistory = new RetainedParserHistory();
   private _lastLiveContext: LiveContext | null = null;
   private _previewedThroughMs = -Infinity;
+  private _pendingPreview: { packet: TelemetryPacket; frameTimeMs: number } | null = null;
   private _sourceOverflow: Error | null = null;
   private readonly _parserSourceFrames = new WeakMap<Buffer, CapturedParserSource>();
   private _latestSource: CapturedParserSource | null = null;
   private _pendingDirectSources: Array<PendingDirectSource | undefined> = [];
   private _pendingDirectHead = 0;
   private _pendingDirectBytes = 0;
+  private _pendingDirectHistory = new RetainedParserHistory();
   private _processingSource: CapturedParserSource | null = null;
   private _pendingRecordingStarts = 0;
   private readonly _retiringCaptures = new Set<Promise<void>>();
@@ -329,6 +333,7 @@ export class LiveTelemetryPipeline {
     if (frameTimeMs === undefined) return false;
     const previewed = frameTimeMs <= this._previewedThroughMs;
     if (frameTimeMs >= this._previewedThroughMs) this._previewedThroughMs = -Infinity;
+    if (!previewed) this._pendingPreview = null;
     return previewed;
   }
 
@@ -339,8 +344,18 @@ export class LiveTelemetryPipeline {
   /**
    * Show a frame that still waits for processing behind a database write.
    * Processing it later records it without publishing it again.
+   * Frames that arrive in one burst are shown once, as the newest of them.
    */
   previewPacket(packet: TelemetryPacket, frameTimeMs: number): void {
+    this.markPreviewed(frameTimeMs);
+    if (!this._pendingPreview) setImmediate(() => this._showPendingPreview());
+    this._pendingPreview = { packet, frameTimeMs };
+  }
+
+  private _showPendingPreview(): void {
+    if (!this._pendingPreview) return;
+    const { packet, frameTimeMs } = this._pendingPreview;
+    this._pendingPreview = null;
     applyFrameTime(packet, frameTimeMs);
     const adapter = getServerGame(packet.gameId);
     normalizeTelemetryPacket(packet, adapter.suspensionTravelRangeMm);
@@ -349,7 +364,6 @@ export class LiveTelemetryPipeline {
     const context = this._lastLiveContext?.sessionId === session?.sessionId ? this._lastLiveContext : null;
     const projection = this.projector.project({ packet, sessionId: session?.sessionId, ...context?.input, receivedAtMs: Date.now() });
     if (projection.frame && context) projection.frame = { ...projection.frame, context: { ...projection.frame.context, ...context.derived } };
-    this.markPreviewed(frameTimeMs);
     this.ws.publishPreview?.(projection);
   }
 
@@ -437,15 +451,16 @@ export class LiveTelemetryPipeline {
     this._parserSourceFrames.set(input.frame, reference);
     if (input.deferCapture) return;
     if (this.recorder instanceof DirectSessionRecorderAdapter && this.recorder.active && !this._recordingSession?.directCapture?.hasFailed) {
-      const bytes = input.frame.byteLength + (input.locator?.byteCost ?? 0) + 128;
-      if (this._pendingDirectBytes + bytes > 8 * 1024 * 1024 || this._pendingDirectSources.length - this._pendingDirectHead >= 1024) {
-        const error = new Error("Direct recording source queue capacity exhausted");
-        this._recordingSession?.directCapture?.fail(error);
+      const bytes = input.frame.byteLength + 128;
+      const pendingBytes = this._pendingDirectBytes + this._pendingDirectHistory.bytes;
+      if (pendingBytes + bytes + this._pendingDirectHistory.growth(input.locator) > DIRECT_SOURCE_QUEUE_BYTES) {
+        this._failRecordingAfterOverflow(new Error("Direct recording source queue capacity exhausted"));
         return;
       }
       reference.pendingDirect = true;
       this._pendingDirectSources.push({ input, reference, bytes });
       this._pendingDirectBytes += bytes;
+      this._pendingDirectHistory.retain(input.locator);
       try {
         if (this._activePacketProcessing.size === 0 && !this._ingressBarrier) this._flushDirectSourcesThrough(reference);
       } catch (error) { this._recordingSession?.directCapture?.fail(error); }
@@ -470,10 +485,19 @@ export class LiveTelemetryPipeline {
     }
   }
 
+  /** Overflow persists for every packet of a stall; the driver hears about the failed recording once. */
+  private _failRecordingAfterOverflow(error: Error): void {
+    const capture = this._recordingSession?.directCapture;
+    if (!capture || capture.hasFailed) return;
+    this.ws.broadcastNotification({ type: "recording-failed", sessionId: this._recordingSession?.sessionId, error: error.message });
+    capture.fail(error);
+  }
+
   private _consumeDirectSource(): PendingDirectSource {
     const pending = this._pendingDirectSources[this._pendingDirectHead]!;
     this._pendingDirectSources[this._pendingDirectHead++] = undefined;
     this._pendingDirectBytes -= pending.bytes;
+    this._pendingDirectHistory.release(pending.input.locator);
     if (this._pendingDirectHead === this._pendingDirectSources.length) {
       this._pendingDirectSources.length = 0;
       this._pendingDirectHead = 0;
@@ -1135,18 +1159,17 @@ export class LiveTelemetryPipeline {
    * Stages: record sourceFrame → optional native dev copy → normalize → detector/sector/pit/BestLap → project → publish.
    */
   async processPacket(packet: TelemetryPacket, source?: PacketSourceReference, frameTimeMs?: number): Promise<void> {
-    const reservedBytes = LIVE_INGRESS_PACKET_OVERHEAD_BYTES + (Buffer.isBuffer(source) ? source.length + (this._parserSourceFrames.get(source)?.locator?.byteCost ?? 0) : 0);
-    if (this._queuedPacketBytes + reservedBytes > LIVE_INGRESS_QUEUE_BYTES) {
+    const nativeFrame = Buffer.isBuffer(source) ? source : null;
+    const reservedBytes = LIVE_INGRESS_PACKET_OVERHEAD_BYTES + (nativeFrame?.length ?? 0);
+    const locator = (nativeFrame && this._parserSourceFrames.get(nativeFrame)?.locator) ?? null;
+    const history = this._queuedPacketHistory;
+    if (this._queuedPacketBytes + history.bytes + reservedBytes + history.growth(locator) > LIVE_INGRESS_QUEUE_BYTES) {
       const error = new Error("Recording detector queue capacity exhausted");
-      const capture = this._recordingSession?.directCapture;
-      // Overflow persists for every packet of a stall; report the failed recording once.
-      if (capture && !capture.hasFailed) {
-        this.ws.broadcastNotification({ type: "recording-failed", sessionId: this._recordingSession?.sessionId, error: error.message });
-        capture.fail(error);
-      }
+      this._failRecordingAfterOverflow(error);
       throw error;
     }
     this._queuedPacketBytes += reservedBytes;
+    history.retain(locator);
     while (this._ingressBarrier) await this._ingressBarrier;
     const previous = this._packetQueue;
     let release!: () => void;
@@ -1170,6 +1193,7 @@ export class LiveTelemetryPipeline {
         this._processingCaptureRecorded = false;
         this._noteIfHeldUp(startedAt);
         this._queuedPacketBytes -= reservedBytes;
+        history.release(locator);
         release();
       }
     })();
@@ -1478,6 +1502,7 @@ export class LiveTelemetryPipeline {
       this._pendingDirectSources.length = 0;
       this._pendingDirectHead = 0;
       this._pendingDirectBytes = 0;
+      this._pendingDirectHistory = new RetainedParserHistory();
       try { await withSessionCaptureMaintenanceLock(() => this.recorder.stop()); }
       catch (error) { if (error !== invalidated) throw error; }
       this._broadcastSessionLaps();

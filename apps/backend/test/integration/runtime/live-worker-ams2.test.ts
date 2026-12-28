@@ -10,7 +10,7 @@ import { flushSessionRecorder, isRecordingSession, isSessionActive } from "@race
 import { AMS2TelemetrySource } from "@raceiq/game-ams2/source";
 import type { LiveWorkerHost } from "../../../src/live-worker/host";
 import { createReplayedAms2MemoryReader } from "../../support/runtime/live-worker-ams2-replay";
-import { latestSessionId, startLiveWorkerHarness } from "../../support/runtime/live-worker-harness";
+import { FRAMES_WHILE_BLOCKED, latestSessionId, startLiveWorkerHarness } from "../../support/runtime/live-worker-harness";
 
 const CAR = { carId: "325487790", name: "Volkswagen Polo" };
 const TRACK = { trackId: "165370945", name: "BrandsHatch - BrandsHatch_Indy" };
@@ -90,7 +90,7 @@ test("AMS2 frames keep arriving while the main thread is blocked", async () => {
   try {
     await harness.until(async () => (await dashboard.takeFrames()).some(({ live }) => live));
     await Bun.sleep(1_000);
-    expect((await dashboard.liveFramesWhileBlocked(500)).longestGap).toBeLessThanOrEqual(100);
+    expect(dashboard.newLiveFramesWhileBlocked(FRAMES_WHILE_BLOCKED)).toBeGreaterThanOrEqual(FRAMES_WHILE_BLOCKED);
   } finally {
     await source.shutDown();
     await dashboard.close();

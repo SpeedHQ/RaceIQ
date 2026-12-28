@@ -1,7 +1,7 @@
 import { parentPort } from "node:worker_threads";
 import { hydrateDiscoveredAcEvoCars, hydrateDiscoveredAcEvoTracks } from "@raceiq/backend-core/db/ac-evo-discovery";
 import { cacheDelete } from "@raceiq/backend-core/db/telemetry-replay-storage";
-import { closeDb, readClient } from "@raceiq/db";
+import { closeDb } from "@raceiq/db";
 import { listDiscoveredCars } from "@raceiq/db/discovered-cars";
 import { listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
 import { injectDiscoveredAMS2Identity } from "@raceiq/game-ams2-metadata/index";
@@ -18,12 +18,6 @@ initGameAdapters(featureFlags().gt7);
 initServerGameAdapters();
 initMotecTargets();
 
-async function configureReadConnection(): Promise<void> {
-  await readClient.execute("PRAGMA busy_timeout = 5000");
-  await readClient.execute("PRAGMA foreign_keys = ON");
-  await readClient.execute("PRAGMA query_only = ON");
-}
-
 /** The main thread can discover cars and tracks while this worker is alive. */
 async function hydrateDiscoveredIdentities(): Promise<void> {
   await hydrateDiscoveredAcEvoCars();
@@ -36,7 +30,7 @@ async function hydrateDiscoveredIdentities(): Promise<void> {
 serveWorkerJobs({
   port: parentPort!,
   jobs: workerJobs,
-  ready: configureReadConnection(),
+  ready: Promise.resolve(),
   prepareLap: hydrateDiscoveredIdentities,
   invalidateLap: cacheDelete,
   close: closeDb,

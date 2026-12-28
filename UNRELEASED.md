@@ -38,6 +38,9 @@
 
 ### Fixes
 
+- Recording no longer stops while a lap is being saved, which left laps that would not open in Analyse. If a recording does fail, RaceIQ now always tells you.
+- Importing an iRacing telemetry file no longer copies the whole file a second time.
+- Saving no longer fails at once when another part of RaceIQ is using the database, and starting RaceIQ holds up lap saves less.
 - A slow disk or busy database no longer splits one session into two recordings.
 - Race strategy no longer shows too low fuel use after a lap whose end was not received.
 - Zooming in Compare no longer crashes when a lap has no tire wear data.
@@ -129,7 +132,6 @@
 - Upgrade tests that run into their time limit now say what they were waiting for.
 - Browser and visual jobs in CI start after the smoke check, which stops them early when the app does not start. They also reuse the server that smoke built, so most of them no longer build it again.
 - The test speed plan now lists measured CI times next to each target and what is still open.
-- Each of the three integration test jobs in CI now runs its own third of the tests. Before, each one ran all of them.
 - A change to lap replay no longer runs the race strategy browser tests, and a change to the AI panel now runs the replay tests that use it.
 - Feature packages now import the controls, stores and API clients they use instead of receiving them from the app, so a change to one feature runs the browser tests of the features that use it.
 - Types and helpers that several features share (settings, track maps, race strategy, feature flags) moved out of the feature packages, so shared client code no longer depends on a feature.
@@ -155,7 +157,7 @@
 - Tests of six packages that CI never ran now run, and `bun run test:shards` rejects a package whose tests have no script.
 - Every push to `main` now also runs all browser tests, finishes even when a newer push arrives, and reports failures in one issue.
 - CI now runs each feature's browser tests separately, with its own server, database and named result, on about nine runners.
-- CI now runs integration tests on three runners, split by recorded file times.
+- CI now runs all integration tests in one job on a larger runner, instead of three jobs that each ran a part.
 - The macOS and Windows desktop jobs now run on `main` only when the desktop app or its build inputs changed, as they already do on pull requests.
 - Integration tests in CI keep their temporary files in memory, so a slow runner disk no longer makes them time out.
 - In 25 packages, the folder a test is in now decides which suite runs it, so new tests there need no list entry.
@@ -173,4 +175,6 @@
 - The settings browser tests and the Storybook snapshot check work again with the redesigned home and session pages.
 - Live telemetry worker tests no longer fail when the test machine has a slow disk or briefly stands still.
 - Session review browser tests now run when code the feature uses changes, found from its imports instead of a hand-written list.
+- Recording tests run several files at once and share one prepared result per recording, which cuts the backend part from about 19 minutes to under 3. Integration tests start more files at once on developer machines, as far as free memory and threads allow.
+- Live worker tests now check that telemetry arrives while the main thread is blocked, instead of measuring gaps in milliseconds, so a busy machine no longer fails them.
 - Shared client code (stores, data hooks, request handling, formatting and translations) now lives in its own package, so features can use it without depending on the app. Storybook is rebuilt when a shared package changes instead of reusing an old build.

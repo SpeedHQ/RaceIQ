@@ -11,7 +11,7 @@ import { iracingAdapter } from "@raceiq/game-iracing-metadata/index";
 import { getActiveStrategySessionId } from "@raceiq/race-strategy-core/server";
 import type { LiveWorkerHost } from "../../../src/live-worker/host";
 import { IRacingCaptureManager, iracingCaptureManager } from "../../../src/runtime/iracing-capture";
-import { latestSessionId, startLiveWorkerHarness } from "../../support/runtime/live-worker-harness";
+import { FRAMES_WHILE_BLOCKED, latestSessionId, startLiveWorkerHarness } from "../../support/runtime/live-worker-harness";
 import { IRacingReplayReader, type IRacingReplayPlan } from "../../support/runtime/live-worker-iracing-replay";
 
 /** Starts just before a lap line, so laps 416 and 417 are both complete. */
@@ -89,7 +89,7 @@ test("iRacing frames keep arriving while the main thread is blocked", async () =
   try {
     await harness.until(async () => (await dashboard.takeFrames()).some(({ live }) => live));
     await Bun.sleep(1_000);
-    expect((await dashboard.liveFramesWhileBlocked(500)).longestGap).toBeLessThanOrEqual(100);
+    expect(dashboard.newLiveFramesWhileBlocked(FRAMES_WHILE_BLOCKED)).toBeGreaterThanOrEqual(FRAMES_WHILE_BLOCKED);
   } finally {
     await source.shutDown();
     await dashboard.close();
@@ -131,6 +131,7 @@ test("a crashed worker restarts, iRacing telemetry returns and the finished lap 
 test("quitting iRacing closes the session and keeps every frame recorded so far", async () => {
   const [expected] = await expectedTwoLaps();
   const since = await latestSessionId();
+  const dashboard = await harness.connectClient();
   const source = replaySource(TWO_LAPS);
   source.launch();
   try {
@@ -140,7 +141,8 @@ test("quitting iRacing closes the session and keeps every frame recorded so far"
     });
     const sessionId = getActiveStrategySessionId()!;
     expect(sessionId).toBeGreaterThan(since);
-    await Bun.sleep(2_000);
+    let shown = 0;
+    await harness.until(async () => (shown += (await dashboard.takeFrames()).filter(({ live }) => live).length) > 100);
     source.setGames([]);
     await harness.until(() => !isSessionActive());
     expect(isRecordingSession(sessionId)).toBe(false);
@@ -149,6 +151,7 @@ test("quitting iRacing closes the session and keeps every frame recorded so far"
     expect(await latestSessionId()).toBe(sessionId);
   } finally {
     await source.shutDown();
+    await dashboard.close();
   }
   const recorded = await harness.recordedSince(since);
   expect(recorded).toHaveLength(1);

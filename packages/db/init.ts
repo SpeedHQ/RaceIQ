@@ -1,6 +1,6 @@
 import { migrations } from "./migrations";
 import { pendingMigrations } from "./migration-plan";
-import { client, readClient } from "./index";
+import { client } from "./index";
 import { withDatabaseWrite } from "./write-coordination";
 
 let initPromise: Promise<void> | null = null;
@@ -19,20 +19,8 @@ let initPromise: Promise<void> | null = null;
 export function initDb(): Promise<void> {
   if (!initPromise) initPromise = withDatabaseWrite(async () => {
 
-// Wait up to 5s when another connection holds the lock. Set this first: switching
-// to WAL needs a lock too, and fails immediately without a busy timeout.
-await client.execute("PRAGMA busy_timeout = 5000");
 // Enable WAL mode for better concurrent read/write performance
 await client.execute("PRAGMA journal_mode = WAL");
-// SQLite runs on the main thread; FULL flushes the WAL to disk on every commit, which
-// stalls telemetry ingest on Windows. WAL + NORMAL stays corruption-safe and only syncs at checkpoints.
-await client.execute("PRAGMA synchronous = NORMAL");
-await client.execute("PRAGMA foreign_keys = ON");
-if (readClient !== client) {
-  await readClient.execute("PRAGMA busy_timeout = 5000");
-  await readClient.execute("PRAGMA foreign_keys = ON");
-  await readClient.execute("PRAGMA query_only = ON");
-}
 
 // ── Migration system ────────────────────────────────────────────────
 await client.execute(`

@@ -1,10 +1,15 @@
 import { createClient, type Client } from "@libsql/client/sqlite3";
 import { randomUUID } from "node:crypto";
-import { copyFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migrations } from "../migrations";
 import { pendingMigrations } from "../migration-plan";
+
+/** On Linux `copyFile` can wait for the source to reach the disk, which took over 20 seconds on a busy CI runner. */
+async function copyDatabase(source: string, target: string): Promise<void> {
+  await writeFile(target, await readFile(source));
+}
 
 /** These databases are deleted after the test, so waiting for the disk or keeping a journal file adds only time. Each new connection needs this again. */
 async function skipDurability(client: Client): Promise<void> {
@@ -110,7 +115,7 @@ export async function newMigratedClient(
     const base = byVersion.get(baseVersion);
     template = (async () => {
       const path = nextDbPath("template-");
-      if (base) await copyFile(await base, path);
+      if (base) await copyDatabase(await base, path);
       const source = createClient({ url: `file:${path}` });
       try {
         await bootstrap(source);
@@ -123,7 +128,7 @@ export async function newMigratedClient(
     byVersion.set(throughVersion, template);
   }
   const target = nextDbPath("");
-  await copyFile(await template, target);
+  await copyDatabase(await template, target);
   const client = createClient({ url: `file:${target}` });
   await bootstrap(client);
   return client;

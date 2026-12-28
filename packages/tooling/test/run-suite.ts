@@ -1,12 +1,12 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { availableParallelism, freemem, tmpdir } from "node:os";
 import { basename, relative, resolve } from "node:path";
 import { createFixtureNeeds } from "@raceiq/test-support/data/fixture-needs";
 import { pullRemoteFixtures } from "@raceiq/test-support/data/remote-fixtures";
 import { checkTestShards } from "./check-shards";
 import { discoverTestOwners, hasSuite, readSuiteFiles, SUITES, type Suite } from "./owners";
-import { integrationLeg } from "./suite-legs";
+import { longestFirst, processesFor, readTimings } from "./suite-processes";
 const args = process.argv.slice(2);
 const requested = args[0];
 let packageName: string | undefined;
@@ -81,35 +81,43 @@ async function prefixLines(stream: ReadableStream<Uint8Array>, target: NodeJS.Wr
 
 const fixtureNeeds = createFixtureNeeds(root);
 
-const legName = process.env.RACEIQ_TEST_LEG;
-const leg = legName ? integrationLeg(root, legName) : undefined;
+const GIB = 2 ** 30;
+/** One file needs 5.3 GB and the next largest 2.7 GB; most stay under 2 GB. */
+const RECORDING_FILE_PEAK = 2.7 * GIB;
+const RECORDING_MEMORY_RESERVE = GIB;
+const PROCESSORS_PER_RECORDING_FILE = 2;
+const MAX_RECORDING_SHARDS = 6;
 
-function filesInLeg(owner: (typeof owners)[number], files: string[]): string[] {
-  const kept = files.filter((file) => leg!.files.has(file));
-  const label = `[${owner.name}] integration leg ${legName}`;
-  const untimed = files.filter((file) => leg!.untimed.has(file));
-  if (untimed.length > 0) console.log(`${label}: no recorded time, counted as the median: ${untimed.join(", ")}`);
-  console.log(kept.length > 0 ? `${label}: ${kept.length}/${files.length} files` : `${label}: no files to run`);
-  return kept;
+/** Recording files load whole captures, so memory limits them before processors do. */
+function recordingShards(): number {
+  const byMemory = Math.floor((freemem() - RECORDING_MEMORY_RESERVE) / RECORDING_FILE_PEAK);
+  return Math.max(1, Math.min(byMemory, Math.floor(availableParallelism() / PROCESSORS_PER_RECORDING_FILE), MAX_RECORDING_SHARDS));
+}
+
+/** CI runners have a fixed size, so the package decides there. */
+function integrationProcesses(owner: (typeof owners)[number], paths: string[]): number {
+  if (process.env.CI) return owner.integrationShards;
+  return Math.max(owner.integrationShards, processesFor(paths, readTimings(root), { threads: availableParallelism(), freeBytes: freemem() }));
 }
 
 async function run(owner: (typeof owners)[number], suite: Suite): Promise<number> {
-  const files = readSuiteFiles(root, owner, suite);
-  const inLeg = leg !== undefined && suite === "integration";
-  const paths = inLeg ? filesInLeg(owner, files) : files;
+  const paths = readSuiteFiles(root, owner, suite);
   if (paths.length === 0) return 0;
   const { needed } = fixtureNeeds(paths);
   if (needed.size > 0) await pullRemoteFixtures([...needed], { root });
-  const shardCount = suite === "integration" ? Math.min(owner.integrationShards, paths.length) : 1;
-  // A leg runs one file per process, so that a killed process names its file.
-  if (shardCount === 1 && !inLeg) return runFiles(owner, suite, paths);
-  // A shared queue balances shards without knowing file durations; a few files take most of the time.
-  const queue = [...paths];
+  const shardCount = Math.min(paths.length, suite === "integration" ? integrationProcesses(owner, paths) : suite === "recording" ? recordingShards() : 1);
+  // CI and recording runs use one process per file, so that a killed process names its file.
+  const processPerFile = suite === "recording" || suite === "integration" && Boolean(process.env.CI);
+  if (shardCount === 1 && !processPerFile) return runFiles(owner, suite, paths);
+  // A shared queue balances shards; a few files take most of the time.
+  const queue = suite === "integration" ? longestFirst(paths, readTimings(root)) : [...paths];
   let status = 0;
   await Promise.all(Array.from({ length: shardCount }, async (_, shard) => {
     for (let path = queue.shift(); path; path = queue.shift()) {
       const label = shardCount > 1 ? `[shard ${shard + 1}/${shardCount}]` : undefined;
+      const started = performance.now();
       const fileStatus = await runFiles(owner, suite, [path], label);
+      if (suite === "recording") console.log(`${label ?? `[${owner.name}]`} ${path}: ${((performance.now() - started) / 1000).toFixed(1)}s`);
       if (status === 0) status = fileStatus;
     }
   }));
