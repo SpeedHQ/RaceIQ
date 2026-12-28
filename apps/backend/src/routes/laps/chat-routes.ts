@@ -23,7 +23,7 @@ import { loadSettings } from "@raceiq/runtime-config/settings";
 import { buildChatSystemPrompt } from "@raceiq/assistant/ai/chat-prompt";
 import { buildChatStreamOptions } from "@raceiq/assistant/ai/chat-stream-options";
 import { streamAgentTurnResponse } from "@raceiq/assistant/ai/agent-stream";
-import { lapChatAgent } from "../../ai/agents";
+import { lapChatRuntimeAgent } from "../../ai/agents";
 import {
   CHAT_RESOURCE_ID,
   chatMemoryMessagesToUiMessages,
@@ -76,7 +76,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
   const resolveCorners = overrides.resolveLapCorners ?? resolveLapCorners;
   const promptBuilder = overrides.buildChatSystemPrompt ?? buildChatSystemPrompt;
   const streamResponse = overrides.streamAgentTurnResponse ?? streamAgentTurnResponse;
-  const agent: LapChatAgentStreamBoundary = overrides.lapChatAgent ?? (lapChatAgent as unknown as LapChatAgentStreamBoundary);
+  const agent: LapChatAgentStreamBoundary = overrides.lapChatAgent ?? (lapChatRuntimeAgent as unknown as LapChatAgentStreamBoundary);
   const activeThread = overrides.resolveActiveThread ?? resolveActiveThread;
   const saveSystemPrompt = overrides.ensureSystemPrompt ?? ensureSystemPrompt;
   const memoryProvider = overrides.getChatMemory ?? getChatMemory;

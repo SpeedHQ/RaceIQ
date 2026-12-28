@@ -58,6 +58,10 @@ interface ChatRow {
   updatedAt: string;
 }
 
+function isoTimestamp(value: unknown): string {
+  return value instanceof Date ? value.toISOString() : String(value);
+}
+
 async function loadLapSummary(
   id: number,
   processingByLapId: ReadonlyMap<number, ProcessingMetadata>,
@@ -130,8 +134,8 @@ export function createChatsRoutes(
               type: "analyse",
               laps: [lap],
               trackName: lap.trackName,
-              createdAt: t.createdAt instanceof Date ? t.createdAt.toISOString() : String(t.createdAt),
-              updatedAt: t.updatedAt instanceof Date ? t.updatedAt.toISOString() : String(t.updatedAt),
+              createdAt: isoTimestamp(t.createdAt),
+              updatedAt: isoTimestamp(t.updatedAt),
             });
           } else if (id.startsWith("compare-")) {
             const parts = id.slice(8).split("-");
@@ -150,8 +154,8 @@ export function createChatsRoutes(
               type: "compare",
               laps: [lapA, lapB],
               trackName: lapA.trackName,
-              createdAt: t.createdAt instanceof Date ? t.createdAt.toISOString() : String(t.createdAt),
-              updatedAt: t.updatedAt instanceof Date ? t.updatedAt.toISOString() : String(t.updatedAt),
+              createdAt: isoTimestamp(t.createdAt),
+              updatedAt: isoTimestamp(t.updatedAt),
             });
           } else if (id.startsWith("tune-session-")) {
             const sessionId = Number(id.slice("tune-session-".length));
@@ -166,8 +170,8 @@ export function createChatsRoutes(
               laps: [],
               tune: { id: session.id, seq: session.seq, name: session.name, carName, gameId: session.gameId },
               trackName,
-              createdAt: t.createdAt instanceof Date ? t.createdAt.toISOString() : String(t.createdAt),
-              updatedAt: t.updatedAt instanceof Date ? t.updatedAt.toISOString() : String(t.updatedAt),
+              createdAt: isoTimestamp(t.createdAt),
+              updatedAt: isoTimestamp(t.updatedAt),
             });
           }
         }

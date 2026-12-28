@@ -3,7 +3,7 @@ import type { TelemetryModel } from "@raceiq/shared/games/types";
 import type { LapInsight, OrderedInsight } from "./types";
 import { appendInsights, INSIGHT_ORDER, insightAt, insightsAt, midFrame } from "./types";
 import { EventRun } from "./types";
-import { runSelectedInsightScan, type InsightAccumulator } from "./scan";
+import { runSelectedInsightScan, type InsightAccumulator } from "./accumulator";
 
 type TireTemperaturePacketUnit = TelemetryModel["tireTemperature"]["packetUnit"];
 type Wheel = "FL" | "FR" | "RL" | "RR";

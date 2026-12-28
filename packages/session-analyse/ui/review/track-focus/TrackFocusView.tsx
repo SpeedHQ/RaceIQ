@@ -158,7 +158,7 @@ export function TrackFocusView({
   );
 }
 
-export interface TrackFocusViewProps {
+interface TrackFocusViewProps {
   gameId: GameId;
   alignedSet: AlignedLapSet | undefined;
   lapIds: readonly number[];
@@ -173,7 +173,7 @@ export interface TrackFocusViewProps {
  *  entirely from Storybook fixtures. Owns the local `cursorFrac` (synced
  *  across the map + all lanes) and `activeTab` state; everything else is
  *  passed in already resolved. */
-export interface TrackFocusViewInnerProps {
+interface TrackFocusViewInnerProps {
   gameId: GameId;
   baseTraces: TrackFocusTrace[];
   traces: (TrackFocusTrace | undefined)[];
@@ -492,7 +492,6 @@ export function TrackFocusViewInner({
                   traces={resolvedTraces}
                   primaryLapId={primaryLapId}
                   cornerFracs={effectiveCorners.fracs}
-                  corners={effectiveCorners.corners}
                   issues={issues}
                   cursorFrac={cursorFrac}
                   onCursorFrac={setChartCursor}
@@ -585,7 +584,6 @@ export function TrackFocusViewInner({
                     traces={resolvedTraces}
                     cornerFracs={effectiveCorners.fracs}
                     annotationMarkers={issueMarkers}
-                    corners={effectiveCorners.corners}
                     cursorFrac={cursorFrac}
                     onCursorFrac={setChartCursor}
                     visibleRange={visibleLaneRange}

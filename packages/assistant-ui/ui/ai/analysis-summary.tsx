@@ -106,7 +106,7 @@ export function AnalysisResultCard({
   );
 }
 
-export interface AnalysisModalTab {
+interface AnalysisModalTab {
   key: string;
   label: string;
   badge?: number;

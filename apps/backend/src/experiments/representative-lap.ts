@@ -9,7 +9,7 @@ import { telemetryToTrackConditions, type TrackConditions } from "@raceiq/backen
 import { MIN_TELEMETRY_FRAMES } from "@raceiq/experiments/lap-policy";
 import { medianSorted, percentileSorted } from "@raceiq/experiments/statistics";
 
-export type RepresentativeLap = LapMeta & {
+type RepresentativeLap = LapMeta & {
   telemetry: TelemetryPacket[];
   parseError?: string;
 };

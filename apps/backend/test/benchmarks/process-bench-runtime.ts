@@ -3,7 +3,7 @@ export type BenchmarkModule = {
   runIteration: () => unknown | Promise<unknown>;
 };
 
-export type TimingConfig = {
+type TimingConfig = {
   warmupNs: number;
   measurementNs: number;
   minSamples: number;

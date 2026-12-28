@@ -35,7 +35,7 @@ import { MIN_TELEMETRY_FRAMES } from "@raceiq/experiments/lap-policy";
 /** Overall confidence in the clean-lap pool backing an aggregate. */
 export type Confidence = "high" | "medium" | "low" | "very-low";
 
-export interface ConsistencyReport {
+interface ConsistencyReport {
   confidence: Confidence;
   cleanLapCount: number;
   bestLapSec: number | null;
@@ -51,7 +51,7 @@ export interface ConsistencyReport {
   lineSpread: LineSpreadTrace | null;
 }
 
-export interface LapBreakdownRow {
+interface LapBreakdownRow {
   lapId: number;
   lapTimeSec: number;
   valid: boolean;

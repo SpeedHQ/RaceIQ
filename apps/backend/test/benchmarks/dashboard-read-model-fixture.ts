@@ -5,7 +5,7 @@ import { prepareDashboardPublicationCandidate, publishDashboardSession, type Das
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { DashboardRequest } from "@raceiq/shared/racing/sessions/dashboard";
 
-export interface DashboardFixtureOptions { lapCount: number; sessionCount: number; seed: number; distribution: "standard" | "boundary-heavy"; publish: boolean; profile?: "active-user" | "archive-stress" }
+interface DashboardFixtureOptions { lapCount: number; sessionCount: number; seed: number; distribution: "standard" | "boundary-heavy"; publish: boolean; profile?: "active-user" | "archive-stress" }
 export interface DashboardFixtureMetadata {
   options: DashboardFixtureOptions;
   expected: { laps: number; mineLaps: number; sessions: number; ownershipExcludedLaps: number };
@@ -32,11 +32,6 @@ const REQUEST_SCOPES: readonly DashboardRequest[] = [
 ];
 const DAY = 86_400_000, startMs = Date.parse(FIXTURE_HISTORY_START);
 export const DASHBOARD_FIXTURE_HISTORY_END = FIXTURE_HISTORY_END;
-export const REALISTIC_DASHBOARD_SHAPE = { lapCount: 12_480, sessionCount: 1_248 } as const;
-export const ARCHIVE_STRESS_SHAPES = {
-  "archive-100k": { lapCount: 100_000, sessionCount: 10_000 },
-  "archive-1m": { lapCount: 1_000_000, sessionCount: 100_000 },
-} as const;
 let randomState = 1;
 function random(): number { randomState = (Math.imul(randomState, 1664525) + 1013904223) >>> 0; return randomState / 0x1_0000_0000; }
 // Source authority belongs to this synthetic fixture contract, not native game recordings.

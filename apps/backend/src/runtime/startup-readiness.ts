@@ -1,7 +1,7 @@
 import { Cause, Effect, Exit, Fiber, Layer, ManagedRuntime, Queue, Ref } from "effect";
 import { StartupStageError } from "./startup-stage-runner";
 
-export type StartupReadinessState =
+type StartupReadinessState =
   | { state: "pending"; stage: "organization" }
   | { state: "inspecting"; stage: "organization" }
   | { state: "waiting"; stage: "organization"; reason: string }
@@ -9,7 +9,7 @@ export type StartupReadinessState =
   | { state: "stopping" }
   | { state: "stopped" };
 
-export interface StartupReadinessDependencies {
+interface StartupReadinessDependencies {
   inspect(): Promise<boolean>;
   subscribe(wake: () => void): () => void;
   launch(): void;

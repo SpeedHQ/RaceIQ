@@ -3,15 +3,15 @@ import type { Dataset } from "@mastra/core/datasets";
 import type { DatasetItem, DatasetItemToolMock, DatasetUnmockedToolPolicy } from "@mastra/core/storage";
 import { DEFAULT_MODEL_IDS } from "./model-eval-config";
 
-export type DatasetItemPayload = {
+type DatasetItemPayload = {
   externalId: string; input: unknown; groundTruth?: unknown; metadata?: Record<string, unknown>;
   expectedTrajectory?: unknown; toolMocks?: DatasetItemToolMock[]; unmockedToolPolicy?: DatasetUnmockedToolPolicy;
 };
 export const SETUP_ENGINEER_MODEL_EVAL_DATASET_ID = "raceiq-model-eval-setup-engineer";
 const SETUP_ENGINEER_MODEL_EVAL_DATASET_NAME = "RaceIQ model eval — setup engineer";
 const MUTATING_TOOLS = ["apply-changes", "set-lap-excluded", "update-notes", "record-driver-notes", "delete-version", "undo-last-action"] as const;
-export interface SetupEngineerEvalFixture { fixtureId: string; gameId: string; sessionId: number; input: string; groundTruth: { expectedChange: { component: string; direction: string; magnitude: string } }; }
-export interface SetupEngineerModelEvalDefinition { id: string; name: string; targetId: "setup-engineer"; scorerIds: readonly string[]; items: readonly DatasetItemPayload[]; }
+interface SetupEngineerEvalFixture { fixtureId: string; gameId: string; sessionId: number; input: string; groundTruth: { expectedChange: { component: string; direction: string; magnitude: string } }; }
+interface SetupEngineerModelEvalDefinition { id: string; name: string; targetId: "setup-engineer"; scorerIds: readonly string[]; items: readonly DatasetItemPayload[]; }
 function mutationMock(toolName: string, args: Record<string, unknown>, output: unknown = { ok: false, error: "Fixture-backed evaluation is read-only" }) { return { toolName, args, output }; }
 export function setupEngineerModelEvalModelIds(requested: readonly string[]): string[] { return [...(requested.length ? requested : DEFAULT_MODEL_IDS)]; }
 export function buildSetupEngineerModelEvalDefinition(fixture: SetupEngineerEvalFixture = { fixtureId: "acc-setup-confirmation", gameId: "acc", sessionId: 9001, input: "The car understeers on corner entry. Analyze the lap, preview a small front anti-roll bar increase, then apply it after I confirm.", groundTruth: { expectedChange: { component: "Front Anti-Roll Bar", direction: "increase", magnitude: "small" } } }): SetupEngineerModelEvalDefinition {

@@ -26,10 +26,6 @@ interface CompareTrackMapProps {
   traces: AlignedTrace;
   lapAId: number;
   lapBId: number;
-  labelA: string;
-  labelB: string;
-  lapTimeA: string;
-  lapTimeB: string;
   segments: SegmentTiming[];
   hoveredDistanceRef: React.RefObject<number | null>;
   redrawRef: React.MutableRefObject<(() => void) | null>;

@@ -515,7 +515,7 @@ jobs:
       - name: Install jq
         uses: dcarbone/install-jq-action@v3
       - name: Fallow audit
-        uses: fallow-rs/fallow@v3
+        uses: fallow-rs/fallow@v4
         with:
           command: audit
           comment: true

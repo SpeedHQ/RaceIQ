@@ -1,4 +1,5 @@
 import type { AlignedTrace } from "@raceiq/shared/racing/comparison/types";
+import { pointBounds } from "@raceiq/shared/racing/tracks/projection";
 import { EMPTY_VALUE } from "@raceiq/shared/core/delta-format";
 
 export const COLOR_A = "var(--comparison-lap-a)";
@@ -99,17 +100,9 @@ export function drawTrackCanvas(
       }
     }
   }
-  if (bounds.length === 0) return;
-  let minX = Infinity,
-    maxX = -Infinity,
-    minZ = Infinity,
-    maxZ = -Infinity;
-  for (const p of bounds) {
-    minX = Math.min(minX, p.x);
-    maxX = Math.max(maxX, p.x);
-    minZ = Math.min(minZ, p.z);
-    maxZ = Math.max(maxZ, p.z);
-  }
+  const extent = pointBounds(bounds);
+  if (!extent) return;
+  const { minX, maxX, minZ, maxZ } = extent;
   const rangeX = maxX - minX || 1;
   const rangeZ = maxZ - minZ || 1;
   const centerX = zoom?.centerX ?? (minX + maxX) / 2;

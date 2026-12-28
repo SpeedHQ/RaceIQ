@@ -7,6 +7,20 @@ import { GRIP_MAX_SAMPLES } from "./GripSparkline";
 const TIRE_COLORS = WHEEL_COLOR_VARS;
 const TIRE_LABELS = ["FL", "FR", "RL", "RR"];
 
+function prepareChartCanvas(canvas: HTMLCanvasElement, container: HTMLElement, height: number) {
+  const ctx = getSemanticCanvasContext(canvas);
+  if (!ctx) return null;
+  const width = container.clientWidth;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+  canvas.style.width = `${width}px`;
+  canvas.style.height = `${height}px`;
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, width, height);
+  return { ctx, width };
+}
+
 /**
  * FourLineChart — Overlays all 4 tire channels on one canvas (e.g., temp, wear, grip).
  * X-axis is a fixed-width sliding window (GRIP_MAX_SAMPLES); new data enters from the right.
@@ -37,17 +51,9 @@ export function FourLineChart({
     const canvas = canvasRef.current;
     const container = containerRef.current;
     if (!canvas || !container) return;
-    const ctx = getSemanticCanvasContext(canvas);
-    if (!ctx) return;
-
-    const width = container.clientWidth;
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = width * dpr;
-    canvas.height = height * dpr;
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
-    ctx.scale(dpr, dpr);
-    ctx.clearRect(0, 0, width, height);
+    const surface = prepareChartCanvas(canvas, container, height);
+    if (!surface) return;
+    const { ctx, width } = surface;
 
     const arrays = [data.fl, data.fr, data.rl, data.rr];
     const allVals = arrays.flat();
@@ -127,17 +133,9 @@ export function SingleLineChart({ data, label, color, maxY, height = 50 }: { dat
     const canvas = canvasRef.current;
     const container = containerRef.current;
     if (!canvas || !container || data.length < 2) return;
-    const ctx = getSemanticCanvasContext(canvas);
-    if (!ctx) return;
-
-    const width = container.clientWidth;
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = width * dpr;
-    canvas.height = height * dpr;
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
-    ctx.scale(dpr, dpr);
-    ctx.clearRect(0, 0, width, height);
+    const surface = prepareChartCanvas(canvas, container, height);
+    if (!surface) return;
+    const { ctx, width } = surface;
 
     const computedMax = maxY ?? (Math.max(...data) * 1.1 || 1);
     const yRange = computedMax || 1;
@@ -215,17 +213,9 @@ export function DualLineChart({
     const canvas = canvasRef.current;
     const container = containerRef.current;
     if (!canvas || !container || data1.length < 2) return;
-    const ctx = getSemanticCanvasContext(canvas);
-    if (!ctx) return;
-
-    const width = container.clientWidth;
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = width * dpr;
-    canvas.height = height * dpr;
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
-    ctx.scale(dpr, dpr);
-    ctx.clearRect(0, 0, width, height);
+    const surface = prepareChartCanvas(canvas, container, height);
+    if (!surface) return;
+    const { ctx, width } = surface;
 
     const computedMax = maxY ?? (Math.max(...data1, ...data2) * 1.1 || 1);
     const yRange = computedMax || 1;

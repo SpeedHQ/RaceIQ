@@ -8,11 +8,9 @@ import { client } from "@raceiq/db";
 import { isLayoutMigrationReadyForStartup, subscribeLayoutMigrationComplete } from "@raceiq/backend-core/session-capture/layout-migration";
 import { holdManualStaleReprocess } from "@raceiq/backend-core/session-capture/reprocess-stale";
 import { createStartupReadiness } from "./startup-readiness";
-import type { StartupQueueJobId } from "./startup-jobs";
 
 type WorkerMessage = { type: "publication" } | { type: "ready" } | { type: "queue-finished" } | { type: "lap-reprocessed"; reprocessed: ReprocessResult } | { type: "strategy-history-updated"; event: StrategyHistoryUpdatedMessage } | { type: "clear-stale-sessions" } | { type: "error"; task: string; error: string } | { type: "stopped" } | WriteLeaseRequest;
 export interface StartupWorkerHandle { stop(): Promise<void>; }
-export type StartupWorkerTestEvent = { type: "candidatePrepared" | "transactionOpen" | "beforeCommit" | "afterCommit"; eventId: number; sessionId: number } | { type: "stageEntered"; stage: StartupQueueJobId | "dashboard"; eventId: number } | { type: "workerStopped" | "workerExited"; code?: number };
 
 export function startStartupWorker(
   notifyDashboardUpdated: () => void,

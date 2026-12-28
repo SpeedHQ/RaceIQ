@@ -20,7 +20,6 @@ import type {
   SourceVariable,
 } from "./model";
 
-export
 function mappingArtifact(
   gameId: GameId,
   sources: readonly string[],

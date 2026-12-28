@@ -3,7 +3,7 @@ import { createDevSpeechTextResolver, useDevLiveTtsPlayer, useDevSpeechCatalog, 
 
 export type SpeechClip = DevSpeechTextCatalog["clips"][number];
 
-export interface DevSpeechAudio {
+interface DevSpeechAudio {
   catalog: DevSpeechTextCatalog | null;
   visibleLines: SpeechClip[];
   result: Record<string, unknown> | null;

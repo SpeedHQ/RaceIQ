@@ -19,7 +19,7 @@ export interface MitataStatistics {
   heap?: { avg: number; min: number; max: number; total: number };
 }
 
-export interface MitataBenchmarkResults {
+interface MitataBenchmarkResults {
   context: {
     now: number;
     arch: string | null;

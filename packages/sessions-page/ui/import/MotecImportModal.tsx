@@ -15,7 +15,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@raceiq/client
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { formatMotecLapTime, hasCompleteMotecSource } from "./motec-import-utils";
 import { m } from "@raceiq/client-platform/messages";
-export interface MotecImportedLap {
+interface MotecImportedLap {
   lapId: number;
   lapNumber: number;
   lapTime: number;
@@ -23,14 +23,14 @@ export interface MotecImportedLap {
   trackId: string;
 }
 
-export interface MotecCapability {
+interface MotecCapability {
   semanticId: string;
   label: string;
   group: string;
   available: boolean;
 }
 
-export interface MotecImportSuccess {
+interface MotecImportSuccess {
   imported: number;
   gameId: string;
   routePrefix: string;
@@ -40,7 +40,7 @@ export interface MotecImportSuccess {
   unavailableFeatures: readonly { feature: string; missingSemanticIds: readonly string[] }[];
   limitations: readonly string[];
 }
-export interface MotecMetricAvailability {
+interface MotecMetricAvailability {
   semanticId: string;
   label: string;
   group: string;

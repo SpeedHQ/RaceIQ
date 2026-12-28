@@ -15,18 +15,18 @@ import type { ExperimentChatBranchContext } from "../../experiments/chat-branch-
 import type { GameId } from "@raceiq/shared/games/ids";
 
 /** Mastra's RequestContext is a Map-like class; we only need `.get(key)`. */
-export interface RequestContextLike {
+interface RequestContextLike {
   get(key: string): unknown;
 }
 
 export const EXPERIMENT_CHAT_BRANCH_CONTEXT_KEY = "raceiq.experimentChatBranch";
 
-export interface TurnMutationState {
+interface TurnMutationState {
   expectedHeadVersionId: number | null;
   createdLabels: Set<string>;
 }
 
-export interface SetupEngineerRequestContext {
+interface SetupEngineerRequestContext {
   gameId: GameId;
   sessionId: number;
   branch: ExperimentChatBranchContext;

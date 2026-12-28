@@ -2,7 +2,7 @@ import { closeSync, ftruncateSync, openSync, writeSync } from "node:fs";
 import { kspkgPathHash } from "../../server/kspkg";
 
 export const root = "content/tracks/brands_hatch/";
-export const shared = "content/tracks/common_assets/meshes/";
+const shared = "content/tracks/common_assets/meshes/";
 export const mesh = (name: string) => `${root}static_meshes/${name}.mesh`;
 export const layout = (name: string) => `${root}containers/${name}.scene`;
 export const garage = mesh("box1_loda_3");
@@ -14,7 +14,7 @@ export const indyRoad = mesh("layout_indy/asph_mid_015");
 export const refueller = `${shared}props/refuellers/refueller_b_lod0.mesh`;
 export const people = `${shared}props/people/engineer.mesh`;
 export const grass = `${shared}vegetation/low/grass/grass_shoot.mesh`;
-export const treeRoot = `${shared}vegetation/big/trees/`;
+const treeRoot = `${shared}vegetation/big/trees/`;
 export const tree = `${treeRoot}beech_7/lod0.mesh`;
 export const treeAtlas = `${treeRoot}beech_7/beech_7_billboard_mat.material`;
 export const treeSingleLod = `${treeRoot}billboards/plane_london_cf/cf1.mesh`;
@@ -33,13 +33,13 @@ export function field(id: number, bytes: Buffer | string): Buffer {
   return Buffer.concat([Buffer.from([...uint(id * 8 + 2), ...uint(data.length)]), data]);
 }
 
-export function floats(...values: number[]): Buffer {
+function floats(...values: number[]): Buffer {
   const data = Buffer.alloc(values.length * 4);
   values.forEach((value, i) => data.writeFloatLE(value, i * 4));
   return data;
 }
 
-export const xPoint = (x: number) => Buffer.concat([Buffer.from([13]), floats(x)]);
+const xPoint = (x: number) => Buffer.concat([Buffer.from([13]), floats(x)]);
 
 type XYZ = [number, number, number];
 export const point = ([x, y, z]: XYZ) => Buffer.concat([
@@ -70,7 +70,7 @@ export function boundsMesh(material: string): Buffer {
   ]);
 }
 
-export function treeMesh(...lods: [material: string, triangles: number][]): Buffer {
+function treeMesh(...lods: [material: string, triangles: number][]): Buffer {
   const max = point([3, 1, 0]);
   return Buffer.concat([
     ...lods.map(([material, triangles]) => field(5, Buffer.concat([

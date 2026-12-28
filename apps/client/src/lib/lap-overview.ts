@@ -1,6 +1,6 @@
 import type { LoadedReplayPart, ReplayPartsSource } from "@raceiq/lap-replay-contracts";
 
-export interface LapOverviewStats {
+interface LapOverviewStats {
   wear: readonly (number | null)[];
   temperatures: readonly { id: string; min: number | null; max: number | null }[];
   deployed: number | null;

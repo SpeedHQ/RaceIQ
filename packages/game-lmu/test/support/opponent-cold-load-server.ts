@@ -42,7 +42,7 @@ export interface SeededLmuOpponentIdentity {
   lapNumber: number;
 }
 
-export interface LmuOpponentColdLoadIdentity {
+interface LmuOpponentColdLoadIdentity {
   target: SeededLmuOpponentIdentity;
   ready: { sessionId: number; lapId: number };
   opponentLapId: string;
@@ -58,14 +58,14 @@ export interface ColdLoadMetrics {
   intervalMs: number;
 }
 
-export interface OpponentColdLoadBarrier {
+interface OpponentColdLoadBarrier {
   id: string;
   name: string;
   sourcePath?: string;
   blockIndex?: number;
 }
 
-export interface OpponentColdLoadRuntimeEvent {
+interface OpponentColdLoadRuntimeEvent {
   type: string;
   sourcePath?: string;
   metrics?: unknown;
@@ -78,7 +78,7 @@ type RuntimeEventWaiter = {
 };
 
 
-export interface OpponentColdLoadControls {
+interface OpponentColdLoadControls {
   holdAt(name: string, options?: { sourcePath?: string }): Promise<void>;
   releaseHold(name: string): Promise<void>;
   waitForBarrier(name: string, options?: { sourcePath?: string; timeoutMs?: number }): Promise<OpponentColdLoadBarrier>;
@@ -95,7 +95,7 @@ export interface OpponentColdLoadControls {
   waitForRuntimeEvent(type: string, options?: { sourcePath?: string; timeoutMs?: number }): Promise<OpponentColdLoadRuntimeEvent>;
 }
 
-export interface StartOpponentColdLoadServerOptions {
+interface StartOpponentColdLoadServerOptions {
   dataDir: string;
   holdAt?: readonly string[];
   publicDir?: string;
@@ -111,14 +111,14 @@ interface OpponentColdLoadServer extends OpponentColdLoadControls {
   stop(): Promise<void>;
 }
 
-export interface OpponentColdLoadSeedProcess extends OpponentColdLoadControls {
+interface OpponentColdLoadSeedProcess extends OpponentColdLoadControls {
   stdout: Promise<string>;
   stderr: Promise<string>;
   exit: Promise<{ code: number | null; signal: NodeJS.Signals | null }>;
   stop(): Promise<void>;
 }
 
-export interface StartOpponentColdLoadSeedProcessOptions {
+interface StartOpponentColdLoadSeedProcessOptions {
   dataDir: string;
   fixturePaths?: readonly string[];
   holdAt?: readonly string[];
@@ -202,7 +202,7 @@ function runtimeEventWaiter(
 }
 
 
-export interface SeedLmuOpponentColdLoadResult {
+interface SeedLmuOpponentColdLoadResult {
   elapsedMs: number;
   accessInitializationMs: number;
   seedDurationMs: number;

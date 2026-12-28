@@ -1,16 +1,16 @@
 import { ROOT_DIR as REPO_ROOT } from "../root";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { NodeIO } from "@gltf-transform/core";
 import { EXTMeshoptCompression, KHRONOS_EXTENSIONS } from "@gltf-transform/extensions";
-import { dedup, meshopt, prune } from "@gltf-transform/functions";
 import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
+import { writeGeometryModel } from "./write-geometry-model";
 import { pullRemoteFixtures } from "@raceiq/test-support/data/remote-fixtures";
 
 export const F1_SOURCE_SHA256 = "51485dc78941018ff6ee9211aed3e609a70513615c12762835d43271e81abf19";
 
-export interface F1OptimizationReport {
+interface F1OptimizationReport {
   sourceBytes: number;
   outputBytes: number;
   vertexCount: number;
@@ -31,27 +31,12 @@ export async function optimizeF1Model(inputPath: string, outputPath: string): Pr
     .registerDependencies({ "meshopt.decoder": MeshoptDecoder, "meshopt.encoder": MeshoptEncoder });
   const document = await io.readBinary(sourceBytes);
   const root = document.getRoot();
-  for (const primitive of root.listMeshes().flatMap((mesh) => mesh.listPrimitives())) {
-    primitive.setMaterial(null);
-    for (const semantic of primitive.listSemantics()) {
-      if (semantic === "POSITION" || semantic === "NORMAL" || semantic === "JOINTS_0" || semantic === "WEIGHTS_0") continue;
-      primitive.setAttribute(semantic, null);
-    }
-  }
-  await document.transform(dedup(), prune(), meshopt({ encoder: MeshoptEncoder, level: "medium", quantizePosition: 16 }));
-  document.createExtension(EXTMeshoptCompression).setRequired(true);
-  await mkdir(dirname(output), { recursive: true });
-  const encoded = await io.writeBinary(document);
-  await writeFile(output, encoded);
-  const outputStat = await stat(output);
+  const geometry = await writeGeometryModel(io, document, output);
   const vertexCount = root.listMeshes().flatMap((mesh) => mesh.listPrimitives()).reduce((total, primitive) => total + (primitive.getAttribute("POSITION")?.getCount() ?? 0), 0);
   return {
     sourceBytes: sourceBytes.byteLength,
-    outputBytes: outputStat.size,
+    ...geometry,
     vertexCount,
-    materialCount: root.listMaterials().length,
-    textureCount: root.listTextures().length,
-    imageCount: root.listTextures().filter((texture) => texture.getImage() !== null).length,
   };
 }
 

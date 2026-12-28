@@ -5,11 +5,9 @@ import { useTrackName } from "@raceiq/client-platform/hooks/track-queries";
 import { useDemoMode } from "../hooks/useDemoMode";
 import { useGameId } from "@raceiq/client-platform/stores/game";
 import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
-import { LapTimeChart } from "@raceiq/client-ui/lap-time-chart";
 import { type DashboardMode, LiveTelemetry } from "./LiveTelemetry";
+import { LiveRacePanel } from "./LiveRacePanel";
 import { NoDataView } from "./NoDataView";
-import { RaceInfo } from "@raceiq/overlays/race-info";
-import { RecordedLaps } from "./RecordedLaps";
 import { Button } from "@raceiq/client-ui/button";
 
 function PageHeader({ dashMode, demo }: { dashMode: DashboardMode; demo: ReturnType<typeof useDemoMode> }) {
@@ -79,13 +77,7 @@ export function ForzaLiveDashboard({ mode = "driver" }: { mode?: DashboardMode }
 
         {/* Right column: Race (with sectors) + Lap Chart + Recorded Laps */}
         <div data-live-dashboard-race className="min-w-0 overflow-y-auto overflow-x-hidden flex flex-col">
-          <RaceInfo view={view} sectors={sectors} trackName={trackName} carName={carName} sessionType={typeof view.session.type === "string" ? view.session.type : undefined} showTrackMap={false} showSectors={true} />
-          <div className="shrink-0 h-[240px]">
-            <LapTimeChart sessionLaps={sessionLaps} />
-          </div>
-          <div className="flex-1 min-h-0 overflow-y-auto">
-            <RecordedLaps laps={sessionLaps} />
-          </div>
+          <LiveRacePanel view={view} sectors={sectors} trackName={trackName} carName={carName} sessionLaps={sessionLaps} />
         </div>
       </div>
     );
@@ -102,13 +94,7 @@ export function ForzaLiveDashboard({ mode = "driver" }: { mode?: DashboardMode }
 
       {/* Right column: Race HUD + laps */}
       <div data-live-dashboard-race className="min-w-0 overflow-auto flex flex-col">
-        <RaceInfo view={view} sectors={sectors} trackName={trackName} carName={carName} sessionType={typeof view.session.type === "string" ? view.session.type : undefined} showTrackMap={false} showSectors={true} />
-        <div className="shrink-0 h-[240px]">
-          <LapTimeChart sessionLaps={sessionLaps} />
-        </div>
-        <div className="flex-1 min-h-0 overflow-y-auto">
-          <RecordedLaps laps={sessionLaps} />
-        </div>
+        <LiveRacePanel view={view} sectors={sectors} trackName={trackName} carName={carName} sessionLaps={sessionLaps} />
       </div>
     </div>
   );

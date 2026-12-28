@@ -235,4 +235,4 @@ function addExtensionVariable(
   }
 }
 
-export { NORMALIZED_SEMANTIC_ALIASES, normalizedSemantic, addSource, extensionFields, extensionFieldSets, addExtensionVariable };
+export { normalizedSemantic, addSource, extensionFields, extensionFieldSets, addExtensionVariable };

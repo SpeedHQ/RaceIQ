@@ -6,7 +6,7 @@ import type { ChatKind } from "../../contracts";
 
 export type ThreadGroupPart = MessagePrimitive.GroupedParts.GroupPart;
 
-export type ThreadComponents = {
+type ThreadComponents = {
   AssistantMessage?: ComponentType | undefined;
   Text?: TextMessagePartComponent | undefined;
   ToolFallback?: ToolCallMessagePartComponent | undefined;

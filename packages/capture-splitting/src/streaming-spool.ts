@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, open, rm, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
 
-export interface StreamingSourcePosition { offset: number; endOffset: number; ordinal: number; }
+interface StreamingSourcePosition { offset: number; endOffset: number; ordinal: number; }
 export interface StreamingPositionSpool {
   append(position: StreamingSourcePosition): void | Promise<void>;
   positions(): AsyncIterable<StreamingSourcePosition>;

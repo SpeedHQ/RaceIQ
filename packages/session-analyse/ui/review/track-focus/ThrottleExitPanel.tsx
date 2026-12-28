@@ -1,8 +1,6 @@
-import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import { Lane, type LaneSeries } from "./Lane";
 import { buildCornerInputMetrics } from "./input-analysis";
 import { ChartTooltip, type TooltipDisplayMode } from "./ChartTooltip";
-import { nearestCornerLabel } from "./detect-corners";
 import type { TrackCorner } from "@raceiq/client-platform/hooks/track-queries";
 import type { LapTrace } from "@raceiq/analysis-core/racing/laps/trace/types";
 import { sampleAt } from "@raceiq/analysis-core/racing/laps/trace/sample";
@@ -27,7 +25,6 @@ export function ThrottleExitPanel({
   corners: TrackCorner[];
   cornerFracs: number[];
   nominalSpanMeters: number;
-  issues?: TuneIssue[];
   cursorFrac: number | null;
   onCursorFrac: (frac: number | null) => void;
   visibleRange?: { start: number; end: number } | null;
@@ -46,8 +43,6 @@ export function ThrottleExitPanel({
     }));
   const tooltip = (channel: "throttle" | "speedKmh") => (frac: number) => (
     <ChartTooltip
-      frac={frac}
-      cornerLabel={nearestCornerLabel(corners, cornerFracs, frac)}
       displayMode={tooltipMode}
       rows={traces.map((trace) => ({
         lapNumber: trace.lapNumber,

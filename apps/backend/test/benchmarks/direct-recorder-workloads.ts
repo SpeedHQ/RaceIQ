@@ -14,7 +14,7 @@ await pullFixturesFor(import.meta.path);
 
 const fixtures = [...FIXTURES, { gameId: "ams2", fixture: "ams2-legacy-owned-offset.bin.gz" } as const];
 type Frame = { bytes: Buffer; timestampMs?: number };
-export type Samples = Record<string, number[]>;
+type Samples = Record<string, number[]>;
 export interface Result { workload: string; controls: Record<string, string | number | boolean>; samples: Samples }
 const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;

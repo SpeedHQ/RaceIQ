@@ -15,19 +15,11 @@ import { readStoredFile, storedFileHasDecodedLength } from "@raceiq/capture-form
 import { SparseCaptureEncoder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { MAX_CAPTURE_MANIFEST_BYTES, MAX_CANDIDATE_SUFFIX_FRAMES, TRAILING_CONTEXT_GAME_IDS, ChunkSchema, ManifestSchema, PublishedManifestSchema, type Chunk, type PublishedManifest, type GameId, type LapWindow, type Progress } from "./contract";
 import { openCaptureArchive } from "./archive";
+import { SplitFailure } from "./split-failure";
 import { encodeStreamingFrame, matchesNativeRecord } from "./streaming";
 const STATEFUL_GAME_IDS = new Set<GameId>(["ac-evo", "ams2", "f1-2025", "iracing", "gt7"]);
 const MAX_AUXILIARY_MEMBER_BYTES = 64 * 1024 * 1024;
 
-
-export class SplitFailure extends Error {
-  readonly _tag = "SplitFailure";
-  readonly code: "IO" | "FORMAT" | "VERIFY" | "GAME" | "SOURCE_REVISION" | "PROTOCOL" | "UNKNOWN";
-  constructor(code: "IO" | "FORMAT" | "VERIFY" | "GAME" | "SOURCE_REVISION" | "PROTOCOL" | "UNKNOWN", message: string, options?: ErrorOptions) {
-    super(message, options);
-    this.code = code;
-  }
-}
 export interface SplitOptions {
   readonly sourcePath: string;
   readonly outputDirectory: string;
@@ -547,7 +539,7 @@ export const verifyManifest = (
 );
 
 export const splitCapturePromise = (options: SplitOptions): Promise<PublishedManifest> => Effect.runPromise(splitCapture(options));
-export { runSplitWorker } from "./client";
+export * from "./split-failure";
 export { prepareSplitWindows, type DetectedLapWindow, type SplitPreparationCodec, type SplitPreparationInput } from "./prepare";
 export * from "./contract";
 export * from "./archive";

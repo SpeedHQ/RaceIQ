@@ -22,7 +22,7 @@ const toolGroupVariants = cva("aui-tool-group-root group/tool-group w-full", {
   defaultVariants: { variant: "outline" },
 });
 
-export type ToolGroupRootProps = Omit<React.ComponentProps<typeof Collapsible>, "open" | "onOpenChange"> &
+type ToolGroupRootProps = Omit<React.ComponentProps<typeof Collapsible>, "open" | "onOpenChange"> &
   VariantProps<typeof toolGroupVariants> & {
     open?: boolean;
     onOpenChange?: (open: boolean) => void;

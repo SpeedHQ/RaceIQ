@@ -4,18 +4,14 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { Hono } from "hono";
-import { getAccCarByModel } from "@raceiq/game-acc-metadata/racing/cars/acc"
-import { getAccTrackByName } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc"
 import { getGame } from "@raceiq/shared/games/registry";
 import { KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
-import { parseAccBuffers } from "@raceiq/game-acc/parser";
-import { STATIC } from "@raceiq/capture-formats/acc/structs";
-import { readWString } from "@raceiq/game-acc/utils";
 import { createAcEvoParserCache, parseAcEvoBuffers } from "@raceiq/game-ac-evo/parser";
 import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
 import { readLMUFrames } from "@raceiq/capture-formats/lmu/dump";
 import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { identityFromLMUSourceFrame } from "@raceiq/game-lmu/normalizer";
+import { parseAccFrames } from "@raceiq/game-servers/replay-packets";
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import {
   ACC_PACKED_MAGIC,
@@ -89,25 +85,9 @@ importRoutes.post("/api/dev/import-dump", async (c) => {
       } catch (e) {
         return c.json({ error: "Failed to read ACC frames", details: String(e) }, 400);
       }
-      let carOrdinal = 0;
-      let trackOrdinal = 0;
-      for (const frame of frames) {
-        if (carOrdinal === 0 || trackOrdinal === 0) {
-          const cm = readWString(frame.staticData, STATIC.carModel.offset, STATIC.carModel.size);
-          const tn = readWString(frame.staticData, STATIC.track.offset, STATIC.track.size);
-          if (cm) {
-            carModel = cm;
-            carOrdinal = getAccCarByModel(cm)?.id ?? 0;
-          }
-          if (tn) {
-            trackName = tn;
-            trackOrdinal = getAccTrackByName(tn)?.id ?? 0;
-          }
-        }
-        const packet = parseAccBuffers(frame.physics, frame.graphics, frame.staticData, {
-          carId: carOrdinal ? String(carOrdinal) : "",
-          trackId: trackOrdinal ? String(trackOrdinal) : "",
-        });
+      for (const { frame, packet, carOrdinal, trackOrdinal, ...source } of parseAccFrames(frames)) {
+        carModel = source.carModel;
+        trackName = source.trackName;
         if (!packet) continue;
         const sourceFrame = packTriplet(
           ACC_PACKED_MAGIC,

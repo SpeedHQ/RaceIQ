@@ -7,12 +7,12 @@ import { EmptyChat } from "./empty-chat";
 import { ThreadFollowupSuggestions } from "./follow-up-suggestions";
 import { TooltipIconButton } from "./tooltip-icon-button";
 import { Composer } from "./thread-composer";
-import { EMPTY_COMPONENTS, ImageDisabledContext, ImageNoticeContext, InputDisabledContext, RegenerateContext, RemoveFailedTurnContext, type ThreadComponents, ThreadComponentsContext, type ThreadGroupPart, type ThreadProps } from "./thread-context";
+import { EMPTY_COMPONENTS, ImageDisabledContext, ImageNoticeContext, InputDisabledContext, RegenerateContext, RemoveFailedTurnContext, ThreadComponentsContext, type ThreadProps } from "./thread-context";
 import { ThreadMessage } from "./thread-message";
 import { m } from "@raceiq/client-platform/messages";
 
 
-export type { ThreadComponents, ThreadGroupPart, ThreadProps };
+export type { ThreadProps };
 
 const isNewChatView = (s: AssistantState) => s.thread.messages.length === 0 && (!s.thread.isLoading || s.threads.isLoading);
 

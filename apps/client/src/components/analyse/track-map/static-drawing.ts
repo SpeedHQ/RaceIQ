@@ -23,7 +23,7 @@ const HIGHLIGHT_COLORS: Record<TrackHighlight["color"], { stroke: string; width:
   critical: { stroke: "color-mix(in srgb, var(--severity-critical) 70%, transparent)", width: 6 },
 };
 
-export interface StaticTrackOptions {
+interface StaticTrackOptions {
   canvas: HTMLCanvasElement;
   previousScene?: SceneBuilder | null;
   telemetry: SemanticAnalysisFrame[];

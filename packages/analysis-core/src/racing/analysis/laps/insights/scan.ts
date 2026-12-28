@@ -3,7 +3,8 @@ import { lapClockSeconds } from '../../../laps/lap-clock';
 import type { GameId } from '@raceiq/shared/games/ids';
 import type { TelemetryPacket } from '@raceiq/shared/telemetry/types';
 import { createWheelCalibration, type AllWheelStates } from '../physics/vehicle';
-import { createAccelReferenceCollector, type AccelReference } from '../time-loss';
+import { createAccelReferenceCollector } from '../time-loss';
+import type { InsightAccumulator } from './accumulator';
 import { createBufferedScan } from './buffered-detectors';
 import { createTireScan } from './tires';
 import { createElectronicScan } from './electronics';
@@ -12,29 +13,6 @@ import { createAdvancedDrivingScan } from './driving-advanced';
 import { createMechanicalScan } from './mechanical';
 import { createTrackLimitsScan } from './track-limits';
 import { INSIGHT_DETECTORS, INSIGHT_ORDER, type LapDetectorCoverage, type LapAnalysisContext, type LapInsight, type OrderedInsight, type TimeLossCtx } from './types';
-
-export interface InsightAccumulator {
-  observe(index: number, seconds: number, previousSeconds: number, wheelState?: AllWheelStates): void;
-  finish(ref?: AccelReference): OrderedInsight[];
-}
-
-/** Standalone exports select only their own detector family. */
-export function runSelectedInsightScan(
-  telemetry: readonly TelemetryPacket[],
-  state: InsightAccumulator,
-  options?: { durations?: readonly number[]; wheelStates?: readonly AllWheelStates[]; ref?: AccelReference },
-): OrderedInsight[] {
-  const dt = options?.durations;
-  const states = options?.wheelStates;
-  let previous = 0;
-  for (let i = 0; i < telemetry.length; i++) {
-    const delta = i + 1 < telemetry.length ? (telemetry[i + 1].TimestampMS - telemetry[i].TimestampMS) / 1000 : 0;
-    const seconds = dt ? (dt[i] ?? 0) : Number.isFinite(delta) && delta > 0 && delta <= 0.1 ? delta : 0;
-    state.observe(i, seconds, dt ? (dt[i - 1] ?? 0) : previous, states?.[i]);
-    previous = seconds;
-  }
-  return state.finish(options?.ref);
-}
 
 export function runInsightScanWithCoverage(sourceTelemetry: TelemetryPacket[], gameId: GameId, context?: LapAnalysisContext): { insights: LapInsight[]; detectorCoverage: LapDetectorCoverage[] } {
   // FM, F1 and iRacing TimestampMS already contains simulator time. Kunos

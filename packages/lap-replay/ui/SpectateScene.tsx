@@ -67,7 +67,7 @@ function ToolbarTooltip({ tooltip, side = "right", children, ...buttonProps }: T
     </Tooltip>
   );
 }
-export interface SpectateSceneProps {
+interface SpectateSceneProps {
   pair: ReplaySession;
   controller: SpectateController;
   outline: readonly { x: number; z: number }[] | null;

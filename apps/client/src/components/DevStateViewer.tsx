@@ -5,7 +5,7 @@ import { useTelemetryStore, telemetryStore } from "@raceiq/client-platform/store
 import { useUiStore } from "@raceiq/client-platform/stores/ui";
 import { Switch } from "@raceiq/client-ui/switch";
 
-export type DevStateContentProps = {
+type DevStateContentProps = {
   server: unknown | null;
   stores: { telemetry: unknown; game: unknown; ui: unknown; devTelemetry?: unknown };
   paused: boolean;

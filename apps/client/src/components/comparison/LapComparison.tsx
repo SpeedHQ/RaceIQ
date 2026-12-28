@@ -775,10 +775,6 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
               lapAId={comparison.lapA.id}
               lapBId={comparison.lapB.id}
               
-              labelA={`${carNames.get(comparison.lapA.carId!) || m.compare_car_a_fallback()} — ${m.compare_lap_label()} ${comparison.lapA.lapNumber}`}
-              labelB={`${carNames.get(comparison.lapB.carId!) || m.compare_car_b_fallback()} — ${m.compare_lap_label()} ${comparison.lapB.lapNumber}`}
-              lapTimeA={formatLapTime(comparison.lapA.lapTime)}
-              lapTimeB={formatLapTime(comparison.lapB.lapTime)}
               segments={segmentTimings}
               hoveredDistanceRef={hoveredDistanceRef}
               redrawRef={mapRedrawRef}

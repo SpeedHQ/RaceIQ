@@ -9,11 +9,11 @@ import { rpcJson } from "@raceiq/client-platform/rpc/rpc-json";
 import { useGameId } from "@raceiq/client-platform/stores/game";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 
-export interface DriverProfileResponse {
+interface DriverProfileResponse {
   fingerprint: DriverFingerprint;
   gameName: string;
 }
-export type DriverProfileRunStatus = "queued" | "running" | "succeeded" | "failed";
+type DriverProfileRunStatus = "queued" | "running" | "succeeded" | "failed";
 export type DriverProfileState = DriverProfileRunStatus | "disabled" | "not-configured";
 
 export interface DriverProfileRun {
@@ -37,7 +37,7 @@ export interface DriverProfileRun {
   completedAt: string | null;
 }
 
-export interface DriverProfileRunsResponse {
+interface DriverProfileRunsResponse {
   scope: { gameId: GameId };
   gameName: string;
   state: DriverProfileState;
@@ -48,7 +48,7 @@ export interface DriverProfileRunsResponse {
   runs: DriverProfileRun[];
 }
 
-export interface DriverProfileRunMutationResponse {
+interface DriverProfileRunMutationResponse {
   scope: DriverProfileRunsResponse["scope"];
   gameName: string;
   state: DriverProfileState;
@@ -59,7 +59,7 @@ export interface DriverProfileRunMutationResponse {
   error?: string;
 }
 
-export interface DriverProfileRunScope {
+interface DriverProfileRunScope {
   gameId?: GameId | null;
 }
 

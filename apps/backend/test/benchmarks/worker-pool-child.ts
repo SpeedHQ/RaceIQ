@@ -55,7 +55,7 @@ export interface PathMeasurement {
   samples: PathSample[];
 }
 
-export interface IdleBaseline {
+interface IdleBaseline {
   medianGapMs: number;
   longestGapMs: number;
 }

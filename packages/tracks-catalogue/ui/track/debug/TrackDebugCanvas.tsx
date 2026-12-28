@@ -1,3 +1,4 @@
+import { pointBounds } from "@raceiq/shared/racing/tracks/projection";
 import { segmentDisplayNames } from "@raceiq/shared/racing/tracks/segment-label";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { formatTrackLengthKm } from "../format-track-length";
@@ -103,22 +104,13 @@ export function TrackDebugCanvas({
     const { w, h } = resizeCanvasToRect(canvas, ctx, rect);
 
     // Compute bounding box including boundaries
-    let minX = Infinity,
-      maxX = -Infinity,
-      minZ = Infinity,
-      maxZ = -Infinity;
     const allPts: Point[][] = [outline];
     if (boundaries) {
       allPts.push(boundaries.leftEdge, boundaries.rightEdge);
     }
-    for (const pts of allPts) {
-      for (const p of pts) {
-        minX = Math.min(minX, p.x);
-        maxX = Math.max(maxX, p.x);
-        minZ = Math.min(minZ, p.z);
-        maxZ = Math.max(maxZ, p.z);
-      }
-    }
+    const bounds = pointBounds(allPts.flat());
+    if (!bounds) return;
+    const { minX, maxX, minZ, maxZ } = bounds;
 
     const rangeX = maxX - minX || 1;
     const rangeZ = maxZ - minZ || 1;

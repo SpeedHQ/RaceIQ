@@ -1,7 +1,7 @@
 /**
  * Parse browser information from user agent string
  */
-export interface BrowserInfo {
+interface BrowserInfo {
   userAgent: string;
   name: string;
   version: string;
