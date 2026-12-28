@@ -2665,14 +2665,6 @@
           "count": 1
         }
       },
-      "packages/analysis-core/src/racing/analysis/laps/insights/buffered-detectors.ts\u0000finish": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
       "packages/analysis-core/src/racing/analysis/laps/insights/buffered-detectors.ts\u0000observe": {
         "complexity_critical": {
           "count": 1
@@ -2682,14 +2674,6 @@
         }
       },
       "packages/analysis-core/src/racing/analysis/laps/insights/driving-advanced.ts\u0000finish": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "packages/analysis-core/src/racing/analysis/laps/insights/driving-advanced.ts\u0000observe": {
         "complexity_critical": {
           "count": 1
         },
@@ -2717,14 +2701,6 @@
       },
       "packages/analysis-core/src/racing/analysis/laps/insights/driving-core.ts\u0000mergeThrottleEvents": {
         "complexity_moderate": {
-          "count": 1
-        }
-      },
-      "packages/analysis-core/src/racing/analysis/laps/insights/driving-core.ts\u0000observe": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
           "count": 1
         }
       },
@@ -2788,37 +2764,8 @@
           "count": 1
         }
       },
-      "packages/analysis-core/src/racing/analysis/laps/insights/scan.ts\u0000runInsightScanWithCoverage": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
       "packages/analysis-core/src/racing/analysis/laps/insights/tires.ts\u0000activeTireSample": {
         "crap_moderate": {
-          "count": 1
-        }
-      },
-      "packages/analysis-core/src/racing/analysis/laps/insights/tires.ts\u0000emit": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "packages/analysis-core/src/racing/analysis/laps/insights/tires.ts\u0000finish": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "packages/analysis-core/src/racing/analysis/laps/insights/tires.ts\u0000observe": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
           "count": 1
         }
       },
@@ -2894,14 +2841,6 @@
           "count": 1
         },
         "crap_high": {
-          "count": 1
-        }
-      },
-      "packages/analysis-core/src/racing/laps/classification.ts\u0000classifyLapCategory": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
           "count": 1
         }
       },
@@ -8603,14 +8542,6 @@
           "count": 1
         }
       },
-      "packages/race-strategy-core/contracts/optimize-race-plan.ts\u0000buildContext": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
       "packages/race-strategy-core/contracts/optimize-race-plan.ts\u0000buildSetup": {
         "complexity_critical": {
           "count": 1
@@ -8650,14 +8581,6 @@
           "count": 1
         }
       },
-      "packages/race-strategy-core/contracts/optimize-race-plan.ts\u0000evaluateLengths": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
       "packages/race-strategy-core/contracts/optimize-race-plan.ts\u0000marginalFor": {
         "crap_moderate": {
           "count": 1
@@ -8691,14 +8614,6 @@
       },
       "packages/race-strategy-core/contracts/optimize-race-plan.ts\u0000runOptimizer": {
         "crap_moderate": {
-          "count": 1
-        }
-      },
-      "packages/race-strategy-core/contracts/optimize-race-plan.ts\u0000solveRace": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
           "count": 1
         }
       },
@@ -8835,7 +8750,7 @@
       },
       "packages/race-strategy-core/server/race-plan-execution.ts\u0000<arrow>": {
         "crap_moderate": {
-          "count": 2
+          "count": 1
         }
       },
       "packages/race-strategy-core/server/race-plan-execution.ts\u0000applyRecalculationOffer": {
@@ -8891,14 +8806,6 @@
         }
       },
       "packages/race-strategy-core/server/race-plan-execution.ts\u0000inferVisitFromPackets": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "packages/race-strategy-core/server/race-plan-execution.ts\u0000processLiveLapInternal": {
         "complexity_critical": {
           "count": 1
         },
@@ -10441,14 +10348,6 @@
         }
       },
       "packages/shared/racing/tracks/curation/segment-align-detect.ts\u0000detectPass": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "packages/shared/racing/tracks/curation/segment-align-match.ts\u0000alignOnePolarity": {
         "complexity_critical": {
           "count": 1
         },
@@ -14028,7 +13927,7 @@
       "apps/e2e/ui-screenshots/responsive.spec.ts\u0000<arrow>": {
         "cyclomatic": 10,
         "cognitive": 11,
-        "lines": 27
+        "lines": 28
       },
       "apps/e2e/ui-screenshots/responsive.spec.ts\u0000showInteraction": {
         "cyclomatic": 11,
@@ -14038,7 +13937,7 @@
       "apps/e2e/ui-screenshots/responsive.spec.ts\u0000waitForScreenshotData": {
         "cyclomatic": 19,
         "cognitive": 19,
-        "lines": 58
+        "lines": 59
       },
       "packages/analysis-core/src/racing/analysis/laps/driving-style.ts\u0000countReversals": {
         "cyclomatic": 12,
@@ -14053,12 +13952,7 @@
       "packages/analysis-core/src/racing/analysis/laps/insights/buffered-detectors.ts\u0000createBufferedScan": {
         "cyclomatic": 18,
         "cognitive": 17,
-        "lines": 180
-      },
-      "packages/analysis-core/src/racing/analysis/laps/insights/buffered-detectors.ts\u0000finish": {
-        "cyclomatic": 38,
-        "cognitive": 73,
-        "lines": 78
+        "lines": 169
       },
       "packages/analysis-core/src/racing/analysis/laps/insights/buffered-detectors.ts\u0000observe": {
         "cyclomatic": 54,
@@ -14066,14 +13960,9 @@
         "lines": 62
       },
       "packages/analysis-core/src/racing/analysis/laps/insights/driving-advanced.ts\u0000finish": {
-        "cyclomatic": 40,
-        "cognitive": 47,
-        "lines": 80
-      },
-      "packages/analysis-core/src/racing/analysis/laps/insights/driving-advanced.ts\u0000observe": {
-        "cyclomatic": 132,
-        "cognitive": 150,
-        "lines": 202
+        "cyclomatic": 38,
+        "cognitive": 45,
+        "lines": 77
       },
       "packages/analysis-core/src/racing/analysis/laps/insights/driving-advanced.ts\u0000projectRacingLinePacket": {
         "cyclomatic": 22,
@@ -14094,11 +13983,6 @@
         "cyclomatic": 9,
         "cognitive": 16,
         "lines": 28
-      },
-      "packages/analysis-core/src/racing/analysis/laps/insights/driving-core.ts\u0000observe": {
-        "cyclomatic": 167,
-        "cognitive": 233,
-        "lines": 237
       },
       "packages/analysis-core/src/racing/analysis/laps/insights/electronics.ts\u0000accept": {
         "cyclomatic": 10,
@@ -14145,30 +14029,10 @@
         "cognitive": 9,
         "lines": 20
       },
-      "packages/analysis-core/src/racing/analysis/laps/insights/scan.ts\u0000runInsightScanWithCoverage": {
-        "cyclomatic": 96,
-        "cognitive": 79,
-        "lines": 120
-      },
       "packages/analysis-core/src/racing/analysis/laps/insights/tires.ts\u0000activeTireSample": {
         "cyclomatic": 10,
         "cognitive": 3,
         "lines": 6
-      },
-      "packages/analysis-core/src/racing/analysis/laps/insights/tires.ts\u0000emit": {
-        "cyclomatic": 12,
-        "cognitive": 12,
-        "lines": 16
-      },
-      "packages/analysis-core/src/racing/analysis/laps/insights/tires.ts\u0000finish": {
-        "cyclomatic": 41,
-        "cognitive": 78,
-        "lines": 101
-      },
-      "packages/analysis-core/src/racing/analysis/laps/insights/tires.ts\u0000observe": {
-        "cyclomatic": 103,
-        "cognitive": 200,
-        "lines": 138
       },
       "packages/analysis-core/src/racing/analysis/laps/physics/vehicle.ts\u0000effectiveWheelRadius": {
         "cyclomatic": 11,
@@ -14229,11 +14093,6 @@
         "cyclomatic": 13,
         "cognitive": 30,
         "lines": 32
-      },
-      "packages/analysis-core/src/racing/laps/classification.ts\u0000classifyLapCategory": {
-        "cyclomatic": 96,
-        "cognitive": 64,
-        "lines": 67
       },
       "packages/analysis-core/src/racing/laps/classification.ts\u0000isAccPitReset": {
         "cyclomatic": 29,
@@ -18850,11 +18709,6 @@
         "cognitive": 12,
         "lines": 13
       },
-      "packages/race-strategy-core/contracts/optimize-race-plan.ts\u0000buildContext": {
-        "cyclomatic": 111,
-        "cognitive": 138,
-        "lines": 206
-      },
       "packages/race-strategy-core/contracts/optimize-race-plan.ts\u0000buildSetup": {
         "cyclomatic": 41,
         "cognitive": 60,
@@ -18885,11 +18739,6 @@
         "cognitive": 8,
         "lines": 11
       },
-      "packages/race-strategy-core/contracts/optimize-race-plan.ts\u0000evaluateLengths": {
-        "cyclomatic": 45,
-        "cognitive": 63,
-        "lines": 123
-      },
       "packages/race-strategy-core/contracts/optimize-race-plan.ts\u0000marginalFor": {
         "cyclomatic": 10,
         "cognitive": 10,
@@ -18919,11 +18768,6 @@
         "cyclomatic": 12,
         "cognitive": 10,
         "lines": 24
-      },
-      "packages/race-strategy-core/contracts/optimize-race-plan.ts\u0000solveRace": {
-        "cyclomatic": 49,
-        "cognitive": 84,
-        "lines": 305
       },
       "packages/race-strategy-core/contracts/optimize-race-plan.ts\u0000startFuelForStint": {
         "cyclomatic": 15,
@@ -19037,8 +18881,8 @@
       },
       "packages/race-strategy-core/server/race-plan-execution.ts\u0000<arrow>": {
         "cyclomatic": 11,
-        "cognitive": 11,
-        "lines": 19
+        "cognitive": 9,
+        "lines": 10
       },
       "packages/race-strategy-core/server/race-plan-execution.ts\u0000applyRecalculationOffer": {
         "cyclomatic": 12,
@@ -19084,11 +18928,6 @@
         "cyclomatic": 26,
         "cognitive": 38,
         "lines": 70
-      },
-      "packages/race-strategy-core/server/race-plan-execution.ts\u0000processLiveLapInternal": {
-        "cyclomatic": 130,
-        "cognitive": 141,
-        "lines": 300
       },
       "packages/race-strategy-core/server/race-plan-execution.ts\u0000readRacePlanExecution": {
         "cyclomatic": 10,
@@ -20365,11 +20204,6 @@
         "cognitive": 49,
         "lines": 182
       },
-      "packages/shared/racing/tracks/curation/segment-align-match.ts\u0000alignOnePolarity": {
-        "cyclomatic": 65,
-        "cognitive": 110,
-        "lines": 261
-      },
       "packages/shared/racing/tracks/curation/segment-align-match.ts\u0000matchUnits": {
         "cyclomatic": 19,
         "cognitive": 47,
@@ -21546,7 +21380,6 @@
       "apps/backend/src/games/session-identity.ts:high impact",
       "apps/client/src/components/analyse/AnalyseTireWheelsPanel.tsx:high impact",
       "packages/assistant/src/ai/driver-inputs.ts:high impact",
-      "packages/analysis-core/src/racing/laps/classification.ts:complexity",
       "apps/backend/test/benchmarks/live-lossless-release.bench.ts:high impact",
       "packages/overlays/ui/lib/streaming-data.ts:high impact",
       "packages/sessions-page/ui/SessionOpponentRecords.tsx:complexity",
@@ -21558,13 +21391,13 @@
       "packages/live-engineer-core/src/race-events/frame.ts:high impact",
       "apps/client/src/components/LiveDashboardPage.tsx:untested risk",
       "packages/lap-replay/server/index.ts:high impact",
-      "packages/analysis-core/src/racing/analysis/laps/insights/scan.ts:high impact",
       "packages/live-engineer-core/contracts/engineer-contracts.ts:high impact",
       "packages/live-engineer-core/src/proximity-radar.ts:high impact",
       "packages/tooling-data/src/scrapers/car-specs/catalog.ts:complexity",
       "packages/session-analyse/ui/lap-selection.ts:high impact",
       "packages/race-strategy-core/contracts/generate-race-plan.ts:high impact",
       "packages/game-lmu/src/lap-policy.ts:high impact",
+      "packages/analysis-core/src/racing/analysis/laps/insights/scan.ts:high impact",
       "packages/backend-core/db/live-capture-queries.ts:high impact",
       "apps/backend/src/live-worker/host.ts:high impact",
       "packages/lap-replay/ui/spectate-focus.ts:high impact",
@@ -21680,7 +21513,6 @@
       "packages/live-engineer-core/src/race-events/detectors/race-control.ts:high impact",
       "apps/backend/scripts/quality/model-eval-recommendation.ts:complexity",
       "packages/telemetry-core/src/telemetry/resolver/compile.ts:high impact",
-      "packages/analysis-core/src/racing/analysis/laps/insights/buffered-detectors.ts:high impact",
       "packages/client-platform/src/hooks/aligned-telemetry.ts:high impact",
       "packages/lap-replay/test/support/spectate-session.tsx:high impact",
       "apps/backend/src/routes/laps/transfer-routes.ts:high impact",
@@ -21693,8 +21525,8 @@
       "packages/backend-core/session-capture/dashboard-observation.ts:untested risk",
       "packages/session-analyse/ui/review/track-focus/input-analysis.ts:high impact",
       "packages/tooling-data/src/tracks/racing-line-corridors.ts:high impact",
-      "packages/live-engineer-core/src/race-events/detector.ts:high impact",
       "apps/backend/src/laps/archive.ts:high impact",
+      "packages/live-engineer-core/src/race-events/detector.ts:high impact",
       "packages/analysis-core/src/racing/analysis/metric-values.ts:high impact",
       "packages/backend-core/telemetry/pipeline-ports.ts:high impact",
       "apps/client/src/components/CarWireframe.tsx:complexity",
@@ -21782,6 +21614,7 @@
       "packages/backend-core/live-strategy/gap-lap-history.ts:high impact",
       "packages/lap-replay/ui/dock-widgets/analytics-groups.ts:high impact",
       "packages/race-strategy-core/contracts/race-rules.ts:high impact",
+      "packages/backend-core/session-capture/direct-capture-repair.ts:high impact",
       "packages/telemetry-processor/src/batch.ts:high impact",
       "apps/backend/src/routes/dashboard-routes.ts:high impact",
       "packages/capture-formats/src/lmu/opponent-snapshot.ts:high impact",
@@ -21790,15 +21623,15 @@
       "packages/live-engineer/ui/settings/LiveEngineerVoiceUpdateCard.tsx:complexity",
       "packages/live-engineer-core/src/audio-package.ts:high impact",
       "packages/race-strategy-core/server/lap-conditions-backfill.ts:high impact",
-      "packages/backend-core/session-capture/direct-capture-repair.ts:high impact",
       "packages/assistant-ui/ui/ai-chat/ChatPanel.tsx:high impact",
       "packages/test-support/src/telemetry/catalog-e2e.ts:high impact",
       "packages/live-engineer-core/src/race-events/detectors/conditions.ts:high impact",
       "packages/race-strategy-core/server/auto-race-plan.ts:complexity",
       "packages/sessions-page/ui/rpc.ts:high impact",
+      "packages/backend-core/session-capture/relocate-recordings.ts:high impact",
       "packages/capture-formats/src/session/framing.ts:high impact",
       "packages/backend-core/tracks/info.ts:high impact",
-      "packages/backend-core/session-capture/relocate-recordings.ts:high impact",
+      "packages/backend-core/session-capture/layout-migration.ts:high impact",
       "apps/backend/test/support/session-capture/prepared-captures.ts:high impact",
       "packages/analysis-core/src/racing/analysis/laps/insights/process.ts:high impact",
       "packages/backend-core/session-capture/classification-migration-worker.ts:high impact",
@@ -21812,7 +21645,6 @@
       "packages/overlays/ui/lib/overlay-widgets/timing-common.ts:high impact",
       "packages/backend-core/experiments/run-service.ts:high impact",
       "packages/backend-core/session-capture/import-pipeline.ts:complexity",
-      "packages/backend-core/session-capture/layout-migration.ts:high impact",
       "packages/lap-replay/test/support/workspace-dock.tsx:high impact",
       "apps/backend/src/runtime/chatgpt-subscription-accounts.ts:high impact",
       "apps/backend/test/benchmarks/dashboard-contention-child.ts:untested risk",
@@ -21876,10 +21708,10 @@
       "apps/client/src/components/RecordedLaps.tsx:high impact",
       "packages/scene-3d/src/wireframe/WheelLabels.tsx:high impact",
       "packages/settings/ui/settings/StorageSection.tsx:complexity",
-      "packages/client-platform/src/routes/game-routes.ts:high impact",
       "packages/backend-core/db/dashboard-summary-queries.ts:high impact",
-      "packages/lap-replay/ui/dock-widgets/BasicsWidgets.tsx:untested risk",
       "packages/backend-core/session-capture/opponent-removal.ts:high impact",
+      "packages/client-platform/src/routes/game-routes.ts:high impact",
+      "packages/lap-replay/ui/dock-widgets/BasicsWidgets.tsx:untested risk",
       "packages/game-catalogs/src/racing/cars/resolve-name.ts:high impact",
       "apps/client/src/components/comparison/CompareTrackMap.tsx:high impact",
       "packages/backend-core/lap-analysis/metrics.ts:complexity",
@@ -21897,6 +21729,7 @@
       "packages/game-ac-evo-metadata/src/racing/cars/ac-evo.ts:high impact",
       "packages/lap-replay/ui/spectate-channels.ts:high impact",
       "packages/overlays/ui/hooks/useOverlayData.ts:high impact",
+      "packages/shared/racing/sessions/dashboard.ts:high impact",
       "packages/game-lmu/test/integration/e2e/backend/session-capture/opponent-recording-policy.test.ts:complexity",
       "packages/live-engineer/ui/radio/EngineerVoiceControls.tsx:high impact",
       "packages/overlays/ui/hooks/useExperimentPanel.ts:high impact",
@@ -21908,7 +21741,7 @@
       "packages/tooling/test/owners.ts:high impact",
       "packages/game-iracing-metadata/src/racing/tracks/catalogs/iracing.ts:high impact",
       "packages/overlays/ui/lib/streaming-config.ts:high impact",
-      "packages/shared/racing/sessions/dashboard.ts:high impact",
+      "packages/analysis-core/src/racing/laps/classification.ts:high impact",
       "packages/race-strategy/ui/PitEstimate.tsx:high impact",
       "packages/lap-replay/server/evo-scene-install.ts:high impact",
       "apps/backend/src/experiments/representative-lap.ts:high impact",
@@ -21946,6 +21779,7 @@
       "apps/client/src/components/dev/ReplayTravelComparison.tsx:untested risk",
       "packages/backend-core/session-capture/split-migration.ts:high impact",
       "packages/client-platform/src/hooks/dashboard-cars.ts:high impact",
+      "packages/analysis-core/src/racing/analysis/laps/insights/tires.ts:high impact",
       "packages/backend-core/driver-profile/trend.ts:high impact",
       "packages/backend-core/session-capture/test-instrumentation.ts:high impact",
       "packages/scene-3d/src/rendering/css-values.ts:complexity",
@@ -21964,11 +21798,11 @@
       "packages/race-strategy/ui/StrategyHistory.tsx:high impact",
       "packages/game-iracing/src/normalizer.ts:high impact",
       "packages/lap-replay/ui/SpectateInputs.tsx:complexity",
+      "packages/session-analyse/ui/SessionAnalysePage.tsx:complexity",
       "packages/assistant/src/ai/corner-passes.ts:high impact",
       "packages/e2e-support/src/config/runtime.ts:high impact",
       "packages/game-lmu/src/supplemental-rest.ts:complexity",
       "packages/lap-replay/server/evo-scene/scene-transform.ts:high impact",
-      "packages/session-analyse/ui/SessionAnalysePage.tsx:complexity",
       "apps/backend/src/routes/laps/comparison-routes.ts:complexity",
       "packages/backend-core/racing-line/svg.ts:high impact",
       "packages/setups/ui/tunes/start/useBaseSetup.ts:high impact",
@@ -21981,12 +21815,12 @@
       "packages/live-engineer-core/src/race-events/status.ts:high impact",
       "packages/scene-3d/src/rendering/venue-stream.ts:high impact",
       "apps/backend/test/benchmarks/dashboard-read-model-reference.ts:complexity",
+      "packages/assistant/src/ai/generate-lap-analysis.ts:complexity",
       "packages/game-iracing/src/lap-detector.ts:high impact",
       "packages/lap-replay/server/f1-scene-resources.ts:high impact",
       "packages/live-engineer/server/voice-library.ts:high impact",
       "packages/live-engineer-replay-tests/scripts/moment-snapshot.ts:high impact",
       "packages/tooling-build/src/voice-pack.ts:untested risk",
-      "packages/assistant/src/ai/generate-lap-analysis.ts:complexity",
       "packages/overlays/ui/hooks/overlay-layout-queries.ts:high impact",
       "packages/live-engineer/ui/settings/LiveEngineerVoiceSettings.tsx:complexity",
       "packages/race-strategy-core/server/lap-metrics.ts:high impact",
@@ -22011,7 +21845,6 @@
       "packages/sessions-page/ui/classification-migration/store.ts:high impact",
       "packages/race-strategy/ui/StrategyStints.tsx:high impact",
       "packages/worker-pool/client.ts:high impact",
-      "packages/race-strategy-core/server/race-plan-execution.ts:high impact",
       "packages/race-strategy/ui/QuickRacePlanDialog.tsx:complexity",
       "packages/game-fm-2023/src/track-geometry.ts:high impact",
       "packages/game-iracing/src/track-geometry.ts:high impact",
@@ -22035,6 +21868,7 @@
       "packages/race-strategy-core/server/weather-forecast.ts:high impact",
       "packages/analysis-core/src/racing/laps/pit-cycle.ts:high impact",
       "packages/backend-core/lap-analysis/lmu-opponent-laps.ts:high impact",
+      "packages/race-strategy-core/server/race-plan-execution.ts:high impact",
       "packages/game-iracing-metadata/src/racing/tracks/track-map-file.ts:high impact",
       "packages/assistant/src/ai/version-label.ts:high impact",
       "packages/client-platform/src/settings/is-ai-configured.ts:high impact",
@@ -22057,13 +21891,13 @@
       "packages/game-acc-metadata/src/racing/tracks/catalogs/acc.ts:high impact",
       "apps/backend/test/benchmarks/live-lossless-metrics.ts:high impact",
       "packages/assistant/src/ai/chatgpt-subscription-model.ts:high impact",
+      "packages/experiments/undo.ts:high impact",
       "packages/game-sdk/src/lap-analysis/lap-fuel-tyre.ts:high impact",
       "packages/live-engineer/server/engine-service.ts:high impact",
       "packages/race-strategy/ui/plan-overview.ts:high impact",
       "apps/client/src/components/home/dashboard-insights.ts:high impact",
       "packages/assistant-ui/ui/assistant-ui/markdown-text.tsx:high impact",
       "packages/e2e-support/src/server/seeded-database.ts:high impact",
-      "packages/experiments/undo.ts:high impact",
       "packages/analysis-core/src/racing/analysis/live-dynamics.ts:high impact",
       "packages/lap-replay/ui/SpectateScene.tsx:complexity",
       "packages/overlays/contracts/presets.ts:high impact",
@@ -22079,7 +21913,6 @@
       "packages/lap-replay/ui/SpectateOverview.tsx:untested risk",
       "packages/race-strategy/test/e2e/native-source.ts:high impact",
       "packages/sessions-page/ui/SessionCaptureSplitStatus.tsx:high impact",
-      "packages/analysis-core/src/racing/analysis/laps/insights/driving-core.ts:high impact",
       "packages/game-ac-evo-metadata/src/identity.ts:high impact",
       "packages/backend-core/session-capture/session-downsample.ts:high impact",
       "apps/backend/src/routes/laps/support.ts:high impact",
@@ -22110,8 +21943,9 @@
       "packages/tracks-catalogue/ui/track/f1/use-f125-track-data.ts:high impact",
       "packages/voice-chat/server/recognizer.ts:high impact",
       "packages/assistant/src/ai/provider-error.ts:high impact",
-      "packages/race-strategy-core/server/pace-evidence.ts:high impact",
       "packages/backend-core/session-capture/session-cleanup.ts:high impact",
+      "packages/race-strategy-core/server/pace-evidence.ts:high impact",
+      "packages/backend-core/race-results/source.ts:high impact",
       "packages/capture-formats/src/ams2/dump.ts:high impact",
       "packages/race-strategy-core/server/durable-strategy.ts:untested risk",
       "packages/backend-core/runtime/dashboard-auth.ts:high impact",
@@ -22124,7 +21958,6 @@
       "apps/backend/scripts/data/import-seed-splits.ts:complexity",
       "packages/backend-core/race-results/derive.ts:high impact",
       "packages/telemetry-core/src/telemetry/resolver/frame-view.ts:complexity",
-      "packages/backend-core/race-results/source.ts:high impact",
       "packages/lap-replay/ui/dock-widgets/segment-data.ts:high impact",
       "packages/backend-core/lap-analysis/recap.ts:complexity",
       "packages/lap-replay/test/support/replay-parts.ts:high impact",
@@ -22135,17 +21968,16 @@
       "packages/race-strategy-core/server/pit-stop-measurement.ts:high impact",
       "packages/shared/platform/runtime/feature-flags.ts:high impact",
       "packages/test-support/src/data/remote-fixtures.ts:high impact",
+      "apps/backend/src/games/iracing-incident-report.ts:complexity",
       "packages/settings/ui/settings/ChatGptAccountSetup.tsx:untested risk",
       "packages/live-engineer/ui/radio/engineer-mic.ts:high impact",
       "packages/tooling/test/run-suite.ts:untested risk",
       "packages/shared/platform/runtime/data-paths.ts:high impact",
-      "apps/backend/src/games/iracing-incident-report.ts:complexity",
       "packages/lap-replay/ui/replay-scenery-assets.ts:high impact",
       "apps/backend/test/unit/tracks/ac-evo-corridor-orientation.test.ts:complexity",
       "packages/lap-replay/server/evo-scene/driving.ts:high impact",
       "packages/setups/test/support/lmu-setup-api.ts:high impact",
       "packages/tooling-data/src/tracks/migrate-track-meta-segments.ts:untested risk",
-      "packages/race-strategy-core/contracts/optimize-race-plan.ts:high impact",
       "packages/telemetry-core/src/processor/kunos-engine.ts:high impact",
       "apps/backend/test/benchmarks/dashboard-contention.bench.ts:complexity",
       "apps/backend/test/benchmarks/recorder-handoff.bench.ts:complexity",
@@ -22160,7 +21992,7 @@
       "packages/live-engineer/ui/radio/talk-key.ts:high impact",
       "apps/backend/test/benchmarks/recorder.bench.ts:complexity",
       "packages/lap-replay/server/replay-window-decoder.ts:untested risk",
-      "packages/analysis-core/src/racing/analysis/laps/insights/driving-advanced.ts:high impact",
+      "packages/race-strategy-core/contracts/optimize-race-plan.ts:high impact",
       "packages/capture-splitting/src/prepare.ts:complexity",
       "packages/lap-replay/test/unit/dock-widgets.test.ts:complexity",
       "packages/tooling-release/src/tooling/render.ts:high impact",
@@ -22170,6 +22002,7 @@
       "packages/tooling-catalog/src/race-engineer/rendering.ts:untested risk",
       "packages/tooling-data/src/scrapers/f1/simracing-setup.ts:untested risk",
       "packages/overlays/test/support/game-overlay-page.tsx:high impact",
+      "packages/analysis-core/src/racing/analysis/laps/insights/driving-core.ts:high impact",
       "packages/assistant-ui/ui/ai-chat/voice/turn-machine.ts:high impact",
       "packages/e2e-support/src/support/session-fixtures.ts:high impact",
       "packages/lap-replay/ui/replay-field-store.ts:high impact",
@@ -22196,6 +22029,7 @@
       "apps/client/src/stories/AccLiveDashboard.stories.tsx:complexity",
       "packages/shared/test/unit/db/dashboard-queries.test.ts:complexity",
       "packages/overlays/ui/lib/overlay-widgets/relative.ts:high impact",
+      "packages/analysis-core/src/racing/analysis/laps/insights/buffered-detectors.ts:high impact",
       "packages/lap-replay/server/evo-scene/car-glb.ts:untested risk",
       "packages/game-lmu-metadata/src/track-boundaries.ts:high impact",
       "apps/backend/src/runtime/data-dir-lock.ts:high impact",
@@ -22206,15 +22040,14 @@
       "apps/backend/src/routes/games/acc.ts:complexity",
       "apps/backend/test/benchmarks/recorder-bench-process.ts:high impact",
       "packages/live-engineer/test/support/fake-pocket-tts.ts:high impact",
-      "packages/analysis-core/src/racing/analysis/laps/insights/tires.ts:high impact",
       "packages/lap-replay/ui/workspace-geometry.ts:high impact",
       "packages/game-f1-2025/src/f1-state.ts:high impact",
       "packages/tooling/ci/affected-verification.ts:complexity",
       "packages/tooling/test/check-feature-boundaries.ts:untested risk",
       "packages/tracks-catalogue/server/iracing-calibration.ts:high impact",
+      "apps/e2e/ui-screenshots/responsive.spec.ts:untested risk",
       "packages/e2e-support/src/server/f1-laps.ts:complexity",
       "packages/live-engineer-core/src/engine-package.ts:high impact",
-      "packages/shared/racing/tracks/curation/segment-align-match.ts:complexity",
       "packages/analysis-core/src/racing/analysis/laps/insights/mechanical.ts:untested risk",
       "packages/tooling-build/src/build/build.ts:hidden coupling",
       "packages/tooling-catalog/src/catalog/ast-discovery.ts:high impact",
@@ -22231,8 +22064,8 @@
       "packages/tracks-catalogue/ui/track/detail/LapManagement.tsx:complexity",
       "apps/client/src/components/RawTelemetryPage.tsx:untested risk",
       "apps/client/src/components/logbook/format.ts:high impact",
-      "apps/e2e/ui-screenshots/responsive.spec.ts:untested risk",
       "packages/lap-replay/dev/evo-indy/check-lap.ts:complexity",
+      "packages/analysis-core/src/racing/analysis/laps/insights/driving-advanced.ts:high impact",
       "packages/db/lap-meta.ts:complexity",
       "packages/voice-chat/server/speech-files.ts:high impact",
       "packages/assistant/src/ai/codex-usage.ts:high impact",
@@ -22266,13 +22099,14 @@
       "packages/lap-replay/ui/tires/WheelCard.tsx:complexity",
       "packages/tooling/dev/dashboard-listeners.ts:high impact",
       "apps/backend/test/integration/session-capture/live-worker-catchup.test.ts:untested risk",
+      "packages/game-iracing/src/track-map-svg.ts:high impact",
       "packages/tooling-marketing/src/marketing/export-track-wall.ts:untested risk",
       "apps/client/src/components/analyse/track-map/scene.ts:complexity",
       "packages/lap-replay/test/unit/spectate-analytics.test.ts:complexity",
-      "packages/game-iracing/src/track-map-svg.ts:high impact",
       "packages/db/worker-sql.ts:untested risk",
       "packages/game-lmu/test/integration/e2e/backend/integration/opponent-routes.test.ts:complexity",
       "apps/client/src/lib/translation-dom-guard.ts:untested risk",
+      "packages/shared/racing/tracks/curation/segment-align-detect.ts:complexity",
       "packages/lap-replay/test/unit/spectate-replay.test.ts:untested risk",
       "packages/db/telemetry-codec.ts:complexity",
       "packages/live-engineer-core/test/unit/gap-trend.test.ts:untested risk",
@@ -22280,7 +22114,6 @@
       "apps/client/src/components/telemetry/TireGrid.tsx:complexity",
       "apps/client/src/components/lmu/LmuPlayerData.tsx:untested risk",
       "packages/test-support/src/tracks/segment-svg.ts:complexity",
-      "packages/shared/racing/tracks/curation/segment-align-detect.ts:complexity",
       "packages/live-engineer-core/src/ac-evo-gap-source.ts:untested risk",
       "packages/tooling-data/src/tracks/generate-track-segments.ts:complexity",
       "packages/tooling-catalog/src/catalog/builder.ts:complexity",
@@ -22288,6 +22121,7 @@
       "packages/assistant/src/ai/provider-resilience.ts:complexity",
       "apps/backend/test/integration/db/dashboard-queries.test.ts:complexity",
       "packages/shared/telemetry/catalog/validation.ts:complexity",
+      "packages/shared/racing/tracks/curation/segment-align-match.ts:complexity",
       "packages/tooling-ui/src/ui/local-ui-diff.ts:complexity",
       "packages/live-engineer-core/test/unit/live-engineer-voice-engine.test.ts:complexity",
       "packages/tooling-catalog/src/catalog/packet-mapping.ts:complexity",

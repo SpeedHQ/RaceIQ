@@ -455,6 +455,39 @@ describe("optimizeRacePlan scenario cases S1-S15", () => {
   });
 });
 
+describe("optimizeRacePlan stop limits and offered plans", () => {
+  test("a minimum that cannot fit the distance names what blocks it", () => {
+    const failure = (maxPitStops?: number) => optimizeRacePlanResult(makeInput({ totalLaps: 3, overrides: { minPitStops: 5, maxPitStops } }), makeEvidence([R_CELL()]), thresholds);
+    expect(failure()).toEqual({
+      ok: false,
+      error: { code: "limit-cannot-be-met", limit: "minPitStops", constraint: "stints", message: "Race cannot finish within maxPitStops=null: minimum 5 further stops cannot fit" },
+    });
+    expect(failure(5)).toEqual({
+      ok: false,
+      error: { code: "limit-cannot-be-met", limit: "minPitStops", constraint: "laps", message: "Race cannot schedule minPitStops=5: only 2 stops fit in the remaining distance" },
+    });
+  });
+
+  test("a measured plan is recommended over a low-confidence plan that is faster by less than the margin", () => {
+    const evidence = makeEvidence([R_CELL(), SOFT_CELL({ baseLapSeconds: 89.449, laps: 5, validLaps: 5 })]);
+    const [recommended, faster] = optimizeRacePlan(makeInput({ totalLaps: 12 }), evidence, thresholds);
+    expect(recommended!.label).toBe("0 stops · Medium");
+    expect(recommended!.tags).toEqual(["recommended"]);
+    expect(faster!.label).toBe("0 stops · Soft");
+    expect(faster!.tags).toEqual(["fastest", "fewest-stops"]);
+    expect(faster!.deltaSeconds).toBeCloseTo(-0.012, 6);
+  });
+
+  test("one offered plan has another stop count when the fastest four share one", () => {
+    const names = ["Soft A", "Soft B", "Soft C", "Soft D", "Soft E"];
+    const evidence = makeEvidence(names.map((name, index) => cell(name, "dry", 90 + index / 10)));
+    const wearPerLap = Object.fromEntries(names.map((name) => [name, 0.01]));
+    const plans = optimizeRacePlan(makeInput({ totalLaps: 12, wearPerLap }), evidence, thresholds);
+    expect(plans.slice(0, 3).map((plan) => plan.label)).toEqual(["0 stops · Soft A", "0 stops · Soft B", "0 stops · Soft C"]);
+    expect(plans.map((plan) => plan.projection.stops)).toEqual([0, 0, 0, 1]);
+  });
+});
+
 describe("optimizeRacePlan live search", () => {
   const LIVE_WEAR = { Soft: 0.02, Medium: 0.012, Hard: 0.007, Wet: 0.01, Inter: 0.012 };
   const FAR_DAMP = [{ minutesFromNow: 1e9, wetness: "damp" as const }];
@@ -479,6 +512,32 @@ describe("optimizeRacePlan live search", () => {
     };
     return { result: optimizeRacePlanResult(input, evidence, counting, forecast, undefined, state), work };
   };
+
+  test("a live race already past its maximum still plans the fewest stops that finish", () => {
+    const plans = optimizeRacePlan(makeInput({ overrides: { maxPitStops: 1 } }), makeEvidence([R_CELL()]), thresholds, null, undefined, liveState({ stopsMade: 2 }));
+    expect(plans.map((plan) => plan.projection.stops)).toEqual([2]);
+  });
+
+  test("a live state with only a lap takes compound, wear, age and fuel from the plan", () => {
+    const stint = (endLap: number, startFuel: number, compound: string): OptimizeRacePlanInput["stints"][number] => ({
+      endLap, startFuel, compounds: [compound, compound, compound, compound], sourceSessionId: null, sourceStintId: null,
+    });
+    const input = makeInput({ stints: [stint(20, 20, "Medium"), stint(60, 32, "Soft")] });
+    const run = (state: OptimizeRacePlanState) => optimizeRacePlan(input, makeEvidence([R_CELL(), SOFT_CELL({ fuelSlope: 0.03 })]), thresholds, null, undefined, state);
+    const plans = run({ lap: 25 });
+    expect(plans.length).toBeGreaterThan(0);
+    for (const plan of plans) expect(plan.stints[0]!.compounds).toEqual(["Soft", "Soft", "Soft", "Soft"]);
+    expect(plans).toEqual(run({ lap: 25, compounds: ["Soft", "Soft", "Soft", "Soft"], wear: [0.1, 0.1, 0.1, 0.1], tyreAgeLaps: [5, 5, 5, 5], fuel: 27 }));
+  });
+
+  test("without refuelling, unknown live fuel is what a full tank has left", () => {
+    const run = (fuelCapacity: number) => optimizeRacePlanResult(
+      makeInput({ gameId: "f1-2025", totalLaps: 24, fuelCapacity, wearPerLap: LIVE_WEAR, overrides: { minPitStops: 0 } }),
+      makeEvidence([R_CELL()]), thresholds, null, undefined, liveState({ fuel: null }),
+    );
+    expect(run(24).ok).toBe(true);
+    expect(run(23)).toMatchObject({ ok: false, error: { code: "no-feasible-plan", constraint: "fuel" } });
+  });
 
   /** A damp sample far beyond the flag changes no lap, but forces the search to try every compound order. */
   const compareWithFullSearch = (input: OptimizeRacePlanInput, cells: PaceCell[], pitTime: Partial<PitTimeModel>, state: OptimizeRacePlanState | null) => {

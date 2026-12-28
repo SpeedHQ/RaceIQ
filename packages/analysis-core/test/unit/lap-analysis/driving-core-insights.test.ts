@@ -173,3 +173,35 @@ test("low-pedal interval speed follows the user's unit system", () => {
   expect(imperial?.detail).toContain("speed 67 to 67 mph");
   expect(imperial?.detail).not.toContain("km/h");
 });
+
+function coreInsight(packets: TelemetryPacket[], id: string) {
+  return runSelectedInsightScan(packets, createCoreDrivingScan(packets)).find(({ insight }) => insight.id === id)?.insight;
+}
+
+test("rev limiter reports the frames held within 50 RPM of the maximum", () => {
+  const packets = recording(60, 3, (t) => ({ Accel: 255, EngineMaxRpm: 8000, CurrentEngineRpm: t >= 1 && t < 1.5 ? 7950 : 7949 }));
+  expect(coreInsight(packets, "driving-rev-limiter")).toMatchObject({
+    severity: "info", detail: "Hit limiter 1 time", frameIndices: [75], occurrencePackets: [60],
+  });
+});
+
+test("trail braking counts only brake zones that are held into steering", () => {
+  const packets = recording(60, 3, (t) => ({
+    Brake: (t >= 0.5 && t < 0.9) || (t >= 1.5 && t < 1.9) ? 100 : 0,
+    Steer: t >= 1.7 && t < 1.9 ? 40 : 0,
+  }));
+  expect(coreInsight(packets, "driving-trail-brake")).toMatchObject({
+    detail: "1/2 brake zones (50%)", frameIndices: [42, 102], occurrencePackets: [102],
+  });
+});
+
+test("coasting and slowing after a brake release start at their first low-throttle and slower frames", () => {
+  const packets = recording(60, 3, (t) => ({
+    Brake: t < 0.5 ? 180 : 0,
+    Accel: t >= 1.2 ? 180 : 0,
+    Steer: 45,
+    Speed: t < 0.5 ? 30 : t < 1.2 ? 30 - (t - 0.5) * 6 : 25.8 + (t - 1.2),
+  }));
+  expect(detectEarlyBraking(packets)).toMatchObject({ frameIndices: [51], occurrencePackets: [30] });
+  expect(detectOverSlowing(packets)).toMatchObject({ frameIndices: [72], occurrencePackets: [31] });
+});
