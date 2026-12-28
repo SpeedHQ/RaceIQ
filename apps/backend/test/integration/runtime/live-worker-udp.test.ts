@@ -11,7 +11,7 @@ import { readUdpDump } from "@raceiq/test-support/recordings/udp";
 import { UdpListener } from "../../../src/runtime/udp-listener";
 import { UdpReceiver, type UdpCounters } from "../../../src/runtime/udp-receiver";
 import { FRAMES_WHILE_BLOCKED, latestSessionId, startLiveWorkerHarness } from "../../support/runtime/live-worker-harness";
-import { bindUdp, closeUdp, freeUdpPort, LOOPBACK, startUdpSender } from "../../support/runtime/live-worker-udp-replay";
+import { bindFreeUdpPort, bindUdp, closeUdp, LOOPBACK, startUdpSender } from "../../support/runtime/live-worker-udp-replay";
 
 type Range = readonly [from: number, to: number];
 
@@ -151,7 +151,7 @@ async function recordOnMain(datagrams: readonly Buffer[], finish: () => Promise<
   setMirroredRunningGame(game.gameId);
   const sender = startUdpSender();
   try {
-    await listener.start(await freeUdpPort(), LOOPBACK);
+    await bindFreeUdpPort((port) => listener.start(port, LOOPBACK));
     let sent = 0;
     for (const batch of batchesOf(datagrams, MAIN_BATCH)) {
       sent += batch.length;
@@ -201,7 +201,7 @@ function launchOnWorker() {
 async function listenOnWorker() {
   const worker = launchOnWorker();
   try {
-    await worker.listener.start(await freeUdpPort(), LOOPBACK);
+    await bindFreeUdpPort((port) => worker.listener.start(port, LOOPBACK));
   } catch (error) {
     await worker.close();
     throw error;
@@ -399,9 +399,8 @@ describe("Forza pit stops and the telemetry port", () => {
     try {
       await worker.deliver(datagrams.slice(0, 1_000));
       const oldPort = worker.listener.port;
-      const newPort = await freeUdpPort();
+      const newPort = await bindFreeUdpPort((port) => worker.listener.restart(port));
       expect(newPort).not.toBe(oldPort);
-      await worker.listener.restart(newPort);
       expect(worker.listener.port).toBe(newPort);
       await closeUdp(await bindUdp(oldPort));
       await worker.sender.send(oldPort, [datagrams.slice(0, 10)]);
@@ -421,7 +420,7 @@ describe("Forza pit stops and the telemetry port", () => {
     const worker = launchOnWorker();
     try {
       await expect(worker.listener.start(busyPort, LOOPBACK)).rejects.toThrow("EADDRINUSE");
-      await worker.listener.restart(await freeUdpPort());
+      await bindFreeUdpPort((port) => worker.listener.restart(port));
       await worker.deliver(datagrams);
     } finally {
       await worker.close();
