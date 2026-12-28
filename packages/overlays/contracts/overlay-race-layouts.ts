@@ -154,8 +154,10 @@ export const RACE_LAYOUTS: Record<GameId, readonly RaceLayoutPlacement[]> = {
   ],
   raceroom: [
     { widget: "trackmap", enabled: true, x: 0, y: 1680, width: 480, height: 480, opacity: 1 },
+    { widget: "trackmap", enabled: true, x: 1240, y: 1250, width: 420, height: 420, opacity: 1, mapZoom: "proximity" },
     { widget: "pace", enabled: true, x: 480, y: 1680, width: 600, height: 340, opacity: 1 },
     { widget: "fuel", enabled: true, x: 1080, y: 1680, width: 440, height: 200, opacity: 1 },
+    { widget: "brakepoints", enabled: true, x: 1520, y: 1680, width: 400, height: 152, opacity: 1, audibleCountdown: true },
     { widget: "delta", enabled: true, x: 1520, y: 1832, width: 800, height: 100, opacity: 1 },
     { widget: "driving", enabled: true, x: 1520, y: 1932, width: 800, height: 228, opacity: 1 },
     { widget: "tires", enabled: true, x: 2320, y: 1680, width: 440, height: 480, opacity: 1 },
