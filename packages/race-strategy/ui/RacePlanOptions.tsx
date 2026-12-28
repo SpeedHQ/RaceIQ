@@ -89,6 +89,7 @@ function OptionBadges({ plan }: { plan: RankedPlan }) {
   </ul>;
 }
 
+// fallow-ignore-next-line complexity -- one row of conditional markup
 function RacePlanOptionRow({ plan, selected, onSelect, gameId, timed, pitTimeSource, single }: {
   plan: RankedPlan; selected: boolean; onSelect(): void; gameId: string; timed: boolean; pitTimeSource: "measured" | "settings"; single: boolean;
 }) {

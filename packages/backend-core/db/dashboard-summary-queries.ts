@@ -97,6 +97,7 @@ function stats(row: DbRow, countName: string, meanName: string, m2Name: string):
 const DAY_COLUMNS = ["lap_count", "positive_laps", "valid_laps", "pace_laps", "driven_seconds", "valid_seconds", "pace_seconds", "favourite_laps", "favourite_seconds", "distance_laps", "distance_meters", "podium_first", "podium_second", "podium_third"] as const;
 const ENTITY_FIELDS = [...DAY_COLUMNS, "valid_mean_seconds", "valid_m2_seconds"] as const;
 /** Values in `ENTITY_FIELDS` order, or null when the entity has no contributions left. */
+// fallow-ignore-next-line complexity -- moved from the day and month rollups unchanged
 function nextEntityValues(current: DbRow | undefined, row: DayContribution, sign: 1 | -1): (number | null)[] | null {
   const currentValues = Object.fromEntries(DAY_COLUMNS.map((field) => [field, number(current?.[field])])) as Record<typeof DAY_COLUMNS[number], number>;
   const next = Object.fromEntries(DAY_COLUMNS.map((field) => [field, currentValues[field] + sign * number(row[field])])) as Record<typeof DAY_COLUMNS[number], number>;

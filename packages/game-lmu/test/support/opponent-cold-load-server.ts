@@ -224,6 +224,7 @@ function createChildControlState(): ChildControlState {
   };
 }
 
+// fallow-ignore-next-line complexity -- message handling shared by the test server's children
 function deliverChildEvent(state: ChildControlState, message: Record<string, unknown>): boolean {
   const { barrierQueues, barrierWaiters, runtimeEventQueues, runtimeEventWaiters } = state;
   if (message.event === "barrier") {
@@ -843,6 +844,7 @@ function forwardIndexPortMessages(port: MessagePort, held: HeldBarriers): void {
   });
 }
 
+// fallow-ignore-next-line complexity -- barrier commands shared by the test server's children
 function runBarrierCommand(
   held: HeldBarriers,
   op: "hold" | "releaseHold" | "release" | "fail",

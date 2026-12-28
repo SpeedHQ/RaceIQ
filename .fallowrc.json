@@ -97,12 +97,12 @@
     { "extends": "EventTarget", "members": ["style", "clientWidth", "clientHeight", "getBoundingClientRect", "setPointerCapture", "releasePointerCapture"] }
   ],
   "baselines": {
-    "health": "fallow-baselines/health.json"
+    "health": "fallow-baselines/health.json",
+    "duplication": "fallow-baselines/duplication.json"
   },
   "duplication": {
-    // Hide pair-only clones; focus on widespread copy-paste
-    // worth refactoring. Lower to 2 to report every duplicate pair.
-    "minOccurrences": 3,
+    // Report every pair. The baseline lists the reviewed copies that stay apart.
+    "minOccurrences": 2,
     "mode": "exact",
     "ignoreSymlinks": false,
     "tests": {

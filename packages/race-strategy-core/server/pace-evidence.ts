@@ -129,6 +129,7 @@ function recencyFactor(recordedAt: string, nowMs: number): number {
   return 0.5 ** (ageMs / HALF_LIFE_MS);
 }
 
+// fallow-ignore-next-line complexity -- one elimination loop shared by the solver and the matrix inverse
 function reduceAugmented(augmented: number[][], size: number, width: number): boolean {
   for (let column = 0; column < size; column++) {
     let pivot = column;
