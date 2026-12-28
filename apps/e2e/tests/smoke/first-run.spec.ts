@@ -46,7 +46,7 @@ test("a new driver finishes the setup wizard and reaches the home page while the
     await expect(packs.getByRole("listitem")).toHaveCount(1);
     await expect(packs.getByRole("progressbar", { name: "Download progress for Le Mans Ultimate" })).toBeVisible();
     finishDownload();
-    await expect(packs.getByText("Ready", { exact: true })).toBeVisible();
+    await expect(packs.getByRole("status")).toHaveText("Le Mans Ultimate: Ready");
     const map = await page.request.get(`${server.apiURL}/api/lmu-assets/tracks/spa_2023.track.svg`);
     expect(await map.text()).toBe(LMU_MAP);
     expect(release.requests).toEqual(["lmu-pack.zip"]);

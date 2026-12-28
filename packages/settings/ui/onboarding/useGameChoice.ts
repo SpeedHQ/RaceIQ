@@ -14,7 +14,7 @@ export interface GameChoice {
 
 /** The games picked in setup. Until the driver or an earlier choice says otherwise, installed games are picked. */
 export function useGameChoice(active: boolean): GameChoice & { save: () => Promise<boolean> } {
-  const { displaySettings } = useSettings();
+  const { displaySettings } = useSettings({ enabled: active });
   const saveSettings = useSaveSettings();
   const [picked, setPicked] = useState<Partial<Record<GameId, boolean>>>({});
   const adapters = getAllGames();
