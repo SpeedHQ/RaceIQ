@@ -238,13 +238,13 @@ That trade-off does not imply higher measurement fidelity. Sample cadence, dupli
 
 ## ACC Broadcast metadata
 
-ACC canonical captures retain raw Broadcast evidence in the same file as unchanged ACCP telemetry. Each ordinary ACCB v1 record immediately precedes one persisted telemetry frame, including frames with no new UDP events. Metadata does not increment telemetry record count; a lap byte offset may point at the metadata prefix. Frame indexing, range reads, gzip/plain offsets, ZIP export/import, and reprocess skip metadata when counting player frames while preserving its bytes.
+ACC canonical captures retain raw Broadcast evidence in the same file as unchanged ACCP telemetry. Each ordinary ACCB v3 record immediately precedes one persisted telemetry frame, including frames with no new UDP events. Metadata does not increment telemetry record count; a lap byte offset may point at the metadata prefix. Frame indexing, range reads, gzip/plain offsets, ZIP export/import, and reprocess skip metadata when counting player frames while preserving its bytes.
 
 All fields are little-endian:
 
 ```text
 [0xffffffff u32][payloadBytes u32]
-[ACCB magic 0x42434341 u32][version 1 u32]
+[ACCB magic 0x42434341 u32][version 3 u32]
 [shared-memory frame receive time f64 Unix ms][event count u32]
 repeated event:
   [sequence u32][receive time f64 Unix ms][kind u8]
@@ -252,6 +252,10 @@ repeated event:
 ```
 
 Event kinds are raw UDP datagram `1`, socket-open `2`, socket-close `3`, socket-error `4`, explicit-reset `5`, and queue-overflow `6`. Lifecycle payloads are empty. Every received protocol-v4 datagram is recorded before parsing, including malformed bytes. Pending capture bytes are capped at 8 MiB, below the source loader's 16 MiB record ceiling. Overflow invalidates joined evidence and recycles the transport so subsequent registration and complete fresh source data can establish recovery.
+
+Version 1 and 2 records have the same layout and stay readable. Their recorder did not notice a session restart that kept the session index, so it requested no new entry list. Replay therefore detects a new session in them by index only, and from version 3 also by a phase or session clock that goes back.
+
+Live output joins the same events to a frame as its record holds, so replay shows the opponents that were shown live.
 
 Source prefixes are encoded lazily only when a frame is persisted. Rotation writes identical ordinary prefixes to both captures before acknowledging queued events. New recordings may begin with bounded compacted raw source evidence enclosed by existing segment-context markers; these baseline records contain no player frames. Their original sequences may have forward gaps from compaction, but duplicates/backward order are rejected. Ordinary stream sequence continuity is enforced independently after context ends.
 

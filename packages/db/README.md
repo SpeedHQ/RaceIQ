@@ -11,7 +11,7 @@ Owns RaceIQ's SQLite persistence boundary: connection startup, schema evolution,
 - `index.ts` creates the libSQL/Drizzle client and exposes idempotent `initDb()` startup.
 - `schema.ts` describes current tables; `migrations.ts` preserves ordered upgrades for existing databases.
 - `*-queries.ts` modules group reads and mutations by stored aggregate. Lap operations are split between read, mutation, reprocessing, and experiment-link concerns.
-- `telemetry-codec.ts` serializes compressed CSV telemetry fixtures; `telemetry-replay-storage.ts` in `@raceiq/backend-core` replays indexed frames from session capture files and owns replay caches.
+- `telemetry-codec.ts` reads compressed CSV telemetry fixtures from older exports; `telemetry-replay-storage.ts` in `@raceiq/backend-core` replays indexed frames from session capture files and owns replay caches.
 - `discovered-*.ts` persists game-provided identities that are not yet in static catalogs.
 
 ## Boundaries and invariants
