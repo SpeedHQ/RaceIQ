@@ -173,6 +173,21 @@ describe("LMU adapter", () => {
     expect(packet?.lmu?.wheelDetached).toEqual([0, 1, 0, 1]);
   });
 
+  test("early imports with the wheel speed as patch velocity decode to real slip", () => {
+    const slipOf = (patch: number, rotation: number) => {
+      const memory = lmuSharedMemoryFixture();
+      const rearLeft = LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.wheels + 2 * LMU_WHEEL_SIZE;
+      memory.writeDoubleLE(patch, rearLeft + LMU_WHEEL.longitudinalPatchVelocity);
+      memory.writeDoubleLE(70, rearLeft + LMU_WHEEL.longitudinalGroundVelocity);
+      memory.writeDoubleLE(rotation, rearLeft + LMU_WHEEL.rotation);
+      return lmuServerAdapter.tryParse(encodeLMUSourceFrame(memory, 1_800_000_000_000)!, null)!.TireSlipRatioRL;
+    };
+    expect(slipOf(70.7, 70.7 / 0.33)).toBeCloseTo(0.01, 5);
+    // The game itself turns wheels the other way, so its wheelspin and lockups stay as they are.
+    expect(slipOf(70, -140 / 0.33)).toBeCloseTo(1, 5);
+    expect(slipOf(-70, 0)).toBeCloseTo(-1, 5);
+  });
+
   test("decodes native body dent severity bytes", () => {
     const memory = lmuSharedMemoryFixture();
     memory.writeUInt8(1, LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.dentSeverity + 2);

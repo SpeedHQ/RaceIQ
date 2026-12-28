@@ -4,6 +4,9 @@
   "type": "module",
   "exports": {
     "./ai/track-conditions": "./ai/track-conditions.ts",
+    "./ai/tune-cause-catalog": "./ai/tune-cause-catalog.ts",
+    "./ai/tune-cause-evidence": "./ai/tune-cause-evidence.ts",
+    "./ai/tune-causes": "./ai/tune-causes.ts",
     "./ai/tune-issues": "./ai/tune-issues.ts",
     "./ai/tune-symptoms": "./ai/tune-symptoms.ts",
     "./ai/tune-tire-symptoms": "./ai/tune-tire-symptoms.ts",
