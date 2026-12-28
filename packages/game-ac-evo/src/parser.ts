@@ -17,6 +17,7 @@ import { calibratePlayerSlot, createPlayerSlotState, type PlayerSlotState } from
 import {
   createAcEvoPlayerIdentityState,
   readAcEvoPlayerIdentities,
+  type AcEvoPlayerIdentities,
   type AcEvoPlayerIdentityState,
 } from "./player-identity";
 import {
@@ -184,11 +185,11 @@ export function restoreAcEvoParserCheckpoint(bytes: Uint8Array): AcEvoParserCach
   };
 }
 
-function hasRequiredBufferSizes(physicsBuf: Buffer, graphicsBuf: Buffer, staticBuf: Buffer): boolean {
+export function hasRequiredBufferSizes(physicsBuf: Buffer, graphicsBuf: Buffer, staticBuf: Buffer): boolean {
   return physicsBuf.length >= PHYSICS.SIZE && graphicsBuf.length >= GRAPHICS_EVO.SIZE && staticBuf.length >= STATIC_EVO.SIZE;
 }
 
-function resolveAcEvoCarIdentity(graphicsBuf: Buffer, staticBuf: Buffer, cache: AcEvoParserCache) {
+export function resolveAcEvoCarIdentity(graphicsBuf: Buffer, staticBuf: Buffer, cache: AcEvoParserCache) {
   const carModelStr = readCString(graphicsBuf, GRAPHICS_EVO.car_model.offset, GRAPHICS_EVO.car_model.size);
   const trackStr = readCString(staticBuf, STATIC_EVO.track.offset, STATIC_EVO.track.size);
   const trackCfgStr = readCString(staticBuf, STATIC_EVO.track_configuration.offset, STATIC_EVO.track_configuration.size);
@@ -204,7 +205,7 @@ function resolveAcEvoCarIdentity(graphicsBuf: Buffer, staticBuf: Buffer, cache: 
   return { carModelStr, trackStr, trackCfgStr };
 }
 
-function isAcEvoSessionOver(status: number): boolean {
+export function isAcEvoSessionOver(status: number): boolean {
   return status === ACEVO_STATUS.AC_OFF || status === ACEVO_STATUS.AC_REPLAY;
 }
 
@@ -232,15 +233,29 @@ function resolveAcEvoLapSeconds(rawMs: number): number {
   return rawMs > 0 && rawMs !== invalid ? rawMs / 1000 : 0;
 }
 
-function resolveAcEvoPitStatus(isInPitBox: number, isInPitLane: number, carLocation: number): string {
+export function resolveAcEvoPitStatus(isInPitBox: number, isInPitLane: number, carLocation: number): string {
   if (isInPitBox) return "in_pit";
   if (isInPitLane || carLocation === ACEVO_CAR_LOCATION.ACEVO_PITLANE) return "pit_lane";
   return carLocation === ACEVO_CAR_LOCATION.ACEVO_UNASSIGNED ? "in_pit" : "out";
 }
 
-function resolveAcEvoValidLap(isValidLap: number, isInPitLane: number, isInPitBox: number): boolean | null {
+export function resolveAcEvoValidLap(isValidLap: number, isInPitLane: number, isInPitBox: number): boolean | null {
   if (isValidLap) return true;
   return isInPitLane || isInPitBox ? null : false;
+}
+
+type CarIdentityFields = Pick<AcEvoExtendedData, "playerCarIndex" | "competitorCarIndexes" | "competitorCarNumbers" | "playerSlot">;
+
+/** Car-ID table fields; the calibrated slot stands in only when the table cannot name the player. */
+function carIdentityFields(identities: AcEvoPlayerIdentities | null, calibratedSlot: number, lobbyCarCount: number): CarIdentityFields {
+  const competitors = identities && {
+    competitorCarIndexes: identities.competitorCarIndexes,
+    competitorCarNumbers: identities.competitorCarNumbers,
+  };
+  const playerCarIndex = identities?.playerCarIndex;
+  if (playerCarIndex !== undefined) return { playerCarIndex, ...competitors };
+  const slotInLobby = calibratedSlot >= 0 && calibratedSlot < lobbyCarCount;
+  return slotInLobby ? { ...competitors, playerSlot: calibratedSlot } : { ...competitors };
 }
 
 function readAcEvoExtendedData(
@@ -297,14 +312,7 @@ function readAcEvoExtendedData(
     carPositionX,
     carPositionY,
     carPositionZ,
-    ...(playerIdentities?.playerCarIndex !== undefined ? { playerCarIndex: playerIdentities.playerCarIndex } : {}),
-    ...(playerIdentities ? {
-      competitorCarIndexes: playerIdentities.competitorCarIndexes,
-      competitorCarNumbers: playerIdentities.competitorCarNumbers,
-    } : {}),
-    ...(playerIdentities?.playerCarIndex === undefined && cache.playerSlotState.slot >= 0 && cache.playerSlotState.slot < lobbyCarCount
-      ? { playerSlot: cache.playerSlotState.slot }
-      : {}),
+    ...carIdentityFields(playerIdentities, cache.playerSlotState.slot, lobbyCarCount),
 
     escLevel: graphicsBuf.readInt8(elecBase + ELECTRONICS.esc_level),
     engineMapLevel,

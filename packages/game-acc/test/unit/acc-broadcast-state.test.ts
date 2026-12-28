@@ -209,6 +209,12 @@ test("attachment replaces source status and clears old arrays without touching p
   expect(packet.Speed).toBe(45);
 });
 
+function attachedLapTimes(packet: TelemetryPacket, carIndex: number) {
+  const acc = packet.acc!;
+  const position = acc.broadcastCarIndex!.indexOf(carIndex);
+  return { last: acc.broadcastLastLapTime?.[position], best: acc.broadcastBestLapTime?.[position] };
+}
+
 test("per-car last and best laps are attached in seconds, with null laps as the 0 sentinel", () => {
   const state = new AccBroadcastState();
   register(state);
@@ -220,11 +226,12 @@ test("per-car last and best laps are attached in seconds, with null laps as the 
   state.apply({ ...car(8, 0), bestLapTimeMs: null, lastLapTimeMs: null });
   const packet = { acc: {}, TimestampMS: 1, Speed: 1 } as unknown as TelemetryPacket;
   attachAccBroadcastSnapshot(packet, 7, state.snapshot());
-  const indexes = packet.acc?.broadcastCarIndex ?? [];
-  expect(packet.acc?.broadcastLastLapTime?.[indexes.indexOf(7)]).toBe(91);
-  expect(packet.acc?.broadcastBestLapTime?.[indexes.indexOf(7)]).toBe(90);
-  if (indexes.includes(8)) {
-    expect(packet.acc?.broadcastBestLapTime?.[indexes.indexOf(8)]).toBe(0);
-    expect(packet.acc?.broadcastLastLapTime?.[indexes.indexOf(8)]).toBe(0);
+  const player = attachedLapTimes(packet, 7);
+  expect(player.last).toBe(91);
+  expect(player.best).toBe(90);
+  if (packet.acc?.broadcastCarIndex?.includes(8)) {
+    const opponent = attachedLapTimes(packet, 8);
+    expect(opponent.best).toBe(0);
+    expect(opponent.last).toBe(0);
   }
 });
