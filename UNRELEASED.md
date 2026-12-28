@@ -96,6 +96,7 @@
 
 ### Internal
 
+- Upgrade tests copy the old database as one snapshot, and two live recording tests no longer depend on how fast the machine is.
 - The CI job that every other job waits for installs only Turbo instead of all packages.
 - A merge to `main` cancels the older `main` CI run; checks compare with the last commit that passed.
 - The desktop CI jobs run only when the desktop app or their own job definitions change, not on every edit to the workflow file.

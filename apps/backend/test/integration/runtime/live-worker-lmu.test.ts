@@ -127,14 +127,17 @@ test("LMU frames queued while the database is busy are shown at once and all rec
   const since = await latestSessionId();
   const dashboard = await harness.connectClient();
   const source = replaySource(REAL_TIME);
+  let packetsShownWhileBusy = 0;
   source.launch();
   try {
     await harness.until(async () => (await latestSessionId()) > since);
     await withDatabaseWrite(async () => {
       await dashboard.takeFrames();
       await Bun.sleep(5_000);
-      const arrivals = (await dashboard.takeFrames()).map(({ at }) => at);
-      expect(arrivals.length).toBeGreaterThan(50);
+      const shown = await dashboard.takeFrames();
+      const arrivals = shown.map(({ at }) => at);
+      packetsShownWhileBusy = new Set(shown.map(({ streamId, sequence }) => `${streamId}:${sequence}`)).size;
+      expect(packetsShownWhileBusy).toBeGreaterThan(50);
       expect(Math.max(...arrivals.slice(1).map((at, index) => at - arrivals[index]!))).toBeLessThanOrEqual(500);
     });
     await Bun.sleep(1_000);
@@ -144,7 +147,7 @@ test("LMU frames queued while the database is busy are shown at once and all rec
   }
   expect(dashboard.failures).toEqual([]);
   const [recorded] = await harness.recordedSince(since);
-  await expectUnbrokenRecording(recorded!, 400);
+  await expectUnbrokenRecording(recorded!, packetsShownWhileBusy);
 }, 120_000);
 
 test("a full LMU queue fails the recording and tells the driver", async () => {

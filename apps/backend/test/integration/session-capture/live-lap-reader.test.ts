@@ -97,7 +97,7 @@ async function record(gameId: GameId, source: ReturnType<typeof fixtureFrames>, 
       const bytes = Buffer.from(input.bytes);
       const packet = parsePacket(bytes, input.timestampMs);
       if (packet) await pipeline.processPacket(packet, bytes, input.timestampMs);
-      if ((index & 127) === 127) await new Promise((done) => setImmediate(done));
+      if ((index & 127) === 127) await recorder.drainWrites();
       const snapshots = recorder.lapSnapshots();
       const { active } = snapshots;
       const lapChanged = active !== null && lastActive !== null && active.path !== lastActive.path;

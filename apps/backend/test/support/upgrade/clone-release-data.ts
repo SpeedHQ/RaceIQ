@@ -4,7 +4,16 @@ import Database from "libsql";
 
 /** Copy historical data without allowing maintenance in one test to mutate another fixture. */
 export async function cloneReleaseData(source: string, destination: string) {
-  await cp(source, destination, { recursive: true });
+  const databasePath = join(source, "app.db");
+  // An earlier connection keeps its -wal and -shm files until garbage collection, so they can disappear during a file copy.
+  const databaseFiles = new Set([databasePath, `${databasePath}-wal`, `${databasePath}-shm`]);
+  await cp(source, destination, { recursive: true, filter: (path) => !databaseFiles.has(path) });
+  const original = new Database(databasePath);
+  try {
+    original.prepare("VACUUM INTO ?").run(join(destination, "app.db"));
+  } finally {
+    original.close();
+  }
   const database = new Database(join(destination, "app.db"));
   try {
     database.prepare(`UPDATE sessions SET raw_file=? || substr(raw_file,?)

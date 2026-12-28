@@ -103,6 +103,8 @@ async function recordedPackets(sessionId: number, gameId: GameId): Promise<numbe
 interface ReceivedFrame {
   at: number;
   live: boolean;
+  streamId: string;
+  sequence: number;
   liveIssues: boolean;
 }
 
