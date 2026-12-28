@@ -54,7 +54,7 @@ interface AccSparseInput {
 }
 
 function createAccSparseInput(): AccSparseInput {
-  const triplet = readKunosFrames(join(ROOT_DIR, "packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-55-22-777Z.bin.gz"))[100]!;
+  const triplet = readKunosFrames("acc", join(ROOT_DIR, "packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-55-22-777Z.bin.gz"))[100]!;
   const frames = Array.from({ length: 9 }, (_, index) => {
     const physics = Buffer.from(triplet.physics);
     physics.writeInt32LE(index, 0);

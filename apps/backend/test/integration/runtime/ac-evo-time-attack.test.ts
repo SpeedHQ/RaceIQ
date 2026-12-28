@@ -35,7 +35,7 @@ test("AC Evo free-roam Time Attack runs are recorded as laps with their route an
   let finishedLapId = -1;
   const rawDump = await materializeRawFixture(FIXTURE);
   const memoryReader = new ReplayedKunosMemoryReader(
-    readKunosFrames(rawDump).filter((_, index) => index % FRAME_STRIDE === 0),
+    readKunosFrames("ac-evo", rawDump).filter((_, index) => index % FRAME_STRIDE === 0),
   );
   const source = new AcEvoSharedMemoryReader({ ports: backendGameHostPorts, memoryReader, enableMetrics: false });
   const liveRoutes: (string | null)[] = [];

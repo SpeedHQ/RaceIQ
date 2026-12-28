@@ -99,6 +99,7 @@
 
 ### Internal
 
+- Assetto Corsa EVO developer dumps now have their own file header instead of Assetto Corsa Competizione's, so neither game's dumps can be read as the other's; older dumps still open.
 - Unused exports in entry files and code copied between two files are now cleaned up as well, and Fallow fails a change that adds new ones.
 - The Assetto Corsa Competizione and Assetto Corsa EVO parsers, lap detectors and setup readers are split into smaller functions, with new tests for behavior that had none.
 - Dependencies are updated to their latest compatible versions, including Mastra, the AI SDK, Effect, Hono, Three.js, Storybook and TypeScript.

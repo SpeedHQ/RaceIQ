@@ -99,7 +99,7 @@ export function* parseAccFrames(frames: Iterable<KunosFrame>): Generator<AccFram
 }
 
 function readAccRawPackets(recordingPath: string): RecordedTelemetry {
-  const frames = readKunosFrames(recordingPath);
+  const frames = readKunosFrames("acc", recordingPath);
   if (frames.length === 0) return { packets: readFramedPackets("acc", decompressIfGzipSync(readFileSync(recordingPath))), carModel: null, trackName: null };
   let carModel: string | null = null, trackName: string | null = null;
   const packets: TelemetryPacket[] = [];
@@ -112,7 +112,7 @@ function readAccRawPackets(recordingPath: string): RecordedTelemetry {
 }
 
 function readAcEvoRawPackets(recordingPath: string): RecordedTelemetry {
-  const frames = readKunosFrames(recordingPath);
+  const frames = readKunosFrames("ac-evo", recordingPath);
   if (frames.length === 0) return { packets: readFramedPackets("ac-evo", decompressIfGzipSync(readFileSync(recordingPath))), carModel: null, trackName: null };
   const cache = createAcEvoParserCache();
   const packets = frames.flatMap((frame) => {
