@@ -272,6 +272,7 @@ function lapCorners(segments: readonly NamedSegment[]): Corner[] {
   const corners = segments.filter((segment) => segment.type === "corner");
   const officiallyNumbered = corners.some((segment) => segment.number !== undefined);
   return corners.map((segment, index) => {
+    if (segment.estimated) return { segment, numbers: [], label: segment.name };
     const official = turnNumbers(segment);
     const numbers = officiallyNumbered ? official : [index + 1];
     const unnamed = /^T?\??$/.test(segment.name.trim());

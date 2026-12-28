@@ -2573,6 +2573,8 @@
   "experiment_focus_car_agent_label": "Kilpailuinsinööri",
   "experiment_focus_driver_agent_label": "Ajo-opettaja",
   "ob_community_body": "RaceIQ on avoimen lähdekoodin projekti, joka tarvitsee yhteisön tukea. Voit auttaa levittämällä tietoa, lähettämällä ominaisuuspyyntöjä tai virheraportteja tai osallistumalla lähdekoodin kehittämiseen.",
+  "settings_gt7_port_restart": "GT7:n vastaanottoportti (oletus 33740). Käynnistä RaceIQ uudelleen muutosten käyttöön ottamiseksi.",
+  "settings_gt7_port_override": "Ympäristömuuttuja GT7_UDP_PORT määrittää tämän portin. Poista se ja käynnistä RaceIQ uudelleen muokataksesi porttia.",
   "settings_port_range_error": "Portin on oltava välillä 1024–65535",
   "label_storage": "Tallennustila",
   "recording_layout_migration_title": "Järjestä vanhemmat tallenteet",

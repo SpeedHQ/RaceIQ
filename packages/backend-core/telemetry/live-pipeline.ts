@@ -1220,6 +1220,11 @@ export class LiveTelemetryPipeline {
 
   private async _processPacket(packet: TelemetryPacket, source: PacketSourceReference | undefined, frameTimeMs?: number): Promise<void> {
     applyFrameTime(packet, frameTimeMs);
+    // Keep the live session alive through pause without feeding paused telemetry into coaching or lap ownership.
+    if (packet.gameId === "gt7" && (packet.IsRaceOn === 0 || packet.gt7?.provisionalDrivingSeat)) {
+      if (this._lapDetectorGameId === "gt7" && packet.gt7?.paused) await this._lapDetector?.feed(packet);
+      return;
+    }
     if (this._lapDetector && this._lapDetectorGameId !== packet.gameId) {
       this._observeSourceTail();
       await this._lapDetector.finalizeCurrentSession?.();
@@ -1304,6 +1309,10 @@ export class LiveTelemetryPipeline {
       currentSession.sessionId === this._trackerSessionId &&
       (currentSession.trackId !== this._trackerTrackId || currentSession.carId !== this._trackerCarId)
     ) {
+      if (packet.gameId === "gt7" && this._trackerTrackId === "unknown" && currentSession.trackId !== "unknown") {
+        this.pitTracker.reset();
+        this.pitTracker.setTireWearAvailable(resolveAnalysisTelemetry(adapter).tireWearRate.source !== "unavailable");
+      }
       await this._resetTrackTrackers(currentSession);
     }
     const strategyIdentityMatches = !this.strategy || currentSession != null &&
@@ -1387,7 +1396,7 @@ export class LiveTelemetryPipeline {
    * Metadata-only canonical import path. Records and feeds lap detection,
    * while avoiding live-only trackers, projection, publication, and issues.
    */
-  async processLapIndexPacket(packet: LapIndexPacket, source?: PacketSourceReference, frameTimeMs?: number): Promise<void> {
+  async processLapIndexPacket(packet: LapIndexPacket, source?: PacketSourceReference, frameTimeMs?: number, completionContextOnly = false): Promise<void> {
     const detector = this._getOrCreateDetector(packet.gameId);
     this._processingCaptureSource = source && !Buffer.isBuffer(source) && "frame" in source ? source : null;
     this._processingNativeFrame = Buffer.isBuffer(source) ? source : this._processingCaptureSource?.frame ?? null;
@@ -1422,7 +1431,7 @@ export class LiveTelemetryPipeline {
       if (rawByteOffset !== undefined && rawOrdinal !== undefined) {
         detector.observeSourceRecord?.(rawByteOffset, this.recorder.getCurrentByteOffset(), rawOrdinal);
       }
-      await detector.feed(telemetryPacket, rawByteOffset, rawOrdinal);
+      await detector.feed(telemetryPacket, rawByteOffset, rawOrdinal, completionContextOnly);
       if (source && this.recorder.active && this.recorder.epoch !== epochBefore) {
         if (this._processingNativeFrame) this._writeProcessingTrigger();
         else if ("rawOffset" in source) detector.setCurrentLapByteOffset?.(source.rawOffset);

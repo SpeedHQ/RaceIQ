@@ -72,6 +72,17 @@ export function decryptGT7Datagram(datagram: Buffer): Buffer | null {
 
 export interface GT7ParserState {
   previousTimestampMs: number | null;
+  /** Preserve a pause, but mark absence from the driving seat as a session boundary. */
+  pausedAtMs?: number;
+  sessionEnded?: true;
+  /** First transient loading frame during a confirmed scheduled race. */
+  loadingSinceMs?: number;
+  /** The first lap counter beyond the scheduled race distance; emit it once. */
+  finishedRaceLap?: number;
+  /** A short driving-seat lead-in may precede loading; require stable entry for recording. */
+  activeSeatFrames?: number;
+  /** Native lap counter, timer, world X/Z and speed for detecting stale simulator snapshots. */
+  motionSample?: [number, number, number, number, number];
   lapStartTimestampMs: number | null;
   lapNumber: number | null;
   /** True after GT7's native current-lap timer starts for the current lap. */
@@ -87,6 +98,8 @@ export interface GT7ParserState {
 }
 const CHECKPOINT_MAGIC = 0x37544752;
 const MAX_LAP_POSITION_SAMPLES = 1100;
+const CONFIRMED_DRIVING_SEAT_FRAMES = 3;
+const TRANSIENT_RACE_LOADING_MS = 250;
 const LAP_POSITION_SAMPLE_METERS = 20;
 
 function captureParserCheckpoint(state: unknown): Uint8Array | null {
@@ -119,10 +132,25 @@ function validLapSamples(value: unknown): boolean {
     value.every((point) => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite));
 }
 
+function optionalIntegerInRange(value: unknown, min: number, max = Infinity): boolean {
+  return value === undefined || (typeof value === "number" && Number.isInteger(value) && value >= min && value <= max);
+}
+
+function validSeatCheckpoint(state: GT7ParserState): boolean {
+  const motion = state.motionSample;
+  return optionalIntegerInRange(state.activeSeatFrames, 0, CONFIRMED_DRIVING_SEAT_FRAMES) &&
+    optionalIntegerInRange(state.finishedRaceLap, 1) &&
+    (state.sessionEnded === undefined || state.sessionEnded === true) &&
+    (motion === undefined || (Array.isArray(motion) && motion.length === 5 && motion.every(Number.isFinite)));
+}
+
 function validStateTiming(state: GT7ParserState): boolean {
   return nullableFinite(state.previousTimestampMs) && nullableFinite(state.lapStartTimestampMs) &&
     (state.lapNumber === null || (Number.isInteger(state.lapNumber) && state.lapNumber >= 0)) &&
-    (state.lapTimerActive === undefined || typeof state.lapTimerActive === "boolean");
+    (state.lapTimerActive === undefined || typeof state.lapTimerActive === "boolean") &&
+    (state.pausedAtMs === undefined || (typeof state.pausedAtMs === "number" && Number.isFinite(state.pausedAtMs))) &&
+    (state.loadingSinceMs === undefined || Number.isFinite(state.loadingSinceMs)) &&
+    validSeatCheckpoint(state);
 }
 
 function validStateGeometry(state: GT7ParserState): boolean {
@@ -225,7 +253,7 @@ function updateLapTimer(state: GT7ParserState, input: LapSamplingInput): boolean
   return startLapTimer(state, input);
 }
 
-function advanceLapSampling(state: GT7ParserState, input: LapSamplingInput): void {
+function advanceLapSampling(state: GT7ParserState, input: LapSamplingInput): boolean {
   const timerStarting = updateLapTimer(state, input);
   const samplingActive = input.packetLapTimeMs === null ? input.active : Boolean(state.lapTimerActive);
   const newLap = input.lapChanged || input.sessionReset || timerStarting;
@@ -233,6 +261,7 @@ function advanceLapSampling(state: GT7ParserState, input: LapSamplingInput): voi
   const sampleThisFrame = samplingActive && !newLap;
   integrateGT7Distance(state, input, sampleThisFrame);
   if (sampleThisFrame) sampleLapPosition(state, input.positionX, input.positionZ);
+  return timerStarting;
 }
 
 function updateGT7State(raw: Buffer, state: GT7ParserState, timestampMs: number, speed: number, flags: number) {
@@ -249,12 +278,12 @@ function updateGT7State(raw: Buffer, state: GT7ParserState, timestampMs: number,
   const sessionReset = isGT7SessionReset(state, carId, sessionType, lapNumber, flags);
   if (sessionReset) state.trackId = null;
   if (lapChanged && !sessionReset) identifyCompletedLap(state);
-  advanceLapSampling(state, { lapChanged, sessionReset, active, packetLapTimeMs, timestampMs, speed, positionX, positionZ });
+  const nativeLapStarted = advanceLapSampling(state, { lapChanged, sessionReset, active, packetLapTimeMs, timestampMs, speed, positionX, positionZ });
   state.previousTimestampMs = timestampMs;
   state.lapNumber = lapNumber;
   state.carId = carId;
   state.sessionType = sessionType;
-  return { active, lapNumber, carId, sessionType };
+  return { active, lapNumber, carId, sessionType, nativeLapStarted };
 }
 
 function readDriverAids(flags: number): number {
@@ -276,15 +305,200 @@ function readCurrentLapSeconds(raw: Buffer, active: boolean, state: GT7ParserSta
   return Math.max(0, timestampMs - state.lapStartTimestampMs) / 1000;
 }
 
+function createGT7ParserState(): GT7ParserState {
+  return { previousTimestampMs: null, lapStartTimestampMs: null, lapNumber: null, lapTimerActive: false, distanceM: 0,
+    lapDistanceM: 0, lastLapSampleDistanceM: 0, lapBounds: null, lapPositions: [],
+    trackId: null, carId: null, sessionType: null, activeSeatFrames: 0 };
+}
+
+function endDrivingSeat(state: GT7ParserState): void {
+  const ended = state.sessionEnded || (state.lapNumber !== null &&
+    (state.activeSeatFrames ?? CONFIRMED_DRIVING_SEAT_FRAMES) >= CONFIRMED_DRIVING_SEAT_FRAMES);
+  Object.assign(state, createGT7ParserState());
+  delete state.pausedAtMs;
+  delete state.finishedRaceLap;
+  delete state.motionSample;
+  delete state.loadingSinceMs;
+  if (ended) state.sessionEnded = true;
+  else delete state.sessionEnded;
+}
+
+interface SeatFrame {
+  rawLap: number;
+  totalLaps: number;
+  nativeTimerMs: number;
+  speed: number;
+  flags: number;
+  carId: string;
+  throttle: number;
+  motion: NonNullable<GT7ParserState["motionSample"]>;
+}
+
+function readSeatFrame(raw: Buffer): SeatFrame {
+  const rawLap = raw.readInt16LE(0x74);
+  const nativeTimerMs = raw.length >= 368 ? raw.readInt32LE(0x15c) : 0;
+  const speed = finiteFloat(raw, 0x4c);
+  return { rawLap, nativeTimerMs, speed, totalLaps: raw.readInt16LE(0x76),
+    flags: raw.readUInt16LE(0x8e), carId: String(raw.readUInt32LE(0x124)), throttle: raw[0x91]!,
+    motion: [rawLap, nativeTimerMs, finiteFloat(raw, 0x04), finiteFloat(raw, 0x0c), speed] };
+}
+
+function isSameScheduledRaceLap(state: GT7ParserState, frame: SeatFrame): boolean {
+  return state.sessionType === "race" && state.lapNumber === frame.rawLap &&
+    frame.totalLaps > 0 && frame.rawLap > 0 && frame.rawLap <= frame.totalLaps &&
+    state.carId === frame.carId && state.motionSample !== undefined &&
+    frame.nativeTimerMs > state.motionSample[1] &&
+    (state.activeSeatFrames ?? 0) >= CONFIRMED_DRIVING_SEAT_FRAMES;
+}
+
+function acceptSeatFrame(state: GT7ParserState, frame: SeatFrame, timestampMs: number): boolean {
+  // Bit 0 identifies the driving seat, not merely a moving car. During
+  // pit/reset transitions GT7 may assert loading on a single race frame.
+  if ((frame.flags & 1) !== 0 && (frame.flags & 4) === 0) return true;
+  if ((frame.flags & 1) !== 0 && isSameScheduledRaceLap(state, frame)) {
+    state.loadingSinceMs ??= timestampMs;
+    if (timestampMs - state.loadingSinceMs <= TRANSIENT_RACE_LOADING_MS) return false;
+  }
+  if (state.lapNumber !== null) endDrivingSeat(state);
+  return false;
+}
+
+function recoverLoading(state: GT7ParserState, frame: SeatFrame, timestampMs: number): boolean {
+  if (state.loadingSinceMs === undefined) return false;
+  const recovered = isSameScheduledRaceLap(state, frame) &&
+    timestampMs - state.loadingSinceMs <= TRANSIENT_RACE_LOADING_MS &&
+    frame.nativeTimerMs - state.motionSample![1] <= TRANSIENT_RACE_LOADING_MS + 50;
+  if (!recovered) endDrivingSeat(state);
+  else {
+    delete state.loadingSinceMs;
+    state.previousTimestampMs = null;
+  }
+  return recovered;
+}
+
+function acceptRaceProgress(state: GT7ParserState, frame: SeatFrame, finished: boolean): boolean {
+  if (state.finishedRaceLap !== undefined) {
+    // Results screens can hold the final lap counter and even change the
+    // total-laps field to zero. They are not a new time trial.
+    if (frame.rawLap >= state.finishedRaceLap || finished) return false;
+    endDrivingSeat(state);
+  }
+  return !finished || (state.sessionType === "race" && state.lapNumber !== null && state.lapNumber <= frame.totalLaps);
+}
+
+function seatFrames(state: GT7ParserState): number {
+  return state.activeSeatFrames ?? (state.lapNumber === null ? 0 : CONFIRMED_DRIVING_SEAT_FRAMES);
+}
+
+function isIdleMenu(frame: SeatFrame): boolean {
+  // A post-race/track-entry menu can have CAR_ON_TRACK set for minutes.
+  return frame.rawLap <= 0 && frame.totalLaps <= 0 && frame.nativeTimerMs === 0 &&
+    frame.speed < 0.5 && frame.throttle === 0;
+}
+
+function isFrozenPause(state: GT7ParserState, frame: SeatFrame): boolean {
+  // Clearing the pause bit can precede actual simulation. A frozen pose
+  // and native timer within one frame must not advance live state.
+  const previous = state.motionSample;
+  return state.pausedAtMs !== undefined && previous !== undefined &&
+    frame.rawLap === previous[0] && frame.speed > 0.5 && frame.nativeTimerMs > 0 &&
+    Math.abs(frame.nativeTimerMs - previous[1]) <= 50 &&
+    frame.motion[2] === previous[2] && frame.motion[3] === previous[3] && frame.speed === previous[4];
+}
+
+function updateSeatConfirmation(state: GT7ParserState, frame: SeatFrame, paused: boolean): boolean {
+  const previous = state.motionSample;
+  const progressed = !previous || frame.motion.some((value, index) => index < 4 && value !== previous[index]);
+  const previousSeatFrames = seatFrames(state);
+  // Count distinct simulator samples, not network sequences restored after replay.
+  const driving = previousSeatFrames >= CONFIRMED_DRIVING_SEAT_FRAMES || frame.rawLap > 0 ||
+    (frame.totalLaps > 0 && frame.speed > 0.5);
+  if (!paused && progressed && driving) {
+    state.activeSeatFrames = Math.min(CONFIRMED_DRIVING_SEAT_FRAMES, previousSeatFrames + 1);
+  }
+  state.motionSample = frame.motion;
+  return (state.activeSeatFrames ?? previousSeatFrames) < CONFIRMED_DRIVING_SEAT_FRAMES;
+}
+
+function readPausedSample(state: GT7ParserState, timestampMs: number): ReturnType<typeof updateGT7State> | null {
+  if (state.lapNumber === null || state.carId === null || state.sessionType === null) return null;
+  state.pausedAtMs ??= timestampMs;
+  // Keep identity and sampler frozen; do not integrate the paused interval.
+  state.previousTimestampMs = null;
+  return { active: false, lapNumber: state.lapNumber, carId: state.carId, sessionType: state.sessionType, nativeLapStarted: false };
+}
+
+function resumeLapClock(state: GT7ParserState, timestampMs: number): void {
+  if (state.pausedAtMs !== undefined && state.lapStartTimestampMs !== null) {
+    state.lapStartTimestampMs += Math.max(0, timestampMs - state.pausedAtMs);
+  }
+  delete state.pausedAtMs;
+}
+
+function readGT7Session(raw: Buffer, state: GT7ParserState, frame: SeatFrame, timestampMs: number) {
+  if (!acceptSeatFrame(state, frame, timestampMs)) return null;
+  const loadingRecovered = recoverLoading(state, frame, timestampMs);
+  const finished = frame.totalLaps > 0 && frame.rawLap > frame.totalLaps;
+  if (!acceptRaceProgress(state, frame, finished)) return null;
+  if (seatFrames(state) < CONFIRMED_DRIVING_SEAT_FRAMES && isIdleMenu(frame)) {
+    if (state.lapNumber !== null) endDrivingSeat(state);
+    return null;
+  }
+  const paused = (frame.flags & 2) !== 0 || isFrozenPause(state, frame);
+  // Reject paused packets that do not yet have a session without mutating motion.
+  if (paused) {
+    const sample = readPausedSample(state, timestampMs);
+    if (!sample) return null;
+    const provisionalDrivingSeat = updateSeatConfirmation(state, frame, true);
+    return { sample, finished, loadingRecovered, provisionalDrivingSeat, paused, sessionRestarted: false };
+  }
+  const provisionalDrivingSeat = updateSeatConfirmation(state, frame, false);
+  const sessionRestarted = !provisionalDrivingSeat && state.sessionEnded === true;
+  resumeLapClock(state, timestampMs);
+  if (!provisionalDrivingSeat) delete state.sessionEnded;
+  const sample = updateGT7State(raw, state, timestampMs, frame.speed, frame.flags);
+  if (finished) state.finishedRaceLap = frame.rawLap;
+  return { sample, finished, loadingRecovered, provisionalDrivingSeat, paused, sessionRestarted };
+}
+
+type GT7SessionFrame = NonNullable<ReturnType<typeof readGT7Session>>;
+
+function readGT7Metadata(raw: Buffer, frame: SeatFrame, session: GT7SessionFrame): NonNullable<TelemetryPacket["gt7"]> {
+  const { sessionType, nativeLapStarted } = session.sample;
+  const suggestedGear = raw[0x90]! >>> 4;
+  const carCategory = readCarCategory(raw);
+  const metadata: NonNullable<TelemetryPacket["gt7"]> = { sessionType, driverAids: readDriverAids(frame.flags) };
+  if (sessionType === "race") {
+    if (frame.totalLaps > 0) metadata.totalLaps = frame.totalLaps;
+    const fieldSize = raw.readInt16LE(0x86);
+    if (fieldSize > 0) metadata.fieldSize = fieldSize;
+  }
+  if (suggestedGear < 15) metadata.suggestedGear = normalizeWheelGear(suggestedGear);
+  if (carCategory) metadata.carCategory = carCategory;
+  return Object.assign(metadata, sessionMarkers(session, nativeLapStarted));
+}
+
+function sessionMarkers(session: GT7SessionFrame, nativeLapStarted: boolean): Partial<NonNullable<TelemetryPacket["gt7"]>> {
+  return {
+    ...(session.paused ? { paused: true as const } : {}),
+    ...(session.loadingRecovered ? { transientLoadingRecovered: true as const } : {}),
+    ...(session.provisionalDrivingSeat ? { provisionalDrivingSeat: true as const } : {}),
+    ...(session.sessionRestarted ? { sessionRestarted: true as const } : {}),
+    ...(nativeLapStarted ? { nativeLapStarted: true as const } : {}),
+    ...(session.finished ? { raceCompleted: true as const } : {}),
+  };
+}
+
 function parseGT7(buffer: Buffer, state: GT7ParserState, timestampMs = Date.now()): TelemetryPacket | null {
   const raw = decryptGT7Datagram(buffer);
   if (!raw) return null;
+  const frame = readSeatFrame(raw);
+  const session = readGT7Session(raw, state, frame, timestampMs);
+  if (!session) return null;
+  const { active, lapNumber, carId } = session.sample;
+  const { speed, flags } = frame;
   const f = (offset: number) => finiteFloat(raw, offset);
-  const speed = f(0x4c);
-  const flags = raw.readUInt16LE(0x8e);
-  const { active, lapNumber, carId, sessionType } = updateGT7State(raw, state, timestampMs, speed, flags);
   const gearByte = raw[0x90]!;
-  const suggestedGear = gearByte >>> 4;
   const gear = normalizeWheelGear(gearByte & 0x0f);
   const qx = f(0x1c), qy = f(0x20), qz = f(0x24), qw = f(0x28);
   // GT7 uses a Y-up world and the car points along local -Z.
@@ -298,15 +512,10 @@ function parseGT7(buffer: Buffer, state: GT7ParserState, timestampMs = Date.now(
   const suspension = [0xc4, 0xc8, 0xcc, 0xd0].map(f);
   const tireTemp = [0x60, 0x64, 0x68, 0x6c].map(f);
   const aids = readDriverAids(flags);
-  const carCategory = readCarCategory(raw);
   return {
-    gameId: "gt7", carId, trackId: state.trackId ?? "unknown", gt7: {
-      sessionType,
-      ...(suggestedGear < 15 ? { suggestedGear: normalizeWheelGear(suggestedGear) } : {}), driverAids: aids,
-      ...(carCategory ? { carCategory } : {}),
-    },
+    gameId: "gt7", carId, trackId: state.trackId ?? "unknown", gt7: readGT7Metadata(raw, frame, session),
     IsRaceOn: active ? 1 : 0,
-    TimestampMS: timestampMs >>> 0,
+    TimestampMS: timestampMs,
     EngineMaxRpm: 0, EngineIdleRpm: 0, CurrentEngineRpm: f(0x3c),
     AccelerationX: 0, AccelerationY: 0, AccelerationZ: 0,
     VelocityX: f(0x10), VelocityY: f(0x14), VelocityZ: f(0x18),
@@ -343,11 +552,7 @@ export const gt7Parser: TelemetryParser<GT7ParserState> & {
   tryParse(buffer, state, timestampMs) { return parseGT7(buffer, state, timestampMs); },
   tryParseLapIndex(buffer, state, timestampMs): LapIndexPacket | null { return parseGT7(buffer, state, timestampMs) as LapIndexPacket | null; },
   primeParserState(buffer, state) { if (state) parseGT7(buffer, state); },
-  createParserState: () => ({
-    previousTimestampMs: null, lapStartTimestampMs: null, lapNumber: null, lapTimerActive: false, distanceM: 0,
-    lapDistanceM: 0, lastLapSampleDistanceM: 0, lapBounds: null, lapPositions: [],
-    trackId: null, carId: null, sessionType: null,
-  }),
+  createParserState: createGT7ParserState,
   captureParserCheckpoint,
   restoreParserCheckpoint,
 };

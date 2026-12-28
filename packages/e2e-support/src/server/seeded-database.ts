@@ -16,8 +16,8 @@ type SeedAsset = { input: string; portable: string; mutable?: boolean };
 
 export function portableCapturePath(path: string): string {
   const normalized = path.replaceAll("\\", "/");
-  const legacyCapture = /^sessions\/(?:(?:fm-2023|f1-2025|acc|ac-evo|iracing|lmu|ams2)\/(?:(?:own|others)\/)?[^/:\0]+\.bin(?:\.gz)?|iracing\/(?:(?:own|others)\/)?[^/:\0]+\.ibt)$/;
-  const bundleManifest = /^sessions\/(?:fm-2023|f1-2025|acc|ac-evo|iracing|lmu|ams2)\/(?:(?:own|others)\/(?:(?!\.{1,2}\/)[^/:\0]+\/)*)?(?:capture-manifest\.json|manifest\.json|capture\.bin\.gz|[^/:\0]+\.bin(?:\.gz)?\.opponents-removed\.capture-manifest\.json)$/;
+  const legacyCapture = /^sessions\/(?:(?:fm-2023|f1-2025|acc|ac-evo|iracing|lmu|ams2|gt7)\/(?:(?:own|others)\/)?[^/:\0]+\.bin(?:\.gz)?|iracing\/(?:(?:own|others)\/)?[^/:\0]+\.ibt)$/;
+  const bundleManifest = /^sessions\/(?:fm-2023|f1-2025|acc|ac-evo|iracing|lmu|ams2|gt7)\/(?:(?:own|others)\/(?:(?!\.{1,2}\/)[^/:\0]+\/)*)?(?:capture-manifest\.json|manifest\.json|capture\.bin\.gz|[^/:\0]+\.bin(?:\.gz)?\.opponents-removed\.capture-manifest\.json)$/;
   if (!legacyCapture.test(normalized) && !bundleManifest.test(normalized)) {
     throw new Error(`Invalid seeded capture path: ${path}`);
   }

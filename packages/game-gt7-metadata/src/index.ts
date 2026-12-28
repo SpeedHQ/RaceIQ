@@ -1,5 +1,5 @@
 import type { GameAdapter } from "@raceiq/shared/games/types";
-import { gt7TrackName } from "./tracks";
+import { gt7TrackName, gt7TrackSlug } from "./tracks";
 import carsJson from "./cars.json";
 
 const unavailable = { source: "unavailable", reason: "source-limitation" } as const;
@@ -45,5 +45,6 @@ export const gt7Adapter: GameAdapter = {
   suspensionThresholds: { values: [25, 65, 85], millimeterMode: "absolute" },
   getCarName: id => carNameById.get(id) ?? `GT7 car #${id}`,
   getTrackName: id => gt7TrackName(id) ?? `GT7 track #${id}`,
+  getSharedTrackName: gt7TrackSlug,
   carForwardOffset: yaw => [Math.sin(yaw), Math.cos(yaw)],
 };

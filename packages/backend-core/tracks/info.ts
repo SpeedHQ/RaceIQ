@@ -52,11 +52,14 @@ export function getTrackLengthMeters(gameId: string, trackId: string, sharedName
  */
 export function resolveTrack(gameId: string | undefined, trackId: string | null | undefined): TrackInfo {
   const id = trackId ?? null;
-  const slug = gameId && id != null ? (tryGetServerGame(gameId)?.getSharedTrackName?.(id) ?? undefined) : undefined;
+  const adapter = gameId ? tryGetServerGame(gameId) : undefined;
+  const slug = id ? adapter?.getSharedTrackName?.(id) : undefined;
 
   const facts = slug ? loadTrackFacts(slug) : null;
   const geometry = slug && gameId ? loadTrackGeometry(slug, gameId) : null;
-  const segments = slug && gameId && id != null ? loadTrackSegments(slug, gameId, id) : [];
+  const curated = slug && gameId && id != null ? loadTrackSegments(slug, gameId, id) : [];
+  const estimated = () => id ? adapter?.trackGeometry?.referenceSegments?.(id)?.segments ?? [] : [];
+  const segments = curated.length > 0 ? curated : estimated();
   const sectors = geometry?.sectors ?? { s1End: 1 / 3, s2End: 2 / 3 };
 
   return {
@@ -67,7 +70,7 @@ export function resolveTrack(gameId: string | undefined, trackId: string | null 
     segments,
     sectors,
     get outline() {
-      return gameId && id != null ? tryGetServerGame(gameId)?.trackGeometry?.outline(id, { sharedName: slug }) ?? null : null;
+      return id != null ? adapter?.trackGeometry?.outline(id, { sharedName: slug }) ?? null : null;
     },
     get lengthMeters() {
       return gameId && id != null ? getTrackLengthMeters(gameId, id, slug) : null;

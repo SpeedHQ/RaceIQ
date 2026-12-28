@@ -20,8 +20,8 @@ import { sessions, laps } from "@raceiq/db/schema";
 import { eq } from "drizzle-orm";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
-import { encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords, META_FRAME_MAGIC, SEGMENT_BOUNDARY_MAGIC } from "@raceiq/capture-formats/session/framing";
-import { buildLapsZip, LAPS_ZIP_VERSION } from "../../../src/laps/archive";
+import { containsSparseCaptureFrames, encodeFrameLength, encodeMetaFrame, encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords, META_FRAME_MAGIC, SEGMENT_BOUNDARY_MAGIC } from "@raceiq/capture-formats/session/framing";
+import { buildLapsZip, importLapsZip, LAPS_ZIP_VERSION } from "../../../src/laps/archive";
 import {
   createIRacingSourceDecoderState,
   decodeIRacingSourceFrame,
@@ -33,6 +33,10 @@ import { F1_PACKET_IDS } from "@raceiq/capture-formats/f1-2025/f1-wire";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { encodeAMS2Frame } from "@raceiq/game-ams2/frame";
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
+import { decryptGT7Datagram } from "@raceiq/game-gt7/parser";
+import { importSessionFrames } from "@raceiq/backend-core/session-capture/import-pipeline";
+import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";
+import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 
 import { encodeAccBroadcastCaptureRecord } from "@raceiq/capture-formats/acc/broadcast-capture";
 initGameAdapters();
@@ -170,6 +174,58 @@ describe("buildLapsZip", () => {
     ];
     return { sid, lapIds };
   }
+
+  test("GT7 export round trip preserves encrypted datagrams and uses recorded lap time for distance", async () => {
+    initGameAdapters(true);
+    initServerGameAdapters(true);
+    registerDriverProfileLapNotifier(() => {});
+    const wire = Buffer.from(await Bun.file(new URL("../../../../../packages/game-gt7/test/fixtures/gt7-format-c-packet.udp", import.meta.url)).arrayBuffer());
+    const raw = decryptGT7Datagram(wire)!;
+    const prefix = encodeFrameLength(wire.length, 1_700_000_000_000);
+    await expect(importSessionBin(Buffer.concat([encodeMetaFrame(), prefix, wire]), "gt7")).rejects.toThrow("Legacy recording imports");
+    await expect(importSessionBin(Buffer.concat([encodeMetaFrame(), encodeSparseCaptureFormatFrame(), prefix, wire.subarray(0, 20)]), "gt7")).rejects.toThrow("Truncated session capture record");
+    const frames: Array<{ frame: Buffer; frameTimeMs: number }> = [];
+    const append = (lap: number, ms: number, lastMs: number, angle: number) => {
+      const packet = Buffer.from(raw);
+      packet.writeUInt16LE(lap, 0x74);
+      packet.writeInt32LE(lastMs, 0x7c);
+      packet.writeInt32LE(ms, 0x15c);
+      packet.writeFloatLE(100 * Math.sin(angle), 0x04);
+      packet.writeFloatLE(100 * Math.cos(angle), 0x0c);
+      packet.writeFloatLE(50, 0x4c);
+      packet.writeUInt16LE(9, 0x8e);
+      const frame = Buffer.from(wire);
+      for (let index = 0; index < frame.length; index++) frame[index] = frame[index]! ^ raw[index]! ^ packet[index]!;
+      frames.push({ frame, frameTimeMs: 1_700_000_000_000 + frames.length * 200 });
+    };
+    append(1, 0, 0, 0);
+    for (let i = 0; i <= 60; i++) append(1, 17 + 200 * i, 0, i / 60 * 2 * Math.PI);
+    append(2, 12_017, 12_017, 0);
+    for (let i = 0; i <= 60; i++) append(2, 17 + 200 * i, 12_017, i / 60 * 2 * Math.PI);
+    append(3, 12_017, 12_017, 0);
+    const seeded = await importSessionFrames(frames, "gt7", { notifyDriverProfile: false, enqueueCaptureSplits: false });
+    sessionIds.push(...new Set(seeded.laps.map(lap => lap.sessionId)));
+    const sourceLaps = seeded.laps.filter(lap => lap.isValid);
+    expect(sourceLaps.map(lap => [lap.lapNumber, lap.lapTime])).toEqual([[1, 12.017], [2, 12.017]]);
+    const { bytes, manifest } = await buildLapsZip(sourceLaps.map(lap => lap.lapId));
+    const member = await readEntry(bytes, manifest.entries[0]!.file);
+    expect(containsSparseCaptureFrames(member)).toBe(true);
+    const exported = [...iterateSessionCaptureRecords(member, undefined, { strict: true })].filter(record => record.kind === "frame");
+    const byTimestamp = new Map(frames.map(record => [record.frameTimeMs, record.frame]));
+    expect(exported.length).toBeGreaterThan(60);
+    for (const record of exported) {
+      const original = byTimestamp.get(record.frameTimeMs!);
+      expect(original).toBeDefined();
+      expect(record.frame).toEqual(original!);
+      expect(decryptGT7Datagram(record.frame)).not.toBeNull();
+    }
+    const imported = await importLapsZip(bytes);
+    sessionIds.push(...new Set(imported.laps.map(lap => lap.sessionId)));
+    expect(imported.errors).toEqual([]);
+    expect(imported.skipped).toBe(0);
+    expect(imported.laps.map(lap => [lap.lapNumber, lap.lapTime, lap.isValid])).toEqual([[1, 12.017, true], [2, 12.017, true]]);
+    expect(new Set(imported.laps.map(lap => lap.sessionId)).size).toBe(1);
+  });
 
   test("published bundle exports selected lap frames without opening the monolithic source", async () => {
     const base = `${process.env.DATA_DIR ?? "."}/bundle-zip-test-${Date.now()}-${Math.random().toString(36).slice(2)}`;

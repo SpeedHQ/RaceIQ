@@ -150,6 +150,8 @@
   "settings_language_desc": "应用界面和 AI 分析所用的语言。",
   "settings_nav_storage": "记录",
   "settings_nav_developer": "开发者",
+  "settings_gt7_port_restart": "GT7 接收端口（默认 33740）。重启 RaceIQ 以应用更改。",
+  "settings_gt7_port_override": "环境变量 GT7_UDP_PORT 设置了此端口。删除该变量并重启 RaceIQ 后即可编辑。",
   "settings_port_range_error": "端口必须在 1024-65535 之间",
   "settings_setup_wizard": "设置向导",
   "settings_language_search_placeholder": "搜索语言...",

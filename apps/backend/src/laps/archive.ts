@@ -844,7 +844,7 @@ export async function buildLapsZip(
           : null;
       const f1Context = first.gameId === "f1-2025" ? buildF1ContextRecords(buf, start) : null;
       if (f1Context) parserBootstrap = f1Context.bootstrap;
-      const context = f1Context?.records ?? (first.gameId === "ac-evo" || first.gameId === "acc" || (first.gameId === "iracing" && parserBootstrap)
+      const context = f1Context?.records ?? (first.gameId === "ac-evo" || first.gameId === "acc" || ((first.gameId === "iracing" || first.gameId === "gt7") && parserBootstrap)
         ? buildParserContextRecords(buf, start)
         : []);
       const ownedEnd = advanceLapFramesAcrossContext(buf, start, frameCount);
@@ -866,7 +866,7 @@ export async function buildLapsZip(
         : [];
       if (iracingEnd) trailingContext.push(...await iracingNextLapFinishRecords(row, iracingEnd));
       const sparseRecords = first.gameId === "lmu" || first.gameId === "acc" || first.gameId === "ac-evo" ||
-        first.gameId === "fm-2023" || first.gameId === "f1-2025" || first.gameId === "iracing" || first.gameId === "ams2"
+        first.gameId === "fm-2023" || first.gameId === "f1-2025" || first.gameId === "iracing" || first.gameId === "ams2" || first.gameId === "gt7"
         ? sparseLapRecords(buf, start, ownedEnd, first.gameId as GameId, !sparseFormatMarkerWritten, partitionCompanions, emittedLmuIdentities)
         : [buf.subarray(start, ownedEnd)];
       if (sparseRecords.length > 0) sparseFormatMarkerWritten = true;

@@ -17,7 +17,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
  * from the old definition are discarded instead of silently mixing with new
  * ones inside a single experiment.
  */
-export const LAP_METRICS_ALGO_VERSION = 4;
+export const LAP_METRICS_ALGO_VERSION = 7;
 
 const MPH_TO_KMH = 1.609344;
 
@@ -236,7 +236,8 @@ interface LapChannels {
 function extractChannels(packets: TelemetryPacket[]): LapChannels {
   const first = packets[0];
   const d0 = first.DistanceTraveled;
-  const t0 = first.TimestampMS;
+  const gt7 = first.gameId === "gt7";
+  const t0 = gt7 ? first.CurrentLap : first.TimestampMS;
   const channels: LapChannels = {
     distances: new Array(packets.length),
     elapsed: new Array(packets.length),
@@ -249,7 +250,7 @@ function extractChannels(packets: TelemetryPacket[]): LapChannels {
   for (let index = 0; index < packets.length; index++) {
     const packet = packets[index];
     channels.distances[index] = packet.DistanceTraveled - d0;
-    channels.elapsed[index] = (packet.TimestampMS - t0) / 1000;
+    channels.elapsed[index] = gt7 ? packet.CurrentLap - t0 : (packet.TimestampMS - t0) / 1000;
     channels.throttle[index] = packet.Accel / 255;
     channels.brake[index] = packet.Brake / 255;
     channels.steer[index] = packet.Steer;
@@ -274,6 +275,13 @@ export function computeLapSegmentStats(
   segments: NamedSegment[],
   steerScale: SteerScale,
 ): SegmentStat[] {
+  if (packets[0]?.gameId === "gt7") {
+    packets = processLap(packets, "gt7").packets;
+    // The simulator clock stops during a pause. Do not fabricate timings from
+    // decoder/recorder wall time if a GT7 capture has a broken lap clock.
+    if (packets.some((packet, i) => !Number.isFinite(packet.CurrentLap) ||
+      packet.CurrentLap < 0 || (i > 0 && packet.CurrentLap < packets[i - 1]!.CurrentLap))) return [];
+  }
   if (packets.length < 2 || segments.length === 0) return [];
 
   const ch = extractChannels(packets);

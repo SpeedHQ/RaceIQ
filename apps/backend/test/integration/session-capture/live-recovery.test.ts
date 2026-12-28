@@ -6,6 +6,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { eq } from "drizzle-orm";
+import { featureFlags, setFeatureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { db } from "@raceiq/db";
 import { laps, sessions, liveCaptures, liveCaptureMembers, liveCaptureJournal } from "@raceiq/db/schema";
 import { beginLiveCapture, bindLiveCaptureSourceIdentity, commitLiveCaptureMember, getLiveLapCaptureSnapshot, persistLiveCaptureProgress, setLiveCaptureStatus } from "@raceiq/backend-core/db/live-capture-queries";
@@ -40,6 +41,50 @@ async function sourcePrefix(count = 16) {
   await recorder.stop();
   return { sourcePath, frames };
 }
+
+test("restart preserves interrupted GT7 captures while disabled and replays them after opt-in", async () => {
+  const sourcePath = join(root, `gt7-source-${randomUUID()}.bin`);
+  const archivePath = join(root, `gt7-archive-${randomUUID()}.bin.gz`);
+  const frame = await readFile(resolve(import.meta.dir, "../../../../../packages/game-gt7/test/fixtures/gt7-format-c-packet.udp"));
+  const recorder = new SparseSessionRecorder("gt7");
+  recorder.start(sourcePath);
+  recorder.writeMetaFrame();
+  recorder.writeRecord(frame, 1000);
+  await recorder.stop();
+
+  const { id } = await db.insert(sessions).values({
+    carId: "2184", trackId: "unknown", gameId: "gt7", rawFile: sourcePath,
+  }).returning({ id: sessions.id }).get();
+  sessionIds.push(id);
+  const identity = { sessionId: id, captureEpoch: randomUUID(), attempt: randomUUID() };
+  await beginLiveCapture({ ...identity, sourcePath, archivePath });
+  const source = await stat(sourcePath, { bigint: true });
+  expect(await bindLiveCaptureSourceIdentity(identity, String(source.dev), String(source.ino))).toBe(true);
+  expect(await persistLiveCaptureProgress(identity, {
+    sequence: 0, sourceByteLength: Number(source.size), sourceRecordCount: 1,
+    sourceDurableWatermark: Number(source.size), metadataDurableWatermark: Number(source.size),
+  }, [])).toBe(true);
+  await writeFile(archivePath, "uncommitted archive suffix");
+
+  const state = () => db.select({ status: liveCaptures.status, generation: liveCaptures.generation })
+    .from(liveCaptures).where(eq(liveCaptures.captureEpoch, identity.captureEpoch)).get();
+  const flags = featureFlags();
+  try {
+    registerLiveCaptureRecoveryReplay(captureEpoch => replayLiveCaptureTail(captureEpoch, createLiveCaptureWorker));
+    setFeatureFlags({ ...flags, gt7: false });
+    await recoverLiveCaptureStorage();
+    expect(await state()).toEqual({ status: "recording", generation: 0 });
+    expect(await readFile(archivePath, "utf8")).toBe("uncommitted archive suffix");
+
+    setFeatureFlags({ ...flags, gt7: true });
+    await recoverLiveCaptureStorage();
+    expect(await state()).toEqual({ status: "sealed", generation: 1 });
+    const records = [...iterateSessionCaptureRecords(decompressIfGzipSync(await readFile(archivePath)))];
+    expect(records.filter(record => record.kind === "frame").map(record => record.frame)).toEqual([frame]);
+  } finally {
+    setFeatureFlags(flags);
+  }
+}, 30_000);
 
 test("restart recovery replays durable source prefix through pinned reader and real worker", async () => {
   const { sourcePath, frames } = await sourcePrefix();

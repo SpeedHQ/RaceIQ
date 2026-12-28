@@ -154,6 +154,8 @@
   "settings_setup_wizard": "Asistente de configuración",
   "settings_language_search_placeholder": "Buscar idioma...",
   "ob_community_body": "RaceIQ es un proyecto de código abierto que depende de su comunidad. Tanto si ayudas a difundirlo, envías solicitudes de funciones o informes de errores, como si contribuyes al código fuente, cada aportación ayuda a mejorar la aplicación para todos.",
+  "settings_gt7_port_restart": "Puerto de recepción de GT7 (predeterminado 33740). Reinicia RaceIQ para aplicar los cambios.",
+  "settings_gt7_port_override": "La variable de entorno GT7_UDP_PORT establece este puerto. Elimínala y reinicia RaceIQ para editarlo.",
   "settings_port_range_error": "El puerto debe estar entre 1024 y 65535",
   "settings_launch_installed_only": "Solo disponible en la aplicación instalada",
   "settings_launch_desktop_owned": "Gestiona el inicio al iniciar sesión desde el icono de la aplicación de escritorio de RaceIQ en la barra de menús.",

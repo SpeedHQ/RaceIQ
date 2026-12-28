@@ -2580,6 +2580,8 @@
   "experiment_focus_car_agent_label": "Inżynier wyścigowy",
   "experiment_focus_driver_agent_label": "Trener kierowcy",
   "ob_community_body": "RaceIQ to projekt open source, który rozwija się dzięki społeczności. Każdy może pomóc — rozpowszechniając informacje, zgłaszając pomysły i błędy lub współtworząc kod.",
+  "settings_gt7_port_restart": "Port odbioru GT7 (domyślnie 33740). Uruchom ponownie RaceIQ, aby zastosować zmiany.",
+  "settings_gt7_port_override": "Zmienna środowiskowa GT7_UDP_PORT określa ten port. Usuń ją i uruchom ponownie RaceIQ, aby go edytować.",
   "settings_port_range_error": "Port musi mieścić się w zakresie 1024–65535",
   "label_storage": "Pamięć",
   "recording_layout_migration_title": "Uporządkuj starsze nagrania",

@@ -1,8 +1,9 @@
 import { open, stat } from "node:fs/promises";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { db, readDb } from "@raceiq/db";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
-import { liveCaptures } from "@raceiq/db/schema";
+import { liveCaptures, sessions } from "@raceiq/db/schema";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 
 /** Host-bound replay implementation must be registered before restart recovery can publish catch-up work. */
@@ -30,10 +31,13 @@ export function registerLiveCaptureRecoveryReplay(replay: LiveCaptureRecoveryRep
 
 /** Reconcile physical live files against durable DB watermarks before offline job recovery. */
 export async function recoverLiveCaptureStorage(): Promise<void> {
+  // Do not reset or truncate interrupted GT7 recordings while GT7 is disabled.
+  const enabledGames = featureFlags().gt7 ? undefined : ne(sessions.gameId, "gt7");
   await withSessionCaptureMaintenanceLock(async () => {
-    const captures = await readDb.select().from(liveCaptures)
-      .where(inArray(liveCaptures.status, ["recording", "finalizing", "recovering"])).all();
-    for (const capture of captures) {
+    const captures = await readDb.select({ capture: liveCaptures }).from(liveCaptures)
+      .innerJoin(sessions, eq(sessions.id, liveCaptures.sessionId))
+      .where(and(enabledGames, inArray(liveCaptures.status, ["recording", "finalizing", "recovering"]))).all();
+    for (const { capture } of captures) {
       if (activeCaptureEpochs.has(capture.captureEpoch)) continue;
       try {
         const source = await stat(capture.sourcePath, { bigint: true });

@@ -7,6 +7,7 @@ import {
   type EngineerBrief, type EngineerFuelStrategy, type EngineerGap, type EngineerPace, type EngineerRaceStatus, type EngineerSectionComparison, type EngineerSectionTime,
   type EngineerSessionHistory, type EngineerToolArgs, type EngineerToolData, type EngineerToolName, type EngineerToolResult,
 } from "@raceiq/shared/racing/live/engineer-questions";
+import { raceLapsRemaining } from "@raceiq/shared/racing/live/race-finish";
 import { raceTimeLeftSeconds, raceTotalLaps } from "@raceiq/shared/racing/live/race-time-left";
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
@@ -75,8 +76,8 @@ function sessionKeyOf({ session: { gameId, sessionId, carId, trackId } }: LiveEn
   return JSON.stringify([gameId, sessionId, carId, trackId]);
 }
 
-function sessionTypeOf({ f1, iracing, lmu, acc, ams2 }: TelemetryPacket): string | null {
-  const type = f1?.sessionType ?? iracing?.sessionType ?? lmu?.sessionType ?? acc?.acEvo?.sessionType ?? acc?.sessionType ?? ams2?.sessionType;
+function sessionTypeOf({ f1, iracing, lmu, acc, ams2, gt7 }: TelemetryPacket): string | null {
+  const type = f1?.sessionType ?? iracing?.sessionType ?? lmu?.sessionType ?? acc?.acEvo?.sessionType ?? acc?.sessionType ?? ams2?.sessionType ?? gt7?.sessionType;
   return type && type !== "unknown" ? type : null;
 }
 
@@ -109,15 +110,29 @@ function flagsOf({ f1, iracing, lmu, acc }: TelemetryPacket): string[] | null {
   return acc.flagStatus === "none" || acc.flagStatus === "unknown" ? [] : [acc.flagStatus];
 }
 
+function gt7FinishEstimate(live: LiveEngineerSession, packet: TelemetryPacket, remaining: number | null): number | null {
+  if (remaining === null) return null;
+  if (remaining === 0) return 0;
+  const clean = live.laps.filter(({ isValid, classification }) => isValid && isPaceLap(classification)).map(({ lapTime }) => lapTime);
+  const average = cleanLapAverageFromLaps(clean);
+  if (average === null) return null;
+  const elapsed = Math.max(0, Number.isFinite(packet.CurrentLap) ? packet.CurrentLap : 0);
+  return Math.max(0, average - elapsed) + (remaining - 1) * average;
+}
+
 function statusOf({ live, packet, field }: LiveView): EngineerRaceStatus {
+  const remaining = field.isRace === false ? null : packet.gameId === "gt7"
+    ? raceLapsRemaining(packet, null).raceLapsRemaining : live.pit?.raceLapsRemaining ?? null;
   return {
     sessionType: sessionTypeOf(packet),
     position: field.player?.position ?? positive(packet.RacePosition),
     classPosition: field.player?.classPosition ?? null,
     lap: positive(packet.LapNumber),
     totalLaps: raceTotalLaps(packet),
-    lapsRemaining: field.isRace === false ? null : live.pit?.raceLapsRemaining ?? null,
+    ...(packet.gameId === "gt7" ? { fieldSize: positive(packet.gt7?.fieldSize) } : {}),
+    lapsRemaining: remaining,
     timeRemainingS: raceTimeLeftSeconds(packet),
+    ...(packet.gameId === "gt7" ? { estimatedTimeToFinishS: gt7FinishEstimate(live, packet, remaining) } : {}),
     flags: flagsOf(packet) ?? [],
     inPit: field.playerInPit,
   };
@@ -125,6 +140,7 @@ function statusOf({ live, packet, field }: LiveView): EngineerRaceStatus {
 
 function raceStatus(view: LiveView): EngineerToolResult<EngineerRaceStatus> {
   const limitations = flagsOf(view.packet) === null ? ["The game does not report flags."] : [];
+  if (view.packet.gameId === "gt7") limitations.push("GT7 session type is inferred from scheduled laps. Opponent gaps, pit status and a race countdown are not reported. Estimated time to finish uses recent clean laps, not a native clock.");
   return { status: "ok", asOfLap: view.packet.LapNumber, limitations, data: statusOf(view) };
 }
 

@@ -12,6 +12,8 @@ export interface NamedSegment {
   type: "corner" | "straight";
   name: string;
   direction?: "left" | "right";
+  /** Detected region, not an official numbered turn. */
+  estimated?: boolean;
   startFrac: number;
   endFrac: number;
   /**

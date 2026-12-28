@@ -130,7 +130,7 @@ export async function detectCaptureLaps(
     if (record.kind !== "frame") continue;
     const ordinal = sourceOrdinal++;
     options.onFrame?.(record.offset, ordinal);
-    const packet = game.tryParse(record.frame, parserState);
+    const packet = game.tryParse(record.frame, parserState, game.id === "gt7" ? record.frameTimeMs : undefined);
     if (packet) {
       applyFrameTime(packet, record.frameTimeMs);
       if (inContext) {
@@ -170,7 +170,7 @@ export async function detectCaptureLaps(
         if (record.kind !== "frame" || record.offset < tail.ownedFrameByteOffset!) continue;
         if (frames++ < tail.ownedFrameCount!) continue;
         if (trailing++ >= (tail.trailingContextFrameCount ?? 0)) break;
-        const packet = game.tryParse(record.frame, parserState);
+        const packet = game.tryParse(record.frame, parserState, game.id === "gt7" ? record.frameTimeMs : undefined);
         if (!packet) continue;
         applyFrameTime(packet, record.frameTimeMs);
         if (packet.LapNumber > lastOwnedPacket.LapNumber || isDelayedFinishContext(lastOwnedPacket, packet)) {

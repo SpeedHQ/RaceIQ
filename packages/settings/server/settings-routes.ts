@@ -7,6 +7,7 @@ import { resolve } from "node:path";
 import { PUBLIC_DIR, IS_COMPILED } from "@raceiq/runtime-config/paths";
 
 import { GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { isRadioEnabledForAnyGame } from "@raceiq/shared/racing/radio-callouts";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
@@ -126,6 +127,7 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
       ...settings,
       resolvedRecordingDirectory: resolveRecordingDirectory(),
       udpPort: udpListener.port,
+      ...(featureFlags().gt7 && process.env.GT7_UDP_PORT !== undefined ? { gt7UdpPortOverride: Number(process.env.GT7_UDP_PORT) } : {}),
       openaiCompatibleApiKeySet: hasOpenAiCompatibleKey,
       deepseekApiKeySet: hasDeepseekKey,
       geminiApiKeySet: hasGeminiKey,
@@ -387,6 +389,9 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
     if (!parsed.success) return c.json({error: "Invalid settings"}, 400);
     const parseResult = parsed.data;
     const current = loadSettings();
+    if (Object.hasOwn(rawBody, "gt7UdpPort") && parseResult.gt7UdpPort !== current.gt7UdpPort && (!featureFlags().gt7 || process.env.GT7_UDP_PORT !== undefined)) {
+      return c.json({ error: "GT7 port setting unavailable while the feature is disabled or the environment overrides the port" }, 409);
+    }
     if (Object.hasOwn(rawBody, "recordingDirectory") && rawBody.recordingDirectory !== current.recordingDirectory) {
       return c.json({ error: "Use recording folder relocation", code: "RELOCATION_REQUIRED" }, 409);
     }
@@ -439,7 +444,7 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
     const startedAt = performance.now();
 
     try {
-      if (merged.udpPort !== udpListener.port) {
+      if ("udpPort" in provided && merged.udpPort !== udpListener.port) {
         await udpListener.restart(merged.udpPort);
       }
       if (merged.wsRefreshRate) {

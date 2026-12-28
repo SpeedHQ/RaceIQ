@@ -152,6 +152,8 @@
   "settings_language_desc": "Sprache für die App-Oberfläche und die KI-Analyse.",
   "settings_nav_storage": "Aufzeichnung",
   "settings_nav_developer": "Entwickler",
+  "settings_gt7_port_restart": "GT7-Empfangsport (Standard 33740). Starte RaceIQ neu, um Änderungen anzuwenden.",
+  "settings_gt7_port_override": "Die Umgebungsvariable GT7_UDP_PORT legt diesen Port fest. Entferne sie und starte RaceIQ neu, um ihn zu bearbeiten.",
   "settings_port_range_error": "Port muss zwischen 1024 und 65535 liegen",
   "settings_setup_wizard": "Einrichtungsassistent",
   "settings_language_search_placeholder": "Sprache suchen...",

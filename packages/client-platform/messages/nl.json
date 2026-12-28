@@ -154,6 +154,8 @@
   "settings_setup_wizard": "Installatiewizard",
   "settings_language_search_placeholder": "Taal zoeken...",
   "ob_community_body": "RaceIQ is een open-sourceproject dat afhankelijk is van de community. Of je nu het nieuws verspreidt, functieverzoeken of bugrapporten indient, of bijdraagt aan de broncode: elke bijdrage helpt de app voor iedereen beter te maken.",
+  "settings_gt7_port_restart": "GT7-ontvangstpoort (standaard 33740). Start RaceIQ opnieuw om wijzigingen toe te passen.",
+  "settings_gt7_port_override": "De omgevingsvariabele GT7_UDP_PORT bepaalt deze poort. Verwijder deze en start RaceIQ opnieuw om te bewerken.",
   "settings_port_range_error": "Poort moet tussen 1024 en 65535 liggen",
   "settings_launch_installed_only": "Alleen beschikbaar in de geïnstalleerde app",
   "settings_launch_desktop_owned": "Beheer starten bij inloggen via het menubalkpictogram van de RaceIQ-desktopapp.",

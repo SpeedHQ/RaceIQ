@@ -185,6 +185,9 @@ export async function resolveTrackSegments(
     return { segments: metaSegments, totalDist: geometry?.sharedSegmentLengthMeters?.(trackId) ?? 0, source: "shared" };
   }
 
+  const estimated = geometry?.referenceSegments?.(trackId);
+  if (estimated) return { ...estimated, source: "auto" };
+
   const outline = geometry?.referenceOutline?.(trackId) ?? resolved?.points ?? null;
   if (!outline || outline.length < 20) return { segments: [], totalDist: 0, source: "none" };
 

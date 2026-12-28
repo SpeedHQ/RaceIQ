@@ -61,7 +61,7 @@ export const trackCornerRoutes = new Hono()
           index,
           // Review dashboard shows turn numbers only — drop community/known
           // corner names, keep "T<number>" (range for multi-turn segments).
-          label: turnNumbers(s).length > 0 ? `T${formatTurnNumbers(turnNumbers(s))}` : `T${index + 1}`,
+          label: s.estimated ? s.name : turnNumbers(s).length > 0 ? `T${formatTurnNumbers(turnNumbers(s))}` : `T${index + 1}`,
           distanceStart: s.startFrac,
           distanceEnd: s.endFrac,
         }));

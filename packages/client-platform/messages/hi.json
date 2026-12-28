@@ -152,6 +152,8 @@
   "settings_language_desc": "ऐप इंटरफ़ेस और एआई विश्लेषण के लिए भाषा।",
   "settings_nav_storage": "रिकॉर्डिंग",
   "settings_nav_developer": "डेवलपर",
+  "settings_gt7_port_restart": "GT7 रिसीव पोर्ट (डिफ़ॉल्ट 33740)। बदलाव लागू करने के लिए RaceIQ पुनः शुरू करें।",
+  "settings_gt7_port_override": "GT7_UDP_PORT परिवेश चर यह पोर्ट निर्धारित करता है। संपादित करने के लिए इसे हटाएँ और RaceIQ पुनः शुरू करें।",
   "settings_port_range_error": "पोर्ट 1024-65535 के बीच होना चाहिए",
   "settings_setup_wizard": "स्थापना विज़ार्ड",
   "settings_language_search_placeholder": "भाषा खोजें...",

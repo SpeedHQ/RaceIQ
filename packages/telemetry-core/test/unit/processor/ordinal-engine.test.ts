@@ -45,6 +45,56 @@ async function feed(engine: OrdinalDetectorEngine, values: Partial<TelemetryPack
   await engine.feed(telemetry(values), offset, ordinal);
 }
 
+test("GT7 pause never advances or starts a lap and a driving-seat restart starts a new session", async () => {
+  const { engine, persisted } = engineFixture();
+  const live = { gameId: "gt7" as const, IsRaceOn: 1, gt7: { sessionType: "time-trial" as const, driverAids: 0 } };
+  const paused = { ...live, IsRaceOn: 0, LapNumber: 9, gt7: { ...live.gt7, paused: true as const } };
+  expect(engine.shouldCheckpoint(telemetry(paused))).toBe(false);
+  await feed(engine, paused, 100, 1);
+  await feed(engine, { ...live, gt7: { ...live.gt7, provisionalDrivingSeat: true } }, 105, 2);
+  expect(engine.state.session).toBeNull();
+  await feed(engine, live, 110, 2);
+  const sessionKey = engine.state.session?.sessionKey;
+  const lapFrames = engine.state.lapBuffer.length;
+  await feed(engine, paused, 120, 3);
+  expect(engine.state.session?.sessionKey).toBe(sessionKey);
+  expect(engine.state.lapNumber).toBe(1);
+  expect(engine.state.lapBuffer).toHaveLength(lapFrames);
+  await feed(engine, live, 130, 4);
+  expect(engine.state.session?.sessionKey).toBe(sessionKey);
+  expect(persisted).toHaveLength(0);
+  await feed(engine, { ...live, gt7: { ...live.gt7, sessionRestarted: true } }, 140, 5);
+  expect(engine.state.session?.sessionKey).not.toBe(sessionKey);
+  expect(engine.state.lapBuffer).toHaveLength(1);
+  expect(persisted).toHaveLength(0);
+});
+
+
+test("GT7 transient loading recovery invalidates only the interrupted lap, not the race", async () => {
+  const { engine } = engineFixture();
+  const live = { gameId: "gt7" as const, IsRaceOn: 1, gt7: { sessionType: "race" as const, driverAids: 0 } };
+  await feed(engine, { ...live, LapNumber: 4 }, 100, 1);
+  const session = engine.state.session?.sessionKey;
+  await feed(engine, { ...live, LapNumber: 4, CurrentLap: 2, gt7: { ...live.gt7, transientLoadingRecovered: true } }, 110, 2);
+  expect(engine.state.session?.sessionKey).toBe(session);
+  expect(engine.state.lapIsValid).toBe(false);
+  expect(engine.state.invalidReason).toBe("GT7 interrupted lap");
+  await feed(engine, { ...live, LapNumber: 5, CurrentLap: 0, LastLap: 2 }, 120, 3);
+  expect(engine.state.session?.sessionKey).toBe(session);
+  expect(engine.state.lapIsValid).toBe(true);
+});
+
+test("GT7 chequered flag completes the final scheduled lap without opening another", async () => {
+  const { engine, persisted } = engineFixture();
+  const live = { gameId: "gt7" as const, IsRaceOn: 1, gt7: { sessionType: "race" as const, driverAids: 0 } };
+  for (let i = 0; i < 60; i++) await feed(engine, { ...live, LapNumber: 5, CurrentLap: 1 + i / 2, DistanceTraveled: 100 + i * 20, TimestampMS: 1_000 + i * 500 }, 100 + i * 10, i + 1);
+  await feed(engine, { ...live, LapNumber: 6, CurrentLap: 31, LastLap: 31, DistanceTraveled: 1300, TimestampMS: 31_000, gt7: { ...live.gt7, raceCompleted: true } }, 700, 61);
+  expect(persisted).toHaveLength(1);
+  expect(engine.state.lapBuffer).toHaveLength(0);
+  expect(engine.state.lapNumber).toBe(-1);
+  await engine.flushIncompleteLap();
+  expect(persisted).toHaveLength(1);
+});
 
 describe("ordinal detector history baselines", () => {
   test("records initial fuel and tire baselines for first and new-session laps", async () => {

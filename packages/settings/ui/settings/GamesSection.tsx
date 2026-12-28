@@ -7,6 +7,7 @@ import { gameAdapters } from "@raceiq/game-catalogs/games/init";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { GameInstallLocation } from "./GameInstallLocations";
 import { IRacingCapture } from "./IRacingCapture";
+import { GT7PortSettings } from "./GT7PortSettings";
 import { TireThresholdControls } from "./TireThresholdControls";
 import { PitTimeFallbackControls } from "./PitTimeFallbackControls";
 
@@ -44,6 +45,7 @@ export function GamesSection() {
                   <GameInstallLocation gameId={gameId} name={displayName} heading={heading} toggle={toggle} />
                 )}
                 {id === "iracing" && <IRacingCapture />}
+                {id === "gt7" && <GT7PortSettings />}
               </section>
             </li>
           );

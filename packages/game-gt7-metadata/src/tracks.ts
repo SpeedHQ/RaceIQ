@@ -18,12 +18,13 @@ interface TrackSignature {
   maxX: number;
   minZ: number;
   maxZ: number;
-  path: readonly (readonly [number, number])[];
+  path?: readonly (readonly [number, number])[];
   reverseId: string | null;
   reverseName: string | null;
 }
 const signatures = signaturesJson.signatures as unknown as readonly TrackSignature[];
 const trackNameById = new Map(tracksJson.tracks.map((track) => [track.id, track.name]));
+const trackSlugById = new Map(tracksJson.tracks.map((track) => [track.id, track.slug]));
 for (const signature of signatures) {
   if (!trackNameById.has(signature.id)) trackNameById.set(signature.id, signature.name);
 }
@@ -32,11 +33,15 @@ export function gt7TrackName(id: string): string | undefined {
   return trackNameById.get(id);
 }
 
+export function gt7TrackSlug(id: string): string | undefined {
+  return trackSlugById.get(id);
+}
+
 function withinRatio(actual: number, expected: number, tolerance: number): boolean {
   return expected > 0 && Math.abs(actual - expected) / expected <= tolerance;
 }
 
-function nearestPathIndex(point: readonly [number, number], path: TrackSignature["path"]): number {
+function nearestPathIndex(point: readonly [number, number], path: NonNullable<TrackSignature["path"]>): number {
   let nearest = -1;
   let nearestDistanceSquared = Number.POSITIVE_INFINITY;
   for (let index = 0; index < path.length; index++) {
@@ -52,7 +57,7 @@ function nearestPathIndex(point: readonly [number, number], path: TrackSignature
   return nearestDistanceSquared <= 40 * 40 ? nearest : -1;
 }
 
-function pathCoverage(points: GT7TrackLapSignature["points"], path: TrackSignature["path"]): number {
+function pathCoverage(points: GT7TrackLapSignature["points"], path: NonNullable<TrackSignature["path"]>): number {
   if (points.length === 0 || path.length === 0) return 0;
   let matched = 0;
   for (const point of points) if (nearestPathIndex(point, path) >= 0) matched++;
@@ -60,7 +65,7 @@ function pathCoverage(points: GT7TrackLapSignature["points"], path: TrackSignatu
 }
 
 /** Return direction confidence: positive means signature order, negative means reverse. */
-function pathDirection(points: GT7TrackLapSignature["points"], path: TrackSignature["path"]): number {
+function pathDirection(points: GT7TrackLapSignature["points"], path: NonNullable<TrackSignature["path"]>): number {
   const indexes: number[] = [];
   for (const point of points) {
     const index = nearestPathIndex(point, path);
@@ -91,7 +96,8 @@ export function identifyGT7Track(lap: GT7TrackLapSignature): string | null {
   if (width <= 0 || depth <= 0) return null;
   const centerX = (lap.minX + lap.maxX) / 2;
   const centerZ = (lap.minZ + lap.maxZ) / 2;
-  const candidates = signatures.filter((signature) => {
+  const candidates = signatures.filter((signature): signature is TrackSignature & { path: NonNullable<TrackSignature["path"]> } => {
+    if (!signature.path?.length) return false;
     if (Math.abs(centerX - (signature.minX + signature.maxX) / 2) > 120 ||
         Math.abs(centerZ - (signature.minZ + signature.maxZ) / 2) > 120) return false;
     return withinRatio(width, signature.maxX - signature.minX, 0.2) &&

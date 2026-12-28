@@ -8,6 +8,7 @@
 - Arrange your own Spectate and Replay pages: select **Edit dock** in the **Actions** menu to add, remove and move widgets.
 - Le Mans Ultimate setups: browse, compare, import and edit your setup files beside a 3D car, read setup guides, and use them in Experiments and AI advice. Edits save as a new file.
 - See where a lap loses time against another: the new **Time loss** view in session analysis, Experiments review, Compare and replay colours the track and compares braking, speed and gear corner by corner. With Assetto Corsa EVO, F1 25 or Forza Motorsport installed, the map shows the game's own track from above and where to brake. Select a corner to zoom in on every lap's racing line through it; in replay, it jumps there.
+- Record and review Gran Turismo 7 live sessions with the experimental GT7 option enabled; timed laps are saved separately from untimed approaches. Configure its separate UDP receive port in Settings → Games. Race Engineer can report the race lap count and laps remaining from GT7. GT7 layouts with complete reference paths now have approximate track maps and estimated corner zones for lap comparison.
 - Race Engineer: ask about your live race by voice or text, including gaps, laps to catch, corner pace against your own laps or a rival's, and car handling, and hear a short answer between callouts. An optional wake word keeps him quiet until you say “Engineer”.
 - Experiments: start without a setup in Assetto Corsa EVO; RaceIQ shows where to save one and picks it up when you do, or takes one from your library or a file.
 - Experiments: select **Start run** to record laps for a version; the run counts your clean laps toward a target, keeps going when you leave the page, and says why a lap did not count.
@@ -57,6 +58,9 @@
 - Race Engineer now warns about low fuel when the fuel-per-lap estimate only becomes available after you start driving.
 - Assetto Corsa EVO: BMW M4 GT3 Evo setups can be imported again and show the car's adjustment ranges.
 - Importing a setup shows only files the game can load and fills in the car from the setup.
+- GT7: exported lap and session ZIPs can be imported without changing native packet timing or creating extra laps from finish-line context.
+
+- GT7: brief loading interruptions during a continuing race no longer create extra sessions; affected laps are excluded from clean-lap comparisons.
 - Race Engineer: a question you type while the previous one is still being sent is no longer erased.
 - New recordings are no longer compressed straight away. RaceIQ now waits 30 minutes, as intended.
 - Finishing a recording no longer waits on unrelated disks on macOS and Linux.

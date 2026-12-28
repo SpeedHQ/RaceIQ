@@ -426,6 +426,8 @@
   "settings_language_desc": "Langue de l’interface de l’application et de l’analyse par IA.",
   "settings_nav_storage": "Enregistrement",
   "settings_nav_developer": "Développeur",
+  "settings_gt7_port_restart": "Port de réception GT7 (33740 par défaut). Redémarrez RaceIQ pour appliquer les modifications.",
+  "settings_gt7_port_override": "La variable d’environnement GT7_UDP_PORT définit ce port. Supprimez-la et redémarrez RaceIQ pour le modifier.",
   "settings_port_range_error": "Le port doit être compris entre 1024 et 65535",
   "settings_setup_wizard": "Assistant de configuration",
   "settings_language_search_placeholder": "Rechercher une langue...",

@@ -152,6 +152,8 @@
   "settings_language_desc": "アプリ表示とAI分析の言語。",
   "settings_nav_storage": "記録",
   "settings_nav_developer": "開発者",
+  "settings_gt7_port_restart": "GT7 の受信ポート（既定値 33740）。変更を適用するには RaceIQ を再起動してください。",
+  "settings_gt7_port_override": "環境変数 GT7_UDP_PORT がこのポートを設定しています。編集するには変数を削除して RaceIQ を再起動してください。",
   "settings_port_range_error": "ポート番号は1024～65535の範囲で指定してください",
   "settings_setup_wizard": "セットアップウィザード",
   "settings_language_search_placeholder": "言語を検索...",

@@ -33,6 +33,7 @@ export function raceTotalLaps(packet: TelemetryPacket): number | null {
   const laps = packet.gameId === "ac-evo" ? packet.acc?.acEvo?.sessionTotalLaps ?? packet.acc?.totalLaps
     : packet.gameId === "acc" ? packet.acc?.totalLaps
     : packet.gameId === "f1-2025" ? packet.f1?.totalLaps
+    : packet.gameId === "gt7" && packet.gt7?.sessionType === "race" ? packet.gt7.totalLaps
     : null;
   return laps != null && Number.isFinite(laps) && laps > 0 ? laps : null;
 }

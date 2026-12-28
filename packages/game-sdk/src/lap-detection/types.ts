@@ -65,7 +65,8 @@ export interface LapDetectorOptions {
 export interface ILapDetector {
   readonly detectorId: string;
   readonly session: SessionState | null;
-  feed(packet: TelemetryPacket, rawByteOffset?: number, rawOrdinal?: number): Promise<void>;
+  /** Completion context may finish a lap but does not own the next lap. */
+  feed(packet: TelemetryPacket, rawByteOffset?: number, rawOrdinal?: number, completionContextOnly?: boolean): Promise<void>;
   /** Rolling fuel data when the detector tracks per-lap consumption. */
   readonly fuelHistory?: LapFuelData[];
   /** Rolling tire-wear data when the detector tracks per-lap wear. */

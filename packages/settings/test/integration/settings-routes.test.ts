@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 
 import { getFlagCalloutMode, getStationaryCalloutsEnabled, loadSettings, saveSettings, PartialSettingsSchema } from "@raceiq/runtime-config/settings";
 import { createSettingsRoutes } from "../../server";
+import { featureFlags, setFeatureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { getRecordingFrequencyHz, setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 import { RECORDING_FREQUENCIES_HZ } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { disableLaunchOnLogin, enableLaunchOnLogin, isLaunchOnLoginEnabled, isLaunchOnLoginSupported } from "@raceiq/runtime-config/platform/launch-on-login";
@@ -27,6 +28,44 @@ const settingsRoutes = createSettingsRoutes({
 // `bun run test` isolates DATA_DIR to a throwaway directory (see package.json).
 const SETTINGS_DIR = process.env.DATA_DIR ?? "./data";
 const SETTINGS_PATH = `${SETTINGS_DIR}/settings.json`;
+
+describe("GT7 receive port", () => {
+  test("persists only opt-in GT7 settings without restarting the general listener", async () => {
+    const flags = featureFlags();
+    const previousOverride = process.env.GT7_UDP_PORT;
+    const previous = loadSettings();
+    const restart = spyOn(udpListener, "restart");
+    const initialPort = udpListener.port;
+    const put = (gt7UdpPort: number) => settingsRoutes.request("/api/settings", {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ gt7UdpPort }),
+    });
+    try {
+      delete process.env.GT7_UDP_PORT;
+      saveSettings({ ...previous, gt7UdpPort: 33740 });
+      setFeatureFlags({ ...flags, gt7: false });
+      expect((await put(33741)).status).toBe(409);
+      setFeatureFlags({ ...flags, gt7: true });
+      expect((await put(1023)).status).toBe(400);
+      expect((await put(65536)).status).toBe(400);
+      expect((await put(33741.5)).status).toBe(400);
+      expect((await put(33741)).status).toBe(200);
+      expect(loadSettings().gt7UdpPort).toBe(33741);
+      expect(udpListener.port).toBe(initialPort);
+      expect(restart).not.toHaveBeenCalled();
+      process.env.GT7_UDP_PORT = "33800";
+      expect((await put(33742)).status).toBe(409);
+      const settings = await (await settingsRoutes.request("/api/settings")).json();
+      expect(settings.gt7UdpPortOverride).toBe(33800);
+      expect(settings.gt7UdpPort).toBe(33741);
+    } finally {
+      restart.mockRestore();
+      setFeatureFlags(flags);
+      if (previousOverride === undefined) delete process.env.GT7_UDP_PORT;
+      else process.env.GT7_UDP_PORT = previousOverride;
+      saveSettings(previous);
+    }
+  });
+});
 
 describe("pocketTtsPath changes", () => {
   const untrusted = createSettingsRoutes({

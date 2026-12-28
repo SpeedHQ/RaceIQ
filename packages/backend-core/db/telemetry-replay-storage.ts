@@ -533,7 +533,7 @@ export async function getSessionTelemetryReplaySource(sessionId: number, gameId:
           missingBroadcastFrame = true;
         }
         try {
-          const packet = serverGame.tryParse(record.frame, state);
+          const packet = serverGame.tryParse(record.frame, state, serverGame.id === "gt7" ? record.frameTimeMs : undefined);
           if (!packet) continue;
           if (replayBroadcast) {
             const triplet = unpackTriplet(record.frame);
@@ -642,7 +642,7 @@ if (record.kind === "segment-context") { inContext = true; continue; }
     let packet: TelemetryPacket | null;
     try {
       countFullPacketMaterialized();
-      packet = serverGame.tryParse(record.frame, state);
+      packet = serverGame.tryParse(record.frame, state, serverGame.id === "gt7" ? record.frameTimeMs : undefined);
       if (packet) {
         applyReplayTime(packet, record.frameTimeMs);
         normalizeReplayPacket(packet, serverGame);
@@ -663,7 +663,7 @@ function applyReplayTime(packet: TelemetryPacket, frameTimeMs?: number) {
 export function parseReplayFrame(frame: Buffer, serverGame: ReturnType<typeof getServerGame>, state: unknown, frameTimeMs?: number): TelemetryPacket | null {
   try {
     countFullPacketMaterialized();
-    const packet = serverGame.tryParse(frame, state);
+    const packet = serverGame.tryParse(frame, state, serverGame.id === "gt7" ? frameTimeMs : undefined);
     if (packet) {
       applyReplayTime(packet, frameTimeMs);
       normalizeReplayPacket(packet, serverGame);
@@ -755,7 +755,11 @@ export class LapFrameDecoder {
     if (this.inContext) {
       parseReplayFrame(frame, game, this.parserState, frameTimeMs);
     } else if (game.primeParserState) {
-      try { countParserStatePrime(); game.primeParserState(frame, this.parserState); } catch {}
+      try {
+        countParserStatePrime();
+        if (game.id === "gt7" && frameTimeMs !== undefined) game.tryParse(frame, this.parserState, frameTimeMs);
+        else game.primeParserState(frame, this.parserState);
+      } catch {}
     }
   }
 

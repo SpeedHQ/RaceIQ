@@ -4,7 +4,6 @@ import { initServerGameAdapters, serverGameAdapters } from "../../../../src/game
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 
 const ids = (adapters: readonly { id: string }[]) => adapters.map((adapter) => adapter.id);
-// GT7 metadata is available in the parser foundation; server capture comes later.
 const serverGames = ["fm-2023", "f1-2025", "acc", "ac-evo", "iracing", "lmu", "ams2"];
 
 describe("game registration", () => {
@@ -12,15 +11,16 @@ describe("game registration", () => {
     expect(ids(gameAdapters()).toSorted()).toEqual(serverGames.toSorted());
   });
 
-  test("allows GT7 metadata opt-in without enabling server capture in the parser foundation", () => {
+  test("enables GT7 catalog and capture only when opted in", () => {
     expect(ids(gameAdapters(true)).toSorted()).toEqual([...serverGames, "gt7"].toSorted());
     expect(ids(serverGameAdapters()).toSorted()).toEqual(serverGames.toSorted());
+    expect(ids(serverGameAdapters(true)).toSorted()).toEqual([...serverGames, "gt7"].toSorted());
   });
 
   test("keeps repeated server registration idempotent", () => {
     initServerGameAdapters();
     initServerGameAdapters();
 
-    expect(ids(getAllServerGames())).toEqual(ids(serverGameAdapters()));
+    expect(ids(getAllServerGames()).filter(id => id !== "gt7")).toEqual(ids(serverGameAdapters()));
   });
 });

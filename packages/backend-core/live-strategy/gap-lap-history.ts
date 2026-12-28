@@ -254,7 +254,7 @@ function reportedCars(packet: TelemetryPacket, native: NativeValues | undefined)
 }
 
 function sessionTypeOf(packet: TelemetryPacket): string | null {
-  const type = packet.f1?.sessionType ?? packet.iracing?.sessionType ?? packet.lmu?.sessionType ?? packet.acc?.acEvo?.sessionType ?? packet.acc?.sessionType;
+  const type = packet.f1?.sessionType ?? packet.iracing?.sessionType ?? packet.lmu?.sessionType ?? packet.acc?.acEvo?.sessionType ?? packet.acc?.sessionType ?? packet.gt7?.sessionType;
   return type && type !== "unknown" ? type.toLowerCase() : null;
 }
 

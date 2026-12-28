@@ -85,6 +85,28 @@ test("race status reports positions, length and flags as the game gives them", (
   });
 });
 
+test("GT7 reports race length and remaining laps without inventing gaps, flags or pit state", () => {
+  const packet = { gameId: "gt7", IsRaceOn: 1, LapNumber: 2, RacePosition: 16, gt7: { sessionType: "race", totalLaps: 5, fieldSize: 16, driverAids: 0 } } as TelemetryPacket;
+  const live = liveSession({ packet });
+  expect(answerEngineerQuery(live, "get_race_status", {}, CONTEXT)).toMatchObject({
+    status: "ok", data: { sessionType: "race", position: 16, lap: 2, totalLaps: 5, fieldSize: 16, lapsRemaining: 4, timeRemainingS: null, flags: [], inPit: null },
+  });
+  expect(readEngineerBrief(live, null)).toMatchObject({ status: { totalLaps: 5, lapsRemaining: 4 }, ahead: null, behind: null });
+  expect(dataOf(answerEngineerQuery(live, "get_session_data", { channels: ["timing.total-laps", "session.session-type"] }, CONTEXT)).values).toEqual(expect.arrayContaining([
+    { name: "timing.total-laps", unit: "count", state: "ok", value: 5 },
+    { name: "session.session-type", unit: "text", state: "ok", value: "race" },
+  ]));
+  expect(answerEngineerQuery(live, "get_gaps", { target: "next" }, CONTEXT).status).toBe("unavailable");
+  expect(readEngineerBrief(live, null)?.status.estimatedTimeToFinishS).toBeNull();
+  const laps = [90, 92, 150].map((lapTime, index) => ({ lapNumber: index + 1, lapTime, isValid: lapTime !== 150, classification: null })) as unknown as LiveEngineerSession["laps"];
+  const paced = liveSession({ packet: { ...packet, LapNumber: 4, CurrentLap: 30 }, over: { laps } });
+  expect(readEngineerBrief(paced, null)?.status).toMatchObject({ timeRemainingS: null, estimatedTimeToFinishS: 152 });
+  const trial = liveSession({ packet: { ...packet, gt7: { sessionType: "time-trial", driverAids: 0 } } });
+  expect(readEngineerBrief(trial, null)).toMatchObject({ status: { sessionType: "time-trial", totalLaps: null, lapsRemaining: null } });
+  const finish = liveSession({ packet: { ...packet, LapNumber: 6, gt7: { ...packet.gt7!, raceCompleted: true } } });
+  expect(readEngineerBrief(finish, null)).toMatchObject({ status: { totalLaps: 5, lapsRemaining: 0 } });
+});
+
 test("the next car's gap has a catch estimate, and only the session's own plan says whether a stop comes first", () => {
   const live = liveSession(raceUntilLap(10));
   const ask = (plan: EngineerQueryContext["plan"]) => dataOf(answerEngineerQuery(live, "get_gaps", { target: "next" }, { ...CONTEXT, plan }));

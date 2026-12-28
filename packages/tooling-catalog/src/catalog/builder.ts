@@ -708,6 +708,16 @@ export async function buildTelemetryCatalog(): Promise<{
     }
   }
 
+  for (const [semantic, path, unit, description] of [
+    ["session.session-type", "gt7.sessionType", "text", "Coarse GT7 session type inferred from scheduled laps; not event identity."],
+    ["timing.total-laps", "gt7.totalLaps", "count", "Scheduled GT7 race lap count, absent when unscheduled."],
+  ] as const) {
+    const variable = variables.get(semantic);
+    if (!variable) continue;
+    variable.games.gt7 = { kind: "direct", nativeUnit: unit, sources: [path], freshness: "continuous", description };
+    addSource(inventories, "gt7", { path, label: path, semanticId: semantic, unit, dataType: unit === "text" ? "string" : "number", description, sourceKind: "extension", recordedByRaceIQ: true, retention: "exact" });
+  }
+
   for (const [semantic, path, description] of [
     ["damage.aero-damage", "ams2.aeroDamage", "AMS2 native aero damage fraction."],
     ["damage.engine-damage", "ams2.engineDamage", "AMS2 native engine damage fraction."],

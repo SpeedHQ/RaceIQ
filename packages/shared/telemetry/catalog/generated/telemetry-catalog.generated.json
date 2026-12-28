@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "b91134ecfa232956eabdd2eb8189fe1ffa54d7087a18cef5ddbc4e5faa058ea6"
+    "contentHash": "858f664d5347bb49e65a00ce9092729f293004975f14a2d24ab895001136254c"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -51366,9 +51366,18 @@
           "limitations": []
         },
         "gt7": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "direct",
+          "nativeUnit": "text",
+          "sources": [
+            "gt7.sessionType"
+          ],
+          "freshness": "continuous",
+          "description": "Coarse GT7 session type inferred from scheduled laps; not event identity.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
+          },
+          "limitations": []
         }
       },
       "valueType": "string",
@@ -71797,9 +71806,18 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "gt7": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "direct",
+          "nativeUnit": "count",
+          "sources": [
+            "gt7.totalLaps"
+          ],
+          "freshness": "continuous",
+          "description": "Scheduled GT7 race lap count, absent when unscheduled.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
+          },
+          "limitations": []
         }
       },
       "valueType": "number",
@@ -112593,6 +112611,28 @@
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
+      },
+      {
+        "path": "gt7.sessionType",
+        "label": "gt7.sessionType",
+        "semanticId": "session.session-type",
+        "unit": "text",
+        "dataType": "string",
+        "description": "Coarse GT7 session type inferred from scheduled laps; not event identity.",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "gt7.totalLaps",
+        "label": "gt7.totalLaps",
+        "semanticId": "timing.total-laps",
+        "unit": "count",
+        "dataType": "number",
+        "description": "Scheduled GT7 race lap count, absent when unscheduled.",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
       }
     ]
   },
@@ -112664,13 +112704,13 @@
         "recorded": 118
       },
       "gt7": {
-        "total": 97,
+        "total": 99,
         "packet": 96,
-        "extension": 1,
+        "extension": 3,
         "sdk": 0,
         "yaml": 0,
         "setup": 0,
-        "recorded": 97
+        "recorded": 99
       }
     }
   }

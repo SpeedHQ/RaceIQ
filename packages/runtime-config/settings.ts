@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { z } from "zod";
 import { normalizeHudHostname } from "@raceiq/shared/platform/network/hud-hostname";
 import { resolveDataDir } from "./data-dir";
+import { DEFAULT_GT7_UDP_PORT } from "@raceiq/shared/platform/runtime/display-settings";
 import { isDesktopStartupOwned, isLaunchOnLoginEnabled } from "./platform/launch-on-login";
 import { LOCALE_CODES } from "@raceiq/shared/platform/i18n/locales";
 import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
@@ -52,6 +53,7 @@ const AppSettingsSchema = z.object({
   driverName: z.string().default(""),
   hudHostname: z.string().trim().toLowerCase().refine(value => normalizeHudHostname(value) !== null).default(""),
   udpPort: z.number().int().min(1024).max(65535).default(5301),
+  gt7UdpPort: z.number().int().min(1024).max(65535).default(DEFAULT_GT7_UDP_PORT),
   unit: z.enum(["metric", "imperial"]).default("metric"),
   temperatureUnit: z.enum(["C", "F"]).default("C"),
   // UI + AI output language (ISO code). Drives Paraglide client locale and the

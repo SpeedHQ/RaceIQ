@@ -38,9 +38,9 @@ export function runSelectedInsightScan(
 
 export function runInsightScanWithCoverage(sourceTelemetry: TelemetryPacket[], gameId: GameId, context?: LapAnalysisContext): { insights: LapInsight[]; detectorCoverage: LapDetectorCoverage[] } {
   // FM, F1 and iRacing TimestampMS already contains simulator time. Kunos
-  // timestamps are acquisition time; LMU's source clock is CurrentRaceTime.
+  // and GT7 timestamps are acquisition time; LMU's source clock is CurrentRaceTime.
   // Leave source packets untouched for replay and align every detector window.
-  const useClock = gameId === "acc" || gameId === "ac-evo" || gameId === "lmu";
+  const useClock = gameId === "acc" || gameId === "ac-evo" || gameId === "lmu" || gameId === "gt7";
   // Kunos laps can open with frames still on the previous lap's clock; the lap clock keeps them continuous.
   const lapClock = useClock && gameId !== "lmu" ? lapClockSeconds(sourceTelemetry) : null;
   const clockAt = (packet: TelemetryPacket, index: number) => lapClock ? (packet.CurrentLap === undefined ? undefined : lapClock[index]) : packet.CurrentRaceTime;

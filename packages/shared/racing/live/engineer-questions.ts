@@ -51,8 +51,12 @@ export interface EngineerRaceStatus {
   classPosition: number | null;
   lap: number | null;
   totalLaps: number | null;
+  /** Native field size, when exposed by the simulator. */
+  fieldSize?: number | null;
   lapsRemaining: number | null;
   timeRemainingS: number | null;
+  /** Estimated time to finish at recent clean-lap pace, not a simulator countdown. */
+  estimatedTimeToFinishS?: number | null;
   flags: string[];
   inPit: boolean | null;
 }

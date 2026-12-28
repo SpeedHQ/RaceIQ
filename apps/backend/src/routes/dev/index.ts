@@ -8,7 +8,7 @@ import { replayRoutes } from "./replay-routes";
 import { liveEngineerDevRoutes, liveEngineerReplayRoutes } from "../../runtime/live-engineer";
 // Initialize game adapters on module load, exactly once for the dev route tree.
 initGameAdapters(featureFlags().gt7);
-initServerGameAdapters();
+initServerGameAdapters(featureFlags().gt7);
 
 // Keep registration order identical to the former monolithic router.
 export const devRoutes = new Hono()
