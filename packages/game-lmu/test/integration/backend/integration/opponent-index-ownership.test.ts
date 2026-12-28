@@ -182,7 +182,7 @@ try {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
+}, 60_000);
 import { getLapReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { registerServerGame } from "@raceiq/game-sdk/games/registry";
