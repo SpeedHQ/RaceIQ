@@ -40,6 +40,7 @@ interface Candidate {
 }
 
 /** Host DB boundary. Ingress methods only reserve bounded metadata and post controls. */
+// fallow-ignore-next-line unused-export -- part of release-gated live capture; docs/contributing/telemetry-recordings.md keeps it out of production boot
 export class LiveCaptureSession {
   readonly identity: LiveCaptureIdentity;
   readonly archivePath: string;

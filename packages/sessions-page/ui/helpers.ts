@@ -6,11 +6,11 @@ import { hasRecordedLaps, type SessionEvent } from "./events";
 
 export const PAGE_SIZE = 25;
 
-export function normalize(value: string): string {
+function normalize(value: string): string {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 }
 
-export function fuzzyToken(token: string, field: string): boolean {
+function fuzzyToken(token: string, field: string): boolean {
   return normalize(field).includes(normalize(token));
 }
 

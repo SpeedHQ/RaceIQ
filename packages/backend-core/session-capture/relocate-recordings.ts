@@ -7,7 +7,7 @@ import { basename, dirname, isAbsolute, parse, relative, resolve, sep } from "no
 import { eq, inArray, sql } from "drizzle-orm";
 import { cacheDelete } from "../db/telemetry-replay-storage";
 import { clearSessionCaptureCache } from "./source-loader";
-import { getSessionCaptureSourceRevision } from "../db/session-queries";
+import { getSessionCaptureSourceRevision, recordedLapWindows } from "../db/session-queries";
 import { laps, sessions, sessionCaptureSplitJobs, liveCaptures } from "@raceiq/db/schema";
 import { db, readDb } from "@raceiq/db";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
@@ -18,7 +18,7 @@ import { isSessionActive } from "./session-activity";
 import { reserveRecordingStorageOperation } from "./storage-activity";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { enqueueLmuOpponentIndex, invalidateLmuOpponentIndexUnderFence } from "./lmu-opponent-index-runtime";
-import { hasPendingLayoutMigration } from "./layout-migration-journal";
+import { canonicalFilesystemPath, hasPendingLayoutMigration, inside as isContained } from "./layout-migration-journal";
 
 export type RecordingDirectoryMoveStatus = { operationId: string | null; state: "idle" | "moving" | "complete" | "error"; phase: "copying" | "committing" | "removing-sources" | null; completedFiles: number; totalFiles: number; directory: string; code: string | null; error: string | null };
 type Entry = { source: string; destination: string; size: number; sha256: string; published: boolean; publication?: { dev: string; ino: string } };
@@ -30,7 +30,6 @@ const defaultMoveHooks: Required<MoveTestHooks> = { copyFile, saveSettings, unli
 const journalPath = resolve(resolveDataDir(), "recording-directory-move.json");
 let status: RecordingDirectoryMoveStatus = { operationId: null, state: "idle", phase: null, completedFiles: 0, totalFiles: 0, directory: resolveRecordingDirectory(), code: null, error: null };
 let active = false;
-function isContained(root: string, path: string): boolean { const part = relative(root, path); return part !== "" && part !== ".." && !part.startsWith(`..${sep}`) && !isAbsolute(part); }
 async function hashFile(path: string): Promise<{ size: number; sha256: string }> {
   const hash = createHash("sha256"); let size = 0;
   for await (const chunk of createReadStream(path)) { size += chunk.length; hash.update(chunk); }
@@ -56,20 +55,6 @@ async function canonicalExistingParent(path: string): Promise<string> {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       const parent = dirname(current);
       if (parent === current) throw error;
-      current = parent;
-    }
-  }
-}
-async function canonicalizePath(path: string): Promise<string> {
-  let current = resolve(path);
-  const suffix: string[] = [];
-  while (true) {
-    try { return resolve(await realpath(current), ...suffix); }
-    catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      const parent = dirname(current);
-      if (parent === current) throw error;
-      suffix.unshift(basename(current));
       current = parent;
     }
   }
@@ -142,7 +127,7 @@ async function isValidJournal(value: unknown): Promise<boolean> {
     try {
       const rootInfo = await lstat(oldRoot);
       if (!rootInfo.isDirectory()) return false;
-      canonicalPath = await canonicalizePath(oldPath);
+      canonicalPath = await canonicalFilesystemPath(oldPath);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") return false;
       canonicalPath = oldPath;
@@ -272,9 +257,7 @@ async function updateReferences(references: Journal["references"], pathKey: "old
                 .from(laps).where(eq(laps.sessionId, reference.sessionId)).all(),
             ]);
             if (!session) throw new Error(`Split job session ${reference.sessionId} disappeared during recording relocation`);
-            const windows = lapRows.filter((lap) => lap.rawByteOffset != null && lap.rawFrameCount != null && lap.rawFrameCount > 0)
-              .map((lap) => ({ lapId: String(lap.id), lapNumber: lap.lapNumber, startByteOffset: lap.rawByteOffset!, frameCount: lap.rawFrameCount! }))
-              .sort((a, b) => a.startByteOffset - b.startByteOffset);
+            const windows = recordedLapWindows(lapRows);
             const pendingSourceRevision = getSessionCaptureSourceRevision(source, windows, session.gameId);
             await tx.update(sessionCaptureSplitJobs).set({ sourcePath, pendingSourceRevision })
               .where(eq(sessionCaptureSplitJobs.sessionId, reference.sessionId)).run();

@@ -6,7 +6,8 @@ import type { ReplayUnits } from "../../contracts/host";
 import { usePersonalRacingLine } from "@raceiq/client-platform/hooks/racing-line";
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { m } from "@raceiq/client-platform/messages";
-import { RacingLineError, RacingLineSkeleton, racingLineStatusText } from "./racing-line-status";
+import { racingLineStatusText } from "@raceiq/client-platform/format/racing-line-status";
+import { RacingLineError, RacingLineSkeleton } from "./racing-line-status";
 
 const G = 9.80665;
 const WIDTH = 320;

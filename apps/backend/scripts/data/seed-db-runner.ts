@@ -130,6 +130,11 @@ function* seedCaptureFrames(game: GameId, path: string) {
     }
   }
 }
+async function gameSessionIds(game: GameId): Promise<number[]> {
+  const rows = await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.gameId, game)).all();
+  return rows.map((row) => row.id);
+}
+
 async function reconcileSeedLmuOpponentIndexes(): Promise<number> {
   const indexStartedAt = performance.now();
   const result = await reconcileLmuOpponentIndexes({ awaitPreparation: true });
@@ -228,25 +233,19 @@ async function main(): Promise<void> {
               await seedIRacingSession(fixturePath);
               continue;
             }
-            const existingSessionIds = new Set(
-              (await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.gameId, game)).all()).map((row) => row.id),
-            );
+            const existingSessionIds = new Set(await gameSessionIds(game));
             const upload = fixture === NAVARRA_IBT && !options.fixtures ? new Blob([navarraIbt(ROOT_DIR, "twoValid")]) : Bun.file(fixturePath);
             const staged = await stageIbtUpload(upload.stream(), basename(fixturePath));
             if (!staged.token) throw new Error(`iRacing seed fixture cannot be imported: ${staged.preview.reason ?? fixturePath}`);
             const result = await commitStagedIbt(staged.token, "mine", { notifyDriverProfile: false });
-            const createdSessionIds = (await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.gameId, game)).all())
-              .map((row) => row.id)
-              .filter((id) => !existingSessionIds.has(id));
+            const createdSessionIds = (await gameSessionIds(game)).filter((id) => !existingSessionIds.has(id));
             if (createdSessionIds.length === 0) throw new Error(`No iRacing telemetry imported from ${fixturePath}`);
             await db.update(sessions).set({ notes: SEED_MARKER }).where(inArray(sessions.id, createdSessionIds)).run();
             importedLapIds.push(...result.laps.filter((lap) => lap.isValid).map((lap) => lap.lapId));
             console.log(`[DB Seed] iracing: ${result.laps.length} laps from ${fixture}`);
             continue;
           }
-          const existingSessionIds = new Set(
-            (await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.gameId, game)).all()).map((row) => row.id),
-          );
+          const existingSessionIds = new Set(await gameSessionIds(game));
           console.log(`[DB Seed] ${game}: ${game === "lmu" ? "streaming" : "converting"} ${fixture} to sparse storage...`);
           const importStartedAt = performance.now();
           const converted = game === "lmu" ? null : await convertSeedFramesToSparse(
@@ -262,9 +261,7 @@ async function main(): Promise<void> {
               ? await importSessionBin(readFileSync(converted.path), game, importOptions)
               : await importLMUSeedFrames(streamLMUSeedFrames(fixturePath), fixturePath);
             importDurationMs += performance.now() - importStartedAt;
-            const seededSessionIds = (await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.gameId, game)).all())
-              .map((row) => row.id)
-              .filter((id) => !existingSessionIds.has(id));
+            const seededSessionIds = (await gameSessionIds(game)).filter((id) => !existingSessionIds.has(id));
             if (seededSessionIds.length === 0) {
               throw new Error(`No ${game} telemetry imported from ${fixturePath}`);
             }

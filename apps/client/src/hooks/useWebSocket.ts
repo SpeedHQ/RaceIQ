@@ -212,6 +212,14 @@ function applyRecordingLifecycle(data: Record<string, unknown>) {
     && (data.type === "recording-sealed" || data.type === "recording-failed")) invalidateCaptureReadiness();
 }
 
+function invalidateLapLists() {
+  queryClient.invalidateQueries({ queryKey: ["track-laps"] });
+  queryClient.invalidateQueries({ queryKey: queryKeys.laps });
+  queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+  queryClient.invalidateQueries({ queryKey: ["session-laps"] });
+  queryClient.invalidateQueries({ queryKey: ["review-laps"] });
+}
+
 /** Returns true when the message concerned saved laps or their analysis. */
 function applyLapMessage(data: Record<string, unknown>): boolean {
   if (data.type === "lap-saved") {
@@ -226,11 +234,7 @@ function applyLapMessage(data: Record<string, unknown>): boolean {
   } else if (isBackgroundProcessingNotification(data)) {
     telemetryStore.actions.setBackgroundProcessing(data.active);
   } else if (data.type === "lap-reprocessed") {
-    queryClient.invalidateQueries({ queryKey: ["track-laps"] });
-    queryClient.invalidateQueries({ queryKey: queryKeys.laps });
-    queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
-    queryClient.invalidateQueries({ queryKey: ["session-laps"] });
-    queryClient.invalidateQueries({ queryKey: ["review-laps"] });
+    invalidateLapLists();
     queryClient.invalidateQueries({ queryKey: queryKeys.userTunes });
     invalidateDashboard();
   } else if (data.type === "lap-issues") {
@@ -370,11 +374,7 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
         queryClient.invalidateQueries({ queryKey: ["lmu-setup-files"] });
         startVersionRequest();
         void refreshClassificationMigration();
-        queryClient.invalidateQueries({ queryKey: ["track-laps"] });
-        queryClient.invalidateQueries({ queryKey: queryKeys.laps });
-        queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
-        queryClient.invalidateQueries({ queryKey: ["session-laps"] });
-        queryClient.invalidateQueries({ queryKey: ["review-laps"] });
+        invalidateLapLists();
         invalidateDashboard();
         if (devTelemetryStore.get().subscriptionWanted) {
           ws.send(JSON.stringify({ type: "subscribe", channel: "dev-telemetry" }));

@@ -4,6 +4,7 @@
   "type": "module",
   "description": "Runtime paths, data directory, environment, settings and OS integration shared by backend packages.",
   "exports": {
+    "./overlay-hotkey-event": "./overlay-hotkey-event.ts",
     "./dashboard-access-state": "./dashboard-access-state.ts",
     "./data-dir": "./data-dir.ts",
     "./env": "./env.ts",

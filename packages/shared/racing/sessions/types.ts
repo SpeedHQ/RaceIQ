@@ -10,7 +10,7 @@ export type SessionOwnership = "mine" | "others";
 /** The driver's correction to automatic event grouping: begin a new event here, or join the previous one. */
 export type SessionEventBoundary = "start" | "join";
 
-export type ProcessingStage = "capture" | "opponent-index";
+type ProcessingStage = "capture" | "opponent-index";
 
 export type OpponentIndexState =
   | "waiting-finalization"

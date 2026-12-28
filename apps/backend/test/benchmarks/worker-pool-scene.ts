@@ -1,4 +1,4 @@
-import { percentileSorted } from "@raceiq/experiments/statistics";
+import { percentileSorted } from "@raceiq/analysis-core/racing/laps/percentile";
 import { replayRoutes } from "@raceiq/lap-replay/server";
 
 /** The replay viewer's own request concurrency. */

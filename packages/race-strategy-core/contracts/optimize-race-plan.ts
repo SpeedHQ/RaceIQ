@@ -29,7 +29,7 @@ const NULL_COMPOUND_KEY = "\u0000";
 type CompoundValue = string | null;
 type ConditionsSource = "forecast" | "driver" | "default";
 
-export interface OptimizeRacePlanRates {
+interface OptimizeRacePlanRates {
   fuelPerLap?: number | null;
   energyPerLap?: number | null;
   wearPerLap?: Record<string, number>;
@@ -41,13 +41,13 @@ export interface OptimizeRacePlanInput extends RacePlanInput {
   measuredStintAgeLaps?: Record<string, number>;
 }
 
-export interface OptimizeRacePlanEvidence extends PaceEvidence {
+interface OptimizeRacePlanEvidence extends PaceEvidence {
   baseline?: RacePlanBaseline | null;
   rates?: OptimizeRacePlanRates;
   measuredStintAgeLaps?: Record<string, number>;
 }
 
-export interface OptimizeRacePlanDamage {
+interface OptimizeRacePlanDamage {
   damaged?: boolean;
   status?: "none" | "measuring" | "measured";
   costSecondsPerLap?: number | null;
@@ -67,18 +67,18 @@ export interface OptimizeRacePlanState {
   damage?: OptimizeRacePlanDamage | DamageState | null;
 }
 
-export type RacePlanOptimizeErrorCode = "invalid-pit-stop-limits" | "limit-cannot-be-met" | "no-feasible-plan";
-export type RacePlanLimitName = "minPitStops" | "maxPitStops";
-export type RacePlanOptimizeConstraint = "fuel" | "tyres" | "energy" | "compounds" | "laps" | "stints";
+type RacePlanOptimizeErrorCode = "invalid-pit-stop-limits" | "limit-cannot-be-met" | "no-feasible-plan";
+type RacePlanLimitName = "minPitStops" | "maxPitStops";
+type RacePlanOptimizeConstraint = "fuel" | "tyres" | "energy" | "compounds" | "laps" | "stints";
 
-export interface RacePlanOptimizeFailure {
+interface RacePlanOptimizeFailure {
   code: RacePlanOptimizeErrorCode;
   limit: RacePlanLimitName | null;
   constraint: RacePlanOptimizeConstraint | null;
   message: string;
 }
 
-export class RacePlanOptimizeError extends Error {
+class RacePlanOptimizeError extends Error {
   readonly code: RacePlanOptimizeErrorCode;
   readonly limit: RacePlanLimitName | null;
   readonly constraint: RacePlanOptimizeConstraint | null;

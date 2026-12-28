@@ -22,10 +22,3 @@ export type SessionLapTableProps = {
 export type SessionSelectionEvent = {
   stopPropagation: () => void;
 };
-
-export type SessionSelectionHandlers = {
-  selectedSessions: Set<number>;
-  toggleSessionSelection: (sessionId: number, event: SessionSelectionEvent) => void;
-  selectedLaps: Set<number>;
-  toggleLapSelection: (lapId: number) => void;
-};

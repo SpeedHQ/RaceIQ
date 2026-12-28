@@ -3,13 +3,13 @@
  * Extracted from ConnectionStatus so it can be unit-tested without React.
  */
 
-export interface ConnectionStatusInputs {
+interface ConnectionStatusInputs {
   connected: boolean;
   forzaReceiving: boolean;
   detectedGame: { id: string; name: string } | null | undefined;
 }
 
-export interface ConnectionStatusView {
+interface ConnectionStatusView {
   serverLabel: "Server" | "Disconnected";
   gameLabel: string | null;
   gameText: string;

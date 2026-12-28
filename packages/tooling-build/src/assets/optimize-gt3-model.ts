@@ -1,10 +1,6 @@
 import { ROOT_DIR as REPO_ROOT } from "../root";
-import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { NodeIO } from "@gltf-transform/core";
-import { EXTMeshoptCompression, KHRONOS_EXTENSIONS } from "@gltf-transform/extensions";
-import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
+import { openSourceModel } from "./open-source-model";
 import { writeGeometryModel } from "./write-geometry-model";
 import { pullRemoteFixtures } from "@raceiq/test-support/data/remote-fixtures";
 
@@ -41,32 +37,8 @@ interface OptimizationReport {
   imageCount: number;
 }
 
-function sourceHash(bytes: Uint8Array): string {
-  return createHash("sha256").update(bytes).digest("hex");
-}
-
-function createIO(): NodeIO {
-  return new NodeIO()
-    .registerExtensions([...KHRONOS_EXTENSIONS, EXTMeshoptCompression])
-    .registerDependencies({
-      "meshopt.decoder": MeshoptDecoder,
-      "meshopt.encoder": MeshoptEncoder,
-    });
-}
-
 export async function optimizeGt3Model(inputPath: string, outputPath: string): Promise<OptimizationReport> {
-  const input = resolve(inputPath);
-  const output = resolve(outputPath);
-  if (input === output) throw new Error("Input and output paths must differ");
-
-  const sourceBytes = await readFile(input);
-  if (sourceHash(sourceBytes) !== GT3_SOURCE_SHA256) {
-    throw new Error(`Unexpected GT3 source SHA-256 for ${input}`);
-  }
-
-  await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready]);
-  const io = createIO();
-  const document = await io.readBinary(sourceBytes);
+  const { io, document, output, sourceBytes } = await openSourceModel(inputPath, outputPath, GT3_SOURCE_SHA256, "GT3");
   const root = document.getRoot();
   const sourceNodeCount = root.listNodes().length;
   const nodesByName = new Map<string, ReturnType<typeof root.listNodes>[number]>();
@@ -84,7 +56,7 @@ export async function optimizeGt3Model(inputPath: string, outputPath: string): P
   const geometry = await writeGeometryModel(io, document, output);
 
   return {
-    sourceBytes: sourceBytes.byteLength,
+    sourceBytes,
     ...geometry,
     sourceNodeCount,
     outputNodeCount: root.listNodes().length,

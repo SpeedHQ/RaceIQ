@@ -1,6 +1,7 @@
 const FAST_TICK_MS = 20;
 const startInterval = globalThis.setInterval;
 
+// fallow-ignore-next-line unused-export -- pipeline-lifecycle.test.ts imports this inside a script string it runs in a child process
 export const maintenanceClock = { completedTicks: 0 };
 
 /** Import before live-pipeline: its maintenance interval starts when the module loads. */

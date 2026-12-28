@@ -4,7 +4,7 @@ import { Line2 } from "three/addons/lines/webgpu/Line2.js";
 import { LineGeometry } from "three/addons/lines/LineGeometry.js";
 import { Line2NodeMaterial } from "three/webgpu";
 
-export type LinePoint = { x: number; y: number; z: number; color?: THREE.ColorRepresentation; alpha?: number };
+type LinePoint = { x: number; y: number; z: number; color?: THREE.ColorRepresentation; alpha?: number };
 export type RibbonRun = readonly LinePoint[];
 type OpaqueState = { capacity: number; start: Float32Array; end: Float32Array; startAttribute: THREE.InstancedBufferAttribute; endAttribute: THREE.InstancedBufferAttribute };
 const lineState = new WeakMap<Line2, OpaqueState>();

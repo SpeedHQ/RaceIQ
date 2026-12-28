@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { AlignedLapSet } from "@raceiq/analysis-core/racing/laps/alignment/types";
-import { semanticTuneSamplesFromAlignedTrace, type SemanticTuneSample } from "@raceiq/analysis-core/racing/laps/semantic-tune";
+import type { SemanticTuneSample } from "@raceiq/analysis-core/racing/laps/semantic-tune";
 import type { RacingLineMapOverlay } from "@raceiq/shared/racing/tracks/racing-line-overlay";
 import { extractEdges } from "../track-map-geometry";
+import { alignedLapSamples } from "./aligned-lap-samples";
 import { TrackFocusMap } from "./TrackFocusMap";
 import { Coaching3DScene } from "./Coaching3DScene";
 import { RacingLineLegend } from "./racing-line-map";
@@ -44,10 +45,7 @@ export function CoachingTrackMap({ gameId, alignedSet, trackId, primaryLapId, ov
   onCursorFrac?: (frac: number | null) => void;
 }) {
   const [mode, setMode] = useState<CoachingMapMode>("2d");
-  const telemetry = useMemo(() => {
-    const lap = alignedSet?.laps.find((candidate) => candidate.lapId === primaryLapId);
-    return lap ? semanticTuneSamplesFromAlignedTrace(lap, gameId, trackId, alignedSet?.nominalSpanMeters ?? 0) : null;
-  }, [alignedSet, gameId, primaryLapId, trackId]);
+  const telemetry = useMemo(() => alignedLapSamples(alignedSet, primaryLapId, gameId, trackId), [alignedSet, gameId, primaryLapId, trackId]);
   const { data: bounds } = useTrackBoundaries(trackId, gameId);
   const edges = useMemo(() => extractEdges(bounds), [bounds]);
   const primaryPath = useMemo(

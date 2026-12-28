@@ -1,5 +1,6 @@
 import { migrations } from "./migrations";
 import { pendingMigrations } from "./migration-plan";
+import { applyMigration } from "./apply-migration";
 import { client } from "./index";
 import { withDatabaseWrite } from "./write-coordination";
 
@@ -116,26 +117,7 @@ async function runMigrations() {
   try {
     for (const migration of pending) {
       console.log(`[DB]   v${migration.version}: ${migration.name}`);
-      const tx = await client.transaction("write");
-      try {
-        for (const sql of migration.sql) {
-          try {
-            await tx.execute(sql);
-          } catch (stmtErr: unknown) {
-            // ALTER TABLE ADD COLUMN is idempotent — ignore "duplicate column name" errors
-            const msg = stmtErr instanceof Error ? stmtErr.message : String(stmtErr);
-            if (!msg.includes("duplicate column name")) throw stmtErr;
-          }
-        }
-        await tx.execute({
-          sql: "INSERT INTO schema_migrations (version, name) VALUES (?, ?)",
-          args: [migration.version, migration.name],
-        });
-        await tx.commit();
-      } catch (err) {
-        await tx.rollback();
-        throw err;
-      }
+      await applyMigration(client, migration);
     }
   } finally {
     await client.execute("PRAGMA foreign_keys = ON");

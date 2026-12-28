@@ -22,7 +22,7 @@ import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { experiments, experimentActions, experimentVersions, laps } from "@raceiq/db/schema";
 import type { ExperimentAction } from "@raceiq/db/experiment-action-queries";
 
-export interface UndoResult {
+interface UndoResult {
   ok: boolean;
   error?: string;
   undone: boolean;

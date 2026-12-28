@@ -12,7 +12,7 @@ export type LapOutcome<Value> =
   | { readonly lapId: number; readonly available: false; readonly code: LapUnavailableCode; readonly reason: string };
 
 /** `failed`: the lap was read, but the job threw or its worker died. */
-export type LapUnavailableCode = "not-found" | "no-telemetry" | "unreadable" | "failed";
+type LapUnavailableCode = "not-found" | "no-telemetry" | "unreadable" | "failed";
 
 export interface LapRangeBatch<Params> {
   readonly lapIds: readonly number[];
@@ -20,9 +20,10 @@ export interface LapRangeBatch<Params> {
   readonly params: Params;
 }
 
+// fallow-ignore-next-line unused-type -- declaration emit names this type in the inferred type of cornerPassJob and replayWindowJob in other packages
 export type LapRangeJob<Params, Value> = WorkerJob<LapRangeBatch<Params>, LapOutcome<Value>[]>;
 
-export interface LapRangeExtractor<Params, Value> {
+interface LapRangeExtractor<Params, Value> {
   /** Throw to report the lap as unavailable; `read` gives another range of the same lap. */
   (lap: LapRangeResult, params: Params, read: (range: LapRange) => Promise<LapRangeResult>): Value | Promise<Value>;
 }

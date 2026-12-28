@@ -1,3 +1,5 @@
+import { replaceGlobals } from "@raceiq/test-dom/replace-globals";
+
 const SAMPLE_RATE = 48_000;
 const FRAME = 1024;
 const SPEECH_RATE = 24_000;
@@ -27,11 +29,7 @@ export type VoiceDevices = ReturnType<typeof installVoiceDevices>;
 
 /** Replaces the microphone, the speakers and the listen socket, with or without a page. */
 export function installVoiceDevices() {
-  const saved: { target: object; name: string; descriptor?: PropertyDescriptor }[] = [];
-  const define = (target: object, name: string, value: unknown) => {
-    saved.push({ target, name, descriptor: Object.getOwnPropertyDescriptor(target, name) });
-    Object.defineProperty(target, name, { value, configurable: true, writable: true });
-  };
+  const { define, restore } = replaceGlobals();
   const sockets: FakeSocket[] = [];
   const tracks: Track[] = [];
   const sounds: Sound[] = [];
@@ -105,12 +103,7 @@ export function installVoiceDevices() {
     noise(seconds: number, rms: number) {
       for (let frame = 0; frame < (seconds * SAMPLE_RATE) / FRAME; frame++) microphone?.onmessage?.({ data: new Float32Array(FRAME).fill(rms) });
     },
-    restore() {
-      for (const { target, name, descriptor } of saved.reverse()) {
-        if (descriptor) Object.defineProperty(target, name, descriptor);
-        else Reflect.deleteProperty(target, name);
-      }
-    },
+    restore,
   };
 }
 

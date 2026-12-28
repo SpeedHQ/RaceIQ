@@ -519,6 +519,21 @@ async function deleteUnreferencedBundles(group: CleanupGroup): Promise<{ files: 
 
 type CleanupGroupResult = { deleted: boolean; files: number; bytes: number; residualError?: string };
 
+async function deleteGroupBundles(group: CleanupGroup): Promise<Omit<CleanupGroupResult, "deleted">> {
+  try {
+    return await deleteUnreferencedBundles(group);
+  } catch (error) {
+    if (!(error instanceof BundleDeletionError)) throw error;
+    return { files: error.files, bytes: error.bytes, ...(error.message ? { residualError: error.message } : {}) };
+  } finally {
+    try {
+      await evictGroupCaches(group);
+    } catch (error) {
+      console.warn("[Cleanup] Failed to evict capture caches:", error);
+    }
+  }
+}
+
 async function executeGroup(group: CleanupGroup): Promise<CleanupGroupResult> {
   if (group.missing) {
     try {
@@ -527,22 +542,7 @@ async function executeGroup(group: CleanupGroup): Promise<CleanupGroupResult> {
       await restoreGroup(group);
       throw error;
     }
-    let bundles = { files: 0, bytes: 0 };
-    let residualError: string | undefined;
-    try {
-      bundles = await deleteUnreferencedBundles(group);
-    } catch (error) {
-      if (!(error instanceof BundleDeletionError)) throw error;
-      bundles = { files: error.files, bytes: error.bytes };
-      residualError = error.message;
-    } finally {
-      try {
-        await evictGroupCaches(group);
-      } catch (error) {
-        console.warn("[Cleanup] Failed to evict capture caches:", error);
-      }
-    }
-    return { deleted: false, ...bundles, ...(residualError ? { residualError } : {}) };
+    return { deleted: false, ...await deleteGroupBundles(group) };
   }
 
   const staged = `${group.path}.cleanup-${randomUUID()}`;
@@ -560,22 +560,8 @@ async function executeGroup(group: CleanupGroup): Promise<CleanupGroupResult> {
       throw error;
     }
     stagedReady = false;
-    let bundles = { files: 0, bytes: 0 };
-    let residualError: string | undefined;
-    try {
-      bundles = await deleteUnreferencedBundles(group);
-    } catch (error) {
-      if (!(error instanceof BundleDeletionError)) throw error;
-      bundles = { files: error.files, bytes: error.bytes };
-      residualError = error.message;
-    } finally {
-      try {
-        await evictGroupCaches(group);
-      } catch (error) {
-        console.warn("[Cleanup] Failed to evict capture caches:", error);
-      }
-    }
-    return { deleted: true, files: 1 + bundles.files, bytes: group.size + bundles.bytes, ...(residualError ? { residualError } : {}) };
+    const { files, bytes, ...residual } = await deleteGroupBundles(group);
+    return { deleted: true, files: 1 + files, bytes: group.size + bytes, ...residual };
   } catch (error) {
     if (stagedReady) {
       try {

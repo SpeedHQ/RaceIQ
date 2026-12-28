@@ -1,39 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
-import { client } from "@raceiq/client-platform/rpc/platform-client";
 import { m } from "@raceiq/client-platform/messages";
-
-interface LeaderboardEntry {
-  rank: number;
-  date: string;
-  lapTime: string;
-  player: string;
-  team: string;
-  sessionType: string;
-}
-
-interface F125TrackData {
-  leaderboard?: LeaderboardEntry[];
-}
-
-interface F125TrackSummary {
-  trackSlug: string;
-  trackId: string;
-}
+import { useF125TrackData, useF125TrackSlug } from "./use-f125-track-data";
 
 export function F125Leaderboard({ trackId }: { trackId: string }) {
-  const { data: tracks = [] } = useQuery<F125TrackSummary[]>({
-    queryKey: ["f125-tracks"],
-    queryFn: () => client.api["f1-25"].tracks.$get().then((r) => r.json() as unknown as F125TrackSummary[]),
-  });
-
-  const trackSlug = tracks.find((t) => t.trackId === trackId)?.trackSlug;
-
-  const { data: trackData } = useQuery<F125TrackData>({
-    queryKey: ["f125-setups", trackSlug],
-    queryFn: () => client.api["f1-25"].setups.$get({ query: { track: trackSlug! } }).then((r) => r.json() as unknown as F125TrackData),
-    enabled: !!trackSlug,
-  });
+  const trackSlug = useF125TrackSlug(trackId);
+  const { data: trackData } = useF125TrackData(trackSlug);
 
   const leaderboard = trackData?.leaderboard;
   if (!leaderboard?.length) return null;

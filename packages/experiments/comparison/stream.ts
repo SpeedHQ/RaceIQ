@@ -73,7 +73,7 @@ import {
  * short circuit, so the common case never trims at all — while still refusing to
  * spend a minute decoding an entire Nordschleife test day inside one request.
  */
-export const FRAME_BUDGET_PER_ARM = 300_000;
+const FRAME_BUDGET_PER_ARM = 300_000;
 
 /**
  * The lap metadata streaming needs: eligibility (via `EvaluableLap`), recency,

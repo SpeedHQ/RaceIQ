@@ -293,7 +293,7 @@ export const AC_STATUS = {
 } as const;
 
 
-export const AC_FLAG = {
+const AC_FLAG = {
   NONE: 0,
   BLUE: 1,
   YELLOW: 2,

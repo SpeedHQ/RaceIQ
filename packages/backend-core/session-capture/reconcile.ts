@@ -8,12 +8,12 @@ import { isSessionCaptureLive } from "./reprocess-stale";
 
 const SESSION_PAGE_SIZE = 100;
 
-export interface StaleSessionReplayError {
+interface StaleSessionReplayError {
   sessionId: number;
   message: string;
 }
 
-export interface StaleSessionReplayResult {
+interface StaleSessionReplayResult {
   scanned: number;
   reprocessed: number;
   deferred: number;

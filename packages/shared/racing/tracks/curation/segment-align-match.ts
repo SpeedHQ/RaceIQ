@@ -39,7 +39,7 @@ export interface AlignedCorner {
   group?: string;
 }
 
-export interface AlignmentResult {
+interface AlignmentResult {
   ok: boolean;
   /** Total fuzz cost — 0 means detector and name list agree exactly. */
   cost: number;

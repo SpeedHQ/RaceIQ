@@ -5,7 +5,7 @@ import type {
   GameAdapter,
 } from "../../games/types";
 
-export const DEFAULT_ANALYSIS_TELEMETRY: AnalysisTelemetryModel = {
+const DEFAULT_ANALYSIS_TELEMETRY: AnalysisTelemetryModel = {
   balance: { source: "unavailable", reason: "missing-model" },
   brakeBias: { source: "unavailable", reason: "source-limitation" },
   gForce: { source: "unavailable", reason: "missing-model" },

@@ -42,7 +42,7 @@ function setupValue(snapshot: unknown, path: string): number | undefined {
 }
 
 
-export type AnalystOutputParseResult = z.ZodSafeParseResult<AnalystOutput>;
+type AnalystOutputParseResult = z.ZodSafeParseResult<AnalystOutput>;
 /** Keep only exact numeric recommendations supported by this car's rules and parsed setup. */
 export function validateSetupRecommendations(recs: unknown, context: SetupValidationContext): AnalystOutput["setup"] {
   if (!Array.isArray(recs) || !context.gameId || !context.setupSnapshot) return [];
@@ -209,7 +209,7 @@ const TuneIntentSchema = z.object({
   reason: z.string(),
 });
 
-export const TuneIntentsSchema = z.object({
+const TuneIntentsSchema = z.object({
   summary: z.string(),
   intents: z.array(TuneIntentSchema),
 });

@@ -6,7 +6,7 @@ import { expect, type APIRequestContext, type APIResponse, type BrowserContext, 
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
 
-export type SessionRow = Pick<SessionMeta, "id" | "source" | "notes" | "captureSplit">;
+type SessionRow = Pick<SessionMeta, "id" | "source" | "notes" | "captureSplit">;
 
 export type DisposableImport = {
   sessionIds: number[];
@@ -20,7 +20,7 @@ export async function sessionsFor(request: APIRequestContext, gameId: GameId): P
   return (await response.json()) as SessionRow[];
 }
 
-export async function lapsFor(request: APIRequestContext, gameId: GameId): Promise<LapMeta[]> {
+async function lapsFor(request: APIRequestContext, gameId: GameId): Promise<LapMeta[]> {
   const response = await request.get(`/api/laps?gameId=${gameId}`);
   expect(response.ok(), `${gameId} lap list`).toBe(true);
   return (await response.json()) as LapMeta[];

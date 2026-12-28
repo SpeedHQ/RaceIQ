@@ -100,7 +100,7 @@ const enumCode = (value: unknown): number | undefined => {
   return typeof value === "string" && /^-?\d+$/.test(value) ? Number(value) : undefined;
 };
 
-export interface LmuFlagInputs { yellowState: unknown; sectorFlags: unknown; currentSector: unknown; primary: unknown }
+interface LmuFlagInputs { yellowState: unknown; sectorFlags: unknown; currentSector: unknown; primary: unknown }
 
 /** Local yellows count only in the sector the driver is in; a halt or full-course yellow counts everywhere. */
 export function decodeLmuFlags(inputs: LmuFlagInputs): FlagId[] | undefined {

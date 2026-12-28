@@ -272,7 +272,7 @@ export async function getCachedLapScansBatch(lapIds: readonly number[]): Promise
   return output;
 }
 
-export interface LapAnalysisRequest {
+interface LapAnalysisRequest {
   lapId: number;
   /** True when the lap has no stored row, so the full metrics must be computed with the scan. */
   includeMetrics: boolean;
@@ -311,7 +311,7 @@ export function getOrAnalyzeLapInsights(
   });
 }
 
-export interface LapInsightBackfillReport {
+interface LapInsightBackfillReport {
   version: number;
   processed: number;
   recomputed: number;

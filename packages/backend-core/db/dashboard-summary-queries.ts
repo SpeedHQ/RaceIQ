@@ -15,7 +15,7 @@ const CAPTURE_BASELINE_FIELDS = [
 ] as const;
 const CAPTURE_BASELINE_SQL = `json_array(${CAPTURE_BASELINE_FIELDS.map((field) => `p.${field}`).join(",")})`;
 
-export type EvidenceStatus = "available" | "unavailable" | "pending";
+type EvidenceStatus = "available" | "unavailable" | "pending";
 export interface DashboardCaptureFacts {
   sourceRevision: number;
   captureRevision: string;
@@ -95,13 +95,12 @@ function stats(row: DbRow, countName: string, meanName: string, m2Name: string):
   return { count: number(row[countName]), mean: number(row[meanName]), m2: number(row[m2Name]) };
 }
 const DAY_COLUMNS = ["lap_count", "positive_laps", "valid_laps", "pace_laps", "driven_seconds", "valid_seconds", "pace_seconds", "favourite_laps", "favourite_seconds", "distance_laps", "distance_meters", "podium_first", "podium_second", "podium_third"] as const;
-async function adjustDayEntity(tx: DashboardTransaction, row: DayContribution, sign: 1 | -1): Promise<void> {
-  const keyArgs = [row.utc_day, row.game_id, row.car_key, row.track_key];
-  const result = await tx.execute({ sql: "SELECT * FROM dashboard_day_entities WHERE utc_day=? AND game_id=? AND car_key=? AND track_key=?", args: keyArgs });
-  const current = result.rows[0] as DbRow | undefined;
-  const contribution = (field: typeof DAY_COLUMNS[number]) => number(row[field]);
+const ENTITY_FIELDS = [...DAY_COLUMNS, "valid_mean_seconds", "valid_m2_seconds"] as const;
+/** Values in `ENTITY_FIELDS` order, or null when the entity has no contributions left. */
+// fallow-ignore-next-line complexity -- moved from the day and month rollups unchanged
+function nextEntityValues(current: DbRow | undefined, row: DayContribution, sign: 1 | -1): (number | null)[] | null {
   const currentValues = Object.fromEntries(DAY_COLUMNS.map((field) => [field, number(current?.[field])])) as Record<typeof DAY_COLUMNS[number], number>;
-  const next = Object.fromEntries(DAY_COLUMNS.map((field) => [field, currentValues[field] + sign * contribution(field)])) as Record<typeof DAY_COLUMNS[number], number>;
+  const next = Object.fromEntries(DAY_COLUMNS.map((field) => [field, currentValues[field] + sign * number(row[field])])) as Record<typeof DAY_COLUMNS[number], number>;
   for (const field of ["lap_count", "positive_laps", "valid_laps", "pace_laps", "favourite_laps", "distance_laps", "podium_first", "podium_second", "podium_third"] as const) {
     if (next[field] < 0) throw new Error(`Dashboard ${field} contribution underflow`);
   }
@@ -109,17 +108,23 @@ async function adjustDayEntity(tx: DashboardTransaction, row: DayContribution, s
   const currentMoments = current ? stats(current, "pace_laps", "valid_mean_seconds", "valid_m2_seconds") : { count: 0, mean: 0, m2: 0 };
   const contributionMoments = { count: number(row.pace_laps), mean: number(row.mean_lap_seconds), m2: number(row.m2_lap_seconds) };
   const moments = sign === 1 ? mergeMoments(currentMoments, contributionMoments) : removeMoments(currentMoments, contributionMoments);
-  if (next.lap_count === 0 && next.pace_laps === 0 && next.valid_laps === 0 && next.podium_first === 0 && next.podium_second === 0 && next.podium_third === 0) {
+  if (next.lap_count === 0 && next.pace_laps === 0 && next.valid_laps === 0 && next.podium_first === 0 && next.podium_second === 0 && next.podium_third === 0) return null;
+  return ENTITY_FIELDS.map((field) => field === "valid_mean_seconds" ? (moments.count ? moments.mean : null)
+    : field === "valid_m2_seconds" ? (moments.count ? moments.m2 : null) : next[field]);
+}
+async function adjustDayEntity(tx: DashboardTransaction, row: DayContribution, sign: 1 | -1): Promise<void> {
+  const keyArgs = [row.utc_day, row.game_id, row.car_key, row.track_key];
+  const result = await tx.execute({ sql: "SELECT * FROM dashboard_day_entities WHERE utc_day=? AND game_id=? AND car_key=? AND track_key=?", args: keyArgs });
+  const current = result.rows[0] as DbRow | undefined;
+  const values = nextEntityValues(current, row, sign);
+  if (!values) {
     await tx.execute({ sql: "DELETE FROM dashboard_day_entities WHERE utc_day=? AND game_id=? AND car_key=? AND track_key=?", args: keyArgs });
     return;
   }
-  const fields = [...DAY_COLUMNS, "valid_mean_seconds", "valid_m2_seconds"] as const;
-  const values = [...fields.map((field) => field === "valid_mean_seconds" ? (moments.count ? moments.mean : null)
-    : field === "valid_m2_seconds" ? (moments.count ? moments.m2 : null) : next[field])];
   await tx.execute({
-    sql: `INSERT INTO dashboard_day_entities(utc_day, game_id, car_key, track_key, ${fields.join(", ")})
-      VALUES (?, ?, ?, ?, ${fields.map(() => "?").join(",")})
-      ON CONFLICT(utc_day, game_id, car_key, track_key) DO UPDATE SET ${fields.map((field) => `${field}=excluded.${field}`).join(", ")}`,
+    sql: `INSERT INTO dashboard_day_entities(utc_day, game_id, car_key, track_key, ${ENTITY_FIELDS.join(", ")})
+      VALUES (?, ?, ?, ?, ${ENTITY_FIELDS.map(() => "?").join(",")})
+      ON CONFLICT(utc_day, game_id, car_key, track_key) DO UPDATE SET ${ENTITY_FIELDS.map((field) => `${field}=excluded.${field}`).join(", ")}`,
     args: [...keyArgs, ...values],
   });
 }
@@ -128,25 +133,15 @@ async function adjustMonthEntity(tx: DashboardTransaction, row: DayContribution,
   const keyArgs = [utcMonth, row.game_id, row.car_key, row.track_key];
   const result = await tx.execute({ sql: "SELECT * FROM dashboard_month_entities WHERE utc_month=? AND game_id=? AND car_key=? AND track_key=?", args: keyArgs });
   const current = result.rows[0] as DbRow | undefined;
-  const currentValues = Object.fromEntries(DAY_COLUMNS.map((field) => [field, number(current?.[field])])) as Record<typeof DAY_COLUMNS[number], number>;
-  const next = Object.fromEntries(DAY_COLUMNS.map((field) => [field, currentValues[field] + sign * number(row[field])])) as Record<typeof DAY_COLUMNS[number], number>;
-  for (const field of ["lap_count", "positive_laps", "valid_laps", "pace_laps", "favourite_laps", "distance_laps", "podium_first", "podium_second", "podium_third"] as const) {
-    if (next[field] < 0) throw new Error(`Dashboard ${field} contribution underflow`);
-  }
-  const currentMoments = current ? stats(current, "pace_laps", "valid_mean_seconds", "valid_m2_seconds") : { count: 0, mean: 0, m2: 0 };
-  const contributionMoments = { count: number(row.pace_laps), mean: number(row.mean_lap_seconds), m2: number(row.m2_lap_seconds) };
-  const moments = sign === 1 ? mergeMoments(currentMoments, contributionMoments) : removeMoments(currentMoments, contributionMoments);
-  if (next.lap_count === 0 && next.pace_laps === 0 && next.valid_laps === 0 && next.podium_first === 0 && next.podium_second === 0 && next.podium_third === 0) {
+  const values = nextEntityValues(current, row, sign);
+  if (!values) {
     await tx.execute({ sql: "DELETE FROM dashboard_month_entities WHERE utc_month=? AND game_id=? AND car_key=? AND track_key=?", args: keyArgs });
     return;
   }
-  const fields = [...DAY_COLUMNS, "valid_mean_seconds", "valid_m2_seconds"] as const;
-  const values = [...fields.map((field) => field === "valid_mean_seconds" ? (moments.count ? moments.mean : null)
-    : field === "valid_m2_seconds" ? (moments.count ? moments.m2 : null) : next[field])];
   await tx.execute({
-    sql: `INSERT INTO dashboard_month_entities(utc_month,game_id,car_key,track_key,${fields.join(",")})
-      VALUES (?,?,?, ?,${fields.map(() => "?").join(",")})
-      ON CONFLICT(utc_month,game_id,car_key,track_key) DO UPDATE SET ${fields.map((field) => `${field}=excluded.${field}`).join(",")}`,
+    sql: `INSERT INTO dashboard_month_entities(utc_month,game_id,car_key,track_key,${ENTITY_FIELDS.join(",")})
+      VALUES (?,?,?, ?,${ENTITY_FIELDS.map(() => "?").join(",")})
+      ON CONFLICT(utc_month,game_id,car_key,track_key) DO UPDATE SET ${ENTITY_FIELDS.map((field) => `${field}=excluded.${field}`).join(",")}`,
     args: [...keyArgs, ...values],
   });
 }
@@ -166,6 +161,17 @@ async function adjustTimeBucket(tx: DashboardTransaction, row: TimeContribution,
       args: [...keys, ...fields.map((field) => next[field])],
     });
   }
+}
+
+function timeBucketAt(bucketMap: Map<number, TimeContribution>, gameId: string, stampMs: number): TimeContribution {
+  const bucketStart = Math.floor(stampMs / TIME_BUCKET_MS) * TIME_BUCKET_MS;
+  let bucket = bucketMap.get(bucketStart);
+  if (!bucket) {
+    bucket = { bucket_start_ms: bucketStart, game_id: gameId, valid_laps: 0, pace_laps: 0, positive_laps: 0, driven_seconds: 0,
+      valid_seconds: 0, pace_seconds: 0, podium_first: 0, podium_second: 0, podium_third: 0 };
+    bucketMap.set(bucketStart, bucket);
+  }
+  return bucket;
 }
 
 /** Snapshot candidate before expensive work. Evidence must carry this exact revision. */
@@ -281,13 +287,7 @@ export async function publishDashboardSession(
           entityMap.set(dayKey, entity);
         }
         entity.lap_count++;
-        const bucketStart = Math.floor(stamp / TIME_BUCKET_MS) * TIME_BUCKET_MS;
-        let bucket = bucketMap.get(bucketStart);
-        if (!bucket) {
-          bucket = { bucket_start_ms: bucketStart, game_id: gameId, valid_laps: 0, pace_laps: 0, positive_laps: 0, driven_seconds: 0,
-            valid_seconds: 0, pace_seconds: 0, podium_first: 0, podium_second: 0, podium_third: 0 };
-          bucketMap.set(bucketStart, bucket);
-        }
+        const bucket = timeBucketAt(bucketMap, gameId, stamp);
         if (!(time > 0) || !Number.isFinite(time)) continue;
         positiveLaps++; drivenSeconds += time; entity.positive_laps++; entity.driven_seconds += time;
         bucket.positive_laps++; bucket.driven_seconds += time;
@@ -340,13 +340,7 @@ export async function publishDashboardSession(
       entityMap.set(dayKey, entity);
     }
     if (podium === 1) entity.podium_first++; else if (podium === 2) entity.podium_second++; else if (podium === 3) entity.podium_third++;
-    const bucketStart = Math.floor(createdAtMs / TIME_BUCKET_MS) * TIME_BUCKET_MS;
-    let bucket = bucketMap.get(bucketStart);
-    if (!bucket) {
-      bucket = { bucket_start_ms: bucketStart, game_id: gameId, valid_laps: 0, pace_laps: 0, positive_laps: 0, driven_seconds: 0,
-        valid_seconds: 0, pace_seconds: 0, podium_first: 0, podium_second: 0, podium_third: 0 };
-      bucketMap.set(bucketStart, bucket);
-    }
+    const bucket = timeBucketAt(bucketMap, gameId, createdAtMs);
     if (podium === 1) bucket.podium_first++; else if (podium === 2) bucket.podium_second++; else if (podium === 3) bucket.podium_third++;
   }
   const published = await withDatabaseTransaction(client, async (tx) => {
@@ -426,17 +420,4 @@ export async function publishDashboardSession(
   if (published) await hooks.afterCommit?.(sessionId);
   if (published) dashboardPublicationNotifier?.();
   return published;
-}
-
-export async function publishNextDashboardSession(): Promise<number | null> {
-  const result = await readClient.execute({ sql: `SELECT st.session_id FROM dashboard_summary_state st
-    LEFT JOIN dashboard_session_summaries p ON p.session_id=st.session_id
-    WHERE (st.metadata_dirty=1 OR st.capture_dirty=1 OR st.processor_version!=? OR st.published_revision!=st.source_revision OR (st.deleted=0 AND p.session_id IS NULL))
-      AND (st.next_retry_at IS NULL OR st.next_retry_at<=datetime('now'))
-      AND (st.deleted=1 OR EXISTS(SELECT 1 FROM sessions s WHERE s.id=st.session_id AND s.ownership='mine') OR p.session_id IS NOT NULL)
-    ORDER BY st.session_id LIMIT 1`, args: [DASHBOARD_PROCESSOR_VERSION] });
-  if (!result.rows.length) return null;
-  const id = number((result.rows[0] as DbRow).session_id);
-  const candidate = await prepareDashboardPublicationCandidate(id);
-  return candidate && await publishDashboardSession(candidate) ? id : null;
 }

@@ -28,6 +28,5 @@ export const createSetupsRoutes = (services: SetupsServerServices) => new Hono()
 
 export type SetupsRoutes = ReturnType<typeof createSetupsRoutes>;
 
-export type { SetupsServerServices } from "./services";
 export { parseTuneRow } from "./tune-shared";
 export type { AccGameId, GuardedSetup } from "./services";

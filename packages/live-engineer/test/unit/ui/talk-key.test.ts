@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { listenForTalkKey, talkKeyFromEvent } from "../../../ui/radio/talk-key";
+import { hotkeyFromEvent } from "@raceiq/runtime-config/overlay-hotkey-event";
+import { listenForTalkKey } from "../../../ui/radio/talk-key";
 import { readTalkKey } from "../../../ui/settings/TalkKeySetting";
 
 const NO_MODIFIERS = { ctrlKey: false, altKey: false, shiftKey: false, metaKey: false };
@@ -53,7 +54,7 @@ test("losing focus or ending the listener releases a held key", () => {
 
 test("recording accepts single keys, waits on modifiers and refuses keys the overlays use", () => {
   const press = (key: string, code: string, modifiers = {}) => readTalkKey({ ...NO_MODIFIERS, key, code, ...modifiers }, "Alt+1");
-  expect(talkKeyFromEvent({ ...NO_MODIFIERS, code: "F13" })).toBe("F13");
+  expect(hotkeyFromEvent({ ...NO_MODIFIERS, code: "F13" })).toBe("F13");
   expect(press("v", "KeyV")).toEqual({ key: "V" });
   expect(press("Control", "ControlLeft", { ctrlKey: true })).toBeNull();
   expect(press(" ", "Space")).toEqual({ problem: "race_engineer_talk_key_bad_key" });

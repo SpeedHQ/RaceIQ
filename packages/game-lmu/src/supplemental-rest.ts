@@ -4,7 +4,7 @@ import type { LmuSupplementalObservation } from "@raceiq/shared/telemetry/lmu-su
 import type { ResolutionState } from "@raceiq/shared/telemetry/resolver/contracts";
 import { TELEMETRY_CATALOG_HASH, TELEMETRY_CATALOG_VERSION } from "@raceiq/shared/telemetry/catalog/data";
 
-export interface LmuRestIdentity { readonly sessionKey: string; readonly vehicleId: number; }
+interface LmuRestIdentity { readonly sessionKey: string; readonly vehicleId: number; }
 export interface LmuRestOptions { readonly baseUrl?: string; readonly timeoutMs?: number; readonly now?: () => number; }
 const ENDPOINTS = [...new Set(Object.values(LMU_REST_CHANNELS).map((spec) => spec.endpoint))];
 const REFERENCE_LIMITATION = "Read-only snapshot; schema supported by TinyPedal source research, not yet verified against a running Windows LMU version.";

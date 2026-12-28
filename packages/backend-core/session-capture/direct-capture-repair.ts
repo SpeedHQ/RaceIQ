@@ -17,7 +17,7 @@ import { persistCaptureManifest } from "./manifest-persistence";
 import { classificationSourceSignature } from "./classification-migration";
 import { and, eq, inArray, like, or } from "drizzle-orm";
 
-export interface DirectCaptureRepairResult { repaired: number; failed: number; deferred: boolean }
+interface DirectCaptureRepairResult { repaired: number; failed: number; deferred: boolean }
 type SessionRow = typeof sessions.$inferSelect;
 type LapRow = typeof laps.$inferSelect;
 type FrameRecord = Extract<SessionCaptureRecord, { kind: "frame" }>;

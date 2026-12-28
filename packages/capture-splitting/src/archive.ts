@@ -4,12 +4,12 @@ import { crc32, createInflateRaw } from "node:zlib";
 import { Schema } from "effect";
 import { LiveArchiveIndexSchema, LiveArchiveSnapshotSchema, type ArchiveManifest, type ArchiveChunk, type LiveArchiveIndex, type LiveArchiveSnapshot } from "./contract";
 
-export type CaptureArchiveOptions = {
+type CaptureArchiveOptions = {
   onRead?: (offset: number, length: number) => void;
   onDecompress?: (entryName: string) => void;
 };
 
-export interface CaptureArchive {
+interface CaptureArchive {
   readonly path: string;
   readEntry(entryName: string): AsyncIterable<Uint8Array>;
   readEntryBuffer(entryName: string, maxBytes: number): Promise<Buffer>;

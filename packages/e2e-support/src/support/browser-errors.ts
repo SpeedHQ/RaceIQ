@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-export interface BrowserErrorCollector {
+interface BrowserErrorCollector {
   readonly errors: string[];
 }
 

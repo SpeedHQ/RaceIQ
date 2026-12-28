@@ -43,8 +43,6 @@ export const F1_PACKET_IDS = {
   CAR_TELEMETRY_2: 16,
 } as const;
 
-export type F1PacketId = (typeof F1_PACKET_IDS)[keyof typeof F1_PACKET_IDS];
-
 export function parseF1Header(buf: Buffer): F1Header {
   return {
     packetFormat: buf.readUInt16LE(0),

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { CornerTarget, LapCornerComparison, LapRacingLineComparison, PersonalRacingLine } from "../contracts/racing-line";
+import { racingLineStatusText } from "@raceiq/client-platform/format/racing-line-status";
 import { useLapRacingLines, usePersonalRacingLine } from "@raceiq/client-platform/hooks/racing-line";
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { m } from "@raceiq/client-platform/messages";
@@ -30,22 +31,6 @@ const ROW_GRID = "grid grid-cols-[4.5rem_repeat(4,minmax(0,1fr))] items-center g
 function lossTone(value: number | null, lossWhenNegative: boolean): Tone {
   if (value === null || value === 0) return "neutral";
   return value < 0 === lossWhenNegative ? "loss" : "gain";
-}
-
-function statusText(state: NonReady): string {
-  if (state.status === "computing") return m.racing_line_status_computing();
-  if (state.status === "unavailable") {
-    switch (state.reason) {
-      case "unsupported-game":
-        return m.racing_line_status_unsupported_game();
-      case "no-track-boundaries":
-        return m.racing_line_status_no_track_boundaries();
-      case "coordinate-mismatch":
-        return m.racing_line_status_coordinate_mismatch();
-    }
-  }
-  if (state.status === "insufficient-data" && state.reason === "too-few-laps") return m.racing_line_status_too_few_laps();
-  return m.racing_line_status_insufficient_data();
 }
 
 const signed = (value: number) => `${value > 0 ? "+" : ""}${value}`;
@@ -109,7 +94,7 @@ const cornerFor = (result: LapRacingLineComparison | undefined, index: number): 
   result?.status === "ready" ? result.corners.find((corner) => corner.index === index) : undefined;
 
 const rowNote = (result: LapRacingLineComparison | undefined) =>
-  result === undefined || result.status === "computing" ? m.racing_line_status_computing() : result.status === "ready" ? null : statusText(result);
+  result === undefined || result.status === "computing" ? m.racing_line_status_computing() : result.status === "ready" ? null : racingLineStatusText(result);
 
 function TrendLapLabel({ lap, primaryLapId }: { lap: RacingLineTrendLap; primaryLapId: number }) {
   return (
@@ -293,7 +278,7 @@ function PanelSkeleton() {
 }
 
 function PanelStatusMessage({ state }: { state: NonReady }) {
-  return <p data-testid="racing-line-trend-status" data-status={state.status} className="p-2 text-xs text-app-text-muted">{statusText(state)}</p>;
+  return <p data-testid="racing-line-trend-status" data-status={state.status} className="p-2 text-xs text-app-text-muted">{racingLineStatusText(state)}</p>;
 }
 
 function PersonalStatus({ personalIsError, line }: { personalIsError: boolean; line: PersonalRacingLine | undefined }) {

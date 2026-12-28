@@ -6,6 +6,7 @@ import type { CornerKey } from "./review/SectorRangeBreakdown";
 import { ReviewTrackStats } from "./OverviewSkeleton";
 import type { FocusLapDetail } from "./useFocusLapDetail";
 import type { LapReview } from "./useLapReview";
+import { mapIssueMarkers } from "./review/map-issue-markers";
 import { SectorMap } from "./review/SectorMap";
 import { CORNERS, CornerBars, bandColor, metricDisplayValue, sectorIndexForTelemetryIndex, tuneMetricValue } from "./review/SectorRangeBreakdown";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
@@ -30,7 +31,7 @@ export function OverviewView({ review, detail, sessionLabel, children }: Overvie
   const reviewStats = useMemo(() => stintStats(displayedLaps), [displayedLaps]);
   // Only the hovered sector's bars show the cursor line.
   const [hoverPos, setHoverPos] = useState<{ sector: number; idx: number } | null>(null);
-  const issueMarkers = useIssueMarkers(issues);
+  const issueMarkers = useMemo(() => mapIssueMarkers(issues ?? []), [issues]);
 
   const cursor = useCornerCursor(hoverPos?.idx, detail);
   const readout = useMetricReadout(metric, units);
@@ -112,19 +113,6 @@ export function OverviewView({ review, detail, sessionLabel, children }: Overvie
       </section>
     </div>
   );
-}
-
-function useIssueMarkers(issues: FocusLapDetail["issues"]) {
-  return useMemo(() => {
-    const seen = new Set<number>();
-    return (issues ?? []).flatMap((issue) => {
-      const fraction = issue.distanceFrac;
-      if (fraction == null || !Number.isFinite(fraction) || seen.has(fraction)) return [];
-      seen.add(fraction);
-      const color = issue.severity === "critical" ? "var(--status-danger)" : issue.severity === "warn" ? "var(--status-warning)" : "var(--status-info)";
-      return [{ fraction, color }];
-    });
-  }, [issues]);
 }
 
 function useCornerCursor(hoverIndex: number | undefined, { telemetry, metric }: FocusLapDetail) {

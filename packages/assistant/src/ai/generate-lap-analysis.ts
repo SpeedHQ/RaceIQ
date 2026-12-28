@@ -25,18 +25,19 @@ import type { StructuredRequest, ResolvedAi } from "@raceiq/assistant/ai/ai-type
 import { logLlmEvent } from "@raceiq/assistant/ai/diagnostic-logging";
 import { getResolvedAiInternals } from "@raceiq/assistant/ai/resolved-ai-internals";
 
-export interface AnalysisUsage {
+interface AnalysisUsage {
   inputTokens: number;
   outputTokens: number;
   costUsd: number;
   durationMs: number;
   model: string;
 }
-export interface CornerFraction {
+interface CornerFraction {
   label: string;
   startFrac: number;
   endFrac: number;
 }
+// fallow-ignore-next-line unused-type -- declaration emit names this type in the inferred type of generateLapAnalysis in the backend
 export interface LapAnalysisResult {
   analysis: string | null;
   cached: boolean;

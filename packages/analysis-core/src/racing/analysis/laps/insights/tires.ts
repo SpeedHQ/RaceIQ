@@ -384,13 +384,6 @@ export function detectTireOverheat(
   return insightsAt(results, identity === "separate-core" ? INSIGHT_ORDER.coreOverheat : INSIGHT_ORDER.overheat);
 }
 
-export function detectWearImbalance(telemetry: TelemetryPacket[]): LapInsight | null {
-  return insightAt(runTireScan(telemetry, "celsius", {
-    primaryTemperature: false, primaryTemperatureUnit: "celsius",
-    surfaceProfile: false, pressureAnalysis: false,
-  }), INSIGHT_ORDER.wearImbalance);
-}
-
 export function detectTireTempSplit(
   telemetry: TelemetryPacket[],
   packetUnit: TireTemperaturePacketUnit,

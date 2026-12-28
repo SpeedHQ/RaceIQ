@@ -3,7 +3,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { TELEMETRY_PARSER_VERSIONS, TELEMETRY_RESOLVER_VERSION } from "@raceiq/shared/telemetry/resolver/versions";
 import type { LapRangeAxis, LapRangeFacts, PositionInterval } from "../db/lap-range";
 
-export const LAP_SLICE_INDEX_FORMAT = 1;
+const LAP_SLICE_INDEX_FORMAT = 1;
 const CHECKSUM_BYTES = 4;
 const LENGTH_BYTES = 4;
 const MAX_INDEX_BYTES = 256 * 1024 * 1024;

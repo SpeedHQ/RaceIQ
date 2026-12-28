@@ -6,7 +6,7 @@ import { prepareLapWindowsForSplit, type DetectedLapWindow } from "./split-windo
 
 type SplitProgressMessage = Extract<WorkerMessage, { type: "progress" }>;
 
-export interface SessionCaptureSplitInput {
+interface SessionCaptureSplitInput {
   jobId: string;
   attemptId: number;
   sourceRevision: string;

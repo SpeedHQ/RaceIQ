@@ -150,7 +150,7 @@ function encodeSlices(decoded: Buffer, offsets: readonly number[]): { stored: Bu
  * Rewrites a lap file in slices unless it already is, and indexes them. A lap that cannot be indexed still gets a
  * valid sliced file; only a problem with the file itself rejects.
  */
-export async function sliceLapRecording(input: LapSlicingInput): Promise<LapSlicingResult> {
+async function sliceLapRecording(input: LapSlicingInput): Promise<LapSlicingResult> {
   // The pool can run a job again after its worker died.
   await rm(input.tempPath, { force: true });
   const source = await readFile(input.path);

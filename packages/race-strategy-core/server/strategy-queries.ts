@@ -30,7 +30,7 @@ const StrategyLapContributionSchema = z.object({
   }),
 });
 
-export interface PersistStrategyLapInput {
+interface PersistStrategyLapInput {
   sessionId: number; driverKey: string; lapId: number; stintId: string; algorithmVersion: string;
   contribution: LapMetricContribution;
 }
@@ -44,7 +44,7 @@ async function assertStrategyIdentity(tx: Transaction, identity: Pick<StintSumma
     throw new StaleStrategyIdentityError("Strategy source identity changed");
   }
 }
-export async function strategyHistoryChanges(connection: Pick<Client, "execute">, scopes: readonly { gameId: string; driverKey: string }[]): Promise<StrategyHistoryUpdatedMessage[]> {
+async function strategyHistoryChanges(connection: Pick<Client, "execute">, scopes: readonly { gameId: string; driverKey: string }[]): Promise<StrategyHistoryUpdatedMessage[]> {
   const unique = new Set<string>();
   const changes: StrategyHistoryUpdatedMessage[] = [];
   for (const scope of scopes) {

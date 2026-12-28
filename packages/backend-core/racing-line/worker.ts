@@ -19,7 +19,7 @@ export interface RacingLineBuildJob {
   basisScope: RacingLineBasisScope;
 }
 
-export type RacingLineBuildRunner = (job: RacingLineBuildJob) => Promise<PersonalRacingLine>;
+type RacingLineBuildRunner = (job: RacingLineBuildJob) => Promise<PersonalRacingLine>;
 
 let runBuild: RacingLineBuildRunner | undefined;
 

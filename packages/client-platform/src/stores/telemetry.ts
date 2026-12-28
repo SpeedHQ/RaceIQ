@@ -166,7 +166,7 @@ const initialTelemetryState = {
   lmuContextConsumers: 0,
 } as TelemetryState;
 
-export interface TelemetryActions extends StoreActionMap {
+interface TelemetryActions extends StoreActionMap {
   setConnected: (connected: boolean) => void;
   setTelemetrySchema: (schema: LiveTelemetrySchemaMessageV1) => void;
   setTelemetryFrame: (frame: LiveTelemetryFrameMessageV1) => void;

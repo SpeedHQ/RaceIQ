@@ -26,7 +26,7 @@ export interface RacingLineReference {
 
 export type RacingLineLoader = (gameId: GameId, trackId: string, carId: string, routeId?: string | null) => Promise<RacingLineReference | null>;
 
-export function segmentNamesByCornerKey(segments: readonly NamedSegment[]): Map<string, string> {
+function segmentNamesByCornerKey(segments: readonly NamedSegment[]): Map<string, string> {
   const names = new Map<string, string>();
   for (const segment of segments) {
     if (segment.type !== "corner" || segment.number === undefined) continue;

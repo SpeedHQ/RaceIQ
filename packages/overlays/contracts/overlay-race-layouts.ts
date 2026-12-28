@@ -28,6 +28,15 @@ const PIT_AND_DRIVING_AIDS: readonly RaceLayoutPlacement[] = [
   { widget: "driving", enabled: true, x: 1520, y: 1932, width: 800, height: 228, opacity: 1 },
 ];
 
+const FUEL_PIT_AND_LAP_REFERENCE_AIDS: readonly RaceLayoutPlacement[] = [
+  { widget: "fuel", enabled: true, x: 1080, y: 1680, width: 440, height: 200, opacity: 1 },
+  { widget: "pitwindow", enabled: true, x: 1080, y: 1880, width: 440, height: 280, opacity: 1 },
+  { widget: "brakepoints", enabled: true, x: 1520, y: 1680, width: 400, height: 152, opacity: 1, audibleCountdown: true },
+  { widget: "throttlepoints", enabled: true, x: 1920, y: 1680, width: 400, height: 152, opacity: 1 },
+  { widget: "delta", enabled: true, x: 1520, y: 1832, width: 800, height: 100, opacity: 1 },
+  { widget: "driving", enabled: true, x: 1520, y: 1932, width: 800, height: 228, opacity: 1 },
+];
+
 const TIRES_TO_RADAR: readonly RaceLayoutPlacement[] = [
   { widget: "tires", enabled: true, x: 2320, y: 1680, width: 440, height: 336, opacity: 1 },
   { widget: "flags", enabled: true, x: 2320, y: 2016, width: 440, height: 144, opacity: 1 },
@@ -95,12 +104,7 @@ export const RACE_LAYOUTS: Record<GameId, readonly RaceLayoutPlacement[]> = {
   iracing: [
     ...TRACK_MAPS,
     ...NEARBY_AND_RELATIVE,
-    { widget: "fuel", enabled: true, x: 1080, y: 1680, width: 440, height: 200, opacity: 1 },
-    { widget: "pitwindow", enabled: true, x: 1080, y: 1880, width: 440, height: 280, opacity: 1 },
-    { widget: "brakepoints", enabled: true, x: 1520, y: 1680, width: 400, height: 152, opacity: 1, audibleCountdown: true },
-    { widget: "throttlepoints", enabled: true, x: 1920, y: 1680, width: 400, height: 152, opacity: 1 },
-    { widget: "delta", enabled: true, x: 1520, y: 1832, width: 800, height: 100, opacity: 1 },
-    { widget: "driving", enabled: true, x: 1520, y: 1932, width: 800, height: 228, opacity: 1 },
+    ...FUEL_PIT_AND_LAP_REFERENCE_AIDS,
     { widget: "inputs", enabled: true, x: 2320, y: 1680, width: 440, height: 336, opacity: 1 },
     { widget: "flags", enabled: true, x: 2320, y: 2016, width: 440, height: 144, opacity: 1 },
     { widget: "race", enabled: true, x: 2760, y: 1680, width: 560, height: 480, opacity: 1 },
@@ -131,12 +135,7 @@ export const RACE_LAYOUTS: Record<GameId, readonly RaceLayoutPlacement[]> = {
   gt7: [
     ...TRACK_MAPS,
     ...PACE_AND_SEGMENTS,
-    { widget: "fuel", enabled: true, x: 1080, y: 1680, width: 440, height: 200, opacity: 1 },
-    { widget: "pitwindow", enabled: true, x: 1080, y: 1880, width: 440, height: 280, opacity: 1 },
-    { widget: "brakepoints", enabled: true, x: 1520, y: 1680, width: 400, height: 152, opacity: 1, audibleCountdown: true },
-    { widget: "throttlepoints", enabled: true, x: 1920, y: 1680, width: 400, height: 152, opacity: 1 },
-    { widget: "delta", enabled: true, x: 1520, y: 1832, width: 800, height: 100, opacity: 1 },
-    { widget: "driving", enabled: true, x: 1520, y: 1932, width: 800, height: 228, opacity: 1 },
+    ...FUEL_PIT_AND_LAP_REFERENCE_AIDS,
     { widget: "tires", enabled: true, x: 2320, y: 1680, width: 440, height: 480, opacity: 1 },
     { widget: "race", enabled: true, x: 2760, y: 1680, width: 560, height: 480, opacity: 1 },
     ...INPUTS_AND_STEERING,

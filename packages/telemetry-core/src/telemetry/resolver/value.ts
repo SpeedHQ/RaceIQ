@@ -3,7 +3,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { Mapping, NativeObject } from "./plan";
 
 export function sources(mapping: Exclude<Mapping, { kind: "unavailable" }>): readonly string[] { return Array.isArray(mapping.sources) ? mapping.sources : Object.values(mapping.sources).flat(); }
-export function readPath(value: unknown, path: readonly string[]): unknown {
+function readPath(value: unknown, path: readonly string[]): unknown {
   for (const key of path) {
     if (value === null || typeof value !== "object") return undefined;
     value = (value as NativeObject)[key];

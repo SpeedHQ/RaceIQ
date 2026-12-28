@@ -2,25 +2,11 @@
  * Scan a session bin and report LapNumber transitions with their byte offsets.
  * Usage: bun run apps/backend/scripts/telemetry/recordings/scan-lap-offsets.ts <sessionId>
  */
-import { readFileSync } from "node:fs";
-import { db } from "@raceiq/db";
-import { initDb } from "@raceiq/db/init";
-import { sessions } from "@raceiq/db/schema";
-import { eq } from "drizzle-orm";
-import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { initServerGameAdapters } from "../../../src/games/init";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing";
+import { loadSessionCapture } from "./session-capture-file";
 
-initGameAdapters();
-initServerGameAdapters();
-// DB setup is no longer implicit in the import — it must be awaited explicitly.
-await initDb();
-
-const sessionId = Number(process.argv[2]);
-const sess = await db.select().from(sessions).where(eq(sessions.id, sessionId)).get();
-if (!sess?.rawFile) { console.log("no rawFile"); process.exit(1); }
-const buf = readFileSync(sess.rawFile);
+const { sess, buf } = await loadSessionCapture(Number(process.argv[2]));
 console.log("File:", sess.rawFile);
 console.log("Size:", buf.length);
 

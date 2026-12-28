@@ -10,7 +10,7 @@ import { cornerPassJob, cornerPassMetrics, cornerPassRange, type ComparedCorner,
 import { cornerMatchesId, type ResolveLapCorners } from "./corner-metrics";
 import { assertLapInBoundScope } from "./lap-scope";
 
-export interface CompareCornerDependencies {
+interface CompareCornerDependencies {
   readonly resolveSegments: (trackId: string, gameId: string) => Promise<readonly NamedSegment[]>;
   /** Used when the track has no segments. */
   readonly resolveCorners: ResolveLapCorners;

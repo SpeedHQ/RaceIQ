@@ -9,7 +9,7 @@ import type { AlignedLapSet, AlignedLapTrace, WheelAverages, WheelTrace } from "
 export interface AlignmentLapInput { lapId: number; lapNumber: number; lapTime: number; isValid: boolean; invalidReason?: string | null; telemetry: TelemetryPacket[]; /** Set when `telemetry` holds only the packets of an alignment window. */ firstPacketIndex?: number; sectorTimes?: number[] | null; sectorStarts?: number[] | null; }
 export interface LapSetAlignmentIndex { referenceLapId: number; nominalSpanMeters: number; distancesByLapId: Map<number, number[]>; factsByLapId: Map<number, LapAlignmentFacts>; }
 /** What aligning a part of a lap needs to know about the rest of it. */
-export interface LapAlignmentFacts {
+interface LapAlignmentFacts {
   /** Null when the lap clock stands still and time comes from summed timestamps. */
   readonly lapClock: { readonly origin: number; readonly carried: CarriedLapFrames | null } | null;
   /** Lowest and highest lap clock of each block of packets; null when the lap can only be aligned whole. */
@@ -23,7 +23,7 @@ export interface LapAlignmentFacts {
 /** The packets of a lap that a distance range is computed from, and the lap clock span that contains them. */
 export interface AlignmentWindow { readonly firstPacketIndex: number; readonly packetCount: number; readonly clockStart: number; readonly clockEnd: number; }
 const CLOCK_BLOCK_PACKETS = 64;
-export interface AlignmentOptions { trackLengthMeters?: number | null; gridStepMeters: number; distanceRangeMeters?: { start: number; end: number }; preparedIndex?: LapSetAlignmentIndex; }
+interface AlignmentOptions { trackLengthMeters?: number | null; gridStepMeters: number; distanceRangeMeters?: { start: number; end: number }; preparedIndex?: LapSetAlignmentIndex; }
 const corners = ["FL", "FR", "RL", "RR"] as const;
 const U32 = 4294967296;
 const rec = (p: TelemetryPacket) => p as unknown as Record<string, number | undefined>;

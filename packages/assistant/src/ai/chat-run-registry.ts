@@ -17,7 +17,7 @@ import type { UIMessageChunk } from "ai";
  * finishes still sees the tail of the stream, then evicted.
  */
 
-export type ChatRunStatus = "active" | "finished";
+type ChatRunStatus = "active" | "finished";
 
 export interface ChatRun {
   runId: string;

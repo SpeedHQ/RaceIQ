@@ -141,6 +141,12 @@ function formatSegmentTable(
   return [header, sep, ...lines, "(* = corner)"].join("\n");
 }
 
+function firstIndexAtOrAfter(distances: ComparisonResult["distances"], target: number, from: number): number {
+  let index = from;
+  while (index < distances.length && distances[index] < target) index++;
+  return index;
+}
+
 /** Build server-authoritative per-segment timing rows for any compare flow. */
 export function buildSegmentTimingTable(
   comparison: ComparisonResult,
@@ -156,10 +162,8 @@ export function buildSegmentTimingTable(
   for (const [index, segment] of useSegs.entries()) {
     const startD = startDist + segment.startFrac * totalDist;
     const endD = startDist + segment.endFrac * totalDist;
-    let lo = 0;
-    while (lo < distances.length && distances[lo] < startD) lo++;
-    let hi = lo;
-    while (hi < distances.length && distances[hi] < endD) hi++;
+    const lo = firstIndexAtOrAfter(distances, startD, 0);
+    const hi = firstIndexAtOrAfter(distances, endD, lo);
     if (hi - lo < 2) continue;
     const timeA = (comparison.lapA.elapsedTime[hi - 1] ?? 0) - (comparison.lapA.elapsedTime[lo] ?? 0);
     const timeB = (comparison.lapB.elapsedTime[hi - 1] ?? 0) - (comparison.lapB.elapsedTime[lo] ?? 0);
@@ -198,7 +202,7 @@ export function buildInputsComparePrompt(
   segments: PromptSegment[] | null,
   /** Pre-fetched track guide text. When provided, skips internal lookup. */
   externalTrackGuide?: string,
-  /** Per-lap precomputed insight blocks (see buildCompareInsightsBlock). */
+  /** Per-lap precomputed insight blocks. */
   precomputedInsights?: string,
 ): string {
   const carA = getPromptCarName(lapA.carId, lapA.gameId);
@@ -249,10 +253,8 @@ export function buildInputsComparePrompt(
     const startD = startDist + seg.startFrac * totalDist;
     const endD = startDist + seg.endFrac * totalDist;
     // Find indices via linear scan (distances is monotonic)
-    let lo = 0;
-    while (lo < distances.length && distances[lo] < startD) lo++;
-    let hi = lo;
-    while (hi < distances.length && distances[hi] < endD) hi++;
+    const lo = firstIndexAtOrAfter(distances, startD, 0);
+    const hi = firstIndexAtOrAfter(distances, endD, lo);
     if (hi - lo < 2) continue;
 
     const elA = comparison.lapA.elapsedTime;

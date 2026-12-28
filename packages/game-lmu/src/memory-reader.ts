@@ -79,10 +79,7 @@ export class LMUSharedMemoryReader {
   private retryTimer: ReturnType<typeof setInterval> | null = null;
   private running = false;
 
-  get connected(): boolean {
-    return this.mapped !== null;
-  }
-
+  // fallow-ignore-next-line unused-class-member -- required by the LMUFrameReader interface
   start(): void {
     if (this.running) return;
     this.running = true;
@@ -91,6 +88,7 @@ export class LMUSharedMemoryReader {
     this.retryTimer.unref?.();
   }
 
+  // fallow-ignore-next-line unused-class-member -- required by the LMUFrameReader interface
   async stop(): Promise<void> {
     this.running = false;
     if (this.retryTimer) {
@@ -100,6 +98,7 @@ export class LMUSharedMemoryReader {
     this.disconnect();
   }
 
+  // fallow-ignore-next-line unused-class-member -- required by the LMUFrameReader interface
   readLatest(): Buffer | null {
     const mapped = this.mapped;
     if (!mapped || !this.kernel32 || !this.ffiPointer) return null;
@@ -120,6 +119,7 @@ export class LMUSharedMemoryReader {
    * Compares the clock, session, event and player-state fields with the last coherent snapshot. The copy is
    * unverified, so it only decides whether readLatest() is worth calling, never what a frame contains.
    */
+  // fallow-ignore-next-line unused-class-member -- optional LMUFrameReader method called by source.ts
   unchangedSinceRead(): boolean {
     if (!this.mapped || !this.snapshotCoherent) return false;
     if (!this.regionUnchanged(LMU_TELEMETRY_HEADER_OFFSET, TELEMETRY_HEADER_FIELD_BYTES) ||

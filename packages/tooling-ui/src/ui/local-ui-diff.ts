@@ -11,13 +11,9 @@ import {
   requireNode,
   run,
 } from "./lib/process";
-import {
-  type UiDiffMetadata,
-  writeUiDiffReport,
-} from "./lib/report";
+import { writeUiDiffReport } from "./lib/report";
 
 export { writeUiDiffReport };
-export type { UiDiffMetadata };
 
 interface CliOptions {
   baseRef: string;

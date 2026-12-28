@@ -24,16 +24,16 @@
  * SOFTWARE.
  */
 
-export type SvmFieldTuple = readonly [section: string, key: string, label: string];
+type SvmFieldTuple = readonly [section: string, key: string, label: string];
 
-export interface SvmFieldGroup {
+interface SvmFieldGroup {
   readonly title: string;
   readonly lr?: boolean;
   readonly third?: boolean;
   readonly fields: readonly SvmFieldTuple[];
 }
 
-export interface SvmSetupPage {
+interface SvmSetupPage {
   readonly id: string;
   readonly name: string;
   readonly groups: readonly SvmFieldGroup[];
@@ -82,7 +82,7 @@ export function thirdKeyFor(section: string, key: string): readonly [string, str
   return side && thirdKey ? ["SUSPENSION", side + thirdKey] : null;
 }
 
-export interface SvmFieldDescriptor {
+interface SvmFieldDescriptor {
   readonly pageId: string;
   readonly pageName: string;
   readonly group: string;

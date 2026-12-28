@@ -53,7 +53,7 @@ export function tireStateFromUtilization(wheelStateLabel: string, slipRatio: num
   return { label: "SPIN", color: severityColor(2) };
 }
 
-export function tireState(wheelStateLabel: string, slipRatio: number, slipAngleRad: number): TireState {
+function tireState(wheelStateLabel: string, slipRatio: number, slipAngleRad: number): TireState {
   return tireStateFromUtilization(wheelStateLabel, slipRatio, Math.abs(slipAngleRad) / SLIP_ANGLE_PEAK_RAD);
 }
 
@@ -117,7 +117,7 @@ export function balanceColor(state: "understeer" | "oversteer" | "neutral"): str
 // 4-band: cold / optimal / hot / overheat
 // Thresholds are unit-aware (passed in from settings).
 
-export interface TireTempThresholds {
+interface TireTempThresholds {
   cold: number;
   warm: number;
   hot: number;
@@ -199,7 +199,3 @@ export function tirePressureColor(psi: number, optimal?: { min: number; max: num
 }
 
 // ── Slip Angle Color ──────────────────────────────────────────────
-
-export function slipAngleColor(deg: number): string {
-  return severityRangeColor(Math.abs(deg), [4, 8, 14]);
-}

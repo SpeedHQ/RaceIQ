@@ -63,10 +63,6 @@ export async function initializeStartupSplitMigration(): Promise<void> {
   initialized = true;
 }
 
-export function isStartupSplitMigrationHeld(sessionId: number): boolean {
-  return initialized && !consented && startupSessionIdSet.has(sessionId);
-}
-
 export async function shouldHoldStartupSplitMigration(job: SessionCaptureSplitWork): Promise<boolean> {
   if (!initialized || consented || job.sessionId > startupSessionIdCeiling) return false;
   if (startupSessionIdSet.has(job.sessionId)) return true;

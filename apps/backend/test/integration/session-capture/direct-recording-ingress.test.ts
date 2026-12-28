@@ -200,7 +200,7 @@ test("an overflow of queued native input tells the driver once that the recordin
 });
 
 /** Records the Forza fixture and reads its laps back. `packetsDuringSave` packets arrive while the first lap save waits for the database. */
-async function recordWithSlowLapSave(packetsDuringSave: number) {
+async function recordWithSlowLapSave(packetsDuringSave: number, { idleCheckDuringSave = false } = {}) {
   initServerGameAdapters(); resetParserState("fm-2023");
   const before = new Set((await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
   const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../../packages/test-fixtures/artifacts/sessions/fm-2023-with-pitting.bin.gz")), "fm-2023");
@@ -219,9 +219,10 @@ async function recordWithSlowLapSave(packetsDuringSave: number) {
       const processing = submit(index);
       if (!held && await Promise.race([processing.then(() => false), adapter.entered.promise.then(() => true)])) {
         held = true;
+        const idleCheck = idleCheckDuringSave ? pipeline.flushStaleSession() : Promise.resolve();
         const waiting = Array.from({ length: packetsDuringSave }, () => submit(++index));
         adapter.release.resolve();
-        await Promise.all([processing, ...waiting]);
+        await Promise.all([processing, idleCheck, ...waiting]);
         expect(pipeline["_pendingDirectBytes"] + pipeline["_pendingDirectHistory"].bytes).toBe(0);
       } else await processing;
       if ((index & 127) === 127) await nextTurn();
@@ -249,6 +250,11 @@ test("10000 packets that arrive during one lap save are all recorded and read ba
   expect(undisturbed.length).toBeGreaterThan(1);
   for (const lap of undisturbed) expect(lap.packets).toBeGreaterThan(0);
   expect(await recordWithSlowLapSave(10_000)).toEqual(undisturbed);
+}, 60_000);
+
+test("an idle check while packets wait keeps the laps that start in those packets", async () => {
+  const undisturbed = await recordWithSlowLapSave(0);
+  expect(await recordWithSlowLapSave(10_000, { idleCheckDuringSave: true })).toEqual(undisturbed);
 }, 60_000);
 
 test("direct recording retains queued native input across a delayed lap binding and exports without a monolith", async () => {

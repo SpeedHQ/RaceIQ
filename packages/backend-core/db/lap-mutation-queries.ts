@@ -130,10 +130,6 @@ export async function setLapMetrics(lapId: number, fuelPerLap: number | null, ty
   await withDatabaseWrite(() => db.update(laps).set(values).where(eq(laps.id, lapId)).run());
 }
 
-export async function setLapTyreCompound(lapId: number, tyreCompound: string): Promise<void> {
-  await withDatabaseWrite(() => db.update(laps).set({ tyreCompound }).where(eq(laps.id, lapId)).run());
-}
-
 
 /** Delete one transient lap row without deleting its still-active parent session. */
 export async function deleteLapOnly(id: number): Promise<void> {

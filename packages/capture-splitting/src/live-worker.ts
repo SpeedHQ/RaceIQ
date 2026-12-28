@@ -11,8 +11,8 @@ import { FileStreamingSplitterHost } from "./streaming-host";
 import { decodeEncodedSourceEvent, type LiveParserReplayEvidence, type StreamingMemberStage, type StreamingSplitterHost } from "./streaming";
 import { StreamingCaptureSplitter } from "./streaming-state";
 
-export type LiveWorkerPort = Pick<MessagePort, "postMessage" | "on" | "off">;
-export interface LiveWorkerOptions {
+type LiveWorkerPort = Pick<MessagePort, "postMessage" | "on" | "off">;
+interface LiveWorkerOptions {
   readonly gameId: GameId;
   readonly sourceRecord?: (record: SessionCaptureRecord) => void;
   readonly waitForSourcePrefix?: (sourceByteOffset: number) => Promise<void>;

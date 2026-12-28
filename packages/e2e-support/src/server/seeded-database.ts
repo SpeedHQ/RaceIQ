@@ -165,7 +165,7 @@ function rewriteCapturePaths(database: InstanceType<typeof Database>, captures: 
 }
 
 
-export function checkSeededDatabase(database: InstanceType<typeof Database>): CaptureRow[] {
+function checkSeededDatabase(database: InstanceType<typeof Database>): CaptureRow[] {
   const integrity = database.prepare("PRAGMA integrity_check").all() as { integrity_check: string }[];
   if (integrity.length !== 1 || integrity[0]?.integrity_check !== "ok") {
     throw new Error("Seeded database integrity check failed");

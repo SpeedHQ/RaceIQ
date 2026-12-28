@@ -33,7 +33,7 @@ import { wsManager } from "../runtime/websocket-manager";
 import { isSessionTypeAllowed, isUnknownSessionType, lapRejectReason, type RunLapFacts } from "./lap-rules";
 import { type ExperimentRunEvent, publishExperimentRunEvent } from "./run-events";
 
-export interface OpenRunSummary {
+interface OpenRunSummary {
   id: number;
   experimentId: number;
   experimentName: string;
@@ -51,14 +51,14 @@ export interface LiveSessionIdentity {
   trackId: string;
 }
 
-export type ExperimentRunComparator = (
+type ExperimentRunComparator = (
   experimentId: number,
   comparedVersionId: number,
   versionId: number,
 ) => Promise<{ verdict: RunVerdict; deltaSec: number | null }>;
 
 /** Takes over publication and live-session tracking from a thread that only reads the game. */
-export interface ExperimentRunForwarder {
+interface ExperimentRunForwarder {
   publish(runId: number, kind: ExperimentRunEventKind): void;
   liveSessionChanged(session: LiveSessionIdentity | null): void;
 }
@@ -272,7 +272,7 @@ export async function getOpenRunView(): Promise<ExperimentRunView | null> {
 
 const requireView = (runId: number) => io(async () => (await buildView(runId))!);
 
-export interface StartRunInput {
+interface StartRunInput {
   versionId?: number;
   targetLaps?: number;
   allowUnknownSession?: boolean;

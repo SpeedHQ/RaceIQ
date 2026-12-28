@@ -4,7 +4,7 @@ import type { ResolvedAi } from "@raceiq/assistant/ai/ai-types";
 /** RequestContext key owned by the central model resolver. */
 export const RESOLVED_AI_MODEL_CONTEXT_KEY = "__raceiq_resolved_ai_model";
 
-export type ResolvedAiInternals = {
+type ResolvedAiInternals = {
   model?: BoundMastraModel;
 };
 

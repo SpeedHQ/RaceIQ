@@ -10,7 +10,7 @@ type CompactFrame = Omit<SemanticReplayFrame, "values" | "lmu"> & {
   values: Array<[definitionIndex: number, value: unknown]>;
   lmu?: CompactContext;
 };
-export type CompactSemanticLapTelemetry = Omit<SemanticLapTelemetry, "envelopes"> & {
+type CompactSemanticLapTelemetry = Omit<SemanticLapTelemetry, "envelopes"> & {
   format: typeof FORMAT;
   definitions: ValueDefinition[];
   supplemental: LmuObservationWire[];

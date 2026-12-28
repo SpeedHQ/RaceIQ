@@ -19,7 +19,7 @@ type LapAnalysisResult = {
   error?: string;
 };
 
-export type ParsedLapAnalysis =
+type ParsedLapAnalysis =
   { analysis: unknown; readable: string } | { error: string; readable: string };
 export function parseCachedLapAnalysis(
   row: { analysis: string },

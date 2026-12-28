@@ -68,6 +68,7 @@ import {
   enrichCatalogContracts,
   telemetryCatalogSourceHash,
 } from "./contract-enrichment";
+import { linkedSources } from "./contract-inference";
 import type {
   AvailableLink,
   BuiltTelemetryCatalog,
@@ -476,9 +477,7 @@ export async function buildTelemetryCatalog(): Promise<{
   for (const variable of variables.values()) {
     const link = variable.games.iracing;
     if (link.kind === "unavailable") continue;
-    const sources = Array.isArray(link.sources)
-      ? link.sources
-      : Object.values(link.sources).flat();
+    const sources = linkedSources(link.sources);
     for (const source of sources) {
       if (source.startsWith("iRacing.")) {
         existingIRacingSources.set(source.slice("iRacing.".length), variable.id);
@@ -650,12 +649,8 @@ export async function buildTelemetryCatalog(): Promise<{
         existing.sources[key] = target;
       }
     } else {
-      const existingSources = Array.isArray(existing.sources)
-        ? existing.sources
-        : Object.values(existing.sources).flat();
-      const newSources = Array.isArray(sourceShape)
-        ? sourceShape
-        : Object.values(sourceShape).flat();
+      const existingSources = linkedSources(existing.sources);
+      const newSources = linkedSources(sourceShape);
       existing.sources = [...new Set([...existingSources, ...newSources])];
     }
     for (const member of members) {

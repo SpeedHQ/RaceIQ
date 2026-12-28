@@ -21,21 +21,21 @@ export const PARSER_BOOTSTRAP_MAGIC = 0x54425043;
 export const PARSER_BOOTSTRAP_VERSION = 1;
 /** Native frames between live parser-state anchors; bounds parser context copied at capture rotation. */
 export const PARSER_ANCHOR_INTERVAL = 64;
-export type ParserBootstrapGameId = "acc" | "ac-evo" | "f1-2025" | "fm-2023" | "iracing" | "lmu" | "ams2" | "gt7";
+type ParserBootstrapGameId = "acc" | "ac-evo" | "f1-2025" | "fm-2023" | "iracing" | "lmu" | "ams2" | "gt7";
 const CAPTURE_GAME_IDS = ["acc", "ac-evo", "f1-2025", "fm-2023", "iracing", "lmu", "ams2", "gt7"] as const;
 export const SPARSE_CAPTURE_FORMAT_MAGIC = 0x31505352;
 export const SPARSE_CAPTURE_FORMAT_VERSION = 1;
 export const SESSION_SEGMENT_BOUNDARY = Symbol("session-segment-boundary");
 export const SESSION_SEGMENT_CONTEXT = Symbol("session-segment-context");
 export const SESSION_SEGMENT_CONTEXT_END = Symbol("session-segment-context-end");
-export type ParserBootstrapRecord = {
+type ParserBootstrapRecord = {
   kind: "parser-bootstrap";
   offset: number;
   gameId: ParserBootstrapGameId;
   formatVersion: number;
   payload: Buffer;
 };
-export type ParserBootstrapPayload = Omit<ParserBootstrapRecord, "offset" | "endOffset">;
+type ParserBootstrapPayload = Omit<ParserBootstrapRecord, "offset" | "endOffset">;
 export type SessionCaptureRecord =
   | { kind: "frame"; offset: number; endOffset: number; prefixOffset?: number; frame: Buffer; frameTimeMs?: number }
   | { kind: "segment-boundary"; offset: number; endOffset: number }
@@ -114,7 +114,7 @@ export function encodeSparseCaptureFormatFrame(): Buffer {
 const TIMESTAMPED_LENGTH_FLAG = 0x80000000;
 const MAX_FRAME_LENGTH = 16 * 1024 * 1024;
 const MAX_SAFE_FRAME_TIME_MS = BigInt(Number.MAX_SAFE_INTEGER);
-export interface FramePrefix { length: number; prefixBytes: number; frameTimeMs?: number }
+interface FramePrefix { length: number; prefixBytes: number; frameTimeMs?: number }
 export function encodeFrameLength(length: number, frameTimeMs?: number): Buffer {
   if (!Number.isSafeInteger(length) || length < 0 || length > MAX_FRAME_LENGTH) throw new RangeError("Invalid capture frame length");
   if (frameTimeMs === undefined) {

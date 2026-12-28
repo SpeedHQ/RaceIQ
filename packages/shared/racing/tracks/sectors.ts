@@ -89,4 +89,4 @@ export function getTrackSectorsByName(trackName: string): TrackSectors {
   return TRACK_SECTORS[trackName] ?? DEFAULT_SECTORS;
 }
 
-export { DEFAULT_SECTORS, TRACK_SECTORS };
+export { DEFAULT_SECTORS };

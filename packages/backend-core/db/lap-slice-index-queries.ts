@@ -4,7 +4,7 @@ import { laps, lapSliceIndexes } from "@raceiq/db/schema";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import type { LapSliceIndexKey } from "../session-capture/lap-slice-index";
 
-export type StoredLapSliceIndex = LapSliceIndexKey & { payload: Buffer | null };
+type StoredLapSliceIndex = LapSliceIndexKey & { payload: Buffer | null };
 
 const keyColumns = {
   fileIdentity: lapSliceIndexes.fileIdentity,

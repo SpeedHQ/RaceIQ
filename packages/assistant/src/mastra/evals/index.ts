@@ -20,8 +20,8 @@ import { strategyGroundingScorer } from "./scorers/strategy-grounding";
 import { llmFaithfulnessScorer } from "./scorers/llm-faithfulness";
 import { telemetryCorrectnessScorer } from "./scorers/telemetry-correctness";
 
-export const trajectoryScorer = createTrajectoryScorerCode();
-export const noToolErrorsScorer = checks.noToolErrors();
+const trajectoryScorer = createTrajectoryScorerCode();
+const noToolErrorsScorer = checks.noToolErrors();
 
 const IS_TEST = process.env.NODE_ENV === "test";
 
@@ -44,13 +44,8 @@ export const compareScorers = [
  * it, so nothing but this stops "be smoother" from being recorded as a drill.
  * Freeform shape still applies — a coach must cite real corners too.
  */
-export const coachScorers = [
+const coachScorers = [
   drillQualityScorer,
-  chatFreeformShapeScorer,
-  unitConsistencyScorer,
-] as const satisfies ReadonlyArray<MastraScorer>;
-
-export const chatScorers = [
   chatFreeformShapeScorer,
   unitConsistencyScorer,
 ] as const satisfies ReadonlyArray<MastraScorer>;
@@ -93,7 +88,7 @@ export const scorerRegistry: Record<string, MastraScorer> = IS_TEST
  */
 const HAS_LOCAL_JUDGE = process.env.EVAL_LOCAL_JUDGE === "1";
 
-export function attachScorers(scorers: ReadonlyArray<MastraScorer>) {
+function attachScorers(scorers: ReadonlyArray<MastraScorer>) {
   return Object.fromEntries(
     scorers.map((s) => [s.id, { scorer: s }]),
   );

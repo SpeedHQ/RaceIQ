@@ -7,6 +7,7 @@ import type { ResolvedValue, TelemetryTimestamp } from "@raceiq/shared/telemetry
 import type { LmuResolvedValueWire } from "@raceiq/shared/telemetry/lmu-context";
 import { getLapById, getLapMetaById } from "@raceiq/backend-core/db/lap-read-queries";
 import { getLapReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
+import type { LmuOpponentRetention } from "@raceiq/backend-core/session-capture/lmu-companion";
 import type { SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
 import {
   getLmuOpponentIndexStatus,
@@ -325,6 +326,16 @@ function opponentReadinessError(status: { indexState: OpponentLapCatalog["indexS
   return status.indexState === "ready" ? null : error("OPPONENT_DATA_UNAVAILABLE", "Opponent data is unavailable", 422);
 }
 
+function opponentSourceError(status: { indexState: OpponentLapCatalog["indexState"]; error: string | null; retention: LmuOpponentRetention }, requestedRevision: string): Response | null {
+  const { retention } = status;
+  if (requestedRevision !== retention.sourceRevision) return error("SOURCE_CHANGED", "Opponent source revision changed", 409);
+  if (retention.opponentRetention === "removed") return error("OPPONENT_DATA_REMOVED", "Opponent data was removed", 410);
+  if (retention.opponentRetention === "not-recorded" || retention.opponentAvailability === "missing" || retention.opponentAvailability === "corrupt") {
+    return error("OPPONENT_DATA_UNAVAILABLE", "Opponent data is unavailable", 422);
+  }
+  return opponentReadinessError(status);
+}
+
 function opponentStorageError(cause: unknown, fallback: string) {
   if (cause instanceof LmuOpponentSourceError) return error("OPPONENT_DATA_UNAVAILABLE", cause.message, 422);
   if (cause instanceof LmuOpponentIndexError) {
@@ -471,13 +482,8 @@ export const opponentRoutes = new Hono()
       if (result.meta.gameId !== gameId.data) return error("LAP_NOT_FOUND", "Lap not found", 404);
       const body = c.req.valid("json");
       const retention = result.status.retention;
-      if (body.sourceRevision !== retention.sourceRevision) return error("SOURCE_CHANGED", "Opponent source revision changed", 409);
-      if (retention.opponentRetention === "removed") return error("OPPONENT_DATA_REMOVED", "Opponent data was removed", 410);
-      if (retention.opponentRetention === "not-recorded" || retention.opponentAvailability === "missing" || retention.opponentAvailability === "corrupt") {
-        return error("OPPONENT_DATA_UNAVAILABLE", "Opponent data is unavailable", 422);
-      }
-      const readiness = opponentReadinessError(result.status);
-      if (readiness) return readiness;
+      const sourceError = opponentSourceError(result.status, body.sourceRevision);
+      if (sourceError) return sourceError;
       const index = await readReadyOpponentIndex(result.status.publicationPath, retention.sourceRevision, result.status.sourceDependencies);
       const summary = readLmuOpponentCatalogSummary(index, id);
       const opponentSummary = summary.laps.find((lap) => lap.opponentLapId === body.opponentLapId);
@@ -577,13 +583,8 @@ export const opponentRoutes = new Hono()
       if (result.meta.gameId !== gameId.data) return error("LAP_NOT_FOUND", "Lap not found", 404);
       const revision = c.req.valid("query").sourceRevision;
       const retention = result.status.retention;
-      if (revision !== retention.sourceRevision) return error("SOURCE_CHANGED", "Opponent source revision changed", 409);
-      if (retention.opponentRetention === "removed") return error("OPPONENT_DATA_REMOVED", "Opponent data was removed", 410);
-      if (retention.opponentRetention !== "retained" || retention.opponentAvailability === "missing" || retention.opponentAvailability === "corrupt") {
-        return error("OPPONENT_DATA_UNAVAILABLE", "Opponent data is unavailable", 422);
-      }
-      const readiness = opponentReadinessError(result.status);
-      if (readiness) return readiness;
+      const sourceError = opponentSourceError(result.status, revision);
+      if (sourceError) return sourceError;
       const index = await readReadyOpponentIndex(result.status.publicationPath, retention.sourceRevision, result.status.sourceDependencies);
       const summary = readLmuOpponentCatalogSummary(index, id);
       if (!summary.laps.some((lap) => lap.opponentLapId === opponentLapId)) {

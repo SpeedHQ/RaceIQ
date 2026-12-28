@@ -40,7 +40,7 @@ function similarity(a: string, b: string): number {
 }
 
 /** The labels most like the query, best first; equally similar labels keep their order. */
-export function closestLabels(query: string, labels: readonly string[], limit = MAX_CLOSEST_OPTIONS): string[] {
+function closestLabels(query: string, labels: readonly string[], limit = MAX_CLOSEST_OPTIONS): string[] {
   const wanted = normaliseLabel(query);
   return labels
     .map((label) => ({ label, score: similarity(wanted, normaliseLabel(label)) }))
@@ -72,7 +72,7 @@ export interface LapSection {
   segment: NamedSegment | null;
 }
 
-export type SectionLookup =
+type SectionLookup =
   | { status: "ok"; section: LapSection }
   | { status: "unavailable"; reason: string }
   | { status: "ambiguous"; options: string[] };
@@ -83,7 +83,7 @@ export interface LapSectionTimes {
   sectorTimes: readonly (number | null)[];
 }
 
-export interface SegmentHistoryLap extends LapSectionTimes {
+interface SegmentHistoryLap extends LapSectionTimes {
   lap: number;
 }
 

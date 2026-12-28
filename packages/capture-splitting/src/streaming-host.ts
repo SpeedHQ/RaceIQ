@@ -10,10 +10,10 @@ import type { StreamingMemberDescriptor, StreamingMemberKind, StreamingMemberSta
 import { updateNativeRecordDigest } from "./streaming";
 import { createStreamingPositionSpool, type PreparedPositionFile } from "./streaming-spool";
 
-export interface StreamingArchiveCommit {
+interface StreamingArchiveCommit {
   (member: StreamingMemberDescriptor & { readonly compressedByteLength: number; readonly memberOffset: number }): Promise<unknown>;
 }
-export interface FileStreamingHostOptions {
+interface FileStreamingHostOptions {
   readonly archivePath: string;
   readonly maxQueuedBytes: number;
   readonly maxUnresolvedBytes: number;

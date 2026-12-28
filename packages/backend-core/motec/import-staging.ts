@@ -4,13 +4,13 @@ import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { MOTEC_ZIP_LIMITS, unzipBounded } from "../archive/bounded-unzip";
 
-export interface StagedMotecArchive {
+interface StagedMotecArchive {
   token: string;
   ldName: string;
   ldxName: string;
 }
 
-export interface ExtractedMotecArchive {
+interface ExtractedMotecArchive {
   ldBytes: Buffer;
   ldxBytes: Buffer;
   ldName: string;
@@ -55,15 +55,6 @@ export async function extractMotecArchive(bytes: Uint8Array): Promise<ExtractedM
     ldName: safeArchiveName(ld[0]![0], "session.ld"),
     ldxName: safeArchiveName(ldx[0]![0], "session.ldx"),
   };
-}
-
-export async function isMotecArchive(bytes: Uint8Array): Promise<boolean> {
-  try {
-    await extractMotecArchive(bytes);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 export async function stageMotecArchive(bytes: Uint8Array): Promise<StagedMotecArchive> {

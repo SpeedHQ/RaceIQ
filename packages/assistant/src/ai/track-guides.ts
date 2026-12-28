@@ -216,6 +216,17 @@ function canonicalLabel(c: TrackGuideCornerFile, labels: Map<number, string>): s
   return c.numbers.every((n) => labels.get(n) === hit) ? hit : null;
 }
 
+function groupCornersByLabel(corners: TrackGuideCornerFile[], labels: Map<number, string>): Map<string, TrackGuideCornerFile[]> {
+  const byLabel = new Map<string, TrackGuideCornerFile[]>();
+  for (const c of corners) {
+    const label = canonicalLabel(c, labels) ?? c.name;
+    const bucket = byLabel.get(label);
+    if (bucket) bucket.push(c);
+    else byLabel.set(label, [c]);
+  }
+  return byLabel;
+}
+
 /**
  * The same knowledge `buildTrackGuideContext` puts in the prompt, structured.
  *
@@ -227,16 +238,8 @@ export function getTrackGuide(trackName: string, opts: TrackGuideOptions = {}): 
   const match = matchGuide(trackName, opts);
   if (!match) return null;
   const { guide, labels } = match;
-  const labelFor = (c: TrackGuideCornerFile) => canonicalLabel(c, labels) ?? c.name;
   const isPriority = (c: TrackGuideCornerFile) => guide.priorityCorners.includes(c.key);
-
-  const byLabel = new Map<string, TrackGuideCornerFile[]>();
-  for (const c of guide.corners) {
-    const label = labelFor(c);
-    const bucket = byLabel.get(label);
-    if (bucket) bucket.push(c);
-    else byLabel.set(label, [c]);
-  }
+  const byLabel = groupCornersByLabel(guide.corners, labels);
 
   return {
     id: guide.id,
@@ -309,13 +312,7 @@ export function buildTrackGuideContext(trackName: string, opts: TrackGuideOption
   // Antony Noghès are two entries here, one "Rascasse / Antony Noghès" segment
   // in meta). Emitting both would print the same label twice and read as two
   // corners — merge them into the one bullet that label describes.
-  const byLabel = new Map<string, TrackGuideCornerFile[]>();
-  for (const c of guide.corners) {
-    const label = labelFor(c);
-    const bucket = byLabel.get(label);
-    if (bucket) bucket.push(c);
-    else byLabel.set(label, [c]);
-  }
+  const byLabel = groupCornersByLabel(guide.corners, labels);
 
   for (const [label, entries] of byLabel) {
     const type = entries.map((e) => e.type).join("; ");

@@ -219,7 +219,7 @@ export function generationThreadId(base: string, gen: number): string {
  * PROCESS-global in Bun and would hand a stubbed `getChatMemory()` to every
  * later test file in the run.
  */
-export type ThreadProbeMemory = {
+type ThreadProbeMemory = {
   getThreadById(args: { threadId: string }): Promise<{ id: string } | null>;
 };
 
@@ -327,7 +327,7 @@ export async function saveChatMessages(
   await mem.saveMessages({ messages });
   return messages.map((m) => m.id);
 }
-export type ChatMutationMemory = {
+type ChatMutationMemory = {
   recall(args: { threadId: string; perPage?: false }): Promise<{ messages?: unknown[] }>;
   deleteMessages(input: string[]): Promise<void>;
 };

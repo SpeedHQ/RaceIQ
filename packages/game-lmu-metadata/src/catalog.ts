@@ -1,12 +1,12 @@
 import carsJson from "./cars.json" with { type: "json" };
 import tracksJson from "./tracks.json" with { type: "json" };
 
-export interface LMUCarVariant {
+interface LMUCarVariant {
   id: string;
   name: string;
 }
 
-export interface LMUCarCatalogEntry {
+interface LMUCarCatalogEntry {
   id: string;
   name: string;
   class: string;
@@ -18,7 +18,7 @@ export interface LMUCarCatalogEntry {
   vehicleNames: string[];
 }
 
-export interface LMUTrackCatalogEntry {
+interface LMUTrackCatalogEntry {
   id: string;
   layout: string;
   name: string;

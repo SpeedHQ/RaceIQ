@@ -86,7 +86,7 @@ export function headingUpRotation(angle: number): number {
   return -Math.PI / 2 - angle;
 }
 
-export interface TrackWindowTransform {
+interface TrackWindowTransform {
   scale: number;
   offsetX: number;
   offsetZ: number;

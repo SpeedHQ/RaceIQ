@@ -44,7 +44,7 @@ function toStoredPitEvent(event: PitEvent) {
   };
 }
 
-export interface ReconcileSessionReport {
+interface ReconcileSessionReport {
   sessionId: number;
   status: "enriched" | "unchanged" | "skipped" | "ambiguous" | "error";
   eventCount: number;
@@ -179,16 +179,6 @@ function isStoredResultCurrent(existing: StoredSessionResult | null, derived: De
         JSON.stringify(event.tyreChange) === JSON.stringify(expected.tyreChange) &&
         JSON.stringify(event.source) === JSON.stringify(expected.source);
     });
-}
-
-const reconciliationInFlight = new Map<number, Promise<ReconcileSessionReport>>();
-
-export function reconcileSessionResultAfterLap(sessionId: number, gameId: GameId): Promise<ReconcileSessionReport> {
-  const existing = reconciliationInFlight.get(sessionId);
-  if (existing) return existing;
-  const pending = reconcileSessionResult(sessionId, gameId).finally(() => reconciliationInFlight.delete(sessionId));
-  reconciliationInFlight.set(sessionId, pending);
-  return pending;
 }
 
 

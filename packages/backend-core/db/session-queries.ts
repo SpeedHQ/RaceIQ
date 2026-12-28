@@ -60,6 +60,14 @@ export interface SessionCaptureSplitWork {
 
 }
 
+export function recordedLapWindows(
+  rows: readonly { id: number; lapNumber: number; rawByteOffset: number | null; rawFrameCount: number | null }[],
+): SessionCaptureSplitWork["windows"] {
+  return rows.filter((lap) => lap.rawByteOffset != null && lap.rawFrameCount != null && lap.rawFrameCount > 0)
+    .map((lap) => ({ lapId: String(lap.id), lapNumber: lap.lapNumber, startByteOffset: lap.rawByteOffset!, frameCount: lap.rawFrameCount! }))
+    .sort((a, b) => a.startByteOffset - b.startByteOffset);
+}
+
 async function notifySessionCaptureSplitStatus(sessionId: number): Promise<void> {
   try {
     const job = await readDb.select({
@@ -110,9 +118,7 @@ export async function enqueueSessionCaptureSplit(sessionId: number): Promise<boo
     const lapRows = await readDb.select({
       id: laps.id, lapNumber: laps.lapNumber, rawByteOffset: laps.rawByteOffset, rawFrameCount: laps.rawFrameCount,
     }).from(laps).where(eq(laps.sessionId, sessionId)).all();
-    const windows = lapRows.filter((lap) => lap.rawByteOffset != null && lap.rawFrameCount != null && lap.rawFrameCount > 0)
-      .map((lap) => ({ lapId: String(lap.id), lapNumber: lap.lapNumber, startByteOffset: lap.rawByteOffset!, frameCount: lap.rawFrameCount! }))
-      .sort((a, b) => a.startByteOffset - b.startByteOffset);
+    const windows = recordedLapWindows(lapRows);
     if (windows.length !== lapRows.length || windows.length === 0) return false;
     for (let i = 0; i < windows.length; i++) {
       const current = windows[i]!;
@@ -205,9 +211,7 @@ export async function validateSessionCaptureSplitRevision(work: SessionCaptureSp
   const rows = await readDb.select({
     id: laps.id, lapNumber: laps.lapNumber, rawByteOffset: laps.rawByteOffset, rawFrameCount: laps.rawFrameCount,
   }).from(laps).where(eq(laps.sessionId, work.sessionId)).all();
-  const windows = rows.filter((lap) => lap.rawByteOffset != null && lap.rawFrameCount != null && lap.rawFrameCount > 0)
-    .map((lap) => ({ lapId: String(lap.id), lapNumber: lap.lapNumber, startByteOffset: lap.rawByteOffset!, frameCount: lap.rawFrameCount! }))
-    .sort((a, b) => a.startByteOffset - b.startByteOffset);
+  const windows = recordedLapWindows(rows);
   if (windows.length !== rows.length || JSON.stringify(windows) !== JSON.stringify(work.windows)) return false;
   const info = await stat(work.sourcePath);
   return info.isFile() && getSessionCaptureSourceRevision(info, windows, session.gameId) === work.sourceRevision;
@@ -245,9 +249,7 @@ export async function publishSessionCaptureSplit(
     const currentRows = await tx.select({
       id: laps.id, lapNumber: laps.lapNumber, rawByteOffset: laps.rawByteOffset, rawFrameCount: laps.rawFrameCount,
     }).from(laps).where(eq(laps.sessionId, work.sessionId)).all();
-    const currentWindows = currentRows.filter((lap) => lap.rawByteOffset != null && lap.rawFrameCount != null && lap.rawFrameCount > 0)
-      .map((lap) => ({ lapId: String(lap.id), lapNumber: lap.lapNumber, startByteOffset: lap.rawByteOffset!, frameCount: lap.rawFrameCount! }))
-      .sort((a, b) => a.startByteOffset - b.startByteOffset);
+    const currentWindows = recordedLapWindows(currentRows);
     if (!job || session?.rawFile !== work.sourcePath || session.gameId !== work.gameId ||
         session.captureLayoutVersion !== work.captureLayoutVersion ||
         session.captureManifestFile !== work.captureManifestFile || session.captureArchiveFile !== work.captureArchiveFile ||
@@ -360,9 +362,7 @@ export async function getQueuedSessionCaptureSplitJobs(includeFailed = false): P
   for (const job of jobs) {
     const lapRows = await readDb.select({ id: laps.id, lapNumber: laps.lapNumber, rawByteOffset: laps.rawByteOffset, rawFrameCount: laps.rawFrameCount })
       .from(laps).where(eq(laps.sessionId, job.sessionId)).all();
-    const windows = lapRows.filter((lap) => lap.rawByteOffset != null && lap.rawFrameCount != null && lap.rawFrameCount > 0)
-      .map((lap) => ({ lapId: String(lap.id), lapNumber: lap.lapNumber, startByteOffset: lap.rawByteOffset!, frameCount: lap.rawFrameCount! }))
-      .sort((a, b) => a.startByteOffset - b.startByteOffset);
+    const windows = recordedLapWindows(lapRows);
     if (windows.length !== lapRows.length || windows.length === 0) continue;
     result.push({ ...job, gameId: job.gameId as GameId, windows, captureLayoutVersion: job.captureLayoutVersion,
       captureArchiveFile: job.captureArchiveFile });
@@ -416,6 +416,19 @@ export async function correctProvisionalAcEvoSessionType(sessionId: number, prov
     .where(and(eq(sessions.id, sessionId), eq(sessions.gameId, "ac-evo"), stillProvisional)).run());
 }
 
+async function readStrategyHistoryChanges(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  scopes: readonly { gameId: string; driverKey: string }[],
+): Promise<StrategyHistoryUpdatedMessage[]> {
+  const changes: StrategyHistoryUpdatedMessage[] = [];
+  for (const scope of scopes) {
+    const revision = await tx.select({ revision: strategyHistoryRevisions.revision }).from(strategyHistoryRevisions)
+      .where(and(eq(strategyHistoryRevisions.gameId, scope.gameId), eq(strategyHistoryRevisions.driverKey, scope.driverKey))).get();
+    changes.push({ type: "strategy-history-updated", gameId: GameIdSchema.parse(scope.gameId), driverKey: scope.driverKey, historyRevision: revision?.revision ?? 0 });
+  }
+  return changes;
+}
+
 export async function updateSessionCarTrack(
   sessionId: number,
   carId: string,
@@ -425,12 +438,7 @@ export async function updateSessionCarTrack(
     const scopes = await tx.selectDistinct({ gameId: sessions.gameId, driverKey: strategyStints.driverKey })
       .from(strategyStints).innerJoin(sessions, eq(sessions.id, strategyStints.sessionId)).where(eq(sessions.id, sessionId)).all();
     const updated = await tx.update(sessions).set({ carId, trackId }).where(eq(sessions.id, sessionId)).run();
-    const changes: StrategyHistoryUpdatedMessage[] = [];
-    for (const scope of scopes) {
-      const revision = await tx.select({ revision: strategyHistoryRevisions.revision }).from(strategyHistoryRevisions)
-        .where(and(eq(strategyHistoryRevisions.gameId, scope.gameId), eq(strategyHistoryRevisions.driverKey, scope.driverKey))).get();
-      changes.push({ type: "strategy-history-updated", gameId: GameIdSchema.parse(scope.gameId), driverKey: scope.driverKey, historyRevision: revision?.revision ?? 0 });
-    }
+    const changes = await readStrategyHistoryChanges(tx, scopes);
     return { changed: updated.rowsAffected > 0, changes };
   }));
   if (result.changes.length) raceStrategyRuntime().publishHistory(result.changes);
@@ -479,7 +487,7 @@ export async function updateSessionRawFile(
   }
   await invalidateClassificationMigrationSource(rawFile);
 }
-export interface SessionCaptureSplitProgressUpdate {
+interface SessionCaptureSplitProgressUpdate {
   sessionId: number;
   jobId: string;
   attemptId: number;
@@ -531,7 +539,7 @@ export async function updateSessionCaptureSplitProgress(update: SessionCaptureSp
  */
 
 /** Games whose telemetry carries a tyre compound channel. */
-export const COMPOUND_GAMES: GameId[] = ["f1-2025", "acc", "ac-evo", "lmu"];
+const COMPOUND_GAMES: GameId[] = ["f1-2025", "acc", "ac-evo", "lmu"];
 
 /**
  * A session needs a full replay when any derived output is missing or outdated:
@@ -539,7 +547,7 @@ export const COMPOUND_GAMES: GameId[] = ["f1-2025", "acc", "ac-evo", "lmu"];
  * Identity is not a staleness signal: a capture that lacks it would be replayed on every startup.
  * Historical captures below the classification cutoff are never stale.
  */
-export function staleSessionCondition(currentDetectorIds: string | string[], reprocessableGameIds: GameId[]) {
+function staleSessionCondition(currentDetectorIds: string | string[], reprocessableGameIds: GameId[]) {
   const ids = Array.isArray(currentDetectorIds) ? currentDetectorIds : [currentDetectorIds];
   return and(
     gt(sessions.id, sql`coalesce((select ${classificationMigrationMeta.cutoffSessionId} from ${classificationMigrationMeta} where ${classificationMigrationMeta.id}=1), 0)`),
@@ -797,12 +805,7 @@ async function deleteSessionUnlocked(sessionId: number): Promise<{ lapCount: num
     const scopes = await tx.selectDistinct({ gameId: sessions.gameId, driverKey: strategyStints.driverKey })
       .from(strategyStints).innerJoin(sessions, eq(sessions.id, strategyStints.sessionId)).where(eq(sessions.id, sessionId)).all();
     await tx.delete(sessions).where(eq(sessions.id, sessionId)).run();
-    const changes: StrategyHistoryUpdatedMessage[] = [];
-    for (const scope of scopes) {
-      const revision = await tx.select({ revision: strategyHistoryRevisions.revision }).from(strategyHistoryRevisions)
-        .where(and(eq(strategyHistoryRevisions.gameId, scope.gameId), eq(strategyHistoryRevisions.driverKey, scope.driverKey))).get();
-      changes.push({ type: "strategy-history-updated", gameId: GameIdSchema.parse(scope.gameId), driverKey: scope.driverKey, historyRevision: revision?.revision ?? 0 });
-    }
+    const changes = await readStrategyHistoryChanges(tx, scopes);
     return { ...session, lapIds: lapRows.map(({ id }) => id), changes };
   }), undefined, "session.delete");
   if (!deleted) return null;
@@ -1149,24 +1152,20 @@ export async function getSessionRecapData(
     ? (getLMUTrack(sessionRow.trackId)?.lengthKm ?? 0) * 1_000 || null
     : getTrackLengthMeters(gameId, sessionRow.trackId);
   const sessionSectorCount = recapSectorCount(lapRows);
-  const identityFilters = [
+  const otherSessionPaceLapFilters = [
     eq(sessions.trackId, sessionRow.trackId),
     eq(sessions.carId, sessionRow.carId),
+    eq(sessions.gameId, gameId),
+    sql`${sessions.id} != ${id}`,
+    eq(laps.isValid, true),
+    paceLapCondition(),
+    sql`${laps.lapTime} > 0`,
   ];
 
   const bestOtherRow = await readDb.select({ lapTime: laps.lapTime })
     .from(laps)
     .innerJoin(sessions, eq(laps.sessionId, sessions.id))
-    .where(
-      and(
-        ...identityFilters,
-        eq(sessions.gameId, gameId),
-        sql`${sessions.id} != ${id}`,
-        eq(laps.isValid, true),
-        paceLapCondition(),
-        sql`${laps.lapTime} > 0`,
-      ),
-    )
+    .where(and(...otherSessionPaceLapFilters))
     .orderBy(laps.lapTime)
     .limit(1)
     .get();
@@ -1176,12 +1175,7 @@ export async function getSessionRecapData(
     .innerJoin(sessions, eq(laps.sessionId, sessions.id))
     .where(
       and(
-        ...identityFilters,
-        eq(sessions.gameId, gameId),
-        sql`${sessions.id} != ${id}`,
-        eq(laps.isValid, true),
-        paceLapCondition(),
-        sql`${laps.lapTime} > 0`,
+        ...otherSessionPaceLapFilters,
         sql`${laps.sectorTimes} IS NOT NULL`,
       ),
     )

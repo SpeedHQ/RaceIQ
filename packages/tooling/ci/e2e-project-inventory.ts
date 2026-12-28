@@ -19,7 +19,7 @@ export const seededAreaDirectories = {
 export const seededAreaProjects = Object.keys(seededAreaDirectories) as (keyof typeof seededAreaDirectories)[];
 
 /** Projects that share the seeded server set, in planner order. */
-export const seededProjects = [
+const seededProjects = [
   ...seededAreaProjects,
   "seeded-routes",
   ...featureProjects,

@@ -102,16 +102,16 @@ export function historySample(packet: TelemetryPacket) {
 
 export type HistorySample = ReturnType<typeof historySample>;
 
-export interface FourWheelHistory {
+interface FourWheelHistory {
   fl: number[];
   fr: number[];
   rl: number[];
   rr: number[];
 }
 
-export interface GripHistoryData extends FourWheelHistory {}
+interface GripHistoryData extends FourWheelHistory {}
 
-export interface TelemetryHistoryData {
+interface TelemetryHistoryData {
   grip: FourWheelHistory;
   temp: FourWheelHistory;
   wear: FourWheelHistory;
@@ -182,6 +182,7 @@ export class WebSocketManager {
   private activeBackgroundWork = new Set<string>();
   private _strategySnapshotProvider: (() => Promise<Record<string, unknown> | null>) | null = null;
 
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   setStrategySnapshotProvider(provider: (() => Promise<Record<string, unknown> | null>) | null): void {
     this._strategySnapshotProvider = provider;
   }
@@ -191,10 +192,12 @@ export class WebSocketManager {
   private radioSpeaking = false;
   private engineerConversation: EngineerConversationV1 | null = null;
 
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   setForwarder(forwarder: LiveTelemetryForwarder | null): void {
     this.forwarder = forwarder;
   }
 
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   setLiveSocketPort(port: number | null): void {
     if (this.liveSocketPort === port) return;
     this.liveSocketPort = port;
@@ -213,6 +216,7 @@ export class WebSocketManager {
   }
 
   /** The latest question and answer; a client that connects later gets it too. */
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   setEngineerConversation(conversation: EngineerConversationV1): void {
     this.engineerConversation = conversation;
     const payload = JSON.stringify(conversation);
@@ -229,6 +233,7 @@ export class WebSocketManager {
   private dashboardUpdateTimer: ReturnType<typeof setTimeout> | null = null;
   private liveCaptureLifecycle = new Map<number, Record<string, unknown>>();
   private readonly maxLiveCaptureSessions = 128;
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   broadcastSessionCaptureSplitProgress(status: SessionCaptureSplitStatus): void {
     this.broadcastNotification({ type: "session-capture-split-progress", status });
   }
@@ -251,6 +256,7 @@ export class WebSocketManager {
   }
 
 
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   notifyDashboardUpdated(): void {
     clearTimeout(this.dashboardUpdateTimer ?? undefined);
     this.dashboardUpdateTimer = setTimeout(() => {
@@ -260,6 +266,7 @@ export class WebSocketManager {
     }, 100);
   }
 
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   clearDashboardUpdateNotification(): void {
     clearTimeout(this.dashboardUpdateTimer ?? undefined);
     this.dashboardUpdateTimer = null;
@@ -269,9 +276,11 @@ export class WebSocketManager {
     this._getSessionLaps = fn;
   }
 
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   setStaleSessionsNotification(payload: Record<string, unknown> | null): void {
     this._staleSessionsNotification = payload;
   }
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   setLapReprocessProgress(progress: LapReprocessProgressNotification): void {
     this._lapReprocessProgress = progress.done < progress.total ? progress : null;
     this.broadcastNotification(progress);
@@ -283,6 +292,7 @@ export class WebSocketManager {
     const isActive = this.activeBackgroundWork.size > 0;
     if (isActive !== wasActive) this.broadcastNotification({ type: "background-processing", active: isActive } satisfies BackgroundProcessingNotification);
   }
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   setClassificationMigrationStatusNotification(payload: ClassificationMigrationStatusNotification): void {
     this._classificationMigrationStatusNotification = payload;
     this.broadcastNotification(payload);
@@ -308,6 +318,7 @@ export class WebSocketManager {
     return false;
   }
 
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   get wantsDevEvents(): boolean {
     if (this.forwarder) return this.forwarder.wantsDevEvents;
     return this.devEventSubscribers.size > 0;
@@ -318,6 +329,7 @@ export class WebSocketManager {
   }
 
   /** Runs the listener after any change to what clients subscribe to. */
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   subscribeDemand(listener: () => void): () => void {
     this.demandListeners.add(listener);
     return () => { this.demandListeners.delete(listener); };
@@ -340,6 +352,7 @@ export class WebSocketManager {
     return this._packetCount;
   }
 
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   setRefreshRate(hz: string): void {
     const rate = parseInt(hz, 10) || 60;
     this.broadcastPeriodMs = 1000 / (rate > 0 ? rate : 60);
@@ -531,6 +544,7 @@ export class WebSocketManager {
     for (const sample of samples) this.sampleHistory(sample);
   }
 
+  // fallow-ignore-next-line unused-class-member -- called through the shared wsManager instance, which fallow does not resolve to this class
   clearRemoteTelemetry(): void {
     if (!this.remoteTelemetry) return;
     this.remoteTelemetry = false;

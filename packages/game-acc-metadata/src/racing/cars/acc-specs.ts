@@ -10,7 +10,7 @@
  * Keyed by CarModelId (the numeric ID from shared memory / Appendix 6).
  */
 
-export interface AccCarSpecs {
+interface AccCarSpecs {
   maxRpm: number;
   maxSteeringAngle: number;            // degrees
   brakePressureCoeffFront: number;
@@ -24,7 +24,7 @@ export interface AccCarSpecs {
 }
 
 // Data extracted from ACC Shared Memory Documentation v1.8.12 appendices
-export const ACC_CAR_SPECS: Record<number, AccCarSpecs> = {
+const ACC_CAR_SPECS: Record<number, AccCarSpecs> = {
   // GT3 - 2018
   0:  { maxRpm: 9250, maxSteeringAngle: 400, brakePressureCoeffFront: 7.1497, brakePressureCoeffRear: 6.7715, brakeBiasOffset: -5, hp: 550, weightKg: 1245, engine: "4.0L Flat-6", drivetrain: "RWD" },   // Porsche 991 GT3 R 2018
   1:  { maxRpm: 7500, maxSteeringAngle: 320, brakePressureCoeffFront: 7.9585, brakePressureCoeffRear: 7.9585, brakeBiasOffset: -15, hp: 550, weightKg: 1285, engine: "6.3L V8", drivetrain: "RWD" },      // Mercedes-AMG GT3 2015

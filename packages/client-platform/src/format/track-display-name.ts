@@ -1,7 +1,7 @@
 import { resolveLMUTrack } from "@raceiq/game-lmu-metadata/catalog";
 import type { GameId } from "@raceiq/shared/games/ids";
 
-export interface TrackDisplayReference {
+interface TrackDisplayReference {
   trackId?: string | null;
   trackIdentity?: string | null;
 }

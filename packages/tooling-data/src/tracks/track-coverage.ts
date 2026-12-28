@@ -40,7 +40,7 @@ export const DETAIL_START = "<!-- track-detail:start -->";
 export const DETAIL_END = "<!-- track-detail:end -->";
 
 /** Replace the block between a pair of markers. Throws if they're missing. */
-export function spliceBlock(md: string, table: string, startMark: string, endMark: string): string {
+function spliceBlock(md: string, table: string, startMark: string, endMark: string): string {
   const start = md.indexOf(startMark);
   const end = md.indexOf(endMark);
   if (start === -1 || end === -1 || end < start) {

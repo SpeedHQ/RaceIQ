@@ -2,7 +2,7 @@ import { mkdir, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
 /** Test-only counters for parser and LMU opponent-index work. */
-export interface ParserInstrumentation {
+interface ParserInstrumentation {
   sourceFramesScanned: number;
   parserStatePrimes: number;
   indexSamplesMaterialized: number;
@@ -28,7 +28,6 @@ let enabled = metricsFile !== null;
 let counters: ParserInstrumentation = empty();
 let indexCounters = emptyIndexCounters();
 let metricsWrite = Promise.resolve();
-let metricsWriteFailure: unknown;
 
 function empty(): ParserInstrumentation {
   return { sourceFramesScanned: 0, parserStatePrimes: 0, indexSamplesMaterialized: 0, fullPacketsMaterialized: 0 };
@@ -65,7 +64,7 @@ function persistMetrics(): void {
     await mkdir(dirname(metricsFile), { recursive: true });
     await writeFile(temporary, content);
     await rename(temporary, metricsFile);
-  }).catch((error) => { metricsWriteFailure = error; });
+  }).catch(() => undefined);
 }
 
 export function enableParserInstrumentation(value = true): void {
@@ -89,7 +88,6 @@ export function enableLmuOpponentIndexInstrumentation(value = true): void {
 export function resetLmuOpponentIndexInstrumentation(): void {
   counters = empty();
   indexCounters = emptyIndexCounters();
-  metricsWriteFailure = undefined;
   persistMetrics();
 }
 export function isLmuOpponentIndexInstrumentationEnabled(): boolean { return enabled; }
@@ -110,8 +108,4 @@ export function recordLmuOpponentIndexMetrics(
   if (metrics.processCpuSystemMicros !== undefined) indexCounters.processCpuSystemMicros += metrics.processCpuSystemMicros;
   if (metrics.peakProcessRssBytes !== undefined) indexCounters.peakProcessRssBytes = Math.max(indexCounters.peakProcessRssBytes, metrics.peakProcessRssBytes);
   persistMetrics();
-}
-export async function flushLmuOpponentIndexInstrumentation(): Promise<void> {
-  await metricsWrite;
-  if (metricsWriteFailure) throw metricsWriteFailure;
 }

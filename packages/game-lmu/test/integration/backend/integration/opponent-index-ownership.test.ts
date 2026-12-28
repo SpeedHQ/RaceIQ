@@ -277,7 +277,7 @@ test("source changed while queued behind another build is indexed at its current
     }
     const firstAdmission = port.holdNext("admission-granted");
     allowBuilds();
-    await port.importsDiscovered(2);
+    startLmuOpponentIndexRuntime();
     const admitted = await firstAdmission;
     const waiting = sources.find(({ rawFile }) => rawFile !== admitted.sourcePath)!;
     utimesSync(waiting.rawFile, new Date(1_700_000_100_000), new Date(1_700_000_100_000));
