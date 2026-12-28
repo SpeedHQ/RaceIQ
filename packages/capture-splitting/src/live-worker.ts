@@ -8,7 +8,7 @@ import type { SessionCaptureRecord } from "@raceiq/capture-formats/session/frami
 import { LiveCaptureEventSchema, LiveMemberReadyMessageSchema, LiveReplayAckSchema, LiveReplayBatchSchema, type LiveCaptureEvent, type LiveParserPlan, type LiveReplayBatch } from "./protocol";
 import { LiveArchiveMemberSchema, type GameId, type LapWindow, type LiveArchiveMember } from "./contract";
 import { FileStreamingSplitterHost } from "./streaming-host";
-import { decodeEncodedSourceEvent, type LiveParserReplayEvidence, type StreamingMemberStage, type StreamingSplitterHost } from "./streaming";
+import { decodeEncodedSourceEvent, type LiveParserReplayEvidence, type StreamingMemberDescriptor, type StreamingMemberStage, type StreamingSplitterHost } from "./streaming";
 import { StreamingCaptureSplitter } from "./streaming-state";
 
 type LiveWorkerPort = Pick<MessagePort, "postMessage" | "on" | "off">;
@@ -29,6 +29,19 @@ interface LiveWorkerOptions {
 const STATEFUL_GAME_IDS = new Set<GameId>(["ac-evo", "ams2", "f1-2025", "iracing", "gt7"]);
 const MAX_LIVE_REPLAY_BATCH_RECORDS = 256;
 
+type LiveEvent<Type extends LiveCaptureEvent["type"]> = Extract<LiveCaptureEvent, { type: Type }>;
+type StagedMember = StreamingMemberDescriptor & { readonly memberOffset: number; readonly compressedByteLength: number };
+interface LiveCandidate {
+  lapNumber: number;
+  startByteOffset: number;
+  parserCheckpoint?: Uint8Array;
+  lapId?: string;
+  revision?: number;
+  ownershipJournalSequence?: number;
+  ownershipSourceByteEnd?: number;
+  preparationOnly: boolean;
+}
+
 const MessageTypeSchema = Schema.Struct({ type: Schema.String });
 const MessagePayloadSchema = Schema.Record(Schema.String, Schema.Unknown);
 const SharedWorkerMessageSchema = Schema.Union([
@@ -43,6 +56,44 @@ const SharedWorkerMessageSchema = Schema.Union([
     bytes: Schema.Number, payload: MessagePayloadSchema,
   }),
 ]);
+
+const liveArchiveMember = (descriptor: StagedMember, lapId: string | undefined, generation: number): LiveArchiveMember => {
+  const isLap = descriptor.kind === "lap";
+  const entryName = `${String(generation).padStart(6, "0")}-${isLap ? `lap-${descriptor.lap?.lapNumber}` : "aux"}.bin`;
+  return Schema.decodeUnknownSync(LiveArchiveMemberSchema)({
+    id: entryName,
+    kind: descriptor.kind,
+    ...(isLap ? {
+      lapId,
+      lapNumber: descriptor.lap?.lapNumber,
+      ownedFrameCount: descriptor.ownedFrameCount,
+      trailingContextFrameCount: descriptor.trailingContextFrameCount,
+    } : {}),
+    entryName,
+    memberOffset: descriptor.memberOffset,
+    compressedByteLength: descriptor.compressedByteLength,
+    byteLength: descriptor.byteLength,
+    firstOrdinal: descriptor.firstOrdinal,
+    recordCount: descriptor.recordCount,
+    sourceStart: descriptor.sourceStart,
+    sourceEnd: descriptor.sourceEnd,
+    sourceByteStart: descriptor.sourceByteStart,
+    sourceByteEnd: descriptor.sourceByteEnd,
+    ...(descriptor.firstTimestamp === undefined ? {} : { firstTimestamp: descriptor.firstTimestamp }),
+    ...(descriptor.lastTimestamp === undefined ? {} : { lastTimestamp: descriptor.lastTimestamp }),
+    ...(descriptor.ownedFrameByteOffset === undefined ? {} : { ownedFrameByteOffset: descriptor.ownedFrameByteOffset }),
+    ...(descriptor.parserBootstrapHash ? { parserBootstrapHash: descriptor.parserBootstrapHash } : {}),
+    generation,
+  });
+};
+
+const requireLapEvidence = (descriptor: StagedMember, candidate: LiveCandidate | undefined): void => {
+  if (descriptor.parserReplayVerified !== true) throw new Error("Lap member lacks successful parser replay");
+  if (!descriptor.parserReplayEvidence) throw new Error("Lap member lacks parser replay evidence");
+  if (candidate?.ownershipJournalSequence === undefined || candidate.ownershipSourceByteEnd === undefined) {
+    throw new Error("Lap member lacks durable ownership journal coordinates");
+  }
+};
 
 /** Register ordered splitter controls on a worker that also owns source writes. */
 export function registerLiveSplitterWorker(port: LiveWorkerPort, options: LiveWorkerOptions): () => void {
@@ -80,6 +131,15 @@ export function registerLiveSplitterWorker(port: LiveWorkerPort, options: LiveWo
   let sourceCursor = 0;
   let lastSourceEnd = 0;
   let sourcePath = "";
+  const clearNativeCache = (): void => {
+    nativeCache.length = 0;
+    nativeCacheBytes = 0;
+  };
+  const startCacheMiss = (endOffset: number): void => {
+    cacheMiss = true;
+    cacheMissThrough = endOffset;
+    clearNativeCache();
+  };
   const cacheSourceEvent = (event: Extract<LiveCaptureEvent, { type: "source" }>): void => {
     const records = decodeEncodedSourceEvent(event);
     for (const record of records) {
@@ -96,10 +156,7 @@ export function registerLiveSplitterWorker(port: LiveWorkerPort, options: LiveWo
     }));
     const addedBytes = additions.reduce((sum, item) => sum + item.bytes, 0);
     if (nativeCache.length + additions.length > MAX_NATIVE_CACHE_RECORDS || nativeCacheBytes + addedBytes > MAX_NATIVE_CACHE_BYTES) {
-      cacheMiss = true;
-      cacheMissThrough = event.endOffset;
-      nativeCache.length = 0;
-      nativeCacheBytes = 0;
+      startCacheMiss(event.endOffset);
       return;
     }
     nativeCache.push(...additions);
@@ -146,7 +203,7 @@ export function registerLiveSplitterWorker(port: LiveWorkerPort, options: LiveWo
     }
     await splitter!.drain();
   };
-  const candidates = new Map<string, { lapNumber: number; startByteOffset: number; parserCheckpoint?: Uint8Array; lapId?: string; revision?: number; ownershipJournalSequence?: number; ownershipSourceByteEnd?: number; preparationOnly: boolean }>();
+  const candidates = new Map<string, LiveCandidate>();
   const pendingCandidateCommits = new Set<string>();
   const pending = new Map<string, { resolve(value: { generation: number }): void; reject(error: Error): void }>();
   const bindingsAppliedAhead = new Set<number>();
@@ -277,223 +334,238 @@ export function registerLiveSplitterWorker(port: LiveWorkerPort, options: LiveWo
     });
   };
 
+  const settleCommit = (event: LiveEvent<"commit-result">): void => {
+    if (event.captureEpoch !== captureEpoch) throw new Error("Live commit result belongs to another capture epoch");
+    const waiting = pending.get(event.candidateId);
+    if (!waiting) throw new Error(`Unexpected live commit result: ${event.candidateId}`);
+    pending.delete(event.candidateId);
+    if (event.accepted && event.generation !== undefined) waiting.resolve({ generation: event.generation });
+    else waiting.reject(new Error(event.error ?? "Live member commit rejected or omitted generation"));
+    if (pendingCandidateCommits.delete(event.candidateId)) candidates.delete(event.candidateId);
+  };
+
+  const findBoundCandidate = (lapId: string): [string, LiveCandidate] => {
+    for (const entry of candidates) {
+      if (entry[1].lapId !== lapId && entry[0] !== lapId) continue;
+      if (entry[1].lapId) return entry;
+      break;
+    }
+    throw new Error(`Lap ${lapId} has no persisted binding`);
+  };
+
+  const memberReadyMessage = (descriptor: StagedMember, member: LiveArchiveMember, candidateId: string, candidate: LiveCandidate | undefined) => {
+    const isLap = descriptor.kind === "lap";
+    if (isLap) requireLapEvidence(descriptor, candidate);
+    const evidence = descriptor.parserReplayEvidence;
+    return Schema.decodeUnknownSync(LiveMemberReadyMessageSchema)({
+      type: "member-ready", captureEpoch, attempt, candidateId, ownershipRevision: candidate?.revision ?? ownershipRevision,
+      ...(isLap ? {
+        ownershipJournalSequence: candidate?.ownershipJournalSequence,
+        ownershipSourceByteEnd: candidate?.ownershipSourceByteEnd,
+      } : {}),
+      member,
+      nativeDigest: descriptor.nativeDigest,
+      parserReplayVerified: isLap,
+      ...(evidence ? { parserReplayEvidence: evidence } : {}),
+    });
+  };
+
+  /** Ask the host to record a staged member and wait for its commit result. */
+  const commitMember = async (descriptor: StagedMember): Promise<{ generation: number }> => {
+    if (terminalError) throw terminalError;
+    const [candidateId, candidate] = descriptor.lap ? findBoundCandidate(descriptor.lap.lapId) : [descriptor.id, undefined];
+    const nextGeneration = committedGeneration + 1;
+    const member = liveArchiveMember(descriptor, candidate?.lapId, nextGeneration);
+    const message = memberReadyMessage(descriptor, member, candidateId, candidate);
+    const acknowledgement = await new Promise<{ generation: number }>((resolve, reject) => {
+      if (descriptor.kind === "lap") pendingCandidateCommits.add(candidateId);
+      pending.set(candidateId, { resolve, reject });
+      port.postMessage(message);
+    });
+    if (acknowledgement.generation !== nextGeneration) throw new Error("Committed generation differs from staged member generation");
+    committedGeneration = acknowledgement.generation;
+    return acknowledgement;
+  };
+
+  const createHost = (event: LiveEvent<"start-live">): StreamingSplitterHost => {
+    const fileHost = new FileStreamingSplitterHost({
+      archivePath: event.archivePath,
+      ...(event.resume ? { initialCommittedLength: event.resume.committedArchiveLength } : {}),
+      maxQueuedBytes: event.maxQueuedBytes,
+      maxUnresolvedBytes: event.maxUnresolvedBytes,
+      commit: commitMember,
+    });
+    return {
+      maxQueuedBytes: fileHost.maxQueuedBytes,
+      maxUnresolvedBytes: fileHost.maxUnresolvedBytes,
+      auxiliaryMemberBytes: fileHost.auxiliaryMemberBytes,
+      createStage: (kind, id) => fileHost.createStage(kind, id),
+      createPositionSpool: () => fileHost.createPositionSpool(),
+      dispose: () => fileHost.dispose(),
+      finalizeWindow: options.finalizeWindow,
+      discardCandidate: (candidateId) => {
+        candidates.delete(candidateId);
+        if (!options.discardCandidate) throw new Error("Live parser candidate discard callback unavailable");
+        options.discardCandidate(candidateId);
+        port.postMessage({ type: "candidate-discarded", captureEpoch, candidateId });
+      },
+      ...(options.replayParser ? { replayParser: options.replayParser } : {}),
+      ...(options.replayEvidence ? { replayEvidence: options.replayEvidence } : {}),
+    };
+  };
+
+  const sealLive = async (): Promise<void> => {
+    await workJournal?.close();
+    if (progressTimer) clearInterval(progressTimer);
+    progressTimer = null;
+    emitProgress();
+    if (terminalError) throw terminalError;
+    port.postMessage({ type: "live-sealed", captureEpoch, generation: committedGeneration });
+  };
+
+  /** Apply journaled controls in order until close-live, then seal the archive. */
+  const pumpControls = async (journal: LiveWorkJournal<LiveCaptureEvent>): Promise<void> => {
+    for await (const control of journal.readAvailable()) {
+      let latestControl = control;
+      let coalescedSequences: number[] | undefined;
+      if (control.type === "watermark") {
+        let watermark = control;
+        // Adjacent progress fences share ownership. Do not cross a candidate, binding, or close control:
+        // lookahead must still see those controls when canonical catch-up resolves late ownership.
+        await journal.consumeAvailableWhile(
+          (next) => next.type === "watermark" && next.captureEpoch === control.captureEpoch &&
+            next.sourceByteOffset >= watermark.sourceByteOffset,
+          (next) => {
+            if (next.type !== "watermark") throw new Error("Live progress coalescing consumed another control");
+            (coalescedSequences ??= []).push(next.sequence);
+            watermark = next;
+          },
+          64,
+        );
+        latestControl = watermark;
+      }
+      const job = serial.then(() => handle(latestControl));
+      serial = job.catch(stopLive);
+      await job;
+      if ("sequence" in control) port.postMessage({ type: "live-control-applied", captureEpoch, sequence: control.sequence });
+      if (coalescedSequences) {
+        for (const sequence of coalescedSequences) port.postMessage({ type: "live-control-applied", captureEpoch, sequence });
+      }
+      if (control.type === "close-live") break;
+    }
+    await sealLive();
+  };
+
+  const startLive = async (event: LiveEvent<"start-live">): Promise<void> => {
+    if (splitter) throw new Error("Live splitter already started");
+    sourcePath = event.sourcePath;
+    sourceCursor = event.resume?.sourceByteOffset ?? 0;
+    lastSourceEnd = sourceCursor;
+    clearNativeCache();
+    cacheMiss = false;
+    cacheMissThrough = 0;
+    replayBatchByteLimit = event.maxQueuedBytes;
+    splitter = new StreamingCaptureSplitter({
+      gameId: options.gameId, host: createHost(event), sourceRecord: options.sourceRecord, onError: stopLive,
+    });
+    if (event.resume) {
+      splitter.resume(event.resume.generation, event.resume.sourceOrdinal, event.resume.sourceByteOffset);
+      committedGeneration = event.resume.generation;
+    }
+    queuedSourceByteLimit = event.maxQueuedBytes;
+    workJournal = await LiveWorkJournal.create(join(dirname(event.archivePath), `.live-controls-${randomUUID()}`), {
+      maxPendingBytes: 8 * 1024 * 1024, maxPendingRecords: 1024, maxRecordBytes: 4 * 1024 * 1024,
+    });
+    if (terminalError) {
+      await workJournal.close();
+      throw terminalError;
+    }
+    journalReady.resolve(workJournal);
+    progressTimer = setInterval(emitProgress, 250);
+    journalPump = pumpControls(workJournal);
+    void journalPump.catch(stopLive);
+    port.postMessage({ type: "live-started", captureEpoch });
+  };
+
+  const receiveSource = (event: LiveEvent<"source">): void => {
+    if (cacheMiss) {
+      cacheMissThrough = Math.max(cacheMissThrough, event.endOffset);
+      lastSourceEnd = Math.max(lastSourceEnd, event.endOffset);
+      return;
+    }
+    if (event.bytes.byteLength > MAX_NATIVE_CACHE_BYTES || nativeCacheBytes + event.bytes.byteLength + 64 > MAX_NATIVE_CACHE_BYTES) {
+      startCacheMiss(event.endOffset);
+      lastSourceEnd = Math.max(lastSourceEnd, event.endOffset);
+      return;
+    }
+    cacheSourceEvent(event);
+  };
+
+  const startCandidate = (event: LiveEvent<"candidate-start">): void => {
+    const parserCheckpoint = options.candidateStart?.(
+      event.candidateId, event.lapNumber, event.startByteOffset, event.parserPlan, event.preparationOnly,
+    );
+    if (parserCheckpoint === null || parserCheckpoint === undefined ||
+      (STATEFUL_GAME_IDS.has(options.gameId) && parserCheckpoint.byteLength === 0)) {
+      throw new Error(`Parser initialization unavailable for candidate ${event.candidateId}`);
+    }
+    const ownedCheckpoint = Uint8Array.from(parserCheckpoint);
+    splitter!.startCandidate(event.candidateId, event.lapNumber, event.startByteOffset, ownedCheckpoint, event.preparationOnly);
+    candidates.set(event.candidateId, {
+      lapNumber: event.lapNumber,
+      startByteOffset: event.startByteOffset,
+      preparationOnly: event.preparationOnly,
+      ...(ownedCheckpoint.byteLength ? { parserCheckpoint: ownedCheckpoint } : {}),
+    });
+    if (candidates.size > 4) throw new Error("Live worker candidate budget exceeded");
+  };
+
+  const promoteCandidate = (event: LiveEvent<"candidate-promote">): void => {
+    const candidate = candidates.get(event.candidateId);
+    if (!candidate || !candidate.preparationOnly) throw new Error(`Candidate promotion references unknown preparation candidate ${event.candidateId}`);
+    if (!options.promoteCandidate) throw new Error("Live parser candidate promotion callback unavailable");
+    splitter!.promoteCandidate(event.candidateId, event.lapNumber);
+    options.promoteCandidate(event.candidateId);
+    candidate.preparationOnly = false;
+    candidate.lapNumber = event.lapNumber;
+  };
+
+  const applyCandidateControl = (
+    event: LiveEvent<"candidate-start" | "candidate-promote" | "candidate-discard" | "lap-binding" | "ownership-finalized">,
+  ): void => {
+    switch (event.type) {
+      case "candidate-start": startCandidate(event); return;
+      case "candidate-promote": promoteCandidate(event); return;
+      case "candidate-discard":
+        if (!ownershipAppliedAhead.delete(event.sequence)) splitter!.discardCandidate(event.candidateId);
+        return;
+      case "lap-binding":
+        if (!bindingsAppliedAhead.delete(event.sequence)) applyBinding(event);
+        return;
+      case "ownership-finalized":
+        if (!ownershipAppliedAhead.delete(event.sequence)) applyOwnership(event);
+    }
+  };
+
+  const closeLive = async (sourceByteOffset: number): Promise<void> => {
+    await processThrough(sourceByteOffset);
+    await splitter!.close();
+    await options.closeSourceReader?.();
+  };
+
   const handle = async (event: LiveCaptureEvent): Promise<void> => {
     if (terminalError) throw terminalError;
-    if (event.type === "commit-result") {
-      if (event.captureEpoch !== captureEpoch) throw new Error("Live commit result belongs to another capture epoch");
-      const waiting = pending.get(event.candidateId);
-      if (!waiting) throw new Error(`Unexpected live commit result: ${event.candidateId}`);
-      pending.delete(event.candidateId);
-      if (event.accepted && event.generation !== undefined) waiting.resolve({ generation: event.generation });
-      else waiting.reject(new Error(event.error ?? "Live member commit rejected or omitted generation"));
-      if (pendingCandidateCommits.delete(event.candidateId)) candidates.delete(event.candidateId);
-      return;
-    }
-    if (event.type === "start-live") {
-      if (splitter) throw new Error("Live splitter already started");
-      sourcePath = event.sourcePath;
-      sourceCursor = event.resume?.sourceByteOffset ?? 0;
-      lastSourceEnd = sourceCursor;
-      nativeCache.length = 0;
-      nativeCacheBytes = 0;
-      cacheMiss = false;
-      cacheMissThrough = 0;
-      replayBatchByteLimit = event.maxQueuedBytes;
-      const fileHost = new FileStreamingSplitterHost({
-        archivePath: event.archivePath,
-        ...(event.resume ? { initialCommittedLength: event.resume.committedArchiveLength } : {}),
-        maxQueuedBytes: event.maxQueuedBytes,
-        maxUnresolvedBytes: event.maxUnresolvedBytes,
-        commit: async (descriptor) => {
-          if (terminalError) throw terminalError;
-          const candidateEntry = descriptor.lap ? [...candidates.entries()].find(([candidateId, candidate]) =>
-            candidate.lapId === descriptor.lap!.lapId || candidateId === descriptor.lap!.lapId) : undefined;
-          const candidateId = candidateEntry?.[0] ?? descriptor.lap?.lapId ?? descriptor.id;
-          if (descriptor.lap && !candidateEntry?.[1].lapId) throw new Error(`Lap ${descriptor.lap.lapId} has no persisted binding`);
-          const nextGeneration = committedGeneration + 1;
-          const entryName = `${String(nextGeneration).padStart(6, "0")}-${descriptor.kind === "lap" ? `lap-${descriptor.lap?.lapNumber}` : "aux"}.bin`;
-          const lapId = candidateEntry?.[1].lapId ?? descriptor.lap?.lapId;
-          const member: LiveArchiveMember = Schema.decodeUnknownSync(LiveArchiveMemberSchema)({
-            id: entryName,
-            kind: descriptor.kind,
-            ...(descriptor.kind === "lap" ? {
-              lapId,
-              lapNumber: descriptor.lap?.lapNumber,
-              ownedFrameCount: descriptor.ownedFrameCount,
-              trailingContextFrameCount: descriptor.trailingContextFrameCount,
-            } : {}),
-            entryName,
-            memberOffset: descriptor.memberOffset,
-            compressedByteLength: descriptor.compressedByteLength,
-            byteLength: descriptor.byteLength,
-            firstOrdinal: descriptor.firstOrdinal,
-            recordCount: descriptor.recordCount,
-            sourceStart: descriptor.sourceStart,
-            sourceEnd: descriptor.sourceEnd,
-            sourceByteStart: descriptor.sourceByteStart,
-            sourceByteEnd: descriptor.sourceByteEnd,
-            ...(descriptor.firstTimestamp === undefined ? {} : { firstTimestamp: descriptor.firstTimestamp }),
-            ...(descriptor.lastTimestamp === undefined ? {} : { lastTimestamp: descriptor.lastTimestamp }),
-            ...(descriptor.ownedFrameByteOffset === undefined ? {} : { ownedFrameByteOffset: descriptor.ownedFrameByteOffset }),
-            ...(descriptor.parserBootstrapHash ? { parserBootstrapHash: descriptor.parserBootstrapHash } : {}),
-            generation: nextGeneration,
-          });
-          const revision = candidateEntry?.[1].revision ?? ownershipRevision;
-          const evidence = descriptor.parserReplayEvidence;
-          const parserReplayVerified = descriptor.kind === "lap" && descriptor.parserReplayVerified === true;
-          if (descriptor.kind === "lap" && !parserReplayVerified) throw new Error("Lap member lacks successful parser replay");
-          if (descriptor.kind === "lap" && !evidence) throw new Error("Lap member lacks parser replay evidence");
-          const ownershipJournalSequence = descriptor.kind === "lap" ? candidateEntry?.[1].ownershipJournalSequence : undefined;
-          const ownershipSourceByteEnd = descriptor.kind === "lap" ? candidateEntry?.[1].ownershipSourceByteEnd : undefined;
-          if (descriptor.kind === "lap" && (ownershipJournalSequence === undefined || ownershipSourceByteEnd === undefined)) {
-            throw new Error("Lap member lacks durable ownership journal coordinates");
-          }
-          const message = Schema.decodeUnknownSync(LiveMemberReadyMessageSchema)({
-            type: "member-ready", captureEpoch, attempt, candidateId, ownershipRevision: revision,
-            ...(ownershipJournalSequence === undefined ? {} : { ownershipJournalSequence }),
-            ...(ownershipSourceByteEnd === undefined ? {} : { ownershipSourceByteEnd }), member,
-            nativeDigest: descriptor.nativeDigest,
-            parserReplayVerified,
-            ...(evidence ? { parserReplayEvidence: evidence } : {}),
-          });
-          const acknowledgement = await new Promise<{ generation: number }>((resolve, reject) => {
-            if (descriptor.kind === "lap") pendingCandidateCommits.add(candidateId);
-            pending.set(candidateId, { resolve, reject });
-            port.postMessage(message);
-          });
-          if (acknowledgement.generation !== nextGeneration) throw new Error("Committed generation differs from staged member generation");
-          committedGeneration = acknowledgement.generation;
-          return acknowledgement;
-        },
-      });
-      const host: StreamingSplitterHost = {
-        maxQueuedBytes: fileHost.maxQueuedBytes,
-        maxUnresolvedBytes: fileHost.maxUnresolvedBytes,
-        auxiliaryMemberBytes: fileHost.auxiliaryMemberBytes,
-        createStage: (kind, id) => fileHost.createStage(kind, id),
-        createPositionSpool: () => fileHost.createPositionSpool(),
-        dispose: () => fileHost.dispose(),
-        finalizeWindow: options.finalizeWindow,
-        discardCandidate: (candidateId) => {
-          candidates.delete(candidateId);
-          if (!options.discardCandidate) throw new Error("Live parser candidate discard callback unavailable");
-          options.discardCandidate(candidateId);
-          port.postMessage({ type: "candidate-discarded", captureEpoch, candidateId });
-        },
-        ...(options.replayParser ? { replayParser: options.replayParser } : {}),
-        ...(options.replayEvidence ? { replayEvidence: options.replayEvidence } : {}),
-      };
-      splitter = new StreamingCaptureSplitter({
-        gameId: options.gameId, host, sourceRecord: options.sourceRecord, onError: stopLive,
-      });
-      if (event.resume) {
-        splitter.resume(event.resume.generation, event.resume.sourceOrdinal, event.resume.sourceByteOffset);
-        committedGeneration = event.resume.generation;
-      }
-      queuedSourceByteLimit = event.maxQueuedBytes;
-      workJournal = await LiveWorkJournal.create(join(dirname(event.archivePath), `.live-controls-${randomUUID()}`), {
-        maxPendingBytes: 8 * 1024 * 1024, maxPendingRecords: 1024, maxRecordBytes: 4 * 1024 * 1024,
-      });
-      if (terminalError) {
-        await workJournal.close();
-        throw terminalError;
-      }
-      journalReady.resolve(workJournal);
-      progressTimer = setInterval(emitProgress, 250);
-      journalPump = (async () => {
-        for await (const control of workJournal!.readAvailable()) {
-          let latestControl = control;
-          let coalescedSequences: number[] | undefined;
-          if (control.type === "watermark") {
-            let watermark = control;
-            // Adjacent progress fences share ownership. Do not cross a candidate, binding, or close control:
-            // lookahead must still see those controls when canonical catch-up resolves late ownership.
-            await workJournal!.consumeAvailableWhile(
-              (next) => next.type === "watermark" && next.captureEpoch === control.captureEpoch &&
-                next.sourceByteOffset >= watermark.sourceByteOffset,
-              (next) => {
-                if (next.type !== "watermark") throw new Error("Live progress coalescing consumed another control");
-                (coalescedSequences ??= []).push(next.sequence);
-                watermark = next;
-              },
-              64,
-            );
-            latestControl = watermark;
-          }
-          const job = serial.then(() => handle(latestControl));
-          serial = job.catch(stopLive);
-          await job;
-          if ("sequence" in control) port.postMessage({ type: "live-control-applied", captureEpoch, sequence: control.sequence });
-          if (coalescedSequences) {
-            for (const sequence of coalescedSequences) port.postMessage({ type: "live-control-applied", captureEpoch, sequence });
-          }
-          if (control.type === "close-live") break;
-        }
-        await workJournal?.close();
-        if (progressTimer) clearInterval(progressTimer);
-        progressTimer = null;
-        emitProgress();
-        if (terminalError) throw terminalError;
-        port.postMessage({ type: "live-sealed", captureEpoch, generation: committedGeneration });
-      })();
-      void journalPump.catch(stopLive);
-      port.postMessage({ type: "live-started", captureEpoch });
-      return;
-    }
+    if (event.type === "commit-result") { settleCommit(event); return; }
+    if (event.type === "start-live") { await startLive(event); return; }
     if (!splitter || event.captureEpoch !== captureEpoch) throw new Error("Live splitter is not started for capture epoch");
-    if (event.type === "source") {
-      if (cacheMiss) {
-        cacheMissThrough = Math.max(cacheMissThrough, event.endOffset);
-        lastSourceEnd = Math.max(lastSourceEnd, event.endOffset);
+    switch (event.type) {
+      case "source": receiveSource(event); return;
+      case "watermark":
+        await processThrough(event.sourceByteOffset);
+        emitProgress();
         return;
-      }
-      if (event.bytes.byteLength > MAX_NATIVE_CACHE_BYTES || nativeCacheBytes + event.bytes.byteLength + 64 > MAX_NATIVE_CACHE_BYTES) {
-        cacheMiss = true;
-        cacheMissThrough = event.endOffset;
-        nativeCache.length = 0;
-        nativeCacheBytes = 0;
-        lastSourceEnd = Math.max(lastSourceEnd, event.endOffset);
-        return;
-      }
-      cacheSourceEvent(event);
-    } else if (event.type === "candidate-start") {
-      const parserCheckpoint = options.candidateStart?.(
-        event.candidateId, event.lapNumber, event.startByteOffset, event.parserPlan, event.preparationOnly,
-      );
-      if (parserCheckpoint === null || parserCheckpoint === undefined ||
-        (STATEFUL_GAME_IDS.has(options.gameId) && parserCheckpoint.byteLength === 0)) {
-        throw new Error(`Parser initialization unavailable for candidate ${event.candidateId}`);
-      }
-      const ownedCheckpoint = Uint8Array.from(parserCheckpoint);
-      splitter.startCandidate(event.candidateId, event.lapNumber, event.startByteOffset, ownedCheckpoint, event.preparationOnly);
-      candidates.set(event.candidateId, {
-        lapNumber: event.lapNumber,
-        startByteOffset: event.startByteOffset,
-        preparationOnly: event.preparationOnly,
-        ...(ownedCheckpoint.byteLength ? { parserCheckpoint: ownedCheckpoint } : {}),
-      });
-      if (candidates.size > 4) throw new Error("Live worker candidate budget exceeded");
-    } else if (event.type === "candidate-promote") {
-      const candidate = candidates.get(event.candidateId);
-      if (!candidate || !candidate.preparationOnly) throw new Error(`Candidate promotion references unknown preparation candidate ${event.candidateId}`);
-      if (!options.promoteCandidate) throw new Error("Live parser candidate promotion callback unavailable");
-      splitter.promoteCandidate(event.candidateId, event.lapNumber);
-      options.promoteCandidate(event.candidateId);
-      candidate.preparationOnly = false;
-      candidate.lapNumber = event.lapNumber;
-    } else if (event.type === "candidate-discard") {
-      if (!ownershipAppliedAhead.delete(event.sequence)) splitter.discardCandidate(event.candidateId);
-    } else if (event.type === "lap-binding") {
-      if (!bindingsAppliedAhead.delete(event.sequence)) applyBinding(event);
-    } else if (event.type === "ownership-finalized") {
-      if (!ownershipAppliedAhead.delete(event.sequence)) applyOwnership(event);
-    } else if (event.type === "watermark") {
-      await processThrough(event.sourceByteOffset);
-      emitProgress();
-    } else if (event.type === "close-live") {
-      await processThrough(event.sourceByteOffset);
-      await splitter.close();
-      await options.closeSourceReader?.();
+      case "close-live": await closeLive(event.sourceByteOffset); return;
+      default: applyCandidateControl(event);
     }
   };
 
