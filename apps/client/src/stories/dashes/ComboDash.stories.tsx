@@ -51,7 +51,7 @@ const meta: Meta<Args> = {
     game: {
       name: "Game",
       control: { type: "radio" },
-      options: ["fm-2023", "f1-2025", "acc", "ac-evo"] satisfies Game[],
+      options: ["fm-2023", "f1-2025", "acc", "ac-evo", "iracing"] satisfies Game[],
       description: "Which simulator semantic view to render",
     },
     rpm: {
@@ -107,6 +107,12 @@ export const ACC: Story = {
 export const ACEvo: Story = {
   name: "AC Evo",
   args: { game: "ac-evo" },
+  render,
+};
+
+export const IRacing: Story = {
+  name: "iRacing",
+  args: { game: "iracing" },
   render,
 };
 

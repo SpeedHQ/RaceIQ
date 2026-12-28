@@ -3,6 +3,7 @@ import type { OpponentSourceStatusV1 } from "@raceiq/shared/telemetry/live/contr
 import type { LmuLiveContextWire } from "@raceiq/shared/telemetry/lmu-context";
 import type { FreshnessState, ResolutionState } from "@raceiq/shared/telemetry/resolver/contracts";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
+import type { LastPitTires } from "@raceiq/shared/telemetry/live/last-pit-tires";
 
 type WheelValues<T> = Readonly<{ fl: T; fr: T; rl: T; rr: T }>;
 type TireSurfaceBand = "representative" | "inner" | "middle" | "outer";
@@ -149,6 +150,8 @@ export interface LiveTelemetryView {
     onRumbleStrip?: WheelValues<number>;
     compound?: string | number;
   };
+  /** Set only for games that report tires at pit stops. Never live readings: show them with their age. */
+  lastPitTires?: LastPitTires;
   weather: { kind?: number; airTemperatureC?: number; trackTemperatureC?: number; rainPercent?: number };
   aero: {
     drsActive?: boolean;
@@ -438,6 +441,7 @@ export function buildLiveTelemetryView(schema: LiveTelemetrySchemaMessageV1, fra
       onRumbleStrip: wheel("tires.wheel-on-rumble-strip"),
       compound: numberOrString("tires.tire-compound") ?? numberOrString("tires.tire-compound-name"),
     },
+    lastPitTires: frame.context.lastPitTires,
     weather: {
       kind: number("weather.weather-type"),
       airTemperatureC: number("weather.air-temp"),

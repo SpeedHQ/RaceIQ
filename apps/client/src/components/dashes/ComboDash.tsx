@@ -3,6 +3,7 @@ import { primaryTireTemperatureC, primaryTireTemperaturesC, type LiveTelemetryVi
 import { formatGear } from "@raceiq/frontend-pure/gear";
 import { SectorTimes } from "@raceiq/client-ui/sector-times";
 import { TireGrid } from "../telemetry/TireGrid";
+import { LastPitTiresPanel } from "../iracing/LastPitTiresPanel";
 import { DashShell } from "./dash-shell";
 import { FitToViewport } from "./FitToViewport";
 import { RevBar } from "./RevBar";
@@ -109,7 +110,11 @@ export function ComboDash({ view, sectors, pit, unitSystem, tireHealthThresholds
             )}
           </div>
           <div className="flex-[2] min-w-0 min-h-0 rounded-md border border-app-text/10 bg-app-text/[0.02] overflow-hidden">
-            {tires ? (
+            {view?.lastPitTires ? (
+              <FitToViewport padding={4} maxScale={5}>
+                <div style={{ width: 400 }}><LastPitTiresPanel tires={view.lastPitTires} /></div>
+              </FitToViewport>
+            ) : tires ? (
               <FitToViewport padding={4} maxScale={5}>
                 <div style={{ width: 400 }} className="[&>div>:first-child]:hidden">
                   <TireGrid
