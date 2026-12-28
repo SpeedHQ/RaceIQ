@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { getGame } from "@raceiq/shared/games/registry";
 import * as m from "@raceiq/client-platform/messages";
+import { useDriverCorners } from "../../hooks/driver-corners";
 import { useDriverProfile, useDriverProfileBackfill, useDriverProfileOverview } from "../../hooks/driver-profile";
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import { getGameRoute, useRequiredGameId } from "@raceiq/client-platform/stores/game";
@@ -27,6 +28,7 @@ function GameDriverProfile({ gameId }: { gameId: GameId }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const overviewQuery = useDriverProfileOverview({ gameId });
   const profileQuery = useDriverProfile({ gameId, enabled: detailsOpen });
+  const corners = useDriverCorners(gameId, detailsOpen);
   const backfill = useDriverProfileBackfill(gameId);
 
   const overview = overviewQuery.data ?? null;
@@ -71,6 +73,7 @@ function GameDriverProfile({ gameId }: { gameId: GameId }) {
           fingerprint: profileQuery.data?.fingerprint ?? null,
           failed: profileQuery.isError,
           onRetry: () => void profileQuery.refetch(),
+          corners,
           runHistory: runs,
         }}
       />

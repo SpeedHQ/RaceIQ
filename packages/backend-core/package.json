@@ -32,6 +32,7 @@
     "./db/track-queries": "./db/track-queries.ts",
     "./driver-profile/detectors": "./driver-profile/detectors.ts",
     "./driver-profile/lap-notifier": "./driver-profile/lap-notifier.ts",
+    "./driver-profile/math": "./driver-profile/math.ts",
     "./driver-profile/overview": "./driver-profile/overview.ts",
     "./driver-profile/trend": "./driver-profile/trend.ts",
     "./games/packet-dispatch": "./games/packet-dispatch.ts",

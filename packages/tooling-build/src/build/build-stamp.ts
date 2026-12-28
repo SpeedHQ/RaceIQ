@@ -22,6 +22,7 @@ const COMPILE_ENTRIES = [
   "apps/backend/src/worker-pool/entry.ts",
   "packages/backend-core/session-capture/lmu-opponent-index-worker.ts",
   "packages/game-lmu/src/duckdb-worker.ts",
+  "apps/backend/src/driver-profile/corners/duckdb-worker.ts",
   "packages/voice-chat/server/recognition-worker.ts",
 ];
 

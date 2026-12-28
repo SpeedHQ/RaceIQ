@@ -2,6 +2,8 @@ import * as m from "@raceiq/client-platform/messages";
 import type { DriverFingerprint } from "@raceiq/backend/driver-profile/fingerprint";
 import type { DriverProfileRun } from "../../hooks/driver-profile";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@raceiq/client-ui/collapsible";
+import type { CornerRepeatabilityState } from "./corner-repeatability";
+import { CornerRepeatabilityCard } from "./CornerRepeatabilityCard";
 import { formatDate, formatNumber } from "./format";
 import { ProfileCard } from "./ProfileCard";
 import { runStatusLabel } from "./run-status";
@@ -14,6 +16,7 @@ export interface DriverDetailsState {
   fingerprint: DriverFingerprint | null;
   failed: boolean;
   onRetry: () => void;
+  corners: CornerRepeatabilityState;
   runHistory: DriverProfileRun[];
 }
 
@@ -62,7 +65,7 @@ function Measurements({ fingerprint }: { fingerprint: DriverFingerprint }) {
   );
 }
 
-export function DriverDetails({ open, onOpenChange, fingerprint, failed, onRetry, runHistory }: DriverDetailsState) {
+export function DriverDetails({ open, onOpenChange, fingerprint, failed, onRetry, corners, runHistory }: DriverDetailsState) {
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} className="rounded-xl border border-app-border">
       <CollapsibleTrigger className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-4 py-3 text-left text-sm font-semibold text-app-text focus-visible:ring-1 focus-visible:ring-app-accent">
@@ -78,6 +81,9 @@ export function DriverDetails({ open, onOpenChange, fingerprint, failed, onRetry
           ) : (
             <p className="p-3 text-sm text-app-text-muted">{m.driver_loading_measured_profile()}</p>
           )}
+          <div className="min-w-0 @5xl/workspace:col-span-2">
+            <CornerRepeatabilityCard corners={corners} />
+          </div>
           <RunHistory runs={runHistory} />
         </div>
       </CollapsibleContent>

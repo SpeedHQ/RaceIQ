@@ -109,6 +109,7 @@ Phase 5 benchmark entrypoints use isolated fixtures and never target the applica
 
 ## Related architecture
 
+- [Driver corner analytics](driver-corner-analytics.md)
 - [Lap detection](lap-detection.md)
 - [Lap telemetry cache](lap-cache.md)
 - [Race results](race-results.md)
