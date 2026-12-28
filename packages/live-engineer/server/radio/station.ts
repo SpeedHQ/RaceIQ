@@ -94,7 +94,7 @@ class Station implements RadioStation {
 
   playAnswer(id: string, wav: ArrayBuffer): void {
     if (this.speech && this.speech.answerId === null) return;
-    if (!isRadioEnabledForAnyGame(this.settings, "raceEngineer")) return this.options.onAnswerEnd(id, "muted");
+    if (!this.settings.radioQuestionAudioEnabled || this.settings.radioVolume <= 0) return this.options.onAnswerEnd(id, "muted");
     if (!this.options.hasReadyClient()) return this.options.onAnswerEnd(id, "failed");
     this.stopSpeech();
     const speech = this.startSpeech({ text: "", line: null, answerId: id, keyup: false, release: false, volume: this.settings.radioVolume });
@@ -123,7 +123,7 @@ class Station implements RadioStation {
     }
     const line = this.queue.current;
     if (line && !isFamilyEnabled(line, settings)) this.endLine(line, "muted", "radio-disabled");
-    if (!isRadioEnabledForAnyGame(settings, "raceEngineer")) this.endAnswer("muted");
+    if (!settings.radioQuestionAudioEnabled || settings.radioVolume <= 0) this.endAnswer("muted");
     this.settle();
   }
 

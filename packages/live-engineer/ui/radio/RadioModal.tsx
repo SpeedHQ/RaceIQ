@@ -49,6 +49,7 @@ export function RadioModal() {
   ];
   return <div className="space-y-4">
     <p className="text-sm text-app-text-muted">{m.settings_radio_desc()}</p>
+    <RadioSwitch label={m.settings_radio_question_audio()} description={m.settings_radio_question_audio_desc()} checked={displaySettings.radioQuestionAudioEnabled} onToggle={() => save({ radioQuestionAudioEnabled: !displaySettings.radioQuestionAudioEnabled })} />
     <RadioSwitch label={m.settings_radio_static()} description={m.settings_radio_static_desc()} checked={displaySettings.radioStaticEnabled} onToggle={() => save({ radioStaticEnabled: !displaySettings.radioStaticEnabled })} />
     <div className="space-y-2">
       <label htmlFor="radio-volume" className="block font-medium">{m.settings_radio_volume()} — {Math.round(volume * 100)}%</label>

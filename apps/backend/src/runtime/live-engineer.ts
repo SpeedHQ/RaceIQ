@@ -27,7 +27,7 @@ import {
 } from "@raceiq/live-engineer/server";
 import type { RadioAnswerEnd } from "@raceiq/live-engineer/server/radio";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { isRadioEnabledForAnyGame, radioCalloutsForGame } from "@raceiq/shared/racing/radio-callouts";
+import { isRadioAudioInUse, isRadioEnabledForAnyGame, radioCalloutsForGame } from "@raceiq/shared/racing/radio-callouts";
 import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
 import { radioWorker } from "./radio";
 
@@ -107,7 +107,8 @@ export const hasRadioListener = (): boolean => radioHasListener;
 
 /** Drops speech of an earlier voice, language or engine, and has the first line's speech ready before it is needed. */
 function refreshSpeechEngine(): void {
-  if (radioHasListener && featureFlags().liveSpotterEngineer && isRadioEnabledForAnyGame(loadSettings())) liveEngineerTtsEngine.warm();
+  const settings = loadSettings();
+  if (radioHasListener && featureFlags().liveSpotterEngineer && isRadioAudioInUse(settings)) liveEngineerTtsEngine.warm();
   else liveEngineerTtsEngine.status();
 }
 

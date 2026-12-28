@@ -37,3 +37,24 @@ export function isRadioEnabledForAnyGame(settings: RadioCalloutSettings, callout
     return callouts.raceEngineer || (!callout && spotter);
   });
 }
+
+interface RaceEngineerProviderSettings {
+  raceEngineerProvider: string;
+  chatProvider: string;
+}
+
+export function hasRaceEngineerProvider(settings: RaceEngineerProviderSettings): boolean {
+  return settings.raceEngineerProvider !== "" || settings.chatProvider !== "";
+}
+
+interface RadioAudioSettings extends RadioCalloutSettings, RaceEngineerProviderSettings {
+  radioQuestionAudioEnabled: boolean;
+  radioVolume: number;
+}
+
+/** Audio may be needed for callouts or for answers to a driver's questions. */
+export function isRadioAudioInUse(settings: RadioAudioSettings): boolean {
+  return isRadioEnabledForAnyGame(settings) || (
+    settings.radioQuestionAudioEnabled && settings.radioVolume > 0 && hasRaceEngineerProvider(settings)
+  );
+}

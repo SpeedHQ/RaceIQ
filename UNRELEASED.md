@@ -57,6 +57,7 @@
 - Race Engineer now warns about low fuel when the fuel-per-lap estimate only becomes available after you start driving.
 - Assetto Corsa EVO: BMW M4 GT3 Evo setups can be imported again and show the car's adjustment ranges.
 - Importing a setup shows only files the game can load and fills in the car from the setup.
+- Race Engineer: Spoken answers work independently of automatic callouts and keep installed voice packs eligible for updates without prompting to download a pack just for chat.
 - Race Engineer: a question you type while the previous one is still being sent is no longer erased.
 - New recordings are no longer compressed straight away. RaceIQ now waits 30 minutes, as intended.
 - Finishing a recording no longer waits on unrelated disks on macOS and Linux.
@@ -97,6 +98,7 @@
 
 ### Internal
 
+- Development dashboard: authenticated local voice questions use the same ChatGPT subscription access as typed questions.
 - Pull request visual comparisons no longer wait for the smoke tests and use one job less, and replaying a session for the Race Engineer looks up telemetry values faster.
 - Upgrade tests copy the old database as one snapshot, and the live recording, live dashboard, race radio and race plan tests no longer depend on how fast the machine is.
 - Integration and recording tests may take 60 seconds each instead of 20, because many of them normally need more than half of the old limit.

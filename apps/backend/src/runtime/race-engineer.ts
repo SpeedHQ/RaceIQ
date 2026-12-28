@@ -25,7 +25,10 @@ export const raceEngineerConversation = new RaceEngineerConversation({
     return new Response(speech.stream).arrayBuffer().then((wav) => ({ status: "audio", wav }), () => ({ status: "busy" }));
   },
   radio: {
-    listening: hasRadioListener,
+    listening: () => {
+      const settings = loadSettings();
+      return settings.radioQuestionAudioEnabled && settings.radioVolume > 0 && hasRadioListener();
+    },
     play: (id, wav) => radioWorker.playAnswer(id, wav),
     stop: (id) => radioWorker.stopAnswer(id),
   },

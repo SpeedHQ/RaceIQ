@@ -58,7 +58,7 @@ export const damageLine = (deliveryId: string) => voiceLine(deliveryId, { segmen
 
 const radioSettings: RadioStationSettings = {
   radioSpotterEnabled: true, radioRaceEngineerEnabled: true, radioStationaryCalloutsEnabled: true, radioGameCallouts: {},
-  radioVolume: 0.8, radioStaticEnabled: false,
+  radioVolume: 0.8, radioStaticEnabled: false, radioQuestionAudioEnabled: true,
 };
 
 async function flush(): Promise<void> {

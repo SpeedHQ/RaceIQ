@@ -5,6 +5,7 @@ import type { RadioCalloutSettings } from "@raceiq/shared/racing/radio-callouts"
 export interface RadioStationSettings extends RadioCalloutSettings {
   radioVolume: number;
   radioStaticEnabled: boolean;
+  radioQuestionAudioEnabled: boolean;
 }
 
 export interface RadioStationOptions {

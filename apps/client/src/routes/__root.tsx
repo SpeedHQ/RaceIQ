@@ -29,7 +29,7 @@ import { useWebSocket } from "../hooks/useWebSocket";
 import { queryClient } from "@raceiq/client-platform/query/queryClient";
 import { telemetryStore, useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { RadioAudio, useLiveEngineerVoicePackMutation, useLiveEngineerVoicePackStatus } from "@raceiq/live-engineer/ui";
-import { isRadioEnabledForAnyGame } from "@raceiq/shared/racing/radio-callouts";
+import { isRadioAudioInUse, isRadioEnabledForAnyGame } from "@raceiq/shared/racing/radio-callouts";
 import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { gameIdForPathname } from "@raceiq/client-platform/routes/game-routes";
 import { uiStore, useUiStore } from "@raceiq/client-platform/stores/ui";
@@ -176,11 +176,12 @@ function AppShell() {
   const liveSpotterEngineer = useFeatureFlag("liveSpotterEngineer");
   // The desktop app plays radio audio itself, so its window must stay silent.
   const desktopHost = displaySettings.launchOnLoginOwner === "desktop";
-  const radioEnabled = liveSpotterEngineer && isRadioEnabledForAnyGame(displaySettings);
+  const radioEnabled = liveSpotterEngineer && isRadioAudioInUse(displaySettings);
   const packageStatus = useLiveEngineerVoicePackStatus(radioEnabled);
   const [dismissedPackageRevision, setDismissedPackageRevision] = useLocalStorage<string | null>("raceiq-dismissed-live-engineer-package", null);
   const offeredRevision = packageStatus.data?.latestVersion ?? null;
-  const showPackageUpdate = radioEnabled && packageStatus.data?.updateAvailable === true && offeredRevision !== null && dismissedPackageRevision !== offeredRevision;
+  const promptForPack = isRadioEnabledForAnyGame(displaySettings) || Boolean(packageStatus.data?.installedVersion);
+  const showPackageUpdate = radioEnabled && promptForPack && packageStatus.data?.updateAvailable === true && offeredRevision !== null && dismissedPackageRevision !== offeredRevision;
   const packageInstall = useLiveEngineerVoicePackMutation("install");
   const showSettings = useUiStore((s) => s.settingsOpen);
   const settingsSection = useUiStore((s) => s.settingsSection);

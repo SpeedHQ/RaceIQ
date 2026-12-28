@@ -42,8 +42,8 @@ afterEach(() => {
 
 const page = () => document.querySelector("main")?.textContent ?? document.body.textContent ?? "";
 
-async function openApp(address: string) {
-  answerRequests({ "GET /api/auth/status": () => authStatus(), "GET /api/settings": () => ({ ...DEFAULT_DISPLAY_SETTINGS, onboardingComplete: true }) });
+async function openApp(address: string, settings: object = {}, routes: Parameters<typeof answerRequests>[0] = {}) {
+  answerRequests({ "GET /api/auth/status": () => authStatus(), "GET /api/settings": () => ({ ...DEFAULT_DISPLAY_SETTINGS, onboardingComplete: true, ...settings }), ...routes });
   const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: [address] }) });
   await router.load();
   render(<RouterProvider router={router as never} />);
@@ -82,4 +82,18 @@ test("changing callouts, opening settings and changing page keep the one radio c
   await waitFor(() => expect(page()).toContain("Set up in OBS"));
   expect(radio()).toHaveLength(1);
   expect(radio()[0]!.readyState).toBe(0);
+});
+
+
+test.each([
+  [false, null, false],
+  [false, "1.0.0", true],
+  [true, null, true],
+] as const)("voice pack update prompt with automatic callouts %s and installed version %s", async (callouts, installedVersion, prompt) => {
+  const status = { installedVersion, latestVersion: "2.0.0", updateAvailable: true, installing: false };
+  await openApp("/live", { radioSpotterEnabled: callouts, radioRaceEngineerEnabled: callouts, radioQuestionAudioEnabled: true, chatProvider: "gemini" }, {
+    "GET /api/live-engineer/voice-pack": status,
+  });
+  await waitFor(() => expect(queryClient.getQueryData(["live-engineer-voice-pack", "en"])).toEqual(status));
+  expect(document.body.textContent?.includes("Race Engineer voice package update available (2.0.0).")).toBe(prompt);
 });

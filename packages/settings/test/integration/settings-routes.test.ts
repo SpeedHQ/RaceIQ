@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeEach, afterEach, spyOn } from "bun:test";
+import { describe, test, expect, beforeEach, afterEach, spyOn, mock } from "bun:test";
 import { isRadioEnabledForAnyGame, radioCalloutsForGame } from "@raceiq/shared/racing/radio-callouts";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
@@ -63,6 +63,25 @@ describe("pocketTtsPath changes", () => {
     expect((await put(settingsRoutes, { pocketTtsPath: "C:\\tools\\pocket-tts.exe" })).status).toBe(200);
     expect(loadSettings().pocketTtsPath).toBe("C:\\tools\\pocket-tts.exe");
   });
+});
+
+test("selecting a chat provider enables the automatic voice-pack check for spoken answers without callouts", async () => {
+  const originalContent = existsSync(SETTINGS_PATH) ? readFileSync(SETTINGS_PATH, "utf-8") : null;
+  const check = mock(async () => {});
+  const routes = createSettingsRoutes({ udpListener, chatGptAccounts: null, isTrustedLocalRequest: () => true, hasDirectLocalAiAccess: () => true, checkAutomaticLiveEngineerVoicePackUpdate: check });
+  const put = (body: object) => routes.request("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  try {
+    mkdirSync(SETTINGS_DIR, { recursive: true });
+    writeFileSync(SETTINGS_PATH, JSON.stringify({ udpPort: udpListener.port, radioSpotterEnabled: false, radioRaceEngineerEnabled: false, radioGameCallouts: {}, radioQuestionAudioEnabled: true, radioVolume: 0.8, chatProvider: "", raceEngineerProvider: "" }));
+    expect((await put({ chatProvider: "gemini" })).status).toBe(200);
+    expect(check).toHaveBeenCalledTimes(1);
+    expect((await put({ chatProvider: "openai" })).status).toBe(200);
+    expect(check).toHaveBeenCalledTimes(1);
+  } finally {
+    rmSync(`${SETTINGS_PATH}.tmp`, { force: true });
+    if (originalContent === null) rmSync(SETTINGS_PATH, { force: true });
+    else writeFileSync(SETTINGS_PATH, originalContent);
+  }
 });
 
 describe("desktop startup ownership", () => {

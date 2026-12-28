@@ -65,7 +65,7 @@ test("an answer says why it could not play", async () => {
   station.reset();
   station.playAnswer("turned-off", speech(2_000));
   await time.advance(10);
-  station.applySettings({ ...settings, radioRaceEngineerEnabled: false });
+  station.applySettings({ ...settings, radioQuestionAudioEnabled: false });
   station.playAnswer("off", speech(200));
   station.applySettings(settings);
   station.playAnswer("closed", speech(2_000));
@@ -74,4 +74,20 @@ test("an answer says why it could not play", async () => {
   station.clientsChanged();
   station.playAnswer("nobody", speech(200));
   expect(answers).toEqual(["broken:failed", "reset:failed", "turned-off:muted", "off:muted", "closed:failed", "nobody:failed"]);
+});
+
+test("spoken question answers are independent of per-game automatic callouts", async () => {
+  const { station, time, settings, answers, packets, statuses } = radioHarness({
+    settings: { radioSpotterEnabled: false, radioRaceEngineerEnabled: false, radioGameCallouts: {} },
+  });
+  station.playAnswer("manual", speech(200));
+  await time.advance(1_000);
+  expect(loudness(packets)).toBeGreaterThan(0);
+  expect(answers).toEqual(["manual:finished"]);
+  station.receiveLine(voiceLine("automatic"));
+  await time.advance(1_000);
+  expect(statuses).toContain("automatic:muted:radio-disabled");
+  station.applySettings({ ...settings, radioVolume: 0 });
+  station.playAnswer("volume-zero", speech(200));
+  expect(answers.at(-1)).toBe("volume-zero:muted");
 });

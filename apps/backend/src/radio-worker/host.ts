@@ -43,9 +43,9 @@ function createRadioWorker(data: RadioWorkerData): Worker {
 }
 
 function stationSettings(): RadioStationSettings {
-  const { radioVolume, radioStaticEnabled, radioSpotterEnabled, radioRaceEngineerEnabled, radioStationaryCalloutsEnabled, radioGameCallouts } =
+  const { radioVolume, radioStaticEnabled, radioQuestionAudioEnabled, radioSpotterEnabled, radioRaceEngineerEnabled, radioStationaryCalloutsEnabled, radioGameCallouts } =
     loadSettings({ syncLaunchOnLogin: false });
-  return { radioVolume, radioStaticEnabled, radioSpotterEnabled, radioRaceEngineerEnabled, radioStationaryCalloutsEnabled, radioGameCallouts };
+  return { radioVolume, radioStaticEnabled, radioQuestionAudioEnabled, radioSpotterEnabled, radioRaceEngineerEnabled, radioStationaryCalloutsEnabled, radioGameCallouts };
 }
 
 /** Audio clients on the main HTTP port. They learn the direct port here and get the stream relayed until they leave. */
