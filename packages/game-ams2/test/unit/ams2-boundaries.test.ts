@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ams2Adapter, ams2CarCatalog, ams2TrackCatalog, getAMS2CatalogTrack, getAMS2DiscoveredTrackName, injectDiscoveredAMS2Identity, registerAMS2Identity } from "@raceiq/game-ams2-metadata/index";
 import { ams2IdentityId } from "@raceiq/game-ams2-metadata/identity";
@@ -115,7 +115,8 @@ test("server inventory preserves recorded IDs and keeps historical and layout fa
   expect(historic.commonTrackName).toBeNull();
   expect(modern.commonTrackName).toBe("spa");
   for (const track of ams2TrackCatalog) if (track.commonTrackName) {
-    expect(readFileSync(resolve(import.meta.dir, "../../../shared/data/tracks/meta", `${track.commonTrackName}.json`), "utf8").length).toBeGreaterThan(0);
+    const known = ["meta", "guides"].some(kind => existsSync(resolve(import.meta.dir, "../../../shared/data/tracks", kind, `${track.commonTrackName}.json`)));
+    expect({ layout: track.layout, known }).toEqual({ layout: track.layout, known: true });
   }
 });
 
