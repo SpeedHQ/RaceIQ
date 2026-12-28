@@ -191,3 +191,4 @@
 - Recording tests run several files at once and share one prepared result per recording, which cuts the backend part from about 19 minutes to under 3. Integration tests start more files at once on developer machines, as far as free memory and threads allow.
 - Live worker tests now check that telemetry arrives while the main thread is blocked, instead of measuring gaps in milliseconds, so a busy machine no longer fails them.
 - Shared client code (stores, data hooks, request handling, formatting and translations) now lives in its own package, so features can use it without depending on the app. Storybook is rebuilt when a shared package changes instead of reusing an old build.
+- Lap export, dashboards, recording maintenance and settings code is simpler, with the same results and speed.

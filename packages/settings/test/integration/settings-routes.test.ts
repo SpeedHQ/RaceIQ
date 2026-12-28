@@ -6,6 +6,7 @@ import { getFlagCalloutMode, getStationaryCalloutsEnabled, loadSettings, saveSet
 import { createSettingsRoutes } from "../../server";
 import { getRecordingFrequencyHz, setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 import { RECORDING_FREQUENCIES_HZ } from "@raceiq/shared/platform/runtime/recording-frequency";
+import * as keystore from "@raceiq/backend-core/runtime/platform/keystore";
 import { disableLaunchOnLogin, enableLaunchOnLogin, isLaunchOnLoginEnabled, isLaunchOnLoginSupported } from "@raceiq/runtime-config/platform/launch-on-login";
 
 const udpListener = {
@@ -428,6 +429,98 @@ describe("AI model discovery", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  /** Answers model lists and API keys in memory; returns the request count and the listed models. */
+  async function withModelServer(run: (server: {
+    key: string;
+    reply: () => Response;
+    requests: number;
+    list: (query: string) => Promise<{ models: { id: string; name: string }[]; error: string | null }>;
+  }) => Promise<void>) {
+    const originalFetch = globalThis.fetch;
+    const server = {
+      key: "",
+      reply: () => Response.json({}),
+      requests: 0,
+      async list(query: string) {
+        const response = await settingsRoutes.request(`/api/ai-models?providers=${query}`);
+        expect(response.status).toBe(200);
+        const provider = query.split("&")[0]!;
+        const body = await response.json() as Record<string, unknown>;
+        return {
+          models: body[provider] as { id: string; name: string }[],
+          error: (body._errors as Record<string, string | null>)[provider]!,
+        };
+      },
+    };
+    const getSecret = spyOn(keystore, "getSecret").mockImplementation(async () => server.key);
+    globalThis.fetch = Object.assign(
+      async (..._args: Parameters<typeof fetch>): Promise<Response> => { server.requests++; return server.reply(); },
+      { preconnect: originalFetch.preconnect },
+    ) satisfies typeof fetch;
+    try {
+      await run(server);
+    } finally {
+      globalThis.fetch = originalFetch;
+      getSecret.mockRestore();
+    }
+  }
+
+  const deepSeekDefaults = [
+    { id: "deepseek-flash", name: "DeepSeek Flash" },
+    { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro" },
+  ];
+  test.each([
+    ["gemini", "Gemini", { models: [{ name: "models/gemini-test", displayName: "Gemini Test", supportedGenerationMethods: ["generateContent"] }] }, { id: "gemini-test", name: "Gemini Test" }, []],
+    ["openai", "OpenAI", { data: [{ id: "gpt-9" }] }, { id: "gpt-9", name: "gpt-9" }, []],
+    ["anthropic", "Anthropic", { data: [{ id: "claude-test", display_name: "Claude Test" }] }, { id: "claude-test", name: "Claude Test" }, []],
+    ["deepseek", "DeepSeek", { data: [{ id: "deepseek-test" }] }, { id: "deepseek-test", name: "deepseek-test" }, deepSeekDefaults],
+  ])("%s models stay listed until the key changes or is removed", async (provider, label, payload, model, fallback) => {
+    await withModelServer(async (server) => {
+      server.key = "first-key";
+      server.reply = () => Response.json(payload);
+      expect(await server.list(provider)).toEqual({ models: [model], error: null });
+      expect(server.requests).toBe(1);
+
+      server.reply = () => new Response("", { status: 503, statusText: "Unavailable" });
+      expect(await server.list(provider)).toEqual({ models: [model], error: null });
+      expect(server.requests).toBe(1);
+
+      const refreshed = await server.list(`${provider}&refresh=1`);
+      expect(refreshed.models).toEqual([model]);
+      expect(refreshed.error).toContain("503");
+      expect(server.requests).toBe(2);
+
+      server.key = "other-key";
+      const otherKey = await server.list(provider);
+      expect(otherKey.models).toEqual(fallback);
+      expect(otherKey.error).toContain("503");
+
+      server.key = "";
+      expect(await server.list(provider)).toEqual({ models: fallback, error: `${label} API key not set.` });
+
+      server.key = "first-key";
+      expect((await server.list(provider)).models).toEqual(fallback);
+    });
+  });
+
+  test("a local server that stops answering keeps its last models", async () => {
+    await withModelServer(async (server) => {
+      server.key = "local-key";
+      server.reply = () => Response.json({ data: [{ id: "local-test" }] });
+      const listed = await server.list("openai-compatible");
+      expect(listed).toEqual({ models: [{ id: "local-test", name: "local-test" }], error: null });
+
+      server.reply = () => new Response("", { status: 503, statusText: "Unavailable" });
+      const requests = server.requests;
+      expect(await server.list("openai-compatible")).toEqual(listed);
+      expect(server.requests).toBe(requests);
+
+      const refreshed = await server.list("openai-compatible&refresh=1");
+      expect(refreshed.models).toEqual(listed.models);
+      expect(refreshed.error).toContain("503");
+    });
   });
 
 });
