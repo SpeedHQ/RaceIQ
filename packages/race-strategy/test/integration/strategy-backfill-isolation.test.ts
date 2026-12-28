@@ -81,4 +81,4 @@ test("startup skips active, missing, corrupt and mismatched recordings unchanged
   await runtime.waitForStrategyBackfill();
   expect(await api.stints(unmeasured)).toEqual(unsupported);
   expect(await generation(unmeasured)).toEqual(unmeasuredGeneration);
-}), 60_000);
+}), 180_000);

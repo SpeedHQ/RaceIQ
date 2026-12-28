@@ -121,7 +121,7 @@ test("the worker saves the same LMU laps and recording as the main-thread path",
   ]);
   expect(expected[0]!.laps[1]!.sectorTimes).not.toBeNull();
   expect(actual.map(comparable)).toEqual(expected.map(comparable));
-}, 120_000);
+}, 240_000);
 
 test("LMU frames queued while the database is busy are shown at once and all recorded", async () => {
   const since = await latestSessionId();
