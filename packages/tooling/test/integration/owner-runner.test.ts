@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
-// CI runs this file itself in one leg of the integration suite, and the fixture suites must not inherit that.
-const ownEnv = { ...process.env, RACEIQ_TEST_LEG: undefined, RACEIQ_TEST_REPORT_DIR: undefined };
+// The fixture suites must not write into the reports of the run that starts them.
+const ownEnv = { ...process.env, RACEIQ_TEST_REPORT_DIR: undefined };
 
 test.each(["flat", "nested"] as const)("%s owner suites load declared preloads and isolate writable paths from inherited data", (layout) => {
   const root = mkdtempSync(resolve(tmpdir(), "raceiq-owner-runner-"));
@@ -14,7 +14,7 @@ test.each(["flat", "nested"] as const)("%s owner suites load declared preloads a
     mkdirSync(inherited);
     writeFileSync(resolve(inherited, "keep.txt"), "production sentinel");
     mkdirSync(resolve(root, "packages/tooling/test"), { recursive: true });
-    for (const file of ["run-suite.ts", "suite-legs.ts", "check-shards.ts", "list-test-files.ts", "owners.ts"]) {
+    for (const file of ["run-suite.ts", "suite-processes.ts", "integration-timings.json", "check-shards.ts", "list-test-files.ts", "owners.ts"]) {
       writeFileSync(resolve(root, "packages/tooling/test", file), readFileSync(resolve(import.meta.dir, "..", file)));
     }
     // The real guard needs the database package; unit-guard.test.ts covers it.
@@ -86,7 +86,7 @@ test("owner suites launch every selected file from long Windows workspace paths"
   try {
     const result = resolve(root, "selected.jsonl");
     mkdirSync(resolve(root, "packages/tooling/test"), { recursive: true });
-    for (const file of ["run-suite.ts", "suite-legs.ts", "check-shards.ts", "list-test-files.ts", "owners.ts"]) {
+    for (const file of ["run-suite.ts", "suite-processes.ts", "integration-timings.json", "check-shards.ts", "list-test-files.ts", "owners.ts"]) {
       writeFileSync(resolve(root, "packages/tooling/test", file), readFileSync(resolve(import.meta.dir, "..", file)));
     }
     mkdirSync(resolve(root, "packages/tooling/node_modules/@raceiq"), { recursive: true });
@@ -124,7 +124,7 @@ test.each([true, false])("integration shards isolate data directories and propag
   try {
     const result = resolve(root, "result.jsonl");
     mkdirSync(resolve(root, "packages/tooling/test"), { recursive: true });
-    for (const file of ["run-suite.ts", "suite-legs.ts", "check-shards.ts", "list-test-files.ts", "owners.ts"]) {
+    for (const file of ["run-suite.ts", "suite-processes.ts", "integration-timings.json", "check-shards.ts", "list-test-files.ts", "owners.ts"]) {
       writeFileSync(resolve(root, "packages/tooling/test", file), readFileSync(resolve(import.meta.dir, "..", file)));
     }
     mkdirSync(resolve(root, "packages/tooling/node_modules/@raceiq"), { recursive: true });

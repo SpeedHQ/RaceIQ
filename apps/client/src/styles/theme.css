@@ -214,7 +214,7 @@
   --delta-focus: var(--color-amber-500);
   --tune-current: var(--color-cyan-400);
   --tune-target: var(--color-amber-400);
-  --balance-positive: var(--color-blue-500);
+  --balance-positive: var(--color-violet-400);
   --balance-neutral: var(--color-emerald-400);
   --balance-negative: var(--color-red-500);
   --surface-curb: var(--color-orange-400);

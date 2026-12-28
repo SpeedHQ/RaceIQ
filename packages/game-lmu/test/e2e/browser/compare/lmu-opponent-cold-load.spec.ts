@@ -10,7 +10,6 @@ import {
   seedLmuOpponentColdLoadData,
   startOpponentColdLoadServer,
   type ColdLoadMetrics,
-  type OpponentColdLoadServer,
   type SeededLmuOpponentIdentity,
 } from "../../../support/opponent-cold-load-server";
 

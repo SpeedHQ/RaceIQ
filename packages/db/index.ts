@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { isMainThread } from "node:worker_threads";
 import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import { assertDashboardDatabasePresent } from "@raceiq/runtime-config/dashboard-access-state";
+import { openReadClient, openWriteClient } from "./sqlite-connections";
 import { createDatabaseWorkerClient, installDatabaseWriteAuthority } from "./write-coordination";
 
 // Always resolve the data dir, even when the DB itself lives in memory: the
@@ -73,10 +74,10 @@ function unavailable<T extends object>(): T {
 
 // Application reads use a separate connection so they never enter another
 // operation's write transaction or wait for the application write permit.
-const separateReadClient = disabled || IN_MEMORY ? null : createSqliteClient({ url: `file:${DB_PATH}` });
+const separateReadClient = disabled || IN_MEMORY ? null : openReadClient(DB_PATH);
 
 const client: Client = disabled ? unavailable<Client>() : isMainThread
-  ? createSqliteClient({ url: IN_MEMORY ? ":memory:" : `file:${DB_PATH}` })
+  ? IN_MEMORY ? createSqliteClient({ url: ":memory:" }) : openWriteClient(DB_PATH)
   : createDatabaseWorkerClient(separateReadClient);
 
 // Bindings are created synchronously so importing this module can never block

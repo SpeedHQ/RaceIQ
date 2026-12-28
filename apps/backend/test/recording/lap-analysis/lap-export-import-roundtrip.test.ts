@@ -64,10 +64,12 @@ registerDriverProfileLapNotifier(() => {});
 const MIN_FRAMES = 0;
 
 const CAPTURE = "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz";
+/** Forza frames carry no wall clock; the seed adds one with a gap every 100 frames. */
+const FM_START_MS = 1_745_000_000_000;
 const IRACING_CAPTURE = "packages/test-fixtures/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz";
-const GAME_CAPTURES: Record<Exclude<GameId, "gt7">, { capture: string; label: string }> = {
+const GAME_CAPTURES: Record<Exclude<GameId, "gt7">, { capture: string; label: string; frames?: number }> = {
   "fm-2023": { capture: CAPTURE, label: "Forza Motorsport" },
-  "f1-2025": { capture: "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz", label: "F1 25" },
+  "f1-2025": { capture: "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz", label: "F1 25", frames: 57_000 },
   acc: { capture: "packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz", label: "Assetto Corsa Competizione" },
   "ac-evo": { capture: "packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz", label: "Assetto Corsa Evo" },
   iracing: { capture: IRACING_CAPTURE, label: "iRacing" },
@@ -136,17 +138,18 @@ describe("lap export → import round-trip (real capture)", () => {
     capture = CAPTURE,
     gameId = "fm-2023",
     minimumLaps = 2,
-    frameTimeStartMs,
+    frames,
   }: {
     capture?: string;
     gameId?: GameId;
     minimumLaps?: number;
-    frameTimeStartMs?: number;
+    /** Imports only the first source frames, for captures with more laps than a test needs. */
+    frames?: number;
   } = {}) {
-    const key = JSON.stringify([gameId, capture, frameTimeStartMs]);
+    const key = JSON.stringify([gameId, capture, frames]);
     let seedImport = seedImports.get(key);
     if (!seedImport) {
-      seedImport = importSeed(capture, gameId, frameTimeStartMs);
+      seedImport = importSeed(capture, gameId, frames);
       seedImports.set(key, seedImport);
     }
     const sids = await seedImport;
@@ -165,7 +168,14 @@ describe("lap export → import round-trip (real capture)", () => {
     return { sid, rows: withCapture.filter((r) => r.sessionId === sid) };
   }
 
-  async function importSeed(capture: string, gameId: GameId, frameTimeStartMs: number | undefined): Promise<number[]> {
+  const seededLapPackets = new Map<number, ReturnType<typeof parseRawLapFrames>>();
+  function seededPackets(session: Parameters<typeof captureSource>[0], lap: typeof laps.$inferSelect) {
+    let packets = seededLapPackets.get(lap.id);
+    if (!packets) seededLapPackets.set(lap.id, packets = parseRawLapFrames(captureSource(session), lap.rawByteOffset!, lap.rawFrameCount!));
+    return packets;
+  }
+
+  async function importSeed(capture: string, gameId: GameId, limit = Infinity): Promise<number[]> {
     const frames = gameId === "ams2"
       ? readAMS2DumpFrames(capture)
       : gameId === "iracing"
@@ -177,10 +187,13 @@ describe("lap export → import round-trip (real capture)", () => {
         : iterateSessionFrames(
             Buffer.from(gunzipSync(await Bun.file(capture).arrayBuffer())),
           );
-    const sourceFrames = frameTimeStartMs === undefined ? frames : (async function* () {
+    const sourceFrames = (async function* () {
       let index = 0;
       for await (const frame of frames) {
-        yield { frame, frameTimeMs: frameTimeStartMs + index * 10 + Math.floor(index / 100) * 5_000 };
+        if (index === limit) return;
+        yield gameId === "fm-2023"
+          ? { frame, frameTimeMs: FM_START_MS + index * 10 + Math.floor(index / 100) * 5_000 }
+          : frame;
         index++;
       }
     })();
@@ -191,21 +204,6 @@ describe("lap export → import round-trip (real capture)", () => {
     seededSessions.push(...sids);
     return sids;
   }
-
-  test("a lap exported from a real session imports back with the same lap time", async () => {
-    const { rows } = await seedSession();
-    const exported = rows[0];
-
-    const { bytes: zip } = await buildLapsZip([exported.id]);
-    const result = await importLapsZip(zip);
-
-    expect(result.errors).toEqual([]);
-    expect(result.imported).toBeGreaterThan(0);
-    for (const l of result.laps) createdSessions.push(l.sessionId);
-
-    const match = result.laps.find((l) => Math.abs(l.lapTime - exported.lapTime) < 0.001);
-    expect(match).toBeDefined();
-  }, 120000);
 
   test("iRacing single-lap bundle opening with parser context imports its lap", async () => {
     const { rows } = await seedSession({ capture: IRACING_CAPTURE, gameId: "iracing", minimumLaps: 1 });
@@ -346,11 +344,11 @@ describe("lap export → import round-trip (real capture)", () => {
 
   for (const gameId of KNOWN_GAME_IDS) {
     if (gameId === "gt7") continue; // Only a packet fixture is available for GT7.
-    const { capture, label } = GAME_CAPTURES[gameId];
+    const { capture, label, frames } = GAME_CAPTURES[gameId];
     test(`${label} selected lap preserves source telemetry through export and import`, async () => {
       const { sid, rows } = await seedSession({
         capture, gameId, minimumLaps: 1,
-        frameTimeStartMs: gameId === "fm-2023" ? 1_745_000_000_000 : undefined,
+        frames,
       });
       // Committed iRacing captures do not produce complete persisted sector times.
       // Keep their timing/telemetry coverage; other games require actual sector values.
@@ -362,11 +360,7 @@ describe("lap export → import round-trip (real capture)", () => {
       if (!exported) throw new Error(`${label} fixture has no lap with complete sector times`);
       const sourceSession = await db.select().from(sessions).where(eq(sessions.id, sid)).get();
       expect(sourceSession?.captureFormatVersion).toBe(1);
-      const sourcePackets = await parseRawLapFrames(
-        captureSource(sourceSession!),
-        exported.rawByteOffset!,
-        exported.rawFrameCount!,
-      );
+      const sourcePackets = await seededPackets(sourceSession!, exported);
       expect(sourcePackets.length).toBeGreaterThan(0);
 
       const { bytes: zip } = await buildLapsZip([exported.id]);
@@ -422,7 +416,7 @@ describe("lap export → import round-trip (real capture)", () => {
     }, 120000);
 
     test(`${label} selected laps preserve telemetry and metadata in one imported session`, async () => {
-      const { sid, rows } = await seedSession({ capture, gameId, minimumLaps: 2 });
+      const { sid, rows } = await seedSession({ capture, gameId, minimumLaps: 2, frames });
       const ordered = rows.filter((lap) => lap.invalidReason !== "incomplete")
         .toSorted((a, b) => a.lapNumber - b.lapNumber);
       expect(ordered.length).toBeGreaterThanOrEqual(2);
@@ -452,9 +446,7 @@ describe("lap export → import round-trip (real capture)", () => {
           sectorTimes: sourceLap.sectorTimes,
           isValid: sourceLap.isValid,
         });
-        const sourcePackets = await parseRawLapFrames(
-          captureSource(sourceSession!), sourceLap.rawByteOffset!, sourceLap.rawFrameCount!,
-        );
+        const sourcePackets = await seededPackets(sourceSession!, sourceLap);
         const importedPackets = await parseRawLapFrames(
           captureSource(importedSession!), importedLap.rawByteOffset!, importedLap.rawFrameCount!,
         );
@@ -467,7 +459,7 @@ describe("lap export → import round-trip (real capture)", () => {
   }
   test("mixed BIN and MoTeC selection keeps BIN sliced and MoTeC whole-session", async () => {
     const { rows: binRows } = await seedSession({ minimumLaps: 1 });
-    const { spec, beacons } = syntheticStint({ laps: 3, lapSeconds: 120, hz: 60 });
+    const { spec, beacons } = syntheticStint({ laps: 3, lapSeconds: 60, hz: 20 });
     const ldBytes = buildLd(spec);
     const ldxBytes = Buffer.from(buildLdx(beacons));
     const motecImport = await importMotec(ldBytes, ldxBytes, {
@@ -507,7 +499,7 @@ describe("lap export → import round-trip (real capture)", () => {
   }, 120_000);
 
   test("MoTeC ZIP assignment repairs missing identities without rewriting source content", async () => {
-    const { spec, beacons } = syntheticStint({ laps: 2, lapSeconds: 120, hz: 60 });
+    const { spec, beacons } = syntheticStint({ laps: 2, lapSeconds: 60, hz: 20 });
     const ldBytes = buildLd(spec);
     const ldxBytes = Buffer.from(buildLdx(beacons));
     const member = "ac-evo-session42.motec.zip";

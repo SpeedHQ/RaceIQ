@@ -208,9 +208,20 @@ export function resolveLMUCar(
   return resolveTier(carsByModelAlias, values) ?? undefined;
 }
 
+let lastTrackLookup: { readonly trackIds: readonly string[]; readonly track: LMUTrackCatalogEntry | undefined } | undefined;
+
+/** Every telemetry frame names its track, so consecutive lookups are nearly always the same. */
 export function resolveLMUTrack(
   ...trackIds: string[]
 ): LMUTrackCatalogEntry | undefined {
+  const last = lastTrackLookup;
+  if (last && last.trackIds.length === trackIds.length && last.trackIds.every((trackId, index) => trackId === trackIds[index])) return last.track;
+  const track = findLMUTrack(trackIds);
+  lastTrackLookup = { trackIds, track };
+  return track;
+}
+
+function findLMUTrack(trackIds: readonly string[]): LMUTrackCatalogEntry | undefined {
   const exact = resolveTrackTier(tracksByExactId, trackIds);
   if (exact !== undefined) return exact ?? undefined;
   const display = resolveTrackTier(tracksByDisplayName, trackIds);

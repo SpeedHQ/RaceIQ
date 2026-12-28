@@ -29,5 +29,6 @@ test("retains the prior HTTP proof policy for desktop AI and local game scenes",
   expect(allowed({ transport: "http", path: "/api/race-engineer/ask" })).toBe(true);
   expect(allowed({ transport: "http", path: "/api/race-engineer/ask", platform: "linux" })).toBe(false);
   expect(allowed({ transport: "http", path: "/api/replay/game-installs/f1-2025", platform: "win32", host: "127.0.0.1:4051" })).toBe(true);
+  expect(allowed({ transport: "http", path: "/api/replay/lmu-scene/example", platform: "win32", host: "127.0.0.1:4051" })).toBe(true);
   expect(allowed({ transport: "http", path: "/api/replay/game-installs/f1-2025", platform: "win32", relayedDashboardPorts: new Set([54321]) })).toBe(false);
 });

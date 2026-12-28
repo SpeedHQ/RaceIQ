@@ -30,7 +30,18 @@ export async function openUpgrade(dataDir: string, extraEnv: NodeJS.ProcessEnv =
   }
 }
 
+/** The server sends new clients a migration status only after its worker compared the stored work with the recordings. */
+async function inventoryChecked(address: string): Promise<void> {
+  const { promise, resolve, reject } = Promise.withResolvers<void>();
+  const socket = new WebSocket(`${address.replace("http", "ws")}/ws`);
+  const timer = setTimeout(() => reject(new Error("Migration worker never reported its inventory")), 180_000);
+  socket.onmessage = ({ data }) => { if (String(data).includes('"type":"classification-migration-status"')) resolve(); };
+  socket.onerror = () => reject(new Error("Migration status WebSocket failed"));
+  try { await promise; } finally { clearTimeout(timer); socket.close(); }
+}
+
 export async function settled(address: string, waitForAggregates = true) {
+  await inventoryChecked(address);
   const deadline = Date.now() + 180_000;
   let snapshot = await status(address);
   // The production server runs in another process; fake clocks cannot advance its worker.

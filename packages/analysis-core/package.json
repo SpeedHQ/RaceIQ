@@ -28,6 +28,7 @@
     "./racing/laps/stint-stats": "./src/racing/laps/stint-stats.ts",
     "./racing/laps/alignment/build": "./src/racing/laps/alignment/build.ts",
     "./racing/laps/alignment/codec": "./src/racing/laps/alignment/codec.ts",
+    "./racing/laps/alignment/held-distance": "./src/racing/laps/alignment/held-distance.ts",
     "./racing/laps/alignment/types": "./src/racing/laps/alignment/types.ts",
     "./racing/laps/trace/build": "./src/racing/laps/trace/build.ts",
     "./racing/laps/trace/codec": "./src/racing/laps/trace/codec.ts",

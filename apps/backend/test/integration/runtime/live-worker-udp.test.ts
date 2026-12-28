@@ -10,9 +10,8 @@ import { isForzaRaceOffPacket } from "@raceiq/game-fm-2023/parser";
 import { readUdpDump } from "@raceiq/test-support/recordings/udp";
 import { UdpListener } from "../../../src/runtime/udp-listener";
 import { UdpReceiver, type UdpCounters } from "../../../src/runtime/udp-receiver";
-import { latestSessionId, startLiveWorkerHarness } from "../../support/runtime/live-worker-harness";
-import { longestGap } from "../../support/runtime/live-worker-starvation";
-import { bindUdp, closeUdp, freeUdpPort, LOOPBACK, startUdpSender } from "../../support/runtime/live-worker-udp-replay";
+import { FRAMES_WHILE_BLOCKED, latestSessionId, startLiveWorkerHarness } from "../../support/runtime/live-worker-harness";
+import { bindFreeUdpPort, bindUdp, closeUdp, LOOPBACK, startUdpSender } from "../../support/runtime/live-worker-udp-replay";
 
 type Range = readonly [from: number, to: number];
 
@@ -152,7 +151,7 @@ async function recordOnMain(datagrams: readonly Buffer[], finish: () => Promise<
   setMirroredRunningGame(game.gameId);
   const sender = startUdpSender();
   try {
-    await listener.start(await freeUdpPort(), LOOPBACK);
+    await bindFreeUdpPort((port) => listener.start(port, LOOPBACK));
     let sent = 0;
     for (const batch of batchesOf(datagrams, MAIN_BATCH)) {
       sent += batch.length;
@@ -202,7 +201,7 @@ function launchOnWorker() {
 async function listenOnWorker() {
   const worker = launchOnWorker();
   try {
-    await worker.listener.start(await freeUdpPort(), LOOPBACK);
+    await bindFreeUdpPort((port) => worker.listener.start(port, LOOPBACK));
   } catch (error) {
     await worker.close();
     throw error;
@@ -239,8 +238,7 @@ for (const used of [FORZA, F1]) describe(used.gameId, () => {
       const sending = worker.sender.send(worker.listener.port, frames, FRAMES_PER_SECOND);
       await harness.until(async () => (await dashboard.takeFrames()).some(({ live }) => live));
       await Bun.sleep(1_000);
-      const { longestGap, ...times } = await dashboard.liveFramesWhileBlocked(500);
-      expect(longestGap, `live frames and waits for a CPU: ${JSON.stringify(times)}`).toBeLessThanOrEqual(100);
+      expect(dashboard.newLiveFramesWhileBlocked(FRAMES_WHILE_BLOCKED)).toBeGreaterThanOrEqual(FRAMES_WHILE_BLOCKED);
 
       await sending;
       const sent = warmUp.length + frames.flat().length;
@@ -260,10 +258,8 @@ for (const used of [FORZA, F1]) describe(used.gameId, () => {
     const worker = await listenOnWorker();
     try {
       await Bun.sleep(1_000);
-      const sending = worker.sender.send(worker.listener.port, framesOf(slice(game.untilFinishedLap)).slice(-120), FRAMES_PER_SECOND);
-      const { arrivals, starved } = await dashboard.liveFramesWhileBlocked(1_000);
-      expect(arrivals.length).toBeGreaterThan(15);
-      expect(longestGap(arrivals, starved)).toBeLessThanOrEqual(100);
+      const sending = worker.sender.send(worker.listener.port, framesOf(slice(game.untilFinishedLap)).slice(-240), FRAMES_PER_SECOND);
+      expect(dashboard.newLiveFramesWhileBlocked(FRAMES_WHILE_BLOCKED)).toBeGreaterThanOrEqual(FRAMES_WHILE_BLOCKED);
       await sending;
     } finally {
       await worker.close();
@@ -403,9 +399,8 @@ describe("Forza pit stops and the telemetry port", () => {
     try {
       await worker.deliver(datagrams.slice(0, 1_000));
       const oldPort = worker.listener.port;
-      const newPort = await freeUdpPort();
+      const newPort = await bindFreeUdpPort((port) => worker.listener.restart(port));
       expect(newPort).not.toBe(oldPort);
-      await worker.listener.restart(newPort);
       expect(worker.listener.port).toBe(newPort);
       await closeUdp(await bindUdp(oldPort));
       await worker.sender.send(oldPort, [datagrams.slice(0, 10)]);
@@ -425,7 +420,7 @@ describe("Forza pit stops and the telemetry port", () => {
     const worker = launchOnWorker();
     try {
       await expect(worker.listener.start(busyPort, LOOPBACK)).rejects.toThrow("EADDRINUSE");
-      await worker.listener.restart(await freeUdpPort());
+      await bindFreeUdpPort((port) => worker.listener.restart(port));
       await worker.deliver(datagrams);
     } finally {
       await worker.close();

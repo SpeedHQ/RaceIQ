@@ -61,6 +61,13 @@ export function expectSamePackets(actual: readonly TelemetryPacket[], whole: rea
   }
 }
 
+/** The same check on the ends of the run and on every sixteenth packet between, for packets whose values were already compared in full. */
+function expectSampledPackets(actual: readonly TelemetryPacket[], whole: readonly TelemetryPacket[], first: number, label: string): void {
+  for (let offset = 0; offset < actual.length; offset = offset === actual.length - 1 ? actual.length : Math.min(offset + 16, actual.length - 1)) {
+    expectSamePackets(actual.slice(offset, offset + 1), whole, first + offset, label);
+  }
+}
+
 /** Positions worked out from the whole lap without the code under test. */
 export function wholeLapPositions(lap: WholeLap, axis: LapRangeAxis): (number | null)[] {
   if (axis === "time") return [...lapClockSeconds(lap.telemetry)].map((value) => Number.isFinite(value) ? value : null);
@@ -101,6 +108,7 @@ export async function readRange(lapId: number, range: LapRange): Promise<LapRang
 
 export async function expectRange(
   lapId: number, wholePackets: readonly TelemetryPacket[], positions: readonly (number | null)[], range: LapRange, source: LapRangeResult["source"] = "slices",
+  comparePackets = expectSamePackets,
 ): Promise<LapRangeResult> {
   const label = `lap ${lapId} ${range.axis} ${range.start}..${range.end}`;
   const result = await readRange(lapId, range);
@@ -111,11 +119,15 @@ export async function expectRange(
   expect(result.firstPacketIndex).toBe(numbers[0] ?? null);
   let offset = 0;
   for (const { firstPacketIndex, packetCount } of result.runs) {
-    expectSamePackets(result.packets.slice(offset, offset + packetCount), wholePackets, firstPacketIndex, label);
+    comparePackets(result.packets.slice(offset, offset + packetCount), wholePackets, firstPacketIndex, label);
     offset += packetCount;
   }
   return result;
 }
+
+/** `expectRange` for many windows over packets that another check of the same test file compares in full. */
+export const expectRangeSampled = (lapId: number, wholePackets: readonly TelemetryPacket[], positions: readonly (number | null)[], range: LapRange, source?: LapRangeResult["source"]) =>
+  expectRange(lapId, wholePackets, positions, range, source, expectSampledPackets);
 
 export async function requireSlices(lapId: number): Promise<LapSliceSource> {
   const source = await getLapSliceSource(lapId);
@@ -141,6 +153,7 @@ export async function expectEverySlice(source: LapSliceSource, wholePackets: rea
   const { index, lapId } = source;
   let nextPacket = 0;
   const decoded = [];
+  const compared = new Set<TelemetryPacket>();
   for (let slice = 0; slice < index.slices.length; slice++) {
     const { firstPacketIndex, packetCount } = index.slices[slice]!;
     expect({ lapId, slice, firstPacketIndex }).toEqual({ lapId, slice, firstPacketIndex: nextPacket });
@@ -148,30 +161,33 @@ export async function expectEverySlice(source: LapSliceSource, wholePackets: rea
     const packets = finishLapSlice(index, alone!);
     expect({ lapId, slice, packetCount: packets.length }).toEqual({ lapId, slice, packetCount });
     expectSamePackets(packets, wholePackets, firstPacketIndex, `lap ${lapId} slice ${slice}`);
+    for (const packet of packets) compared.add(packet);
     decoded.push(alone!);
     nextPacket += packetCount;
   }
   expect(nextPacket).toBe(wholePackets.length);
   const joined = joinLapSlices(index, decoded);
   expect(joined.length).toBe(wholePackets.length);
-  expectSamePackets(joined, wholePackets, 0, `lap ${lapId} joined`);
+  for (const [packet, value] of joined.entries()) {
+    if (!compared.has(value) || value.CurrentLap !== wholePackets[packet]!.CurrentLap) expectSamePackets([value], wholePackets, packet, `lap ${lapId} joined`);
+  }
 }
 
-/** Slices that decode wrongly, or not at all, when their saved parser state is taken away. */
-export async function slicesWrongWithoutState(source: LapSliceSource, wholePackets: readonly TelemetryPacket[]): Promise<number[]> {
+/** The first slice that decodes wrongly, or not at all, when its saved parser state is taken away. */
+export async function firstSliceWrongWithoutState(source: LapSliceSource, wholePackets: readonly TelemetryPacket[]): Promise<number | null> {
   const index = { ...source.index, slices: source.index.slices.map((slice) => ({ ...slice, parserState: null })) };
-  const wrong: number[] = [];
   for (let slice = 1; slice < index.slices.length; slice++) {
     const { firstPacketIndex, packetCount } = index.slices[slice]!;
+    if (source.index.slices[slice]!.parserState === null) continue;
     try {
       const [decoded] = await decodeLapSlices({ ...source, index }, [slice]);
       const packets = finishLapSlice(index, decoded!);
-      if (!isDeepStrictEqual(packets, wholePackets.slice(firstPacketIndex, firstPacketIndex + packetCount))) wrong.push(slice);
+      if (!isDeepStrictEqual(packets, wholePackets.slice(firstPacketIndex, firstPacketIndex + packetCount))) return slice;
     } catch {
-      wrong.push(slice);
+      return slice;
     }
   }
-  return wrong;
+  return null;
 }
 
 type WindowSelection = { range: { start: number; end: number } } | { metres: { start: number; end: number } };
@@ -247,9 +263,10 @@ export async function expectLapParity(lapId: number, before: WholeLap, packets: 
 
 export async function expectRanges(source: LapSliceSource, before: WholeLap, packets: readonly TelemetryPacket[]): Promise<void> {
   cacheDelete(source.lapId);
-  for (const axis of availableAxes(source)) {
+  for (const [order, axis] of availableAxes(source).entries()) {
     const positions = wholeLapPositions(before, axis);
-    for (const window of windowsAround(axis, positions, source)) await expectRange(source.lapId, packets, positions, window);
+    const check = order === 0 ? expectRange : expectRangeSampled;
+    for (const window of windowsAround(axis, positions, source)) await check(source.lapId, packets, positions, window);
   }
   cacheDelete(source.lapId);
 }

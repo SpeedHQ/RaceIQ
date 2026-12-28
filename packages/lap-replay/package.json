@@ -26,6 +26,8 @@
     "typecheck": "bun check --project tsconfig.ui.json && bun check --project tsconfig.server.json",
     "test:boundaries": "bun ../tooling/test/check-feature-boundaries.ts lap-replay",
     "scene:fm-audit": "bun dev/fm-scene-audit.ts",
+    "scene:lmu-audit": "bun dev/lmu-scene-audit.ts",
+    "scene:lmu-heights": "bun dev/lmu-track-heights.ts",
     "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/lap-replay",
     "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/lap-replay",
     "test:e2e": "bun ../tooling/run-browser-verification.ts e2e --project=lap-replay"
@@ -57,6 +59,7 @@
     "@raceiq/game-iracing": "workspace:*",
     "@raceiq/game-ams2": "workspace:*",
     "@raceiq/game-lmu": "workspace:*",
+    "@raceiq/game-lmu-metadata": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",
     "@raceiq/backend-core": "workspace:*",
     "@raceiq/game-ac-evo-metadata": "workspace:*",
@@ -66,13 +69,14 @@
     "@raceiq/db": "workspace:*"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.0",
     "@raceiq/capture-formats": "workspace:*",
     "@raceiq/e2e-support": "workspace:*",
+    "@raceiq/test-dom": "workspace:*",
     "@raceiq/test-fixtures": "workspace:*",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
-    "@playwright/test": "1.66.0",
     "sharp": "^0.35.6"
   },
   "raceiq": {

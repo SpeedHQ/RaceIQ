@@ -21,6 +21,7 @@ How to install, set up and use RaceIQ. Developer documentation lives in [docs](.
 - [Ask the Race Engineer](guides/ask-the-race-engineer.md) — ask about your race while you drive and hear a short answer.
 - [Voice chat](guides/voice-chat.md) — talk to the AI chat hands-free and hear the replies.
 - [Experiments](guides/experiments.md) — test setup changes and find out which version is faster.
+- [LMU setups](guides/lmu-setups.md) — open, change, compare and save Le Mans Ultimate setups.
 - [Race plans](guides/race-plans.md) — generate pit strategies that finish your race in the least time.
 - [Recordings and disk space](guides/recordings-and-storage.md) — where sessions are saved and how to keep them small.
 - [Stream overlays in OBS](guides/streaming-overlays.md) — add live speed, inputs, timing and standings widgets to your stream.

@@ -67,5 +67,15 @@ describe("isRacePlanApplicable", () => {
     expect(isRacePlanApplicable(plan, live)).toBe(true);
     expect(isRacePlanApplicable(plan, { ...live, carId: "642" })).toBe(false);
     expect(isRacePlanApplicable(plan, { ...live, trackId: "6" })).toBe(false);
+    expect(isRacePlanApplicable(plan, { ...live, carId: "0" })).toBe(false);
+    expect(isRacePlanApplicable(plan, { ...live, trackId: "0" })).toBe(false);
+  });
+  test("S2 the same car and track ids in another game are another plan", () => {
+    expect(isRacePlanApplicable(plan, { ...live, gameId: "f1-2025" })).toBe(false);
+  });
+  test("Forza also needs the plan's performance index, other games ignore it", () => {
+    expect(isRacePlanApplicable(plan, { ...live, pi: 700 })).toBe(false);
+    expect(isRacePlanApplicable(plan, { ...live, pi: null })).toBe(false);
+    expect(isRacePlanApplicable({ ...plan, gameId: "acc" }, { ...live, gameId: "acc", pi: null })).toBe(true);
   });
 });

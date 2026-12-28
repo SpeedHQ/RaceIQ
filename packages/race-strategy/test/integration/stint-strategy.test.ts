@@ -102,7 +102,8 @@ describe("durable stint strategy contract", () => {
     expect(partial.exclusionReason).toBe("invalid-lap");
     expect(partial.fuelUsed).toBeNull();
     expect(partial.tireWear).toEqual([null, null, null, null]);
-    expect(aggregateLapMetrics(laps, options).fuelUsed).toBeCloseTo(0.0001, 6);
+    expect(aggregateLapMetrics(laps, options).fuelUsed).toBeNull();
+    expect(aggregateLapMetrics(laps, { ...options, lapTimeSeconds: 2 }).fuelUsed).toBeCloseTo(0.0001, 6);
   });
 
   test("C7 clearing the last received source point prevents shutdown from recreating old history", async () => {

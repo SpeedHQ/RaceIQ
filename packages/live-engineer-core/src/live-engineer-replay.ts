@@ -33,7 +33,7 @@ const REPLAY_VALUE_IDS = new Set([
   "timing.lap-number", "timing.lap-fraction", "timing.current-lap", "timing.distance-traveled", "timing.last-lap",
   "inputs.accel", "inputs.brake", "inputs.steer", "inputs.gear", "inputs.clutch",
   "engine.current-engine-rpm", "engine.boost", "engine.power", "engine.torque",
-  "fuel.fuel", "fuel.fuel-capacity", "fuel.remaining-volume", "fuel.fuel-percent",
+  "fuel.fuel", "fuel.fuel-capacity", "fuel.remaining-volume", "fuel.fuel-percent", "fuel.fuel-per-lap",
   "brakes.brake-bias", "brakes.brake-temp",
   "tire.temperature.core", "tire.temperature.surface.representative", "tire.temperature.carcass.middle",
   "tires.tire-wear", "tires.tire-pressure", "tires.tire-slip-ratio", "tires.tire-slip-angle", "tires.normalized-tire-slip-angle", "tires.tire-combined-slip", "tires.wheel-rotation-speed", "tires.wheel-on-rumble-strip", "tires.wheel-in-puddle-depth",
@@ -108,7 +108,6 @@ export function runLiveEngineerSessionReplay(input: LiveEngineerSessionReplayInp
   const startingLitres = input.scenario === "sufficient-fuel-control" ? 12 : 5.5;
   const simulatedPitEntryM = 11_000;
   const consumption = `Synthetic fuel: 2 L per 4 km, starting at ${startingLitres} L. Simulated pit entry at ${simulatedPitEntryM} m of recorded driving distance; not a measured track landmark.`;
-  if (simulatedFuel && !semanticIds.includes("fuel.fuel-per-lap")) semanticIds.push("fuel.fuel-per-lap");
   const executionMode = "diagnostic-all-games" as const;
   const projector = new LiveTelemetryProjector({ engineerSemanticIds: semanticIds, allowUnsupportedGame: true, engineerEnabled: true });
   const detector = new RaceEventDetector({ allowUnsupportedGame: true });

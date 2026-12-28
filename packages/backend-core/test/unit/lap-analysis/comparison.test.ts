@@ -169,6 +169,16 @@ describe("compare lap course alignment", () => {
     }
   });
 
+  test("follows the driven path while the game holds its lap distance between refreshes", () => {
+    const held = Array.from({ length: 201 }, (_, index) => packet({
+      TimestampMS: index * 10, DistanceTraveled: Math.floor(index / 20) * 20, PositionX: index + 1, PositionZ: 0,
+    }));
+    const { distancesA, distancesB } = prepareComparisonAlignmentIndex(held, held.map((frame) => ({ ...frame })));
+    for (const distances of [distancesA, distancesB]) {
+      for (const [index, distance] of distances.entries()) expect(distance).toBeCloseTo(index, 6);
+    }
+  });
+
   test("caps oversized fine grids at 50,000 points", () => {
     const result = compareLaps(lineLap(), lineLap(), [], { gridStepMeters: 0.001 });
     expect(result.distances.length).toBeLessThanOrEqual(50_000);

@@ -1,10 +1,18 @@
 import { createSocket } from "node:dgram";
-import { setTimeout as delay } from "node:timers/promises";
 import { F1_HEADER_SIZE, F1_PACKET_IDS } from "@raceiq/capture-formats/f1-2025/f1-wire";
+import { setTimeout as delay } from "node:timers/promises";
+import { telemetryPace } from "./telemetry-pace";
+
+const MAX_UNPROCESSED_FRAMES = 12;
+const PROCESSING_TIMEOUT_MS = 15_000;
 
 /** Native F1 packets; the production adapter normalizes fuel to tank fraction and percentage wear to fraction worn. */
 export async function ingestF1Laps(port: number, laps: number, sessionUID = 460n, wearPerLapPct = 0.8, tireChangeAtLap: number | null = null, firstLap = 1,
   rates: { lapSeconds?: number; fuelPerLap?: number; teamId?: number; initialFuelL?: number; initialWearPct?: number; sessionTimeOffsetS?: number; frameIdStart?: number; trackLengthM?: number; pitLaneTimerActive?: boolean;
+    /** Session time of the newest frame the server processed. A server busy with a new session or a lap save then holds the sender back instead of losing packets. */
+    processedMs?: () => number | null;
+    /** Asked when `laps` are driven: true adds another lap. */
+    keepDriving?: () => boolean;
     /** Per-wheel overrides use normalized FL, FR, RL, RR order, not F1 packet order. */
     initialWearPctByWheel?: readonly [number, number, number, number]; wearPerLapPctByWheel?: readonly [number, number, number, number] } = {}): Promise<void> {
   const lapSeconds = rates.lapSeconds ?? 60;
@@ -30,6 +38,19 @@ export async function ingestF1Laps(port: number, laps: number, sessionUID = 460n
   const send = (packetId: number, body: Buffer, time: number) => new Promise<void>((accept, reject) => {
     socket.send(packet(packetId, body, time), port, "127.0.0.1", (error) => error ? reject(error) : accept());
   });
+  const pace = telemetryPace(4);
+  const waitForServer = async (sentMs: number) => {
+    const { processedMs } = rates;
+    if (!processedMs) return;
+    const oldestAllowedMs = sentMs - MAX_UNPROCESSED_FRAMES * lapSeconds * 1_000 / 119;
+    const deadline = performance.now() + PROCESSING_TIMEOUT_MS;
+    for (;;) {
+      const processed = processedMs();
+      if (oldestAllowedMs <= timeOffset * 1_000 || processed !== null && processed >= oldestAllowedMs && processed <= sentMs + 1) return;
+      if (performance.now() >= deadline) throw new Error(`The server processed telemetry up to ${processed} ms of ${sentMs} ms`);
+      await delay(4);
+    }
+  };
   try {
     const participants = Buffer.alloc(1 + 57 * 22);
     participants.writeUInt8(1, 0);
@@ -51,8 +72,10 @@ export async function ingestF1Laps(port: number, laps: number, sessionUID = 460n
     telemetry.writeInt8(4, 15);
     telemetry.writeUInt16LE(10_000, 16);
     telemetry.fill(90, 30, 38);
-    for (let lap = 0; lap <= laps; lap++) {
-      for (let frame = 0; frame < (lap < laps ? 120 : 1); frame++) {
+    let lastLap = laps;
+    for (let lap = 0; lap <= lastLap; lap++) {
+      if (lap === lastLap && rates.keepDriving?.()) lastLap++;
+      for (let frame = 0; frame < (lap < lastLap ? 120 : 1); frame++) {
         const progress = frame / 119;
         const time = timeOffset + lap * lapSeconds + progress * lapSeconds;
         // Refresh session metadata on the accelerated native clock so derived lap position stays fresh.
@@ -95,7 +118,8 @@ export async function ingestF1Laps(port: number, laps: number, sessionUID = 460n
         await send(F1_PACKET_IDS.LAP_DATA, lapData, time);
         await send(F1_PACKET_IDS.CAR_TELEMETRY, telemetry, time);
         frameId++;
-        await delay(12);
+        await pace();
+        await waitForServer(time * 1_000);
       }
     }
   } finally { socket.close(); }

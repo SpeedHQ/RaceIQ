@@ -58,7 +58,6 @@
     "./stores/pipeline-events": "./src/stores/pipeline-events.ts",
     "./stores/telemetry": "./src/stores/telemetry.ts",
     "./stores/ui": "./src/stores/ui.ts",
-    "./test-support/messages/de": "./messages/de.json",
     "./transport/websocket-url": "./src/transport/websocket-url.ts"
   },
   "scripts": {
@@ -73,6 +72,7 @@
     "@inlang/paraglide-js": "^3.5.1",
     "@inlang/plugin-m-function-matcher": "2.4.6",
     "@inlang/plugin-message-format": "4.6.4",
+    "@raceiq/test-dom": "workspace:*",
     "@types/react": "^19.3.4"
   },
   "dependencies": {

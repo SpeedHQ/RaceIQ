@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { m } from "@raceiq/client-platform/messages";
-import { SetupTuneForm, useAcEvoCars } from "@raceiq/setups/ui";
+import { acEvoSetupEditorAdapter, SetupTuneForm, useAcEvoCars } from "@raceiq/setups/ui";
 import { useUpdateTune, useUserTunes } from "@raceiq/client-platform/hooks/tunes";
 import { SetupCarStage } from "../../../components/setup/SetupCarStage";
 import { client } from "../../../lib/rpc";
@@ -42,7 +42,7 @@ function EditAcEvoTunePage() {
           onCancel={() => navigate({ to: "/ac-evo/setups" })}
           onSubmit={(data) => updateTune.mutate({ id: parseInt(tuneId, 10), ...data }, { onSuccess: () => navigate({ to: "/ac-evo/setups" }) })}
           isSubmitting={updateTune.isPending}
-          stage={SetupCarStage}
+          editor={{ adapter: acEvoSetupEditorAdapter, stage: SetupCarStage }}
           links={{
             otherSetups: tunes.filter((other) => other.carId === tune.carId && String(other.id) !== tuneId).map((other) => ({ id: String(other.id), name: other.name })),
             onOpenSetup: (id) => navigate({ to: "/ac-evo/setups/edit/$tuneId", params: { tuneId: id } }),

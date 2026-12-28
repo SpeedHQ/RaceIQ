@@ -170,6 +170,9 @@ export interface GameAdapter {
   /** Resolve a car name or setup folder to its identity, if it names exactly one car. */
   getCarIdByName?(name: string): string | undefined;
 
+  /** Whether two car identities are one car. Only for games that spell a car in more than one way. */
+  isSameCar?(carId: string, otherCarId: string): boolean;
+
   /** Tire health thresholds — health is 0 (dead) to 1 (fresh) */
   tireHealthThresholds: { green: number; yellow: number };
 

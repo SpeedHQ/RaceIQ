@@ -30,6 +30,7 @@ function startLoader(count: number, focused: number) {
     if (error) reject(error);
     else resolve((key === "summary" ? { insights: [] } satisfies ReplaySummaryResponse : { buffer: new ArrayBuffer(0) } as LoadedReplayPart) as never);
     await Promise.allSettled([promise]);
+    await Bun.sleep(0);
   };
   return { loader, requests, settle, aborted: (key: number | "summary") => pending.get(key)!.signal.aborted, state: () => state!, outdated: () => outdated };
 }
@@ -68,8 +69,19 @@ describe("loading a replay in parts", () => {
     expect(aborted(0)).toBe(false);
   });
 
-  test("a failed part leaves the others and loads again on request", async () => {
+  test("a part that fails once loads without an error", async () => {
+    const { requests, settle, state } = startLoader(3, 0);
+    await settle(1, new Error("dropped"));
+    expect(requests.filter((key) => key === 1)).toHaveLength(2);
+    await settle(1);
+    expect(state().error).toBeNull();
+    expect(state().failedParts).toEqual([]);
+    expect(Boolean(state().source.parts[1])).toBe(true);
+  });
+
+  test("a part that keeps failing leaves the others and loads again on request", async () => {
     const { loader, requests, settle, state } = startLoader(3, 0);
+    await settle(1, new Error("unreadable"));
     await settle(1, new Error("unreadable"));
     await settle(0);
     await settle(2);

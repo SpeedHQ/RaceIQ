@@ -795,11 +795,12 @@
           "source": "frame",
           "method": "fuel volume ÷ fuel per lap",
           "requires": [
-            "fuel.fuel-per-lap",
             "fuel.remaining-volume"
           ],
           "readiness": [],
-          "optional": [],
+          "optional": [
+            "fuel.fuel-per-lap"
+          ],
           "variants": {
             "fuel-low": {
               "status": "supported"
@@ -824,11 +825,12 @@
           "source": "frame",
           "method": "fuel volume ÷ fuel per lap, once low for three seconds",
           "requires": [
-            "fuel.fuel-per-lap",
             "fuel.remaining-volume"
           ],
           "readiness": [],
-          "optional": [],
+          "optional": [
+            "fuel.fuel-per-lap"
+          ],
           "variants": {
             "fuel-low": {
               "status": "supported"
@@ -853,11 +855,12 @@
           "source": "frame",
           "method": "fuel volume ÷ fuel per lap",
           "requires": [
-            "fuel.fuel-per-lap",
             "fuel.remaining-volume"
           ],
           "readiness": [],
-          "optional": [],
+          "optional": [
+            "fuel.fuel-per-lap"
+          ],
           "variants": {
             "fuel-low": {
               "status": "supported"
@@ -882,11 +885,12 @@
           "source": "frame",
           "method": "fuel volume ÷ fuel per lap",
           "requires": [
-            "fuel.fuel-per-lap",
             "fuel.remaining-volume"
           ],
           "readiness": [],
-          "optional": [],
+          "optional": [
+            "fuel.fuel-per-lap"
+          ],
           "variants": {
             "fuel-low": {
               "status": "supported"
@@ -911,11 +915,12 @@
           "source": "frame",
           "method": "fuel volume ÷ fuel per lap",
           "requires": [
-            "fuel.fuel-per-lap",
             "fuel.remaining-volume"
           ],
           "readiness": [],
-          "optional": [],
+          "optional": [
+            "fuel.fuel-per-lap"
+          ],
           "variants": {
             "fuel-low": {
               "status": "supported"

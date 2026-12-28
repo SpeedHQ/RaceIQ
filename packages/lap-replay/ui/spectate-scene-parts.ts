@@ -1,6 +1,6 @@
-import { decodeReplayPart, type LoadedReplayPart, type ReplayPartsResponse, type ReplaySession, type ReplaySummaryResponse } from "@raceiq/lap-replay-contracts";
+import { decodeReplayPart, type LoadedReplayPart, type ReplayPartsResponse, type ReplayPartsSource, type ReplaySession, type ReplaySummaryResponse, type SpectateLap } from "@raceiq/lap-replay-contracts";
 import type { TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
-import { replayPartsLap } from "./replay-parts-lap";
+import { replayPartsLap, replayPartsPair } from "./replay-parts-lap";
 
 /** A lap that loads in parts, as sent to the renderer: only the parts it does not have yet. */
 interface SceneLapParts {
@@ -12,16 +12,15 @@ interface SceneLapParts {
   restart: boolean;
   added: { index: number; buffer: ArrayBuffer }[];
 }
-export type ScenePair = ReplaySession | (Omit<ReplaySession, "a"> & { a: SceneLapParts });
+export type ScenePair = Omit<ReplaySession, "a" | "b"> & { a: SpectateLap | SceneLapParts; b: SpectateLap | SceneLapParts | null };
 
-export class ScenePartsSender {
+class LapPartsSender {
   private list: ReplayPartsResponse | null = null;
   private readonly sent = new Set<LoadedReplayPart>();
 
-  prepare(pair: ReplaySession, projection: TrackProjection | null): ScenePair {
-    const { a } = pair;
-    if (!a.parts) return pair;
-    const { list, parts, summary } = a.parts.source;
+  prepare(lap: SpectateLap, projection: TrackProjection | null): SpectateLap | SceneLapParts {
+    if (!lap.parts) return lap;
+    const { list, parts, summary } = lap.parts.source;
     const restart = this.list !== list;
     if (restart) this.sent.clear();
     this.list = list;
@@ -31,18 +30,43 @@ export class ScenePartsSender {
       this.sent.add(part);
       added.push({ index, buffer: part.buffer });
     }
-    return { ...pair, a: { list, summary, projection, trackLengthM: a.trackLengthM, restart, added } };
+    return { list, summary, projection, trackLengthM: lap.trackLengthM, restart, added };
+  }
+}
+
+export class ScenePartsSender {
+  private readonly a = new LapPartsSender();
+  private readonly b = new LapPartsSender();
+
+  prepare(pair: ReplaySession, projection: TrackProjection | null): ScenePair {
+    return { ...pair, a: this.a.prepare(pair.a, projection), b: pair.b && this.b.prepare(pair.b, projection) };
+  }
+}
+
+class LapPartsReceiver {
+  private parts: (LoadedReplayPart | null)[] = [];
+
+  receive({ list, summary, restart, added }: SceneLapParts): ReplayPartsSource {
+    this.parts = restart ? list.parts.map(() => null) : [...this.parts];
+    for (const { index, buffer } of added) this.parts[index] = { buffer, data: decodeReplayPart(buffer) };
+    return { list, parts: this.parts, summary };
   }
 }
 
 export class ScenePartsReceiver {
-  private parts: (LoadedReplayPart | null)[] = [];
+  private readonly a = new LapPartsReceiver();
+  private readonly b = new LapPartsReceiver();
 
-  receive(pair: ScenePair): ReplaySession {
-    if (!("added" in pair.a)) return { ...pair, a: pair.a };
-    const { list, summary, projection, trackLengthM, restart, added } = pair.a;
-    this.parts = restart ? list.parts.map(() => null) : [...this.parts];
-    for (const { index, buffer } of added) this.parts[index] = { buffer, data: decodeReplayPart(buffer) };
-    return { ...pair, a: replayPartsLap({ list, parts: this.parts, summary }, { gameId: pair.gameId, projection, trackLengthM }) };
+  receive({ a, b, ...session }: ScenePair): ReplaySession {
+    const { gameId, comparison: { traces } } = session;
+    const comparison = traces && { traces };
+    if ("added" in a && b && "added" in b) {
+      const [lapA, lapB] = replayPartsPair([this.a.receive(a), this.b.receive(b)], { gameId, projection: a.projection, trackLengthM: a.trackLengthM, comparison });
+      return { ...session, a: lapA, b: lapB };
+    }
+    const lapOf = (lap: SpectateLap | SceneLapParts, side: "a" | "b"): SpectateLap => "added" in lap
+      ? replayPartsLap(this[side].receive(lap), { gameId, projection: lap.projection, trackLengthM: lap.trackLengthM, comparison, side })
+      : lap;
+    return { ...session, a: lapOf(a, "a"), b: b && lapOf(b, "b") };
   }
 }

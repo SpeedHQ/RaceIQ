@@ -225,6 +225,38 @@ describe("experiment chat branch context", () => {
     }
   });
 
+  test("a message to an experiment gets the engineer's reply, and both are kept in its chat", async () => {
+    const sessionId = await createSession("chat-plain");
+    const head = await createExperimentVersion({ experimentId: sessionId, version: 1, label: "plain-head", parentVersionId: null });
+    await setSessionHead(sessionId, head);
+    const settingsSpy = spyOn(settingsModule, "loadSettings").mockReturnValue({
+      ...settingsModule.loadSettings(), chatProvider: "openai-compatible", chatModel: "fake", localEndpoint: "http://127.0.0.1:1234/v1",
+    });
+    const requests: string[] = [];
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (_input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push(String(init?.body));
+      const chunk = (delta: Record<string, unknown>, finish: string | null) =>
+        `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "fake", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+      return new Response(`${chunk({ role: "assistant", content: "Raise the wing." }, null)}${chunk({}, "stop")}data: [DONE]\n\n`,
+        { headers: { "Content-Type": "text/event-stream" } });
+    }) as typeof fetch);
+    try {
+      const response = await new Hono().route("/", tuneChatRoutes).request(`/api/experiments/${sessionId}/chat`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ headVersionId: head, messages: [{ id: `plain-${sessionId}`, role: "user", parts: [{ type: "text", text: "Too much oversteer." }] }] }),
+      });
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain("Raise the wing.");
+      expect(requests.some((body) => body.includes("Too much oversteer."))).toBe(true);
+      const { messages } = await getChatMemory().recall({ threadId: tuneSessionThreadId(sessionId) });
+      expect(messages.map(({ role }) => role)).toEqual(["user", "assistant"]);
+      expect(JSON.stringify(messages[1])).toContain("Raise the wing.");
+    } finally {
+      fetchSpy.mockRestore();
+      settingsSpy.mockRestore();
+    }
+  });
+
   test("provider failure releases reserved admission and preserves accepted turns", async () => {
     const sessionId = await createSession("chat-provider-release");
     const head = await createExperimentVersion({ experimentId: sessionId, version: 1, label: "provider-head", parentVersionId: null });

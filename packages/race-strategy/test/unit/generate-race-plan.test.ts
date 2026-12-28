@@ -41,6 +41,43 @@ describe("generateRacePlanStints planning rate", () => {
   });
 });
 
+describe("generateRacePlanStints with a tank fraction", () => {
+  const source = { ...stintSource(4), fuelUnit: "tankFraction", fuel: { ...stintSource(4).fuel, value: 0.1, unit: "tankFraction/lap" } } as StintSummary;
+  const generate = (laps: number, capacity: number, reserve = 0.01) => generateRacePlanStints(source, laps, capacity, reserve, thresholds, 0, 0.03);
+
+  test("start fuel covers the stint, margin and reserve, rounded up to a thousandth and never above the tank", () => {
+    expect(generate(12, 0.5)!.map(({ endLap, startFuel }) => [endLap, startFuel])).toEqual([[4, 0.422], [8, 0.422], [12, 0.422]]);
+    expect(generate(12, 0.4221)!.map(({ startFuel }) => startFuel)).toEqual([0.422, 0.422, 0.422]);
+    expect(generate(12, 0.422)!.every(({ startFuel }) => startFuel! <= 0.422)).toBe(true);
+  });
+
+  test("a tank smaller than one lap and its reserve makes no plan", () => {
+    expect(generate(12, 0.06)).toBeNull();
+  });
+
+  test("a race that needs more than the allowed number of stints makes no plan", () => {
+    expect(generate(10_000, 0.5)).toBeNull();
+  });
+});
+
+describe("generateRacePlanStints with LMU virtual energy", () => {
+  const source = (energy: number | null) => ({ ...stintSource(4), gameId: "lmu", virtualEnergy: { value: energy, unit: "energyFraction/lap", eligibleLaps: energy == null ? 0 : 4, source: "history", provisional: false, unavailableReason: null } }) as StintSummary;
+  const endLaps = (energy: number | null, reserve = 0.1, margin = 0) => generateRacePlanStints(source(energy), 18, 200, 1, thresholds, reserve, margin)?.map((stint) => stint.endLap);
+
+  test("energy forces stops that fuel alone does not need", () => {
+    expect(generateRacePlanStints(stintSource(4), 18, 200, 1, thresholds)!.map((stint) => stint.endLap)).toEqual([18]);
+    expect(endLaps(0.1)).toEqual([9, 18]);
+    expect(generateRacePlanStints(source(0.1), 18, 200, 1, thresholds, 0.1)![0]!.startFuel).toBeCloseTo(9 * 2 + 1);
+  });
+
+  test("the energy reserve and the safety margin each shorten the stint", () => {
+    expect(endLaps(0.1, 0.4)).toEqual([6, 12, 18]);
+    expect(endLaps(0.1, 0.1, 0.03)).toEqual([6, 12, 18]);
+  });
+
+  test("unmeasured energy makes no plan", () => expect(endLaps(null)).toBeUndefined());
+});
+
 describe("generateRacePlanStints on an aggregate baseline", () => {
   const mean = 2.35;
   const stint = stintSource(8);

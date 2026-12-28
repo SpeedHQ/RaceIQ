@@ -594,6 +594,37 @@ test("comparison chat adds the spoken-style instruction only for voice turns and
   }
 });
 
+test("a message to the comparison chat gets the model's reply, both are kept, and no report of one lap is made", async () => {
+  const first = await makeLapFixture(73, "PLAIN-A");
+  const second = await makeLapFixture(74, "PLAIN-B");
+  for (const { id } of [first, second]) await db.delete(lapAnalyses).where(eq(lapAnalyses.lapId, id)).run();
+  const settingsSpy = spyOn(settingsModule, "loadSettings").mockReturnValue({
+    ...settingsModule.loadSettings(), chatProvider: "openai-compatible", chatModel: "fake", localEndpoint: "http://127.0.0.1:1234/v1",
+  });
+  const lapSpy = spyOn(lapQueries, "getLapsByIds").mockImplementation((async () => [lap(first), lap(second)]) as never);
+  const model = captureModelRequests();
+  const path = `/api/laps/${first.id}/compare/${second.id}/chat`;
+  try {
+    const response = await comparisonRoutes.request(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: [{ id: `compare-plain-${first.id}`, role: "user", parts: [{ type: "text", text: "Where is B faster?" }] }] }),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain("Brake later.");
+    expect(model.requests.some((body) => body.includes("Where is B faster?"))).toBe(true);
+    const history = await (await comparisonRoutes.request(path)).json() as { messages: { role: string }[] };
+    expect(history.messages.map(({ role }) => role)).toEqual(["user", "assistant"]);
+    expect(JSON.stringify(history)).toContain("Brake later.");
+    expect(await Promise.all([first, second].map(({ id }) => getAnalysis(id)))).toEqual([null, null]);
+  } finally {
+    await comparisonRoutes.request(path, { method: "DELETE" });
+    model.spy.mockRestore();
+    lapSpy.mockRestore();
+    settingsSpy.mockRestore();
+  }
+});
+
 describe("tune chat image gate", () => {
   // The tune-chat route has no override seam, so the stored settings are
   // replaced at the module the route reads from. An empty chatModel must fail

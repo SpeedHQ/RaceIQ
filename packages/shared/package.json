@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./platform/http/local-scene-path": "./platform/http/local-scene-path.ts",
     "./platform/runtime/feature-flags": "./platform/runtime/feature-flags.ts",
     "./racing/tuning/review-tab": "./racing/tuning/review-tab.ts",
     "./racing/tracks/track-info": "./racing/tracks/track-info.ts",
@@ -17,6 +18,7 @@
     "./racing/sessions/dashboard": "./racing/sessions/dashboard.ts",
     "./racing/sessions/iracing-incidents": "./racing/sessions/iracing-incidents.ts",
     "./core/numbers": "./core/numbers.ts",
+    "./core/delta-format": "./core/delta-format.ts",
     "./core/csv": "./core/csv.ts",
     "./games/ids": "./games/ids.ts",
     "./games/metric-contracts": "./games/metric-contracts.ts",

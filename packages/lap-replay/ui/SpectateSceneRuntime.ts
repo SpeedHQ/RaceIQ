@@ -233,7 +233,7 @@ export function wheelLabelsNeedRefresh(playing: boolean, now: number, lastUpdate
  * Installed AC EVO/F1/Forza bodies place their wheels from game geometry; catalogue models centre their wheels on
  * the frame, so they rise by their tyre radius. See `carLift` for roads drawn at their own height.
  */
-type Slot = { body: CarBodyInstance | null; generation: number; wheels: WheelResource[]; springs: SuspensionSpringResource[]; drivetrain: DrivetrainResource | null; wheelInfo: WheelInfoState | null; config: AnalysisWheelConfig | null; groundLift: number; contactDrop: number };
+type Slot = { body: CarBodyInstance | null; generation: number; wheels: WheelResource[]; springs: SuspensionSpringResource[]; drivetrain: DrivetrainResource | null; wheelInfo: WheelInfoState | null; config: AnalysisWheelConfig | null; groundLift: number };
 /** Zero heave: a reading without four-wheel travel leaves the body at rest. */
 const NO_HEAVE: readonly number[] = [0, 0, 0, 0];
 type ReplayLap = ReplaySession["a"];
@@ -362,7 +362,7 @@ type FrameRequest = {
   reject(error: Error): void;
 };
 
-type FullTrailCache = { samples: readonly SpectateSample[]; elevations: readonly number[] | null; trail: TireTrailResource };
+type FullTrailCache = { samples: readonly SpectateSample[]; elevations: readonly number[] | null; contactDrop: number; trail: TireTrailResource };
 export type TireTrailMode = "off" | "short" | "full";
 
 /** Owns one renderer and shared world; each car has independent model lifecycle. */
@@ -732,8 +732,8 @@ export class SpectateSceneRuntime {
     { roadPitch: 0, roadRoll: 0, chassis: { pitch: 0, roll: 0 } },
   ];
   private slots: [Slot, Slot] = [
-    { body: null, generation: 0, wheels: [], springs: [], drivetrain: null, wheelInfo: null, config: null, groundLift: 0, contactDrop: CONTACT_DROP_M },
-    { body: null, generation: 0, wheels: [], springs: [], drivetrain: null, wheelInfo: null, config: null, groundLift: 0, contactDrop: CONTACT_DROP_M },
+    { body: null, generation: 0, wheels: [], springs: [], drivetrain: null, wheelInfo: null, config: null, groundLift: 0 },
+    { body: null, generation: 0, wheels: [], springs: [], drivetrain: null, wheelInfo: null, config: null, groundLift: 0 },
   ];
   private evoSceneRoot = new THREE.Group();
   private readonly venuePassHidden: THREE.Object3D[] = [];
@@ -1219,7 +1219,7 @@ export class SpectateSceneRuntime {
     // Fixed reference elevations only; never drape map geometry from selected-lap GPS.
     const referenceHeights = this.pair.gameId === "iracing" ? displayBoundaries?.vertexHeightsM : null;
     const aligned = (points: readonly (Point & { y?: number })[], alignment: TrackAlignment, heights?: readonly number[] | null): TrackPoint3[] =>
-      liftTrackLine(points.map((point, index) => ({ ...applyAlignment(point, alignment), y: heights?.[index] ?? point.y })), elevationAt, fallback);
+      liftTrackLine(points.map((point, index) => ({ ...applyAlignment(point, alignment), y: heights?.[index] ?? (useRecordedElevation ? point.y : undefined) })), elevationAt, fallback);
     const edgeColor = new THREE.Color(color("--app-text"));
     const drawEdge = (points: readonly TrackPoint3[], runs: RibbonRun[], dashed = true) => {
       const run: RibbonRun[number][] = [];
@@ -1280,7 +1280,7 @@ export class SpectateSceneRuntime {
     const standardLeft = calibrated(displayBoundaries?.leftEdge, referenceHeights);
     const standardRight = calibrated(displayBoundaries?.rightEdge, referenceHeights);
     const firstEdge = displayBoundaries?.leftEdge[0];
-    this.nativeEdgeHeights = firstEdge !== undefined && "y" in firstEdge && Number.isFinite(firstEdge.y);
+    this.nativeEdgeHeights = useRecordedElevation && firstEdge !== undefined && "y" in firstEdge && Number.isFinite(firstEdge.y);
     const standardExtra = (displayBoundaries?.additionalSections ?? []).flatMap(section => [calibrated(section.leftEdge), calibrated(section.rightEdge)]);
     const standardRace = calibrated(displayBoundaries?.raceLine);
     const calibratedRuns: RibbonRun[] = [];
@@ -1686,8 +1686,6 @@ export class SpectateSceneRuntime {
     this.genericModels[i] = generic;
     slot.body = body;
     slot.groundLift = installedBody ? 0 : ((model.frontTireRadius ?? model.tireRadius) + (model.rearTireRadius ?? model.tireRadius)) / 2;
-    // Lifted catalogue cars touch the road at recorded height, so their trails sit there too.
-    slot.contactDrop = slot.groundLift ? 0 : CONTACT_DROP_M;
     this.modelBoundsScratch.setFromObject(body.root).getSize(this.sizeScratch);
     const modelLength = Math.max(this.sizeScratch.x, this.sizeScratch.z);
     if (Number.isFinite(modelLength) && modelLength > 0) this.modelLengths[i] = modelLength;
@@ -1840,14 +1838,15 @@ export class SpectateSceneRuntime {
     }
     const samples = lap.motionSamples ?? lap.samples;
     const elevations = this.motionElevations[side];
-    if (!cached || cached.samples !== samples || cached.elevations !== elevations) {
+    const contactDrop = this.contactDrop(side);
+    if (!cached || cached.samples !== samples || cached.elevations !== elevations || cached.contactDrop !== contactDrop) {
       if (cached) disposeTireTrailResource(cached.trail);
       const trail = createFullTireTrail(this.scene, config.carModel, samples, {
         gameId: this.pair.gameId, origin: this.origin, elevations,
         maximumGap: "opponentLapId" in lap.replay ? 0.3 : lap.maximumGapSeconds ?? 0.1,
-        contactDrop: this.slots[side].contactDrop,
+        contactDrop,
       });
-      this.fullTrails[side] = cached = { samples, elevations, trail };
+      this.fullTrails[side] = cached = { samples, elevations, contactDrop, trail };
     }
     const { mesh } = cached.trail;
     mesh.visible = mesh.count > 0;
@@ -1915,8 +1914,7 @@ export class SpectateSceneRuntime {
     }
     if (samples[end].time < reading.time) frames.push(head);
     else if (count && worldY !== reading.pose.y) frames[count - 1]!.values = head.values;
-    // Lifted catalogue cars touch the road at recorded height, so their trails sit there too.
-    updateTireTrailResource(trail, frames, frames.length - 1, this.pair.gameId, evo ? config.carModel : undefined, this.slots[side].contactDrop);
+    updateTireTrailResource(trail, frames, frames.length - 1, this.pair.gameId, evo ? config.carModel : undefined, this.contactDrop(side));
     frames.length = count;
     trail.mesh.visible = trail.mesh.count > 0;
     if (trail.mesh.visible) {
@@ -2054,13 +2052,19 @@ export class SpectateSceneRuntime {
     return attitude;
   }
   /**
-   * AC EVO records the chassis, not the road: route edges with their own heights and installed scenery sit
+   * AC EVO and LMU record the chassis, not the road: route edges with their own heights and installed scenery sit
    * about CONTACT_DROP_M below it, so a catalogue car drops onto them instead of resting on recorded height.
    */
   private carLift(side: 0 | 1): number {
     const lift = this.slots[side].groundLift;
-    const nativeRoad = this.pair.gameId === "ac-evo" && (this.nativeEdgeHeights || this.evoScene?.roadVisible === true);
-    return lift && nativeRoad ? lift - CONTACT_DROP_M : lift;
+    return lift && this.nativeRoad() ? lift - CONTACT_DROP_M : lift;
+  }
+  private nativeRoad(): boolean {
+    return (this.pair.gameId === "ac-evo" || this.pair.gameId === "lmu") && (this.nativeEdgeHeights || this.evoScene?.roadVisible === true);
+  }
+  /** Road depth below the recorded position: none for lifted catalogue cars, which touch the road at recorded height unless it has its own. */
+  private contactDrop(side: 0 | 1): number {
+    return this.slots[side].groundLift && !this.nativeRoad() ? 0 : CONTACT_DROP_M;
   }
   private pose(group: THREE.Group, pose: SpectatePose | null, side: 0 | 1, worldY: number | undefined, attitude: CarAttitude) {
     const name = side === 0 ? "a" : "b";

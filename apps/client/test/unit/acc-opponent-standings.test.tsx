@@ -1,3 +1,4 @@
+import { render, screen, userEvent } from "@raceiq/test-dom";
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AccOpponentStandings } from "../../src/components/acc/AccOpponentStandings";
@@ -45,4 +46,16 @@ test("source loss or rejected grid removes table while preserving local explanat
   const rejected = renderToStaticMarkup(<AccOpponentStandings competitors={[]} playerCarIndex={107} opponentSource={source} />);
   expect(rejected).not.toContain("<table");
   expect(rejected).toContain("incomplete-grid");
+});
+
+test("shows every car on request, player marked, and goes back to the focused view", async () => {
+  const user = userEvent.setup();
+  const { container } = render(<AccOpponentStandings competitors={competitors} playerCarIndex={107} opponentSource={source} />);
+  const positions = () => [...container.querySelectorAll("tbody tr")].filter((row) => row.textContent!.includes("Driver ")).map((row) => row.querySelector("td")!.textContent);
+  expect(container.querySelectorAll("thead > tr > th")).toHaveLength(8);
+  await user.click(screen.getByRole("button", { name: "Show all (12)" }));
+  expect(positions()).toEqual(Array.from({ length: 12 }, (_, index) => String(index + 1)));
+  expect(container.querySelector('tr[aria-current="true"]')!.textContent).toContain("Driver 8");
+  await user.click(screen.getByRole("button", { name: "Focus view" }));
+  expect(positions()).toEqual(["1", "6", "7", "8", "9", "10"]);
 });

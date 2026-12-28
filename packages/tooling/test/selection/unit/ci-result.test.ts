@@ -65,13 +65,6 @@ describe("CI result", () => {
     expect(evaluateRun(run({ test: true }, { test: "success", extra: "success" }), false).problems).toEqual(["extra: the plan does not say whether it should run"]);
   });
 
-  test("fails and names a planned feature without a receipt", () => {
-    const unit = { feature: "setups", part: 1, parts: 1 };
-    const verification = JSON.stringify({ expected: { "playwright-e2e": true }, browserMatrix: [{ units: [unit] }] });
-    const needs = { plan: { result: "success", outputs: { verification } }, "playwright-e2e": { result: "failure" } };
-    expect(evaluateRun(needs, false, resolve(import.meta.dir, "no-receipts")).problems).toEqual(["playwright-e2e: failure", "setups: no receipt"]);
-  });
-
   test("keeps one open issue for a failing main", async () => {
     const root = resolve(import.meta.dir, "../../../../..");
     const workflow = Bun.YAML.parse(await Bun.file(resolve(root, ".github/workflows/build-test.yml")).text()) as {
@@ -93,26 +86,16 @@ describe("CI result", () => {
       },
     };
     const context = { repo: { owner: "o", repo: "r" }, sha: "bbb", runId: 1, serverUrl: "https://example.test" };
-    await report(github, context, { env: { PROBLEMS: '["setups: failed (1/2 tests)"]' } });
-    await report(github, context, { env: { PROBLEMS: '["overlays: no receipt"]' } });
+    await report(github, context, { env: { PROBLEMS: '["test-integration: failure"]' } });
+    await report(github, context, { env: { PROBLEMS: '["playwright-e2e: failure"]' } });
     expect(issues).toHaveLength(1);
-    expect(issues[0]!.body).toContain("- overlays: no receipt");
+    expect(issues[0]!.body).toContain("- playwright-e2e: failure");
     expect(issues[0]!.body).toContain("- bbb break it");
   });
 
   test("passes a draft or release branch as not verified", () => {
     const result = evaluateRun({ plan: { result: "skipped" }, test: { result: "skipped" } }, true);
     expect(result).toEqual({ problems: [], summary: ["Not verified: draft or release branch."] });
-  });
-
-  test("every integration leg is told which part of the files it runs", async () => {
-    const root = resolve(import.meta.dir, "../../../../..");
-    const workflow = Bun.YAML.parse(await Bun.file(resolve(root, ".github/workflows/build-test.yml")).text()) as {
-      jobs: Record<string, { strategy?: { matrix?: { leg?: number[] } }; env?: Record<string, string> }>;
-    };
-    const split = Object.values(workflow.jobs).filter((job) => job.strategy?.matrix?.leg);
-    expect(split.length).toBeGreaterThan(0);
-    for (const job of split) expect(job.env?.RACEIQ_TEST_LEG).toContain(`{0}/${job.strategy!.matrix!.leg!.length}`);
   });
 
   test("the workflow waits for exactly the jobs the result evaluates", async () => {

@@ -1,3 +1,5 @@
+import { LOCAL_SCENE_PATH } from "@raceiq/shared/platform/http/local-scene-path";
+
 /** The development proxy may attach its server-owned proof only on local ingress. */
 export interface LocalProxyProofRequest {
   transport: "http" | "websocket";
@@ -24,6 +26,6 @@ export function shouldForwardLocalAiProof(request: LocalProxyProofRequest): bool
       && path.split("?")[0] === "/api/voice-chat/listen" && origin === portlessUrl.origin;
   }
   const directVite = host === `127.0.0.1:${localPort}`;
-  const scene = /^\/api\/replay\/(?:(?:evo|f1|fm)-scene|game-installs)\//.test(path);
+  const scene = LOCAL_SCENE_PATH.test(path);
   return scene ? !!throughPortless || directVite : platform === "darwin" && !!throughPortless && path.startsWith("/api/");
 }

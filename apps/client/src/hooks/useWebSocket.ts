@@ -252,6 +252,7 @@ function applyInvalidationMessage(data: Record<string, unknown>): boolean {
   else if (data.type === "dashboard_updated") invalidateDashboard();
   else if (data.type === "race-plans-updated") queryClient.invalidateQueries({ queryKey: ["race-plans"] });
   else if (data.type === "lmu-opponent-catalog-updated") queryClient.invalidateQueries({ queryKey: ["opponent-lap-catalog"] });
+  else if (data.type === "lmu-setups-updated") queryClient.invalidateQueries({ queryKey: ["lmu-setup-files"] });
   else if (data.type === "experiment-updated") {
     const sid = data.sessionId as number;
     queryClient.invalidateQueries({ queryKey: ["experiment-tests", sid] });
@@ -366,6 +367,7 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
         queryClient.invalidateQueries({ queryKey: ["strategy-estimates"] });
         queryClient.invalidateQueries({ queryKey: ["strategy-baseline"] });
         queryClient.invalidateQueries({ queryKey: experimentRunKey });
+        queryClient.invalidateQueries({ queryKey: ["lmu-setup-files"] });
         startVersionRequest();
         void refreshClassificationMigration();
         queryClient.invalidateQueries({ queryKey: ["track-laps"] });

@@ -18,5 +18,5 @@ export const FIXTURES: Record<GameId, string[]> = {
   ],
   gt7: [],
   ams2: [sparse("ams2-race-pit-stop")],
-  lmu: [sparse("lmu-2026-10-22T21-59-41-929Z")],
+  lmu: [...LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS],
 };

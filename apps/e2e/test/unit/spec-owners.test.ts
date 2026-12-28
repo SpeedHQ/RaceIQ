@@ -6,7 +6,7 @@ const check = (overrides: Partial<Parameters<typeof specOwnerErrors>[0]>) => spe
   specs: [],
   projects: [],
   defaultTestDir: "/repo/apps/e2e/tests",
-  selectable: ["dash", "tunes", "tunes-unseeded", "replay", "replay-gpu"],
+  selectable: ["dash", "tunes", "tunes-empty", "replay", "replay-gpu"],
   exceptions: [],
   ...overrides,
 });
@@ -23,12 +23,12 @@ describe("browser spec ownership", () => {
   });
 
   test("rejects two projects running one spec unless they split it by title", () => {
-    const specs = ["apps/e2e/tests/tunes/acc.spec.ts"];
+    const specs = ["apps/e2e/tests/tunes/ac-evo.spec.ts"];
     const title = /empty state/;
     const tunes = { name: "tunes", testMatch: "tunes/**/*.spec.ts" };
-    const unseeded = { name: "tunes-unseeded", testMatch: ["tunes/acc.spec.ts"], grep: title };
-    expect(check({ specs, projects: [{ ...tunes, grepInvert: title }, unseeded] })).toEqual([]);
-    expect(check({ specs, projects: [tunes, unseeded] })[0]).toContain("runs in both tunes and tunes-unseeded");
+    const empty = { name: "tunes-empty", testMatch: ["tunes/ac-evo.spec.ts"], grep: title };
+    expect(check({ specs, projects: [{ ...tunes, grepInvert: title }, empty] })).toEqual([]);
+    expect(check({ specs, projects: [tunes, empty] })[0]).toContain("runs in both tunes and tunes-empty");
   });
 
   test("counts a spec one project ignores for another as owned once", () => {

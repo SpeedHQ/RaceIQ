@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { VoiceChatServerMessage } from "@raceiq/shared/platform/voice-chat/protocol";
@@ -256,5 +256,87 @@ test("a race engineer socket asks in the context it was opened in and follows th
   expect(heard).toHaveLength(1);
   expect(talkKey.size).toBe(0);
   handlers.close(chat.value);
+  recognizer.dispose();
+});
+
+test("a question cut off by a new mode is never asked, and the next one is asked in the new mode", () => {
+  let session = 0;
+  const worker: RecognitionWorker = { postMessage: (command) => { if (command.type === "start") session = command.id; }, terminate() {}, onmessage: null, onerror: null };
+  const recognizer = createRecognizer({ spawn: () => worker });
+  const heard: [text: string, mode: string][] = [];
+  const handlers = createListenSocketHandlers(recognizer, { installed: () => ({ directory: "m", vad: "v", runtime: "r" }) } as never, () => 0, {
+    heard: ({ text, mode }) => heard.push([text, mode]),
+    subscribeTalkKey: () => () => {},
+    pushToTalkActive() {},
+  });
+  const deliver = (id: number, message: VoiceChatServerMessage) => worker.onmessage?.({ data: { type: "message", id, message } } as never);
+  const listen = (mode: string) => {
+    const client = socket();
+    handlers.open(client.value);
+    handlers.message(client.value, JSON.stringify({ type: "start", mode, keyTerms: [], purpose: "race-engineer" }));
+    return { client, id: session };
+  };
+
+  const handsFree = listen("auto");
+  deliver(handsFree.id, { type: "speech-start", utterance: 1 });
+  deliver(handsFree.id, { type: "partial", utterance: 1, text: "which gear" });
+  handlers.close(handsFree.client.value);
+  const pushToTalk = listen("push-to-talk");
+  deliver(handsFree.id, { type: "final", utterance: 1, text: "which gear should I use" });
+  expect(heard).toEqual([]);
+  deliver(pushToTalk.id, { type: "final", utterance: 1, text: "how is my pace" });
+  expect(heard).toEqual([["how is my pace", "push-to-talk"]]);
+  handlers.close(pushToTalk.client.value);
+  recognizer.dispose();
+});
+
+test("listening with an installed model downloads nothing and hands recognition the files on this computer", async () => {
+  const directory = mkdtempSync(join(root, "offline-"));
+  const complete = (folder: string, names: string[]) => {
+    mkdirSync(join(directory, folder), { recursive: true });
+    for (const name of names) writeFileSync(join(directory, folder, name), "");
+    writeFileSync(join(directory, folder, "manifest.json"), JSON.stringify(Object.fromEntries(names.map((name) => [name, { bytes: 0, sha256: "" }]))));
+  };
+  complete("parakeet-110m", SPEECH_MODEL_FILES);
+  complete(`runtime/${SPEECH_RUNTIME_VERSION}-${process.platform}-${process.arch}`, ["load.js"]);
+  writeFileSync(join(directory, "silero_vad.onnx"), "");
+  let requests = 0;
+  const models = createSpeechModelService({
+    root: directory, language: () => "en", vad: { name: "silero_vad.onnx", bytes: 0, sha256: "" },
+    fetchImpl: async () => { requests++; return new Response(null, { status: 502 }); },
+  });
+  const commands: RecognitionCommand[] = [];
+  const recognizer = createRecognizer({ spawn: () => ({ postMessage: (command) => commands.push(command), terminate() {}, onmessage: null, onerror: null }) });
+  const handlers = createListenSocketHandlers(recognizer, models);
+  const client = socket();
+  handlers.open(client.value);
+  handlers.message(client.value, JSON.stringify({ type: "start", mode: "auto", keyTerms: [] }));
+  expect(commands).toMatchObject([{ type: "start", model: { directory: join(directory, "parakeet-110m"), vad: join(directory, "silero_vad.onnx") } }]);
+  handlers.close(client.value);
+  recognizer.dispose();
+  models.install();
+  await models.settled();
+  expect(requests).toBe(0);
+});
+
+test("recognition works on its own thread, so the server keeps handling telemetry meanwhile", async () => {
+  const directory = mkdtempSync(join(root, "busy-"));
+  const vad = join(directory, "silero_vad.onnx");
+  // Checking this file keeps the recognition thread busy; its wrong contents then end the session.
+  writeFileSync(vad, "");
+  truncateSync(vad, 256 * 1024 * 1024);
+  for (const folder of ["model", "runtime"]) {
+    mkdirSync(join(directory, folder));
+    writeFileSync(join(directory, folder, "manifest.json"), "{}");
+  }
+  const recognizer = createRecognizer();
+  const failed = Promise.withResolvers<VoiceChatServerMessage>();
+  const session = recognizer.open(failed.resolve)!;
+  let handled = 0;
+  const telemetry = setInterval(() => { handled++; }, 1);
+  session.start({ model: { directory: join(directory, "model"), vad, runtime: join(directory, "runtime") }, mode: "auto", keyTerms: [] });
+  expect(await failed.promise).toEqual({ type: "error", code: "engine-failed" });
+  clearInterval(telemetry);
+  expect(handled).toBeGreaterThan(2);
   recognizer.dispose();
 });

@@ -153,6 +153,7 @@ export function ChatPanel({ kind, api, clearChatApi, fetchHistory, historyQueryK
       generations={generations}
       viewingGen={effectiveGen}
       activeGen={activeGen}
+      activeThreadId={activeThreadId}
       resumableThreadId={resumableThreadId}
       onViewGen={setViewingGen}
       onForked={(newGen) => {

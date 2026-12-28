@@ -1,6 +1,6 @@
 import type { DerivationContext, DerivationResult } from "@raceiq/shared/telemetry/derivations/contracts";
-import type { FreshnessState, ResolutionState, ResolvedTelemetrySample, ResolvedValue, SemanticSlot, SourceObservation, SourceTimestampReader, TelemetryFrameView, TelemetryTimestamp } from "@raceiq/shared/telemetry/resolver/contracts";
-import type { NativeObject, ReaderContext, RuntimeResolver, SourceFreshness } from "./plan";
+import type { ConfidenceComponents, FreshnessState, ResolutionProvenance, ResolutionState, ResolvedTelemetrySample, ResolvedValue, SemanticSlot, SourceObservation, SourceTimestampReader, TelemetryFrameView, TelemetryTimestamp } from "@raceiq/shared/telemetry/resolver/contracts";
+import type { NativeObject, ReaderContext, ResolutionPlan, RuntimeResolver, SourceFreshness } from "./plan";
 import { canonicalValue, INVALID_VALUE, sources } from "./value";
 import { TELEMETRY_RESOLVER_VERSION } from "@raceiq/shared/telemetry/resolver/versions";
 
@@ -413,6 +413,13 @@ export class FrameView<NativeFrame> implements TelemetryFrameView<NativeFrame> {
     const confidence = completeness === 0 ? 0 : freshnessConfidence === null ? null : fidelity * freshnessConfidence * completeness;
     const source = this.sourceChannels[slot] ?? (plan.mapping.kind === "unavailable" ? undefined : sources(plan.mapping)[0]);
     const sourceObservation = this.observationDomains[slot] === "mixed" ? undefined : this.observations[slot];
+    // Built field by field: this runs for every channel of every live packet, and conditional spreads nearly double its cost.
+    const confidenceComponents: ConfidenceComponents = {
+      semanticFidelity: fidelity,
+      freshness: freshnessConfidence,
+      inputCompleteness: completeness,
+    };
+    if (plan.derivation) confidenceComponents.derivationReliability = plan.derivation.deterministic ? 1 : 0.8;
     return {
       semanticId: plan.semanticId,
       value,
@@ -421,38 +428,26 @@ export class FrameView<NativeFrame> implements TelemetryFrameView<NativeFrame> {
       state,
       confidence,
       freshness,
-      confidenceComponents: {
-        semanticFidelity: fidelity,
-        freshness: freshnessConfidence,
-        inputCompleteness: completeness,
-        ...(plan.derivation
-          ? {
-              derivationReliability: plan.derivation.deterministic ? 1 : 0.8,
-            }
-          : {}),
-      },
-      provenance: {
-        simulator: this.resolver.simulator,
-        parserId: this.resolver.parserId,
-        parserVersion: this.resolver.parserVersion,
-        ...(source && plan.mapping.kind !== "unavailable" ? { sourceChannel: source, sourceUnit: plan.mapping.nativeUnit } : {}),
-        resolverVersion: TELEMETRY_RESOLVER_VERSION,
-        catalogVersion: this.resolver.catalogVersion,
-        catalogHash: this.resolver.catalogHash,
-        ...(plan.derivation
-          ? {
-              derivation: {
-                id: plan.derivation.id,
-                version: plan.derivation.version,
-                codeHash: plan.derivation.codeHash,
-              },
-            }
-          : {}),
-        observedAt: this.observation.timestamp,
-        ...(sourceObservation ? { sourceObservation } : {}),
-      },
+      confidenceComponents,
+      provenance: this.provenance(plan, source, sourceObservation),
       schemaVersion: this.resolver.schemaVersion,
       limitations: plan.mapping.kind === "unavailable" ? [plan.mapping.description] : plan.executorError ? [...plan.mapping.limitations, plan.executorError] : plan.mapping.limitations,
     };
+  }
+
+  private provenance({ mapping, derivation }: ResolutionPlan, source: string | undefined, sourceObservation: SourceObservation | undefined): ResolutionProvenance {
+    const { simulator, parserId, parserVersion, catalogVersion, catalogHash } = this.resolver;
+    const provenance = { simulator, parserId, parserVersion } as ResolutionProvenance;
+    if (source && mapping.kind !== "unavailable") {
+      provenance.sourceChannel = source;
+      provenance.sourceUnit = mapping.nativeUnit;
+    }
+    provenance.resolverVersion = TELEMETRY_RESOLVER_VERSION;
+    provenance.catalogVersion = catalogVersion;
+    provenance.catalogHash = catalogHash;
+    if (derivation) provenance.derivation = { id: derivation.id, version: derivation.version, codeHash: derivation.codeHash };
+    provenance.observedAt = this.observation.timestamp;
+    if (sourceObservation) provenance.sourceObservation = sourceObservation;
+    return provenance;
   }
 }

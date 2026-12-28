@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeEach, afterEach, spyOn } from "bun:test";
+import { describe, test, expect, beforeEach, afterEach, spyOn, mock } from "bun:test";
 import { isRadioEnabledForAnyGame, radioCalloutsForGame } from "@raceiq/shared/racing/radio-callouts";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
@@ -63,6 +63,25 @@ describe("pocketTtsPath changes", () => {
     expect((await put(settingsRoutes, { pocketTtsPath: "C:\\tools\\pocket-tts.exe" })).status).toBe(200);
     expect(loadSettings().pocketTtsPath).toBe("C:\\tools\\pocket-tts.exe");
   });
+});
+
+test("selecting a chat provider enables the automatic voice-pack check for spoken answers without callouts", async () => {
+  const originalContent = existsSync(SETTINGS_PATH) ? readFileSync(SETTINGS_PATH, "utf-8") : null;
+  const check = mock(async () => {});
+  const routes = createSettingsRoutes({ udpListener, chatGptAccounts: null, isTrustedLocalRequest: () => true, hasDirectLocalAiAccess: () => true, checkAutomaticLiveEngineerVoicePackUpdate: check });
+  const put = (body: object) => routes.request("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  try {
+    mkdirSync(SETTINGS_DIR, { recursive: true });
+    writeFileSync(SETTINGS_PATH, JSON.stringify({ udpPort: udpListener.port, radioSpotterEnabled: false, radioRaceEngineerEnabled: false, radioGameCallouts: {}, radioQuestionAudioEnabled: true, radioVolume: 0.8, chatProvider: "", raceEngineerProvider: "" }));
+    expect((await put({ chatProvider: "gemini" })).status).toBe(200);
+    expect(check).toHaveBeenCalledTimes(1);
+    expect((await put({ chatProvider: "openai" })).status).toBe(200);
+    expect(check).toHaveBeenCalledTimes(1);
+  } finally {
+    rmSync(`${SETTINGS_PATH}.tmp`, { force: true });
+    if (originalContent === null) rmSync(SETTINGS_PATH, { force: true });
+    else writeFileSync(SETTINGS_PATH, originalContent);
+  }
 });
 
 describe("desktop startup ownership", () => {
@@ -266,6 +285,30 @@ describe("settings with unit system", () => {
     expect((await put("spectate-panel-width", { widths: { a: -1 }, railWidth: null })).status).toBe(400);
     expect((await put("Bad Key", { widths: {}, railWidth: null })).status).toBe(400);
     expect(loadSettings().panelLayouts["spectate-panel-width"]).toEqual(spectate);
+  });
+
+  test("dock pages and preset round-trip, cap at 20 pages, and legacy layouts gain no fields", async () => {
+    const put = (body: unknown) => settingsRoutes.request("/api/settings/panel-layouts/spectate-panel-width", {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const read = async () => (await (await settingsRoutes.request("/api/settings")).json() as { panelLayouts: Record<string, unknown> }).panelLayouts["spectate-panel-width"];
+    const page = (preset?: string, docked?: string[]) => ({ widths: {}, railWidth: null, ...(preset ? { preset } : {}), ...(docked ? { docked } : {}) });
+    const paged = { widths: {}, railWidth: null, pages: [page("corners", ["spectate-analytics-braking"]), page(undefined, [])], activePage: 1 };
+    expect((await put(paged)).status).toBe(200);
+    expect(await read()).toEqual(paged);
+    expect(loadSettings().panelLayouts["spectate-panel-width"]).toEqual(paged);
+
+    const nineteen = { ...paged, pages: Array.from({ length: 19 }, (_, index) => page(undefined, [`p${index}`])) };
+    expect((await put(nineteen)).status).toBe(200);
+    expect(await read()).toEqual(nineteen);
+
+    const tooMany = { ...paged, pages: Array.from({ length: 25 }, (_, index) => page(undefined, [`p${index}`])) };
+    expect((await put(tooMany)).status).toBe(200);
+    expect((await read() as { pages: unknown[] }).pages).toEqual(tooMany.pages.slice(0, 19));
+
+    const legacy = { widths: { "spectate-telemetry-panel": 420 }, railWidth: null };
+    expect((await put(legacy)).status).toBe(200);
+    expect(await read()).toEqual(legacy);
   });
 
   test("a malformed stored panel layout resets layouts without resetting other settings", () => {
