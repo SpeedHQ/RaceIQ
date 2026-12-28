@@ -573,28 +573,39 @@ function chooseRepairFlags(ctx: Context, lengths: number[]): boolean[] {
   return flags;
 }
 
-function evaluateLengths(setup: PlanSetup, lengths: number[], repairFlags: boolean[]): PlanEvaluation | null {
-  const ctx = setup.ctx;
-  const N = ctx.remainingLaps;
-  const s = setup.seq.length;
-  if (lengths.length !== s || repairFlags.length !== s - 1) return null;
+/** Adds each stint to its run's total. False when a stint or run is too long, or the stints do not cover the race. */
+function fillRunTotals(setup: PlanSetup, lengths: number[], runTotals: number[]): boolean {
   let totalLength = 0;
-  const runTotals = setup.runs.map(() => 0);
-  for (let j = 0; j < s; j++) {
+  for (let j = 0; j < lengths.length; j++) {
     const L = lengths[j]!;
-    if (!Number.isInteger(L) || L < 1 || L > setup.maxStintLaps[j]!) return null;
+    if (!Number.isInteger(L) || L < 1 || L > setup.maxStintLaps[j]!) return false;
     const runId = setup.runOfStint[j]!;
     runTotals[runId] = runTotals[runId]! + L;
-    if (runTotals[runId]! > setup.maxRunLaps[runId]!) return null;
+    if (runTotals[runId]! > setup.maxRunLaps[runId]!) return false;
     totalLength += L;
   }
-  if (totalLength !== N) return null;
+  return totalLength === setup.ctx.remainingLaps;
+}
 
-  const driveTimes: number[] = new Array(s).fill(0);
+/** Fuel on board summed over the laps of stint `j`. */
+function summedFuelLoad(ctx: Context, fuelRate: number, j: number, L: number, lapsBefore: number): number {
+  const liveFuel = ctx.live ? ctx.initial?.fuel : null;
+  if (!ctx.refueling) {
+    const fuelStart = (liveFuel ?? ctx.capacity) - lapsBefore * fuelRate;
+    return L * fuelStart - fuelRate * L * (L - 1) / 2;
+  }
+  if (j === 0 && liveFuel != null) return L * liveFuel - fuelRate * L * (L - 1) / 2;
+  return L * ctx.reserve + fuelRate * L * (L + 1) / 2;
+}
+
+/** Fills the drive time of each stint and returns their sum, or null when one is not finite. */
+function fillDriveTimes(setup: PlanSetup, lengths: number[], driveTimes: number[]): number | null {
+  const ctx = setup.ctx;
+  const fuelRate = ctx.fuelRate;
   const runUsed = setup.runs.map(() => 0);
-  let cumulativeLapsBefore = 0;
+  let lapsBefore = 0;
   let totalDrive = 0;
-  for (let j = 0; j < s; j++) {
+  for (let j = 0; j < lengths.length; j++) {
     const L = lengths[j]!;
     const cell = setup.cells[j]!;
     const run = setup.runs[setup.runOfStint[j]!]!;
@@ -604,97 +615,111 @@ function evaluateLengths(setup: PlanSetup, lengths: number[], repairFlags: boole
       L * (run.startWearMean + offsetInRun * run.wearRate)
       + run.wearRate * L * (L - 1) / 2
     );
-    if (cell.fuelSlope != null && ctx.fuelRate != null && ctx.fuelRate > 0) {
-      if (ctx.refueling) {
-        if (j === 0 && ctx.live && ctx.initial?.fuel != null) {
-          drive += cell.fuelSlope * (L * ctx.initial.fuel - ctx.fuelRate * L * (L - 1) / 2);
-        } else {
-          drive += cell.fuelSlope * (L * ctx.reserve + ctx.fuelRate * L * (L + 1) / 2);
-        }
-      } else {
-        const initialFuel = ctx.live ? (ctx.initial?.fuel ?? ctx.capacity) : ctx.capacity;
-        const fuelStart = initialFuel - cumulativeLapsBefore * ctx.fuelRate;
-        drive += cell.fuelSlope * (L * fuelStart - ctx.fuelRate * L * (L - 1) / 2);
-      }
+    if (cell.fuelSlope != null && fuelRate != null && fuelRate > 0) {
+      drive += cell.fuelSlope * summedFuelLoad(ctx, fuelRate, j, L, lapsBefore);
     }
     if (!Number.isFinite(drive)) return null;
     driveTimes[j] = drive;
     totalDrive += drive;
     runUsed[run.id] = offsetInRun + L;
-    cumulativeLapsBefore += L;
+    lapsBefore += L;
   }
+  return totalDrive;
+}
 
-  const stopLosses: number[] = new Array(Math.max(0, s - 1)).fill(0);
+const refuelRate = (ctx: Context): number => ctx.refueling && ctx.fuelRate != null && ctx.fuelRate > 0 ? ctx.fuelRate : 0;
+
+const rechargeRate = (ctx: Context): number => ctx.energyRate != null && ctx.energyRate > 0 ? ctx.energyRate : 0;
+
+/** Places the stints on the race clock with a stop after each but the last. False when a stop has nothing to do. */
+function scheduleStints(setup: PlanSetup, repairFlags: boolean[], evaluation: PlanEvaluation): boolean {
+  const ctx = setup.ctx;
+  const { lengths, driveTimes, stintStart, stintEnd, stopLosses } = evaluation;
+  const fuelRate = refuelRate(ctx);
+  const energyRate = rechargeRate(ctx);
+  const repairSeconds = ctx.damage?.repairSeconds ?? 0;
   let pitSeconds = 0;
   let cursor = 0;
-  const stintStart: number[] = new Array(s).fill(0);
-  const stintEnd: number[] = new Array(s).fill(0);
-  for (let j = 0; j < s; j++) {
+  for (let j = 0; j < lengths.length; j++) {
     stintStart[j] = cursor;
-    stintEnd[j] = cursor + driveTimes[j]!;
-    cursor = stintEnd[j]!;
-    if (j < s - 1) {
-      const nextJ = j + 1;
-      const nextL = lengths[nextJ]!;
-      const fuelAdded = ctx.refueling && ctx.fuelRate != null && ctx.fuelRate > 0 ? nextL * ctx.fuelRate : 0;
-      const energyAdded = ctx.energyRate != null && ctx.energyRate > 0 ? nextL * ctx.energyRate : 0;
-      const repair = repairFlags[j] ? (ctx.damage?.repairSeconds ?? 0) : 0;
-      const service = pitLossForService(ctx, fuelAdded, setup.fresh[nextJ]!, energyAdded, repair);
-      if (!service.hasService) return null;
-      stopLosses[j] = service.loss;
-      pitSeconds += service.loss;
-      cursor += service.loss;
-    }
+    cursor += driveTimes[j]!;
+    stintEnd[j] = cursor;
+    if (j === lengths.length - 1) break;
+    const nextL = lengths[j + 1]!;
+    const service = pitLossForService(ctx, nextL * fuelRate, setup.fresh[j + 1]!, nextL * energyRate, repairFlags[j] ? repairSeconds : 0);
+    if (!service.hasService) return false;
+    stopLosses[j] = service.loss;
+    pitSeconds += service.loss;
+    cursor += service.loss;
   }
+  evaluation.pitSeconds = pitSeconds;
+  return true;
+}
 
-  let damagedLaps = 0;
-  let damageTime = 0;
-  let damageMargin = 0;
-  if (ctx.damage) {
-    const repairStop = repairFlags.findIndex((flag) => flag);
-    if (repairStop >= 0) {
-      damagedLaps = lengths.slice(0, repairStop + 1).reduce((sum, value) => sum + value, 0);
-    } else {
-      damagedLaps = N;
-    }
-    damageTime = ctx.damage.costPerLap * damagedLaps;
-    damageMargin = ctx.damage.costStandardError * damagedLaps;
-  }
+function lapsBeforeRepair(lengths: number[], repairFlags: boolean[], remainingLaps: number): number {
+  const repairStop = repairFlags.findIndex((flag) => flag);
+  if (repairStop < 0) return remainingLaps;
+  return lengths.slice(0, repairStop + 1).reduce((sum, value) => sum + value, 0);
+}
 
-  let margin = ctx.pitTime.standardError * (s - 1);
-  let overrun = false;
-  let allCellsMeasured = true;
-  for (let j = 0; j < s; j++) {
-    const cell = setup.cells[j]!;
+/** Sets the error margin of stops, pace and tyre age beyond measured laps, and whether all of it was measured. */
+function assessMargin(setup: PlanSetup, runTotals: number[], evaluation: PlanEvaluation): void {
+  const { ctx, cells } = setup;
+  const { lengths } = evaluation;
+  let margin = ctx.pitTime.standardError * (lengths.length - 1);
+  let measured = ctx.pitTime.source === "measured";
+  for (let j = 0; j < lengths.length; j++) {
+    const cell = cells[j]!;
     margin += cell.standardError * lengths[j]!;
-    if (cell.validLaps < 5 || cell.confidence !== "measured") allCellsMeasured = false;
+    if (cell.validLaps < 5 || cell.confidence !== "measured") measured = false;
   }
   for (const run of setup.runs) {
     const totalAge = run.startAge + runTotals[run.id]!;
     const trusted = Math.max(run.measuredAge * 1.2, run.measuredAge + 2);
     const over = Math.max(0, totalAge - Math.floor(trusted + EPS));
     if (over > 0) {
-      overrun = true;
+      measured = false;
       margin += run.standardError * over;
     }
   }
-  margin += damageMargin;
+  evaluation.marginSeconds = margin;
+  evaluation.confidence = measured ? "measured" : "low";
+}
 
-  const confidence: "measured" | "low" = !overrun && allCellsMeasured && ctx.pitTime.source === "measured" ? "measured" : "low";
-  const total = totalDrive + pitSeconds + damageTime;
-  if (!Number.isFinite(total) || !Number.isFinite(margin)) return null;
-  return {
+function evaluateLengths(setup: PlanSetup, lengths: number[], repairFlags: boolean[]): PlanEvaluation | null {
+  const s = setup.seq.length;
+  if (lengths.length !== s || repairFlags.length !== s - 1) return null;
+  const runTotals = setup.runs.map(() => 0);
+  if (!fillRunTotals(setup, lengths, runTotals)) return null;
+
+  const driveTimes: number[] = new Array(s).fill(0);
+  const totalDrive = fillDriveTimes(setup, lengths, driveTimes);
+  if (totalDrive === null) return null;
+
+  const evaluation: PlanEvaluation = {
     lengths: lengths.slice(),
     driveTimes,
-    stintStart,
-    stintEnd,
-    stopLosses,
+    stintStart: new Array(s).fill(0),
+    stintEnd: new Array(s).fill(0),
+    stopLosses: new Array(Math.max(0, s - 1)).fill(0),
     totalDrive,
-    pitSeconds,
-    marginSeconds: margin,
-    total,
-    confidence,
+    pitSeconds: 0,
+    marginSeconds: 0,
+    total: 0,
+    confidence: "low",
   };
+  if (!scheduleStints(setup, repairFlags, evaluation)) return null;
+  assessMargin(setup, runTotals, evaluation);
+
+  const damage = setup.ctx.damage;
+  let damageTime = 0;
+  if (damage) {
+    const damagedLaps = lapsBeforeRepair(lengths, repairFlags, setup.ctx.remainingLaps);
+    damageTime = damage.costPerLap * damagedLaps;
+    evaluation.marginSeconds += damage.costStandardError * damagedLaps;
+  }
+  evaluation.total = totalDrive + evaluation.pitSeconds + damageTime;
+  return Number.isFinite(evaluation.total) && Number.isFinite(evaluation.marginSeconds) ? evaluation : null;
 }
 
 function computeActualConditions(ctx: Context, lengths: number[], evaluation: PlanEvaluation): { wetness: WetnessBucket; source: ConditionsSource }[] {
@@ -986,210 +1011,231 @@ function resolveMeasuredAge(
   return cell.laps;
 }
 
+type PlannedStint = OptimizeRacePlanInput["stints"][number];
+
+/** The rate a caller gave outright, under any of the accepted names. */
+function explicitFuelRate(input: OptimizeRacePlanInput, evidence: OptimizeRacePlanEvidence): number | undefined {
+  const rates = input.rates ?? evidence.rates;
+  const inputAny = input as unknown as Record<string, unknown>;
+  const evidenceAny = evidence as unknown as Record<string, unknown>;
+  const candidates: unknown[] = [
+    rates?.fuelPerLap,
+    (rates as unknown as Record<string, unknown> | undefined)?.fuel,
+    inputAny.fuelPerLap,
+    evidenceAny.fuelPerLap,
+    inputAny.fuelRate,
+    evidenceAny.fuelRate,
+  ];
+  return candidates.find(finiteRate);
+}
+
+function resolveFuelRate(input: OptimizeRacePlanInput, evidence: OptimizeRacePlanEvidence, baseline: RacePlanBaseline | null, safetyMargin: number): number | null {
+  const explicit = explicitFuelRate(input, evidence);
+  if (explicit !== undefined) return explicit;
+  const expectedUnit = input.fuelUnit === "L" ? "L/lap" : "tankFraction/lap";
+  if (!baseline || baseline.fuelUnit !== input.fuelUnit || baseline.fuel.unit !== expectedUnit) return null;
+  const planned = planningRate(baseline, "fuel", safetyMargin) ?? baseline.fuel.value;
+  return finiteRate(planned) ? planned : null;
+}
+
+function explicitEnergyRate(input: OptimizeRacePlanInput, evidence: OptimizeRacePlanEvidence): number | undefined {
+  const rates = input.rates ?? evidence.rates;
+  const candidates: unknown[] = [
+    rates?.energyPerLap,
+    (input as unknown as Record<string, unknown>).energyPerLap,
+    (evidence as unknown as Record<string, unknown>).energyPerLap,
+  ];
+  return candidates.find(finiteRate);
+}
+
+function resolveEnergyRate(input: OptimizeRacePlanInput, evidence: OptimizeRacePlanEvidence, baseline: RacePlanBaseline | null, safetyMargin: number): number | null {
+  if (input.gameId !== "lmu") return null;
+  const explicit = explicitEnergyRate(input, evidence);
+  if (explicit !== undefined) return explicit;
+  if (baseline?.gameId !== "lmu" || baseline.virtualEnergy?.unit !== "energyFraction/lap") return null;
+  const planned = planningRate(baseline, "energy", safetyMargin) ?? baseline.virtualEnergy.value;
+  return finiteRate(planned) ? planned : null;
+}
+
+function driverSegmentsFrom(stints: readonly PlannedStint[]): DriverSegment[] {
+  const segments: DriverSegment[] = [];
+  let previousEnd = 0;
+  for (const stint of stints) {
+    if (stint.expectedConditions != null) {
+      segments.push({ startLap: previousEnd + 1, endLap: stint.endLap, wetness: stint.expectedConditions });
+    }
+    previousEnd = stint.endLap;
+  }
+  return segments;
+}
+
+/** Each sample holds until the next one; the last holds to the flag. */
+function forecastIntervalsFrom(forecast: readonly ForecastSample[] | null | undefined): ForecastInterval[] {
+  if (!forecast) return [];
+  const sorted = forecast
+    .filter((sample) => Number.isFinite(sample.minutesFromNow) && sample.minutesFromNow >= 0)
+    .sort((a, b) => a.minutesFromNow - b.minutesFromNow);
+  return sorted.map((sample, index) => {
+    const next = sorted[index + 1];
+    return {
+      t0: sample.minutesFromNow * 60,
+      t1: next ? next.minutesFromNow * 60 : Number.POSITIVE_INFINITY,
+      wetness: sample.wetness,
+    };
+  });
+}
+
+function fillCompoundStats(ctx: Context, seenCompounds: ReadonlyMap<string, CompoundValue>): void {
+  for (const [key, compound] of seenCompounds) {
+    const cells = ctx.cells.filter((cell) => compoundKey(cell.compound) === key);
+    const rate = resolveWearRate(ctx, compound, cells[0]);
+    ctx.wearRates.set(key, rate);
+    const cliff = ctx.thresholds(compound ?? "default")?.cliffPct;
+    const maxWear = Number.isFinite(cliff) ? Math.max(0, 1 - cliff / 100) : 0;
+    ctx.durability.set(key, rate > 0 ? maxWear / rate : 1e9);
+    ctx.baseMin.set(key, Math.min(...cells.map((cell) => cell.baseLapSeconds).filter((value) => Number.isFinite(value))));
+    ctx.measuredAge.set(key, resolveMeasuredAge(ctx, compound, cells[0]!));
+  }
+}
+
+function finiteWheelValues(values: FourWheels<number | null> | undefined): number[] {
+  return values ? values.filter((value): value is number => value != null && Number.isFinite(value)) : [];
+}
+
+function plannedLapsInStint(stints: readonly PlannedStint[], completedLaps: number): number {
+  const index = stints.findIndex((stint) => stint.endLap >= completedLaps);
+  return Math.max(0, completedLaps - (stints[index - 1]?.endLap ?? 0));
+}
+
+function currentFuel(ctx: Context, reported: number | null | undefined, stint: PlannedStint | undefined, lapsInStint: number): number | null {
+  if (reported != null && Number.isFinite(reported) && reported >= 0) return reported;
+  if (ctx.fuelRate == null || ctx.fuelRate <= 0) return null;
+  if (!ctx.refueling) return Math.max(0, ctx.capacity - ctx.completedLaps * ctx.fuelRate);
+  return stint?.startFuel != null ? Math.max(0, stint.startFuel - lapsInStint * ctx.fuelRate) : null;
+}
+
+/** Compounds the car runs, else those the plan has for this lap. */
+function currentCompounds(ctx: Context, state: OptimizeRacePlanState | null | undefined, stint: PlannedStint | undefined): FourWheels<string | null> {
+  const known = state?.compounds ?? state?.fittedCompounds ?? (stint ?? ctx.baseline)?.compounds;
+  return known ? [...known] : [null, null, null, null];
+}
+
+/** The shared compound, else the first known one. */
+function mainCompound(compounds: FourWheels<string | null>): CompoundValue {
+  if (compounds.every((compound) => compound === compounds[0])) return compounds[0];
+  return compounds.find((compound) => compound !== null) ?? null;
+}
+
+/** The car as reported, with the plan filling in whatever the state leaves out. */
+function currentRaceState(ctx: Context, state: OptimizeRacePlanState | null | undefined): InitialRaceState {
+  const { stints } = ctx.input;
+  const nextLap = Math.min(ctx.totalLaps, ctx.completedLaps + 1);
+  const stint = stints.find((candidate) => candidate.endLap >= nextLap);
+  const compounds = currentCompounds(ctx, state, stint);
+  const compound = mainCompound(compounds);
+  const lapsInStint = plannedLapsInStint(stints, ctx.completedLaps);
+  const estimatedWear = Math.min(1, lapsInStint * (ctx.wearRates.get(compoundKey(compound)) ?? 0));
+  const wear = finiteWheelValues(state?.wear);
+  const ages = finiteWheelValues(state?.tyreAgeLaps);
+  return {
+    compound,
+    compounds,
+    wearMean: wear.length > 0 ? wear.reduce((sum, value) => sum + value, 0) / wear.length : estimatedWear,
+    wearMax: wear.length > 0 ? Math.max(...wear) : estimatedWear,
+    tyreAge: ages.length > 0 ? Math.max(...ages) : lapsInStint,
+    fuel: currentFuel(ctx, state?.fuel, stint, lapsInStint),
+  };
+}
+
+function assertFuelLastsRace(ctx: Context): void {
+  if (ctx.refueling || ctx.fuelRate == null || ctx.fuelRate <= 0) return;
+  const available = ctx.initial?.fuel ?? ctx.capacity;
+  if (available - ctx.reserve < ctx.remainingLaps * ctx.fuelRate - EPS) {
+    throw optimizeFailure("no-feasible-plan", "Race cannot finish without refuelling: fuel capacity is insufficient", null, "fuel");
+  }
+}
+
+function completedLapCount(totalLaps: number, fromLap: number | undefined, state: OptimizeRacePlanState | null | undefined): number {
+  const raw = fromLap ?? state?.lap ?? state?.completedLaps ?? 0;
+  return Number.isFinite(raw) ? Math.min(totalLaps, Math.max(0, Math.floor(raw))) : 0;
+}
+
+function resolveBaseline(input: OptimizeRacePlanInput, evidence: OptimizeRacePlanEvidence): RacePlanBaseline | null {
+  const stintBaseline = input.stints
+    .map((stint) => (stint as { baseline?: RacePlanBaseline | null }).baseline ?? null)
+    .find((value): value is RacePlanBaseline => value != null) ?? null;
+  return input.baseline ?? evidence.baseline ?? stintBaseline;
+}
+
+function fuelCapacityOf(input: OptimizeRacePlanInput): number {
+  return input.generation?.fuelCapacity ?? (input.fuelUnit === "tankFraction" ? 1 : Number.POSITIVE_INFINITY);
+}
+
+function reservesOf(input: OptimizeRacePlanInput): Pick<Context, "reserve" | "energyReserveFraction" | "safetyMargin"> {
+  const generation = input.generation;
+  return {
+    reserve: generation?.fuelReserve ?? 0,
+    energyReserveFraction: generation?.energyReserveFraction ?? 0,
+    safetyMargin: generation?.safetyMarginFraction ?? 0,
+  };
+}
+
+function conditionOfWeather(weather: OptimizeRacePlanInput["weather"]): WetnessBucket {
+  return weather === "dry" || weather === "wet" ? weather : "unknown";
+}
+
+function stopsAlreadyMade(state: OptimizeRacePlanState | null | undefined): number {
+  return Math.max(0, Math.floor(state?.stopsMade ?? 0));
+}
+
 function buildContext(input: OptimizeRacePlanInput, evidence: OptimizeRacePlanEvidence, thresholds: (compound: string) => TireThresholds, forecast: readonly ForecastSample[] | null | undefined, fromLap: number | undefined, state: OptimizeRacePlanState | null | undefined): Context {
   if (!Number.isInteger(input.totalLaps) || input.totalLaps < 1) {
     throw optimizeFailure("no-feasible-plan", "Race distance is invalid");
   }
-  const completedRaw = fromLap ?? state?.lap ?? state?.completedLaps ?? 0;
-  const completedLaps = Number.isFinite(completedRaw) ? Math.min(input.totalLaps, Math.max(0, Math.floor(completedRaw))) : 0;
-  const remainingLaps = input.totalLaps - completedLaps;
+  const completedLaps = completedLapCount(input.totalLaps, fromLap, state);
   const live = completedLaps > 0 || state != null;
-  const stopsMade = Math.max(0, Math.floor(state?.stopsMade ?? 0));
-  const stintBaseline = input.stints
-    .map((stint) => (stint as { baseline?: RacePlanBaseline | null }).baseline ?? null)
-    .find((value): value is RacePlanBaseline => value != null) ?? null;
-  const baseline = input.baseline ?? evidence.baseline ?? stintBaseline;
-  const safetyMargin = input.generation?.safetyMarginFraction ?? 0;
-  const refueling = supportsRaceRefueling(input.gameId);
-  const rates = input.rates ?? evidence.rates;
+  const baseline = resolveBaseline(input, evidence);
+  const { reserve, energyReserveFraction, safetyMargin } = reservesOf(input);
 
-  const inputAny = input as unknown as Record<string, unknown>;
-  const evidenceAny = evidence as unknown as Record<string, unknown>;
-  const ratesRecord = rates as unknown as Record<string, unknown> | undefined;
-  const explicitFuel = finiteRate(rates?.fuelPerLap) ? rates.fuelPerLap
-    : finiteRate(ratesRecord?.fuel) ? ratesRecord.fuel as number
-    : finiteRate(inputAny.fuelPerLap) ? inputAny.fuelPerLap as number
-    : finiteRate(evidenceAny.fuelPerLap) ? evidenceAny.fuelPerLap as number
-    : finiteRate(inputAny.fuelRate) ? inputAny.fuelRate as number
-    : finiteRate(evidenceAny.fuelRate) ? evidenceAny.fuelRate as number
-    : undefined;
-  let fuelRate: number | null = null;
-  if (finiteRate(explicitFuel)) {
-    fuelRate = explicitFuel;
-  } else if (baseline) {
-    const expectedUnit = input.fuelUnit === "L" ? "L/lap" : "tankFraction/lap";
-    if (baseline.fuelUnit === input.fuelUnit && baseline.fuel.unit === expectedUnit) {
-      const planned = planningRate(baseline, "fuel", safetyMargin) ?? baseline.fuel.value;
-      if (finiteRate(planned)) fuelRate = planned;
-    }
-  }
-
-  let energyRate: number | null = null;
-  if (input.gameId === "lmu") {
-    const explicitEnergy = finiteRate(rates?.energyPerLap) ? rates.energyPerLap
-      : finiteRate(inputAny.energyPerLap) ? inputAny.energyPerLap as number
-      : finiteRate(evidenceAny.energyPerLap) ? evidenceAny.energyPerLap as number
-      : undefined;
-    if (finiteRate(explicitEnergy)) {
-      energyRate = explicitEnergy;
-    } else if (baseline?.gameId === "lmu" && baseline.virtualEnergy && baseline.virtualEnergy.unit === "energyFraction/lap") {
-      const planned = planningRate(baseline, "energy", safetyMargin) ?? baseline.virtualEnergy.value;
-      if (finiteRate(planned)) energyRate = planned;
-    }
-  }
-
-  const capacity = input.generation?.fuelCapacity ?? (input.fuelUnit === "tankFraction" ? 1 : Number.POSITIVE_INFINITY);
-  const reserve = input.generation?.fuelReserve ?? 0;
-  const energyReserveFraction = input.generation?.energyReserveFraction ?? 0;
-
-  const driverSegments: DriverSegment[] = [];
-  let previousEnd = 0;
-  for (const stint of input.stints) {
-    if (stint.expectedConditions != null) {
-      driverSegments.push({ startLap: previousEnd + 1, endLap: stint.endLap, wetness: stint.expectedConditions });
-    }
-    previousEnd = stint.endLap;
-  }
-  const defaultCondition: WetnessBucket = input.weather === "dry" ? "dry" : input.weather === "wet" ? "wet" : "unknown";
-
-  const forecastIntervals: ForecastInterval[] = [];
-  if (forecast && forecast.length > 0) {
-    const sorted = forecast
-      .filter((sample) => Number.isFinite(sample.minutesFromNow) && sample.minutesFromNow >= 0)
-      .slice()
-      .sort((a, b) => a.minutesFromNow - b.minutesFromNow);
-    for (let index = 0; index < sorted.length; index++) {
-      const sample = sorted[index]!;
-      const next = sorted[index + 1];
-      forecastIntervals.push({
-        t0: sample.minutesFromNow * 60,
-        t1: next ? next.minutesFromNow * 60 : Number.POSITIVE_INFINITY,
-        wetness: sample.wetness,
-      });
-    }
-  }
-
-  const partialContext = {
+  const ctx: Context = {
     input,
     evidence,
     baseline,
     gameId: input.gameId,
     totalLaps: input.totalLaps,
     completedLaps,
-    remainingLaps,
+    remainingLaps: input.totalLaps - completedLaps,
     live,
-    stopsMade,
+    stopsMade: stopsAlreadyMade(state),
     fuelUnit: input.fuelUnit,
-    capacity,
+    capacity: fuelCapacityOf(input),
     reserve,
     energyReserveFraction,
     safetyMargin,
-    fuelRate,
-    energyRate,
-    refueling,
+    fuelRate: resolveFuelRate(input, evidence, baseline, safetyMargin),
+    energyRate: resolveEnergyRate(input, evidence, baseline, safetyMargin),
+    refueling: supportsRaceRefueling(input.gameId),
     pitTime: evidence.pitTime,
     thresholds,
     cells: evidence.cells,
-    cellsByCondition: new Map<WetnessBucket, Map<CompoundValue, PaceCell | null>>(),
-    driverSegments,
-    defaultCondition,
-    forecast: forecastIntervals,
-    initial: null as InitialRaceState | null,
-    startingCompound: undefined as CompoundValue | undefined,
+    cellsByCondition: new Map(),
+    wearRates: new Map(),
+    durability: new Map(),
+    baseMin: new Map(),
+    measuredAge: new Map(),
+    driverSegments: driverSegmentsFrom(input.stints),
+    defaultCondition: conditionOfWeather(input.weather),
+    forecast: forecastIntervalsFrom(forecast),
+    initial: null,
+    startingCompound: undefined,
     damage: evaluateHasDamagedCost(state?.damage),
   };
 
-  const wearRates = new Map<string, number>();
-  const durability = new Map<string, number>();
-  const baseMin = new Map<string, number>();
-  const measuredAge = new Map<string, number>();
-  const seenCompounds = new Map<string, CompoundValue>();
-  for (const cell of evidence.cells) seenCompounds.set(compoundKey(cell.compound), cell.compound);
-  for (const [key, compound] of seenCompounds) {
-    const cells = evidence.cells.filter((cell) => compoundKey(cell.compound) === key);
-    const rate = resolveWearRate(partialContext, compound, cells[0]);
-    wearRates.set(key, rate);
-    const cliffs = thresholds(compound ?? "default");
-    const cliff = cliffs?.cliffPct;
-    const maxWear = Number.isFinite(cliff) ? Math.max(0, 1 - cliff / 100) : 0;
-    durability.set(key, rate > 0 ? maxWear / rate : 1e9);
-    baseMin.set(key, Math.min(...cells.map((cell) => cell.baseLapSeconds).filter((value) => Number.isFinite(value))));
-    measuredAge.set(key, resolveMeasuredAge(partialContext, compound, cells[0]!));
-  }
-
-  let initial: InitialRaceState | null = null;
-  if (live) {
-    let compounds: FourWheels<string | null>;
-    const knownCompounds = state?.compounds ?? state?.fittedCompounds;
-    if (knownCompounds) {
-      compounds = [...knownCompounds];
-    } else {
-      const nextLap = Math.min(input.totalLaps, completedLaps + 1);
-      const covering = input.stints.find((stint) => stint.endLap >= nextLap);
-      compounds = covering ? [...covering.compounds] : baseline ? [...baseline.compounds] : [null, null, null, null];
-    }
-    const uniformCompound = compounds.every((compound) => compound === compounds[0])
-      ? compounds[0]
-      : compounds.find((compound) => compound !== null) ?? null;
-    const covering = input.stints.find((stint) => stint.endLap >= Math.min(input.totalLaps, completedLaps + 1));
-    let previousStintEnd = 0;
-    for (const stint of input.stints) {
-      if (stint.endLap >= completedLaps) {
-        previousStintEnd = input.stints[input.stints.indexOf(stint) - 1]?.endLap ?? 0;
-        break;
-      }
-    }
-    const fallbackLapsInStint = Math.max(0, completedLaps - previousStintEnd);
-    const uniformWearRate = wearRates.get(compoundKey(uniformCompound)) ?? 0;
-    const fallbackWear = Math.min(1, fallbackLapsInStint * uniformWearRate);
-    const stateWear = state?.wear;
-    const wearValues = stateWear ? stateWear.filter((value): value is number => value != null && Number.isFinite(value)) : [];
-    const wearMean = wearValues.length > 0 ? wearValues.reduce((sum, value) => sum + value, 0) / wearValues.length : fallbackWear;
-    const wearMax = wearValues.length > 0 ? Math.max(...wearValues) : fallbackWear;
-    const ageValues = state?.tyreAgeLaps ? state.tyreAgeLaps.filter((value): value is number => value != null && Number.isFinite(value)) : [];
-    const fallbackAge = fallbackLapsInStint;
-    const tyreAge = ageValues.length > 0 ? Math.max(...ageValues) : fallbackAge;
-    let fuel: number | null = state?.fuel != null && Number.isFinite(state.fuel) && state.fuel >= 0
-      ? state.fuel
-      : null;
-    if (fuel == null && fuelRate != null && fuelRate > 0) {
-      if (!refueling) {
-        fuel = Math.max(0, capacity - completedLaps * fuelRate);
-      } else if (covering && covering.startFuel != null) {
-        fuel = Math.max(0, covering.startFuel - fallbackLapsInStint * fuelRate);
-      }
-    }
-    initial = {
-      compound: uniformCompound,
-      compounds,
-      wearMean,
-      wearMax,
-      tyreAge,
-      fuel,
-    };
-  }
-
-  const ctx: Context = {
-    ...partialContext,
-    wearRates,
-    durability,
-    baseMin,
-    measuredAge,
-    initial,
-    startingCompound: live || input.startingCompound == null ? undefined : recordedCompound(seenCompounds, input.startingCompound),
-  };
-
-  if (!refueling && fuelRate != null && fuelRate > 0 && initial != null) {
-    const available = initial.fuel ?? capacity;
-    if (available - reserve < remainingLaps * fuelRate - EPS) {
-      throw optimizeFailure("no-feasible-plan", "Race cannot finish without refuelling: fuel capacity is insufficient", null, "fuel");
-    }
-  }
-  if (!refueling && fuelRate != null && fuelRate > 0 && initial == null) {
-    if (capacity - reserve < remainingLaps * fuelRate - EPS) {
-      throw optimizeFailure("no-feasible-plan", "Race cannot finish without refuelling: fuel capacity is insufficient", null, "fuel");
-    }
-  }
+  const seenCompounds = new Map<string, CompoundValue>(evidence.cells.map((cell) => [compoundKey(cell.compound), cell.compound]));
+  fillCompoundStats(ctx, seenCompounds);
+  if (live) ctx.initial = currentRaceState(ctx, state);
+  else if (input.startingCompound != null) ctx.startingCompound = recordedCompound(seenCompounds, input.startingCompound);
+  assertFuelLastsRace(ctx);
   return ctx;
 }
 
@@ -1471,282 +1517,287 @@ function visitCompoundOrders(
   for (const first of starts) extendWith(first, true);
 }
 
-function solveRace(ctx: Context, minTotal: number, maxTotal: number | null): RankedPlan[] {
+interface RaceSearch {
+  ctx: Context;
+  minTotal: number;
+  timed: boolean;
+  bestByStrategy: Map<string, Candidate>;
+  bestByStopCount: Map<number, Candidate>;
+}
+
+function commitCandidate(search: RaceSearch, candidate: Candidate): void {
+  const { ctx, timed, bestByStrategy, bestByStopCount } = search;
+  const key = strategyKey(candidate.futureStops, candidate.seq);
+  candidate.key = key;
+  const existing = bestByStrategy.get(key);
+  if (!existing || compareWithinStrategy(ctx, candidate, existing, timed) < 0) {
+    bestByStrategy.set(key, candidate);
+  }
+  const stopBest = bestByStopCount.get(candidate.futureStops);
+  if (!stopBest || compareAcrossStrategies(ctx, candidate, stopBest, timed) < 0) {
+    bestByStopCount.set(candidate.futureStops, candidate);
+  }
+}
+
+/** Plans a compound sequence, replanning until the conditions it meets match the ones it was planned for. */
+function evaluateSequence(search: RaceSearch, seq: CompoundValue[], fresh: boolean[], initialConditions: StintCondition[]): Candidate | null {
+  const ctx = search.ctx;
+  if (!meetsF1TwoCompoundRule(ctx.gameId, search.minTotal, seq.map((compound) => ({ compounds: [compound, compound, compound, compound] as FourWheels<string | null> })))) return null;
+  let conditions = initialConditions.map((condition) => condition.wetness);
+  for (let iteration = 0; iteration < 3; iteration++) {
+    const setup = buildSetup(ctx, seq, fresh, conditions);
+    if (!setup) return null;
+    const lengths = greedyLengths(setup);
+    if (!lengths) return null;
+    const repairFlags = chooseRepairFlags(ctx, lengths);
+    const evaluation = evaluateLengths(setup, lengths, repairFlags);
+    if (!evaluation) return null;
+    const actual = computeActualConditions(ctx, lengths, evaluation);
+    if (!sequenceRunsInConditions(ctx, seq, actual)) return null;
+    const evaluatedConditions = conditions;
+    if (!actual.some((condition, j) => condition.wetness !== evaluatedConditions[j])) {
+      return buildCandidate(ctx, setup, lengths, repairFlags, evaluation, conditions, actual.map((condition) => condition.source));
+    }
+    conditions = actual.map((condition) => condition.wetness);
+  }
+  return null;
+}
+
+function processSequence(search: RaceSearch, seq: CompoundValue[], fresh: boolean[], initialConditions: StintCondition[]): void {
+  const candidate = evaluateSequence(search, seq, fresh, initialConditions);
+  if (candidate) commitCandidate(search, candidate);
+}
+
+/** Commits every order of the later runs that keeps the compound sequence, so ties resolve as in a full search. */
+function commitRunOrders(search: RaceSearch, candidate: Candidate, initialConditions: StintCondition[]): void {
+  const [firstRun, ...laterRuns] = candidate.setup.runs.map((run) => ({ key: compoundKey(run.compound), stints: run.endJ - run.startJ + 1 }));
+  const arrange = (remaining: { key: string; stints: number }[], fresh: boolean[]) => {
+    if (remaining.length === 0) {
+      processSequence(search, candidate.seq, fresh, initialConditions);
+      return;
+    }
+    const tried = new Set<number>();
+    for (let index = 0; index < remaining.length && remaining[index]!.key === remaining[0]!.key; index++) {
+      const { stints } = remaining[index]!;
+      if (tried.has(stints)) continue;
+      tried.add(stints);
+      arrange(remaining.filter((_, other) => other !== index), [...fresh, true, ...new Array<boolean>(stints - 1).fill(false)]);
+    }
+  };
+  arrange(laterRuns, [true, ...new Array<boolean>(firstRun!.stints - 1).fill(false)]);
+}
+
+interface RunSetSearch {
+  search: RaceSearch;
+  ordering: RunOrdering;
+  stintCount: number;
+  longestRun: number;
+  initialConditions: StintCondition[];
+  seq: CompoundValue[];
+  fresh: boolean[];
+  bestByKey: Map<string, Candidate[]>;
+}
+
+/** Keeps the current run set when it is best or tied. False when run order could change its time. */
+function offerRunSet(sets: RunSetSearch): boolean {
+  const { search, bestByKey } = sets;
+  const candidate = evaluateSequence(search, sets.seq.slice(), sets.fresh.slice(), sets.initialConditions);
+  if (!candidate) return true;
+  if (!sets.ordering.convex && candidate.setup.positionSensitive) return false;
+  const key = strategyKey(candidate.futureStops, candidate.seq);
+  const tied = bestByKey.get(key);
+  const comparison = tied ? compareRawTime(candidate, tied[0]!, search.timed) || compareOrderingSofter(search.ctx, candidate, tied[0]!) : -1;
+  if (comparison < 0) bestByKey.set(key, [candidate]);
+  else if (comparison === 0) tied!.push(candidate);
+  return true;
+}
+
+/** Adds one run of `compound`, then every set of later runs from `compoundIndex` on. False when the search must be abandoned. */
+function searchWithRun(sets: RunSetSearch, compound: CompoundValue, stints: number, compoundIndex: number, longest: number): boolean {
+  const { seq, fresh } = sets;
+  for (let index = 0; index < stints; index++) {
+    seq.push(compound);
+    fresh.push(index === 0);
+  }
+  const complete = searchLaterRuns(sets, compoundIndex, longest);
+  seq.length -= stints;
+  fresh.length -= stints;
+  return complete;
+}
+
+function searchLaterRuns(sets: RunSetSearch, compoundIndex: number, longest: number): boolean {
+  const { compounds } = sets.ordering;
+  const openStints = sets.stintCount - sets.seq.length;
+  if (openStints === 0) return offerRunSet(sets);
+  for (let index = compoundIndex; index < compounds.length; index++) {
+    for (let stints = Math.min(openStints, index === compoundIndex ? longest : sets.longestRun); stints >= 1; stints--) {
+      if (!searchWithRun(sets, compounds[index]!, stints, index, stints)) return false;
+    }
+  }
+  return true;
+}
+
+/** Searches one arrangement per set of runs. Returns false, committing nothing, when run order could change the time. */
+function searchRunSets(
+  search: RaceSearch,
+  ordering: RunOrdering,
+  starts: CompoundValue[],
+  stintCount: number,
+  longestRun: number,
+  initialConditions: StintCondition[],
+): boolean {
+  const bestByKey = new Map<string, Candidate[]>();
+  const sets: RunSetSearch = { search, ordering, stintCount, longestRun, initialConditions, seq: [], fresh: [], bestByKey };
+  for (const start of starts) {
+    for (let stints = Math.min(stintCount, longestRun); stints >= 1; stints--) {
+      if (!searchWithRun(sets, start, stints, 0, longestRun)) return false;
+    }
+  }
+  for (const tied of bestByKey.values()) {
+    for (const candidate of tied) commitRunOrders(search, candidate, initialConditions);
+  }
+  return true;
+}
+
+/** Commits the best plans with exactly this many further stops, using the cheapest search that finds them. */
+function searchStopCount(search: RaceSearch, futureStops: number): void {
+  const ctx = search.ctx;
+  const s = futureStops + 1;
+  if (s > ctx.remainingLaps) return;
+  const initialConditions = estimateInitialConditions(ctx, s);
+  const wetnesses = possibleWetness(ctx);
+  const usable = usableCompounds(ctx, wetnesses);
+  const starts = startingCompounds(ctx, wetnesses, usable);
+  if (starts.length === 0) return;
+  const visit: SequenceVisitor = (seq, fresh) => processSequence(search, seq, fresh, initialConditions);
+
+  if (isStintOrderIrrelevant(ctx, wetnesses.length, initialConditions)) {
+    visitCompoundSets(starts.slice().sort((a, b) => compareSofter(ctx, a, b)), s, visit);
+    return;
+  }
+
+  const canKeepTyres = ctx.pitTime.tyreChangeSeconds > EPS && blockHasService(ctx, false, 1);
+  const ordering = fixedRunOrdering(ctx, usable);
+  if (ordering) {
+    const usableStarts = starts.filter((start) => ordering.compounds.some((compound) => compoundKey(compound) === compoundKey(start)));
+    if (searchRunSets(search, ordering, usableStarts, s, canKeepTyres ? s : 1, initialConditions)) return;
+  }
+
+  const canKeep = (compound: CompoundValue) => canKeepTyres
+    && wetnesses.some((wetness) => compoundFeasibleForWetness(ctx.gameId, compound, wetness));
+  visitCompoundOrders(starts, usable, s, canKeep, visit);
+}
+
+function assertStopLimits(minTotal: number, maxTotal: number | null): void {
   if (!Number.isInteger(minTotal) || minTotal < 0 || (maxTotal != null && (!Number.isInteger(maxTotal) || maxTotal < 0))) {
     throw optimizeFailure("invalid-pit-stop-limits", "Pit stop limits must be non-negative integers", "minPitStops");
   }
   if (maxTotal != null && minTotal > maxTotal) {
     throw optimizeFailure("invalid-pit-stop-limits", "Minimum pit stops cannot exceed maximum pit stops", "minPitStops");
   }
+}
 
-  if (ctx.remainingLaps <= 0) {
-    throw optimizeFailure("no-feasible-plan", "No laps remain to plan", null, "laps");
-  }
+const pluralStops = (count: number): string => `${count} stop${count === 1 ? "" : "s"}`;
 
-  if (!hasAnyCandidate(ctx)) return coldStartFallback(ctx, minTotal, maxTotal);
+interface StopRange {
+  min: number;
+  max: number;
+}
 
-  const physical = physicalMinFutureStops(ctx);
-  const requiredFutureByMin = Math.max(0, minTotal - ctx.stopsMade);
-  let minFuture = Math.max(requiredFutureByMin, physical.stops);
-  let maxFuture: number;
-
-  if (maxTotal != null) {
-    const allowedFuture = maxTotal - ctx.stopsMade;
-    if (physical.stops > allowedFuture) {
-      if (ctx.live) {
-        maxFuture = physical.stops;
-        minFuture = Math.max(ctx.stopsMade > maxTotal ? 0 : requiredFutureByMin, physical.stops);
-      } else {
-        throw optimizeFailure(
-          "limit-cannot-be-met",
-          `Race cannot finish within maxPitStops=${maxTotal}: ${physical.constraint} requires at least ${physical.stops} stop${physical.stops === 1 ? "" : "s"}`,
-          "maxPitStops",
-          physical.constraint,
-        );
-      }
-    } else {
-      maxFuture = allowedFuture;
-    }
-  } else {
-    maxFuture = ctx.remainingLaps - 1;
-  }
-
-  if (minFuture > maxFuture) {
+/** Further stops the limits allow. A live race that cannot meet the maximum takes the fewest stops it can. */
+function allowedFutureStops(ctx: Context, minTotal: number, maxTotal: number | null, physical: ReturnType<typeof physicalMinFutureStops>): StopRange {
+  const requiredByMin = Math.max(0, minTotal - ctx.stopsMade);
+  const min = Math.max(requiredByMin, physical.stops);
+  if (maxTotal == null) return { min, max: ctx.remainingLaps - 1 };
+  const allowed = maxTotal - ctx.stopsMade;
+  if (physical.stops <= allowed) return { min, max: allowed };
+  if (!ctx.live) {
     throw optimizeFailure(
       "limit-cannot-be-met",
-      `Race cannot finish within maxPitStops=${maxTotal}: minimum ${minFuture} further stops cannot fit`,
-      maxTotal != null && minFuture > maxTotal - ctx.stopsMade ? "maxPitStops" : "minPitStops",
+      `Race cannot finish within maxPitStops=${maxTotal}: ${physical.constraint} requires at least ${pluralStops(physical.stops)}`,
+      "maxPitStops",
+      physical.constraint,
+    );
+  }
+  return { min: ctx.stopsMade > maxTotal ? physical.stops : min, max: physical.stops };
+}
+
+function assertStopRangeFits(ctx: Context, range: StopRange, minTotal: number, maxTotal: number | null): void {
+  if (range.min > range.max) {
+    throw optimizeFailure(
+      "limit-cannot-be-met",
+      `Race cannot finish within maxPitStops=${maxTotal}: minimum ${range.min} further stops cannot fit`,
+      maxTotal != null && range.min > maxTotal - ctx.stopsMade ? "maxPitStops" : "minPitStops",
       "stints",
     );
   }
-  if (minFuture > ctx.remainingLaps - 1) {
+  const mostStops = ctx.remainingLaps - 1;
+  if (range.min > mostStops) {
     throw optimizeFailure(
       "limit-cannot-be-met",
-      `Race cannot schedule minPitStops=${minTotal}: only ${ctx.remainingLaps - 1} stop${ctx.remainingLaps - 1 === 1 ? "" : "s"} fit in the remaining distance`,
+      `Race cannot schedule minPitStops=${minTotal}: only ${pluralStops(mostStops)} fit in the remaining distance`,
       "minPitStops",
       "laps",
     );
   }
+}
 
-  const minStintCount = minFuture;
-  const maxStintCount = Math.min(minFuture + 3, maxFuture, ctx.remainingLaps - 1);
+const candidateSeconds = (candidate: Candidate): number => candidate.projection.raceSeconds ?? Number.POSITIVE_INFINITY;
 
-  const timed = ctx.input.raceLength?.mode === "time";
-  const bestByStrategy = new Map<string, Candidate>();
-  const bestByStopCount = new Map<number, Candidate>();
+const largerMargin = (a: Candidate, b: Candidate): number => Math.max(a.projection.marginSeconds, b.projection.marginSeconds);
 
-  const commit = (candidate: Candidate) => {
-    const key = strategyKey(candidate.futureStops, candidate.seq);
-    candidate.key = key;
-    const existing = bestByStrategy.get(key);
-    if (!existing || compareWithinStrategy(ctx, candidate, existing, timed) < 0) {
-      bestByStrategy.set(key, candidate);
-    }
-    const stopBest = bestByStopCount.get(candidate.futureStops);
-    if (!stopBest || compareAcrossStrategies(ctx, candidate, stopBest, timed) < 0) {
-      bestByStopCount.set(candidate.futureStops, candidate);
-    }
-  };
+/** The fastest plan, unless it is a low-confidence guess no more than the margin faster than a measured plan. */
+function preferMeasured(fastestFirst: readonly Candidate[], timed: boolean): Candidate {
+  const fastest = fastestFirst[0]!;
+  if (fastest.projection.confidence !== "low") return fastest;
+  const measured = fastestFirst.find((candidate) => candidate.projection.confidence === "measured");
+  if (!measured) return fastest;
+  if (timed && fastest.projection.laps !== measured.projection.laps) return measured;
+  const gain = candidateSeconds(measured) - candidateSeconds(fastest);
+  return gain <= largerMargin(fastest, measured) + TIME_EPS ? measured : fastest;
+}
 
-  const evaluateSequence = (seq: CompoundValue[], fresh: boolean[], initialConditions: StintCondition[]): Candidate | null => {
-    if (!meetsF1TwoCompoundRule(ctx.gameId, minTotal, seq.map((compound) => ({ compounds: [compound, compound, compound, compound] as FourWheels<string | null> })))) return null;
-    let conditions = initialConditions.map((condition) => condition.wetness);
-    for (let iteration = 0; iteration < 3; iteration++) {
-      const setup = buildSetup(ctx, seq, fresh, conditions);
-      if (!setup) return null;
-      const lengths = greedyLengths(setup);
-      if (!lengths) return null;
-      const repairFlags = chooseRepairFlags(ctx, lengths);
-      const evaluation = evaluateLengths(setup, lengths, repairFlags);
-      if (!evaluation) return null;
-      const actual = computeActualConditions(ctx, lengths, evaluation);
-      if (!sequenceRunsInConditions(ctx, seq, actual)) return null;
-      const evaluatedConditions = conditions;
-      if (!actual.some((condition, j) => condition.wetness !== evaluatedConditions[j])) {
-        return buildCandidate(ctx, setup, lengths, repairFlags, evaluation, conditions, actual.map((condition) => condition.source));
-      }
-      conditions = actual.map((condition) => condition.wetness);
-    }
-    return null;
-  };
+function beatsMargin(challenger: Candidate, incumbent: Candidate, timed: boolean): boolean {
+  if (timed && challenger.projection.laps !== incumbent.projection.laps) return challenger.projection.laps > incumbent.projection.laps;
+  const gain = candidateSeconds(incumbent) - candidateSeconds(challenger);
+  return gain > largerMargin(challenger, incumbent) + TIME_EPS;
+}
 
-  const processSequence = (seq: CompoundValue[], fresh: boolean[], initialConditions: { wetness: WetnessBucket; source: ConditionsSource }[]) => {
-    const candidate = evaluateSequence(seq, fresh, initialConditions);
-    if (candidate) commit(candidate);
-  };
-
-  /** Commits every order of the later runs that keeps the compound sequence, so ties resolve as in a full search. */
-  const commitRunOrders = (candidate: Candidate, initialConditions: { wetness: WetnessBucket; source: ConditionsSource }[]) => {
-    const [firstRun, ...laterRuns] = candidate.setup.runs.map((run) => ({ key: compoundKey(run.compound), stints: run.endJ - run.startJ + 1 }));
-    const arrange = (remaining: { key: string; stints: number }[], fresh: boolean[]) => {
-      if (remaining.length === 0) {
-        processSequence(candidate.seq, fresh, initialConditions);
-        return;
-      }
-      const tried = new Set<number>();
-      for (let index = 0; index < remaining.length && remaining[index]!.key === remaining[0]!.key; index++) {
-        const { stints } = remaining[index]!;
-        if (tried.has(stints)) continue;
-        tried.add(stints);
-        arrange(remaining.filter((_, other) => other !== index), [...fresh, true, ...new Array<boolean>(stints - 1).fill(false)]);
-      }
-    };
-    arrange(laterRuns, [true, ...new Array<boolean>(firstRun!.stints - 1).fill(false)]);
-  };
-
-  /** Searches one arrangement per set of runs. Returns false, committing nothing, when run order could change the time. */
-  const searchRunSets = (
-    ordering: RunOrdering,
-    starts: CompoundValue[],
-    s: number,
-    longestRun: number,
-    initialConditions: { wetness: WetnessBucket; source: ConditionsSource }[],
-  ): boolean => {
-    const bestByKey = new Map<string, Candidate[]>();
-    const seq: CompoundValue[] = [];
-    const fresh: boolean[] = [];
-    const offer = (): boolean => {
-      const candidate = evaluateSequence(seq.slice(), fresh.slice(), initialConditions);
-      if (!candidate) return true;
-      if (!ordering.convex && candidate.setup.positionSensitive) return false;
-      const key = strategyKey(candidate.futureStops, candidate.seq);
-      const tied = bestByKey.get(key);
-      const comparison = tied ? compareRawTime(candidate, tied[0]!, timed) || compareOrderingSofter(ctx, candidate, tied[0]!) : -1;
-      if (comparison < 0) bestByKey.set(key, [candidate]);
-      else if (comparison === 0) tied!.push(candidate);
-      return true;
-    };
-    const withRun = (compound: CompoundValue, stints: number, next: () => boolean): boolean => {
-      for (let index = 0; index < stints; index++) {
-        seq.push(compound);
-        fresh.push(index === 0);
-      }
-      const complete = next();
-      seq.length -= stints;
-      fresh.length -= stints;
-      return complete;
-    };
-    const addRuns = (compoundIndex: number, longest: number): boolean => {
-      if (seq.length === s) return offer();
-      for (let index = compoundIndex; index < ordering.compounds.length; index++) {
-        for (let stints = Math.min(s - seq.length, index === compoundIndex ? longest : longestRun); stints >= 1; stints--) {
-          if (!withRun(ordering.compounds[index]!, stints, () => addRuns(index, stints))) return false;
-        }
-      }
-      return true;
-    };
-    for (const start of starts) {
-      for (let stints = Math.min(s, longestRun); stints >= 1; stints--) {
-        if (!withRun(start, stints, () => addRuns(0, longestRun))) return false;
-      }
-    }
-    for (const tied of bestByKey.values()) {
-      for (const candidate of tied) commitRunOrders(candidate, initialConditions);
-    }
-    return true;
-  };
-
-  const enumerateForStops = (futureStops: number) => {
-    const s = futureStops + 1;
-    if (s > ctx.remainingLaps) return;
-    const initialConditions = estimateInitialConditions(ctx, s);
-    const wetnesses = possibleWetness(ctx);
-    const usable = usableCompounds(ctx, wetnesses);
-    const starts = startingCompounds(ctx, wetnesses, usable);
-    if (starts.length === 0) return;
-    const visit: SequenceVisitor = (seq, fresh) => processSequence(seq, fresh, initialConditions);
-
-    if (isStintOrderIrrelevant(ctx, wetnesses.length, initialConditions)) {
-      visitCompoundSets(starts.slice().sort((a, b) => compareSofter(ctx, a, b)), s, visit);
-      return;
-    }
-
-    const canKeepTyres = ctx.pitTime.tyreChangeSeconds > EPS && blockHasService(ctx, false, 1);
-    const ordering = fixedRunOrdering(ctx, usable);
-    if (ordering) {
-      const usableStarts = starts.filter((start) => ordering.compounds.some((compound) => compoundKey(compound) === compoundKey(start)));
-      if (searchRunSets(ordering, usableStarts, s, canKeepTyres ? s : 1, initialConditions)) return;
-    }
-
-    const canKeep = (compound: CompoundValue) => canKeepTyres
-      && wetnesses.some((wetness) => compoundFeasibleForWetness(ctx.gameId, compound, wetness));
-    visitCompoundOrders(starts, usable, s, canKeep, visit);
-  };
-
-  for (let futureStops = minStintCount; futureStops <= maxStintCount; futureStops++) {
-    enumerateForStops(futureStops);
-  }
-
-  if (bestByStrategy.size === 0) {
-    const message = ctx.refueling
-      ? "No feasible race plan satisfies fuel, tyre and compound rules"
-      : "No feasible race plan satisfies fuel, tyre and compound rules";
-    throw optimizeFailure("no-feasible-plan", message, null, physical.constraint);
-  }
-
+/** Starts from the fewest stops and takes more only when they gain more than the error margin. */
+function recommendCandidate(search: RaceSearch, compare: (a: Candidate, b: Candidate) => number): Candidate {
+  const { timed, bestByStrategy, bestByStopCount } = search;
   const stopCounts = [...bestByStopCount.keys()].sort((a, b) => a - b);
+  let recommended: Candidate | null = null;
   for (const stops of stopCounts) {
-    const group = [...bestByStrategy.values()]
-      .filter((candidate) => candidate.futureStops === stops)
-      .sort((a, b) => compareAcrossStrategies(ctx, a, b, timed));
-    const fastest = group[0]!;
-    bestByStopCount.set(stops, fastest);
-    if (fastest.projection.confidence === "low") {
-      const measured = group.find((candidate) => candidate.projection.confidence === "measured");
-      if (measured) {
-        const fastestTime = fastest.projection.raceSeconds ?? Number.POSITIVE_INFINITY;
-        const measuredTime = measured.projection.raceSeconds ?? Number.POSITIVE_INFINITY;
-        const sameLaps = !timed || fastest.projection.laps === measured.projection.laps;
-        const gain = measuredTime - fastestTime;
-        const margin = Math.max(fastest.projection.marginSeconds, measured.projection.marginSeconds);
-        if (!sameLaps || gain <= margin + TIME_EPS) bestByStopCount.set(stops, measured);
-      }
-    }
+    const fastestFirst = [...bestByStrategy.values()].filter((candidate) => candidate.futureStops === stops).sort(compare);
+    const best = preferMeasured(fastestFirst, timed);
+    if (!recommended || beatsMargin(best, recommended, timed)) recommended = best;
   }
-  let recommended = bestByStopCount.get(stopCounts[0]!)!;
-  const beatsGate = (challenger: Candidate, incumbent: Candidate): boolean => {
-    if (timed) {
-      if (challenger.projection.laps !== incumbent.projection.laps) return challenger.projection.laps > incumbent.projection.laps;
-    }
-    const challengerTime = challenger.projection.raceSeconds ?? Number.POSITIVE_INFINITY;
-    const incumbentTime = incumbent.projection.raceSeconds ?? Number.POSITIVE_INFINITY;
-    const gain = incumbentTime - challengerTime;
-    const margin = Math.max(challenger.projection.marginSeconds, incumbent.projection.marginSeconds);
-    return gain > margin + TIME_EPS;
-  };
-  for (const stops of stopCounts.slice(1)) {
-    const challenger = bestByStopCount.get(stops)!;
-    if (beatsGate(challenger, recommended)) recommended = challenger;
-  }
+  return recommended!;
+}
 
-  const sorted = [...bestByStrategy.values()].sort((a, b) => compareAcrossStrategies(ctx, a, b, timed));
-  const selected: Candidate[] = sorted.slice(0, 4);
-  if (!selected.includes(recommended)) {
-    if (selected.length < 4) selected.push(recommended);
-    else selected[selected.length - 1] = recommended;
+/** Up to four plans: the best, the recommended one, and one with another stop count when there is any. */
+function selectAlternatives(sorted: readonly Candidate[], recommended: Candidate): Candidate[] {
+  const selected = sorted.slice(0, 4);
+  const last = selected.length - 1;
+  if (!selected.includes(recommended)) selected[last] = recommended;
+  const { futureStops } = selected[0]!;
+  if (selected.every((candidate) => candidate.futureStops === futureStops)) {
+    const other = sorted.find((candidate) => candidate.futureStops !== futureStops);
+    if (other) selected[selected[last] === recommended ? last - 1 : last] = other;
   }
-  if (selected.length > 0 && selected.every((candidate) => candidate.futureStops === selected[0]!.futureStops)) {
-    const other = sorted.find((candidate) => candidate.futureStops !== selected[0]!.futureStops && !selected.includes(candidate));
-    if (other) {
-      let replaceIndex = selected.length - 1;
-      if (selected[replaceIndex] === recommended) {
-        for (let index = selected.length - 2; index >= 0; index--) {
-          if (selected[index] !== recommended) {
-            replaceIndex = index;
-            break;
-          }
-        }
-      }
-      if (replaceIndex >= 0) selected[replaceIndex] = other;
-    }
-  }
-  const rest = selected.filter((candidate) => candidate !== recommended).sort((a, b) => compareAcrossStrategies(ctx, a, b, timed));
-  const ordered = [recommended, ...rest];
+  return selected;
+}
 
+function findFastest(ordered: readonly Candidate[], timed: boolean): Candidate {
   let fastest = ordered[0]!;
-  for (const candidate of ordered.slice(1)) {
+  for (const candidate of ordered) {
     if (compareRawTime(candidate, fastest, timed) < 0) fastest = candidate;
   }
+  return fastest;
+}
+
+function findFewestStops(ordered: readonly Candidate[], timed: boolean): Candidate {
   let fewest = ordered[0]!;
   for (const candidate of ordered) {
     if (candidate.futureStops < fewest.futureStops
@@ -1754,27 +1805,65 @@ function solveRace(ctx: Context, minTotal: number, maxTotal: number | null): Ran
       fewest = candidate;
     }
   }
+  return fewest;
+}
+
+/** Turns the search result into the offered plans, recommended first. */
+function rankPlans(search: RaceSearch): RankedPlan[] {
+  const { ctx, timed } = search;
+  const compare = (a: Candidate, b: Candidate) => compareAcrossStrategies(ctx, a, b, timed);
+  const recommended = recommendCandidate(search, compare);
+  const sorted = [...search.bestByStrategy.values()].sort(compare);
+  const rest = selectAlternatives(sorted, recommended).filter((candidate) => candidate !== recommended).sort(compare);
+  const ordered = [recommended, ...rest];
+  const fastest = findFastest(ordered, timed);
+  const fewest = findFewestStops(ordered, timed);
 
   const recommendedSeconds = recommended.projection.raceSeconds;
   return ordered.map((candidate) => {
-    const tags: ("recommended" | "fastest" | "fewest-stops")[] = [];
+    const tags: RankedPlan["tags"] = [];
     if (candidate === recommended) tags.push("recommended");
     if (candidate === fastest) tags.push("fastest");
     if (candidate === fewest) tags.push("fewest-stops");
     const raceSeconds = candidate.projection.raceSeconds;
-    const deltaSeconds = recommendedSeconds == null || raceSeconds == null ? 0 : raceSeconds - recommendedSeconds;
-    const stopWindows = computeStopWindows(ctx, candidate.setup, candidate.lengths, candidate.repairFlags, candidate.evaluation);
     return {
       stints: candidate.stints,
       conditionsSource: candidate.sources,
       projection: candidate.projection,
-      deltaSeconds,
+      deltaSeconds: recommendedSeconds == null || raceSeconds == null ? 0 : raceSeconds - recommendedSeconds,
       label: candidate.label,
       tags,
-      stopWindows,
+      stopWindows: computeStopWindows(ctx, candidate.setup, candidate.lengths, candidate.repairFlags, candidate.evaluation),
       repairAtStop: candidate.repairFlags,
     };
   });
+}
+
+function solveRace(ctx: Context, minTotal: number, maxTotal: number | null): RankedPlan[] {
+  assertStopLimits(minTotal, maxTotal);
+  if (ctx.remainingLaps <= 0) {
+    throw optimizeFailure("no-feasible-plan", "No laps remain to plan", null, "laps");
+  }
+  if (!hasAnyCandidate(ctx)) return coldStartFallback(ctx, minTotal, maxTotal);
+
+  const physical = physicalMinFutureStops(ctx);
+  const range = allowedFutureStops(ctx, minTotal, maxTotal, physical);
+  assertStopRangeFits(ctx, range, minTotal, maxTotal);
+
+  const search: RaceSearch = {
+    ctx,
+    minTotal,
+    timed: ctx.input.raceLength?.mode === "time",
+    bestByStrategy: new Map(),
+    bestByStopCount: new Map(),
+  };
+  const mostStops = Math.min(range.min + 3, range.max, ctx.remainingLaps - 1);
+  for (let futureStops = range.min; futureStops <= mostStops; futureStops++) searchStopCount(search, futureStops);
+
+  if (search.bestByStrategy.size === 0) {
+    throw optimizeFailure("no-feasible-plan", "No feasible race plan satisfies fuel, tyre and compound rules", null, physical.constraint);
+  }
+  return rankPlans(search);
 }
 
 function buildSyntheticSource(ctx: Context, compound: CompoundValue): StintSummary | RacePlanBaseline | null {
