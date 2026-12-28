@@ -47,6 +47,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || inputs.responsive
     uses: ./.github/workflows/pr-screenshots.yml
     with:
+      render-only: true
       pr: ${{ inputs.pr }}
       head-ref: ${{ inputs.head-ref }}
       base-ref: ${{ inputs.base-ref }}
@@ -77,12 +78,36 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
-      - name: Download responsive preview
+      - uses: ./.github/actions/bun-cache
+        if: github.event_name == 'workflow_dispatch' || inputs.responsive
+      - name: Install dependencies
+        if: github.event_name == 'workflow_dispatch' || inputs.responsive
+        run: bun install --frozen-lockfile
+      - name: Download shard render outputs
         if: github.event_name == 'workflow_dispatch' || inputs.responsive
         uses: actions/download-artifact@v7
         with:
-          name: pr-visual-responsive-preview
-          path: ${{ runner.temp }}/pr-visual-previews/pr-visual-responsive-preview
+          pattern: pr-screenshot-render-*
+          path: ${{ runner.temp }}/screenshot-renders
+          merge-multiple: false
+      - name: Require every successful responsive shard
+        if: github.event_name == 'workflow_dispatch' || inputs.responsive
+        env:
+          SHARDS: ${{ runner.temp }}/screenshot-renders
+        run: |
+          for shard in 1 2; do
+            dir="$SHARDS/pr-screenshot-render-$shard"
+            test "$(cat "$dir/current-status.txt")" = success
+            test "$(cat "$dir/base-status.txt")" = success
+            cmp "$dir/pr-number.txt" "$SHARDS/pr-screenshot-render-1/pr-number.txt"
+            cmp "$dir/base-ref.txt" "$SHARDS/pr-screenshot-render-1/base-ref.txt"
+          done
+      - name: Collect responsive diffs
+        if: github.event_name == 'workflow_dispatch' || inputs.responsive
+        run: |
+          bun packages/tooling/ci/workflow-ops.ts collect-screenshots
+          mkdir -p "$RUNNER_TEMP/pr-visual-previews"
+          mv pr-preview "$RUNNER_TEMP/pr-visual-previews/pr-visual-responsive-preview"
       - name: Download storybook preview
         if: github.event_name == 'workflow_dispatch' || inputs.storybook
         uses: actions/download-artifact@v7
