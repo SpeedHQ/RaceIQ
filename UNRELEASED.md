@@ -11,7 +11,7 @@
 - Race Engineer: ask about your live race by voice or text, including gaps, laps to catch, corner pace against your own laps or a rival's, and car handling, and hear a short answer between callouts. An optional wake word keeps him quiet until you say “Engineer”.
 - Experiments: start without a setup in Assetto Corsa EVO; RaceIQ shows where to save one and picks it up when you do, or takes one from your library or a file.
 - Experiments: select **Start run** to record laps for a version; the run counts your clean laps toward a target, keeps going when you leave the page, and says why a lap did not count.
-- Experiments: in Assetto Corsa EVO, saving over a tested setup in the game no longer loses the original; restore it or keep the change as a new version.
+- Experiments: in Assetto Corsa EVO, saving over a tested setup in the game no longer loses the original; restore it, or keep the change as a new version and the tested setup gets its own file again.
 - Experiments: follow an Assetto Corsa EVO test run from the new Experiment overlay widget and spoken Race Engineer updates.
 - The Sessions page now groups practice, qualifying and race into one event, with lap pace at a glance. Switch to **List** to see every recording on its own, and click its track to open the track page.
 - Le Mans Ultimate sessions now rank recorded opponents by best lap alongside yours, with gaps, sectors and a class filter.
@@ -42,7 +42,7 @@
 - Importing an iRacing telemetry file no longer copies the whole file a second time.
 - Saving no longer fails at once when another part of RaceIQ is using the database, and starting RaceIQ holds up lap saves less.
 - A slow disk or busy database no longer splits one session into two recordings.
-- Race strategy no longer shows too low fuel use after a lap whose end was not received.
+- Race strategy no longer shows too low fuel use after a lap whose end was not received; saved sessions are recalculated when RaceIQ starts.
 - Zooming in Compare no longer crashes when a lap has no tire wear data.
 - Compare still draws the track map when the track edges cannot be loaded.
 - The lap classification notice no longer takes the keyboard away from a replay.
@@ -100,6 +100,7 @@
 - A merge to `main` cancels the older `main` CI run; checks compare with the last commit that passed.
 - The desktop CI jobs run only when the desktop app or their own job definitions change, not on every edit to the workflow file.
 - `AGENTS.md` holds only the rules agents need, at a fifth of its old size; details moved to `docs/`, including a new guide for writing tests.
+- Recording tests no longer fail on Linux and macOS when they first build their cached release data.
 - Browser tests now walk only the main user journeys, in one CI job instead of five. The other checks of 447 browser tests are unit or integration tests, and the shard check rejects new browser tests outside the journey list.
 - Browser tests send simulated telemetry faster, so race strategy tests finish in less than half the time.
 - `bun run db:seed` imports fewer LMU and iRacing laps and takes about 27 seconds instead of 78 on a lightly loaded developer machine.

@@ -59,7 +59,7 @@ export async function cacheEntry(name: string, build: (directory: string) => Pro
 }
 
 function removeUnusedEntries(): void {
-  for (const name of readdirSync(CACHE_ROOT)) {
+  for (const { name } of readdirSync(CACHE_ROOT, { withFileTypes: true }).filter((entry) => entry.isDirectory())) {
     const usedAt = statSync(join(CACHE_ROOT, name, COMPLETE), { throwIfNoEntry: false })?.mtimeMs;
     if (usedAt !== undefined && Date.now() - usedAt > UNUSED_ENTRY_MS) removeDirectory(join(CACHE_ROOT, name));
   }

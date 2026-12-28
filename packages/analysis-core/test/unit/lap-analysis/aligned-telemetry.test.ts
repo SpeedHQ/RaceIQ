@@ -181,3 +181,14 @@ test("projected laps keep the distance the game records, not uniformly scaled pa
     expect(distances[100]).toBeCloseTo(1000, 3);
   }
 });
+
+test("alignment follows the driven path while the game holds its lap distance between refreshes", () => {
+  const base = input(1).telemetry[0]!;
+  const telemetry = Array.from({ length: 201 }, (_, index) => ({ ...base,
+    DistanceTraveled: Math.floor(index / 20) * 20, CurrentLap: index / 100, TimestampMS: index * 10, PositionX: index + 1, PositionZ: 0,
+  }));
+  const index = prepareLapSetAlignmentIndex([{ ...input(1), telemetry }, { ...input(2), telemetry }], { gridStepMeters: 1 });
+  for (const lapId of [1, 2]) {
+    for (const [frame, distance] of index.distancesByLapId.get(lapId)!.entries()) expect(distance).toBeCloseTo(frame, 6);
+  }
+});

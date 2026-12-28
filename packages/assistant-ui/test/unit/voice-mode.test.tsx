@@ -12,6 +12,7 @@ import { ChatPanel } from "../../ui/ai-chat/ChatPanel";
 import { installVoiceDevices, speechWav, type VoiceDevices } from "../support/voice-devices";
 
 const CHAT = "POST /api/laps/7/chat";
+const CANCEL_RUN = "POST /api/chats/tune-session-42/run/cancel";
 const SPEECH = "POST /api/live-engineer/tts/stream";
 const INSTALLED: VoiceChatModelStatus = { language: "en", model: "parakeet-110m", state: "installed", downloadBytes: 0 };
 const MISSING: VoiceChatModelStatus = { language: "fr", model: "parakeet-0.6b-v3", state: "missing", downloadBytes: 482 * 1024 * 1024 };
@@ -56,6 +57,9 @@ beforeEach(() => {
     "POST /api/voice-chat/models/install": () => model.afterInstall,
     "GET /api/settings": () => settings,
     "PUT /api/settings": ({ body }) => { settings = { ...settings, ...body }; return settings; },
+    "GET /api/chats/tune-session-42/generations": { activeThreadId: "tune-session-42", generations: [{ threadId: "tune-session-42", generation: 1, active: true }] },
+    "GET /api/chats/tune-session-42/run": { status: "none" },
+    [CANCEL_RUN]: { cancelled: true },
     [SPEECH]: () => speech(),
     [CHAT]: () => {
       const reply = streamedReply();
@@ -71,11 +75,11 @@ afterEach(() => {
   useLiveEngineerStore.setState({ speaking: false });
 });
 
-async function open(history: UIMessage[] = []) {
+async function open(history: UIMessage[] = [], compactThreadId?: string) {
   const queryClient = testQueryClient();
   queryClient.setQueryData(queryKeys.settings, settings);
   const root = createRootRoute({ component: Outlet });
-  const lap = createRoute({ getParentRoute: () => root, path: "/", component: () => <ChatPanel kind="lap" api="/api/laps/7/chat" historyQueryKey={["chat", 7]} fetchHistory={async () => history} /> });
+  const lap = createRoute({ getParentRoute: () => root, path: "/", component: () => <ChatPanel kind="lap" compactThreadId={compactThreadId} api="/api/laps/7/chat" historyQueryKey={["chat", 7]} fetchHistory={async () => history} /> });
   const sessions = createRoute({ getParentRoute: () => root, path: "/sessions", component: () => <p>Sessions page</p> });
   const router = createRouter({ routeTree: root.addChildren([lap, sessions]), history: createMemoryHistory({ initialEntries: ["/"] }) });
   await router.load();
@@ -305,4 +309,11 @@ test("voice starts hands-free, then in the mode used last, also after a reload",
     expect(pressed(name)).toBe("true");
     expect(devices.sockets.at(-1)!.sent[0]).toMatchObject({ type: "start", mode: saved });
   }
+});
+
+test("speaking over a reply that started after the chat opened cancels it on the server before the next question", async () => {
+  await hearing(await open([], "tune-session-42"));
+  await ask("What about turn three?", 2);
+  const order = calls.map(({ method, path }) => `${method} ${path}`).filter((call) => call === CHAT || call === CANCEL_RUN);
+  expect(order).toEqual([CHAT, CANCEL_RUN, CHAT]);
 });

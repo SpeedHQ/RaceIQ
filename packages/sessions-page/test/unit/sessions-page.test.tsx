@@ -276,3 +276,21 @@ test("the menu of a lap rechecks its validity and reloads the laps", async () =>
   expect(calls.filter(({ path }) => path === "/api/laps/101/recheck").map(({ method }) => method)).toEqual(["POST"]);
   expect(screen.queryByRole("button", { name: "Recheck validity" })).toBeNull();
 });
+
+test("a stage's checkbox selects the attempt that is open, not the fastest one", async () => {
+  localStorage.clear();
+  const sessions = [
+    sessionMeta(1, { sessionType: "practice-1", createdAt: "2026-12-01T18:00:00Z" }),
+    sessionMeta(2, { sessionType: "warmup", createdAt: "2026-12-01T18:10:00Z" }),
+  ];
+  const calls = answerRequests({
+    ...sessionRoutes(sessions, [lapMeta(101, 1, { lapTime: 80, createdAt: sessions[0]!.createdAt }), lapMeta(102, 2, { lapTime: 95, createdAt: sessions[1]!.createdAt })]),
+    "POST /api/sessions/bulk-delete": { deleted: 1 },
+  });
+  const { user } = await openSessions("/fm23/sessions?open=2");
+  await waitFor(() => expect(panels()).toBe(1));
+  await user.click(within(stage(1, "practice")).getByRole("checkbox"));
+  await user.click(button("Delete"));
+  await user.click(screen.getAllByRole("button", { name: /delete/i }).at(-1)!);
+  await waitFor(() => expect(calls.find(({ path }) => path === "/api/sessions/bulk-delete")?.body).toEqual({ ids: [2] }));
+});

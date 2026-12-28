@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { liveGameLost, pauseOpenRunOnStartup } from "@raceiq/backend-core/experiments/run-service";
 import { onExperimentRunEvent, type ExperimentRunEvent } from "@raceiq/backend-core/experiments/run-events";
 import { LiveTelemetryPipeline, stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
@@ -35,7 +35,7 @@ const lastEventRun = () => {
 let stopEvents: () => void;
 const experimentIds: number[] = [];
 
-const gameStarts = () => new LiveTelemetryPipeline(new RealDbAdapter({ notifyDriverProfile: false }), new NullWsAdapter(), {
+const gameStarts = (adapter = new RealDbAdapter({ notifyDriverProfile: false })) => new LiveTelemetryPipeline(adapter, new NullWsAdapter(), {
   bypassPacketRateFilter: true,
   skipHistorySeeding: true,
   skipDevState: true,
@@ -157,6 +157,25 @@ describe("experiment runs through the live pipeline (AC Evo)", () => {
     run = await postRun(`/api/experiments/runs/${run.id}/end`);
     expect(run.cleanLaps).toBe(3);
     expect(run.verdict).toBe("faster");
+  });
+
+  test("a lap is saved once when its run cannot be updated, and still counts afterwards", async () => {
+    const { id, v1 } = await experiment();
+    const adapter = new RealDbAdapter({ notifyDriverProfile: false });
+    pipeline = gameStarts(adapter);
+    const run = await postRun(`/api/experiments/${id}/runs`, { targetLaps: 3 });
+    await postRun(`/api/experiments/runs/${run.id}/confirm-setup`, { versionId: v1 });
+    await db.run(sql`CREATE TRIGGER fail_run_update BEFORE UPDATE OF last_lap_id ON experiment_runs BEGIN SELECT json('unreadable'); END`);
+    try {
+      await drive({ from: 2, laps: [90] });
+      const { id: sessionId } = (await db.select({ id: sessions.id }).from(sessions).get())!;
+      await adapter.drainLapWrites(sessionId);
+      expect(await db.$count(laps)).toBe(1);
+    } finally {
+      await db.run(sql`DROP TRIGGER fail_run_update`);
+    }
+    await drive({ from: 3, laps: [90.2] });
+    expect((await openRun())!.cleanLaps).toBe(2);
   });
 
   test("E10: ending at two clean laps gives no faster or slower verdict", async () => {
