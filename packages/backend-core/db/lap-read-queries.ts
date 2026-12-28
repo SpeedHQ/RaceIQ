@@ -1,4 +1,4 @@
-import { cacheGet, cacheSet, companionPublicationIdentity, LapParseError, parseRawLapFrames, parseSessionLapsBatched } from "./telemetry-replay-storage";
+import { cacheGet, cacheSet, LapParseError, parseRawLapFrames, parseSessionLapsBatched } from "./telemetry-replay-storage";
 import { resolveLapCaptureArtifact, type SessionCaptureSource } from "../session-capture/source-loader";
 import { decodeGameId, mergeLapProcessingMetadata, toLapMeta } from "@raceiq/db/lap-meta";
 import { eq, desc, and, sql, inArray } from "drizzle-orm";
@@ -13,7 +13,6 @@ import { getLiveLapCaptureSnapshot } from "./live-capture-queries";
 import { resolveLiveLapCaptureArtifact } from "../session-capture/source-loader";
 import { resolve } from "node:path";
 import { getLmuOpponentProcessingBySource } from "../session-capture/lmu-opponent-index-runtime";
-import { readLmuOpponentRetention } from "../session-capture/lmu-companion";
 const inFlightSessionDecodes = new Map<string, Promise<void>>();
 
 const READY_PROCESSING: ProcessingMetadata = { state: "ready", stage: null, error: null };
@@ -445,43 +444,22 @@ async function loadLiveLap(row: StoredLapRow): Promise<LapWithTelemetry> {
   }
 }
 
-/** The LMU recording with opponents, when it still holds all of them. */
-async function findCompleteCompanion(row: StoredLapRow) {
-  if (row.gameId !== "lmu" || !row.rawFile || row.rawByteOffset == null || row.rawFrameCount == null) return null;
-  try {
-    const retention = await readLmuOpponentRetention(row.rawFile, { verifyIntegrity: false });
-    return retention.opponentAvailability === "complete" ? retention : null;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    return null;
-  }
-}
-
 function bundleReferenceError(row: StoredLapRow): string | null {
   if (row.captureLayoutVersion !== 1 && row.captureLayoutVersion !== 2) return `Unsupported capture layout version: ${row.captureLayoutVersion}`;
   const isComplete = row.captureManifestFile && (row.captureLayoutVersion === 1 || row.captureArchiveFile);
   return isComplete ? null : "Incomplete capture bundle references";
 }
 
+/** Player data only: an LMU recording keeps its opponents in the opponent index. */
 async function loadPublishedLap(row: StoredLapRow): Promise<LapWithTelemetry> {
   const referenceError = bundleReferenceError(row);
   if (referenceError) return emptyLapResult(row, referenceError);
   if (!row.captureChunkId) return buildLapResult(row, []);
   try {
     const bundle = await resolveLapCaptureArtifact(row.captureManifestFile!, row.captureChunkId, row.id, row);
-    const companion = await findCompleteCompanion(row);
-    const publicationIdentity = companion
-      ? companionPublicationIdentity(bundle.publicationIdentity, companion.sourceRevision)
-      : bundle.publicationIdentity;
-    const cached = cacheGet(row.id, publicationIdentity);
+    const cached = cacheGet(row.id, bundle.publicationIdentity);
     if (cached) return buildLapResult(row, cached);
-    const telemetry = companion
-      ? await parseRawLapFrames(
-        { rawFile: row.rawFile!, source: row.source ?? null, gameId: "lmu", carId: row.carId, trackId: row.trackId, captureFormatVersion: row.captureFormatVersion },
-        row.rawByteOffset!, row.rawFrameCount!,
-      )
-      : await parseBundleLap(row, bundle);
-    return parsedLapResult(row, telemetry, publicationIdentity);
+    return parsedLapResult(row, await parseBundleLap(row, bundle), bundle.publicationIdentity);
   } catch (err) {
     return failedLapResult(row, err);
   }

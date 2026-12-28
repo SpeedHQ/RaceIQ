@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { MessageChannel } from "node:worker_threads";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
-import { getLapReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { cacheDelete, getLapReplaySource, parseRawLapFrames } from "@raceiq/backend-core/db/telemetry-replay-storage";
+import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";
 import { importSessionFrames } from "@raceiq/backend-core/session-capture/import-pipeline";
@@ -11,7 +11,10 @@ import { startSessionOpponentRemoval, getSessionOpponentRemovalStatus, recoverPe
 import { getRecordingMaintenanceController } from "@raceiq/backend-core/session-capture/maintenance-runtime";
 import { getLmuOpponentIndexStatus, reconcileLmuOpponentIndexes, setLmuOpponentIndexTestPortForTest } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
 import { registerActiveLmuOpponentSource } from "@raceiq/backend-core/session-capture/storage-activity";
-import { enableParserInstrumentation, getParserInstrumentation, resetParserInstrumentation } from "@raceiq/backend-core/session-capture/test-instrumentation";
+import {
+  enableLmuOpponentIndexInstrumentation, enableParserInstrumentation, getLmuOpponentIndexInstrumentation, getParserInstrumentation,
+  resetLmuOpponentIndexInstrumentation, resetParserInstrumentation, type LmuOpponentIndexInstrumentation,
+} from "@raceiq/backend-core/session-capture/test-instrumentation";
 import { fixtureFrames } from "@raceiq/backend/test-support/fixture-frames";
 import { decodeLMUSourceFrame, encodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { makeLmuOpponentCapture } from "@raceiq/game-lmu/test-support/opponents";
@@ -30,13 +33,98 @@ import { replayRoutes } from "@raceiq/lap-replay/server";
 import { prepareSpectateLap } from "@raceiq/lap-replay/test-support/spectate-replay";
 import { estimatedRaceLineSegments } from "@raceiq/lap-replay/test-support/spectate-scene-runtime";
 import { alignLmuOpponentPositionTraces, buildLmuOpponentSemanticFrames } from "@raceiq/lap-replay/test-support/opponents";
-import { indexLmuOpponentLaps, readLmuOpponentCaptureFrames } from "@raceiq/backend-core/lap-analysis/lmu-opponent-laps";
-import { readLmuOpponentIndex } from "@raceiq/backend-core/lap-analysis/lmu-opponent-index";
+import { indexLmuOpponentLaps, readLmuOpponentCaptureFrames, type LmuOpponentLapInterval } from "@raceiq/backend-core/lap-analysis/lmu-opponent-laps";
+import { decodeLmuOpponentLapBin, projectLmuOpponentContext } from "@raceiq/backend-core/lap-analysis/lmu-opponent-lap-bin";
+import { loadLmuOpponentInterval, loadLmuPlayerScoringRows, readLmuOpponentCatalogSummary, readLmuOpponentIndex } from "@raceiq/backend-core/lap-analysis/lmu-opponent-index";
 import { groupLmuOpponentSessions, sortLmuOpponentLapSummaries, summarizeLmuOpponentInterval } from "@raceiq/backend-core/lap-analysis/lmu-opponent-summary";
 import { fixturePath } from "../../../../support/fixtures";
 
 beforeAll(() => runWorkerJobsInline(lapWorkerJobs));
 afterAll(() => runWorkerJobsInline(null));
+
+async function captureSourceForLap(lapId: number) {
+  const source = (await getLapReplaySource(lapId))!;
+  return {
+    rawFile: source.captureManifestFile ?? source.rawFile!, source: source.source, gameId: "lmu" as const,
+    carId: source.carId ?? "", trackId: source.trackId ?? "", captureFormatVersion: source.captureFormatVersion,
+  };
+}
+
+async function readyIndexForLap(lapId: number) {
+  const source = await captureSourceForLap(lapId);
+  const { publicationPath, retention, sourceDependencies } = await getLmuOpponentIndexStatus(source);
+  if (!publicationPath) throw new Error("Ready opponent index has no publication path");
+  const index = await readLmuOpponentIndex(publicationPath, { sourceRevision: retention.sourceRevision, sourceDependencies });
+  const artifactPath = (opponentLapId: string) => join(dirname(publicationPath),
+    index.manifest.intervals.find((entry) => entry.opponentLapId === opponentLapId)!.artifact.file);
+  return { source, index, publicationPath, artifactPath, sourceFrames: await readLmuOpponentCaptureFrames(source, retention.sourceRevision, { retainSourceFrames: false }) };
+}
+
+type ReadyIndex = Awaited<ReturnType<typeof readyIndexForLap>>;
+
+/** The player's packets paired with the scoring entry of the same acquired frame, taken from the source recording. */
+async function sourcePlayerRows(lapId: number, sourceFrames: ReadyIndex["sourceFrames"]) {
+  const scoring = new Map(sourceFrames.flatMap(({ lmuContext }) => {
+    const player = lmuContext?.competitors?.find((entry) => entry.isPlayer);
+    return lmuContext && player ? [[`${lmuContext.key.sessionKey} ${lmuContext.key.captureSequence}`, player] as const] : [];
+  }));
+  return (await getLapById(lapId))!.telemetry.flatMap((packet) => {
+    const key = packet.lmuContext!.key;
+    const competitor = scoring.get(`${key.sessionKey} ${key.captureSequence}`);
+    return competitor ? [{ packet, competitor, captureSequence: key.captureSequence }] : [];
+  });
+}
+
+/** What a lap file must hold for an interval cut from the source recording. */
+function storedInterval(interval: LmuOpponentLapInterval): LmuOpponentLapInterval {
+  return {
+    ...interval,
+    frames: interval.frames.map(({ sessionKey, captureSequence, frameTime, competitors, lmuContext }) => ({
+      sessionKey, captureSequence, frameTime,
+      competitors: competitors.filter((entry) => entry.vehicleId === interval.vehicleId && entry.incarnation === interval.incarnation),
+      ...(lmuContext ? { lmuContext: projectLmuOpponentContext(lmuContext, interval) } : {}),
+    })),
+  };
+}
+
+/** Every indexed lap has its own file, and that file holds exactly the lap cut from the source recording. */
+async function expectStoredLapsMatchSource(lapId: number) {
+  const ready = await readyIndexForLap(lapId);
+  const { index, publicationPath, sourceFrames } = ready;
+  const intervals = indexLmuOpponentLaps(sourceFrames);
+  expect(index.manifest.intervals.map((entry) => entry.opponentLapId).sort()).toEqual(intervals.map((entry) => entry.opponentLapId).sort());
+  expect((await readdir(join(dirname(publicationPath), "laps"))).map((name) => `laps/${name}`).sort())
+    .toEqual(index.manifest.intervals.map((entry) => entry.artifact.file).sort());
+  for (const interval of intervals) {
+    const { stats: _stats, ...loaded } = await loadLmuOpponentInterval(index, interval.opponentLapId);
+    expect(loaded).toEqual(storedInterval(interval));
+  }
+  return { ...ready, intervals };
+}
+
+async function measureOpponentReads(run: () => Promise<void>): Promise<LmuOpponentIndexInstrumentation> {
+  enableLmuOpponentIndexInstrumentation(true);
+  resetLmuOpponentIndexInstrumentation();
+  try {
+    await run();
+    return getLmuOpponentIndexInstrumentation();
+  } finally {
+    enableLmuOpponentIndexInstrumentation(false);
+  }
+}
+
+const requestSemanticTelemetry = (lapId: number, opponentLapId: string, sourceRevision: string) => replayRoutes.request(
+  `/api/laps/${lapId}/opponent-laps/${opponentLapId}/semantic-telemetry?sourceRevision=${sourceRevision}`,
+  { headers: { "X-Game-Id": "lmu" } },
+);
+
+const requestComparison = (lapId: number, opponentLapId: string, sourceRevision: string) => replayRoutes.request(
+  `/api/laps/${lapId}/opponent-comparison`,
+  {
+    method: "POST", headers: { "X-Game-Id": "lmu", "Content-Type": "application/json" },
+    body: JSON.stringify({ opponentLapId, sourceRevision, step: 1 }),
+  },
+);
 
 describe("opponent route serialization", () => {
   let defaultImport: ReturnType<typeof importSessionBin> | undefined;
@@ -80,9 +168,8 @@ describe("opponent route serialization", () => {
     try {
       await reconcileLmuOpponentIndexes({ awaitPreparation: true });
       const selected = imported.laps[1]!;
-      const playerLap = await getLapById(selected.lapId);
-      const firstPlayer = playerLap!.telemetry[0]!.lmuContext!.competitors!.find((entry) => entry.isPlayer)!;
-      const firstPacket = playerLap!.telemetry[0]!;
+      const { sourceFrames } = await readyIndexForLap(selected.lapId);
+      const { packet: firstPacket, competitor: firstPlayer } = (await sourcePlayerRows(selected.lapId, sourceFrames))[0]!;
       expect(firstPlayer.channels["race.competitor.lap-start-time"]?.value as number)
         .toBeLessThan(firstPacket.CurrentRaceTime - firstPacket.CurrentLap);
       const catalogResponse = await replayRoutes.request(`/api/laps/${selected.lapId}/opponent-laps`, {
@@ -113,6 +200,73 @@ describe("opponent route serialization", () => {
       await Promise.all(sessionIds.map(deleteSession));
     }
   }, { timeout: 60_000 });
+
+  test("a late opponent lap comes from its own file and leaves ordinary laps player-only", async () => {
+    initGameAdapters();
+    registerServerGame(lmuServerAdapter);
+    const imported = await importSessionBin(
+      makeLmuOpponentCapture({ identity: `lap-files-${crypto.randomUUID()}`, durationSeconds: 80, opponentCount: 2 }), "lmu", { notifyDriverProfile: false },
+    );
+    const sessionIds = [...new Set(imported.laps.map((lap) => lap.sessionId))];
+    try {
+      await reconcileLmuOpponentIndexes({ awaitPreparation: true });
+      const lapId = imported.laps[0]!.lapId;
+      const { source, index, intervals, artifactPath } = await expectStoredLapsMatchSource(lapId);
+      const { sourceRevision } = index.manifest;
+      const complete = intervals.filter((interval) => interval.vehicleId === 7 && interval.coverage === "complete");
+      expect(complete.length).toBeGreaterThanOrEqual(3);
+      for (const [position, interval] of complete.entries()) {
+        const next = complete[position + 1];
+        if (next) expect(next.startSequence).toBe(interval.endSequence!);
+      }
+
+      expect(() => readLmuOpponentCatalogSummary(index, 0)).toThrow("no facts for this player lap");
+      const withoutRows = {
+        ...index, manifest: { ...index.manifest, playerLapFacts: index.manifest.playerLapFacts.map((facts) => ({ ...facts, artifact: null })) },
+      };
+      expect(await loadLmuPlayerScoringRows(withoutRows, lapId)).toEqual([]);
+
+      const late = complete.at(-1)!;
+      const alone = decodeLmuOpponentLapBin(await readFile(artifactPath(late.opponentLapId)));
+      expect(alone.frames).toEqual(storedInterval(late).frames);
+      const replayReads = await measureOpponentReads(async () => {
+        const response = await requestSemanticTelemetry(lapId, late.opponentLapId, sourceRevision);
+        expect(response.status, await response.clone().text()).toBe(200);
+      });
+      expect(replayReads).toMatchObject({
+        artifactsRead: 1, playerArtifactsRead: 0, companionOpens: 0, sourceFramesScanned: 0, framesDecoded: late.frames.length,
+      });
+
+      cacheDelete(lapId);
+      const ordinaryReads = await measureOpponentReads(async () => {
+        const lap = await getLapById(lapId);
+        expect(lap!.telemetry.length).toBeGreaterThan(0);
+        expect(lap!.telemetry.every((packet) => packet.lmuContext && !packet.lmuContext.competitors)).toBe(true);
+      });
+      expect(ordinaryReads).toMatchObject({ artifactsRead: 0, playerArtifactsRead: 0, companionOpens: 0 });
+
+      cacheDelete(lapId);
+      const comparisonReads = await measureOpponentReads(async () => {
+        const response = await requestComparison(lapId, late.opponentLapId, sourceRevision);
+        expect(response.status, await response.clone().text()).toBe(200);
+        expect(await response.json()).toMatchObject({ mode: "telemetry", opponent: { opponentLapId: late.opponentLapId } });
+      });
+      expect(comparisonReads).toMatchObject({ artifactsRead: 1, playerArtifactsRead: 1, companionOpens: 0 });
+
+      const saved = (await getLapById(lapId))!.telemetry;
+      const { rawByteOffset, rawFrameCount } = (await getLapReplaySource(lapId))!;
+      const joined = await parseRawLapFrames(source, rawByteOffset!, rawFrameCount!);
+      expect(joined.some((packet) => packet.lmuContext!.competitors?.some((entry) => !entry.isPlayer))).toBe(true);
+      const playerFields = (packets: typeof saved) => packets.map(({ lmu, lmuContext, ...player }, position) => {
+        const { competitors: _competitors, ...context } = lmuContext!;
+        const present = Object.keys(saved[position]!.lmu!) as (keyof NonNullable<typeof lmu>)[];
+        return { ...player, context, lmu: Object.fromEntries(present.map((field) => [field, lmu![field]])) };
+      });
+      expect(playerFields(saved)).toEqual(playerFields(joined));
+    } finally {
+      await Promise.all(sessionIds.map(deleteSession));
+    }
+  }, { timeout: 120_000 });
 
   test("keeps opponent laps continuous across acquisition session-key generations", async () => {
     initGameAdapters();
@@ -181,6 +335,13 @@ describe("opponent route serialization", () => {
       expect(replay.envelopes.map((envelope) => envelope.sequence)).toEqual(
         buildLmuOpponentSemanticFrames(interval).map((envelope) => envelope.sequence),
       );
+      const { sourceFrames } = await expectStoredLapsMatchSource(lapId);
+      const comparison = await requestComparison(lapId, selected.opponentLapId, catalog.sourceRevision);
+      expect(comparison.status, await comparison.clone().text()).toBe(200);
+      const { traces } = await comparison.json() as { traces: { semanticId: string; player: unknown[] }[] };
+      const paired = alignLmuOpponentPositionTraces(await sourcePlayerRows(lapId, sourceFrames), interval, { step: 1 });
+      if (!paired || "error" in paired) throw new Error("Rotated acquisition keys left no paired trace");
+      expect(traces.map((trace) => trace.player)).toEqual(paired.traces.map((trace) => trace.player.map(encodeLmuResolvedValue)));
       for (const entry of interval.frames) {
         expect(entry.competitors.flatMap((competitor) => [
           competitor.channels["motion.competitor.position.x"],
@@ -258,6 +419,10 @@ describe("opponent route serialization", () => {
             laps: { vehicleId: number; incarnation: number; opponentLapId: string }[];
           };
         }));
+        for (const { lapId } of imported.laps) {
+          const { intervals } = await expectStoredLapsMatchSource(lapId);
+          expect(intervals.some((interval) => interval.coverage === "partial"), scenario).toBe(true);
+        }
         if (scenario === "incarnation") {
           const incarnations = new Set(catalogs.flatMap((catalog) => catalog.laps
             .filter((lap) => lap.vehicleId !== 0).map((lap) => lap.incarnation)));
@@ -401,7 +566,7 @@ describe("opponent route serialization", () => {
     const restored = await replayRoutes.request(`/api/laps/${lapId}/opponent-laps`, { headers: { "X-Game-Id": "lmu" } });
     expect(await restored.json()).toEqual(ready);
   }, { timeout: 60_000 });
-  test("revokes selected-block failures and repairs through reconciliation without request backfill", async () => {
+  test("revokes selected-file failures and repairs through reconciliation without request backfill", async () => {
     initGameAdapters();
     registerServerGame(lmuServerAdapter);
     const { imported } = await importDefaultCapture();
@@ -428,14 +593,11 @@ describe("opponent route serialization", () => {
     const opponentLapId = catalog.laps[0]?.opponentLapId;
     if (!opponentLapId) throw new Error("Prepared opponent catalog has no laps");
     const interval = index.manifest.intervals.find((entry) => entry.opponentLapId === opponentLapId);
-    const locator = interval?.locators[0];
-    const block = locator && index.manifest.blocks[locator.blockIndex];
-    if (!block) throw new Error("Selected opponent interval has no persisted block");
-    const blockPath = join(dirname(status.publicationPath), block.file);
-    const originalBlock = await readFile(blockPath);
-    const damagedBlock = Buffer.from(originalBlock);
-    damagedBlock[0] = damagedBlock[0]! ^ 1;
-    await writeFile(blockPath, damagedBlock);
+    if (!interval) throw new Error("Selected opponent interval is not in the index");
+    const lapPath = join(dirname(status.publicationPath), interval.artifact.file);
+    const damaged = await readFile(lapPath);
+    damaged[damaged.length - 1] = damaged[damaged.length - 1]! ^ 1;
+    await writeFile(lapPath, damaged);
     const metadataOnly = await replayRoutes.request(`/api/laps/${lapId}/opponent-laps`, { headers: { "X-Game-Id": "lmu" } });
     expect(metadataOnly.status).toBe(200);
     expect(await metadataOnly.json()).toMatchObject({ indexState: "ready", sessions: catalog.sessions, laps: catalog.laps });
@@ -456,10 +618,8 @@ describe("opponent route serialization", () => {
       sourceRevision: repairedStatus.retention.sourceRevision, sourceDependencies: repairedStatus.sourceDependencies,
     });
     const repairedInterval = repairedIndex.manifest.intervals.find((entry) => entry.opponentLapId === opponentLapId);
-    const missingLocator = repairedInterval?.locators[0];
-    const missingBlock = missingLocator && repairedIndex.manifest.blocks[missingLocator.blockIndex];
-    if (!missingBlock || !repairedStatus.publicationPath) throw new Error("Repaired opponent interval has no persisted block");
-    await rm(join(dirname(repairedStatus.publicationPath), missingBlock.file));
+    if (!repairedInterval || !repairedStatus.publicationPath) throw new Error("Repaired opponent interval has no lap file");
+    await rm(join(dirname(repairedStatus.publicationPath), repairedInterval.artifact.file));
     const selectedReplay = await replayRoutes.request(
       `/api/laps/${lapId}/opponent-laps/${opponentLapId}/semantic-telemetry?sourceRevision=${catalog.sourceRevision}`,
       { headers: { "X-Game-Id": "lmu" } },
@@ -500,6 +660,41 @@ describe("opponent route serialization", () => {
     expect(await preparedAgain.json()).toMatchObject({
       indexState: "ready", sessions: catalog.sessions, laps: catalog.laps,
     });
+  }, { timeout: 60_000 });
+  test("swapped lap files and damaged player rows are rebuilt instead of served", async () => {
+    initGameAdapters();
+    registerServerGame(lmuServerAdapter);
+    const { imported } = await importDefaultCapture();
+    await reconcileLmuOpponentIndexes({ awaitPreparation: true });
+    const lapId = imported.laps[0]!.lapId;
+    const { publicationPath, index } = await readyIndexForLap(lapId);
+    const { sourceRevision } = index.manifest;
+    const [first, second] = index.manifest.intervals;
+    if (!first || !second) throw new Error("Fixture needs two opponent laps");
+    const expected = await (await requestSemanticTelemetry(lapId, first.opponentLapId, sourceRevision)).json();
+
+    // Both files are intact and match their recorded hashes; only their own headers show the exchange.
+    const manifest = JSON.parse(await readFile(publicationPath, "utf8")) as { intervals: { opponentLapId: string; artifact: unknown }[] };
+    const entry = (opponentLapId: string) => manifest.intervals.find((interval) => interval.opponentLapId === opponentLapId)!;
+    entry(first.opponentLapId).artifact = second.artifact;
+    entry(second.opponentLapId).artifact = first.artifact;
+    await writeFile(publicationPath, JSON.stringify(manifest));
+    const swapped = await requestSemanticTelemetry(lapId, first.opponentLapId, sourceRevision);
+    expect(swapped.status).toBe(422);
+    expect(await swapped.json()).toMatchObject({ code: "OPPONENT_DATA_UNAVAILABLE" });
+    expect(await reconcileLmuOpponentIndexes({ awaitPreparation: true })).toBe("ready");
+    const rebuilt = await requestSemanticTelemetry(lapId, first.opponentLapId, sourceRevision);
+    expect(rebuilt.status).toBe(200);
+    expect(await rebuilt.json()).toEqual(expected);
+
+    const current = await readyIndexForLap(lapId);
+    const playerArtifact = current.index.manifest.playerLapFacts.find((facts) => facts.playerLapId === lapId)!.artifact!;
+    await writeFile(join(dirname(current.publicationPath), playerArtifact.file), "not a lap file");
+    const damaged = await requestComparison(lapId, first.opponentLapId, sourceRevision);
+    expect(damaged.status).toBe(422);
+    expect(await damaged.json()).toMatchObject({ code: "OPPONENT_DATA_UNAVAILABLE" });
+    expect(await reconcileLmuOpponentIndexes({ awaitPreparation: true })).toBe("ready");
+    expect((await requestComparison(lapId, first.opponentLapId, sourceRevision)).status).toBe(200);
   }, { timeout: 60_000 });
   test("rejects changed native identities and requires explicit preparation after restoration", async () => {
     initGameAdapters();
@@ -712,6 +907,40 @@ describe("opponent route serialization", () => {
     expect(unavailable.laps.filter((lap) => lap.mode !== "unavailable" || lap.lapTime.state === "ok" || !lap.reasons.includes("no-comparable-data"))).toEqual([]);
   }, { timeout: 120_000 });
 
+  test("compares lap times only when the player lap has no scoring rows", async () => {
+    initGameAdapters();
+    registerServerGame(lmuServerAdapter);
+    function* withoutScoringRows() {
+      for (const { bytes } of fixtureFrames(makeLmuOpponentCapture(), "lmu").slice(0, 500)) {
+        const native = decodeLMUSourceFrame(bytes);
+        if (!native?.rawSharedMemory || !native.lmuContext) throw new Error("Missing native LMU fixture context");
+        const { competitors: _competitors, ...context } = native.lmuContext;
+        const encoded = encodeLMUSourceFrame(native.rawSharedMemory, native.captureTimestampMs, { context });
+        if (!encoded) throw new Error("Unable to encode frame without scoring rows");
+        yield encoded;
+      }
+    }
+    const imported = await importSessionFrames(withoutScoringRows(), "lmu", { opponentRetention: "retained", notifyDriverProfile: false });
+    const sessionIds = [...new Set(imported.laps.map((lap) => lap.sessionId))];
+    try {
+      await reconcileLmuOpponentIndexes({ awaitPreparation: true });
+      const { lapId } = imported.laps[1]!;
+      const { index } = await readyIndexForLap(lapId);
+      expect(index.manifest.playerLapFacts.find((facts) => facts.playerLapId === lapId)).toMatchObject({ artifact: null, comparableChannelIds: [] });
+      const timed = (await readOpponents(lapId)).laps.find((lap) => lap.lapTime.state === "ok")!;
+      expect(timed).toMatchObject({ mode: "timing-only", lapTime: { value: 18 } });
+      const reads = await measureOpponentReads(async () => {
+        const response = await requestComparison(lapId, timed.opponentLapId, index.manifest.sourceRevision);
+        expect(response.status, await response.clone().text()).toBe(200);
+        const { lapTime } = (await getLapById(lapId))!;
+        expect(await response.json()).toMatchObject({ mode: "timing-only", traces: [], lapDeltaSeconds: { state: "ok", value: lapTime - 18 } });
+      });
+      expect(reads).toMatchObject({ artifactsRead: 1, playerArtifactsRead: 0, companionOpens: 0 });
+    } finally {
+      await Promise.all(sessionIds.map(deleteSession));
+    }
+  }, { timeout: 60_000 });
+
   // Removes the shared capture's opponents, so it must run last.
   test("imports native capture and returns completed/partial timing through HTTP", async () => {
     initGameAdapters();
@@ -753,7 +982,8 @@ describe("opponent route serialization", () => {
     });
     const playerFacts = index.manifest.playerLapFacts.find((facts) => facts.playerLapId === lapId);
     expect(playerFacts).toBeDefined();
-    const intervals = indexLmuOpponentLaps(await readLmuOpponentCaptureFrames(captureSource, indexStatus.retention.sourceRevision));
+    const sourceFrames = await readLmuOpponentCaptureFrames(captureSource, indexStatus.retention.sourceRevision);
+    const intervals = indexLmuOpponentLaps(sourceFrames);
     const referenceLaps = sortLmuOpponentLapSummaries(intervals.map((interval) => {
       const summary = summarizeLmuOpponentInterval(interval, new Set(playerFacts!.comparableChannelIds));
       return {
@@ -830,12 +1060,7 @@ describe("opponent route serialization", () => {
     expect(replay.requestedSemanticIds).toEqual(
       [...new Set(referenceEnvelopes.flatMap((envelope) => envelope.values.map((value) => value.semanticId)))].sort(),
     );
-    const playerLap = await getLapById(lapId);
-    const playerRows = (playerLap?.telemetry ?? []).flatMap((packet) => {
-      const context = packet.lmuContext;
-      const competitor = context?.competitors?.find((entry) => entry.isPlayer);
-      return context && competitor ? [{ competitor, captureSequence: context.key.captureSequence }] : [];
-    });
+    const playerRows = await sourcePlayerRows(lapId, sourceFrames);
     const expectedTraces = alignLmuOpponentPositionTraces(playerRows, completedInterval, { step: 1 });
     if (!expectedTraces || "error" in expectedTraces) throw new Error("Completed opponent interval has no expected paired trace");
     const comparisonResponse = await replayRoutes.request(`/api/laps/${lapId}/opponent-comparison`, {
@@ -878,8 +1103,9 @@ describe("opponent route serialization", () => {
     const removedCatalog = await replayRoutes.request(`/api/laps/${lapId}/opponent-laps`, { headers: { "X-Game-Id": "lmu" } });
     expect(removedCatalog.status).toBe(200);
     const raced = await racingRead;
-    expect([200, 409]).toContain(raced.status);
+    expect([200, 409, 410]).toContain(raced.status);
     if (raced.status === 409) expect(await raced.json()).toMatchObject({ code: "SOURCE_CHANGED" });
+    if (raced.status === 410) expect(await raced.json()).toMatchObject({ code: "OPPONENT_DATA_REMOVED" });
     await recoverPendingOpponentRemovalCleanup();
     const cleanupStatus = getSessionOpponentRemovalStatus();
     const removedSource = (await getLapReplaySource(lapId))!;
@@ -893,6 +1119,7 @@ describe("opponent route serialization", () => {
     const opponentCompanionPath = join(dirname(removedManifestPath), removedManifest.opponentCompanion!.file);
     const pendingCleanup = removedManifest.cleanupPending ?? [];
     expect(removedManifest.opponentRetention).toBe("removed");
+    await expect(readdir(dirname(indexStatus.publicationPath!))).rejects.toMatchObject({ code: "ENOENT" });
     expect(cleanupStatus).toMatchObject({
       status: pendingCleanup.length ? "partial" : "success",
       removedSessionIds: sessionIds,

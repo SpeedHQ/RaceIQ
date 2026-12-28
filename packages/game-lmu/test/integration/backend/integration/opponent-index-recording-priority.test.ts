@@ -165,7 +165,7 @@ test("LMU opponent indexing waits for seal and yields across recording and drain
       sourceFramesScanned: yielded.sourceFramesScanned,
       playerPacketsDecoded: yielded.playerPacketsDecoded,
       framesDecoded: yielded.framesDecoded,
-      blocksWritten: yielded.blocksWritten,
+      artifactsWritten: yielded.artifactsWritten,
       bytesWritten: yielded.bytesWritten,
     });
     expect((await getLmuOpponentIndexStatus(firstSource)).indexState).toBe("queued");
