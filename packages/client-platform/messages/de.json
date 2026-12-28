@@ -3102,6 +3102,8 @@
   "spectate_dock_page_move_left": "Seite nach links verschieben",
   "spectate_dock_page_move_right": "Seite nach rechts verschieben",
   "spectate_dock_page_restore_all": "Integrierte Seiten wiederherstellen",
+  "spectate_dock_reset_layout": "Panel-Layout zurücksetzen",
+  "spectate_dock_reset_done": "Panel-Layout zurückgesetzt",
   "spectate_dock_pages_more": "Weitere Seiten",
   "spectate_dock_page_empty_title": "Diese Seite ist leer",
   "spectate_dock_page_empty_hint": "Füge Widgets hinzu, um deine eigene Rundenansicht zu erstellen.",

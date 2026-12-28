@@ -3101,6 +3101,8 @@
   "spectate_dock_page_move_left": "पेज को बाएँ ले जाएँ",
   "spectate_dock_page_move_right": "पेज को दाएँ ले जाएँ",
   "spectate_dock_page_restore_all": "बिल्ट-इन पेज वापस जोड़ें",
+  "spectate_dock_reset_layout": "पैनल लेआउट रीसेट करें",
+  "spectate_dock_reset_done": "पैनल लेआउट रीसेट हो गया",
   "spectate_dock_pages_more": "और पेज",
   "spectate_dock_page_empty_title": "यह पेज खाली है",
   "spectate_dock_page_empty_hint": "लैप का अपना दृश्य बनाने के लिए विजेट जोड़ें।",
