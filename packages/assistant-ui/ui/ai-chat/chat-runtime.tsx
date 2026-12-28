@@ -82,6 +82,7 @@ export function ChatPanelThread({
   generations,
   viewingGen,
   activeGen,
+  activeThreadId,
   resumableThreadId,
   onViewGen,
   onForked,
@@ -110,6 +111,8 @@ export function ChatPanelThread({
   generations: ChatGeneration[];
   viewingGen: number;
   activeGen: number;
+  activeThreadId?: string;
+  /** Set only when a run was already active as the chat opened. */
   resumableThreadId?: string;
   onViewGen: (gen: number) => void;
   onForked: (newGen: number) => void;
@@ -289,7 +292,7 @@ export function ChatPanelThread({
           disabled={compacting || readOnly || !!inputDisabled}
           activeRef={voiceActiveRef}
           cancelServerRun={async () => {
-            if (resumableThreadId) await authenticatedFetch(`/api/chats/${encodeURIComponent(resumableThreadId)}/run/cancel`, { method: "POST", signal: AbortSignal.timeout(5000) });
+            if (activeThreadId) await authenticatedFetch(`/api/chats/${encodeURIComponent(activeThreadId)}/run/cancel`, { method: "POST", signal: AbortSignal.timeout(5000) });
           }}
         >
         {fullscreen ? (

@@ -3,6 +3,7 @@ import { carriedLapFrames, lapClockSeconds, type CarriedLapFrames } from "../lap
 import { clamp } from "@raceiq/shared/core/numbers";
 import { hasWorldPositions, lapPath } from "@raceiq/shared/racing/tracks/path";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { spreadHeldDistances } from "./held-distance";
 import type { AlignedLapSet, AlignedLapTrace, WheelAverages, WheelTrace } from "./types";
 
 export interface AlignmentLapInput { lapId: number; lapNumber: number; lapTime: number; isValid: boolean; invalidReason?: string | null; telemetry: TelemetryPacket[]; /** Set when `telemetry` holds only the packets of an alignment window. */ firstPacketIndex?: number; sectorTimes?: number[] | null; sectorStarts?: number[] | null; }
@@ -46,6 +47,7 @@ function projected(p: TelemetryPacket[], reference: TelemetryPacket[], total: nu
     return interp(recordedByPoint, recordedSegment, recordedSegment + 1, length > 0 ? (progress - from) / length : 0);
   };
   const recordedByPoint = pts.map((point) => point.recorded);
+  spreadHeldDistances(recordedByPoint, cumulative);
   const result: number[] = [];
   let prev = 0;
   let segmentStart = 0;

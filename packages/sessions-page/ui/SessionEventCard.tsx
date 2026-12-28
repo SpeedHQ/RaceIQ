@@ -94,7 +94,7 @@ function EventDetails({ event, open, records, gameId, setOpenSessionId, selected
   const openRun = open && !isRunBlocked(open.run) ? open : null;
   return (
     <>
-      <EventStages event={event} openStage={openRun?.stage} panelId={panelId} records={records} selectedSessions={selectedSessions} toggleRunSelection={toggleRunSelection} setOpenSessionId={setOpenSessionId} refreshProcessingStatus={lapTable.refreshProcessingStatus} selectedLaps={lapTable.selectedLaps} analyseSession={analyseSession} />
+      <EventStages event={event} open={openRun} panelId={panelId} records={records} selectedSessions={selectedSessions} toggleRunSelection={toggleRunSelection} setOpenSessionId={setOpenSessionId} refreshProcessingStatus={lapTable.refreshProcessingStatus} selectedLaps={lapTable.selectedLaps} analyseSession={analyseSession} />
       {openRun && <EventPanel id={panelId} event={event} stage={openRun.stage} run={openRun.run} gameId={gameId} lapTable={lapTable} setOpenSessionId={setOpenSessionId} saveSessionNotes={saveSessionNotes} analyseSession={analyseSession} changeBoundary={changeBoundary} />}
     </>
   );
@@ -144,19 +144,19 @@ function finishSummary(place: number, position: string, qualified: string | null
 }
 
 type EventStagesProps = Pick<SessionEventCardProps, "event" | "records" | "selectedSessions" | "toggleRunSelection" | "setOpenSessionId" | "analyseSession"> & {
-  openStage: SessionStage | undefined;
+  open: SessionEventCardProps["open"];
   panelId: string;
   refreshProcessingStatus: () => void;
   selectedLaps: ReadonlySet<number>;
 };
 
-function EventStages({ event, openStage, panelId, records, selectedSessions, toggleRunSelection, setOpenSessionId, refreshProcessingStatus, selectedLaps, analyseSession }: EventStagesProps) {
+function EventStages({ event, open, panelId, records, selectedSessions, toggleRunSelection, setOpenSessionId, refreshProcessingStatus, selectedLaps, analyseSession }: EventStagesProps) {
   const { trackId } = event.sessions[0]!;
   return (
     <div className="ses-stages" style={{ "--n": event.stages.length } as CSSProperties}>
       {event.stages.map((stage) => {
-        const isOpen = openStage === stage;
-        const run = stage.bestRun;
+        const isOpen = open?.stage === stage;
+        const run = isOpen ? open.run : stage.bestRun;
         return (
           <SessionStageCard
             key={stage.kind}

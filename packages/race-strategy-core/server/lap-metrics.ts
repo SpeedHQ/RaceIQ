@@ -3,7 +3,7 @@ import { classifyPitCycleLap } from "@raceiq/analysis-core/racing/laps/pit-cycle
 import { getPacketTireCompound, getTireCoreTempRange } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { FourWheels } from "@raceiq/shared/racing/live/strategy";
 
-export const STRATEGY_ALGORITHM_VERSION = "stint-metrics-v7";
+export const STRATEGY_ALGORITHM_VERSION = "stint-metrics-v8";
 export interface LapMetricContribution {
   fuelUsed: number | null;
   fuelExcludedReason: string | null;
