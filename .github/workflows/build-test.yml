@@ -519,6 +519,9 @@ jobs:
         with:
           command: audit
           comment: true
+      # The audit only warns about new copies.
+      - name: Duplicated code
+        run: bunx fallow duplication
   # Fast proof that the compiled app starts and its main journeys work. Feature E2E does not wait for it
   # until it has passed 30 runs in a row.
   smoke:
