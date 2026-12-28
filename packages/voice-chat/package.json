@@ -17,8 +17,8 @@
     "@raceiq/live-engineer-core": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
-    "effect": "4.2.1",
-    "hono": "5.0.3",
+    "effect": "4.2.2",
+    "hono": "5.0.6",
     "zod": "^4.6.7"
   }
 }

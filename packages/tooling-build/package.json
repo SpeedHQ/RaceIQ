@@ -7,7 +7,7 @@
     "./build/copy-duckdb-runtime": "./src/build/copy-duckdb-runtime.ts"
   },
   "dependencies": {
-    "@duckdb/node-api": "2.0.1-r.1",
+    "@duckdb/node-api": "2.0.1-r.2",
     "@gltf-transform/core": "4.5.1",
     "@gltf-transform/extensions": "4.5.1",
     "@gltf-transform/functions": "4.5.1",

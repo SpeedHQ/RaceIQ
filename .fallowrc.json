@@ -142,6 +142,7 @@
     "rules": [{ "from": "race-events", "allow": [] }]
   },
   "rules": {
+    "code-duplication": "error",
     "unused-dependency": "warn",
     "unused-file": "error",
     "unused-export": "error",
