@@ -248,6 +248,7 @@ export class DirectCaptureRecording {
   fail(value: unknown): void {
     if (this.failure) return;
     this.failure = value instanceof Error ? value : new Error(String(value));
+    console.error(`[DirectCapture] Recording of session ${this.sessionId} failed:`, this.failure);
     this.notify({ type: "recording-failed", sessionId: this.sessionId, error: this.failure.message });
   }
   private failCompanion(value: unknown): void {

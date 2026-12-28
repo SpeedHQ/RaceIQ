@@ -63,6 +63,7 @@ import { registerProcessDisposer } from "../runtime/process-disposers";
 type CaptureObservationEntry = { observation: DashboardCaptureObservation; rawFile: string | null };
 type RecordingSession = { sessionId: number; gameId: GameId; directCapture?: DirectCaptureRecording };
 type CapturedParserSource = {
+  awaitingDetector?: boolean;
   parserSequence: number; epoch: number; locator: ParserReplayLocator | null;
   rawOffset?: number; rawEndOffset?: number; rawOrdinal?: number;
   pendingDirect?: boolean;
@@ -514,6 +515,8 @@ export class LiveTelemetryPipeline {
     while (this._pendingDirectHead < this._pendingDirectSources.length) {
       const next = this._pendingDirectSources[this._pendingDirectHead]!;
       if (next.reference.pendingDirect && next.input.gameId !== this._recordingSession?.gameId) break;
+      // A lap can start at any packet the detector has yet to see, so writing past one would lose that lap's start.
+      if (!target && next.reference.awaitingDetector) break;
       const { input, reference } = this._consumeDirectSource();
       if (reference.pendingDirect) {
         reference.pendingDirect = false;
@@ -1161,7 +1164,8 @@ export class LiveTelemetryPipeline {
   async processPacket(packet: TelemetryPacket, source?: PacketSourceReference, frameTimeMs?: number): Promise<void> {
     const nativeFrame = Buffer.isBuffer(source) ? source : null;
     const reservedBytes = LIVE_INGRESS_PACKET_OVERHEAD_BYTES + (nativeFrame?.length ?? 0);
-    const locator = (nativeFrame && this._parserSourceFrames.get(nativeFrame)?.locator) ?? null;
+    const captured = nativeFrame ? this._parserSourceFrames.get(nativeFrame) : undefined;
+    const locator = captured?.locator ?? null;
     const history = this._queuedPacketHistory;
     if (this._queuedPacketBytes + history.bytes + reservedBytes + history.growth(locator) > LIVE_INGRESS_QUEUE_BYTES) {
       const error = new Error("Recording detector queue capacity exhausted");
@@ -1170,6 +1174,7 @@ export class LiveTelemetryPipeline {
     }
     this._queuedPacketBytes += reservedBytes;
     history.retain(locator);
+    if (captured) captured.awaitingDetector = true;
     while (this._ingressBarrier) await this._ingressBarrier;
     const previous = this._packetQueue;
     let release!: () => void;
@@ -1194,6 +1199,7 @@ export class LiveTelemetryPipeline {
         this._noteIfHeldUp(startedAt);
         this._queuedPacketBytes -= reservedBytes;
         history.release(locator);
+        if (captured) captured.awaitingDetector = false;
         release();
       }
     })();
