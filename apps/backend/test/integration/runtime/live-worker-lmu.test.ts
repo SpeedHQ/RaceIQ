@@ -23,7 +23,7 @@ import type { LiveWorkerHost } from "../../../src/live-worker/host";
 import app from "../../../src/routes/index";
 import { createHttpAccess } from "../../../src/runtime/http-access";
 import { startHttpServer } from "../../../src/runtime/http-server";
-import { latestSessionId, startLiveWorkerHarness } from "../../support/runtime/live-worker-harness";
+import { FRAMES_WHILE_BLOCKED, latestSessionId, startLiveWorkerHarness } from "../../support/runtime/live-worker-harness";
 import { readLmuRecording, ReplayedLmuMemoryReader, type LmuReplayPlan } from "../../support/runtime/live-worker-lmu-replay";
 
 const FAST: LmuReplayPlan = { paceMs: 4 };
@@ -195,7 +195,7 @@ test("LMU frames keep arriving while the main thread is blocked", async () => {
   try {
     await harness.until(async () => (await dashboard.takeFrames()).some(({ live }) => live));
     await Bun.sleep(1_000);
-    expect((await dashboard.liveFramesWhileBlocked(500)).longestGap).toBeLessThanOrEqual(100);
+    expect(dashboard.newLiveFramesWhileBlocked(FRAMES_WHILE_BLOCKED)).toBeGreaterThanOrEqual(FRAMES_WHILE_BLOCKED);
   } finally {
     await source.shutDown();
     await dashboard.close();

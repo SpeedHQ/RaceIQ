@@ -322,7 +322,7 @@
     "packages/tooling/test/integration/paraglide-lifecycle.test.ts": 3.33,
     "packages/tooling/test/integration/seed-input-key.test.ts": 1.43,
     "packages/tooling/test/integration/sqlite-import-ban.test.ts": 5.64,
-    "packages/tooling/test/integration/suite-legs.test.ts": 0.75,
+    "packages/tooling/test/integration/suite-processes.test.ts": 0.75,
     "packages/tooling/test/integration/test-shards.test.ts": 0.57,
     "packages/tooling/test/integration/tier-scan.test.ts": 1.09,
     "packages/tooling/test/integration/unit-guard.test.ts": 0.84,

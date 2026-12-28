@@ -334,8 +334,14 @@ export async function listClassificationMigrationRecordings(limit: number, curso
   }
 }
 
+let wakeWorker: (() => void) | undefined;
+/** The running worker registers here, so that a retry does not wait for its next idle check. */
+export function setClassificationMigrationWake(wake: (() => void) | undefined): void {
+  wakeWorker = wake;
+}
+
 export async function retryClassificationMigrationRecording(id: string): Promise<"pending" | "running" | "completed" | null> {
-  return withDatabaseTransaction(client, async (tx) => {
+  const state = await withDatabaseTransaction(client, async (tx) => {
     const rows = await tx.execute({
       sql: "SELECT state,source_key FROM classification_migration_recordings WHERE recording_id=?",
       args: [id],
@@ -354,6 +360,8 @@ export async function retryClassificationMigrationRecording(id: string): Promise
       }
       await tx.execute("UPDATE classification_migration_meta SET revision=revision+1 WHERE id=1");
     }
-    return "pending";
+    return "pending" as const;
   });
+  if (state === "pending") wakeWorker?.();
+  return state;
 }

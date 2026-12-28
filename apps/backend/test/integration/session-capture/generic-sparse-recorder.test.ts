@@ -9,6 +9,7 @@ import { decodeGenericSparseFrame, encodeGenericSparseFrame, isGenericSparseFram
 import { SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { SessionRecorder } from "@raceiq/capture-formats/session/recorder";
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
+import type { WorkerSessionRecorder } from "@raceiq/capture-formats/session/worker-recorder";
 import { parseRawLapFrames } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { runInsightScanWithCoverage } from "@raceiq/analysis-core/racing/analysis/laps/insights/scan";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
@@ -25,6 +26,20 @@ initGameAdapters();
 initServerGameAdapters();
 
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
+
+const QUEUE_HIGH_WATER_BYTES = 8 * 1024 * 1024;
+
+/** LMU frames arrive here faster than any disk can take them; the recorder fails when its 16 MB queue fills. */
+async function waitForQueueSpace(recorder: WorkerSessionRecorder): Promise<void> {
+  if (recorder.inFlightByteCount < QUEUE_HIGH_WATER_BYTES) return;
+  const { promise, resolve, reject } = Promise.withResolvers<void>();
+  const stopWaiting = [
+    recorder.onWrittenAcknowledgement(() => { if (recorder.inFlightByteCount < QUEUE_HIGH_WATER_BYTES) resolve(); }),
+    recorder.onFailure(reject),
+  ];
+  try { await promise; }
+  finally { for (const stop of stopWaiting) stop(); }
+}
 
 function fixtureFrames(name: string, gameId: GameId): Buffer[] {
   const path = gameId === "lmu"
@@ -73,7 +88,7 @@ describe("generic sparse session recorder", () => {
       for (const frame of frames) {
         offsets.push(recorder.getCurrentByteOffset());
         recorder.writeRecord(frame);
-        if (gameId === "lmu") await recorder.workerRecorder!.requestSync();
+        if (gameId === "lmu") await waitForQueueSpace(recorder.workerRecorder!);
       }
       const file = recorder.path!;
       await recorder.stop();

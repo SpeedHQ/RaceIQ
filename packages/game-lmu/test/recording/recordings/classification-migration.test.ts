@@ -14,13 +14,14 @@ test("production migration persists known incomplete LMU laps and updates other 
   let server: UpgradeServer | undefined;
   let database: InstanceType<typeof Database> | undefined;
   try {
-    const seeded = await seedReleaseDatabase(directory, {
+    const dataDir = join(directory, "data");
+    await seedReleaseDatabase(dataDir, {
       gameId: "lmu",
       paths: [fixturePath("laps/lmu-2026-09-19T20-09-44-686Z.bin.gz")],
     });
-    await prepareOrganizedReleaseData(seeded.dataDir);
-    await prepareCurrentSchema(seeded.dataDir);
-    database = new Database(join(seeded.dataDir, "app.db"));
+    await prepareOrganizedReleaseData(dataDir);
+    await prepareCurrentSchema(dataDir);
+    database = new Database(join(dataDir, "app.db"));
     database.exec("UPDATE laps SET profile_id=1 WHERE profile_id IS NULL;");
     const original = database.prepare("SELECT id,lap_number,classification,is_valid,invalid_reason FROM laps ORDER BY lap_number").all() as Array<{
       id: number; lap_number: number; classification: string | null; is_valid: number; invalid_reason: string | null;
@@ -34,18 +35,18 @@ test("production migration persists known incomplete LMU laps and updates other 
     database.close();
     database = undefined;
 
-    const running = await openUpgrade(seeded.dataDir);
+    const running = await openUpgrade(dataDir);
     server = running.server;
     const result = await settled(running.address);
     expect(result.completed).toBeGreaterThan(0);
     expect(result.failed).toBe(0);
-    const rows = new Database(join(seeded.dataDir, "app.db"));
+    const rows = new Database(join(dataDir, "app.db"));
     try {
       expect(rows.prepare("SELECT classification,is_valid,invalid_reason FROM laps WHERE id=?").get(incomplete.id)).toMatchObject({
         classification: null, is_valid: 0, invalid_reason: "incomplete",
       });
       expect(rows.prepare("SELECT classification FROM laps WHERE id=?").get(updateable.id)).toMatchObject({
-        classification: expect.not.stringMatching(/^legacy$/),
+        classification: expect.stringMatching(/^(?!legacy$)./),
       });
       expect(rows.prepare("SELECT state,reason FROM classification_migration_recordings").all()).toContainEqual(
         expect.objectContaining({ state: "completed", reason: null }),

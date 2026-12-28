@@ -1,10 +1,11 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { encodeMetaFrame, iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
+import { cacheEntry, sha256 } from "../content-cache";
+import { cloneReleaseData } from "./clone-release-data";
 import { ROOT, command, upgradeEnvironment } from "./upgrade-server";
 import Database from "libsql";
-
 
 export const CLASSIFICATION_BASELINE = "v0.19.2";
 
@@ -13,33 +14,53 @@ export interface ReleaseFixture {
   paths: string[];
 }
 
-/** Build historical rows through the pinned release's real parser and storage path. */
-export async function seedReleaseDatabase(temporary: string, source?: ReleaseFixture) {
-  const releaseDir = join(temporary, "release");
-  const dataDir = join(temporary, "data");
-  mkdirSync(releaseDir);
-  mkdirSync(dataDir);
-  await command(["git", "rev-parse", "--verify", `${CLASSIFICATION_BASELINE}^{commit}`]);
-  const archive = join(temporary, "release.tar");
-  await command(["git", "archive", "--format=tar", `--output=${archive}`, CLASSIFICATION_BASELINE]);
-  const tar = process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
-  await command([tar, "-xf", archive, "-C", releaseDir, "--exclude=.claude"]);
-  await command(["git", "init", "--quiet"], releaseDir);
-  // Use the historical release's package manager to preserve its frozen lockfile.
-  const releasePackage = JSON.parse(readFileSync(join(releaseDir, "package.json"), "utf8")) as { packageManager: string };
-  if (!/^bun@\d+\.\d+\.\d+$/.test(releasePackage.packageManager)) throw new Error("Historical release must pin an exact Bun version");
-  const releaseBun = (await command([process.execPath, "x", releasePackage.packageManager, "--print", "process.execPath"], releaseDir)).trim();
-  await command([releaseBun, "install", "--frozen-lockfile"], releaseDir);
-  let paths = source?.paths;
-  if (!paths) {
-    const fixture = join(temporary, "ac-evo-tourist.bin.gz");
-    writeFileSync(fixture, Buffer.concat([1, 2].map((part) =>
-      readFileSync(join(ROOT, `packages/test-fixtures/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part${part}`)),
-    )));
-    paths = [fixture];
-  }
-  await command([releaseBun, "run", "db:seed", `--games=${source?.gameId ?? "ac-evo"}`, `--fixtures=${paths.join(",")}`], releaseDir, upgradeEnvironment(dataDir));
-  return { releaseDir, dataDir };
+/** Parts of the release that neither its install nor its seeder reads. */
+const UNUSED_RELEASE_PATHS = [".claude", "assets", "test/artifacts"];
+
+/** The pinned release with its own locked dependencies, limited to what its seeder needs. */
+function releaseCheckout(commit: string, builderHash: string): Promise<string> {
+  return cacheEntry(`release-${sha256(commit, builderHash).slice(0, 32)}`, async (directory) => {
+    const archive = join(directory, "release.tar");
+    await command(["git", "archive", "--format=tar", `--output=${archive}`, commit, "--", ".", ...UNUSED_RELEASE_PATHS.map((path) => `:(exclude,top)${path}`)]);
+    const tar = process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
+    await command([tar, "-xf", archive, "-C", directory]);
+    rmSync(archive);
+    // Lifecycle scripts only install Git hooks.
+    await command([await releaseBun(directory), "install", "--frozen-lockfile", "--production", "--ignore-scripts", "--filter", "@raceiq/backend"], directory);
+  });
+}
+
+/** The historical release's own Bun version, which its frozen lockfile requires. */
+async function releaseBun(releaseDir: string): Promise<string> {
+  const { packageManager } = JSON.parse(readFileSync(join(releaseDir, "package.json"), "utf8")) as { packageManager: string };
+  if (!/^bun@\d+\.\d+\.\d+$/.test(packageManager)) throw new Error("Historical release must pin an exact Bun version");
+  return (await command([process.execPath, "x", packageManager, "--print", "process.execPath"], releaseDir)).trim();
+}
+
+/**
+ * Fill `dataDir` with historical rows written by the pinned release's real parser and storage path.
+ * The release seeds each combination of commit, game, fixture bytes and seeding code once; every caller gets its own copy.
+ */
+export async function seedReleaseDatabase(dataDir: string, { gameId, paths }: ReleaseFixture): Promise<void> {
+  const commit = (await command(["git", "rev-parse", "--verify", `${CLASSIFICATION_BASELINE}^{commit}`])).trim();
+  const builderHash = sha256(readFileSync(import.meta.path), process.platform, process.arch);
+  const key = sha256(commit, builderHash, gameId, ...paths.map((path) => readFileSync(path)));
+  const entry = await cacheEntry(`data-${key.slice(0, 32)}`, async (directory) => {
+    const releaseDir = await releaseCheckout(commit, builderHash);
+    console.log(`[Release data] ${CLASSIFICATION_BASELINE} seeds ${gameId} from ${paths.map((path) => basename(path)).join(", ")} into ${directory}`);
+    await command([await releaseBun(releaseDir), "apps/backend/scripts/data/seed-db.ts", `--games=${gameId}`, `--fixtures=${paths.join(",")}`],
+      releaseDir, upgradeEnvironment(join(directory, "data")));
+  });
+  await cloneReleaseData(join(entry, "data"), dataDir);
+}
+
+/** The Tourist recording is stored in two parts; the seeder reads one file. */
+export function writeTouristFixture(directory: string): string {
+  const fixture = join(directory, "ac-evo-tourist.bin.gz");
+  writeFileSync(fixture, Buffer.concat([1, 2].map((part) =>
+    readFileSync(join(ROOT, `packages/test-fixtures/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part${part}`)),
+  )));
+  return fixture;
 }
 
 /** Create captured ACC data ending after third-lap trigger; avoids post-reset detector drift. */
