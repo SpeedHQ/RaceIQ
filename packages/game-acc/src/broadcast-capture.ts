@@ -54,19 +54,7 @@ export class AccBroadcastCaptureBuffer {
     if (cursor.sequence < this.acknowledgedSequence) return;
     for (const event of this.events) {
       if (event.sequence >= cursor.sequence) break;
-      switch (event.kind) {
-        case "socket-open": this.contextState.setSocketConnected(true, event); break;
-        case "socket-close":
-        case "socket-error": this.contextState.setSocketConnected(false, event); break;
-        case "explicit-reset": this.contextState.reset(event); break;
-        case "queue-overflow": this.contextState.markMalformed("capture-overflow", event); break;
-        case "datagram": {
-          const message = parseAccBroadcastMessage(event.payload);
-          if (message) this.contextState.apply(message, event.receivedAtMs, event);
-          else this.contextState.markMalformed("malformed-datagram", event);
-          break;
-        }
-      }
+      this.applyToContext(event);
     }
     this.acknowledgedSequence = cursor.sequence;
     this.contextFrameReceivedAtMs = cursor.frameReceivedAtMs;
@@ -75,6 +63,21 @@ export class AccBroadcastCaptureBuffer {
     const kept = this.events.filter((event) => event.sequence >= cursor.sequence);
     this.events = kept;
     this.pendingBytes = kept.reduce((sum, event) => sum + 17 + event.payload.length, 0);
+  }
+  private applyToContext(event: AccBroadcastCaptureEvent): void {
+    switch (event.kind) {
+      case "socket-open": this.contextState.setSocketConnected(true, event); break;
+      case "socket-close":
+      case "socket-error": this.contextState.setSocketConnected(false, event); break;
+      case "explicit-reset": this.contextState.reset(event); break;
+      case "queue-overflow": this.contextState.markMalformed("capture-overflow", event); break;
+      case "datagram": {
+        const message = parseAccBroadcastMessage(event.payload);
+        if (message) this.contextState.apply(message, event.receivedAtMs, event);
+        else this.contextState.markMalformed("malformed-datagram", event);
+        break;
+      }
+    }
   }
   private record(kind: AccBroadcastCaptureEventKind, payload: Uint8Array, receivedAtMs: number): { overflowed: boolean } {
     const bytes = payload.length + 17;

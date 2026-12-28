@@ -42,6 +42,15 @@ function longestNativeInvalidRun(packets: readonly TelemetryPacket[]): number {
 	return longest;
 }
 
+function describeLap({ lapNumber, lapTime, isValid, invalidReason, sectors }: CapturedLap): string {
+	const sectorText = sectors
+		? `${sectors.map((time, index) => `s${index + 1}=${time.toFixed(3)}`).join(" ")} Σ=${sectors.reduce((sum, time) => sum + time, 0).toFixed(3)}`
+		: "sectors=null";
+	const validity = isValid ? "valid" : "invalid";
+	const reason = invalidReason ? ` (${invalidReason})` : "";
+	return `lap ${lapNumber}: ${lapTime.toFixed(3)}s ${validity}${reason} ${sectorText}`;
+}
+
 const AC_EVO_RECORDING =
 	"packages/test-fixtures/artifacts/sessions/ac-evo-2026-04-15T17-12-25-825Z.bin.gz";
 const recording = existsSync(AC_EVO_RECORDING) ? AC_EVO_RECORDING : null;
@@ -204,15 +213,7 @@ describe("AC Evo v0.6 recording", () => {
 	test("lap detection: outlap, a thrown-away flying lap, incomplete final lap", () => {
 		if (!recording) return;
 		// Log what we got for debugging
-		for (const l of laps) {
-			const s = l.sectors;
-			const sectorStr = s
-				? ` ${s.map((time, index) => `s${index + 1}=${time.toFixed(3)}`).join(" ")} Σ=${s.reduce((sum, time) => sum + time, 0).toFixed(3)}`
-				: " sectors=null";
-			console.log(
-				`  lap ${l.lapNumber}: ${l.lapTime.toFixed(3)}s ${l.isValid ? "valid" : "invalid"}${l.invalidReason ? ` (${l.invalidReason})` : ""}${sectorStr}`,
-			);
-		}
+		for (const l of laps) console.log(`  ${describeLap(l)}`);
 
 		expect(laps.length).toBe(3);
 

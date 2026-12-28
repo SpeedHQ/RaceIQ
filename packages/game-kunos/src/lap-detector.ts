@@ -21,6 +21,33 @@ import type {
 import { resolveAccRecordedLapValidity } from "@raceiq/telemetry-core/processor/kunos-policy";
 import { classifyPitCycleLap } from "@raceiq/analysis-core/racing/laps/pit-cycle";
 
+interface LapAssessment {
+  isValid: boolean;
+  invalidReason: string | null;
+  classification: LapClassification | null;
+}
+
+type AcEvoSourceIdentity = NonNullable<TelemetryPacket["acEvoIdentity"]>;
+
+function acEvoNamedSessionType(packet: TelemetryPacket) {
+  return acEvoSessionTypeFromName(packet.acc?.acEvo?.sessionName ?? "");
+}
+
+function reportedSessionType(packet: TelemetryPacket) {
+  return packet.acc?.acEvo?.sessionType ?? packet.acc?.sessionType;
+}
+
+/** A name missing from either side proves nothing. */
+function isDifferentAcEvoSource(previous: AcEvoSourceIdentity, identity: AcEvoSourceIdentity): boolean {
+  if (previous.carName && identity.carName && previous.carName !== identity.carName) return true;
+  if (!previous.trackName || !identity.trackName) return false;
+  return previous.trackName !== identity.trackName || previous.trackConfiguration !== identity.trackConfiguration;
+}
+
+function isReportedInvalid(capture: KunosLapCapture, gameId: TelemetryPacket["gameId"]): boolean {
+  return gameId === "acc" && resolveAccRecordedLapValidity(capture.packets, capture.trigger !== undefined) === false;
+}
+
 /** Shared Kunos (ACC / AC Evo) lap detector state machine. */
 export class KunosLapDetector implements ILapDetector {
   readonly detectorId: string;
@@ -55,18 +82,7 @@ export class KunosLapDetector implements ILapDetector {
     this.detectorId = detectorId;
     this.loggerLabel = loggerLabel;
     this.engine = new KunosDetectorEngine({
-      createSession: async packet => {
-        const identity = await this.resolveSessionIdentity(packet);
-        const carId = identity?.carId ?? packet.carId;
-        const trackId = identity?.trackId ?? packet.trackId;
-        const sessionType = packet.acc?.acEvo?.sessionType ?? packet.acc?.sessionType;
-        const sessionId = await this.db.insertSession(carId, trackId, packet.gameId, sessionType);
-        const sessionName = packet.acc?.acEvo?.sessionName;
-        this.provisionalAcEvoSessionType = packet.gameId === "ac-evo" && (!sessionName || !acEvoSessionTypeFromName(sessionName))
-          ? sessionType ?? null
-          : undefined;
-        this.currentSession = { sessionId, carId, trackId, carPI: packet.CarPerformanceIndex, gameId: packet.gameId, sessionUID: packet.sessionUID, bestLapTime: 0 };
-      },
+      createSession: packet => this.createSession(packet),
       onSessionStarted: async () => { await this.onSessionStart?.(this.currentSession!); },
       backfillSessionIdentifiers: packet => this.backfillSessionIdentifiers(packet),
       isPitOnly: packets => classifyPitCycleLap(packets) === "pit lap",
@@ -92,31 +108,30 @@ export class KunosLapDetector implements ILapDetector {
     return this.engine.shouldCheckpoint(packet);
   }
   async feed(packet: TelemetryPacket, rawByteOffset?: number, rawOrdinal?: number): Promise<void> {
-    if (packet.gameId === "acc" && packet.trackId && this.currentSession?.trackId &&
-        packet.trackId !== this.currentSession.trackId) {
-      await this.finalizeCurrentSession();
-    }
-    const identity = packet.gameId === "ac-evo" ? packet.acEvoIdentity : undefined;
+    if (this.isOnAnotherAccTrack(packet)) await this.finalizeCurrentSession();
+    const isAcEvo = packet.gameId === "ac-evo";
+    const identity = isAcEvo ? packet.acEvoIdentity : undefined;
     if (identity) {
-      const previous = this.lastAcEvoSourceIdentity;
-      if (previous && this.currentSession &&
-        ((previous.carName && identity.carName && previous.carName !== identity.carName) ||
-         (previous.trackName && identity.trackName &&
-          (previous.trackName !== identity.trackName || previous.trackConfiguration !== identity.trackConfiguration)))) {
-        await this.finalizeCurrentSession();
-      }
+      if (this.changesAcEvoSource(identity)) await this.finalizeCurrentSession();
       this.lastAcEvoSourceIdentity = identity;
     }
-    if (packet.gameId === "ac-evo") {
-      const namedType = acEvoSessionTypeFromName(packet.acc?.acEvo?.sessionName ?? "");
-      if (namedType) {
-        if (this.currentSession && this.lastAcEvoNamedSessionType && namedType !== this.lastAcEvoNamedSessionType) {
-          await this.finalizeCurrentSession();
-        }
-        this.lastAcEvoNamedSessionType = namedType;
-      }
+    const namedType = isAcEvo ? acEvoNamedSessionType(packet) : undefined;
+    if (namedType) {
+      if (this.changesAcEvoSessionType(namedType)) await this.finalizeCurrentSession();
+      this.lastAcEvoNamedSessionType = namedType;
     }
     await this.engine.feed(packet, rawByteOffset, rawOrdinal);
+  }
+  private isOnAnotherAccTrack(packet: TelemetryPacket): boolean {
+    const sessionTrackId = this.currentSession?.trackId;
+    return packet.gameId === "acc" && !!packet.trackId && !!sessionTrackId && packet.trackId !== sessionTrackId;
+  }
+  private changesAcEvoSource(identity: AcEvoSourceIdentity): boolean {
+    const previous = this.lastAcEvoSourceIdentity;
+    return !!previous && this.currentSession !== null && isDifferentAcEvoSource(previous, identity);
+  }
+  private changesAcEvoSessionType(namedType: string): boolean {
+    return this.currentSession !== null && !!this.lastAcEvoNamedSessionType && namedType !== this.lastAcEvoNamedSessionType;
   }
   async flushIncompleteLap(): Promise<void> {
     await this.engine.flushIncompleteLap();
@@ -142,34 +157,45 @@ export class KunosLapDetector implements ILapDetector {
     console.log(`${this.loggerLabel} Finalized session ${sid}`);
     this.currentSession = null;
   }
+  private async createSession(packet: TelemetryPacket): Promise<void> {
+    const identity = await this.resolveSessionIdentity(packet);
+    const carId = identity?.carId ?? packet.carId;
+    const trackId = identity?.trackId ?? packet.trackId;
+    const sessionType = reportedSessionType(packet);
+    const sessionId = await this.db.insertSession(carId, trackId, packet.gameId, sessionType);
+    this.provisionalAcEvoSessionType = packet.gameId === "ac-evo" && !acEvoNamedSessionType(packet)
+      ? sessionType ?? null
+      : undefined;
+    this.currentSession = { sessionId, carId, trackId, carPI: packet.CarPerformanceIndex, gameId: packet.gameId, sessionUID: packet.sessionUID, bestLapTime: 0 };
+  }
+  private assessLap(capture: KunosLapCapture, gameId: TelemetryPacket["gameId"], openRoute: boolean): LapAssessment {
+    const { packets, lapTime, trigger } = capture;
+    const pitReason = openRoute ? null : classifyPitCycleLap(packets);
+    const abortReason = capture.invalidReason || (capture.silent ? "incomplete" : null);
+    if (abortReason) {
+      return { isValid: false, invalidReason: abortReason, classification: classifyLapCategory(packets, pitReason, trigger) };
+    }
+    const quality = assessLapRecording(packets, lapTime, { closed: !openRoute && !pitReason });
+    const classification = classifyLapCategory(packets, pitReason, trigger, quality.valid);
+    if (isReportedInvalid(capture, gameId)) return { isValid: false, invalidReason: "game reported invalid", classification };
+    if (!quality.valid) return { isValid: false, invalidReason: quality.reason, classification };
+    const invalidReason = this.classifyCarReset(packets) ?? this.classifyTrackLimits(packets);
+    return { isValid: invalidReason === null, invalidReason, classification };
+  }
+  private isOpenRouteLap([firstPacket]: readonly TelemetryPacket[]): boolean {
+    return firstPacket !== undefined && this.isOpenRoute(firstPacket);
+  }
   private async emitLap(capture: KunosLapCapture): Promise<void> {
     const { packets, lapNumber: lapNum, lapTime } = capture;
     const session = this.currentSession!;
     const traceGameId = session.gameId, traceSessionId = session.sessionId;
     const traceStartedAt = performance.now();
     this.traceLap(traceGameId, "lap-boundary-start", { sessionId: traceSessionId, lapNumber: lapNum, lapTimeMs: Math.round(lapTime * 1_000), frames: packets.length });
-    const openRoute = packets[0] !== undefined && this.isOpenRoute(packets[0]);
-    let isValid: boolean;
-    let invalidReason: string | null = null;
-    let classification: LapClassification | null = null;
-    const pitReason = openRoute ? null : classifyPitCycleLap(packets);
-    classification = classifyLapCategory(packets, pitReason, capture.trigger);
-    if (capture.invalidReason) { isValid = false; invalidReason = capture.invalidReason; }
-    else if (capture.silent) { isValid = false; invalidReason = "incomplete"; }
-    else {
-      const recordedValidity = session.gameId === "acc" ? resolveAccRecordedLapValidity(packets, capture.trigger !== undefined) : null;
-      const quality = assessLapRecording(packets, lapTime, { closed: !openRoute && !pitReason });
-      classification = classifyLapCategory(packets, pitReason, capture.trigger, quality.valid);
-      isValid = recordedValidity !== false && quality.valid;
-      invalidReason = recordedValidity === false ? "game reported invalid" : quality.valid ? null : quality.reason;
-      if (isValid) {
-        const reason = this.classifyCarReset(packets) ?? this.classifyTrackLimits(packets);
-        if (reason) { isValid = false; invalidReason = reason; }
-      }
-    }
+    const { isValid, invalidReason, classification } = this.assessLap(capture, traceGameId, this.isOpenRouteLap(packets));
     this.traceLap(traceGameId, "lap-boundary-stage", { sessionId: traceSessionId, lapNumber: lapNum, stage: "quality", durationMs: performance.now() - traceStartedAt, valid: isValid, reason: invalidReason });
     const sectors = await computeLapSectors(session.trackId, packets, lapTime, { sectors: resolveTrackSectors(session.gameId, session.trackId), policy: this.policy });
-    if (isValid && isPaceLap(classification) && (session.bestLapTime === 0 || lapTime < session.bestLapTime)) session.bestLapTime = lapTime;
+    const beatsSessionBest = session.bestLapTime === 0 || lapTime < session.bestLapTime;
+    if (isValid && isPaceLap(classification) && beatsSessionBest) session.bestLapTime = lapTime;
     if (!capture.silent) this.onLapComplete_?.({ lapNumber: lapNum, packets, lapDistStart: packets[0]?.DistanceTraveled ?? 0, lapTime, isValid, isPartial: isPartialLapReason(invalidReason), classification, sectors });
     const event = { sessionId: session.sessionId, lapNumber: lapNum, lapTime, isValid, classification, sectors, estimatedBestLapTime: session.bestLapTime };
     // Live frames wait for feed(), and a lap write can queue behind any other database writer.
@@ -222,17 +248,16 @@ export class KunosLapDetector implements ILapDetector {
     const session = this.currentSession;
     if (!session) return;
     const provisionalType = this.provisionalAcEvoSessionType;
-    const sessionName = packet.acc?.acEvo?.sessionName;
-    if (provisionalType !== undefined && sessionName) {
-      const namedType = acEvoSessionTypeFromName(sessionName);
-      if (namedType) {
-        if (namedType !== provisionalType) {
-          await this.db.correctProvisionalAcEvoSessionType?.(session.sessionId, provisionalType, namedType);
-        }
-        this.provisionalAcEvoSessionType = undefined;
+    if (provisionalType !== undefined) {
+      const namedType = acEvoNamedSessionType(packet);
+      if (namedType && namedType !== provisionalType) {
+        await this.db.correctProvisionalAcEvoSessionType?.(session.sessionId, provisionalType, namedType);
       }
+      if (namedType) this.provisionalAcEvoSessionType = undefined;
     }
-    if (session.carId && session.trackId) return;
+    if (!session.carId || !session.trackId) await this.backfillCarTrack(session, packet);
+  }
+  private async backfillCarTrack(session: SessionState, packet: TelemetryPacket): Promise<void> {
     const source = packet.acEvoIdentity;
     if (source) {
       const key = `${source.carName}\u0000${source.trackName}\u0000${source.trackConfiguration}\u0000${packet.carModelName ?? ""}`;

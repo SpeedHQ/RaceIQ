@@ -93,6 +93,10 @@ function speedToKmh(values: Float64Array, channel: LdChannel | undefined): Float
   for (let i = 0; i < values.length; i++) out[i] = values[i]! * factor;
   return out;
 }
+/** Turn rate implied by lateral G, in rad/s; meaningless near standstill. */
+function yawRateFromLateralG(lateralG: number, speedMs: number): number {
+  return speedMs > MIN_SPEED_FOR_CURVATURE_MS ? lateralG * G / speedMs : 0;
+}
 export function deadReckonPath(
   speedKmh: Float64Array, yawRate: Float64Array, gLat: Float64Array,
   lapIndexOf: Int32Array, dt: number, yawUnit: string,
@@ -109,7 +113,7 @@ export function deadReckonPath(
     const lapStart = i === 0 || lapIndexOf[i] !== lapIndexOf[i - 1];
     if (lapStart) { heading = 0; px = 0; pz = 0; }
     const speed = speedKmh[i]! / 3.6;
-    const omega = hasYaw ? yawRate[i]! * yawToRad : speed > MIN_SPEED_FOR_CURVATURE_MS ? gLat[i]! * G / speed : 0;
+    const omega = hasYaw ? yawRate[i]! * yawToRad : yawRateFromLateralG(gLat[i]!, speed);
     if (reconstructedHeading) heading = reconstructedHeading[i]!;
     else if (!lapStart) heading += omega * dt;
     const cx = Math.sin(heading) * speed, cz = Math.cos(heading) * speed;
@@ -203,6 +207,55 @@ export function lapWindows(beacons: number[], duration: number): Array<[number, 
   return windows;
 }
 
+/** Synthesised frames backed by the channel's logged samples. */
+function availableFrames(channel: LdChannel | undefined, dt: number): number {
+  return channel && channel.effectiveFreq > 0 && channel.samples.length ? Math.ceil((channel.samples.length - 0.5) / (dt * channel.effectiveFreq)) : 0;
+}
+
+/** Suspension travel in metres; AC EVO travel is centred on its mean. */
+function suspensionTravelMetres(log: LdLog, corner: string, frames: number, dt: number, gameId: "acc" | "ac-evo"): Float64Array {
+  const values = resample(pick(log, MOTEC_CHANNELS.suspTravel(corner)), frames, dt);
+  const unit = findChannel(log, `SUS_TRAVEL_${corner}`)?.unit ?? "";
+  if (/^(mm|millimet(er|re)s?)$/i.test(unit.trim())) for (let i = 0; i < values.length; i++) values[i] /= 1000;
+  if (gameId === "ac-evo") {
+    let mean = 0; for (const value of values) mean += value; mean /= Math.max(1, values.length);
+    for (let i = 0; i < values.length; i++) values[i] -= mean;
+  }
+  return values;
+}
+
+/** Laps between two beacons, whose path must end where it started. */
+function closedLaps(lapCount: number, gameId: "acc" | "ac-evo"): Uint8Array {
+  const mask = new Uint8Array(lapCount);
+  if (gameId === "ac-evo") for (let i = 1; i < lapCount - 1; i++) mask[i] = 1;
+  return mask;
+}
+
+function integrateLapDistances(speedKmh: Float64Array, windows: ReadonlyArray<readonly [number, number]>, dt: number): Pick<PreparedKunosMotecCapture, "lapIndexOf" | "sessionDistanceM" | "lapDistanceM"> {
+  const frames = speedKmh.length;
+  const lapIndexOf = new Int32Array(frames);
+  const sessionDistanceM = new Float64Array(frames), lapDistanceM = new Float64Array(frames);
+  let lap = 0, session = 0, lapStartDist = 0;
+
+  for (let i = 0; i < frames; i++) {
+    while (lap < windows.length - 1 && i * dt >= windows[lap]![1]) { lap++; lapStartDist = session; }
+    if (i > 0) session += speedKmh[i]! / 3.6 * dt;
+    lapIndexOf[i] = lap; sessionDistanceM[i] = session; lapDistanceM[i] = session - lapStartDist;
+  }
+  return { lapIndexOf, sessionDistanceM, lapDistanceM };
+}
+
+/** Longest completed lap, or the distance covered so far when no lap completed. */
+function measuredLapLength(lapIndexOf: Int32Array, lapDistanceM: Float64Array, lapCount: number): number {
+  const frames = lapIndexOf.length;
+  let lapLengthM = 0;
+  for (let i = 0; i < frames; i++) {
+    const endsLap = i + 1 >= frames || lapIndexOf[i + 1] !== lapIndexOf[i];
+    if (endsLap && lapIndexOf[i]! < lapCount - 1) lapLengthM = Math.max(lapLengthM, lapDistanceM[i]!);
+  }
+  return lapLengthM === 0 ? lapDistanceM[frames - 1] ?? 0 : lapLengthM;
+}
+
 export function prepareKunosMotecCapture(log: LdLog, beacons: number[], profile: { gameId: "acc" | "ac-evo"; trackId?: string } = { gameId: "acc" }): PreparedKunosMotecCapture {
   const dt = 1 / MOTEC_SYNTH_HZ;
   if (!(log.duration > 0)) throw new Error("MoTeC log has no usable duration");
@@ -212,8 +265,7 @@ export function prepareKunosMotecCapture(log: LdLog, beacons: number[], profile:
   const speedCh = take(MOTEC_CHANNELS.speed);
   const speedKmh = speedToKmh(resample(speedCh, frameCount, dt), speedCh);
   const throttleCh = take(MOTEC_CHANNELS.throttle), brakeCh = take(MOTEC_CHANNELS.brake), steerCh = take(MOTEC_CHANNELS.steer);
-  const availableFrames = (ch?: LdChannel) => ch && ch.effectiveFreq > 0 && ch.samples.length ? Math.ceil((ch.samples.length - 0.5) / (dt * ch.effectiveFreq)) : 0;
-  const inputFrames = { steer: availableFrames(steerCh), throttle: availableFrames(throttleCh), brake: availableFrames(brakeCh) };
+  const inputFrames = { steer: availableFrames(steerCh, dt), throttle: availableFrames(throttleCh, dt), brake: availableFrames(brakeCh, dt) };
   const rawThrottle = resample(throttleCh, frameCount, dt), rawBrake = resample(brakeCh, frameCount, dt);
   const rawThrottleUnit = pedalUnit(rawThrottle, throttleCh?.unit), rawBrakeUnit = pedalUnit(rawBrake, brakeCh?.unit);
   const throttle = normalizePedal(rawThrottle, throttleCh?.unit);
@@ -231,31 +283,12 @@ export function prepareKunosMotecCapture(log: LdLog, beacons: number[], profile:
   const brakeTemperature = MOTEC_CORNERS.map((c) => resample(pick(log, MOTEC_CHANNELS.brakeTemp(c)), frameCount, dt));
   const tyrePressure = MOTEC_CORNERS.map((c) => resample(pick(log, MOTEC_CHANNELS.tyrePress(c)), frameCount, dt));
   const tyreTemperature = MOTEC_CORNERS.map((c) => resample(pick(log, MOTEC_CHANNELS.tyreTemp(c)), frameCount, dt));
-  const suspensionTravel = MOTEC_CORNERS.map((c) => {
-    const values = resample(pick(log, MOTEC_CHANNELS.suspTravel(c)), frameCount, dt);
-    const unit = findChannel(log, `SUS_TRAVEL_${c}`)?.unit ?? "";
-    if (/^(mm|millimet(er|re)s?)$/i.test(unit.trim())) for (let i = 0; i < values.length; i++) values[i] /= 1000;
-    if (profile.gameId === "ac-evo") {
-      let mean = 0; for (const value of values) mean += value; mean /= Math.max(1, values.length);
-      for (let i = 0; i < values.length; i++) values[i] -= mean;
-    }
-    return values;
-  });
+  const suspensionTravel = MOTEC_CORNERS.map((c) => suspensionTravelMetres(log, c, frameCount, dt, profile.gameId));
   const wheelSpeed = MOTEC_CORNERS.map((c) => resample(pick(log, MOTEC_CHANNELS.wheelSpeed(c)), frameCount, dt));
-  const windows = lapWindows(beacons, log.duration), lapIndexOf = new Int32Array(frameCount);
-  const closedLapMask = new Uint8Array(windows.length);
-  if (profile.gameId === "ac-evo") for (let i = 1; i < windows.length - 1; i++) closedLapMask[i] = 1;
-  const sessionDistanceM = new Float64Array(frameCount), lapDistanceM = new Float64Array(frameCount);
-  let lap = 0, session = 0, lapStartDist = 0;
-
-  for (let i = 0; i < frameCount; i++) {
-    while (lap < windows.length - 1 && i * dt >= windows[lap]![1]) { lap++; lapStartDist = session; }
-    if (i > 0) session += speedKmh[i]! / 3.6 * dt;
-    lapIndexOf[i] = lap; sessionDistanceM[i] = session; lapDistanceM[i] = session - lapStartDist;
-  }
-  let lapLengthM = 0;
-  for (let i = 0; i < frameCount; i++) if ((i + 1 >= frameCount || lapIndexOf[i + 1] !== lapIndexOf[i]) && lapIndexOf[i]! < windows.length - 1) lapLengthM = Math.max(lapLengthM, lapDistanceM[i]!);
-  if (lapLengthM === 0) lapLengthM = lapDistanceM[frameCount - 1] ?? 0;
+  const windows = lapWindows(beacons, log.duration);
+  const closedLapMask = closedLaps(windows.length, profile.gameId);
+  const { lapIndexOf, sessionDistanceM, lapDistanceM } = integrateLapDistances(speedKmh, windows, dt);
+  const lapLengthM = measuredLapLength(lapIndexOf, lapDistanceM, windows.length);
   const reconstructedHeading = profile.gameId === "ac-evo" && yawCh
     ? reconstructYawHeading(yawCh, frameCount, dt, windows, closedLapMask) : undefined;
   const path = deadReckonPath(speedKmh, yawRate, lateralG, lapIndexOf, dt, yawCh?.unit ?? "", reconstructedHeading, closedLapMask);
