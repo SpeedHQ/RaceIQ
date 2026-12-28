@@ -53,24 +53,25 @@ const COMMON_TRACK_BY_PREFIX: Record<string, string> = {
 
 /**
  * Layouts that share a venue prefix but not the common track's corners.
- * Mapping them would draw Grand Prix segments, guides and lap origins onto a
- * different circuit.
+ * Using the venue's track would draw Grand Prix segments, guides and lap
+ * origins onto a different circuit.
  */
-const DISTINCT_LAYOUTS: Record<string, true> = {
-  "bahrainwec_2023/bahrainwec_endce": true,
-  "bahrainwec_2023/bahrainwec_outer": true,
-  "bahrainwec_2023/bahrainwec_paddock": true,
-  "cotawec_2024/cotawec_national": true,
-  "paulricard_2025/paulricard1a-v2-short": true,
-  "paulricard_2025/paulricard3a": true,
-  "qatar_2024/qatarwec_short": true,
-  "sebring_2023/sebringwec_school": true,
-  "silverstone_2025/silverstone_international": true,
-  "silverstone_2025/silverstone_national": true,
+const COMMON_TRACK_BY_LAYOUT: Record<string, string> = {
+  "bahrainwec_2023/bahrainwec_endce": "bahrain-endurance",
+  "bahrainwec_2023/bahrainwec_outer": "bahrain-outer",
+  "bahrainwec_2023/bahrainwec_paddock": "bahrain-paddock",
+  "cotawec_2024/cotawec_national": "austin-national",
+  "paulricard_2025/paulricard1a-v2-short": "paul-ricard-1a-v2-short",
+  "paulricard_2025/paulricard3a": "paul-ricard-3a",
+  "qatar_2024/qatarwec_short": "lusail-short",
+  "sebring_2023/sebringwec_school": "sebring-school",
+  "silverstone_2025/silverstone_international": "silverstone-s2",
+  "silverstone_2025/silverstone_national": "silverstone-s",
 };
 
 function commonTrackName(id: string): string | undefined {
-  if (DISTINCT_LAYOUTS[id]) return undefined;
+  const layout = COMMON_TRACK_BY_LAYOUT[id];
+  if (layout) return layout;
   const prefix = Object.keys(COMMON_TRACK_BY_PREFIX).find((candidate) => id.startsWith(candidate));
   return prefix ? COMMON_TRACK_BY_PREFIX[prefix] : undefined;
 }

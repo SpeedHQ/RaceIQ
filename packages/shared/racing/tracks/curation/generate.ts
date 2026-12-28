@@ -315,6 +315,7 @@ export function buildUpdatedMeta(
       // Citation for the names below. Regeneration must never silently drop it —
       // an uncited name is indistinguishable from an invented one.
       ...(existingFacts?.source ? { source: existingFacts.source } : {}),
+      ...(existingFacts?.skippedTurns ? { skippedTurns: existingFacts.skippedTurns } : {}),
       corners: [...corners.values()].sort((a, b) => a.number - b.number),
       ...(named.length ? { straights: named } : {}),
     },

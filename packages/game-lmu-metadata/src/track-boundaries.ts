@@ -100,15 +100,20 @@ export function getLMUTrackBoundaries(trackId: string): (TrackBoundary & { raceL
   }
 }
 
-/** Variant exports can begin anywhere on the lap; LMU's timing line follows the venue's main layout. */
+/**
+ * Variant exports can begin anywhere on the lap; LMU's timing line follows the
+ * venue's main layout. A variant that misses the main layout's line (Silverstone
+ * National) uses the line of a sibling layout on its own pit straight.
+ */
 const VENUE_START_TOLERANCE_M = 50;
 
-function venueStart(trackId: string): Point | null {
+function venueStarts(trackId: string): Point[] {
   const assetId = (tracksById.get(trackId) ?? resolveLMUTrack(trackId))?.boundariesSvg.split("/").pop()?.replace(/\.track\.svg$/, "");
   const venueAssetId = assetId?.split("-")[0];
-  if (!venueAssetId || venueAssetId === assetId) return null;
-  const venueTrack = lmuTrackCatalog.find((track) => track.boundariesSvg === `tracks/${venueAssetId}.track.svg`);
-  return venueTrack ? getLMUTrackBoundaries(venueTrack.id)?.centerLine?.[0] ?? null : null;
+  if (!venueAssetId || venueAssetId === assetId) return [];
+  const mainAsset = `tracks/${venueAssetId}.track.svg`;
+  const siblings = lmuTrackCatalog.filter((track) => track.boundariesSvg.startsWith(`tracks/${venueAssetId}-`) && track.boundariesSvg !== `tracks/${assetId}.track.svg`);
+  return [...lmuTrackCatalog.filter((track) => track.boundariesSvg === mainAsset), ...siblings].flatMap((track) => getLMUTrackBoundaries(track.id)?.centerLine?.[0] ?? []);
 }
 
 function startAt(native: Point[], start: Point, ahead: Point | null, toleranceM = Infinity): Point[] | null {
@@ -131,9 +136,9 @@ function startAt(native: Point[], start: Point, ahead: Point | null, toleranceM 
 }
 
 /**
- * Layouts sharing a common geometry keep the native SVG shape but adopt that
- * geometry's lap origin and direction so its segment fractions land on the
- * right corners. Distinct layouts keep their native driving direction and
+ * Layouts borrowing another game's geometry keep the native SVG shape but adopt
+ * that geometry's lap origin and direction so its segment fractions land on the
+ * right corners. Layouts measured in LMU keep their native driving direction and
  * start at the venue's timing line when they run through it.
  * Track-limit edge pairing remains untouched.
  */
@@ -147,9 +152,13 @@ export function getLMUTrackOutline(trackId: string): Point[] | null {
   let outline = native;
   if (native && reference && alignment) {
     outline = startAt(native, applyAlignment(reference[0], alignment), applyAlignment(reference[1], alignment));
-  } else if (native && !slug) {
-    const start = venueStart(trackId);
-    outline = (start && startAt(native, start, null, VENUE_START_TOLERANCE_M)) ?? native;
+  } else if (native) {
+    for (const start of venueStarts(trackId)) {
+      const started = startAt(native, start, null, VENUE_START_TOLERANCE_M);
+      if (!started) continue;
+      outline = started;
+      break;
+    }
   }
   outlineCache.set(trackId, outline);
   return outline;

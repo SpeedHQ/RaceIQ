@@ -1,5 +1,5 @@
 import type { ResolvedTrackGuide } from "@raceiq/shared/racing/tracks/guide/types";
-import { lapWrappedSegmentGroup, segmentDisplayNames, turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";
+import { countTurns, lapWrappedSegmentGroup, segmentDisplayNames, turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
@@ -84,7 +84,7 @@ export function TrackInfoPanel({
 
   const corners = segments.filter((segment) => segment.type === "corner");
   const straights = segments.filter((segment) => segment.type === "straight");
-  const turnCount = corners.reduce((max, segment) => Math.max(max, ...turnNumbers(segment), 0), 0);
+  const turnCount = countTurns(corners);
   const displayedTurnCount = turnCount || track.cornersPerLap || 0;
   const displayedCornerSections = corners.length - (lapWrap && segments[lapWrap.firstIndex]?.type === "corner" ? 1 : 0);
   const displayedStraights = straights.length - (lapWrap && segments[lapWrap.firstIndex]?.type === "straight" ? 1 : 0);

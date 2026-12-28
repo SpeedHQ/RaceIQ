@@ -38,6 +38,7 @@
 
 ### Fixes
 
+- Le Mans Ultimate: Bahrain Endurance, Outer and Paddock, COTA National, Paul Ricard 1A-V2-Short and 3A, Lusail Short, Sebring School, and Silverstone International and National now show their real corners and turn numbers on the Tracks page, in lap analysis and in AI coaching.
 - Recording no longer stops while a lap is being saved, which left laps that would not open in Analyse. If a recording does fail, RaceIQ now always tells you.
 - Laps no longer go missing from a recording when your PC is briefly too busy to keep up with the game.
 - Importing an iRacing telemetry file no longer copies the whole file a second time.

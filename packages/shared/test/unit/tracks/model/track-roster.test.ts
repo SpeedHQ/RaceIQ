@@ -50,7 +50,8 @@ describe("committed roster", () => {
   });
   test("facts account for every official turn exactly once", () => {
     for (const slug of SLUGS) {
-      const turns = loadFacts(slug).corners.flatMap(cornerNumbers).sort((a, b) => a - b);
+      const facts = loadFacts(slug);
+      const turns = [...facts.corners.flatMap(cornerNumbers), ...(facts.skippedTurns ?? [])].sort((a, b) => a - b);
       const turnCount = turns.at(-1) ?? 0;
       expect(turns, `${slug}: missing or duplicate fact turn numbers`).toEqual(
         Array.from({ length: turnCount }, (_, index) => index + 1),
