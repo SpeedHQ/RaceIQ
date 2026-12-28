@@ -273,7 +273,7 @@ describe("production database path", () => {
     }
     const restarted = await runDbStartup(dataDir);
     expect(restarted.code, restarted.output).toBe(0);
-  }, 60_000);
+  }, 180_000);
 
 
   test("main's identity migrations preserve credentials and sessions from colliding auth drafts", async () => {

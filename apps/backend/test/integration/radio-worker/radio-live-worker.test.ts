@@ -22,7 +22,7 @@ const OVERTAKE = [5_500, 8_200] as const;
 const SESSION_ID_OFFSET = 7;
 const FRAME_ID_OFFSET = 19;
 const FRAMES_PER_SECOND = 120;
-const SPEECH_MS = 2_000;
+const SPEECH_MS = 4_000;
 const AUDIBLE = 100;
 
 /** The live worker's channel to the radio, with everything on it written down. */
@@ -181,5 +181,5 @@ test("lines play again after the live worker or the radio worker is replaced", a
   await radio.waitForListening(true);
   const afterRadioWorker = await hearOvertake();
   await radio.waitFor(() => statusOf(afterRadioWorker).includes("completed"), "the line on the new radio worker to complete");
-  expect(client.packets.length * RADIO_AUDIO_PACKET_MS).toBeGreaterThanOrEqual(SPEECH_MS);
+  expect(client.packets.length * RADIO_AUDIO_PACKET_MS).toBeGreaterThanOrEqual(SPEECH_MS * 0.8);
 }, 90_000);

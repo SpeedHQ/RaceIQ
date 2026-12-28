@@ -32,12 +32,18 @@ test.afterAll(async () => {
 
 test("telemetry packets move the live dashboard", async () => {
   await page.goto("/live", { waitUntil: "domcontentloaded" });
-  const driving = ingestF1Laps(server.udpPort, 3);
-  const currentLap = page.getByText("Current", { exact: true }).first().locator("xpath=..");
-  await expect(currentLap).toBeVisible();
   const seen = new Set<string>();
-  await expect.poll(async () => seen.add(await currentLap.innerText()).size, { intervals: [100] }).toBeGreaterThan(3);
-  await driving;
+  let watching = true;
+  // Three laps take under two seconds, which a busy machine can need to draw the page.
+  const driving = ingestF1Laps(server.udpPort, 3, undefined, undefined, undefined, undefined, { keepDriving: () => watching });
+  const currentLap = page.getByText("Current", { exact: true }).first().locator("xpath=..");
+  try {
+    await expect(currentLap).toBeVisible();
+    await expect.poll(async () => seen.add(await currentLap.innerText()).size, { intervals: [100] }).toBeGreaterThan(3);
+  } finally {
+    watching = false;
+    await driving;
+  }
 });
 
 test("completed laps are saved and listed", async () => {

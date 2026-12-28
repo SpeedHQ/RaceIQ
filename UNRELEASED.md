@@ -96,6 +96,8 @@
 
 ### Internal
 
+- Upgrade tests copy the old database as one snapshot, and the live recording, live dashboard, race radio and race plan tests no longer depend on how fast the machine is.
+- Integration and recording tests may take 60 seconds each instead of 20, because many of them normally need more than half of the old limit.
 - Experiment runs treat an Assetto Corsa EVO car as the same car when only the punctuation or capitals in its name differ, such as Ferrari SF25 and Ferrari SF-25.
 - The CI job that every other job waits for installs only Turbo instead of all packages.
 - A merge to `main` cancels the older `main` CI run; checks compare with the last commit that passed.

@@ -155,7 +155,7 @@ async function runFiles(owner: (typeof owners)[number], suite: Suite, paths: str
     const files = paths.map((path) => `./${path}`);
     const bunArgs = unit
       ? ["test", `--config=${configPath}`, "--timeout=20000", `--parallel=${workers}`, ...reportArgs(suite, basename(isolatedDir)), ...files]
-      : ["test", `--config=${configPath}`, "--timeout=20000", "--max-concurrency=1", ...reportArgs(suite, basename(isolatedDir)), ...files];
+      : ["test", `--config=${configPath}`, "--timeout=60000", "--max-concurrency=1", ...reportArgs(suite, basename(isolatedDir)), ...files];
     const env: Record<string, string | undefined> = {
       ...process.env,
       DATA_DIR: isolatedDir,

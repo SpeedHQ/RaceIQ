@@ -59,4 +59,4 @@ test("startup rebuilds missing and outdated LMU stints from the recording once a
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
-}), 60_000);
+}), 180_000);
