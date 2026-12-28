@@ -104,6 +104,27 @@ describe("experiment runs", () => {
     expect((await getExperiment(fresh))?.carId).toBeNull();
   });
 
+  test("AC Evo's own spelling of a car counts as the catalog car", async () => {
+    const id = await createExperiment({ gameId: "ac-evo", name: "Spelling", carId: "Ferrari SF-25", trackId: GP });
+    experimentIds.push(id);
+    const drive = async (carId: string) => {
+      const sessionId = await insertSession(carId, GP, "ac-evo", "practice");
+      sessionIds.push(sessionId);
+      await observeLiveSession({ sessionId, gameId: "ac-evo", carId, trackId: GP });
+      return sessionId;
+    };
+    const sessionId = await drive("Ferrari SF25");
+    const run = await startRun(id, {});
+    expect(await storedLap(await lap(sessionId))).toMatchObject({ experimentRunId: run.id });
+
+    const laterSession = await drive("Ferrari SF25");
+    expect(await storedLap(await lap(laterSession))).toMatchObject({ experimentRunId: run.id });
+
+    await drive("Ferrari 296 GT3");
+    expect((await endRun(run.id)).endReason).toBe("identity-changed");
+    await expect(startRun(id, {})).rejects.toMatchObject({ code: "identity-mismatch" });
+  });
+
   test("concurrent starts open one run", async () => {
     const id = await experiment();
     await liveSession();

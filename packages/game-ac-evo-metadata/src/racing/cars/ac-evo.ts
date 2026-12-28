@@ -38,6 +38,10 @@ function looseNameKey(name: string): string {
   return name.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 }
 
+export function isSameAcEvoCar(name: string, otherName: string): boolean {
+  return looseNameKey(name) === looseNameKey(otherName);
+}
+
 // The game reports some names with different punctuation than the catalog ("Ferrari SF25" vs "Ferrari SF-25").
 function catalogCarByLooseName(name: string): KunosCar | undefined {
   const loose = looseNameKey(name);
