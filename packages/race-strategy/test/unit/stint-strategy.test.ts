@@ -21,6 +21,12 @@ describe("durable stint strategy contract", () => {
     expect(acc.snapshot().rateStatistics?.fuel).toEqual({ p50: 0, p95: 0.02 });
     expect(staged.snapshot().rateStatistics?.tires[0]).toEqual({ p50: 0, p95: 0.08 });
   });
+  test("an invalid lap measures its consumption only when its telemetry reaches the line", () => {
+    const measure = (clock: number) => aggregateLapMetrics([packet(0.8), { ...packet(0.78, 0.108, 2_000), CurrentLap: clock }],
+      { valid: false, lapTimeSeconds: 60, fuelUnit: "tankFraction", allowContinuousWear: true });
+    expect(measure(59.5).fuelUsed).toBeCloseTo(0.02, 4);
+    expect(measure(47.9)).toMatchObject({ fuelUsed: null, tireWear: [null, null, null, null], fuelExcludedReason: "invalid-lap" });
+  });
   test("cold laps keep their own statistics and stay out of hot averages", () => {
     const acc = accumulator(1, 1);
     for (let lap = 1; lap <= 3; lap++) acc.add(lap, { ...metric(), fuelUsed: 0.02, tireWear: [0.02, 0.02, 0.02, 0.02] });
@@ -155,7 +161,7 @@ describe("durable stint strategy contract", () => {
     const make = (fuel: number, energy: number, timestamp: number, inPits = false): TelemetryPacket => ({
       ...packet(fuel, 0.1, timestamp), gameId: "lmu", lmu: { virtualEnergy: energy, inPits } as NonNullable<TelemetryPacket["lmu"]>,
     });
-    const options = { lapTimeSeconds: 60, fuelUnit: "tankFraction" as const, allowContinuousWear: true };
+    const options = { lapTimeSeconds: 2, fuelUnit: "tankFraction" as const, allowContinuousWear: true };
     const start = make(0.8, 0.9, 1_000);
     const end = make(0.78, 0.8, 2_000);
     const invalid = aggregateLapMetrics([start, end], { ...options, valid: false });

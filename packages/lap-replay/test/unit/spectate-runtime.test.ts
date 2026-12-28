@@ -469,10 +469,12 @@ test("runtime initializes without pose then applies recovered pose", async () =>
   Reflect.get(runtime, "slots")[0].groundLift = 0.33;
   internals.pose(groups[0]!, { x: 8, y: 2, z: -4, yaw: 1 }, 0, undefined, level);
   expect(groups[0]!.position.y).toBeCloseTo(2.33);
-  // AC EVO records the chassis; route edges at their own road height sit below it, so the car drops onto them.
-  Object.assign(runtime, { pair: { gameId: "ac-evo", b: null }, nativeEdgeHeights: true });
-  internals.pose(groups[0]!, { x: 8, y: 2, z: -4, yaw: 1 }, 0, undefined, level);
-  expect(groups[0]!.position.y).toBeCloseTo(2.33 - CONTACT_DROP_M);
+  // AC EVO and LMU record the chassis; route edges at their own road height sit below it, so the car drops onto them.
+  for (const gameId of ["ac-evo", "lmu"]) {
+    Object.assign(runtime, { pair: { gameId, b: null }, nativeEdgeHeights: true });
+    internals.pose(groups[0]!, { x: 8, y: 2, z: -4, yaw: 1 }, 0, undefined, level);
+    expect(groups[0]!.position.y).toBeCloseTo(2.33 - CONTACT_DROP_M);
+  }
 });
 test("frame requests queue before initialization and settle only after matching rendered time", async () => {
   const seeks: number[] = [];

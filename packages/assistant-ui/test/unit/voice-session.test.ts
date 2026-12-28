@@ -1,64 +1,16 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import type { AssistantRuntime } from "@assistant-ui/react";
 import { openCapture } from "@raceiq/voice-input";
 import type { VoiceIo } from "../../ui/ai-chat/voice/voice-io";
 import { VoiceSession } from "../../ui/ai-chat/voice/voice-session";
+import { installVoiceDevices, type VoiceDevices } from "../support/voice-devices";
 
-const SAMPLE_RATE = 48_000;
-const FRAME = 1024;
-const saved = new Map<string, PropertyDescriptor | undefined>();
-const define = (name: string, value: unknown) => {
-  if (!saved.has(name)) saved.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
-  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
-};
+let devices: VoiceDevices;
+const receive = (message: object) => devices.receive(message);
+const noise = (seconds: number, rms: number) => devices.noise(seconds, rms);
 
-const sockets: FakeSocket[] = [];
-let microphone: { onmessage: ((event: { data: Float32Array }) => void) | null };
-
-class FakeSocket {
-  static OPEN = 1;
-  readyState = 1;
-  sent: unknown[] = [];
-  onopen: (() => void) | null = null;
-  onmessage: ((event: { data: string }) => void) | null = null;
-  onclose: (() => void) | null = null;
-  constructor() { sockets.push(this); }
-  send(data: unknown) { this.sent.push(typeof data === "string" ? JSON.parse(data) : data); }
-  close() {}
-}
-
-beforeEach(() => {
-  define("window", { isSecureContext: true });
-  define("navigator", { mediaDevices: { getUserMedia: async () => {
-    const track = { addEventListener() {}, removeEventListener() {}, stop() {}, enabled: true, onended: null };
-    return { getTracks: () => [track], getAudioTracks: () => [track] };
-  } } });
-  define("AudioContext", class {
-    sampleRate = SAMPLE_RATE;
-    state = "running";
-    destination = {};
-    audioWorklet = { addModule: async () => {} };
-    resume = async () => {};
-    close = async () => {};
-    createMediaStreamSource = () => ({ connect() {}, disconnect() {} });
-  });
-  define("AudioWorkletNode", class {
-    port = { onmessage: null, postMessage() {}, close() {} };
-    constructor() { microphone = this.port; }
-    connect() {}
-    disconnect() {}
-  });
-  define("WebSocket", FakeSocket);
-});
-
-afterEach(() => {
-  for (const [name, descriptor] of saved) {
-    if (descriptor) Object.defineProperty(globalThis, name, descriptor);
-    else Reflect.deleteProperty(globalThis, name);
-  }
-  saved.clear();
-  sockets.length = 0;
-});
+beforeEach(() => { devices = installVoiceDevices(); });
+afterEach(() => devices.restore());
 
 function chat(cancelServerRun: () => Promise<void> = async () => {}) {
   const thread = {
@@ -75,12 +27,12 @@ function chat(cancelServerRun: () => Promise<void> = async () => {}) {
   };
   const spoken: string[] = [];
   const playedOut = Promise.withResolvers<void>();
-  const engine = { status: 200, started: Promise.resolve() };
+  const engine = { status: 200, reason: "executable-missing", started: Promise.resolve(), received: Promise.resolve(), stops: 0 };
   const io = {
     workletUrl: "",
     listenUrl: () => "",
-    createPlayer: () => ({ unlock: async () => {}, stop() {}, dispose() {}, play: () => ({ received: Promise.resolve(), started: engine.started, ended: playedOut.promise, cancel() {} }) }),
-    synthesize: async (text: string) => { spoken.push(text); return engine.status === 200 ? new Response("wav") : Response.json({ reason: "executable-missing" }, { status: engine.status }); },
+    createPlayer: () => ({ unlock: async () => {}, stop() { engine.stops++; }, dispose() {}, play: () => ({ received: engine.received, started: engine.started, ended: playedOut.promise, cancel() {} }) }),
+    synthesize: async (text: string) => { spoken.push(text); return engine.status === 200 ? new Response("wav") : Response.json({ reason: engine.reason }, { status: engine.status }); },
   } as unknown as VoiceIo;
   const session = new VoiceSession(io, thread as unknown as AssistantRuntime["thread"], () => [], cancelServerRun);
   return { session, thread, spoken, playedOut, engine };
@@ -89,17 +41,11 @@ function chat(cancelServerRun: () => Promise<void> = async () => {}) {
 async function settle() {
   for (let turn = 0; turn < 50; turn++) await Promise.resolve();
 }
-const receive = (message: object) => sockets.at(-1)?.onmessage?.({ data: JSON.stringify(message) });
 
 async function listening(session: VoiceSession, mode: "auto" | "push-to-talk" = "auto") {
   session.start(mode);
   await settle();
-  sockets.at(-1)?.onopen?.();
-  receive({ type: "ready" });
-}
-
-function noise(seconds: number, rms: number) {
-  for (let frame = 0; frame < (seconds * SAMPLE_RATE) / FRAME; frame++) microphone.onmessage?.({ data: new Float32Array(FRAME).fill(rms) });
+  devices.ready();
 }
 
 describe("voice session", () => {
@@ -265,7 +211,7 @@ describe("voice session", () => {
     session.setMuted(true);
     session.setMuted(false);
     expect(session.getSnapshot().talking).toBe(false);
-    expect(sockets.at(-1)?.sent.filter((message) => Bun.deepEquals(message, { type: "end" }))).toHaveLength(1);
+    expect(devices.sockets.at(-1)?.sent.filter((message) => Bun.deepEquals(message, { type: "end" }))).toHaveLength(1);
   });
 
   const finished = { isRunning: false, messages: [{ id: "1", role: "assistant", content: [{ type: "text", text: "One. Two." }] }] };
@@ -280,7 +226,7 @@ describe("voice session", () => {
     playedOut.resolve();
     await settle();
     expect(session.getSnapshot().replayId).toBeNull();
-    expect(sockets).toHaveLength(0);
+    expect(devices.sockets).toHaveLength(0);
   });
 
   test("a replay ends when a new run starts or its message goes away", () => {
@@ -422,9 +368,65 @@ describe("voice session", () => {
     session.start("auto");
     session.setMode("push-to-talk");
     await settle();
-    sockets.at(-1)?.onopen?.();
-    receive({ type: "ready" });
-    expect(sockets).toHaveLength(1);
+    devices.ready();
+    expect(devices.sockets).toHaveLength(1);
     expect(session.getSnapshot()).toMatchObject({ phase: "listening", mode: "push-to-talk" });
+  });
+
+  test("a reply falls silent within 300 ms of the driver speaking over it", async () => {
+    const { engine } = await replying();
+    const before = engine.stops;
+    let elapsedMs = 0;
+    while (engine.stops === before && elapsedMs < 1000) {
+      noise(0.02, 0.3);
+      elapsedMs += 20;
+    }
+    expect(elapsedMs).toBeLessThanOrEqual(300);
+  });
+
+  test("speaking while he is still thinking drops that reply and sends the new question", async () => {
+    const { session, thread, spoken } = chat();
+    await listening(session);
+    receive({ type: "speech-start", utterance: 1 });
+    receive({ type: "final", utterance: 1, text: "Where do I lose time?" });
+    await settle();
+    thread.reply("1", "");
+    expect(session.getSnapshot().phase).toBe("thinking");
+    receive({ type: "speech-start", utterance: 2 });
+    noise(0.3, 0.3);
+    expect(thread.cancels).toBe(1);
+    receive({ type: "final", utterance: 2, text: "Which gear in the slow corner?" });
+    await settle();
+    expect(thread.sent).toEqual(["Where do I lose time?", "Which gear in the slow corner?"]);
+    thread.reply("2", "Third gear. More");
+    await settle();
+    expect(spoken).toEqual(["Third gear."]);
+    expect(session.getSnapshot()).toMatchObject({ error: null, notice: null });
+  });
+
+  test("a speech engine that dies during a reply is reported, and voice keeps listening", async () => {
+    vi.useFakeTimers();
+    try {
+      const { session, thread, spoken, engine } = chat();
+      await listening(session);
+      const broken = Promise.withResolvers<void>();
+      engine.received = broken.promise;
+      thread.reply("1", "Sentence one. Sentence two. Sentence three. More");
+      await settle();
+      expect(session.getSnapshot().phase).toBe("speaking");
+      engine.status = 503;
+      engine.reason = "crashed";
+      broken.reject(new Error("stream broke"));
+      await settle();
+      vi.advanceTimersByTime(500);
+      await settle();
+      expect(session.getSnapshot().notice).toBe("tts-crashed");
+      expect(spoken).toEqual(["Sentence one.", "Sentence one."]);
+      thread.change({ isRunning: false });
+      await settle();
+      expect(session.getSnapshot()).toMatchObject({ phase: "listening", error: null, notice: "tts-crashed" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

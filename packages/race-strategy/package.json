@@ -48,6 +48,7 @@
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
+    "@raceiq/test-dom": "workspace:*",
     "@raceiq/test-support": "workspace:*",
     "@types/react": "^19.3.4",
     "drizzle-orm": "^0.45.4"

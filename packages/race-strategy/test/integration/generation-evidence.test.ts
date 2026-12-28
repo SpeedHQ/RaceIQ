@@ -109,6 +109,12 @@ test("generation evidence API applies recent-session window, compatibility, weig
     virtualEnergy: { value: null, unit: "energyFraction/lap", eligibleLaps: 0, source: null, provisional: false, unavailableReason: "no-data" },
   };
   await insertStint(lmuSession, "lmu-missing-energy-stint", lmuSummary);
+  const mixedSession = await insertSession("mixed-weather", 10, undefined, "mixed-weather-car");
+  for (const [index, weather] of (["dry", "wet"] as const).entries()) {
+    const id = `mixed-${weather}`;
+    const source = evidence(mixedSession, id, 0.02 * (index + 1), 3);
+    await insertStint(mixedSession, id, { ...source, carId: "mixed-weather-car", ordinal: index + 1, compatibility: { ...source.compatibility, conditions: { ...source.compatibility.conditions, weather } } }, "local-player", index + 1);
+  }
   await runtime.restart();
 
   const response = await get(`/api/race-plans/generation-evidence?gameId=${gameId}&carId=${carId}&trackId=${trackId}&weather=dry`);
@@ -128,6 +134,11 @@ test("generation evidence API applies recent-session window, compatibility, weig
   const emptyWeather = await get(`/api/race-plans/generation-evidence?gameId=${gameId}&carId=${carId}&trackId=${trackId}&weather=wet`);
   expect(emptyWeather.ok, emptyWeather.text).toBe(true);
   expect(JSON.parse(emptyWeather.text).baseline).toBeNull();
+  for (const weather of ["dry", "wet"]) {
+    const mixed = await get(`/api/race-plans/generation-evidence?gameId=${gameId}&carId=mixed-weather-car&trackId=${trackId}&weather=${weather}`);
+    expect(mixed.ok, mixed.text).toBe(true);
+    expect(JSON.parse(mixed.text).baseline.sources.map((source: { id: string }) => source.id)).toEqual([`mixed-${weather}`]);
+  }
   const single = await get(`/api/race-plans/generation-evidence?gameId=${gameId}&carId=single-source&trackId=${trackId}&weather=dry`);
   expect(single.ok, single.text).toBe(true);
   const singleBaseline = JSON.parse(single.text).baseline;

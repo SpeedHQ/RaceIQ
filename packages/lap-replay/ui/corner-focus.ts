@@ -1,4 +1,4 @@
-import type { CornerAction, DistanceRange, SpectateController, SpectateLap, SpectateSegment, TurnIdentity } from "@raceiq/lap-replay-contracts";
+import type { CornerAction, DistanceRange, ReplaySession, SpectateController, SpectateLap, SpectateSegment, TurnIdentity } from "@raceiq/lap-replay-contracts";
 import { normalizeTurnToken, resolveCornerKey, resolveTurnReference } from "@raceiq/lap-replay-contracts";
 import { cornerPromptLabel } from "@raceiq/shared/racing/tracks/segment-label";
 
@@ -28,6 +28,22 @@ export function segmentToDistanceRange(
   const end = Math.min(scale.maximum, Math.max(rawStart, rawEnd));
   if (end <= start) return null;
   return { start, end };
+}
+
+/** Whether a session still replays the same laps, so a running focus goes on while their data loads. */
+export function replaysSameLaps(previous: ReplaySession | null, next: ReplaySession | null): boolean {
+  if (previous === next) return true;
+  if (!previous || !next) return false;
+  if (previous.gameId !== next.gameId
+    || previous.comparison.lapA.id !== next.comparison.lapA.id
+    || previous.comparison.lapB?.id !== next.comparison.lapB?.id) return false;
+  return sameRecording(previous.a, next.a) && sameRecording(previous.b, next.b);
+}
+
+function sameRecording(previous: SpectateLap | null, next: SpectateLap | null): boolean {
+  const before = previous?.parts?.source.list;
+  const after = next?.parts?.source.list;
+  return !before || !after || before === after;
 }
 
 export type CornerFocusCoverage = {

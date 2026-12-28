@@ -15,21 +15,20 @@ import { client } from "@raceiq/db";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { alignedLapSetToken, type AlignedLapSetInput, type AlignedLapSetResult } from "@raceiq/lap-replay/server/lap-job-tokens";
 import { lapWorkerJobs } from "@raceiq/lap-replay/server/lap-worker-jobs";
-import type { GameId } from "@raceiq/shared/games/ids";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import { installWorkerPool, runWorkerJob } from "@raceiq/worker-pool/client";
 import type { WorkerJob } from "@raceiq/worker-pool/job";
 import { initServerGameAdapters } from "../../../src/games/init";
 import { createBackendWorkerPool } from "../../../src/worker-pool/create";
 import { nestedProbe, speedProbeJob } from "../../support/session-capture/lap-range-jobs";
-import { recordCapture, recordingFrames, type RecordedCapture } from "../../support/session-capture/record-capture";
+import { prepareCapture, type PreparedRecording } from "../../support/session-capture/prepared-captures";
+import type { RecordedCapture } from "../../support/session-capture/record-capture";
 
 initGameAdapters();
 initServerGameAdapters();
 
 type Pool = ReturnType<typeof createBackendWorkerPool>;
 const alignedLapSetJob = lapWorkerJobs.find(({ token }) => token.name === alignedLapSetToken.name) as WorkerJob<AlignedLapSetInput, AlignedLapSetResult>;
-const SESSIONS = "packages/test-fixtures/artifacts/sessions";
 const segments = [
   { type: "corner", name: "Première", startFrac: 0.2, endFrac: 0.26, number: 4 },
   { type: "straight", name: "", startFrac: 0.26, endFrac: 0.6 },
@@ -63,8 +62,8 @@ function installProbePool(): void {
   installWorkerPool(probePool);
 }
 
-async function record(gameId: GameId, name: string, lapLimit: number): Promise<number[]> {
-  const capture = await recordCapture(gameId, recordingFrames(gameId, `${SESSIONS}/${name}/fixture.json`), { lapLimit });
+async function prepareSliced(recording: PreparedRecording): Promise<number[]> {
+  const capture = await prepareCapture(recording);
   captures.push(capture);
   await runUserCompressionNow();
   return capture.laps.map(({ lapId }) => lapId);
@@ -94,7 +93,7 @@ for (const [gameId, name] of [["f1-2025", "f1-2025-2026-04-22T11-42-43-029Z"], [
   describe(gameId, () => {
     let lapIds: number[];
     beforeAll(async () => {
-      lapIds = await record(gameId, name, 3);
+      lapIds = await prepareSliced(name);
       for (const lapId of lapIds) expect(await getLapSliceSource(lapId)).not.toBeNull();
     }, 240_000);
 
@@ -197,7 +196,7 @@ for (const [gameId, name] of [["f1-2025", "f1-2025-2026-04-22T11-42-43-029Z"], [
 
 describe("many laps", () => {
   const range = { axis: "distance", start: 0.2, end: 0.25 } as const;
-  const sessionLaps = () => captures[0]!.laps.map(({ lapId }) => lapId);
+  const sessionLaps = () => captures[1]!.laps.map(({ lapId }) => lapId);
 
   test("results come back in request order and one failing lap does not affect the others", async () => {
     installProbePool();
@@ -248,7 +247,7 @@ describe("many laps", () => {
     const lapIds = sessionLaps();
     await expect(callTool(compareCorner, { corner: 4, lapIds }, lapIds.slice(1))).rejects.toThrow();
     expect(await callTool(compareCorner, { corner: "Nowhere", lapIds }, lapIds)).toEqual({ available: false, reason: "Corner not found", corners: expect.any(Array) });
-    const otherGame = captures[1]!.laps[0]!.lapId;
+    const otherGame = captures[0]!.laps[0]!.lapId;
     const result = await callTool(compareCorner, { corner: 4, lapIds: [...lapIds, otherGame] }, [...lapIds, otherGame]);
     expect(result.unavailable).toContainEqual({ reason: "Lap is from another game or track", lapIds: [otherGame] });
   }, 120_000);

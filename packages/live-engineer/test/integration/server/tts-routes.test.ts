@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { copyFile, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -172,6 +172,20 @@ test("streams the first audio before synthesis ends and ends cleanly when it com
   for (let next = await reader.read(); !next.done; next = await reader.read()) rest += next.value.length;
   expect(rest).toBeGreaterThan(0);
   expect(Date.now() - startedAt).toBeGreaterThanOrEqual(350);
+});
+
+test("speaking a sentence contacts only this computer", async () => {
+  const h = await harness({ pocketTtsPath: fakeExecutable });
+  const speak = h.serve();
+  const requests = spyOn(globalThis, "fetch");
+  try {
+    expect((await (await speak("stream:slow")).arrayBuffer()).byteLength).toBeGreaterThan(46);
+    const hosts = requests.mock.calls.map(([input]) => new URL(input instanceof Request ? input.url : String(input)).hostname);
+    expect(hosts.length).toBeGreaterThan(1);
+    expect(new Set(hosts)).toEqual(new Set(["127.0.0.1"]));
+  } finally {
+    requests.mockRestore();
+  }
 });
 
 test("a client disconnect cancels synthesis in the engine", async () => {

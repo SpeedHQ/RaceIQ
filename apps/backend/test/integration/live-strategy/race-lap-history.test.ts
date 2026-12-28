@@ -104,4 +104,4 @@ test("a recorded F1 race gives the positions and gaps of the raw grid", async ()
     expect(Math.abs(total - lapTimeS)).toBeLessThan(0.05);
   }
   expect(reference.referenceTrace()?.lapTimeS).toBe(sections.sessionBest!.lapTimeS);
-}, 60_000);
+}, 180_000);

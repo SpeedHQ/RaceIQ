@@ -13,6 +13,7 @@ const SESSIONS_DIR = "packages/test-fixtures/artifacts/sessions";
 
 export const RACING_LINE_FIXTURES = {
   "ac-evo": { gameId: "ac-evo", file: "session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz" },
+  acc: { gameId: "acc", file: "acc-2026-04-23T16-42-16-158Z.bin.gz" },
   "fm-2023": { gameId: "fm-2023", file: "fm-2023-2026-04-09T21-55-03-186Z.bin.gz" },
 } as const satisfies Record<string, { gameId: GameId; file: string }>;
 

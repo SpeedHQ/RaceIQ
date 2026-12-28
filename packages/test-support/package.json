@@ -28,6 +28,7 @@
     "./data/remote-fixtures": "./src/data/remote-fixtures.ts",
     "./data/seed-db-options": "./src/data/seed-db-options.ts",
     "./data/fixture-paths": "./src/data/fixture-paths.ts",
+    "./data/navarra-ibt": "./src/data/navarra-ibt.ts",
     "./data/fixture-needs": "./src/data/fixture-needs.ts",
     "./laps/assertions": "./src/laps/assertions.ts",
     "./laps/svg": "./src/laps/svg.ts",

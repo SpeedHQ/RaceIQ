@@ -6,6 +6,7 @@ import { loadCarBodyModel } from "@raceiq/scene-3d/wireframe/CarBody";
 import type { OpponentLapReference, OpponentLapSummary } from "@raceiq/lap-replay-contracts";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { useLapSemanticTelemetry } from "@raceiq/client-platform/hooks/laps";
+import type { LapReplayParts } from "@raceiq/client-platform/hooks/replay-parts";
 import { useOpponentLapSemanticTelemetry } from "@raceiq/client-platform/hooks/opponents";
 import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { m } from "@raceiq/client-platform/messages";
@@ -14,6 +15,7 @@ import { resolveCarModelSelection } from "@raceiq/client-platform/models/resolve
 import { Button } from "@raceiq/client-ui/button";
 import { LoadingIndicator } from "@raceiq/client-ui/loading-indicator";
 import { createSpectateController, placeIRacingSpectateLaps, prepareSpectateLap, type HydratableSpectateController } from "./spectate-replay";
+import { replayPartsPair } from "./replay-parts-lap";
 import { SpectateView } from "./SpectateView";
 import { useCornerFocus } from "./corner-focus-react";
 import { useReplayField } from "./replay-field-react";
@@ -30,10 +32,18 @@ type OpponentReplayComparison = {
 };
 type ReplayPair = ReplaySession & { b: SpectateLap };
 
+/** The lap once every part and the results over the whole lap have arrived. */
+function wholeLapSource(replay: LapReplayParts | undefined) {
+  const source = replay?.source;
+  return source?.summary && source.parts.every(Boolean) ? source : null;
+}
+
 /** Kept above the conditional body: tabs preserve location, but never autoplay. */
 export function SpectateSession({
   gameId,
   comparison,
+  replays,
+  onReplaysNeeded,
   active,
   outline,
   trackProjection,
@@ -53,6 +63,9 @@ export function SpectateSession({
 }: {
   gameId: GameId;
   comparison: ComparisonData | OpponentReplayComparison;
+  /** Both laps of a player comparison; they start loading after `onReplaysNeeded`. */
+  replays?: { a: LapReplayParts; b: LapReplayParts };
+  onReplaysNeeded?: () => void;
   active: boolean;
   outline: readonly { x: number; z: number }[] | null;
   trackProjection?: TrackProjection | null;
@@ -90,13 +103,15 @@ useEffect(() => {
   return () => window.clearTimeout(timer);
 }, [active, sceneLoaded, loadDetail]);
 const motionComparison = gameId === "iracing" ? null : playerComparison;
-const replayA = useLapSemanticTelemetry(replayAllowed && (!motionComparison || loadDetail) ? playerLap.id : null);
-const replayB = useLapSemanticTelemetry(replayAllowed && playerComparison && (!motionComparison || loadDetail) && replayA.data ? playerComparison.lapB.id : null);
-const hasDetails = !!replayA.data && !!replayB.data;
+const needsReplays = replayAllowed && !!playerComparison && (!motionComparison || loadDetail);
+useEffect(() => {
+  if (needsReplays) onReplaysNeeded?.();
+}, [needsReplays, onReplaysNeeded]);
+const wholeA = wholeLapSource(replays?.a), wholeB = wholeLapSource(replays?.b);
+const hasDetails = wholeA !== null && wholeB !== null;
 const motionA = useLapSemanticTelemetry(replayAllowed && motionComparison && !hasDetails ? playerLap.id : null, undefined, true);
 const motionB = useLapSemanticTelemetry(replayAllowed && motionComparison && !hasDetails ? motionComparison.lapB.id : null, undefined, true);
-const dataA = motionComparison && !hasDetails ? motionA.data : replayA.data;
-const dataB = hasDetails ? replayB.data : motionB.data;
+const replayPlayer = useLapSemanticTelemetry(replayAllowed && opponentComparison ? playerLap.id : null);
 const replayOpponent = useOpponentLapSemanticTelemetry(replayAllowed && opponentComparison ? opponentComparison.reference : null);
 const carA = playerLap.carId;
 const carB = playerComparison?.lapB.carId;
@@ -115,20 +130,21 @@ useEffect(() => {
 }, [active, replayAllowed, playerComparison, gameId, carA, carB]);
 const pair = useMemo<ReplayPair | null>(() => {
   if (playerLap.processing.state !== "ready" || (playerComparison && playerComparison.lapB.processing.state !== "ready")) return null;
-  if (!dataA || dataA.lapId !== playerLap.id) return null;
   if (playerComparison) {
-    const other = dataB;
-    if (!other || other.lapId !== playerComparison.lapB.id) return null;
-    const a = prepareSpectateLap(dataA, playerComparison, "a");
-    const b = prepareSpectateLap(other, playerComparison, "b");
-    const placed = gameId === "iracing" ? placeIRacingSpectateLaps([a, b], trackProjection ?? null) : [a, b];
-    return { gameId, comparison: playerComparison, a: placed[0], b: placed[1] };
+    if (wholeA && wholeB) {
+      const [a, b] = replayPartsPair([wholeA, wholeB], { gameId, projection: trackProjection ?? null, comparison: playerComparison });
+      return { gameId, comparison: playerComparison, a, b };
+    }
+    if (motionA.data?.lapId !== playerLap.id || motionB.data?.lapId !== playerComparison.lapB.id) return null;
+    return { gameId, comparison: playerComparison, a: prepareSpectateLap(motionA.data, playerComparison, "a"), b: prepareSpectateLap(motionB.data, playerComparison, "b") };
   }
+  const player = replayPlayer.data;
+  if (!player || player.lapId !== playerLap.id) return null;
   const selected = opponentComparison!;
   const other = replayOpponent.data;
   if (!other || other.opponentLapId !== selected.reference.opponentLapId || other.sourceRevision !== selected.reference.sourceRevision) return null;
   const sectors = selected.opponent.sectors;
-  const a = prepareSpectateLap(dataA, undefined, "a", { preserveLapDistance: true });
+  const a = prepareSpectateLap(player, undefined, "a", { preserveLapDistance: true });
   const b = prepareSpectateLap(other, undefined, "b", { preserveLapDistance: true });
   const placed = gameId === "iracing" ? placeIRacingSpectateLaps([a, b], trackProjection ?? null) : [a, b];
   return {
@@ -142,7 +158,7 @@ const pair = useMemo<ReplayPair | null>(() => {
     } },
     a: placed[0], b: placed[1],
   };
-}, [gameId, playerLap, playerComparison, opponentComparison, dataA, dataB, replayOpponent.data, trackProjection]);
+}, [gameId, playerLap, playerComparison, opponentComparison, wholeA, wholeB, motionA.data, motionB.data, replayPlayer.data, replayOpponent.data, trackProjection]);
 useEffect(() => {
   if (pair && (pair.a.samples.length < 2 || pair.b.samples.length < 2)) setLoadDetail(true);
 }, [pair]);
@@ -230,7 +246,7 @@ if (blockedLap) {
         : null;
   return <div role={pending ? "status" : "alert"} aria-busy={pending || undefined} data-processing-state={blockedLap.processing.state} className="flex flex-1 items-center justify-center text-app-detail text-app-text-secondary">{message}</div>;
 }
-const error = opponentComparison ? replayOpponent.error ?? replayA.error : replayA.error ?? replayB.error ?? motionA.error ?? motionB.error;
+const error = opponentComparison ? replayOpponent.error ?? replayPlayer.error : replays?.a.wholeLapError ?? replays?.b.wholeLapError ?? motionA.error ?? motionB.error;
 const errorCode = error && "code" in error ? error.code : null;
 if (error && opponentComparison && errorCode === "OPPONENT_INDEX_NOT_READY")
   return <div role="status" data-opponent-state="not-ready" className="flex flex-1 items-center justify-center"><LoadingIndicator label={m.compare_loading()} /></div>;
@@ -248,9 +264,9 @@ if (error)
       <Button
         variant="app-outline"
         onClick={() => {
-          if (replayA.error) void replayA.refetch();
+          for (const replay of replays ? [replays.a, replays.b] : []) if (replay.wholeLapError) replay.loading.retry();
+          if (replayPlayer.error) void replayPlayer.refetch();
           if (opponentComparison && replayOpponent.error) void replayOpponent.refetch();
-          if (replayB.error) void replayB.refetch();
           if (motionA.error) void motionA.refetch();
           if (motionB.error) void motionB.refetch();
         }}

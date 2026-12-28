@@ -103,7 +103,7 @@ export function ImportLapsModal({ gameId, sessionId, tests, onClose }: { gameId:
     }
   };
 
-  const showSetupWarning = (gameId === "acc" || gameId === "ac-evo") && selected.size > 0;
+  const showSetupWarning = (gameId === "acc" || gameId === "ac-evo" || gameId === "lmu") && selected.size > 0;
 
   const renderLapRow = (lap: ImportableLap) => (
     <label key={lap.id} className="flex items-center gap-2 px-3 py-1.5 text-xs cursor-pointer hover:bg-app-surface-hover/60">

@@ -5,6 +5,11 @@
   "exports": {
     "./index": "./src/index.ts",
     "./catalog": "./src/catalog.ts",
+    "./setups/svm": "./src/setups/svm.ts",
+    "./setups/fields": "./src/setups/fields.ts",
+    "./setups/capabilities": "./src/setups/capabilities.ts",
+    "./setups/knowledge": "./src/setups/knowledge.ts",
+    "./setups/official-knowledge": "./src/setups/official-knowledge.ts",
     "./track-boundaries": "./src/track-boundaries.ts",
     "./cars.json": "./src/cars.json",
     "./tracks.json": "./src/tracks.json",
@@ -15,6 +20,8 @@
   },
   "scripts": {
     "lint": "oxlint .",
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/game-lmu-metadata",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/game-lmu-metadata",
     "typecheck": "bun check --project tsconfig.json"
   }
 }

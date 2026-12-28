@@ -25,7 +25,7 @@ function updateTalkKey() {
   setTalkKeyWanted(pushToTalkSessions > 0 ? loadSettings().raceEngineerTalkKey || null : null);
 }
 
-const raceEngineerListening: RaceEngineerListening = {
+export const raceEngineerListening: RaceEngineerListening = {
   heard: (speech) => raceEngineerConversation.hear(speech),
   subscribeTalkKey,
   pushToTalkActive(active) {

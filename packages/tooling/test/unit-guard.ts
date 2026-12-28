@@ -1,6 +1,6 @@
 /**
  * Bun preload for unit runs. It replaces calls that reach outside the process, so a misplaced test fails and says why.
- * The rules are in docs/contributing/testing.md.
+ * The rules are in docs/contributing/tests.md.
  */
 import { afterAll, afterEach, mock } from "bun:test";
 import childProcess from "node:child_process";

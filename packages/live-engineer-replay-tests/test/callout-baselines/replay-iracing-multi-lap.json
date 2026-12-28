@@ -1,5 +1,6 @@
 {"preset":"iracing-multi-lap","game":"iracing","scenario":"recorded-multi-lap","events":[
 [1,"Spotter","spotter-overlap",{"kind":"none","left":[],"right":[],"reset":true}],
+[1069,"Fuel","fuel-low",{"remainingLaps":1.478158458812206,"remainingVolume":5.04785680770874,"fuelPerLap":3.4149632453918457}],
 [1082,"LapTimes","lap-completed",{"lap":413,"time":106.87809753417969}],
 [1431,"FlagsMonitor","flag-change",{"previous":"none","current":"blue"}],
 [1667,"Fuel","fuel-critical",{"remainingLaps":0.9991204598574891,"remainingVolume":3.411959648132324,"fuelPerLap":3.4149632453918457}],

@@ -1,3 +1,4 @@
+import { LOCAL_SCENE_PATH } from "@raceiq/shared/platform/http/local-scene-path";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
@@ -105,7 +106,7 @@ function trustedLocalOrigin(request: Request): string | null {
     if (!devLocalAiProxyToken || !/^[a-f0-9]{64}$/.test(devLocalAiProxyToken) || !/^[a-f0-9]{64}$/.test(proof)
       || !timingSafeEqual(Buffer.from(proof, "hex"), Buffer.from(devLocalAiProxyToken, "hex"))) return null;
     const forwardedHost = request.headers.get("x-forwarded-host");
-    const scene = /^\/api\/replay\/(?:(?:evo|f1)-scene|game-installs)\//.test(url.pathname);
+    const scene = LOCAL_SCENE_PATH.test(url.pathname);
     if (request.headers.get("x-forwarded-proto") !== "http" || !forwardedHost
       || (!/^(?:[a-z0-9-]+\.)+localhost(?::\d+)?$/.test(forwardedHost)
         && !(scene && /^127\.0\.0\.1:\d+$/.test(forwardedHost)))) return null;

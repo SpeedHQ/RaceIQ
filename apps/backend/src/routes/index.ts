@@ -28,6 +28,7 @@ import { selectCleanLaps } from "../experiments/lap-evidence/selection";
 import { resolveLapCorners } from "../tracks/corner-resolution";
 import { accRoutes } from "./games/acc";
 import { acEvoRoutes } from "./games/ac-evo";
+import { lmuSetupRoutes } from "./games/lmu-setups";
 import { f125Routes } from "./games/f1-2025";
 import { iracingRoutes } from "./games/iracing";
 import { miscRoutes } from "./system/index";
@@ -101,6 +102,7 @@ const app = new Hono()
   .route("/", iracingRoutes)
   .route("/", acEvoCarRoutes)
   .route("/", acEvoRoutes)
+  .route("/", lmuSetupRoutes)
   .route("/", f125Routes)
   .route("/", miscRoutes)
   .route("/", cacheRoutes);

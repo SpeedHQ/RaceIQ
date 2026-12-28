@@ -33,6 +33,7 @@ import { alignLmuOpponentPositionTraces, buildLmuOpponentSemanticFrames } from "
 import { indexLmuOpponentLaps, readLmuOpponentCaptureFrames } from "@raceiq/backend-core/lap-analysis/lmu-opponent-laps";
 import { readLmuOpponentIndex } from "@raceiq/backend-core/lap-analysis/lmu-opponent-index";
 import { groupLmuOpponentSessions, sortLmuOpponentLapSummaries, summarizeLmuOpponentInterval } from "@raceiq/backend-core/lap-analysis/lmu-opponent-summary";
+import { fixturePath } from "../../../../support/fixtures";
 
 beforeAll(() => runWorkerJobsInline(lapWorkerJobs));
 afterAll(() => runWorkerJobsInline(null));
@@ -596,6 +597,121 @@ describe("opponent route serialization", () => {
       await Promise.all(sessionIds.map(deleteSession));
     }
   }, { timeout: 60_000 });
+  const readOpponents = async (lapId: number) => {
+    const response = await replayRoutes.request(`/api/laps/${lapId}/opponent-laps`, { headers: { "X-Game-Id": "lmu" } });
+    expect(response.status, await response.clone().text()).toBe(200);
+    const catalog = await response.json() as OpponentLapCatalog;
+    expect(catalog).toMatchObject({ indexState: "ready", opponentRetention: "retained" });
+    return catalog;
+  };
+  const readOpponentReplay = async (lapId: number, catalog: OpponentLapCatalog, opponentLapId: string) => {
+    const response = await replayRoutes.request(
+      `/api/laps/${lapId}/opponent-laps/${opponentLapId}/semantic-telemetry?sourceRevision=${encodeURIComponent(catalog.sourceRevision)}`, { headers: { "X-Game-Id": "lmu" } },
+    );
+    expect(response.status, await response.clone().text()).toBe(200);
+    return await response.json() as OpponentSemanticLapTelemetry;
+  };
+
+  test("opponent replay keeps the native 200 ms scoring cadence up to a real source gap", async () => {
+    initGameAdapters();
+    registerServerGame(lmuServerAdapter);
+    const imported = await importSessionBin(makeLmuOpponentCapture({ frequencyHz: 20, opponentScoringHz: 5, raceLineBoundaryFixture: true }), "lmu", { notifyDriverProfile: false });
+    try {
+      await reconcileLmuOpponentIndexes({ awaitPreparation: true });
+      const lapId = imported.laps[0]!.lapId;
+      const catalog = await readOpponents(lapId);
+      const { envelopes } = await readOpponentReplay(lapId, catalog, catalog.laps.find((lap) => lap.mode === "telemetry")!.opponentLapId);
+      const steps = envelopes.slice(1).map((frame, index) => ({
+        sequence: frame.sequence - envelopes[index]!.sequence, milliseconds: Math.round(frame.observedAt.milliseconds - envelopes[index]!.observedAt.milliseconds),
+      }));
+      const gap = steps.findIndex((step) => step.sequence > 1 || step.milliseconds > 300);
+      expect(gap).toBeGreaterThan(0);
+      expect(steps[gap]!.milliseconds).toBe(1000);
+      expect(steps.slice(0, gap).filter((step) => step.sequence !== 1 || step.milliseconds !== 200)).toEqual([]);
+    } finally {
+      await Promise.all([...new Set(imported.laps.map((lap) => lap.sessionId))].map(deleteSession));
+    }
+  }, { timeout: 120_000 });
+
+  test("a real recording replays an opponent from its first native sample and compares it", async () => {
+    initGameAdapters();
+    registerServerGame(lmuServerAdapter);
+    const imported = await importSessionBin(await readFile(fixturePath("sessions/lmu-real-opponents-2026-10-22.bin.gz")), "lmu", { notifyDriverProfile: false });
+    try {
+      await reconcileLmuOpponentIndexes({ awaitPreparation: true });
+      const { lapId } = imported.laps.find((lap) => lap.lapNumber === 3)!;
+      const catalog = await readOpponents(lapId);
+      const candidate = catalog.laps.find((lap) => lap.mode === "telemetry" && lap.coverage === "partial")!;
+      expect(catalog.sessions.find((session) => session.lapIds.includes(candidate.opponentLapId))).toMatchObject({ driverName: "Monsieur PTITRAIN", vehicleId: 16 });
+      const { envelopes } = await readOpponentReplay(lapId, catalog, candidate.opponentLapId);
+      const values = (semanticId: string) => envelopes.map((frame) => frame.values.find((value) => value.semanticId === semanticId)?.value);
+      expect(envelopes[0]!.receivedAt).toEqual({ domain: "wall-clock", milliseconds: 1792706591752 });
+      expect(values("motion.position-x").slice(0, 2)).toEqual([-205.96434020996094, -204.44955444335938]);
+      expect(values("motion.speed")[0]).toBeCloseTo(66.98654314993927);
+      const heights = values("motion.position-y").filter((height) => typeof height === "number");
+      expect(heights.some((height) => height !== 0)).toBe(true);
+      expect(new Set(heights).size).toBeGreaterThan(1);
+      const sequenceSteps = envelopes.slice(1).map((frame, index) => frame.sequence - envelopes[index]!.sequence);
+      expect(Math.min(...sequenceSteps)).toBeGreaterThan(0);
+      expect(Math.max(...sequenceSteps)).toBeGreaterThan(1);
+      const comparison = await replayRoutes.request(`/api/laps/${lapId}/opponent-comparison`, {
+        method: "POST", headers: { "X-Game-Id": "lmu", "Content-Type": "application/json" },
+        body: JSON.stringify({ opponentLapId: candidate.opponentLapId, sourceRevision: catalog.sourceRevision, step: 1 }),
+      });
+      expect(comparison.status, await comparison.clone().text()).toBe(200);
+      const { traces } = await comparison.json() as { traces: { semanticId: string; player: unknown[]; opponent: unknown[] }[] };
+      expect(traces.map((trace) => trace.semanticId)).toEqual(expect.arrayContaining(["motion.position-x", "motion.position-z"]));
+      expect(traces.every((trace) => trace.player.length === trace.opponent.length)).toBe(true);
+    } finally {
+      await Promise.all([...new Set(imported.laps.map((lap) => lap.sessionId))].map(deleteSession));
+    }
+  }, { timeout: 120_000 });
+
+  test("all 15 opponents of a real grid are listed apart from the player, each with its own laps", async () => {
+    initGameAdapters();
+    registerServerGame(lmuServerAdapter);
+    const imported = await importSessionBin(await readFile(fixturePath("sessions/lmu-real-opponents-grid-2026-10-22.bin.gz")), "lmu", { notifyDriverProfile: false });
+    try {
+      await reconcileLmuOpponentIndexes({ awaitPreparation: true });
+      const catalog = await readOpponents(imported.laps[0]!.lapId);
+      expect(catalog.sessions.map((session) => session.vehicleId).sort((a, b) => a - b)).toEqual([16, 17, 18, 20, 22, 24, 30, 32, 34, 35, 37, 47, 50, 51, 53]);
+      const names = new Map(catalog.sessions.map((session) => [session.vehicleId, session.driverName]));
+      expect([names.get(16), names.get(17)]).toEqual(["Monsieur PTITRAIN", "cleverson santos"]);
+      expect([...names.values()]).not.toContain("A Cooper#3593");
+      expect(new Set(catalog.sessions.map((session) => session.opponentSessionId)).size).toBe(15);
+      for (const session of catalog.sessions) {
+        expect(session.lapIds).toEqual(catalog.laps.filter((lap) => lap.vehicleId === session.vehicleId && lap.incarnation === session.incarnation).map((lap) => lap.opponentLapId));
+      }
+      const comparable = catalog.laps.filter((lap) => lap.mode === "telemetry");
+      expect(comparable.length).toBeGreaterThan(0);
+      expect(comparable.filter((lap) => lap.validity !== "unknown" || lap.coverage !== "partial")).toEqual([]);
+    } finally {
+      await Promise.all([...new Set(imported.laps.map((lap) => lap.sessionId))].map(deleteSession));
+    }
+  }, { timeout: 120_000 });
+
+  test("opponents with timing only stay comparable, and opponents without comparable data are marked unavailable", async () => {
+    initGameAdapters();
+    registerServerGame(lmuServerAdapter);
+    const modesOf = async (capture: Buffer) => {
+      const imported = await importSessionBin(capture, "lmu", { notifyDriverProfile: false });
+      try {
+        await reconcileLmuOpponentIndexes({ awaitPreparation: true });
+        return await readOpponents(imported.laps[0]!.lapId);
+      } finally {
+        await Promise.all([...new Set(imported.laps.map((lap) => lap.sessionId))].map(deleteSession));
+      }
+    };
+    const mixed = await modesOf(makeLmuOpponentCapture({ identity: "timing-only", timingOnlyOpponent: true }));
+    expect(mixed.laps.some((lap) => lap.mode === "timing-only" && lap.lapTime.value === 18)).toBe(true);
+    expect(mixed.laps.some((lap) => lap.mode === "telemetry" && lap.coverage === "partial")).toBe(true);
+    expect(mixed.laps.some((lap) => lap.mode === "unavailable")).toBe(true);
+    const unavailable = await modesOf(makeLmuOpponentCapture({ identity: "unavailable", opponentMode: "unavailable" }));
+    expect(unavailable.sessions).toHaveLength(1);
+    expect(unavailable.laps.length).toBeGreaterThan(0);
+    expect(unavailable.laps.filter((lap) => lap.mode !== "unavailable" || lap.lapTime.state === "ok" || !lap.reasons.includes("no-comparable-data"))).toEqual([]);
+  }, { timeout: 120_000 });
+
   // Removes the shared capture's opponents, so it must run last.
   test("imports native capture and returns completed/partial timing through HTTP", async () => {
     initGameAdapters();

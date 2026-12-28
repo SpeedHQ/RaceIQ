@@ -93,6 +93,8 @@ export async function recordCapture(
   let boundLaps = 0;
   const unbind = adapter.subscribeLapBindings(() => { boundLaps++; });
   const pipeline = new LiveTelemetryPipeline(adapter, ws, { recorder, bypassPacketRateFilter: true, skipHistorySeeding: true, skipDevState: true });
+  // Nobody watches this replay, and the live view costs more than recording; the recorded files are the same without it.
+  Reflect.set(pipeline, "projector", { project: () => ({}) });
   const unsubscribe = subscribeParserSource((input) => pipeline.captureParserSource(input));
   let frameCount = 0;
   let framesAfterLastLap = 0;

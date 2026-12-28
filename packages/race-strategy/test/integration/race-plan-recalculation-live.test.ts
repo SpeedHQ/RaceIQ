@@ -10,6 +10,7 @@ import { StintsResponseSchema } from "@raceiq/shared/racing/strategy/strategy-sc
 import type { StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { ingestF1Laps } from "@raceiq/e2e-support/server/f1-laps";
 import type { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
+import { processedMs, withLiveMessages } from "../support/live-session";
 import { apiRequest, eventually, withStrategyServer } from "../support/server";
 
 const sessionsSchema = z.array(z.object({ id: z.number().int(), carId: z.string() }));
@@ -29,12 +30,12 @@ async function sessionAfter(apiURL: string, previousId: number) {
   let latest: z.infer<typeof sessionsSchema>[number] | undefined;
   await eventually(async () => {
     latest = sessionsSchema.parse(await get(apiURL, "/api/sessions?gameId=f1-2025", "f1-2025")).sort((a, b) => a.id - b.id).at(-1);
-  }, () => expect(latest?.id).toBeGreaterThan(previousId), 30_000);
+  }, () => expect(latest?.id).toBeGreaterThan(previousId), 90_000);
   return latest!;
 }
 async function measuredPair(apiURL: string, sessionId: number): Promise<StintSummary[]> {
   let found: StintSummary[] = [];
-  await eventually(async () => { found = (await summaries(apiURL, sessionId, "f1-2025")).filter(measured); }, () => expect(found).toHaveLength(2), 30_000);
+  await eventually(async () => { found = (await summaries(apiURL, sessionId, "f1-2025")).filter(measured); }, () => expect(found).toHaveLength(2), 90_000);
   return found;
 }
 async function createPlan(apiURL: string, plan: RacePlanInput): Promise<RacePlan> {
@@ -42,16 +43,19 @@ async function createPlan(apiURL: string, plan: RacePlanInput): Promise<RacePlan
   expect(created.status, created.text).toBe(201);
   return RacePlanSchema.parse(JSON.parse(created.text));
 }
+const recalculate = (apiURL: string, planId: string, generation: RacePlan["generation"]) =>
+  apiRequest(apiURL, `/api/race-plans/${planId}/recalculate`, { method: "POST", json: { generation } });
 async function proposal(apiURL: string, planId: string, generation: RacePlan["generation"]) {
-  const response = await apiRequest(apiURL, `/api/race-plans/${planId}/recalculate`, { method: "POST", json: { generation } });
+  const response = await recalculate(apiURL, planId, generation);
   expect(response.status, response.text).toBe(200);
   return RacePlanRecalculationResponseSchema.parse(JSON.parse(response.text));
 }
 
-test("C1/R1-R3/S1 recalculates saved strategy from newer improved sealed driving", () => withStrategyServer(async ({ apiURL, udpPort }) => {
-  await ingestF1Laps(udpPort, 6, 1101n, 0.8, 4);
+test("C1/R1-R3/S1 recalculates saved strategy from newer improved sealed driving", () => withStrategyServer(({ apiURL, udpPort }) => withLiveMessages(apiURL, async (messages) => {
+  const paced = { processedMs: () => processedMs(messages) };
+  await ingestF1Laps(udpPort, 6, 1101n, 0.8, 4, 1, paced);
   const oldSession = await sessionAfter(apiURL, 0);
-  await ingestF1Laps(udpPort, 1, 1102n);
+  await ingestF1Laps(udpPort, 1, 1102n, 0.8, null, 1, paced);
   const oldSources = await measuredPair(apiURL, oldSession.id);
   const source = oldSources[0]!;
   const capacity = 0.6;
@@ -77,10 +81,12 @@ test("C1/R1-R3/S1 recalculates saved strategy from newer improved sealed driving
   expect(original.totalLaps).toBe(20);
   expect(original.stints.map((stint) => stint.endLap)).toEqual([5, 10, 15, 20]);
 
-  await ingestF1Laps(udpPort, 6, 1103n, 0.4, 4, 1, { lapSeconds: 50, fuelPerLap: 1.2 });
+  await ingestF1Laps(udpPort, 6, 1103n, 0.4, 4, 1, { ...paced, lapSeconds: 50, fuelPerLap: 1.2 });
   const improved = await sessionAfter(apiURL, oldSession.id);
+  // The older capture is evidence only once it is sealed.
+  await eventually(() => recalculate(apiURL, original.id, generation), (response) => expect(response.status, response.text).toBe(200), 90_000);
   expect((await proposal(apiURL, original.id, generation)).sources.every((item) => item.sessionId !== improved.id)).toBe(true);
-  await ingestF1Laps(udpPort, 3, 1104n, 0.1, null, 1, { lapSeconds: 40, fuelPerLap: 0.6, teamId: 2 });
+  await ingestF1Laps(udpPort, 3, 1104n, 0.1, null, 1, { ...paced, lapSeconds: 40, fuelPerLap: 0.6, teamId: 2 });
   const incompatible = await sessionAfter(apiURL, improved.id);
   expect(incompatible.carId).not.toBe(original.carId);
   // Seals the incompatible recording without creating a newer measured baseline.
@@ -94,7 +100,7 @@ test("C1/R1-R3/S1 recalculates saved strategy from newer improved sealed driving
   let mixedProposal!: Awaited<ReturnType<typeof proposal>>;
   // The improved capture becomes eligible once it is sealed.
   await eventually(async () => { mixedProposal = await proposal(apiURL, mixed.id, generation); },
-    () => expect(mixedProposal.sources.every((item) => item.sessionId === improved.id)).toBe(true), 30_000);
+    () => expect(mixedProposal.sources.every((item) => item.sessionId === improved.id)).toBe(true), 90_000);
   expect(mixedProposal.draft.stints.map((stint) => stint.endLap)).toEqual([10, 17, 24]);
   expect(mixedProposal.draft.stints[0]!.compounds).toEqual(oldSources[0]!.compounds);
   expect(mixedProposal.draft.stints[1]!.compounds).toEqual(oldSources[1]!.compounds);
@@ -106,7 +112,7 @@ test("C1/R1-R3/S1 recalculates saved strategy from newer improved sealed driving
     remainingInitialFuel -= (stint.endLap - previousEnd) * phaseSource.fuel.value!;
     previousEnd = stint.endLap;
   }
-}), 420_000);
+})), 420_000);
 
 async function importEnergy(runtime: IsolatedServer, directory: string, mode: string): Promise<number> {
   const target = join(directory, `${mode}.bin`);

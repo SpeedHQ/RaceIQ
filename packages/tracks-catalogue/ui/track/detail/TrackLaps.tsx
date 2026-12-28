@@ -152,21 +152,23 @@ function useLapSort() {
 }
 
 function useBulkDeleteSelection(selectedLaps: Set<number>, setSelectedLaps: (laps: Set<number>) => void, onRefresh: () => void) {
-  const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const bulkDelete = useBulkDeleteLaps();
-  const handleBulkDelete = useCallback(async () => {
+  const { mutate, reset, isPending, error } = useBulkDeleteLaps();
+  const changeConfirmDelete = (confirm: boolean) => {
+    if (error) reset();
+    setConfirmDelete(confirm);
+  };
+  const handleBulkDelete = () => {
     if (selectedLaps.size === 0) return;
-    setDeleting(true);
-    try {
-      await bulkDelete.mutateAsync(Array.from(selectedLaps));
-      setSelectedLaps(new Set());
-      setConfirmDelete(false);
-      onRefresh();
-    } catch {}
-    setDeleting(false);
-  }, [selectedLaps, onRefresh, bulkDelete]);
-  return { deleting, confirmDelete, setConfirmDelete, handleBulkDelete };
+    mutate(Array.from(selectedLaps), {
+      onSuccess: () => {
+        setSelectedLaps(new Set());
+        setConfirmDelete(false);
+        onRefresh();
+      },
+    });
+  };
+  return { deleting: isPending, deleteError: error?.message, confirmDelete, setConfirmDelete: changeConfirmDelete, handleBulkDelete };
 }
 
 /** The filter selections; changing a filter that narrows the table also drops the lap selection. */
@@ -219,7 +221,7 @@ export function TrackLaps({ track, laps, onRefresh, title, showCommunity, freeRo
     setSelectedLaps(selectionAfterToggleAll(selectedLaps.size, filteredLaps));
   }, [selectedLaps.size, filteredLaps]);
 
-  const { deleting, confirmDelete, setConfirmDelete, handleBulkDelete } = useBulkDeleteSelection(selectedLaps, setSelectedLaps, onRefresh);
+  const { deleting, deleteError, confirmDelete, setConfirmDelete, handleBulkDelete } = useBulkDeleteSelection(selectedLaps, setSelectedLaps, onRefresh);
 
   return (
     <LapManagement
@@ -259,6 +261,7 @@ export function TrackLaps({ track, laps, onRefresh, title, showCommunity, freeRo
       confirmDelete={confirmDelete}
       setConfirmDelete={setConfirmDelete}
       deleting={deleting}
+      deleteError={deleteError}
       handleBulkDelete={handleBulkDelete}
       sortBy={sortBy}
       sortAsc={sortAsc}

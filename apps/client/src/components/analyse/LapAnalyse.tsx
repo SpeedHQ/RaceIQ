@@ -11,7 +11,7 @@ import { useRequiredGameId } from "@raceiq/client-platform/stores/game";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { AnalyseLapHeader } from "./AnalyseLapHeader";
 import { AnalyseWorkspaceModals } from "./AnalyseWorkspaceModals";
-import { SingleReplaySession } from "@raceiq/lap-replay/ui";
+import { DockActionsContext, SingleReplaySession, type DockAction } from "@raceiq/lap-replay/ui";
 import type { SpectateController } from "@raceiq/lap-replay-contracts";
 import { AnalyseAiSidebar } from "./AnalyseAiSidebar";
 import { AnalyseWorkspaceStatus } from "./AnalyseWorkspaceStatus";
@@ -112,6 +112,7 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
   const [viewingTuneId, setViewingTuneId] = useState<number | null>(null);
   const replayController = useRef<SpectateController | null>(null);
   const [panelHeaderTarget, setPanelHeaderTarget] = useState<HTMLDivElement | null>(null);
+  const [dockActions, setDockActions] = useState<readonly DockAction[]>([]);
   const handleController = useCallback((controller: SpectateController | null) => {
     replayController.current = controller;
   }, []);
@@ -230,6 +231,7 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
         onBack={handleBackToSessions}
         sessionFocused={sessionId != null}
         panelHeaderRef={setPanelHeaderTarget}
+        dockActions={replay && selectedLap ? dockActions : []}
         onAnalyseSession={analyseSessionProcessing?.state === "ready" ? handleAnalyseSession : undefined}
         onExport={() => {
           if (selectedLapId != null) exportCsv.mutate(selectedLapId);
@@ -271,6 +273,7 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
       {!hasTelemetry && (selectedLapId == null || selectedLapReady) && <AnalyseWorkspaceStatus loading={loading} lapError={lapError} parseError={parseError} selectedLapId={selectedLapId} />}
 
       {replay && selectedLap && (
+        <DockActionsContext.Provider value={setDockActions}>
         <SingleReplaySession
           key={selectedLap.id}
           gameId={gameId}
@@ -299,6 +302,7 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
             />
           ) : null}
         />
+        </DockActionsContext.Provider>
       )}
       <AnalyseWorkspaceModals
         viewingTuneId={viewingTuneId}

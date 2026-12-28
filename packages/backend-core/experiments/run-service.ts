@@ -107,15 +107,19 @@ function activeState(run: ExperimentRunRow, gameId: string, version: VersionRow 
   return needsSetup(gameId, version) && !run.setupConfirmedAt ? "waiting-setup" : "recording";
 }
 
+function sameCar(gameId: string, carId: string, otherCarId: string): boolean {
+  return carId === otherCarId || (tryGetServerGame(gameId)?.isSameCar?.(carId, otherCarId) ?? false);
+}
+
 function identityConflicts(experiment: ExperimentRow, identity: LiveSessionIdentity): boolean {
   return identity.gameId !== experiment.gameId ||
-    (!!identity.carId && !!experiment.carId && identity.carId !== experiment.carId) ||
+    (!!identity.carId && !!experiment.carId && !sameCar(identity.gameId, identity.carId, experiment.carId)) ||
     (!!identity.trackId && !!experiment.trackId && identity.trackId !== experiment.trackId);
 }
 
 function identityMatches(experiment: ExperimentRow, identity: { gameId: string; carId: string; trackId: string }): boolean {
   return !!identity.carId && !!identity.trackId && identity.gameId === experiment.gameId &&
-    identity.carId === experiment.carId && identity.trackId === experiment.trackId;
+    !!experiment.carId && sameCar(identity.gameId, identity.carId, experiment.carId) && identity.trackId === experiment.trackId;
 }
 
 function isCounted(lap: RunLapRow): boolean {

@@ -11,7 +11,7 @@ import { LiveWorkerHost } from "../../../src/live-worker/host";
 import type { RadioProducerMessage, RadioStatusMessage } from "../../../src/radio-worker/protocol";
 import { radioWorker } from "../../../src/runtime/radio";
 import { REPLAY_CHANNEL } from "../../support/runtime/live-worker-channel";
-import { freeUdpPort, LOOPBACK, startUdpSender } from "../../support/runtime/live-worker-udp-replay";
+import { bindFreeUdpPort, LOOPBACK, startUdpSender } from "../../support/runtime/live-worker-udp-replay";
 import type { AudioClient } from "../../support/radio-worker/audio-client";
 import { startRadioHarness, type RadioHarness } from "../../support/radio-worker/radio-harness";
 import { channelLevels } from "../../support/radio-worker/tone";
@@ -22,7 +22,7 @@ const OVERTAKE = [5_500, 8_200] as const;
 const SESSION_ID_OFFSET = 7;
 const FRAME_ID_OFFSET = 19;
 const FRAMES_PER_SECOND = 120;
-const SPEECH_MS = 2_000;
+const SPEECH_MS = 4_000;
 const AUDIBLE = 100;
 
 /** The live worker's channel to the radio, with everything on it written down. */
@@ -90,7 +90,6 @@ beforeEach(async () => {
   client.packets.length = 0;
   client.arrivals.length = 0;
   tap = new TappedRadio();
-  udpPort = await freeUdpPort();
   host = new LiveWorkerHost({
     mainHttpPort: radio.mainPort,
     createWorker: (data) => new Worker(new URL("../../support/runtime/live-worker-udp-entry.ts", import.meta.url), { workerData: data }),
@@ -98,7 +97,7 @@ beforeEach(async () => {
   });
   host.gameChanged("f1-2025");
   host.launch();
-  await host.start(udpPort, LOOPBACK);
+  udpPort = await bindFreeUdpPort((port) => host.start(port, LOOPBACK));
 });
 afterEach(() => host.shutDown());
 afterAll(async () => {
@@ -182,5 +181,5 @@ test("lines play again after the live worker or the radio worker is replaced", a
   await radio.waitForListening(true);
   const afterRadioWorker = await hearOvertake();
   await radio.waitFor(() => statusOf(afterRadioWorker).includes("completed"), "the line on the new radio worker to complete");
-  expect(client.packets.length * RADIO_AUDIO_PACKET_MS).toBeGreaterThanOrEqual(SPEECH_MS);
+  expect(client.packets.length * RADIO_AUDIO_PACKET_MS).toBeGreaterThanOrEqual(SPEECH_MS * 0.8);
 }, 90_000);

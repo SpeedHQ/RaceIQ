@@ -32,6 +32,7 @@
     "@raceiq/game-ac-evo-metadata": "workspace:*",
     "@raceiq/game-acc-metadata": "workspace:*",
     "@raceiq/game-catalogs": "workspace:*",
+    "@raceiq/game-lmu-metadata": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",
@@ -49,6 +50,7 @@
   "devDependencies": {
     "@playwright/test": "1.66.0",
     "@raceiq/e2e-support": "workspace:*",
+    "@raceiq/test-dom": "workspace:*",
     "@types/react": "^19.3.4"
   },
   "raceiq": {

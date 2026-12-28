@@ -202,13 +202,13 @@ jobs:
       - name: Install Chromium
         working-directory: apps/e2e
         run: bunx playwright install --with-deps chromium
-      - name: Run packaged fresh-install browser flow
+      - name: Run packaged first-run browser flow
         working-directory: apps/e2e
         env:
           E2E_SERVER_MODE: compiled
-          PW_SERVER_SET: fresh
+          PW_SERVER_SET: smoke
           PW_COMPILED_BINARY: ${{ runner.temp }}/appimage/squashfs-root/AppRun
-        run: bunx playwright test --project=fresh-install tests/fresh-install/fresh-install.spec.ts --grep 'user steps through wizard and lands on home page' --workers=1
+        run: bunx playwright test --project=smoke tests/smoke/first-run.spec.ts --workers=1
       - name: Upload AppImage smoke log
         if: always()
         uses: actions/upload-artifact@v7
@@ -361,7 +361,6 @@ jobs:
     with:
       runner-labels: '["ubuntu-latest"]'
       seed-runner: ubuntu-latest
-      hardware-webgpu: false
   draft-release:
     timeout-minutes: 30
     if: ${{ always() && github.event_name == 'workflow_dispatch' && needs.compute-version.result == 'success' && needs.build-windows.result == 'success' && needs.build-linux.result == 'success' && needs.build-macos.result == 'success' && needs.upgrade-smoke.result == 'success' && (needs.playwright-test.result == 'success' || needs.playwright-test.result == 'skipped') }}

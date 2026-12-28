@@ -140,6 +140,8 @@ Owner: UI plan. Extend `apps/e2e` with Chromium's fake microphone fed from a WAV
 | E2E-10 | Voice off: play a finished reply, stop it, play it to the end | Audio stops at once, then every sentence is spoken; no microphone or chat request | VC-12 |
 | E2E-8 | Voice off: text chat, tool approval, pages with embeds | Unchanged | VC-10, EC-11 |
 
+E2E-1 stays as the hand-run journey `apps/e2e/voice-chat/spoken-question.spec.ts`. Unit and integration tests cover the others; the [voice chat checklist](browser-smoke-only/VoiceChat.md) names them.
+
 Echo through real speakers (EC-1) and the packaged Windows and macOS webviews also need a manual hardware check. Automated results do not prove them.
 
 ## Order

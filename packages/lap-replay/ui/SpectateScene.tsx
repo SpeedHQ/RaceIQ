@@ -35,7 +35,7 @@ const CAR_MODEL_MODES: readonly CarModelMode[] = ["solid", "hidden", "wire"];
 const TIRE_TRAIL_MODES: readonly TireTrailMode[] = ["off", "short", "full"];
 type RacingLineMode = "off" | "track" | "generated" | "personal";
 const RACING_LINE_MODES: readonly RacingLineMode[] = ["off", "track", "generated", "personal"];
-const sceneGameLabels = { "ac-evo": "AC EVO", "f1-2025": "F1 25", "fm-2023": "Forza Motorsport" } as const;
+const sceneGameLabels = { "ac-evo": "AC EVO", "f1-2025": "F1 25", "fm-2023": "Forza Motorsport", lmu: "Le Mans Ultimate" } as const;
 
 function personalLineStatus(line: PersonalRacingLine | undefined): string {
   if (!line || line.status === "computing") return m.racing_line_status_computing();
@@ -78,6 +78,8 @@ export interface SpectateSceneProps {
   trackBoundaries?: TrackMapBoundaries | null;
   trackProjection?: TrackProjection | null;
   onSceneSettled?: () => void;
+  /** Bumped when the driver opens the Racing line dock page: switch the scene to the driver's personal line. */
+  personalLineRequest?: number;
   fieldStore?: ReplayFieldStore | null;
 }
 
@@ -94,7 +96,7 @@ function useToolbarToggle(key: string, defaultValue: boolean) {
 }
 
 /** Canvas owner for one recorded replay, optionally paired for comparison. */
-export function SpectateScene({ pair, controller, outline, trackProjection, trackBoundaries: projectionBoundaries, overview, focus, inputWall, onSceneSettled, fieldStore }: SpectateSceneProps) { const { displaySettings } = useSettings();
+export function SpectateScene({ pair, controller, outline, trackProjection, trackBoundaries: projectionBoundaries, overview, focus, inputWall, onSceneSettled, fieldStore, personalLineRequest = 0 }: SpectateSceneProps) { const { displaySettings } = useSettings();
 const lapA = pair.comparison.lapA;
 const trackId = lapA.trackId;
 // Free-roam runs share their map's track id; the boundary is the run's route.
@@ -111,6 +113,11 @@ const generatedLineChoice = generatedRaceLine !== null;
 const opponentReplay = pair.b === null && "kind" in pair.comparison.lapA && pair.comparison.lapA.kind === "opponent";
 const [storedLineMode, setLineMode] = useSceneMode<RacingLineMode>(opponentReplay ? "spectate-opponent-racing-line-mode" : "spectate-racing-line-mode", opponentReplay ? "track" : "off", RACING_LINE_MODES);
 const personalLap = !pair.b && !("kind" in pair.comparison.lapA) && (RACING_LINE_GAMES as readonly string[]).includes(pair.gameId) ? pair.comparison.lapA : null;
+useEffect(() => {
+  if (personalLineRequest > 0 && personalLap) setLineMode("personal");
+  // Only a new page selection switches the line; a later lap keeps the driver's choice.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [personalLineRequest]);
 const availableLineModes = RACING_LINE_MODES.filter((mode) => mode === "generated" ? generatedLineChoice : mode === "personal" ? personalLap !== null : true);
 const lineMode = availableLineModes.includes(storedLineMode) ? storedLineMode : storedLineMode === "generated" ? "track" : "off";
 const racingLine = lineMode === "track" || lineMode === "generated";
@@ -358,8 +365,8 @@ return (
         data-iracing-geometry-provenance=""
         role="note"
         title={trackProjection?.calibration
-          ? `Reference lap ${trackProjection.calibration.referenceLapId}; RMS registration residual ${trackProjection.calibration.meanErrorM.toFixed(1)} m`
-          : hasMeasuredGPS ? "Geographic calibration unavailable; unregistered map is not overlaid on measured GPS" : "Uncalibrated official map frame"}
+          ? m.spectate_view_reference_lap_residual({ lap: trackProjection.calibration.referenceLapId, residual: trackProjection.calibration.meanErrorM.toFixed(1) })
+          : hasMeasuredGPS ? m.spectate_view_calibration_unavailable() : m.spectate_view_uncalibrated_frame()}
         className="absolute right-3 top-3 z-20 max-w-[min(20rem,calc(100%-5rem))] rounded-sm border border-app-border bg-app-surface/90 px-2 py-1 text-app-label text-app-text-secondary"
       >
         {hasMeasuredGPS ? m.replay_track_measured() : trackProjection ? m.replay_track_projected() : m.replay_track_unavailable()}{!trackProjection?.calibration && hasMeasuredGPS ? ` · ${m.spectate_geometry_unavailable()}` : ""}
@@ -370,7 +377,7 @@ return (
       data-spectate-zoom-indicator=""
       data-snap-zone-end={FOCUS_ZOOM_SNAP_ZONE_END}
       aria-hidden="true"
-      className="absolute left-14 top-1/2 z-30 -translate-y-1/2 rounded-sm border border-app-border bg-app-surface/90 p-2 max-sm:left-16 max-sm:top-44"
+      className="absolute left-14 top-1/2 z-30 -translate-y-1/2 rounded-sm border border-app-border bg-app-surface/90 p-2 max-sm:left-16 max-sm:top-[8.6rem]"
       style={{ display: "none" }}
     >
       <div className="relative h-24 w-1.5 rounded bg-app-border">
@@ -382,7 +389,7 @@ return (
       </div>
     </div>
     {!pair.b && ready && lapComplete && trackRacingLine?.spread && <SpectateLineScore raceLine={trackRacingLine.spread} pair={pair} controller={controller} />}
-    {overviewVisible && <div className="contents max-sm:absolute max-sm:bottom-[calc(var(--spectate-inputs-height,8rem)+1.5rem)] max-sm:left-3 max-sm:right-3 max-sm:z-20 max-sm:block max-sm:max-w-[360px]">{overview}
+    {overviewVisible && <div className="contents max-sm:absolute max-sm:bottom-3 max-sm:left-3 max-sm:right-3 max-sm:z-20 max-sm:block max-sm:max-w-[360px]">{overview}
       <button type="button" aria-label={`${m.common_close()} ${m.spectate_overview()}`} onClick={() => setOverviewVisible(false)}
         className="absolute right-2 top-2 z-[60] flex size-11 items-center justify-center rounded-sm text-app-text focus-visible:outline-2 focus-visible:outline-app-accent sm:hidden">
         <X size={18} aria-hidden="true" />

@@ -33,6 +33,8 @@ test-results/
 *.duckdb
 *.duckdb.wal
 /client/.tanstack/tmp
+apps/client/.tanstack/tmp/
+apps/client/src/routeTree.gen.ts
 .worktrees/
 laps.json
 apps/client/debug-storybook.log

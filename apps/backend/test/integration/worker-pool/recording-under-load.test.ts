@@ -99,7 +99,8 @@ test("requests during a live recording finish without losing packets, and the dr
   const profileRejections: unknown[] = [];
 
   async function requestEverything(): Promise<void> {
-    const rows = (await getLaps(GAME_ID, 1_000)).toSorted((a, b) => a.id - b.id);
+    // A saved lap has no telemetry until its file is on disk, and the app offers no actions for it before that.
+    const rows = (await getLaps(GAME_ID, 1_000)).filter(({ telemetryAvailable }) => telemetryAvailable).toSorted((a, b) => a.id - b.id);
     const live = rows.filter((lap) => lap.sessionId > newestEarlierSession);
     if (live.length > 0) liveLapRequests++;
     const target = (live.length > 0 ? live : rows).at(-1)!;

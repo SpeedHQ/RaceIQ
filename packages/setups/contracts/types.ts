@@ -2,7 +2,7 @@ import type { ExperimentFocus, VersionKind } from "@raceiq/shared/racing/experim
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { RaceStrategy, TuneSettings } from "@raceiq/shared/racing/tuning/types";
 
-export type ExperimentGameId = "acc" | "ac-evo" | "f1-2025";
+export type ExperimentGameId = "acc" | "ac-evo" | "lmu" | "f1-2025";
 
 export interface Experiment {
   id: number;
