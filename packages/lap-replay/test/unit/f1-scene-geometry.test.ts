@@ -276,3 +276,30 @@ test("F1 corridor drops faces spanning empty space even when all vertices are ne
   expect(corridor.intersects(1, 1, 513, 513)).toBe(true);
   expect(corridor.trim(backdrop)).toBeUndefined();
 });
+
+test("terrain resolves each material and vertex stream once, in draw order", async () => {
+  const kerb = "eaid://example/mex_rumbles.material";
+  const read = fixture(12, [{ name: material, uv: 16, draws: 2 }, { name: kerb, uv: 16 }]);
+  const reads: string[] = [];
+  const meshes = await decodeF1Terrain(terrain, name => {
+    reads.push(name);
+    return read(name);
+  });
+  expect(reads).toEqual([terrain, index, material, vertex, `${vertex}-uv16`, kerb]);
+  expect(meshes.map(({ kind, indices, groups }) => [kind, indices.length, groups?.length])).toEqual([["terrain", 3, 1], ["road", 6, 2]]);
+});
+
+test.each([
+  ["Missing F1 terrain index buffer", index, 0],
+  ["Invalid F1 terrain triangle range", index, 6],
+  ["Missing F1 terrain position buffer", vertex, 13],
+  ["Missing F1 terrain UV buffer", `${vertex}-uv16`, 15],
+  ["F1 terrain UV count mismatch", `${vertex}-uv16`, 64],
+])("reports %s", async (message, name, length) => {
+  const read = fixture(12, [{ name: material, uv: 16 }]);
+  const load = decodeF1Terrain(terrain, async resource => {
+    const data = await read(resource);
+    return resource === name ? length ? data?.subarray(0, length) : undefined : data;
+  });
+  await expect(load).rejects.toThrow(`${message}: ${terrain}`);
+});

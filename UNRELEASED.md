@@ -139,6 +139,7 @@
 - Browser tests run two features at a time per CI runner, so a full run needs about half as many browser jobs.
 - Responsive screenshot previews use two CI jobs instead of four.
 - Pull request screenshot comparisons no longer report changes caused by setup file order or a track map that was still loading.
+- The session coaching unit test waits longer for its panel, so a busy machine is less likely to fail it.
 - Fixed an Analyse browser test that failed when it ran within a minute of the failed-report test.
 - Fixed two tests that failed on busy CI runners: one built every opponent index twice, the other compared radio callouts that depend on the exact moment.
 - Upgrade tests now wait for a busy database, as the app does, instead of failing at once.
@@ -191,4 +192,4 @@
 - Recording tests run several files at once and share one prepared result per recording, which cuts the backend part from about 19 minutes to under 3. Integration tests start more files at once on developer machines, as far as free memory and threads allow.
 - Live worker tests now check that telemetry arrives while the main thread is blocked, instead of measuring gaps in milliseconds, so a busy machine no longer fails them.
 - Shared client code (stores, data hooks, request handling, formatting and translations) now lives in its own package, so features can use it without depending on the app. Storybook is rebuilt when a shared package changes instead of reusing an old build.
-- Lap export, dashboards, recording maintenance, settings, lap insights, race planning and track alignment code is simpler, with the same results and speed.
+- Lap export, dashboards, recording maintenance, settings, lap insights, race planning, track alignment, lap loading, scene loading and engineer message code is simpler, with the same results and speed.
