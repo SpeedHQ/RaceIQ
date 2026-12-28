@@ -1,6 +1,8 @@
 node_modules/
 .venv/
 .venv-qwen/
+/scripts/voice/models/
+/scripts/voice/output/
 **/__pycache__/
 dist/
 /live-engineer-qwen-v3-*.zip

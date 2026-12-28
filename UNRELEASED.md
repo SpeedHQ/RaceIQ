@@ -192,3 +192,4 @@
 - Live worker tests now check that telemetry arrives while the main thread is blocked, instead of measuring gaps in milliseconds, so a busy machine no longer fails them.
 - Shared client code (stores, data hooks, request handling, formatting and translations) now lives in its own package, so features can use it without depending on the app. Storybook is rebuilt when a shared package changes instead of reusing an old build.
 - Lap export, dashboards, recording maintenance, settings, lap insights, race planning and track alignment code is simpler, with the same results and speed.
+- Maintainers on Windows can prepare a checkout to generate OmniVoice clips with one setup script, which reuses installed tools and names the step that failed.
