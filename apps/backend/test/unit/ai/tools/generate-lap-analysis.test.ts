@@ -429,6 +429,88 @@ describe("generateLapAnalysis", () => {
     expect(schemaDeps.saves).toHaveLength(0);
   });
 
+  test("adds the runtime context length to an invalid-output error only when it is known", async () => {
+    const message = "Model produced invalid analysis structure. Not cached. Try again or switch model.";
+    const deps = makeDeps({ generated: "not-json" });
+    deps.getRuntimeContextLength = async () => 4096;
+    const known = await generateLapAnalysis(7, { regenerate: true }, deps);
+    expect(known.error).toBe(`${message} Runtime context: ${(4096).toLocaleString()} tokens.`);
+
+    deps.getRuntimeContextLength = async () => {
+      throw new Error("endpoint offline");
+    };
+    const unknown = await generateLapAnalysis(7, { regenerate: true }, deps);
+    expect(unknown.error).toBe(message);
+  });
+
+  test("uses track sector times when available and still reports without them", async () => {
+    let prompt = "";
+    const deps = makeDeps();
+    deps.getGame = (() => ({ nativeSectors: false })) as never;
+    deps.resolveTrack = () => ({ segments: [], sectors: { s1End: 0.3, s2End: 0.6 } }) as never;
+    deps.computeLapSectors = () => [30, 31, 32];
+    deps.runAiStructured = async (_ai, input) => {
+      prompt = input.prompt;
+      return { analysis: validAnalysis, usage: { inputTokens: 1, outputTokens: 1, costUsd: 0, durationMs: 1, model: "test-model" } };
+    };
+    await generateLapAnalysis(7, { regenerate: true }, deps);
+    expect(JSON.parse(prompt.split("\n").at(-1)!)).toMatchObject({
+      "sector-1": { seconds: 30, startFraction: 0 },
+      "sector-2": { seconds: 31, startFraction: 0.3 },
+      "sector-3": { seconds: 32, startFraction: 0.6 },
+    });
+
+    deps.computeLapSectors = () => {
+      throw new Error("bad geometry");
+    };
+    const result = await generateLapAnalysis(7, { regenerate: true }, deps);
+    expect(result.error).toBeUndefined();
+    expect(result.analysis).not.toBeNull();
+    expect(JSON.parse(prompt.split("\n").at(-1)!)).not.toHaveProperty("sector-1");
+  });
+
+  test("records provider token counts reported under prompt and completion names", async () => {
+    const deps = makeDeps();
+    deps.runAiStructured = async () => ({
+      analysis: validAnalysis,
+      usage: { promptTokens: 11, completionTokens: 12, costUsd: 0.25, durationMs: 13 },
+    }) as never;
+    const result = await generateLapAnalysis(7, { regenerate: true }, deps);
+    expect(result.usage).toEqual({ inputTokens: 11, outputTokens: 12, costUsd: 0.25, durationMs: 13, model: "test-model" });
+  });
+
+  test("serves a report from before lap re-detection only to cache-only reads, with the reason", async () => {
+    const analysis = JSON.stringify({ ...JSON.parse(validAnalysis), evidenceVersion: lapEvidenceVersion });
+    const deps = makeDeps();
+    deps.getAnalysis = async () => ({
+      analysis, inputTokens: 1, outputTokens: 2, costUsd: 0, durationMs: 3, model: "test-model", staleReason: "lap-redetected",
+    });
+    const cacheOnly = await generateLapAnalysis(7, { cacheOnly: true }, deps);
+    expect(cacheOnly).toMatchObject({ cached: true, outdated: true, staleReason: "lap-redetected" });
+    expect(deps.generateCalls).toBe(0);
+    const refreshed = await generateLapAnalysis(7, {}, deps);
+    expect(refreshed.cached).toBe(false);
+    expect(deps.generateCalls).toBe(1);
+  });
+
+  test.each([
+    { name: "another car", tune: { gameId: "ac-evo", carId: "43", trackId: "7" } },
+    { name: "another track", tune: { gameId: "ac-evo", carId: "42", trackId: "8" } },
+  ])("ignores a linked tune for $name", async ({ tune }) => {
+    let prompt = "";
+    const deps = makeDeps();
+    deps.getLapById = async () => ({ ...lap, gameId: "ac-evo", carId: "42", trackId: "7", tuneId: 9 }) as never;
+    deps.getDbTune = async () => ({ id: 9, ...tune, settings: JSON.stringify({ frontARB: 2 }) }) as never;
+    deps.getGame = (() => ({ getCarName: () => "Test car", getTrackName: () => "Test track" })) as never;
+    deps.runAiStructured = async (_ai, input) => {
+      prompt = input.prompt;
+      return { analysis: validAnalysis, usage: { inputTokens: 1, outputTokens: 1, costUsd: 0, durationMs: 1, model: "test-model" } };
+    };
+    const result = await generateLapAnalysis(7, { regenerate: true }, deps);
+    expect(result.hasTune).toBe(true);
+    expect(JSON.parse(prompt.split("\n").at(-1)!)).not.toHaveProperty("setup");
+  });
+
   test("explicit regeneration bypasses valid cache", async () => {
     const deps = makeDeps({
       cached: validAnalysis,

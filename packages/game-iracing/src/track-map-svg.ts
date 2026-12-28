@@ -453,6 +453,11 @@ function arcPoints(
   return result;
 }
 
+/** Numbers each supported path command consumes. */
+const PATH_ARGUMENT_COUNTS: Partial<Record<string, number>> = {
+  M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7, Z: 0,
+};
+
 /**
  * Parse and flatten the commands used by iRacing's Illustrator-exported map
  * layers. Keeping this server-side turns the filled active-layer ribbon into
@@ -478,14 +483,11 @@ function parsePathData(pathData: string): ParsedPath {
     index + count <= tokens.length &&
     !tokens.slice(index, index + count).some(isCommand);
   const take = () => Number(tokens[index++]);
-  const absolutePoint = (
-    x: number,
-    y: number,
-    relative: boolean,
-  ): SvgPoint =>
-    relative
-      ? { x: current.x + x, y: current.y + y }
-      : { x, y };
+  const takePoint = (relative: boolean): SvgPoint => {
+    const x = take();
+    const y = take();
+    return relative ? { x: current.x + x, y: current.y + y } : { x, y };
+  };
   const append = (point: SvgPoint) => {
     if (!contour) {
       contour = [current];
@@ -495,121 +497,94 @@ function parsePathData(pathData: string): ParsedPath {
     current = point;
   };
 
+  const appendCubic = (control1: SvgPoint, control2: SvgPoint, end: SvgPoint) => {
+    const start = current;
+    for (let step = 1; step <= 10; step++) {
+      append(cubicPoint(start, control1, control2, end, step / 10));
+    }
+    lastCubicControl = control2;
+  };
+  const appendQuadratic = (control: SvgPoint, end: SvgPoint) => {
+    const start = current;
+    for (let step = 1; step <= 10; step++) {
+      append(quadraticPoint(start, control, end, step / 10));
+    }
+    lastQuadraticControl = control;
+  };
+  /** Smooth curves mirror the previous curve's control point, when there is one. */
+  const mirrored = (control: SvgPoint | null): SvgPoint =>
+    control
+      ? { x: current.x * 2 - control.x, y: current.y * 2 - control.y }
+      : current;
+
   while (index < tokens.length) {
     if (isCommand(tokens[index])) command = tokens[index++];
-    if (!command) break;
-    const relative = command === command.toLowerCase();
     const upper = command.toUpperCase();
+    const argumentCount = PATH_ARGUMENT_COUNTS[upper];
+    // A malformed or unsupported command must not spin forever.
+    if (argumentCount === undefined || !hasNumbers(argumentCount)) break;
+    const relative = command !== upper;
+    const cubicControl = lastCubicControl;
+    const quadraticControl = lastQuadraticControl;
+    lastCubicControl = null;
+    lastQuadraticControl = null;
 
-    if (upper === "Z") {
-      if (contour && !pointEquals(contour.at(-1)!, contourStart)) {
-        contour.push({ ...contourStart });
+    switch (upper) {
+      case "M":
+        current = takePoint(relative);
+        contourStart = { ...current };
+        contour = [current];
+        contours.push(contour);
+        // Further coordinate pairs after a move are lines.
+        command = relative ? "l" : "L";
+        break;
+      case "L":
+        append(takePoint(relative));
+        break;
+      case "H": {
+        const x = take();
+        append({ x: relative ? current.x + x : x, y: current.y });
+        break;
       }
-      current = { ...contourStart };
-      contour = null;
-      lastCubicControl = null;
-      lastQuadraticControl = null;
-      command = "";
-      continue;
+      case "V": {
+        const y = take();
+        append({ x: current.x, y: relative ? current.y + y : y });
+        break;
+      }
+      case "C":
+        appendCubic(takePoint(relative), takePoint(relative), takePoint(relative));
+        break;
+      case "S":
+        appendCubic(mirrored(cubicControl), takePoint(relative), takePoint(relative));
+        break;
+      case "Q":
+        appendQuadratic(takePoint(relative), takePoint(relative));
+        break;
+      case "T":
+        appendQuadratic(mirrored(quadraticControl), takePoint(relative));
+        break;
+      case "A": {
+        const start = current;
+        const rx = take();
+        const ry = take();
+        const rotation = take();
+        const largeArc = take() !== 0;
+        const sweep = take() !== 0;
+        const end = takePoint(relative);
+        for (const point of arcPoints(start, rx, ry, rotation, largeArc, sweep, end)) {
+          append(point);
+        }
+        break;
+      }
+      case "Z":
+        if (contour && !pointEquals(contour.at(-1)!, contourStart)) {
+          contour.push({ ...contourStart });
+        }
+        current = { ...contourStart };
+        contour = null;
+        command = "";
+        break;
     }
-
-    if (upper === "M") {
-      if (!hasNumbers(2)) break;
-      const next = absolutePoint(take(), take(), relative);
-      current = next;
-      contourStart = { ...next };
-      contour = [next];
-      contours.push(contour);
-      lastCubicControl = null;
-      lastQuadraticControl = null;
-      command = relative ? "l" : "L";
-      continue;
-    }
-
-    if (upper === "L" && hasNumbers(2)) {
-      append(absolutePoint(take(), take(), relative));
-    } else if (upper === "H" && hasNumbers(1)) {
-      const x = take();
-      append({ x: relative ? current.x + x : x, y: current.y });
-    } else if (upper === "V" && hasNumbers(1)) {
-      const y = take();
-      append({ x: current.x, y: relative ? current.y + y : y });
-    } else if (upper === "C" && hasNumbers(6)) {
-      const start = current;
-      const control1 = absolutePoint(take(), take(), relative);
-      const control2 = absolutePoint(take(), take(), relative);
-      const end = absolutePoint(take(), take(), relative);
-      for (let step = 1; step <= 10; step++) {
-        append(cubicPoint(start, control1, control2, end, step / 10));
-      }
-      lastCubicControl = control2;
-      lastQuadraticControl = null;
-    } else if (upper === "S" && hasNumbers(4)) {
-      const start = current;
-      const control1 = lastCubicControl
-        ? {
-            x: start.x * 2 - lastCubicControl.x,
-            y: start.y * 2 - lastCubicControl.y,
-          }
-        : start;
-      const control2 = absolutePoint(take(), take(), relative);
-      const end = absolutePoint(take(), take(), relative);
-      for (let step = 1; step <= 10; step++) {
-        append(cubicPoint(start, control1, control2, end, step / 10));
-      }
-      lastCubicControl = control2;
-      lastQuadraticControl = null;
-    } else if (upper === "Q" && hasNumbers(4)) {
-      const start = current;
-      const control = absolutePoint(take(), take(), relative);
-      const end = absolutePoint(take(), take(), relative);
-      for (let step = 1; step <= 10; step++) {
-        append(quadraticPoint(start, control, end, step / 10));
-      }
-      lastQuadraticControl = control;
-      lastCubicControl = null;
-    } else if (upper === "T" && hasNumbers(2)) {
-      const start = current;
-      const control: SvgPoint = lastQuadraticControl
-        ? {
-            x: start.x * 2 - lastQuadraticControl.x,
-            y: start.y * 2 - lastQuadraticControl.y,
-          }
-        : start;
-      const end = absolutePoint(take(), take(), relative);
-      for (let step = 1; step <= 10; step++) {
-        append(quadraticPoint(start, control, end, step / 10));
-      }
-      lastQuadraticControl = control;
-      lastCubicControl = null;
-    } else if (upper === "A" && hasNumbers(7)) {
-      const start = current;
-      const rx = take();
-      const ry = take();
-      const rotation = take();
-      const largeArc = take() !== 0;
-      const sweep = take() !== 0;
-      const end = absolutePoint(take(), take(), relative);
-      for (const point of arcPoints(
-        start,
-        rx,
-        ry,
-        rotation,
-        largeArc,
-        sweep,
-        end,
-      )) {
-        append(point);
-      }
-      lastCubicControl = null;
-      lastQuadraticControl = null;
-    } else {
-      // A malformed or unsupported command must not spin forever.
-      break;
-    }
-
-    if (upper !== "C" && upper !== "S") lastCubicControl = null;
-    if (upper !== "Q" && upper !== "T") lastQuadraticControl = null;
   }
 
   return {
