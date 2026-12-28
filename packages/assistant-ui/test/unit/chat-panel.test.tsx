@@ -27,10 +27,17 @@ const controlLabels = new Proxy({}, { get: (_labels, name) => () => String(name)
 
 let compacted: boolean;
 let prompts: string[];
+let localModels: object;
+
+const staticReplies = (): Record<string, object> => ({
+  "/api/ai-models": localModels,
+  "/api/ai-chat-pricing": { fetchedAt: 1_790_000_000_000, models: { "gpt-6.2-sol": { input: 2, cachedInput: 0.1, output: 10 } } },
+});
 
 beforeEach(() => {
   compacted = false;
   prompts = [];
+  localModels = {};
   spyOn(globalThis, "fetch").mockImplementation(Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
     const { pathname } = new URL(String(input), "http://localhost");
     if (pathname === "/api/experiments/5/chat" && init?.method === "POST") {
@@ -45,17 +52,16 @@ beforeEach(() => {
       const generations = [{ threadId: THREAD, generation: 1, active: !compacted }, { threadId: `${THREAD}~g2`, generation: 2, active: true }];
       return Response.json({ activeThreadId: compacted ? `${THREAD}~g2` : THREAD, generations: compacted ? generations : generations.slice(0, 1) });
     }
-    if (pathname === "/api/ai-chat-pricing") return Response.json({ fetchedAt: 1_790_000_000_000, models: { "gpt-6.2-sol": { input: 2, cachedInput: 0.1, output: 10 } } });
-    return Response.json({ status: "none" });
+    return Response.json(staticReplies()[pathname] ?? { status: "none" });
   }, { preconnect: fetch.preconnect }));
 });
 
 afterEach(() => mock.restore());
 
-async function open() {
+async function open(settings: object = {}) {
   const queryClient = testQueryClient();
   queryClient.setQueryData(queryKeys.settings, {
-    ...DEFAULT_DISPLAY_SETTINGS, chatProvider: "chatgpt-subscription", chatModel: "gpt-6.2-sol", chatSubscriptionReasoningLevel: "high", chatGptSubscriptionConnected: true,
+    ...DEFAULT_DISPLAY_SETTINGS, chatProvider: "chatgpt-subscription", chatModel: "gpt-6.2-sol", chatSubscriptionReasoningLevel: "high", chatGptSubscriptionConnected: true, ...settings,
   });
   const routeTree = createRootRoute({
     component: () => <ChatPanel kind="experiment" api="/api/experiments/5/chat" compactThreadId={THREAD} historyQueryKey={["chat", 5]} fetchHistory={async (generation) => generation ? [] : history} />,
@@ -96,4 +102,20 @@ test("a sent prompt gets its streamed reply with thinking time, tokens and cost,
   expect(await screen.findByText("gen 2/2")).toBeDefined();
   expect(screen.queryByText("Streamed reply")).toBeNull();
   expect(screen.queryByText(/^Estimated API cost/)).toBeNull();
+});
+
+test.each([
+  ["the chosen option", { allowedOptions: ["on", "off"], default: "on", selectable: ["on", "off"] }, "off", "Reasoning level: Off"],
+  ["the model default", { allowedOptions: ["on", "off"], default: "on", selectable: ["on", "off"] }, null, "Reasoning level: Model default"],
+  ["nothing for a model without thinking options", null, null, null],
+] as const)("the footer of a chat on a local model names %s", async (_name, reasoning, option, label) => {
+  const localEndpoint = "http://localhost:1234/v1";
+  localModels = { "openai-compatible": [{ id: "qwen", name: "qwen", contextLength: 8000, reasoning }] };
+  await open({
+    chatProvider: "openai-compatible", chatModel: "qwen", localEndpoint,
+    chatLocalReasoning: option && { endpoint: localEndpoint, model: "qwen", option },
+  });
+  await screen.findByText(/\/ 8/);
+  if (label) expect(await screen.findByText(label)).toBeDefined();
+  else expect(screen.queryByText(/Reasoning level/)).toBeNull();
 });

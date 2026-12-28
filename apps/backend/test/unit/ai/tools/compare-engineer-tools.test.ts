@@ -15,7 +15,12 @@ import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 
 // The real store starts a system process to read the driver's own keys.
 const getSecret = spyOn(keystore, "getSecret").mockResolvedValue("");
-afterAll(() => getSecret.mockRestore());
+// Choosing a local model asks its server what the model offers.
+const localServer = spyOn(globalThis, "fetch").mockImplementation((async () => new Response("", { status: 404 })) as unknown as typeof fetch);
+afterAll(() => {
+  getSecret.mockRestore();
+  localServer.mockRestore();
+});
 type ToolInspectionAgent = {
   getToolsForExecution(options: {
     requestContext: RequestContext;

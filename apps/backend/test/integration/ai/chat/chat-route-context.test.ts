@@ -331,8 +331,7 @@ describe("lap chat route context and targeted removal", () => {
       });
       expect(response.status).toBe(200);
       expect(await response.text()).toContain("Local lap reply");
-      const [url, init] = fetchSpy.mock.calls[0];
-      expect(String(url)).toBe("http://127.0.0.1:1234/v1/chat/completions");
+      const [, init] = fetchSpy.mock.calls.find(([url]) => String(url) === "http://127.0.0.1:1234/v1/chat/completions")!;
       const request = JSON.parse(String(init?.body));
       expect(request.reasoning_effort).toBe("none");
       expect(request.max_tokens ?? request.max_completion_tokens).toBe(LOCAL_CHAT_MAX_OUTPUT_TOKENS);
@@ -620,6 +619,60 @@ test("a message to the comparison chat gets the model's reply, both are kept, an
   } finally {
     await comparisonRoutes.request(path, { method: "DELETE" });
     model.spy.mockRestore();
+    lapSpy.mockRestore();
+    settingsSpy.mockRestore();
+  }
+});
+
+test("a thinking choice the model no longer offers is named in lap chat, comparison chat and Compare, and nothing is generated", async () => {
+  const first = await makeLapFixture(75, "THINK-A");
+  const second = await makeLapFixture(76, "THINK-B");
+  const generated: string[] = [];
+  const frames = Array.from({ length: 101 }, (_, index) => ({
+    ...telemetry, DistanceTraveled: index * 50, CurrentLap: index * 0.9, TimestampMS: index * 900, Speed: 50, Accel: 255, Brake: 0, Steer: 0,
+    PositionX: 300 * Math.cos(index / 50 * Math.PI), PositionZ: 200 * Math.sin(index / 50 * Math.PI),
+  }));
+  const driven = (fixture: typeof first) => ({ ...lap(fixture), telemetry: frames });
+  const upstream = Bun.serve({
+    hostname: "127.0.0.1", port: 0,
+    fetch(request) {
+      const { pathname } = new URL(request.url);
+      if (pathname.startsWith("/api/")) return Response.json({ models: [{ key: "qwen", capabilities: {} }] });
+      generated.push(pathname);
+      return new Response("Unexpected", { status: 500 });
+    },
+  });
+  const localEndpoint = `${upstream.url}v1`;
+  const choice = { endpoint: localEndpoint, model: "qwen", option: "on" } as const;
+  const settings = {
+    ...settingsModule.loadSettings(), localEndpoint,
+    aiProvider: "openai-compatible", aiModel: "qwen", aiLocalReasoning: choice,
+    chatProvider: "openai-compatible", chatModel: "qwen", chatLocalReasoning: choice,
+  };
+  const settingsSpy = spyOn(settingsModule, "loadSettings").mockReturnValue(settings as never);
+  const lapSpy = spyOn(lapQueries, "getLapsByIds").mockImplementation((async () => [driven(first), driven(second)]) as never);
+  const error = "This model no longer offers Thinking: On. Choose Model default in Settings → AI and retry.";
+  const turn = {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ messages: [{ id: `think-${first.id}`, role: "user", parts: [{ type: "text", text: "Hello" }] }] }),
+  };
+  const compare = `/api/laps/${first.id}/compare/${second.id}`;
+  try {
+    const lapChat = await createChatRoutes({
+      getLapById: async () => lap(first) as never,
+      loadSettings: () => settings as never,
+      configureAiProviderEnvironment: async () => undefined as never,
+    }).request(`/api/laps/${first.id}/chat`, turn);
+    expect([lapChat.status, await lapChat.json()]).toEqual([409, { error }]);
+    const compareChat = await comparisonRoutes.request(`${compare}/chat`, turn);
+    expect([compareChat.status, await compareChat.json()]).toEqual([409, { error }]);
+    const analysis = await comparisonRoutes.request(`${compare}/inputs-analyse?regenerate=true`, { method: "POST" });
+    expect([analysis.status, await analysis.json()]).toEqual([500, { error }]);
+    expect(generated).toEqual([]);
+  } finally {
+    await comparisonRoutes.request(`${compare}/chat`, { method: "DELETE" });
+    upstream.stop(true);
     lapSpy.mockRestore();
     settingsSpy.mockRestore();
   }

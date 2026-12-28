@@ -294,6 +294,7 @@ describe("POST /api/laps/:id/analyse", () => {
     const upstream = Bun.serve({
       hostname: "127.0.0.1", port: 0,
       async fetch(request) {
+        if (request.method === "GET") return new Response("", { status: 404 });
         await request.text();
         requests++;
         if (failUpstream) return Response.json({ error: { message: "fixture upstream rejected" } }, { status: 400 });

@@ -59,6 +59,8 @@
     "./ai/tune-chat-prompt": "./src/ai/tune-chat-prompt.ts",
     "./ai/provider-endpoints": "./src/ai/provider-endpoints.ts",
     "./ai/providers": "./src/ai/providers.ts",
+    "./ai/lm-studio-metadata": "./src/ai/lm-studio-metadata.ts",
+    "./ai/lm-studio-reasoning": "./src/ai/lm-studio-reasoning.ts",
     "./ai/provider-error": "./src/ai/provider-error.ts",
     "./ai/compact-thread": "./src/ai/compact-thread.ts",
     "./ai/compare-chat-prompt": "./src/ai/compare-chat-prompt.ts",

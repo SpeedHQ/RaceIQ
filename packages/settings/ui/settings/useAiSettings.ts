@@ -8,8 +8,10 @@ import { PROVIDER_KEY_LABELS, PROVIDER_KEY_MAP, providerKeyStatus } from "./ai-s
 import { isAiProvider, useAiModelData } from "./useAiModelData";
 import { modelsOrFallback } from "./recommended-model";
 import type { OpenAiReasoningLevel } from "@raceiq/shared/integrations/ai/openai-reasoning";
+import { isSameSelection, normalizeLocalEndpoint, selectionApplies, type LocalReasoningSelection } from "@raceiq/shared/integrations/ai/local-reasoning";
+import { useLocalReasoning, type LocalModelList } from "./useLocalReasoning";
 
-type SavedChatBaseline = { provider: string; model: string; thinkingBudget: number | null; reasoningLevel: OpenAiReasoningLevel };
+type SavedChatBaseline = { provider: string; model: string; thinkingBudget: number | null; reasoningLevel: OpenAiReasoningLevel; localReasoning: LocalReasoningSelection | null };
 type SavedSubscriptionChatBaseline = SavedChatBaseline & { subscriptionReasoningLevel: OpenAiReasoningLevel | null };
 type DriverProfileSettings = {
   driverProfileBackgroundEnabled?: boolean;
@@ -28,6 +30,25 @@ interface AiSettingsState {
   driverProfile: AiDriverProfileState;
 }
 
+/** A choice the server refused falls back to the saved one; any other failed save keeps the driver's choice. */
+function reasoningAfterFailedSave(error: unknown, { chosen, saved, endpoint, model }: {
+  chosen: LocalReasoningSelection | null;
+  saved: LocalReasoningSelection | null;
+  endpoint: string;
+  model: string;
+}): LocalReasoningSelection | null {
+  if (!(error instanceof Error && "code" in error && error.code === "reasoning_not_verified")) return chosen;
+  return selectionApplies(saved, endpoint, model) ? saved : null;
+}
+
+function changedReasoning(
+  setting: "aiLocalReasoning" | "chatLocalReasoning",
+  chosen: LocalReasoningSelection | null,
+  saved: LocalReasoningSelection | null,
+): Record<string, LocalReasoningSelection | null> {
+  return isSameSelection(chosen, saved) ? {} : { [setting]: chosen };
+}
+
 function supportsGeminiThinkingBudget(modelId: string): boolean {
   const model = modelId.trim().toLowerCase();
   if (!model) return true;
@@ -43,6 +64,7 @@ export function useAiSettings(): AiSettingsState {
   const [model, setModel] = useState(displaySettings.aiModel ?? "");
   const [thinkingBudget, setThinkingBudget] = useState<number | null>(displaySettings.aiThinkingBudget ?? null);
   const [reasoningLevel, setReasoningLevel] = useState(displaySettings.aiReasoningLevel ?? "medium");
+  const [localReasoning, setLocalReasoning] = useState(displaySettings.aiLocalReasoning);
   const [apiKey, setApiKey] = useState("");
   const apiKeyRef = useRef("");
   const setApiKeyValue = (value: string) => {
@@ -55,6 +77,7 @@ export function useAiSettings(): AiSettingsState {
     model: displaySettings.aiModel ?? "",
     thinkingBudget: (displaySettings.aiProvider ?? "") === "gemini" ? (displaySettings.aiThinkingBudget ?? null) : null,
     reasoningLevel: displaySettings.aiReasoningLevel ?? "medium",
+    localReasoning: displaySettings.aiLocalReasoning,
   }));
 
   const synced = useRef(false);
@@ -69,14 +92,17 @@ export function useAiSettings(): AiSettingsState {
     setModel(nextModel);
     setThinkingBudget(nextThinkingBudget);
     setReasoningLevel(nextReasoningLevel);
-    setAnalysisBaseline({ provider: nextProvider, model: nextModel, thinkingBudget: nextThinkingBudget, reasoningLevel: nextReasoningLevel });
-  }, [settingsLoaded, displaySettings.aiProvider, displaySettings.aiModel, displaySettings.aiThinkingBudget, displaySettings.aiReasoningLevel]);
+    const nextLocalReasoning = displaySettings.aiLocalReasoning;
+    setLocalReasoning(nextLocalReasoning);
+    setAnalysisBaseline({ provider: nextProvider, model: nextModel, thinkingBudget: nextThinkingBudget, reasoningLevel: nextReasoningLevel, localReasoning: nextLocalReasoning });
+  }, [settingsLoaded, displaySettings.aiProvider, displaySettings.aiModel, displaySettings.aiThinkingBudget, displaySettings.aiReasoningLevel, displaySettings.aiLocalReasoning]);
 
   const [chatProvider, setChatProvider] = useState<string>(displaySettings.chatProvider ?? "");
   const [chatModel, setChatModel] = useState(displaySettings.chatModel ?? "");
   const [chatApiKey, setChatApiKey] = useState("");
   const [chatThinkingBudget, setChatThinkingBudget] = useState<number | null>(displaySettings.chatThinkingBudget ?? null);
   const [chatReasoningLevel, setChatReasoningLevel] = useState(displaySettings.chatReasoningLevel ?? "medium");
+  const [chatLocalReasoning, setChatLocalReasoning] = useState(displaySettings.chatLocalReasoning);
   const [chatSubscriptionReasoningLevel, setChatSubscriptionReasoningLevel] = useState(displaySettings.chatSubscriptionReasoningLevel ?? null);
   const chatApiKeyRef = useRef("");
   const setChatApiKeyValue = (value: string) => {
@@ -90,6 +116,7 @@ export function useAiSettings(): AiSettingsState {
     thinkingBudget: (displaySettings.chatProvider ?? "") === "gemini" ? (displaySettings.chatThinkingBudget ?? null) : null,
     reasoningLevel: displaySettings.chatReasoningLevel ?? "medium",
     subscriptionReasoningLevel: displaySettings.chatSubscriptionReasoningLevel ?? null,
+    localReasoning: displaySettings.chatLocalReasoning,
   }));
   const chatSynced = useRef(false);
   useEffect(() => {
@@ -105,8 +132,10 @@ export function useAiSettings(): AiSettingsState {
     setChatThinkingBudget(nextThinkingBudget);
     setChatReasoningLevel(nextReasoningLevel);
     setChatSubscriptionReasoningLevel(nextSubscriptionReasoningLevel);
-    setChatBaseline({ provider: nextProvider, model: nextModel, thinkingBudget: nextThinkingBudget, reasoningLevel: nextReasoningLevel, subscriptionReasoningLevel: nextSubscriptionReasoningLevel });
-  }, [settingsLoaded, displaySettings.chatProvider, displaySettings.chatModel, displaySettings.chatThinkingBudget, displaySettings.chatReasoningLevel, displaySettings.chatSubscriptionReasoningLevel]);
+    const nextLocalReasoning = displaySettings.chatLocalReasoning;
+    setChatLocalReasoning(nextLocalReasoning);
+    setChatBaseline({ provider: nextProvider, model: nextModel, thinkingBudget: nextThinkingBudget, reasoningLevel: nextReasoningLevel, subscriptionReasoningLevel: nextSubscriptionReasoningLevel, localReasoning: nextLocalReasoning });
+  }, [settingsLoaded, displaySettings.chatProvider, displaySettings.chatModel, displaySettings.chatThinkingBudget, displaySettings.chatReasoningLevel, displaySettings.chatSubscriptionReasoningLevel, displaySettings.chatLocalReasoning]);
 
   const [autoTuneProvider, setAutoTuneProvider] = useState<string>(displaySettings.autoTuneProvider ?? "");
   const [autoTuneModel, setAutoTuneModel] = useState(displaySettings.autoTuneModel ?? "");
@@ -225,6 +254,15 @@ export function useAiSettings(): AiSettingsState {
     const error = isAiProvider(value) ? (modelErrors[value] ?? null) : null;
     return error && value === "chatgpt-subscription" ? m.ai_load_models_failed() : error;
   };
+  const localEndpoint = displaySettings.localEndpoint;
+  const localList: LocalModelList = {
+    models: aiModels?.["openai-compatible"],
+    endpoint: aiModels?._localEndpoint,
+    pending: aiModelsFetching || modelsRefreshing,
+    failed: aiModelsError || Boolean(modelErrors["openai-compatible"]),
+  };
+  const analysisReasoning = useLocalReasoning({ provider, model, endpoint: localEndpoint, list: localList, selection: localReasoning, onSelect: setLocalReasoning });
+  const chatReasoning = useLocalReasoning({ provider: chatProvider, model: chatModel, endpoint: localEndpoint, list: localList, selection: chatLocalReasoning, onSelect: setChatLocalReasoning });
   const providerModelError = modelErrorFor(provider);
   const chatProviderModelError = modelErrorFor(chatProvider);
   const autoTuneModels = autoTuneProvider === "chatgpt-subscription"
@@ -251,12 +289,14 @@ export function useAiSettings(): AiSettingsState {
     provider !== analysisBaseline.provider ||
     model !== analysisBaseline.model ||
     nextThinkingBudget !== analysisBaseline.thinkingBudget ||
-    reasoningLevel !== analysisBaseline.reasoningLevel;
+    reasoningLevel !== analysisBaseline.reasoningLevel ||
+    !isSameSelection(localReasoning, analysisBaseline.localReasoning);
   const canSaveAnalysis = (analysisConfigDirty || apiKey.trim().length > 0) && isSelectable(provider, model, models);
   const nextChatThinkingBudget = chatProvider === "gemini" ? effectiveChatThinkingBudget : null;
   const chatConfigDirty = chatProvider !== chatBaseline.provider || chatModel !== chatBaseline.model
     || nextChatThinkingBudget !== chatBaseline.thinkingBudget || chatReasoningLevel !== chatBaseline.reasoningLevel
-    || chatSubscriptionReasoningLevel !== chatBaseline.subscriptionReasoningLevel;
+    || chatSubscriptionReasoningLevel !== chatBaseline.subscriptionReasoningLevel
+    || !isSameSelection(chatLocalReasoning, chatBaseline.localReasoning);
   const [providerSetupKeys, setProviderSetupKeys] = useState<Record<string, string>>({});
   const saveProviderKey = useCallback(
     async (providerKeyId: string, apiKey: string) => {
@@ -276,10 +316,17 @@ export function useAiSettings(): AiSettingsState {
     async (endpoint: string) => {
       updateSettingsInCache({ localEndpoint: endpoint });
       await saveSettings.mutateAsync({ localEndpoint: endpoint });
+      if (normalizeLocalEndpoint(endpoint) !== normalizeLocalEndpoint(localEndpoint)) {
+        // The server dropped both thinking choices with the endpoint they were checked on.
+        setLocalReasoning(null);
+        setChatLocalReasoning(null);
+        setAnalysisBaseline((saved) => ({ ...saved, localReasoning: null }));
+        setChatBaseline((saved) => ({ ...saved, localReasoning: null }));
+      }
       // The model list belongs to the endpoint; drop the previous server's models.
       await qc.invalidateQueries({ queryKey: ["ai-models"] });
     },
-    [qc, saveSettings],
+    [localEndpoint, qc, saveSettings],
   );
   const canSaveChat = (chatConfigDirty || chatApiKey.trim().length > 0) && isSelectable(chatProvider, chatModel, chatModels);
   const autoTuneConfigDirty = autoTuneProvider !== autoTuneBaseline.provider || autoTuneModel !== autoTuneBaseline.model;
@@ -310,7 +357,8 @@ export function useAiSettings(): AiSettingsState {
     try {
       const providerKeyId = PROVIDER_KEY_MAP[provider];
       const keyPromise = apiKeyRef.current && providerKeyId ? saveApiKey.mutateAsync({ provider: providerKeyId, apiKey: apiKeyRef.current }) : null;
-      const updates: Record<string, unknown> = { aiProvider: provider, aiModel: model, aiThinkingBudget: nextThinkingBudget };
+      const updates: Record<string, unknown> = { aiProvider: provider, aiModel: model, aiThinkingBudget: nextThinkingBudget,
+        ...changedReasoning("aiLocalReasoning", localReasoning, analysisBaseline.localReasoning) };
       if (reasoningLevel !== analysisBaseline.reasoningLevel) updates.aiReasoningLevel = reasoningLevel;
       await Promise.all([saveSettings.mutateAsync(updates), keyPromise]);
       if (keyPromise) {
@@ -320,12 +368,13 @@ export function useAiSettings(): AiSettingsState {
       }
       console.info(`[AI Settings] analysis save completed in ${Math.round(performance.now() - startedAt)}ms`);
       qc.invalidateQueries({ queryKey: ["settings"] });
-      setAnalysisBaseline({ provider, model, thinkingBudget: nextThinkingBudget, reasoningLevel });
+      setAnalysisBaseline({ provider, model, thinkingBudget: nextThinkingBudget, reasoningLevel, localReasoning });
     } catch (err) {
       console.error(`[AI Settings] analysis save failed in ${Math.round(performance.now() - startedAt)}ms`, err instanceof Error ? err.message : String(err));
       setSaveError(err instanceof Error ? err.message : m.ai_save_settings_failed());
+      setLocalReasoning(reasoningAfterFailedSave(err, { chosen: localReasoning, saved: analysisBaseline.localReasoning, endpoint: localEndpoint, model }));
     }
-  }, [analysisBaseline.reasoningLevel, apiKey, model, nextThinkingBudget, provider, qc, reasoningLevel, saveApiKey, saveSettings]);
+  }, [analysisBaseline.localReasoning, analysisBaseline.reasoningLevel, apiKey, localEndpoint, localReasoning, model, nextThinkingBudget, provider, qc, reasoningLevel, saveApiKey, saveSettings]);
   useEffect(() => {
     if (!settingsLoaded || !canSaveAnalysis) return;
     const timeout = setTimeout(() => void handleSave(), 500);
@@ -339,6 +388,7 @@ export function useAiSettings(): AiSettingsState {
       const updates = { chatProvider, chatModel, chatThinkingBudget: nextChatThinkingBudget,
         ...(chatReasoningLevel !== chatBaseline.reasoningLevel ? { chatReasoningLevel } : {}),
         ...(chatSubscriptionReasoningLevel !== chatBaseline.subscriptionReasoningLevel ? { chatSubscriptionReasoningLevel } : {}),
+        ...changedReasoning("chatLocalReasoning", chatLocalReasoning, chatBaseline.localReasoning),
       };
       await Promise.all([saveSettings.mutateAsync(updates), keyPromise]);
       if (keyPromise) {
@@ -347,11 +397,12 @@ export function useAiSettings(): AiSettingsState {
         setChatApiKey("");
       }
       qc.invalidateQueries({ queryKey: ["settings"] });
-      setChatBaseline({ provider: chatProvider, model: chatModel, thinkingBudget: nextChatThinkingBudget, reasoningLevel: chatReasoningLevel, subscriptionReasoningLevel: chatSubscriptionReasoningLevel });
+      setChatBaseline({ provider: chatProvider, model: chatModel, thinkingBudget: nextChatThinkingBudget, reasoningLevel: chatReasoningLevel, subscriptionReasoningLevel: chatSubscriptionReasoningLevel, localReasoning: chatLocalReasoning });
     } catch (err) {
       setChatSaveError(err instanceof Error ? err.message : m.ai_save_chat_settings_failed());
+      setChatLocalReasoning(reasoningAfterFailedSave(err, { chosen: chatLocalReasoning, saved: chatBaseline.localReasoning, endpoint: localEndpoint, model: chatModel }));
     }
-  }, [chatApiKey, chatBaseline.reasoningLevel, chatBaseline.subscriptionReasoningLevel, chatModel, chatProvider, chatReasoningLevel, chatSubscriptionReasoningLevel, nextChatThinkingBudget, qc, saveApiKey, saveSettings]);
+  }, [chatApiKey, chatBaseline.localReasoning, chatBaseline.reasoningLevel, chatBaseline.subscriptionReasoningLevel, chatModel, chatLocalReasoning, chatProvider, chatReasoningLevel, chatSubscriptionReasoningLevel, localEndpoint, nextChatThinkingBudget, qc, saveApiKey, saveSettings]);
   useEffect(() => {
     if (!settingsLoaded || !canSaveChat) return;
     const timeout = setTimeout(() => void handleChatSave(), 500);
@@ -462,11 +513,15 @@ export function useAiSettings(): AiSettingsState {
       provider,
       setProvider,
       model,
-      setModel,
+      setModel: (value) => {
+        setModel(value);
+        if (value !== model) setLocalReasoning(null);
+      },
       thinkingBudget,
       setThinkingBudget,
       reasoningLevel,
       setReasoningLevel,
+      localReasoning: analysisReasoning,
       apiKey,
       setApiKey: setApiKeyValue,
       keyInfo: PROVIDER_KEY_LABELS[provider],
@@ -492,11 +547,15 @@ export function useAiSettings(): AiSettingsState {
       chatProvider,
       setChatProvider,
       chatModel,
-      setChatModel,
+      setChatModel: (value) => {
+        setChatModel(value);
+        if (value !== chatModel) setChatLocalReasoning(null);
+      },
       chatThinkingBudget,
       setChatThinkingBudget,
       chatReasoningLevel,
       setChatReasoningLevel,
+      localReasoning: chatReasoning,
       chatSubscriptionReasoningLevel,
       setChatSubscriptionReasoningLevel,
       chatApiKey,
