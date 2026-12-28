@@ -1,0 +1,49 @@
+{
+  "game": "ac-evo",
+  "session": "2026-12-22T19-59-30-941Z-c7041e86-61fe-4e31-ac9d-eedd0c2aa625",
+  "startMs": 1797969570935,
+  "slices": [
+    {
+      "file": "time-up-one-more-lap-178-183.capture.gz",
+      "sha256": "7000944522158d30e206ec5f144cde139d7918a0b8061d5166778382a6977cd4",
+      "source": "cdf07c47-ea1d-407f-a8d4-f69a5f07ddfa.bin",
+      "byteStart": 27544966,
+      "byteEnd": 28487714
+    },
+    {
+      "file": "time-up-one-more-lap-210-215.capture.gz",
+      "sha256": "bfe61a97afd1649f7bd8860e5e766e09091d5c5a55b5db046d6d60041bc22635",
+      "source": "cdf07c47-ea1d-407f-a8d4-f69a5f07ddfa.bin",
+      "byteStart": 32656642,
+      "byteEnd": 33682010
+    },
+    {
+      "file": "time-up-one-more-lap-285-288.7.capture.gz",
+      "sha256": "86a121241bd530f70eaf361d259d3356be8ac8c768df858550dfb8e5a4f046ca",
+      "source": "cdf07c47-ea1d-407f-a8d4-f69a5f07ddfa.bin",
+      "byteStart": 44710254,
+      "byteEnd": 45339578
+    },
+    {
+      "file": "time-up-one-more-lap-288.95-291.capture.gz",
+      "sha256": "3c9178f6ea3b171c3b3bd51989a1efed4a1aacf91002ec9fffd473c092714374",
+      "source": "16ec90ca-6a6e-45d4-b0ea-84f6e8ee3333.bin",
+      "byteStart": 104308,
+      "byteEnd": 405780
+    },
+    {
+      "file": "time-up-one-more-lap-384-387.capture.gz",
+      "sha256": "82db3f951d14068251dd00edce193703f0ad654b1310cd7e64396a0f38bd86d1",
+      "source": "16ec90ca-6a6e-45d4-b0ea-84f6e8ee3333.bin",
+      "byteStart": 14923160,
+      "byteEnd": 15609708
+    },
+    {
+      "file": "time-up-one-more-lap-396-399.931.capture.gz",
+      "sha256": "945fb375be7471ac2efb12495378dced01b49a6209e1c0b23d8445a8452c073c",
+      "source": "16ec90ca-6a6e-45d4-b0ea-84f6e8ee3333.bin",
+      "byteStart": 16955136,
+      "byteEnd": 17632968
+    }
+  ]
+}

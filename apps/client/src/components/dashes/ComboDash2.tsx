@@ -1,9 +1,9 @@
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import type { LiveTelemetryView } from "../../lib/live-telemetry-view";
-import { LapTimeChart } from "../LapTimeChart";
+import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
+import { LapTimeChart } from "@raceiq/client-ui/lap-time-chart";
 import { RecordedLaps } from "../RecordedLaps";
 import { DashShell } from "./dash-shell";
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 
 interface ComboDash2Props {
   view?: LiveTelemetryView | null;

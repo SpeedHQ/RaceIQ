@@ -7,6 +7,8 @@
     "./ui": "./ui/index.ts",
     "./ui/dev": "./ui/dev/index.ts",
     "./server": "./server/index.ts",
+    "./server/download": "./server/voice-pack-download.ts",
+    "./server/radio": "./server/radio/index.ts",
     "./contracts": "./contracts/index.ts"
   },
   "scripts": {
@@ -18,14 +20,18 @@
     "test:boundaries": "bun ../tooling/test/check-feature-boundaries.ts live-engineer"
   },
   "dependencies": {
+    "@raceiq/client-platform": "workspace:*",
+    "@raceiq/client-ui": "workspace:*",
     "@hono/zod-validator": "0.9.1",
     "@raceiq/frontend-pure": "workspace:*",
     "@raceiq/live-engineer-core": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",
     "@raceiq/shared": "workspace:*",
+    "@raceiq/voice-input": "workspace:*",
     "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-router": "^1.171.0",
+    "@tanstack/react-store": "0.11.4",
     "hono": "5.0.3",
     "lucide-react": "^1.92.0",
     "react": "^19.3.1",
@@ -34,8 +40,8 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@raceiq/test-dom": "workspace:*",
     "@types/react": "^19.3.4",
-    "@types/react-dom": "^19.3.0",
-    "fflate": "^0.8.4"
+    "@types/react-dom": "^19.3.0"
   }
 }

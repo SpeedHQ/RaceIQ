@@ -1,4 +1,4 @@
-packages/game-raceroom/test/capture.test.ts
-packages/game-raceroom/test/layout.test.ts
-packages/game-raceroom/test/windows-mapping.test.ts
-packages/game-raceroom/test/timing.test.ts
+packages/game-raceroom/test/unit/layout.test.ts
+packages/game-raceroom/test/unit/timing.test.ts
+packages/game-raceroom/test/unit/rr007-invalid-lap.test.ts
+packages/game-raceroom/test/unit/session-type.test.ts

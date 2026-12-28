@@ -2,12 +2,12 @@
 
 import type { MessagePrimitive, TextMessagePartComponent, ToolCallMessagePartComponent } from "@assistant-ui/react";
 import { type ComponentType, createContext, type PropsWithChildren } from "react";
+import type { ChatKind } from "../../contracts";
 
 export type ThreadGroupPart = MessagePrimitive.GroupedParts.GroupPart;
 
 export type ThreadComponents = {
   AssistantMessage?: ComponentType | undefined;
-  Welcome?: ComponentType | undefined;
   Text?: TextMessagePartComponent | undefined;
   ToolFallback?: ToolCallMessagePartComponent | undefined;
   ToolGroup?: ComponentType<PropsWithChildren<{ group: ThreadGroupPart }>> | undefined;
@@ -15,6 +15,7 @@ export type ThreadComponents = {
 };
 
 export type ThreadProps = {
+  kind: ChatKind;
   components?: ThreadComponents | undefined;
   inputDisabled?: boolean | undefined;
   imageDisabled?: boolean | undefined;

@@ -62,6 +62,8 @@ const TRACK_KEYWORDS: [string[], string][] = [
   [["jeddah"], "jeddah"],
   [["melbourne", "albert park"], "melbourne"],
   [["shanghai"], "shanghai"],
+  // "Homestead-Miami Speedway" contains "miami", the street circuit.
+  [["homestead"], "homestead"],
   [["miami"], "miami"],
   [["monaco", "monte carlo"], "monaco"],
   [["gilles villeneuve", "montreal"], "montreal"],
@@ -96,7 +98,6 @@ const TRACK_KEYWORDS: [string[], string][] = [
   [["sebring"], "sebring"],
   [["le mans", "sarthe"], "le-mans"],
   [["lime rock"], "lime-rock"],
-  [["homestead"], "homestead"],
   [["hockenheim"], "hockenheim"],
   [["maple valley"], "maple-valley"],
   [["fujimi"], "fujimi-kaido"],
@@ -105,7 +106,53 @@ const TRACK_KEYWORDS: [string[], string][] = [
   [["hakone"], "hakone"],
   [["eaglerock"], "eaglerock"],
   [["hanoi"], "hanoi"],
+  [["madrid", "madring"], "madrid"],
 ];
+
+/**
+ * Layouts whose display name says they are not the venue's main circuit. Matched
+ * before the slug, because games map some of these to the main circuit's slug.
+ */
+const LAYOUT_KEYWORDS: [RegExp, string][] = [
+  [/bahrain endurance/, "bahrain-endurance"],
+  [/bahrain outer/, "bahrain-outer"],
+  [/bahrain paddock/, "bahrain-paddock"],
+  [/cota national/, "austin-national"],
+  [/fuji speedway classic/, "fuji-classic"],
+  [/sarthe mulsanne/, "le-mans-mulsanne"],
+  [/monza curva grande/, "monza-curva-grande"],
+  [/paul ricard 1a v2 short/, "paul-ricard-1a-v2-short"],
+  [/paul ricard 1a v2/, "paul-ricard-1a-v2"],
+  [/paul ricard 1a/, "paul-ricard-1a"],
+  [/paul ricard 3a/, "paul-ricard-3a"],
+  [/paul ricard 3c/, "paul-ricard-3c"],
+  [/lusail short/, "lusail-short"],
+  [/sebring school/, "sebring-school"],
+  [/silverstone international circuit/, "silverstone-international"],
+  [/silverstone national/, "silverstone-national"],
+];
+
+/** Layouts without their own guide whose corners are the main circuit's. */
+const LAYOUTS_SHARING_MAIN_GUIDE = new Map([
+  ["paul-ricard-1c-v2", "paul-ricard"],
+  ["watkins-glen-inner-loop", "watkins-glen"],
+]);
+
+interface GuideMatch {
+  guide: TrackGuideFile;
+  labels: Map<number, string>;
+}
+
+function matchGuide(trackName: string, opts: TrackGuideOptions): GuideMatch | null {
+  const norm = normalise(trackName);
+  const layout = LAYOUT_KEYWORDS.find(([pattern]) => pattern.test(norm));
+  if (layout) {
+    const guide = loadTrackGuide(layout[1]);
+    return guide && { guide, labels: metaLabelsByTurn(layout[1]) };
+  }
+  const guide = opts.slug ? loadTrackGuide(LAYOUTS_SHARING_MAIN_GUIDE.get(opts.slug) ?? opts.slug) : findGuide(trackName);
+  return guide && { guide, labels: opts.slug ? metaLabelsByTurn(opts.slug) : new Map() };
+}
 
 /** Look up a guide by track meta ID (e.g., "spa") or display name */
 function findGuide(trackNameOrId: string): TrackGuideFile | null {
@@ -115,14 +162,12 @@ function findGuide(trackNameOrId: string): TrackGuideFile | null {
   const direct = loadTrackGuide(norm) ?? loadTrackGuide(trackNameOrId);
   if (direct) return direct;
 
-  // Keyword search against display name
-  for (const [keywords, id] of TRACK_KEYWORDS) {
-    if (keywords.some((kw) => norm.includes(kw))) {
-      return loadTrackGuide(id);
-    }
-  }
+  const venue = venueGuideId(norm);
+  return venue ? loadTrackGuide(venue) : null;
+}
 
-  return null;
+function venueGuideId(normalisedName: string): string | undefined {
+  return TRACK_KEYWORDS.find(([keywords]) => keywords.some((kw) => normalisedName.includes(kw)))?.[1];
 }
 
 interface TrackGuideOptions {
@@ -179,9 +224,9 @@ function canonicalLabel(c: TrackGuideCornerFile, labels: Map<number, string>): s
  * drift, the page would be documenting a guide that doesn't exist.
  */
 export function getTrackGuide(trackName: string, opts: TrackGuideOptions = {}): ResolvedTrackGuide | null {
-  const guide = findGuide(opts.slug ?? trackName);
-  if (!guide) return null;
-  const labels = opts.slug ? metaLabelsByTurn(opts.slug) : new Map<number, string>();
+  const match = matchGuide(trackName, opts);
+  if (!match) return null;
+  const { guide, labels } = match;
   const labelFor = (c: TrackGuideCornerFile) => canonicalLabel(c, labels) ?? c.name;
   const isPriority = (c: TrackGuideCornerFile) => guide.priorityCorners.includes(c.key);
 
@@ -207,11 +252,37 @@ export function getTrackGuide(trackName: string, opts: TrackGuideOptions = {}): 
   };
 }
 
+interface CurrentTrack {
+  name: string;
+  slug: string;
+}
+
+/** Whether a name means the current track, rather than another track or a named sibling layout. */
+function namesCurrentTrack(requested: string, current: CurrentTrack): boolean {
+  const norm = normalise(requested);
+  const currentNames = [normalise(current.name), normalise(current.slug)];
+  if (currentNames.includes(norm)) return true;
+  const venue = venueGuideId(norm);
+  return venue !== undefined
+    && currentNames.some((name) => venueGuideId(name) === venue)
+    && matchGuide(requested, {})?.guide.id === venue;
+}
+
+/**
+ * Guide context for a track the model named. Venue names do not identify a
+ * layout, so a name for the current venue resolves to the layout being driven.
+ */
+export function buildRequestedTrackGuideContext(requested: string, current?: CurrentTrack): string {
+  return current && namesCurrentTrack(requested, current)
+    ? buildTrackGuideContext(current.name, { slug: current.slug })
+    : buildTrackGuideContext(requested);
+}
+
 /** The corner labels a guide will actually emit for this track. */
 export function guideCornerLabels(trackName: string, opts: TrackGuideOptions = {}): string[] {
-  const guide = findGuide(opts.slug ?? trackName);
-  if (!guide) return [];
-  const labels = opts.slug ? metaLabelsByTurn(opts.slug) : new Map<number, string>();
+  const match = matchGuide(trackName, opts);
+  if (!match) return [];
+  const { guide, labels } = match;
   return [...new Set(guide.corners.map((c) => canonicalLabel(c, labels) ?? c.name))];
 }
 
@@ -224,10 +295,10 @@ export function guideCornerLabels(trackName: string, opts: TrackGuideOptions = {
  * elsewhere tells the model are the only legal ones.
  */
 export function buildTrackGuideContext(trackName: string, opts: TrackGuideOptions = {}): string {
-  const guide = findGuide(opts.slug ?? trackName);
-  if (!guide) return "";
+  const match = matchGuide(trackName, opts);
+  if (!match) return "";
 
-  const labels = opts.slug ? metaLabelsByTurn(opts.slug) : new Map<number, string>();
+  const { guide, labels } = match;
   const labelFor = (c: TrackGuideCornerFile) => canonicalLabel(c, labels) ?? c.name;
 
   let out = "\n--- Expert Track Guide ---\n";

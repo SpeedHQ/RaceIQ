@@ -1,4 +1,5 @@
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import type { LapLifecyclePolicy } from "./lifecycle-policy";
 
 const SESSION_TIMEOUT_MS = 5 * 60_000;
 
@@ -24,22 +25,22 @@ export function detectSessionBoundary(
   lastPacketTime: number,
   packet: TelemetryPacket,
   now: number,
+  policy?: LapLifecyclePolicy | null,
 ): SessionBoundaryReason | null {
   if (!session) return "no-session";
+  const endsSession = (reason: SessionBoundaryReason) => !policy?.continuesSession?.(reason, session, packet);
   if (packet.sessionUID && session.sessionUID && packet.sessionUID !== session.sessionUID) {
-    return "session-uid-changed";
+    if (endsSession("session-uid-changed")) return "session-uid-changed";
   }
-  // A flashback can return to lap 1 without changing the F1 session.
-  const sameF1Session = packet.gameId === "f1-2025" && !!session.sessionUID && session.sessionUID !== "0" && packet.sessionUID === session.sessionUID;
-  if (!sameF1Session && currentLapNumber > 1 && packet.LapNumber === 1 && packet.LapNumber < currentLapNumber) {
+  if (currentLapNumber > 1 && packet.LapNumber === 1 && endsSession("lap-number-reset")) {
     return "lap-number-reset";
   }
-  if (!session.sessionUID && lastBufferedDistance !== null && lastBufferedDistance > 1000 && packet.DistanceTraveled < 500) {
+  if (!session.sessionUID && lastBufferedDistance !== null && lastBufferedDistance > 1000 && packet.DistanceTraveled < 500 && endsSession("distance-reset")) {
     return "distance-reset";
   }
-  if (packet.carId !== session.carId) return "car-changed";
-  if (packet.trackId !== session.trackId) return "track-changed";
-  if (!session.sessionUID && lastPacketTime > 0 && now - lastPacketTime > SESSION_TIMEOUT_MS) {
+  if (packet.carId !== session.carId && endsSession("car-changed")) return "car-changed";
+  if (packet.trackId !== session.trackId && endsSession("track-changed")) return "track-changed";
+  if (!session.sessionUID && lastPacketTime > 0 && now - lastPacketTime > SESSION_TIMEOUT_MS && endsSession("silence-timeout")) {
     return "silence-timeout";
   }
   return null;

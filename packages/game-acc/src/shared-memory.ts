@@ -16,7 +16,7 @@
 import { BufferedKunosMemoryReader } from "@raceiq/game-kunos/buffered-memory-reader";
 import type { IRealtimeKunosMemoryReader } from "@raceiq/game-kunos/memory-reader";
 import { accRecorder, KunosRecorder } from "@raceiq/game-kunos/recorder";
-import { TripletAssembler } from "@raceiq/game-kunos/triplet-assembler";
+import { TripletAssembler, type TripletBacklogOptions } from "@raceiq/game-kunos/triplet-assembler";
 import { withKunosRawDumpTap } from "@raceiq/game-kunos/raw-dump-reader";
 import {
   createKunosTripletPipeline,
@@ -25,7 +25,8 @@ import {
 } from "@raceiq/game-kunos/triplet-pipeline";
 import { acquireHighResolutionTimer, releaseHighResolutionTimer } from "@raceiq/game-sdk/games/shared/win-timer-resolution";
 import { requireHostPort, type GameHostPorts } from "@raceiq/game-sdk/games/host-ports";
-import { ParsingProcessor, StatusCheckProcessor } from "./processors";
+import { ACC_PACKED_MAGIC, packTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
+import { isLiveStatus, ParsingProcessor, StatusCheckProcessor } from "./processors";
 import { GRAPHICS, PHYSICS, STATIC } from "@raceiq/capture-formats/acc/structs";
 
 export interface AccSharedMemoryReaderOptions {
@@ -37,6 +38,21 @@ export interface AccSharedMemoryReaderOptions {
   enableMetrics?: boolean;
   /** Host-owned ingest and diagnostics; required unless `parser` is supplied. */
   ports?: GameHostPorts;
+  maxPendingFrames?: number;
+  onOverflow?(error: Error): void;
+  /** Receives the newest frame while older ones wait for processing. */
+  onStalledFrame?(frame: Buffer, frameTimeMs: number): void;
+}
+
+function backlogOptions({ maxPendingFrames, onOverflow, onStalledFrame }: AccSharedMemoryReaderOptions): TripletBacklogOptions {
+  return {
+    maxPendingFrames,
+    onOverflow,
+    onStalledFrame: onStalledFrame && (({ physics, graphics, staticData, frameTimeMs }) => {
+      if (frameTimeMs === undefined || !isLiveStatus(graphics.readInt32LE(GRAPHICS.status.offset))) return;
+      onStalledFrame(packTriplet(ACC_PACKED_MAGIC, -1, -1, physics, graphics, staticData), frameTimeMs);
+    }),
+  };
 }
 
 export class AccSharedMemoryReader {
@@ -76,7 +92,7 @@ export class AccSharedMemoryReader {
     }), { physics: "Local\\acpmf_physics", graphics: "Local\\acpmf_graphics", staticData: "Local\\acpmf_static" });
     const enableMetrics = config.enableMetrics ??
       (process.env.NODE_ENV !== "production" || process.env.ACC_METRICS === "1");
-    this._tripletAssembler = new TripletAssembler(this._bufferedReader, enableMetrics, "ACC", config.ports?.logger);
+    this._tripletAssembler = new TripletAssembler(this._bufferedReader, enableMetrics, "ACC", config.ports?.logger, backlogOptions(config));
     this._pipeline = new TripletPipeline();
     this._recorder = config.recorder ?? accRecorder;
     this._recordingDir = config.recordingDir;

@@ -1,6 +1,6 @@
-import { SEMANTIC_REPLAY_JOB, type SemanticReplayInput, type SemanticReplayResult } from "./semantic-replay-decoder";
-import { decodeOnPool } from "./scene-engine/decode-pool";
+import { runWorkerJob } from "@raceiq/worker-pool/client";
+import { semanticReplayToken, type SemanticReplayInput, type SemanticReplayResult } from "./lap-job-tokens";
 
 export function replaySemanticOnPool(input: SemanticReplayInput): Promise<SemanticReplayResult> {
-  return decodeOnPool<SemanticReplayInput, SemanticReplayResult>(SEMANTIC_REPLAY_JOB, input);
+  return runWorkerJob(semanticReplayToken, input);
 }

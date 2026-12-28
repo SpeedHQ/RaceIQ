@@ -1,0 +1,18 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": [
+      "ESNext",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": [
+      "bun"
+    ]
+  },
+  "include": [
+    "server/**/*",
+    "contracts/**/*",
+    "test-preload.ts"
+  ]
+}

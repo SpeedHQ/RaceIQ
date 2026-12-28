@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { resolveWheelStates } from "@raceiq/analysis-core/racing/analysis/metric-values";
 import { getGame } from "@raceiq/shared/games/registry";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
-import { steeringAngleRadians, visualWheelRotationSpeed } from "../wireframe-utils";
+import { steeringWheelYaw, visualWheelRotationSpeed } from "../wireframe-utils";
 import { semanticNumber, type SemanticAnalysisFrame } from "../semantic-frame";
 import { tireTemperatureReadings } from "../tire-temperature-profile";
 import type { SceneRuntimeConfig } from "./SceneRuntime";
@@ -33,7 +33,7 @@ export function updateAnalysisWheels(
   const states = resolveWheelStates(frame, analysis.traction);
   const measured = frame.values["tires.wheel-rotation-speed"];
   const speed = semanticNumber(frame, "motion.speed") ?? 0;
-  const steer = steeringAngleRadians(semanticNumber(frame, "inputs.steer") ?? adapter.steeringCenter, adapter);
+  const steer = steeringWheelYaw(semanticNumber(frame, "inputs.steer") ?? adapter.steeringCenter, adapter);
   const inputAngle = config.mirroredWorld ? -steer : steer;
   const wheelValue = (id: string, index: number): number => {
     const values = frame.values[id];

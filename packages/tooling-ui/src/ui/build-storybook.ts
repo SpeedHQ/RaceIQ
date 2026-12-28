@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const HELPER_VERSION = "1";
 const OUTPUT_DIR = "storybook-static";
-const METADATA_RELATIVE = "project.inlang/.cache/raceiq-storybook-build.json";
+const METADATA_RELATIVE = ".cache/raceiq-storybook-build.json";
 const BUILD_ENV = ["NODE_ENV", "STORYBOOK_BASE_URL", "STORYBOOK_DISABLE_TELEMETRY", "PROXY_TARGET", "SERVER_PORT"];
 const OPERATIONAL_ENV: Record<string, true> = {
   RACEIQ_STORYBOOK_ROOT: true, RACEIQ_STORYBOOK_PORT: true, RACEIQ_STORYBOOK_PREBUILT: true,
@@ -60,9 +60,11 @@ async function inventory(root: string): Promise<InventoryEntry[]> {
 
 export async function getStorybookBuildKey(clientRoot: string): Promise<string> {
   const root = path.resolve(clientRoot);
-  const repositoryRoot = path.dirname(root);
   // A pre-commit hook's Git directory/index must not override the target repo.
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")));
+  const toRepositoryRoot = Bun.spawnSync(["git", "-C", root, "rev-parse", "--show-cdup"], { env, stdout: "pipe", stderr: "pipe" });
+  if (toRepositoryRoot.exitCode !== 0) throw new Error(`Could not find the repository root: ${toRepositoryRoot.stderr.toString()}`);
+  const repositoryRoot = path.resolve(root, toRepositoryRoot.stdout.toString().trim());
   const tracked = Bun.spawnSync(["git", "-C", repositoryRoot, "ls-files", "-z", "--cached", "--others", "--exclude-standard"], { env, stdout: "pipe", stderr: "pipe" });
   if (tracked.exitCode !== 0) throw new Error(`Could not enumerate repository inputs: ${tracked.stderr.toString()}`);
   const files = new Set(tracked.stdout.toString().split("\0").filter(Boolean));
@@ -75,7 +77,7 @@ export async function getStorybookBuildKey(clientRoot: string): Promise<string> 
     const linkPath = relative.slice(0, -1);
     if ((await lstat(path.join(repositoryRoot, linkPath))).isSymbolicLink()) files.add(linkPath);
   }
-  const generatedPrefixes = ["src/paraglide", OUTPUT_DIR, "project.inlang/.cache"].map(
+  const generatedPrefixes = [OUTPUT_DIR, ".cache"].map(
     (directory) => `${path.relative(repositoryRoot, path.join(root, directory)).split(path.sep).join("/")}/`,
   );
   for (const relative of files) {

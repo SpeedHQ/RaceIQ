@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { FreeRoamRouteScene } from "@raceiq/lap-replay/ui";
 import { FreeRoamRoutePage } from "@raceiq/tracks-catalogue/ui";
 
 function TimeAttackRouteRoute() {
   const { routeId } = Route.useParams();
-  return <FreeRoamRoutePage kind="time-attack" routeId={routeId} tab="info" />;
+  return <FreeRoamRoutePage kind="time-attack" routeId={routeId} tab="info" FreeRoamRouteScene={FreeRoamRouteScene} />;
 }
 
 export const Route = createFileRoute("/$gameid/tracks/$trackId/time-attack/$routeId/")({

@@ -2,13 +2,14 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import { useCarName, useResolveNames } from "../../hooks/catalog-queries";
+import { useCarName, useResolveNames } from "@raceiq/client-platform/hooks/catalog-queries";
 import type { SpectateSegment } from "@raceiq/lap-replay-contracts"
-import { useLapSemanticTelemetry, useLaps as useLapsQuery, useSessionLaps } from "../../hooks/laps";
-import { useTrackName, useTrackOutline, useTrackSectors } from "../../hooks/track-queries";
+import { useLaps as useLapsQuery, useSessionLaps } from "@raceiq/client-platform/hooks/laps";
+import { useLapReplayParts } from "@raceiq/client-platform/hooks/replay-parts";
+import { useTrackName, useTrackOutline, useTrackSectors } from "@raceiq/client-platform/hooks/track-queries";
 import type { AnalyseSearch } from "@raceiq/session-analyse/contracts";
 import { mergeNameCache } from "../../lib/name-cache";
-import { routePrefixForGameId } from "../../lib/game-routes";
+import { routePrefixForGameId } from "@raceiq/client-platform/routes/game-routes";
 import type { Point } from "./track-map/types";
 const emptyLaps: LapMeta[] = [];
 
@@ -38,11 +39,11 @@ export function useAnalyseSelections(search: AnalyseSearch, gameId: GameId, sess
   const selectedLap = allLaps.find((lap) => lap.id === selectedLapId && (lap.gameId == null || lap.gameId === gameId));
   const selectedLapReady = selectedLap?.processing?.state === "ready";
   const selectedLapProcessingLoading = selectedLapId != null && selectedLapsQuery.data === undefined;
-  const { data: semanticReplay, isLoading: semanticLoading, error: semanticError } = useLapSemanticTelemetry(search.view === "track" || !selectedLapReady ? null : selectedLapId, sessionId);
-  const lapLoading = selectedLapReady && semanticLoading;
+  const { source: replay, loading: replayLoading, isLoading: replayPending, error: replayError } = useLapReplayParts(search.view === "track" || !selectedLapReady ? null : selectedLapId, sessionId, search.cursor);
+  const lapLoading = selectedLapReady && replayPending;
 
-  const parseError = semanticError instanceof Error && "parseError" in semanticError ? String((semanticError as Error & { parseError?: unknown }).parseError ?? "") : null;
-  const lapError = parseError ? null : semanticError;
+  const parseError = replayError && "parseError" in replayError ? String(replayError.parseError ?? "") : null;
+  const lapError = parseError ? null : replayError;
   useEffect(() => {
     if (selectedTrack == null && selectedLap) setSelectedTrack(lapTrackKey(selectedLap));
     if (selectedCar == null && selectedLap) setSelectedCar(lapCarKey(selectedLap));
@@ -180,7 +181,8 @@ export function useAnalyseSelections(search: AnalyseSearch, gameId: GameId, sess
     selectedLapReady,
     selectedLapProcessingLoading,
     refreshProcessing,
-    semanticReplay,
+    replay,
+    replayLoading,
     selectedTrack,
     setSelectedTrack,
     selectedCar,

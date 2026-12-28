@@ -3,9 +3,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { ComboDash } from "../../components/dashes/ComboDash";
-import { gameStore } from "../../stores/game";
-import type { LiveTelemetryView } from "../../lib/live-telemetry-view";
-import { fakeAcEvoSemanticFixture, fakeAccSemanticFixture, fakeAllDataTelemetryView, fakeF1SemanticFixture, fakeForzaSemanticFixture, fakePit, fakeSectors } from "../fakeData";
+import { gameStore } from "@raceiq/client-platform/stores/game";
+import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
+import { fakeF1SemanticFixture, fakePit, fakeSectors } from "@raceiq/overlays/sample-telemetry";
+import { fakeAcEvoSemanticFixture, fakeAccSemanticFixture, fakeAllDataTelemetryView, fakeForzaSemanticFixture } from "../fakeData";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, staleTime: Infinity } },

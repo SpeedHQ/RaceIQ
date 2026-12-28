@@ -13,6 +13,9 @@ import { cacheDelete } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { setupContextForLap } from "@raceiq/assistant/ai/lap-setup-context";
 import { resolveLapCorners } from "../../../src/tracks/corner-resolution";
 import { createChatRoutes } from "../../../src/routes/laps/chat-routes";
+import { pullFixturesFor } from "@raceiq/test-support/data/pull-fixtures-for";
+
+await pullFixturesFor(import.meta.path);
 
 const LIVE = process.env.LM_STUDIO_E2E === "1" && !process.env.CI;
 const describeLive = LIVE ? describe : describe.skip;

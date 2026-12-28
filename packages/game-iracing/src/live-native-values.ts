@@ -1,4 +1,4 @@
-import { parseIRacingLiveSessionChannels, type IRacingLiveSessionChannels } from "@raceiq/capture-formats/iracing/session-info";
+import { parseIRacingCarSetup, parseIRacingLiveSessionChannels, parseIRacingTrackGeography, type IRacingLiveSessionChannels } from "@raceiq/capture-formats/iracing/session-info";
 import { liveNativeKeys } from "@raceiq/telemetry-core/telemetry/live/native-keys";
 import type { IRacingParserState } from "./normalizer";
 
@@ -34,4 +34,17 @@ export function buildIRacingLiveNativeValues(state: IRacingParserState): Readonl
     Object.assign(snapshot, cache.channels);
   }
   return snapshot;
+}
+
+/** Every channel of the newest frame. Too large to copy per packet, so only on-demand queries read it. */
+export function readIRacingNativeValues(state: IRacingParserState): Readonly<Record<string, unknown>> | undefined {
+  const { session, values, sessionInfo } = state.source;
+  if (!session) return undefined;
+  if (sessionInfo === undefined) return { ...values };
+  return {
+    ...values,
+    ...parseIRacingTrackGeography(sessionInfo),
+    ...parseIRacingLiveSessionChannels(sessionInfo, session.sessionNum),
+    ...parseIRacingCarSetup(sessionInfo),
+  };
 }

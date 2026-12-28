@@ -52,7 +52,7 @@ export function cropComparisonRange(range: ComparisonRangeData, start: number, e
     first = nearest;
     last = nearest;
   }
-  const traces = Object.fromEntries(Object.entries(range.traces).map(([key, values]) => [key, values.slice(first, last + 1)])) as ComparisonRangeData["traces"];
+  const traces = Object.fromEntries(Object.entries(range.traces).map(([key, values]) => [key, values?.slice(first, last + 1)])) as ComparisonRangeData["traces"];
   return {
     ...range,
     distanceStart: traces.distance[0] ?? range.distanceStart,

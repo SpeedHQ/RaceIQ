@@ -1,12 +1,16 @@
 import { getGame } from "@raceiq/shared/games/registry"
 import { DEFAULT_EXPERIMENT_FOCUS } from "@raceiq/shared/racing/experiments/focus";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { TuneSetupChat } from "../TuneSetupChat";
 import { mergeExperimentLaps } from "../experiment-laps";
-import { SessionReviewDashboard } from "@raceiq/session-analyse/ui";
+import { ExperimentReviewDashboard } from "@raceiq/session-analyse/ui";
 import type { ExperimentGameId } from "../../../contracts";
-import { useSetupsHost } from "../../host";
+import { useLaps } from "@raceiq/client-platform/hooks/laps";
+import { m } from "@raceiq/client-platform/messages";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { Button } from "@raceiq/client-ui/button";
+import { useExperiment, useExperimentVersions, useLineSpread } from "../../queries/experiments";
 
 /**
  * TestReviewPage — the post-test review dashboard as its own route
@@ -18,14 +22,15 @@ import { useSetupsHost } from "../../host";
  * where the explicit list scopes the view to just the current run.
  */
 export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { gameId: ExperimentGameId; experimentId: number; lapIds?: number[]; versionId?: number }) {
-  const { Button, m, useExperiment, useExperimentVersions, useLaps, useTelemetryStore } = useSetupsHost();
+  const { view, tab = "consistency" } = useSearch({ strict: false }) as { view?: string; tab?: string };
+  const lineSpread = useLineSpread(view === "track" && tab === "consistency" ? experimentId : null);
   const navigate = useNavigate();
   const { data: session, isLoading: sessionLoading, isError: sessionMissing } = useExperiment(experimentId);
   const { data: allLaps = [] } = useLaps();
   const liveLaps = useTelemetryStore((state) => state.sessionLaps);
   const tests = useExperimentVersions(experimentId);
   // Compact summary of whatever lap review is open in the dashboard below,
-  // rebuilt by TuneReviewDashboard on every lap switch and piped into the
+  // rebuilt by ExperimentReviewDashboard on every lap switch and piped into the
   // Setup Engineer chat so it "sees what the user sees".
   const [lapReviewContext, setLapReviewContext] = useState<string | null>(null);
 
@@ -73,7 +78,7 @@ export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { ga
     );
   }
 
-  if (gameId !== "acc" && gameId !== "ac-evo") {
+  if (gameId === "f1-2025") {
     return (
       <div role="alert" className="p-8 text-sm text-app-text-muted">
         {m.review_unavailable_for_game()}
@@ -91,13 +96,13 @@ export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { ga
           `items-start` lets the sticky chat column pin instead of stretching. */}
       <div className="grid grid-cols-1 items-start gap-3 @5xl/workspace:grid-cols-[1fr_360px]">
         <div className="border border-app-border rounded-lg">
-          <SessionReviewDashboard
+          <ExperimentReviewDashboard
             gameId={gameId}
             laps={laps}
             trackName={session?.trackName ?? undefined}
             onBack={backToWorkspace}
             test={activeTest}
-            experimentId={experimentId}
+            lineSpread={lineSpread.data}
             onOpenLapContextChange={setLapReviewContext}
           />
         </div>
@@ -113,7 +118,7 @@ export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { ga
             </Button>
           </div>
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-            <TuneSetupChat sessionId={experimentId} headVersionId={session?.headVersionId ?? null} extendedContext={lapReviewContext} />
+            <TuneSetupChat keyTerms={[session.trackName, session.carName]} sessionId={experimentId} headVersionId={session?.headVersionId ?? null} extendedContext={lapReviewContext} />
           </div>
         </div>
       </div>

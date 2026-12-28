@@ -15,6 +15,9 @@ import { getAccTrackByName } from "@raceiq/game-acc-metadata/racing/tracks/catal
 import { parseAcEvoBuffers, createAcEvoParserCache } from "@raceiq/game-ac-evo/parser";
 import { runMitataBenchmarks } from "./mitata-harness";
 import { createBoundedPipelineRunner } from "./pipeline-bench-support";
+import { pullFixturesFor } from "@raceiq/test-support/data/pull-fixtures-for";
+
+await pullFixturesFor(import.meta.path);
 
 const t0 = performance.now();
 const elapsed = () => `+${((performance.now() - t0) / 1000).toFixed(2)}s`;

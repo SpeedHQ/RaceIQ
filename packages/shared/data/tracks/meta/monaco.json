@@ -73,41 +73,41 @@
     {
       "number": 13,
       "name": "Louis Chiron",
-      "direction": "left"
+      "direction": "left",
+      "group": "Piscine"
     },
     {
       "number": 14,
-      "name": "Piscine",
+      "name": "",
       "direction": "right",
       "group": "Piscine"
     },
     {
       "number": 15,
-      "name": "",
+      "name": "Piscine",
       "direction": "right",
       "group": "Piscine"
     },
     {
       "number": 16,
       "name": "",
-      "direction": "left"
+      "direction": "left",
+      "group": "Piscine"
     },
     {
       "number": 17,
       "name": "",
-      "direction": "right"
+      "direction": "left"
     },
     {
       "number": 18,
       "name": "Rascasse",
-      "direction": "right",
-      "group": "Rascasse / Antony Noghès"
+      "direction": "right"
     },
     {
       "number": 19,
       "name": "Antony Noghès",
-      "direction": "right",
-      "group": "Rascasse / Antony Noghès"
+      "direction": "right"
     }
   ]
 }

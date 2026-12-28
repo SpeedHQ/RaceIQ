@@ -39,7 +39,7 @@ Track contracts and neutral geometry/storage primitives support maps, AI prompts
 - ACC retains the 16-turn chicane layout, including shallow T6 and separate T14/T15 chicane sections. Do not reuse its fractions or final-sector numbering for the no-chicane layout.
 
 ### Research-backed turn restoration
-The 29 repaired track/game lists use native CSV arc length and circuit-map landmarks, not evenly divided gaps or renamed neighboring corners. Curvature sign is calibrated against a known corner in each coordinate frame; reflected game coordinates do not change real-world handedness. Measured geometry carries `override: true` so regeneration preserves the complete roster.
+The repaired track/game lists use native CSV arc length and circuit-map landmarks, not evenly divided gaps or renamed neighboring corners. Curvature sign is calibrated against a known corner in each coordinate frame; reflected game coordinates do not change real-world handedness. Measured geometry carries `override: true` so regeneration preserves the complete roster.
 
 | Circuit | Repaired games | Reference map |
 | --- | --- | --- |
@@ -63,7 +63,20 @@ The 29 repaired track/game lists use native CSV arc length and circuit-map landm
 | Hockenheim | Forza | [FIA numbered GP map](https://www.fia.com/sites/default/files/circuit_map_13.pdf) |
 | Silverstone | ACC | [Official circuit map](https://www.silverstone.co.uk/sites/default/files/pdf/British%20GT%202025%20Map.pdf) |
 | Spa | AC Evo | [Official numbered GP map](https://www.spa-francorchamps.be/assets/1dc2f8bb-48fc-4ab8-b013-404fc31a0ba3/spagp-map-2024.pdf) |
-| Zandvoort | ACC | [Official corner map](https://www.circuitzandvoort.nl/en/corners/) |
+| Zandvoort | ACC, F1 25 | [Official corner map](https://www.circuitzandvoort.nl/en/corners/), [Formula 1 map](https://media.formula1.com/image/upload/c_fit,h_704/q_auto/v1740000001/content/dam/fom-website/2018-redesign-assets/Circuit%20maps%2016x9/Netherlands_Circuit.webp) |
+| Interlagos | F1 25 | [Formula 1 map](https://media.formula1.com/image/upload/c_fit,h_704/q_auto/v1740000001/content/dam/fom-website/2018-redesign-assets/Circuit%20maps%2016x9/Brazil_Circuit.webp) |
+| Monaco | F1 25 | [Formula 1 map](https://media.formula1.com/image/upload/c_fit,h_704/q_auto/v1740000001/content/dam/fom-website/2018-redesign-assets/Circuit%20maps%2016x9/Monaco_Circuit.webp) |
+| Nürburgring GP | ACC, AC Evo, FM 2023 | [Formula 1 map](https://media.formula1.com/image/upload/c_fit,h_704/q_auto/v1740000001/content/dam/fom-website/2018-redesign-assets/Circuit%20maps%2016x9/Germany_Circuit.webp) |
+| Paul Ricard | ACC, AC Evo | [Formula 1 map](https://media.formula1.com/image/upload/c_fit,h_704/q_auto/v1740000001/content/dam/fom-website/2018-redesign-assets/Circuit%20maps%2016x9/France_Circuit.webp), numbered without the Mistral chicane |
+| Kyalami | ACC, AC Evo, FM 2023 | [Event map, page 24](https://www.intercontinentalgtchallenge.com/documents/notice/3090/2022%2BKyalami%2B9%2Bhr%2BV1.pdf) |
+| Mount Panorama | ACC, AC Evo, FM 2023 | [Numbered 23-turn map](https://cardoracing.com/resources/wp-content/uploads/2021/06/CRS-Mount-Panorama.pdf) |
+| Fuji | AC Evo | [FIA WEC guide](https://storage.googleapis.com/fiawec-prod/assets/fileuploads/5d/8a/5d8a3c3a63038.pdf) |
+| Misano | ACC | [Corner names and directions](https://sport.sky.it/motogp/motogp-misano-curve) |
+| Valencia | ACC | [Official circuit guide](https://www.circuitricardotormo.com/circuito/) |
+| Brands Hatch | ACC, AC Evo, FM 2023 | [TSL Timing 11-turn map](https://msvstatic.blob.core.windows.net/documents/BSB%2024-11%20TK%20MAP%20071024.pdf) |
+| Brands Hatch Indy | AC Evo, FM 2023 | [TSL Timing corner names, page 2](https://msvstatic.blob.core.windows.net/championship-results/Session-2678.pdf); [total of 7](https://www.brandshatch.co.uk/about/circuit-layouts) |
+| Daytona | FM 2023 | [Numbered 12-turn map, page 5](https://register.champcar.org/events/files/supplementalrules/571.pdf) |
+| Lime Rock | FM 2023 | [IMSA 7-turn map](https://www.imsa.com/wp-content/uploads/sites/32/2023/07/12/Lime-Rock-2023-v2-Track-Map.pdf) |
 
 Map correspondence matters beyond counts: Montréal T10 is the main hairpin and T11 its weak exit bend; Imola T16 is the right-hand kink before the two Rivazza left-handers; Red Bull Ring T7 is left and T8 right. Spa T15 is Paul Frère, while T16/T17 are Blanchimont. Shanghai T15 uses the secondary hairpin-exit curvature peak, not the nearly straight run to T16.
 

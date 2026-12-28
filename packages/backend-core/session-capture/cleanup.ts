@@ -2,16 +2,15 @@ import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-dire
 /**
  * Session file cleanup for startup and scheduled maintenance.
  *
- * Removes unreferenced recording files and controlled legacy/indexed bundle artifacts.
- * Protects published references, shared sources, and active split attempts.
+ * Removes confirmed empty standby files.
+ * Protects published references, shared sources, recovery metadata, opponent indexes, and active split attempts.
  */
-import { readdir, lstat, unlink, rm } from "node:fs/promises";
+import { readdir, lstat, unlink } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { dirname, resolve, join, relative, sep, isAbsolute } from "node:path";
+import { dirname, resolve, join, relative, sep, isAbsolute, basename } from "node:path";
 import { readDb } from "@raceiq/db";
 import { sessions, sessionCaptureSplitJobs, liveCaptures } from "@raceiq/db/schema";
 import { inventoryLmuOpponentIndex } from "../lap-analysis/lmu-opponent-index";
-import { invalidateLmuOpponentIndexUnderFence } from "./lmu-opponent-index-runtime";
 import { reserveRecordingStorageOperation } from "./storage-activity";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { hasPendingLayoutMigration } from "./layout-migration-journal";
@@ -37,37 +36,6 @@ async function addOpponentIndexReferences(referenced: Set<string>, sourcePath: s
       directory = dirname(directory);
     }
   }
-}
-
-async function listOpponentIndexRoots(root: string): Promise<string[]> {
-  const found: string[] = [];
-  async function visit(directory: string): Promise<void> {
-    for (const entry of await readdir(directory, { withFileTypes: true }).catch(() => [])) {
-      if (!entry.isDirectory()) continue;
-      const path = resolve(directory, entry.name);
-      if (entry.name.endsWith(OPPONENT_INDEX_SUFFIX)) found.push(path);
-      else await visit(path);
-    }
-  }
-  await visit(root);
-  return found;
-}
-
-async function cleanupOrphanOpponentIndexes(root: string, referenced: Set<string>): Promise<number> {
-  let removed = 0;
-  for (const indexRoot of await listOpponentIndexRoots(root)) {
-    const info = await lstat(indexRoot).catch((error: NodeJS.ErrnoException) => {
-      if (error.code === "ENOENT") return null;
-      throw error;
-    });
-    if (!info?.isDirectory() || info.isSymbolicLink()) continue;
-    if (referenced.has(resolve(indexRoot))) continue;
-    const inventory = await inventoryLmuOpponentIndex(indexRoot);
-    await invalidateLmuOpponentIndexUnderFence(indexRoot.slice(0, -OPPONENT_INDEX_SUFFIX.length));
-    await rm(indexRoot, { recursive: true, force: true });
-    removed += inventory.artifacts.length;
-  }
-  return removed;
 }
 
 export async function loadReferencedCapturePaths(excludeCleanupPendingForManifest?: string): Promise<Set<string>> {
@@ -178,14 +146,15 @@ export async function listSessionCaptureFiles(): Promise<string[]> {
   return captureFiles;
 }
 
+const uuid = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
+const directDirectory = new RegExp(`^\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-\\d{3}Z-${uuid}$`, "i");
+const directPart = new RegExp(`^${uuid}\\.bin(?:\\.${uuid}\\.gz\\.tmp)?$`, "i");
+
 async function listBundleFiles(): Promise<string[]> {
   const root = resolveRecordingDirectory();
   const files: string[] = [];
   const games = await readdir(root, { withFileTypes: true }).catch(() => []);
   const attemptName = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-[1-9][0-9]*-[0-9a-f]{64}(?:\.staging)?$/i;
-  const uuid = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
-  const directDirectory = new RegExp(`^\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-\\d{3}Z-${uuid}$`, "i");
-  const directPart = new RegExp(`^${uuid}\\.bin$`, "i");
   for (const game of games) {
     if (!game.isDirectory()) continue;
     const gamePath = join(root, game.name);
@@ -223,8 +192,20 @@ async function listBundleFiles(): Promise<string[]> {
   return files;
 }
 
+type OrphanRetentionReason = "recovery metadata" | "nonempty recording" | "unconfirmed standby" | "inspection failed";
+
+async function hasDirectCaptureMetadata(directory: string): Promise<boolean> {
+  // Directory entries suffice even when the contents cannot be read or parsed.
+  const entries = await readdir(directory);
+  return entries.some((entry) => {
+    const name = entry.toLowerCase();
+    return name.startsWith("capture-manifest.json") || name === "capture-failure.json";
+  });
+}
+
 export async function cleanupOrphanSessionFiles(
   sessionActive: () => boolean = () => false,
+  reportRetained?: (summary: Map<OrphanRetentionReason, { count: number; bytes: number; examples: string[] }>) => void,
 ): Promise<number> {
   if (sessionActive()) {
     console.log("[Cleanup] Session active — skipping orphan sweep");
@@ -233,38 +214,68 @@ export async function cleanupOrphanSessionFiles(
   const releaseStorage = reserveRecordingStorageOperation("opponent-index");
   try {
     return await withSessionCaptureMaintenanceLock(async () => {
-    if (sessionActive()) {
-      console.log("[Cleanup] Session active — skipping orphan sweep");
-      return 0;
-    }
-    if (await hasPendingLayoutMigration()) {
-      console.log("[Cleanup] Layout migration pending — skipping orphan sweep");
-      return 0;
-    }
-    const sessionsDir = resolveRecordingDirectory();
-    if (!existsSync(sessionsDir)) return 0;
-
-    const referenced = await loadReferencedCapturePaths();
-    const captureFiles = [...await listSessionCaptureFiles(), ...await listBundleFiles()];
-    let removed = 0;
-    for (const filePath of captureFiles) {
-      if (sessionActive()) break;
-      try {
-        const info = await lstat(filePath);
-        if (!info.isFile()) continue;
-        if (referenced.has(resolve(filePath)) || referenced.has(resolve(dirname(filePath)))) continue;
-        // An active or interrupted direct capture can contain an unpublished file.
-        if (referenced.has(resolve(dirname(filePath), "capture-manifest.json"))) continue;
-        await unlink(filePath);
-        clearSessionCaptureCache(filePath);
-        removed++;
-      } catch {
-        // Skip unreadable / concurrently-removed entries
+      if (sessionActive()) {
+        console.log("[Cleanup] Session active — skipping orphan sweep");
+        return 0;
       }
-    }
-    if (!sessionActive()) removed += await cleanupOrphanOpponentIndexes(sessionsDir, referenced);
-    if (removed > 0) clearCaptureManifestCache();
-    return removed;
+      if (await hasPendingLayoutMigration()) {
+        console.log("[Cleanup] Layout migration pending — skipping orphan sweep");
+        return 0;
+      }
+      const sessionsDir = resolveRecordingDirectory();
+      if (!existsSync(sessionsDir)) return 0;
+
+      const referenced = await loadReferencedCapturePaths();
+      const captureFiles = new Set([...await listSessionCaptureFiles(), ...await listBundleFiles()]);
+      const retained = new Map<OrphanRetentionReason, { count: number; bytes: number; examples: string[] }>();
+      const preserve = (reason: OrphanRetentionReason, filePath: string, bytes: number) => {
+        const summary = retained.get(reason) ?? { count: 0, bytes: 0, examples: [] };
+        summary.count++;
+        summary.bytes += bytes;
+        if (summary.examples.length < 3) summary.examples.push(relative(sessionsDir, filePath));
+        retained.set(reason, summary);
+      };
+      let removed = 0;
+      for (const filePath of captureFiles) {
+        if (sessionActive()) break;
+        const directory = dirname(filePath);
+        if (referenced.has(resolve(filePath)) || referenced.has(resolve(directory)) ||
+            referenced.has(resolve(directory, "capture-manifest.json"))) continue;
+
+        let size = 0;
+        try {
+          const info = await lstat(filePath);
+          if (!info.isFile()) continue;
+          size = info.size;
+          const direct = directDirectory.test(basename(directory));
+          if (direct && await hasDirectCaptureMetadata(directory)) {
+            preserve("recovery metadata", filePath, size);
+            continue;
+          }
+          if (size !== 0 || !direct || !directPart.test(basename(filePath))) {
+            preserve(size !== 0 ? "nonempty recording" : "unconfirmed standby", filePath, size);
+            continue;
+          }
+          const current = await lstat(filePath);
+          if (sessionActive()) break;
+          if (!current.isFile() || current.size !== 0 || current.ino !== info.ino || current.dev !== info.dev) {
+            preserve("inspection failed", filePath, current.size);
+            continue;
+          }
+          const currentReferences = await loadReferencedCapturePaths();
+          if (sessionActive()) break;
+          if (currentReferences.has(resolve(filePath)) || currentReferences.has(resolve(directory)) ||
+              currentReferences.has(resolve(directory, "capture-manifest.json"))) continue;
+          await unlink(filePath);
+          clearSessionCaptureCache(filePath);
+          removed++;
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") preserve("inspection failed", filePath, size);
+        }
+      }
+      if (removed > 0) clearCaptureManifestCache();
+      reportRetained?.(retained);
+      return removed;
     });
   } finally {
     releaseStorage();

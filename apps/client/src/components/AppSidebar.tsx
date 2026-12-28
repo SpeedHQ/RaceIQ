@@ -4,6 +4,7 @@ import type { GameAdapter } from "@raceiq/shared/games/types";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   Binary,
+  BookOpen,
   Car,
   Check,
   Code2,
@@ -30,12 +31,11 @@ import {
   X,
 } from "lucide-react";
 import { type ReactElement, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { m } from "@/paraglide/messages";
-import { useOverlayHost } from "@/hooks/useOverlayHost";
-import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
-import { type GameRouteFeature, supportsGameFeature } from "../lib/game-routes";
+import { Button } from "@raceiq/client-ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@raceiq/client-ui/tooltip";
+import { m } from "@raceiq/client-platform/messages";
+import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
+import { type GameRouteFeature, supportsGameFeature } from "@raceiq/client-platform/routes/game-routes";
 import { isGameContextPath, replaceGameRoutePrefix } from "../lib/sidebar-navigation";
 import { ConnectionStatus } from "./ConnectionStatus";
 
@@ -130,6 +130,7 @@ const FEATURE_LINKS: ReadonlyArray<{
 }> = [
 
   { segment: "sessions", label: m.label_sessions, icon: History },
+  { segment: "strategy", label: m.race_plan_strategies, icon: SlidersHorizontal, feature: "strategy" },
   { segment: "compare", label: m.label_compare, icon: GitCompareArrows },
   { segment: "driver", label: m.label_driver, icon: UserRound, feature: "driver" },
   { segment: "experiments", label: m.nav_experiments, icon: FlaskConical, feature: "experiments" },
@@ -152,6 +153,7 @@ const DEV_SPEECH_LINKS = [
   { segment: "spotter", label: "Spotter" },
   { segment: "race-engineer", label: "Race Engineer" },
   { segment: "engineer-replay", label: "Engineer Replay" },
+  { segment: "event-queue", label: "Event Queue" },
 ] as const;
 
 const GAME_LOGO_SRC: Readonly<Partial<Record<string, string>>> = {
@@ -163,14 +165,12 @@ const GAME_LOGO_SRC: Readonly<Partial<Record<string, string>>> = {
 };
 
 function OverlayNavLinks({ collapsed, onClose }: { collapsed: boolean; onClose?: () => void }) {
-  const overlayHostState = useOverlayHost().status?.state;
   const gameOverlaysEnabled = useFeatureFlag("gameOverlays");
-  const gameOverlaySupported = gameOverlaysEnabled && overlayHostState !== undefined && overlayHostState !== "unsupported";
   return (
     <div className="min-h-0 flex-1 overflow-y-auto py-2" aria-label={m.nav_overlays()}>
       <SidebarLink collapsed={collapsed} icon={LayoutDashboard} label={m.dash_page_title()} to="/overlays/dashboards" onClick={onClose} />
       <SidebarLink collapsed={collapsed} icon={Video} label={m.streaming_nav_label()} to="/overlays/streaming" onClick={onClose} />
-      {gameOverlaySupported && <SidebarLink collapsed={collapsed} icon={MonitorPlay} label={m.nav_game_overlay()} to="/overlays/game" onClick={onClose} />}
+      {gameOverlaysEnabled && <SidebarLink collapsed={collapsed} icon={MonitorPlay} label={m.nav_game_overlay()} to="/overlays/game" onClick={onClose} />}
     </div>
   );
 }
@@ -398,8 +398,9 @@ export function AppSidebar({
           <div className="min-h-0 flex-1 overflow-y-auto py-2">
             <SidebarLink collapsed={showCollapsed} exact icon={House} label={m.nav_dashboard()} to={`/${activeGame.routePrefix}`} onClick={onClose} />
             {visibleFeatures.map((feature) => (
-              <SidebarLink key={feature.segment} collapsed={showCollapsed} icon={feature.icon} label={feature.label()} to={`/${activeGame.routePrefix}/${feature.segment}`} onClick={onClose} />
+              <SidebarLink key={feature.segment} collapsed={showCollapsed} icon={feature.icon} label={feature.label()} exact={feature.segment === "setups" && location.pathname.startsWith("/lmu/setups/guides")} to={`/${activeGame.routePrefix}/${feature.segment}`} onClick={onClose} />
             ))}
+            {activeGame.id === "lmu" && <SidebarLink collapsed={showCollapsed} icon={BookOpen} label={m.lmu_guide_title()} to="/lmu/setups/guides" onClick={onClose} />}
           </div>
         ) : null}
 

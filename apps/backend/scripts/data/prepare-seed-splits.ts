@@ -16,7 +16,7 @@ import { replaySeedFrames, type ReplaySession, type ReplayLap, type ReplayCar, t
 import { iterateSessionCaptureRecordsFromSource, loadCaptureManifest } from "@raceiq/backend-core/session-capture/source-loader";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { initServerGameAdapters } from "../../src/games/init";
-import { runSessionCaptureSplit } from "../../src/session-capture/split-runner";
+import { runSessionCaptureSplit } from "@raceiq/backend-core/session-capture/split-runner";
 
 async function detectSeedFixture(path: string, gameId: GameId, maxLaps?: number) {
   const index = await readRecordingFixtureIndex(path);

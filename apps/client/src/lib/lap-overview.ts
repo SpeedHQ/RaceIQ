@@ -1,4 +1,4 @@
-import type { SemanticLapTelemetry } from "@raceiq/lap-replay-contracts"
+import type { LoadedReplayPart, ReplayPartsSource } from "@raceiq/lap-replay-contracts";
 
 export interface LapOverviewStats {
   wear: readonly (number | null)[];
@@ -10,6 +10,9 @@ export interface LapOverviewStats {
   fuelUsed: number | null;
 }
 
+interface CompleteReplay extends ReplayPartsSource {
+  parts: readonly LoadedReplayPart[];
+}
 
 const TEMPERATURE_IDS = [
   "tire.temperature.surface.representative",
@@ -29,59 +32,78 @@ const wheelValue = (value: unknown, index: number): unknown => Array.isArray(val
   ? value[index]
   : value && typeof value === "object" ? (value as Record<string, unknown>)[WHEELS[index]!] : undefined;
 
-/** Single pass over native samples; never sum held readings or spread dense recordings. */
-export function summarizeLapOverview(replay: SemanticLapTelemetry | undefined): LapOverviewStats {
-  const temperatures = TEMPERATURE_IDS.map((id) => ({ id, min: null as number | null, max: null as number | null }));
-  const temperatureById = new Map<string, typeof temperatures[number]>(temperatures.map((entry) => [entry.id, entry]));
-  const wear = WHEELS.map(() => ({ first: null as number | null, last: null as number | null, count: 0, reset: false }));
-  const counters = new Map<string, number | null>(["fuel.ers-deployed", "fuel.ers-harvested"].map((id) => [id, null]));
-  let startingFuel: number | null = null;
-  let lastFuel: number | null = null;
-  let fuelReadings = 0;
-  let fuelIncreased = false;
-  let topSpeed: number | null = null;
-  for (const frame of replay?.envelopes ?? []) {
-    for (const entry of frame.values) {
-      if ((entry.state != null && entry.state !== "ok") || (entry.freshness != null && entry.freshness !== "fresh")) continue;
-      const { semanticId: id, value } = entry;
-      if (id === "motion.speed" && finite(value) && value >= 0) topSpeed = Math.max(topSpeed ?? value, value);
-      // Native ERS counters already mean "this lap"; resets and corrections
-      // are legitimate. The final valid reading is authoritative.
-      if (counters.has(id) && finite(value) && value >= 0) counters.set(id, value);
-      if (id === "tires.tire-wear") {
-        for (let index = 0; index < 4; index++) {
-          const current = wheelValue(value, index), wheel = wear[index]!;
-          if (!finite(current) || current < 0 || current > 1) continue;
-          if (wheel.last !== null && current < wheel.last) wheel.reset = true;
-          wheel.first ??= current;
-          wheel.last = current;
-          wheel.count++;
-        }
-      }
-      if (id === "fuel.fuel" && finite(value) && value >= 0) {
-        if (lastFuel !== null && value > lastFuel) fuelIncreased = true;
-        startingFuel ??= value;
-        lastFuel = value;
-        fuelReadings++;
-      }
-      const temperature = temperatureById.get(id);
-      if (temperature) {
-        for (let index = 0; index < 4; index++) {
-          const current = wheelValue(value, index);
-          if (!finite(current)) continue;
-          temperature.min = Math.min(temperature.min ?? current, current);
-          temperature.max = Math.max(temperature.max ?? current, current);
-        }
-      }
+export function isReplayComplete(source: ReplayPartsSource | null | undefined): source is CompleteReplay {
+  return source != null && source.parts.every((part) => part !== null);
+}
+
+/** Visits a channel's valid value in every frame of the lap, including frames that repeat the previous one. */
+function visitReadings(parts: readonly LoadedReplayPart[], semanticId: string, visit: (value: unknown) => void): void {
+  for (const { data } of parts) {
+    const channel = data.channels.get(semanticId);
+    if (!channel) continue;
+    const { numbers } = channel;
+    for (let frame = 0; frame < data.frameCount; frame++) {
+      const { state, freshness } = channel.qualityAt(frame);
+      if ((state != null && state !== "ok") || (freshness != null && freshness !== "fresh")) continue;
+      visit(numbers ? numbers[frame] : channel.valueAt(frame));
     }
+  }
+}
+
+/** Native ERS counters already mean "this lap", so resets and corrections are legitimate and the final valid reading is authoritative. */
+function finalCounter(parts: readonly LoadedReplayPart[], semanticId: string): number | null {
+  let final: number | null = null;
+  visitReadings(parts, semanticId, (value) => {
+    if (finite(value) && value >= 0) final = value;
+  });
+  return final;
+}
+
+/** Stays empty until every part of the lap has arrived, so partial totals never show. */
+export function summarizeLapOverview(source: ReplayPartsSource | null | undefined): LapOverviewStats {
+  const parts = isReplayComplete(source) ? source.parts : [];
+  const temperatures = TEMPERATURE_IDS.map((id) => ({ id, min: null as number | null, max: null as number | null }));
+  const wear = WHEELS.map(() => ({ first: null as number | null, last: null as number | null, count: 0, reset: false }));
+  const fuel = { first: null as number | null, last: null as number | null, count: 0, increased: false };
+  const speed = { top: null as number | null };
+
+  visitReadings(parts, "motion.speed", (value) => {
+    if (finite(value) && value >= 0) speed.top = Math.max(speed.top ?? value, value);
+  });
+  visitReadings(parts, "tires.tire-wear", (value) => {
+    for (let index = 0; index < WHEELS.length; index++) {
+      const current = wheelValue(value, index), wheel = wear[index]!;
+      if (!finite(current) || current < 0 || current > 1) continue;
+      if (wheel.last !== null && current < wheel.last) wheel.reset = true;
+      wheel.first ??= current;
+      wheel.last = current;
+      wheel.count++;
+    }
+  });
+  visitReadings(parts, "fuel.fuel", (value) => {
+    if (!finite(value) || value < 0) return;
+    if (fuel.last !== null && value > fuel.last) fuel.increased = true;
+    fuel.first ??= value;
+    fuel.last = value;
+    fuel.count++;
+  });
+  for (const temperature of temperatures) {
+    visitReadings(parts, temperature.id, (value) => {
+      for (let index = 0; index < WHEELS.length; index++) {
+        const current = wheelValue(value, index);
+        if (!finite(current)) continue;
+        temperature.min = Math.min(temperature.min ?? current, current);
+        temperature.max = Math.max(temperature.max ?? current, current);
+      }
+    });
   }
   return {
     wear: wear.map((wheel) => wheel.count < 2 || wheel.reset ? null : wheel.last! - wheel.first!),
     temperatures,
-    deployed: counters.get("fuel.ers-deployed") ?? null,
-    recovered: counters.get("fuel.ers-harvested") ?? null,
-    topSpeed,
-    startingFuel,
-    fuelUsed: fuelReadings >= 2 && !fuelIncreased ? startingFuel! - lastFuel! : null,
+    deployed: finalCounter(parts, "fuel.ers-deployed"),
+    recovered: finalCounter(parts, "fuel.ers-harvested"),
+    topSpeed: speed.top,
+    startingFuel: fuel.first,
+    fuelUsed: fuel.count >= 2 && !fuel.increased ? fuel.first! - fuel.last! : null,
   };
 }

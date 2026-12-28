@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { gzipSync, gunzipSync } from "node:zlib";
-import { iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
+import { iterateSessionCaptureRecords, type SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
 import { decodeLMUSourceFrame, encodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { LmuOpponentIdentityTracker } from "@raceiq/capture-formats/lmu/opponent-snapshot";
 import { SparseCaptureEncoder } from "@raceiq/capture-formats/session/sparse-recorder";
@@ -41,12 +41,14 @@ interface LmuOpponentCaptureOptions {
   opponentMode?: OpponentMode;
   timingOnlyOpponent?: boolean;
   raceLineBoundaryFixture?: boolean;
+  durationSeconds?: number;
   playerEnergy?: { batteryChargeFraction: number; stateOfCharge: number; virtualEnergy: number };
 }
 
 interface ResolvedOptions {
   identity: string;
   rate: number;
+  durationSeconds: number;
   opponentCount: number;
   opponentMode: OpponentMode;
   timingOnlyOpponent: boolean;
@@ -87,6 +89,7 @@ function resolveOptions(options: LmuOpponentCaptureOptions): ResolvedOptions {
   return {
     identity: options.identity ?? "default",
     rate,
+    durationSeconds: options.durationSeconds ?? 39,
     opponentCount: resolveOpponentCount(options),
     opponentMode: options.opponentMode ?? "telemetry",
     timingOnlyOpponent: Boolean(options.timingOnlyOpponent),
@@ -234,7 +237,7 @@ function buildLmuOpponentCapture(options: LmuOpponentCaptureOptions): Buffer {
   const parts = [encodeMetaFrame(), encodeSparseCaptureFormatFrame()];
   let offset = parts.reduce((total, part) => total + part.length, 0);
   let scoringElapsed = 100;
-  for (let index = 0; index <= 39 * resolved.rate; index++) {
+  for (let index = 0; index <= resolved.durationSeconds * resolved.rate; index++) {
     if (resolved.raceLineBoundaryFixture && isDroppedFrame(index)) continue;
     const elapsed = 100 + index / resolved.rate;
     const timestamp = frameTimestamp(resolved, index);

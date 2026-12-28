@@ -1,0 +1,27 @@
+{
+  "id": "suzuka-west",
+  "locale": "en",
+  "character": "Back half of Suzuka: 130R, a link to Degner, the Hairpin and Spoon, starting from the back straight.",
+  "sources": "https://www.suzukacircuit.jp/eng/course_s/ ; https://en.wikipedia.org/wiki/Suzuka_Circuit ; https://www.si.com/onsi/f1/f1-japanese-grand-prix-suzuka-circuit-track-guide ; https://simracingsetup.com/assetto-corsa/acc-suzuka-track-guide/",
+  "notes": "130R and Degner have a different approach or exit here and no source covers them on this layout, so they are not described.",
+  "corners": [
+    {
+      "key": "hairpin",
+      "name": "Hairpin",
+      "type": "tight, slow left",
+      "technique": "Trail the brakes, be patient on throttle and prioritise traction",
+      "trap": "Wheelspin on exit costs speed on the run to Spoon"
+    },
+    {
+      "key": "spoon-curve",
+      "name": "Spoon Curve",
+      "type": "double-apex left",
+      "technique": "Brake precisely, coast past the first apex and protect the exit from the second",
+      "trap": "A poor exit costs speed along the back straight"
+    }
+  ],
+  "priorityCorners": [
+    "spoon-curve",
+    "hairpin"
+  ]
+}

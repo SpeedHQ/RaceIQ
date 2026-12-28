@@ -1,7 +1,15 @@
 import { segmentDisplayNames } from "@raceiq/shared/racing/tracks/segment-label";
+import type { GameId } from "@raceiq/shared/games/ids";
+import { formatTrackLengthKm } from "../format-track-length";
 import { useEffect, useRef, useState } from "react";
-import { useTracksCatalogueHost } from "../../host";
-import type { Point, TrackBoundaries, TrackSectors } from "../../../contracts/types";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { Button } from "@raceiq/client-ui/button";
+import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
+import { SECTOR_COLOR_VARS, TRACK_CORNER_COLOR_VARS, TRACK_STRAIGHT_COLOR_VARS, VISUALIZATION_COLOR_VARS } from "@raceiq/scene-3d/colors";
+import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
+import { resizeCanvasToRect } from "@raceiq/client-platform/canvas/canvas-size";
+import type { Point, TrackBoundaries, TrackSectors } from "@raceiq/shared/racing/tracks/track-info";
 
 type TrackDebugCanvasProps = {
   outline: Point[] | null;
@@ -11,6 +19,7 @@ type TrackDebugCanvasProps = {
   editingSegments?: boolean;
   editingSectors?: boolean;
   trackLengthKm?: number;
+  gameId?: GameId;
   trackCreatedAt?: string;
   corners?: number;
   straights?: number;
@@ -24,11 +33,11 @@ export function TrackDebugCanvas({
   editingSegments,
   editingSectors,
   trackLengthKm,
+  gameId,
   trackCreatedAt,
   corners,
   straights,
 }: TrackDebugCanvasProps) {
-  const { m, Button, SECTOR_COLOR_VARS, TRACK_CORNER_COLOR_VARS, TRACK_STRAIGHT_COLOR_VARS, VISUALIZATION_COLOR_VARS, getSemanticCanvasContext, getLocale, parseUtcTimestamp } = useTracksCatalogueHost();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, z: 0 });
@@ -91,13 +100,7 @@ export function TrackDebugCanvas({
     if (!ctx) return;
 
     const rect = canvas.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = rect.width * dpr;
-    canvas.height = rect.height * dpr;
-    ctx.scale(dpr, dpr);
-    const w = rect.width;
-    const h = rect.height;
-    ctx.clearRect(0, 0, w, h);
+    const { w, h } = resizeCanvasToRect(canvas, ctx, rect);
 
     // Compute bounding box including boundaries
     let minX = Infinity,
@@ -411,7 +414,7 @@ export function TrackDebugCanvas({
       </div>
       {(trackLengthKm || corners || straights || trackCreatedAt) && (
         <div className="absolute bottom-2 left-2 flex items-center gap-2.5 text-app-caption font-mono text-app-text-dim bg-app-surface/70 backdrop-blur-sm rounded px-2 py-1 pointer-events-none">
-          {(trackLengthKm ?? 0) > 0 && <span>{trackLengthKm} km</span>}
+          {(trackLengthKm ?? 0) > 0 && <span>{formatTrackLengthKm(trackLengthKm!, gameId)} km</span>}
           {(corners ?? 0) > 0 && (
             <>
               <span className="text-app-text-dim/40">·</span>

@@ -118,7 +118,7 @@ export const transferRoutes = new Hono()
     }
     if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
       try {
-        const detection = detectLapsZip(bytes);
+        const detection = await detectLapsZip(bytes);
         return c.json({
           format: "zip" as const,
           supported: detection.isRaceIqArchive && !detection.missingMotecIdentities.some((identity) => identity.unsupported),

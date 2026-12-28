@@ -192,6 +192,7 @@ export class AccBroadcastState {
       speed: rows.map(({ car }) => car.kmh / 3.6),
       yaw: rows.map(({ car }) => car.yaw),
       lastLapTime: rows.map(({ car }) => car.lastLapTimeMs === null ? 0 : car.lastLapTimeMs / 1000),
+      bestLapTime: rows.map(({ car }) => car.bestLapTimeMs === null ? 0 : car.bestLapTimeMs / 1000),
       lastLapValid: rows.map(({ car }) => car.lastLapValid),
       connected: rows.map(({ car }) => now - this.carUpdatedAt.get(car.carIndex)! <= this.competitorStaleMs),
     };
@@ -240,6 +241,7 @@ export function attachAccBroadcastSnapshot(packet: TelemetryPacket, playerCarInd
     broadcastSpeed: broadcast?.speed,
     broadcastYaw: broadcast?.yaw,
     broadcastLastLapTime: broadcast?.lastLapTime,
+    broadcastBestLapTime: broadcast?.bestLapTime,
     broadcastLastLapValid: broadcast?.lastLapValid,
     broadcastConnected: broadcast?.connected,
   });

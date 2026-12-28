@@ -1,5 +1,6 @@
-import { Button, Label } from "../bindings";
-import { useSettingsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { Label } from "@raceiq/client-ui/label";
 import { RefreshCw } from "lucide-react";
 import { AiModelPicker, AiProviderPicker, AiSubscriptionUsage } from "./AiPickers";
 import type { AiAnalysisState } from "./ai-state";
@@ -8,7 +9,6 @@ import { defaultModelForProvider } from "./recommended-model";
 import { OpenAiReasoningLevel } from "./OpenAiReasoningLevel";
 
 export function AiAnalysisSection({ state }: { state: AiAnalysisState }) {
-  const { m } = useSettingsHost();
   const {
     provider,
     setProvider,

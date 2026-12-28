@@ -118,12 +118,11 @@ export function generateExport(
   const avgSuspRR = suspensionRRSum / packetCount;
 
   const gearDist = Array.from(gearCounts.entries())
-    .filter(([gear]) => gear > 0) // Skip neutral/reverse
+    .filter(([gear]) => gear > 0 && gear !== 11)
     .sort(([a], [b]) => a - b)
     .map(([gear, count]) => {
       const pct = ((count / packetCount) * 100).toFixed(0);
-      const gearName = gear === 11 ? "R" : `${gear}`;
-      return `${gearName}: ${pct}%`;
+      return `${gear}: ${pct}%`;
     })
     .join(" | ");
 

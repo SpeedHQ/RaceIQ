@@ -2,8 +2,7 @@ import { resolveRecordingGameDirectory } from "@raceiq/runtime-config/recording-
 import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { zipSync } from "fflate";
-import { MOTEC_ZIP_LIMITS, unzipBounded } from "../archive/bounded-unzip";
+import { createZip, MOTEC_ZIP_LIMITS, unzipBounded } from "../archive/bounded-unzip";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
@@ -34,21 +33,21 @@ export function packetIndexToLegacyMotecOffset(gameId: GameId, index: number): n
 export function encodeMotecSourceArchive(
   ldBytes: Uint8Array,
   ldxBytes?: Uint8Array,
-): Uint8Array {
+): Promise<Uint8Array> {
   const entries: Record<string, Uint8Array> = {
     [LD_ENTRY]: ldBytes,
     [MANIFEST_ENTRY]: Buffer.from(JSON.stringify({ version: 1, offsetEncoding: "packet-index" })),
   };
   if (ldxBytes !== undefined) entries[LDX_ENTRY] = ldxBytes;
-  return zipSync(entries);
+  return createZip(entries);
 }
 
-export function decodeMotecSourceArchive(bytes: Uint8Array): {
+export async function decodeMotecSourceArchive(bytes: Uint8Array): Promise<{
   ldBytes: Buffer;
   ldxBytes?: Buffer;
   offsetEncoding: MotecOffsetEncoding;
-} {
-  const entries = unzipBounded(bytes, MOTEC_ZIP_LIMITS);
+}> {
+  const entries = await unzipBounded(bytes, MOTEC_ZIP_LIMITS);
   const ldBytes = entries[LD_ENTRY];
   if (ldBytes === undefined) {
     throw new Error("Invalid MoTeC source archive: missing session.ld");
@@ -91,7 +90,7 @@ export async function persistMotecSourceArchive(
   );
   const temporaryPath = `${archivePath}.tmp-${randomUUID()}`;
   try {
-    await writeFile(temporaryPath, encodeMotecSourceArchive(ldBytes, ldxBytes));
+    await writeFile(temporaryPath, await encodeMotecSourceArchive(ldBytes, ldxBytes));
     await rename(temporaryPath, archivePath);
     return archivePath;
   } catch (error) {

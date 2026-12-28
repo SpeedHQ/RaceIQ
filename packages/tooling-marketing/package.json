@@ -25,5 +25,8 @@
     "@raceiq/game-f1-2025": "workspace:*",
     "@raceiq/game-fm-2023": "workspace:*",
     "@raceiq/game-iracing": "workspace:*"
+  },
+  "devDependencies": {
+    "@raceiq/test-support": "workspace:*"
   }
 }

@@ -1,4 +1,5 @@
 {
+  "override": true,
   "sectors": {
     "s1End": 0.3333333333333333,
     "s2End": 0.6666666666666666
@@ -27,16 +28,26 @@
     {
       "key": "t4",
       "startFrac": 0.5425,
-      "endFrac": 0.6795
+      "endFrac": 0.658
     },
     {
       "key": "t5",
-      "startFrac": 0.6795,
-      "endFrac": 0.8396
+      "startFrac": 0.658,
+      "endFrac": 0.7
     },
     {
-      "key": "s5",
-      "startFrac": 0.8396,
+      "key": "t6",
+      "startFrac": 0.7,
+      "endFrac": 0.795
+    },
+    {
+      "key": "t7",
+      "startFrac": 0.795,
+      "endFrac": 0.9
+    },
+    {
+      "key": "s7",
+      "startFrac": 0.9,
       "endFrac": 1
     }
   ]

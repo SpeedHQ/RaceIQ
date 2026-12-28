@@ -5,7 +5,7 @@
  * Different from the per-lap analyst: this persona thinks in terms of A vs B,
  * looks for technique differences, and explains where time is gained or lost.
  */
-import { agentToolRegistry, type CompareEngineerToolInput } from "../tools/agent-tool-registry";
+import { agentToolRegistry, type CompareEngineerToolInput, type ExtraTools } from "../tools/agent-tool-registry";
 import { compareEvidenceKey, compareTask } from "../../ai/compare-evidence";
 import { Agent } from "@mastra/core/agent";
 import type { ToolSet } from "@mastra/core/tools";
@@ -15,8 +15,8 @@ import { loadSettings } from "@raceiq/runtime-config/settings";
 import type { ResolveLapCorners } from "@raceiq/assistant/mastra/tools/corner-metrics";
 import type { GenerateLapAnalysis } from "@raceiq/assistant/mastra/tools/lap-analysis";
 import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
-export function createCompareEngineerAgent(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, setupEngineerTools: CompareEngineerToolInput) {
-  const legacyTools = agentToolRegistry.compareEngineer(resolveLapCorners, generateLapAnalysis, setupEngineerTools);
+export function createCompareEngineerAgent(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, setupEngineerTools: CompareEngineerToolInput, extraTools: ExtraTools = {}) {
+  const legacyTools = agentToolRegistry.compareEngineer(resolveLapCorners, generateLapAnalysis, setupEngineerTools, extraTools);
   return new Agent({
   id: "compare-engineer",
   name: "Compare Engineer",

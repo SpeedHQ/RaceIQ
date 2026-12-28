@@ -1,10 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import type { GameCarOption } from "../../contracts";
-import { useSetupsHost } from "../host";
+import { fetchAcEvoCars, fetchAccCars } from "../rpc";
 
 /** ACC and AC Evo selectors use each game's native catalog identity. */
 export function useAccCars() {
-  const { fetchAccCars } = useSetupsHost();
   return useQuery<GameCarOption[]>({
     queryKey: ["acc-cars-options"],
     queryFn: async () => {
@@ -16,7 +15,6 @@ export function useAccCars() {
 }
 
 export function useAcEvoCars() {
-  const { fetchAcEvoCars } = useSetupsHost();
   return useQuery<GameCarOption[]>({
     queryKey: ["ac-evo-cars-options"],
     queryFn: () => fetchAcEvoCars(),

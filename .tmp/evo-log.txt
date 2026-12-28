@@ -1,0 +1,10 @@
+[probe Buffered Reader] Connected to shared memory
+[probe Buffered Reader] Static page populated
+2026-12-18T12:24:27.653Z {"session":1,"name":"Race","sid":2,"eid":512,"nsess":3,"timed":0,"phase":"Waiting_For_Start","totalLap":0,"curLap":0,"lightsOn":-1,"lightsMode":0,"endFlag":128,"waitTime":"","nextSess":false,"uiDrive":1,"uiSetup":1,"waiting":0,"totalLapCount":0,"lastLap":0}
+2026-12-18T12:25:04.865Z {"session":1,"name":"Race","sid":2,"eid":512,"nsess":3,"timed":0,"phase":"","totalLap":0,"curLap":0,"lightsOn":0,"lightsMode":0,"endFlag":0,"waitTime":"","nextSess":false,"uiDrive":0,"uiSetup":0,"waiting":0,"totalLapCount":0,"lastLap":0}
+2026-12-18T12:25:04.966Z {"session":-1,"name":"","sid":0,"eid":0,"nsess":0,"timed":0,"phase":"","totalLap":0,"curLap":0,"lightsOn":0,"lightsMode":0,"endFlag":0,"waitTime":"","nextSess":false,"uiDrive":0,"uiSetup":0,"waiting":0,"totalLapCount":0,"lastLap":0}
+[probe Buffered Reader] Slow read: 15ms for 800 bytes
+[probe Buffered Reader] Slow read: 9ms for 800 bytes
+[probe Buffered Reader] Slow read: 214ms for 4900 bytes
+2026-12-18T12:54:58.754Z {"session":-1,"name":"","sid":0,"eid":0,"nsess":0,"timed":0,"phase":"Waiting_For_Start","totalLap":0,"curLap":0,"lightsOn":0,"lightsMode":0,"endFlag":128,"waitTime":"","nextSess":false,"uiDrive":1,"uiSetup":1,"waiting":0,"totalLapCount":0,"lastLap":0}
+2026-12-18T12:54:59.660Z {"session":0,"name":"Practice","sid":0,"eid":0,"nsess":1,"timed":0,"phase":"Waiting_For_Start","totalLap":0,"curLap":0,"lightsOn":0,"lightsMode":0,"endFlag":128,"waitTime":"","nextSess":false,"uiDrive":1,"uiSetup":1,"waiting":0,"totalLapCount":0,"lastLap":0}

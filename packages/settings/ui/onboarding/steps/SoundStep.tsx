@@ -1,9 +1,12 @@
-import { Button, Label, Switch } from "../../bindings";
-import { useSettingsHost } from "../../host";
+import { SOUND_PRESETS, getSoundEnabled, getSoundType, getSoundVolume, setSoundEnabled, setSoundType, setSoundVolume } from "@raceiq/client-platform/settings/settings-storage";
+import { m } from "@raceiq/client-platform/messages";
+import { playBlip, preloadSound } from "@raceiq/client-platform/media/sound";
+import { Button } from "@raceiq/client-ui/button";
+import { Label } from "@raceiq/client-ui/label";
+import { Switch } from "@raceiq/client-ui/switch";
 import { useState } from "react";
 
 export function SoundStep() {
-  const { getSoundEnabled, getSoundType, getSoundVolume, m, setSoundEnabled, SOUND_PRESETS, setSoundType, preloadSound, playBlip, setSoundVolume } = useSettingsHost();
   const [enabled, setEnabled] = useState(() => getSoundEnabled());
   const [type, setType] = useState(() => getSoundType());
   const [volume, setVolume] = useState(() => getSoundVolume());

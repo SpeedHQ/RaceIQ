@@ -1,0 +1,14 @@
+{
+  "game": "ac-evo",
+  "session": "2026-12-22T16-07-04-646Z-e1e3570e-445e-427e-a998-19c538a8912f",
+  "startMs": 1797955623667,
+  "slices": [
+    {
+      "file": "front-damage-272-278.capture.gz",
+      "sha256": "91d95f70e2699efd40d68781f563750c7705345aded6beb7a4ed8cf20458c704",
+      "source": "a9656ea1-a063-4e0f-8162-3f9ab53ff2bb.bin",
+      "byteStart": 33213826,
+      "byteEnd": 34316106
+    }
+  ]
+}

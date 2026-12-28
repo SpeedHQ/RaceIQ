@@ -6,7 +6,8 @@ import { encodeRaceRoomFrame } from "./frame";
 import { RaceRoomSharedMemoryReader } from "./memory-reader";
 import { isRaceRoomSessionEnd, normalizeRaceRoomFrame, R3E } from "./normalizer";
 
-interface SourceOptions {
+export interface SourceOptions {
+  dispatchRawFrame?: (raw: Buffer, timestampMs: number) => Promise<void>;
   ports?: GameHostPorts;
   recordingEnabled?: boolean;
   recordingDir?: string;
@@ -22,6 +23,7 @@ export class RaceRoomTelemetrySource {
   private readonly reader: NonNullable<SourceOptions["reader"]>;
   private readonly dispatch: NonNullable<SourceOptions["dispatch"]>;
   private readonly optionsDispatch: boolean;
+  private readonly dispatchRawFrame: SourceOptions["dispatchRawFrame"];
   private readonly ports: GameHostPorts | undefined;
   private readonly finish: NonNullable<SourceOptions["finish"]>;
   private readonly registerTrack: NonNullable<SourceOptions["registerTrack"]>;
@@ -32,6 +34,7 @@ export class RaceRoomTelemetrySource {
   private pending: Promise<void> | null = null;
   private previous: Buffer | null = null;
   private lastFrameAt = 0;
+  private staleMappingHandled = false;
   private epoch = Date.now() >>> 0;
   private active = false;
   private lastErrorAt = 0;
@@ -39,6 +42,7 @@ export class RaceRoomTelemetrySource {
 
   constructor(options: SourceOptions = {}) {
     this.optionsDispatch = !!options.dispatch;
+    this.dispatchRawFrame = options.dispatchRawFrame;
     this.ports = options.ports;
     this.dumpDirectory = options.recordingDir ?? options.dumpDirectory ?? "packages/test-fixtures/artifacts/sessions";
     this.recorder = (options.recordingEnabled ?? options.dump) ? new RaceRoomDumpRecorder() : null;
@@ -79,6 +83,7 @@ export class RaceRoomTelemetrySource {
     } finally {
       this.reader.stop();
       this.previous = null;
+      this.staleMappingHandled = false;
       try { await this.endSession(); }
       finally {
         if (this.recorder?.recording) await this.recorder.stop();
@@ -102,19 +107,22 @@ export class RaceRoomTelemetrySource {
     const memory = this.reader.readLatest();
     const time = Date.now();
     if (!memory || (this.previous && memory.equals(this.previous))) {
-      if (this.previous && time - this.lastFrameAt >= 3000) {
+      if (this.previous && !this.staleMappingHandled && time - this.lastFrameAt >= 3000) {
+        this.staleMappingHandled = true;
         // A reader can keep an obsolete mapping alive after a fast game restart.
         this.reader.disconnect();
         if (this.previous.readInt32LE(R3E.game_paused) !== 1) await this.endSession();
-        this.previous = null;
+        // Keep the frozen snapshot and tick so a repeated read after reconnect
+        // cannot start another session until telemetry genuinely advances.
       }
       return;
     }
     const lastTick = this.previous?.readInt32LE(R3E.player_game_simulation_ticks);
     const tick = memory.readInt32LE(R3E.player_game_simulation_ticks);
     if (isRaceRoomSessionEnd(memory) || (lastTick !== undefined && tick < lastTick)) await this.endSession();
-    this.previous = memory;
+    this.previous = Buffer.from(memory);
     this.lastFrameAt = time;
+    this.staleMappingHandled = false;
     const raw = encodeRaceRoomFrame(memory, time, this.epoch);
     if (this.recorder) {
       this.recorder.writeFrame(raw);
@@ -123,14 +131,18 @@ export class RaceRoomTelemetrySource {
         this.lastDumpFlushAt = time;
       }
     }
-    const packet = this.optionsDispatch ? normalizeRaceRoomFrame(raw) : requireHostPort(this.ports, "ingest", "RaceRoomTelemetrySource").parsePacket(raw, time);
-    if (!packet) return;
+    const packet = this.optionsDispatch || this.dispatchRawFrame ? normalizeRaceRoomFrame(raw) : requireHostPort(this.ports, "ingest", "RaceRoomTelemetrySource").parsePacket(raw, time);
+    if (!packet) {
+      await this.dispatchRawFrame?.(raw, time);
+      return;
+    }
     const name = packet.raceroom?.trackName;
     if (!this.recorder && name && !this.registeredTracks.has(packet.trackId)) {
       await this.registerTrack(packet.trackId, name);
       this.registeredTracks.add(packet.trackId);
     }
     this.active = true;
-    await this.dispatch(packet, raw, time);
+    if (this.dispatchRawFrame) await this.dispatchRawFrame(raw, time);
+    else await this.dispatch(packet, raw, time);
   }
 }

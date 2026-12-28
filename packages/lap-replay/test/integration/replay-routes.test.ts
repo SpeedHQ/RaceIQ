@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { runDecodeJobsInline } from "../../server/scene-engine/decode-pool";
-import { sceneDecoders } from "../../server/scene-engine/decoders";
+import { lapWorkerJobs } from "../../server/lap-worker-jobs";
+import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
+import { testServerAdapters } from "../support/server-games";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { getGame } from "@raceiq/shared/games/registry";
 import { analyseSemanticIds } from "@raceiq/shared/games/metric-contracts";
@@ -22,8 +24,9 @@ import { createExperiment } from "@raceiq/db/experiment-queries";
 import { createExperimentVersion } from "@raceiq/db/experiment-version-queries";
 import { importLapsToExperiment } from "@raceiq/backend-core/db/experiment-lap-queries";
 initGameAdapters();
-beforeAll(() => runDecodeJobsInline(sceneDecoders));
-afterAll(() => runDecodeJobsInline(null));
+testServerAdapters.forEach(registerServerGame);
+beforeAll(() => runWorkerJobsInline(lapWorkerJobs));
+afterAll(() => runWorkerJobsInline(null));
 test("semantic replay requests F1 Analyse dependencies", () => {
   const ids = semanticReplayIds("f1-2025");
   expect(ids).toEqual(expect.arrayContaining(analyseSemanticIds(getGame("f1-2025"))));

@@ -1,4 +1,5 @@
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { composeRaceRoomTrackName } from "@raceiq/game-raceroom-metadata/index";
 import { decodeRaceRoomFrame } from "./frame";
 
 // Offsets in the packed RaceRoom 3.6 r3e_shared header.
@@ -49,7 +50,7 @@ export const R3E = {
   player_game_simulation_time: 48,
   player_position: 56,
   player_local_velocity: 104,
-  player_local_g_force: 296,
+  player_local_acceleration: 152,
   car_orientation: 1428,
   player_local_angular_velocity: 272,
   player_suspension_deflection: 392,
@@ -98,17 +99,30 @@ export function normalizeRaceRoomFrame(raw: Buffer): TelemetryPacket | null {
   const delta = f(R3E.time_delta_best_self);
   const gear = int(R3E.gear);
   const nativeYaw = f(R3E.car_orientation + 4);
-  // RaceRoom uses +Z as rearward at zero yaw.
-  const forwardYaw = Number.isFinite(nativeYaw) ? Math.atan2(-Math.sin(nativeYaw), -Math.cos(nativeYaw)) : 0;
+  // RaceRoom world Z is mirrored relative canonical X east / Z south, so position Z and native yaw are negated once here.
+  const canonicalYaw = Number.isFinite(nativeYaw) ? Math.atan2(-Math.sin(nativeYaw), Math.cos(nativeYaw)) : 0;
   const finite = (value: number) => Number.isFinite(value) ? value : 0;
+  const finiteOrNaN = (value: number) => Number.isFinite(value) ? value : Number.NaN;
   const positive = (value: number) => Math.max(0, finite(value));
-  const tire = (index: number) => finite(f(R3E.tire_temp + 24 * index + 4));
+  const available = (value: number) => Number.isFinite(value) && value !== -1 ? value : Number.NaN;
+  const nonNegativeAvailable = (value: number) => {
+    const reading = available(value);
+    return reading >= 0 ? reading : Number.NaN;
+  };
+  // RaceRoom reports remaining wear (1 = new); RaceIQ stores consumed wear. Check unavailable before clamping.
+  const tireWear = (value: number) => {
+    if (!Number.isFinite(value) || value < 0) return Number.NaN;
+    return 1 - clamp(value, 0, 1);
+  };
+  const tire = (index: number) => available(f(R3E.tire_temp + 24 * index + 4));
+  const localVelocity = [0, 8, 16].map(offset => finiteOrNaN(double(R3E.player_local_velocity + offset)));
+  const localAcceleration = [0, 8, 16].map(offset => finiteOrNaN(double(R3E.player_local_acceleration + offset)));
   return {
     gameId: "raceroom",
     carId: String(carId), trackId: String(layoutId),
     sessionUID: JSON.stringify([epoch, int(R3E.event_index), session, int(R3E.session_iteration), carId, layoutId]),
     raceroom: {
-      trackName: [name(R3E.track_name), name(R3E.layout_name)].filter(Boolean).join(" - "),
+      trackName: composeRaceRoomTrackName(name(R3E.track_name), name(R3E.layout_name)),
       sessionType: sessions[session]!,
       trackLengthM: length,
       lapFraction: Number.isFinite(nativeFraction) && nativeFraction >= 0 && nativeFraction <= 1
@@ -128,51 +142,53 @@ export function normalizeRaceRoomFrame(raw: Buffer): TelemetryPacket | null {
     Clutch: input(finite(f(R3E.clutch_raw))),
     Steer: Math.round(clamp(finite(f(R3E.steer_input_raw)), -1, 1) * 127),
     Gear: gear < -1 ? Number.NaN : gear === -1 ? 0 : gear === 0 ? 11 : gear,
-    Fuel: positive(f(R3E.fuel_left)), FuelCapacity: positive(f(R3E.fuel_capacity)),
+    Fuel: nonNegativeAvailable(f(R3E.fuel_left)), FuelCapacity: nonNegativeAvailable(f(R3E.fuel_capacity)),
     DistanceTraveled: laps * length + distance,
     LapNumber: laps + 1, RacePosition: Math.max(0, int(R3E.position)),
     BestLap: positive(f(R3E.lap_time_best_self)),
     LastLap: positive(f(R3E.lap_time_previous_self)),
     CurrentLap: Number.isFinite(currentTime) ? currentTime : -1,
     CurrentRaceTime: positive(double(R3E.player_game_simulation_time)),
-    PositionX: pos[0]!, PositionY: pos[1]!, PositionZ: pos[2]!, Speed: speed,
-    Pitch: finite(f(R3E.car_orientation)), Yaw: forwardYaw,
+    PositionX: pos[0]!, PositionY: pos[1]!, PositionZ: -pos[2]!, Speed: speed,
+    Pitch: finite(f(R3E.car_orientation)), Yaw: canonicalYaw,
     Roll: finite(f(R3E.car_orientation + 8)),
     Torque: finite(double(R3E.player_engine_torque)),
     CarClass: Math.max(0, int(R3E.class_id)),
-    AccelerationX: finite(double(R3E.player_local_g_force + 0)),
-    VelocityX: finite(double(R3E.player_local_velocity + 0)),
-    AngularVelocityX: finite(double(R3E.player_local_angular_velocity + 0)),
-    AccelerationY: finite(double(R3E.player_local_g_force + 8)),
-    VelocityY: finite(double(R3E.player_local_velocity + 8)),
-    AngularVelocityY: finite(double(R3E.player_local_angular_velocity + 8)),
-    AccelerationZ: finite(double(R3E.player_local_g_force + 16)),
-    VelocityZ: finite(double(R3E.player_local_velocity + 16)),
-    AngularVelocityZ: finite(double(R3E.player_local_angular_velocity + 16)),
+    AccelerationX: localAcceleration[0]!,
+    VelocityX: localVelocity[0]!,
+    AngularVelocityX: finiteOrNaN(double(R3E.player_local_angular_velocity + 0)),
+    // RaceRoom local +Z is rearward; canonical forward is +Z (LMU/AMS2 negate Z only).
+    // Local X and angular-velocity handedness remain native pending live RaceRoom verification.
+    AccelerationY: localAcceleration[1]!,
+    VelocityY: localVelocity[1]!,
+    AngularVelocityY: finiteOrNaN(double(R3E.player_local_angular_velocity + 8)),
+    AccelerationZ: -localAcceleration[2]!,
+    VelocityZ: -localVelocity[2]!,
+    AngularVelocityZ: finiteOrNaN(double(R3E.player_local_angular_velocity + 16)),
     TireTempFL: tire(0),
-    TireWearFL: clamp(finite(f(R3E.tire_wear + 0)), 0, 1),
+    TireWearFL: tireWear(f(R3E.tire_wear + 0)),
     WheelRotationSpeedFL: finite(f(R3E.tire_rps + 0)),
     SuspensionTravelMFL: finite(double(R3E.player_suspension_deflection + 0)),
-    TirePressureFrontLeft: positive(f(R3E.tire_pressure + 0)) / 6.894757,
-    BrakeTempFrontLeft: finite(f(R3E.brake_temp + 0)),
+    TirePressureFrontLeft: nonNegativeAvailable(f(R3E.tire_pressure + 0)) / 6.894757,
+    BrakeTempFrontLeft: available(f(R3E.brake_temp + 0)),
     TireTempFR: tire(1),
-    TireWearFR: clamp(finite(f(R3E.tire_wear + 4)), 0, 1),
+    TireWearFR: tireWear(f(R3E.tire_wear + 4)),
     WheelRotationSpeedFR: finite(f(R3E.tire_rps + 4)),
     SuspensionTravelMFR: finite(double(R3E.player_suspension_deflection + 8)),
-    TirePressureFrontRight: positive(f(R3E.tire_pressure + 4)) / 6.894757,
-    BrakeTempFrontRight: finite(f(R3E.brake_temp + 16)),
+    TirePressureFrontRight: nonNegativeAvailable(f(R3E.tire_pressure + 4)) / 6.894757,
+    BrakeTempFrontRight: available(f(R3E.brake_temp + 16)),
     TireTempRL: tire(2),
-    TireWearRL: clamp(finite(f(R3E.tire_wear + 8)), 0, 1),
+    TireWearRL: tireWear(f(R3E.tire_wear + 8)),
     WheelRotationSpeedRL: finite(f(R3E.tire_rps + 8)),
     SuspensionTravelMRL: finite(double(R3E.player_suspension_deflection + 16)),
-    TirePressureRearLeft: positive(f(R3E.tire_pressure + 8)) / 6.894757,
-    BrakeTempRearLeft: finite(f(R3E.brake_temp + 32)),
+    TirePressureRearLeft: nonNegativeAvailable(f(R3E.tire_pressure + 8)) / 6.894757,
+    BrakeTempRearLeft: available(f(R3E.brake_temp + 32)),
     TireTempRR: tire(3),
-    TireWearRR: clamp(finite(f(R3E.tire_wear + 12)), 0, 1),
+    TireWearRR: tireWear(f(R3E.tire_wear + 12)),
     WheelRotationSpeedRR: finite(f(R3E.tire_rps + 12)),
     SuspensionTravelMRR: finite(double(R3E.player_suspension_deflection + 24)),
-    TirePressureRearRight: positive(f(R3E.tire_pressure + 12)) / 6.894757,
-    BrakeTempRearRight: finite(f(R3E.brake_temp + 48)),
+    TirePressureRearRight: nonNegativeAvailable(f(R3E.tire_pressure + 12)) / 6.894757,
+    BrakeTempRearRight: available(f(R3E.brake_temp + 48)),
     // Required legacy packet fields. The adapter marks unsupported channels unavailable.
     EngineIdleRpm: 0,
     HandBrake: 0,

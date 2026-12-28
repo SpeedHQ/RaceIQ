@@ -32,7 +32,7 @@ const accUnavailable = new Set([...opponentIds, ...spatialOpponentIds].filter((i
 const acEvoUnavailable = new Set([...opponentIds, ...spatialOpponentIds].filter((id) => !id.startsWith("motion.competitor.position-")));
 const exception = (reasonCode: string, reason: string, event: string): RaceEngineerCoverageState => ({ kind: "source-unavailable", reasonCode, reason, referenceSources: RACE_ENGINEER_EVENT_SOURCES[event] ?? [] });
 function state(gameId: GameId, semanticId: TelemetryVariableId): RaceEngineerCoverageState {
-  if (gameId === "fm-2023") return { kind: "not-applicable", reasonCode: "no-reference-adapter", reason: "Pinned source reference has no Forza Motorsport adapter.", referenceSources: [] };
+  if (gameId === "fm-2023") return { kind: "not-applicable", reasonCode: "no-reference-adapter", reason: "RaceIQ has no Forza Motorsport adapter for this semantic group.", referenceSources: [] };
   if (gameId === "acc" && accUnavailable.has(semanticId)) return exception("missing-real-acc-broadcast-feed", "RaceIQ has no real ACC Broadcasting SDK feed for opponent identity, timing, or competitor spatial data.", "Position");
   if (gameId === "ac-evo" && acEvoUnavailable.has(semanticId)) return exception("upstream-value-fabricated-or-tbd", "Pinned AC Evo source labels opponent identity, timing, connectivity, and speed as semi-fake or TBD.", "Position");
   if (gameId === "iracing" && iracingUnavailable.has(semanticId)) return exception("source-unavailable", semanticId === "timing.competitor.last-lap-valid" ? "iRacing exposes no native competitor last-lap-valid field; conservative inference is intentionally not a resolver mapping." : "World competitor vectors are not projected into the iRacing semantic packet.", "Position");

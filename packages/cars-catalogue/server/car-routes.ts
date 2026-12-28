@@ -178,6 +178,9 @@ export const createCarRoutes = ({ getDiscoveredCarName, listDiscoveredCars, tryG
     const cars = Array.from(fmCarCatalog.entries()).map(([ordinal, car]) => ({
       id: String(ordinal),
       name: `${car.year} ${car.make} ${car.model}`,
+      year: car.year,
+      make: car.make,
+      model: car.model,
       specs: getFmCarSpecs(ordinal),
     }));
     cars.sort((a, b) => a.name.localeCompare(b.name));
@@ -188,7 +191,7 @@ export const createCarRoutes = ({ getDiscoveredCarName, listDiscoveredCars, tryG
     const file = ams2CarImagePath(c.req.param("id"));
     if (!file) return c.json({ error: "AMS2 car image not found" }, 404);
     return new Response(readFileSync(file), {
-      headers: { "Content-Type": "image/webp", "Cache-Control": "public, max-age=3600" },
+      headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=3600" },
     });
   })
 
@@ -198,7 +201,7 @@ export const createCarRoutes = ({ getDiscoveredCarName, listDiscoveredCars, tryG
     const file = resolve(gameAssetsDir("lmu"), car.thumbnail);
     if (!existsSync(file)) return c.json({ error: "LMU car asset not found" }, 404);
     return new Response(readFileSync(file), {
-      headers: { "Content-Type": "image/webp", "Cache-Control": "public, max-age=31536000, immutable" },
+      headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=3600" },
     });
   })
 

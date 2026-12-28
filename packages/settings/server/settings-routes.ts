@@ -7,6 +7,7 @@ import { resolve } from "node:path";
 import { PUBLIC_DIR, IS_COMPILED } from "@raceiq/runtime-config/paths";
 
 import { GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
+import { isRadioEnabledForAnyGame } from "@raceiq/shared/racing/radio-callouts";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { loadSettings, saveSettings, PartialSettingsSchema, PanelLayoutKeySchema, PanelLayoutSchema } from "@raceiq/runtime-config/settings";
@@ -30,7 +31,7 @@ import { getChatGptPricing } from "@raceiq/assistant/ai/chatgpt-chat-pricing";
 import { ChatGptAccountError, type ChatGptSubscriptionState } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import { CHATGPT_SUBSCRIPTION_ERROR_STATUS, CHATGPT_SUBSCRIPTION_PROVIDER, chatGptRecoveryMessage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import { selectedAiSettings } from "@raceiq/assistant/ai/ai-runtime";
-import type { AiFeature } from "@raceiq/assistant/ai/ai-features";
+import { subscriptionCatalogFeature, type AiFeature } from "@raceiq/assistant/ai/ai-features";
 
 /** App-owned services the settings routes depend on; supplied at the registration site. */
 export interface SettingsRoutesDeps {
@@ -50,7 +51,7 @@ export interface SettingsRoutesDeps {
   checkAutomaticLiveEngineerVoicePackUpdate(): Promise<unknown>;
 }
 
-const subscriptionFeatures = ["analysis", "chat", "autoTune", "driverProfile"] as const satisfies readonly AiFeature[];
+const subscriptionFeatures = ["analysis", "chat", "autoTune", "driverProfile", "raceEngineer"] as const satisfies readonly AiFeature[];
 const MODELS_CACHE_TTL_MS = 5 * 60 * 1000;
 const MODELS_EMPTY_RETRY_MS = 10 * 1000;
 let cachedGeminiModels: { key: string; models: { id: string; name: string }[]; at: number } | null = null;
@@ -389,6 +390,9 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
     if (Object.hasOwn(rawBody, "recordingDirectory") && rawBody.recordingDirectory !== current.recordingDirectory) {
       return c.json({ error: "Use recording folder relocation", code: "RELOCATION_REQUIRED" }, 409);
     }
+    if (Object.hasOwn(rawBody, "pocketTtsPath") && rawBody.pocketTtsPath !== current.pocketTtsPath && !isTrustedLocalRequest(c.req.raw)) {
+      return c.json({ code: "forbidden", error: "Use the local RaceIQ desktop session." }, 403);
+    }
     // Only merge keys explicitly sent in the request body (Zod partial applies defaults for missing fields)
     const provided: Record<string, unknown> = {};
     for (const key of Object.keys(rawBody)) {
@@ -417,7 +421,7 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
         const binding = await chatGptAccounts.bindActive();
         const catalog = await getChatGptCatalog(binding);
         for (const { feature, model } of subscriptionsToCheck) {
-          if (!catalog.some((entry) => entry.id === model && entry.features.includes(feature))) {
+          if (!catalog.some((entry) => entry.id === model && entry.features.includes(subscriptionCatalogFeature(feature)))) {
             return c.json({ code: "model_unavailable", error: "Choose an available ChatGPT model in Settings." }, 409);
           }
         }
@@ -454,8 +458,7 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
       }
       saveSettings(merged);
       setRecordingFrequencyHz(merged.recordingFrequencyHz);
-      const audioJustEnabled = !(current.radioSpotterEnabled || current.radioRaceEngineerEnabled) &&
-        (merged.radioSpotterEnabled || merged.radioRaceEngineerEnabled);
+      const audioJustEnabled = !isRadioEnabledForAnyGame(current) && isRadioEnabledForAnyGame(merged);
       if (audioJustEnabled) void checkAutomaticLiveEngineerVoicePackUpdate().catch(() => {});
       if (provided.onboardingComplete) {
         wsManager.broadcastNotification({ type: "onboarding_complete" });
@@ -517,3 +520,5 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
     });
   });
 }
+
+export type SettingsRoutes = ReturnType<typeof createSettingsRoutes>;

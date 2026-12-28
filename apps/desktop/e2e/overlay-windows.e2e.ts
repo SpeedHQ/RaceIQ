@@ -28,7 +28,7 @@
  */
 import { dlopen } from "bun:ffi";
 import { JSCallback } from "bun:ffi";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -95,6 +95,7 @@ const user32 = dlopen("user32.dll", {
   ClientToScreen: { args: ["u64", "ptr"], returns: "bool" },
   GetWindowTextW: { args: ["u64", "ptr", "i32"], returns: "i32" },
   IsWindowVisible: { args: ["u64"], returns: "bool" },
+  keybd_event: { args: ["u8", "u8", "u32", "u64"], returns: "void" },
   GetSystemMetrics: { args: ["i32"], returns: "i32" },
   PostMessageW: { args: ["u64", "u32", "u64", "i64"], returns: "bool" },
   SetProcessDpiAwarenessContext: { args: ["i64"], returns: "bool" },
@@ -140,6 +141,7 @@ const WS_EX_APPWINDOW = 0x40000;
 const WS_EX_LAYERED = 0x80000;
 const WM_CLOSE = 0x10;
 const WS_EX_TOOLWINDOW = 0x80;
+const WS_EX_NOACTIVATE = 0x08000000;
 const SM_XVIRTUALSCREEN = 76;
 const SM_YVIRTUALSCREEN = 77;
 const SM_CXVIRTUALSCREEN = 78;
@@ -272,6 +274,8 @@ interface HostStatus {
   state: string;
   reason?: string;
   editing: boolean;
+  hideHotkey: string;
+  hideHotkeyRegistered: boolean;
 }
 interface Placement {
   id: string;
@@ -295,6 +299,16 @@ interface JsonBody {
   error?: string;
 }
 
+const DISPLAYED_GAME_ID = "acc";
+const SAVED_LAYOUT_ID = "overlay-windows-e2e";
+
+/** No game runs during this suite, so the overlay displays the last game RaceIQ saw. */
+function setLastSeenGame(dataDir: string): void {
+  const path = join(dataDir, "settings.json");
+  const settings = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+  writeFileSync(path, JSON.stringify({ ...settings, overlayLastGameId: DISPLAYED_GAME_ID }));
+}
+
 class Api {
   cookie = "";
   csrf = "";
@@ -307,10 +321,10 @@ class Api {
     return headers;
   }
 
-  async call<T = JsonBody>(method: string, path: string, body?: unknown): Promise<{ status: number; json: T | null }> {
+  async call<T = JsonBody>(method: string, path: string, body?: unknown, extraHeaders: Record<string, string> = {}): Promise<{ status: number; json: T | null }> {
     const res = await fetch(`${this.origin}${path}`, {
       method,
-      headers: this.headers(body === undefined ? {} : { "Content-Type": "application/json" }),
+      headers: this.headers(body === undefined ? extraHeaders : { "Content-Type": "application/json", ...extraHeaders }),
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const json = (await res.json().catch(() => null)) as T | null;
@@ -349,8 +363,17 @@ class Api {
   }
 
   host = async (): Promise<HostStatus> => (await this.call<HostStatus>("GET", "/api/overlays/host")).json!;
-  layout = async (): Promise<Layout> => (await this.call<Layout>("GET", "/api/overlays/layout")).json!;
-  putLayout = (layout: Layout) => this.call("PUT", "/api/overlays/layout", layout);
+  layout = async (): Promise<Layout> => {
+    const { layout } = (await this.call<{ layout: Layout | null }>("GET", "/api/overlays/displayed-layout")).json!;
+    check(layout, "no overlay layout is displayed");
+    return layout;
+  };
+  /** Saves the layout for the displayed game and makes it active. */
+  putLayout = async (layout: Layout) => {
+    const game = { "X-Game-Id": DISPLAYED_GAME_ID };
+    const saved = await this.call("PUT", `/api/overlays/presets/${SAVED_LAYOUT_ID}`, { name: "Overlay windows E2E", layout }, game);
+    return saved.status === 200 ? this.call("PUT", "/api/overlays/active-layout", { selection: SAVED_LAYOUT_ID }, game) : saved;
+  };
 }
 
 // ---------------------------------------------------------------- host ---
@@ -450,8 +473,10 @@ function expectCanvasWindow(win: WinInfo, mode: "locked" | "editing"): void {
   if (mode === "locked") {
     check(has(win.exStyle, WS_EX_LAYERED), `canvas: expected LAYERED while locked, ${ex}`);
     check(has(win.exStyle, WS_EX_TRANSPARENT), `canvas: expected click-through while locked, ${ex}`);
+    check(has(win.exStyle, WS_EX_NOACTIVATE), `canvas: expected NOACTIVATE while locked (H2), ${ex}`);
   } else {
     check(!has(win.exStyle, WS_EX_TRANSPARENT), `canvas: still click-through while editing, ${ex}`);
+    check(!has(win.exStyle, WS_EX_NOACTIVATE), `canvas: NOACTIVATE set while editing, ${ex}`);
   }
 }
 
@@ -592,6 +617,7 @@ async function startOverlayHost(run: DesktopRun): Promise<LiveHost> {
   run.session = session;
   const api = new Api(session.origin);
   run.passwordSet = await api.setPassword(PASSWORD);
+  setLastSeenGame(run.dataDir);
   const put = await api.putLayout(layoutBase([fuel]));
   check(put.status === 200, `PUT layout -> ${put.status} ${JSON.stringify(put.json)}`);
   const start = await api.call("POST", HOST_START_PATH);
@@ -743,9 +769,50 @@ async function restartAndVerifyPersistence(run: DesktopRun, session: Session, mo
   expectPersistedLayout(await api.layout(), movedFuel);
 }
 
+const VK_MENU = 0x12;
+const VK_1 = 0x31;
+const KEYEVENTF_KEYUP = 0x2;
+
+function pressAltDigitOne(): void {
+  user32.keybd_event(VK_MENU, 0, 0, 0n);
+  user32.keybd_event(VK_1, 0, 0, 0n);
+  user32.keybd_event(VK_1, 0, KEYEVENTF_KEYUP, 0n);
+  user32.keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0n);
+}
+
+async function pressAndAwaitEditing(api: LiveHost["api"], editing: boolean, press: string): Promise<void> {
+  pressAltDigitOne();
+  await waitFor(`editing ${editing} after the ${press} Alt+1 press`, async () => (await api.host()).editing === editing, 5_000, 100);
+}
+
+/**
+ * HK3/HK4 as far as no game can be put in front: the default hotkey is registered with the host and
+ * cycles shown → hidden → editing → shown. Starting in edit mode, presses end editing, hide (not
+ * observable without a game in front, so editing stays off), then edit again.
+ */
+async function checkHideHotkey({ api, session }: LiveHost): Promise<void> {
+  const status = await api.host();
+  check(status.hideHotkey === "Alt+1", `default hide hotkey ${status.hideHotkey}`);
+  check(status.hideHotkeyRegistered === true, "hide hotkey not registered while running");
+  check(status.editing, "hide hotkey check expects edit mode");
+  await pressAndAwaitEditing(api, false, "first");
+  pressAltDigitOne();
+  await sleep(750);
+  check(!(await api.host()).editing, "second Alt+1 press (hide) entered edit mode");
+  await pressAndAwaitEditing(api, true, "third");
+  await waitFor("canvas captures the mouse after the third Alt+1 press", () => isCanvasCapturingMouse(session) || null, 5_000);
+}
+
 async function runS7(run: DesktopRun, host: LiveHost): Promise<void> {
   try {
     await checkEditBackdrop(host);
+    await checkHideHotkey(host);
+    record(
+      "HK3",
+      "Alt+1 is registered (hideHotkeyRegistered) and cycles edit → shown → hidden → edit",
+      "PASS",
+      "hide/show with a game in front not observable: no game process is launched",
+    );
     const movedFuel = await checkApiLayoutEdit(host);
     await checkCloseEndsEditing(host);
     await checkEditReentry(host, movedFuel);

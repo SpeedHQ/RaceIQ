@@ -24,7 +24,7 @@ as having moved when only test code is reorganized.
 Run recording E2E suites through the dedicated manifest:
 
 ```sh
-bun run test:e2e:recordings
+bun run test:recording
 ```
 
 For focused iteration, run a path directly:

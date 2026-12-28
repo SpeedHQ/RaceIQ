@@ -16,6 +16,9 @@ import {
 import { buildGoogleProviderOptions } from "@raceiq/assistant/ai/google-provider-options";
 import type { DriverFingerprint } from "./fingerprint";
 import { loadDriverProfile } from "./load";
+import { Effect } from "effect";
+import { isSessionActive } from "@raceiq/backend-core/session-capture/session-activity";
+import { loadDriverProfileOverview } from "./load-overview";
 import {
   createDriverProfileRun,
   findDriverProfileRunByScopePool,
@@ -54,10 +57,12 @@ export interface DriverProfileRunOptions {
 }
 
 const BACKGROUND_LAP_BATCH = 5;
+/** Bump when the prompt or summary shape changes, so earlier runs read as out of date. */
+const DRIVER_PROFILE_PROMPT_VERSION = 2;
 
 export function driverProfilePoolKey(lapIds: readonly number[]): string {
   return createHash("sha1")
-    .update(`driver-trend-summary-v1|${lapIds.slice(0, 60).sort((a, b) => a - b).join(",")}`)
+    .update(`driver-trend-summary-v${DRIVER_PROFILE_PROMPT_VERSION}|${lapIds.slice(0, 60).sort((a, b) => a - b).join(",")}`)
     .digest("hex")
     .slice(0, 16);
 }
@@ -192,8 +197,9 @@ async function runDriverProfileInternal(
       );
     }
 
+    const overview = await loadDriverProfileOverview({ gameId: scope.gameId });
     const prompt = buildDriverProfilerPrompt({
-      fingerprint,
+      overview,
       language: loadSettings().language,
     });
     const result = subscription
@@ -242,6 +248,13 @@ async function runDriverProfileInternal(
     }
 
     const summary = parsed.data;
+    const uncited = new Set(overview.faults.map((fault) => fault.id));
+    if (!summary.advice.every((item) => uncited.delete(item.faultId))) {
+      const error = "Model advice cited a fault that is not listed, or cited one more than once.";
+      logDriverProfileOutput(runId, config.model, result);
+      logDriverProfileFailure(runId, config.model, error);
+      return await failDriverProfileRun(scope, runId, fingerprint, error, Date.now() - startedAt);
+    }
     const rawUsage = (result.usage ?? {}) as Record<string, unknown>;
     const number = (key: string): number => (typeof rawUsage[key] === "number" ? (rawUsage[key] as number) : 0);
     const usage: AnalysisUsage = {
@@ -326,14 +339,24 @@ export function runDriverProfile(
   return promise;
 }
 
+const awaitingRecordingEnd = new Set<string>();
+
+const recordingEnded = Effect.gen(function* () {
+  while (isSessionActive()) yield* Effect.sleep("1 second");
+});
+
 function scheduleScope(scope: DriverProfileScope, poolKey: string): void {
   const key = scopeKey(scope);
   const pending = pendingLaps.get(key);
   pendingLaps.set(key, { count: (pending?.count ?? 0) + 1, poolKey });
   const next = pendingLaps.get(key);
-  if (!next || next.count < BACKGROUND_LAP_BATCH) return;
-  pendingLaps.delete(key);
-  void runDriverProfile(scope, { trigger: "background" }).catch((err) => {
+  if (!next || next.count < BACKGROUND_LAP_BATCH || awaitingRecordingEnd.has(key)) return;
+  awaitingRecordingEnd.add(key);
+  void Effect.runPromise(recordingEnded).then(() => {
+    awaitingRecordingEnd.delete(key);
+    pendingLaps.delete(key);
+    return runDriverProfile(scope, { trigger: "background" });
+  }).catch((err) => {
     console.error("[AI] Background driver profile run failed:", err);
   });
 }

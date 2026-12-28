@@ -1,3 +1,135 @@
+## v0.29.0 - 2026-12-24
+
+### Features
+
+- Session analysis now opens on a Debrief showing your result, what to work on next, where you lost time, and your pace, with detected issues, tires and stint trends on the same page.
+- Opening Analyse from a session now lets you choose up to 10 laps first, in a clearer lap picker with one-click fastest-lap options.
+- Live radar: adjust proximity-radar sensitivity and maximum beep frequency from the radar widget, and beep volume from Settings → Audio; default radar sensitivity and beep rate are slightly lower.
+- Race Engineer: Infers cars who skip track or have had few incidents with graded medium or high risk are called out briefly by colour ("orange risk" or "red risk") when within five seconds.
+- Race Engineer: set the spotter, race engineer and flag callouts separately for each game; in Le Mans Ultimate, also choose yellow flags for all sectors, your sector and the next, or your sector only.
+- Race Engineer: Le Mans Ultimate: cars from another class closing in from ahead or behind are now called out, and a faster class coming up behind is called from about three seconds away.
+- Race Engineer: Le Mans Ultimate: slow and stopped cars ahead are now called with their side of the track, and every game gives a distance down to 50 metres.
+- Race Engineer: Cutting the track or breaking track limits is now called out once per lap, with a reminder to keep it clean.
+- Race Engineer: AC Evo: places gained and time left in online timed races are now called out, and the final lap is called as you start it, including when the race runs a lap longer than the clock.
+- Driver Profile: see your career record, a six-trait driving style graph, your strength and next focus, recurring faults with optional AI suggestions, and your pace trend over the last 90 days.
+- Track details: the map now shows the track edges when the racing line is on.
+
+### Fixes
+- RaceIQ now uses less memory at startup while it processes saved sessions after an update.
+- Fixed overlays and live data freezing briefly when a lap finishes in Assetto Corsa Competizione and Assetto Corsa Evo.
+- Fixed sessions closing before their last lap finished saving in Forza Motorsport, F1 25, Automobilista 2, Le Mans Ultimate, and iRacing.
+- Pages and session tabs now open immediately while telemetry is still loading.
+- Session recaps now show lap times, consistency, lap counts, and weather without waiting for telemetry to load.
+- Race Engineer: a flag call no longer cancels the lap time waiting to be spoken.
+- Reprocessing a session that is still recording is now refused, instead of failing or dropping its newest laps.
+- Fixed front-wheel steering direction in live analysis and lap replay across simulators.
+
+- F1 recordings now display the 2025 Formula 2 team names for car IDs 465 through 475.
+- Le Mans Ultimate: Track Map, Segments, and Car Damage overlays now load on tracks that share a display name across layouts, and Car Damage marks flat and detached wheels.
+- Le Mans Ultimate: the Relative and Flags overlays now work; Relative names the cars next to you and Flags shows the colour for the sector you are in.
+- Le Mans Ultimate: the ERS overlay now shows battery charge, virtual energy and regenerative power.
+- Track Map overlay: the **Proximity** view is now zoomed in twice as far by default, and a slider sets how close it is.
+- Le Mans Ultimate: recordings now reach the selected recording frequency, up to 100 Hz.
+- Le Mans Ultimate: other cars now move smoothly on the live track map and radar.
+- Le Mans Ultimate: the proximity radar, its beeps, and spotter callouts are now off during qualifying.
+- Fuel and tyre laps-left estimates no longer jump to huge numbers after a lap that was only partly recorded.
+- Race Engineer: Le Mans Ultimate: your track cuts are now called out, opponents who cut the track are graded for risk, and gap callouts for the car ahead now work.
+- Race Engineer: Le Mans Ultimate hazard callouts now work in practice, qualifying, and race sessions, and spotter callouts in practice and race sessions.
+- Race Engineer: Le Mans Ultimate yellow flag callouts now name active sectors and call out a cleared sector.
+- The home dashboard no longer flickers after each lap, and the session list loads faster when you have many saved sessions.
+- AC Evo: sector times and the Segments overlay now work when a session starts while the track is still loading.
+- AC Evo: the Relative overlay now shows the gaps to the cars ahead and behind.
+- AC Evo: Brake points and Throttle pickup now follow the RaceIQ racing line on free-roam routes.
+- Race Engineer: bodywork damage is now announced even when the crash also causes suspension damage, and further heavy damage to a bodywork zone already reported is called out again.
+- Race Engineer: slow-car, stopped-car and incident warnings are now a few words long, such as "Caution left side, four hundred metres", start without delay, cut off other callouts and no longer wait out about a second of silence after the previous one, so you hear them before you reach the car. Incidents are called within 500 m, however long ago they started, and name the clear gap instead of the incident side.
+- Race Engineer: gap callouts for the car ahead now stay quiet when you are within a second of it.
+- Race Engineer: AC Evo: practice and qualifying now call your new position when your own lap moves you up.
+- Race Engineer: AC Evo: gap callouts no longer go quiet when the car ahead or behind changes its line between laps.
+- Race Engineer: AC Evo: mid-lap pace is now called from lap two even if you waited in the pits first, and also on laps invalidated for track limits.
+- Race Engineer: AC Evo: gap, risk and incident callouts no longer name the wrong car after someone leaves the session.
+- Race Engineer: AC Evo: cars at normal racing speed, including cars rejoining the track, are no longer called slow, stopped or crashed.
+- Race Engineer: AC Evo: places gained on the first lap of an online race are now called.
+- Race Engineer: stopped cars sitting on track are now called out even when they never moved, and stopped-car warnings have the highest priority.
+- Race Engineer: stopped or slow cars ahead are now called out up to eight seconds ahead, including cars moving back onto the track from the run-off.
+- Race Engineer: gap callouts ignore off-track and pit cars, repeat only when the gap keeps changing in the announced direction, give the change and the total gap to the car ahead in one short sentence, read repeated gaps briefly as "Now ... gap" with minutes and seconds, and omit gap-change rates that exceed the current gap.
+- Race Engineer: F1 25: the proximity radar and spotter now work.
+- Race Engineer: iRacing: the spotter, flag, and gap callouts now work during races, and full-course cautions quiet the spotter instead of blue flags.
+- Race Engineer: iRacing: yellow, blue, and black flags are now called out.
+- Race Engineer: Assetto Corsa Competizione: penalty and rain callouts now work.
+- Race Engineer: Automobilista 2: the finish callout now works.
+- Race Engineer: Forza Motorsport, Automobilista 2, and Le Mans Ultimate: lap times are now called once per lap, pit laps without a time stay silent, and in Automobilista 2 and Le Mans Ultimate invalid laps get their time too.
+- Race Engineer: Assetto Corsa Competizione and F1 25: tyres that are already hot on the first lap are now called out.
+- Race Engineer: F1 25 and iRacing: final-lap and green-flag callouts no longer play outside races.
+- Race Engineer: Le Mans Ultimate: formation and green-flag callouts now work at race starts.
+- Race Engineer: AC Evo: cold and overheated tyres are now called out, with cold tyres called from the first lap.
+- Race Engineer: AC Evo, Le Mans Ultimate, F1 25, and iRacing: pace callouts now compare your current lap with your previous one, skipping invalid and pit laps; AC Evo races still count laps with a track cut.
+- Race Engineer: AC Evo: gap callouts now use the time between cars at the same point on track, so slow corners no longer trigger false gap changes.
+- Race Engineer: AC Evo: low-fuel warnings no longer play while the car is being fuelled on the grid, and save-fuel advice no longer plays after race time runs out.
+- Race Engineer: a white flag right after a slow-car warning is no longer called separately.
+- Race Engineer: damage to several parts in one crash is now a single call instead of one per part.
+- Race Engineer: time-remaining and final-lap callouts no longer play while you are in the pits.
+- Race Engineer: places gained while you are parked or in the pits are no longer called out, and places gained because other cars left the race are called without "nice pass" praise. Automobilista 2 and Forza Motorsport do not report other cars, so they always get just the position.
+- Race Engineer: battles between cars ahead are now called out only when they are within 10 seconds; further away, you hear the gap to the next car instead.
+- AC Evo: the opening lap of a race is now saved as its own lap instead of being merged into lap 2.
+- Proximity radar and spotter: F1 25, AC Evo, and Le Mans Ultimate: cars on another track level, such as a bridge, are now ignored.
+- AI: RaceIQ now tells you when OpenRouter needs an API key, and when an API key could not be saved.
+
+### Internal
+
+- Game-specific lap lifecycle rules now live in each game's lap policy instead of the shared lap engine; long Forza pauses no longer log a false new session.
+- UI change comments on pull requests now cover the session Debrief, Analyse, and Coaching pages.
+- `bun run dev:tauri` serves production React without devtools, so overlays stay smooth beside a game. Client edits reload the page; use `bun run dev` for Fast Refresh.
+- The desktop app reloads its hidden audio window and overlays when their page fails to load, so callouts return after a development server restart.
+- Client warnings and errors in the server log now include `clientSource`, the file, line and function they came from.
+- Overlays no longer log "Maximum update depth exceeded" on every live telemetry frame.
+- Race Engineer coverage no longer lists callouts that cannot fire in ACC, Automobilista 2, F1 25, Forza Motorsport, and iRacing, and a test fails when a supported callout depends on telemetry the live frame does not carry.
+- Isolate the legacy LMU opponent-removal integration test from background indexing and keep seeded LMU opponent-index dependencies stable across Playwright lanes. Stabilize Playwright checks for Forza tune cloning and F1 Spectate layout.
+- Test recordings and other files of 5 MB or more now live in the public SpeedHQ/raceiq-fixtures repository and are downloaded only when needed.
+- Release builds now download every recording the Windows database upgrade check needs.
+
+## v0.28.0 - 2026-12-20
+
+### Features
+
+- Race Engineer and spotter speak German, French, Italian, Spanish, Portuguese or Dutch, following the app language or a Callout language you pick; install, remove and update each language's voices (shared by every RaceIQ install on the PC) in Race Engineer settings, which also install Pocket TTS for you. They call far more: personal bests and pace encouragement, positions gained, gap trends and neighbours' lap times, battles ahead, heavy traffic, slow or stopped cars and crashes elsewhere on track, mechanical flags and finishing positions, and the spotter also calls cars left and right in F1 25 and AC Evo. Coverage now includes Le Mans Ultimate, Automobilista 2, iRacing and Forza Motorsport with lap time, fuel, tyre, position and flag calls from fuel per lap measured on your clean laps, and AC Evo races give every driver a risk level (clean to high) on the Relative and Radar overlays, called out with which side a stopped car or pile-up is on and where the gap is.
+- Live sessions show the last and best lap of the cars ahead and behind next to yours and the fastest in your class in F1 25, ACC, iRacing, Le Mans Ultimate and AC Evo; the Relative overlay shows who is gaining, in seconds per lap.
+- Game overlay editor: preview of your screens, snapping, multi-select with Ctrl+click, per-widget transparency, widget search, and right-click to centre, disable or delete. Alt+1 in game hides, edits and shows the overlay; the in-game Menu button opens a fuel calculator.
+- New overlay widgets: Proximity radar, Segments, Electronics (TC, ABS and intervention for ACC and AC Evo), Pit window, Race, and separate Fuel gauge and Tire gauges, plus an AC EVO race starter layout; car damage shows for ACC, AC Evo and F1 25 (also on the ACC and AC Evo live dashboards), overlays stay visible when a race loads, and race panels show the game's own sector times in F1 25, ACC, AMS2 and Le Mans Ultimate.
+- Desktop game overlays on Windows show your widgets over borderless or windowed games: Edit layout (Ctrl+Shift+O) adds, drags, resizes and saves widgets, layouts are saved per game with Race and Practice starters, and Brake points, Throttle pickup and Pit estimate widgets compare against a per-widget reference.
+- Brake points and Throttle pickup count down to the next braking or throttle point against your chosen reference, including the RaceIQ optimal racing line, with four beeps for braking, and show how much earlier or later you acted. The braking and throttle-on points may not be exact for every turn yet, so use them as a reference for now; Brake points reports each corner, and Track map has a Map zoom option and labels cars by slot when the game reports no position.
+- New proximity beeper plays a tone that speeds up as a car alongside gets closer, reacts the moment a car closes in, measures body-to-body gaps with a range that shrinks as you slow, stops when you leave a session or the server disconnects, and has its own volume; it pairs with the new Proximity radar overlay, which shows the cars around you from above, outlines the beeping range while editing, and warns when one is alongside.
+- Settings → Sound has a separate Brake countdown volume slider, louder by default, with a preview button.
+- On Session Analyse and the Pit Crew dashboard, see per-stint fuel use and average tire wear, kept across sessions and restarts and used to estimate pit stops.
+- The live dashboard shows race time left for AC Evo, ACC, F1 25 and iRacing, and the pit estimate uses it to show laps to go, fuel to finish and when no stop is needed.
+- In Settings, automatic iRacing capture now lives on the iRacing entry under Games.
+- Replay spectate shows the installed Forza Motorsport track scenery, with textured road, kerbs, grass and billboards, and the lap's own car model, like AC EVO and F1 25.
+
+### Fixes
+
+- AC Evo: pit estimates and strategy callouts work when a session starts during track loading; online sessions that return to qualifying are no longer labelled races; the live map finds your car straight away, draws Nürburgring Tourist with turn-by-turn segment times, and no longer marks another driver as you; replays show the installed 3D scene at Spa-Francorchamps, Sebring and Watkins Glen and every installed car except the Morgan Super 3; closing or stopping a session that began before a Nürburgring route was recognised no longer crashes; the standings card is no longer labelled "ACC standings".
+- The live delta to your best lap stays blank on an out lap from the pits instead of showing a meaningless gap.
+- Recordings save, close and replay correctly on Windows, storage upgrades no longer fail while showing progress, startup cleanup skips sessions created while RaceIQ is opening, and startup no longer re-checks unplayable old sessions.
+- Starting a new session no longer creates a speculative lap boundary in the preceding recording.
+- Keep ACC laps readable and exportable when recordings include opponent data.
+- Restore more AMS2 track outlines and display AMS2 track lengths to three decimal places.
+- Forza replay uses the bundled car without a server error when the game is not installed.
+- In Settings, the Connection page now explains that Forza Motorsport and F1 25 share the same UDP port.
+- Going back to Home from a game page no longer shows an error screen.
+
+### Internal
+
+- Keep experimental Gran Turismo 7 support disabled unless explicitly enabled.
+- Race planner (Race strategy page, live plan card, Race Strategist chat, automatic AC Evo plans, Race Engineer plan announcements, overlay planner tab) is behind a `racePlanner` flag, off in release builds.
+- F1 25 experiments are on in development and CI builds and off in release binaries; Live Spotter and Race Engineer radio (voice packs, radio static, damage and pace callouts, Engineer Replay, background playback, custom voice samples) are on in every build. Every line is synthesized live by Pocket TTS with varied natural wording, simultaneous callouts are spoken as one message, and the code lives in `@raceiq/live-engineer` and `@raceiq/live-engineer-core`.
+- Race event detection runs independently of callout rules; events are declared per game in `packages/live-engineer-core/src/race-events/`, which generates `docs/reference/race-engineer-coverage.html`; CI fails when the generated files are stale.
+- Race strategy and Race Engineer events flow through `@raceiq/event-pipeline`; a dev Speech → Event Queue page shows the pending callout queue and recent decisions. Race strategy's engine moved to `@raceiq/race-strategy-core` and was split into smaller units for the Fallow audit; game overlays moved to `@raceiq/overlays`.
+- Upgrade Bun and its type definitions to 1.5.0 across local tooling, containers, and CI, compile the server binary ahead of time with `bun compile`, and replace `fflate` with Bun's native ZIP support.
+- Faster CI: one Bun package cache per platform, lighter E2E shard checkouts and artifacts, API-only and pure-logic E2E checks moved to Bun tests, recordings parsed once, and browser import E2E specs use one-lap slices.
+- Affected test selection no longer selects every directory-scanning test for root files such as `UNRELEASED.md` or common basenames, and follows `bun run <script>` calls to the script's entry file; recent commits select about a third fewer integration and unit tests.
+- Test fixtures: recording fixtures prepare from a fresh checkout, the legacy LMU opponent-removal test is isolated from background indexing, and game recording tests register the strategy runtime through a shared preload.
+- `bun run dev` runs the crash-handling bootstrap, so fatal dev-server errors land in `data/crash.log`; the Windows desktop app copies backend crash output into `raceiq.log` with memory use at startup and on main-thread stalls.
+- Local dev worktrees share one Turbo cache in the OS temp directory (CI unchanged); `bun run turbo:clean` deletes it.
+
 ## v0.27.0 - 2026-12-16
 
 ### Breaking

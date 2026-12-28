@@ -39,6 +39,7 @@ function inferredIRacingUnit(
   raw: { name: string; type: string; unit: string },
   semantic?: CatalogVariable,
 ): string {
+  if (raw.type === "bitfield" && semantic?.canonicalUnit === "bitfield") return "bitfield";
   if (raw.unit) return raw.unit;
   if (raw.type === "bool") return "boolean";
   if (semantic && semantic.canonicalUnit !== "text") {

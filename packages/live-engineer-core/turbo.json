@@ -1,0 +1,6 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test:unit": { "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/docs/reference/race-engineer-coverage.html"] }}
+}

@@ -1,13 +1,14 @@
 import { calibratedProjection, type TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { useIRacingTrackMapTelemetry } from "@/hooks/laps";
+import { useIRacingTrackMapTelemetry } from "@raceiq/client-platform/hooks/laps";
 import type { AlignedTrace } from "@raceiq/shared/racing/comparison/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Switch } from "@/components/ui/switch";
+import { Switch } from "@raceiq/client-ui/switch";
 import { type BoundaryData, computeZoom, drawInputsHUD, drawTrackCanvas, findTraceIndexAtDistance, type Point } from "@/lib/comparison-utils";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 import { client } from "@/lib/rpc";
-import { m } from "@/paraglide/messages";
+import { rpcJson } from "@raceiq/client-platform/rpc/rpc-json";
+import { m } from "@raceiq/client-platform/messages";
 import { CompareSegmentTable } from "./CompareSegmentTable";
 import { buildIRacingMeasuredMapPaths, projectIRacingDistanceToOutline } from "./iracing-map-path";
 export interface SegmentTiming {
@@ -77,8 +78,8 @@ export function CompareTrackMap({
     if (!gameId) return;
     client.api["track-boundaries"][":trackId"]
       .$get({ param: { trackId: encodeURIComponent(trackId) }, query: { gameId: gameId ?? undefined } })
-      .then((r) => r.json() as unknown as BoundaryData)
-      .then((data) => setBoundaries(data))
+      .then((response) => rpcJson<BoundaryData | null>(response))
+      .then(setBoundaries)
       .catch(() => setBoundaries(null));
   }, [trackId, gameId]);
 

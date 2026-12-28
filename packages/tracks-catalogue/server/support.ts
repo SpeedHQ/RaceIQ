@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { autoTrackSegments } from "@raceiq/shared/racing/tracks/curation/generate";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
-import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta";
+import { loadTrackSegments } from "@raceiq/game-sdk/tracks/segments";
 import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { tryGetGame } from "@raceiq/shared/games/registry";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
@@ -117,7 +117,7 @@ function outlineFromDetails(details: TrackOutlineDetails): ResolvedTrackOutline 
     points: details.points,
     labels: [],
     pitLines: [],
-    recorded: false,
+    recorded: details.recorded,
     source: details.source,
     closed: details.closed,
   };
@@ -180,7 +180,7 @@ export async function resolveTrackSegments(
   const geometry = gameId ? getTrackGeometry(gameId) : null;
   const resolved = gameId ? await resolveTrackOutline(trackId, gameId) : null;
   const slug = getSharedTrackName(trackId, gameId);
-  const metaSegments = resolved?.closed !== false && slug && gameId ? loadLabelledSegments(slug, gameId) : [];
+  const metaSegments = resolved?.closed !== false && slug && gameId ? loadTrackSegments(slug, gameId, trackId) : [];
   if (metaSegments.length > 0) {
     return { segments: metaSegments, totalDist: geometry?.sharedSegmentLengthMeters?.(trackId) ?? 0, source: "shared" };
   }

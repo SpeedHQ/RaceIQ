@@ -9,6 +9,10 @@ import { accBroadcastCapture } from "./broadcast-capture";
 import { AC_STATUS, GRAPHICS, STATIC } from "@raceiq/capture-formats/acc/structs";
 import { readWString } from "./utils";
 /** Gates triplet processing while ACC is outside a live or paused session. */
+export function isLiveStatus(status: number): boolean {
+  return status === AC_STATUS.AC_LIVE || status === AC_STATUS.AC_PAUSE;
+}
+
 export class StatusCheckProcessor implements TripletProcessor {
   private loggedInvalidStatus = false;
   private label: string;
@@ -19,7 +23,7 @@ export class StatusCheckProcessor implements TripletProcessor {
 
   async process(triplet: { physics: Buffer; graphics: Buffer; staticData: Buffer }): Promise<boolean> {
     const status = triplet.graphics.readInt32LE(GRAPHICS.status.offset);
-    if (status !== AC_STATUS.AC_LIVE && status !== AC_STATUS.AC_PAUSE) {
+    if (!isLiveStatus(status)) {
       if (!this.loggedInvalidStatus) {
         console.log(`[${this.label} StatusCheck] Pausing pipeline, status=${status} (AC_OFF=${AC_STATUS.AC_OFF}, AC_REPLAY=${AC_STATUS.AC_REPLAY})`);
         this.loggedInvalidStatus = true;

@@ -7,12 +7,17 @@ param(
   [string]$OutFile
 )
 
+$ErrorActionPreference = "Stop"
+
 Add-Type -TypeDefinition @"
 using System;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
 
 public class WinCred {
+    const int ERROR_NOT_FOUND = 1168;
+
     [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     static extern bool CredWriteW(ref CREDENTIAL cred, uint flags);
 
@@ -41,7 +46,7 @@ public class WinCred {
         public string UserName;
     }
 
-    public static bool Write(string target, string secret) {
+    public static void Write(string target, string secret) {
         byte[] bytes = Encoding.Unicode.GetBytes(secret);
         CREDENTIAL cred = new CREDENTIAL();
         cred.Type = 1;
@@ -52,13 +57,18 @@ public class WinCred {
         cred.Persist = 2;
         cred.UserName = "RaceIQ";
         bool ok = CredWriteW(ref cred, 0);
+        int error = Marshal.GetLastWin32Error();
         Marshal.FreeHGlobal(cred.CredentialBlob);
-        return ok;
+        if (!ok) throw new Win32Exception(error);
     }
 
     public static string Read(string target) {
         IntPtr credPtr;
-        if (!CredReadW(target, 1, 0, out credPtr)) return "";
+        if (!CredReadW(target, 1, 0, out credPtr)) {
+            int error = Marshal.GetLastWin32Error();
+            if (error == ERROR_NOT_FOUND) return "";
+            throw new Win32Exception(error);
+        }
         CREDENTIAL cred = (CREDENTIAL)Marshal.PtrToStructure(credPtr, typeof(CREDENTIAL));
         byte[] bytes = new byte[cred.CredentialBlobSize];
         Marshal.Copy(cred.CredentialBlob, bytes, 0, bytes.Length);
@@ -66,15 +76,17 @@ public class WinCred {
         return Encoding.Unicode.GetString(bytes);
     }
 
-    public static bool Delete(string target) {
-        return CredDeleteW(target, 1, 0);
+    public static void Delete(string target) {
+        if (CredDeleteW(target, 1, 0)) return;
+        int error = Marshal.GetLastWin32Error();
+        if (error != ERROR_NOT_FOUND) throw new Win32Exception(error);
     }
 }
 "@
 
 switch ($Action) {
     "write" {
-        [WinCred]::Write($Target, $Value) | Out-Null
+        [WinCred]::Write($Target, $Value)
     }
     "read" {
         $result = [WinCred]::Read($Target)
@@ -85,6 +97,6 @@ switch ($Action) {
         }
     }
     "delete" {
-        [WinCred]::Delete($Target) | Out-Null
+        [WinCred]::Delete($Target)
     }
 }

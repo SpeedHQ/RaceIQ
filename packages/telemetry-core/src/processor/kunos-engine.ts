@@ -245,6 +245,8 @@ export class KunosDetectorEngine {
       const timerReset = previous !== null && previous.CurrentLap > 2 && packet.CurrentLap <= 2;
       const validRunning = packet.IsRaceOn === 1 && packet.acc?.isValidLap === true;
       if (!this.openRouteActive) {
+        // Frames buffered before the route was recognised opened a circuit window that no run will close.
+        if (this.lapBuffer.length > 0) this.publishAbandonedWindow();
         const armed = timerReset || previous === null || this.openRouteStartNextPacket;
         // A restarted activity zeroes the timer while the game is paused; stay armed until the run goes live.
         this.openRouteStartNextPacket = armed && packet.CurrentLap <= 2;
@@ -479,7 +481,8 @@ export class KunosDetectorEngine {
       }));
     }
     this.openNextLap(nextLap, lapNumber, carried, carriedFrom, endAtCrossing);
-    if (trigger && this.lapByteOffset !== null) this.publishOwnership("window-start", this.ownershipWindow("provisional"));
+    // An open-route run ends here; the next run's start opens its own window.
+    if (trigger && !this.openRouteActive && this.lapByteOffset !== null) this.publishOwnership("window-start", this.ownershipWindow("provisional"));
     const capture: KunosLapCapture = { processorSessionKey: this.sessionKey!, packets, trigger, lapNumber, lapTime, byteOffset, frameCount, silent, invalidReason };
     await this.settlePendingLap();
     if (trigger && !hasReportedTime) {

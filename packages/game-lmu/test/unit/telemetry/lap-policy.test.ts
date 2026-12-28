@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { LMU_LAP_DETECTOR_POLICY } from "@raceiq/telemetry-core/processor/lap-policy";
+import { LMU_LAP_DETECTOR_POLICY } from "@raceiq/game-lmu/lap-policy";
 
 function packet(overrides: Partial<TelemetryPacket> = {}): TelemetryPacket {
   return {

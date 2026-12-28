@@ -1,10 +1,16 @@
 name: Restore Turbo task cache
 description: Restore .turbo/cache keyed on OS, arch, and the bun and turbo versions pinned in package.json. Callers save with the returned key.
 
+inputs:
+  scope:
+    description: Separate cache for one test suite. A pull request restores its own latest results first, then those of main. Empty uses the shared cache.
+    required: false
+    default: ""
+
 outputs:
   key:
     description: Primary key for saving the cache after the job
-    value: ${{ steps.restore.outputs.cache-primary-key }}
+    value: ${{ steps.restore.outputs.cache-primary-key || steps.restore-scoped.outputs.cache-primary-key }}
 
 runs:
   using: composite
@@ -22,9 +28,21 @@ runs:
         '
     - name: Restore Turbo task cache
       id: restore
+      if: inputs.scope == ''
       uses: actions/cache/restore@v5
       with:
         path: .turbo/cache
         key: turbo-${{ runner.os }}-${{ runner.arch }}-bun-${{ steps.versions.outputs.bun }}-turbo-${{ steps.versions.outputs.turbo }}-${{ github.sha }}-${{ github.run_attempt }}
         restore-keys: |
           turbo-${{ runner.os }}-${{ runner.arch }}-bun-${{ steps.versions.outputs.bun }}-turbo-${{ steps.versions.outputs.turbo }}-
+    # A separate prefix keeps the shared cache's restore key from matching these entries.
+    - name: Restore scoped Turbo task cache
+      id: restore-scoped
+      if: inputs.scope != ''
+      uses: actions/cache/restore@v5
+      with:
+        path: .turbo/cache
+        key: turbo-scoped-${{ runner.os }}-${{ runner.arch }}-bun-${{ steps.versions.outputs.bun }}-turbo-${{ steps.versions.outputs.turbo }}-${{ inputs.scope }}-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || 'main' }}-${{ github.sha }}-${{ github.run_attempt }}
+        restore-keys: |
+          turbo-scoped-${{ runner.os }}-${{ runner.arch }}-bun-${{ steps.versions.outputs.bun }}-turbo-${{ steps.versions.outputs.turbo }}-${{ inputs.scope }}-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || 'main' }}-
+          turbo-scoped-${{ runner.os }}-${{ runner.arch }}-bun-${{ steps.versions.outputs.bun }}-turbo-${{ steps.versions.outputs.turbo }}-${{ inputs.scope }}-main-

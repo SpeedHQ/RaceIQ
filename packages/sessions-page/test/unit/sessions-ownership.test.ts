@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import { buildSessionRows, filterSessionRows, sortSessionRows, type SessionRow } from "@raceiq/sessions-page/ui";
 import { validateSessionsSearch } from "@raceiq/sessions-page/contracts";
+import { lapRecordKey, trackRecords } from "../../ui/events";
 
 const names = { trackNames: { 1: "Silverstone", eifel: "Eifel Freeroam" }, carNames: { 2: "Porsche" } };
 const ready = { state: "ready", stage: null, error: null } as const;
@@ -52,6 +53,14 @@ describe("AC EVO free-roam runs", () => {
     expect(ids(filterSessionRows(rows, "", "mine", names, false, "circuits"))).toEqual(["session-1"]);
     expect(ids(filterSessionRows(rows, "", "mine", names, false, "time-attack"))).toEqual(["run-31"]);
     expect(ids(filterSessionRows(rows, "", "mine", names, false, "sprint-race"))).toEqual(["run-32"]);
+  });
+
+  test("records are kept per route, and an attempt with no route is compared with none", () => {
+    const other = lap(34, 40, { lapTime: 60, freeRoamRun: { ...timeAttack.freeRoamRun!, routeId: "ta_other" } });
+    const records = trackRecords([timeAttack, other, attempt]);
+    expect(records.get(lapRecordKey(timeAttack, freeRoam)!)).toBe(151);
+    expect(records.get(lapRecordKey(other, freeRoam)!)).toBe(60);
+    expect(lapRecordKey(attempt, freeRoam)).toBeUndefined();
   });
 
   test("search matches a run's route name, and the favourite filter uses the run's own lap flag", () => {

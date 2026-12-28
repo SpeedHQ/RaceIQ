@@ -12,7 +12,16 @@ import { encodeLMUSourceFrame, encodeLMUScoringSourceFrame, type LMUIdentity } f
 import { LMU_MAX_VEHICLES, LMU_SHARED_MEMORY_SIZE, LMU_TELEMETRY_HEADER_OFFSET, LMU_TELEMETRY_INFO_OFFSET, LMU_TELEMETRY_INFO_SIZE, LMU_TELEMETRY, LMU_SCORING_INFO_OFFSET, LMU_SCORING_INFO_SIZE, LMU_SCORING_INFO, LMU_SCORING_VEHICLES_OFFSET, LMU_SCORING_VEHICLE_SIZE, LMU_SCORING_VEHICLE, LMU_SESSION_EVENT_OFFSET } from "@raceiq/capture-formats/lmu/layout";
 import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
 
-export interface LMUFrameReader { start(): void; stop(): Promise<void>; readLatest(): Buffer | null; }
+// LMU keeps only its newest frame, so poll well above its 100Hz publish rate.
+const CAPTURE_POLL_INTERVAL_MS = 2;
+
+export interface LMUFrameReader {
+  start(): void;
+  stop(): Promise<void>;
+  readLatest(): Buffer | null;
+  /** Cheap check that readLatest() would repeat its last result; readers without it are read on every poll. */
+  unchangedSinceRead?(): boolean;
+}
 export interface LMUTelemetrySourceOptions {
   reader?: LMUFrameReader;
   dispatchRawFrame?: (rawFrame: Buffer, frameTimeMs?: number) => Promise<void>;
@@ -65,6 +74,8 @@ export class LMUTelemetrySource {
   private drainPromise: Promise<void> | null = null;
   private holdsTimerResolution = false;
   private readonly captureRateLimiter = new NativeCaptureRateLimiter();
+  // A poll waiting on a session change holds a memory copy, so cap how many can queue.
+  private readonly blockedPollLimiter = new NativeCaptureRateLimiter();
   private lastFrameKey = "";
   private lastPlayerRestRevision: number | undefined;
   private identity: LMUIdentity | null = null;
@@ -78,6 +89,7 @@ export class LMUTelemetrySource {
   private lastNativeUpdateAt = 0;
   private context: LmuLiveContext | null = null;
   private scoringOnlyContext = false;
+  private lastSnapshotInactive = false;
   private admittedOpponentGeneration: string | null = null;
   private warnedUnadmittedScoringOnly = false;
   private readonly opponentIdentityTracker = new LmuOpponentIdentityTracker();
@@ -91,7 +103,7 @@ export class LMUTelemetrySource {
       ((context) => requireLmuContext(ports).invalidateLmuTelemetry(context));
     this.publishScoringContext = options.publishScoringContext ??
       ((context) => requireLmuContext(ports).publishLmuContext(context));
-    this.pollIntervalMs = options.pollIntervalMs ?? 10;
+    this.pollIntervalMs = options.pollIntervalMs ?? CAPTURE_POLL_INTERVAL_MS;
     this.recordingEnabled = options.recordingEnabled ?? false;
     this.recordingDir = options.recordingDir;
     this.recorder = options.recorder ?? lmuRecorder;
@@ -118,7 +130,7 @@ export class LMUTelemetrySource {
     this.timer = setInterval(async () => {
       // Diagnostic acquisition must not queue snapshots faster than disk can accept them.
       if (this.recordingEnabled && this.pollInProgress) return;
-      if (!this.captureRateLimiter.shouldCapture(performance.now(), getRecordingFrequencyHz())) return;
+      if (this.pollLock && !this.blockedPollLimiter.shouldCapture(performance.now(), getRecordingFrequencyHz())) return;
       this.pollInProgress = true;
       try { await this.pollOnce(); }
       finally { this.pollInProgress = false; }
@@ -150,7 +162,15 @@ export class LMUTelemetrySource {
 
   private pollLock: Promise<void> | null = null;
 
+  /** True when an identical snapshot could neither publish a frame nor change the context. */
+  private identicalSnapshotIsNoOp(): boolean {
+    if (!this.context) return this.lastSnapshotInactive;
+    if (performance.now() - this.lastNativeUpdateAt > 1000) return false;
+    return this.scoringOnlyContext || (this.rest?.revision ?? 0) === this.lastPlayerRestRevision;
+  }
+
   async pollOnce(): Promise<boolean> {
+    if (!this.pollLock && this.identicalSnapshotIsNoOp() && this.reader.unchangedSinceRead?.()) return false;
     const readerMemory = this.reader.readLatest();
     const previous = this.pollLock;
     const memory = previous && readerMemory ? Buffer.from(readerMemory) : readerMemory;
@@ -169,6 +189,7 @@ export class LMUTelemetrySource {
 
   private async pollOnceLocked(memory: Buffer | null, now: number, monotonicNow: number, release: () => void, owned: boolean): Promise<boolean> {
     try {
+      this.lastSnapshotInactive = false;
       if (!memory || memory.length < LMU_SHARED_MEMORY_SIZE) {
         if (monotonicNow - this.lastNativeUpdateAt > 1000) await this.invalidate();
         return false;
@@ -176,7 +197,11 @@ export class LMUTelemetrySource {
       const count = memory.readUInt8(LMU_TELEMETRY_HEADER_OFFSET);
       const slot = memory.readUInt8(LMU_TELEMETRY_HEADER_OFFSET + 1);
       const playerHasVehicle = memory.readUInt8(LMU_TELEMETRY_HEADER_OFFSET + 2) !== 0;
-      if (count > LMU_MAX_VEHICLES || (playerHasVehicle && (count < 1 || slot >= count)) || !memory.readUInt8(LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.inRealtime) || memory.readUInt8(LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.gamePhase) === 9) { await this.invalidate(); return false; }
+      if (count > LMU_MAX_VEHICLES || (playerHasVehicle && (count < 1 || slot >= count)) || !memory.readUInt8(LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.inRealtime) || memory.readUInt8(LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.gamePhase) === 9) {
+        this.lastSnapshotInactive = true;
+        await this.invalidate();
+        return false;
+      }
       if (!playerHasVehicle) return await this.publishScoringSnapshot(owned ? memory : Buffer.from(memory), now, monotonicNow);
       const t = LMU_TELEMETRY_INFO_OFFSET + slot * LMU_TELEMETRY_INFO_SIZE;
       const vehicleId = memory.readInt32LE(t + LMU_TELEMETRY.id);
@@ -197,7 +222,11 @@ export class LMUTelemetrySource {
         if (id === vehicleId) matches++;
         if (memory.readUInt8(offset + LMU_SCORING_VEHICLE.isPlayer)) { players++; markedId = id; inGarageStall = memory.readUInt8(offset + LMU_SCORING_VEHICLE.inGarageStall) !== 0; }
       }
-      if (players !== 1 || matches !== 1 || markedId !== vehicleId || inGarageStall) { await this.invalidate(); return false; }
+      if (players !== 1 || matches !== 1 || markedId !== vehicleId || inGarageStall) {
+        this.lastSnapshotInactive = players === 1 && inGarageStall;
+        await this.invalidate();
+        return false;
+      }
       const elapsed = memory.readDoubleLE(t + LMU_TELEMETRY.elapsedTime);
       const scoringElapsed = memory.readDoubleLE(LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.currentElapsedTime);
       if (!Number.isFinite(elapsed) || elapsed < 0 || !Number.isFinite(scoringElapsed) || scoringElapsed < 0) { await this.invalidate(); return false; }
@@ -226,6 +255,9 @@ export class LMUTelemetrySource {
       }
       const restRevision = this.rest?.revision ?? 0;
       if (sameFrameTime && restRevision === this.lastPlayerRestRevision) return false;
+      // LMU steps its clock every 10ms but publishes 6-14ms apart; pacing on wall time would drop frames.
+      // An unchanged clock reaches here only for new REST data, which must publish even while paused.
+      if (this.running && !sameFrameTime && !this.captureRateLimiter.shouldCapture(Math.round(elapsed * 1000), getRecordingFrequencyHz())) return false;
       const captureSequence = this.sequence + 1n;
       const sessionGeneration = opponentGeneration(memory, this.runKey);
       const competitors = this.opponentIdentityTracker.snapshot(memory, sessionGeneration, captureSequence, vehicleId);

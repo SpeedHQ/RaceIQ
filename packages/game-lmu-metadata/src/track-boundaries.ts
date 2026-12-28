@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
-import { lmuTrackCatalog } from "./catalog";
+import { lmuTrackCatalog, resolveLMUTrack } from "./catalog";
 import type { Point, TrackBoundary } from "@raceiq/shared/racing/tracks/geometry/types";
 import { applyAlignment, computeAlignment } from "@raceiq/shared/racing/tracks/geometry/points";
 import { loadTrackGeometryCenterline } from "@raceiq/shared/racing/tracks/storage/meta";
@@ -10,44 +10,78 @@ const cache = new Map<string, (TrackBoundary & { raceLine: Point[] | null }) | n
 const tracksById = new Map(lmuTrackCatalog.map((track) => [track.id, track]));
 const outlineCache = new Map<string, Point[] | null>();
 
-function parsePath(svg: string, id: string): Point[] | null {
-  let data: string | undefined;
+type PathPoint = Point & { y?: number };
+
+interface PathAttributes {
+  matches: boolean;
+  data?: string;
+  heights?: number[];
+}
+
+const attributeReaders = {
+  id: (path: PathAttributes, value: string, id: string) => { path.matches ||= value.toLowerCase() === id; },
+  class: (path: PathAttributes, value: string, id: string) => { path.matches ||= value.toLowerCase().split(/\s+/).includes(id); },
+  d: (path: PathAttributes, value: string) => { path.data = value; },
+  "data-heights": (path: PathAttributes, value: string) => { path.heights = value.trim().split(/\s+/).map(Number); },
+};
+const drawCommands = new Set(["M", "L"]);
+
+function readAttributes(source: string, id: string): PathAttributes {
+  const path: PathAttributes = { matches: false };
+  // Match attributes independently: overlapping wildcards backtrack on long paths.
+  for (const attribute of source.matchAll(/\s(id|class|d|data-heights)\s*=\s*(["'])(.*?)\2/gi)) {
+    attributeReaders[attribute[1].toLowerCase() as keyof typeof attributeReaders](path, attribute[3], id);
+  }
+  return path;
+}
+
+function findPath(svg: string, id: string): { data: string; heights?: number[] } | null {
   for (const path of svg.matchAll(/<path\b([^>]*)>/gi)) {
-    let matches = false;
-    let pathData: string | undefined;
-    // Match attributes independently: overlapping wildcards backtrack on long paths.
-    for (const attribute of path[1].matchAll(/\s(id|class|d)\s*=\s*(["'])(.*?)\2/gi)) {
-      const name = attribute[1].toLowerCase();
-      const value = attribute[3];
-      if (name === "id" && value.toLowerCase() === id) matches = true;
-      if (name === "class" && value.toLowerCase().split(/\s+/).includes(id)) matches = true;
-      if (name === "d") pathData = value;
-    }
-    if (matches && pathData) {
-      data = pathData;
-      break;
-    }
+    const { matches, data, heights } = readAttributes(path[1], id);
+    if (matches && data) return { data, heights };
   }
-  if (!data) return null;
-  const tokens = data.match(/[MLZ]|[-+]?(?:\d*\.)?\d+/gi) ?? [];
-  const points: Point[] = [];
-  let index = 0;
+  return null;
+}
+
+function isCommand(token: string): boolean {
+  return /^[MLZ]$/i.test(token);
+}
+
+function readPoint(tokens: readonly string[], index: number): PathPoint | null {
+  if (index + 1 >= tokens.length || isCommand(tokens[index]) || isCommand(tokens[index + 1])) return null;
+  return { x: Number(tokens[index]), z: Number(tokens[index + 1]) };
+}
+
+function readPoints(data: string): PathPoint[] {
+  const tokens: readonly string[] = data.match(/[MLZ]|[-+]?(?:\d*\.)?\d+/gi) ?? [];
+  const points: PathPoint[] = [];
   let command = "";
-  while (index < tokens.length) {
-    if (/^[MLZ]$/i.test(tokens[index])) command = tokens[index++].toUpperCase();
-    if (command === "Z") break;
-    if (command !== "M" && command !== "L") break;
-    if (index + 1 >= tokens.length || /^[MLZ]$/i.test(tokens[index]) || /^[MLZ]$/i.test(tokens[index + 1])) break;
-    points.push({ x: Number(tokens[index++]), z: Number(tokens[index++]) });
-    if (command === "M") command = "L";
+  for (let index = 0; index < tokens.length; index += 2) {
+    if (isCommand(tokens[index])) command = tokens[index++].toUpperCase();
+    const point = drawCommands.has(command) ? readPoint(tokens, index) : null;
+    if (!point) break;
+    points.push(point);
   }
+  return points;
+}
+
+function applyHeights(points: PathPoint[], heights: readonly number[] | undefined): void {
+  if (heights?.length !== points.length || !heights.every(Number.isFinite)) return;
+  for (let i = 0; i < points.length; i++) points[i].y = heights[i];
+}
+
+function parsePath(svg: string, id: string): PathPoint[] | null {
+  const path = findPath(svg, id);
+  if (!path) return null;
+  const points = readPoints(path.data);
+  applyHeights(points, path.heights);
   return points.length > 10 ? points : null;
 }
 
-/** Load LMU's shipped track limits in native game-world X/Z meters, without trajectory fitting. */
+/** Load LMU's shipped track limits in native game-world meters, without trajectory fitting. */
 export function getLMUTrackBoundaries(trackId: string): (TrackBoundary & { raceLine: Point[] | null }) | null {
   if (cache.has(trackId)) return cache.get(trackId)!;
-  const track = tracksById.get(trackId);
+  const track = tracksById.get(trackId) ?? resolveLMUTrack(trackId);
   if (!track) { cache.set(trackId, null); return null; }
   const file = resolve(gameAssetsDir("lmu"), track.boundariesSvg);
   if (!existsSync(file)) { cache.set(trackId, null); return null; }
@@ -70,7 +104,7 @@ export function getLMUTrackBoundaries(trackId: string): (TrackBoundary & { raceL
 const VENUE_START_TOLERANCE_M = 50;
 
 function venueStart(trackId: string): Point | null {
-  const assetId = tracksById.get(trackId)?.boundariesSvg.split("/").pop()?.replace(/\.track\.svg$/, "");
+  const assetId = (tracksById.get(trackId) ?? resolveLMUTrack(trackId))?.boundariesSvg.split("/").pop()?.replace(/\.track\.svg$/, "");
   const venueAssetId = assetId?.split("-")[0];
   if (!venueAssetId || venueAssetId === assetId) return null;
   const venueTrack = lmuTrackCatalog.find((track) => track.boundariesSvg === `tracks/${venueAssetId}.track.svg`);
@@ -105,8 +139,9 @@ function startAt(native: Point[], start: Point, ahead: Point | null, toleranceM 
  */
 export function getLMUTrackOutline(trackId: string): Point[] | null {
   if (outlineCache.has(trackId)) return outlineCache.get(trackId)!;
-  const native = getLMUTrackBoundaries(trackId)?.centerLine ?? null;
-  const slug = tracksById.get(trackId)?.commonTrackName;
+  const track = tracksById.get(trackId) ?? resolveLMUTrack(trackId);
+  const native = getLMUTrackBoundaries(track?.id ?? trackId)?.centerLine ?? null;
+  const slug = track?.commonTrackName;
   const reference = slug ? loadTrackGeometryCenterline(slug, "lmu") : null;
   const alignment = native && reference ? computeAlignment(reference, native) : null;
   let outline = native;

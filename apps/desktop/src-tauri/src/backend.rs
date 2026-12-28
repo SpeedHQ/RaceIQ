@@ -9,7 +9,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
     mpsc, Mutex,
 };
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, Url};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_notification::NotificationExt;
@@ -23,7 +23,16 @@ pub struct Backend {
     origin: Mutex<Option<Url>>,
     pub shutdown: crate::shutdown::Shutdown,
     pub keep_running_when_closed: AtomicBool,
+    // `bun --watch` restarts the backend whenever a source file changes, even mid-shutdown.
+    watched: AtomicBool,
+    // The backend has opened nothing yet: a previous one still owns the data directory.
+    waiting_for_data: AtomicBool,
 }
+
+const READY_TIMEOUT: Duration = Duration::from_secs(60);
+// Longer than the backend's own limit, so its explanation arrives first.
+const DATA_WAIT_TIMEOUT: Duration = Duration::from_secs(200);
+const WATCHED_SHUTDOWN_GRACE: Duration = Duration::from_secs(20);
 
 pub fn load_keep_running(app: &AppHandle) -> Result<bool, String> {
     let path = app
@@ -84,6 +93,47 @@ enum BackendMessage {
     UpdateCheck,
     #[serde(rename = "raceiq-desktop-set", rename_all = "camelCase")]
     DesktopSet { keep_running_when_closed: bool },
+    #[serde(rename = "raceiq-startup-waiting")]
+    StartupWaiting,
+    #[serde(rename = "raceiq-startup-resumed")]
+    StartupResumed,
+    #[serde(rename = "raceiq-startup-blocked")]
+    StartupBlocked(StartupBlocked),
+}
+
+#[derive(Deserialize)]
+struct StartupBlocked {
+    reason: String,
+    folder: String,
+    owner: Option<String>,
+    pid: Option<u32>,
+}
+
+impl StartupBlocked {
+    fn message(&self, language: &str) -> String {
+        if self.reason == "timeout" {
+            return crate::i18n::message(language, "desktop_startup_wait_timeout", &[]);
+        }
+        match (&self.owner, self.pid) {
+            (Some(owner), Some(pid)) => crate::i18n::message(
+                language,
+                "desktop_startup_data_in_use",
+                &[("owner", owner), ("pid", &pid.to_string())],
+            ),
+            _ => crate::i18n::message(
+                language,
+                "desktop_startup_data_in_use_unknown",
+                &[("folder", &self.folder)],
+            ),
+        }
+    }
+}
+
+enum Startup {
+    Ready(u32, String),
+    Waiting,
+    Resumed,
+    Blocked(StartupBlocked),
 }
 
 
@@ -127,19 +177,15 @@ pub fn origin(app: &AppHandle) -> Option<Url> {
 
 pub fn start(app: &AppHandle) -> Result<Url, String> {
     let directory = data_directory(app)?;
-    let resources = app
-        .path()
-        .resource_dir()
-        .map_err(|error| error.to_string())?
-        .join("backend");
-    // Tauri dev can use the existing compiled output. Packaged apps use resources only.
-    let executable = if cfg!(windows) { "raceiq.exe" } else { "raceiq" };
-    let resources = if cfg!(debug_assertions) && !resources.join(executable).exists() {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../dist")
-    } else {
-        resources
+    let dev_url = dev_dashboard_url()?;
+    let dump_game = desktop_dump_game();
+    let mut command = match &dev_url {
+        Some(_) => watched_source_backend(dump_game.is_some()),
+        None => compiled_backend(app)?,
     };
+    append_dump_args(&mut command, dump_game.as_deref());
     let state = app.state::<Backend>();
+    state.watched.store(dev_url.is_some(), Ordering::SeqCst);
     let mut owned_child = state.child.lock().map_err(|_| "Backend lock poisoned")?;
     if state.shutdown.is_started() {
         return Err("Launch cancelled".into());
@@ -150,10 +196,9 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
         .filter(|port| *port != 0);
     let (reserved_port, server_port) = reserve_server_port(preferred_port)?;
     drop(reserved_port);
-    let mut command = Command::new(resources.join(executable));
     command
-        .current_dir(&resources)
         .env("RACEIQ_DESKTOP", "1")
+        .env("RACEIQ_DESKTOP_HOST_PID", std::process::id().to_string())
         .env("DATA_DIR", &directory)
         .env("SERVER_PORT", server_port.to_string())
         .env_remove("RACEIQ_DISABLE_IN_APP_UPDATE")
@@ -192,6 +237,11 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
                     protocol_version,
                     url,
                 }) => {
+                    // A watched backend reports readiness again after each restart.
+                    if ready_seen {
+                        send_desktop_prefs(&reader_app);
+                    }
+                    let url = dev_url.as_ref().map_or(url, Url::to_string);
                     // Overlay windows take their origin only from this validated record.
                     if protocol_version == 1 {
                         if let Ok(url) = validate_url(&url) {
@@ -201,7 +251,7 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
                         }
                     }
                     ready_seen = true;
-                    let _ = send.send((protocol_version, url));
+                    let _ = send.send(Startup::Ready(protocol_version, url));
                 }
                 Ok(BackendMessage::UpdateInstall {
                     protocol_version,
@@ -211,13 +261,26 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
                 Ok(BackendMessage::DesktopSet {
                     keep_running_when_closed,
                 }) => set_keep_running(&reader_app, keep_running_when_closed),
+                Ok(BackendMessage::StartupWaiting) => {
+                    let _ = send.send(Startup::Waiting);
+                }
+                Ok(BackendMessage::StartupResumed) => {
+                    let _ = send.send(Startup::Resumed);
+                }
+                Ok(BackendMessage::StartupBlocked(blocked)) => {
+                    let _ = send.send(Startup::Blocked(blocked));
+                }
                 Err(_) if ready_seen && line.starts_with('{') => {
                     if let Some(record) = crate::overlay::parse_record(&line) {
                         crate::overlay::handle_record(&reader_app, record);
                         continue;
                     }
                 }
-                Err(_) => {}
+                Err(_) => {
+                    if cfg!(debug_assertions) {
+                        println!("{line}");
+                    }
+                }
             }
         }
     });
@@ -228,18 +291,116 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
             append_backend_stderr(&log_path, &line);
         }
     });
-    let (protocol_version, url) =
-        receive
-            .recv_timeout(Duration::from_secs(60))
-            .map_err(|error| {
-                format!(
-                    "Backend did not become ready: {error}. See raceiq.log in your data directory."
-                )
-            })?;
+    let (protocol_version, url) = wait_until_ready(app, &receive)?;
     if protocol_version != 1 {
         return Err("Incompatible backend readiness protocol".into());
     }
     validate_url(&url)
+}
+
+fn wait_until_ready(
+    app: &AppHandle,
+    receive: &mpsc::Receiver<Startup>,
+) -> Result<(u32, String), String> {
+    let state = app.state::<Backend>();
+    let mut deadline = Instant::now() + READY_TIMEOUT;
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let waiting = state.waiting_for_data.load(Ordering::SeqCst);
+        let poll = if waiting { remaining.min(Duration::from_secs(1)) } else { remaining };
+        match receive.recv_timeout(poll) {
+            Ok(Startup::Ready(protocol_version, url)) => return Ok((protocol_version, url)),
+            Ok(Startup::Waiting) => {
+                state.waiting_for_data.store(true, Ordering::SeqCst);
+                deadline = Instant::now() + DATA_WAIT_TIMEOUT;
+                show_startup_wait(app);
+            }
+            Ok(Startup::Resumed) => {
+                state.waiting_for_data.store(false, Ordering::SeqCst);
+                deadline = Instant::now() + READY_TIMEOUT;
+            }
+            Ok(Startup::Blocked(blocked)) => {
+                return Err(blocked.message(&crate::i18n::language(app)))
+            }
+            // Repeated because the first attempt can run before the startup page has loaded.
+            Err(mpsc::RecvTimeoutError::Timeout) if waiting && !remaining.is_zero() => {
+                show_startup_wait(app)
+            }
+            Err(error) => {
+                return Err(format!(
+                    "Backend did not become ready: {error}. See raceiq.log in your data directory."
+                ))
+            }
+        }
+    }
+}
+
+fn show_startup_wait(app: &AppHandle) {
+    let text = crate::i18n::message(&crate::i18n::language(app), "desktop_startup_waiting", &[]);
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.eval(format!(
+            "document.querySelector('[role=status]')?.replaceChildren({})",
+            serde_json::Value::from(text)
+        ));
+    }
+}
+
+/// `bun run dev:tauri` serves the dashboard from Vite so the debug host gets hot reload.
+fn dev_dashboard_url() -> Result<Option<Url>, String> {
+    if !cfg!(debug_assertions) {
+        return Ok(None);
+    }
+    std::env::var("RACEIQ_DESKTOP_DEV_URL")
+        .ok()
+        .map(|value| validate_url(&value))
+        .transpose()
+}
+
+fn desktop_dump_game() -> Option<String> {
+    std::env::var("RACEIQ_DESKTOP_DUMP_GAME")
+        .ok()
+        .map(|game| game.trim().to_string())
+        .filter(|game| !game.is_empty())
+}
+
+fn append_dump_args(command: &mut Command, dump_game: Option<&str>) {
+    if let Some(game) = dump_game {
+        command.arg(format!("--record={game}")).arg("--dump-only");
+    }
+}
+
+fn watched_source_backend(dump_mode: bool) -> Command {
+    let mut command = Command::new("bun");
+    let mut args = vec!["--env-file=.env.development"];
+    if !dump_mode {
+        args.push("--watch");
+    }
+    args.extend(["run", "apps/backend/src/index.ts"]);
+    command
+        .args(args)
+        .current_dir(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.."));
+    if let Ok(onboarding) = std::env::var("RACEIQ_DESKTOP_DEV_ONBOARDING") {
+        command.args(["--onboarding", &onboarding]);
+    }
+    command
+}
+
+fn compiled_backend(app: &AppHandle) -> Result<Command, String> {
+    let resources = app
+        .path()
+        .resource_dir()
+        .map_err(|error| error.to_string())?
+        .join("backend");
+    // Tauri dev can use the existing compiled output. Packaged apps use resources only.
+    let executable = if cfg!(windows) { "raceiq.exe" } else { "raceiq" };
+    let resources = if cfg!(debug_assertions) && !resources.join(executable).exists() {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../dist")
+    } else {
+        resources
+    };
+    let mut command = Command::new(resources.join(executable));
+    command.current_dir(&resources);
+    Ok(command)
 }
 
 /// Writes one JSON line to the backend's stdin, the host-to-backend half of the update protocol.
@@ -293,6 +454,7 @@ pub(crate) fn validate_url(value: &str) -> Result<Url, String> {
 }
 
 pub fn monitor(app: &AppHandle) {
+    let mut polls: u32 = 0;
     loop {
         let state = app.state::<Backend>();
         if state.shutdown.is_started() {
@@ -320,6 +482,10 @@ pub fn monitor(app: &AppHandle) {
                 report_failure(app, &crate::i18n::message(&language, "desktop_crash_dialog_message", &[("status", &status)]));
             }
             return;
+        }
+        polls = polls.wrapping_add(1);
+        if polls % crate::page_recovery::CHECK_EVERY_POLLS == 0 {
+            crate::page_recovery::reload_failed_pages(app);
         }
         std::thread::sleep(Duration::from_millis(500));
     }
@@ -354,18 +520,55 @@ pub fn stop(app: &AppHandle) -> Result<(), String> {
         if child
             .try_wait()
             .map_err(|error| error.to_string())?
-            .is_none()
+            .is_some()
         {
-            // Windows has no SIGTERM: dropping stdin above (EOF) already requested shutdown.
-            #[cfg(unix)]
-            request_graceful_exit(&child)?;
+            // Whoever saw it exit has already reported why; nothing is left to shut down.
+            return Ok(());
         }
-        let status = child.wait().map_err(|error| error.to_string())?;
+        if app.state::<Backend>().waiting_for_data.load(Ordering::SeqCst) {
+            // This backend has not opened any data, and it reads no shutdown request while it waits.
+            child.kill().map_err(|error| error.to_string())?;
+            child.wait().map_err(|error| error.to_string())?;
+            return Ok(());
+        }
+        // Windows has no SIGTERM: dropping stdin above (EOF) already requested shutdown.
+        #[cfg(unix)]
+        request_graceful_exit(&child)?;
+        let status = if app.state::<Backend>().watched.load(Ordering::SeqCst) {
+            match wait_for_watched_exit(&mut child)? {
+                Some(status) => status,
+                None => return Ok(()),
+            }
+        } else {
+            child.wait().map_err(|error| error.to_string())?
+        };
         if !status.success() {
             return Err(format!("Backend exited with {status}"));
         }
     }
     Ok(())
+}
+
+/// Dev only: edits during the graceful drain make `bun --watch` boot the backend again, so the host
+/// would wait forever and silently ignore overlay records while it does.
+fn wait_for_watched_exit(child: &mut Child) -> Result<Option<std::process::ExitStatus>, String> {
+    let deadline = Instant::now() + WATCHED_SHUTDOWN_GRACE;
+    while Instant::now() < deadline {
+        if let Some(status) = child.try_wait().map_err(|error| error.to_string())? {
+            return Ok(Some(status));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    eprintln!("RaceIQ: watched dev backend still running after {WATCHED_SHUTDOWN_GRACE:?}; terminating it");
+    #[cfg(windows)]
+    let _ = Command::new("taskkill")
+        .args(["/PID", &child.id().to_string(), "/T", "/F"])
+        .creation_flags(0x0800_0000)
+        .status();
+    #[cfg(not(windows))]
+    let _ = child.kill();
+    child.wait().map_err(|error| error.to_string())?;
+    Ok(None)
 }
 
 // The backend's logger writes only to stdout and raceiq.log, so stderr carries what it
@@ -393,7 +596,7 @@ fn request_graceful_exit(child: &Child) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{append_backend_stderr, reserve_server_port, validate_url, BackendMessage};
+    use super::{append_backend_stderr, append_dump_args, reserve_server_port, validate_url, watched_source_backend, BackendMessage, StartupBlocked};
 
     #[test]
     fn appends_backend_stderr_after_existing_log_lines() {
@@ -424,6 +627,31 @@ mod tests {
     }
 
     #[test]
+    fn explains_who_holds_the_data_directory() {
+        let blocked = |line: &str| -> StartupBlocked {
+            match serde_json::from_str(line).expect("record parses") {
+                BackendMessage::StartupBlocked(blocked) => blocked,
+                _ => panic!("unexpected record"),
+            }
+        };
+        let known = blocked(
+            r#"{"type":"raceiq-startup-blocked","reason":"in-use","folder":"D:\\data","owner":"C:\\dev\\raceiq","pid":42}"#,
+        )
+        .message("en");
+        assert!(known.contains(r"C:\dev\raceiq") && known.contains("42"), "{known}");
+        let unknown = blocked(
+            r#"{"type":"raceiq-startup-blocked","reason":"in-use","folder":"D:\\data","owner":null,"pid":null}"#,
+        )
+        .message("en");
+        assert!(unknown.contains(r"D:\data"), "{unknown}");
+        let timeout = blocked(
+            r#"{"type":"raceiq-startup-blocked","reason":"timeout","folder":"D:\\data","owner":"x","pid":42}"#,
+        )
+        .message("en");
+        assert!(timeout.contains("previous RaceIQ session"), "{timeout}");
+    }
+
+    #[test]
     fn reserves_concrete_ephemeral_port_for_backend() {
         let (listener, port) = reserve_server_port(None).expect("local port available");
         assert_ne!(port, 0);
@@ -431,6 +659,34 @@ mod tests {
             listener.local_addr().expect("listener address").port(),
             port
         );
+    }
+
+    #[test]
+    fn dump_mode_disables_watch_and_passes_record_args() {
+        let dump_args: Vec<String> = watched_source_backend(true)
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert!(!dump_args.iter().any(|arg| arg == "--watch"));
+        assert!(!dump_args.iter().any(|arg| arg == "--dump-only"));
+        let mut command = std::process::Command::new("bun");
+        append_dump_args(&mut command, Some("lmu"));
+        let recorded_args: Vec<String> = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(recorded_args.iter().filter(|arg| *arg == "--record=lmu").count(), 1);
+        assert_eq!(recorded_args.iter().filter(|arg| *arg == "--dump-only").count(), 1);
+        let normal_args: Vec<String> = watched_source_backend(false)
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert!(normal_args.iter().any(|arg| arg == "--watch"));
+        let mut normal_command = std::process::Command::new("bun");
+        append_dump_args(&mut normal_command, None);
+        assert!(!normal_command
+            .get_args()
+            .any(|arg| arg == "--dump-only"));
     }
 
     #[test]

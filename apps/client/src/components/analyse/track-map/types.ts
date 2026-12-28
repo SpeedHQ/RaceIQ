@@ -1,4 +1,4 @@
-import type { PitLine } from "@/lib/canvas/draw-track";
+import type { PitLine } from "@raceiq/shared/racing/tracks/track-info";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 
@@ -6,22 +6,6 @@ export interface Point {
   x: number;
   z: number;
 }
-
-export interface TrackOverlays {
-  inputs: boolean;
-  segments: boolean;
-  sectors: boolean;
-  racingLine: boolean;
-}
-
-export type TrackOverlayKey = keyof TrackOverlays;
-
-export const DEFAULT_TRACK_OVERLAYS: TrackOverlays = {
-  inputs: false,
-  segments: false,
-  sectors: false,
-  racingLine: false,
-};
 
 export interface TrackMapLabel extends Point {
   text: string;

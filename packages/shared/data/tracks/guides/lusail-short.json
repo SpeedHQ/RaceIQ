@@ -1,0 +1,42 @@
+{
+  "id": "lusail-short",
+  "locale": "en",
+  "character": "Short 3.701 km Lusail layout that links Turn 2 to the middle of the full circuit and returns early to the main straight.",
+  "sources": "https://app.myracingcareer.com/en/track/lus/ ; https://news.racecontrol.gg/tracks/lusail-international-circuit-qatar-track-guide/",
+  "notes": "No coaching source covers the link sections (Turns 3 to 6 and 11 of this layout) or the changed approach to Turn 7, so they are not described.",
+  "corners": [
+    {
+      "key": "turn-2",
+      "name": "Turn 2",
+      "type": "long U-shaped left",
+      "technique": "Bring the car back right after Turn 1, slow it gently and trail the brakes to a mid-to-late apex",
+      "trap": "Not getting back to the right first, which closes the entry"
+    },
+    {
+      "key": "turn-8",
+      "name": "Turn 8",
+      "type": "long flat-out left",
+      "technique": "Hold the inside kerb to open the entry for the next right",
+      "trap": "Drifting out and losing the line into Turn 9"
+    },
+    {
+      "key": "turn-9",
+      "name": "Turn 9",
+      "type": "fast right with a short apex",
+      "technique": "Stay left, brake or lift briefly, use the inside kerb and return to throttle quickly",
+      "trap": "A wide exit compromises Turn 10"
+    },
+    {
+      "key": "turn-10",
+      "name": "Turn 10",
+      "type": "open, slow left hairpin",
+      "technique": "Stay right, brake in good time and take a late apex",
+      "trap": "Track limits on exit"
+    }
+  ],
+  "priorityCorners": [
+    "turn-2",
+    "turn-9",
+    "turn-10"
+  ]
+}

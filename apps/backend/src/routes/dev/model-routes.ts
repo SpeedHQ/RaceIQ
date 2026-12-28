@@ -1,5 +1,6 @@
+import { existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
-import { resolve } from "node:path";
+import { relative, resolve } from "node:path";
 import { Hono } from "hono";
 import { NodeIO } from "@gltf-transform/core";
 import { EXTMeshoptCompression, KHRONOS_EXTENSIONS } from "@gltf-transform/extensions";
@@ -41,16 +42,26 @@ function getModel(id: string): (typeof MODELS)[ModelId] | null {
   return id in MODELS ? MODELS[id as ModelId] : null;
 }
 
+function missingSourceError(sourcePath: string): string | null {
+  if (existsSync(sourcePath)) return null;
+  const path = relative(process.cwd(), sourcePath).replaceAll("\\", "/");
+  return `Source model is not downloaded. Run: bun run fixtures:pull "${path}"`;
+}
+
 export const modelRoutes = new Hono()
   .get("/api/dev/models/:modelId", async (c) => {
     const model = getModel(c.req.param("modelId"));
     if (!model) return c.json({ error: "Unknown model" }, 404);
+    const error = missingSourceError(model.sourcePath);
+    if (error) return c.json({ error }, 404);
     const [original, optimized] = await Promise.all([modelStats(model.sourcePath), modelStats(model.optimizedPath)]);
     return c.json({ original, optimized });
   })
   .get("/api/dev/models/:modelId/original", async (c) => {
     const model = getModel(c.req.param("modelId"));
     if (!model) return c.json({ error: "Unknown model" }, 404);
+    const error = missingSourceError(model.sourcePath);
+    if (error) return c.json({ error }, 404);
     const bytes = await readFile(model.sourcePath);
     return new Response(bytes, {
       headers: {

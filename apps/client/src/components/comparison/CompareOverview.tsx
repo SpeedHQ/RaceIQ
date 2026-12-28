@@ -1,15 +1,16 @@
 import { Fragment, useMemo, type ReactNode } from "react";
-import { CircleGauge, Fuel, Thermometer, Timer, Zap } from "lucide-react";
+import { Check, CircleGauge, Fuel, Thermometer, Timer, Zap } from "lucide-react";
 import type { ComparisonData } from "@raceiq/shared/racing/comparison/types";
 import { getGame } from "@raceiq/shared/games/registry";
 import { getFuelAmount } from "@raceiq/shared/games/telemetry";
-import { useCompareLineSpread, useLapSemanticTelemetry } from "@/hooks/laps";
-import { useUnits } from "@/hooks/useUnits";
-import { summarizeLapOverview } from "@/lib/lap-overview";
-import { formatLapTime } from "@/lib/format";
-import { m } from "@/paraglide/messages";
-import { LoadingIndicator } from "@/components/LoadingIndicator";
-import { useRequiredGameId } from "@/stores/game";
+import { useCompareLineSpread } from "@raceiq/client-platform/hooks/laps";
+import type { LapReplayParts } from "@raceiq/client-platform/hooks/replay-parts";
+import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
+import { isReplayComplete, summarizeLapOverview } from "@/lib/lap-overview";
+import { formatLapTime } from "@raceiq/client-platform/format/format";
+import { m } from "@raceiq/client-platform/messages";
+import { LoadingIndicator } from "@raceiq/client-ui/loading-indicator";
+import { useRequiredGameId } from "@raceiq/client-platform/stores/game";
 import { severityRangeColor } from "@raceiq/scene-3d/colors";
 
 type StatRow = { label: string; a: string | null; b: string | null; winner?: "a" | "b" | null };
@@ -22,17 +23,29 @@ function winner(a: number | null, b: number | null, lower: boolean): "a" | "b" |
 function comparisonColor(best: "a" | "b" | null | undefined, side: "a" | "b") {
   return best == null ? undefined : best === side ? "var(--status-success)" : "var(--status-danger)";
 }
+function BetterMark() {
+  return <>
+    <Check aria-hidden="true" className="mr-1 inline size-3 align-[-1px]" strokeWidth={3} />
+    <span className="sr-only">{m.compare_ui_better()}</span>
+  </>;
+}
+
+function replayStatus({ source, loading, error, isLoading }: LapReplayParts) {
+  const complete = isReplayComplete(source);
+  const isError = !complete && (error !== null || loading.failedParts.length > 0);
+  return { isError, isLoading: !complete && !isError && (isLoading || source !== null) };
+}
 
 /** Whole-recording summaries stay independent of chart zoom and replay cursor. */
-export function CompareOverview({ comparison, pickerA, pickerB, selectionStatus }: { comparison: ComparisonData | undefined; pickerA: ReactNode; pickerB: ReactNode; selectionStatus: ReactNode }) {
-  const replayA = useLapSemanticTelemetry(comparison?.lapA.id ?? null);
-  const replayB = useLapSemanticTelemetry(comparison?.lapB.id ?? null);
+export function CompareOverview({ comparison, replays, pickerA, pickerB, selectionStatus }: { comparison: ComparisonData | undefined; replays: { a: LapReplayParts; b: LapReplayParts }; pickerA: ReactNode; pickerB: ReactNode; selectionStatus: ReactNode }) {
+  const replayA = replayStatus(replays.a);
+  const replayB = replayStatus(replays.b);
   const gameId = useRequiredGameId();
   const lineSpread = useCompareLineSpread(gameId, comparison ? [comparison.lapA.id, comparison.lapB.id] : []);
   const trace = lineSpread.data;
   const hasLineSpread = trace != null && trace.lapCount >= 2 && Number.isFinite(trace.consistencyScore) && Number.isFinite(trace.overallSpreadM);
-  const a = useMemo(() => summarizeLapOverview(replayA.data), [replayA.data]);
-  const b = useMemo(() => summarizeLapOverview(replayB.data), [replayB.data]);
+  const a = useMemo(() => summarizeLapOverview(replays.a.source), [replays.a.source]);
+  const b = useMemo(() => summarizeLapOverview(replays.b.source), [replays.b.source]);
   const units = useUnits();
   const number = (value: number | null, unit: string, convert = (n: number) => n, digits = 2) =>
     value === null ? null : `${convert(value).toFixed(digits)} ${unit}`;
@@ -119,7 +132,10 @@ export function CompareOverview({ comparison, pickerA, pickerB, selectionStatus 
               const lap = side === "a" ? comparison?.lapA : comparison?.lapB;
               return <td key={side} className="border-l border-app-border px-3 py-3 align-top sm:px-5">
                 {side === "a" ? pickerA : pickerB}
-                {lap && comparison && <div className="mt-3 font-mono text-app-detail font-semibold tabular-nums tracking-tight" style={{ color: comparisonColor(winner(Math.round(comparison.lapA.lapTime * 1000), Math.round(comparison.lapB.lapTime * 1000), true), side) }}>{formatLapTime(lap.lapTime)}</div>}
+                {lap && comparison && (() => {
+                  const best = winner(Math.round(comparison.lapA.lapTime * 1000), Math.round(comparison.lapB.lapTime * 1000), true);
+                  return <div className={`mt-3 font-mono text-app-detail tabular-nums tracking-tight ${best === side ? "font-bold" : "font-semibold"}`} style={{ color: comparisonColor(best, side) }}>{best === side && <BetterMark />}{formatLapTime(lap.lapTime)}</div>;
+                })()}
               </td>;
             })}
           </tr>
@@ -138,7 +154,8 @@ export function CompareOverview({ comparison, pickerA, pickerB, selectionStatus 
             <th scope="row" className="px-4 py-3 text-left text-app-caption font-normal text-app-text-secondary sm:px-6">{row.label}</th>
             {(["a", "b"] as const).map((side) => {
               const best = row.a === row.b || replayA.isError || replayB.isError ? null : row.winner;
-              return <td key={side} data-comparison-result={best == null ? "neutral" : best === side ? "better" : "worse"} style={{ color: comparisonColor(best, side) }} className="border-l border-app-border/50 px-3 py-2 text-left font-mono text-app-compact font-medium tabular-nums sm:px-5">
+              return <td key={side} data-comparison-result={best == null ? "neutral" : best === side ? "better" : "worse"} style={{ color: comparisonColor(best, side) }} className={`border-l border-app-border/50 px-3 py-2 text-left font-mono text-app-compact tabular-nums sm:px-5 ${best === side ? "font-bold" : "font-medium"}`}>
+                {best === side && <BetterMark />}
                 {value(side, row[side])}
               </td>;
             })}

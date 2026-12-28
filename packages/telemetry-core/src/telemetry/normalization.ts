@@ -1,5 +1,6 @@
 import type { SuspensionTravelRangeMm } from "@raceiq/shared/games/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { canonicalYaw } from "@raceiq/shared/telemetry/world-frame";
 
 /**
  * Apply adapter-specific runtime normalization to one packet in one pass.
@@ -8,8 +9,7 @@ export function normalizeTelemetryPacket(
   packet: TelemetryPacket,
   suspensionRange?: SuspensionTravelRangeMm,
 ): void {
-  // Native ACC X/Z matches its track geometry; physics heading turns toward negative X.
-  if (packet.gameId === "acc") packet.Yaw = -packet.Yaw;
+  packet.Yaw = canonicalYaw(packet.gameId, packet.Yaw);
   fillNormSuspension(packet, suspensionRange);
 }
 

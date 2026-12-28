@@ -1,5 +1,7 @@
-import { dirname, resolve } from "node:path";
+import { statSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { collectSourceGraph, directoryFiles, hashFiles } from "./source-graph";
+import { remoteFixturePaths } from "@raceiq/test-support/data/remote-fixtures";
 import { FIXTURES } from "@raceiq/test-support/data/fixture-paths";
 
 // Cache key for the seeded database. The seed is a pure function of the code the seeder can execute,
@@ -18,18 +20,34 @@ const SEED_ENTRIES = [
   "packages/experiments/lap-issues-worker.ts",
   "packages/backend-core/racing-line/solve.ts",
   "apps/backend/src/runtime/startup-worker-entry.ts",
+  "apps/backend/src/radio-worker/entry.ts",
   "packages/capture-splitting/src/worker.ts",
   "packages/capture-formats/src/session/source-writer-worker.ts",
   "apps/backend/src/session-capture/live-worker-entry.ts",
+  "apps/backend/src/worker-pool/entry.ts",
   "packages/backend-core/session-capture/lmu-opponent-index-worker.ts",
   "packages/game-lmu/src/duckdb-worker.ts",
+  "packages/voice-chat/server/recognition-worker.ts",
 ];
+
+/** Files taken from a local raceiq-fixtures checkout are not covered by the pin. */
+function withOverride(key: string): string {
+  const directory = process.env.RACEIQ_FIXTURES_DIR;
+  if (!directory) return key;
+  const files = [...new Bun.Glob("*/**").scanSync({ cwd: directory, onlyFiles: true })].sort().map((file) => {
+    const { size, mtimeMs } = statSync(join(directory, file));
+    return `${file}:${size}:${mtimeMs}`;
+  });
+  return new Bun.CryptoHasher("sha256").update([key, ...files].join("\n")).digest("hex");
+}
 
 export function seedInputKey(repoRoot = root): string {
   const fixtureDirectories = [...new Set(Object.values(FIXTURES).flat().map((fixture) => dirname(fixture)))].sort();
-  const fixtureFiles = fixtureDirectories.flatMap((directory) => directoryFiles(repoRoot, directory));
+  // Remote fixtures are absent until pulled, so the pin stands for their content.
+  const remote = new Set(remoteFixturePaths(repoRoot));
+  const fixtureFiles = fixtureDirectories.flatMap((directory) => directoryFiles(repoRoot, directory)).filter((file) => !remote.has(file));
   const { files } = collectSourceGraph(repoRoot, SEED_ENTRIES);
-  return hashFiles(repoRoot, [...files, ...fixtureFiles, "bun.lock", "package.json"]);
+  return withOverride(hashFiles(repoRoot, [...files, ...fixtureFiles, "packages/test-fixtures/remote-fixtures.json", "bun.lock", "package.json"]));
 }
 
 if (import.meta.main) {

@@ -4,6 +4,7 @@ import { zValidator } from "@hono/zod-validator";
 import { TrackIdParamSchema, GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
 import { getLaps, getLapById, getLapSummariesByTrack } from "@raceiq/backend-core/db/lap-read-queries";
 import type { GameId } from "@raceiq/shared/games/ids";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";
 import { getTrackGeometry } from "./track-geometry";
@@ -44,7 +45,7 @@ export const trackLapSectorRoutes = new Hono()
             lapGameId,
             lapData.telemetry,
             lapMeta.lapTime,
-            { sectors: resolveTrack(lapGameId, trackId).sectors },
+            { sectors: resolveTrack(lapGameId, trackId).sectors, policy: getServerGame(lapGameId).lapPolicy },
           );
           if (times) result[lapMeta.id] = times;
         }

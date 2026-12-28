@@ -1,9 +1,9 @@
 import type { AnalysisStaleReason } from "@raceiq/shared/racing/laps/lap-reprocess";
 import { useCallback, useEffect, useState } from "react";
-import { useSettings } from "@/hooks/settings";
-import { isAiAnalysisConfigured, launchAiFeature } from "@/lib/is-ai-configured";
-import { authenticatedFetch } from "@/lib/rpc";
-import { m } from "@/paraglide/messages";
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
+import { isAiAnalysisConfigured, launchAiFeature } from "@raceiq/client-platform/settings/is-ai-configured";
+import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
+import { m } from "@raceiq/client-platform/messages";
 import type { InputsAnalysis } from "./compare-ai-types";
 
 type AnalysisStatus = { status?: "none" | "active" | "finished" | "failed"; error?: string };

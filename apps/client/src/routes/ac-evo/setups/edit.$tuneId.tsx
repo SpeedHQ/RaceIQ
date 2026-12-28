@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { m } from "@/paraglide/messages";
-import { SetupTuneForm, useAcEvoCars } from "@raceiq/setups/ui";
-import { useUpdateTune } from "../../../hooks/tunes";
+import { m } from "@raceiq/client-platform/messages";
+import { acEvoSetupEditorAdapter, SetupTuneForm, useAcEvoCars } from "@raceiq/setups/ui";
+import { useUpdateTune, useUserTunes } from "@raceiq/client-platform/hooks/tunes";
+import { SetupCarStage } from "../../../components/setup/SetupCarStage";
 import { client } from "../../../lib/rpc";
 
 interface TuneRow {
@@ -20,6 +21,7 @@ function EditAcEvoTunePage() {
   const navigate = useNavigate();
   const updateTune = useUpdateTune();
   const { data: cars = [] } = useAcEvoCars();
+  const { data: tunes = [] } = useUserTunes("ac-evo");
 
   const { data: tune, isLoading } = useQuery<TuneRow>({
     queryKey: ["tune", tuneId],
@@ -30,24 +32,21 @@ function EditAcEvoTunePage() {
   if (!tune) return <div className="p-4 text-app-text-muted text-sm">{m.tuneedit_not_found()}</div>;
 
   return (
-    <div className="flex-1">
-      <div className="w-full min-w-0">
+    <div className="h-full">
+      <div className="h-full min-w-0">
         <SetupTuneForm
           gameId="ac-evo"
           cars={cars}
           title={`Edit: ${tune.name}`}
-          initialData={{
-            name: tune.name,
-            author: tune.author,
-            carId: tune.carId,
-            category: tune.category,
-            description: tune.description,
-            trackId: tune.trackId,
-            settings: tune.settings,
-          }}
+          initialData={tune}
           onCancel={() => navigate({ to: "/ac-evo/setups" })}
           onSubmit={(data) => updateTune.mutate({ id: parseInt(tuneId, 10), ...data }, { onSuccess: () => navigate({ to: "/ac-evo/setups" }) })}
           isSubmitting={updateTune.isPending}
+          editor={{ adapter: acEvoSetupEditorAdapter, stage: SetupCarStage }}
+          links={{
+            otherSetups: tunes.filter((other) => other.carId === tune.carId && String(other.id) !== tuneId).map((other) => ({ id: String(other.id), name: other.name })),
+            onOpenSetup: (id) => navigate({ to: "/ac-evo/setups/edit/$tuneId", params: { tuneId: id } }),
+          }}
         />
       </div>
     </div>

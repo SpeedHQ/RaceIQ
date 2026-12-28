@@ -4,7 +4,7 @@ RaceIQ supports five games, but not every product surface or telemetry source is
 
 Canonical sources:
 
-- `apps/client/src/lib/game-routes.ts` owns navigation support for Driver, Experiments, Raw, and Setups. Shared Driver and Experiments routes enforce the same capability table.
+- `packages/client-platform/src/routes/game-routes.ts` owns navigation support for Driver, Experiments, Raw, and Setups. Shared Driver and Experiments routes enforce the same capability table.
 - Global `/live` routes select the detected game's dashboard; `/live/pit` selects Pit Crew mode for Forza Motorsport and iRacing.
 - `packages/shared/games/*/index.ts` owns high-level telemetry and analysis capabilities.
 - [Telemetry reference](telemetry.md) points to generated field-level coverage. Do not duplicate that matrix here.

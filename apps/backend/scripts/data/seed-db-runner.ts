@@ -1,7 +1,7 @@
 import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { db, closeDb } from "@raceiq/db";
 import { initDb } from "@raceiq/db/init";
-import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { createReadStream, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { createGunzip } from "node:zlib";
 import { commitStagedIbt, stageIbtUpload } from "../../src/imports/iracing-ibt";
@@ -30,7 +30,9 @@ import { seedIRacingSession } from "@raceiq/tooling-data/data/seed-db-iracing";
 import { insertDemoChats, insertDemoRows, markOnboardingComplete } from "@raceiq/tooling-data/data/seed-db-demo";
 import { seedSnapshotState } from "@raceiq/tooling-data/data/seed-snapshot";
 import { removeSeedData } from "@raceiq/tooling-data/data/seed-db-reset";
-import { FIXTURES, LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS } from "@raceiq/test-support/data/fixture-paths";
+import { FIXTURES } from "@raceiq/test-support/data/fixture-paths";
+import { NAVARRA_IBT, navarraIbt } from "@raceiq/test-support/data/navarra-ibt";
+import { pullRemoteFixtures, remoteFixturePaths } from "@raceiq/test-support/data/remote-fixtures";
 import { PROFILE_NAME, parseOptions, SEED_MARKER } from "@raceiq/test-support/data/seed-db-options";
 import { dumpSourceFrames, KUNOS_DUMP_MAGIC } from "@raceiq/test-support/data/dump-source-frames";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -39,6 +41,10 @@ import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-pr
 import { notifyDriverProfileLap } from "../../src/driver-profile/runner";
 import { reconcileLmuOpponentIndexes, stopLmuOpponentIndexRuntime } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
 import { prepareSeedSplits, type SeedSplitPreparation } from "./import-seed-splits";
+import { backfillLapConditions } from "@raceiq/race-strategy-core/server/lap-conditions-backfill";
+import { backfillSessionStrategies } from "@raceiq/race-strategy-core/server/strategy-backfill";
+
+const REMOTE_FIXTURES = new Set(remoteFixturePaths(ROOT_DIR));
 
 async function* streamLMUSeedFrames(path: string): AsyncGenerator<Buffer> {
   const source = createReadStream(path);
@@ -158,11 +164,10 @@ async function main(): Promise<void> {
   let deferredFinalize: (() => Promise<void>) | null = null;
   const excludedFixtures = new Set(options.excludedFixtures);
   const plan = options.games.map((game) => {
-    const defaultFixtures = options.playwright && game === "lmu"
-      ? LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS
-      : FIXTURES[game];
-    return { game, fixtures: (options.fixtures ?? defaultFixtures).filter((fixture) => !excludedFixtures.has(fixture)) };
+    return { game, fixtures: (options.fixtures ?? FIXTURES[game]).filter((fixture) => !excludedFixtures.has(fixture)) };
   });
+  // The .ibt import runs on this thread, so it goes first, while workers prepare the recordings.
+  plan.sort((a, b) => Number(b.game === "iracing") - Number(a.game === "iracing"));
   // Replay and splitting run in isolated workers, so every recording fixture prepares concurrently
   // (largest first, so the longest job never queues behind short ones); publication below stays in fixture order.
   const preparations = new Map<string, SeedSplitPreparation>();
@@ -173,11 +178,13 @@ async function main(): Promise<void> {
       const bytes = readdirSync(dirname(path)).reduce((sum, name) => sum + statSync(join(dirname(path), name)).size, 0);
       return { game, fixture, path, bytes };
     }));
+  // LMU laps are the largest and everything after the import rereads each of them. The first one is an incomplete
+  // out-lap, so two are the fewest that contain a valid lap.
+  const lmuLapLimit = options.fixtures ? undefined : 2;
   let index: Promise<number>;
   try {
     for (const { game, fixture, path } of recordingFixtures.sort((a, b) => b.bytes - a.bytes)) {
-      // Playwright specs import their own LMU captures; two seeded laps keep the startup opponent index build short.
-      preparations.set(`${game}\0${fixture}`, prepareSeedSplits(path, game, options.playwright && game === "lmu" ? 2 : undefined));
+      preparations.set(`${game}\0${fixture}`, prepareSeedSplits(path, game, game === "lmu" ? lmuLapLimit : undefined));
     }
     const lastPrepared = plan.flatMap(({ game, fixtures }) => fixtures.map((fixture) => `${game}\0${fixture}`))
       .findLast((key) => preparations.has(key));
@@ -204,16 +211,15 @@ async function main(): Promise<void> {
         }
         const partMatch = /^(.*)\.part(\d+)$/i.exec(fixture);
         if (partMatch && Number(partMatch[2]) !== 1) continue;
-        const partPaths = (partMatch
+        const parts = partMatch
           ? fixtures.filter((path) => {
               const match = /^(.*)\.part\d+$/i.exec(path);
               return match?.[1]?.toLowerCase() === partMatch[1]!.toLowerCase();
             })
-          : [fixture]
-        ).map((path) => resolve(ROOT_DIR, path));
-        for (const partPath of partPaths) {
-          if (!existsSync(partPath)) throw new Error(`Missing seed fixture: ${partPath}`);
-        }
+          : [fixture];
+        const partPaths = parts.map((path) => resolve(ROOT_DIR, path));
+        const remoteParts = parts.filter((path) => REMOTE_FIXTURES.has(path));
+        if (remoteParts.length > 0) await pullRemoteFixtures(remoteParts);
         const combined = partMatch ? await combineRecordingParts(partPaths) : null;
         const fixturePath = combined?.path ?? partPaths[0]!;
         try {
@@ -225,10 +231,8 @@ async function main(): Promise<void> {
             const existingSessionIds = new Set(
               (await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.gameId, game)).all()).map((row) => row.id),
             );
-            const staged = await stageIbtUpload(
-              Bun.file(fixturePath).stream(),
-              basename(fixturePath),
-            );
+            const upload = fixture === NAVARRA_IBT && !options.fixtures ? new Blob([navarraIbt(ROOT_DIR, "twoValid")]) : Bun.file(fixturePath);
+            const staged = await stageIbtUpload(upload.stream(), basename(fixturePath));
             if (!staged.token) throw new Error(`iRacing seed fixture cannot be imported: ${staged.preview.reason ?? fixturePath}`);
             const result = await commitStagedIbt(staged.token, "mine", { notifyDriverProfile: false });
             const createdSessionIds = (await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.gameId, game)).all())
@@ -289,6 +293,9 @@ async function main(): Promise<void> {
     console.log("[DB Seed] Demo rows ready.");
   }
   markOnboardingComplete();
+  // Seeded databases ship with strategy history and lap conditions so every server start skips the full recording backfills.
+  console.log("[DB Seed] Strategy backfill:", await backfillSessionStrategies());
+  console.log("[DB Seed] Lap conditions backfill:", await backfillLapConditions());
   const indexDurationMs = await index;
   const seedDurationMs = performance.now() - seedStartedAt;
   console.log(`[DB Seed] Durations: seed=${seedDurationMs.toFixed(1)}ms, import=${importDurationMs.toFixed(1)}ms, index=${indexDurationMs.toFixed(1)}ms.`);

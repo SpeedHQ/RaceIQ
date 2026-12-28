@@ -33,6 +33,14 @@ export const accAdapter: GameAdapter = {
   },
   coordSystem: "acc",
   nativeSectors: false,
+  getNativeSectorSplits(packet) {
+    const acc = packet.acc;
+    // lastSectorTime belongs to the sector just left; at index 0 it is the previous lap's final sector.
+    if (!acc || acc.currentSectorIndex < 1 || acc.lastSectorTime <= 0) return undefined;
+    const splits: (number | undefined)[] = [];
+    splits[acc.currentSectorIndex - 1] = acc.lastSectorTime / 1000;
+    return splits;
+  },
   appendsDelayedFinishFrame: true,
   authoritativeTrackLength: false,
   steeringCenter: 0,
@@ -43,6 +51,12 @@ export const accAdapter: GameAdapter = {
   replayTrailMountSign: -1,
   tireHealthThresholds: { green: 0.85, yellow: 0.70 },
   tireTempThresholds: { cold: 70, warm: 100, hot: 120 },
+  // Official ACC v1.9 physics notes: 70-100 °C core. Wet range from Coach Dave
+  // wet-tyre telemetry (~50-70 °C core at normal pressures).
+  tireTempOptimal: {
+    default: { min: 70, max: 100 },
+    compounds: { dry_compound: { min: 70, max: 100 }, wet_compound: { min: 50, max: 70 } },
+  },
   suspensionThresholds: { values: [25, 65, 85] },
   suspensionTravelRangeMm: { min: 0, max: 50 },
   // Pressure optimal is class-aware — resolved server-side via the

@@ -5,17 +5,21 @@ mod i18n;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod navigation;
 mod overlay;
+mod page_recovery;
+mod radio;
 mod shutdown;
 #[cfg(any(target_os = "macos", windows, test))]
 #[cfg_attr(windows, allow(dead_code))]
 mod startup;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod talk_key;
 #[cfg(target_os = "macos")]
 mod titlebar;
 mod updater;
 
 use std::sync::atomic::Ordering;
 use tauri::menu::{IsMenuItem, Menu, MenuItem};
-use tauri::tray::TrayIconBuilder;
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Manager, RunEvent, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 
@@ -128,13 +132,19 @@ fn add_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
                 .ok_or("Missing application icon")?
                 .clone(),
         )
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "show" => {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.show();
-                    let _ = window.set_focus();
-                }
+        .show_menu_on_left_click(false)
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main_window(tray.app_handle());
             }
+        })
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "show" => show_main_window(app),
             "keep-open" => backend::set_keep_running(app, true),
             "close-app" => backend::set_keep_running(app, false),
             "startup" =>
@@ -157,6 +167,30 @@ fn add_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         })
         .build(app)?;
     Ok(())
+}
+
+fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+/// `bun run dev:tauri` asks for a graceful exit before rebuilding: a killed host leaves its
+/// Windows tray icon behind and orphans the backend.
+#[cfg(debug_assertions)]
+fn exit_on_dev_restart_request(app: &tauri::AppHandle) {
+    let Some(path) = std::env::var_os("RACEIQ_DESKTOP_DEV_QUIT_FILE").map(std::path::PathBuf::from) else {
+        return;
+    };
+    let app = app.clone();
+    std::thread::spawn(move || {
+        while !path.exists() {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        app.exit(0);
+    });
 }
 
 #[cfg(windows)]
@@ -182,7 +216,10 @@ fn create_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
         .find(|window| window.label == "main")
         .expect("tauri.conf.json defines the main window")
         .clone();
-    let window = tauri::WebviewWindowBuilder::from_config(app, &config)?
+    let builder = tauri::WebviewWindowBuilder::from_config(app, &config)?;
+    #[cfg(windows)]
+    let builder = builder.additional_browser_args(overlay::WEBVIEW2_BROWSER_ARGS);
+    let window = builder
         .on_document_title_changed(|window, title| {
             let title = title.trim();
             let title = if title.is_empty() { "RaceIQ" } else { title };
@@ -209,6 +246,7 @@ fn main() {
     builder
         .manage(backend::Backend::default())
         .manage(overlay::Overlay::default())
+        .manage(talk_key::TalkKey::default())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(updater::UpdateState::default())
         .manage(navigation::Home::default())
@@ -228,15 +266,20 @@ fn main() {
             );
             create_main_window(app.handle())?;
             add_tray(app.handle())?;
+            #[cfg(debug_assertions)]
+            exit_on_dev_restart_request(app.handle());
             #[cfg(windows)]
             register_overlay_hotkey(app.handle());
             #[cfg(windows)]
             overlay::watch_focus(app.handle());
+            #[cfg(windows)]
+            overlay::watch_cursor(app.handle());
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 match backend::start(&handle) {
                     Ok(url) => {
                         navigation::set_home(&handle, url.clone());
+                        radio::ensure(&url);
                         if let Some(window) = handle.get_webview_window("main") {
                             if let Err(error) = window.navigate(url) {
                                 backend::report_failure(&handle, &error.to_string());
@@ -275,6 +318,7 @@ fn main() {
                             let mut exit_code = code.unwrap_or(0);
                             // Overlays close before the graceful backend drain starts.
                             overlay::close_all(&handle);
+                            radio::close();
                             if let Err(error) = backend::stop(&handle) {
                                 exit_code = 1;
                                 handle.dialog().message(format!("Recording shutdown failed: {error}\nCheck RaceIQ's logs before restarting."))

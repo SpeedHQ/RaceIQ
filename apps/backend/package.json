@@ -9,14 +9,13 @@
     "./test-support/games": "./src/games/init.ts",
     "./test-support/session-identity": "./src/games/session-identity.ts",
     "./test-support/transfer-routes": "./src/routes/laps/transfer-routes.ts",
-    "./test-support/replay-packets": "./src/session-capture/replay-packets.ts",
     "./test-support/lap-archive": "./src/laps/archive.ts",
     "./test-support/fixture-frames": "./test/benchmarks/live-lossless-release.bench.ts",
-    "./test-support/release-database": "./test/e2e/support/release-database.ts",
-    "./test-support/upgrade-server": "./test/e2e/support/upgrade-server.ts",
-    "./test-support/classification-migration": "./test/e2e/support/classification-migration.ts",
-    "./test-support/process": "./test/e2e/support/process.ts",
-    "./test-support/race-results": "./test/race-results/fixtures.ts",
+    "./test-support/release-database": "./test/support/upgrade/release-database.ts",
+    "./test-support/upgrade-server": "./test/support/upgrade/upgrade-server.ts",
+    "./test-support/classification-migration": "./test/support/upgrade/classification-migration.ts",
+    "./test-support/process": "./test/support/upgrade/process.ts",
+    "./test-support/race-results": "./test/support/race-results/fixtures.ts",
     "./test-support/live-readers": "./src/runtime/live-readers.ts",
     "./test-support/boot": "./src/runtime/boot.ts",
     "./test-support/http-access": "./src/runtime/http-access.ts",
@@ -25,14 +24,13 @@
     "./test-support/setup-app": "./test/support/setup-app.ts"
   },
   "scripts": {
-    "bench:replay": "cd ../.. && bun apps/backend/scripts/quality/process-bench.ts --suite=replay",
+    "bench:replay": "cd ../.. && bun packages/test-support/src/data/pull-fixtures-for.ts apps/backend/test/benchmarks/replay-process-bench.ts && bun apps/backend/scripts/quality/process-bench.ts --suite=replay",
     "lint": "oxlint .",
     "typecheck": "bun check --build tsconfig.json",
     "test": "bun ../../packages/tooling/test/run-suite.ts all --package @raceiq/backend",
     "test:integration": "bun ../../packages/tooling/test/run-suite.ts integration --package @raceiq/backend",
     "test:unit": "bun ../../packages/tooling/test/run-suite.ts unit --package @raceiq/backend",
-    "test:e2e:recordings": "bun ../../packages/tooling/test/run-suite.ts e2e --package @raceiq/backend",
-    "test:tooling": "bun ../../packages/tooling/test/run-suite.ts tooling --package @raceiq/backend"
+    "test:recording": "bun ../../packages/tooling/test/run-suite.ts recording --package @raceiq/backend"
   },
   "dependencies": {
     "@gltf-transform/core": "4.5.1",
@@ -52,6 +50,7 @@
     "@raceiq/capture-splitting": "workspace:*",
     "@raceiq/cars-catalogue": "workspace:*",
     "@raceiq/db": "workspace:*",
+    "@raceiq/event-pipeline": "workspace:*",
     "@raceiq/experiments": "workspace:*",
     "@raceiq/game-ac-evo": "workspace:*",
     "@raceiq/game-ac-evo-metadata": "workspace:*",
@@ -64,17 +63,20 @@
     "@raceiq/game-f1-2025-metadata": "workspace:*",
     "@raceiq/game-fm-2023": "workspace:*",
     "@raceiq/game-fm-2023-metadata": "workspace:*",
+    "@raceiq/game-gt7": "workspace:*",
     "@raceiq/game-iracing": "workspace:*",
     "@raceiq/game-iracing-metadata": "workspace:*",
     "@raceiq/game-kunos": "workspace:*",
     "@raceiq/game-lmu": "workspace:*",
     "@raceiq/game-lmu-metadata": "workspace:*",
-    "@raceiq/game-gt7": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
+    "@raceiq/game-servers": "workspace:*",
     "@raceiq/lap-replay": "workspace:*",
     "@raceiq/lap-replay-contracts": "workspace:*",
     "@raceiq/live-engineer": "workspace:*",
     "@raceiq/live-engineer-core": "workspace:*",
+    "@raceiq/overlays": "workspace:*",
+    "@raceiq/race-strategy-core": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/session-analyse": "workspace:*",
     "@raceiq/sessions-page": "workspace:*",
@@ -85,10 +87,11 @@
     "@raceiq/tooling-catalog": "workspace:*",
     "@raceiq/tooling-data": "workspace:*",
     "@raceiq/tracks-catalogue": "workspace:*",
+    "@raceiq/voice-chat": "workspace:*",
+    "@raceiq/worker-pool": "workspace:*",
     "ai": "7.1.5",
     "drizzle-orm": "^0.45.4",
     "effect": "4.2.1",
-    "fflate": "^0.8.4",
     "hono": "5.0.3",
     "jose": "6.3.1",
     "libsql": "^0.5.29",
@@ -99,11 +102,11 @@
     "@raceiq/game-raceroom-metadata": "workspace:*"
   },
   "devDependencies": {
-    "@raceiq/test-support": "workspace:*",
-    "@raceiq/telemetry-processor": "workspace:*"
+    "@raceiq/telemetry-processor": "workspace:*",
+    "@raceiq/test-support": "workspace:*"
   },
   "raceiq": {
-    "integrationShards": 4,
+    "integrationShards": 2,
     "testPreloads": {
       "all": [
         "@raceiq/test-support/data/preload-recording-fixtures"

@@ -1,4 +1,3 @@
-import { classifyPitCycleLap, type PitCycleReason } from "@raceiq/analysis-core/racing/laps/pit-cycle";
 import { carriedLapFrames } from "@raceiq/analysis-core/racing/laps/lap-clock";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
@@ -16,6 +15,8 @@ export interface KunosLapResetEvidence {
   timerReset: boolean;
   reportedLapAdvanced: boolean;
   reportedLastLapFresh: boolean;
+  /** AC EVO race opener: the lap clock stays at zero until just before the first line crossing, so only the reported lap closes it. */
+  untimedLapReported: boolean;
 }
 
 /** Classify existing Kunos timer-reset evidence without owning detector state. */
@@ -24,11 +25,14 @@ export function getKunosLapResetEvidence(
   packet: TelemetryPacket,
   currentLapNumber: number,
 ): KunosLapResetEvidence {
+  const reportedLapAdvanced = (packet.LapNumber ?? currentLapNumber) > currentLapNumber;
+  const reportedLastLapFresh = (packet.LastLap ?? 0) > 0 && (packet.LastLap ?? 0) !== (previous.LastLap ?? 0);
   return {
     timerReset: previous.CurrentLap >= 5 && packet.CurrentLap <= 2,
-    reportedLapAdvanced: (packet.LapNumber ?? currentLapNumber) > currentLapNumber,
-    reportedLastLapFresh:
-      (packet.LastLap ?? 0) > 0 && (packet.LastLap ?? 0) !== (previous.LastLap ?? 0),
+    reportedLapAdvanced,
+    reportedLastLapFresh,
+    untimedLapReported: packet.gameId === "ac-evo" && previous.CurrentLap < 5 && packet.CurrentLap <= 2 &&
+      reportedLapAdvanced && reportedLastLapFresh && packet.LastLap >= KUNOS_MIN_COMPLETED_LAP_SECONDS,
   };
 }
 
@@ -48,10 +52,10 @@ export function isKunosCompletedLapReset(
   previous: TelemetryPacket,
   evidence: KunosLapResetEvidence,
 ): boolean {
-  return evidence.timerReset &&
+  return evidence.untimedLapReported || (evidence.timerReset &&
     (previous.CurrentLap >= KUNOS_MIN_COMPLETED_LAP_SECONDS ||
       evidence.reportedLapAdvanced ||
-      evidence.reportedLastLapFresh);
+      evidence.reportedLastLapFresh));
 }
 
 /** AC EVO track position just past the start/finish line. */
@@ -103,26 +107,4 @@ export function resolveAccRecordedLapValidity(
   hasTrigger: boolean,
 ): boolean | null {
   return packets[packets.length - (hasTrigger ? 2 : 1)]?.acc?.isValidLap ?? null;
-}
-
-/**
- * LMU publishes the new `LastLap` some time after the line, so the first packet of the next lap
- * can still carry the previous lap's time. With a full buffer, an unchanged value is stale and the
- * native lap timer peak is used instead.
- */
-export function resolveLMULapTime(packets: readonly TelemetryPacket[], firstPacket: TelemetryPacket): number {
-  const reported = firstPacket.LastLap;
-  if (packets.length <= 30) return reported > 0 ? reported : 0;
-  if (reported > 0 && reported !== packets.at(-1)!.LastLap) return reported;
-  return packets.reduce((peak, packet) => Math.max(peak, packet.CurrentLap), 0);
-}
-
-export function resolveLMUInvalidReason(packets: readonly TelemetryPacket[], completedLapCount = 0): string | null {
-  if (packets.some(packet => packet.lmu?.lapInvalidated)) return "game-invalidated";
-  if (completedLapCount === 0 && packets[0]?.lmu?.inPits === true) return "incomplete";
-  return null;
-}
-export function classifyLMUPitCycle(packets: readonly TelemetryPacket[], completedLapCount = 0): PitCycleReason | null {
-  if (completedLapCount === 0 && packets[0]?.lmu?.inPits === true) return null;
-  return classifyPitCycleLap(packets);
 }

@@ -9,6 +9,9 @@
     "effect": "4.2.1"
   },
   "exports": {
+    "./session/slice-plan": "./src/session/slice-plan.ts",
+    "./session/sliced-gzip": "./src/session/sliced-gzip.ts",
+    "./session/stored-file": "./src/session/stored-file.ts",
     "./acc/broadcast-capture": "./src/acc/broadcast-capture.ts",
     "./acc/broadcast-protocol": "./src/acc/broadcast-protocol.ts",
     "./acc/broadcast-state": "./src/acc/broadcast-state.ts",
@@ -51,6 +54,8 @@
     "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
     "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/capture-formats",
-    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/capture-formats"
-  }
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/capture-formats",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/capture-formats"
+  },
+  "devDependencies": {}
 }

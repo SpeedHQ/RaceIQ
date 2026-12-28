@@ -20,9 +20,9 @@ export default class ReceiptReporter implements Reporter {
     if (!file || !this.suite) return;
     const projects: Record<string, ProjectResult> = {};
     for (const test of this.suite.allTests()) {
-      const name = test.parent.project()?.name;
-      if (!name) continue;
-      const entry = (projects[name] ??= { tests: 0, passed: 0 });
+      const project = test.parent.project()?.name;
+      if (!project) continue;
+      const entry = (projects[project] ??= { tests: 0, passed: 0 });
       entry.tests++;
       const outcome = test.outcome();
       if (outcome === "expected" || (outcome === "skipped" && test.results.length > 0)) entry.passed++;

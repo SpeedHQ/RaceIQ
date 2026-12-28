@@ -1,5 +1,5 @@
 import { createInterface } from "node:readline";
-import type { Readable, Writable } from "node:stream";
+import type { Readable } from "node:stream";
 
 export type DesktopUpdateProgress = { type: "update-progress"; stage: "downloading" | "installing"; percent: number };
 
@@ -16,7 +16,7 @@ export type DesktopUpdateStatus = { version: string | null; notes?: string | nul
  * own schedule and reports each result; the backend can ask for an immediate check, and asks the
  * host to install a version; the host reports progress back, then stops and replaces the backend.
  */
-export function createDesktopUpdateChannel(output: Writable, broadcast: (progress: DesktopUpdateProgress) => void) {
+export function createDesktopUpdateChannel(output: { write(text: string): unknown }, broadcast: (progress: DesktopUpdateProgress) => void) {
   let pending: { resolve: () => void; reject: (error: Error) => void } | null = null;
   let checks: ((status: DesktopUpdateStatus) => void)[] = [];
   const send = (message: object) => output.write(`${JSON.stringify(message)}\n`);

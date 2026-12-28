@@ -38,7 +38,7 @@ export const raceRoomAdapter: GameAdapter = {
   shortName: "RaceRoom",
   routePrefix: "raceroom",
   coordSystem: "raceroom-world",
-  nativeSectors: false,
+  nativeSectors: true,
   getNativeSectorLayout(packet) {
     const data = packet.raceroom;
     if (!data || data.sectorStarts.length !== 3) return undefined;
@@ -50,27 +50,31 @@ export const raceRoomAdapter: GameAdapter = {
   followViewRotation: yaw => Math.PI - yaw,
   carClassNames: classNames,
   steeringCenter: 0,
-  steeringRange: 127,
+  steeringRange: 254,
   getSharedTrackName: getRaceRoomSharedTrackName,
   getCarName: id => cars.get(id) ?? `RaceRoom car #${id}`,
-  getTrackName: id => observedTracks.get(id) ?? tracks.get(id) ?? `RaceRoom layout #${id}`,
-  getTrackIdByName: name => [...observedTracks, ...tracks].find(([, label]) => label.toLowerCase() === name.toLowerCase())?.[0],
+  getTrackName: id => tracks.get(id) ?? observedTracks.get(id) ?? `RaceRoom layout #${id}`,
+  getTrackIdByName: name => {
+    const normalized = name.toLowerCase();
+    return [...tracks].find(([, label]) => label.toLowerCase() === normalized)?.[0]
+      ?? [...observedTracks].find(([, label]) => label.toLowerCase() === normalized)?.[0];
+  },
   telemetry: {
     fuel: { packetUnit: "litre" },
     tireTemperature: { packetUnit: "celsius" },
     tirePressure: { packetUnit: "psi" },
     brakeTemperature: { packetUnit: "celsius" },
-    clutch: direct,
-    pitStatus: direct,
+    clutch: { ...direct, binding: { kind: "value", semanticId: "inputs.clutch" } },
+    pitStatus: { ...direct, binding: { kind: "value", semanticId: "race.on-pit-road" } },
     analysis: {
       balance: unavailable, gripDemand: unavailable, traction: unavailable,
       surface: unavailable, slipRatio: unavailable, slipAngle: unavailable,
       lateralSlip: unavailable, suspensionCompressionBias: unavailable,
-      suspensionTravel: { ...direct, display: "millimeters" },
-      tirePressure: { ...direct, display: "per-wheel" },
-      tireTemperature: { ...direct, display: "per-wheel" },
-      tireHealth: { ...direct, display: "per-wheel" },
-      wheelRotation: { ...direct, display: "per-wheel" },
+      suspensionTravel: { ...direct, display: "millimeters", binding: { kind: "value", semanticId: "suspension.suspension-travel-m" } },
+      tirePressure: { ...direct, display: "per-wheel", binding: { kind: "value", semanticId: "tires.tire-pressure" } },
+      tireTemperature: { ...direct, display: "per-wheel", binding: { kind: "value", semanticId: "tire.temperature.surface.representative" } },
+      tireHealth: { ...direct, display: "per-wheel", binding: { kind: "value", semanticId: "tires.tire-wear" } },
+      wheelRotation: { ...direct, display: "per-wheel", binding: { kind: "value", semanticId: "tires.wheel-rotation-speed" } },
     },
   },
   tireHealthThresholds: { green: 0.85, yellow: 0.7 },
@@ -78,3 +82,5 @@ export const raceRoomAdapter: GameAdapter = {
   suspensionTravelRangeMm: { min: 0, max: 100, extensionPositive: true },
   suspensionThresholds: { values: [25, 65, 85] },
 };
+
+export { composeRaceRoomTrackName } from "./track-name";

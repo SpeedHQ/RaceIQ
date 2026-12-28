@@ -43,12 +43,15 @@ export function isSharedSceneryMesh(path: string): boolean {
 }
 const venueAliases: Readonly<Record<string, string>> = {
   bathurst: "mountpanorama",
+  circuitdespafrancorchamps: "spa",
   circuitoftheamericas: "cota",
   doningtonpark: "donington",
   fujispeedway: "fuji",
   nurburgringnordschleife: "nurburgring",
+  sebringinternationalraceway: "sebring",
   spafrancorchamps: "spa",
   suzukacircuit: "suzuka",
+  watkinsgleninternational: "watkinsglen",
 };
 
 // Preset/display labels that cannot be derived from the archived layout stem.

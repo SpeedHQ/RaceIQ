@@ -15,7 +15,6 @@ import { ROOT_DIR } from "@raceiq/runtime-config/paths";
  */
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { resolve, dirname, join } from "node:path";
-import { unzipSync } from "fflate";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { decompressTelemetry } from "@raceiq/db/telemetry-codec";
@@ -99,16 +98,18 @@ export function listComparePairFixtures(): ComparePairFixture[] {
  * telemetry packets. Returns null if the zip is missing so tests can skip
  * cleanly on a fresh clone.
  */
-export function loadLapPackets(
+export async function loadLapPackets(
   fixtureFile: string,
   packetsPath: string,
   packetsEntry?: string,
-): TelemetryPacket[] | null {
+): Promise<TelemetryPacket[] | null> {
   const zipPath = resolve(dirname(fixtureFile), packetsPath);
   if (!existsSync(zipPath)) return null;
 
   const buf = readFileSync(zipPath);
-  const entries = unzipSync(new Uint8Array(buf));
+  const files = await new Bun.Archive(new Uint8Array(buf), { format: "zip" }).files();
+  const entries: Record<string, Uint8Array> = {};
+  for (const [name, file] of files) entries[name] = await file.bytes();
   const targetName = packetsEntry
     ?? Object.keys(entries).find((k) => k.startsWith("lap_") && k.endsWith(".csv.gz"));
   if (!targetName || !entries[targetName]) return null;

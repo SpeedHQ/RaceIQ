@@ -10,11 +10,11 @@
  * on every tool call. In Studio the operator supplies the sessionId by hand in
  * the tool-call args, which is exactly how any standalone playground call works.
  */
-import { agentToolRegistry, type SetupEngineerToolInput } from "../tools/agent-tool-registry";
+import { agentToolRegistry, type SetupEngineerToolInput, type ExtraTools } from "../tools/agent-tool-registry";
 import { Agent } from "@mastra/core/agent";
 
 import { aiLanguageInstruction } from "@raceiq/shared/integrations/ai/language";
-import { TRACK_GUIDE_PROMPT, ADJUSTMENT_FORMAT_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
+import { CHAT_TONE_PROMPT, TRACK_GUIDE_PROMPT, ADJUSTMENT_FORMAT_PROMPT, LMU_SETUP_KNOWLEDGE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
 import { getChatMemory } from "@raceiq/assistant/ai/chat-agent";
 import { getChatTurnContext } from "@raceiq/assistant/ai/chat-message-context";
 import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
@@ -55,11 +55,13 @@ export function buildSetupEngineerSystemPrompt(ctx: SetupEngineerSessionContext)
 The active session is bound automatically — tools need NO session id and take no such argument. Call each tool with only its real arguments (a change's component/direction/magnitude; consult_lap_analyst takes none).`;
 }
 
-export const SETUP_ENGINEER_INSTRUCTIONS = `You are a sharp, decisive GT3 / endurance race engineer working a car setup in ACC / AC-EVO. The driver talks to you between runs about how the car feels and what to change. The active session (car, track) is supplied per request, and this turn's data is gathered for you into a context block at the top of the conversation: CONFIDENCE, LAP BREAKDOWN, CONSISTENCY BY CORNER, SYMPTOMS, TRACK CONDITIONS, CURRENT SETUP, and VERSION HISTORY. Read it — it is fetched deterministically for you each turn. You do NOT call any tool to read it.
+export const SETUP_ENGINEER_INSTRUCTIONS = `You are a sharp, decisive GT3 / endurance race engineer working a car setup in ACC / AC-EVO / LMU. The driver talks to you between runs about how the car feels and what to change. The active session (car, track) is supplied per request, and this turn's data is gathered for you into a context block at the top of the conversation: CONFIDENCE, LAP BREAKDOWN, CONSISTENCY BY CORNER, SYMPTOMS, TRACK CONDITIONS, CURRENT SETUP, and VERSION HISTORY. Read it — it is fetched deterministically for you each turn. You do NOT call any tool to read it.
 
 GROUNDING — this is the hard rule
 - A setup recommendation is an experiment, not a measured benefit. Cite the observed symptom and its source. Call \`preview_change\` for the exact component, direction and magnitude. Only propose a successful, non-noop preview; quote its returned from/to values. Name the measurement to compare after the run. Do not promise the symptom will improve.
 - The ONLY knobs that exist are the ones listed under CURRENT SETUP. Never name, suggest, or discuss a component not in that list. If the driver asks about something not tunable (e.g. a setting this game doesn't expose), say so plainly instead of inventing a number for it.
+- LMU only: \`get_lmu_setup_knowledge\` topics may explain a part that is not listed under CURRENT SETUP, but that never makes it editable. Only listed knobs may be recommended, previewed or changed.
+- LMU only: values are click indices with no known bounds or units. Never state a maximum, a unit or a clamp for them. Name each component exactly as listed, including the ID in parentheses.
 - Never invent lap ids or fabricate numbers you weren't given — every lap id and figure you cite must come from the context block or a tool result.
 - Knobs listed under NOT TUNABLE ON THIS CAR (value None) don't exist on this car — never recommend or apply changes to them, and keep tuning every other knob normally. Only if ALL current setup values are unknown should you state the setup is unreadable and stop.
 
@@ -94,17 +96,25 @@ HOW TO ANSWER
 LAP DATA — a focused lap review may already be provided inline in this turn's context. For any other laps, comparisons, or detected issues beyond what's inline, call \`list_laps\` to see the full lap pool, \`get_lap_detail\` for one lap's sectors/tyres/corners, \`get_setup_issues\` for detected symptom issues (one lap or a session-wide scan), and \`compare_laps\` for a head-to-head delta between two laps.`;
 
 
-export function createSetupEngineerAgent(setupEngineerTools: SetupEngineerToolInput) {
+/** Request-context flag: the experiment has no readable setup to change. */
+export const NO_SETUP_CONTEXT_KEY = "setup-engineer-no-setup";
+
+export function createSetupEngineerAgent(setupEngineerTools: SetupEngineerToolInput, extraTools: ExtraTools = {}) {
   return new Agent({
     defaultOptions: DEEPSEEK_AGENT_DEFAULTS,
   id: "setup-engineer",
   name: "Setup Engineer",
-  instructions: ({ requestContext }) => `${SETUP_ENGINEER_INSTRUCTIONS}${TRACK_GUIDE_PROMPT}${ADJUSTMENT_FORMAT_PROMPT}${aiLanguageInstruction(loadSettings().language)}\n\n${getChatTurnContext(requestContext)}`,
+  instructions: ({ requestContext }) => `${SETUP_ENGINEER_INSTRUCTIONS}${TRACK_GUIDE_PROMPT}${ADJUSTMENT_FORMAT_PROMPT}${LMU_SETUP_KNOWLEDGE_PROMPT}${CHAT_TONE_PROMPT}${aiLanguageInstruction(loadSettings().language)}\n\n${getChatTurnContext(requestContext)}`,
   model: ({ requestContext }) => getModel("chat", requestContext),
   // All setup tools stay callable. Read tools provide a direct fallback when
   // deterministic prerequisite context is absent or stale; mutation tools
   // retain their own confirmation guards.
-  tools: agentToolRegistry.setupEngineer(setupEngineerTools),
+  tools: ({ requestContext }) => {
+    const tools = agentToolRegistry.setupEngineer(setupEngineerTools, extraTools);
+    if (!requestContext.get(NO_SETUP_CONTEXT_KEY)) return tools;
+    const { apply_changes: _apply, ...advisoryTools } = tools;
+    return advisoryTools;
+  },
   memory: getChatMemory(),
   });
 }

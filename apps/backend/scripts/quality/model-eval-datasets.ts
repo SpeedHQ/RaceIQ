@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Mastra } from "@mastra/core/mastra";
 import type { Dataset } from "@mastra/core/datasets";
@@ -25,9 +24,11 @@ export const ACC_MODEL_EVAL_CONFIG: ModelEvalFixtureConfig = { id: "acc-brands-h
 export const MODEL_EVAL_FIXTURES: Readonly<Record<string, ModelEvalFixtureConfig>> = { [ACC_MODEL_EVAL_CONFIG.id]: ACC_MODEL_EVAL_CONFIG };
 
 import { accRecordingSupport } from "@raceiq/game-acc/test-support/recordings";
+import { pullRemoteFixtures } from "@raceiq/test-support/data/remote-fixtures";
 
 export async function loadParsedModelEvalFixture(config: ModelEvalFixtureConfig): Promise<ParsedModelEvalFixture> {
-  const absolutePath = resolve(process.cwd(), config.fixturePath); if (!existsSync(absolutePath)) throw new Error(`Model eval fixture missing: ${absolutePath}`);
+  await pullRemoteFixtures([config.fixturePath]);
+  const absolutePath = resolve(process.cwd(), config.fixturePath);
   if (config.gameId !== "acc") throw new Error(`No eval recording reader for ${config.gameId}`);
   const result = await parseDump(accRecordingSupport, absolutePath); if (result.sessions.length !== 1 || result.sessions[0].gameId !== config.gameId) throw new Error(`Model eval fixture ${config.id} must contain one ${config.gameId} session`);
   const required = [config.analystLapNumber, ...config.compareLapNumbers]; const laps = required.map((n) => result.laps.find((lap) => lap.lapNumber === n && lap.isValid && lap.packets.length > 0));

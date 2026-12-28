@@ -348,7 +348,7 @@ function optionalMip(read: Read, path: string, maxSize: number, kind: MaterialMa
  * The material a material instance derives from. Instances such as the Eifel beeches bind only editor
  * placeholder textures themselves and take their real textures from this parent.
  */
-function parentMaterial(bytes: Buffer, path: string): string | undefined {
+export function parentMaterial(bytes: Buffer, path: string): string | undefined {
   const self = path.replaceAll("/", "\\").toLowerCase();
   // eslint-disable-next-line no-control-regex -- exclude control chars in path bytes
   for (const [candidate] of bytes.toString("latin1").matchAll(/content\\[^\x00-\x1f*"]+?\.material/gi)) {
@@ -385,19 +385,23 @@ export function materialHasColorTexture(read: Read, path: string, exists: (path:
   return parent !== undefined && materialHasColorTexture(read, parent, exists, depth + 1);
 }
 
+/** Longest side, in pixels, of a material's colour map and of its other maps. */
+interface MapSizes { color: number; mask: number }
+
 export function decodeMaterial(
   read: Read,
   path: string,
   exists: (path: string) => boolean,
   maps: readonly SurfaceMap[] = SURFACE_MAPS,
+  sizes?: MapSizes,
   depth = 0,
 ): DecodedMaterial {
-  const own = decodeOwnMaterial(read, path, exists, maps);
+  const own = decodeOwnMaterial(read, path, exists, maps, sizes);
   if (own.surface?.color || depth >= MAX_MATERIAL_DEPTH) return own;
   const bytes = readOptional(read, path);
   const parent = bytes && parentMaterial(bytes, path);
   if (!parent) return own;
-  const inherited = decodeMaterial(read, parent, exists, maps, depth + 1);
+  const inherited = decodeMaterial(read, parent, exists, maps, sizes, depth + 1);
   return inherited.surface?.color ? { ...inherited, path } : own;
 }
 
@@ -418,13 +422,14 @@ function resolveSurfaceMaps(
   info: MaterialTextures,
   exists: (path: string) => boolean,
   maps: readonly SurfaceMap[],
+  sizes: MapSizes = { color: 512, mask: 512 },
 ): Surface {
-  const colorSize = /asph|grass|terrain|topograph|curb|brake/i.test(path) ? 1024 : 512;
+  const colorSize = /asph|grass|terrain|topograph|curb|brake/i.test(path) ? Math.max(1024, sizes.color) : sizes.color;
   const surface: Surface = materialSurface(info);
   for (const kind of maps) {
     for (const binding of textureBindings(info, kind)) {
       if (!exists(binding.path) || !exists(`${binding.path}mips`)) continue;
-      const mip = optionalMip(read, binding.path, kind === "color" ? colorSize : 512, kind);
+      const mip = optionalMip(read, binding.path, kind === "color" ? colorSize : sizes.mask, kind);
       if (!mip) continue;
       surface[kind] = { ...mip, ...binding };
       break;
@@ -433,7 +438,7 @@ function resolveSurfaceMaps(
   return surface;
 }
 
-function decodeOwnMaterial(read: Read, path: string, exists: (path: string) => boolean, maps: readonly SurfaceMap[]): DecodedMaterial {
+function decodeOwnMaterial(read: Read, path: string, exists: (path: string) => boolean, maps: readonly SurfaceMap[], sizes?: MapSizes): DecodedMaterial {
   const { info, unavailable } = readOwnMaterialInfo(read, path);
   if (!info) {
     return {
@@ -441,7 +446,7 @@ function decodeOwnMaterial(read: Read, path: string, exists: (path: string) => b
       alphaTest: 0, transparent: false, doubleSide: true,
     };
   }
-  const surface = resolveSurfaceMaps(read, path, info, exists, maps);
+  const surface = resolveSurfaceMaps(read, path, info, exists, maps, sizes);
   return {
     path, unavailable, shader: info.shader, surface, ...materialRenderState(info),
   };

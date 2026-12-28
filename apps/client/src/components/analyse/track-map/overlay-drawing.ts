@@ -1,5 +1,5 @@
 import type { SceneBuilder } from "./scene";
-import { syncCanvasSize } from "@/lib/rendering/canvas-size";
+import { syncCanvasSize } from "@raceiq/client-platform/canvas/canvas-size";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 import { interpolateReplayPosition, resolveFrameDirection } from "./path";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";

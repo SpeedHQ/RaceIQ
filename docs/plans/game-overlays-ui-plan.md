@@ -97,3 +97,11 @@ S6–S8 run on Windows only and inspect real windows through the operating syste
 - Run S1–S5 for phase 1 and S6–S9 for phase 2 and record outcomes; completion requires all to pass against the real backend.
 - Supplementary: unit tests for each widget projection in `apps/client/test/`, extending `streaming-data.test.ts` and `streaming-config.test.ts`; `bun run typecheck`; `cd apps/client && bun run lint`.
 - Manual, reported as such: appearance in OBS as a browser source at the documented sizes; appearance over a real sim in borderless mode.
+
+## Hide hotkey (contract section 5)
+
+Implements the dashboard side of [contract section 5](game-overlays-contract.md#5-hide-hotkey).
+
+- `OverlayHostControls` shows the hide hotkey with a record control (next key combination becomes the hotkey), a reset-to-default action, and a warning when `hideHotkeyRegistered` is false. Saves with `PUT /api/overlays/host/hide-hotkey`; status updates arrive through the existing `overlay-host-status` handler (HK6).
+- Edge cases: Escape cancels recording; a key press without a modifier, or the edit hotkey, is rejected inline without saving; a `400` shows an error and keeps the previous value.
+- User guide `user-docs/guides/streaming-overlays.md` documents the hotkey.

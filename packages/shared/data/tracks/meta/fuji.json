@@ -3,12 +3,13 @@
   "track": "fuji",
   "layout": "gp",
   "layoutName": "Grand Prix",
+  "source": "16-turn FIA WEC numbering (https://storage.googleapis.com/fiawec-prod/assets/fileuploads/5d/8a/5d8a3c3a63038.pdf); 6 lefts per https://www.fsw.tv/guide/facility/racing.html; turn positions measured from AC Evo centerline curvature",
   "name": "Fuji Speedway",
   "corners": [
     {
       "number": 1,
-      "name": "",
-      "direction": "left"
+      "name": "TGR Corner",
+      "direction": "right"
     },
     {
       "number": 2,
@@ -17,38 +18,81 @@
     },
     {
       "number": 3,
-      "name": "",
+      "name": "Coca-Cola Corner",
       "direction": "left"
     },
     {
       "number": 4,
-      "name": "",
-      "direction": "right"
+      "name": "Toyopet 100R",
+      "direction": "right",
+      "group": "Toyopet 100R"
     },
     {
       "number": 5,
       "name": "",
-      "direction": "left"
+      "direction": "right",
+      "group": "Toyopet 100R"
     },
     {
       "number": 6,
-      "name": "",
-      "direction": "right"
+      "name": "Advan Corner",
+      "direction": "left",
+      "group": "Advan Corner"
     },
     {
       "number": 7,
       "name": "",
-      "direction": "left"
+      "direction": "left",
+      "group": "Advan Corner"
     },
     {
       "number": 8,
-      "name": "",
-      "direction": "right"
+      "name": "300R",
+      "direction": "right",
+      "group": "300R"
     },
     {
       "number": 9,
       "name": "",
+      "direction": "right",
+      "group": "300R"
+    },
+    {
+      "number": 10,
+      "name": "Dunlop Corner",
+      "direction": "right"
+    },
+    {
+      "number": 11,
+      "name": "",
       "direction": "left"
+    },
+    {
+      "number": 12,
+      "name": "",
+      "direction": "right"
+    },
+    {
+      "number": 13,
+      "name": "",
+      "direction": "right"
+    },
+    {
+      "number": 14,
+      "name": "GR Supra Corner",
+      "direction": "left",
+      "group": "GR Supra Corner"
+    },
+    {
+      "number": 15,
+      "name": "",
+      "direction": "left",
+      "group": "GR Supra Corner"
+    },
+    {
+      "number": 16,
+      "name": "Panasonic Corner",
+      "direction": "right"
     }
   ]
 }

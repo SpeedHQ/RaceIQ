@@ -8,6 +8,8 @@ export interface LapHeader {
 }
 
 export interface CompareAiPanelProps {
+  /** Track and car names for speech recognition. */
+  keyTerms?: string[];
   lapA: LapHeader;
   lapB: LapHeader;
   panelOpen?: boolean;

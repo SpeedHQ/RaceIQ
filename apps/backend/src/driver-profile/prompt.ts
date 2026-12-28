@@ -1,62 +1,65 @@
-import type { DriverFingerprint } from "./fingerprint";
-import type { DriverTrend, DriverTrendWindow } from "@raceiq/backend-core/driver-profile/trend";
+import type { DriverPaceWindow, DriverProfileOverview, DriverTrait } from "@raceiq/shared/racing/driver-profile/overview";
 
 interface DriverProfilerPromptContext {
-  fingerprint: DriverFingerprint;
+  overview: DriverProfileOverview;
   /** Settings language, e.g. "en". Passed through to the output-language line. */
   language?: string;
 }
 
-function percentage(value: number | null): string {
-  return value === null || !Number.isFinite(value) ? "not measured" : `${value.toFixed(1)}%`;
+function traitLine(trait: DriverTrait): string {
+  const parts = [`- ${trait.id}: ${trait.current.score}/100 from ${trait.current.samples} ${trait.sampleUnit}`];
+  if (trait.delta !== null) parts.push(`previous 90 days ${trait.previous.score}/100, change ${trait.delta}`);
+  if (trait.topDetector) {
+    parts.push(`largest contributor ${trait.topDetector.label} in ${trait.topDetector.lapsAffected} of ${trait.topDetector.lapsChecked} laps`);
+  }
+  if (trait.id === "trail-braking") parts.push("descriptive only: a higher or lower number is neither better nor worse");
+  return parts.join("; ");
 }
 
-function score(value: number | null): string {
-  return value === null || !Number.isFinite(value) ? "not measured" : `${value.toFixed(0)}/100`;
+function paceLine(label: string, window: DriverPaceWindow): string | null {
+  if (window.paceLaps === 0 && window.cleanRate === null) return null;
+  const parts = [`${label}: ${window.paceLaps} pace laps`];
+  if (window.medianPacePct !== null) parts.push(`median gap to own best ${window.medianPacePct.toFixed(1)}%`);
+  if (window.cleanRate !== null) parts.push(`clean rate ${(window.cleanRate * 100).toFixed(1)}%`);
+  return parts.join("; ");
 }
 
-function trendWindow(label: string, window: DriverTrendWindow): string {
-  return [
-    `${label}: ${window.total} laps (${window.valid} clean, ${window.dirty} dirty)`,
-    `clean rate ${percentage(window.cleanRate === null ? null : window.cleanRate * 100)}`,
-    `consistency ${score(window.consistency)}`,
-    `median relative pace ${percentage(window.medianPacePct)}`,
-    `spread ${percentage(window.spreadPct)}`,
-  ].join("; ");
-}
-
-function trendDirections(trend: DriverTrend): string {
-  return [
-    `pace ${trend.paceDirection}`,
-    `consistency ${trend.consistencyDirection}`,
-    `validity ${trend.validityDirection}`,
-  ].join(", ");
-}
-
-export function buildDriverProfilerPrompt(ctx: DriverProfilerPromptContext): string {
-  const trend = ctx.fingerprint.trend;
-  const advice = trend.advice.length
-    ? trend.advice.map((item) => `- ${item.title}: ${item.detail}`).join("\n")
-    : "- No deterministic advice available.";
+export function buildDriverProfilerPrompt({ overview, language }: DriverProfilerPromptContext): string {
+  const traits = overview.traits.filter((trait) => trait.current.score !== null).map(traitLine);
+  const faults = overview.faults.map((fault) => {
+    const loss = fault.medianTimeLossS === null ? "" : `; median measured loss ${fault.medianTimeLossS.toFixed(2)} s per affected lap`;
+    return `- ${fault.id}: ${fault.lapsAffected} of ${fault.lapsChecked} checked laps${loss}`;
+  });
+  const pace = [
+    paceLine("Last 90 days", overview.pace.current),
+    paceLine("Previous 90 days", overview.pace.previous),
+    overview.pace.paceDirection === "unavailable" ? null : `Pace direction: ${overview.pace.paceDirection}.`,
+  ].filter((line) => line !== null);
 
   const parts = [
-    "# GLOBAL DRIVER TREND",
-    "This handoff describes only the selected game's global trend. Use these deterministic measurements as the complete evidence base.",
-    trendWindow("Recent window", trend.recent),
-    trendWindow("Previous window", trend.previous),
-    `Directions: ${trendDirections(trend)}.`,
-    `Deterministic trend advice (context only):\n${advice}`,
+    "# DRIVER OVERVIEW: LAST 90 DAYS",
+    "These measurements cover the selected game's last 90 days, compared with the 90 days before. They are the complete evidence base; anything not listed was not measured.",
+    `Analysed laps across both periods: ${overview.coverage.analysedLaps} of ${overview.coverage.eligibleLaps}.`,
+    "## Traits",
+    ...(traits.length ? traits : ["No trait has enough evidence."]),
+    ...(overview.strength ? [`Strength: ${overview.strength}.`] : []),
+    ...(overview.next ? [`Next focus: ${overview.next}.`] : []),
+    "## Faults, most important first",
+    ...(faults.length ? faults : [overview.coverage.currentAnalysedLaps === 0 ? "No laps from the last 90 days have been analysed, so faults are unknown." : "No faults were found."]),
+    "## Pace",
+    ...(pace.length ? pace : ["No pace evidence."]),
     "",
     "## YOUR TASK",
-    "Return a strict JSON object with exactly headline and summary.",
-    "headline: one clear trend headline, 1-80 characters.",
-    "summary: 2-3 sentences explaining why the trend is credible using only the supplied counts, consistency, normalized relative pace, spread, clean rate, directions, and deterministic advice.",
-    "Do not make recommendations or prescribe actions. Do not mention specific laps, corners, cars, tracks, reference points, drills, examples, fault identifiers, axis scores, raw lap times, or future-session steps.",
+    "Return a strict JSON object with exactly headline, summary and advice.",
+    "headline: one clear headline about the last 90 days, 1-80 characters.",
+    "summary: 2-3 sentences about the last 90 days using only the evidence above, 1-600 characters.",
+    "advice: 0-3 items. Each faultId must be copied exactly from the faults above and used at most once; action is one thing to try, 1-240 characters. Use an empty array when there are no faults.",
+    "Do not invent scores, times, corners, cars or tracks. Do not change the fault order, Strength or Next focus.",
     "Output JSON only, with no markdown fences or prose outside the object.",
   ];
 
-  if (ctx.language && ctx.language !== "en") {
-    parts.push(`Write all prose in language code "${ctx.language}".`);
+  if (language && language !== "en") {
+    parts.push(`Write all prose in language code "${language}". Keep faultId values unchanged.`);
   }
 
   return parts.join("\n");

@@ -1,0 +1,21 @@
+{
+  "game": "ac-evo",
+  "session": "2026-12-20T20-25-59-932Z-21ec8d7f-e8fe-4045-a392-f570ed654269",
+  "startMs": 1797798359821,
+  "slices": [
+    {
+      "file": "fuel-to-finish-1300-1306.capture.gz",
+      "sha256": "3aa63994007889cfb5667fd5732d97fd346814691db020f944130c999ca48a36",
+      "source": "300c80a8-9645-4375-a82b-bdf75475fe37.bin",
+      "byteStart": 64656359,
+      "byteEnd": 65588479
+    },
+    {
+      "file": "fuel-to-finish-1434-1440.capture.gz",
+      "sha256": "8f1d92f75b871716bf79c0f4cd0be46e49603c1a6dc51cd57e18c1b40bc6e648",
+      "source": "300c80a8-9645-4375-a82b-bdf75475fe37.bin",
+      "byteStart": 83939143,
+      "byteEnd": 84879395
+    }
+  ]
+}

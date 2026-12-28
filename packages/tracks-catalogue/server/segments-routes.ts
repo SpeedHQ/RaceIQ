@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { loadTrackSegments, trackSegmentOffset } from "@raceiq/game-sdk/tracks/segments";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { IS_DEV } from "@raceiq/runtime-config/env";
@@ -176,7 +177,9 @@ export const trackSectorBoundaryRoutes = new Hono()
         saveTrackGeometry(slug, gameId, {
           ...(geometry?.override !== undefined ? { override: geometry.override } : {}),
           sectors: { s1End, s2End },
-          segments: geometry?.segments ?? [],
+          segments: trackSegmentOffset(slug, gameId, trackId)
+            ? splitSegments(loadTrackSegments(slug, gameId, trackId)).geometry
+            : geometry?.segments ?? [],
         });
       }
 
@@ -280,8 +283,7 @@ export const trackSegmentRoutes = new Hono()
       const gameId = c.req.query("gameId");
       if (gameId === "lmu") {
         const track = getLMUTrack(trackId);
-        // Name matching would hand a distinct layout (e.g. Bahrain Outer) the Grand Prix guide.
-        return c.json(track?.commonTrackName ? getTrackGuide(track.name, { slug: track.commonTrackName }) : null);
+        return c.json(track ? getTrackGuide(track.name, { slug: track.commonTrackName }) : null);
       }
       const guide = getTrackGuide(resolveTrackName(trackId, gameId), { slug: getSharedTrackName(trackId, gameId) });
       return c.json(guide);

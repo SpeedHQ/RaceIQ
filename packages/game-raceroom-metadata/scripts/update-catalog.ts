@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { composeRaceRoomTrackName } from "../src/track-name";
 import mappings from "../src/track-mappings.json";
 
 export const officialCatalogUrl = "https://raw.githubusercontent.com/kwstudios-sweden/r3e-spectator-overlay/master/r3e-data.json";
@@ -31,7 +32,7 @@ export function buildCatalog(source: OfficialCatalog, bytes: Uint8Array, sourceU
   }));
   const names = (items: Record<string, Entity>) => Object.fromEntries(Object.entries(items).map(([id, value]) => [id, value.Name]));
   return { provenance: { sourceUrl, sha256: createHash("sha256").update(bytes).digest("hex") },
-    cars: names(source.cars), tracks: Object.fromEntries(Object.entries(trackDetails).map(([id, track]) => [id, `${track.circuitName} - ${track.variant}`])),
+    cars: names(source.cars), tracks: Object.fromEntries(Object.entries(trackDetails).map(([id, track]) => [id, composeRaceRoomTrackName(track.circuitName, track.variant)])),
     classes: names(source.classes), carClasses: Object.fromEntries(Object.entries(source.cars).map(([id, car]) => [id, String(car.Class)])), carDetails, trackDetails };
 }
 function csv(value: string) { return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value; }
@@ -44,7 +45,7 @@ if (import.meta.main) {
   if (sourceIndex >= 0 && (!sourcePath || sourcePath.startsWith("--"))) throw new Error("--source requires an official r3e-data.json path");
   const bytes = sourcePath ? new Uint8Array(await readFile(sourcePath)) : new Uint8Array(await (async () => { const response = await fetch(officialCatalogUrl); if (!response.ok) throw new Error(`Official catalog HTTP ${response.status}`); return response.arrayBuffer(); })());
   const catalog = buildCatalog(JSON.parse(new TextDecoder().decode(bytes)), bytes, sourcePath ? "installed-game:Game/GameData/General/r3e-data.json" : officialCatalogUrl);
-  for (const slug of new Set([...Object.values(canonicalMappings), ...Object.values(layoutMappings)])) await readFile(resolve(import.meta.dir, "../../../shared/data/tracks/meta", `${slug}.json`));
+  for (const slug of new Set([...Object.values(canonicalMappings), ...Object.values(layoutMappings)])) await readFile(resolve(import.meta.dir, "../../shared/data/tracks/meta", `${slug}.json`));
   for (const [file, output] of [["catalog.json", JSON.stringify(catalog, null, 2) + "\n"], ["tracks.csv", buildTracksCsv(catalog)]]) {
     const target = resolve(import.meta.dir, "../src", file!);
     if (process.argv.includes("--check")) { if (await readFile(target, "utf8") !== output) throw new Error(`${file} is stale; run catalog:update`); }

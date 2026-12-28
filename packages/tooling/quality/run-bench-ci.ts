@@ -57,7 +57,7 @@ const framingImport = existsSync(join(baseDir, "packages/capture-formats/src/ses
 // where the base still keeps them. Legacy bases then rewrite those to relative server paths below.
 const packageFallbacks = [
   { specifier: "@raceiq/runtime-config/paths", packageDir: "packages/runtime-config", fallback: "@raceiq/backend-core/runtime/config/paths" },
-  { specifier: "@raceiq/game-sdk/games/registry", packageDir: "packages/game-sdk", fallback: "@raceiq/backend-core/games/registry" },
+  { specifier: "@raceiq/game-sdk/games/registry", packageDir: "packages/game-sdk", fallback: "@raceiq/game-sdk/games/registry" },
 ].filter(({ packageDir }) => !existsSync(join(baseDir, packageDir)));
 const legacyImportRewrites: Record<string, string> = {
   "@raceiq/backend-core/runtime/config/paths": "../../server/runtime/config/paths",

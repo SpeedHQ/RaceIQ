@@ -2,12 +2,11 @@
 
 import type { ToolApprovalOption, ToolCallMessagePart, ToolCallMessagePartProps } from "@assistant-ui/react";
 import * as React from "react";
-import { Button } from "../host-components";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
 import { cn } from "@raceiq/frontend-pure/class-names";
-import type { AssistantUiMessages } from "../../contracts/messages";
-import { useAssistantUiHost } from "../host";
 
-const approvalOptionDefaultLabels = (m: AssistantUiMessages): Record<string, string> => ({ "allow-once": m.ai_tool_allow_once(), "allow-always": m.ai_tool_allow_always(), "reject-once": m.ai_tool_deny_once(), "reject-always": m.ai_tool_deny_always() });
+const approvalOptionDefaultLabels = (): Record<string, string> => ({ "allow-once": m.ai_tool_allow_once(), "allow-always": m.ai_tool_allow_always(), "reject-once": m.ai_tool_deny_once(), "reject-always": m.ai_tool_deny_always() });
 const isAllowKind = (kind: string) => kind === "allow-once" || kind === "allow-always";
 const approvalOptionLabel = (option: ToolApprovalOption, defaultLabels: Record<string, string>) =>
   option.label ?? (Object.hasOwn(defaultLabels, option.kind) ? defaultLabels[option.kind] : undefined) ?? option.id;
@@ -22,8 +21,7 @@ export function ToolFallbackApproval({
   ...props
 }: React.ComponentProps<"div"> &
   Partial<Pick<ToolCallMessagePartProps, "addResult" | "resume" | "respondToApproval">> & { interrupt?: ToolCallMessagePart["interrupt"]; approval?: ToolCallMessagePart["approval"] }) {
-  const { m } = useAssistantUiHost();
-  const APPROVAL_OPTION_DEFAULT_LABELS = approvalOptionDefaultLabels(m);
+  const APPROVAL_OPTION_DEFAULT_LABELS = approvalOptionDefaultLabels();
   const [submitted, setSubmitted] = React.useState(false);
   const [confirmingId, setConfirmingId] = React.useState<string | null>(null);
   if (approval != null && (approval.approved !== undefined || approval.resolution !== undefined)) return null;

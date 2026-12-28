@@ -1,1 +1,1 @@
-packages/game-raceroom/test/e2e/rr007-invalid-lap.test.ts
+packages/game-raceroom/test/unit/rr007-invalid-lap.test.ts

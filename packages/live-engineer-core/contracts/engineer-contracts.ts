@@ -1,7 +1,6 @@
+import type { GameId } from "@raceiq/shared/games/ids";
 import { isSpotterRenderParametersV1, type SpotterRenderParametersV1 } from "./spotter-contracts";
-import { RACE_ENGINEER_AUTOMATIC_EVENTS, RACE_ENGINEER_REFERENCE, type RaceEngineerEventFamily, type RaceEngineerSourceRef } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
-import audioCatalog from "./audio-catalog-version.json";
-export const LIVE_ENGINEER_AUDIO_CATALOG_VERSION = audioCatalog.catalogVersion;
+import { RACE_ENGINEER_AUTOMATIC_EVENTS, type RaceEngineerEventFamily, type RaceEngineerSourceRef } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
 export const LIVE_ENGINEER_PROTOCOL_VERSION = 3 as const;
 export const LIVE_ENGINEER_RENDERING_VERSION = "opponent-pace-v1" as const;
 export const SPOTTER_RENDERING_VERSION = "spotter-v1" as const;
@@ -29,6 +28,20 @@ export interface LiveEngineerCandidateV1 {
     source: RaceEngineerSourceRef;
   };
 }
+/** Published on the event pipeline as source "race-engineer", type "queue-snapshot" whenever the live runtime queue or its decisions change. */
+export interface LiveEngineerQueueSnapshotV1 {
+  sessionTimeMs: number;
+  pending: ReadonlyArray<{
+    candidateId: string;
+    actionKey: string;
+    cooldownGroup: string;
+    priority: "high" | "normal" | "low";
+    sourceSequence: number;
+    createdSessionTimeMs: number;
+    expiresSessionTimeMs: number;
+  }>;
+  recentDecisions: ReadonlyArray<{ candidateId: string; reason: LiveEngineerDecisionReasonV1; decidedSessionTimeMs: number }>;
+}
 export interface RaceEngineerCalloutMessageV3 extends LiveEngineerCalloutCommonV3 {
   family: "race-engineer";
   render: { renderingVersion: "race-engineer-v1"; text: string; textKey: string; parameters: {
@@ -39,9 +52,17 @@ export interface RaceEngineerCalloutMessageV3 extends LiveEngineerCalloutCommonV
   }};
 }
 export type LiveEngineerVoiceLineOptions = { mode: "automatic" } | { mode: "exact-response"; requestId: string };
-export interface LiveEngineerVoiceLineMessageV3 { type: "live-engineer-voice-line"; protocolVersion: 3; deliveryId: string; decisionId: string; requestId?: string; family: "opponent-pace" | "spotter" | "race-engineer"; mode: "automatic" | "exact-response"; priority: LiveEngineerPriorityV1; sourceSequence: number; sessionId: string; timelineEpoch: number; createdSessionTimeMs: number; expiresSessionTimeMs: number; issuedSessionTimeMs?: number; sentAtUnixMs?: number; catalogVersion: string; segmentIds: readonly string[]; }
-export interface LiveEngineerVoiceRequestV3 { type: "live-engineer-voice-request"; protocolVersion: 3; action: "exact-pace"; requestId: string; decisionId: string; }
-export interface LiveEngineerDeliveryStatusV3 { type: "live-engineer-delivery-status"; protocolVersion: 3; deliveryId: string; status: "started" | "completed" | "failed" | "muted" | "preempted" | "unsupported"; reason?: "radio-disabled" | "audio-blocked" | "asset-missing" | "decode-failed" | "catalog-mismatch" | "superseded" | "expired"; }
+export interface LiveEngineerVoiceLineMessageV3 { type: "live-engineer-voice-line"; protocolVersion: 3; gameId?: GameId; deliveryId: string; decisionId: string; requestId?: string; family: "opponent-pace" | "spotter" | "race-engineer"; mode: "automatic" | "exact-response"; priority: LiveEngineerPriorityV1; sourceSequence: number; sessionId: string; timelineEpoch: number; createdSessionTimeMs: number; expiresSessionTimeMs: number; issuedSessionTimeMs?: number; sentAtUnixMs?: number; segmentIds: readonly string[]; text: string; }
+export const RACE_ENGINEER_FLAGS_CLEARED_SEGMENT = "race-engineer.flags-cleared";
+export const isRaceEngineerFlagSegment = (id: string): boolean => id.endsWith("-flag") || id === RACE_ENGINEER_FLAGS_CLEARED_SEGMENT;
+export const RACE_ENGINEER_EXPERIMENT_SEGMENT_PREFIX = "race-engineer.experiment-";
+export const isRaceEngineerExperimentSegment = (id: string): boolean => id.startsWith(RACE_ENGINEER_EXPERIMENT_SEGMENT_PREFIX);
+/** Experiment lines carry the run as `sessionId` and its revision as `timelineEpoch`, so a queued line can be recognised as stale. */
+export const experimentVoiceSessionId = (runId: number | null): string => `experiment-run:${runId ?? "none"}`;
+export const LAP_TIME_LEAD_SEGMENT = "lap.lead.your-lap-was";
+export const isRaceEngineerDamageSegment = (id: string): boolean => id.startsWith("race-engineer.damage-");
+export const isRaceEngineerHazardSegment = (id: string): boolean => id.startsWith("race-engineer.hazard-") || id.startsWith("race-engineer.incident-");
+export interface LiveEngineerDeliveryStatusV3 { type: "live-engineer-delivery-status"; protocolVersion: 3; deliveryId: string; status: "started" | "completed" | "failed" | "muted" | "preempted" | "unsupported"; reason?: "radio-disabled" | "audio-blocked" | "asset-missing" | "decode-failed" | "catalog-mismatch" | "superseded" | "expired" | "tts-unavailable"; }
 const record = (v: unknown): Record<string, unknown> | undefined => v !== null && typeof v === "object" ? v as Record<string, unknown> : undefined;
 const nonNegative = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 const wireScalar = (v: unknown): v is string | number | boolean | null =>
@@ -53,9 +74,6 @@ const wirePayload = (v: unknown): boolean => {
 const raceEngineerSource = (v: unknown): boolean => {
   const source = record(v);
   return !!source &&
-    source.host === RACE_ENGINEER_REFERENCE.host &&
-    source.project === RACE_ENGINEER_REFERENCE.project &&
-    source.commit === RACE_ENGINEER_REFERENCE.commit &&
     typeof source.path === "string" && source.path.length > 0 &&
     Array.isArray(source.symbols) && source.symbols.length > 0 && source.symbols.every((symbol) => typeof symbol === "string" && symbol.length > 0);
 };
@@ -77,7 +95,6 @@ export function isLiveEngineerCalloutMessageV3(v: unknown): v is LiveEngineerCal
     wirePayload(p.payload) &&
     raceEngineerSource(p.source);
 }
-export function isLiveEngineerVoiceLineMessageV3(v: unknown): v is LiveEngineerVoiceLineMessageV3 { const x = record(v); return !!x && x.type === "live-engineer-voice-line" && x.protocolVersion === 3 && typeof x.deliveryId === "string" && typeof x.decisionId === "string" && typeof x.sessionId === "string" && nonNegative(x.timelineEpoch) && nonNegative(x.createdSessionTimeMs) && nonNegative(x.expiresSessionTimeMs) && (x.issuedSessionTimeMs === undefined || nonNegative(x.issuedSessionTimeMs)) && (x.sentAtUnixMs === undefined || nonNegative(x.sentAtUnixMs)) && x.expiresSessionTimeMs > x.createdSessionTimeMs && ["opponent-pace", "spotter", "race-engineer"].includes(x.family as string) && ["automatic", "exact-response"].includes(x.mode as string) && ["high", "normal", "low"].includes(x.priority as string) && nonNegative(x.sourceSequence) && typeof x.catalogVersion === "string" && Array.isArray(x.segmentIds) && x.segmentIds.length > 0 && x.segmentIds.every((id) => typeof id === "string" && id.length > 0); }
-export function isLiveEngineerVoiceRequestV3(v: unknown): v is LiveEngineerVoiceRequestV3 { const x = record(v); return !!x && x.type === "live-engineer-voice-request" && x.protocolVersion === 3 && x.action === "exact-pace" && typeof x.requestId === "string" && typeof x.decisionId === "string"; }
+export function isLiveEngineerVoiceLineMessageV3(v: unknown): v is LiveEngineerVoiceLineMessageV3 { const x = record(v); return !!x && x.type === "live-engineer-voice-line" && x.protocolVersion === 3 && typeof x.deliveryId === "string" && typeof x.decisionId === "string" && typeof x.sessionId === "string" && nonNegative(x.timelineEpoch) && nonNegative(x.createdSessionTimeMs) && nonNegative(x.expiresSessionTimeMs) && (x.issuedSessionTimeMs === undefined || nonNegative(x.issuedSessionTimeMs)) && (x.sentAtUnixMs === undefined || nonNegative(x.sentAtUnixMs)) && x.expiresSessionTimeMs > x.createdSessionTimeMs && ["opponent-pace", "spotter", "race-engineer"].includes(x.family as string) && ["automatic", "exact-response"].includes(x.mode as string) && ["high", "normal", "low"].includes(x.priority as string) && nonNegative(x.sourceSequence) && Array.isArray(x.segmentIds) && x.segmentIds.length > 0 && x.segmentIds.every((id) => typeof id === "string" && id.length > 0) && typeof x.text === "string" && x.text.length > 0; }
 export function isLiveEngineerDeliveryStatusV3(v: unknown): v is LiveEngineerDeliveryStatusV3 { const x = record(v); return !!x && x.type === "live-engineer-delivery-status" && x.protocolVersion === 3 && typeof x.deliveryId === "string" && ["started", "completed", "failed", "muted", "preempted", "unsupported"].includes(x.status as string); }
-export function createLiveEngineerVoiceLine(callout: LiveEngineerCalloutMessageV3, segmentIds: readonly string[], options: LiveEngineerVoiceLineOptions): LiveEngineerVoiceLineMessageV3 { if (!segmentIds.length || segmentIds.some((id) => !id.length)) throw new Error("Unknown or empty audio segments"); return { type: "live-engineer-voice-line", protocolVersion: 3, deliveryId: options.mode === "automatic" ? `${callout.decisionId}/automatic` : `${callout.decisionId}/exact/${options.requestId}`, decisionId: callout.decisionId, ...(options.mode === "exact-response" ? { requestId: options.requestId } : {}), family: callout.family, mode: options.mode, priority: callout.priority, sourceSequence: callout.sourceSequence, sessionId: callout.sessionId, timelineEpoch: callout.timelineEpoch, createdSessionTimeMs: callout.createdSessionTimeMs, expiresSessionTimeMs: callout.expiresSessionTimeMs, catalogVersion: LIVE_ENGINEER_AUDIO_CATALOG_VERSION, segmentIds: [...segmentIds] }; }
+export function createLiveEngineerVoiceLine(callout: LiveEngineerCalloutMessageV3, segmentIds: readonly string[], text: string, options: LiveEngineerVoiceLineOptions): LiveEngineerVoiceLineMessageV3 { if (!segmentIds.length || segmentIds.some((id) => !id.length)) throw new Error("Unknown or empty voice segments"); if (!text.length) throw new Error("Empty voice line text"); return { type: "live-engineer-voice-line", protocolVersion: 3, deliveryId: options.mode === "automatic" ? `${callout.decisionId}/automatic` : `${callout.decisionId}/exact/${options.requestId}`, decisionId: callout.decisionId, ...(options.mode === "exact-response" ? { requestId: options.requestId } : {}), family: callout.family, mode: options.mode, priority: callout.priority, sourceSequence: callout.sourceSequence, sessionId: callout.sessionId, timelineEpoch: callout.timelineEpoch, createdSessionTimeMs: callout.createdSessionTimeMs, expiresSessionTimeMs: callout.expiresSessionTimeMs, segmentIds: [...segmentIds], text }; }

@@ -18,7 +18,7 @@ Use this skill on the PR branch before opening or updating a pull request.
 3. Preserve the section order `Breaking`, `Features`, `Fixes`, `Internal`. Create a missing subsection only when needed.
 4. Keep `### Fixes` and `### Internal` headings even when they have no bullets. Do not add an `## Unreleased` heading; the filename identifies ongoing notes.
 5. Keep `CHANGELOG.md` for released versions only. Do not edit a released version section or duplicate an existing bullet. Release finalization moves ongoing notes into a versioned changelog entry and resets `UNRELEASED.md`.
-6. Run `bun test packages/tooling-release/test/changelog.test.ts --timeout 60000` and report the changed files.
+6. Run `bun test packages/tooling-release/test/unit/changelog.test.ts --timeout 60000` and report the changed files.
 
 ## Writing rules
 
@@ -27,6 +27,7 @@ Use this skill on the PR branch before opening or updating a pull request.
 - Write `Breaking`, `Features`, and `Fixes` notes for the user, describing what they can now do or what behavior changed.
 - Name the exact affected page and feature or control when the change appears in the app (for example, "On the Compare page, ..."). For app-wide changes, say they apply across the app and identify the affected behavior; for non-page changes, name the affected user workflow. Avoid vague notes such as "Improve the UI" or "Fix charts".
 - Do not mention files, functions, implementation details, CI, or internal process in user-facing sections.
+- For performance improvements, give measured numbers before and after, or the speedup, and say what was measured (for example "F1 25: 0.8 instead of 1.9 seconds in our tests"). Use a repeatable benchmark against the target branch; never estimate.
 - Use one short sentence per outcome. Revise an existing PR bullet when related work lands instead of adding a bullet per commit, game, or implementation step.
 - Omit minor polish and routine internals. Put internal changes worth recording under `Internal`; published release notes exclude that section.
 

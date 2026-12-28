@@ -30,6 +30,7 @@ import {
   SPARSE_CAPTURE_FORMAT_MAGIC,
   SPARSE_CAPTURE_FORMAT_VERSION,
 } from "@raceiq/capture-formats/session/framing";
+import { storedFileHasDecodedLength } from "@raceiq/capture-formats/session/stored-file";
 import { decodeLmuSparseFrame, isLmuSparseFrame, lmuSparseSourceIdentity } from "@raceiq/capture-formats/session/lmu-sparse";
 import { decodeKunosSparseFrame, isKunosSparseFrame, kunosSourceMagic } from "@raceiq/capture-formats/session/kunos-sparse";
 import { decodeGenericSparseFrame, genericFrameIdentity, isGenericSparseFrame } from "@raceiq/capture-formats/session/generic-sparse";
@@ -296,7 +297,8 @@ async function* iterateStandaloneManifest(
       while (!companionPending) {
         companionIterator ??= iterateSessionCaptureRecordsFromSource(
           companionSource,
-          { strict: true, allowLegacyFullFrames: true, admission: options.admission, skipFrames: companionSeek ? companionSkip : 0 },
+          // Companion records are the other half of a primary frame already counted, not extra source frames.
+          { strict: true, allowLegacyFullFrames: true, admission: options.admission, skipFrames: companionSeek ? companionSkip : 0, countScannedFrames: false },
         );
         const next = await companionIterator.next();
         if (next.done) {
@@ -343,8 +345,7 @@ async function* iterateStandaloneManifest(
     if (isAbsolute(chunk.path) || pathWithinDirectory === ".." || pathWithinDirectory.startsWith(`..${sep}`) || isAbsolute(pathWithinDirectory)) {
       throw new Error("Manifest chunk path escapes capture directory");
     }
-    const chunkInfo = await stat(resolvedPath);
-    if (chunkInfo.size !== chunk.byteLength) throw new Error(`Manifest chunk ${chunk.id} byte length mismatch`);
+    if (!await storedFileHasDecodedLength(resolvedPath, chunk.byteLength)) throw new Error(`Manifest chunk ${chunk.id} byte length mismatch`);
     if (chunk.recordCount === 0) {
       if (chunk.sourceByteEnd !== chunk.sourceByteStart) throw new Error(`Manifest chunk ${chunk.id} has bytes without source records`);
       ordinal = chunk.sourceEnd;
@@ -409,6 +410,7 @@ export async function* iterateSessionCaptureRecordsFromSource(
     fromOffset?: number;
     /** Drop this many leading frame records; their sparse deltas are decoded only to continue a chain. */
     skipFrames?: number;
+    countScannedFrames?: boolean;
   } = {},
 ): AsyncGenerator<SessionCaptureRecord> {
   await checkSessionCaptureAdmission(options.admission);
@@ -590,7 +592,7 @@ export async function* iterateSessionCaptureRecordsFromSource(
           prefixOffset = undefined;
           continue;
         }
-        countSourceFrameScanned();
+        if (options.countScannedFrames !== false) countSourceFrameScanned();
         const record: Extract<SessionCaptureRecord, { kind: "frame" }> = { kind: "frame", offset: frameOffset, endOffset: offset, frame };
         if (prefixOffset !== undefined) record.prefixOffset = prefixOffset;
         if (prefix.frameTimeMs !== undefined) record.frameTimeMs = prefix.frameTimeMs;
@@ -671,7 +673,7 @@ export async function loadSessionSource(source: SessionCaptureSource): Promise<L
   let loaded: LoadedSessionSource;
   if (source.rawFile.endsWith(".motec.zip")) {
     if (source.source !== MOTEC_SESSION_SOURCE) throw new Error("Session source archive requires source 'motec'");
-    const archive = decodeMotecSourceArchive(bytes); const log = parseLd(archive.ldBytes);
+    const archive = await decodeMotecSourceArchive(bytes); const log = parseLd(archive.ldBytes);
     const beacons = archive.ldxBytes ? parseLdxBeacons(archive.ldxBytes.toString("utf8")) : [];
     const target = resolveMotecTarget(source.gameId);
     const carTrack = target.resolveCarTrack(log, { carId: source.carId, trackId: source.trackId });
@@ -768,7 +770,7 @@ export async function resolveLapCaptureArtifact(manifestPath: string, chunkId: s
   const [realManifestDir, realChunkPath] = await Promise.all([realpath(dirname(absoluteManifest)), realpath(path)]);
   const realRelative = relative(realManifestDir, realChunkPath);
   if (realRelative === ".." || realRelative.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`) || isAbsolute(realRelative)) throw new Error(`Capture chunk path escapes manifest directory: ${legacy.path}`);
-  if (file.size !== legacy.byteLength) throw new Error(`Capture chunk ${chunkId} size mismatch: expected ${legacy.byteLength}, got ${file.size}`);
+  if (!await storedFileHasDecodedLength(path, legacy.byteLength)) throw new Error(`Capture chunk ${chunkId} size mismatch: expected ${legacy.byteLength} decoded bytes, stored ${file.size}`);
   return { path, manifest, chunk, publicationIdentity: `${manifestIdentity}\0${path}:${file.size}:${file.lastModified}` };
 }
 export async function loadSessionCapture(source: SessionCaptureSource): Promise<Buffer> {

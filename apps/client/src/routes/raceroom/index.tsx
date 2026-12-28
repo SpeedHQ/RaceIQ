@@ -1,4 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { HomePageContainer } from "@/components/home/HomePageContainer";
+import { GameHomePage } from "@/components/home/GameHomePage";
 
-export const Route = createFileRoute("/raceroom/")({ component: HomePageContainer });
+export const Route = createFileRoute("/raceroom/")({ component: () => <GameHomePage gameId="raceroom" /> });

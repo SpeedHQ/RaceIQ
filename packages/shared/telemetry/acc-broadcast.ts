@@ -89,6 +89,7 @@ export interface AccBroadcastExtension {
   speed: readonly number[];
   yaw: readonly number[];
   lastLapTime: readonly number[];
+  bestLapTime: readonly number[];
   lastLapValid: readonly boolean[];
   connected: readonly boolean[];
 }

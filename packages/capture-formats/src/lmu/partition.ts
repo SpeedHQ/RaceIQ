@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { LMUSourceFrame } from "./source-frame";
 import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
-import { decodeLmuContext, decodeLmuContextJson, decodeLmuContextKey, isLmuLiveContextWire } from "@raceiq/shared/telemetry/lmu-context";
+import { decodeKnownCompetitorContext, decodeLmuContext, decodeLmuContextJson, decodeLmuContextKey, isLmuLiveContextWire, splitKnownCompetitors } from "@raceiq/shared/telemetry/lmu-context";
 import {
   LMU_MAX_VEHICLES, LMU_SCORING_INFO_OFFSET,
   LMU_SCORING_INFO_SIZE, LMU_SCORING_INFO, LMU_SCORING_VEHICLES_OFFSET,
@@ -14,8 +14,6 @@ import {
   isLMUPartitionCompanion, isLMUPartitionPrimary, readPrimary, readRanges, sourceSlice,
   type Range,
 } from "./partition-format";
-
-const MAX_CACHED_CONTEXT_BYTES = 1024 * 1024;
 
 function fail(): never { throw new Error("Invalid LMU source partition"); }
 function space(byte: number): boolean { return byte === 32 || byte === 9 || byte === 10 || byte === 13; }
@@ -188,11 +186,12 @@ export function createLMUContextDecoder(): { decode: LMUContextDecoder; reset():
         const probeOnly = previous !== undefined && previousMissed;
         previousMissed = previous !== undefined;
         previous = undefined;
-        const context = decodeLmuContextJson(bytes.toString("utf8"), projected, unavailable);
+        const known = projected || unavailable ? null : splitKnownCompetitors(bytes);
+        const context = known ? decodeKnownCompetitorContext(known) : decodeLmuContextJson(bytes.toString("utf8"), projected, unavailable);
         if (!context) return null;
         try {
-          const range = probeOnly ? probeLmuContextKey(bytes) : lmuContextProperty(bytes, "key")?.value;
-          if (range) previous = { bytes: Buffer.from(bytes), ...range, verified: !probeOnly, context, projected, unavailable };
+          const range = probeOnly && !known ? probeLmuContextKey(bytes) : lmuContextProperty(known?.head ?? bytes, "key")?.value;
+          if (range) previous = { bytes: Buffer.from(bytes), ...range, verified: !probeOnly || known !== null, context, projected, unavailable };
         } catch {}
         return context;
       } catch {
@@ -243,7 +242,7 @@ export class LMUPartitionContextCache {
 
   project(json: Buffer, hasPlayer: boolean) {
     const previous = this.previous;
-    if (previous && json.length <= MAX_CACHED_CONTEXT_BYTES) {
+    if (previous) {
       const { start } = previous.range;
       const delta = json.length - previous.bytes.length;
       const end = previous.range.end + delta;
@@ -262,7 +261,7 @@ export class LMUPartitionContextCache {
     const range = { start: 0, end: 0 };
     const result = inspectPartitionContext(json, hasPlayer, range);
     this.previous = undefined;
-    if (range.end && json.length <= MAX_CACHED_CONTEXT_BYTES) {
+    if (range.end) {
       const bytes = previous?.bytes.length === json.length ? previous.bytes : Buffer.allocUnsafe(json.length);
       json.copy(bytes);
       this.previous = { bytes, range, removed: result.removed, session: result.session, keyAllowedWithoutPlayer: result.keyAllowedWithoutPlayer };
@@ -272,6 +271,15 @@ export class LMUPartitionContextCache {
 }
 
 function inspectPartitionContext(json: Buffer, hasPlayer: boolean, range?: Range) {
+  const known = splitKnownCompetitors(json);
+  if (known) {
+    lmuContextProperty(known.head, "key", range);
+    const keyAllowedWithoutPlayer = known.wire.playerVehicleId === null;
+    return {
+      removed: { start: known.head.length - 1, end: json.length - 1 }, keyAllowed: hasPlayer || keyAllowedWithoutPlayer, keyAllowedWithoutPlayer,
+      session: known.wire.supplemental.length ? known.wire.key.sessionKey : null,
+    };
+  }
   const wire: unknown = JSON.parse(json.toString("utf8"));
   if (!isLmuLiveContextWire(wire)) fail();
   const removed = lmuContextProperty(json, "competitors", range)?.property ?? null;

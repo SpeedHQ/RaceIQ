@@ -1,0 +1,14 @@
+{
+  "game": "ac-evo",
+  "session": "2026-12-22T17-09-27-369Z-b5593ff3-28fb-443a-bdb9-6037e49fe117",
+  "startMs": 1797959366849,
+  "slices": [
+    {
+      "file": "spun-car-ahead-157-163.capture.gz",
+      "sha256": "7eb407c1d04a833ba088e71279f67e2ba7d573bdd25343436ec8cce02ae45f95",
+      "source": "62af5bc9-dd25-4230-b9d3-9e0323ac4ee0.bin",
+      "byteStart": 23114242,
+      "byteEnd": 24332510
+    }
+  ]
+}

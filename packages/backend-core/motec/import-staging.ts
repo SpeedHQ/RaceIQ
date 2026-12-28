@@ -43,8 +43,8 @@ function safeArchiveName(name: string, fallback: string): string {
   return sanitized || fallback;
 }
 
-export function extractMotecArchive(bytes: Uint8Array): ExtractedMotecArchive {
-  const entries = unzipBounded(bytes, MOTEC_ZIP_LIMITS);
+export async function extractMotecArchive(bytes: Uint8Array): Promise<ExtractedMotecArchive> {
+  const entries = await unzipBounded(bytes, MOTEC_ZIP_LIMITS);
   const ld = Object.entries(entries).filter(([name, value]) => name.toLowerCase().endsWith(".ld") && value.byteLength > 0);
   const ldx = Object.entries(entries).filter(([name, value]) => name.toLowerCase().endsWith(".ldx") && value.byteLength > 0);
   if (ld.length !== 1) throw new Error("MoTeC archive must contain exactly one non-empty .ld file");
@@ -57,9 +57,9 @@ export function extractMotecArchive(bytes: Uint8Array): ExtractedMotecArchive {
   };
 }
 
-export function isMotecArchive(bytes: Uint8Array): boolean {
+export async function isMotecArchive(bytes: Uint8Array): Promise<boolean> {
   try {
-    extractMotecArchive(bytes);
+    await extractMotecArchive(bytes);
     return true;
   } catch {
     return false;
@@ -67,7 +67,7 @@ export function isMotecArchive(bytes: Uint8Array): boolean {
 }
 
 export async function stageMotecArchive(bytes: Uint8Array): Promise<StagedMotecArchive> {
-  const extracted = extractMotecArchive(bytes);
+  const extracted = await extractMotecArchive(bytes);
   const token = randomUUID();
   const paths = pathsFor(token);
   await mkdir(paths.directory, { recursive: false });

@@ -1,6 +1,6 @@
 import type { TelemetryGameLink, TelemetryVariableDefinition } from "@raceiq/shared/telemetry/catalog/contracts"
 import { TELEMETRY_CATALOG } from "@raceiq/shared/telemetry/catalog/data"
-import { m } from "@/paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 interface Props {

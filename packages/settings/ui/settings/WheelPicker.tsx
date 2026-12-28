@@ -1,19 +1,14 @@
-import { Button } from "../bindings";
+import { fetchWheels } from "../rpc";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
 import type { WheelOption } from "../../contracts";
-import { useSettingsHost } from "../host";
 import { useEffect, useState } from "react";
 
 export function WheelPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const { client, m } = useSettingsHost();
   const [wheels, setWheels] = useState<WheelOption[]>([]);
 
   useEffect(() => {
-    client.api.wheels
-      .$get()
-      .then((r) => {
-        if (!r.ok) throw new Error(`wheels request failed: ${r.status}`);
-        return r.json();
-      })
+    fetchWheels()
       .then(setWheels)
       .catch(() => {});
   }, []);

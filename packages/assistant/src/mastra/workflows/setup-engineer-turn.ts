@@ -109,14 +109,17 @@ const gatherPrereqs = createStep({
       const missing = knobs.filter((k) => k.current == null);
       sections.push(
         `--- CURRENT SETUP (v${ctx.activeTest?.version ?? 0}) — the ONLY knobs you may move ---\n` +
-          tunable.map((k) => `${k.component}: ${k.current} [${k.min}..${k.max}]`).join("\n") +
+          tunable.map((k) => `${k.component}: ${k.current}${k.min == null || k.max == null ? " (click index; no range metadata)" : ` [${k.min}..${k.max}]`}`).join("\n") +
           (missing.length
             ? `\n--- NOT TUNABLE ON THIS CAR (value: None — never suggest or apply changes to these) ---\n` +
               missing.map((k) => `${k.component}: None`).join("\n")
             : ""),
       );
     } else {
-      sections.push(`--- CURRENT SETUP ---\n(unavailable: ${ctx.error})`);
+      sections.push(
+        `--- CURRENT SETUP ---\nNo setup yet (${ctx.error}) You may discuss symptoms. ` +
+          "Do not offer or claim to apply changes; apply_changes is unavailable until the driver adds a setup.",
+      );
     }
 
     // Clean-lap evidence bundle: confidence, per-lap breakdown, per-corner

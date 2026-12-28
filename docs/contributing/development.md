@@ -63,9 +63,9 @@ SDK retains strict game boundaries; the child declares cross-layer test
 dependencies. Existing commands remain:
 
 ```sh
-bun run --cwd packages/game-lmu test:unit
-bun run --cwd packages/game-lmu test:integration
-bun run --cwd packages/game-lmu test:e2e:recordings
+bun run --cwd packages/game-lmu/test test:unit
+bun run --cwd packages/game-lmu/test test:integration
+bun run --cwd packages/game-lmu/test test:recording
 ```
 
 Direct owner-runner selection uses `--package @raceiq/game-lmu-tests`.
@@ -92,7 +92,44 @@ bun run test
 bun run test:all
 ```
 
+### Data, AI and track tools
+
+```bash
+# Dump mode (develop without a running game — captures raw packets)
+bun run dev:dump:fm            # dump Forza Motorsport packets
+bun run dev:dump:f1            # dump F1 2025 packets
+bun run dev:dump:acc           # dump ACC packets
+
+# AI development (Mastra agent playground)
+bun run mastra:studio          # Studio UI (localhost:3000) reading the running dev server's in-process Mastra API (:3117)
+
+# Utility scripts
+bun run fixtures:pull          # download remote fixtures (optional paths/globs)
+bun run laps:export            # export lap data
+bun run laps:import            # import lap data
+bun run lighthouse             # run Lighthouse audit on local dev server
+bun run race-engineer:catalog        # regenerate the Race Engineer coverage matrix (callouts registry -> docs/reference/race-engineer-coverage.html and generated JSON)
+bun run race-engineer:catalog:check  # fail when the generated Race Engineer coverage files are stale (--check --repeat)
+bun run bench:race-engineer    # time RaceEventDetector.detect over every engineer replay preset (--runs, --passes)
+bun run tracks:racing-line-bench  # solve every bundled ACC/AC Evo/FM/F1/AMS2/LMU line and AC Evo free-roam route; fails over 2 s or outside the corridor
+bun run tracks:racing-line-compare  # compare generated lines with game-supplied racing lines (crossing recall/precision, wrong side on long straights)
+bun run tracks:racelines          # rewrite the raceiq-racing-line path in each track/map SVG for every track/route with edges; rerun after boundary data changes
+```
+
 Backend type checking uses `bun run --cwd apps/backend typecheck`. It forces a full composite check rather than trusting incremental state: TypeScript 7.0.2 produced a locationless TS2589 on incremental runs while fresh checks passed. No diagnostics are disabled.
+
+## Shared Turbo cache
+
+Outside GitHub Actions, `postinstall` runs `scripts/dev/turbo-cache.ts`, which writes the gitignored `.turbo/config.json` so every worktree shares one Turbo cache at `<os tmpdir>/turbo-cache` (macOS `$TMPDIR`, Linux `/tmp`, Windows `%TEMP%`). Entries are keyed by task hash, so worktrees never overwrite each other's results. CI (`GITHUB_ACTIONS` set) keeps `turbo.json`'s `.turbo/cache` for `actions/cache`. Set `TURBO_CACHE_DIR` to override. `bun run turbo:clean` deletes the shared cache immediately.
+
+## Git hooks
+
+`bun install` installs the hooks in `lefthook.yml`. A commit checks locale message keys, generated catalogs, types, test ownership and lint. A push with code changes also runs the unit tests of the affected packages. Try them without committing or pushing:
+
+```bash
+bunx lefthook run pre-commit
+bunx lefthook run pre-push
+```
 
 ## Effect scheduled work
 

@@ -1,4 +1,4 @@
-import type { CornerAction, SpectateController, SpectateLap, SpectateSegment, TurnIdentity } from "@raceiq/lap-replay-contracts";
+import type { CornerAction, DistanceRange, ReplaySession, SpectateController, SpectateLap, SpectateSegment, TurnIdentity } from "@raceiq/lap-replay-contracts";
 import { normalizeTurnToken, resolveCornerKey, resolveTurnReference } from "@raceiq/lap-replay-contracts";
 import { cornerPromptLabel } from "@raceiq/shared/racing/tracks/segment-label";
 
@@ -8,8 +8,6 @@ import { cornerPromptLabel } from "@raceiq/shared/racing/tracks/segment-label";
  * Reuses the same fraction → distance conversion as the track overview so the
  * AI path never introduces a second navigation system or frame indices.
  */
-
-export type DistanceRange = { start: number; end: number };
 
 export type DistanceScale = {
   /** Authoritative lap length in metres. */
@@ -30,6 +28,22 @@ export function segmentToDistanceRange(
   const end = Math.min(scale.maximum, Math.max(rawStart, rawEnd));
   if (end <= start) return null;
   return { start, end };
+}
+
+/** Whether a session still replays the same laps, so a running focus goes on while their data loads. */
+export function replaysSameLaps(previous: ReplaySession | null, next: ReplaySession | null): boolean {
+  if (previous === next) return true;
+  if (!previous || !next) return false;
+  if (previous.gameId !== next.gameId
+    || previous.comparison.lapA.id !== next.comparison.lapA.id
+    || previous.comparison.lapB?.id !== next.comparison.lapB?.id) return false;
+  return sameRecording(previous.a, next.a) && sameRecording(previous.b, next.b);
+}
+
+function sameRecording(previous: SpectateLap | null, next: SpectateLap | null): boolean {
+  const before = previous?.parts?.source.list;
+  const after = next?.parts?.source.list;
+  return !before || !after || before === after;
 }
 
 export type CornerFocusCoverage = {
@@ -237,10 +251,10 @@ export function startCornerFocus(
     unsubscribe = null;
   };
 
-  const seekToEntry = () => {
+  const seekToEntry = (immediate: boolean) => {
     // The real controller publishes synchronously inside seekDistance, so the expected value must be set first.
     expectedSeekGeneration = controller.getSnapshot().seekGeneration + 1;
-    controller.seekDistance(entry, true);
+    controller.seekDistance(entry, immediate);
     expectedSeekGeneration = controller.getSnapshot().seekGeneration;
   };
 
@@ -264,7 +278,7 @@ export function startCornerFocus(
       if (gateDistance == null || gateDistance < gate.distance) return;
     }
     if (options.loop) {
-      seekToEntry();
+      seekToEntry(true);
       return;
     }
     // Unsubscribe before pausing: the real controller publishes synchronously,
@@ -274,7 +288,7 @@ export function startCornerFocus(
     options.onExit?.();
   };
 
-  seekToEntry();
+  seekToEntry(false);
   controller.play();
   unsubscribe = controller.subscribe(tick);
 

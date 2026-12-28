@@ -79,6 +79,28 @@ const SEMANTIC_DEFINITIONS_LIVE: Record<string, SemanticDefinition> = {
     shape: "per-wheel",
     ordering: ["FL", "FR", "RL", "RR"],
   },
+  "damage.suspension-damage": {
+    label: "Suspension Damage",
+    description: "Suspension damage per wheel, FL/FR/RL/RR.",
+    parentId: "damage",
+    canonicalUnit: "%",
+    shape: "per-wheel",
+    ordering: ["FL", "FR", "RL", "RR"],
+  },
+  "damage.aero-damage": {
+    label: "Aero Damage",
+    description: "Aerodynamic body damage.",
+    parentId: "damage",
+    canonicalUnit: "%",
+    shape: "scalar",
+  },
+  "damage.dent-severity": {
+    label: "Body dent severity",
+    description: "Native body dent severity per body location: 0=none, 1=some, 2=a lot.",
+    parentId: "damage",
+    canonicalUnit: "1",
+    shape: "array",
+  },
   "tires.tire-radius": {
     label: "Tire Radius",
     description: "Tire radius, FL/FR/RL/RR.",

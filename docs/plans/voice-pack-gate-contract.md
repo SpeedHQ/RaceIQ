@@ -1,5 +1,7 @@
 # Versioned voice-pack gate contract
 
+> Superseded for pack contents and clip playback by [remove Qwen clips contract](remove-qwen-clips-contract.md): the pack now ships voice-clone samples and catalog versions are removed.
+
 Implementation plans: [UI](voice-pack-gate-ui-plan.md), [backend](voice-pack-gate-backend-plan.md).
 
 ## Agreed boundary

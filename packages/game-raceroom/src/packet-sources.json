@@ -57,7 +57,7 @@
     "RaceRoom.r3e_shared.class_id"
   ],
   "AccelerationX": [
-    "RaceRoom.r3e_shared.player_local_g_force"
+    "RaceRoom.r3e_shared.player_local_acceleration"
   ],
   "VelocityX": [
     "RaceRoom.r3e_shared.player_local_velocity"
@@ -66,7 +66,7 @@
     "RaceRoom.r3e_shared.player_local_angular_velocity"
   ],
   "AccelerationY": [
-    "RaceRoom.r3e_shared.player_local_g_force"
+    "RaceRoom.r3e_shared.player_local_acceleration"
   ],
   "VelocityY": [
     "RaceRoom.r3e_shared.player_local_velocity"
@@ -75,7 +75,7 @@
     "RaceRoom.r3e_shared.player_local_angular_velocity"
   ],
   "AccelerationZ": [
-    "RaceRoom.r3e_shared.player_local_g_force"
+    "RaceRoom.r3e_shared.player_local_acceleration"
   ],
   "VelocityZ": [
     "RaceRoom.r3e_shared.player_local_velocity"
@@ -181,6 +181,9 @@
   ],
   "PositionZ": [
     "RaceRoom.r3e_shared.player_position.z"
+  ],
+  "RacePosition": [
+    "RaceRoom.r3e_shared.position"
   ],
   "TireTempFL": [
     "RaceRoom.r3e_shared.tire_temp.FL"

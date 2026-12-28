@@ -10,7 +10,6 @@ import {
   seedLmuOpponentColdLoadData,
   startOpponentColdLoadServer,
   type ColdLoadMetrics,
-  type OpponentColdLoadServer,
   type SeededLmuOpponentIdentity,
 } from "../../../support/opponent-cold-load-server";
 
@@ -359,7 +358,7 @@ async function measuredOwnLapReplay(browser: Browser, dataDir: string, identity:
   await capturePageErrors(page, errors);
   const startupMetrics = await server.snapshotMetrics();
   const cdp = await newCdpSession(page);
-  const watch = watchResponse(page, (request) => request.method() === "GET" && routePath(request) === `/api/laps/${identity.lapId}/semantic-telemetry`);
+  const watch = watchResponse(page, (request) => request.method() === "GET" && routePath(request).startsWith(`/api/laps/${identity.lapId}/replay-parts/`));
   try {
     await server.resetMetrics();
     const browserBefore = await cdpSnapshot(cdp);
@@ -379,7 +378,7 @@ async function measuredOwnLapReplay(browser: Browser, dataDir: string, identity:
     const readyAt = performance.now();
     const backend = await server.snapshotMetrics();
     const result = await finishEvidence(watch, readyAt, backend, cdp, browserBefore);
-    expect(result.response.ok(), "real player semantic telemetry response").toBe(true);
+    expect(result.response.ok(), "real player replay part response").toBe(true);
     expect(errors).toEqual([]);
     evidence.ownLapReplay = {
       startupMetrics,

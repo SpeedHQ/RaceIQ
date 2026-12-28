@@ -1,12 +1,16 @@
 import { captureRendererTheme, observeRendererTheme } from "@raceiq/scene-3d/rendering/css-values";
 import type { VenueStyle } from "@raceiq/scene-3d/rendering/venue-stream";
-import type { ReplayHost, TrackMapBoundaries } from "../contracts/host";
+import type { TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
+import { applyFetchAuthEffects, authenticatedFetch } from "@raceiq/client-platform/rpc/client";
+import type { TrackMapBoundaries } from "../contracts/host";
 import type { ReplaySession, SpectateController } from "@raceiq/lap-replay-contracts";
 import type { CarModelMode, EvoSceneState, TireTrailMode } from "./SpectateSceneRuntime";
 import { attachSpectateSceneInput, readSpectateSceneViewport } from "./spectate-scene-dom-input";
 import type { SpectateFocusMode } from "./spectate-focus";
+import { ScenePartsSender } from "./spectate-scene-parts";
 import type { PersonalLineScene, SpectateSceneReply, SpectateSceneRequest, TireInfoSettings } from "./spectate-scene-worker-protocol";
 import type { RaceLineSpread } from "./spectate-line-spread";
+import type { FieldUpdate } from "./replay-field";
 import { takeReplaySceneryPreload } from "./useReplaySceneryPreload";
 
 type SceneCallbacks = {
@@ -35,14 +39,13 @@ export class SpectateSceneWorker {
   private frameError = new Error("Scene runtime unavailable");
 
   private readonly controller: SpectateController;
-  private readonly host: ReplayHost["spectateWorker"];
   private readonly gameId: ReplaySession["gameId"];
   private readonly callbacks: SceneCallbacks;
+  private readonly parts = new ScenePartsSender();
   private pair: ReplaySession;
-  constructor(container: HTMLElement, pair: ReplaySession, controller: SpectateController,
-    host: ReplayHost["spectateWorker"], callbacks: SceneCallbacks, forceWebGL: boolean, fpsCap: number) {
+  constructor(container: HTMLElement, pair: ReplaySession, projection: TrackProjection | null, controller: SpectateController,
+    callbacks: SceneCallbacks, forceWebGL: boolean, fpsCap: number) {
     this.controller = controller;
-    this.host = host;
     this.gameId = pair.gameId;
     this.pair = pair;
     this.callbacks = callbacks;
@@ -53,7 +56,7 @@ export class SpectateSceneWorker {
     try {
       const viewport = readSpectateSceneViewport(container, canvas);
       const theme = captureRendererTheme();
-      const worker = this.worker = host.create();
+      const worker = this.worker = new Worker(new URL("./replay-renderer.worker.ts", import.meta.url), { type: "module", name: "raceiq-replay-renderer" });
       worker.onmessage = this.receive;
       worker.onerror = event => {
         event.preventDefault();
@@ -62,7 +65,7 @@ export class SpectateSceneWorker {
       worker.onmessageerror = () => this.fail(new Error("Replay renderer worker response unavailable"));
       const offscreen = canvas.transferControlToOffscreen();
       worker.postMessage({
-        type: "init", canvas: offscreen, pair, playback: controller.getPlaybackUpdate(), timeOrigin: performance.timeOrigin, forceWebGL, fpsCap, theme, viewport,
+        type: "init", canvas: offscreen, pair: this.parts.prepare(pair, projection), playback: controller.getPlaybackUpdate(), timeOrigin: performance.timeOrigin, forceWebGL, fpsCap, theme, viewport,
         visible: !canvas.ownerDocument.hidden,
       } satisfies SpectateSceneRequest, [offscreen]);
       const input = attachSpectateSceneInput(container, canvas, this.send);
@@ -77,10 +80,10 @@ export class SpectateSceneWorker {
     }
   }
 
-  updateTelemetry(pair: ReplaySession) {
+  updateTelemetry(pair: ReplaySession, projection: TrackProjection | null) {
     if (this.pair === pair) return;
     this.pair = pair;
-    this.send({ type: "telemetry", pair });
+    this.send({ type: "telemetry", pair: this.parts.prepare(pair, projection) });
   }
 
   setOutline(outline: readonly { x: number; z: number }[] | null, boundaries: TrackMapBoundaries | null) {
@@ -97,6 +100,8 @@ export class SpectateSceneWorker {
   setPersonalLine(enabled: boolean) { this.send({ type: "indicator-setting", setting: "personal-line", enabled }); }
   // fallow-ignore-next-line unused-class-member
   setPersonalLineScene(scene: PersonalLineScene | null) { this.send({ type: "personal-line", scene }); }
+  // fallow-ignore-next-line unused-class-member
+  setField(field: FieldUpdate | null) { this.send({ type: "field", field }); }
   setInputWall(enabled: boolean) { this.send({ type: "indicator-setting", setting: "input-wall", enabled }); }
   startEvoScene(trackId: string, style: VenueStyle, onState: (state: EvoSceneState) => void) {
     if (!this.worker) return;
@@ -107,7 +112,7 @@ export class SpectateSceneWorker {
       if (!this.worker) return;
     }
     const id = ++this.nextId;
-    const preload = takeReplaySceneryPreload(this.host.requestScenery, this.gameId, trackId);
+    const preload = takeReplaySceneryPreload(authenticatedFetch, this.gameId, trackId);
     const active = this.scenery = { id, onState, abort: preload?.abort };
     onState("loading");
     if (preload) {
@@ -189,7 +194,7 @@ export class SpectateSceneWorker {
         active.onState(data.state);
         break;
       }
-      case "auth": this.host.onAuthResponse(data.effects); break;
+      case "auth": applyFetchAuthEffects(data.effects.csrfToken, data.effects.unauthorized === true); break;
       case "measure":
         if (this.scenery?.id !== data.id) break;
         performance.clearMeasures(data.name);

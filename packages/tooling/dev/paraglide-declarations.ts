@@ -6,7 +6,7 @@ export interface ParaglideDeclarationOptions {
   outDir?: string;
   /**
    * Set for the locale-modules layout: emit from the base locale only and copy its declaration to every other locale.
-   * Locales come from project settings, never a directory listing: the output directory can also hold the build's per-message modules.
+   * Locales come from project settings.
    */
   localeModules?: { baseLocale: string; locales: readonly string[] };
   signal?: AbortSignal;

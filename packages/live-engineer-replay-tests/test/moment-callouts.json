@@ -1,0 +1,155 @@
+{
+  "car-ahead-braking-earlier": [
+    "197.9 damage-reported",
+    "333.1 lap-completed"
+  ],
+  "car-alongside": [
+    "418.5 damage-reported",
+    "419.0 spotter-car-right",
+    "420.5 spotter-clear-right",
+    "422.9 spotter-car-right",
+    "424.4 spotter-clear-right"
+  ],
+  "cars-battling-ahead": [
+    "300.8 flag-change",
+    "302.4 damage-reported",
+    "312.9 gap-behind-growing",
+    "324.5 gap-ahead-growing",
+    "339.5 gap-ahead-reversed-closing",
+    "348.3 battle-ahead"
+  ],
+  "closing-on-car-ahead": [
+    "426.2 damage-reported",
+    "431.7 track-cut",
+    "436.0 position-changed",
+    "448.4 gap-ahead-closing",
+    "448.6 gap-behind-growing"
+  ],
+  "crash-ahead": [
+    "480.0 damage-reported",
+    "484.4 flag-change",
+    "485.0 hazard-slow-ahead",
+    "486.1 flag-change",
+    "486.5 incident-crash",
+    "489.6 flag-change"
+  ],
+  "front-damage": [
+    "272.0 heavy-traffic-ahead",
+    "272.7 spotter-three-wide-right",
+    "274.0 spotter-clear-right",
+    "274.9 spotter-car-right",
+    "276.1 damage-reported",
+    "277.0 spotter-clear-right"
+  ],
+  "fuel-to-finish": [
+    "1302.8 damage-reported",
+    "1433.5 race-time-remaining",
+    "1438.2 fuel-to-finish",
+    "1438.2 push-now"
+  ],
+  "heavy-traffic": [
+    "312.9 tyres-cold",
+    "314.5 heavy-traffic-ahead",
+    "315.8 damage-reported"
+  ],
+  "lap-one-overtake": [
+    "231.5 damage-reported",
+    "283.4 track-cut",
+    "286.2 position-changed",
+    "292.2 position-changed",
+    "295.6 hazard-slow-ahead"
+  ],
+  "multi-car-crash-ahead": [
+    "869.9 race-time-remaining",
+    "870.4 damage-reported",
+    "879.4 gap-behind-growing",
+    "881.7 gap-ahead-closing",
+    "887.4 flag-change",
+    "887.7 incident-pileup"
+  ],
+  "normal-pace-first-pass": [
+    "48.9 damage-reported"
+  ],
+  "pace-on-invalid-laps": [
+    "201.4 tyres-cold",
+    "295.0 hazard-slow-ahead",
+    "363.6 track-cut",
+    "437.8 lap-completed",
+    "506.2 pace-update"
+  ],
+  "pass-for-third": [
+    "1232.1 damage-reported",
+    "1238.4 position-changed"
+  ],
+  "paused-position-updates": [
+    "180.9 tyres-cold",
+    "183.9 damage-reported"
+  ],
+  "places-gained-in-garage": [],
+  "race-finish": [
+    "1349.3 damage-reported",
+    "1349.9 race-time-remaining",
+    "1399.2 flag-change",
+    "1402.5 final-lap",
+    "1402.5 lap-completed",
+    "1537.7 track-cut",
+    "1539.5 flag-change",
+    "1540.5 damage-reported",
+    "1544.9 lap-completed",
+    "1544.9 race-finished"
+  ],
+  "risky-car-ahead": [
+    "431.7 track-cut",
+    "433.9 damage-reported",
+    "575.4 lap-completed",
+    "575.4 race-time-remaining",
+    "713.4 lap-completed",
+    "716.4 damage-reported",
+    "719.5 risky-driver-ahead",
+    "720.9 track-cut"
+  ],
+  "risky-car-behind": [
+    "911.4 damage-reported",
+    "1203.5 lap-completed",
+    "1203.5 race-time-remaining",
+    "1204.0 flag-change",
+    "1206.5 position-changed",
+    "1208.3 risky-driver-behind"
+  ],
+  "spun-car-ahead": [
+    "156.2 tyres-cold",
+    "157.8 flag-change",
+    "159.2 damage-reported",
+    "161.6 hazard-slow-ahead"
+  ],
+  "stopped-car-ahead": [
+    "580.7 flag-change",
+    "581.9 hazard-slow-ahead"
+  ],
+  "time-up-one-more-lap": [
+    "177.4 hazard-slow-ahead",
+    "180.3 damage-reported",
+    "180.8 final-lap",
+    "180.8 lap-completed",
+    "212.0 position-changed",
+    "284.8 track-cut",
+    "288.8 final-lap",
+    "288.8 lap-completed",
+    "382.8 pace-update",
+    "382.9 track-cut",
+    "396.1 flag-change"
+  ],
+  "track-cut": [
+    "281.3 heavy-traffic-ahead",
+    "282.5 spotter-car-right",
+    "283.9 damage-reported",
+    "283.9 spotter-clear-right",
+    "285.7 hazard-slow-ahead",
+    "286.1 track-cut"
+  ],
+  "practice-lap-position": [
+    "414.9 gap-ahead-closing",
+    "414.9 lap-completed",
+    "417.9 position-changed"
+  ]
+}

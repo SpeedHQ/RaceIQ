@@ -7,20 +7,20 @@
 - Catalog version: `v7`
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator`
-- Generator source SHA-256: `dd05c25fe87e18be4de83e159380c63762fe299142163235d90249882a772bda`
-- Content SHA-256: `f45dbbe61230e74a5f22dff29aef04dbb123c5150fa9fbe414bf2937e875c5e4`
+- Generator source SHA-256: `9758bf86cf07972b0ba702ef1f92077ef91481d3dab0ab79e552c1a7e0841939`
+- Content SHA-256: `825595d90285a16bc2edfd94b4458da55ceae40c2e5ab83f31a55aa0e5d5899a`
 
 ## Coverage
 
 | Simulator | Sources | Recorded | Packet | Extension | SDK | YAML | Setup |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | fm-2023 | 96 | 96 | 95 | 1 | 0 | 0 | 0 |
-| f1-2025 | 332 | 332 | 119 | 213 | 0 | 0 | 0 |
-| acc | 237 | 204 | 125 | 79 | 0 | 0 | 33 |
-| ac-evo | 293 | 261 | 127 | 134 | 0 | 0 | 32 |
-| iracing | 980 | 730 | 116 | 41 | 328 | 495 | 0 |
-| lmu | 253 | 253 | 127 | 126 | 0 | 0 | 0 |
-| ams2 | 113 | 113 | 109 | 4 | 0 | 0 | 0 |
+| f1-2025 | 342 | 342 | 119 | 223 | 0 | 0 | 0 |
+| acc | 241 | 208 | 125 | 83 | 0 | 0 | 33 |
+| ac-evo | 305 | 273 | 127 | 146 | 0 | 0 | 32 |
+| iracing | 982 | 732 | 116 | 43 | 328 | 495 | 0 |
+| lmu | 278 | 278 | 127 | 151 | 0 | 0 | 0 |
+| ams2 | 118 | 118 | 109 | 9 | 0 | 0 | 0 |
 | gt7 | 97 | 97 | 96 | 1 | 0 | 0 | 0 |
 | raceroom | 110 | 110 | 105 | 5 | 0 | 0 | 0 |
 
@@ -40,12 +40,13 @@
 | `brakes.brake-ab-sactive` | Brake AB Sactive | boolean | dimensionless | boolean | scalar |  |  |  |
 | `brakes.brake-bias` | Front brake bias | number | dimensionless | % | scalar |  |  |  |
 | `brakes.brake-line-press` | Brake Line Press | number | mass × length^-1 × time^-2 | bar | fixed:4 | FL, FR, RL, RR |  |  |
-| `brakes.brake-temp` | Brake Temp | number | unit:â°c | Â°C | fixed:4 | FL, FR, RL, RR |  |  |
-| `brakes.hand-brake` | Hand Brake | number | unit:0â€“255 | 0â€“255 | scalar |  |  |  |
+| `brakes.brake-temp` | Brake Temp | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |
+| `brakes.hand-brake` | Hand Brake | number | unit:0–255 | 0–255 | scalar |  |  |  |
 | `control.brake` | Brake input (fraction) | number | dimensionless | fraction | scalar |  |  |  |
 | `control.clutch` | Clutch input (fraction) | number | dimensionless | fraction | scalar |  |  |  |
 | `control.steering` | Steering | number | dimensionless | fraction | scalar |  |  |  |
 | `control.throttle` | Throttle | number | dimensionless | fraction | scalar |  |  |  |
+| `damage.aero-damage` | Aero Damage | number | dimensionless | % | scalar |  |  |  |
 | `damage.brake-disc-life` | Brake Disc Life | number | dimensionless | % | scalar |  |  |  |
 | `damage.brake-pad-wear` | Brake Pad Wear | number | length | mm | fixed:4 | FL, FR, RL, RR |  |  |
 | `damage.brakes-damage` | Brakes Damage | number | dimensionless | % | fixed:4 | FL, FR, RL, RR |  |  |
@@ -54,6 +55,7 @@
 | `damage.car-damage-left` | Car Damage left | number | unit:unitless | unitless | scalar |  |  |  |
 | `damage.car-damage-rear` | Car Damage rear | number | unit:unitless | unitless | scalar |  |  |  |
 | `damage.car-damage-right` | Car Damage right | number | unit:unitless | unitless | scalar |  |  |  |
+| `damage.dent-severity` | Body dent severity | number | unit:1 | 1 | variable:0-* | source-order |  |  |
 | `damage.diffuser-damage` | Diffuser Damage | number | dimensionless | % | scalar |  |  |  |
 | `damage.drs-fault` | DRS Fault | number | dimensionless | count | scalar |  |  |  |
 | `damage.engine-ce-wear` | Engine CE Wear | number | dimensionless | % | scalar |  |  |  |
@@ -69,6 +71,7 @@
 | `damage.front-right-wing-damage` | Front Right Wing Damage | number | dimensionless | % | scalar |  |  |  |
 | `damage.rear-wing-damage` | Rear Wing Damage | number | dimensionless | % | scalar |  |  |  |
 | `damage.sidepod-damage` | Sidepod Damage | number | dimensionless | % | scalar |  |  |  |
+| `damage.suspension-damage` | Suspension Damage | number | dimensionless | % | fixed:4 | FL, FR, RL, RR |  |  |
 | `damage.tyres-damage` | Tyres Damage | number | dimensionless | % | fixed:4 | FL, FR, RL, RR |  |  |
 | `diagnostics.best-sector1` | Best Sector1 | number | time | s | scalar |  |  |  |
 | `diagnostics.best-sector2` | Best Sector2 | number | time | s | scalar |  |  |  |
@@ -165,6 +168,7 @@
 | `diagnostics.vehicle-id` | Vehicle Id | number | dimensionless | count | scalar |  |  |  |
 | `diagnostics.vid-cap-active` | Vid Cap Active | boolean | dimensionless | boolean | scalar |  |  |  |
 | `diagnostics.vid-cap-enabled` | Vid Cap Enabled | boolean | dimensionless | boolean | scalar |  |  |  |
+| `diagnostics.weekend-link-identifier` | Weekend Link Identifier | number | dimensionless | count | scalar |  |  |  |
 | `electronics.abs-active` | ABS Active | boolean | dimensionless | boolean | scalar |  |  |  |
 | `electronics.abs-intervention` | ABS Intervention | number | dimensionless | count | scalar |  |  |  |
 | `electronics.abs-level` | ABS level | number | unit:level | level | scalar |  |  |  |
@@ -187,7 +191,7 @@
 | `engine.competitor-rpm` | Competitor engine RPM | structured | angle × time^-1 | rpm | variable:0-64 | source-path:source-order | indices: source-path (variable:0-64, source-order); fields: value:number |  |
 | `engine.coolant-temperature` | Coolant temperature | number | temperature | °C | scalar |  |  |  |
 | `engine.current-engine-rpm` | Current Engine RPM | number | angle × time^-1 | rpm | scalar |  |  |  |
-| `engine.current-torque` | Current Torque | number | unit:nâ·m | NÂ·m | scalar |  |  |  |
+| `engine.current-torque` | Current Torque | number | unit:n·m | N·m | scalar |  |  |  |
 | `engine.cylinder-count` | Engine cylinder count | number | dimensionless | count | scalar |  |  |  |
 | `engine.engine-blown` | Engine Blown | boolean | dimensionless | boolean | scalar |  |  |  |
 | `engine.engine-idle-rpm` | Engine Idle RPM | number | angle × time^-1 | rpm | scalar |  |  |  |
@@ -196,10 +200,10 @@
 | `engine.engine-power-ice` | Engine Power ICE | number | mass × length^2 × time^-3 | W | scalar |  |  |  |
 | `engine.engine-power-mguk` | Engine Power MGUK | number | mass × length^2 × time^-3 | W | scalar |  |  |  |
 | `engine.engine-seized` | Engine Seized | boolean | dimensionless | boolean | scalar |  |  |  |
-| `engine.engine-temperature` | Engine Temperature | number | unit:â°c | Â°C | scalar |  |  |  |
+| `engine.engine-temperature` | Engine Temperature | number | temperature | °C | scalar |  |  |  |
 | `engine.engine-warnings` | Engine Warnings | number | unit:irsdk_enginewarnings | irsdk_EngineWarnings | scalar |  |  |  |
 | `engine.engine0-rpm` | Engine0 RPM | number | angle × time^-1 | rpm | scalar |  |  |  |
-| `engine.exhaust-temp-c` | Exhaust Temp C | number | unit:â°c | Â°C | scalar |  |  |  |
+| `engine.exhaust-temp-c` | Exhaust Temp C | number | temperature | °C | scalar |  |  |  |
 | `engine.ignition-starter` | Ignition Starter | enum | unit:enum | enum | scalar |  | domain: 0, 1, 2 |  |
 | `engine.manifold-press` | Manifold Press | number | mass × length^-1 × time^-2 | bar | scalar |  |  |  |
 | `engine.manual-boost` | Manual Boost | boolean | dimensionless | boolean | scalar |  |  |  |
@@ -221,7 +225,7 @@
 | `engine.shift-light.last-rpm` | Shift-light last RPM | number | angle × time^-1 | rpm | scalar |  |  |  |
 | `engine.shift-light.shift-rpm` | Shift-light target RPM | number | angle × time^-1 | rpm | scalar |  |  |  |
 | `engine.shift-power-pct` | Shift Power Pct | number | dimensionless | % | scalar |  |  |  |
-| `engine.torque` | Torque | number | unit:nâ·m | NÂ·m | scalar |  |  |  |
+| `engine.torque` | Torque | number | unit:n·m | N·m | scalar |  |  |  |
 | `engine.turbo-boost` | Turbo Boost | number | dimensionless | count | scalar |  |  |  |
 | `engine.voltage` | Voltage | number | mass × length^2 × time^-3 × electric-current^-1 | V | scalar |  |  |  |
 | `engine.water-level` | Water Level | number | length^3 | L | scalar |  |  |  |
@@ -301,10 +305,10 @@
 | `identity.track.turn-count` | Track turn count | number | dimensionless | count | scalar |  |  |  |
 | `identity.track.type` | Track type | string | dimensionless | text | scalar |  |  |  |
 | `identity.vehicle-class` | Vehicle Class | number | dimensionless | count | scalar |  |  |  |
-| `inputs.accel` | Accel | number | unit:0â€“255 | 0â€“255 | scalar |  |  |  |
-| `inputs.brake` | Brake | number | unit:0â€“255 | 0â€“255 | scalar |  |  |  |
+| `inputs.accel` | Accel | number | unit:0–255 | 0–255 | scalar |  |  |  |
+| `inputs.brake` | Brake | number | unit:0–255 | 0–255 | scalar |  |  |  |
 | `inputs.brake-raw` | Brake Raw | number | dimensionless | % | scalar |  |  |  |
-| `inputs.clutch` | Clutch | number | unit:0â€“255 | 0â€“255 | scalar |  |  |  |
+| `inputs.clutch` | Clutch | number | unit:0–255 | 0–255 | scalar |  |  |  |
 | `inputs.clutch-percent` | Clutch Percent | number | dimensionless | % | scalar |  |  |  |
 | `inputs.clutch-raw` | Clutch Raw | number | dimensionless | % | scalar |  |  |  |
 | `inputs.competitor-steering-angle` | Competitor steering angle | structured | angle | rad | variable:0-64 | source-path:source-order | indices: source-path (variable:0-64, source-order); fields: value:number |  |
@@ -317,12 +321,12 @@
 | `inputs.gearbox.reverse-position-count` | Driver Car Gear Reverse | number | dimensionless | count | scalar |  |  |  |
 | `inputs.handbrake-percent` | Handbrake Percent | number | dimensionless | % | scalar |  |  |  |
 | `inputs.handbrake-raw` | Handbrake Raw | number | dimensionless | % | scalar |  |  |  |
-| `inputs.norm-ai-brake-diff` | Norm AI Brake Diff | number | unit:-128â€“127 | -128â€“127 | scalar |  |  |  |
-| `inputs.norm-driving-line` | Norm Driving Line | number | unit:-128â€“127 | -128â€“127 | scalar |  |  |  |
+| `inputs.norm-ai-brake-diff` | Norm AI Brake Diff | number | unit:-128–127 | -128–127 | scalar |  |  |  |
+| `inputs.norm-driving-line` | Norm Driving Line | number | unit:-128–127 | -128–127 | scalar |  |  |  |
 | `inputs.shift-grind-rpm` | Shift Grind RPM | number | angle × time^-1 | rpm | scalar |  |  |  |
 | `inputs.shifter` | Shifter | number | unit:unitless | unitless | scalar |  |  |  |
 | `inputs.starter-trigger` | Starter trigger | boolean | dimensionless | boolean | scalar |  |  |  |
-| `inputs.steer` | Steer | number | unit:-128â€“127 | -128â€“127 | scalar |  |  |  |
+| `inputs.steer` | Steer | number | unit:-128–127 | -128–127 | scalar |  |  |  |
 | `inputs.steering-ffb-enabled` | Steering FFB Enabled | boolean | dimensionless | boolean | scalar |  |  |  |
 | `inputs.steering-wheel-limiter` | Steering Wheel Limiter | number | dimensionless | % | scalar |  |  |  |
 | `inputs.steering-wheel-max-force-nm` | Steering Wheel Max Force Nm | number | unit:n·m | N·m | scalar |  |  |  |
@@ -338,9 +342,9 @@
 | `inputs.steering-wheel-use-linear` | Steering Wheel Use Linear | boolean | dimensionless | boolean | scalar |  |  |  |
 | `inputs.suggested-gear` | Suggested Gear | number | dimensionless | count | scalar |  |  |  |
 | `inputs.throttle-raw` | Throttle Raw | number | dimensionless | % | scalar |  |  |  |
-| `motion.acceleration-x` | Acceleration X | number | unit:m/sâ² | m/sÂ² | scalar |  |  |  |
-| `motion.acceleration-y` | Acceleration Y | number | unit:m/sâ² | m/sÂ² | scalar |  |  |  |
-| `motion.acceleration-z` | Acceleration Z | number | unit:m/sâ² | m/sÂ² | scalar |  |  |  |
+| `motion.acceleration-x` | Acceleration X | number | length × time^-2 | m/s² | scalar |  |  |  |
+| `motion.acceleration-y` | Acceleration Y | number | length × time^-2 | m/s² | scalar |  |  |  |
+| `motion.acceleration-z` | Acceleration Z | number | length × time^-2 | m/s² | scalar |  |  |  |
 | `motion.altitude` | Altitude | number | length | m | scalar |  |  |  |
 | `motion.angular-velocity-x` | Angular Velocity X | number | angle × time^-1 | rad/s | scalar |  |  |  |
 | `motion.angular-velocity-y` | Angular Velocity Y | number | angle × time^-1 | rad/s | scalar |  |  |  |
@@ -349,13 +353,15 @@
 | `motion.competitor.local-velocity.y` | Competitor local velocity Y | number | length × time^-1 | m/s | scalar |  |  |  |
 | `motion.competitor.local-velocity.z` | Competitor local velocity Z | number | length × time^-1 | m/s | scalar |  |  |  |
 | `motion.competitor.orientation` | Competitor orientation matrix | structured | unit:matrix | matrix | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
+| `motion.competitor.path-lateral` | Competitor path lateral position | structured | length | m | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.position-x` | Per-competitor world position X | structured | length | m | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.position-y` | Per-competitor world position Y | structured | length | m | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.position-z` | Per-competitor world position Z | structured | length | m | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.position.x` | Competitor world position X | number | length | m | scalar |  |  |  |
 | `motion.competitor.position.y` | Competitor world position Y | number | length | m | scalar |  |  |  |
 | `motion.competitor.position.z` | Competitor world position Z | number | length | m | scalar |  |  |  |
-| `motion.competitor.speed` | Competitor derived speed | number | length × time^-1 | m/s | scalar |  |  |  |
+| `motion.competitor.speed` | Competitor derived speed | structured | length × time^-1 | m/s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
+| `motion.competitor.track-edge` | Competitor track edge | structured | length | m | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.velocity-x` | Competitor velocity X | structured | length × time^-1 | m/s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.velocity-y` | Competitor velocity Y | structured | length × time^-1 | m/s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.velocity-z` | Competitor velocity Z | structured | length × time^-1 | m/s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
@@ -430,7 +436,7 @@
 | `race.competitor.estimated-lap-time` | Competitor estimated lap time | number | time | s | scalar |  |  |  |
 | `race.competitor.fast-repairs-used` | Competitor fast repairs used | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.helmet-design` | Competitor helmet design | structured | dimensionless | text | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:string |  |
-| `race.competitor.in-pits` | Competitor reported in pits | boolean | dimensionless | boolean | scalar |  |  |  |
+| `race.competitor.in-pits` | Competitor reported in pits | structured | dimensionless | boolean | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:boolean |  |
 | `race.competitor.incidents` | Competitor incidents | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.is-ai` | Competitor AI status | structured | dimensionless | boolean | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:boolean |  |
 | `race.competitor.is-pace-car` | Competitor pace-car status | structured | dimensionless | boolean | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:boolean |  |
@@ -614,6 +620,7 @@
 | `session.session-type-ordinal` | Session Type Ordinal | enum | unit:enum | enum | scalar |  | domain: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 |  |
 | `session.session-uid` | Session UID | string | dimensionless | text | scalar |  |  |  |
 | `session.sim-mode` | Sim Mode | string | dimensionless | text | scalar |  |  |  |
+| `session.sub-session-id` | Sub Session Id | number | dimensionless | count | scalar |  |  |  |
 | `session.subsession-id` | Subsession ID | number | dimensionless | id | scalar |  |  |  |
 | `session.team-racing` | Team Racing | boolean | dimensionless | boolean | scalar |  |  |  |
 | `setup.aero.brake-duct` | Brake ducts | structured | unit:level | level | variable:0-2 | source-path:source-order | indices: source-path (variable:0-2, source-order); fields: value:number |  |
@@ -747,9 +754,11 @@
 | `timing.grid-class-position` | Grid class Position | structured | dimensionless | count | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
 | `timing.grid-current-lap-num` | Grid current Lap Num | structured | time | s | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
 | `timing.grid-current-lap-time` | Grid current Lap Time | structured | time | s | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
+| `timing.grid-lap-distance` | Grid lap Distance | structured | length | m | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
 | `timing.grid-lap-valid-bit-flags` | Grid lap Valid Bit Flags | structured | dimensionless | count | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
 | `timing.grid-position` | Grid Position | number | dimensionless | count | scalar |  |  |  |
 | `timing.ideal-lap-time` | Ideal lap time | string | time | s | scalar |  |  |  |
+| `timing.is-last-lap` | Is Last Lap | boolean | dimensionless | boolean | scalar |  |  |  |
 | `timing.lap-delta-to-best-lap` | Lap Delta To Best Lap | number | time | s | scalar |  |  |  |
 | `timing.lap-delta-to-best-lap-rate` | Delta rate to best lap | number | unit:s/s | s/s | scalar |  |  |  |
 | `timing.lap-delta-to-best-lap-valid` | Delta to best lap valid | boolean | dimensionless | boolean | scalar |  |  |  |
@@ -819,15 +828,15 @@
 | `timing.total-driving-time-s` | Total Driving Time S | number | time | s | scalar |  |  |  |
 | `timing.total-laps` | Session total laps | number | dimensionless | count | scalar |  |  |  |
 | `timing.track-length` | Track length | number | length | m | scalar |  |  |  |
-| `tire.temperature.carcass.left` | Left carcass temperature | number | unit:â°c | Â°C | fixed:4 | FL, FR, RL, RR |  |  |
-| `tire.temperature.carcass.middle` | Middle carcass temperature | number | unit:â°c | Â°C | fixed:4 | FL, FR, RL, RR |  |  |
-| `tire.temperature.carcass.representative` | Average carcass temperature | number | unit:â°c | Â°C | fixed:4 | FL, FR, RL, RR |  |  |
-| `tire.temperature.carcass.right` | Right carcass temperature | number | unit:â°c | Â°C | fixed:4 | FL, FR, RL, RR |  |  |
-| `tire.temperature.core` | Core temperature | number | unit:â°c | Â°C | fixed:4 | FL, FR, RL, RR |  |  |
-| `tire.temperature.surface.inner` | Inner surface temperature | number | unit:â°c | Â°C | fixed:4 | FL, FR, RL, RR |  |  |
-| `tire.temperature.surface.middle` | Middle surface temperature | number | unit:â°c | Â°C | fixed:4 | FL, FR, RL, RR |  |  |
-| `tire.temperature.surface.outer` | Outer surface temperature | number | unit:â°c | Â°C | fixed:4 | FL, FR, RL, RR |  |  |
-| `tire.temperature.surface.representative` | Representative surface temperature | number | unit:â°c | Â°C | fixed:4 | FL, FR, RL, RR |  |  |
+| `tire.temperature.carcass.left` | Left carcass temperature | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |
+| `tire.temperature.carcass.middle` | Middle carcass temperature | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |
+| `tire.temperature.carcass.representative` | Average carcass temperature | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |
+| `tire.temperature.carcass.right` | Right carcass temperature | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |
+| `tire.temperature.core` | Core temperature | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |
+| `tire.temperature.surface.inner` | Inner surface temperature | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |
+| `tire.temperature.surface.middle` | Middle surface temperature | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |
+| `tire.temperature.surface.outer` | Outer surface temperature | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |
+| `tire.temperature.surface.representative` | Representative surface temperature | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |
 | `tires.actual-tyre-compound` | Actual Tyre Compound | number | dimensionless | count | scalar |  |  |  |
 | `tires.cold-pressure` | Cold Pressure | number | mass × length^-1 × time^-2 | kPa | fixed:4 | FL, FR, RL, RR |  |  |
 | `tires.competitor.age` | Competitor tire age | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
@@ -868,7 +877,7 @@
 | `tires.tire-compound-code` | Tire compound code | number | dimensionless | id | scalar |  |  |  |
 | `tires.tire-compound-name` | Tire compound name | string | dimensionless | text | scalar |  |  |  |
 | `tires.tire-contact-heading` | Tire Contact Heading | number | angle | rad | scalar |  |  |  |
-| `tires.tire-inner-temp` | Tire Inner Temp | number | unit:â°c | Â°C | scalar |  |  |  |
+| `tires.tire-inner-temp` | Tire Inner Temp | number | temperature | °C | scalar |  |  |  |
 | `tires.tire-lf-rumble-pitch` | Tire LF Rumble Pitch | number | unit:hz | Hz | scalar |  |  |  |
 | `tires.tire-lr-rumble-pitch` | Tire LR Rumble Pitch | number | unit:hz | Hz | scalar |  |  |  |
 | `tires.tire-pressure` | Tire Pressure | number | mass × length^-1 × time^-2 | psi | fixed:4 | FL, FR, RL, RR |  |  |
@@ -895,7 +904,7 @@
 | `tires.wheel-rotation-speed` | Wheel rotation speed | number | angle × time^-1 | rad/s | fixed:4 | FL, FR, RL, RR |  |  |
 | `weather.air-density` | Air Density | number | mass × length^-3 | kg/m^3 | scalar |  |  |  |
 | `weather.air-pressure` | Current air pressure | number | mass × length^-1 × time^-2 | kPa | scalar |  |  |  |
-| `weather.air-temp` | Air Temp | number | unit:â°c | Â°C | scalar |  |  |  |
+| `weather.air-temp` | Air Temp | number | temperature | °C | scalar |  |  |  |
 | `weather.average-path-wetness` | Average Path Wetness | number | dimensionless | fraction | scalar |  |  |  |
 | `weather.cloud-coverage` | Cloud Coverage | enum | unit:enum | enum | scalar |  | domain: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 |  |
 | `weather.cloud-darkness` | Dark Cloud | number | dimensionless | fraction | scalar |  |  |  |
@@ -913,6 +922,8 @@
 | `weather.minimum-path-wetness` | Minimum Path Wetness | number | dimensionless | fraction | scalar |  |  |  |
 | `weather.rain-intensity` | Rain intensity | number | dimensionless | fraction | scalar |  |  |  |
 | `weather.rain-intensity-code` | Rain Intensity Code | enum | unit:enum | enum | scalar |  | domain: 0, 1, 2, 3, 4, 5 |  |
+| `weather.rain-intensity-in10min` | Rain Intensity In10min | number | dimensionless | count | scalar |  |  |  |
+| `weather.rain-intensity-in30min` | Rain Intensity In30min | number | dimensionless | count | scalar |  |  |  |
 | `weather.rain-percent` | Rain Percent | number | dimensionless | % | scalar |  |  |  |
 | `weather.relative-humidity` | Current relative humidity | number | dimensionless | % | scalar |  |  |  |
 | `weather.skies` | Current skies | enum | unit:enum | enum | scalar |  | domain: 0, 1, 2, 3, clear, partly cloudy, mostly cloudy, overcast |  |
@@ -921,11 +932,22 @@
 | `weather.track-grip-level` | Track Grip Level | number | dimensionless | count | scalar |  |  |  |
 | `weather.track-grip-status` | Track Grip Status | string | dimensionless | text | scalar |  |  |  |
 | `weather.track-rubber-state` | Session Track Rubber State | structured | dimensionless | text | variable:0-* | session-index:source-order | indices: session-index (variable:0-*, source-order); fields: value:string |  |
-| `weather.track-temp` | Track Temp | number | unit:â°c | Â°C | scalar |  |  |  |
+| `weather.track-temp` | Track Temp | number | temperature | °C | scalar |  |  |  |
 | `weather.track-temp-crew` | Track Temp Crew | number | temperature | °C | scalar |  |  |  |
 | `weather.track-wetness` | Track Wetness | number | dimensionless | count | scalar |  |  |  |
 | `weather.weather` | Weather | number | dimensionless | count | scalar |  |  |  |
 | `weather.weather-declared-wet` | Weather Declared Wet | boolean | dimensionless | boolean | scalar |  |  |  |
+| `weather.weather-forecast-practice` | Weather Forecast practice | number | unit:unitless | unitless | scalar |  |  |  |
+| `weather.weather-forecast-qualify` | Weather Forecast qualify | number | unit:unitless | unitless | scalar |  |  |  |
+| `weather.weather-forecast-race` | Weather Forecast race | number | unit:unitless | unitless | scalar |  |  |  |
+| `weather.weather-forecast-samples-air-temperature` | Weather Forecast Samples air Temperature | structured | temperature | °C | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-air-temperature-change` | Weather Forecast Samples air Temperature Change | structured | temperature | °C | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-rain-percentage` | Weather Forecast Samples rain Percentage | structured | dimensionless | % | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-session-type` | Weather Forecast Samples session Type | structured | dimensionless | count | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-time-offset-minutes` | Weather Forecast Samples time Offset Minutes | structured | time | s | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-track-temperature` | Weather Forecast Samples track Temperature | structured | temperature | °C | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-track-temperature-change` | Weather Forecast Samples track Temperature Change | structured | temperature | °C | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-weather` | Weather Forecast Samples weather | structured | dimensionless | count | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
 | `weather.weather-type` | Current weather type | string | unit:enum | enum | scalar |  |  |  |
 | `weather.wind` | Wind | structured | length × time^-1 | m/s | variable:0-* | source-path:source-order | indices: source-path (variable:0-*, source-order); fields: value:number |  |
 | `weather.wind-dir` | Wind Dir | number | angle | rad | scalar |  |  |  |

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": [
+    "//"
+  ],
+  "tags": [
+    "feature"
+  ],
+  "tasks": {
+    "transit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "!test/**"
+      ]
+    },
+    "test:e2e": {
+      "dependsOn": [
+        "transit",
+        "raceiq-e2e#browser:harness"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "!test/unit/**",
+        "!test/integration/**"
+      ]
+    }
+  }
+}

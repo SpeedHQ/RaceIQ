@@ -1,0 +1,14 @@
+{
+  "game": "ac-evo",
+  "session": "2026-12-22T18-18-40-719Z-9b6301c4-2636-49bb-bda3-3ccfb0f18395",
+  "startMs": 1797963520684,
+  "slices": [
+    {
+      "file": "stopped-car-ahead-579-585.capture.gz",
+      "sha256": "160e6e5cff99595570ffff96c690c0dddbce80e7e322094cd0b39f3cce55280f",
+      "source": "d6b8700b-faa9-482a-8da0-e3967cca13e3.bin",
+      "byteStart": 401289,
+      "byteEnd": 1578261
+    }
+  ]
+}

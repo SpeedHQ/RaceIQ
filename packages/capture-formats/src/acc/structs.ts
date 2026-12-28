@@ -236,6 +236,8 @@ export const GRAPHICS = {
   missingMandatoryPits: { offset: 1484, type: "i32" },
   clock:            { offset: 1488, type: "f32" },   // seconds
   rainIntensity:    { offset: 1560, type: "i32" }, // ACC_RAIN_INTENSITY, 0..5
+  rainIntensityIn10min: { offset: 1564, type: "i32" },
+  rainIntensityIn30min: { offset: 1568, type: "i32" },
   gapAhead:         { offset: 1580, type: "i32" }, // milliseconds
   gapBehind:        { offset: 1584, type: "i32" }, // milliseconds
 } as const;
@@ -299,6 +301,7 @@ export const AC_FLAG = {
   WHITE: 4,
   CHECKERED: 5,
   PENALTY: 6,
+  ORANGE: 8,
 } as const;
 
 
@@ -310,4 +313,5 @@ export const FLAG_STATUS: Record<number, string> = {
   [AC_FLAG.WHITE]: "white",
   [AC_FLAG.CHECKERED]: "checkered",
   [AC_FLAG.PENALTY]: "penalty",
+  [AC_FLAG.ORANGE]: "orange",
 };

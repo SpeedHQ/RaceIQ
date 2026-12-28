@@ -1,0 +1,41 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": [
+    "//"
+  ],
+  "tags": [
+    "feature"
+  ],
+  "tasks": {
+    "transit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "!test/**"
+      ]
+    },
+    "test:integration": {
+      "dependsOn": [
+        "transit",
+        "@raceiq/backend#transit"
+      ],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/apps/e2e/support/server/initialize-access.ts",
+        "$TURBO_ROOT$/apps/backend/test/support/convert-lmu-fixture.ts"
+      ]
+    },
+    "test:e2e": {
+      "dependsOn": [
+        "transit",
+        "raceiq-e2e#browser:harness"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "!test/unit/**",
+        "!test/integration/**"
+      ]
+    }
+  }
+}

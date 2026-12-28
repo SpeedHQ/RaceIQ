@@ -10,13 +10,15 @@
     "./catalog/extension-metadata": "./src/catalog/extension-metadata.ts",
     "./catalog/semantic-definitions-competitor": "./src/catalog/semantic-definitions-competitor.ts",
     "./catalog/semantic-definitions-extended": "./src/catalog/semantic-definitions-extended.ts",
-    "./catalog/semantic-definitions-live": "./src/catalog/semantic-definitions-live.ts"
+    "./catalog/semantic-definitions-live": "./src/catalog/semantic-definitions-live.ts",
+    "./race-engineer/generate-race-engineer-catalog": "./src/race-engineer/generate-race-engineer-catalog.ts"
   },
   "dependencies": {
     "@raceiq/shared": "workspace:*",
     "@raceiq/game-ams2-metadata": "workspace:*",
     "@raceiq/game-iracing-metadata": "workspace:*",
     "@raceiq/game-ams2": "workspace:*",
+    "@raceiq/live-engineer-core": "workspace:*",
     "@raceiq/game-raceroom": "workspace:*"
   },
   "devDependencies": {
@@ -24,6 +26,8 @@
   },
   "scripts": {
     "lint": "oxlint .",
-    "typecheck": "bun check --project tsconfig.json"
+    "typecheck": "bun check --project tsconfig.json",
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/tooling-catalog",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/tooling-catalog"
   }
 }

@@ -8,7 +8,7 @@ export function shouldStartTray(
   platform: NodeJS.Platform = process.platform,
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
-  return platform === "win32" && env.RACEIQ_DISABLE_TRAY !== "1";
+  return platform === "win32" && env.RACEIQ_DISABLE_TRAY !== "1" && env.RACEIQ_E2E !== "1";
 }
 
 export function startTray(url: string): void {
@@ -86,6 +86,13 @@ $tray.add_DoubleClick({ Start-Process $url })
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 5000
 $timer.add_Tick({
+  # A hard-killed server never runs its exit hook; without this the icon outlives it.
+  if (-not (Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue)) {
+    $tray.Visible = $false
+    $tray.Dispose()
+    [System.Windows.Forms.Application]::Exit()
+    return
+  }
   if (Test-Path $cmdFile) {
     try {
       $cmd = (Get-Content $cmdFile -Raw).Trim()

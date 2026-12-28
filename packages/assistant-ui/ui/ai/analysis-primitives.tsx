@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import type { AnalysisHighlight, HandlingItem, PaceItem, Segment, SetupItem } from "./analysis-types";
 import { ASSESSMENT_BG, ASSESSMENT_COLORS, findSegment, lookupFieldRange } from "./analysis-utils";
-import { useAssistantUiHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
 
 function humanizeLabel(raw: string): string {
   return raw
@@ -132,7 +132,6 @@ export function SetupList({
   onJumpToFrac?: (frac: number) => void;
   onHighlightsChange?: (h: AnalysisHighlight[]) => void;
 }) {
-  const { m } = useAssistantUiHost();
   return (
     <div className="space-y-2">
       {!hasTune && <p className="text-app-caption text-ai-accent/70 leading-snug">{m.aidisplay_no_tune_linked()}</p>}

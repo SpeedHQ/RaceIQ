@@ -23,25 +23,26 @@
     {
       "key": "ferradura",
       "name": "Ferradura",
-      "numbers": [6],
-      "type": "long, tightening left-hander",
+      "numbers": [6, 7],
+      "type": "long, tightening right-hander",
       "technique": "Patient, progressive line as the corner tightens, don't apex too early",
       "trap": "Early apex leaves nowhere to go as the corner keeps tightening"
     },
     {
       "key": "juncao",
       "name": "Junção",
-      "numbers": [11],
-      "type": "tight, technical right-hander",
+      "numbers": [12],
+      "type": "medium-speed left-hander that starts the climb to the line",
       "technique": "Firm braking, late apex, prioritise a strong exit onto the following straight",
       "trap": "Poor exit here costs significant time on the run back to the start/finish"
     },
     {
       "key": "subida-dos-boxes",
       "name": "Subida dos Boxes",
-      "type": "final uphill corner onto the pit straight",
-      "technique": "Late apex, progressive throttle up the hill",
-      "trap": "Early throttle on the uphill exit causes wheelspin"
+      "numbers": [13, 14],
+      "type": "flat-out uphill left sweep onto the pit straight",
+      "technique": "Hold full throttle from the Junção exit and use the full width with as little steering as possible",
+      "trap": "Lifting or adding steering here costs speed all the way to Turn 1"
     }
   ],
   "priorityCorners": ["senna-s","ferradura","juncao","subida-dos-boxes"]

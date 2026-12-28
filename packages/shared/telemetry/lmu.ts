@@ -1,6 +1,12 @@
 import type { ResolvedValue } from "./resolver/contracts";
 import type { TelemetryTimestamp } from "./resolver/contracts";
 import type { LmuSupplementalObservation } from "./lmu-supplemental";
+import type { LmuForecast } from "./lmu-rest-channels";
+export interface LmuWeatherForecast {
+  practice?: LmuForecast;
+  qualify?: LmuForecast;
+  race?: LmuForecast;
+}
 export interface LmuFrameKey {
   sessionKey: string;
   captureSequence: string;
@@ -40,6 +46,7 @@ export interface LMUExtendedData {
   trackName: string;
   trackLengthM: number;
   lapDistanceM?: number;
+  lapDistancePct?: number;
   currentSectorIndex?: number;
   bestSector1?: number;
   bestSector2?: number;
@@ -48,6 +55,7 @@ export interface LMUExtendedData {
   currentSector1?: number;
   currentSector2?: number;
   lapInvalidated?: boolean;
+  currentLapValid?: boolean;
   inPits?: boolean;
   pitState?: number;
   frontTireCompound?: string;
@@ -105,10 +113,30 @@ export interface LMUExtendedData {
   yellowFlagState?: number;
   sectorFlags?: readonly number[];
   gamePhase?: number;
+  playerCarIndex?: number;
+  competitorCarIndex?: readonly number[];
+  competitorPosition?: readonly number[];
+  competitorLapsComplete?: readonly number[];
+  competitorDriverName?: readonly string[];
+  competitorCarClassId?: readonly string[];
+  competitorLastLapTime?: readonly number[];
+  competitorBestLapTime?: readonly number[];
+  competitorPositionX?: readonly number[];
+  competitorPositionY?: readonly (number | null)[];
+  competitorPositionZ?: readonly number[];
+  competitorSpeed?: readonly (number | null)[];
+  competitorInPits?: readonly (boolean | null)[];
+  competitorPathLateral?: readonly (number | null)[];
+  competitorTrackEdge?: readonly (number | null)[];
+  competitorEstimatedTime?: readonly (number | null)[];
+  competitorClassPosition?: readonly number[];
+  competitorYaw?: readonly (number | null)[];
   scheduledStops?: number;
   primaryFlag?: number;
   underYellow?: boolean;
   countLapFlag?: number;
   wheelFlat?: readonly [number, number, number, number];
   wheelDetached?: readonly [number, number, number, number];
+  dentSeverity?: readonly number[];
+  weatherForecast?: LmuWeatherForecast;
 }

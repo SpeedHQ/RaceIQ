@@ -1,0 +1,48 @@
+{
+  "id": "sebring-school",
+  "locale": "en",
+  "character": "Short Sebring layout that leaves the full circuit after Turn 1 and rejoins just before Gendebien Bend.",
+  "sources": "https://www.studio-397.com/2018/07/sebring/ ; https://www.overtake.gg/news/le-mans-ultimate-track-guides-updated.1809/page/sebring.294/ ; https://news.racecontrol.gg/tracks/le-mans-ultimate-sebring-international-raceway-circuit-guide/",
+  "corners": [
+    {
+      "key": "turn-1",
+      "name": "Turn 1",
+      "type": "medium to fast left with a blind apex",
+      "technique": "Stay right on approach, trail the brakes and take a late apex",
+      "trap": "Too much speed causes understeer into the dirt on exit"
+    },
+    {
+      "key": "school-rights",
+      "name": "School link right-handers",
+      "type": "two 90-degree rights, unique to this layout",
+      "technique": "Move left after Turn 1 before braking, coast to the first apex, then ease off again for the second",
+      "trap": "Forgetting the layout change and heading for the wall"
+    },
+    {
+      "key": "gendebien-bend",
+      "name": "Gendebien Bend",
+      "type": "quick right-left S-bend",
+      "technique": "Trail the brakes, cut to the inside and carry momentum",
+      "trap": "Too much speed causes understeer"
+    },
+    {
+      "key": "le-mans-curve",
+      "name": "Le Mans Curve",
+      "type": "medium-speed right onto the last long straight",
+      "technique": "Brake after the previous exit kerb and wait for the car to rotate",
+      "trap": "Running wide into the dirt on exit"
+    },
+    {
+      "key": "sunset-bend",
+      "name": "Sunset Bend",
+      "type": "long, very bumpy right",
+      "technique": "Trail the brakes to the inside and be patient with throttle",
+      "trap": "Bumps and understeer punish early throttle"
+    }
+  ],
+  "priorityCorners": [
+    "school-rights",
+    "le-mans-curve",
+    "sunset-bend"
+  ]
+}

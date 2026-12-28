@@ -16,9 +16,9 @@
       "key": "turn-2-3",
       "name": "Turn 2-3",
       "numbers": [2, 3],
-      "type": "fast right into medium-speed right",
-      "technique": "T2 fast right-hander — lift off as left kerb disappears. T3: 50% brake to avoid left front lockup, 3rd gear. Early apex, run wide through middle, straighten early for throttle",
-      "trap": "Getting greedy at T2 entry makes T3 very tight; T3 left front lockup is common"
+      "type": "fast right into the banked Hugenholtz left",
+      "technique": "T2 fast right-hander — lift off as left kerb disappears. T3: brake in a straight line, use the banking and straighten early for throttle",
+      "trap": "Getting greedy at T2 entry makes T3 very tight and delays the throttle"
     },
     {
       "key": "turn-4-6",
@@ -32,9 +32,9 @@
       "key": "turn-7",
       "name": "Turn 7",
       "numbers": [7],
-      "type": "medium-speed left-right chicane",
-      "technique": "Hard braking, precise through the direction change",
-      "trap": "The exit kerbs are deceptive and can launch the car"
+      "type": "very fast right over a crest (Scheivlak)",
+      "technique": "Brief brake or lift before the crest, one smooth steering input, use the full exit width",
+      "trap": "Lifting mid-corner unsettles the rear as the car goes light"
     },
     {
       "key": "turn-8",
@@ -48,17 +48,17 @@
       "key": "turn-9",
       "name": "Turn 9",
       "numbers": [9],
-      "type": "slow left-right",
-      "technique": "Hard braking, patience through the sequence. Exit feeds a short straight",
-      "trap": "Over-driving the first part compromises exit"
+      "type": "medium-speed right that sets up the Turn 10 left",
+      "technique": "Stay patient and keep the exit tight, so the car is placed for Turn 10",
+      "trap": "Running wide on exit ruins the line into Turn 10"
     },
     {
       "key": "turn-11",
-      "name": "Turn 11",
-      "numbers": [11],
-      "type": "tight right hairpin (Arie Luyendyk)",
-      "technique": "Hard braking, very late apex. Exit speed feeds the approach to the banked final turns",
-      "trap": "Early apex kills the run through the final sector"
+      "name": "Turn 11-12",
+      "numbers": [11, 12],
+      "type": "slow right-left chicane (Hans Ernst Bocht)",
+      "technique": "Hard braking, then straighten the chicane. Exit speed feeds Turn 13 and the banked final turn",
+      "trap": "Attacking the first apex too hard delays the throttle out of Turn 12"
     },
     {
       "key": "turn-13-14",

@@ -60,3 +60,16 @@ export function isSpotterRenderParametersV1(value: unknown): value is SpotterRen
   const v = value as Record<string, unknown>;
   return isSpotterStateV1(v.state) && (v.side === undefined || v.side === "left" || v.side === "right") && typeof v.overlapCount === "number" && Number.isInteger(v.overlapCount) && v.overlapCount >= 0;
 }
+
+/** One proximity beep, sent the moment the server's beep clock fires. */
+export interface ProximityBeepMessageV1 {
+  type: "proximity-beep";
+  /** Stereo position: -1 hard left, 1 hard right. */
+  pan: number;
+  volume: number;
+}
+export function isProximityBeepMessageV1(value: unknown): value is ProximityBeepMessageV1 {
+  if (!value || typeof value !== "object") return false;
+  const v = value as Record<string, unknown>;
+  return v.type === "proximity-beep" && typeof v.pan === "number" && v.pan >= -1 && v.pan <= 1 && typeof v.volume === "number" && v.volume >= 0 && v.volume <= 1;
+}

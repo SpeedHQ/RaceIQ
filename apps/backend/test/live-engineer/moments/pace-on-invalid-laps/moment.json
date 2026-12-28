@@ -1,0 +1,56 @@
+{
+  "game": "ac-evo",
+  "session": "2026-12-22T18-18-40-719Z-9b6301c4-2636-49bb-bda3-3ccfb0f18395",
+  "startMs": 1797963520684,
+  "slices": [
+    {
+      "file": "pace-on-invalid-laps-202-205.capture.gz",
+      "sha256": "68b5f289219ccb84b9a61a1eae5d0b2032fd73450639d94e6cae83067970ae0c",
+      "source": "421e90d3-c14e-438a-b361-d42f4f2fc87f.bin",
+      "byteStart": 29652442,
+      "byteEnd": 30248150
+    },
+    {
+      "file": "pace-on-invalid-laps-292-293.6.capture.gz",
+      "sha256": "09e58820d3d5da44b55e55f8accf1290db4ed125062144e93048934a3b8a3cac",
+      "source": "421e90d3-c14e-438a-b361-d42f4f2fc87f.bin",
+      "byteStart": 45343026,
+      "byteEnd": 45801274
+    },
+    {
+      "file": "pace-on-invalid-laps-296-297.capture.gz",
+      "sha256": "ab64e84f196449eb6812683f24453bd8acf76ca176053f97d0eeee4326a32802",
+      "source": "966b8bf9-454c-4812-9359-884cae48b051.bin",
+      "byteStart": 321470,
+      "byteEnd": 677714
+    },
+    {
+      "file": "pace-on-invalid-laps-364-368.capture.gz",
+      "sha256": "84d50a891f05da694a9f6eb0793d5f74b32b641c06a40070e996a3a72627ed9f",
+      "source": "966b8bf9-454c-4812-9359-884cae48b051.bin",
+      "byteStart": 12257682,
+      "byteEnd": 13035110
+    },
+    {
+      "file": "pace-on-invalid-laps-434-435.5.capture.gz",
+      "sha256": "80bb30bca2067db07e0f8a1019c01354c407642e09f43e55b7960113994e2fda",
+      "source": "966b8bf9-454c-4812-9359-884cae48b051.bin",
+      "byteStart": 23563438,
+      "byteEnd": 23835170
+    },
+    {
+      "file": "pace-on-invalid-laps-438-439.capture.gz",
+      "sha256": "bb5cdc969c3b9df307aa7e392698fd4404e9a037e8a87856cbc3e8511970ae38",
+      "source": "2e0fe4df-27c6-4ccf-bb65-bb5c65e25ad8.bin",
+      "byteStart": 584768,
+      "byteEnd": 805144
+    },
+    {
+      "file": "pace-on-invalid-laps-504-508.capture.gz",
+      "sha256": "74ebf2a04cae1dd9b5d75e49b65db68e7a610f67a0c5e4677e4abce99ea49eef",
+      "source": "2e0fe4df-27c6-4ccf-bb65-bb5c65e25ad8.bin",
+      "byteStart": 11614980,
+      "byteEnd": 12440856
+    }
+  ]
+}

@@ -1,9 +1,10 @@
-import { Button, Label, useSaveSettings, useSettings } from "../../bindings";
-import { useSettingsHost } from "../../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
+import { Label } from "@raceiq/client-ui/label";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import { useEffect, useState } from "react";
 
 export function SpeedSection() {
-  const { m } = useSettingsHost();
   const { displaySettings } = useSettings();
   const saveSettings = useSaveSettings();
   const [unitSystem, setUnitSystem] = useState<"metric" | "imperial">(displaySettings.unit);

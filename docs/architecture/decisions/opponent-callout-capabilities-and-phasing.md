@@ -7,7 +7,7 @@
 
 Opponent callouts depend on several separate capabilities. A single label such as “available” is unsafe because a game may expose a live source without retaining it for replay, may have a detector without production enablement, or may have recorded player telemetry without opponent evidence. Every capability claim in this decision therefore names its status: **source available**, **recorded/replayable**, **detector implemented**, **production enabled**, or **unavailable**.
 
-Current release contract is two-part: `featureFlags().liveSpotterEngineer` (`@raceiq/runtime-config/feature-flags`) must be on, which holds everywhere except release binaries, and the game must be in `liveSpotterEngineerGameIds`. Under that contract, opponent pace supports F1 25, ACC, and iRacing; production live spotter supports ACC and iRacing. The subsystem game sets and semantic requirements remain authoritative for runtime behavior.
+Current release contract: `featureFlags().liveSpotterEngineer` (`@raceiq/shared/platform/runtime/feature-flags`) must be on, which holds everywhere except release binaries. Under that contract, opponent pace supports F1 25, ACC, and iRacing; production live spotter supports ACC and iRacing. The subsystem game sets and semantic requirements remain authoritative for runtime behavior.
 
 This decision is bounded to opponent callouts and their telemetry prerequisites. It changes no runtime behavior, capture format, telemetry schema, feature flag, or release state. Persisted-session constraints and replay semantics are defined by [Session Engineer Replay and Semantic Availability](session-engineer-replay-and-semantic-availability.md); this decision links to that accepted source rather than copying its rationale.
 

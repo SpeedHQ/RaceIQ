@@ -1,24 +1,22 @@
 import type { GameId } from "@raceiq/shared/games/ids";
-import type { PitLine } from "@/lib/canvas/draw-track";
+import type { PitLine } from "@raceiq/shared/racing/tracks/track-info";
 import type { RefObject } from "react";
 import type { AnalysisHighlight } from "@raceiq/assistant-ui/ui";
-import { m } from "../../paraglide/messages";
+import { m } from "@raceiq/client-platform/messages";
 import { ChevronDownIcon } from "lucide-react";
 import { Compass } from "../Compass";
-import { Button } from "../ui/button";
-import { Switch } from "../ui/switch";
-import { DropdownMenu } from "../ui/DropdownMenu";
+import { Button } from "@raceiq/client-ui/button";
+import { Switch } from "@raceiq/client-ui/switch";
+import { DropdownMenu } from "@raceiq/client-ui/DropdownMenu";
 import { AnalyseTrackMap } from "./AnalyseTrackMap";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
+import { DEFAULT_TRACK_OVERLAYS, type TrackOverlayKey, type TrackOverlays } from "@raceiq/client-platform/canvas/track-overlays";
 import {
-  DEFAULT_TRACK_OVERLAYS,
   type Point,
   type SectorBoundaries,
   type TrackMapBoundaries,
   type TrackMapHandle,
   type TrackMapLabel,
-  type TrackOverlayKey,
-  type TrackOverlays,
   type TrackZoomBehavior,
 } from "./track-map/types";
 import { WeatherWidget } from "./WeatherWidget";

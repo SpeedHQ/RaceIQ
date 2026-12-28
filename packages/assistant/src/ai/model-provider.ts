@@ -1,4 +1,5 @@
 import { RequestContext } from "@mastra/core/request-context";
+import { ModelRouterLanguageModel } from "@mastra/core/llm";
 
 import type {
   AiFeature,
@@ -46,18 +47,38 @@ export async function getModel(
 }
 
 /**
+ * The SDK hands providers a signal derived from the caller's, and Bun can collect
+ * that before it fires, which leaves the request running and billed.
+ */
+function withRequestSignal(bound: BoundMastraModel, signal: AbortSignal): BoundMastraModel {
+  const model: object = typeof bound === "object" && "doStream" in bound
+    ? bound
+    : new ModelRouterLanguageModel(bound as ConstructorParameters<typeof ModelRouterLanguageModel>[0]);
+  return new Proxy(model, {
+    get(target, property) {
+      const value: unknown = Reflect.get(target, property, target);
+      if (typeof value !== "function") return value;
+      if (property !== "doStream" && property !== "doGenerate") return value.bind(target);
+      return (options: object) => value.call(target, { ...options, abortSignal: signal });
+    },
+  }) as BoundMastraModel;
+}
+
+/**
  * Bind a resolved provider model to a request context without exposing
  * provider credentials or configuration to Mastra agents.
  */
 export function createModelContext(
   ai: ResolvedAi,
   context?: RequestContext,
+  signal?: AbortSignal,
 ): RequestContext | undefined {
-  const model = getResolvedAiInternals(ai)?.model;
-  if (model === undefined) return undefined;
+  const bound = getResolvedAiInternals(ai)?.model;
+  if (bound === undefined) return undefined;
 
   const requestContext = context ?? new RequestContext();
-  requestContext.set(RESOLVED_AI_MODEL_CONTEXT_KEY, model);
+  if (signal) requestContext.set(RESOLVED_AI_MODEL_CONTEXT_KEY, withRequestSignal(bound, signal));
+  else requestContext.set(RESOLVED_AI_MODEL_CONTEXT_KEY, bound);
   return requestContext;
 }
 

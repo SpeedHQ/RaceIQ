@@ -1,13 +1,17 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { open, readFile, rm } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip, createGzip } from "node:zlib";
 import { encodeFrameLength, iterateSessionCaptureRecordsAsync } from "@raceiq/capture-formats/session/framing";
 import { RAW_DUMP_EXTENSION } from "@raceiq/capture-formats/raw-dump";
 import type { GameId } from "@raceiq/shared/games/ids";
+
+import { isCurrentRemoteFixture, pullRemoteFixtures, remoteFixturePaths } from "./remote-fixtures";
+
+const root = resolve(import.meta.dir, "../../../..");
 
 /** Legacy fixture: decoded frames re-framed as a session capture; the raw dump is rebuilt from them. */
 export interface RecordingFixtureIndexV2 {
@@ -55,11 +59,27 @@ export function rawFixtureFileName(name: string, index: RecordingFixtureIndex): 
   return index.version === 2 ? `${name}.bin.gz` : `${name}${RAW_DUMP_EXTENSION}.gz`;
 }
 
-async function* compressedBytes(path: string, index: RecordingFixtureIndex) {
+export function recordingFixtureParts(path: string, index: RecordingFixtureIndex): string[] {
   const file = join(dirname(path), index.file);
-  for (let part = 1; part <= index.parts; part++) {
-    yield* createReadStream(index.parts === 1 ? file : `${file}.part${part}`);
-  }
+  if (index.parts === 1) return [file];
+  return Array.from({ length: index.parts }, (_, part) => `${file}.part${part + 1}`);
+}
+
+const pulledParts = new Set<string>();
+
+async function pullRemoteParts(parts: string[]): Promise<void> {
+  const remote = new Set(remoteFixturePaths(root));
+  const wanted = parts.map((part) => relative(root, resolve(part)).replaceAll("\\", "/")).filter((part) => remote.has(part) && !pulledParts.has(part) &&
+    (Boolean(process.env.RACEIQ_FIXTURES_DIR) || !isCurrentRemoteFixture(root, part)));
+  if (wanted.length === 0) return;
+  await pullRemoteFixtures(wanted, { root });
+  for (const part of wanted) pulledParts.add(part);
+}
+
+async function* compressedBytes(path: string, index: RecordingFixtureIndex) {
+  const parts = recordingFixtureParts(path, index);
+  await pullRemoteParts(parts);
+  for (const part of parts) yield* createReadStream(part);
 }
 
 async function* gunzipped(path: string, index: RecordingFixtureIndex): AsyncGenerator<Uint8Array> {

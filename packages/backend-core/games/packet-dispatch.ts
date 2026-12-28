@@ -2,7 +2,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import { getRunningGame } from "@raceiq/backend-core/games/running-game";
-import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
+import { getAllServerGames, tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { PARSER_ANCHOR_INTERVAL } from "@raceiq/capture-formats/session/framing";
 
 // Per-game parser state (e.g. F1StateAccumulator), keyed by game ID
@@ -177,6 +177,11 @@ export function liveNativeValuesFor(packet: TelemetryPacket): Readonly<Record<st
   return liveNativeValues.get(packet);
 }
 
+/** Every native channel of the newest frame parsed for `packet`'s game; falls back to the snapshot for games without a hook. */
+export function readNativeValuesFor(packet: TelemetryPacket): Readonly<Record<string, unknown>> | undefined {
+  return tryGetServerGame(packet.gameId)?.readNativeValues?.(parserStates.get(packet.gameId)) ?? liveNativeValuesFor(packet);
+}
+
 function parseRecognizedFrame(
   adapter: ServerGameAdapter,
   frame: Buffer,
@@ -319,6 +324,27 @@ export function parseLiveOnlyPacket(buf: Buffer, timestampMs?: number): Telemetr
   ensureStates();
   const adapter = _cachedGame?.canHandle(buf) ? _cachedGame : getAllServerGames().find((candidate) => candidate.canHandle(buf));
   return adapter ? adapter.tryParse(buf, parserStates.get(adapter.id), timestampMs) : null;
+}
+
+/**
+ * Parse frames ahead of ordered processing on a copy of the parser state.
+ * The copy is refreshed after `resyncAfterMs` without a call.
+ */
+export function createPreviewParser(gameId: GameId, resyncAfterMs = 250): (frame: Buffer, timestampMs: number) => TelemetryPacket | null {
+  let state: unknown = null;
+  let lastTimestampMs = -Infinity;
+  return (frame, timestampMs) => {
+    ensureStates();
+    const adapter = getAllServerGames().find((candidate) => candidate.id === gameId);
+    if (!adapter?.canHandle(frame)) return null;
+    if (timestampMs - lastTimestampMs > resyncAfterMs) {
+      const checkpoint = checkpointFor(adapter);
+      const fresh = adapter.createParserState();
+      state = checkpoint && adapter.restoreParserCheckpoint ? adapter.restoreParserCheckpoint(fresh, checkpoint) : fresh;
+    }
+    lastTimestampMs = timestampMs;
+    return adapter.tryParse(frame, state, timestampMs);
+  };
 }
 
 /** Get the game currently being detected from UDP packets. Returns null if no game detected yet. */

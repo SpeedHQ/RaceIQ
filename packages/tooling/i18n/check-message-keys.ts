@@ -2,12 +2,12 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 const root = process.cwd();
-const settingsPath = resolve(root, "apps/client/project.inlang/settings.json");
+const settingsPath = resolve(root, "packages/client-platform/project.inlang/settings.json");
 const settings = JSON.parse(await readFile(settingsPath, "utf8")) as {
   baseLocale: string;
   locales: string[];
 };
-const messagesDir = resolve(root, "apps/client/messages");
+const messagesDir = resolve(root, "packages/client-platform/messages");
 
 async function readCatalog(locale: string): Promise<Record<string, unknown>> {
   const path = resolve(messagesDir, `${locale}.json`);

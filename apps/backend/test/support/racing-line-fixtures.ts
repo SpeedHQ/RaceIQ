@@ -1,3 +1,4 @@
+import { afterAll, beforeAll } from "bun:test";
 import { readFileSync } from "node:fs";
 import { inArray } from "drizzle-orm";
 import { db } from "@raceiq/db";
@@ -7,18 +8,23 @@ import { removeRacingLineSvg } from "@raceiq/backend-core/racing-line/svg";
 import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { createSessionAnalyseRoutes } from "@raceiq/session-analyse/server";
+import { computeReviewLineSpread } from "@raceiq/session-analyse/server/line-spread";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
 import type { PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { setRacingLineBuildRunner } from "@raceiq/backend-core/racing-line/worker";
 import { buildRacingLineOnPool } from "@raceiq/lap-replay/server/racing-line-job";
+import { lapWorkerJobs } from "@raceiq/lap-replay/server/lap-worker-jobs";
+import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import { initServerGameAdapters } from "../../src/games/init";
 import { convertedRacingLineFixture, RACING_LINE_FIXTURES, type RacingLineFixtureName } from "./racing-line-captures";
 
 initGameAdapters();
 initServerGameAdapters();
 setRacingLineBuildRunner(buildRacingLineOnPool);
+beforeAll(() => runWorkerJobsInline(lapWorkerJobs));
+afterAll(() => runWorkerJobsInline(null));
 
 interface ImportedLap {
   lapId: number;
@@ -66,7 +72,7 @@ export async function importRacingLineFixture(name: RacingLineFixtureName): Prom
   };
 }
 
-const racingLineApp = createSessionAnalyseRoutes(async () => []);
+const racingLineApp = createSessionAnalyseRoutes((input) => computeReviewLineSpread(input, async () => []));
 
 export function getRacingLine(gameId: GameId | null, trackId: string, carId: string) {
   return racingLineApp.request(`/api/racing-line?trackId=${encodeURIComponent(trackId)}&carId=${encodeURIComponent(carId)}`, {

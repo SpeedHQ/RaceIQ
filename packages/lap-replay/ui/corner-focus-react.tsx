@@ -1,50 +1,16 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { CornerAction, ReplaySession, SpectateController, SpectateSegment } from "@raceiq/lap-replay-contracts";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CornerFocusActive, CornerFocusController } from "@raceiq/client-platform/stores/corner-focus";
+import type { CornerAction, ReplaySession, SpectateController, SpectateSegment, TurnIdentity } from "@raceiq/lap-replay-contracts";
 import {
   cornerTurnsFromSegments,
   distanceScaleForLap,
+  replaysSameLaps,
   resolveSessionCornerFocus,
   startCornerFocus,
   type CornerFocusHandle,
-  type DistanceRange,
 } from "./corner-focus";
 
-export type CornerFocusActive = {
-  action: CornerAction;
-  ranges: readonly DistanceRange[];
-  rangesBySide: { a: readonly DistanceRange[]; b: readonly DistanceRange[] };
-  primary: "a" | "b";
-};
-
-/**
- * Last requested focus. Whether the map/chart band survives after the exit is
- * P3 and stays outside this controller; Esc pause/clear behaviour is P2.
- */
-
-export type CornerFocusController = {
-  focus: (action: CornerAction, options: { loop: boolean }) => boolean;
-  clear: () => void;
-  /** Last requested focus; retained after the exit (P3). */
-  active: CornerFocusActive | null;
-  /** True only while the focused range is being followed. */
-  running: boolean;
-  /** False for the inert controller used outside a replay surface. */
-  enabled: boolean;
-};
-
-const CornerFocusContext = createContext<CornerFocusController | null>(null);
-const noopFocus = () => false;
-const noopClear = () => undefined;
-const NOOP_CONTROLLER: CornerFocusController = { focus: noopFocus, clear: noopClear, active: null, running: false, enabled: false };
-
-/** Safe outside a replay surface: inline references stay inert, never throw. */
-export function useCornerFocusController(): CornerFocusController {
-  return useContext(CornerFocusContext) ?? NOOP_CONTROLLER;
-}
-
-export function CornerFocusProvider({ value, children }: { value: CornerFocusController; children: ReactNode }) {
-  return <CornerFocusContext.Provider value={value}>{children}</CornerFocusContext.Provider>;
-}
+const NO_TURNS: readonly TurnIdentity[] = [];
 
 /**
  * Session-level focus dispatcher. One controller, one distance conversion,
@@ -71,6 +37,7 @@ export function useCornerFocus(
       },
     };
   }, [pair, segments]);
+  const focusedPair = useRef(pair);
   const handleRef = useRef<CornerFocusHandle | null>(null);
   const [active, setActive] = useState<CornerFocusActive | null>(null);
   const [running, setRunning] = useState(false);
@@ -81,11 +48,6 @@ export function useCornerFocus(
   }, []);
 
   useEffect(() => () => stop(), [stop]);
-  useEffect(() => {
-    stop();
-    setActive(null);
-    setRunning(false);
-  }, [context, controller, stop]);
 
   const focus = useCallback(
     (action: CornerAction, options: { loop: boolean }) => {
@@ -124,5 +86,14 @@ export function useCornerFocus(
     setRunning(false);
   }, [stop]);
 
-  return useMemo(() => ({ focus, clear, active, running, enabled: true }), [focus, clear, active, running]);
+  useEffect(() => clear(), [segments, controller, clear]);
+  useEffect(() => {
+    const previous = focusedPair.current;
+    focusedPair.current = pair;
+    if (!replaysSameLaps(previous, pair)) clear();
+  }, [pair, clear]);
+
+  const turns = context?.turns ?? NO_TURNS;
+  const target = pair?.b ? "linked" : "solo";
+  return useMemo(() => ({ focus, clear, active, running, turns, target, enabled: true }), [focus, clear, active, running, turns, target]);
 }

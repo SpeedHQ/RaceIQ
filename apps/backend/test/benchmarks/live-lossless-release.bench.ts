@@ -10,6 +10,9 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { LatencyHistogram, NativeRecordDigest, observeEventLoop, processDiskBytes } from "./live-lossless-metrics";
 import { Schema } from "effect";
 import { LiveArchiveMemberSchema } from "@raceiq/capture-splitting";
+import { pullFixturesFor } from "@raceiq/test-support/data/pull-fixtures-for";
+
+await pullFixturesFor(import.meta.path);
 
 const WorkerMessageSchema = Schema.Record(Schema.String, Schema.Unknown);
 const ReplayVerificationSchema = Schema.Struct({ parserReplayVerified: Schema.optional(Schema.Boolean) });
@@ -147,7 +150,7 @@ async function liveFixtureTrial(gameId: GameId, frames: Frame[], root: string, r
     import("@raceiq/backend-core/db/live-capture-queries"), import("@raceiq/backend-core/telemetry/pipeline-ports"), import("@raceiq/game-sdk/telemetry/pipeline-ports"),
     import("@raceiq/backend-core/telemetry/live-pipeline"), import("@raceiq/backend-core/games/packet-dispatch"),
     import("../../src/games/init"), import("@raceiq/backend-core/db/lap-read-queries"), import("drizzle-orm"),
-    import("../../src/session-capture/split-runner"), import("@raceiq/backend-core/session-capture/source-loader"),
+    import("@raceiq/backend-core/session-capture/split-runner"), import("@raceiq/backend-core/session-capture/source-loader"),
     import("@raceiq/backend-core/db/telemetry-replay-storage"),
   ]);
   await initDb();

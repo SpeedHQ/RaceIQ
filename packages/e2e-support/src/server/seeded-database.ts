@@ -1,5 +1,5 @@
 import Database from "libsql";
-import { copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { constants, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep, win32 } from "node:path";
 
 import { DEFAULT_GAMES } from "@raceiq/test-support/data/seed-db-options";
@@ -188,12 +188,15 @@ const LINK_FALLBACK_CODES = new Set(["EXDEV", "EPERM", "EACCES", "EMLINK", "ENOT
 /**
  * Places one seeded capture asset in a server data directory. The server never rewrites a capture file
  * in place (it appends, truncates or rewrites only through temp-file + rename or on live captures), so
- * immutable assets are hardlinked instead of copied; manifests, live captures and opponent index state are copied. The target
+ * immutable assets are hardlinked instead of copied. LMU dependencies need independent inodes:
+ * another lane creating or removing a hardlink changes ctime, part of the opponent index source identity.
+ * Manifests, live captures and opponent index state are also copied. The target
  * is removed first: lane data directories are reused, and copying over a hardlink left by an earlier run
  * would write through to the shared snapshot file.
  */
 function placeSeedAsset(asset: SeedAsset, output: string): void {
-  const copy = asset.mutable || asset.input.endsWith(".json") || asset.portable.includes(".opponent-index/");
+  const isolateLmu = asset.portable.startsWith("sessions/lmu/");
+  const copy = isolateLmu || asset.mutable || asset.input.endsWith(".json") || asset.portable.includes(".opponent-index/");
   const existing = lstatSync(output, { bigint: true, throwIfNoEntry: false });
   if (existing && !copy) {
     const source = statSync(asset.input, { bigint: true });
@@ -208,7 +211,7 @@ function placeSeedAsset(asset: SeedAsset, output: string): void {
       if (!LINK_FALLBACK_CODES.has((error as NodeJS.ErrnoException).code ?? "")) throw error;
     }
   }
-  copyFileSync(asset.input, output);
+  copyFileSync(asset.input, output, isolateLmu ? constants.COPYFILE_FICLONE : 0);
 }
 
 export function restoreSeededDatabase(repoDir: string, dataDir: string, source: string, chatMemory = true): void {

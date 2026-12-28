@@ -67,7 +67,7 @@ export function getAMS2Layouts(): string[] {
 export function getAMS2TrackLayout(ordinal: number): string | null {
   try {
     const entries = layoutCatalog();
-    const name = getAMS2DiscoveredTrackName(ordinal) ?? getAMS2CatalogTrack(String(ordinal))?.geometryLayout;
+    const name = getAMS2CatalogTrack(String(ordinal))?.geometryLayout ?? getAMS2DiscoveredTrackName(ordinal);
     if (!entries || !name) return null;
     return matchAMS2Layout(name, getAMS2TrackLength(ordinal), entries)?.layout ?? null;
   } catch { return null; }

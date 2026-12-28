@@ -1,4 +1,5 @@
 import { getGame } from "@raceiq/shared/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { runInsightScanWithCoverage } from "@raceiq/analysis-core/racing/analysis/laps/insights/scan";
 import { processLap, restoreFrameIndices } from "@raceiq/analysis-core/racing/analysis/laps/insights/process";
@@ -6,38 +7,19 @@ import { localizeInsightSpeeds } from "@raceiq/analysis-core/racing/analysis/lap
 import { INSIGHT_DETECTORS } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
 import { loadGeneratedRacingLineReference, resolveLapAnalysisContext } from "@raceiq/backend-core/lap-analysis/insights";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
-import { type LapReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
-import { loadSessionCapture, type SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
+import type { LapReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
+import { loadSessionCapture } from "@raceiq/backend-core/session-capture/source-loader";
 import { createRawCaptureIdentity, loadRawCaptureIdentity, type RawCaptureIdentity } from "@raceiq/backend-core/session-capture/identity";
-import { visitTelemetryReplayFrames } from "@raceiq/backend-core/telemetry/replay";
+import { visitTelemetryReplayFrames, type ResolvedTelemetryReplayFrame } from "@raceiq/backend-core/telemetry/replay";
 import { canonicalizeTelemetryScalar, canonicalTelemetryValue } from "@raceiq/telemetry-core/telemetry/replay/canonicalize";
 import { createLmuContextEncoder, encodeLmuContext } from "@raceiq/shared/telemetry/lmu-context";
-import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
+import type { ResolvedValue, SemanticSlot } from "@raceiq/shared/telemetry/resolver/contracts";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import type { SuspensionStops, SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
+import type { ReplaySummaryResponse, SemanticReplayFrame, SuspensionStops, SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { createSemanticReplayEncoder, MOTION_REPLAY_MEDIA_TYPE, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay-contracts";
-import type { SceneDecoder } from "./scene-engine/scene-decoder";
-
-interface ReplayCapture { path: string; artifact?: SessionCaptureSource["artifact"] }
-export type ReplayFailure = { status: 200 | 400 | 404 | 409 | 422; json: object };
-
-export interface SemanticReplayInput {
-  lapId: number;
-  meta: LapMeta;
-  source: LapReplaySource;
-  capture: ReplayCapture | undefined;
-  semanticIds: string[];
-  motionOnly: boolean;
-  compact: boolean;
-  unit: "metric" | "imperial";
-  suspensionStops: SuspensionStops | null;
-  /** Answers decided on the main thread that apply once the lap is known to parse; a lap that cannot parse is reported first. */
-  beforeCapture?: ReplayFailure;
-  afterCapture?: ReplayFailure;
-}
-
-export type SemanticReplayResult = { ok: true; contentType: string; body: Uint8Array<ArrayBuffer> } | ({ ok: false } & ReplayFailure);
+import type { WorkerJob } from "@raceiq/worker-pool/job";
+import { replaySummaryToken, semanticReplayToken, type ReplayCapture, type ReplaySummaryInput, type ReplaySummaryResult, type SemanticReplayInput, type SemanticReplayResult } from "./lap-job-tokens";
 
 interface SemanticMetadataInput {
   lapId: number;
@@ -53,25 +35,6 @@ interface SemanticMetadataInput {
 
 const timestampMilliseconds = (timestamp: { domain: string; milliseconds?: number; nanoseconds?: bigint }) =>
   timestamp.domain === "monotonic" ? Number(timestamp.nanoseconds ?? 0n) / 1_000_000 : timestamp.milliseconds ?? 0;
-
-function f1FlashbackReplay(packets: TelemetryPacket[]): TelemetryPacket[] {
-  let kept: TelemetryPacket[] | undefined;
-  for (let i = 1; i < packets.length; i++) {
-    const packet = packets[i]!;
-    let previous = packets[i - 1]!;
-    if (previous.LapNumber === packet.LapNumber && packet.TimestampMS < previous.TimestampMS) {
-      // The game replaces this span of the lap after a flashback. Keep the
-      // original capture intact and remove the abandoned attempt from replay.
-      kept ??= packets.slice(0, i);
-      while (kept.length && previous.LapNumber === packet.LapNumber && previous.TimestampMS >= packet.TimestampMS) {
-        kept.pop();
-        previous = kept[kept.length - 1]!;
-      }
-    }
-    kept?.push(packet);
-  }
-  return kept ?? packets;
-}
 
 function unparsedLapReplay(lapId: number, meta: LapMeta, parseError: string) {
   return {
@@ -91,7 +54,7 @@ export async function loadReplayRawCapture(source: LapReplaySource, meta: Pick<L
   return source.rawFile ? await loadRawCaptureIdentity(source.rawFile) : undefined;
 }
 
-function nativeSectorStarts(gameId: GameId, firstPacket: TelemetryPacket | undefined) {
+export function nativeSectorStarts(gameId: GameId, firstPacket: TelemetryPacket | undefined) {
   const game = getGame(gameId);
   return (firstPacket && game.nativeSectors ? game.getNativeSectorLayout?.(firstPacket) : undefined)?.starts;
 }
@@ -142,6 +105,24 @@ async function encodeVerboseReplay(input: SemanticReplayInput, replayPackets: Te
   return { ok: true, contentType: "application/json", body: new TextEncoder().encode(`${head.slice(0, -1)},"envelopes":[${envelopeJson.join(",")}]}`) };
 }
 
+/** Reads resolved frames as replay frames, before the reused resolver view moves on. */
+export function createReplayFrameReader(gameId: GameId, withContext: boolean) {
+  const encodeContext = createLmuContextEncoder();
+  return (frame: ResolvedTelemetryReplayFrame, slots: readonly SemanticSlot[], sequence = frame.sequence): SemanticReplayFrame => ({
+    sequence,
+    observedAt: { domain: "wall-clock", milliseconds: timestampMilliseconds(frame.observedAt) },
+    receivedAt: { domain: "wall-clock", milliseconds: timestampMilliseconds(frame.receivedAt) },
+    simulator: gameId,
+    values: slots.map((slot) => {
+      const sample = frame.view.resolveSample(slot);
+      sample.value = canonicalizeTelemetryScalar(sample.value, sample.semanticId);
+      return sample;
+    }),
+    // Player-lap context omits the per-frame scoring table; opponent replays use the opponent routes.
+    ...(withContext && gameId === "lmu" && frame.packet.lmuContext ? { lmu: encodeContext(frame.packet.lmuContext.playerVehicleId === null ? frame.packet.lmuContext : { ...frame.packet.lmuContext, competitors: undefined }) } : {}),
+  });
+}
+
 async function encodeCompactReplay(input: SemanticReplayInput): Promise<SemanticReplayResult> {
   const { lapId, meta, source, capture, semanticIds, motionOnly, compact } = input;
   const lap = await getLapById(lapId, meta.processing);
@@ -150,24 +131,12 @@ async function encodeCompactReplay(input: SemanticReplayInput): Promise<Semantic
   if (input.beforeCapture) return { ok: false, ...input.beforeCapture };
   const rawCapture = await loadReplayRawCapture(source, meta, capture);
   if (input.afterCapture) return { ok: false, ...input.afterCapture };
-  const replayPackets = meta.gameId === "f1-2025" ? f1FlashbackReplay(lap.telemetry) : lap.telemetry;
+  const replayPackets = getServerGame(source.gameId).lapPolicy?.replayPackets?.(lap.telemetry) ?? lap.telemetry;
   if (!compact) return encodeVerboseReplay(input, replayPackets, rawCapture, lap.parseError ?? null);
   const encoder = createSemanticReplayEncoder();
-  const encodeContext = createLmuContextEncoder();
+  const readFrame = createReplayFrameReader(source.gameId, !motionOnly);
   const requestedSemanticIds = visitTelemetryReplayFrames(lapId, source, replayPackets, semanticIds, (frame, _resolver, slots) => {
-    encoder.addFrame({
-      sequence: frame.sequence,
-      observedAt: { domain: "wall-clock", milliseconds: timestampMilliseconds(frame.observedAt) },
-      receivedAt: { domain: "wall-clock", milliseconds: timestampMilliseconds(frame.receivedAt) },
-      simulator: source.gameId,
-      values: slots.map((slot) => {
-        const sample = frame.view.resolveSample(slot);
-        sample.value = canonicalizeTelemetryScalar(sample.value, sample.semanticId);
-        return sample;
-      }),
-      // Player-lap context omits the per-frame scoring table; opponent replays use the opponent routes.
-      ...(!motionOnly && meta.gameId === "lmu" && frame.packet.lmuContext ? { lmu: encodeContext(frame.packet.lmuContext.playerVehicleId === null ? frame.packet.lmuContext : { ...frame.packet.lmuContext, competitors: undefined }) } : {}),
-    });
+    encoder.addFrame(readFrame(frame, slots));
   }, rawCapture);
   const sectorStarts = nativeSectorStarts(source.gameId, replayPackets[0]);
   if (motionOnly) {
@@ -180,10 +149,10 @@ async function encodeCompactReplay(input: SemanticReplayInput): Promise<Semantic
   return { ok: true, contentType: SEMANTIC_REPLAY_MEDIA_TYPE, body: jsonBody(encoder.finish(metadata)) };
 }
 
-export const SEMANTIC_REPLAY_JOB = "semantic-replay";
-
-export const semanticReplayDecoder: SceneDecoder<SemanticReplayInput, SemanticReplayResult> = {
-  async decode(input) {
+export const semanticReplayJob: WorkerJob<SemanticReplayInput, SemanticReplayResult> = {
+  token: semanticReplayToken,
+  prepareLap: true,
+  async run(input) {
     try {
       return await encodeCompactReplay(input);
     } catch (error) {
@@ -191,4 +160,26 @@ export const semanticReplayDecoder: SceneDecoder<SemanticReplayInput, SemanticRe
     }
   },
   transfer: (result) => (result.ok ? [result.body.buffer as ArrayBuffer] : []),
+};
+
+/** What needs every frame of the lap: findings, detector coverage and the suspension stops they are shown with. */
+export const replaySummaryJob: WorkerJob<ReplaySummaryInput, ReplaySummaryResult> = {
+  token: replaySummaryToken,
+  prepareLap: true,
+  async run({ lapId, meta, unit, suspensionStops }) {
+    try {
+      const lap = await getLapById(lapId, meta.processing);
+      if (!lap) return { ok: false, status: 404, json: { error: "Lap not found" } };
+      if (lap.parseError) return { ok: false, status: 422, json: { error: lap.parseError, parseError: lap.parseError } };
+      const packets = getServerGame(lap.gameId).lapPolicy?.replayPackets?.(lap.telemetry) ?? lap.telemetry;
+      if (packets.length === 0) throw new Error(`Lap ${lapId} has no replayable telemetry`);
+      const { insights, detectorCoverage } = await semanticReplayMetadata({
+        lapId, gameId: lap.gameId, meta, packets, requestedSemanticIds: [], nativeSectorStarts: null, unit, suspensionStops, parseError: null,
+      });
+      return { ok: true, body: jsonBody({ insights, detectorCoverage, suspensionStops } satisfies ReplaySummaryResponse) };
+    } catch (error) {
+      return { ok: false, status: 422, json: { error: error instanceof Error ? error.message : "Unable to replay telemetry" } };
+    }
+  },
+  transfer: (result) => (result.ok ? [result.body.buffer] : []),
 };

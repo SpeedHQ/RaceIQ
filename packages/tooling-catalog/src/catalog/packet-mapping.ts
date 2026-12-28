@@ -559,7 +559,7 @@ function packetNativeMetadata(
   }
   if (gameId === "fm-2023" && key.startsWith("TireTemp")) {
     return {
-      nativeUnit: "Ãƒâ€šÃ‚Â°F",
+      nativeUnit: "°F",
       normalization: "(fahrenheit - 32) * 5 / 9",
     };
   }
@@ -654,7 +654,7 @@ function isPacketRepresentationNormalization(
     return true;
   }
   return expressions.some((expression) =>
-    /input255|canonicalGear|clamp|Math\.(?:round|trunc)|Boolean\(|===|!==|\?/.test(
+    /input255|canonicalGear|clamp|positiveOrUndefined|Math\.(?:round|trunc)|Boolean\(|===|!==|\?/.test(
       expression,
     ),
   );
@@ -821,7 +821,7 @@ function ensureCategoryGroups(groups: Map<string, CatalogGroup>): void {
     description:
       "Temperature measurements for each tire, from representative values down to carcass and tread-surface detail.",
     parentId: "tires",
-    canonicalUnit: "Ãƒâ€šÃ‚Â°C",
+    canonicalUnit: "°C",
     children: [],
   });
   groups.set("tire.temperature.carcass", {
@@ -830,7 +830,7 @@ function ensureCategoryGroups(groups: Map<string, CatalogGroup>): void {
     description:
       "Internal tire temperatures. Sources may provide one core value or multiple carcass bands.",
     parentId: "tire.temperature",
-    canonicalUnit: "Ãƒâ€šÃ‚Â°C",
+    canonicalUnit: "°C",
     children: [],
   });
   groups.set("tire.temperature.surface", {
@@ -839,7 +839,7 @@ function ensureCategoryGroups(groups: Map<string, CatalogGroup>): void {
     description:
       "Tread-surface temperatures, either representative or split into inner, middle, and outer bands.",
     parentId: "tire.temperature",
-    canonicalUnit: "Ãƒâ€šÃ‚Â°C",
+    canonicalUnit: "°C",
     children: [],
   });
   groups.set("weather.configured", {

@@ -1,13 +1,22 @@
-import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
-import { RecordingLayoutMigration, useRecordingDirectoryStatus, useRecordingLayoutMigration, Button, useSaveSettings, useTelemetryStore, AccessSetupForm, useDashboardAuth, LiveEngineerPackageStep, useLiveEngineerVoicePackOnboarding } from "../bindings";
+import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
+import { m } from "@raceiq/client-platform/messages";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { RecordingLayoutMigration } from "../storage/RecordingLayoutMigration";
+import { useRecordingDirectoryStatus, useRecordingLayoutMigration } from "../storage/recording-storage";
+import { Button } from "@raceiq/client-ui/button";
+import { useSaveSettings } from "@raceiq/client-platform/hooks/settings";
+import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { AccessSetupForm } from "../security/AccessSetupForm";
+import { useDashboardAuth } from "@raceiq/client-platform/rpc/dashboard-auth";
+import { LiveEngineerPackageStep, useLiveEngineerVoicePackOnboarding } from "@raceiq/live-engineer/ui";
 import type { ComponentType } from "react";
-import type { ZeroArgMessageKey } from "../../contracts";
-import { useSettingsHost } from "../host";
 import { useIsMutating } from "@tanstack/react-query";
 import { UnitsStep } from "./steps/UnitsStep";
 import { useLayoutEffect, useRef, useState } from "react";
 import { CommunityStep } from "./steps/CommunityStep";
 import { ProfileStep } from "./steps/ProfileStep";
+import { RecordingStep } from "./steps/RecordingStep";
 import { SoundStep } from "./steps/SoundStep";
 import { StartupStep } from "./steps/StartupStep";
 import { StorageStep } from "./steps/StorageStep";
@@ -15,7 +24,6 @@ import { WelcomeStep } from "./steps/WelcomeStep";
 import { WheelStep } from "./steps/WheelStep";
 
 function AccessStep() {
-  const { m } = useSettingsHost();
   return (
     <div className="flex flex-col gap-4">
       <h2>{m.access_title()}</h2>
@@ -33,12 +41,12 @@ const MODAL_STEPS = [
   { id: "sound", label: "label_sound", Component: SoundStep },
   { id: "live-engineer", label: "label_live_engineer", Component: LiveEngineerPackageStep },
   { id: "startup", label: "step_startup", Component: StartupStep },
+  { id: "recording", label: "step_recording", Component: RecordingStep },
   { id: "storage", label: "label_storage", Component: StorageStep },
   { id: "community", label: "step_community", Component: CommunityStep },
-] as const satisfies readonly { id: string; label: ZeroArgMessageKey; Component: ComponentType }[];
+] as const satisfies readonly { id: string; label: keyof typeof m; Component: ComponentType }[];
 
 export function OnboardingModal({ onClose, onComplete, initialStep = 0 }: { onClose?: () => void; onComplete?: () => Promise<void>; initialStep?: number } = {}) {
-  const { queryKeys, m, getLocale } = useSettingsHost();
   const liveEngineerEnabled = useFeatureFlag("liveSpotterEngineer");
   const steps = MODAL_STEPS.filter((item) => item.id !== "live-engineer" || liveEngineerEnabled);
   const { status, refresh } = useDashboardAuth();

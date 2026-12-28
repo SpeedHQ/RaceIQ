@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import { createDiagnosticLogStore } from "./diagnostic-log-store";
 import type { MiddlewareHandler } from "hono";
+import { writeStdout } from "./stdout";
 
 const logDir = resolveDataDir();
 mkdirSync(logDir, { recursive: true });
@@ -62,7 +63,7 @@ const diagnosticStream = {
 };
 const stdoutStream = {
   write(line: string): void {
-    process.stdout.write(formatDiagnosticLogLine(line));
+    writeStdout(formatDiagnosticLogLine(line));
   },
 };
 

@@ -16,7 +16,7 @@
     "targets": ["app"],
     "icon": ["../../../assets/raceiq.icns", "../../../assets/raceiq-icon.png", "../../../assets/raceiq.ico"],
     "resources": { "../../../dist/": "backend/" },
-    "macOS": { "minimumSystemVersion": "12.0" }
+    "macOS": { "minimumSystemVersion": "12.0", "entitlements": "entitlements/app.plist" }
   },
   "plugins": {
     "updater": {

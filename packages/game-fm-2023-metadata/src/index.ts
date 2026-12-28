@@ -6,6 +6,7 @@ export const forzaAdapter: GameAdapter = {
   shortName: "Forza",
   routePrefix: "fm23",
   telemetry: {
+    lapNumberBase: 0,
     fuel: { packetUnit: "fraction", binding: { kind: "value", semanticId: "fuel.fuel" } },
     tireTemperature: { packetUnit: "fahrenheit", binding: { kind: "value", semanticId: "tire.temperature.surface.representative" } },
     boost: { packetUnit: "psi", binding: { kind: "value", semanticId: "engine.boost" } },

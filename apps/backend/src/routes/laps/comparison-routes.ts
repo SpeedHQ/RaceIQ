@@ -103,7 +103,7 @@ export const comparisonRoutes = new Hono()
     try {
       const start = performance.now();
       const subscription = settings.aiProvider === "chatgpt-subscription";
-      const requestContext = bindLapScope(subscription ? createModelContext(await resolveAi("analysis", settings)) : undefined, [id1, id2], lapA.gameId === lapB.gameId ? lapA.gameId : undefined);
+      const requestContext = bindLapScope(subscription ? createModelContext(await resolveAi("analysis", settings)) : undefined, [id1, id2], lapA.gameId, lapA.trackId);
       const evidence = compareEvidence(
         { ...lapA, gameId: lapA.gameId as GameId }, { ...lapB, gameId: lapB.gameId as GameId },
         trackSegments, settings.unit === "imperial",
@@ -216,7 +216,7 @@ export const comparisonRoutes = new Hono()
 
   .post("/api/laps/:id1/compare/:id2/chat", zValidator("param", CompareParamsSchema), zValidator("json", ChatBodySchema), async (c) => {
     const { id1, id2 } = c.req.valid("param");
-    const { messages } = c.req.valid("json");
+    const { messages, voice } = c.req.valid("json");
     if (id1 === id2) return c.json({ error: "Cannot compare a lap with itself" }, 400);
 
     const [lapA, lapB] = await loadComparisonLaps(id1, id2);
@@ -277,7 +277,7 @@ export const comparisonRoutes = new Hono()
     await ensureSystemPrompt(threadId, systemPrompt);
     const turnStartedAt = Date.now();
     try {
-      const requestContext = bindLapScope(undefined, [id1, id2], lapA.gameId === lapB.gameId ? lapA.gameId : undefined);
+      const requestContext = bindLapScope(undefined, [id1, id2], lapA.gameId, lapA.trackId);
       const subscriptionUsage: (ChatGptRequestUsage | null)[] | undefined = chatProvider === "chatgpt-subscription" ? [] : undefined;
       if (subscriptionUsage) createModelContext(await resolveAi("chat", settings, undefined, (usage) => subscriptionUsage.push(usage)), requestContext);
       requestContext.set(CHAT_TURN_CONTEXT_KEY, systemPrompt);
@@ -286,7 +286,7 @@ export const comparisonRoutes = new Hono()
         {
           requestContext,
           memory: { thread: threadId, resource: CHAT_RESOURCE_ID },
-          ...buildChatStreamOptions(chatProvider, chatModelLabel, settings),
+          ...buildChatStreamOptions(chatProvider, chatModelLabel, settings, voice),
         },
       );
 

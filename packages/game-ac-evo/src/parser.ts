@@ -15,6 +15,11 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { createAcEvoDistanceState, integrateDistance, type AcEvoDistanceState } from "./distance";
 import { calibratePlayerSlot, createPlayerSlotState, type PlayerSlotState } from "./player-slot";
 import {
+  createAcEvoPlayerIdentityState,
+  readAcEvoPlayerIdentities,
+  type AcEvoPlayerIdentityState,
+} from "./player-identity";
+import {
   PHYSICS,
   GRAPHICS_EVO,
   TYRE_STATE,
@@ -38,8 +43,13 @@ export interface AcEvoParserCache {
   lastTrack: string;
   lastTrackConfiguration: string;
   playerSlotState: PlayerSlotState;
+  playerIdentityState: AcEvoPlayerIdentityState;
+  framesUntilSlotRecheck: number;
+  slotCheckActiveCars: number;
   distanceState: AcEvoDistanceState;
 }
+
+const LOCKED_SLOT_RECHECK_FRAMES = 30;
 
 export function createAcEvoParserCache(): AcEvoParserCache {
   return {
@@ -49,6 +59,9 @@ export function createAcEvoParserCache(): AcEvoParserCache {
     lastTrack: "",
     lastTrackConfiguration: "",
     playerSlotState: createPlayerSlotState(),
+    playerIdentityState: createAcEvoPlayerIdentityState(),
+    framesUntilSlotRecheck: 0,
+    slotCheckActiveCars: -1,
     distanceState: createAcEvoDistanceState(),
   };
 }
@@ -64,6 +77,7 @@ interface AcEvoParserCheckpointV1 {
     lastTrack: string;
     lastTrackConfiguration: string;
     playerSlotState: { slot: number; scores: number[]; scoredFrames: number; previousCoordinates: number[] };
+    playerIdentityState?: { numbers: Record<string, number>; nextNumber: number };
     distanceState: AcEvoDistanceState;
   };
 }
@@ -84,10 +98,59 @@ export function captureAcEvoParserCheckpoint(cache: AcEvoParserCache): Uint8Arra
         scoredFrames: cache.playerSlotState.scoredFrames,
         previousCoordinates: Array.from(cache.playerSlotState.previousCoordinates),
       },
+      playerIdentityState: {
+        numbers: Object.fromEntries(cache.playerIdentityState.numbers),
+        nextNumber: cache.playerIdentityState.nextNumber,
+      },
       distanceState: { ...cache.distanceState },
     },
   };
   return Buffer.from(JSON.stringify(checkpoint), "utf8");
+}
+
+const CHECKPOINT_CAR_FIELDS = ["carId", "trackId", "lastCarModel", "lastTrack", "lastTrackConfiguration"] as const;
+const CHECKPOINT_DISTANCE_FIELDS: (keyof AcEvoDistanceState)[] = [
+  "previousPacketId", "previousSpeedMps", "previousCurrentKm", "anchorM", "integralUnit",
+  "calibrationIntegralUnit", "calibrationTrueM", "secondsPerPhysicsStep", "outputM",
+];
+
+const isFiniteFloat32Value = (value: unknown): value is number => Number.isFinite(value) && Math.abs(value as number) <= 3.402823466e38;
+
+function isFloat32ArrayLike(value: unknown, length: number): value is number[] {
+  return Array.isArray(value) && value.length === length && value.every(isFiniteFloat32Value);
+}
+
+function isValidPlayerSlotState(player: AcEvoParserCheckpointV1["cache"]["playerSlotState"] | undefined): boolean {
+  if (!player) return false;
+  const validSlot = Number.isInteger(player.slot) && player.slot >= -1 && player.slot < 60;
+  const validFrames = Number.isInteger(player.scoredFrames) && player.scoredFrames >= 0;
+  return validSlot && validFrames && isFloat32ArrayLike(player.scores, 60) && isFloat32ArrayLike(player.previousCoordinates, 180);
+}
+
+function isValidIdentityNumbers(numbers: unknown, nextNumber: number): numbers is Record<string, number> {
+  if (typeof numbers !== "object" || numbers === null || Array.isArray(numbers)) return false;
+  return Object.entries(numbers).every(([key, value]) =>
+    key.length > 0 && Number.isInteger(value) && (value as number) >= 1 && (value as number) < nextNumber);
+}
+
+function isValidPlayerIdentity(identity: AcEvoParserCheckpointV1["cache"]["playerIdentityState"] | undefined): boolean {
+  if (identity === undefined) return true;
+  if (typeof identity !== "object" || identity === null || Array.isArray(identity)) return false;
+  if (!Number.isInteger(identity.nextNumber) || identity.nextNumber < 1) return false;
+  return isValidIdentityNumbers(identity.numbers, identity.nextNumber);
+}
+
+function isValidDistanceState(distance: AcEvoDistanceState | undefined): boolean {
+  if (!distance || typeof distance !== "object" || Array.isArray(distance)) return false;
+  return CHECKPOINT_DISTANCE_FIELDS.every((key) => Number.isFinite(distance[key]));
+}
+
+function isAcEvoParserCheckpoint(checkpoint: AcEvoParserCheckpointV1 | undefined): checkpoint is AcEvoParserCheckpointV1 {
+  if (checkpoint?.format !== "raceiq:ac-evo-parser" || checkpoint.version !== 1) return false;
+  const cache = checkpoint.cache;
+  if (!cache) return false;
+  if (!CHECKPOINT_CAR_FIELDS.every((key) => typeof cache[key] === "string")) return false;
+  return isValidPlayerSlotState(cache.playerSlotState) && isValidPlayerIdentity(cache.playerIdentityState) && isValidDistanceState(cache.distanceState);
 }
 
 export function restoreAcEvoParserCheckpoint(bytes: Uint8Array): AcEvoParserCache {
@@ -97,28 +160,20 @@ export function restoreAcEvoParserCheckpoint(bytes: Uint8Array): AcEvoParserCach
   } catch {
     throw new Error("Invalid or unsupported AC Evo parser checkpoint");
   }
-  const cache = checkpoint?.cache;
-  const player = cache?.playerSlotState;
-  const distance = cache?.distanceState;
-  const distanceFields: (keyof AcEvoDistanceState)[] = [
-    "previousPacketId", "previousSpeedMps", "previousCurrentKm", "anchorM", "integralUnit",
-    "calibrationIntegralUnit", "calibrationTrueM", "secondsPerPhysicsStep", "outputM",
-  ];
-  if (checkpoint?.format !== "raceiq:ac-evo-parser" || checkpoint.version !== 1 ||
-      !cache || !["carId", "trackId", "lastCarModel", "lastTrack", "lastTrackConfiguration"].every(
-        (key) => typeof cache[key as keyof typeof cache] === "string") ||
-      !player || !Number.isInteger(player.slot) || player.slot < -1 || player.slot >= 60 ||
-      !Number.isInteger(player.scoredFrames) || player.scoredFrames < 0 ||
-      !Array.isArray(player.scores) || player.scores.length !== 60 ||
-      !Array.isArray(player.previousCoordinates) || player.previousCoordinates.length !== 180 ||
-      !player.scores.every((value) => Number.isFinite(value) && Math.abs(value) <= 3.402823466e38) ||
-      !player.previousCoordinates.every((value) => Number.isFinite(value) && Math.abs(value) <= 3.402823466e38) ||
-      !distance || typeof distance !== "object" || Array.isArray(distance) ||
-      !distanceFields.every((key) => Number.isFinite(distance[key]))) {
+  if (!isAcEvoParserCheckpoint(checkpoint)) {
     throw new Error("Invalid or unsupported AC Evo parser checkpoint");
   }
+  const cache = checkpoint.cache;
+  const player = cache.playerSlotState;
+  const identity = cache.playerIdentityState;
+  const distance = cache.distanceState;
   return {
     ...cache,
+    framesUntilSlotRecheck: 0,
+    slotCheckActiveCars: -1,
+    playerIdentityState: identity
+      ? { numbers: new Map(Object.entries(identity.numbers)), nextNumber: identity.nextNumber }
+      : createAcEvoPlayerIdentityState(),
     playerSlotState: {
       slot: player.slot,
       scores: Float32Array.from(player.scores),
@@ -128,27 +183,15 @@ export function restoreAcEvoParserCheckpoint(bytes: Uint8Array): AcEvoParserCach
     distanceState: { ...distance },
   };
 }
-export function parseAcEvoBuffers(
-  physicsBuf: Buffer,
-  graphicsBuf: Buffer,
-  staticBuf: Buffer,
-  cache: AcEvoParserCache,
-  timestampMs = 0,
-): TelemetryPacket | null {
-  if (
-    physicsBuf.length < PHYSICS.SIZE ||
-    graphicsBuf.length < GRAPHICS_EVO.SIZE ||
-    staticBuf.length < STATIC_EVO.SIZE
-  ) {
-    return null;
-  }
 
-  // --- Identify car/track ---
-  // v0.6 puts car_model inside GRAPHICS_EVO, track inside STATIC_EVO
+function hasRequiredBufferSizes(physicsBuf: Buffer, graphicsBuf: Buffer, staticBuf: Buffer): boolean {
+  return physicsBuf.length >= PHYSICS.SIZE && graphicsBuf.length >= GRAPHICS_EVO.SIZE && staticBuf.length >= STATIC_EVO.SIZE;
+}
+
+function resolveAcEvoCarIdentity(graphicsBuf: Buffer, staticBuf: Buffer, cache: AcEvoParserCache) {
   const carModelStr = readCString(graphicsBuf, GRAPHICS_EVO.car_model.offset, GRAPHICS_EVO.car_model.size);
   const trackStr = readCString(staticBuf, STATIC_EVO.track.offset, STATIC_EVO.track.size);
   const trackCfgStr = readCString(staticBuf, STATIC_EVO.track_configuration.offset, STATIC_EVO.track_configuration.size);
-
   if (carModelStr !== cache.lastCarModel) {
     cache.lastCarModel = carModelStr;
     cache.carId = acEvoCarId(carModelStr);
@@ -158,6 +201,177 @@ export function parseAcEvoBuffers(
     cache.lastTrackConfiguration = trackCfgStr;
     cache.trackId = trackStr.trim() ? acEvoTrackId(trackStr, trackCfgStr) : "";
   }
+  return { carModelStr, trackStr, trackCfgStr };
+}
+
+function isAcEvoSessionOver(status: number): boolean {
+  return status === ACEVO_STATUS.AC_OFF || status === ACEVO_STATUS.AC_REPLAY;
+}
+
+function calibratePlayerSlotIfNeeded(physicsBuf: Buffer, graphicsBuf: Buffer, cache: AcEvoParserCache, activeCars: number): void {
+  if (cache.playerSlotState.slot === -1 || activeCars !== cache.slotCheckActiveCars || --cache.framesUntilSlotRecheck <= 0) {
+    calibratePlayerSlot(physicsBuf, graphicsBuf, cache.playerSlotState, activeCars);
+    cache.slotCheckActiveCars = activeCars;
+    cache.framesUntilSlotRecheck = LOCKED_SLOT_RECHECK_FRAMES;
+  }
+}
+
+const positiveOrUndefined = (value: number): number | undefined => value > 0 ? value : undefined;
+
+function readFloatIfPresent(buffer: Buffer, offset: number): number | null {
+  return buffer.length >= offset + 4 ? buffer.readFloatLE(offset) : null;
+}
+
+function readAcEvoTyreCompound(graphicsBuf: Buffer): string {
+  const compound = readCString(graphicsBuf, GRAPHICS_EVO.tyre_lf_base.offset + 36, 33);
+  return compound || "dry_compound";
+}
+
+function resolveAcEvoLapSeconds(rawMs: number): number {
+  const invalid = 0x7fffffff;
+  return rawMs > 0 && rawMs !== invalid ? rawMs / 1000 : 0;
+}
+
+function resolveAcEvoPitStatus(isInPitBox: number, isInPitLane: number, carLocation: number): string {
+  if (isInPitBox) return "in_pit";
+  if (isInPitLane || carLocation === ACEVO_CAR_LOCATION.ACEVO_PITLANE) return "pit_lane";
+  return carLocation === ACEVO_CAR_LOCATION.ACEVO_UNASSIGNED ? "in_pit" : "out";
+}
+
+function resolveAcEvoValidLap(isValidLap: number, isInPitLane: number, isInPitBox: number): boolean | null {
+  if (isValidLap) return true;
+  return isInPitLane || isInPitBox ? null : false;
+}
+
+function readAcEvoExtendedData(
+  physicsBuf: Buffer,
+  graphicsBuf: Buffer,
+  staticBuf: Buffer,
+  cache: AcEvoParserCache,
+  physPacketId: number,
+  currentKm: number,
+  carPositionX: number[],
+  carPositionY: number[],
+  carPositionZ: number[],
+  lobbyCarCount: number,
+  engineMapLevel: number,
+): AcEvoExtendedData {
+  const elecBase = GRAPHICS_EVO.electronics_base.offset;
+  const sessBase = GRAPHICS_EVO.session_state_base.offset;
+  const timBase = GRAPHICS_EVO.timing_state_base.offset;
+  const startingGripRaw = staticBuf.readInt32LE(STATIC_EVO.starting_grip.offset);
+  const playerIdentities = readAcEvoPlayerIdentities(graphicsBuf, lobbyCarCount, cache.playerIdentityState);
+  const batteryChargeFraction = graphicsBuf.readUInt8(GRAPHICS_EVO.has_kers.offset) === 1
+    ? graphicsBuf.readFloatLE(GRAPHICS_EVO.kers_charge_perc.offset)
+    : NaN;
+  return {
+    physicsPacketId: physPacketId,
+    graphicsPacketId: graphicsBuf.readInt32LE(GRAPHICS_EVO.packetId.offset),
+    acEvoVersion: readCString(staticBuf, STATIC_EVO.ac_evo_version.offset, STATIC_EVO.ac_evo_version.size),
+    normalizedCarPosition: graphicsBuf.readFloatLE(GRAPHICS_EVO.npos.offset),
+
+    sessionType: resolveAcEvoSessionType(staticBuf, graphicsBuf),
+    sessionName: readCString(staticBuf, STATIC_EVO.session_name.offset, STATIC_EVO.session_name.size),
+    startingGrip: ACEVO_STARTING_GRIP_NAMES[startingGripRaw] ?? "unknown",
+    isStaticWeather: staticBuf.readUInt8(STATIC_EVO.is_static_weather.offset) !== 0,
+    isTimedRace: staticBuf.readUInt8(STATIC_EVO.is_timed_race.offset) !== 0,
+    isOnline: staticBuf.readUInt8(STATIC_EVO.is_online.offset) !== 0,
+    numberOfSessions: staticBuf.readInt32LE(STATIC_EVO.number_of_sessions.offset),
+
+    airTempC: physicsBuf.readFloatLE(PHYSICS.airTemp.offset),
+    roadTempC: physicsBuf.readFloatLE(PHYSICS.roadTemp.offset),
+
+    deltaTimeMs: graphicsBuf.readInt32LE(GRAPHICS_EVO.delta_time_ms.offset),
+    predictedLapTimeMs: graphicsBuf.readInt32LE(GRAPHICS_EVO.predicted_lap_time_ms.offset),
+    deltaCurrent: readCString(graphicsBuf, timBase + TIMING_STATE.delta_current, 15),
+    deltaLast: readCString(graphicsBuf, timBase + TIMING_STATE.delta_last, 15),
+    idealLapTime: readCString(graphicsBuf, timBase + TIMING_STATE.ideal_laptime, 15),
+    timingIsInvalid: graphicsBuf.readUInt8(timBase + TIMING_STATE.is_invalid) !== 0,
+
+    sessionPhase: readCString(graphicsBuf, sessBase + SESSION_STATE.phase_name, 33),
+    sessionTimeLeftMs: graphicsBuf.readInt32LE(sessBase + SESSION_STATE.time_left_ms),
+    sessionTotalLaps: graphicsBuf.readInt32LE(sessBase + SESSION_STATE.total_lap),
+    sessionCurrentLap: graphicsBuf.readInt32LE(sessBase + SESSION_STATE.current_lap),
+    isLastLap: graphicsBuf.readUInt8(GRAPHICS_EVO.is_last_lap.offset) !== 0,
+    lapLengthKm: graphicsBuf.readFloatLE(sessBase + SESSION_STATE.lap_length_km),
+    carPositionX,
+    carPositionY,
+    carPositionZ,
+    ...(playerIdentities?.playerCarIndex !== undefined ? { playerCarIndex: playerIdentities.playerCarIndex } : {}),
+    ...(playerIdentities ? {
+      competitorCarIndexes: playerIdentities.competitorCarIndexes,
+      competitorCarNumbers: playerIdentities.competitorCarNumbers,
+    } : {}),
+    ...(playerIdentities?.playerCarIndex === undefined && cache.playerSlotState.slot >= 0 && cache.playerSlotState.slot < lobbyCarCount
+      ? { playerSlot: cache.playerSlotState.slot }
+      : {}),
+
+    escLevel: graphicsBuf.readInt8(elecBase + ELECTRONICS.esc_level),
+    engineMapLevel,
+    isDrsOpen: graphicsBuf.readUInt8(elecBase + ELECTRONICS.is_drs_open) !== 0,
+    ...(batteryChargeFraction >= 0 && batteryChargeFraction <= 1 ? { batteryChargeFraction } : {}),
+
+    clutchPercent: graphicsBuf.readFloatLE(GRAPHICS_EVO.clutch_percent.offset),
+    handbrakePercent: graphicsBuf.readFloatLE(GRAPHICS_EVO.handbrake_percent.offset),
+    waterTempC: physicsBuf.readFloatLE(PHYSICS.waterTemp.offset),
+    oilTempC: graphicsBuf.readFloatLE(GRAPHICS_EVO.oil_temperature_c.offset),
+    oilPressureBar: graphicsBuf.readFloatLE(GRAPHICS_EVO.oil_pressure_bar.offset),
+    exhaustTempC: graphicsBuf.readFloatLE(GRAPHICS_EVO.exhaust_temperature_c.offset),
+    turboBoost: graphicsBuf.readFloatLE(GRAPHICS_EVO.turbo_boost.offset),
+    currentTorque: graphicsBuf.readFloatLE(GRAPHICS_EVO.current_torque.offset),
+    currentBhp: graphicsBuf.readInt32LE(GRAPHICS_EVO.current_bhp.offset),
+    isWrongWay: graphicsBuf.readUInt8(GRAPHICS_EVO.is_wrong_way.offset) !== 0,
+
+    fuelLiters: graphicsBuf.readFloatLE(GRAPHICS_EVO.fuel_liter_current_quantity.offset),
+    fuelPercent: graphicsBuf.readFloatLE(GRAPHICS_EVO.fuel_liter_current_quantity_percent.offset),
+    fuelLitersPerLap: graphicsBuf.readFloatLE(GRAPHICS_EVO.fuel_liter_per_lap.offset),
+    fuelLitersUsed: graphicsBuf.readFloatLE(GRAPHICS_EVO.fuel_liter_used.offset),
+    lapsPossibleWithFuel: graphicsBuf.readFloatLE(GRAPHICS_EVO.laps_possible_with_fuel.offset),
+    kmPerFuelLiter: graphicsBuf.readFloatLE(GRAPHICS_EVO.km_per_fuel_liter.offset),
+    instantaneousKmPerLiter: graphicsBuf.readFloatLE(GRAPHICS_EVO.instantaneous_km_per_fuel_liter.offset),
+
+    brakeDiscLife: [
+      physicsBuf.readFloatLE(PHYSICS.discLifeFL.offset),
+      physicsBuf.readFloatLE(PHYSICS.discLifeFR.offset),
+      physicsBuf.readFloatLE(PHYSICS.discLifeRL.offset),
+      physicsBuf.readFloatLE(PHYSICS.discLifeRR.offset),
+    ],
+    tyreMiddleTempC: [
+      graphicsBuf.readFloatLE(GRAPHICS_EVO.tyre_lf_base.offset + TYRE_STATE.temperatureCenter),
+      graphicsBuf.readFloatLE(GRAPHICS_EVO.tyre_rf_base.offset + TYRE_STATE.temperatureCenter),
+      graphicsBuf.readFloatLE(GRAPHICS_EVO.tyre_lr_base.offset + TYRE_STATE.temperatureCenter),
+      graphicsBuf.readFloatLE(GRAPHICS_EVO.tyre_rr_base.offset + TYRE_STATE.temperatureCenter),
+    ],
+
+    localVelocity: [
+      physicsBuf.readFloatLE(PHYSICS.localVelocityX.offset),
+      physicsBuf.readFloatLE(PHYSICS.localVelocityY.offset),
+      physicsBuf.readFloatLE(PHYSICS.localVelocityZ.offset),
+    ],
+
+    gapAheadMs: graphicsBuf.readFloatLE(GRAPHICS_EVO.gap_ahead.offset),
+    gapBehindMs: graphicsBuf.readFloatLE(GRAPHICS_EVO.gap_behind.offset),
+
+    sessionKm: currentKm,
+    totalDrivingTimeS: graphicsBuf.readUInt32LE(GRAPHICS_EVO.total_driving_time_s.offset),
+
+    timeOfDayHours: graphicsBuf.readInt32LE(GRAPHICS_EVO.time_of_day_hours.offset),
+    timeOfDayMinutes: graphicsBuf.readInt32LE(GRAPHICS_EVO.time_of_day_minutes.offset),
+    timeOfDaySeconds: graphicsBuf.readInt32LE(GRAPHICS_EVO.time_of_day_seconds.offset),
+  };
+}
+export function parseAcEvoBuffers(
+  physicsBuf: Buffer,
+  graphicsBuf: Buffer,
+  staticBuf: Buffer,
+  cache: AcEvoParserCache,
+  timestampMs = 0,
+): TelemetryPacket | null {
+  if (!hasRequiredBufferSizes(physicsBuf, graphicsBuf, staticBuf)) return null;
+
+  // --- Identify car/track ---
+  // v0.6 puts car_model inside GRAPHICS_EVO, track inside STATIC_EVO
+  const { carModelStr, trackStr, trackCfgStr } = resolveAcEvoCarIdentity(graphicsBuf, staticBuf, cache);
 
 
   // --- Physics ---
@@ -286,6 +500,12 @@ export function parseAcEvoBuffers(
   const damLeft = physicsBuf.readFloatLE(PHYSICS.damLeft.offset);
   const damRight = physicsBuf.readFloatLE(PHYSICS.damRight.offset);
   const damCentre = physicsBuf.readFloatLE(PHYSICS.damCentre.offset);
+  const suspensionDamage: [number, number, number, number] = [
+    physicsBuf.readFloatLE(PHYSICS.suspensionDamageFL.offset),
+    physicsBuf.readFloatLE(PHYSICS.suspensionDamageFR.offset),
+    physicsBuf.readFloatLE(PHYSICS.suspensionDamageRL.offset),
+    physicsBuf.readFloatLE(PHYSICS.suspensionDamageRR.offset),
+  ];
 
   const tcFloat = physicsBuf.readFloatLE(PHYSICS.tc.offset);
   const absFloat = physicsBuf.readFloatLE(PHYSICS.abs.offset);
@@ -301,16 +521,14 @@ export function parseAcEvoBuffers(
   // keeps `_lastActivePacketTime` fresh and doesn't falsely mark a paused
   // session as stale. Only hard-exit to main menu (AC_OFF) or replay viewer
   // (AC_REPLAY) is treated as session-over.
-  if (status === ACEVO_STATUS.AC_OFF || status === ACEVO_STATUS.AC_REPLAY) {
-    return null;
-  }
+  if (isAcEvoSessionOver(status)) return null;
   const completedLaps = graphicsBuf.readInt32LE(GRAPHICS_EVO.total_lap_count.offset);
-  const position = graphicsBuf.readUInt32LE(GRAPHICS_EVO.current_pos.offset);
+  // current_pos is 0-based: solo sessions report 0 and P10 in a lobby reports 9.
+  const position = graphicsBuf.readUInt32LE(GRAPHICS_EVO.current_pos.offset) + 1;
   const iCurrentTime = graphicsBuf.readInt32LE(GRAPHICS_EVO.current_lap_time_ms.offset);
   const iLastTime = graphicsBuf.readInt32LE(GRAPHICS_EVO.last_laptime_ms.offset);
   const iBestTime = graphicsBuf.readInt32LE(GRAPHICS_EVO.best_laptime_ms.offset);
   const currentKm = graphicsBuf.readFloatLE(GRAPHICS_EVO.current_km.offset);
-  const normalizedCarPos = graphicsBuf.readFloatLE(GRAPHICS_EVO.npos.offset);
   const carLocation = graphicsBuf.readInt32LE(GRAPHICS_EVO.car_location.offset);
   const flagRaw = graphicsBuf.readInt32LE(GRAPHICS_EVO.flag.offset);
   const isInPitBox = graphicsBuf.readUInt8(GRAPHICS_EVO.is_in_pit_box.offset);
@@ -320,8 +538,8 @@ export function parseAcEvoBuffers(
 
   const tcActiveBool = graphicsBuf.readUInt8(GRAPHICS_EVO.tc_active.offset);
   const absActiveBool = graphicsBuf.readUInt8(GRAPHICS_EVO.abs_active.offset);
-  const tcActive = tcActiveBool ? 1 : 0;
-  const absActive = absActiveBool ? 1 : 0;
+  const tcActive = Number(tcActiveBool !== 0);
+  const absActive = Number(absActiveBool !== 0);
 
   // Electronics (setting-level integers) — from embedded Electronics sub-struct
   const elecBase = GRAPHICS_EVO.electronics_base.offset;
@@ -331,148 +549,58 @@ export function parseAcEvoBuffers(
   const engineMapLevel = graphicsBuf.readInt8(elecBase + 12); // engine_map_level
 
   // Tyre compound from front-left tyre state (FL and FR share tyre_compound_front)
-  const tyreLfBase = GRAPHICS_EVO.tyre_lf_base.offset;
-  const tyreCompound = readCString(graphicsBuf, tyreLfBase + 36, 33);
+  const tyreCompound = readAcEvoTyreCompound(graphicsBuf);
 
   // Fuel projection
   const fuelPerLap = graphicsBuf.readFloatLE(GRAPHICS_EVO.fuel_per_lap.offset);
 
   // Player slot calibration (same velocity-correlation technique)
-  if (cache.playerSlotState.slot === -1) {
-    calibratePlayerSlot(physicsBuf, graphicsBuf, cache.playerSlotState, activeCars);
-  }
-  const playerSlot = cache.playerSlotState.slot === -1 ? 0 : cache.playerSlotState.slot;
+  calibratePlayerSlotIfNeeded(physicsBuf, graphicsBuf, cache, activeCars);
+  const playerSlot = Math.max(cache.playerSlotState.slot, 0);
   const coordBase = GRAPHICS_EVO.car_coordinates_base.offset;
   const carX = graphicsBuf.readFloatLE(coordBase + playerSlot * 12);
   const carY = graphicsBuf.readFloatLE(coordBase + playerSlot * 12 + 4);
   const carZ = graphicsBuf.readFloatLE(coordBase + playerSlot * 12 + 8);
-
+  const lobbyCarCount = Math.min(Math.max(activeCars, 0), 60);
+  const carPositionX: number[] = [];
+  const carPositionY: number[] = [];
+  const carPositionZ: number[] = [];
+  for (let slot = 0; slot < lobbyCarCount; slot++) {
+    carPositionX.push(graphicsBuf.readFloatLE(coordBase + slot * 12));
+    carPositionY.push(graphicsBuf.readFloatLE(coordBase + slot * 12 + 4));
+    carPositionZ.push(graphicsBuf.readFloatLE(coordBase + slot * 12 + 8));
+  }
   // --- Static (v0.6) ---
   const startingAmbient = staticBuf.readFloatLE(STATIC_EVO.starting_ambient_temperature_c.offset);
   const startingGround = staticBuf.readFloatLE(STATIC_EVO.starting_ground_temperature_c.offset);
   const trackLengthM = staticBuf.readFloatLE(STATIC_EVO.track_length_m.offset);
 
   // --- AC Evo extended telemetry (previously-ignored shm fields) ---
-  const sessionRaw = staticBuf.readInt32LE(STATIC_EVO.session.offset);
-  const sessionName = readCString(staticBuf, STATIC_EVO.session_name.offset, STATIC_EVO.session_name.size);
-  const startingGripRaw = staticBuf.readInt32LE(STATIC_EVO.starting_grip.offset);
-  const sessBase = GRAPHICS_EVO.session_state_base.offset;
-  const timBase = GRAPHICS_EVO.timing_state_base.offset;
-  const batteryChargeFraction = graphicsBuf.readUInt8(GRAPHICS_EVO.has_kers.offset) === 1
-    ? graphicsBuf.readFloatLE(GRAPHICS_EVO.kers_charge_perc.offset)
-    : NaN;
-
-  const acEvoExt: AcEvoExtendedData = {
-    physicsPacketId: physPacketId,
-    graphicsPacketId: graphicsBuf.readInt32LE(GRAPHICS_EVO.packetId.offset),
-    acEvoVersion: readCString(staticBuf, STATIC_EVO.ac_evo_version.offset, STATIC_EVO.ac_evo_version.size),
-    normalizedCarPosition: normalizedCarPos,
-
-    sessionType: resolveAcEvoSessionType(sessionRaw, sessionName),
-    sessionName,
-    startingGrip: ACEVO_STARTING_GRIP_NAMES[startingGripRaw] ?? "unknown",
-    isStaticWeather: staticBuf.readUInt8(STATIC_EVO.is_static_weather.offset) !== 0,
-    isTimedRace: staticBuf.readUInt8(STATIC_EVO.is_timed_race.offset) !== 0,
-    isOnline: staticBuf.readUInt8(STATIC_EVO.is_online.offset) !== 0,
-    numberOfSessions: staticBuf.readInt32LE(STATIC_EVO.number_of_sessions.offset),
-
-    airTempC: physicsBuf.readFloatLE(PHYSICS.airTemp.offset),
-    roadTempC: physicsBuf.readFloatLE(PHYSICS.roadTemp.offset),
-
-    deltaTimeMs: graphicsBuf.readInt32LE(GRAPHICS_EVO.delta_time_ms.offset),
-    predictedLapTimeMs: graphicsBuf.readInt32LE(GRAPHICS_EVO.predicted_lap_time_ms.offset),
-    deltaCurrent: readCString(graphicsBuf, timBase + TIMING_STATE.delta_current, 15),
-    deltaLast: readCString(graphicsBuf, timBase + TIMING_STATE.delta_last, 15),
-    idealLapTime: readCString(graphicsBuf, timBase + TIMING_STATE.ideal_laptime, 15),
-    timingIsInvalid: graphicsBuf.readUInt8(timBase + TIMING_STATE.is_invalid) !== 0,
-
-    sessionPhase: readCString(graphicsBuf, sessBase + SESSION_STATE.phase_name, 33),
-    sessionTimeLeftMs: graphicsBuf.readInt32LE(sessBase + SESSION_STATE.time_left_ms),
-    sessionTotalLaps: graphicsBuf.readInt32LE(sessBase + SESSION_STATE.total_lap),
-    sessionCurrentLap: graphicsBuf.readInt32LE(sessBase + SESSION_STATE.current_lap),
-    lapLengthKm: graphicsBuf.readFloatLE(sessBase + SESSION_STATE.lap_length_km),
-
-    escLevel: graphicsBuf.readInt8(elecBase + ELECTRONICS.esc_level),
-    engineMapLevel,
-    isDrsOpen: graphicsBuf.readUInt8(elecBase + ELECTRONICS.is_drs_open) !== 0,
-    ...(batteryChargeFraction >= 0 && batteryChargeFraction <= 1 ? { batteryChargeFraction } : {}),
-
-    clutchPercent: graphicsBuf.readFloatLE(GRAPHICS_EVO.clutch_percent.offset),
-    handbrakePercent: graphicsBuf.readFloatLE(GRAPHICS_EVO.handbrake_percent.offset),
-    waterTempC: physicsBuf.readFloatLE(PHYSICS.waterTemp.offset),
-    oilTempC: graphicsBuf.readFloatLE(GRAPHICS_EVO.oil_temperature_c.offset),
-    oilPressureBar: graphicsBuf.readFloatLE(GRAPHICS_EVO.oil_pressure_bar.offset),
-    exhaustTempC: graphicsBuf.readFloatLE(GRAPHICS_EVO.exhaust_temperature_c.offset),
-    turboBoost: graphicsBuf.readFloatLE(GRAPHICS_EVO.turbo_boost.offset),
-    currentTorque: graphicsBuf.readFloatLE(GRAPHICS_EVO.current_torque.offset),
-    currentBhp: graphicsBuf.readInt32LE(GRAPHICS_EVO.current_bhp.offset),
-    isWrongWay: graphicsBuf.readUInt8(GRAPHICS_EVO.is_wrong_way.offset) !== 0,
-
-    fuelLiters: graphicsBuf.readFloatLE(GRAPHICS_EVO.fuel_liter_current_quantity.offset),
-    fuelPercent: graphicsBuf.readFloatLE(GRAPHICS_EVO.fuel_liter_current_quantity_percent.offset),
-    fuelLitersPerLap: graphicsBuf.readFloatLE(GRAPHICS_EVO.fuel_liter_per_lap.offset),
-    fuelLitersUsed: graphicsBuf.readFloatLE(GRAPHICS_EVO.fuel_liter_used.offset),
-    lapsPossibleWithFuel: graphicsBuf.readFloatLE(GRAPHICS_EVO.laps_possible_with_fuel.offset),
-    kmPerFuelLiter: graphicsBuf.readFloatLE(GRAPHICS_EVO.km_per_fuel_liter.offset),
-    instantaneousKmPerLiter: graphicsBuf.readFloatLE(GRAPHICS_EVO.instantaneous_km_per_fuel_liter.offset),
-
-    brakeDiscLife: [
-      physicsBuf.readFloatLE(PHYSICS.discLifeFL.offset),
-      physicsBuf.readFloatLE(PHYSICS.discLifeFR.offset),
-      physicsBuf.readFloatLE(PHYSICS.discLifeRL.offset),
-      physicsBuf.readFloatLE(PHYSICS.discLifeRR.offset),
-    ],
-    tyreMiddleTempC: [middleFL, middleFR, middleRL, middleRR],
-
-    localVelocity: [
-      physicsBuf.readFloatLE(PHYSICS.localVelocityX.offset),
-      physicsBuf.readFloatLE(PHYSICS.localVelocityY.offset),
-      physicsBuf.readFloatLE(PHYSICS.localVelocityZ.offset),
-    ],
-
-    gapAheadMs: graphicsBuf.readFloatLE(GRAPHICS_EVO.gap_ahead.offset),
-    gapBehindMs: graphicsBuf.readFloatLE(GRAPHICS_EVO.gap_behind.offset),
-
-    sessionKm: currentKm,
-    totalDrivingTimeS: graphicsBuf.readUInt32LE(GRAPHICS_EVO.total_driving_time_s.offset),
-
-    timeOfDayHours: graphicsBuf.readInt32LE(GRAPHICS_EVO.time_of_day_hours.offset),
-    timeOfDayMinutes: graphicsBuf.readInt32LE(GRAPHICS_EVO.time_of_day_minutes.offset),
-    timeOfDaySeconds: graphicsBuf.readInt32LE(GRAPHICS_EVO.time_of_day_seconds.offset),
-  };
+  const acEvoExt: AcEvoExtendedData = readAcEvoExtendedData(
+    physicsBuf, graphicsBuf, staticBuf, cache, physPacketId, currentKm,
+    carPositionX, carPositionY, carPositionZ, lobbyCarCount, engineMapLevel,
+  );
 
   // --- Derived ---
-  const gear = accGear <= 1 ? 0 : accGear - 1;
+  const gear = accGear <= 0 ? 0 : accGear === 1 ? 11 : accGear - 1;
   const accel = Math.round(gas * 255);
   const brakeVal = Math.round(brake * 255);
   const steer = Math.round(steerAngle * 127);
   const speed = speedKmh / 3.6;
 
-  const INV = 0x7fffffff;
-  const currentLap = iCurrentTime > 0 && iCurrentTime !== INV ? iCurrentTime / 1000 : 0;
-  const lastLap = iLastTime > 0 && iLastTime !== INV ? iLastTime / 1000 : 0;
-  const bestLap = iBestTime > 0 && iBestTime !== INV ? iBestTime / 1000 : 0;
+  const currentLap = resolveAcEvoLapSeconds(iCurrentTime);
+  const lastLap = resolveAcEvoLapSeconds(iLastTime);
+  const bestLap = resolveAcEvoLapSeconds(iBestTime);
   // Physics-rate distance (see integrateDistance) — fills the 60Hz current_km
   // gaps so distance-keyed charts advance once per ~100Hz frame, not per tick.
   const distanceTraveled = integrateDistance(cache.distanceState, physPacketId, speed, currentKm);
 
   const flagStatus = ACEVO_FLAG_NAMES[flagRaw] ?? "none";
-
-  let pitStatus = "out";
-  if (isInPitBox) pitStatus = "in_pit";
-  else if (isInPitLane || carLocation === ACEVO_CAR_LOCATION.ACEVO_PITLANE) pitStatus = "pit_lane";
-  else if (carLocation === ACEVO_CAR_LOCATION.ACEVO_UNASSIGNED) {
-    // Pre-session / pre-spawn frames have car_location=UNASSIGNED and all
-    // pit flags zero. Driver hasn't moved yet — safest assumption is "in pit
-    // garage", so downstream lap detection correctly classifies the first
-    // driven lap as an outlap.
-    pitStatus = "in_pit";
-  }
-
-  const isRaceOn = status === ACEVO_STATUS.AC_LIVE ? 1 : 0;
+  const pitStatus = resolveAcEvoPitStatus(isInPitBox, isInPitLane, carLocation);
+  const isRaceOn = Number(status === ACEVO_STATUS.AC_LIVE);
 
   const acc: KunosExtendedData = {
-    tireCompound: tyreCompound || "dry_compound",
+    tireCompound: tyreCompound,
     tireCoreTemp: [coreFL, coreFR, coreRL, coreRR],
     tireInnerTemp: [innerFL, innerFR, innerRL, innerRR],
     tireMiddleTemp: [middleFL, middleFR, middleRL, middleRR],
@@ -500,14 +628,8 @@ export function parseAcEvoBuffers(
     trackGripStatus: "unknown",
     windSpeed: 0,
     windDirection: 0,
-    airTempC:
-      physicsBuf.length >= PHYSICS.airTemp.offset + 4
-        ? physicsBuf.readFloatLE(PHYSICS.airTemp.offset)
-        : null,
-    roadTempC:
-      physicsBuf.length >= PHYSICS.roadTemp.offset + 4
-        ? physicsBuf.readFloatLE(PHYSICS.roadTemp.offset)
-        : null,
+    airTempC: readFloatIfPresent(physicsBuf, PHYSICS.airTemp.offset),
+    roadTempC: readFloatIfPresent(physicsBuf, PHYSICS.roadTemp.offset),
     flagStatus,
     drsAvailable: false,
     drsEnabled: false,
@@ -522,11 +644,12 @@ export function parseAcEvoBuffers(
       right: damRight,
       centre: damCentre,
     },
+    suspensionDamage,
     // AC Evo reports is_valid_lap per-frame. Preserve the false state (previously
     // collapsed to null) so downstream track-limits detection can see the cut.
     // Only trust it while actually on track — in the pit lane/box the flag is
     // cleared for reasons unrelated to track limits.
-    isValidLap: isValidLap ? true : isInPitLane || isInPitBox ? null : false,
+    isValidLap: resolveAcEvoValidLap(isValidLap, isInPitLane, isInPitBox),
     acEvo: acEvoExt,
   };
 
@@ -601,23 +724,22 @@ export function parseAcEvoBuffers(
     TireCarcassTempFR: coreFR,
     TireCarcassTempRL: coreRL,
     TireCarcassTempRR: coreRR,
-    TireSurfaceTempInnerFL: innerFL > 0 ? innerFL : undefined,
-    TireSurfaceTempInnerFR: innerFR > 0 ? innerFR : undefined,
-    TireSurfaceTempInnerRL: innerRL > 0 ? innerRL : undefined,
-    TireSurfaceTempInnerRR: innerRR > 0 ? innerRR : undefined,
-    TireSurfaceTempMiddleFL: middleFL > 0 ? middleFL : undefined,
-    TireSurfaceTempMiddleFR: middleFR > 0 ? middleFR : undefined,
-    TireSurfaceTempMiddleRL: middleRL > 0 ? middleRL : undefined,
-    TireSurfaceTempMiddleRR: middleRR > 0 ? middleRR : undefined,
-    TireSurfaceTempOuterFL: outerFL > 0 ? outerFL : undefined,
-    TireSurfaceTempOuterFR: outerFR > 0 ? outerFR : undefined,
-    TireSurfaceTempOuterRL: outerRL > 0 ? outerRL : undefined,
-    TireSurfaceTempOuterRR: outerRR > 0 ? outerRR : undefined,
+    TireSurfaceTempInnerFL: positiveOrUndefined(innerFL),
+    TireSurfaceTempInnerFR: positiveOrUndefined(innerFR),
+    TireSurfaceTempInnerRL: positiveOrUndefined(innerRL),
+    TireSurfaceTempInnerRR: positiveOrUndefined(innerRR),
+    TireSurfaceTempMiddleFL: positiveOrUndefined(middleFL),
+    TireSurfaceTempMiddleFR: positiveOrUndefined(middleFR),
+    TireSurfaceTempMiddleRL: positiveOrUndefined(middleRL),
+    TireSurfaceTempMiddleRR: positiveOrUndefined(middleRR),
+    TireSurfaceTempOuterFL: positiveOrUndefined(outerFL),
+    TireSurfaceTempOuterFR: positiveOrUndefined(outerFR),
+    TireSurfaceTempOuterRL: positiveOrUndefined(outerRL),
+    TireSurfaceTempOuterRR: positiveOrUndefined(outerRR),
 
     Boost: 0,
     Fuel: fuel,
-    FuelCapacity:
-      Number.isFinite(maxFuel) && maxFuel > 0 ? maxFuel : undefined,
+    FuelCapacity: Number.isFinite(maxFuel) && maxFuel > 0 ? maxFuel : undefined,
     DistanceTraveled: distanceTraveled,
     BestLap: bestLap,
     LastLap: lastLap,

@@ -1,5 +1,6 @@
 import { EXPERIMENT_FOCUSES, type ExperimentFocus } from "@raceiq/shared/racing/experiments/focus";
-import { useSetupsHost } from "../host";
+import { m } from "@raceiq/client-platform/messages";
+import { Button } from "@raceiq/client-ui/button";
 
 /**
  * Pick what a NEW experiment starts by varying — the car or the driver.
@@ -25,7 +26,6 @@ export function FocusPicker({
   /** Overridable so a game whose flow needs different wording can supply it. */
   label?: string;
 }) {
-  const { Button, m } = useSetupsHost();
   return (
     <div className="flex flex-col gap-1.5">
       <span className="text-app-compact text-app-text-muted uppercase tracking-wider">{label ?? m.experiment_start_by_varying()}</span>

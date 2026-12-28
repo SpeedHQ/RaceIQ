@@ -1,27 +1,31 @@
-import { ReleaseNotes, Button, useTelemetryStore, ProcessingMaintenance } from "../bindings";
-import type { VersionInfo } from "../../contracts";
-import { useSettingsHost } from "../host";
+import { client } from "@raceiq/client-platform/rpc/platform-client";
+import { telemetryStore, useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
+import { fetchVersion } from "../rpc";
+import { ReleaseNotes } from "../ReleaseNotes";
+import { Button } from "@raceiq/client-ui/button";
+import { ProcessingMaintenance } from "@raceiq/sessions-page/ui";
+import { LiveEngineerVoiceUpdateCard } from "@raceiq/live-engineer/ui";
 import { useState } from "react";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 export function UpdatesSection() {
-  const { client, telemetryStore, m, getLocale } = useSettingsHost();
   const updateAvailable = useTelemetryStore((s) => s.updateAvailable);
   const updateProgress = useTelemetryStore((s) => s.updateProgress);
   const versionInfo = useTelemetryStore((s) => s.versionInfo);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState(false);
+  const [voicePackCheckRequest, setVoicePackCheckRequest] = useState(0);
 
   const handleCheck = async () => {
     setChecking(true);
     setError(false);
+    setVoicePackCheckRequest((request) => request + 1);
     try {
       const checkResponse = await client.api.update.check.$post();
       if (!checkResponse.ok) throw new Error(`update check failed: ${checkResponse.status}`);
       // Refetch version info into TanStack Store
-      const res = await client.api.version.$get();
-      if (!res.ok) throw new Error(`version request failed: ${res.status}`);
-      const data = await res.json();
-      telemetryStore.actions.setVersionInfo(data as VersionInfo);
+      telemetryStore.actions.setVersionInfo(await fetchVersion());
     } catch {
       setError(true);
     } finally {
@@ -120,6 +124,10 @@ export function UpdatesSection() {
 
       {/* Up to date */}
       {!stage && versionInfo?.checked && !showUpdate && <p className="text-sm text-app-text-muted mb-4">{m.updates_up_to_date()}</p>}
+
+      <div className="mb-4">
+        <LiveEngineerVoiceUpdateCard checkRequest={voicePackCheckRequest} />
+      </div>
 
       {/* Release notes for versions between current and latest */}
       {!stage && versionInfo?.newReleases && versionInfo.newReleases.length > 0 && (
