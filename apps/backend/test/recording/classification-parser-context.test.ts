@@ -101,7 +101,7 @@ for (const [malformedBootstrap, completeLap] of [[false, false], [true, false], 
       initServerGameAdapters();
       const game = getServerGame("f1-2025");
       const state = game.createParserState();
-      const nativePacket = (packetId: number, data: Buffer, time: number) => {
+      const nativePacket = (packetId: number, data: Buffer, time: number, frameNumber = 0) => {
         const bytes = Buffer.alloc(F1_HEADER_SIZE + data.length);
         bytes.writeUInt16LE(2025, 0);
         bytes.writeUInt8(25, 2);
@@ -110,6 +110,7 @@ for (const [malformedBootstrap, completeLap] of [[false, false], [true, false], 
         bytes.writeUInt8(packetId, 6);
         bytes.writeBigUInt64LE(1n, 7);
         bytes.writeFloatLE(time, 15);
+        bytes.writeUInt32LE(frameNumber, 23);
         bytes.writeUInt8(255, 28);
         data.copy(bytes, F1_HEADER_SIZE);
         return bytes;
@@ -126,17 +127,22 @@ for (const [malformedBootstrap, completeLap] of [[false, false], [true, false], 
       if (!checkpoint) throw new Error("F1 parser checkpoint empty");
       lapData.writeUInt32LE(20_000, 4);
       const ownedFrames: Buffer[] = [];
+      const addGameFrame = (timing: Buffer, motion: Buffer, time: number) => {
+        const frameNumber = ownedFrames.length + 1;
+        for (const [id, data] of [[2, timing], [0, motion], [13, Buffer.alloc(237)], [6, Buffer.alloc(60)], [7, Buffer.alloc(55)]] as const) {
+          ownedFrames.push(nativePacket(id, data, time, frameNumber));
+        }
+      };
       if (completeLap) {
         for (let sample = 0; sample <= 40; sample++) {
           const motion = Buffer.alloc(60);
           motion.writeFloatLE(-50 * (1 - sample / 40), 0);
-          ownedFrames.push(nativePacket(0, motion, 22 + sample / 2));
           const timing = Buffer.from(lapData);
           timing.writeUInt32LE(sample * 500, 4);
           timing.writeFloatLE(sample * 25, 20);
-          ownedFrames.push(nativePacket(2, timing, 22 + sample / 2));
+          addGameFrame(timing, motion, 22 + sample / 2);
         }
-      } else ownedFrames.push(nativePacket(2, lapData, 22));
+      } else addGameFrame(lapData, Buffer.alloc(60), 22);
       const prefix = Buffer.concat([
         encodeMetaFrame(ownedFrames.length), encodeSparseCaptureFormatFrame(), encodeSegmentBoundaryFrame(),
         encodeParserBootstrapFrame(malformedBootstrap ? "acc" : "f1-2025", checkpoint),
@@ -147,7 +153,7 @@ for (const [malformedBootstrap, completeLap] of [[false, false], [true, false], 
         nextLap.writeUInt32LE(20_000, 0);
         nextLap.writeUInt32LE(0, 4);
         nextLap.writeUInt8(2, 33);
-        const boundary = nativePacket(2, nextLap, 43);
+        const boundary = nativePacket(2, nextLap, 43, ownedFrames.length + 1);
         trailing.push(encodeSegmentContextFrame(), encodeFrameLength(boundary.length), boundary, encodeSegmentContextEndFrame());
       }
       const sourcePath = join(directory, "checkpoint-dependent.bin");

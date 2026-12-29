@@ -24,7 +24,7 @@ test("UDP listener survives packet processing failures and counts them as droppe
   const frames: Buffer[] = [];
   for (const record of iterateSessionCaptureRecords(decompressIfGzipSync(fixture))) {
     if (record.kind === "frame") frames.push(Buffer.from(record.frame));
-    if (frames.length === 400) break;
+    if (frames.length === 1_000) break;
   }
   await listener.start(0, "127.0.0.1");
 

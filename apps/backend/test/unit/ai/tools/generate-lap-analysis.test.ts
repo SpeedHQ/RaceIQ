@@ -270,6 +270,15 @@ describe("generateLapAnalysis", () => {
       gameId: "ac-evo", carModel: "audi_r8_lms_gt3_evo_2", trackName: "Test track", lapId: 7,
     });
   });
+  test("analyses a lap whose linked setup is damaged", async () => {
+    const deps = makeDeps();
+    deps.getLapById = async () => ({ ...lap, gameId: "ac-evo", carId: "42", trackId: "7", tuneId: 9 } as never);
+    deps.getDbTune = async () => ({ id: 9, gameId: "ac-evo", carId: "42", trackId: "7", settings: "{broken" }) as never;
+    const result = await generateLapAnalysis(7, { regenerate: true }, deps);
+    expect(result.error).toBeUndefined();
+    expect(result.analysis).not.toBeNull();
+  });
+
   test("returns missing lap error", async () => {
     const deps = makeDeps();
     deps.getLapById = async () => null;

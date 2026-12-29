@@ -18,7 +18,7 @@ const FRAME_STRIDE = 3;
 export async function recordEifelVisit(): Promise<void> {
   registerDriverProfileLapNotifier(() => {});
   const rawDump = await materializeRawFixture(FIXTURE);
-  const memoryReader = new ReplayedKunosMemoryReader(readKunosFrames(rawDump).filter((_, index) => index % FRAME_STRIDE === 0));
+  const memoryReader = new ReplayedKunosMemoryReader(readKunosFrames("ac-evo", rawDump).filter((_, index) => index % FRAME_STRIDE === 0));
   const source = new AcEvoSharedMemoryReader({ ports: backendGameHostPorts, memoryReader, enableMetrics: false });
   const restoreClock = installScaledReplayClock();
   try {

@@ -46,7 +46,7 @@ function fixtureFrames(name: string, gameId: GameId): Buffer[] {
     ? join(ROOT_DIR, "packages/game-lmu/test/fixtures/sessions", name)
     : join(ROOT_DIR, "packages/test-fixtures/artifacts/sessions", name);
   if (gameId === "acc") {
-    return readKunosFrames(path).slice(0, 260).map(({ physics, graphics, staticData }) =>
+    return readKunosFrames("acc", path).slice(0, 260).map(({ physics, graphics, staticData }) =>
       packTriplet(ACC_PACKED_MAGIC, 1, 1, physics, graphics, staticData));
   }
   if (gameId === "iracing") return readIRacingFrames(path, 260);

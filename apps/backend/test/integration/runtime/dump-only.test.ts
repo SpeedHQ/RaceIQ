@@ -132,12 +132,12 @@ for (const game of ["acc", "ac-evo"] as const) {
     const fixture = game === "acc"
       ? "packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-55-22-777Z.bin.gz"
       : "packages/test-fixtures/artifacts/sessions/ac-evo-2026-04-15T17-12-25-825Z.bin.gz";
-    const input = readKunosFrames(fixture).filter(frame => game === "acc"
+    const input = readKunosFrames(game, fixture).filter(frame => game === "acc"
       ? frame.graphics.readInt32LE(GRAPHICS.status.offset) === AC_STATUS.AC_LIVE
       : frame.graphics.readInt32LE(GRAPHICS_EVO.status.offset) === ACEVO_STATUS.AC_LIVE).slice(0, 5);
     const directory = await mkdtemp(join(tmpdir(), `raceiq-${game}-dump-live-`));
     const memoryReader = new ReplayedKunosMemoryReader(input);
-    const recorder = new KunosRecorder();
+    const recorder = new KunosRecorder(game);
     const options = { ports: backendGameHostPorts, recordingEnabled: true, memoryReader, recorder, recordingDir: directory, enableMetrics: false };
     const source = game === "acc" ? new AccSharedMemoryReader(options) : new AcEvoSharedMemoryReader(options);
     const expectedRpm = input.at(-1)!.physics.readInt32LE(PHYSICS.rpms.offset);
@@ -170,7 +170,7 @@ for (const game of ["acc", "ac-evo"] as const) {
       expect(writes).not.toHaveBeenCalled();
       expect(reads).not.toHaveBeenCalled();
       expect(await readdir(directory)).toHaveLength(1);
-      expect(readKunosFrames(recorder.path!)).toEqual(input);
+      expect(readKunosFrames(game, recorder.path!)).toEqual(input);
     } finally {
       await source.stop();
       writes?.mockRestore(); reads?.mockRestore();
