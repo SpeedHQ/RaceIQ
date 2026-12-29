@@ -6,11 +6,12 @@ import { existsSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { PUBLIC_DIR, IS_COMPILED } from "@raceiq/runtime-config/paths";
 
+import { DEFAULT_LOCAL_ENDPOINT, isSameSelection, LOCAL_REASONING_OPTIONS, normalizeLocalEndpoint, selectionApplies, type LocalModelReasoning } from "@raceiq/shared/integrations/ai/local-reasoning";
 import { GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
 import { isRadioEnabledForAnyGame } from "@raceiq/shared/racing/radio-callouts";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { loadSettings, saveSettings, PartialSettingsSchema, PanelLayoutKeySchema, PanelLayoutSchema } from "@raceiq/runtime-config/settings";
+import { loadSettings, saveSettings, PartialSettingsSchema, PanelLayoutKeySchema, PanelLayoutSchema, type AppSettings } from "@raceiq/runtime-config/settings";
 import { setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 import { isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { getSecret, setSecret } from "@raceiq/backend-core/runtime/platform/keystore";
@@ -24,6 +25,8 @@ import { getLMUTrack } from "@raceiq/game-lmu-metadata/catalog";
 import { withOnboardingOverride } from "@raceiq/backend-core/runtime/options";
 
 import { getAnthropicModelsDetailed, getDeepSeekModelsDetailed, getGeminiModelsDetailed, getOpenAiCompatibleModelsDetailed, getOpenAiModelsDetailed, getProviders } from "@raceiq/assistant/ai/providers";
+import type { LmStudioReasoningWire } from "@raceiq/assistant/ai/lm-studio-metadata";
+import { checkLmStudioReasoning, isReasoningVerified } from "@raceiq/assistant/ai/lm-studio-reasoning";
 import { getAiProviderApiKey, getLocalApiKey } from "@raceiq/assistant/ai/openai-compatible-provider";
 import { isSupportedAiProvider } from "@raceiq/assistant/ai/provider-capabilities";
 import { getChatGptCatalog } from "@raceiq/assistant/ai/chatgpt-subscription-catalog";
@@ -31,7 +34,7 @@ import { getChatGptPricing } from "@raceiq/assistant/ai/chatgpt-chat-pricing";
 import { ChatGptAccountError, type ChatGptSubscriptionState } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import { CHATGPT_SUBSCRIPTION_ERROR_STATUS, CHATGPT_SUBSCRIPTION_PROVIDER, chatGptRecoveryMessage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import { selectedAiSettings } from "@raceiq/assistant/ai/ai-runtime";
-import { subscriptionCatalogFeature, type AiFeature, type AiProvider } from "@raceiq/assistant/ai/ai-features";
+import { AI_FEATURES, subscriptionCatalogFeature, type AiFeature, type AiProvider } from "@raceiq/assistant/ai/ai-features";
 
 /** App-owned services the settings routes depend on; supplied at the registration site. */
 interface SettingsRoutesDeps {
@@ -49,13 +52,14 @@ interface SettingsRoutesDeps {
   isTrustedLocalRequest(request: Request): boolean;
   hasDirectLocalAiAccess(): boolean;
   checkAutomaticLiveEngineerVoicePackUpdate(): Promise<unknown>;
+  lmStudioReasoning?: { wire?: LmStudioReasoningWire; checkTimeoutMs?: number };
 }
 
 const subscriptionFeatures = ["analysis", "chat", "autoTune", "driverProfile", "raceEngineer"] as const satisfies readonly AiFeature[];
 const MODELS_CACHE_TTL_MS = 5 * 60 * 1000;
 const MODELS_EMPTY_RETRY_MS = 10 * 1000;
 type ModelOption = { id: string; name: string };
-type LocalModelOption = ModelOption & { contextLength?: number };
+type LocalModelOption = ModelOption & { contextLength?: number; reasoning?: LocalModelReasoning | null };
 type ModelList<T extends ModelOption = ModelOption> = { models: T[]; error: string | null };
 const cachedKeyedModels = new Map<AiProvider, { key: string; models: ModelOption[]; at: number }>();
 let cachedLocalModels: { endpoint: string; key: string; models: LocalModelOption[]; at: number } | null = null;
@@ -119,13 +123,43 @@ async function listKeyedModels(
   return { models: lastSuccessful.models, error };
 }
 
-async function listLocalModels(endpoint: string, forceRefresh: boolean): Promise<ModelList<LocalModelOption>> {
+const REASONING_CHECK_STATUS = {
+  reasoning_not_advertised: 409,
+  reasoning_not_available: 409,
+  server_error: 502,
+  server_unreachable: 503,
+  check_timeout: 504,
+} as const;
+
+/** Drop thinking choices that belong to another provider, server or model, so no caller has to clear them. */
+function clearOutdatedReasoning(settings: AppSettings): void {
+  for (const feature of ["analysis", "chat"] as const) {
+    const { localReasoningSetting } = AI_FEATURES[feature];
+    if (!localReasoningSetting) continue;
+    const { provider, model } = selectedAiSettings(settings, feature);
+    if (provider !== "openai-compatible" || !selectionApplies(settings[localReasoningSetting], settings.localEndpoint, model.trim())) {
+      settings[localReasoningSetting] = null;
+    }
+  }
+}
+
+function hasUnverifiedReasoning(next: AppSettings, current: AppSettings): boolean {
+  return (["aiLocalReasoning", "chatLocalReasoning"] as const).some((setting) => {
+    const selection = next[setting];
+    return selection !== null && !isSameSelection(selection, current[setting]) && !isReasoningVerified(selection);
+  });
+}
+
+async function listLocalModels(endpoint: string, forceRefresh: boolean, reasoningWire?: LmStudioReasoningWire): Promise<ModelList<LocalModelOption>> {
   const localKey = await getLocalApiKey();
   const key = localKey || "";
   const isSameServer = (entry: { endpoint: string; key: string }) => entry.endpoint === endpoint && entry.key === key;
   const isFresh = (entry: { endpoint: string; key: string; at: number }, ttlMs: number) =>
     !forceRefresh && isSameServer(entry) && Date.now() - entry.at < ttlMs;
-  const lastSuccessfulModels = () => cachedLocalModels && isSameServer(cachedLocalModels) ? cachedLocalModels.models : [];
+  // An old thinking control would describe a server that no longer answers.
+  const lastSuccessfulModels = () => cachedLocalModels && isSameServer(cachedLocalModels)
+    ? cachedLocalModels.models.map(({ reasoning: _reasoning, ...model }) => model)
+    : [];
 
   if (cachedLocalModels && isFresh(cachedLocalModels, MODELS_CACHE_TTL_MS)) {
     console.info("[AI] ai-models local cache hit");
@@ -139,7 +173,7 @@ async function listLocalModels(endpoint: string, forceRefresh: boolean): Promise
     return { models: lastSuccessfulModels(), error: null };
   }
   console.info("[AI] ai-models local cache miss");
-  const { models, error } = await getOpenAiCompatibleModelsDetailed(endpoint, localKey || undefined);
+  const { models, error } = await getOpenAiCompatibleModelsDetailed(endpoint, localKey || undefined, reasoningWire);
   if (models.length > 0) {
     cachedLocalModels = { endpoint, key, models, at: Date.now() };
     cachedLocalEmpty = null;
@@ -149,7 +183,7 @@ async function listLocalModels(endpoint: string, forceRefresh: boolean): Promise
   return { models: lastSuccessfulModels(), error };
 }
 
-export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLocalRequest, hasDirectLocalAiAccess, checkAutomaticLiveEngineerVoicePackUpdate }: SettingsRoutesDeps) {
+export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLocalRequest, hasDirectLocalAiAccess, checkAutomaticLiveEngineerVoicePackUpdate, lmStudioReasoning }: SettingsRoutesDeps) {
   return new Hono()
   // GET /api/status
   .get("/api/status", (c) => {
@@ -277,8 +311,9 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
     }
 
     let local: ModelList<LocalModelOption> = { models: [], error: null };
-    if (wants("openai-compatible", settings.aiProvider, settings.chatProvider)) {
-      local = await listLocalModels(settings.localEndpoint || "http://localhost:1234/v1", forceRefresh);
+    const wantsLocal = wants("openai-compatible", settings.aiProvider, settings.chatProvider);
+    if (wantsLocal) {
+      local = await listLocalModels(settings.localEndpoint || DEFAULT_LOCAL_ENDPOINT, forceRefresh, lmStudioReasoning?.wire);
     } else {
       console.info("[AI] ai-models local fetch skipped (provider not local)");
     }
@@ -298,10 +333,31 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
       // Live catalogue when available, otherwise the built-in model list.
       "deepseek": deepseek.models,
       "openai-compatible": local.models,
+      ...(wantsLocal ? { "_localEndpoint": normalizeLocalEndpoint(settings.localEndpoint) } : {}),
       ...(subscription ? { [CHATGPT_SUBSCRIPTION_PROVIDER]: subscriptionResult.models } : {}),
       "_errors": { gemini: gemini.error, openai: openAi.error, anthropic: anthropic.error, "openai-compatible": local.error, deepseek: deepseek.error,
         ...(subscription ? { [CHATGPT_SUBSCRIPTION_PROVIDER]: subscriptionResult.error } : {}) },
     });
+  })
+
+  // POST /api/ai-reasoning-check — tries a thinking option on the saved local server
+  .post("/api/ai-reasoning-check", zValidator("json", z.object({
+    model: z.string().trim().min(1).max(512),
+    option: z.enum(LOCAL_REASONING_OPTIONS),
+  }).strict(), (result, c) => {
+    if (!result.success) return c.json({ code: "invalid_request" as const, error: "Invalid thinking check request." }, 400);
+  }), async (c) => {
+    const { model, option } = c.req.valid("json");
+    const outcome = await checkLmStudioReasoning({
+      endpoint: normalizeLocalEndpoint(loadSettings().localEndpoint),
+      apiKey: await getLocalApiKey() || undefined,
+      model,
+      option,
+      signal: c.req.raw.signal,
+      wire: lmStudioReasoning?.wire,
+      timeoutMs: lmStudioReasoning?.checkTimeoutMs,
+    });
+    return "code" in outcome ? c.json(outcome, REASONING_CHECK_STATUS[outcome.code]) : c.json(outcome);
   })
 
   // PUT /api/ai-key — store or clear an AI provider API key
@@ -358,7 +414,11 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
     }
     const keepRunningWhenClosed = provided.keepRunningWhenClosed;
     delete provided.keepRunningWhenClosed;
-    const merged = { ...current, ...provided };
+    const merged: AppSettings = { ...current, ...provided };
+    clearOutdatedReasoning(merged);
+    if (hasUnverifiedReasoning(merged, current)) {
+      return c.json({ code: "reasoning_not_verified", error: "Choose the thinking option again so RaceIQ can check it." }, 409);
+    }
     const subscriptionsToCheck = subscriptionFeatures.flatMap((feature) => {
       const next = selectedAiSettings(merged, feature);
       if (next.provider !== CHATGPT_SUBSCRIPTION_PROVIDER) return [];

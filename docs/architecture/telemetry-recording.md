@@ -41,7 +41,7 @@ The source worker uses bounded vectored writes without copying native payloads. 
 
 Capture, restart recovery, and release benchmarks share the same Bun worker constructor and small-heap GC policy. This changes heap-growth behavior, not the explicit transport, control, source-cache, or checkpoint ceilings. Release measurements still enforce CPU, readiness, and additional RSS budgets.
 
-LMU opponent-index instrumentation reports `processCpuUserMicros`, `processCpuSystemMicros`, and `peakProcessRssBytes`. CPU deltas cover the entire process during each build, including concurrent work; RSS is the sampled process-wide peak, not worker-thread memory. These fields do not measure isolated index-worker resource consumption.
+LMU opponent-index instrumentation counts lap files written and read (`artifactsWritten`, `artifactsRead`, `playerArtifactsRead`) and companion reads (`companionOpens`). It also reports `processCpuUserMicros`, `processCpuSystemMicros`, and `peakProcessRssBytes`. CPU deltas cover the entire process during each build, including concurrent work; RSS is the sampled process-wide peak, not worker-thread memory. The CPU and memory fields do not measure isolated index-worker resource consumption.
 
 Publication order is canonical durability, authoritative journal/binding durability, native conservation and independent semantic replay verification, archive durability, then an atomic fenced database member commit. Only that commit authorizes `lap-capture-ready`. Source native/header counts, all logical source records, and transport sequences are separate counters.
 
@@ -80,9 +80,36 @@ Readers expose the optional acquisition timestamp as `frameTimeMs` (UTC epoch mi
 
 The sparse adapter writes full source frames at session start, after context boundaries, and at most every 128 frames. LMU v2 (`LMSD`) and ACC/AC Evo (`KNSD`) retain their existing 64-byte-block layouts. Forza, F1, and iRacing use `RQSD` v1: bitmap over changed 32-byte blocks, exact source length, and checkpoint back-distance; a delta is stored only when smaller than raw. Packet identity and size must match the adjacent source frame. iRacing's existing SDK delta records often remain raw. Readers validate references and reconstruct exact source bytes before parser dispatch, including streaming Analyse replay and arbitrary lap-offset seeks. Exported lap windows rebase checkpoints for independent playback. Older builds cannot read newly sparse captures.
 
+### F1 channels left out of recordings
+
+New live F1 recordings leave out the MotionEx channels that no RaceIQ code reads. The EA specification says the MotionEx packet exists "with the goal of being able to drive a motion platform setup". `omitF1MotionPlatformChannels()` in `packages/capture-formats/src/f1-2025/stored-frame.ts` changes only the saved copy; live parsing keeps the original packet. Imports, seed conversion and raw UDP dumps save packets as they are.
+
+| Left out of MotionEx | Bytes after the header | UDP 2025 | UDP 2026 |
+| --- | --- | --- | --- |
+| `m_suspensionAcceleration[4]` | 32–47 | NaN | NaN |
+| `m_wheelCamber[4]` | 212–227 | Not stored | NaN |
+| `m_wheelCamberGain[4]` | 228–243 | Not stored | NaN |
+
+NaN means unavailable; it is never a measured zero. UDP 2026 packets keep their length because the parser rejects any other size.
+
+| Kept | Why |
+| --- | --- |
+| Motion world position | Replay position and track map, for every car |
+| Motion world velocity and yaw | Player velocity and heading; speed and heading of other cars |
+| Motion g-forces, pitch and roll | Player acceleration and attitude |
+| Motion forward and right direction vectors; g-forces, pitch and roll of other cars | No consumer, but EA describes this packet as physics data for all cars, so nothing shows they are only for motion platforms |
+| MotionEx slip angle and slip ratio | Tire slip and combined slip |
+| MotionEx lateral, longitudinal and vertical wheel force | `f1.motionEx`; vertical force also detects unloaded wheels in lap insights |
+| MotionEx front wheel angle | `f1.motionEx.frontWheelsAngle` |
+| MotionEx suspension position, wheel speed and angular velocity | Suspension travel, wheel rotation speed and yaw rate |
+| MotionEx centre-of-gravity height, aero heights, axle roll angles, chassis yaw and pitch | `f1.motionEx` and the telemetry catalog |
+| MotionEx suspension velocity, local velocity and angular acceleration | Saved parser checkpoints are rejected unless these are finite numbers |
+
+**Migration:** none, and the capture format version is unchanged. The F1 parser has always read only the first 212 bytes after the MotionEx header, so older builds with sparse-capture support read the new packets, and older recordings replay as before. A new consumer of a left-out channel must stop omitting it and treat it as unavailable in recordings made until then.
+
 ### Full records, sparse deltas, and versions
 
-Every telemetry record begins with a four-byte little-endian **stored payload length**; bit 31 flags an eight-byte UTC capture timestamp before the payload in new live recordings. The game source-frame bytes are unchanged. A full record's payload is the unchanged game source frame, including any game-specific header or source-frame schema version. A sparse record's payload starts with a storage-codec magic:
+Every telemetry record begins with a four-byte little-endian **stored payload length**; bit 31 flags an eight-byte UTC capture timestamp before the payload in new live recordings. The game source-frame bytes are unchanged, except for the [F1 motion-platform channels](#f1-channels-left-out-of-recordings). A full record's payload is that source frame, including any game-specific header or source-frame schema version. A sparse record's payload starts with a storage-codec magic:
 
 Capture times preserve pauses and acquisition gaps through gzip, export, import, and replay across all six games. Replay uses recorded UTC when available; simulator `TimestampMS` remains independent for games with native session clocks. ACC/AC Evo replay derives packet wall-clock time from recorded UTC; sparse captures without it cannot recover original capture times. Readers preserve missing timestamps on sparse and imported records and never invent them. Existing UTC timestamps survive import unchanged. Inter-frame gaps indicate missing or delayed acquisition, not proof of slow disk writes; identifying recorder latency requires measuring capture-to-write or flush timing separately. Timestamped records add eight bytes per stored frame and are incompatible with older readers.
 
@@ -93,7 +120,7 @@ Capture times preserve pauses and acquisition gaps through gzip, export, import,
 | `RQSD` (`52 51 53 44` hex) | Forza/F1/iRacing generic sparse delta; next byte is codec version `01` |
 | `LMSD` | LMU sparse delta; existing layout, no RQSD version byte |
 | `KNSD` | ACC/AC Evo sparse delta; existing layout, no RQSD version byte |
-| No sparse magic | Full, unchanged source frame |
+| No sparse magic | Full source frame |
 
 `RQSD` v1 layout, **inside** the length-prefixed payload:
 
@@ -194,7 +221,7 @@ Semantic artifact hashes cover selected capture bytes; new physical lap files us
 
 `packages/backend-core/session-capture/compressor.ts` gzips inactive recordings 30 minutes after they finish. A single-file recording becomes `.bin.gz` and `sessions.rawFile` moves to that path. User-triggered compression has no age gate and may also sweep unreferenced `.bin` files. Reprocess and import readers restore the same sparse capture byte stream transparently.
 
-Live recording bundles are gzipped file by file under the same `.bin` name: temporary file, decode verification, fsync, then atomic rename. The manifest and database rows do not change. Manifest `byteLength`, `sha256`, and offsets always describe decoded bytes. Readers detect the encoding from the gzip magic, never from the name, so a bundle with mixed encodings is valid at any moment. For LMU, the opponent index's recorded file dependencies are rebound to the swapped files, which avoids a rebuild. Older app versions cannot read compressed bundle laps.
+Live recording bundles are gzipped file by file under the same `.bin` name: temporary file, decode verification, fsync, then atomic rename. The manifest and database rows do not change. Manifest `byteLength`, `sha256`, and offsets always describe decoded bytes. Readers detect the encoding from the gzip magic, never from the name, so a bundle with mixed encodings is valid at any moment. For LMU, the opponent index's recorded file dependencies are rebound to the swapped files, which avoids a rebuild; its lap files are already compressed and stay as they are. Older app versions cannot read compressed bundle laps.
 
 After compression, each lap file of a live recording is cut into slices of about 5% of the track. The file stays one valid gzip stream made of several members, so whole-lap readers do not change. Cuts fall only on frames stored whole. The slice index in `lap_slice_indexes` keeps each slice's byte range, the time and distance it covers, and the parser state needed to start there. A lap gets an index only when every slice decodes to the same packets as the whole lap; any other lap, including every Gran Turismo 7 lap, keeps loading whole. The index is a rebuildable cache, tied to the file's identity. See [track-sliced recordings](../adr/0028-track-sliced-recordings.md).
 
@@ -208,7 +235,7 @@ See [Session storage](../operations/session-storage.md) for lifecycle, orphan ha
 
 RaceIQ session capture is intentionally larger than a channel-oriented format such as MoTeC `.ld`:
 
-- A raw frame preserves every source byte, including fields RaceIQ does not decode yet.
+- A raw frame preserves every source byte, including fields RaceIQ does not decode yet. The only exception is the [F1 motion-platform channels](#f1-channels-left-out-of-recordings).
 - A channel log stores only values selected and parsed by its exporter.
 - Raw frames support future parser fixes and new derivations; omitted channel-log data cannot be reconstructed.
 
@@ -238,13 +265,13 @@ That trade-off does not imply higher measurement fidelity. Sample cadence, dupli
 
 ## ACC Broadcast metadata
 
-ACC canonical captures retain raw Broadcast evidence in the same file as unchanged ACCP telemetry. Each ordinary ACCB v1 record immediately precedes one persisted telemetry frame, including frames with no new UDP events. Metadata does not increment telemetry record count; a lap byte offset may point at the metadata prefix. Frame indexing, range reads, gzip/plain offsets, ZIP export/import, and reprocess skip metadata when counting player frames while preserving its bytes.
+ACC canonical captures retain raw Broadcast evidence in the same file as unchanged ACCP telemetry. Each ordinary ACCB v3 record immediately precedes one persisted telemetry frame, including frames with no new UDP events. Metadata does not increment telemetry record count; a lap byte offset may point at the metadata prefix. Frame indexing, range reads, gzip/plain offsets, ZIP export/import, and reprocess skip metadata when counting player frames while preserving its bytes.
 
 All fields are little-endian:
 
 ```text
 [0xffffffff u32][payloadBytes u32]
-[ACCB magic 0x42434341 u32][version 1 u32]
+[ACCB magic 0x42434341 u32][version 3 u32]
 [shared-memory frame receive time f64 Unix ms][event count u32]
 repeated event:
   [sequence u32][receive time f64 Unix ms][kind u8]
@@ -252,6 +279,10 @@ repeated event:
 ```
 
 Event kinds are raw UDP datagram `1`, socket-open `2`, socket-close `3`, socket-error `4`, explicit-reset `5`, and queue-overflow `6`. Lifecycle payloads are empty. Every received protocol-v4 datagram is recorded before parsing, including malformed bytes. Pending capture bytes are capped at 8 MiB, below the source loader's 16 MiB record ceiling. Overflow invalidates joined evidence and recycles the transport so subsequent registration and complete fresh source data can establish recovery.
+
+Version 1 and 2 records have the same layout and stay readable. Their recorder did not notice a session restart that kept the session index, so it requested no new entry list. Replay therefore detects a new session in them by index only, and from version 3 also by a phase or session clock that goes back.
+
+Live output joins the same events to a frame as its record holds, so replay shows the opponents that were shown live.
 
 Source prefixes are encoded lazily only when a frame is persisted. Rotation writes identical ordinary prefixes to both captures before acknowledging queued events. New recordings may begin with bounded compacted raw source evidence enclosed by existing segment-context markers; these baseline records contain no player frames. Their original sequences may have forward gaps from compaction, but duplicates/backward order are rejected. Ordinary stream sequence continuity is enforced independently after context ends.
 

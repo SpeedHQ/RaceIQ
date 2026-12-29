@@ -123,7 +123,8 @@ function createPlayerLapFactsCollector(windows: readonly PlayerLapWindow[]): Lmu
       startWindows(byFrame.get(frameIndex) ?? []);
       startWindows(byOffset.get(sourceOffset) ?? []);
       frameIndex++;
-      if (active.size === 0) return;
+      const playerLapIds = [...active.keys()];
+      if (playerLapIds.length === 0) return playerLapIds;
       const player = context?.competitors?.find((entry) => entry.isPlayer);
       if (player) {
         for (const value of active.values()) {
@@ -135,8 +136,9 @@ function createPlayerLapFactsCollector(windows: readonly PlayerLapWindow[]): Lmu
       }
       for (const [lapId, value] of active) {
         value.remaining--;
-        if (value.remaining === 0) active.delete(lapId);
+        if (value.remaining <= 0) active.delete(lapId);
       }
+      return playerLapIds;
     },
     facts: () => windows.map((window) => ({
       playerLapId: window.playerLapId,

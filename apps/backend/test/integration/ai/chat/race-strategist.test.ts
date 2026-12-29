@@ -45,7 +45,8 @@ function completion(step: ToolCall | string) {
 /** Stands in for an OpenAI-compatible model: picks its next step from how many tool results it has seen. */
 function scriptModel(script: Script) {
   return spyOn(globalThis, "fetch").mockImplementation((async (_input: RequestInfo | URL, init?: RequestInit) => {
-    const request = JSON.parse(String(init?.body)) as { messages: { role: string }[] };
+    if (!init?.body) return new Response("", { status: 404 });
+    const request = JSON.parse(String(init.body)) as { messages: { role: string }[] };
     return completion(script(request.messages.filter((message) => message.role === "tool").length));
   }) as typeof fetch);
 }
@@ -78,7 +79,8 @@ describe("race strategist chat", () => {
   test("voice adds the spoken-style instruction to the model request but not to history", async () => {
     const requests: string[] = [];
     fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (_input: RequestInfo | URL, init?: RequestInit) => {
-      requests.push(String(init?.body));
+      if (!init?.body) return new Response("", { status: 404 });
+      requests.push(String(init.body));
       return completion("Box now.");
     }) as typeof fetch);
     const path = `/api/race-plans/drafts/${crypto.randomUUID()}/chat`;
@@ -92,6 +94,28 @@ describe("race strategist chat", () => {
     }
     expect(requests.map((body) => body.includes(VOICE_REPLY_INSTRUCTION))).toEqual([false, false, true]);
     expect(await (await app.request(path)).text()).not.toContain(VOICE_REPLY_INSTRUCTION);
+  });
+
+  test("a thinking choice the model no longer offers is refused before the model is asked", async () => {
+    const localEndpoint = "http://127.0.0.1:1238/v1";
+    const chosen = { ...settings, localEndpoint, chatLocalReasoning: { endpoint: localEndpoint, model: "fake", option: "on" } };
+    settingsSpy.mockRestore();
+    settingsSpy = spyOn(settingsModule, "loadSettings").mockReturnValue(chosen as never);
+    const generated: string[] = [];
+    fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!init?.body) return Response.json({ models: [{ key: "fake", capabilities: {} }] });
+      generated.push(String(input));
+      return completion("Unexpected");
+    }) as typeof fetch);
+    const response = await createRacePlanChatRoutes({ loadSettings: () => chosen as never, loadEvidence: async () => baseline })
+      .request(`/api/race-plans/drafts/${crypto.randomUUID()}/chat`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: userTurn("When do I stop?"), draft, draftRevision: 1 }),
+      });
+    expect([response.status, await response.json()]).toEqual([409, {
+      error: "This model no longer offers Thinking: On. Choose Model default in Settings → AI and retry.",
+    }]);
+    expect(generated).toEqual([]);
   });
 
   test("simulates, edits the posted draft, and the conversation follows the plan once saved", async () => {

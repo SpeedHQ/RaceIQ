@@ -1,0 +1,71 @@
+{
+  "id": "imola",
+  "locale": "de",
+  "character": "Historische, 4,9 km lange Strecke, schmal und technisch, mit begrenzten Überholmöglichkeiten. Hügelig und flüssig, bestraft Fehler durch wenig Auslaufzone. Präzision und der richtige Umgang mit den Kerbs sind entscheidend.",
+  "corners": [
+    {
+      "key": "variante-tamburello",
+      "name": "Variante Tamburello",
+      "numbers": [2, 3, 4],
+      "type": "mittelschnelle Links-rechts-Schikane (T2-T4)",
+      "technique": "Brems vom 6. in den 2. Gang, später Scheitelpunkt in T2, nutz die Sausage-Kerbs vorsichtig. Der Knick T4 sollte mit der richtigen Linie voll gehen",
+      "trap": "Wer aus der Schikane weit hinausgetragen wird, kann T4 unmöglich voll fahren"
+    },
+    {
+      "key": "villeneuve",
+      "name": "Villeneuve",
+      "numbers": [5, 6],
+      "type": "Links-rechts-Schikane (T5-T6)",
+      "technique": "Brems hart, triff beide Scheitelpunkte präzise. Nutz die inneren Kerbs, aber meide die Sausage-Kerbs",
+      "trap": "Zu aggressiv über die Kerbs löst TC-Eingriffe und plötzliches Übersteuern aus"
+    },
+    {
+      "key": "tosa",
+      "name": "Tosa",
+      "numbers": [7],
+      "type": "langsame Links-Haarnadel (T7)",
+      "technique": "Brems nach dem 50-m-Schild, 2. Gang, mittlerer bis später Scheitelpunkt. Brems stark in die Kurve hinein, geh früh ans Gas, wenn sich der Ausgang öffnet",
+      "trap": "Ein früher Scheitelpunkt verhindert frühes Gasgeben"
+    },
+    {
+      "key": "piratella",
+      "name": "Piratella",
+      "numbers": [9],
+      "type": "schnelle Linkskurve bergauf (T9)",
+      "technique": "Fast voll oder leicht anbremsen, nutz die Steigung zu deinem Vorteil. Entschlossenheit wird belohnt",
+      "trap": "Lupfen kostet den Schwung für den folgenden schnellen Abschnitt"
+    },
+    {
+      "key": "acque-minerali",
+      "name": "Acque Minerali",
+      "numbers": [11, 12],
+      "type": "technische Rechts-rechts-links-Folge (T10-T13)",
+      "technique": "Brems am 50-m-Schild für T11, 3. Gang, nimm die Innenseite knapp mit. Kurzer Gasstoß zwischen den Scheitelpunkten, um das Auto zu beruhigen, dann entschlossen durch T12-T13",
+      "trap": "Aggressives Einlenken beim Bremsen lässt das Heck ausbrechen; sanfte Gewichtsverlagerung nötig"
+    },
+    {
+      "key": "variante-alta",
+      "name": "Variante Alta",
+      "numbers": [14, 15],
+      "type": "Rechts-Links-Schikane (T14-T15)",
+      "technique": "Brems hart, nimm Tempo mit bis zum späten Scheitelpunkt. Der Ausgang ist entscheidend für die Anfahrt auf Rivazza",
+      "trap": "Zu aggressive Einfahrt kostet Tempo am Ausgang"
+    },
+    {
+      "key": "rivazza-1",
+      "name": "Rivazza 1",
+      "numbers": [17],
+      "type": "schnelle Linkskurve bergab (T17)",
+      "technique": "Fahr mutig ein, brems bis zum Scheitelpunkt in die Kurve hinein, nutz die Querneigung für mehr Grip",
+      "trap": "Zu frühes Bremsen verschenkt den Bergab-Vorteil"
+    },
+    {
+      "key": "rivazza-2",
+      "name": "Rivazza 2",
+      "numbers": [18],
+      "type": "mittelschnelle Linkskurve (T18)",
+      "technique": "Später Scheitelpunkt, geh progressiv ans Gas. Das Tempo am Ausgang nimmst du mit auf die Start-Ziel-Gerade",
+      "trap": "Früher Scheitelpunkt = durchdrehende Räder am Ausgang = langsam auf der Boxengeraden"
+    }
+  ]
+}

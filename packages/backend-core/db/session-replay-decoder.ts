@@ -1,8 +1,6 @@
 import type { LiveEngineerReplaySourceProfileV1 } from "@raceiq/live-engineer-core/contracts/engineer-replay-contracts";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
-import type { AccBroadcastCaptureEvent } from "@raceiq/capture-formats/acc/broadcast-capture";
-import { parseAccBroadcastMessage } from "@raceiq/capture-formats/acc/broadcast-protocol";
-import { AccBroadcastState, attachAccBroadcastSnapshot } from "@raceiq/capture-formats/acc/broadcast-state";
+import { AccBroadcastState, applyAccBroadcastEvent, attachAccBroadcastSnapshot } from "@raceiq/capture-formats/acc/broadcast-state";
 import { GRAPHICS } from "@raceiq/capture-formats/acc/structs";
 import { unpackTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
 import type { SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
@@ -21,23 +19,6 @@ export interface SessionReplay {
   /** Player frames that carry a recorded clock. */
   readonly capturedClockFrames: number;
   readonly skippedMalformedFrames: number;
-}
-
-function applyDatagram(broadcast: AccBroadcastState, event: AccBroadcastCaptureEvent): void {
-  const message = parseAccBroadcastMessage(event.payload);
-  if (message) broadcast.apply(message, event.receivedAtMs);
-  else broadcast.markMalformed("malformed-datagram");
-}
-
-function applyBroadcastEvent(broadcast: AccBroadcastState, event: AccBroadcastCaptureEvent): void {
-  switch (event.kind) {
-    case "datagram": return applyDatagram(broadcast, event);
-    case "socket-open": return broadcast.setSocketConnected(true);
-    case "socket-close":
-    case "socket-error": return broadcast.setSocketConnected(false);
-    case "explicit-reset": return broadcast.reset();
-    case "queue-overflow": return broadcast.markMalformed("capture-overflow");
-  }
 }
 
 /** Replays capture records through the game's parser, joining ACC Broadcast data to the frame it preceded. */
@@ -103,11 +84,12 @@ export class SessionReplayDecoder implements SessionReplay {
   private acceptBroadcast({ batch }: CaptureRecord<"acc-broadcast">): void {
     this.validBroadcastRecords++;
     this.sawBroadcastInSegment = true;
+    if (this.broadcast) this.broadcast.detectsRestarts = batch.detectsRestarts;
     for (const event of batch.events) {
       this.replayClock = event.receivedAtMs;
       if (this.broadcast) {
         if (this.isSequenceGap(event.sequence)) this.broadcast.markMalformed("sequence-gap");
-        applyBroadcastEvent(this.broadcast, event);
+        applyAccBroadcastEvent(this.broadcast, event);
       }
       this.previousSequence = event.sequence;
     }

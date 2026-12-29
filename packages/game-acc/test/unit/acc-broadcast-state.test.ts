@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { AccBroadcastState, attachAccBroadcastSnapshot } from "@raceiq/capture-formats/acc/broadcast-state";
+import type { AccBroadcastCaptureEvent } from "@raceiq/capture-formats/acc/broadcast-capture";
 import type { AccBroadcastMessage } from "@raceiq/shared/telemetry/acc-broadcast";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
@@ -35,14 +36,118 @@ test("joins identity and realtime in either arrival order and exposes only neste
   for (const realtimeFirst of [false, true]) {
     const state = new AccBroadcastState();
     register(state);
-    state.apply(realtimeFirst ? car() : entry());
     state.apply(session());
     state.apply({ type: "entry-list", connectionId: 1, carIndexes: [7] });
+    state.apply(realtimeFirst ? car() : entry());
     expect(state.snapshot().extension).toBeUndefined();
     state.apply(realtimeFirst ? entry() : car());
     expect(state.snapshot()).toMatchObject({ source: { state: "available", reasonCode: "ready" }, extension: {
       playerCarIndex: 7, playerCarClassId: "GT3", phase: 5, sessionType: "race", carIndex: [7], carClassId: ["GT3"], connected: [true],
     } });
+  }
+});
+
+type SessionMessage = Extract<AccBroadcastMessage, { type: "realtime-update" }>;
+const running = (changes: Partial<SessionMessage> = {}): AccBroadcastMessage => ({ ...(session() as SessionMessage), ...changes });
+
+for (const [name, next] of [
+  ["another session index", running({ sessionIndex: 3 })],
+  ["another event index", running({ eventIndex: 4 })],
+  ["a restart that sets the phase back", running({ phase: 1 })],
+  ["a restart that sets the clock back", running({ sessionTimeMs: 10 })],
+] as const) {
+  test(`car updates from before ${name} never appear after it`, () => {
+    const state = new AccBroadcastState();
+    register(state);
+    populate(state);
+    expect(state.snapshot().source.state).toBe("available");
+
+    state.apply(next);
+    state.apply({ ...car(), laps: 99 });
+    state.apply({ type: "entry-list", connectionId: 1, carIndexes: [7] });
+    state.apply(entry());
+    expect(state.snapshot().source).toEqual({ state: "unavailable", reasonCode: "incomplete-grid" });
+
+    state.apply({ ...car(), laps: 1 });
+    expect(state.snapshot().extension?.lapsComplete).toEqual([1]);
+  });
+}
+
+test("a running session keeps its cars while its clock advances, stands still or is not known", () => {
+  const state = new AccBroadcastState();
+  register(state);
+  populate(state);
+  for (const next of [running(), running({ sessionTimeMs: 2_000 }), running({ sessionTimeMs: -1 }), running({ phase: 6, sessionTimeMs: 2_500 })]) {
+    state.apply(next);
+    expect(state.snapshot().source.state).toBe("available");
+  }
+  state.apply(running({ phase: 6, sessionTimeMs: 100 }));
+  expect(state.needsEntryList()).toBe(true);
+});
+
+test("a car index given to another car loses the old timing, and a driver swap keeps it", () => {
+  type EntryMessage = Extract<AccBroadcastMessage, { type: "entry-list-car" }>;
+  const known = entry() as EntryMessage;
+  const crew = [...known.drivers, { ...known.drivers[0]!, lastName: "Second" }];
+  for (const change of [{ carModelType: 2 }, { raceNumber: 99 }, { teamName: "Other" }]) {
+    const state = new AccBroadcastState();
+    register(state);
+    populate(state);
+    state.apply({ ...known, ...change });
+    expect(state.snapshot().source).toEqual({ state: "unavailable", reasonCode: "incomplete-grid" });
+    state.apply({ ...car(), laps: 1 });
+    expect(state.snapshot().extension?.lapsComplete).toEqual([1]);
+  }
+  const state = new AccBroadcastState();
+  register(state);
+  populate(state);
+  state.apply({ ...known, drivers: crew, currentDriverIndex: 1 });
+  expect(state.snapshot().extension?.lapsComplete).toEqual([4]);
+});
+
+test("compacted context rebuilds cars that were accepted under an entry list sent again later", () => {
+  const messages: AccBroadcastMessage[] = [
+    session(),
+    { type: "entry-list", connectionId: 1, carIndexes: [7, 9] },
+    entry(), entry(9), car(), car(9),
+    { type: "entry-list", connectionId: 1, carIndexes: [7] },
+  ];
+  const sent = new Map<number, AccBroadcastMessage>();
+  const state = new AccBroadcastState({ now: () => 0 });
+  register(state);
+  messages.forEach((message, sequence) => {
+    const event: AccBroadcastCaptureEvent = { sequence, receivedAtMs: 0, kind: "datagram", payload: Buffer.alloc(0) };
+    sent.set(sequence, message);
+    state.apply(message, 0, event);
+  });
+  const context = state.captureContext();
+  expect(context.map(({ sequence }) => sequence)).toEqual([0, 1, 2, 4, 6]);
+
+  const rebuilt = new AccBroadcastState({ now: () => 0 });
+  register(rebuilt);
+  for (const { sequence } of context) rebuilt.apply(sent.get(sequence)!, 0);
+  expect(rebuilt.snapshot()).toEqual(state.snapshot());
+  expect(rebuilt.snapshot().source.state).toBe("available");
+});
+
+test("a clock that goes back is noticed after a context rebuild whose latest session time is not known", () => {
+  const messages: AccBroadcastMessage[] = [
+    running({ sessionTimeMs: 5_000 }),
+    { type: "entry-list", connectionId: 1, carIndexes: [7] },
+    entry(), car(),
+    running({ sessionTimeMs: -1 }),
+  ];
+  const live = new AccBroadcastState({ now: () => 0 });
+  register(live);
+  messages.forEach((message, sequence) => live.apply(message, 0, { sequence, receivedAtMs: 0, kind: "datagram", payload: Buffer.alloc(0) }));
+  const rebuilt = new AccBroadcastState({ now: () => 0 });
+  register(rebuilt);
+  for (const { sequence } of live.captureContext()) rebuilt.apply(messages[sequence]!, 0);
+
+  for (const state of [live, rebuilt]) {
+    expect(state.snapshot().source.state).toBe("available");
+    state.apply(running({ sessionTimeMs: 10 }), 0);
+    expect(state.snapshot().source).toEqual({ state: "unavailable", reasonCode: "incomplete-grid" });
   }
 });
 

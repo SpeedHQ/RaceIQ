@@ -1,0 +1,98 @@
+{
+  "id": "nurburgring-nord",
+  "locale": "de",
+  "character": "Schmale, 20,8 km lange Strecke auf öffentlicher Straße mit riesigen Höhenunterschieden, vielen blinden Kuppen und wenig Spielraum.",
+  "corners": [
+    {
+      "key": "hatzenbach",
+      "name": "Hatzenbach",
+      "type": "technische Sequenz schneller Richtungswechsel",
+      "technique": "Triff die Linie präzise und nimm den Schwung durch die ganze Sequenz mit",
+      "trap": "Ein schlechter Einlenkpunkt kostet in jeder folgenden Kurve Tempo"
+    },
+    {
+      "key": "flugplatz",
+      "name": "Flugplatz",
+      "type": "schnelle doppelte Rechtskurve nach einer Kuppe",
+      "technique": "Sei präzise mit Linie, Lenkung und Gas, um Tempo in den nächsten schnellen Abschnitt mitzunehmen",
+      "trap": "Das Auto kann über der Kuppe direkt vor der Kurve leicht werden"
+    },
+    {
+      "key": "schwedenkreuz",
+      "name": "Schwedenkreuz",
+      "type": "sehr schnelle Linkskurve",
+      "technique": "Brems vor der Kurve und sei bei der Einfahrt wieder am Gas, um das Auto in Balance zu halten",
+      "trap": "Bremsen oder Lupfen in der Kurve, während das Auto leicht ist"
+    },
+    {
+      "key": "aremberg",
+      "name": "Aremberg",
+      "type": "langsame Rechtskurve nach einer Hochgeschwindigkeitsanfahrt",
+      "technique": "Brems hart vor dem Einlenken und nimm einen späten Scheitelpunkt",
+      "trap": "Die Kurve bleibt verdeckt, bis du nah dran bist"
+    },
+    {
+      "key": "fuchsroehre",
+      "name": "Fuchsröhre",
+      "type": "sehr schneller Bergab-Abschnitt in eine Kompression",
+      "technique": "Dosier das Gas präzise, um durch die Kompression stabil zu bleiben",
+      "trap": "Die Kompression und die Bodenwellen bringen das Auto aus der Ruhe"
+    },
+    {
+      "key": "adenauer-forst",
+      "name": "Adenauer Forst",
+      "type": "langsame, nach außen hängende Schikane, von einer Kuppe verdeckt",
+      "technique": "Brems das Auto früh ab und halt es ruhig, um den Schwung durch die Schikane zu bewahren",
+      "trap": "Zu schnell aus der Fuchsröhre ankommen; die Kuppe verdeckt die Schikane"
+    },
+    {
+      "key": "wehrseifen",
+      "name": "Wehrseifen",
+      "type": "langsame, enge Bergab-Kurve",
+      "technique": "Werd vor der Einfahrt langsam genug, um im Gefälle die Kontrolle zu behalten",
+      "trap": "Bergab zu viel Tempo mitnehmen"
+    },
+    {
+      "key": "bergwerk",
+      "name": "Bergwerk",
+      "type": "langsame Rechtskurve mit blinder Anfahrt",
+      "technique": "Nimm einen späten Scheitelpunkt und gib dem Ausgang bergauf Priorität",
+      "trap": "Die Anfahrt verschleiert, wie viel Tempo du abbauen musst"
+    },
+    {
+      "key": "karussell",
+      "name": "Karussell",
+      "type": "überhöhte Links-Haarnadel aus Beton",
+      "technique": "Fahr mit relativ niedrigem Tempo ein, bleib in der Überhöhung und beschleunige heraus",
+      "trap": "Der raue Beton bringt das Auto aus der Ruhe, wenn das Eingangstempo zu hoch ist"
+    },
+    {
+      "key": "hohe-acht",
+      "name": "Hohe Acht",
+      "type": "enge Rechtskurve bergauf am höchsten Punkt der Runde",
+      "technique": "Nutz die leichte Querneigung, um auf einer präzisen Linie Tempo mitzunehmen",
+      "trap": "Wer die Linie verpasst, ist für das folgende Gefälle falsch platziert"
+    },
+    {
+      "key": "bruennchen",
+      "name": "Brünnchen",
+      "type": "zwei Rechtskurven bergab, die zweite enger",
+      "technique": "Stimm das Bremsen auf das Gefälle ab und spar Grip für die zweite Rechtskurve, dann beschleunige bergauf",
+      "trap": "Das Gefälle verursacht Untersteuern, wenn das Eingangstempo zu hoch ist"
+    },
+    {
+      "key": "schwalbenschwanz",
+      "name": "Schwalbenschwanz",
+      "type": "technischer Abschnitt, der im überhöhten Kleinen Karussell endet",
+      "technique": "Fahr geduldig und präzise durch die drei Scheitelpunkte",
+      "trap": "Eine überhastete Einfahrt verdirbt den letzten Scheitelpunkt"
+    },
+    {
+      "key": "doettinger-hoehe",
+      "name": "Döttinger Höhe",
+      "type": "lange Gerade, anfangs leicht bergauf",
+      "technique": "Gib dem Ausgang, der auf die Gerade führt, Priorität, dann bleib voll drauf",
+      "trap": "Der Beginn bergauf begrenzt die Beschleunigung, daher kostet ein langsamer Ausgang auf der ganzen Länge Zeit"
+    }
+  ]
+}

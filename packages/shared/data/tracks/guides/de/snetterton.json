@@ -1,0 +1,47 @@
+{
+  "id": "snetterton",
+  "locale": "de",
+  "character": "Schneller, flacher, flüssiger ehemaliger Flugplatzkurs in Norfolk. Schnelle Kurven dominieren — Schwung und sanfte Eingaben zählen mehr als hartes Bremsen.",
+  "corners": [
+    {
+      "key": "riches",
+      "name": "Riches",
+      "numbers": [1],
+      "type": "schnelle, lang gezogene Rechtskurve",
+      "technique": "Fahr entschlossen und mit sanfter Lenkung hinein, nimm maximales Tempo durch den langen Radius mit",
+      "trap": "Lupfen in der Kurvenmitte kostet den Schwung in diesem wichtigen Highspeed-Abschnitt"
+    },
+    {
+      "key": "wilson",
+      "name": "Wilson",
+      "numbers": [2],
+      "type": "enge Rechts-Haarnadel",
+      "technique": "Später Scheitelpunkt, geh am Ausgang geduldig ans Gas",
+      "trap": "Zu frühes Gas führt am enger werdenden Ausgang zum Rutschen"
+    },
+    {
+      "key": "palmer",
+      "name": "Palmer",
+      "numbers": [3],
+      "type": "mittelschnelle Linkskurve",
+      "technique": "Später Scheitelpunkt, sauberer Ausgang zur Vorbereitung auf Agostini",
+      "trap": "Wenn du am Ausgang weit hinausgetragen wirst, ruiniert das die Linie in Agostini hinein"
+    },
+    {
+      "key": "coram",
+      "name": "Coram",
+      "numbers": [11],
+      "type": "lange, schnelle, lang gezogene Rechtskurve",
+      "technique": "Fahr entschlossen durch den langen Radius, mit sanften, minimalen Lenkkorrekturen",
+      "trap": "Jede Korrektur bei diesem Tempo kostet hier deutlich Zeit"
+    },
+    {
+      "key": "murrays",
+      "name": "Murrays",
+      "numbers": [12],
+      "type": "enge letzte Linkskurve direkt nach Coram",
+      "technique": "Brems, während du die Lenkung aus Coram öffnest, später Scheitelpunkt, sauberer Ausgang auf die Start-Ziel-Gerade",
+      "trap": "Zu viel Tempo aus Coram mitnehmen und den Scheitelpunkt verpassen"
+    }
+  ]
+}

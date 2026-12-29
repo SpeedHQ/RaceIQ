@@ -1,0 +1,71 @@
+{
+  "id": "brands-hatch",
+  "locale": "de",
+  "character": "Kompakte britische Strecke mit 3,9 km Länge, dramatischen Höhenunterschieden, blinden Kuppen und der legendären Paddock Hill Bend. Lage in einem natürlichen Amphitheater. Technisch und flüssig, verlangt Präzision auf welligem Belag.",
+  "corners": [
+    {
+      "key": "paddock-hill-bend",
+      "name": "Paddock Hill Bend",
+      "numbers": [1],
+      "type": "schnelle Rechtskurve bergab (T1)",
+      "technique": "Brems nach dem 'Zwei'-Schild, während du leicht einlenkst. Blinder Scheitelpunkt — die Kurve fällt steil ab. Später Scheitelpunkt, lass das Auto zum Ausgang hinaustreiben",
+      "trap": "Zu spätes Bremsen in die blinde Bergabpassage; Untersteuern ins Kiesbett"
+    },
+    {
+      "key": "druids",
+      "name": "Druids",
+      "numbers": [2],
+      "type": "langsame Haarnadel bergauf (T2)",
+      "technique": "Brems hart bergauf, 1. oder 2. Gang. Später Scheitelpunkt, am Ausgang progressiv ans Gas",
+      "trap": "Blockierende Vorderräder bei der Anfahrt bergauf; ein früher Scheitelpunkt ruiniert das Ausgangstempo hinunter nach Graham Hill"
+    },
+    {
+      "key": "graham-hill-bend",
+      "name": "Graham Hill Bend",
+      "numbers": [3],
+      "type": "mittelschnelle Linkskurve bergab (T3)",
+      "technique": "Brems, bevor der äußere Kerb beginnt, 2. Gang, Scheitelpunkt in der Kurvenmitte. Schneide nicht über den inneren Kerb (führt zu TC-Eingriff/Dreher)",
+      "trap": "Zu viel innerer Kerb macht das Auto auf der welligen Bergabpassage instabil"
+    },
+    {
+      "key": "surtees",
+      "name": "Surtees",
+      "numbers": [4],
+      "type": "nach außen hängende Linkskurve bergauf (T4)",
+      "technique": "Knifflige, nach außen hängende Kurve — brems am 'Eins'-Schild und brems in die Kurve hinein. Ein guter Ausgang bringt Tempo für die lange Gerade nach Hawthorn",
+      "trap": "Die nach außen hängende Fahrbahn überrascht viele — Untersteuern in der Einfahrt ist häufig; das Auto muss gut rotieren"
+    },
+    {
+      "key": "hawthorn-bend",
+      "name": "Hawthorn Bend",
+      "numbers": [6],
+      "type": "schnellste Kurve der Strecke (T6)",
+      "technique": "Brems vor dem 'Eins'-Schild, 3.-4. Gang, brems bis zum inneren Kerb in die Kurve hinein. Lenk früh ein, bleib eng innen, geh so früh wie möglich ans Gas",
+      "trap": "Dem Tempo nicht vertrauen — Zögern kostet hier enorm viel"
+    },
+    {
+      "key": "westfield-bend",
+      "name": "Westfield Bend",
+      "numbers": [7],
+      "type": "mittelschnelle bis schnelle Rechtskurve (T7)",
+      "technique": "Brems am 'Eins'-Schild, 3. Gang, brems in die Kurve hinein. Schneide über den inneren Kerb, nutz am Ausgang den ganzen Kerb und die Matten",
+      "trap": "Zu wenig Kerb nutzen — die Track Limits sind hier großzügig, nutz sie aus"
+    },
+    {
+      "key": "sheene-curve",
+      "name": "Sheene Curve",
+      "numbers": [9],
+      "type": "zwei schnelle Rechtskurven: Dingle Dell, dann Sheene (T8-T9)",
+      "technique": "Sanfte Eingaben bei hohem Tempo, nimm den Schwung durch beide Teile mit",
+      "trap": "Wer es in Dingle Dell übertreibt, ist für Sheene neben der Linie"
+    },
+    {
+      "key": "clark-curve",
+      "name": "Clark Curve",
+      "numbers": [11],
+      "type": "lange Rechtskurve auf die Start-Ziel-Gerade (T11)",
+      "technique": "Sauberer Ausgang auf die Start-Ziel-Gerade — das Ausgangstempo ist entscheidend",
+      "trap": "Weit hinausgetragen werden kostet Tempo auf der gesamten Boxengeraden"
+    }
+  ]
+}

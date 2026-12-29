@@ -1,0 +1,49 @@
+{
+  "id": "watkins-glen-s-inner-loop",
+  "locale": "de",
+  "character": "Kurze Streckenvariante im NASCAR-Stil mit der Inner Loop-Schikane vor dem Outer Loop, ohne den Boot.",
+  "corners": [
+    {
+      "key": "the-90",
+      "name": "The 90",
+      "type": "überhöhte 90-Grad-Rechtskurve",
+      "technique": "Brems bis zum Kerb am Scheitelpunkt in die Kurve hinein und vertrau der Überhöhung",
+      "trap": "Man bremst leicht zu stark; der Ausgang ist breit, aber Räder neben der Strecke kosten Zeit"
+    },
+    {
+      "key": "the-esses",
+      "name": "The Esses",
+      "type": "schnelle, lang gezogene Kurven bergauf",
+      "technique": "Nimm in der ersten Rechtskurve einen späten Scheitelpunkt und geh bergauf früh ans Gas",
+      "trap": "Eine blinde Kuppe mit Leitplanken nah an der Strecke"
+    },
+    {
+      "key": "inner-loop",
+      "name": "Inner Loop",
+      "type": "Schikane am Ende der Gegengeraden",
+      "technique": "Brems für den rechten Scheitelpunkt, dann zieh mit Gas durch; sie ist schneller, als sie aussieht",
+      "trap": "Der steile linke Kerb bringt das Auto aus der Ruhe"
+    },
+    {
+      "key": "outer-loop",
+      "name": "Outer Loop",
+      "type": "blinde Rechtskurve, die am Ausgang abfällt",
+      "technique": "Verlangsam das Auto für einen späten Scheitelpunkt, dann geh wieder ans Gas",
+      "trap": "Am Ausgang gibt es keine Auslaufzone"
+    },
+    {
+      "key": "turn-6",
+      "name": "Turn 6 (short course)",
+      "type": "Linkskurve mit harter Bremszone",
+      "technique": "Brems rechtzeitig und nutz den Ausgang, um die letzte Rechtskurve vorzubereiten",
+      "trap": "Wer es in der Einfahrt übertreibt, verdirbt sich die letzte Kurve"
+    },
+    {
+      "key": "turn-7",
+      "name": "Turn 7 (short course)",
+      "type": "letzte Rechtskurve auf die Start-Ziel-Gerade",
+      "technique": "Priorisiere den Ausgang; er bestimmt das Tempo bis zur Ziellinie",
+      "trap": "Ein schlechter Ausgang kostet Tempo auf der gesamten Start-Ziel-Geraden"
+    }
+  ]
+}

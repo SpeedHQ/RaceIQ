@@ -18,6 +18,7 @@
     "./ac-evo/structs": "./src/ac-evo/structs.ts",
     "./acc/structs": "./src/acc/structs.ts",
     "./f1-2025/f1-wire": "./src/f1-2025/f1-wire.ts",
+    "./f1-2025/stored-frame": "./src/f1-2025/stored-frame.ts",
     "./iracing/dump": "./src/iracing/dump.ts",
     "./iracing/dump-decoder": "./src/iracing/dump-decoder.ts",
     "./iracing/raw-dump": "./src/iracing/raw-dump.ts",

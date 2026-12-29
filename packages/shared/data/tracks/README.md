@@ -17,7 +17,8 @@ Track-limit geometry for FM 2023, F1 25, ACC, and AC Evo ships as game-native `<
 
 ## File formats
 - **meta** (`slug.json`):
-  - `{ slug, track, layout, layoutName, name, source?, corners[], straights? }`.
+  - `{ slug, track, layout, layoutName, name, source?, skippedTurns?, corners[], straights? }`.
+  - `skippedTurns` lists venue turn numbers a shorter layout bypasses when its map keeps the main circuit's numbering.
   - Corner fields include number, optional covers, name, optional direction/group.
 - **segments** (`<slug>-segments.json`):
   - `{ sectors?: { s1End, s2End }, segments: [{ key, startFrac, endFrac }] }`.

@@ -1,0 +1,39 @@
+{
+  "id": "jeddah",
+  "locale": "de",
+  "character": "Schnellster Stadtkurs im Kalender — hohes Durchschnittstempo, schmale Strecke und gnadenlose Betonmauern. Verlangt Entschlossenheit in blinden, sehr schnellen Kurven mit wenig Spielraum für Fehler.",
+  "corners": [
+    {
+      "key": "turn-1",
+      "name": "Turn 1",
+      "numbers": [1],
+      "type": "Linkskurve mit harter Bremszone",
+      "technique": "Brems von der Boxengeraden kommend hart und halt eine enge Linie, um die Rechtskurve in Kurve 2 vorzubereiten",
+      "trap": "Zu spät bremsen und weit hinausgetragen werden, dadurch falsch positioniert für Kurve 2"
+    },
+    {
+      "key": "turn-13",
+      "name": "Turn 13",
+      "numbers": [13],
+      "type": "lange, überhöhte, schnelle Kurve, die noch beim Bremsen gefahren wird",
+      "technique": "Kurve, die viel Entschlossenheit verlangt — brems und lenk in der Überhöhung gleichzeitig ein, nur weiche Lenkbewegungen",
+      "trap": "Jedes Zögern und jede Korrektur nahe der Mauer ist teuer und gefährlich"
+    },
+    {
+      "key": "turn-22",
+      "name": "Turn 22",
+      "numbers": [22],
+      "type": "enge Kurve im letzten Sektor",
+      "technique": "Brems vor dem Einlenken geradeaus, priorisier einen sauberen Ausgang",
+      "trap": "Spätes Bremsen nahe der Mauer, das keinen Spielraum für Fehler lässt"
+    },
+    {
+      "key": "turn-27",
+      "name": "Turn 27",
+      "numbers": [27],
+      "type": "letzte Kurve vor der Boxengeraden",
+      "technique": "Später Scheitelpunkt, sauberer Ausgang — er führt auf die längste Gerade der Runde",
+      "trap": "Ein verpatzter Ausgang kostet hier mehr Zeit als in jeder anderen Kurve der Runde"
+    }
+  ]
+}

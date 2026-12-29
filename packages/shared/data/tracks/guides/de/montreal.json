@@ -1,0 +1,31 @@
+{
+  "id": "montreal",
+  "locale": "de",
+  "character": "Semipermanente Strecke auf der Île Notre-Dame — wenig Grip, wellig und gnadenlos bei Fehlern, mit Betonmauern nah an der Strecke. Lange Geraden belohnen gute Traktion aus den Schikanen heraus.",
+  "corners": [
+    {
+      "key": "turn-1-2",
+      "name": "Senna S",
+      "numbers": [1, 2],
+      "type": "Linkskurve in eine lange Rechts-Haarnadel",
+      "technique": "Brems für Kurve 1 in gerader Linie, bleib eng, warte dann auf einen späten Scheitelpunkt in Kurve 2",
+      "trap": "Zu viel Tempo in Kurve 1 bringt das Auto für Kurve 2 zu weit nach außen"
+    },
+    {
+      "key": "lepingle",
+      "name": "L'Épingle",
+      "numbers": [10],
+      "type": "enge Rechts-Haarnadel",
+      "technique": "Brems hart in gerader Linie, später Scheitelpunkt, geh geduldig ans Gas — der Ausgang führt auf die längste Gerade der Runde",
+      "trap": "Zu frühes Gas lässt die Hinterräder durchdrehen und kostet Tempo auf dem gesamten Weg zur letzten Schikane"
+    },
+    {
+      "key": "wall-of-champions",
+      "name": "Wall of Champions",
+      "numbers": [13, 14],
+      "type": "letzte Schikane vor der Boxengeraden",
+      "technique": "Brems präzise und spät, halt das Auto eng durch die Schikane, die Mauer steht direkt am Ausgang",
+      "trap": "Die Mauer am Ausgang hat schon viele Rennen beendet — jedes überschüssige Tempo oder eine weite Linie riskiert Kontakt"
+    }
+  ]
+}
