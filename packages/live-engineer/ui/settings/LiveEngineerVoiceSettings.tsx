@@ -10,6 +10,7 @@ import { useLiveEngineerEngineInstall, useLiveEngineerEngineStatus } from "../en
 import { useLiveEngineerTtsStatus } from "../tts";
 import { useLiveEngineerCalloutLanguage, useLiveEngineerVoiceActions, useLiveEngineerVoices, voiceErrorMessage } from "../voices";
 import { useLiveEngineerVoicePackInstallLanguage, useLiveEngineerVoicePacks } from "../voice-pack";
+import { LiveEngineerVoiceSelect } from "./LiveEngineerVoiceSelect";
 import { VoicePackDownloadProgress } from "./VoicePackDownloadProgress";
 
 const CALLOUT_LANGUAGE_NAMES: Record<LiveEngineerCalloutLanguage, string> = {
@@ -103,15 +104,7 @@ export function LiveEngineerVoiceSettings() {
     </div>
     <div className="space-y-2">
       <SettingRow id="engineer-voice" htmlFor="live-engineer-voice" label={m.live_engineer_voice_select()}>
-        <SearchSelect
-          id="live-engineer-voice"
-          ariaLabel={m.live_engineer_voice_select()}
-          value={voices.data?.selectedVoiceId ?? ""}
-          disabled={!voices.data || actions.select.isPending}
-          onChange={(voiceId) => { if (voiceId !== voices.data?.selectedVoiceId) actions.select.mutate(voiceId); }}
-          options={voiceList.map((voice) => ({ value: voice.voiceId, label: voice.gender ? `${voice.displayName} · ${voice.gender === "female" ? m.live_engineer_voice_gender_female() : m.live_engineer_voice_gender_male()}` : voice.displayName }))}
-          className="w-65 max-w-full"
-        />
+        <LiveEngineerVoiceSelect voices={voices.data} select={actions.select} />
         {selectedVoice?.source === "custom" && <Button variant="destructive-outline" className="!rounded-full" disabled={actions.remove.isPending} onClick={() => actions.remove.mutate(selectedVoice.voiceId)}>{m.live_engineer_voice_delete()}</Button>}
       </SettingRow>
       {voiceFailure && <p role="alert" className="text-app-detail text-status-danger">{voiceErrorMessage(voiceFailure)}</p>}

@@ -61,8 +61,11 @@ test("setup asks for a password or an explicit choice to go without", async () =
   await user.type(field("Password"), "abcdefgh");
   await user.type(field("Confirm password"), "abcdefgh");
   expect(button("Next").disabled).toBe(false);
+  const preview = within(screen.getByRole("group", { name: "Preview" }));
+  expect(preview.getByText("Sign in to RaceIQ")).toBeDefined();
   await user.click(protection().getByRole("button", { name: "Continue without a password" }));
   expect(screen.getByText("Unprotected access")).toBeDefined();
+  expect(preview.getByText("Opens straight away")).toBeDefined();
   expect(button("Next").disabled).toBe(false);
   await user.click(button("Next"));
   expect(await screen.findByRole("heading", { name: "What's your name?" })).toBeDefined();

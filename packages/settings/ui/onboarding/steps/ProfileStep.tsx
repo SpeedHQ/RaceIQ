@@ -3,6 +3,18 @@ import { Input } from "@raceiq/client-ui/input";
 import { Label } from "@raceiq/client-ui/label";
 import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import { useEffect, useRef, useState } from "react";
+import { PreviewText } from "../PreviewText";
+import { SectorTimes } from "../SectorTimes";
+import { StepFrame } from "../StepFrame";
+
+function SharedLapPreview({ name }: { name: string }) {
+  return (
+    <div>
+      <PreviewText title={name || m.ob_preview_no_name()} detail="Brands Hatch, GT3" />
+      <SectorTimes lapTime="1:24.318" />
+    </div>
+  );
+}
 
 export function ProfileStep() {
   const { displaySettings } = useSettings();
@@ -35,13 +47,9 @@ export function ProfileStep() {
     }
   };
   return (
-    <div>
-      <h2 className="text-sm font-semibold text-app-text mb-1">{m.ob_profile_title()}</h2>
-      <p className="text-sm text-app-text-muted mb-4">{m.ob_profile_desc()}</p>
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="driver-name" className="text-xs text-app-text-muted">
-          {m.ob_profile_name_label()}
-        </Label>
+    <StepFrame title={m.ob_profile_title()} help={m.ob_profile_desc()} previewTitle={m.ob_preview_profile()} example preview={<SharedLapPreview name={name.trim()} />}>
+      <div className="grid max-w-105 gap-2">
+        <Label htmlFor="driver-name" className="text-app-subtext text-app-text">{m.ob_profile_name_label()}</Label>
         <Input
           id="driver-name"
           value={name}
@@ -51,10 +59,9 @@ export function ProfileStep() {
             if (e.key === "Enter") e.currentTarget.blur();
           }}
           placeholder={m.ob_profile_name_placeholder()}
-          className="max-w-xs"
-          autoFocus
+          className="h-11.5 !rounded-xl border-transparent bg-app-surface px-4 text-app-body dark:bg-app-surface"
         />
       </div>
-    </div>
+    </StepFrame>
   );
 }

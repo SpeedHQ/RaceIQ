@@ -144,7 +144,7 @@ This system explicitly rejects the generic SaaS look — no gradient hero-metric
 
 ### Where it applies
 
-Home, the per-game home, Sessions, Session Debrief, Coaching, Consistency, session and single-lap Analyse, Cars, Tracks, the Info and Laps tabs of a track, the Setups lists, the shared setup editor, Settings and Compare's Summary, Focus View and Time loss use the page language described here. Screens that still use `app-surface` panels with an `app-border` hairline (Compare's Spectate and opponent views, Live, setup import and guides, the setup wizard, the other Track tabs) are older, not a second style: convert a whole screen at a time, and never mix both kinds of panel on one screen.
+Home, the per-game home, Sessions, Session Debrief, Coaching, Consistency, session and single-lap Analyse, Cars, Tracks, the Info and Laps tabs of a track, the Setups lists, the shared setup editor, Settings, the setup wizard and Compare's Summary, Focus View and Time loss use the page language described here. Screens that still use `app-surface` panels with an `app-border` hairline (Compare's Spectate and opponent views, Live, setup import and guides, the other Track tabs) are older, not a second style: convert a whole screen at a time, and never mix both kinds of panel on one screen.
 
 ## 2. Colors
 

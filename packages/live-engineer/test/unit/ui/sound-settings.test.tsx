@@ -44,6 +44,19 @@ test("a new radio volume is saved, then heard once at that volume", async () => 
   await waitFor(() => expect(sent).toEqual([["/api/settings", { radioVolume: 0.42 }], ["/api/live-engineer/radio-test", { volume: 0.42 }]]));
 });
 
+test("a chosen voice is saved", async () => {
+  const voice = (voiceId: string, displayName: string) => ({ voiceId, displayName, source: "pack" });
+  const { user, sent } = openSettings(<LiveEngineerVoiceSettings />, {
+    "/api/live-engineer/voices": { language: "en", selectedVoiceId: "amy", voices: [voice("amy", "Amy"), voice("joe", "Joe")] },
+    "/api/live-engineer/voice-packs": { packs: [{ language: "en", installedVersion: "1", installing: false }], download: null },
+  });
+  const select = screen.getByRole<HTMLInputElement>("combobox", { name: "Voice" });
+  await waitFor(() => expect(select.value).toBe("Amy"));
+  await user.click(select);
+  await user.click(await screen.findByRole("option", { name: "Joe" }));
+  await waitFor(() => expect(sent).toEqual([["/api/live-engineer/voices/selected", { voiceId: "joe" }]]));
+});
+
 test("a missing speech program is named, and the callout language can still be chosen", async () => {
   const { user, sent } = openSettings(<LiveEngineerVoiceSettings />, {
     "/api/live-engineer/tts": { state: "unavailable", reason: "not-found", detail: "pocket-tts not found on PATH" },

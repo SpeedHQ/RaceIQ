@@ -14,9 +14,9 @@ test("a new driver finishes the setup wizard and reaches the home page", async (
     await page.getByRole("group", { name: "Password protection", exact: true }).getByRole("button", { name: "Continue without a password" }).click();
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await page.getByLabel("Driver name").fill("Smoke Driver");
-    for (const heading of ["What's your name?", "Choose the steering wheel displayed during live telemetry.", "Units", "Sound", "Optional Race Engineer voice package", "Launch on Login", "Automatic recording", "Storage", "You're all set!"]) {
-      await expect(page.getByRole("heading", { name: heading })).toBeVisible();
-      await page.getByRole("button", { name: /^(Next|Skip for now)$/ }).click();
+    for (const heading of ["What's your name?", "Choose your steering wheel", "Which units do you use?", "Play a sound at each sector?", "Race Engineer", "Start RaceIQ with Windows?", "Automatic recording", "How should laps be saved?", "You're all set!"]) {
+      await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+      await page.getByRole("button", { name: /^(Next|Skip for now|Finish)$/ }).click();
     }
 
     await expect(page.getByRole("heading", { name: "Latest Activity" })).toBeVisible();

@@ -50,7 +50,7 @@ test("finishing setup saves only that it is done and leaves the recording folder
   const { calls } = serveStorage();
   const onComplete = mock(async () => {});
   const { user } = await renderAccessPage(() => <OnboardingModal initialStep={STORAGE_STEP + 1} onComplete={onComplete} />);
-  await user.click(await screen.findByRole("button", { name: /^(Next|Finish)$/ }));
+  await user.click(await screen.findByRole("button", { name: "Finish" }));
   await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
   expect(calls.filter(({ method }) => method !== "GET").map(({ path, body }) => [path, body])).toEqual([["/api/settings", { onboardingComplete: true }]]);
 });

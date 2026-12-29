@@ -8,6 +8,7 @@ import { Menu } from "lucide-react";
 import { OnboardingModal, RecordingLayoutMigration } from "@raceiq/settings/ui";
 import type { VersionInfo } from "@raceiq/shared/platform/runtime/version-info";
 import type { GameId } from "@raceiq/shared/games/ids";
+import { WelcomeScene } from "../components/onboarding/WelcomeScene";
 import { FeatureHostsProvider } from "../features/feature-hosts";
 import { DashboardAuthUnavailable, loadDashboardAuth, navigationAuth, refreshDashboardAuth } from "@raceiq/client-platform/rpc/dashboard-auth";
 import { useSettings } from "@raceiq/client-platform/hooks/settings";
@@ -245,7 +246,7 @@ function AppShell() {
         )}
 
         <UpdateDialogs updateState={updateState} updateAvailable={updateAvailable} visible={showUpdateModal || Boolean(updateProgress)} onClose={() => setShowUpdateModal(false)} />
-        {onboardingOpen && <OnboardingModal onClose={closeOnboarding} />}
+        {onboardingOpen && <OnboardingModal welcomeScene={WelcomeScene} onClose={closeOnboarding} />}
       </div>
       <RecordingLayoutMigration onPrecedenceChange={setLayoutMigrationPrecedence} />
       <LapReprocessProgress />
