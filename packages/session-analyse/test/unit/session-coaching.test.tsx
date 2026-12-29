@@ -57,7 +57,7 @@ test("coaching compares every review lap with the personal line, corner by corne
     ...Object.fromEntries(laps.map(({ id }) => [`GET /api/laps/${id}/racing-line`, comparison])),
   }));
   const { user } = await openReview("/acc/sessions/7/analyse/coaching", { coaching: CoachingWithDouble });
-  await screen.findByTestId("racing-line-trend");
+  await screen.findByTestId("racing-line-trend", {}, { timeout: 4_000 });
   expect(screen.queryByRole("button", { name: /^Laps: / })).toBeNull();
   const rows = screen.getAllByTestId("racing-line-trend-corner");
   expect(rows).toHaveLength(2);

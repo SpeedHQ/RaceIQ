@@ -170,3 +170,37 @@ test("omits ambiguous or invalid optional lines and can read the archive's AI id
     { x: 2, y: 5, z: 8 }, { x: 3, y: 6, z: 9 },
   ]);
 });
+
+test("Indy places named braking boards with the base surfaces and local boundaries in detail cells", () => {
+  const board = mesh("collidables/dist_1");
+  const boundary = mesh("wall-box001");
+  const named = (name: string) => field(2, Buffer.concat([field(1, name), field(50, field(100, field(1, board)))]));
+  const { entries, read } = makeArchive(0, {
+    [primaryWorld]: Buffer.concat([
+      sceneObject(121, layout("layout_indy")), named("dist_1 7"), named("dist_1 2"), sceneObject(100, boundary, 18),
+    ]),
+    [board]: boundsMesh("board.material"), [boundary]: boundsMesh("wall.material"),
+  });
+  const index = indexVenue(read, resolveTrackScene(entries, read, JSON.stringify(["Brands Hatch", "Indy"])));
+  expect(index.paths).toEqual([indyRoad, board, boundary]);
+  expect(index.placements).toBe(3);
+  expect([...index.cells.keys()]).toEqual(["base", "0,0"]);
+  expect([index.roadBounds[0], index.roadBounds[3]]).toEqual([2, 5]);
+});
+
+const indyLayout = sceneObject(121, layout("layout_indy"));
+test.each([
+  ["Brands Hatch world is missing its Indy layout", { [primaryWorld]: sceneObject(100, road) }],
+  ["Duplicate Brands Hatch Indy layout", { [primaryWorld]: Buffer.concat([indyLayout, indyLayout]) }],
+  [`Recursive EVO scene container: ${layout("box_race_3")}`, {
+    [primaryWorld]: sceneObject(121, layout("box_race_3")),
+    [layout("box_race_3")]: sceneObject(121, layout("box_race_3")),
+  }],
+  [`Invalid EVO placement bounds: ${road}`, { [primaryWorld]: sceneObject(100, road, Infinity) }],
+  [`Invalid EVO placement bounds: ${garage}`, { [primaryWorld]: sceneObject(100, garage, Infinity) }],
+])("reports %s", (message, scenes) => {
+  const { entries, read } = makeArchive();
+  const scene = resolveTrackScene(entries, read, JSON.stringify(["Brands Hatch", "Indy"]));
+  expect(scene?.curatedIndy).toBe(true);
+  expect(() => indexVenue(makeArchive(0, scenes).read, scene)).toThrow(message);
+});

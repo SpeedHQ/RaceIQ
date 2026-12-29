@@ -6,6 +6,7 @@ import { gunzipSync } from "node:zlib";
 import { encodeFrameLength, encodeSegmentContextFrame, encodeSegmentContextEndFrame, iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
 import { partitionLMUSourceFrame } from "@raceiq/capture-formats/lmu/partition";
 import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
+import type { DetectorOwnershipTransition, DetectorOwnershipWindow } from "@raceiq/telemetry-core/processor/ordinal-engine";
 import { DirectCaptureRecording } from "@raceiq/backend-core/session-capture/direct-recorder";
 import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/lmu-companion";
 import { iterateSessionCaptureRecordsFromSource } from "@raceiq/backend-core/session-capture/source-loader";
@@ -119,3 +120,34 @@ test("warm companion validation detects changed, replaced, missing and repaired 
   } finally { await capture.stop().catch(() => {}); }
 });
 
+for (const boundaries of [0, 3]) {
+  test(`reading from a later chunk restores its opponents after ${boundaries} records without a companion pair`, async () => {
+    const capture = createCapture();
+    const transition = (kind: DetectorOwnershipTransition["kind"], window: DetectorOwnershipWindow): DetectorOwnershipTransition => ({
+      revision: window.revision, kind, window, state: { revision: window.revision, watermarkOffset: null, nextWindowStartOffset: null, windows: [] },
+    });
+    try {
+      await capture.ready;
+      for (let index = 0; index < boundaries; index++) capture.writeSegmentBoundary();
+      const windows: DetectorOwnershipWindow[] = [];
+      for (const [index, frame] of frames.entries()) {
+        const window: DetectorOwnershipWindow = {
+          revision: index, lapNumber: index + 1, startOffset: capture.getCurrentByteOffset(), startOrdinal: index,
+          frameCount: 1, status: "provisional", trailingContextFrameCount: 0, bounded: true,
+        };
+        await capture.waitForStandby();
+        capture.writeRecord(frame.frame, frame.timestamp);
+        capture.processTransitions([transition("window-start", window)], null);
+        windows.push(window);
+      }
+      capture.processTransitions(windows.map((window) => transition("window-abandoned", window)), null);
+      await capture.stop();
+      const fromOffset = windows.at(-1)!.startOffset!;
+      const restored = [];
+      for await (const record of iterateSessionCaptureRecordsFromSource({
+        rawFile: capture.path, source: null, gameId: "lmu", carId: "fixture-player", trackId: "RaceIQ Opponent Fixture",
+      }, { strict: true, fromOffset })) if (record.kind === "frame") restored.push({ offset: record.offset, frame: record.frame });
+      expect(restored).toEqual([{ offset: fromOffset, frame: frames.at(-1)!.frame }]);
+    } finally { await capture.stop().catch(() => {}); }
+  });
+}
