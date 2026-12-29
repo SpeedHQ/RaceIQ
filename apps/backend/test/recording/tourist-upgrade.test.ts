@@ -115,7 +115,7 @@ test("startup preserves ambiguous historical Tourist classification without chan
     await rm(collision);
     expect(await backend.organize()).toBe("success");
     await backend.waitFor("[E2E] Stage entered: replay-stale");
-    expect(backend.output()).toContain('[E2E] Stage resources: {"imports":0,"relocating":false}');
+    expect(backend.output()).toContain('[E2E] Stage resources: {"imports":0,"relocating":false,');
     expect(() => readFileSync(join(dataDir, "recording-layout-migration.json"))).toThrow();
     expect(database.prepare("SELECT DISTINCT raw_file FROM sessions").all()).toEqual([{ raw_file: collision }]);
     expect(database.prepare("SELECT id FROM laps WHERE lap_time=999").all().length).toBeGreaterThan(0);
