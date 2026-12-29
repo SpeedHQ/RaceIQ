@@ -139,7 +139,7 @@ describe("RaceRoom migration history reconciliation", () => {
         id: Number(row.id), lapTime: Number(row.lap_time), timingSource: String(row.timing_source),
       }))).toEqual([{ id: 7, lapTime: 55.995, timingSource: "native" }]);
       await reconcile(client);
-      expect(await runMigrations(client)).toBe(0);
+      expect(await runMigrations(client, 107)).toBe(0);
     } finally {
       client.close();
     }
